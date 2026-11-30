@@ -80,7 +80,6 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 - `src/store/write-chain.ts`: `PerIdWriteChain`, per-id update/delete serialization (conv. 79; both stores use it).
 - `src/store/sync-stamp.ts`: `stampOrder`, the one ordering of two element times, as instants (`editedSince`: after, or unknown; conv. 190); `stampedBody`: a push stamp keeps an edit made IN FLIGHT dirty (conv. 96) and heals an unreadable local stamp; `editStamp` (conv. 135); `dropLastWriter`, a local edit is the person's (conv. 144).
 - `src/store/disk-link-names.ts`: pin/marker link fields read under BOTH disk spellings (`map`/`map_id`); per-FILE spelling recorded in fileIndex and written back the way it came (conv. 8).
-- `src/store/id-fault.ts`: `idFault`, the one predicate for an element id that cannot name a file or folder (conv. 201), shared by both stores.
 - `src/store/fs-utils.ts`: `writeJsonAtomic` (ONE writable + read-back verify, busy files retried about 2 s; conv. 123), slugify / elementFilename / validElementFilenames / `sameFsName` (the File-naming contract, the names and the fold from the SDK, conv. 201).
 - `src/store/scrub-links.ts`: a delete removes the dead ids from every link (conv. 101).
 - `src/store/world-tree.ts`: a world as a tree of files: `isTransientPath` (the ONE skip predicate), `walkWorld`, `copyWorldTree` (byte copy, the move token first, `world.json` last), `verifyWorldTree`, `unportableName`, `worldFileName` (1.17, conv. 129).

@@ -135,7 +135,7 @@ describe('a lone surrogate names no media folder either (round 2, M1)', () => {
     expect(await store.listMedia('abc\uD800')).toEqual([]);
     const file = Object.assign(new File([enc('LONE')], 'lone.png', { type: 'image/png' }), { arrayBuffer: async () => enc('LONE').buffer });
     await expect(store.addMedia('abc\uD800', file, 'gallery')).rejects.toThrow(
-      'Atlas cannot keep files for the element whose id is "abc\\ud800": it holds half of a character.');
+      'Atlas cannot keep files for the element whose id is "abc\\ud800": as "abc\\ud800.json" it is not well-formed Unicode: it holds half of a surrogate pair.');
     const res = await startRekey(store, { worldId: WORLD_ID, ids: ['abc\uD800'] });
     expect(await store.listMedia(res.map.get('abc\uD800')!)).toEqual([]);
     expect((await store.listMedia('abc�')).map(m => m.filename)).toEqual(['other.png']);

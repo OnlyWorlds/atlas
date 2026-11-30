@@ -34,11 +34,11 @@ import { CorruptFileError } from '../../src/store/fs-utils';
 import { withoutSeatSecret } from '../../src/core/seat';
 import { HIDDEN_SHOWN_ONLINE } from '../../src/core/hidden-mark';
 import { BASELINE_UNKNOWN, isBaselineUnknown } from '../../src/core/baseline-unknown';
-import { idFault } from '../../src/store/id-fault';
+import { elementIdFault } from '@onlyworlds/sdk/folder';
 
 /** FsFolderStore's create refusal (folder spec §3.2, conv. 201), its sentence word for word. */
 function refuseIdThatNamesNoFile(id: string): void {
-  const why = idFault(id);
+  const why = elementIdFault(id);
   if (why !== null) throw new PlainError(`Atlas cannot make a file for the element whose id is ${JSON.stringify(id)}: ${why}.`);
 }
 
