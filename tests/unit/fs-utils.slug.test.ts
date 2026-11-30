@@ -1,5 +1,5 @@
 /**
- * slugify + elementFilename + idTail + parseIdFromFilename — the Folder Format
+ * slugify + elementFilename + parseIdFromFilename — the Folder Format
  * naming contract.
  *
  * Locks the file-naming contract for the FsFolderStore: every on-disk element
@@ -12,12 +12,10 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  ID_TAIL_LEN,
   SLUG_MAX_LEN,
   elementFilename,
   elementFilenameFullId,
   idFromFilename,
-  idTail,
   parseIdFromFilename,
   sameFsName,
   slugify,
@@ -98,28 +96,8 @@ describe('slugify', () => {
   });
 });
 
-describe('idTail', () => {
-  it('returns the whole id when at or under the tail length', () => {
-    expect(idTail('char-1')).toBe('char-1');
-    expect(idTail('uuid-123')).toBe('uuid-123'); // exactly 8
-  });
-
-  it('returns the last 8 chars of a canonical uuid (never contains a hyphen)', () => {
-    expect(idTail(UUID)).toBe('0d2a8c2b');
-    expect(idTail(UUID)).toHaveLength(ID_TAIL_LEN);
-    expect(idTail(UUID)).not.toContain('-');
-  });
-
-  it('is deterministic — same id, same tail, no neighbors involved', () => {
-    expect(idTail(UUID)).toBe(idTail(UUID));
-  });
-
-  it('falls back to the hyphen-stripped tail when a raw slice would break the separator', () => {
-    // Raw slice(-8) of these fixture ids would contain `--` / start with `-`.
-    expect(idTail('fixture-id-foo--bar1')).not.toContain('--');
-    expect(idTail('ends-with-hyphen-abcdefg')).not.toMatch(/^-/);
-  });
-});
+// The id's tail is the SDK's (folder spec §3.2): its cases are `id-tail.cases.json`,
+// replayed in `tests/unit/folder-writer-cases.test.ts`.
 
 describe('elementFilename', () => {
   it('slugifies the name and appends the short tail', () => {
@@ -191,6 +169,12 @@ describe('sameFsName (case-folding equivalence)', () => {
 
   it('different names are different', () => {
     expect(sameFsName('alice--a.json', 'alice--b.json')).toBe(false);
+  });
+
+  it('folds as the folder format does (NFC, then simple case folding), not by toLowerCase', () => {
+    expect(sameFsName('bob--1234567ς.json', 'bob--1234567σ.json')).toBe(true); // final and medial sigma
+    expect(sameFsName('é.json', 'é.json')).toBe(true); // NFD and NFC
+    expect(sameFsName('K1.json', 'k1.json')).toBe(true); // the Kelvin sign
   });
 });
 

@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.52',
+    date: '2026-11-30',
+    theme: 'A file from another tool keeps its name',
+    entries: [
+      {
+        id: 'id-that-names-no-file-kept',
+        title: 'An element whose id cannot name a file keeps the file it came in',
+        body: 'A folder or world file made by another tool can hold an element whose id could never be a file name, such as "../x" or "con". Atlas now opens such an element as any other and saves your edits into the file it came in, keeping that name even when you rename the element. The notice above the element list says how many are kept in their own file, and hovering it names each file and id. Before, Atlas tried to rename the file after the id, which failed or, for a world file, kept the world from opening.',
+        tags: ['folders', 'fix'],
+      },
+      {
+        id: 'names-fold-like-the-disk',
+        title: 'A new file name never lands on another file',
+        body: 'Atlas now treats two file names as one the way Windows and macOS disks do, including letters such as the two Greek sigmas, and counts as taken every element file it does not read, such as one it cannot read, a second copy or a name ending in .JSON. So a new or renamed element never writes over another file that holds anything, a file with merge conflict markers stays as it is when a sync brings down the element it was for, and a second picture whose name differs from the first only in capitals no longer replaces it.',
+        tags: ['folders', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.125.51',
     date: '2026-11-28',
     theme: 'A date said in the calendar of the chart',
