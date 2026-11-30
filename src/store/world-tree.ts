@@ -18,6 +18,7 @@
 import { PlainError } from '../core/plain-error';
 import { ATLAS_INTERNAL_DIR } from '../core/constants';
 import { slugify } from './fs-utils';
+import { fileNameFault, foldName } from '@onlyworlds/sdk/folder';
 
 export const MOVE_INCOMING_FILE = 'move-incoming.json';
 const WORLD_FILE = 'world.json';
@@ -70,21 +71,21 @@ export async function walkWorld(dir: FileSystemDirectoryHandle): Promise<TreeFil
   return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
-/** Characters and endings Windows refuses in a file or folder name. */
-const ILLEGAL = /[:*?"<>|\u0000-\u001f]|[. ]$/;
-
 /**
- * The first name a folder on a drive cannot hold: two paths that differ only
- * in capital letters (NTFS and APFS fold case, so one would overwrite the
- * other), or a segment Windows refuses. `null` when every name travels.
+ * The first name a folder on a drive cannot hold: two paths that are one name
+ * once folded as the folder format folds names (`foldName`: NFC, then simple
+ * case folding; NTFS and APFS would keep one file for both), or a segment
+ * the world file's name check refuses (`fileNameFault`: reserved and control
+ * characters, a trailing dot or space, a Windows device name). `null` when
+ * every name travels.
  */
 export function unportableName(paths: string[]): { kind: 'case'; a: string; b: string } | { kind: 'illegal'; path: string } | null {
   for (const p of paths) {
-    if (p.split('/').some(seg => ILLEGAL.test(seg))) return { kind: 'illegal', path: p };
+    if (p.split('/').some(seg => fileNameFault(seg) !== null)) return { kind: 'illegal', path: p };
   }
   const seen = new Map<string, string>();
   for (const p of paths) {
-    const folded = p.toLowerCase();
+    const folded = foldName(p);
     const prior = seen.get(folded);
     if (prior !== undefined && prior !== p) return { kind: 'case', a: prior, b: p };
     seen.set(folded, p);
@@ -126,7 +127,7 @@ export async function copyWorldTree(
   const bad = unportableName(files.map(f => f.path));
   if (bad) {
     throw new PlainError(bad.kind === 'case'
-      ? `Two files in this world, "${bad.a}" and "${bad.b}", differ only in capital letters, and a folder on your drive cannot hold both. Nothing was moved.`
+      ? `Two files in this world, "${bad.a}" and "${bad.b}", are one name on some drives: their letters differ only in case, in how an accent is written, or in a letter's form, such as the Greek final sigma. Nothing was moved.`
       : `A file in this world, "${bad.path}", has a name a folder on your drive cannot hold. Nothing was moved.`);
   }
   await writeFile(dst, `${ATLAS_INTERNAL_DIR}/${MOVE_INCOMING_FILE}`, JSON.stringify({ move_id: opts.moveId }));

@@ -56,6 +56,57 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.53',
+    date: '2026-12-01',
+    theme: 'A value checked by the same rule OnlyWorlds uses',
+    entries: [
+      {
+        id: 'wrong-kind-by-the-sdk',
+        title: 'A number written as text waits to be fixed',
+        body: 'Atlas now checks what it sends by the same rule OnlyWorlds uses. A whole-number field holding "7" as text, or a text field holding a number, a yes or no or a list, is held back from sync and named in the sync message and in Settings, with what the field takes. An empty text in a whole-number field stays unset. An import that finds a number in a text field writes it as its text.',
+        tags: ['sync', 'fix'],
+      },
+      {
+        id: 'setting-named-in-its-words',
+        title: 'A world setting is named in its own words',
+        body: 'When a world setting differs between this copy and OnlyWorlds, the conflict row now names it as the screen that sets it does, such as The now or Where recorded history starts, instead of its key. Keep mine names a setting of another kind the same way when it refuses it.',
+        tags: ['sync'],
+      },
+    ],
+  },
+  {
+    version: '1.125.52',
+    date: '2026-11-30',
+    theme: 'A file from another tool keeps its name',
+    entries: [
+      {
+        id: 'id-that-names-no-file-kept',
+        title: 'An element whose id cannot name a file keeps the file it came in',
+        body: 'A folder or world file made by another tool can hold an element whose id could never be a file name, such as "../x" or "con". Atlas now opens such an element as any other and saves your edits into the file it came in, keeping that name even when you rename the element. The notice above the element list says how many are kept in their own file, and hovering it names each file and id. Before, Atlas tried to rename the file after the id, which failed or, for a world file, kept the world from opening.',
+        tags: ['folders', 'fix'],
+      },
+      {
+        id: 'names-fold-like-the-disk',
+        title: 'A new file name never lands on another file',
+        body: 'Atlas now treats two file names as one the way Windows and macOS disks do, including letters such as the two Greek sigmas, and counts as taken every element file it does not read, such as one it cannot read, a second copy or a name ending in .JSON. So a new or renamed element never writes over another file that holds anything, a file with merge conflict markers stays as it is when a sync brings down the element it was for, and a second picture whose name differs from the first only in capitals no longer replaces it.',
+        tags: ['folders', 'fix'],
+      },
+    ],
+  },
+  {
+    version: '1.125.51',
+    date: '2026-11-28',
+    theme: 'A date said in the calendar of the chart',
+    entries: [
+      {
+        id: 'dated-notice-speaks-calendar',
+        title: 'The notice after dating on the timeline speaks the calendar',
+        body: 'After you drop or drag an element to a date on the timeline, the notice said the bare number, such as "Dated Treaty of Soft Landings to 267", while the chart beside it said Year 17 YSL. It now says the date in the calendar the chart is using, and the number only when there is none.',
+        tags: ['charts', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.125.50',
     date: '2026-11-28',
     theme: 'Settings kept, and a flip that says what it rounded',

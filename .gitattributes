@@ -3,3 +3,6 @@
 # every commit that touched it). Working copies follow this too; Windows tools
 # that write CRLF get renormalised at staging instead of re-flipping the blob.
 * text=auto eol=lf
+
+# The folder writer case files are vendored byte for byte from schema-dist; their sha256 is checked.
+tests/fixtures/folder-writer/*.json -text

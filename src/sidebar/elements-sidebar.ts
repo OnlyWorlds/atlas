@@ -31,7 +31,7 @@ import { roomOf } from '../core/element-room';
 import { panMapTabTo } from '../tabs/right/map-tab';
 import { revealPinsOnMap } from '../tabs/right/map-tab-pins';
 import { locateTargetFor } from './pin-locate';
-import { answerHeldBatch, dismissDiskNotice, getDiskNotice, notSyncedNow, onDiskNotice, setDiskShowOnly } from '../core/live-folder';
+import { answerHeldBatch, dismissDiskNotice, getDiskNotice, keptInOwnFileLabel, keptInOwnFileTip, notSyncedNow, onDiskNotice, pinnedShown, setDiskShowOnly } from '../core/live-folder';
 import { isCoarsePointer } from '../core/pointer';
 import { renderGate } from '../ui/render-gate';
 import { madeByOf, rosterHasAgent, rosterKinds, type MadeBy } from '../core/made-by';
@@ -494,7 +494,8 @@ export function mountElementsBody(mount: ElementsBodyMount): () => void {
   let lastDiskBar = '';
   function renderDiskBar(): void {
     const n = getDiskNotice();
-    const active = !!n && (n.marked.size > 0 || n.unreadable.length > 0 || n.removed.length > 0 || !!n.held);
+    const pinned = n ? pinnedShown(n, getState().data.elements) : [];
+    const active = !!n && (n.marked.size > 0 || n.unreadable.length > 0 || pinned.length > 0 || n.removed.length > 0 || !!n.held);
     const parts: string[] = [];
     if (n && n.marked.size > 0) {
       parts.push(`<span class="atlas-disk-notice-count">${n.marked.size} changed on disk</span>`);
@@ -514,6 +515,10 @@ export function mountElementsBody(mount: ElementsBodyMount): () => void {
     if (n && n.unreadable.length > 0) {
       const tip = `Atlas cannot read these files as elements and leaves them as they are; an element it was already showing keeps its last good copy: ${n.unreadable.join(', ')}`;
       parts.push(`<span class="atlas-disk-notice-warn" title="${escapeAttr(tip)}">${n.unreadable.length} cannot be read</span>`);
+    }
+    // Read and shown, so a part of their own, not counted in "cannot be read" (conv. 201).
+    if (pinned.length > 0) {
+      parts.push(`<span class="atlas-disk-notice-warn" title="${escapeAttr(keptInOwnFileTip(pinned))}">${escapeAttr(keptInOwnFileLabel(pinned.length))}</span>`);
     }
     const held = n?.held
       ? `<div class="atlas-disk-notice-held">Sync is waiting: ${n.held.count} elements changed on disk. `

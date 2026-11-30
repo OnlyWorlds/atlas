@@ -364,6 +364,13 @@ export interface FolderStore {
    * index or rescan found, so a file fixed since drops out (conv. 176).
    */
   unreadableFiles(): string[];
+
+  /**
+   * Served elements whose id cannot name a file (folder spec §3.2, `elementIdFault`):
+   * each is read and shown as any other, saved only into the file it was read from,
+   * and never given a name made from its id (conv. 201). From the last index or rescan.
+   */
+  pinnedFiles(): Array<{ type: ElementType; filename: string; id: string }>;
 }
 
 /** One element file that changed on disk behind Atlas's back. */
@@ -373,8 +380,10 @@ export interface DiskChange {
   kind: 'changed' | 'created' | 'deleted' | 'unreadable';
   /** The body Atlas served before (changed, deleted). */
   before?: Element;
-  /** Unreadable files: the file name (the id may be unknowable). */
+  /** Unreadable files: the file name (the id may be unknowable). A pinned element's file too. */
   filename?: string;
+  /** A created or changed element whose id cannot name a file: kept in `filename` (conv. 201). */
+  pinned?: true;
 }
 
 export interface RescanResult {

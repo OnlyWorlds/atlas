@@ -96,6 +96,16 @@ describe('copyWorldTree', () => {
     await expect(copyWorldTree(as(src), as(dst), { moveId: 'm' })).rejects.toThrow(/Ana\.json.*ana\.json|ana\.json.*Ana\.json/);
     expect(dst.list()).toEqual([]);
   });
+
+  it('says a fold pair is one name on some drives, by case or by how an accent is written (conv. 201)', async () => {
+    const src = world();
+    src.put('elements/character/é.json', '{"id":"a"}');
+    src.put('elements/character/é.json', '{"id":"b"}');
+    const dst = new FakeDirHandle('dst');
+    const err = await copyWorldTree(as(src), as(dst), { moveId: 'm' }).then(() => null, (e: Error) => e);
+    expect(err?.message).toMatch(/^Two files in this world, "elements\/character\/.+\.json" and "elements\/character\/.+\.json", are one name on some drives: their letters differ only in case, in how an accent is written, or in a letter's form, such as the Greek final sigma\. Nothing was moved\.$/);
+    expect(dst.list()).toEqual([]);
+  });
 });
 
 describe('unportableName', () => {
@@ -106,6 +116,13 @@ describe('unportableName', () => {
       expect(unportableName([bad]), JSON.stringify(bad)).toMatchObject({ kind: 'illegal' });
     }
     expect(unportableName(['elements/character/ana--0192a000.json', 'media/Map 1.png'])).toBeNull();
+  });
+
+  it('folds as the folder format does and refuses a device name (folder spec §3.2: foldName, fileNameFault)', () => {
+    expect(unportableName(['e/bob--1234567ς.json', 'e/bob--1234567σ.json'])).toMatchObject({ kind: 'case' }); // final and medial sigma
+    expect(unportableName(['e/é.json', 'e/é.json'])).toMatchObject({ kind: 'case' }); // NFD and NFC
+    expect(unportableName(['media/con/a.png'])).toMatchObject({ kind: 'illegal' });
+    expect(unportableName(['elements/character/con.json'])).toMatchObject({ kind: 'illegal' });
   });
 });
 

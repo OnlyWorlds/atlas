@@ -130,7 +130,7 @@ describe('re-key on the real folder store', () => {
 
     const run = startRekey(s, { worldId: 'w1', ids: [O], mintId: mintOnce() });
     await expect(run).rejects.toBeInstanceOf(RekeyRefusedError);
-    await expect(run).rejects.toThrow(/elements\/.*spatial\//);
+    await expect(run).rejects.toThrow('Old Map v2 has two files in this world. Remove the one you do not want, then try again.');
 
     await s.awaitTidies();
     expect(await s.hasRekeyJournal()).toBe(false);

@@ -34,6 +34,13 @@ import { CorruptFileError } from '../../src/store/fs-utils';
 import { withoutSeatSecret } from '../../src/core/seat';
 import { HIDDEN_SHOWN_ONLINE } from '../../src/core/hidden-mark';
 import { BASELINE_UNKNOWN, isBaselineUnknown } from '../../src/core/baseline-unknown';
+import { elementIdFault } from '@onlyworlds/sdk/folder';
+
+/** FsFolderStore's create refusal (folder spec §3.2, conv. 201), its sentence word for word. */
+function refuseIdThatNamesNoFile(id: string): void {
+  const why = elementIdFault(id);
+  if (why !== null) throw new PlainError(`Atlas cannot make a file for the element whose id is ${JSON.stringify(id)}: ${why}.`);
+}
 
 const defaultMeta: WorldMeta = { id: 'mock-world', name: 'mock world' };
 const defaultSyncState: SyncState = {
@@ -160,6 +167,7 @@ export class MockFolderStore implements FolderStore {
   async createElement(type: ElementType, data: Partial<Element>): Promise<Element> {
     this.assertWritable();
     const id = (data.id as string) ?? newElementId();
+    refuseIdThatNamesNoFile(id); // as FsFolderStore does (conv. 201)
     // Mirrors FsFolderStore's pin-uniqueness guard. Convention 20: a
     // fake that accepts what production rejects produces confident-wrong
     // tests. Both stores read the SAME predicate so they cannot drift.
@@ -471,6 +479,7 @@ export class MockFolderStore implements FolderStore {
     _opts?: { bindingFrom?: string },
   ): Promise<{ created: boolean; element: Element }> {
     this.assertWritable();
+    refuseIdThatNamesNoFile(body.id); // as FsFolderStore does (conv. 201)
     return this.writeChain.run(body.id, async () => {
       const existing = this.elements.get(body.id);
       if (existing) return { created: false, element: structuredClone(existing) };
@@ -522,6 +531,12 @@ export class MockFolderStore implements FolderStore {
   unreadable: string[] = [];
   unreadableFiles(): string[] {
     return [...this.unreadable];
+  }
+
+  /** The mock names no files; a test sets what an index would have pinned (conv. 201). */
+  pinned: Array<{ type: ElementType; filename: string; id: string }> = [];
+  pinnedFiles(): Array<{ type: ElementType; filename: string; id: string }> {
+    return this.pinned.map(p => ({ ...p }));
   }
 
   // ---- Sync-relevant reads ----

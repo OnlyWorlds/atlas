@@ -137,9 +137,10 @@ export async function startRekey(
     if (el.server_updated_at && !opts.allowStaleBaseline) {
       throw new RekeyRefusedError(`${el.name || id} is already uploaded; it keeps its id.`);
     }
-    // Its other copy would stay behind and come back as a twin.
+    // Its other copy would stay behind and come back as a twin. The two files may sit in two
+    // layouts, or in one folder (a second copy the open could not set aside, conv. 201).
     if (store.hasShadowCopy(id)) {
-      throw new RekeyRefusedError(`${el.name || id} has two files, one under elements/ and one under spatial/. Remove the one you do not want, then try again.`);
+      throw new RekeyRefusedError(`${el.name || id} has two files in this world. Remove the one you do not want, then try again.`);
     }
     const at = given ? undefined : arrivalOf(el);
     const n = given ?? mint(at !== undefined && Number.isFinite(at) ? Math.floor(at) : undefined);
