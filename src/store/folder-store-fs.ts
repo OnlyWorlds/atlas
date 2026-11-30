@@ -1412,8 +1412,16 @@ export class FsFolderStore implements FolderStore {
     // unstatted this pass (a file another program holds still holds its name, conv. 201).
     const scanned = new Set<string>(scannedTypes);
     const listed = new Set(seen.map(s => otherFileKey(s.type, s.layout, s.filename)));
+    const droppedIds = new Set<string>();
     for (const [key, rec] of this.otherFileStamps) {
-      if (scanned.has(rec.type) && !listed.has(key)) this.otherFileStamps.delete(key);
+      if (scanned.has(rec.type) && !listed.has(key)) {
+        this.otherFileStamps.delete(key);
+        if (rec.id !== null) droppedIds.add(rec.id);
+      }
+    }
+    // An id whose last other copy is gone is no longer shadowed: a re-key may run again (conv. 201).
+    for (const id of droppedIds) {
+      if (![...this.otherFileStamps.values()].some(r => r.id === id)) this.shadowedIds.delete(id);
     }
     // Names held but never read: this listing's, for every scanned type (conv. 201).
     for (const key of [...this.unreadJsonNames]) {

@@ -143,6 +143,42 @@ describe('a lone surrogate names no media folder either (round 2, M1)', () => {
   });
 });
 
+describe('an id is no longer shadowed once its second copy is gone (round 4, M1)', () => {
+  it('R4-2: the copy the quarantine could not move, removed by hand: a rescan clears the shadow and the re-key runs', async () => {
+    const dir = await memoryDirectoryWith([WORLD,
+      { path: '.atlas/quarantine', data: enc('a file') },
+      { path: 'elements/character/a.json', data: json({ id: U1, type: 'character', name: 'Bob', description: 'served copy' }) },
+      { path: 'elements/character/bob--0000aaa1.json', data: json({ id: U1, type: 'character', name: 'Bob', description: 'SOMEONE ELSES EDIT' }) }]);
+    const store = await openStore(dir);
+    expect(store.hasShadowCopy(U1)).toBe(true);
+    const chars = await (await dir.getDirectoryHandle('elements')).getDirectoryHandle('character');
+    await chars.removeEntry('bob--0000aaa1.json');
+    await store.rescanDisk();
+    expect(store.hasShadowCopy(U1)).toBe(false);
+    const res = await startRekey(store, { worldId: WORLD_ID, ids: [U1] });
+    expect(res.map.has(U1)).toBe(true);
+    expect(await store.hasRekeyJournal()).toBe(false);
+    await store.close();
+  });
+
+  it('R4-3: a rescan\'s second copy, removed again: the next rescan clears the shadow and the re-key runs', async () => {
+    const dir = await memoryDirectoryWith([WORLD, { path: 'elements/character/bob--0000aaa1.json', data: json({ id: U1, type: 'character', name: 'Bob' }) }]);
+    const store = await openStore(dir);
+    const chars = await (await dir.getDirectoryHandle('elements')).getDirectoryHandle('character');
+    const w = await (await chars.getFileHandle('copy.json', { create: true })).createWritable();
+    await w.write(JSON.stringify({ id: U1, type: 'character', name: 'Bob', description: 'agent' }));
+    await w.close();
+    await store.rescanDisk();
+    expect(store.hasShadowCopy(U1)).toBe(true);
+    await chars.removeEntry('copy.json');
+    await store.rescanDisk();
+    expect(store.hasShadowCopy(U1)).toBe(false);
+    const res = await startRekey(store, { worldId: WORLD_ID, ids: [U1] });
+    expect(res.map.has(U1)).toBe(true);
+    await store.close();
+  });
+});
+
 describe('a second copy the quarantine could not move holds its name (M4)', () => {
   it('R2-2: its id is marked shadowed, so a re-key refuses it and nothing becomes two elements', async () => {
     const dir = await memoryDirectoryWith([WORLD,
