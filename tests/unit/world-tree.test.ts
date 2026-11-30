@@ -103,7 +103,7 @@ describe('copyWorldTree', () => {
     src.put('elements/character/é.json', '{"id":"b"}');
     const dst = new FakeDirHandle('dst');
     const err = await copyWorldTree(as(src), as(dst), { moveId: 'm' }).then(() => null, (e: Error) => e);
-    expect(err?.message).toMatch(/^Two files in this world, "elements\/character\/.+\.json" and "elements\/character\/.+\.json", are one name on some drives: their letters differ only in case or in how an accent is written\. Nothing was moved\.$/);
+    expect(err?.message).toMatch(/^Two files in this world, "elements\/character\/.+\.json" and "elements\/character\/.+\.json", are one name on some drives: their letters differ only in case, in how an accent is written, or in a letter's form, such as the Greek final sigma\. Nothing was moved\.$/);
     expect(dst.list()).toEqual([]);
   });
 });

@@ -38,7 +38,8 @@
  */
 
 import { PlainError } from '../core/plain-error';
-import { elementIdFault, foldName } from '@onlyworlds/sdk/folder';
+import { foldName } from '@onlyworlds/sdk/folder';
+import { idFault, hasLoneSurrogate } from './id-fault';
 import { refuseMisnamedFolder } from './fixed-names';
 import {
   ATLAS_INTERNAL_DIR,
@@ -1075,6 +1076,7 @@ export class FsFolderStore implements FolderStore {
             console.warn(`[fs-folder-store] could not quarantine ${loser.filename}; left in place`, err);
             // Left in place: somebody's work, unserved, and its name is held (conv. 201).
             this.otherFileStamps.set(otherFileKey(type, layout, loser.filename), { stamp: stampKey(loser.stamp), id, type });
+            this.shadowedIds.add(id); // a second copy: the re-key refuses the id, as for a rescan's second copy
           });
         }
       }
@@ -1703,7 +1705,7 @@ export class FsFolderStore implements FolderStore {
    * the same way. `{ heldBy }` when both are held (conv. 201): the caller keeps
    * the element's own file, or a create throws. Runtime stickiness for EXISTING
    * files is handled by writeElementAndRename, not here. An id with no index
-   * entry is asked `elementIdFault` first: no name is ever made from a refused id.
+   * entry is asked `idFault` first: no name is ever made from a refused id.
    */
   private resolveFilename(type: ElementType, layout: LayoutDir, id: string, name: string | null | undefined): string | { heldBy: { id: string } | { file: string } } {
     if (!this.fileIndex.has(id)) assertIdNamesFile(id);
@@ -2315,7 +2317,7 @@ export class FsFolderStore implements FolderStore {
     this.bodyCache.delete(elem.id);
   }
 
-  /** An element's own file, or (no index entry) the name its id makes, asked `elementIdFault` first (conv. 201). */
+  /** An element's own file, or (no index entry) the name its id makes, asked `idFault` first (conv. 201). */
   private fileOrMadeName(id: string, name: string | null | undefined): string {
     const entry = this.indexEntry(id);
     if (entry) return entry.filename;
@@ -2366,7 +2368,7 @@ export class FsFolderStore implements FolderStore {
   async addMedia(elementId: string, file: File, folder = 'default'): Promise<MediaItem> {
     this.assertWritable();
     // The id is a folder name here: refused up front, before any handle (conv. 201).
-    const why = elementIdFault(elementId);
+    const why = idFault(elementId);
     if (why !== null) throw new PlainError(`Atlas cannot keep files for the element whose id is ${quoteId(elementId)}: ${why}.`);
     const mediaRoot = await getDir(this.requireRoot(), [MEDIA_DIR, elementId, folder]);
     const id = newId();
@@ -2516,13 +2518,15 @@ export class FsFolderStore implements FolderStore {
 
   async removeMediaDir(elementId: string): Promise<void> {
     this.assertWritable();
+    // A lone surrogate is converted, not refused: the folder the browser found would be another id's (conv. 201).
+    if (hasLoneSurrogate(elementId)) return;
     const mediaRoot = await tryGetDir(this.requireRoot(), [MEDIA_DIR]);
     if (!mediaRoot) return;
     try {
       await mediaRoot.removeEntry(elementId, { recursive: true });
     } catch (err) {
-      // The browser refuses a name it cannot hold (`../x`): there is no such folder (conv. 201).
-      if (!isNotFound(err) && !isRefusedName(err, elementId)) throw err;
+      // For an id that cannot name a file, any error is no folder here: giving up keeps the files (conv. 201).
+      if (!isNotFound(err) && !isRefusedName(err, elementId, true)) throw err;
     }
   }
 
@@ -2533,9 +2537,13 @@ export class FsFolderStore implements FolderStore {
    * (a TypeError) reads as no folder.
    */
   private async mediaDirOf(elementId: string): Promise<FileSystemDirectoryHandle | null> {
+    // A lone surrogate is converted, not refused: the folder found would be another id's (conv. 201).
+    if (hasLoneSurrogate(elementId)) return null;
     try {
       return await tryGetDir(this.requireRoot(), [MEDIA_DIR, elementId]);
     } catch (err) {
+      // Only the browser's refusal of the name (or not found, which `tryGetDir` reads) is no folder:
+      // any other error throws, so a re-key keeps its journal and recovery retries the copy.
       if (isRefusedName(err, elementId)) return null;
       throw err;
     }
@@ -2867,7 +2875,7 @@ export class FsFolderStore implements FolderStore {
     try {
       const entry = this.indexEntry(id);
       // No entry and an id that names no file: nothing to read back, and no handle asked (conv. 201).
-      const filename = entry?.filename ?? (elementIdFault(id) === null ? elementFilename(id, elem.name) : null);
+      const filename = entry?.filename ?? (idFault(id) === null ? elementFilename(id, elem.name) : null);
       const dir = filename === null ? null : await this.dirForElement(id, type);
       const readback = dir && filename !== null ? await readJson<Element>(dir, filename) : null;
       const writtenDesc = typeof elem.description === 'string' ? (elem.description as string).slice(0, 60) : undefined;
@@ -3071,16 +3079,7 @@ function otherFileKey(type: ElementType, layout: LayoutDir, filename: string): s
  * pure test asked at the write, so it cannot go stale.
  */
 export function isPinnedId(id: unknown): boolean {
-  return typeof id === 'string' && id !== '' && (elementIdFault(id) !== null || hasLoneSurrogate(id));
-}
-
-/**
- * Not well formed (`!id.isWellFormed()`): a lone surrogate, which a JSON body can carry
- * (`"\ud800"`). The browser hands names to the disk as USVStrings, turning it into
- * U+FFFD, so two ids Atlas tells apart could land on one file: such an element is pinned.
- */
-function hasLoneSurrogate(id: string): boolean {
-  return /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(id);
+  return typeof id === 'string' && id !== '' && idFault(id) !== null;
 }
 
 /** An id (or a file name) as the folder writer names it in a refusal: JSON text, its quotes included. */
@@ -3090,17 +3089,18 @@ function quoteId(id: string): string {
 
 /** Before any handle: an id that cannot name a file is never given one (folder spec §3.2, conv. 201). */
 function assertIdNamesFile(id: string): void {
-  const why = elementIdFault(id);
+  const why = idFault(id);
   if (why !== null) throw new PlainError(`Atlas cannot make a file for the element whose id is ${quoteId(id)}: ${why}.`);
 }
 
 /**
- * For an id that cannot name a file, any error asking for its media folder reads as no folder:
- * the browser's refusal of the name (a TypeError in Chromium), or whatever another engine or
- * disk answers. For any other id an error is a real one.
+ * For an id that cannot name a file, the browser's refusal of the name when its media folder is
+ * asked for (a TypeError in Chromium) reads as no folder. `anyError` widens it to every error,
+ * for a removal, which keeps the files when it gives up. For any other id an error is a real one.
  */
-function isRefusedName(_err: unknown, id: string): boolean {
-  return elementIdFault(id) !== null;
+function isRefusedName(err: unknown, id: string, anyError = false): boolean {
+  if (idFault(id) === null) return false;
+  return anyError || err instanceof TypeError || (err as { name?: unknown } | null)?.name === 'TypeError';
 }
 
 /** A name that is `.json` once folded but not as written (`.JSON`): never read, but held (conv. 201). */

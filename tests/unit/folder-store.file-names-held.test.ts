@@ -122,7 +122,43 @@ describe('an id that is not well formed is pinned (M3)', () => {
   });
 });
 
+describe('a lone surrogate names no media folder either (round 2, M1)', () => {
+  it('R2-1: listMedia, addMedia and a re-key of abc\\uD800 never reach the media of abc\\uFFFD', async () => {
+    const mid = '0192b000-0000-7000-8000-00000000dddd';
+    const dir = await foldingDirectoryWith([WORLD,
+      { path: 'elements/character/e0.json', data: enc('{"id":"abc\\ud800","type":"character","name":"Lone"}') },
+      { path: 'elements/character/e1.json', data: enc('{"id":"abc\\ufffd","type":"character","name":"Other"}') },
+      { path: 'media/abc�/gallery/other.png', data: enc('OTHERS-IMAGE') },
+      { path: `media/abc�/gallery/${mid}.meta.json`, data: json({ id: mid, element_id: 'abc�', folder: 'gallery', filename: 'other.png', mime: 'image/png', size_bytes: 12, added_at: '2026-11-30T18:00:00Z' }) }],
+      new UsvDirHandle(''));
+    const store = await openStore(dir);
+    expect(await store.listMedia('abc\uD800')).toEqual([]);
+    const file = Object.assign(new File([enc('LONE')], 'lone.png', { type: 'image/png' }), { arrayBuffer: async () => enc('LONE').buffer });
+    await expect(store.addMedia('abc\uD800', file, 'gallery')).rejects.toThrow(
+      'Atlas cannot keep files for the element whose id is "abc\\ud800": it holds half of a character.');
+    const res = await startRekey(store, { worldId: WORLD_ID, ids: ['abc\uD800'] });
+    expect(await store.listMedia(res.map.get('abc\uD800')!)).toEqual([]);
+    expect((await store.listMedia('abc�')).map(m => m.filename)).toEqual(['other.png']);
+    await store.close();
+  });
+});
+
 describe('a second copy the quarantine could not move holds its name (M4)', () => {
+  it('R2-2: its id is marked shadowed, so a re-key refuses it and nothing becomes two elements', async () => {
+    const dir = await memoryDirectoryWith([WORLD,
+      { path: '.atlas/quarantine', data: enc('a file') },
+      { path: 'elements/character/a.json', data: json({ id: U1, type: 'character', name: 'Bob', description: 'served copy' }) },
+      { path: 'elements/character/bob--0000aaa1.json', data: json({ id: U1, type: 'character', name: 'Bob', description: 'SOMEONE ELSES EDIT' }) }]);
+    const store = await openStore(dir);
+    expect(store.hasShadowCopy(U1)).toBe(true);
+    await expect(startRekey(store, { worldId: WORLD_ID, ids: [U1] })).rejects.toThrow();
+    expect(await store.hasRekeyJournal()).toBe(false);
+    await store.close();
+    const again = await openStore(dir);
+    expect((await again.listElements()).map(e => e.id)).toEqual([U1]);
+    await again.close();
+  });
+
   it('P6b: with .atlas/quarantine a file, the copy left in place keeps its text through the tidy', async () => {
     const dir = await memoryDirectoryWith([WORLD,
       { path: '.atlas/quarantine', data: enc('a file where the folder would be') },
@@ -132,6 +168,31 @@ describe('a second copy the quarantine could not move holds its name (M4)', () =
     const after = await files(dir, 'character');
     expect(JSON.parse(after.find(f => f.name === 'bob--0000aaa1.json')!.text).description).toBe('SOMEONE ELSES EDIT');
     expect(after.map(f => JSON.parse(f.text).description).sort()).toEqual(['SOMEONE ELSES EDIT', 'served copy']);
+    await store.close();
+  });
+});
+
+describe('a refused id\'s media copy reads only the browser\'s refusal as no folder (round 2, S2)', () => {
+  it('R2-3: any other error asking for media/con/ throws, so the files are never removed uncopied', async () => {
+    const mid = '0192b000-0000-7000-8000-00000000dddd';
+    const dir = await foldingDirectoryWith([WORLD,
+      { path: 'elements/character/c.json', data: json({ id: 'con', type: 'character', name: 'Cove' }) },
+      { path: 'media/con/gallery/cove.png', data: enc('COVE') },
+      { path: `media/con/gallery/${mid}.meta.json`, data: json({ id: mid, element_id: 'con', folder: 'gallery', filename: 'cove.png', mime: 'image/png', size_bytes: 4, added_at: '2026-11-30T18:00:00Z' }) }]);
+    const store = await openStore(dir);
+    const media = await (dir as unknown as { getDirectoryHandle(n: string): Promise<{ getDirectoryHandle: (n: string, o?: unknown) => Promise<unknown> }> }).getDirectoryHandle('media');
+    const real = media.getDirectoryHandle.bind(media);
+    let once = true;
+    media.getDirectoryHandle = async (n: string, o?: unknown) => {
+      if (n === 'con' && once) { once = false; throw Object.assign(new Error('busy'), { name: 'NotReadableError' }); }
+      return real(n, o);
+    };
+    const n = '0192b000-0000-7000-8000-00000000eeee';
+    await expect(store.copyMediaDir('con', n)).rejects.toThrow('busy');
+    // The re-key's step stops there; its recovery copies again, and only then removes.
+    expect(await store.copyMediaDir('con', n)).toBe(2);
+    await store.removeMediaDir('con');
+    expect((await listWithBodies(dir, ['media', n, 'gallery'])).map(f => f.name)).toEqual([`${mid}.meta.json`, 'cove.png']);
     await store.close();
   });
 });

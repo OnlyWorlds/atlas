@@ -127,7 +127,7 @@ export async function copyWorldTree(
   const bad = unportableName(files.map(f => f.path));
   if (bad) {
     throw new PlainError(bad.kind === 'case'
-      ? `Two files in this world, "${bad.a}" and "${bad.b}", are one name on some drives: their letters differ only in case or in how an accent is written. Nothing was moved.`
+      ? `Two files in this world, "${bad.a}" and "${bad.b}", are one name on some drives: their letters differ only in case, in how an accent is written, or in a letter's form, such as the Greek final sigma. Nothing was moved.`
       : `A file in this world, "${bad.path}", has a name a folder on your drive cannot hold. Nothing was moved.`);
   }
   await writeFile(dst, `${ATLAS_INTERNAL_DIR}/${MOVE_INCOMING_FILE}`, JSON.stringify({ move_id: opts.moveId }));
