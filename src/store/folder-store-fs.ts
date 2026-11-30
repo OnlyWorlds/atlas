@@ -1142,8 +1142,10 @@ export class FsFolderStore implements FolderStore {
         // The format's one order (§3.2): by code point, as the SDK's writer assigns names.
         for (const id of [...ids].sort(codePointCompare)) {
           if (!this.root) return;
-          // A pinned element keeps the file it came in (conv. 201).
-          if (isPinnedId(id)) continue;
+          // A pinned element keeps the file it came in (conv. 201). So does an id with a second
+          // copy left in this folder: renamed, the served file could sort after the copy, and the
+          // next open would serve the copy instead of the person's edits.
+          if (isPinnedId(id) || this.shadowedIds.has(id)) continue;
           await this.writeChain.run(id, async () => {
             if (!this.root) return;
             const entry = this.fileIndex.get(id);
@@ -2108,8 +2110,10 @@ export class FsFolderStore implements FolderStore {
     // write layout.
     const entry = this.indexEntry(id);
     // A PINNED element (conv. 201) is saved into the file it was read from and keeps that name,
-    // whatever its new name: no name is ever made from its id.
-    if (entry && isPinnedId(id)) {
+    // whatever its new name: no name is ever made from its id. So is an element with a second
+    // copy in the world (shadowed): renamed, its served file could sort after the copy, and the
+    // next open would serve the copy, not the edit just saved.
+    if (entry && (isPinnedId(id) || this.shadowedIds.has(id))) {
       const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(entry.layout, entry.type));
       await this.writeElementFile(dir, entry.filename, next);
       this.setIndex(id, entry.type, entry.layout, entry.filename);
@@ -3103,6 +3107,8 @@ function isRefusedName(err: unknown, id: string, anyError = false): boolean {
 }
 
 /**
+ * Mirrors the SDK's `LONE_SURROGATE` rule (`elementIdFault` since 4.227.1, "it holds half of
+ * a surrogate pair"); keep the two the same.
  * Whether the browser hands this id to the disk as written. One holding half of a surrogate
  * pair (`elementIdFault` refuses it) is converted to U+FFFD instead of refused, so the media
  * calls must not ask for its folder at all: they would find another id's (conv. 201).

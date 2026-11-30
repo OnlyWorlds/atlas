@@ -151,11 +151,15 @@ describe('a second copy the quarantine could not move holds its name (M4)', () =
       { path: 'elements/character/bob--0000aaa1.json', data: json({ id: U1, type: 'character', name: 'Bob', description: 'SOMEONE ELSES EDIT' }) }]);
     const store = await openStore(dir);
     expect(store.hasShadowCopy(U1)).toBe(true);
-    await expect(startRekey(store, { worldId: WORLD_ID, ids: [U1] })).rejects.toThrow();
+    await expect(startRekey(store, { worldId: WORLD_ID, ids: [U1] })).rejects.toThrow(
+      'Bob has two files in this world. Remove the one you do not want, then try again.');
     expect(await store.hasRekeyJournal()).toBe(false);
+    // The tidy left the served copy where it sorts first, so an edit made now is still served at the reopen.
+    expect((await files(dir, 'character')).map(f => f.name)).toEqual(['a.json', 'bob--0000aaa1.json']);
+    await store.updateElement(U1, { description: 'the person\'s edit' });
     await store.close();
     const again = await openStore(dir);
-    expect((await again.listElements()).map(e => e.id)).toEqual([U1]);
+    expect((await again.listElements()).map(e => `${e.id}:${(e as { description?: string }).description}`)).toEqual([`${U1}:the person's edit`]);
     await again.close();
   });
 
