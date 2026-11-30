@@ -16,6 +16,7 @@
 import type { LayoutDir } from '../core/constants';
 import type { ElementType } from '../core/types';
 import { parseBounded, TooDeepError } from './json-depth';
+import { elementFileName, elementFileNameFullId, foldName } from '@onlyworlds/sdk/folder';
 
 const TMP_SUFFIX = '.tmp';
 
@@ -39,7 +40,7 @@ export function elementDirSegmentsIn(layout: LayoutDir, type: ElementType): [str
  * Filename for an element on disk — Folder Format naming rules.
  *
  * Canonical format: `<slug>--<id-tail>.json` where slug is a normalized
- * lowercase version of the element name and id-tail is the LAST 8 characters
+ * lowercase version of the element name and id-tail is the last 8 code points
  * of the element id. Browsable-by-name in the OS file picker; the short tail
  * keeps twins apart without the visual weight of a full uuid.
  *
@@ -57,14 +58,16 @@ export function elementDirSegmentsIn(layout: LayoutDir, type: ElementType): [str
  *   `<full-id>.json`; renamed to slug form on the first update that supplies
  *   a SLUGGABLE name.
  * - A tail that would contain `--` or start with `-` (only possible with
- *   non-uuid fixture ids) falls back to the hyphen-stripped tail.
+ *   non-uuid ids) falls back to the hyphen-stripped tail.
  * - Same-dir filename collision between DIFFERENT ids (two same-named twins
  *   sharing a tail — ~2^-32 per pair) is handled by the store, which falls
  *   back to `elementFilenameFullId`.
+ * - An id that cannot name a file (`elementIdFault`, folder spec §3.2) is
+ *   never given one: the store keeps such an element in the file it came in.
  *
  * Stability: RUNTIME writes are STICKY — a file keeps its current name
  * whenever that name is any valid form for the element's (new) name,
- * compared case-insensitively (case-folding filesystems treat `Alice--x` and
+ * compared by `foldName` (case-folding filesystems treat `Alice--x` and
  * `alice--x` as the SAME entry — renaming between them would delete the file
  * just written). Only the open-time tidy pass converges files toward the
  * short canonical form, with a full occupancy view and id-sorted determinism.
@@ -72,33 +75,24 @@ export function elementDirSegmentsIn(layout: LayoutDir, type: ElementType): [str
  * version-controlled world folders stay quiet.
  */
 export const SLUG_ID_SEP = '--';
-export const ID_TAIL_LEN = 8;
 
-/** Last-8 fragment of an element id, safe to embed after the `--` separator. */
-export function idTail(id: string): string {
-  if (id.length <= ID_TAIL_LEN) return id;
-  const raw = id.slice(-ID_TAIL_LEN);
-  // Canonical uuids never hit this (their last hyphen sits 13 chars from the
-  // end) — this guards odd fixture ids so the separator stays unambiguous.
-  if (raw.includes(SLUG_ID_SEP) || raw.startsWith('-')) {
-    const compact = id.replace(/-/g, '');
-    return compact.length <= ID_TAIL_LEN ? compact : compact.slice(-ID_TAIL_LEN);
-  }
-  return raw;
-}
-
+/**
+ * The short name, from the SDK's one implementation of folder spec §3.2
+ * (since folder format 0.3.26): the tail is the id's last eight CODE POINTS,
+ * dashes dropped first when the cut would begin with one or hold two. Bytes
+ * are unchanged for every id Atlas or keel mints. It does not check the id:
+ * the store asks `elementIdFault` before it makes a name from one.
+ */
 export function elementFilename(id: string, name?: string | null): string {
-  const slug = slugify(name ?? '');
-  return slug ? `${slug}${SLUG_ID_SEP}${idTail(id)}.json` : `${id}.json`;
+  return elementFileName(id, name ?? undefined);
 }
 
 /**
  * Full-id variant, used by the store ONLY when the short-tail candidate is
- * already owned by a different id in the same directory.
+ * already held by another file in the same directory.
  */
 export function elementFilenameFullId(id: string, name?: string | null): string {
-  const slug = slugify(name ?? '');
-  return slug ? `${slug}${SLUG_ID_SEP}${id}.json` : `${id}.json`;
+  return elementFileNameFullId(id, name ?? undefined);
 }
 
 /**
@@ -114,12 +108,13 @@ export function validElementFilenames(id: string, name?: string | null): string[
   return short === full ? [short] : [short, full];
 }
 
-/** Case-insensitive filename equivalence — case-folding filesystems (NTFS,
- * APFS) resolve these to the same physical entry, so the store must never
- * write one and delete the other. Canonical forms are pure lowercase ASCII,
- * so ASCII case-folding is the entire equivalence space. */
+/** One name as the folder format compares names (§3.2, OW-18): NFC, then
+ * simple case folding (the SDK's `foldName`). Case-folding filesystems (NTFS,
+ * APFS) resolve such names to the same physical entry, so the store must
+ * never write one and delete the other. A foreign id can put any letter in a
+ * name, so `toLowerCase` (which keeps σ and ς apart) is not enough. */
 export function sameFsName(a: string, b: string): boolean {
-  return a.toLowerCase() === b.toLowerCase();
+  return a === b || foldName(a) === foldName(b);
 }
 
 /**
