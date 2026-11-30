@@ -131,11 +131,20 @@ function parseQuery(query: string): Record<string, string> {
   return out;
 }
 
+/** A path segment read back: decoded, or as written when it is not valid percent-encoding. */
+function unseg(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
 export function parseHash(hash: string): Route {
   const stripped = hash.replace(/^#?\/?/, '');
   const { path, query } = splitHashAndQuery(stripped);
   if (!path) return { worldId: null, mode: 'welcome' };
-  const parts = path.split('/');
+  const parts = path.split('/').map(unseg);
   const params = parseQuery(query);
 
   // /settings[/:tab] (no world)
@@ -253,8 +262,17 @@ export function navigate(hash: string): void {
 // Deep-link helpers
 // ===========================================================================
 
+/**
+ * One path segment of an address: an id goes in encoded, so an id holding `/`, `?`, `#` or `%` (a folder
+ * written by another tool, conv. 201) stays one segment, and parseHash decodes it back. A canonical id is
+ * unchanged by the encoding.
+ */
+function seg(id: string): string {
+  return encodeURIComponent(id);
+}
+
 export function worldHash(worldId: string): string {
-  return `#/w/${worldId}`;
+  return `#/w/${seg(worldId)}`;
 }
 
 /** Alias of worldHash — the canonical "world home" URL is the bare worldId path. */
@@ -263,28 +281,28 @@ export function homeHash(worldId: string): string {
 }
 
 export function settingsHash(worldId: string | null, tab?: SettingsTab): string {
-  const base = worldId ? `#/w/${worldId}/settings` : '#/settings';
+  const base = worldId ? `#/w/${seg(worldId)}/settings` : '#/settings';
   return tab ? `${base}/${tab}` : base;
 }
 
 export function elementsHash(worldId: string): string {
-  return `#/w/${worldId}/elements`;
+  return `#/w/${seg(worldId)}/elements`;
 }
 
 export function elementHash(worldId: string, elementId: string): string {
-  return `#/w/${worldId}/element/${elementId}`;
+  return `#/w/${seg(worldId)}/element/${seg(elementId)}`;
 }
 
 export function mapHash(worldId: string, mapId: string, elementId?: string): string {
-  const base = `#/w/${worldId}/map/${mapId}`;
-  return elementId ? `${base}/element/${elementId}` : base;
+  const base = `#/w/${seg(worldId)}/map/${seg(mapId)}`;
+  return elementId ? `${base}/element/${seg(elementId)}` : base;
 }
 
 /** Timeline room: `#/w/<worldId>/timeline[/<elementId>]` (selected event). */
 export function timelineHash(worldId: string, elementId?: string): string {
   return elementId
-    ? `#/w/${worldId}/timeline/${elementId}`
-    : `#/w/${worldId}/timeline`;
+    ? `#/w/${seg(worldId)}/timeline/${seg(elementId)}`
+    : `#/w/${seg(worldId)}/timeline`;
 }
 
 /**
@@ -296,29 +314,29 @@ export function timelineHash(worldId: string, elementId?: string): string {
  */
 export function writingHash(worldId: string, narrativeId?: string): string {
   return narrativeId
-    ? `#/w/${worldId}/writing/${narrativeId}`
-    : `#/w/${worldId}/writing`;
+    ? `#/w/${seg(worldId)}/writing/${seg(narrativeId)}`
+    : `#/w/${seg(worldId)}/writing`;
 }
 
 /** Knowledge room: `#/w/<worldId>/knowledge[/<knowledgeId>]`. */
 export function knowledgeHash(worldId: string, knowledgeId?: string): string {
   return knowledgeId
-    ? `#/w/${worldId}/knowledge/${knowledgeId}`
-    : `#/w/${worldId}/knowledge`;
+    ? `#/w/${seg(worldId)}/knowledge/${seg(knowledgeId)}`
+    : `#/w/${seg(worldId)}/knowledge`;
 }
 
 /** Knowledge known-view: `#/w/<worldId>/knowledge/knower/<knowerId>`. */
 export function knowledgeKnowerHash(worldId: string, knowerId: string): string {
-  return `#/w/${worldId}/knowledge/knower/${knowerId}`;
+  return `#/w/${seg(worldId)}/knowledge/knower/${seg(knowerId)}`;
 }
 
 /** Share room: `#/w/<worldId>/share[/<pageId>]`. */
 export function shareHash(worldId: string, pageId?: string): string {
-  return pageId ? `#/w/${worldId}/share/${pageId}` : `#/w/${worldId}/share`;
+  return pageId ? `#/w/${seg(worldId)}/share/${seg(pageId)}` : `#/w/${seg(worldId)}/share`;
 }
 
 export function importHash(worldId: string): string {
-  return `#/w/${worldId}/import`;
+  return `#/w/${seg(worldId)}/import`;
 }
 
 /** The Data room with no world (#856): Bring in a file, notes or JSON, before a world exists. */
