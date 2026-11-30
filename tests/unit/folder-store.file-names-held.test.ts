@@ -161,6 +161,24 @@ describe('an id is no longer shadowed once its second copy is gone (round 4, M1)
     await store.close();
   });
 
+  it('an id also in both layouts stays shadowed when only its same-folder copy goes, and the re-key still refuses', async () => {
+    const M = '0192b000-0000-7000-8000-00000000aaa2';
+    const dir = await memoryDirectoryWith([WORLD,
+      { path: '.atlas/quarantine', data: enc('a file') },
+      { path: 'elements/map/a.json', data: json({ id: M, type: 'map', name: 'Harbour', description: 'served copy' }) },
+      { path: 'elements/map/b.json', data: json({ id: M, type: 'map', name: 'Harbour', description: 'SOMEONE ELSES EDIT' }) },
+      { path: 'spatial/map/old.json', data: json({ id: M, type: 'map', name: 'Harbour', description: 'the legacy layout\'s copy' }) }]);
+    const store = await openStore(dir);
+    expect(store.hasShadowCopy(M)).toBe(true);
+    const maps = await (await dir.getDirectoryHandle('elements')).getDirectoryHandle('map');
+    await maps.removeEntry('b.json');
+    await store.rescanDisk();
+    expect(store.hasShadowCopy(M)).toBe(true);
+    await expect(startRekey(store, { worldId: WORLD_ID, ids: [M] })).rejects.toThrow(
+      'Harbour has two files in this world. Remove the one you do not want, then try again.');
+    await store.close();
+  });
+
   it('R4-3: a rescan\'s second copy, removed again: the next rescan clears the shadow and the re-key runs', async () => {
     const dir = await memoryDirectoryWith([WORLD, { path: 'elements/character/bob--0000aaa1.json', data: json({ id: U1, type: 'character', name: 'Bob' }) }]);
     const store = await openStore(dir);
