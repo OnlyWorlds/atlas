@@ -38,6 +38,7 @@
  */
 
 import { PlainError } from '../core/plain-error';
+import { elementIdFault, foldName } from '@onlyworlds/sdk/folder';
 import { refuseMisnamedFolder } from './fixed-names';
 import {
   ATLAS_INTERNAL_DIR,
@@ -116,8 +117,6 @@ interface LayoutScan {
   dir: FileSystemDirectoryHandle;
   /** id → the file that survived same-directory crash-twin dedupe. `spelling` null = the file declares none. */
   survivors: Map<string, { filename: string; body: Element; spelling: LinkSpelling | null; stamp: FileStamp }>;
-  /** Lowercased names of files the scan could not read — never a tidy target. */
-  unreadableLc: Set<string>;
 }
 import { PerIdWriteChain } from './write-chain';
 import { stampedBody, editStamp, dropLastWriter, editedSince, type StampOpts } from './sync-stamp';
@@ -302,6 +301,8 @@ export class FsFolderStore implements FolderStore {
   private bodyCache: Map<string, Element> = new Map();
   /** Ids found in BOTH element layouts at index time: one copy served, the other untouched (the re-key refuses them). */
   private shadowedIds = new Set<string>();
+  /** File name → its `foldName`, for the held-name checks (`holderOf`). */
+  private foldCache = new Map<string, string>();
   /**
    * THE LIVE FOLDER: each served element's file as Atlas last saw it,
    * from the index read or from Atlas's own write (`writeJsonAtomic` returns
@@ -472,6 +473,7 @@ export class FsFolderStore implements FolderStore {
       this.pendingAdoptions.clear();
       this.bareSpellingTypes.clear();
       this.shadowedIds.clear();
+      this.foldCache.clear();
       this.rekeyPendingIds.clear();
       this.indexedTypes.clear();
       this.bodyCache.clear();
@@ -940,7 +942,7 @@ export class FsFolderStore implements FolderStore {
     // cross-layout merge are absent from the index and therefore never tidied,
     // which is the right answer — atlas does not rename what it did not serve.
     for (const { layout, scan } of perLayout) {
-      this.scheduleTidy(type, layout, scan.dir, scan.unreadableLc);
+      this.scheduleTidy(type, layout, scan.dir);
     }
   }
 
@@ -993,13 +995,16 @@ export class FsFolderStore implements FolderStore {
     // run tidy WRITES on a folder whose lock was already released.
     if (!this.root) return null;
     const grouped = new Map<string, Rec[]>();
-    const unreadable = new Set<string>();
     for (let i = 0; i < files.length; i++) {
       const filename = files[i].name;
       const body = bodies[i];
+      // An empty id stays id-less, unreadable and untouched (folder spec §3.2: it names no file and two
+      // such files would be duplicates). A non-empty id `elementIdFault` refuses is read as any other and
+      // pinned to this file (conv. 201).
       if (!body || typeof body.id !== 'string' || !body.id) {
-        unreadable.add(filename);
-        if (stamps[i]) this.otherFileStamps.set(otherFileKey(type, layout, filename), { stamp: stampKey(stamps[i]), id: null, type });
+        // Held by its name (conv. 201), so no name Atlas makes lands on it; the tidy reads the held set from here.
+        // A file whose read threw has no stamp: it is recorded too (stamp ''), and stays held.
+        this.otherFileStamps.set(otherFileKey(type, layout, filename), { stamp: stampKey(stamps[i]), id: null, type });
         console.warn(`[fs-folder-store] index(${type}@${layout}): skipping unreadable/id-less file ${filename}`);
         continue;
       }
@@ -1070,48 +1075,68 @@ export class FsFolderStore implements FolderStore {
     // Index + cache happen in the caller AS THE FILES ARE — filenames are
     // presentation, the body id is identity, so nothing about serving needs
     // canonical names. The caller also schedules this directory's tidy.
-    return { dir, survivors, unreadableLc: new Set([...unreadable].map(n => n.toLowerCase())) };
+    return { dir, survivors };
   }
 
   /**
    * Background filename-convergence pass (the lazy tidy, deferred OUT
    * of the open path 2026-07-19). Same contract as always: FULL occupancy
-   * view before any write, lowercase equivalence (case-folding
-   * filesystems), id-sorted so two machines converge identically, full-id
-   * fallback when the short form is taken. New here: each rename rides the
+   * view before any write, equivalence by `foldName` (case-folding
+   * filesystems), sorted by code point so two machines converge identically,
+   * full-id fallback when the short form is taken, a pinned element never
+   * renamed (conv. 201). New here: each rename rides the
    * per-id write chain, so a user edit landing mid-tidy serializes instead
    * of racing the write-new/remove-old pair; and every step re-checks
    * `this.root`, so a closed store stops writing immediately.
    */
-  private scheduleTidy(type: ElementType, layout: LayoutDir, dir: FileSystemDirectoryHandle, unreadableLc: Set<string>): void {
+  private scheduleTidy(type: ElementType, layout: LayoutDir, dir: FileSystemDirectoryHandle): void {
     const run = (async () => {
       await new Promise(r => setTimeout(r, 0)); // yield: never blocks the open
       {
         if (!this.root) return;
         // Occupancy from the LIVE index (user writes may have landed since
-        // the build): lc(filename) → id, this type IN THIS LAYOUT only. Two
-        // layouts are two directories, so their filename spaces are disjoint
-        // and a name taken in one must never force a fallback in the other.
+        // the build): foldName(filename) → EVERY id whose file folds to it
+        // (two such files exist only on a case-sensitive disk), this type IN
+        // THIS LAYOUT only. Two layouts are two directories, so their filename
+        // spaces are disjoint and a name taken in one must never force a
+        // fallback in the other. Files the index keeps out (unreadable, a
+        // second copy, another type's id) are held too, by fold (conv. 201).
         const ids: string[] = [];
-        const occupied = new Map<string, string>();
+        const occupied = new Map<string, Set<string>>();
+        const occupy = (name: string, id: string) => {
+          const key = foldName(name);
+          const owners = occupied.get(key);
+          if (owners) owners.add(id); else occupied.set(key, new Set([id]));
+        };
+        const vacate = (name: string, id: string) => {
+          const key = foldName(name);
+          const owners = occupied.get(key);
+          owners?.delete(id);
+          if (owners && owners.size === 0) occupied.delete(key);
+        };
         for (const [id, entry] of this.fileIndex) {
           if (entry.type !== type || entry.layout !== layout) continue;
           ids.push(id);
-          if (!occupied.has(entry.filename.toLowerCase())) occupied.set(entry.filename.toLowerCase(), id);
+          occupy(entry.filename, id);
         }
+        const heldOther = new Set(this.heldOtherNames(type, layout).map(n => foldName(n)));
         const isFree = (candidate: string, forId: string): boolean => {
-          const lc = candidate.toLowerCase();
-          const owner = occupied.get(lc);
-          return (owner === undefined || owner === forId) && !unreadableLc.has(lc);
+          const key = foldName(candidate);
+          const owners = occupied.get(key);
+          return (!owners || [...owners].every(o => o === forId)) && !heldOther.has(key);
         };
         let tidied = 0;
-        for (const id of ids.sort()) {
+        // The format's one order (§3.2): by code point, as the SDK's writer assigns names.
+        for (const id of [...ids].sort(codePointCompare)) {
           if (!this.root) return;
+          // A pinned element keeps the file it came in (conv. 201).
+          if (isPinnedId(id)) continue;
           await this.writeChain.run(id, async () => {
             if (!this.root) return;
             const entry = this.fileIndex.get(id);
             const cached = this.bodyCache.get(id);
             if (!entry || entry.type !== type || entry.layout !== layout || !cached) return; // deleted or re-homed meanwhile
+            if (isPinnedId(id)) return;
             const filename = entry.filename;
             const targetFor = (name: unknown): string => {
               const short = elementFilename(id, name as string);
@@ -1120,8 +1145,7 @@ export class FsFolderStore implements FolderStore {
                 : sameFsName(filename, fullForm) || isFree(fullForm, id) ? fullForm
                 : filename; // both forms taken (pathological) — leave it alone
             };
-            const settled = () => { occupied.set(filename.toLowerCase(), id); };
-            if (sameFsName(filename, targetFor(cached.name))) { settled(); return; }
+            if (sameFsName(filename, targetFor(cached.name))) return;
             // A rename writes, so its body comes from DISK like every other
             // write (#89, conv. 92): the cache is the scan's copy, and an
             // outside edit since then would be written over and its file
@@ -1131,14 +1155,14 @@ export class FsFolderStore implements FolderStore {
             const body = await this.readForWrite(id);
             if (!body) return;
             const target = targetFor(body.name);
-            if (sameFsName(filename, target)) { settled(); return; }
+            if (sameFsName(filename, target)) return;
             // Distinct entries by construction (target is free, lc-equality
             // excluded), so write-new + remove-old cannot self-delete on a
             // case-folding filesystem.
             await this.writeElementFile(dir, target, body);
             await removeFile(dir, filename).catch(() => {});
-            occupied.delete(filename.toLowerCase());
-            occupied.set(target.toLowerCase(), id);
+            vacate(filename, id);
+            occupy(target, id);
             this.setIndex(id, type, layout, target);
             tidied++;
           }).catch(err => console.warn(`[fs-folder-store] tidy(${type}@${layout}) skipped ${id}:`, err));
@@ -1170,6 +1194,58 @@ export class FsFolderStore implements FolderStore {
       out.add(`${type}/${filename}`);
     }
     return [...out].sort();
+  }
+
+  /** The served elements whose id cannot name a file, each in the file it was read from (conv. 201), sorted by file. */
+  pinnedFiles(): Array<{ type: ElementType; filename: string; id: string }> {
+    const out: Array<{ type: ElementType; filename: string; id: string }> = [];
+    for (const [id, entry] of this.fileIndex) {
+      if (isPinnedId(id)) out.push({ type: entry.type, filename: entry.filename, id });
+    }
+    return out.sort((a, b) => codePointCompare(`${a.type}/${a.filename}`, `${b.type}/${b.filename}`));
+  }
+
+  /**
+   * The files in one (type, layout) directory the index keeps out and that hold their
+   * names (conv. 201): unreadable, a second copy, another type's id, mid-write, a read
+   * that threw (no stamp: it stays held). A file of 0 bytes holds no name: writing over
+   * it loses nothing (an interrupted first write leaves one, and re-key recovery writes it).
+   */
+  private heldOtherNames(type: ElementType, layout: LayoutDir): string[] {
+    const out: string[] = [];
+    for (const [key, rec] of this.otherFileStamps) {
+      const [l, t, filename] = splitOtherFileKey(key);
+      if (l !== layout || t !== type) continue;
+      if (rec.stamp !== '' && rec.stamp.endsWith(':0')) continue; // 0 bytes: holds no name
+      out.push(filename);
+    }
+    return out;
+  }
+
+  /**
+   * Who holds `name` in (type, layout), by `foldName`, other than `forId`'s own
+   * file (conv. 201, rule 4): an indexed element (its id), or a file the index
+   * keeps out (its name). Null when the name is free.
+   */
+  private holderOf(type: ElementType, layout: LayoutDir, name: string, forId: string): { id: string } | { file: string } | null {
+    const key = this.fold(name);
+    const own = this.fileIndex.get(forId);
+    const ownKey = own && own.type === type && own.layout === layout ? this.fold(own.filename) : null;
+    for (const [otherId, entry] of this.fileIndex) {
+      if (otherId !== forId && entry.type === type && entry.layout === layout && this.fold(entry.filename) === key) return { id: otherId };
+    }
+    for (const filename of this.heldOtherNames(type, layout)) {
+      const k = this.fold(filename);
+      if (k === key && k !== ownKey) return { file: filename };
+    }
+    return null;
+  }
+
+  /** `foldName`, remembered per name: a write asks it of every file in a type folder. Cleared at close. */
+  private fold(name: string): string {
+    let k = this.foldCache.get(name);
+    if (k === undefined) { k = foldName(name); this.foldCache.set(name, k); }
+    return k;
   }
 
   rescanDisk(opts: { full?: boolean } = {}): Promise<RescanResult> {
@@ -1309,10 +1385,12 @@ export class FsFolderStore implements FolderStore {
       if (!full && this.otherFileStamps.get(key)?.stamp === stampKey(s.stamp)) continue; // known, unserved, unchanged
       strangers.push(s);
     }
-    // Paths remembered as unserved that are no longer there.
+    // Paths remembered as unserved that are no longer there: absent from the LISTING, not merely
+    // unstatted this pass (a file another program holds still holds its name, conv. 201).
     const scanned = new Set<string>(scannedTypes);
+    const listed = new Set(seen.map(s => otherFileKey(s.type, s.layout, s.filename)));
     for (const [key, rec] of this.otherFileStamps) {
-      if (scanned.has(rec.type) && !byPath.has(key)) this.otherFileStamps.delete(key);
+      if (scanned.has(rec.type) && !listed.has(key)) this.otherFileStamps.delete(key);
     }
 
     // FULL: read the served files 64-way OUTSIDE the chain and enter a slot
@@ -1349,9 +1427,12 @@ export class FsFolderStore implements FolderStore {
       this.bodyCache.set(id, elem);
       this.otherFileStamps.delete(otherFileKey(type, layout, filename));
       if (!before || !sameContentIgnoringStamps(before, elem)) {
-        report({ id, type, kind: 'changed', ...(before ? { before: structuredClone(before) } : {}) });
+        report({ id, type, kind: 'changed', ...(before ? { before: structuredClone(before) } : {}), ...pinnedPart(id, filename) });
       }
     };
+    /** A pinned element's change names its file, so the notice can say where it is kept (conv. 201). */
+    const pinnedPart = (id: string, filename: string): Partial<DiskChange> =>
+      (isPinnedId(id) ? { pinned: true, filename } : {});
     /** Is id's served file still where the index says? */
     const servedExists = async (id: string): Promise<boolean> => {
       const entry = this.fileIndex.get(id);
@@ -1413,7 +1494,7 @@ export class FsFolderStore implements FolderStore {
         this.fileStamps.set(id, { filename: s.filename, ...now.stamp });
         this.bodyCache.set(id, body.elem);
         this.otherFileStamps.delete(key);
-        report({ id, type: s.type, kind: 'created' });
+        report({ id, type: s.type, kind: 'created', ...pinnedPart(id, s.filename) });
       });
     };
 
@@ -1589,19 +1670,29 @@ export class FsFolderStore implements FolderStore {
   }
 
   /**
-   * Filename for a NEW write of (id, name): the short canonical unless a
-   * DIFFERENT id of the same type IN THE SAME LAYOUT already holds it
-   * (case-insensitively) — then the full-id fallback. Runtime stickiness for
-   * EXISTING files is handled by writeElementAndRename, not here.
+   * Filename for a NEW write of (id, name): the short canonical unless another
+   * file of the same type IN THE SAME LAYOUT holds it (by `foldName`: an indexed
+   * element, or a file the index keeps out) — then the full-id fallback, checked
+   * the same way. `{ heldBy }` when both are held (conv. 201): the caller keeps
+   * the element's own file, or a create throws. Runtime stickiness for EXISTING
+   * files is handled by writeElementAndRename, not here. An id with no index
+   * entry is asked `elementIdFault` first: no name is ever made from a refused id.
    */
-  private resolveFilename(type: ElementType, layout: LayoutDir, id: string, name: string | null | undefined): string {
-    const candidate = elementFilename(id, name);
-    for (const [otherId, entry] of this.fileIndex) {
-      if (otherId !== id && entry.type === type && entry.layout === layout && sameFsName(entry.filename, candidate)) {
-        return elementFilenameFullId(id, name);
-      }
-    }
-    return candidate;
+  private resolveFilename(type: ElementType, layout: LayoutDir, id: string, name: string | null | undefined): string | { heldBy: { id: string } | { file: string } } {
+    if (!this.fileIndex.has(id)) assertIdNamesFile(id);
+    const short = elementFilename(id, name);
+    if (!this.holderOf(type, layout, short, id)) return short;
+    const full = elementFilenameFullId(id, name);
+    const heldBy = this.holderOf(type, layout, full, id);
+    return heldBy ? { heldBy } : full;
+  }
+
+  /** The name a CREATE writes, or the create's sentence when both forms are held (conv. 201). */
+  private createFilename(type: ElementType, layout: LayoutDir, id: string, name: string | null | undefined): string {
+    const resolved = this.resolveFilename(type, layout, id, name);
+    if (typeof resolved === 'string') return resolved;
+    const other = 'id' in resolved.heldBy ? resolved.heldBy.id : resolved.heldBy.file;
+    throw new PlainError(`Atlas cannot give ${quoteId(id)} a file name of its own: ${quoteId(other)} holds it.`);
   }
 
   /** Resolve the on-disk location for an id. Returns undefined if not indexed. */
@@ -1617,6 +1708,8 @@ export class FsFolderStore implements FolderStore {
   private setIndex(id: string, type: ElementType, layout: LayoutDir, filename: string): void {
     const spelling = this.fileIndex.get(id)?.spelling ?? this.writeSpellingFor(type);
     this.fileIndex.set(id, { type, layout, filename, spelling });
+    // Atlas wrote this file (over an empty one, conv. 201): it is served now, not left out.
+    this.otherFileStamps.delete(otherFileKey(type, layout, filename));
   }
 
   // ---- World meta ----
@@ -1833,6 +1926,7 @@ export class FsFolderStore implements FolderStore {
   async createElement(type: ElementType, data: Partial<Element>): Promise<Element> {
     this.assertWritable();
     const id = (data.id as string) ?? newElementId();
+    assertIdNamesFile(id); // before any handle (conv. 201)
     // ONE ELEMENT, ONE PIN, ONE MAP. Guarded HERE and not in
     // `createPin`, because the import applier bypasses that wrapper. Reads
     // the in-memory bodies rather than re-listing: a positive match is proof
@@ -1863,8 +1957,8 @@ export class FsFolderStore implements FolderStore {
     // the new file between its write and its index entry waits for both.
     return this.writeChain.run(id, async () => {
       const layout = ELEMENTS_DIR;
+      const filename = this.createFilename(type, layout, id, elem.name);
       const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(layout, type));
-      const filename = this.resolveFilename(type, layout, id, elem.name);
       await this.writeElementFile(dir, filename, elem);
       this.setIndex(id, type, layout, filename);
       this.cacheSet(elem);
@@ -1879,6 +1973,7 @@ export class FsFolderStore implements FolderStore {
   ): Promise<{ created: boolean; element: Element }> {
     this.assertWritable();
     const id = body.id;
+    assertIdNamesFile(id); // before any handle (conv. 201)
     await this.ensureIndexFor(type);
     return this.writeChain.run(id, async () => {
       // Recovery reruns this step: a present file is a complete one (atomic
@@ -1901,11 +1996,12 @@ export class FsFolderStore implements FolderStore {
       const inherit = !!from && from.type === type;
       const layout = inherit ? from!.layout : ELEMENTS_DIR;
       const spelling = inherit ? from!.spelling : this.writeSpellingFor(type);
+      const filename = this.createFilename(type, layout, id, elem.name);
       const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(layout, type));
-      const filename = this.resolveFilename(type, layout, id, elem.name);
       const stamp = await writeJsonAtomic(dir, filename, denormalizeDiskLinks(elem, spelling));
       this.fileStamps.set(id, { filename, ...stamp });
       this.fileIndex.set(id, { type, layout, filename, spelling });
+      this.otherFileStamps.delete(otherFileKey(type, layout, filename));
       this.cacheSet(elem);
       return { created: true, element: structuredClone(elem) };
     });
@@ -1955,7 +2051,7 @@ export class FsFolderStore implements FolderStore {
       local_updated_at: editStamp(this.clock(), patch.server_updated_at ?? existing.server_updated_at),
       server_updated_at: patch.server_updated_at ?? existing.server_updated_at,
     });
-    await this.writeElementAndRename(existing.type, existing.id, next, existing.name);
+    await this.writeElementAndRename(existing.type, existing.id, next);
     return next;
   }
 
@@ -1977,17 +2073,44 @@ export class FsFolderStore implements FolderStore {
     type: ElementType,
     id: string,
     next: Element,
-    previousName: string,
   ): Promise<void> {
     // An existing element is rewritten WHERE IT LIVES — a map found in a
     // legacy `spatial/` folder stays there rather than silently migrating to
     // `elements/` on its next edit. Only a brand-new element uses the world's
     // write layout.
     const entry = this.indexEntry(id);
-    const layout = entry?.layout ?? ELEMENTS_DIR;
+    // A PINNED element (conv. 201) is saved into the file it was read from and keeps that name,
+    // whatever its new name: no name is ever made from its id.
+    if (entry && isPinnedId(id)) {
+      const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(entry.layout, type));
+      await this.writeElementFile(dir, entry.filename, next);
+      this.setIndex(id, type, entry.layout, entry.filename);
+      this.cacheSet(next);
+      return;
+    }
+    // NO INDEX ENTRY MEANS A CREATE (conv. 201; a pull of a record not yet here): one name,
+    // chosen against every file the folder holds, written alone; nothing is removed. It once
+    // wrote a made-up `<id>.json` first and then removed it, over a file of that name.
+    if (!entry) {
+      const filename = this.createFilename(type, ELEMENTS_DIR, id, next.name);
+      const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(ELEMENTS_DIR, type));
+      await this.writeElementFile(dir, filename, next);
+      this.setIndex(id, type, ELEMENTS_DIR, filename);
+      this.cacheSet(next);
+      return;
+    }
+    const layout = entry.layout;
     const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(layout, type));
-    const currentFilename = entry?.filename ?? elementFilename(id, previousName);
+    const currentFilename = entry.filename;
     if (validElementFilenames(id, next.name).some(f => sameFsName(f, currentFilename))) {
+      await this.writeElementFile(dir, currentFilename, next);
+      this.setIndex(id, type, layout, currentFilename);
+      this.cacheSet(next);
+      return;
+    }
+    // Both forms held by other files (conv. 201): the element keeps the file it has.
+    const resolved = this.resolveFilename(type, layout, id, next.name);
+    if (typeof resolved !== 'string') {
       await this.writeElementFile(dir, currentFilename, next);
       this.setIndex(id, type, layout, currentFilename);
       this.cacheSet(next);
@@ -2000,7 +2123,7 @@ export class FsFolderStore implements FolderStore {
     // open-time tidy renames it) or two files with the same body (the dedupe drops one, whichever
     // order serves): never two different bodies, so the format's first-by-name rule can never serve
     // the version from before the edit.
-    const newFilename = this.resolveFilename(type, layout, id, next.name);
+    const newFilename = resolved;
     await this.writeElementFile(dir, currentFilename, next);
     await this.writeElementFile(dir, newFilename, next);
     this.setIndex(id, type, layout, newFilename);
@@ -2152,6 +2275,8 @@ export class FsFolderStore implements FolderStore {
     // from elements/location/ (not found = success) and came back on the next
     // open.
     const dirType = entry?.type ?? elem.type;
+    // No entry and an id that names no file: there is no file of its name to remove (conv. 201).
+    if (!entry && elementIdFault(elem.id) !== null) return;
     const dir = await tryGetDir(this.requireRoot(), elementDirSegmentsIn(this.layoutOf(elem.id, dirType), dirType));
     if (!dir) return;
     const filename = entry?.filename ?? elementFilename(elem.id, elem.name);
@@ -2159,6 +2284,14 @@ export class FsFolderStore implements FolderStore {
     this.fileIndex.delete(elem.id);
     this.fileStamps.delete(elem.id);
     this.bodyCache.delete(elem.id);
+  }
+
+  /** An element's own file, or (no index entry) the name its id makes, asked `elementIdFault` first (conv. 201). */
+  private fileOrMadeName(id: string, name: string | null | undefined): string {
+    const entry = this.indexEntry(id);
+    if (entry) return entry.filename;
+    assertIdNamesFile(id);
+    return elementFilename(id, name);
   }
 
   // ---- Spatial wrappers (typed accessors over the unified element store) ----
@@ -2203,6 +2336,9 @@ export class FsFolderStore implements FolderStore {
 
   async addMedia(elementId: string, file: File, folder = 'default'): Promise<MediaItem> {
     this.assertWritable();
+    // The id is a folder name here: refused up front, before any handle (conv. 201).
+    const why = elementIdFault(elementId);
+    if (why !== null) throw new PlainError(`Atlas cannot keep files for the element whose id is ${quoteId(elementId)}: ${why}.`);
     const mediaRoot = await getDir(this.requireRoot(), [MEDIA_DIR, elementId, folder]);
     const id = newId();
     // Use the original filename to keep the folder browsable; collisions get suffixed.
@@ -2235,7 +2371,7 @@ export class FsFolderStore implements FolderStore {
   }
 
   async listMedia(elementId: string): Promise<MediaItem[]> {
-    const elementDir = await tryGetDir(this.requireRoot(), [MEDIA_DIR, elementId]);
+    const elementDir = await this.mediaDirOf(elementId);
     if (!elementDir) return [];
     const out: MediaItem[] = [];
     // scan folder/* for *.meta.json
@@ -2302,7 +2438,7 @@ export class FsFolderStore implements FolderStore {
 
   async copyMediaDir(fromElementId: string, toElementId: string): Promise<number> {
     this.assertWritable();
-    const fromDir = await tryGetDir(this.requireRoot(), [MEDIA_DIR, fromElementId]);
+    const fromDir = await this.mediaDirOf(fromElementId);
     if (!fromDir) return 0;
     // EVERYTHING under media/<from>/, at any depth: the
     // old directory is removed whole afterwards, so a file this copy skips is
@@ -2355,7 +2491,23 @@ export class FsFolderStore implements FolderStore {
     try {
       await mediaRoot.removeEntry(elementId, { recursive: true });
     } catch (err) {
-      if (!isNotFound(err)) throw err;
+      // The browser refuses a name it cannot hold (`../x`): there is no such folder (conv. 201).
+      if (!isNotFound(err) && !isRefusedName(err, elementId)) throw err;
+    }
+  }
+
+  /**
+   * `media/<id>/`, or null when there is none. Asked even for an id that cannot name a
+   * new file (conv. 201): one refused only for Windows (`con`) names a legal folder on
+   * mac and Linux, which an older Atlas made, and the browser's refusal of the name
+   * (a TypeError) reads as no folder.
+   */
+  private async mediaDirOf(elementId: string): Promise<FileSystemDirectoryHandle | null> {
+    try {
+      return await tryGetDir(this.requireRoot(), [MEDIA_DIR, elementId]);
+    } catch (err) {
+      if (isRefusedName(err, elementId)) return null;
+      throw err;
     }
   }
 
@@ -2513,8 +2665,7 @@ export class FsFolderStore implements FolderStore {
       const existing = await this.readForWrite(id);
       if (!existing) return;
       const next = stampedBody(existing, server_updated_at, sentLocalUpdatedAt, kept, opts);
-      const entry = this.indexEntry(id);
-      const filename = entry?.filename ?? elementFilename(id, existing.name);
+      const filename = this.fileOrMadeName(id, existing.name);
       const dir = await this.dirForElement(id, existing.type);
       await this.writeElementFile(dir, filename, next);
       this.cacheSet(next);
@@ -2527,8 +2678,7 @@ export class FsFolderStore implements FolderStore {
       if (!existing) return;
       // The mark says what the baseline is (conv. 192): it goes with it.
       const { server_updated_at: _drop, [BASELINE_UNKNOWN]: _mark, ...rest } = existing as Element & Record<string, unknown>;
-      const entry = this.indexEntry(id);
-      const filename = entry?.filename ?? elementFilename(id, existing.name);
+      const filename = this.fileOrMadeName(id, existing.name);
       const dir = await this.dirForElement(id, existing.type);
       await this.writeElementFile(dir, filename, rest as Element);
       this.cacheSet(rest as Element);
@@ -2678,18 +2828,18 @@ export class FsFolderStore implements FolderStore {
     };
     // Pull-side rename: the server may have changed the name, which changes
     // the slug-prefix filename. writeElementAndRename handles the rename +
-    // dedupe path.
-    const previousName = existing?.name ?? '';
-    await this.writeElementAndRename(type, id, elem, previousName);
+    // dedupe path; a record not yet here is a create (conv. 201).
+    await this.writeElementAndRename(type, id, elem);
 
     // Diagnostic: read the file back immediately and confirm content matches.
     // Catches "write reports success but disk content didn't change" Chromium
     // quirks that the in-flight write-buffer can mask.
     try {
-      const dir = await this.dirForElement(id, type);
       const entry = this.indexEntry(id);
-      const filename = entry?.filename ?? elementFilename(id, elem.name);
-      const readback = await readJson<Element>(dir, filename);
+      // No entry and an id that names no file: nothing to read back, and no handle asked (conv. 201).
+      const filename = entry?.filename ?? (elementIdFault(id) === null ? elementFilename(id, elem.name) : null);
+      const dir = filename === null ? null : await this.dirForElement(id, type);
+      const readback = dir && filename !== null ? await readJson<Element>(dir, filename) : null;
       const writtenDesc = typeof elem.description === 'string' ? (elem.description as string).slice(0, 60) : undefined;
       const readDesc = typeof readback?.description === 'string' ? (readback.description as string).slice(0, 60) : undefined;
       if (writtenDesc !== readDesc) {
@@ -2882,6 +3032,32 @@ function getOrCreateTabId(): string {
 /** The live folder's key for an element file Atlas does not serve. */
 function otherFileKey(type: ElementType, layout: LayoutDir, filename: string): string {
   return `${layout}|${type}|${filename}`;
+}
+
+/**
+ * PINNED (folder spec §3.2, conv. 201): an id that is a non-empty string `elementIdFault`
+ * refuses. Such an element, read from a file another tool wrote, is shown as any other
+ * and saved only into the file it was read from; no name is ever made from its id. A
+ * pure test asked at the write, so it cannot go stale.
+ */
+export function isPinnedId(id: unknown): boolean {
+  return typeof id === 'string' && id !== '' && elementIdFault(id) !== null;
+}
+
+/** An id (or a file name) as the folder writer names it in a refusal: JSON text, its quotes included. */
+function quoteId(id: string): string {
+  return JSON.stringify(id);
+}
+
+/** Before any handle: an id that cannot name a file is never given one (folder spec §3.2, conv. 201). */
+function assertIdNamesFile(id: string): void {
+  const why = elementIdFault(id);
+  if (why !== null) throw new PlainError(`Atlas cannot make a file for the element whose id is ${quoteId(id)}: ${why}.`);
+}
+
+/** The browser's refusal of a name it cannot hold as one path segment (a TypeError), read for a refused id. */
+function isRefusedName(err: unknown, id: string): boolean {
+  return (err instanceof TypeError || (err as { name?: unknown } | null)?.name === 'TypeError') && elementIdFault(id) !== null;
 }
 
 /** The inverse of `otherFileKey`. */

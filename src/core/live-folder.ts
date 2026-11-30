@@ -46,6 +46,12 @@ export interface DiskNotice {
   /** Files that would not parse (half-written, conflict markers): still served from before. */
   unreadable: string[];
   /**
+   * Elements read and shown whose id cannot name a file (folder spec §3.2, conv. 201):
+   * each kept in the file it came in, `file` as `<type>/<file name>`. Not counted in
+   * `unreadable`: these are read.
+   */
+  pinned: Array<{ file: string; id: string }>;
+  /**
    * Names of elements whose files were removed outside Atlas (Titus:
    * say so). Dropped from view only: never deleted on the account. A linked
    * world's pull brings one back only when the change feed names it past the
@@ -97,10 +103,39 @@ function persistHeld(worldId: string, count: number | null): void {
 }
 
 function emptyNotice(worldId: string): DiskNotice {
-  return { worldId, marked: new Set(), notSynced: new Set(), unreadable: [], removed: [], held: null, showOnly: false };
+  return { worldId, marked: new Set(), notSynced: new Set(), unreadable: [], pinned: [], removed: [], held: null, showOnly: false };
 }
 function isEmpty(n: DiskNotice): boolean {
-  return n.marked.size === 0 && n.unreadable.length === 0 && n.removed.length === 0 && !n.held;
+  return n.marked.size === 0 && n.unreadable.length === 0 && n.pinned.length === 0 && n.removed.length === 0 && !n.held;
+}
+
+/** The notice's part for pinned elements (conv. 201): its words. */
+export function keptInOwnFileLabel(count: number): string {
+  return `${count} kept in their own file`;
+}
+
+/** The part's tooltip: each pinned element by its file and its id (the id as JSON text, as the folder writer names one). */
+export function keptInOwnFileTip(pinned: ReadonlyArray<{ file: string; id: string }>): string {
+  return pinned
+    .map(p => `${p.file} holds the id ${JSON.stringify(p.id)}, which cannot name a new file: Atlas saves it in this file and keeps that name.`)
+    .join(' ');
+}
+
+/** Merge pinned entries by id: a later file for one id replaces the earlier. */
+function mergePinned(prev: ReadonlyArray<{ file: string; id: string }>, next: ReadonlyArray<{ file: string; id: string }>): Array<{ file: string; id: string }> {
+  const byId = new Map(prev.map(p => [p.id, p]));
+  for (const p of next) byId.set(p.id, p);
+  return [...byId.values()];
+}
+
+/**
+ * The elements a world's open read whose id cannot name a file (conv. 201), from the
+ * store's `pinnedFiles()`: said in the live folder's line beside "cannot be read".
+ */
+export function noticePinnedAtOpen(worldId: string, files: ReadonlyArray<{ type: string; filename: string; id: string }>): void {
+  if (files.length === 0) return;
+  const prev = notices.get(worldId) ?? emptyNotice(worldId);
+  setNotice({ ...prev, pinned: mergePinned(prev.pinned, files.map(f => ({ file: `${f.type}/${f.filename}`, id: f.id }))) });
 }
 function setNotice(n: DiskNotice): void {
   if (isEmpty(n)) notices.delete(n.worldId); else notices.set(n.worldId, n);
@@ -149,7 +184,7 @@ export function noticeUnreadableAtOpen(worldId: string, files: readonly string[]
 export function dismissDiskNotice(): void {
   const n = getDiskNotice();
   if (!n) return;
-  setNotice({ ...n, marked: new Set(), notSynced: new Set(), unreadable: [], removed: [], showOnly: false });
+  setNotice({ ...n, marked: new Set(), notSynced: new Set(), unreadable: [], pinned: [], removed: [], showOnly: false });
 }
 
 export function setDiskShowOnly(on: boolean): void {
@@ -353,6 +388,9 @@ async function runPass(store: FolderStore, worldId: string, full: boolean): Prom
 
   const applied = changes.filter(c => c.kind !== 'unreadable');
   const unreadable = changes.filter(c => c.kind === 'unreadable').map(c => (c.filename ? `${c.type}/${c.filename}` : c.id));
+  // Elements whose id cannot name a file, kept in the file they came in (conv. 201): the change carries the reason.
+  const pinnedNow = applied.filter(c => c.pinned && c.filename && c.kind !== 'deleted').map(c => ({ file: `${c.type}/${c.filename}`, id: c.id }));
+  const pinnedGone = new Set(applied.filter(c => c.kind === 'deleted').map(c => c.id));
   if (changes.length === 0) return { changes: [] };
 
   let elements: Element[] = getState().data.elements;
@@ -425,6 +463,7 @@ async function runPass(store: FolderStore, worldId: string, full: boolean): Prom
     marked,
     notSynced,
     unreadable: [...new Set([...prev.unreadable, ...unreadable])],
+    pinned: mergePinned(prev.pinned.filter(p => !pinnedGone.has(p.id)), pinnedNow),
     removed: [...prev.removed, ...applied.filter(c => c.kind === 'deleted').map(c => nameOrUnnamed(c.before ?? { type: c.type }))],
     held,
     showOnly: prev.showOnly,

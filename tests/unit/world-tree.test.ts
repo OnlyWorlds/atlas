@@ -107,6 +107,13 @@ describe('unportableName', () => {
     }
     expect(unportableName(['elements/character/ana--0192a000.json', 'media/Map 1.png'])).toBeNull();
   });
+
+  it('folds as the folder format does and refuses a device name (folder spec §3.2: foldName, fileNameFault)', () => {
+    expect(unportableName(['e/bob--1234567ς.json', 'e/bob--1234567σ.json'])).toMatchObject({ kind: 'case' }); // final and medial sigma
+    expect(unportableName(['e/é.json', 'e/é.json'])).toMatchObject({ kind: 'case' }); // NFD and NFC
+    expect(unportableName(['media/con/a.png'])).toMatchObject({ kind: 'illegal' });
+    expect(unportableName(['elements/character/con.json'])).toMatchObject({ kind: 'illegal' });
+  });
 });
 
 describe('verifyWorldTree', () => {
