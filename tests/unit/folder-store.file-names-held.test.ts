@@ -1,0 +1,190 @@
+/**
+ * Conv. 201, the code gate's cases on the real FsFolderStore: an element is written into
+ * the folder its file was found in (never its body's type), every `.json` name in the
+ * listing is held whether it is read or not, an id that is not well formed is pinned, a
+ * second copy the quarantine could not move holds its name, two media names are one name
+ * by `foldName`, and the notice's "kept in their own file" part says only what holds.
+ * The rest of the file-name rules: `tests/unit/folder-store.file-names.test.ts`.
+ */
+import { describe, it, expect, beforeEach } from 'vitest';
+import { FsFolderStore, isPinnedId } from '../../src/store/folder-store-fs';
+import { memoryDirectoryWith } from '../../src/store/memory-dir';
+import { startRekey } from '../../src/store/rekey';
+import { noticePinnedAtOpen, getDiskNotice, dismissDiskNotice, pinnedShown, remapDiskNoticeIds } from '../../src/core/live-folder';
+import { patchSlice, getState } from '../../src/core/state';
+import { foldingDirectoryWith, listWithBodies, UsvDirHandle } from '../fixtures/folding-dir';
+
+const enc = (s: string) => new TextEncoder().encode(s);
+const json = (o: unknown) => enc(JSON.stringify(o));
+const WORLD_ID = '0192b000-0000-7000-8000-000000000202';
+const WORLD = { path: 'world.json', data: json({ id: WORLD_ID, name: 'Held' }) };
+const U1 = '0192b000-0000-7000-8000-00000000aaa1';
+const U9 = '0192b000-0000-7000-8000-00000000zzz9';
+
+async function openStore(dir: FileSystemDirectoryHandle): Promise<FsFolderStore> {
+  const store = new FsFolderStore({ disableHeartbeat: true });
+  await store.open(dir);
+  await store.listElements();
+  await store.awaitTidies();
+  return store;
+}
+const files = (dir: FileSystemDirectoryHandle, type: string) => listWithBodies(dir, ['elements', type]);
+
+describe('a body that declares another type is written where its file was found (M1)', () => {
+  it('P1b: a pinned element whose body says location is saved into character/e0.json, never over location/e0.json', async () => {
+    const harbour = JSON.stringify({ id: '../y', type: 'location', name: 'Harbour', description: 'the harbour, its own element' });
+    const dir = await memoryDirectoryWith([WORLD,
+      { path: 'elements/character/e0.json', data: json({ id: '../x', type: 'location', name: 'Bob' }) },
+      { path: 'elements/location/e0.json', data: enc(harbour) }]);
+    const store = await openStore(dir);
+    await store.updateElement('../x', { name: 'Bobby' });
+    expect((await files(dir, 'location')).map(f => f.text)).toEqual([harbour]);
+    expect((await files(dir, 'character')).map(f => [f.name, JSON.parse(f.text).name])).toEqual([['e0.json', 'Bobby']]);
+    await store.close();
+    const again = await openStore(dir);
+    expect((await again.listElements()).map(e => `${e.id}:${e.name}`).sort()).toEqual(['../x:Bobby', '../y:Harbour']);
+    await again.close();
+  });
+
+  it('P1c: the same edit never writes over a conflicted location/e0.json', async () => {
+    const theirs = '<<<<<<< HEAD\n{"id":"abc"}\n=======\n{"id":"abd"}\n>>>>>>> b\n';
+    const dir = await memoryDirectoryWith([WORLD,
+      { path: 'elements/character/e0.json', data: json({ id: '../x', type: 'location', name: 'Bob' }) },
+      { path: 'elements/location/e0.json', data: enc(theirs) }]);
+    const store = await openStore(dir);
+    await store.updateElement('../x', { name: 'Bobby' });
+    expect((await files(dir, 'location')).map(f => f.text)).toEqual([theirs]);
+    await store.close();
+  });
+
+  it('P2: a uuid in character/ whose body says location is renamed inside character/, and location/ is untouched', async () => {
+    const other = JSON.stringify({ id: U9, type: 'location', name: 'Other' });
+    const dir = await memoryDirectoryWith([WORLD,
+      { path: 'elements/character/bob--0000aaa1.json', data: json({ id: U1, type: 'location', name: 'Bob' }) },
+      { path: 'elements/location/bob--0000aaa1.json', data: enc(other) }]);
+    const store = await openStore(dir);
+    await store.updateElement(U1, { name: 'Robert' });
+    // Other was tidied to its own name at the open; the rename touched nothing in location/.
+    expect((await files(dir, 'location')).map(f => [f.name, JSON.parse(f.text).name])).toEqual([['other--0000zzz9.json', 'Other']]);
+    expect((await files(dir, 'character')).map(f => [f.name, JSON.parse(f.text).name])).toEqual([['robert--0000aaa1.json', 'Robert']]);
+    await store.close();
+  });
+});
+
+describe('every .json name in the listing is held, read or not (M2)', () => {
+  it('P3: a BOB--0000AAA1.JSON on a case-folding disk is never written over, and Bob is served at the next open', async () => {
+    const dir = await foldingDirectoryWith([WORLD,
+      { path: 'elements/character/e0.json', data: json({ id: U1, type: 'character', name: 'Bob' }) },
+      { path: 'elements/character/BOB--0000AAA1.JSON', data: enc('notes, not an element') }]);
+    const s1 = await openStore(dir);
+    const after = await files(dir, 'character');
+    expect(after.find(f => f.name === 'BOB--0000AAA1.JSON')?.text).toBe('notes, not an element');
+    expect(after.map(f => f.name)).toEqual(['BOB--0000AAA1.JSON', `bob--${U1}.json`]);
+    expect(s1.unreadableFiles()).toEqual([]);
+    await s1.close();
+    const s2 = await openStore(dir);
+    expect((await s2.listElements('character')).map(e => e.name)).toEqual(['Bob']);
+    await s2.close();
+  });
+
+  it('a .JSON file that arrives while the world is open holds its name from the next rescan', async () => {
+    const dir = await foldingDirectoryWith([WORLD]);
+    const store = await openStore(dir);
+    const chars = await (await dir.getDirectoryHandle('elements')).getDirectoryHandle('character', { create: true });
+    const w = await (await chars.getFileHandle('ANN--0000AAA1.JSON', { create: true })).createWritable();
+    await w.write('theirs');
+    await w.close();
+    await store.rescanDisk();
+    await store.createElement('character', { id: U1, name: 'Ann' });
+    const after = await files(dir, 'character');
+    expect(after.find(f => f.name === 'ANN--0000AAA1.JSON')?.text).toBe('theirs');
+    expect(after.map(f => f.name)).toContain(`ann--${U1}.json`);
+    await store.close();
+  });
+});
+
+describe('an id that is not well formed is pinned (M3)', () => {
+  it('P5: a lone surrogate keeps its file on a directory that keys names as USVStrings; no element is lost', async () => {
+    expect(isPinnedId('abc\uD800')).toBe(true);
+    expect(isPinnedId('abc�')).toBe(false);
+    const dir = await foldingDirectoryWith([WORLD,
+      { path: 'elements/character/e0.json', data: enc('{"id":"abc\\ud800","type":"character","name":""}') },
+      { path: 'elements/character/e1.json', data: enc('{"id":"abc\\ufffd","type":"character","name":""}') }], new UsvDirHandle(''));
+    const store = await openStore(dir);
+    expect(store.pinnedFiles()).toEqual([{ type: 'character', filename: 'e0.json', id: 'abc\uD800' }]);
+    expect((await files(dir, 'character')).map(f => f.name)).toEqual(['abc�.json', 'e0.json']);
+    await store.updateElement('abc\uD800', { name: 'Bob' });
+    expect((await files(dir, 'character')).map(f => f.name)).toEqual(['abc�.json', 'e0.json']);
+    await store.close();
+    const again = await openStore(dir);
+    expect((await again.listElements('character')).map(e => e.id).sort()).toEqual(['abc\uD800', 'abc�'].sort());
+    await again.close();
+  });
+});
+
+describe('a second copy the quarantine could not move holds its name (M4)', () => {
+  it('P6b: with .atlas/quarantine a file, the copy left in place keeps its text through the tidy', async () => {
+    const dir = await memoryDirectoryWith([WORLD,
+      { path: '.atlas/quarantine', data: enc('a file where the folder would be') },
+      { path: 'elements/character/a.json', data: json({ id: U1, type: 'character', name: 'Bob', description: 'served copy' }) },
+      { path: 'elements/character/bob--0000aaa1.json', data: json({ id: U1, type: 'character', name: 'Bob', description: 'SOMEONE ELSES EDIT' }) }]);
+    const store = await openStore(dir);
+    const after = await files(dir, 'character');
+    expect(JSON.parse(after.find(f => f.name === 'bob--0000aaa1.json')!.text).description).toBe('SOMEONE ELSES EDIT');
+    expect(after.map(f => JSON.parse(f.text).description).sort()).toEqual(['SOMEONE ELSES EDIT', 'served copy']);
+    await store.close();
+  });
+});
+
+describe('two media names are one name by foldName (M5)', () => {
+  it('P4b: photo.png then Photo.PNG under one element, on a case-folding disk, keep both images', async () => {
+    const dir = await foldingDirectoryWith([WORLD, { path: 'elements/character/bob--0000aaa1.json', data: json({ id: U1, type: 'character', name: 'Bob' }) }]);
+    const store = await openStore(dir);
+    // jsdom's File has no arrayBuffer, which the memory files read a Blob through.
+    const mk = (t: string, n: string) => Object.assign(new File([enc(t)], n, { type: 'image/png' }), { arrayBuffer: async () => enc(t).buffer });
+    const a = await store.addMedia(U1, mk('FIRST-IMAGE', 'photo.png'), 'gallery');
+    const b = await store.addMedia(U1, mk('SECOND-IMAGE', 'Photo.PNG'), 'gallery');
+    expect(a.filename).toBe('photo.png');
+    expect(b.filename).toBe(`Photo-${b.id.slice(0, 8)}.PNG`);
+    const images = (await listWithBodies(dir, ['media', U1, 'gallery'])).filter(f => !f.name.endsWith('.meta.json')).map(f => f.text).sort();
+    expect(images).toEqual(['FIRST-IMAGE', 'SECOND-IMAGE']);
+    await store.close();
+  });
+});
+
+describe('the "kept in their own file" part says only what holds (M6)', () => {
+  beforeEach(() => {
+    patchSlice('active', { ...(getState().active ?? {}), worldId: WORLD_ID } as never);
+    dismissDiskNotice();
+  });
+
+  it('P7: each open replaces the part; an open that pins nothing clears it', () => {
+    noticePinnedAtOpen(WORLD_ID, [{ type: 'character', filename: 'x.json', id: '../x' }]);
+    noticePinnedAtOpen(WORLD_ID, []);
+    expect(getDiskNotice()?.pinned ?? []).toEqual([]);
+    noticePinnedAtOpen(WORLD_ID, [{ type: 'character', filename: 'x.json', id: '../x' }]);
+    noticePinnedAtOpen(WORLD_ID, [{ type: 'character', filename: 'y.json', id: '../y' }]);
+    expect(getDiskNotice()!.pinned).toEqual([{ file: 'character/y.json', id: '../y' }]);
+  });
+
+  it('an element Atlas deleted is no longer said', async () => {
+    const dir = await memoryDirectoryWith([WORLD, { path: 'elements/character/x.json', data: json({ id: '../x', type: 'character', name: 'Bob' }) }]);
+    const store = await openStore(dir);
+    noticePinnedAtOpen(WORLD_ID, store.pinnedFiles());
+    expect(pinnedShown(getDiskNotice()!, await store.listElements())).toEqual([{ file: 'character/x.json', id: '../x' }]);
+    await store.deleteElement('../x');
+    expect(pinnedShown(getDiskNotice()!, await store.listElements())).toEqual([]);
+    await store.close();
+  });
+
+  it('a re-key drops the element from the part: its new id names its file', async () => {
+    const dir = await memoryDirectoryWith([WORLD, { path: 'elements/character/x.json', data: json({ id: '../x', type: 'character', name: 'Bob' }) }]);
+    const store = await openStore(dir);
+    noticePinnedAtOpen(WORLD_ID, store.pinnedFiles());
+    const res = await startRekey(store, { worldId: WORLD_ID, ids: ['../x'] });
+    remapDiskNoticeIds(WORLD_ID, res.map);
+    expect(getDiskNotice()?.pinned ?? []).toEqual([]);
+    expect(store.pinnedFiles()).toEqual([]);
+    await store.close();
+  });
+});

@@ -23,30 +23,35 @@ export class FoldingDirHandle {
   readonly kind = 'directory';
   private readonly children = new Map<string, FoldingDirHandle | MemoryFileHandle>();
   constructor(readonly name = '') {}
+  /** How the disk keys a name: by `foldName`, as a case-folding disk does. */
+  protected key(name: string): string { return foldName(name); }
+  /** The name an entry made now is listed under. */
+  protected listed(name: string): string { return name; }
+  protected sub(name: string): FoldingDirHandle { return new (this.constructor as new (n: string) => FoldingDirHandle)(name); }
 
   async getDirectoryHandle(name: string, opts: { create?: boolean } = {}): Promise<FoldingDirHandle> {
     checkSegment(name);
-    const hit = this.children.get(foldName(name));
+    const hit = this.children.get(this.key(name));
     if (hit) { if (hit instanceof FoldingDirHandle) return hit; throw fail('TypeMismatchError', name); }
     if (!opts.create) throw fail('NotFoundError', `${name} was not found`);
-    const made = new FoldingDirHandle(name);
-    this.children.set(foldName(name), made);
+    const made = this.sub(this.listed(name));
+    this.children.set(this.key(name), made);
     return made;
   }
 
   async getFileHandle(name: string, opts: { create?: boolean } = {}): Promise<MemoryFileHandle> {
     checkSegment(name);
-    const hit = this.children.get(foldName(name));
+    const hit = this.children.get(this.key(name));
     if (hit) { if (hit instanceof MemoryFileHandle) return hit; throw fail('TypeMismatchError', name); }
     if (!opts.create) throw fail('NotFoundError', `${name} was not found`);
-    const made = new MemoryFileHandle(name);
-    this.children.set(foldName(name), made);
+    const made = new MemoryFileHandle(this.listed(name));
+    this.children.set(this.key(name), made);
     return made;
   }
 
   async removeEntry(name: string, opts: { recursive?: boolean } = {}): Promise<void> {
     checkSegment(name);
-    const key = foldName(name);
+    const key = this.key(name);
     const hit = this.children.get(key);
     if (!hit) throw fail('NotFoundError', `${name} was not found`);
     if (hit instanceof FoldingDirHandle && hit.children.size > 0 && !opts.recursive) throw fail('InvalidModificationError', `${name} is not empty`);
@@ -65,9 +70,23 @@ export class FoldingDirHandle {
   async isSameEntry(other: unknown): Promise<boolean> { return other === this; }
 }
 
+/**
+ * A case-sensitive directory that keys names as the browser hands them to a disk: as
+ * USVStrings, a lone surrogate turned into U+FFFD (`toWellFormed`). A model of the
+ * conversion, not a browser.
+ */
+export class UsvDirHandle extends FoldingDirHandle {
+  protected key(name: string): string { return toWellFormed(name); }
+  protected listed(name: string): string { return toWellFormed(name); }
+}
+
+/** `String.prototype.toWellFormed`: each lone surrogate becomes U+FFFD. */
+function toWellFormed(s: string): string {
+  return s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD');
+}
+
 /** A folding directory holding these files (`a/b.json` paths). */
-export async function foldingDirectoryWith(files: ReadonlyArray<{ path: string; data: Uint8Array }>): Promise<FileSystemDirectoryHandle> {
-  const root = new FoldingDirHandle('');
+export async function foldingDirectoryWith(files: ReadonlyArray<{ path: string; data: Uint8Array }>, root: FoldingDirHandle = new FoldingDirHandle('')): Promise<FileSystemDirectoryHandle> {
   for (const f of files) {
     const segs = f.path.split('/');
     let d = root;

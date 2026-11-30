@@ -96,6 +96,16 @@ describe('copyWorldTree', () => {
     await expect(copyWorldTree(as(src), as(dst), { moveId: 'm' })).rejects.toThrow(/Ana\.json.*ana\.json|ana\.json.*Ana\.json/);
     expect(dst.list()).toEqual([]);
   });
+
+  it('says a fold pair is one name on some drives, by case or by how an accent is written (conv. 201)', async () => {
+    const src = world();
+    src.put('elements/character/é.json', '{"id":"a"}');
+    src.put('elements/character/é.json', '{"id":"b"}');
+    const dst = new FakeDirHandle('dst');
+    const err = await copyWorldTree(as(src), as(dst), { moveId: 'm' }).then(() => null, (e: Error) => e);
+    expect(err?.message).toMatch(/^Two files in this world, "elements\/character\/.+\.json" and "elements\/character\/.+\.json", are one name on some drives: their letters differ only in case or in how an accent is written\. Nothing was moved\.$/);
+    expect(dst.list()).toEqual([]);
+  });
 });
 
 describe('unportableName', () => {

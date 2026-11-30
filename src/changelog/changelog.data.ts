@@ -69,7 +69,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'names-fold-like-the-disk',
         title: 'A new file name never lands on another file',
-        body: 'Atlas now treats two file names as one the way Windows and macOS disks do, including letters such as the two Greek sigmas, and counts files it cannot read as taken. So a new or renamed element never writes over another file in the folder, and a file with merge conflict markers stays as it is when a sync brings down the element it was for.',
+        body: 'Atlas now treats two file names as one the way Windows and macOS disks do, including letters such as the two Greek sigmas, and counts as taken every file in the folder it does not read as an element, such as one it cannot read, a second copy or a name ending in .JSON. So a new or renamed element never writes over another file that holds anything, a file with merge conflict markers stays as it is when a sync brings down the element it was for, and a second picture whose name differs from the first only in capitals no longer replaces it.',
         tags: ['folders', 'fix'],
       },
     ],

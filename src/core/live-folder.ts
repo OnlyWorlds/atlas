@@ -131,11 +131,23 @@ function mergePinned(prev: ReadonlyArray<{ file: string; id: string }>, next: Re
 /**
  * The elements a world's open read whose id cannot name a file (conv. 201), from the
  * store's `pinnedFiles()`: said in the live folder's line beside "cannot be read".
+ * Each open REPLACES the part (an open that pins nothing clears it): it says what this
+ * open found, never what an earlier one did.
  */
 export function noticePinnedAtOpen(worldId: string, files: ReadonlyArray<{ type: string; filename: string; id: string }>): void {
-  if (files.length === 0) return;
-  const prev = notices.get(worldId) ?? emptyNotice(worldId);
-  setNotice({ ...prev, pinned: mergePinned(prev.pinned, files.map(f => ({ file: `${f.type}/${f.filename}`, id: f.id }))) });
+  const prev = notices.get(worldId);
+  if (!prev && files.length === 0) return;
+  setNotice({ ...(prev ?? emptyNotice(worldId)), pinned: files.map(f => ({ file: `${f.type}/${f.filename}`, id: f.id })) });
+}
+
+/**
+ * The pinned entries still true for the list on screen: an element Atlas deleted (or that left
+ * the world any other way) is no longer kept anywhere, so its entry is not said (conv. 201).
+ */
+export function pinnedShown(n: DiskNotice, elements: ReadonlyArray<{ id: string }>): Array<{ file: string; id: string }> {
+  if (n.pinned.length === 0) return [];
+  const here = new Set(elements.map(e => e.id));
+  return n.pinned.filter(p => here.has(p.id));
 }
 function setNotice(n: DiskNotice): void {
   if (isEmpty(n)) notices.delete(n.worldId); else notices.set(n.worldId, n);
@@ -204,8 +216,10 @@ export function remapDiskNoticeIds(worldId: string, map: ReadonlyMap<string, str
     [...s].some(id => map.has(id)) ? new Set([...s].map(id => map.get(id) ?? id)) : s;
   const marked = re(n.marked);
   const notSynced = re(n.notSynced);
-  if (marked === n.marked && notSynced === n.notSynced) return;
-  setNotice({ ...n, marked, notSynced });
+  // A re-keyed element has a safe id now: its file is named from the new one, so it is not kept (conv. 201).
+  const pinned = n.pinned.some(p => map.has(p.id)) ? n.pinned.filter(p => !map.has(p.id)) : n.pinned;
+  if (marked === n.marked && notSynced === n.notSynced && pinned === n.pinned) return;
+  setNotice({ ...n, marked, notSynced, pinned });
 }
 
 /** Opening an element (in any room) clears its mark. */

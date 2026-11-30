@@ -1341,8 +1341,9 @@ async function doActivateWorld(
       void import('../core/live-folder').then(m => { if (stillActive()) m.noticeUnreadableAtOpen(worldId, unreadable); });
     }
     // Elements kept in their own file, since their id cannot name one (conv. 201).
+    // Replaced at every open, an empty answer included, so an entry a fix by hand made false goes.
     const pinned = store.pinnedFiles();
-    if (pinned.length > 0 && stillActive()) {
+    if (stillActive()) {
       void import('../core/live-folder').then(m => { if (stillActive()) m.noticePinnedAtOpen(worldId, pinned); });
     }
     // The world's style rules ride in after the elements (the map reads both).

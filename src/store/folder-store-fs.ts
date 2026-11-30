@@ -301,6 +301,13 @@ export class FsFolderStore implements FolderStore {
   private bodyCache: Map<string, Element> = new Map();
   /** Ids found in BOTH element layouts at index time: one copy served, the other untouched (the re-key refuses them). */
   private shadowedIds = new Set<string>();
+  /**
+   * Files in the element folders whose name is `.json` once folded but not as
+   * written (`BOB--0000AAA1.JSON`): not read as elements, but their names are held
+   * (conv. 201), since a case-folding disk would put a write of `bob--0000aaa1.json`
+   * on them. Keyed as `otherFileStamps`; from the scan and each rescan's listing.
+   */
+  private unreadJsonNames = new Set<string>();
   /** File name → its `foldName`, for the held-name checks (`holderOf`). */
   private foldCache = new Map<string, string>();
   /**
@@ -470,6 +477,7 @@ export class FsFolderStore implements FolderStore {
       this.fileIndex.clear();
       this.fileStamps.clear();
       this.otherFileStamps.clear();
+      this.unreadJsonNames.clear();
       this.pendingAdoptions.clear();
       this.bareSpellingTypes.clear();
       this.shadowedIds.clear();
@@ -965,6 +973,8 @@ export class FsFolderStore implements FolderStore {
     for await (const entry of (dir as unknown as { values(): AsyncIterable<FileSystemHandle> }).values()) {
       if (entry.kind === 'file' && entry.name.endsWith('.json')) {
         files.push({ name: entry.name, handle: entry as FileSystemFileHandle });
+      } else if (entry.kind === 'file' && isUnreadJsonName(entry.name)) {
+        this.unreadJsonNames.add(otherFileKey(type, layout, entry.name)); // not read, but held (conv. 201)
       }
     }
     // The format's one order (§4): by code point, never UTF-16 units or the platform's.
@@ -1063,6 +1073,8 @@ export class FsFolderStore implements FolderStore {
         } else {
           await this.quarantineFile(dir, loser.filename, loser.body, type).catch((err) => {
             console.warn(`[fs-folder-store] could not quarantine ${loser.filename}; left in place`, err);
+            // Left in place: somebody's work, unserved, and its name is held (conv. 201).
+            this.otherFileStamps.set(otherFileKey(type, layout, loser.filename), { stamp: stampKey(loser.stamp), id, type });
           });
         }
       }
@@ -1208,8 +1220,9 @@ export class FsFolderStore implements FolderStore {
   /**
    * The files in one (type, layout) directory the index keeps out and that hold their
    * names (conv. 201): unreadable, a second copy, another type's id, mid-write, a read
-   * that threw (no stamp: it stays held). A file of 0 bytes holds no name: writing over
-   * it loses nothing (an interrupted first write leaves one, and re-key recovery writes it).
+   * that threw (no stamp: it stays held), and a name that is `.json` only once folded
+   * (`.JSON`), never read. A file of 0 bytes holds no name: writing over it loses nothing
+   * (an interrupted first write leaves one, and re-key recovery writes it).
    */
   private heldOtherNames(type: ElementType, layout: LayoutDir): string[] {
     const out: string[] = [];
@@ -1218,6 +1231,10 @@ export class FsFolderStore implements FolderStore {
       if (l !== layout || t !== type) continue;
       if (rec.stamp !== '' && rec.stamp.endsWith(':0')) continue; // 0 bytes: holds no name
       out.push(filename);
+    }
+    for (const key of this.unreadJsonNames) {
+      const [l, t, filename] = splitOtherFileKey(key);
+      if (l === layout && t === type) out.push(filename);
     }
     return out;
   }
@@ -1334,6 +1351,7 @@ export class FsFolderStore implements FolderStore {
     // 1. The stat pass: every *.json in every indexed (type, layout) dir.
     type Seen = { type: ElementType; layout: LayoutDir; filename: string; handle: FileSystemFileHandle; stamp?: FileStamp };
     const seen: Seen[] = [];
+    const unreadJsonNow = new Set<string>();
     const scannedTypes = [...this.indexedTypes];
     for (const type of scannedTypes) {
       const layouts: LayoutDir[] = SPATIAL_TYPES.has(type) ? [ELEMENTS_DIR, SPATIAL_DIR] : [ELEMENTS_DIR];
@@ -1343,6 +1361,8 @@ export class FsFolderStore implements FolderStore {
         for await (const entry of (dir as unknown as { values(): AsyncIterable<FileSystemHandle> }).values()) {
           if (entry.kind === 'file' && entry.name.endsWith('.json')) {
             seen.push({ type, layout, filename: entry.name, handle: entry as FileSystemFileHandle });
+          } else if (entry.kind === 'file' && isUnreadJsonName(entry.name)) {
+            unreadJsonNow.add(otherFileKey(type, layout, entry.name));
           }
         }
       }
@@ -1392,6 +1412,11 @@ export class FsFolderStore implements FolderStore {
     for (const [key, rec] of this.otherFileStamps) {
       if (scanned.has(rec.type) && !listed.has(key)) this.otherFileStamps.delete(key);
     }
+    // Names held but never read: this listing's, for every scanned type (conv. 201).
+    for (const key of [...this.unreadJsonNames]) {
+      if (scanned.has(splitOtherFileKey(key)[1]) && !unreadJsonNow.has(key)) this.unreadJsonNames.delete(key);
+    }
+    for (const key of unreadJsonNow) this.unreadJsonNames.add(key);
 
     // FULL: read the served files 64-way OUTSIDE the chain and enter a slot
     // only for those that differ (a serial full pass cost seconds at 12k).
@@ -1666,7 +1691,9 @@ export class FsFolderStore implements FolderStore {
 
   /** Directory handle for an existing element, created if the layout dir is absent. */
   private async dirForElement(id: string, type: ElementType): Promise<FileSystemDirectoryHandle> {
-    return getDir(this.requireRoot(), elementDirSegmentsIn(this.layoutOf(id, type), type));
+    // An indexed element's folder is the one its file was found in, never its body's type (conv. 201).
+    const dirType = this.fileIndex.get(id)?.type ?? type;
+    return getDir(this.requireRoot(), elementDirSegmentsIn(this.layoutOf(id, dirType), dirType));
   }
 
   /**
@@ -2082,9 +2109,9 @@ export class FsFolderStore implements FolderStore {
     // A PINNED element (conv. 201) is saved into the file it was read from and keeps that name,
     // whatever its new name: no name is ever made from its id.
     if (entry && isPinnedId(id)) {
-      const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(entry.layout, type));
+      const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(entry.layout, entry.type));
       await this.writeElementFile(dir, entry.filename, next);
-      this.setIndex(id, type, entry.layout, entry.filename);
+      this.setIndex(id, entry.type, entry.layout, entry.filename);
       this.cacheSet(next);
       return;
     }
@@ -2099,20 +2126,23 @@ export class FsFolderStore implements FolderStore {
       this.cacheSet(next);
       return;
     }
+    // The FOLDER the file was found in, never the type its body declares (conv. 201, conv. 14:
+    // a body saying "location" inside elements/character/ is written and renamed there).
     const layout = entry.layout;
-    const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(layout, type));
+    const dirType = entry.type;
+    const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(layout, dirType));
     const currentFilename = entry.filename;
     if (validElementFilenames(id, next.name).some(f => sameFsName(f, currentFilename))) {
       await this.writeElementFile(dir, currentFilename, next);
-      this.setIndex(id, type, layout, currentFilename);
+      this.setIndex(id, dirType, layout, currentFilename);
       this.cacheSet(next);
       return;
     }
     // Both forms held by other files (conv. 201): the element keeps the file it has.
-    const resolved = this.resolveFilename(type, layout, id, next.name);
+    const resolved = this.resolveFilename(dirType, layout, id, next.name);
     if (typeof resolved !== 'string') {
       await this.writeElementFile(dir, currentFilename, next);
-      this.setIndex(id, type, layout, currentFilename);
+      this.setIndex(id, dirType, layout, currentFilename);
       this.cacheSet(next);
       return;
     }
@@ -2126,7 +2156,7 @@ export class FsFolderStore implements FolderStore {
     const newFilename = resolved;
     await this.writeElementFile(dir, currentFilename, next);
     await this.writeElementFile(dir, newFilename, next);
-    this.setIndex(id, type, layout, newFilename);
+    this.setIndex(id, dirType, layout, newFilename);
     this.cacheSet(next);
     await removeFile(dir, currentFilename).catch(err => {
       console.warn(`[fs-folder-store] rename: failed to remove old file ${currentFilename}`, err);
@@ -2274,13 +2304,12 @@ export class FsFolderStore implements FolderStore {
     // a body saying "location" inside elements/character/ used to be "deleted"
     // from elements/location/ (not found = success) and came back on the next
     // open.
-    const dirType = entry?.type ?? elem.type;
-    // No entry and an id that names no file: there is no file of its name to remove (conv. 201).
-    if (!entry && elementIdFault(elem.id) !== null) return;
-    const dir = await tryGetDir(this.requireRoot(), elementDirSegmentsIn(this.layoutOf(elem.id, dirType), dirType));
+    // No entry: no file is known to be this element's, and a name made up from its id could be
+    // another's (a tail twin), so nothing is removed (conv. 201).
+    if (!entry) return;
+    const dir = await tryGetDir(this.requireRoot(), elementDirSegmentsIn(entry.layout, entry.type));
     if (!dir) return;
-    const filename = entry?.filename ?? elementFilename(elem.id, elem.name);
-    await removeFile(dir, filename);
+    await removeFile(dir, entry.filename);
     this.fileIndex.delete(elem.id);
     this.fileStamps.delete(elem.id);
     this.bodyCache.delete(elem.id);
@@ -2344,7 +2373,8 @@ export class FsFolderStore implements FolderStore {
     // Use the original filename to keep the folder browsable; collisions get suffixed.
     let filename = file.name;
     const existingNames = await listFiles(mediaRoot);
-    if (existingNames.includes(filename)) {
+    // One name by `foldName`, as a case-folding disk sees it (conv. 201): `Photo.PNG` beside `photo.png`.
+    if (existingNames.some(n => foldName(n) === foldName(filename))) {
       const dot = filename.lastIndexOf('.');
       const stem = dot >= 0 ? filename.slice(0, dot) : filename;
       const ext = dot >= 0 ? filename.slice(dot) : '';
@@ -3036,12 +3066,21 @@ function otherFileKey(type: ElementType, layout: LayoutDir, filename: string): s
 
 /**
  * PINNED (folder spec §3.2, conv. 201): an id that is a non-empty string `elementIdFault`
- * refuses. Such an element, read from a file another tool wrote, is shown as any other
+ * refuses, or one that is not well formed. Such an element, read from a file another tool wrote, is shown as any other
  * and saved only into the file it was read from; no name is ever made from its id. A
  * pure test asked at the write, so it cannot go stale.
  */
 export function isPinnedId(id: unknown): boolean {
-  return typeof id === 'string' && id !== '' && elementIdFault(id) !== null;
+  return typeof id === 'string' && id !== '' && (elementIdFault(id) !== null || hasLoneSurrogate(id));
+}
+
+/**
+ * Not well formed (`!id.isWellFormed()`): a lone surrogate, which a JSON body can carry
+ * (`"\ud800"`). The browser hands names to the disk as USVStrings, turning it into
+ * U+FFFD, so two ids Atlas tells apart could land on one file: such an element is pinned.
+ */
+function hasLoneSurrogate(id: string): boolean {
+  return /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(id);
 }
 
 /** An id (or a file name) as the folder writer names it in a refusal: JSON text, its quotes included. */
@@ -3055,9 +3094,18 @@ function assertIdNamesFile(id: string): void {
   if (why !== null) throw new PlainError(`Atlas cannot make a file for the element whose id is ${quoteId(id)}: ${why}.`);
 }
 
-/** The browser's refusal of a name it cannot hold as one path segment (a TypeError), read for a refused id. */
-function isRefusedName(err: unknown, id: string): boolean {
-  return (err instanceof TypeError || (err as { name?: unknown } | null)?.name === 'TypeError') && elementIdFault(id) !== null;
+/**
+ * For an id that cannot name a file, any error asking for its media folder reads as no folder:
+ * the browser's refusal of the name (a TypeError in Chromium), or whatever another engine or
+ * disk answers. For any other id an error is a real one.
+ */
+function isRefusedName(_err: unknown, id: string): boolean {
+  return elementIdFault(id) !== null;
+}
+
+/** A name that is `.json` once folded but not as written (`.JSON`): never read, but held (conv. 201). */
+function isUnreadJsonName(name: string): boolean {
+  return !name.endsWith('.json') && foldName(name).endsWith('.json');
 }
 
 /** The inverse of `otherFileKey`. */
