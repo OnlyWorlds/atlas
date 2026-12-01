@@ -212,6 +212,7 @@ const STAND_IN_LEFT: Record<string, Array<{ line: string; why: string }>> = {
     { line: 'if (!window.confirm(`Remove "${entry.name}" from your list? The browser has already cleared its storage.`)) return;', why: 'a world\'s name' },
     { line: 'if (!window.confirm(`Remove "${name}" from your list? It was never downloaded.`)) return;', why: 'a world\'s name' },
   ],
+  'src/sync/sync-engine.ts': [{ line: "throw new PlainError(`${META_FIELD_WORDS[field] ?? 'This setting'} in this copy holds a value of another kind than it takes, so it was not sent. Take the one on OnlyWorlds, or set it again in Atlas.`);", why: 'a world setting with no screen word of its own, not an element\'s name' }],
   'src/tabs/right/map-tab-pins.ts': [{ line: "const name = el?.name ?? '(loading…)';", why: 'a pin drawn before its element is read' }],
   'src/ui/guide-note.ts': [{ line: "return nameOf(id, elementOf(id)?.type ?? 'element');", why: 'a type word handed to the name builder, not a name' }],
 };
