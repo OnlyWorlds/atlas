@@ -428,14 +428,14 @@ export function mountTimeline(target: HTMLElement, toasts: ToastManager): () => 
       const endRaw = mapping.end ? (el as Record<string, unknown>)[mapping.end] : undefined;
       const endVal = parseTemporalValue(endRaw);
       if (endVal != null && date > endVal) {
-        toasts.error(`The start cannot pass the end (${endVal})`);
+        toasts.error(`The start cannot pass the end (${stepSaid(endVal)})`);
         return;
       }
     } else {
       const startRaw = mapping.start ? (el as Record<string, unknown>)[mapping.start] : undefined;
       const startVal = parseTemporalValue(startRaw);
       if (startVal != null && date < startVal) {
-        toasts.error(`The end cannot precede the start (${startVal})`);
+        toasts.error(`The end cannot precede the start (${stepSaid(startVal)})`);
         return;
       }
     }
@@ -458,10 +458,15 @@ export function mountTimeline(target: HTMLElement, toasts: ToastManager): () => 
    * user's view, Titus). If it fell outside the current tableau/filter, an
    * honest toast confirms the write instead of it silently vanishing.
    */
-  function showDatedElement(id: string, name: string, date: number, verb: 'Dated' | 'Created' = 'Dated'): void {
-    // The notice speaks the date as the chart does: "Year 17 YSL" under a calendar, the bare step under none.
+  /** A step as the chart says it: "Year 17 YSL" under a calendar, the bare step under none (the notice and the drag's two refusals). */
+  function stepSaid(step: number): string {
     const lens = activeLens();
-    const said = lens ? formatStep(lens.config, date) : String(date);
+    return lens ? formatStep(lens.config, step) : String(step);
+  }
+
+  function showDatedElement(id: string, name: string, date: number, verb: 'Dated' | 'Created' = 'Dated'): void {
+    // The notice speaks the date as the chart does.
+    const said = stepSaid(date);
     const phrase = verb === 'Created' ? `Created ${name} at ${said}` : `Dated ${name} to ${said}`;
     if (lastScoped.some(n => n.id === id)) {
       peekId = id;

@@ -219,6 +219,38 @@ test('a range start cannot pass its recorded end (popover rejects, nothing writt
   }, siegeId)).toBe(5);
 });
 
+test('the refusal names the end in the calendar, as the notice does', async ({ page }) => {
+  await setupWorld(page);
+  await createElement(page, 'construct', { name: 'First reckoning', supertype: 'calendar',
+    atlas_calendar: { version: 1, grain: 'Year', eras: [{ name: 'First Age', abbrev: 'FA', start: 0 }], format: '{year} {era}' } });
+  await createElement(page, 'event', { name: 'The Sundering', start_date: -20 });
+  await createElement(page, 'event', { name: 'The Long War', start_date: 30 });
+  const siegeId = await createElement(page, 'event', { name: 'The Siege', start_date: 5, end_date: 8 });
+  await openCharts(page);
+
+  const cb = (await page.locator('.atlas-timeline-view-canvas').boundingBox())!;
+  const dotX = cb.x + cb.width * 0.5;
+  const dotY = cb.y + bandMidY(cb.height);
+  await page.mouse.move(dotX, dotY);
+  await page.mouse.down();
+  await page.mouse.move(dotX + 12, dotY);
+  await page.mouse.move(dotX + 60, dotY, { steps: 5 });
+  await page.mouse.up();
+
+  const input = page.locator('.atlas-edit-popover input');
+  await expect(input).toBeVisible();
+  await input.fill('99 FA');
+  await input.press('Enter');
+
+  // 1.125.56: the end said as the chart says it, never the bare step (8).
+  const toast = page.locator('.ow-toast', { hasText: 'the start cannot pass the end' });
+  await expect(toast).toBeVisible();
+  await expect(toast).toContainText(/the start cannot pass the end \(\S+ FA\)/i);
+  expect(await page.evaluate((id) => {
+    return (window as any).__atlasTestApi.getState().data.elements.find((e: any) => e.id === id)?.start_date ?? null;
+  }, siegeId)).toBe(5);
+});
+
 test('a plain click on a dot still peeks (the drag threshold protects the click progression)', async ({ page }) => {
   await setupWorld(page);
   await createElement(page, 'event', { name: 'The Sundering', start_date: -20 });

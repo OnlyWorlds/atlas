@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.56',
+    date: '2026-12-01',
+    theme: 'Dates and settings said in their own words',
+    entries: [
+      {
+        id: 'drag-refusal-calendar',
+        title: 'A date the timeline refuses is said in your calendar',
+        body: 'When you date a span\'s start past its end, or its end before its start, the message names the other end the way the chart does, such as 8 FA, where it gave the bare number.',
+        tags: ['charts', 'fix'],
+      },
+      {
+        id: 'setting-name-heads-refusal',
+        title: 'A setting that could not be sent is named first',
+        body: 'When Keep mine cannot send a world setting, the message starts with the setting\'s name, then says why: The now: this copy holds a value of another kind than it takes.',
+        tags: ['sync', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.125.55',
     date: '2026-12-01',
     theme: 'A new id takes only its own files',
