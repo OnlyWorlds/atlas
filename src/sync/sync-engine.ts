@@ -1545,7 +1545,9 @@ export class SyncEngine {
       const local = await this.folder.readWorldMeta({ strict: true }) as unknown as Record<string, unknown>;
       // A setting of another kind would go as a clear or a refused value: said, nothing sent.
       if (metaWrongKind(kind, local[field])) {
-        throw new PlainError(`${META_FIELD_WORDS[field] ?? 'This setting'} in this copy holds a value of another kind than it takes, so it was not sent. Take the one on OnlyWorlds, or set it again in Atlas.`);
+        // The setting's name is a label ("The now"), so it heads the sentence with a colon, never as its subject.
+        const named = META_FIELD_WORDS[field];
+        throw new PlainError(`${named ? `${named}: this copy holds` : 'This copy\'s setting holds'} a value of another kind than it takes, so it was not sent. Take the one on OnlyWorlds, or set it again in Atlas.`);
       }
       const resp = await this.client.patchWorldMeta(
         encodeMetaFieldsForPush({ [field]: local[field] }),
