@@ -22,7 +22,7 @@ import { nameOrUnnamed, ownName, supertypeWord, typeName } from '../core/type-wo
 import { BaseModal } from './modal-base';
 import { getState, patchSlice } from '../core/state';
 import { worldIsViewOnly } from '../core/view-only';
-import { navigate, elementHash, homeHash } from '../core/router';
+import { navigate, elementHash, homeHash, roomHash } from '../core/router';
 import { setSidebarModePref } from '../core/ui-prefs';
 import { scoreElementMatch } from '../core/element-search';
 import { roomOf, openElementTarget } from '../core/element-room';
@@ -394,7 +394,7 @@ class CommandPalette extends BaseModal {
     if (!r) return;
     this.hide();
     if (r.kind === 'room') {
-      navigate(r.id === '' ? homeHash(this.worldId) : `#/w/${this.worldId}/${r.id}`);
+      navigate(r.id === '' ? homeHash(this.worldId) : roomHash(this.worldId, r.id));
       return;
     }
     if (r.kind === 'action') {

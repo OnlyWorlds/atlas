@@ -10,7 +10,7 @@
  */
 
 import type { Element, WorldRegistryEntry } from './types';
-import { knowledgeHash, settingsHash, timelineHash, writingHash } from './router';
+import { elementsHash, knowledgeHash, settingsHash, shareHash, timelineHash, worldHash, writingHash } from './router';
 import { guideDots, guideElements, type DotId } from './guide';
 import { isKnowledgeNarrative } from './knowledge';
 import { isPageNarrative } from './sharing';
@@ -35,7 +35,7 @@ export interface WaypointDef {
 
 export const OW_COUNCIL_URL = 'https://council.onlyworlds.com';
 
-const elementsRoom = (w: string | null): string | null => (w ? `#/w/${w}/elements` : null);
+const elementsRoom = (w: string | null): string | null => (w ? elementsHash(w) : null);
 
 /** The five, in the guide's order. */
 export const PATH_WAYPOINTS: readonly WaypointDef[] = [
@@ -48,9 +48,9 @@ export const PATH_WAYPOINTS: readonly WaypointDef[] = [
 
 /** More your world can do: unordered, Settings only in this step. */
 export const RING_WAYPOINTS: readonly WaypointDef[] = [
-  { id: 'ring-map', name: 'Places on a map', concept: 'Maps, pins and zones are world data too, in the same format.', action: 'Place a pin on a map.', glyph: 'location_on', link: w => (w ? `#/w/${w}` : null), chapter: ['A11', 'A20'] },
+  { id: 'ring-map', name: 'Places on a map', concept: 'Maps, pins and zones are world data too, in the same format.', action: 'Place a pin on a map.', glyph: 'location_on', link: w => (w ? worldHash(w) : null), chapter: ['A11', 'A20'] },
   { id: 'ring-knowledge', name: 'Who knows what', concept: 'What a character knows is recorded in your world: an entry, what it is about, and who holds it.', action: 'Record something a character knows, in the knowledge room.', glyph: 'psychology', link: w => (w ? knowledgeHash(w) : null), chapter: [] },
-  { id: 'ring-reader', name: 'A page to share', concept: 'A page shows the elements you pick at a public address.', action: 'Make a page in the pages room.', glyph: 'public', link: w => (w ? `#/w/${w}/share` : null), chapter: ['A17'] },
+  { id: 'ring-reader', name: 'A page to share', concept: 'A page shows the elements you pick at a public address.', action: 'Make a page in the pages room.', glyph: 'public', link: w => (w ? shareHash(w) : null), chapter: ['A17'] },
   { id: 'ring-traits', name: 'What they have and live under', concept: 'Traits, Abilities and Laws say what someone is like, can do, and must answer to.', action: 'Create a Trait, an Ability or a Law.', glyph: 'auto_awesome', link: elementsRoom, chapter: [] },
 ];
 

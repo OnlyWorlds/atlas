@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.54',
+    date: '2026-12-01',
+    theme: 'Every element opens, whatever its id',
+    entries: [
+      {
+        id: 'odd-id-opens',
+        title: 'An element whose id holds a slash opens',
+        body: 'An element from another tool\'s folder whose id holds a character an address treats as its own, such as "/", "?", "#" or "%", was listed but said "This element is not in this world." when you opened it, since its id was cut where the address splits. Every address Atlas makes now carries an id whole, so such an element opens like any other, on every room and from every list. A link to an ordinary element is the same as before.',
+        tags: ['folders', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.125.53',
     date: '2026-12-01',
     theme: 'A value checked by the same rule OnlyWorlds uses',

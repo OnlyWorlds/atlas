@@ -20,6 +20,7 @@ import { isStoryNarrative } from '../core/narrative-kind';
 import { playNarrativeIds } from '../core/records';
 import type { Element, WorldRegistryEntry } from '../core/types';
 import { entryIsViewOnly } from '../core/view-only';
+import { writingHash } from '../core/router';
 import { compareCodePoints } from '../core/code-point';
 import { ownName } from '../core/type-words';
 
@@ -120,7 +121,7 @@ export function writingHashForNarrative(
   narrativeId: string,
   _elements?: Element[],
 ): string {
-  return `#/w/${worldId}/writing/${narrativeId}`;
+  return writingHash(worldId, narrativeId);
 }
 
 /**

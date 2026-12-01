@@ -10,7 +10,7 @@
  */
 
 import { hasFolderMode } from '../core/capabilities';
-import { navigate } from '../core/router';
+import { importHash, navigate } from '../core/router';
 import { escapeText } from '../core/dom-utils';
 import { ToastManager } from '../ui/toast-manager';
 import type { WorldsRegistry, WorldRegistryEntry } from '../core/types';
@@ -60,7 +60,7 @@ export function renderOnlyWorldsTab(reg: WorldsRegistry, activeWorld: WorldRegis
         <a href="${OW_SDK_URL}" target="_blank" rel="noopener">@onlyworlds/sdk</a>
         <a href="${OW_TOOLKIT_URL}" target="_blank" rel="noopener">Schema reference</a>
         <a href="${OW_API_URL}" target="_blank" rel="noopener">REST API</a>
-        ${activeWorld ? `<a href="#/w/${activeWorld.id}/import" data-ow-nav="#/w/${activeWorld.id}/import">Example world JSON</a>` : ''}
+        ${activeWorld ? `<a href="${importHash(activeWorld.id)}" data-ow-nav="${importHash(activeWorld.id)}">Example world JSON</a>` : ''}
       </div>
     </section>
   `;
