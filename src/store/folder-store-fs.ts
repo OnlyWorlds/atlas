@@ -2486,7 +2486,10 @@ export class FsFolderStore implements FolderStore {
     // EVERYTHING under media/<from>/, at any depth: the
     // old directory is removed whole afterwards, so a file this copy skips is
     // a file deleted. Atlas writes media/<id>/<folder>/<file>, but a copied
-    // or imported folder may hold loose files or deeper folders.
+    // or imported folder may hold loose files or deeper folders. The one
+    // exception is another element's: on a case-folding disk an id that folds
+    // to <from> shares the folder, its sidecars name it, and its files are
+    // neither copied nor removed (`removeMediaDir`; 1.125.55, conv. 201).
     const copyTree = async (src: FileSystemDirectoryHandle, destPath: string[]): Promise<number> => {
       const dest = await getDir(this.requireRoot(), destPath);
       const files: string[] = [];
@@ -2497,10 +2500,12 @@ export class FsFolderStore implements FolderStore {
         else if (!entry.name.endsWith('.tmp')) files.push(entry.name);
       }
       let n = 0;
+      const others = await othersInFolder(src, files, fromElementId);
       // Blobs before sidecars: `getMediaBlob` gives up on the
       // first sidecar whose blob is missing, so a sidecar never lands first.
       const sidecar = (name: string) => name.endsWith('.meta.json');
       for (const name of [...files.filter(f => !sidecar(f)), ...files.filter(sidecar)]) {
+        if (others.has(foldName(name))) continue;
         const file = await (await src.getFileHandle(name)).getFile();
         if (sidecar(name)) {
           let item: MediaItem | null = null;
@@ -2533,6 +2538,10 @@ export class FsFolderStore implements FolderStore {
     if (!isWellFormedId(elementId)) return;
     const mediaRoot = await tryGetDir(this.requireRoot(), [MEDIA_DIR]);
     if (!mediaRoot) return;
+    // Shared with an id that folds to this one (a case-folding disk): only this
+    // element's own files go, its sidecars first, then the blobs they name (1.125.55).
+    const own = await this.mediaDirOf(elementId);
+    if (own && await holdsOthers(own, elementId)) { await removeOwnMedia(own, elementId); return; }
     try {
       await mediaRoot.removeEntry(elementId, { recursive: true });
     } catch (err) {
@@ -3091,6 +3100,89 @@ function otherFileKey(type: ElementType, layout: LayoutDir, filename: string): s
  */
 export function isPinnedId(id: unknown): boolean {
   return typeof id === 'string' && id !== '' && elementIdFault(id) !== null;
+}
+
+/** A media sidecar's element and blob, or null for a file that is not one (it will not parse, or is no object). */
+async function sidecarOf(dir: FileSystemDirectoryHandle, name: string): Promise<{ owner: unknown; filename: unknown } | null> {
+  if (!name.endsWith('.meta.json')) return null;
+  try {
+    const item = JSON.parse(await (await (await dir.getFileHandle(name)).getFile()).text()) as Partial<MediaItem> | null;
+    return item && typeof item === 'object' ? { owner: item.element_id, filename: item.filename } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The files of one folder under `media/<id>/` that are ANOTHER element's, by `foldName`: on a
+ * case-folding disk an id that folds to `<id>` (`Ab1`, `ab1`) shares the folder, and only a
+ * sidecar's `element_id` says whose a picture is. Such a sidecar and the blob it names, unless a
+ * sidecar that is not another's names that blob too (one file both sidecars point at, which only a
+ * hand-made folder holds: it is copied, so no sidecar lands without its blob). A loose file or a
+ * sidecar that will not parse is nobody's here, so it is never counted another's (1.125.55).
+ */
+async function othersInFolder(dir: FileSystemDirectoryHandle, files: readonly string[], elementId: string): Promise<Set<string>> {
+  const others = new Set<string>();
+  const othersBlobs: string[] = [];
+  const keptBlobs = new Set<string>();
+  for (const name of files) {
+    const s = await sidecarOf(dir, name);
+    if (!s) continue;
+    const another = typeof s.owner === 'string' && s.owner !== elementId && foldName(s.owner) === foldName(elementId);
+    if (!another) { if (typeof s.filename === 'string') keptBlobs.add(foldName(s.filename)); continue; }
+    others.add(foldName(name));
+    if (typeof s.filename === 'string') othersBlobs.push(foldName(s.filename));
+  }
+  for (const b of othersBlobs) if (!keptBlobs.has(b)) others.add(b);
+  return others;
+}
+
+/** The files and subfolders of one folder, `.tmp` files left out. */
+async function entriesOf(dir: FileSystemDirectoryHandle): Promise<{ files: string[]; dirs: FileSystemDirectoryHandle[] }> {
+  const files: string[] = [];
+  const dirs: FileSystemDirectoryHandle[] = [];
+  // @ts-expect-error — values() is FS Access API, not in lib.dom
+  for await (const entry of dir.values()) {
+    if (entry.kind === 'directory') dirs.push(entry as FileSystemDirectoryHandle);
+    else if (!entry.name.endsWith('.tmp')) files.push(entry.name);
+  }
+  return { files, dirs };
+}
+
+/** `media/<id>/` holds, at any depth, a file another element whose id folds to `elementId` owns. */
+async function holdsOthers(dir: FileSystemDirectoryHandle, elementId: string): Promise<boolean> {
+  const { files, dirs } = await entriesOf(dir);
+  if ((await othersInFolder(dir, files, elementId)).size > 0) return true;
+  for (const d of dirs) if (await holdsOthers(d, elementId)) return true;
+  return false;
+}
+
+/**
+ * A shared `media/<id>/` (1.125.55): removes only the media whose sidecar names `elementId`, each
+ * sidecar before its blob (`getMediaBlob` gives up on a sidecar whose blob is missing), and a blob
+ * only when no other sidecar there names it. Every other file stays, and so do the folders.
+ */
+async function removeOwnMedia(dir: FileSystemDirectoryHandle, elementId: string): Promise<void> {
+  const { files, dirs } = await entriesOf(dir);
+  const keep = new Set<string>();
+  const mine: Array<{ sidecar: string; blob: string | null }> = [];
+  for (const name of files) {
+    const s = await sidecarOf(dir, name);
+    if (!s) continue;
+    if (s.owner === elementId) mine.push({ sidecar: name, blob: typeof s.filename === 'string' ? s.filename : null });
+    else if (typeof s.filename === 'string') keep.add(foldName(s.filename));
+  }
+  for (const m of mine) {
+    await removeFile(dir, m.sidecar);
+    if (m.blob === null || keep.has(foldName(m.blob))) continue;
+    try {
+      await removeFile(dir, m.blob);
+    } catch (err) {
+      // A blob name the browser refuses (`sub/a.png`, '') names no file here: nothing to remove.
+      if (!(err instanceof TypeError)) throw err;
+    }
+  }
+  for (const d of dirs) await removeOwnMedia(d, elementId);
 }
 
 /** An id (or a file name) as the folder writer names it in a refusal: JSON text, its quotes included. */

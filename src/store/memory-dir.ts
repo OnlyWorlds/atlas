@@ -65,6 +65,9 @@ export class MemoryFileHandle {
     return {
       write: async (v: Chunk | WriteParams) => {
         if (closed) throw fail('InvalidStateError', 'The stream is closed');
+        // A file read from memory is written as its bytes, as the browser writes a File: its `type` is
+        // no write parameter (a media copy from one memory folder to another wrote nothing; 1.125.55).
+        if (v instanceof MemoryFile) { await put(v.bytesView()); return; }
         if (typeof v === 'object' && v !== null && 'type' in v && !(v instanceof Blob)) {
           if (v.type === 'write') await put(v.data, v.position ?? position);
           else if (v.type === 'truncate') { bytes = bytes.slice(0, v.size); position = Math.min(position, v.size); }
