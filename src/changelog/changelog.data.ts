@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.55',
+    date: '2026-12-01',
+    theme: 'A new id takes only its own files',
+    entries: [
+      {
+        id: 'new-id-own-files',
+        title: 'Giving an element a new id leaves another element\'s files where they are',
+        body: 'On Windows and macOS a folder\'s name ignores case, so two elements whose ids differ only in case, such as Ab1 and ab1, keep their pictures and files in one folder. Giving one of them a new id moved the other\'s files with it. Now only its own move.',
+        tags: ['folders', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.125.54',
     date: '2026-12-01',
     theme: 'Every element opens, whatever its id',
