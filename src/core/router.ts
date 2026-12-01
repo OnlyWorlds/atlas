@@ -134,7 +134,7 @@ function parseQuery(query: string): Record<string, string> {
 /** A path segment read back: decoded, or as written when it is not valid percent-encoding. */
 function unseg(part: string): string {
   try {
-    return decodeURIComponent(part);
+    return part.split(/(%u[0-9A-Fa-f]{4})/).map((piece, i) => (i % 2 ? String.fromCharCode(parseInt(piece.slice(2), 16)) : decodeURIComponent(piece))).join('');
   } catch {
     return part;
   }
@@ -268,8 +268,19 @@ export function navigate(hash: string): void {
  * unchanged by the encoding.
  */
 function seg(id: string): string {
-  return encodeURIComponent(id);
+  // encodeURIComponent throws on half of a surrogate pair, which an id from another tool's folder can hold:
+  // such a unit is written %uXXXX, a form encodeURIComponent never makes, and unseg reads it back exactly.
+  let out = '';
+  let last = 0;
+  for (const m of id.matchAll(LONE_SURROGATE)) {
+    out += encodeURIComponent(id.slice(last, m.index)) + '%u' + m[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
+    last = (m.index ?? 0) + 1;
+  }
+  return out + encodeURIComponent(id.slice(last));
 }
+
+/** Half of a surrogate pair standing alone. */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 
 export function worldHash(worldId: string): string {
   return `#/w/${seg(worldId)}`;
@@ -333,6 +344,11 @@ export function knowledgeKnowerHash(worldId: string, knowerId: string): string {
 /** Share room: `#/w/<worldId>/share[/<pageId>]`. */
 export function shareHash(worldId: string, pageId?: string): string {
   return pageId ? `#/w/${seg(worldId)}/share/${seg(pageId)}` : `#/w/${seg(worldId)}/share`;
+}
+
+/** A room of a world by its address word (the command palette's rooms): `#/w/<worldId>/<room>`. */
+export function roomHash(worldId: string, room: string): string {
+  return `#/w/${seg(worldId)}/${room}`;
 }
 
 export function importHash(worldId: string): string {

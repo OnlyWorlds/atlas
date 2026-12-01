@@ -13,7 +13,7 @@
 
 import { isAtlasGrounded } from '../core/grounded';
 import { getState, patchSlice, subscribe, type SidebarMode } from '../core/state';
-import { onHashChange, parseHash, navigate, elementHash, settingsHash } from '../core/router';
+import { onHashChange, parseHash, navigate, elementHash, settingsHash, worldHash } from '../core/router';
 // elementsHash removed from imports — the sidebar-mode decoupling no longer routes
 // through the /elements URL on toggle clicks or gear-toggle exit.
 import { setSidebarModePref } from '../core/ui-prefs';
@@ -74,7 +74,7 @@ export function rightTabHashFor(active: ActiveWorldRef): string {
   if (sel && state.data.elements.some(e => e.id === sel)) {
     return elementHash(active.worldId, sel);
   }
-  return `#/w/${active.worldId}`;
+  return worldHash(active.worldId);
 }
 
 
