@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.53',
+    date: '2026-12-01',
+    theme: 'A value checked by the same rule OnlyWorlds uses',
+    entries: [
+      {
+        id: 'wrong-kind-by-the-sdk',
+        title: 'A number written as text waits to be fixed',
+        body: 'Atlas now checks what it sends by the same rule OnlyWorlds uses. A whole-number field holding "7" as text, or a text field holding a number, a yes or no or a list, is held back from sync and named in the sync message and in Settings, with what the field takes. An empty text in a whole-number field stays unset. An import that finds a number in a text field writes it as its text.',
+        tags: ['sync', 'fix'],
+      },
+      {
+        id: 'setting-named-in-its-words',
+        title: 'A world setting is named in its own words',
+        body: 'When a world setting differs between this copy and OnlyWorlds, the conflict row now names it as the screen that sets it does, such as The now or Where recorded history starts, instead of its key. Keep mine names a setting of another kind the same way when it refuses it.',
+        tags: ['sync'],
+      },
+    ],
+  },
+  {
     version: '1.125.52',
     date: '2026-11-30',
     theme: 'A file from another tool keeps its name',
