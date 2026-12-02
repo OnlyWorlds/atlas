@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.57',
+    date: '2026-12-02',
+    theme: 'Two sentences finished',
+    entries: [
+      {
+        id: 'drag-refusal-stop',
+        title: 'A refused date ends its sentence',
+        body: 'The messages for a span\'s start dated past its end, or its end before its start, now end with a full stop, as Atlas\'s other messages do.',
+        tags: ['charts', 'polish'],
+      },
+    ],
+  },
+  {
     version: '1.125.56',
     date: '2026-12-01',
     theme: 'Dates and settings said in their own words',
@@ -69,7 +82,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'setting-name-heads-refusal',
         title: 'A setting that could not be sent is named first',
-        body: 'When Keep mine cannot send a world setting, the message starts with the setting\'s name, then says why: The now: this copy holds a value of another kind than it takes.',
+        body: 'When Keep this copy cannot send a world setting, the message starts with the setting\'s name, then says why: The now: this copy holds a value of another kind than it takes.',
         tags: ['sync', 'fix'],
       },
     ],
@@ -114,7 +127,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'setting-named-in-its-words',
         title: 'A world setting is named in its own words',
-        body: 'When a world setting differs between this copy and OnlyWorlds, the conflict row now names it as the screen that sets it does, such as The now or Where recorded history starts, instead of its key. Keep mine names a setting of another kind the same way when it refuses it.',
+        body: 'When a world setting differs between this copy and OnlyWorlds, the conflict row now names it as the screen that sets it does, such as The now or Where recorded history starts, instead of its key. Keep this copy names a setting of another kind the same way when it refuses it.',
         tags: ['sync'],
       },
     ],

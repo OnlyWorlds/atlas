@@ -428,14 +428,14 @@ export function mountTimeline(target: HTMLElement, toasts: ToastManager): () => 
       const endRaw = mapping.end ? (el as Record<string, unknown>)[mapping.end] : undefined;
       const endVal = parseTemporalValue(endRaw);
       if (endVal != null && date > endVal) {
-        toasts.error(`The start cannot pass the end (${stepSaid(endVal)})`);
+        toasts.error(`The start cannot pass the end (${stepSaid(endVal)}).`);
         return;
       }
     } else {
       const startRaw = mapping.start ? (el as Record<string, unknown>)[mapping.start] : undefined;
       const startVal = parseTemporalValue(startRaw);
       if (startVal != null && date < startVal) {
-        toasts.error(`The end cannot precede the start (${stepSaid(startVal)})`);
+        toasts.error(`The end cannot precede the start (${stepSaid(startVal)}).`);
         return;
       }
     }
