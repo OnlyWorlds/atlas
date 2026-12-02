@@ -242,10 +242,10 @@ test('the refusal names the end in the calendar, as the notice does', async ({ p
   await input.fill('99 FA');
   await input.press('Enter');
 
-  // 1.125.56: the end said as the chart says it, never the bare step (8).
+  // 1.125.56: the end said as the chart says it, never the bare step (8); 1.125.57: the sentence ends with a stop.
   const toast = page.locator('.ow-toast', { hasText: 'the start cannot pass the end' });
   await expect(toast).toBeVisible();
-  await expect(toast).toContainText(/the start cannot pass the end \(\S+ FA\)/i);
+  await expect(toast).toContainText(/the start cannot pass the end \(\S+ FA\)\./i);
   expect(await page.evaluate((id) => {
     return (window as any).__atlasTestApi.getState().data.elements.find((e: any) => e.id === id)?.start_date ?? null;
   }, siegeId)).toBe(5);
