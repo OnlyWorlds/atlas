@@ -76,7 +76,10 @@ for (const engine of ['chromium', 'firefox'] as const) {
     });
     expect(refused).toBe('This is a view-only copy, so it cannot be changed here. Edit the world itself, in your list of worlds.');
 
-    // A reload keeps it a copy.
+    // A reload keeps it a copy, once it has landed: the copy opens from memory and its files land behind it (#865),
+    // and a reload before its world.json lands removes it by design (the page asks first). In Firefox that can
+    // take longer than the steps above.
+    await page.evaluate(() => (window as any).__atlasTestApi.landed());
     await page.reload();
     await page.waitForSelector('.atlas-shell');
     await page.evaluate((wid) => { window.location.hash = `#/w/${wid}`; }, copyId);
