@@ -66,5 +66,9 @@ export default defineConfig({
     // The changelog build, then Vite 8's first start: measured at 45 s on a
     // loaded machine, where 30 s left the suite without a server.
     timeout: 120_000,
+    // On the runner, the server's own lines reach the log: a test that fails
+    // with "Execution context was destroyed" can then be read against Vite's
+    // "reloading" line, if there is one, at the same time.
+    stdout: process.env.CI ? 'pipe' : 'ignore',
   },
 });
