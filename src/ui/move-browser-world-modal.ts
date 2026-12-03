@@ -177,7 +177,9 @@ export class MoveBrowserWorldModal extends BaseModal {
     // A cancel answers as an outcome once the move began, or as the throw of a
     // move that had not begun (the signal is read before its journal).
     if ((outcome && !outcome.ok ? outcome.error : refusal) instanceof MoveCancelled) {
-      const left = outcome && !outcome.ok ? outcome.leftFolder : undefined;
+      // The part copy is named only where the world's row survives the move, so its
+      // journal can finish it: a caller with its own lines may drop the world after a false.
+      const left = outcome && !outcome.ok && lines.cancelled === undefined ? outcome.leftFolder : undefined;
       progress.textContent = (lines.cancelled ?? MOVE_CANCELLED(w.name))
         + (left ? ` ${MOVE_PART_LEFT(left)}` : '');
       cancel.disabled = false;
