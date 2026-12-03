@@ -4,10 +4,12 @@
 //
 //   node scripts/build.mjs shipped   -> desktop/out/shipped/OnlyWorlds.exe
 //   node scripts/build.mjs test      -> desktop/out/test/OnlyWorlds-test.exe
+//   node scripts/build.mjs shipped --installer
+//                                    -> desktop/out/installer/OnlyWorlds_<version>_x64-setup.exe (unsigned)
 //
 // Exported for build-update-pair.mjs: buildWeb(kind), buildShell(kind, opts).
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -81,8 +83,24 @@ export function placeExe(kind, built, exeName) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const kind = process.argv[2];
-  if (kind !== 'shipped' && kind !== 'test') throw new Error('usage: build.mjs shipped|test');
+  const installer = process.argv.includes('--installer');
+  if (kind !== 'shipped' && kind !== 'test') throw new Error('usage: build.mjs shipped|test [--installer]');
+  if (installer && kind !== 'shipped') throw new Error('--installer is for the shipped build only');
   buildWeb(kind);
-  const { built, exeName } = buildShell(kind);
-  placeExe(kind, built, exeName);
+  if (installer) {
+    // The NSIS installer, unsigned and with no updater: for trying the app by hand. Its version is Atlas's own.
+    const version = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8')).version;
+    buildShell(kind, { version, bundle: true });
+    const nsis = join(TARGET, 'release', 'bundle', 'nsis');
+    const setups = readdirSync(nsis).filter(n => n.endsWith('-setup.exe') && n.includes(`_${version}_`));
+    if (setups.length !== 1) throw new Error(`expected one installer for ${version} in ${nsis}, found: ${setups.join(', ') || 'none'}`);
+    const dir = join(OUT, 'installer');
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    copyFileSync(join(nsis, setups[0]), join(dir, setups[0]));
+    console.log(`built ${join(dir, setups[0])}`);
+  } else {
+    const { built, exeName } = buildShell(kind);
+    placeExe(kind, built, exeName);
+  }
 }
