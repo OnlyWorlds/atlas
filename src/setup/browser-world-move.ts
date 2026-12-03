@@ -80,7 +80,7 @@ const REGISTRY_NOT_SAVED =
 
 export type MoveOutcome =
   | { ok: true; folderName: string; pathHint: string; leftBrowserCopy: boolean }
-  /** `leftFolder`: the unfinished folder could not be removed (a program held it); recovery removes it at the next move. */
+  /** `leftFolder`: the unfinished folder could not be removed (a program held it). Recovery removes it later from the journal the world's row keeps; a world opened from a file and dropped with its row leaves it on the drive. */
   | { ok: false; error: unknown; leftFolder?: string };
 
 export interface MoveOpts {
