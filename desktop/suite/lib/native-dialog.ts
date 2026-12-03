@@ -46,9 +46,89 @@ ConvertTo-Json -InputObject @($out) -Depth 4 -Compress
 
 export interface NativeDialog { title: string; texts: string[]; buttons: string[] }
 
+/**
+ * The shell's own message boxes and prompt by Win32 (the owner's visible run): UI Automation reads a MessageBoxW
+ * (confirm, alert) and the prompt with their title and, by WM_GETTEXT, their text, but lists none of their buttons
+ * or fields, so a press or a typing by UI Automation finds nothing. Here each dialog (#32770) of the process is
+ * walked by EnumWindows and EnumChildWindows: a Button's words are read by WM_GETTEXT ('&' dropped), a press is
+ * WM_COMMAND to the dialog with the button's control id, and the prompt's field is set by WM_SETTEXT (no focus,
+ * no keystroke).
+ */
+const PS_W32 = (pid: number, op: { press: string } | { type: string } | null) => `
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+if (-not ('OwW32' -as [type])) { Add-Type -TypeDefinition @'
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class OwW32 {
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, StringBuilder l);
+  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
+  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+  static string Cls(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
+  static string Text(IntPtr h) {
+    int n = SendMessage(h, 0x000E, IntPtr.Zero, IntPtr.Zero).ToInt32();
+    if (n <= 0) return "";
+    var s = new StringBuilder(n + 1); SendMessage(h, 0x000D, (IntPtr)(n + 1), s);
+    return s.ToString().Replace("&", "");
+  }
+  // [dialog, control] for each child of that class of each dialog the process owns
+  static List<IntPtr[]> All(uint pid, string cls = "Button") {
+    var dialogs = new List<IntPtr>();
+    EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && Cls(h) == "#32770") dialogs.Add(h); return true; }, IntPtr.Zero);
+    var out_ = new List<IntPtr[]>();
+    foreach (var d in dialogs) EnumChildWindows(d, (h, l) => { if (Cls(h) == cls) out_.Add(new[] { d, h }); return true; }, IntPtr.Zero);
+    return out_;
+  }
+  public static string[] Buttons(uint pid) { var r = new List<string>(); foreach (var x in All(pid)) r.Add(Text(x[1])); return r.ToArray(); }
+  public static bool Press(uint pid, string name) {
+    foreach (var x in All(pid)) {
+      if (Text(x[1]) != name) continue;
+      SendMessage(x[0], 0x0111, (IntPtr)(GetDlgCtrlID(x[1]) & 0xFFFF), x[1]);
+      return true;
+    }
+    return false;
+  }
+  // the text field of the process's dialog (a prompt): its text set by WM_SETTEXT
+  public static bool Type(uint pid, string text) {
+    foreach (var x in All(pid, "Edit")) { SendMessage(x[1], 0x000C, IntPtr.Zero, text); return true; }
+    return false;
+  }
+}
+'@ }
+${op === null
+    ? `ConvertTo-Json -InputObject @([OwW32]::Buttons(${pid})) -Compress`
+    : 'press' in op
+      ? `if ([OwW32]::Press(${pid}, '${op.press.replace(/'/g, "''")}')) { 'pressed' } else { 'none' }`
+      : `if ([OwW32]::Type(${pid}, '${op.type.replace(/'/g, "''")}')) { 'typed' } else { 'none' }`}
+`;
+
+/** The words of every button of the process's dialogs, by Win32 (see PS_W32). */
+export function win32Buttons(pid: number): string[] {
+  const r = spawnSync('powershell', ['-NoProfile', '-Command', PS_W32(pid, null)], { encoding: 'utf8' });
+  try { const v = JSON.parse(r.stdout.trim() || '[]'); return Array.isArray(v) ? v : [v]; } catch { return []; }
+}
+
+/** Presses the button of that name in the process's dialog by Win32 (see PS_W32). */
+export function win32Press(pid: number, button: string): boolean {
+  return spawnSync('powershell', ['-NoProfile', '-Command', PS_W32(pid, { press: button })], { encoding: 'utf8' }).stdout.includes('pressed');
+}
+
+/** Types into the text field of the process's dialog by Win32 (see PS_W32): no keystroke. */
+export function win32Type(pid: number, text: string): boolean {
+  return spawnSync('powershell', ['-NoProfile', '-Command', PS_W32(pid, { type: text })], { encoding: 'utf8' }).stdout.includes('typed');
+}
+
 export function dialogsOf(pid: number, statics = false): NativeDialog[] {
   const r = spawnSync('powershell', ['-NoProfile', '-Command', PS_FIND(pid, statics)], { encoding: 'utf8' });
-  try { return (JSON.parse(r.stdout.trim() || '[]') as NativeDialog[]).map(d => ({ ...d, texts: d.texts ?? [], buttons: d.buttons ?? [] })); } catch { return []; }
+  let out: NativeDialog[];
+  try { out = (JSON.parse(r.stdout.trim() || '[]') as NativeDialog[]).map(d => ({ ...d, texts: d.texts ?? [], buttons: d.buttons ?? [] })); } catch { return []; }
+  // A message box's buttons are not in UI Automation's tree: read by Win32 when it lists none (PS_W32).
+  if (statics && out.length && out[0].buttons.length === 0) out[0] = { ...out[0], buttons: win32Buttons(pid) };
+  return out;
 }
 
 /**
@@ -100,7 +180,9 @@ foreach ($w in $ae::RootElement.FindAll([System.Windows.Automation.TreeScope]::C
   }
 }
 'none'`;
-  return spawnSync('powershell', ['-NoProfile', '-Command', ps], { encoding: 'utf8' }).stdout.includes('pressed');
+  if (spawnSync('powershell', ['-NoProfile', '-Command', ps], { encoding: 'utf8' }).stdout.includes('pressed')) return true;
+  // A message box's buttons are not in UI Automation's tree: pressed by Win32 (PS_W32).
+  return win32Press(pid, button);
 }
 
 /** The process's main window title, as the task bar shows it. */

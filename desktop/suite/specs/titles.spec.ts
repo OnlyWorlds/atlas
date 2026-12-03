@@ -14,7 +14,7 @@
 import { test, expect } from 'playwright/test';
 import { spawnSync } from 'node:child_process';
 import { launchApp, NEEDS_VISIBLE, sleep, VISIBLE, type App } from '../lib/app';
-import { pressDialog, waitDialog } from '../lib/native-dialog';
+import { pressDialog, waitDialog, win32Type } from '../lib/native-dialog';
 import { freshAtlas, makeFolderWorld } from '../lib/world';
 
 test.skip(!VISIBLE, NEEDS_VISIBLE);
@@ -34,7 +34,9 @@ foreach ($w in $ae::RootElement.FindAll([System.Windows.Automation.TreeScope]::C
   }
 }
 'none'`;
-  return spawnSync('powershell', ['-NoProfile', '-Command', ps], { encoding: 'utf8' }).stdout.includes('typed');
+  if (spawnSync('powershell', ['-NoProfile', '-Command', ps], { encoding: 'utf8' }).stdout.includes('typed')) return true;
+  // The prompt's field is not in UI Automation's tree on this shell: set by Win32 (native-dialog.ts PS_W32).
+  return win32Type(pid, text);
 }
 
 /** The page's call, started and not awaited: the dialog is modal while it waits for its answer. */
