@@ -15,7 +15,7 @@ import { ATLAS_ROOT_HANDLE_KEY } from '../core/constants';
 import { escapeText } from '../core/dom-utils';
 import { ensureWritable, loadHandle } from '../store/handle-vault';
 import { ensureAtlasRoot } from '../setup/world-doors';
-import { moveBrowserWorldToFolder, MOVE_DID_NOT_FINISH, MOVE_CANCELLED, MoveCancelled } from '../setup/browser-world-move';
+import { moveBrowserWorldToFolder, MOVE_DID_NOT_FINISH, MOVE_CANCELLED, MOVE_PART_LEFT, MoveCancelled } from '../setup/browser-world-move';
 import { appWords } from '../core/app-words';
 
 function appRoot(): HTMLElement | null {
@@ -40,6 +40,17 @@ export async function readyHome(toasts: ToastManager): Promise<{ home: FileSyste
   const root = getState().atlasRoot;
   return { home, hint: root?.pathHint ?? root?.folderName ?? home.name };
 }
+
+/**
+ * A caller's own sentences for how the move ended. One that says what a
+ * failure leaves (`failed`) also says what a cancel leaves (`cancelled`):
+ * a caller that drops the world after a `false` cannot let the dialog say
+ * it is still kept.
+ */
+export type MoveLines = { success?: string } & (
+  | { failed?: undefined; cancelled?: undefined }
+  | { failed: string; cancelled: string }
+);
 
 export class MoveBrowserWorldModal extends BaseModal {
   /** The running move's Cancel; null when no move runs (Cancel then closes the dialog). */
@@ -77,7 +88,7 @@ export class MoveBrowserWorldModal extends BaseModal {
   start(
     ready: { home: FileSystemDirectoryHandle; hint: string },
     /** The keep's own sentences (Save it to a folder, contract §7.5): the world is the user's whichever way the move ends. */
-    lines: { success?: string; failed?: string } = {},
+    lines: MoveLines = {},
   ): Promise<boolean> {
     // Already asked (the where-question): a statement, not a question, and no
     // confirm button.
@@ -120,7 +131,7 @@ export class MoveBrowserWorldModal extends BaseModal {
     if (this.stopper.signal.aborted) return;
     this.stopper.abort(new MoveCancelled());
     cancel.disabled = true;
-    progress.textContent = 'Stopping: Atlas removes what it copied so far.';
+    progress.textContent = 'Stopping the move…';
   }
 
   private lock(cancel: HTMLButtonElement, confirm: HTMLButtonElement, locked: boolean): void {
@@ -132,7 +143,7 @@ export class MoveBrowserWorldModal extends BaseModal {
   private async run(
     ready: { home: FileSystemDirectoryHandle; hint: string },
     els: { cancel: HTMLButtonElement; confirm: HTMLButtonElement; progress: HTMLElement },
-    lines: { success?: string; failed?: string } = {},
+    lines: MoveLines = {},
   ): Promise<boolean> {
     const w = this.world;
     const { cancel, confirm, progress } = els;
@@ -163,8 +174,12 @@ export class MoveBrowserWorldModal extends BaseModal {
     this.stopper = null;
     unlockApp();
     this.dismissLocked = false;
-    if (outcome && !outcome.ok && outcome.error instanceof MoveCancelled) {
-      progress.textContent = MOVE_CANCELLED(w.name);
+    // A cancel answers as an outcome once the move began, or as the throw of a
+    // move that had not begun (the signal is read before its journal).
+    if ((outcome && !outcome.ok ? outcome.error : refusal) instanceof MoveCancelled) {
+      const left = outcome && !outcome.ok ? outcome.leftFolder : undefined;
+      progress.textContent = (lines.cancelled ?? MOVE_CANCELLED(w.name))
+        + (left ? ` ${MOVE_PART_LEFT(left)}` : '');
       cancel.disabled = false;
       cancel.textContent = 'Close';
       confirm.hidden = true;

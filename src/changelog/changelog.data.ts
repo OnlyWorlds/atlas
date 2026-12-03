@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'move-cancel',
         title: 'Cancel works while a world moves to a folder',
-        body: 'While Atlas copies a world into your folder, Cancel stops the move: what was copied is removed and the world stays where it was. Only the last step, the switch to the folder, cannot be stopped, and the box says so.',
+        body: 'While Atlas copies a world into your folder, Cancel now stops the move, and the world stays where it was. Only the last step, the switch to the folder, cannot be stopped, and the box says so.',
         tags: ['folder', 'fix'],
       },
     ],

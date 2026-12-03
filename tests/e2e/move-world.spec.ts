@@ -173,10 +173,11 @@ test('Cancel during the copy stops the move: nothing on the drive, the world sti
   await page.waitForFunction(() => (window as any).__copyAtGate === true);
 
   const cancel = modal.locator('[data-action="cancel"]');
-  await expect(cancel).toBeEnabled(); // the copy runs, and Cancel can be pressed
+  await expect(modal.locator('[data-role="move-progress"]')).toContainText('Copying:'); // the press lands during the copy
+  await expect(cancel).toBeEnabled();
   await cancel.click();
   await expect(cancel).toBeDisabled();
-  await expect(modal.locator('[data-role="move-progress"]')).toHaveText('Stopping: Atlas removes what it copied so far.');
+  await expect(modal.locator('[data-role="move-progress"]')).toHaveText('Stopping the move…');
   await page.evaluate(() => { (window as any).__copyGate = null; (window as any).__openCopyGate(); });
 
   await expect(modal.locator('[data-role="move-progress"]')).toHaveText('Nothing was moved: "Alpha" is still in this browser.');

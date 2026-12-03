@@ -1,5 +1,5 @@
 {
-  "src/core/app-words.ts": 62,
+  "src/core/app-words.ts": 63,
   "src/core/browser-worlds.ts": 1,
   "src/core/live-folder.ts": 1,
   "src/core/problems.ts": 11,
@@ -22,7 +22,7 @@
   "src/middle/writing-workspace.ts": 3,
   "src/registry/registry.ts": 1,
   "src/setup/atlas-root-flow.ts": 25,
-  "src/setup/browser-world-move.ts": 11,
+  "src/setup/browser-world-move.ts": 13,
   "src/setup/world-doors.ts": 28,
   "src/setup/world-download.ts": 1,
   "src/setup/world-parent.ts": 1,

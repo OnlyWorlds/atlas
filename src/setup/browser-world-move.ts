@@ -57,6 +57,10 @@ export const MOVE_DID_NOT_FINISH = (name: string) =>
 export const MOVE_CANCELLED = (name: string) =>
   import.meta.env.VITE_ATLAS_SHELL ? appWords('move.cancelled', { name }) : `Nothing was moved: "${name}" is still in this browser.`;
 
+/** Said after a cancel when the unfinished folder could not be removed yet (no browser word: it is about the drive). */
+export const MOVE_PART_LEFT = (folder: string) =>
+  `A part copy is left in your OnlyWorlds folder as "${folder}"; Atlas removes it the next time this world is moved.`;
+
 /**
  * The reason a move's signal is aborted with when the person cancels. Thrown
  * by the signal at the next check before the commit, it takes the move's own
@@ -76,7 +80,8 @@ const REGISTRY_NOT_SAVED =
 
 export type MoveOutcome =
   | { ok: true; folderName: string; pathHint: string; leftBrowserCopy: boolean }
-  | { ok: false; error: unknown };
+  /** `leftFolder`: the unfinished folder could not be removed (a program held it); recovery removes it at the next move. */
+  | { ok: false; error: unknown; leftFolder?: string };
 
 export interface MoveOpts {
   /** The home folder, made writable inside the click that asked for the move. */
@@ -232,6 +237,8 @@ async function runMove(worldId: string, lockedDir: string, opts: MoveOpts): Prom
     }
   }
   const start = entryOf(worldId)!;
+  // A press while the move waited for the world's lock: nothing of this move is written yet.
+  opts.signal?.throwIfAborted();
 
   const fromDir = start.folder.folder_name;
   const toDir = await freeFolderName(home, start.name, String(meta.id ?? worldId));
@@ -302,7 +309,7 @@ async function runMove(worldId: string, lockedDir: string, opts: MoveOpts): Prom
     if (destGone && entryOf(worldId)?.move?.move_id === move.move_id) saveReg(updateWorldEntry(getState().registry, worldId, { move: undefined }));
     await source.endMove().catch(() => {});
     release();
-    return { ok: false, error };
+    return destGone ? { ok: false, error } : { ok: false, error, leftFolder: toDir };
   }
 
   // 6. The token goes; the world's store and sync are the folder's from here.

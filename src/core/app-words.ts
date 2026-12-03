@@ -203,6 +203,8 @@ const WORDS: Record<string, Entry> = {
   'remove.listNotSaved': 'Deleted {name}. Atlas could not save your list of worlds, so the next time the app opens it may show as cleared: remove it from the list then.',
   'move.notFinished': 'Moving "{name}" did not finish, so nothing changed: it is still kept inside the app.',
   'move.cancelled': 'Nothing was moved: "{name}" is still kept inside the app.',
+  'stage.moveCancelled': 'Nothing was moved: "{name}" was not put in your OnlyWorlds folder, so the app did not keep it. Nothing else changed.',
+  'tour.keptNotMovedCancelled': '{name} is yours and is kept inside the app; nothing was moved. Settings, This world, can move it.',
   'move.listNotSaved': 'Atlas could not save its list of worlds inside the app, so it stopped before changing anything. Free some space on your disk, then try again.',
   'move.waitSaved': 'Wait until this world is saved inside the app, then move it.',
   'move.stillMoving': 'This world is still moving to a folder. Open it once that finishes.',

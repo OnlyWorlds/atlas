@@ -130,6 +130,7 @@ export class BringDownAgainModal extends BaseModal {
           const moved = await new MoveBrowserWorldModal(out.entry, this.toasts).start(home, {
             success: appWords('stage.backInFolder', { name: w.name, more: `${missing}${waits}` }),
             failed: appWords('stage.moveFailed', { name: w.name }),
+            cancelled: appWords('stage.moveCancelled', { name: w.name }),
           });
           if (moved) {
             unstage(w.id);
