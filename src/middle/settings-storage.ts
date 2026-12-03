@@ -32,6 +32,7 @@ import { escapeText } from '../core/dom-utils';
 import { BROWSER_STORAGE_FULL_LINE, NO_BROWSER_STORAGE_LINE, hasFolderMode, hasOpfsMode, knownOpfsStatus, opfsStatus, type OpfsStatus } from '../core/capabilities';
 import { isBrowserWorld } from '../core/browser-worlds';
 import { staleBrowserCopies } from '../core/browser-home';
+import { appWords } from '../core/app-words';
 
 const CADENCE_OPTIONS: Array<{ label: string; ms: number | null }> = [
   { label: 'Off', ms: null },
@@ -82,9 +83,9 @@ export function wireStorageTab(toasts: ToastManager): void {
 function renderForgetSection(): string {
   return `
     <section class="atlas-settings-section" data-role="forget-browser">
-      <h3>Start over in this browser</h3>
-      <p class="atlas-settings-hint">Removes everything Atlas keeps in this browser: the worlds kept here, your World PIN and sign-in, the folders it remembers and every setting. Folders on your drive and worlds on onlyworlds.com stay.</p>
-      <button class="atlas-btn-ghost atlas-btn-danger" data-action="forget-browser">Forget everything in this browser</button>
+      <h3>${import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.startOver') : 'Start over in this browser'}</h3>
+      <p class="atlas-settings-hint">${import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.startOverHint') : 'Removes everything Atlas keeps in this browser: the worlds kept here, your World PIN and sign-in, the folders it remembers and every setting. Folders on your drive and worlds on onlyworlds.com stay.'}</p>
+      <button class="atlas-btn-ghost atlas-btn-danger" data-action="forget-browser">${import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.forgetAll') : 'Forget everything in this browser'}</button>
     </section>
   `;
 }
@@ -152,7 +153,7 @@ function storageStatusLine(status: OpfsStatus | null): string | null {
 function staleCopiesLine(): string {
   const k = staleBrowserCopies().length;
   if (k === 0) return '';
-  return `<p class="atlas-settings-hint" data-role="browser-stale">${k === 1
+  return `<p class="atlas-settings-hint" data-role="browser-stale">${import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.olderCopies', { count: k }) : k === 1
     ? 'An older copy of a world that now lives in a folder is still in this browser. Atlas does not open it.'
     : `${k} older copies of worlds that now live in folders are still in this browser. Atlas does not open them.`}</p>`;
 }
@@ -163,16 +164,16 @@ function renderBrowserStorageSection(): string {
   if (statusLine) {
     return `
     <section class="atlas-settings-section" data-role="browser-storage">
-      <h3>In this browser</h3>
+      <h3>${import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.keptHeading') : 'In this browser'}</h3>
       <p class="atlas-settings-hint" data-role="browser-status">${escapeText(statusLine)}</p>
     </section>`;
   }
   const { kept: n, cleared } = browserWorldCounts();
-  const clearedLine = cleared > 0 ? ` ${cleared} cleared by this browser.` : '';
+  const clearedLine = cleared > 0 ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.cleared', { count: cleared }) : ` ${cleared} cleared by this browser.`) : '';
   return `
     <section class="atlas-settings-section" data-role="browser-storage">
-      <h3>In this browser</h3>
-      <p class="atlas-settings-hint" data-role="browser-count">${n} world${n === 1 ? '' : 's'} kept in this browser.${clearedLine}<span data-role="browser-usage"></span></p>
+      <h3>${import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.keptHeading') : 'In this browser'}</h3>
+      <p class="atlas-settings-hint" data-role="browser-count">${n} world${n === 1 ? '' : 's'} kept ${import.meta.env.VITE_ATLAS_SHELL ? appWords('where.inside.frag') : 'in this browser'}.${clearedLine}<span data-role="browser-usage"></span></p>
       <p class="atlas-settings-hint" data-role="browser-persisted" hidden></p>
       <div class="atlas-settings-actions" data-role="browser-persist-actions" hidden>
         <button class="atlas-btn-ghost" data-action="ask-persist">Ask the browser to keep ${n === 1 ? 'it' : 'them'}</button>
@@ -201,7 +202,7 @@ function wireBrowserStorageSection(): void {
   void opfsStatus().then(status => {
     const statusLine = storageStatusLine(status);
     if (!statusLine || section.querySelector('[data-role="browser-status"]')) return;
-    section.innerHTML = `<h3>In this browser</h3><p class="atlas-settings-hint" data-role="browser-status">${escapeText(statusLine)}</p>`;
+    section.innerHTML = `<h3>${import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.keptHeading') : 'In this browser'}</h3><p class="atlas-settings-hint" data-role="browser-status">${escapeText(statusLine)}</p>`;
   }).catch(() => {});
   if (section.querySelector('[data-role="browser-status"]')) return;
   const storage = (navigator as unknown as {
@@ -210,8 +211,14 @@ function wireBrowserStorageSection(): void {
   // `estimate()` is the whole origin, so the line says Atlas, never "your worlds".
   void storage?.estimate?.().then(({ usage }) => {
     const span = section.querySelector<HTMLElement>('[data-role="browser-usage"]');
-    if (span && typeof usage === 'number') span.textContent = ` Atlas uses ${formatBytes(usage)} of this browser's storage.`;
+    if (span && typeof usage === 'number') span.textContent = import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.usage', { size: formatBytes(usage) }) : ` Atlas uses ${formatBytes(usage)} of this browser's storage.`;
   }).catch(() => {});
+  // The desktop app (round B, P17): no Ask row, no persisted line, no note (taken out of the page
+  // before they could show); persist() is never called.
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    for (const role of ['browser-persisted', 'browser-persist-actions', 'browser-persist-note']) section.querySelector(`[data-role="${role}"]`)?.remove();
+    return;
+  }
   const line = section.querySelector<HTMLElement>('[data-role="browser-persisted"]')!;
   const actions = section.querySelector<HTMLElement>('[data-role="browser-persist-actions"]')!;
   const note = section.querySelector<HTMLElement>('[data-role="browser-persist-note"]')!;

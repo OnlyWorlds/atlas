@@ -1,0 +1,359 @@
+/*
+ * The shell's adapter (contract §2b), installed in the main window before
+ * Atlas's scripts run, on the app's own origin only:
+ * - the tab id and the browser id Atlas's folder lock carries (sessionStorage.atlas_tab_id,
+ *   localStorage.atlas_browser_id);
+ * - the address restored once per start, and recorded at every change;
+ * - one road to the disk: showDirectoryPicker and showSaveFilePicker are the
+ *   shell's, returning objects in the handle's shape; showOpenFilePicker and a
+ *   dropped item's getAsFileSystemHandle are taken off the window;
+ * - window.__owShell: the vault (S1), the leave flush handed over (S4), the
+ *   write watch the close gate reads (§8), the gate itself.
+ * A handle's token is kept in a WeakMap, out of the page's reach.
+ */
+(() => {
+  'use strict';
+  const boot = window.__owBoot || {};
+  try { delete window.__owBoot; } catch (_) { window.__owBoot = undefined; }
+  if (location.protocol !== 'http:' || location.hostname !== 'tauri.localhost' || window.top !== window) return;
+  const internals = window.__TAURI_INTERNALS__;
+  if (!internals || typeof internals.invoke !== 'function') return;
+  const invokeRaw = internals.invoke.bind(internals);
+
+  // ---- errors: what the native side answers becomes the DOMException Chrome throws ----
+  const toError = (e) => {
+    if (e instanceof Error || e instanceof DOMException) return e;
+    if (e && typeof e === 'object' && typeof e.name === 'string') {
+      return e.name === 'TypeError' ? new TypeError(e.message) : new DOMException(String(e.message || ''), e.name);
+    }
+    return new DOMException(String(e), 'NotAllowedError');
+  };
+  const call = async (cmd, args, opts) => {
+    try { return await invokeRaw(cmd, args, opts); } catch (e) { throw toError(e); }
+  };
+
+  // ---- the tab id: the same at every start (§2b) ----
+  try { if (boot.tabId) sessionStorage.setItem('atlas_tab_id', boot.tabId); } catch (_) { /* storage refused */ }
+  // ---- the browser id (round B §0): Atlas's per-profile id, the same at every start, per Windows user ----
+  try { if (boot.browserId) localStorage.setItem('atlas_browser_id', boot.browserId); } catch (_) { /* storage refused */ }
+
+  // ---- where it starts: restored once per start, recorded at every change ----
+  try {
+    if (boot.restoreHash && !sessionStorage.getItem('__ow_restored')) {
+      sessionStorage.setItem('__ow_restored', '1');
+      if (!location.hash || location.hash === '#' || location.hash === '#/') {
+        history.replaceState(history.state, '', location.pathname + location.search + boot.restoreHash);
+      }
+    } else if (!sessionStorage.getItem('__ow_restored')) {
+      sessionStorage.setItem('__ow_restored', '1');
+    }
+  } catch (_) { /* no restore */ }
+  let lastSaid = null;
+  const record = () => {
+    const h = location.hash;
+    if (h === lastSaid) return;
+    lastSaid = h;
+    invokeRaw('shell_hash', { hash: h }).catch(() => {});
+  };
+  for (const m of ['pushState', 'replaceState']) {
+    const orig = history[m];
+    history[m] = function (...args) { const r = orig.apply(this, args); record(); return r; };
+  }
+  window.addEventListener('hashchange', record);
+  window.addEventListener('popstate', record);
+  record();
+
+  // ---- one road to the disk ----
+  const take = (obj, key) => { try { delete obj[key]; } catch (_) { /* */ } try { if (key in obj) Object.defineProperty(obj, key, { value: undefined, configurable: true }); } catch (_) { /* */ } };
+  take(Window.prototype, 'showOpenFilePicker'); take(window, 'showOpenFilePicker');
+  take(Window.prototype, 'showDirectoryPicker'); take(window, 'showDirectoryPicker');
+  take(Window.prototype, 'showSaveFilePicker'); take(window, 'showSaveFilePicker');
+  if (typeof DataTransferItem !== 'undefined') take(DataTransferItem.prototype, 'getAsFileSystemHandle');
+
+  const tokens = new WeakMap();
+  const tokenOf = (h) => (h && typeof h === 'object' ? tokens.get(h) : undefined);
+
+  // the write watch (§8): each destination's last outcome while a watch runs
+  const watches = new Set();
+  const outcome = (token, ok) => { for (const w of watches) w.set(token, ok); };
+
+  // P10's third time (§9.8): a folder read in one trip, held for a moment, dropped at any change
+  const ONE_TRIP = boot.oneTrip === true;
+  let tripCache = null;
+  const dropTrip = () => { tripCache = null; };
+
+  const MIME = { json: 'application/json', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', avif: 'image/avif', bmp: 'image/bmp', ico: 'image/x-icon', txt: 'text/plain', md: 'text/markdown', html: 'text/html', htm: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', csv: 'text/csv', xml: 'text/xml', zip: 'application/zip', pdf: 'application/pdf', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', mp4: 'video/mp4', webm: 'video/webm' };
+  const mimeOf = (name) => { const m = /\.([^.]+)$/.exec(name); return (m && MIME[m[1].toLowerCase()]) || ''; };
+
+  const unframe = (buf) => {
+    const view = new DataView(buf);
+    const n = view.getUint32(0, true);
+    const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+    return { head, body: new Uint8Array(buf, 4 + n) };
+  };
+
+  /** A file another program holds: its stat is known, its bytes refuse as Chrome's do. */
+  class UnreadableFile extends File {
+    constructor(st, err) { super([], st.name, { lastModified: st.lastModified, type: mimeOf(st.name) }); this._err = err; this._size = st.size; }
+    get size() { return this._size; }
+    text() { return Promise.reject(toError(this._err)); }
+    arrayBuffer() { return Promise.reject(toError(this._err)); }
+    bytes() { return Promise.reject(toError(this._err)); }
+    stream() { const err = toError(this._err); return new ReadableStream({ start(c) { c.error(err); } }); }
+  }
+
+  class Handle {
+    constructor(token, name, kind) {
+      tokens.set(this, token);
+      Object.defineProperty(this, 'name', { value: name, enumerable: true });
+      Object.defineProperty(this, 'kind', { value: kind, enumerable: true });
+    }
+    async isSameEntry(other) {
+      const o = tokenOf(other);
+      if (!o || other.kind !== this.kind) return false;
+      if (o === tokens.get(this)) return true;
+      return call('fs_same', { token: tokens.get(this), other: o }).catch(() => false);
+    }
+    async queryPermission() { return 'granted'; }
+    async requestPermission() { return 'granted'; }
+  }
+
+  const fromDesc = (d) => (d.kind === 'directory' ? new DirectoryHandle(d.token, d.name) : new FileHandle(d.token, d.name));
+
+  class DirectoryHandle extends Handle {
+    constructor(token, name) { super(token, name, 'directory'); }
+    async getDirectoryHandle(name, opts = {}) { return this._child(name, 'directory', !!(opts && opts.create)); }
+    async getFileHandle(name, opts = {}) { return this._child(name, 'file', !!(opts && opts.create)); }
+    async _child(name, kind, create) {
+      if (create) dropTrip();
+      const key = 'child:' + tokens.get(this) + '/' + String(name);
+      try {
+        const d = await call('fs_child', { token: tokens.get(this), name: String(name), kind, create });
+        if (create) outcome(key, true);
+        return fromDesc(d);
+      } catch (e) {
+        // a create that failed is a write that did not land (SHOULD-4); a lookup that finds nothing is not
+        if (create) outcome(key, false);
+        throw e;
+      }
+    }
+    async removeEntry(name, opts = {}) {
+      dropTrip();
+      const key = 'remove:' + tokens.get(this) + '/' + String(name);
+      try {
+        await call('fs_remove', { token: tokens.get(this), name: String(name), recursive: !!(opts && opts.recursive) });
+        outcome(key, true);
+      } catch (e) {
+        // a remove of what is already gone changed nothing; any other refusal is a change that did not land
+        outcome(key, e && e.name === 'NotFoundError');
+        throw e;
+      }
+    }
+    async resolve(possibleDescendant) {
+      const o = tokenOf(possibleDescendant);
+      if (!o) return null;
+      return call('fs_resolve', { token: tokens.get(this), descendant: o });
+    }
+    async _list() {
+      const token = tokens.get(this);
+      if (ONE_TRIP) {
+        if (!tripCache || Date.now() - tripCache.at > 3000 || !tripCache.dirs.has(token)) await readTrip(token);
+        const kids = tripCache && tripCache.dirs.get(token);
+        if (kids) return kids;
+      }
+      return call('fs_list', { token });
+    }
+    async *entries() { for (const d of await this._list()) yield [d.name, fromDesc(d)]; }
+    async *keys() { for (const d of await this._list()) yield d.name; }
+    async *values() { for (const d of await this._list()) yield fromDesc(d); }
+    [Symbol.asyncIterator]() { return this.entries(); }
+  }
+
+  async function readTrip(token) {
+    const { head, body } = unframe(await call('fs_tree', { token }));
+    const dirs = new Map([[token, []]]);
+    const files = new Map();
+    const byPath = new Map([['', token]]);
+    for (const e of head) {
+      const parentKey = e.path.slice(0, -1).join('/');
+      const parent = byPath.get(parentKey);
+      byPath.set(e.path.join('/'), e.token);
+      if (parent && dirs.has(parent)) dirs.get(parent).push({ token: e.token, name: e.path[e.path.length - 1], kind: e.kind });
+      if (e.kind === 'directory') dirs.set(e.token, []);
+      else if (!e.unreadable) files.set(e.token, { name: e.path[e.path.length - 1], lastModified: e.lastModified, bytes: body.slice(e.offset, e.offset + e.len) });
+    }
+    tripCache = { at: Date.now(), dirs, files };
+  }
+
+  class FileHandle extends Handle {
+    constructor(token, name) { super(token, name, 'file'); }
+    async getFile() {
+      const token = tokens.get(this);
+      if (ONE_TRIP && tripCache && Date.now() - tripCache.at <= 3000) {
+        const f = tripCache.files.get(token);
+        if (f) return new File([f.bytes], f.name, { lastModified: f.lastModified, type: mimeOf(f.name) });
+      }
+      try {
+        const { head, body } = unframe(await invokeRaw('fs_read', { token }));
+        return new File([body], head.name, { lastModified: head.lastModified, type: mimeOf(head.name) });
+      } catch (e) {
+        if (e && e.name === 'NotReadableError') {
+          const st = await invokeRaw('fs_stat', { token }).catch(() => null);
+          if (st) return new UnreadableFile(st, e);
+        }
+        throw toError(e);
+      }
+    }
+    async createWritable(opts = {}) {
+      const token = tokens.get(this);
+      dropTrip();
+      const keep = !!(opts && opts.keepExistingData);
+      let size = 0;
+      if (keep) { const st = await call('fs_stat', { token }).catch(() => null); size = st ? st.size : 0; }
+      let id;
+      try { id = await call('fs_write_open', { token, keepExisting: keep }); } catch (e) { outcome(token, false); throw e; }
+      return new Writable(id, token, size);
+    }
+  }
+
+  const toBytes = async (data) => {
+    if (typeof data === 'string') return new TextEncoder().encode(data);
+    if (data instanceof Blob) return new Uint8Array(await data.arrayBuffer());
+    if (data instanceof ArrayBuffer) return new Uint8Array(data);
+    if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    throw new TypeError("Failed to execute 'write' on 'FileSystemWritableFileStream': Invalid params passed.");
+  };
+  const checkPos = (n) => { if (typeof n !== 'number' || !Number.isFinite(n) || n < 0 || !Number.isInteger(n)) throw new TypeError("Failed to execute 'write' on 'FileSystemWritableFileStream': Invalid position."); return n; };
+
+  /** A write staged natively, committed whole at close (§8 "Staged writes"). */
+  class Writable extends WritableStream {
+    constructor(id, token, size) {
+      const st = { pos: 0, size };
+      super({
+        write: async (chunk) => {
+          try {
+            if (chunk && typeof chunk === 'object' && !(chunk instanceof Blob) && !(chunk instanceof ArrayBuffer) && !ArrayBuffer.isView(chunk) && 'type' in chunk) {
+              if (chunk.type === 'seek') { st.pos = checkPos(chunk.position); return; }
+              if (chunk.type === 'truncate') {
+                const s = checkPos(chunk.size);
+                await call('fs_truncate', { writer: id, size: s });
+                st.size = s; if (st.pos > s) st.pos = s;
+                return;
+              }
+              if (chunk.type === 'write') {
+                if (chunk.position !== undefined && chunk.position !== null) st.pos = checkPos(chunk.position);
+                await writeAt(await toBytes(chunk.data));
+                return;
+              }
+              throw new TypeError("Failed to execute 'write' on 'FileSystemWritableFileStream': Invalid params passed.");
+            }
+            await writeAt(await toBytes(chunk));
+          } catch (e) {
+            // a failed write errors the stream, and the stream calls no abort: the staging goes here, the old file stays whole
+            outcome(token, false);
+            await call('fs_write_abort', { writer: id }).catch(() => {});
+            throw e;
+          }
+        },
+        close: async () => {
+          try { await call('fs_write_close', { writer: id }); outcome(token, true); } catch (e) { outcome(token, false); throw e; }
+          dropTrip();
+        },
+        abort: async () => { await call('fs_write_abort', { writer: id }).catch(() => {}); },
+      });
+      const writeAt = async (bytes) => {
+        if (bytes.byteLength > 0) {
+          const copy = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes : bytes.slice();
+          await call('fs_write', copy, { headers: { 'x-writer': encodeURIComponent(id), 'x-position': encodeURIComponent(String(st.pos)) } });
+        }
+        st.pos += bytes.byteLength;
+        if (st.pos > st.size) st.size = st.pos;
+      };
+    }
+    async write(data) { const w = this.getWriter(); try { return await w.write(data); } finally { w.releaseLock(); } }
+    async seek(position) { return this.write({ type: 'seek', position }); }
+    async truncate(size) { return this.write({ type: 'truncate', size }); }
+  }
+
+  const define = (name, fn) => Object.defineProperty(window, name, { value: fn, writable: true, configurable: true, enumerable: false });
+  define('showDirectoryPicker', async function showDirectoryPicker(opts = {}) {
+    const startIn = opts && typeof opts.startIn === 'string' ? opts.startIn : undefined;
+    const startInToken = opts && opts.startIn && typeof opts.startIn === 'object' ? tokenOf(opts.startIn) : undefined;
+    const d = await call('pick_folder', { startIn, startInToken });
+    return new DirectoryHandle(d.token, d.name);
+  });
+  define('showSaveFilePicker', async function showSaveFilePicker(opts = {}) {
+    const t = opts && Array.isArray(opts.types) && opts.types[0];
+    const exts = t && t.accept ? Object.values(t.accept).flat().map(String).join(',') : undefined;
+    const d = await call('pick_save_file', { suggestedName: opts && opts.suggestedName ? String(opts.suggestedName) : undefined, filterName: t && t.description ? String(t.description) : undefined, filterExts: exts });
+    return new FileHandle(d.token, d.name);
+  });
+
+  // ---- window.__owShell ----
+  let leaveFlush = null;
+  const shell = {
+    isAdapterHandle: (h) => tokens.has(h),
+    vault: {
+      /** S1: a token the shell minted from the handle, kept in its data folder before this resolves. */
+      async keep(handle) {
+        const t = tokenOf(handle);
+        if (!t) throw new TypeError('not a handle of this app');
+        return call('vault_keep', { token: t });
+      },
+      /** A token the shell does not know answers undefined, never a throw. */
+      async rebuild(vt) {
+        if (typeof vt !== 'string') return undefined;
+        const d = await invokeRaw('vault_load', { token: vt }).catch(() => null);
+        return d ? fromDesc(d) : undefined;
+      },
+      async drop(vt) { if (typeof vt === 'string') await invokeRaw('vault_drop', { token: vt }).catch(() => {}); },
+    },
+    /** P16: Explorer at a folder the app was given, named by its handle (a token), never a path. */
+    async showFolder(handle) {
+      const t = tokenOf(handle);
+      if (!t || handle.kind !== 'directory') throw new TypeError('not a folder of this app');
+      return call('reveal_folder', { token: t });
+    },
+    /**
+     * P12: Sign in with OnlyWorlds through a loopback return. The shell listens on 127.0.0.1 at a
+     * port it picks now, opens the person's own browser at keel's sign-in page, and hands the page
+     * each answer on the callback path; the page checks its state and says whether it takes it.
+     */
+    signIn: Object.freeze({
+      listen: () => call('signin_listen', {}),
+      open: (session, url) => call('signin_open', { session: String(session), url: String(url) }),
+      next: (session) => call('signin_next', { session: String(session) }),
+      reply: (session, accepted) => call('signin_reply', { session: String(session), accepted: accepted === true }),
+      cancel: (session) => call('signin_cancel', { session: String(session) }),
+    }),
+    /** S4: the shell build hands flushBeforeLeavingWorld over; the gate waits for it. */
+    setLeaveFlush(fn) { if (typeof fn === 'function') leaveFlush = fn; },
+    /** §8: a write that failed while the watch ran means the work was not written. */
+    watchWrites() {
+      const m = new Map();
+      watches.add(m);
+      return { failed: () => [...m.values()].some(v => v === false), stop: () => { watches.delete(m); } };
+    },
+    async __gate(purpose, gen) {
+      let ok = true;
+      try {
+        if (leaveFlush) {
+          const r = await Promise.race([Promise.resolve().then(() => leaveFlush()), new Promise(res => setTimeout(() => res('timeout'), 10000))]);
+          ok = r !== false && r !== 'timeout';
+        }
+      } catch (_) { ok = false; }
+      let said = ok ? 'saved' : 'failed';
+      if (ok) {
+        // Atlas asks "Leave site?" while a world is still landing (land-behind.ts): its own handler says so,
+        // for a close and for an update alike (SHOULD-2: an update's gate is the same gate)
+        const ev = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(ev);
+        if (ev.defaultPrevented) said = 'landing';
+      }
+      invokeRaw('shell_leave', { outcome: said, gen: Number(gen) || 0 }).catch(() => {});
+      return said;
+    },
+  };
+  /*__OW_TEST__*/
+  Object.defineProperty(window, '__owShell', { value: Object.freeze(shell), writable: false, configurable: false, enumerable: false });
+})();

@@ -36,6 +36,7 @@ import { getState } from '../core/state';
 import { mintedTokenId } from '../registry/registry';
 import { revokeAtlasToken } from '../sync/token-revoke';
 import { mintedKeyId, takeBackMintedKey } from '../sync/key-takeback';
+import { appWords } from '../core/app-words';
 
 const CHANNEL = 'atlas-forget';
 /** This tab: a channel hears other channel objects in its own tab too, so messages carry who sent them. */
@@ -124,7 +125,7 @@ function deleteDatabase(name: string): Promise<void> {
 const BUSY_RETRY_MS = [150, 400, 1000, 2000];
 
 export const FORGET_PARTIAL_LINE =
-  'Atlas could not remove everything kept in this browser, so it stopped before clearing its settings and the list of worlds. Reload the page, close every other Atlas tab, and try again.';
+  import.meta.env.VITE_ATLAS_SHELL ? appWords('forget.partial') : 'Atlas could not remove everything kept in this browser, so it stopped before clearing its settings and the list of worlds. Reload the page, close every other Atlas tab, and try again.';
 
 /**
  * Remove it all, then reload. The caller has confirmed, run the roll call,

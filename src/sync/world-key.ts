@@ -34,6 +34,7 @@ import { readsOnlyByShape } from '../core/key-scope';
 import { keyCheckError } from '../setup/key-check-errors';
 import { mintRecordOf, takeBackMintedKey, type KeyMint } from './key-takeback';
 import { isPinRefusal, notePinState, recordPinState } from '../registry/pin-proof';
+import { appWords } from '../core/app-words';
 
 /** A read key, by keel's prefix or the demo range (`readsOnlyByShape`); a write key otherwise. */
 export function isReadKey(key: string): boolean {
@@ -138,7 +139,7 @@ export async function putKeyInPlace(entry: WorldRegistryEntry, key: string, read
   const api = { ...rest, api_key: key, ...(readOnly ? { read_only: true } : {}), ...freshMint };
   const next = updateWorldEntry(getState().registry, entry.id, { api });
   if (!saveRegistry(next)) {
-    throw new PlainError('Atlas could not save the new key in this browser, so the old one stays. Free some storage, then try again.');
+    throw new PlainError(import.meta.env.VITE_ATLAS_SHELL ? appWords('key.saveFailed') : 'Atlas could not save the new key in this browser, so the old one stays. Free some storage, then try again.');
   }
   lastRefusal.delete(entry.id);
   patchSlice('registry', next);

@@ -51,6 +51,7 @@ import {
   type EarnedNote, type Gesture, type NoteId, type Reward,
 } from '../core/guide';
 import { pathShowing } from '../core/guide-path';
+import { appWords } from '../core/app-words';
 
 interface Showing {
   note: EarnedNote;
@@ -472,7 +473,7 @@ function fill(): void {
     }
     case 'copy': {
       const entry = entryOf(worldId);
-      line.textContent = `${getState().active?.meta.name || 'This world'} is kept only in this browser.`;
+      line.textContent = import.meta.env.VITE_ATLAS_SHELL ? appWords('home.keptOnlyInside', { world: getState().active?.meta.name || 'This world' }) : `${getState().active?.meta.name || 'This world'} is kept only in this browser.`;
       act('download', 'Download', async () => {
         leave();
         const now = entryOf(worldId);

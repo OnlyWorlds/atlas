@@ -25,6 +25,7 @@ import { detachSyncEngine, getCurrentSyncWorldId } from '../sync/sync-attach';
 import { clearSyncIssues } from '../sync/sync-issues';
 import { takeBackMintedKey } from '../sync/key-takeback';
 import type { WorldRegistryEntry } from '../core/types';
+import { appWords } from '../core/app-words';
 
 export type BrowserDeleteResult =
   /**
@@ -38,7 +39,7 @@ export type BrowserDeleteResult =
 
 /** The line said when the removal did not happen (contract §1.2). */
 export const BROWSER_DELETE_FAILED = (name: string) =>
-  `Atlas could not delete "${name}" from this browser, so nothing was removed. Close any other Atlas tab that has it open, then try again.`;
+  import.meta.env.VITE_ATLAS_SHELL ? appWords('remove.failed', { name }) : `Atlas could not delete "${name}" from this browser, so nothing was removed. Close any other Atlas tab that has it open, then try again.`;
 
 export async function deleteBrowserWorld(world: WorldRegistryEntry): Promise<BrowserDeleteResult> {
   if (!isBrowserWorld(world)) throw new Error('deleteBrowserWorld: not a browser world'); // raw-error-ok: a programming guard, never shown

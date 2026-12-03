@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-drop"
+description = "Enables the vault_drop command without any pre-configured scope."
+commands.allow = ["vault_drop"]
+
+[[permission]]
+identifier = "deny-vault-drop"
+description = "Denies the vault_drop command without any pre-configured scope."
+commands.deny = ["vault_drop"]

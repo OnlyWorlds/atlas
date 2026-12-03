@@ -47,3 +47,15 @@ jobs:
       - if: steps.shell.outputs.present == 'yes'
         working-directory: desktop
         run: npm run build:test
+      # The shipped build as an NSIS installer, unsigned and with no updater, kept as this run's
+      # build file for two weeks: for trying the app by hand. Windows warns before it runs.
+      - if: steps.shell.outputs.present == 'yes'
+        working-directory: desktop
+        run: npm run build:installer
+      - if: steps.shell.outputs.present == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: onlyworlds-desktop-installer-unsigned
+          path: desktop/out/installer/*-setup.exe
+          if-no-files-found: error
+          retention-days: 14

@@ -61,6 +61,7 @@ export function pushProvedPin(r: { pushed: { creates: number; updates: number };
 const READ_KEY_CANNOT_LINK = 'That key can only read, so Atlas cannot put this world\'s elements online with it. Copy a write key from the world\'s page on onlyworlds.com.';
 import { slicePushRefusal } from '../core/provenance';
 import { isPinRefusal, notePinState, recordPinState } from '../registry/pin-proof';
+import { appWords } from '../core/app-words';
 // view-only-ok: a view-only world is already online, and Make online is for a local world (conv. 149).
 
 /**
@@ -575,7 +576,7 @@ export class MakeOnlineModal extends BaseModal {
           // linked a different local world to this api world during the merge.
           const dupe = findLinkedWorld(getState().registry, world.id!, worldId);
           if (dupe) {
-            throw new PlainError(`While linking, "${dupe.name}" was linked to this OnlyWorlds world in another tab. Unlink one of them, then run Make online again.`);
+            throw new PlainError(import.meta.env.VITE_ATLAS_SHELL ? appWords('online.linkedMeanwhile', { name: dupe.name }) : `While linking, "${dupe.name}" was linked to this OnlyWorlds world in another tab. Unlink one of them, then run Make online again.`);
           }
           // 3. Registry transition + persist creds (read now: the id move
           //    rewrote this world's entry).

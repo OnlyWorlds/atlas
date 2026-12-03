@@ -37,6 +37,7 @@ import { getTierForNarrative, getWritingLabels } from './writing-helpers';
 import { ElementCreateModal } from '../ui/element-create-modal';
 import { labelStoryFromCard, placeFromCard, stampPathNotesSeen, wereThereFromCard } from '../ui/guide-note';
 import type { ToastManager } from '../ui/toast-manager';
+import { appWords } from '../core/app-words';
 
 /** What the block shows: the doors, a door's content, or the path at a step. */
 export type BlockState =
@@ -488,11 +489,11 @@ function card(step: DotId, dots: Dots, worldId: string, toasts: ToastManager): H
     case 'copy': {
       const world = getState().active?.meta.name || 'This world';
       if (dots.copy) {
-        line = `${world} has a copy outside this browser.`;
+        line = import.meta.env.VITE_ATLAS_SHELL ? appWords('home.copyOutside', { world }) : `${world} has a copy outside this browser.`;
         actions.push(next());
         break;
       }
-      line = `${world} is kept only in this browser.`;
+      line = import.meta.env.VITE_ATLAS_SHELL ? appWords('home.keptOnlyInside', { world }) : `${world} is kept only in this browser.`;
       actions.push({
         verb: 'download', label: 'Download', hint: 'a file on this computer', run: async (button) => {
           const now = getState().registry.worlds.find(w => w.id === worldId);

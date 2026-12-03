@@ -1,0 +1,12 @@
+# Build output, never committed and never carried
+out/
+src-tauri/target/
+src-tauri/gen/
+node_modules/
+# The suite's link to tests/fixtures (made by scripts/link-fixtures.mjs at each run)
+suite/fixtures
+# Suite output
+test-results/
+playwright-report/
+suite/.runs/
+test-results-shipped/

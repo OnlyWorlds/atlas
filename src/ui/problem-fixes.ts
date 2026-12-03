@@ -18,6 +18,7 @@ import { effectiveSyncPaused } from '../registry/registry';
 import { ensureWritable, loadHandle } from '../store/handle-vault';
 import { filesWhereOf, type FilesWhere } from '../core/browser-worlds';
 import { toastManager, type ToastAction, type ToastManager } from './toast-manager';
+import { appWords } from '../core/app-words';
 
 export interface FixContext {
   /** Run the failed action again. Offered only when given. */
@@ -64,7 +65,7 @@ async function allowAccess(ctx: FixContext): Promise<void> {
     return;
   }
   if (!(await ensureWritable(handle))) {
-    toasts.info('Atlas still cannot use the folder. Choose Allow when the browser asks.');
+    toasts.info(import.meta.env.VITE_ATLAS_SHELL ? appWords('fix.stillNoFolder') : 'Atlas still cannot use the folder. Choose Allow when the browser asks.');
     return;
   }
   if (ctx.retry) await ctx.retry();

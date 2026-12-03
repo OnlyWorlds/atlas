@@ -14,6 +14,7 @@ import { releasePriorWorld } from '../setup/atlas-root-flow';
 import { detachSyncEngine } from '../sync/sync-attach';
 import { isPlainError } from '../core/plain-error';
 import { forgetEverything, forgetInventory, otherAtlasTabs } from '../setup/forget-browser';
+import { appWords } from '../core/app-words';
 
 const names = (list: string[]): string => list.length <= 1 ? (list[0] ?? '')
   : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
@@ -21,10 +22,10 @@ const names = (list: string[]): string => list.length <= 1 ? (list[0] ?? '')
 export class ForgetBrowserModal extends BaseModal {
   open(): void {
     const inv = forgetInventory(getState().registry);
-    const { overlay, body } = this.buildModalShell({ title: 'Forget everything in this browser', dataModal: 'forget-browser' });
+    const { overlay, body } = this.buildModalShell({ title: import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.forgetAll') : 'Forget everything in this browser', dataModal: 'forget-browser' });
     body.innerHTML = `
       <form data-form="forget-browser">
-        <p class="atlas-modal-hint">Atlas removes everything it keeps in this browser, and the page starts over as on a first visit.</p>
+        <p class="atlas-modal-hint">${import.meta.env.VITE_ATLAS_SHELL ? appWords('forget.hint') : 'Atlas removes everything it keeps in this browser, and the page starts over as on a first visit.'}</p>
         <p class="atlas-modal-hint atlas-forget-lost" data-role="lost" hidden></p>
         <p class="atlas-modal-hint" data-role="online" hidden></p>
         <p class="atlas-modal-hint" data-role="also"></p>
@@ -43,7 +44,7 @@ export class ForgetBrowserModal extends BaseModal {
     // World names are user text (conv. 93): set as text, never markup.
     const lost = body.querySelector<HTMLElement>('[data-role="lost"]')!;
     if (inv.browserOnly.length) {
-      lost.textContent = `Gone for good, because ${inv.browserOnly.length === 1 ? 'it exists' : 'they exist'} only in this browser: ${names(inv.browserOnly)}. Download ${inv.browserOnly.length === 1 ? 'it' : 'them'} first (Settings, This world) to keep a copy.`;
+      lost.textContent = import.meta.env.VITE_ATLAS_SHELL ? appWords('forget.lost', { count: inv.browserOnly.length, names: names(inv.browserOnly) }) : `Gone for good, because ${inv.browserOnly.length === 1 ? 'it exists' : 'they exist'} only in this browser: ${names(inv.browserOnly)}. Download ${inv.browserOnly.length === 1 ? 'it' : 'them'} first (Settings, This world) to keep a copy.`;
       lost.hidden = false;
     }
     const online = body.querySelector<HTMLElement>('[data-role="online"]')!;
@@ -113,7 +114,7 @@ export class ForgetBrowserModal extends BaseModal {
         }
       } catch (err) {
         console.warn('[forget] failed:', err);
-        say(isPlainError(err) ? err.message : 'Atlas could not finish forgetting. Reload the page and try again.');
+        say(isPlainError(err) ? err.message : import.meta.env.VITE_ATLAS_SHELL ? appWords('forget.failed') : 'Atlas could not finish forgetting. Reload the page and try again.');
         if (left) {
           // The open world was already closed: this page has no store behind
           // it now, so the one way on is a reload.

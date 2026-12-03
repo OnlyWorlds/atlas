@@ -73,6 +73,7 @@ import {
 import { keptSetOf } from '../sync/sync-attach';
 import { keepSafeStrand } from './keepsafe-strand';
 import { homeScrollKeeper, type HomeDraw } from './home-scroll';
+import { appWords } from '../core/app-words';
 
 const CONTENT_ELEMENT_TYPES: ElementType[] = [
   'character', 'location', 'institution', 'object', 'event', 'narrative',
@@ -1002,14 +1003,14 @@ export function buildKeepSafe(worldId: string, elements: Element[], toasts: Toas
   const line = card.reduced
     ? `${card.reduced === 'online' ? 'Your OnlyWorlds account holds' : 'Your JSON file holds'} this world's elements, but not its pages, aliases, notes, writing formatting, saved charts or images kept in Atlas. A download holds all of it.`
     : hasFolderMode()
-      ? 'If the browser clears its storage, the world goes with it. Download a copy, or move it to a folder on your drive.'
-      : 'If the browser clears its storage, the world goes with it. Download a copy you can open again anywhere.';
+      ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.lossFolder') : 'If the browser clears its storage, the world goes with it. Download a copy, or move it to a folder on your drive.')
+      : (import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.lossFile') : 'If the browser clears its storage, the world goes with it. Download a copy you can open again anywhere.');
   const section = document.createElement('section');
   section.className = 'atlas-home-onboarding atlas-home-keepsafe';
   section.setAttribute('data-role', 'keepsafe');
   section.innerHTML = `
     <div class="atlas-home-keepsafe-head">
-      <h2 class="atlas-home-section-title">${card.reduced ? 'Part of this world lives only in this browser' : 'This world lives only in this browser'}</h2>
+      <h2 class="atlas-home-section-title">${card.reduced ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.titlePart') : 'Part of this world lives only in this browser') : (import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.title') : 'This world lives only in this browser')}</h2>
       <button type="button" class="atlas-icon-btn-sm" data-action="keepsafe-hide" title="Hide for a week" aria-label="Hide for a week">
         <span class="material-symbols-outlined" aria-hidden="true">close</span>
       </button>

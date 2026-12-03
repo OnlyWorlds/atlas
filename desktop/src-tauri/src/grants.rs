@@ -1,0 +1,341 @@
+//! Grants, tokens and the vault (§2b "Grants", §8 "Tokens").
+//!
+//! A grant is a folder, or a file to save, that the system dialog returned (or
+//! the test build's one test grant). A token names a grant and a path under it,
+//! as the disk spells each name. Tokens are minted only from a handle the
+//! adapter already holds plus one checked child name: never from a path the
+//! page spells. Every operation resolves its path through the disk
+//! (`canonicalize`, reparse points included) and refuses what is not inside its
+//! grant. The vault is the set of tokens Atlas stored (S1): they and the grants
+//! they name reach the data folder before `storeHandle` resolves.
+
+use crate::errors::{FsError, FsResult};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs;
+use std::io::Write;
+use std::path::{Component, Path, PathBuf};
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum GrantKind {
+    Directory,
+    File,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Grant {
+    pub id: String,
+    /// The disk's own spelling of the folder or file, as canonicalize returns it (verbatim `\\?\`).
+    pub path: PathBuf,
+    pub kind: GrantKind,
+    #[serde(default)]
+    pub test: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Entry {
+    pub grant: String,
+    /// Names under the grant, as the disk spells them.
+    pub rel: Vec<String>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Persisted {
+    version: u32,
+    grants: Vec<Grant>,
+    vault: HashMap<String, Entry>,
+}
+
+/// The owner's ruling on MUST-1 (2026-11-28): the folder picker, the save
+/// picker and the test grant refuse a folder that is, contains, or sits inside
+/// the app's data folder or its install folder, and also the person's home
+/// folder and a drive's root (as Chrome refuses them), besides the tops of
+/// Desktop, Documents and Downloads; every command refuses a path that
+/// resolves inside the data or install folder, whatever grant it came through;
+/// and at start a stored grant these refusals would refuse is dropped.
+#[derive(Clone, Default)]
+pub struct Guard {
+    /// The app's own folders: never under a grant, never reached.
+    pub app: Vec<PathBuf>,
+    /// Refused as a pick when picked exactly (home, the tops of Desktop, Documents, Downloads).
+    pub exact: Vec<PathBuf>,
+    /// P18: an exe run from anywhere but the installer's folder: its folder and its own file name
+    /// (lower case). That folder stays grantable; beside the exe nothing can be planted.
+    pub beside_exe: Option<(PathBuf, String)>,
+}
+
+/// A drive's root or a share's root: a prefix and a root directory, nothing under them.
+pub fn is_root(p: &Path) -> bool {
+    p.components().all(|c| matches!(c, Component::Prefix(_) | Component::RootDir))
+}
+
+impl Guard {
+    /// A path inside one of the app's own folders (or one of them).
+    pub fn touches_app(&self, p: &Path) -> bool {
+        self.app.iter().any(|a| within(a, p))
+    }
+    /// A path that holds one of the app's own folders (or is one).
+    pub fn holds_app(&self, p: &Path) -> bool {
+        self.app.iter().any(|a| within(p, a))
+    }
+    /// A folder no pick may grant.
+    pub fn refuses_folder(&self, p: &Path) -> bool {
+        is_root(p) || self.exact.iter().any(|e| same_path(e, p)) || self.touches_app(p) || self.holds_app(p)
+    }
+    /// A file no save may grant.
+    pub fn refuses_file(&self, p: &Path) -> bool {
+        self.touches_app(p) || self.guards_beside_exe(p)
+    }
+    /// P18: in the folder the exe runs from, an `.exe`, a `.dll` or the exe's own file, which the
+    /// page may never write, replace or remove (nothing planted beside the exe).
+    pub fn guards_beside_exe(&self, p: &Path) -> bool {
+        let Some((dir, exe)) = &self.beside_exe else { return false };
+        let Some(parent) = p.parent() else { return false };
+        if !same_path(dir, parent) {
+            return false;
+        }
+        let n = p.file_name().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+        n == *exe || n.ends_with(".exe") || n.ends_with(".dll")
+    }
+    /// P18: a path that holds the exe's folder (or is it): never removed whole.
+    pub fn holds_exe(&self, p: &Path) -> bool {
+        self.beside_exe.as_ref().is_some_and(|(dir, _)| within(p, dir))
+    }
+}
+
+pub struct Store {
+    guard: Guard,
+    data_dir: PathBuf,
+    grants: Vec<Grant>,
+    live: HashMap<String, Entry>,
+    by_entry: HashMap<String, String>,
+    vault: HashMap<String, Entry>,
+}
+
+pub fn random_hex(bytes: usize) -> String {
+    let mut buf = vec![0u8; bytes];
+    getrandom::getrandom(&mut buf).expect("the system's random source");
+    buf.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Components compared without regard to case (Windows), as the disk resolves them.
+pub fn within(root: &Path, p: &Path) -> bool {
+    let r: Vec<String> = root.components().map(norm_component).collect();
+    let q: Vec<String> = p.components().map(norm_component).collect();
+    q.len() >= r.len() && r.iter().zip(q.iter()).all(|(a, b)| a == b)
+}
+
+fn norm_component(c: Component) -> String {
+    match c {
+        Component::Prefix(p) => {
+            // \\?\C: and C: are one disk
+            let s = p.as_os_str().to_string_lossy().to_string();
+            s.trim_start_matches(r"\\?\").trim_start_matches(r"UNC\").to_lowercase()
+        }
+        other => other.as_os_str().to_string_lossy().to_lowercase(),
+    }
+}
+
+pub fn same_path(a: &Path, b: &Path) -> bool {
+    within(a, b) && within(b, a)
+}
+
+/// The disk's answer for the deepest part of `p` that exists, the rest joined as named.
+pub fn resolve_on_disk(p: &Path) -> std::io::Result<PathBuf> {
+    match fs::canonicalize(p) {
+        Ok(c) => Ok(c),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let parent = p.parent().ok_or(e)?;
+            let name = p.file_name().ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))?;
+            Ok(resolve_on_disk(parent)?.join(name))
+        }
+        Err(e) => Err(e),
+    }
+}
+
+impl Store {
+    pub fn open(data_dir: PathBuf, guard: Guard) -> Store {
+        let mut s = Store { guard, data_dir, grants: vec![], live: HashMap::new(), by_entry: HashMap::new(), vault: HashMap::new() };
+        if let Ok(text) = fs::read_to_string(s.file()) {
+            if let Ok(p) = serde_json::from_str::<Persisted>(&text) {
+                let stored = p.grants.len() + p.vault.len();
+                // a grant the refusals would refuse is dropped, with every token under it (MUST-1)
+                let kept: Vec<Grant> = p.grants.into_iter().filter(|g| {
+                    let on_disk = resolve_on_disk(&g.path).unwrap_or_else(|_| g.path.clone());
+                    !g.test && !match g.kind {
+                        GrantKind::Directory => s.guard.refuses_folder(&g.path) || s.guard.refuses_folder(&on_disk),
+                        GrantKind::File => s.guard.refuses_file(&g.path) || s.guard.refuses_file(&on_disk),
+                    }
+                }).collect();
+                // the test grant is never written here: it is registered again at each start, once it passes the refusals,
+                // so a token under it is kept and reaches nothing until then
+                s.vault = p.vault.into_iter().filter(|(_, e)| e.grant == "test" || kept.iter().any(|g| g.id == e.grant)).collect();
+                // a grant no stored token names is unreachable after a restart: dropped
+                s.grants = kept.into_iter().filter(|g| s.vault.values().any(|e| e.grant == g.id)).collect();
+                if s.grants.len() + s.vault.len() != stored {
+                    let _ = s.persist();
+                }
+            }
+        }
+        s
+    }
+
+    pub fn guard(&self) -> &Guard {
+        &self.guard
+    }
+
+    fn file(&self) -> PathBuf {
+        self.data_dir.join("grants.json")
+    }
+
+    fn persist(&self) -> FsResult<()> {
+        let p = Persisted { version: 1, grants: self.grants.iter().filter(|g| !g.test).cloned().collect(), vault: self.vault.clone() };
+        let text = serde_json::to_vec_pretty(&p).map_err(|e| FsError::new("UnknownError", e.to_string()))?;
+        let tmp = self.data_dir.join(format!("grants.json.{}.tmp", random_hex(4)));
+        let write = || -> std::io::Result<()> {
+            fs::create_dir_all(&self.data_dir)?;
+            let mut f = fs::File::create(&tmp)?;
+            f.write_all(&text)?;
+            f.sync_all()?;
+            drop(f);
+            fs::rename(&tmp, self.file())?;
+            Ok(())
+        };
+        write().map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            FsError::new("UnknownError", format!("The app could not keep its list of folders: {e}"))
+        })
+    }
+
+    /// A folder or file the dialog returned becomes a grant (validated by the caller).
+    pub fn add_grant(&mut self, path: PathBuf, kind: GrantKind, test: bool) -> FsResult<String> {
+        if let Some(g) = self.grants.iter().find(|g| g.kind == kind && same_path(&g.path, &path)) {
+            let id = g.id.clone();
+            return Ok(self.mint(Entry { grant: id, rel: vec![] }));
+        }
+        let id = if test { "test".to_string() } else { random_hex(8) };
+        self.grants.retain(|g| g.id != id);
+        self.grants.push(Grant { id: id.clone(), path, kind, test });
+        if !test {
+            self.persist()?;
+        }
+        Ok(self.mint(Entry { grant: id, rel: vec![] }))
+    }
+
+    pub fn grant(&self, id: &str) -> Option<&Grant> {
+        self.grants.iter().find(|g| g.id == id)
+    }
+
+    pub fn grant_paths(&self) -> Vec<PathBuf> {
+        self.grants.iter().map(|g| g.path.clone()).collect()
+    }
+
+    /// One token per entry (compared without regard to case).
+    pub fn mint(&mut self, entry: Entry) -> String {
+        let key = format!("{}|{}", entry.grant, entry.rel.iter().map(|s| s.to_lowercase()).collect::<Vec<_>>().join("\u{1}"));
+        if let Some(t) = self.by_entry.get(&key) {
+            if self.live.get(t).map(|e| e == &entry).unwrap_or(false) {
+                return t.clone();
+            }
+        }
+        let token = format!("ow1.{}", random_hex(16));
+        self.live.insert(token.clone(), entry);
+        self.by_entry.insert(key, token.clone());
+        token
+    }
+
+    pub fn entry(&self, token: &str) -> FsResult<Entry> {
+        self.live.get(token).or_else(|| self.vault.get(token)).cloned().ok_or_else(FsError::unknown_token)
+    }
+
+    /// The entry's path on disk, refused unless the disk resolves it inside its grant.
+    pub fn path_of(&self, entry: &Entry) -> FsResult<(PathBuf, GrantKind, bool)> {
+        let g = self.grant(&entry.grant).ok_or_else(FsError::unknown_token)?;
+        let mut p = g.path.clone();
+        for n in &entry.rel {
+            p.push(n);
+        }
+        let on_disk = resolve_on_disk(&p).map_err(|e| crate::errors::map_io(crate::errors::Op::List, &e))?;
+        let inside = match g.kind {
+            GrantKind::Directory => within(&g.path, &on_disk),
+            GrantKind::File => entry.rel.is_empty() && same_path(&g.path, &on_disk),
+        };
+        // nothing inside the app's own folders, whatever grant the path came through (MUST-1)
+        if !inside || self.guard.touches_app(&on_disk) {
+            return Err(FsError::outside());
+        }
+        Ok((on_disk, g.kind, entry.rel.is_empty()))
+    }
+
+    /// The vault (S1): a stored handle's token, kept in the data folder before this returns.
+    pub fn keep(&mut self, token: &str) -> FsResult<String> {
+        let entry = self.entry(token)?;
+        let vt = format!("owv1.{}", random_hex(16));
+        self.vault.insert(vt.clone(), entry);
+        if let Err(e) = self.persist() {
+            self.vault.remove(&vt);
+            return Err(e);
+        }
+        Ok(vt)
+    }
+
+    pub fn load(&self, vt: &str) -> Option<Entry> {
+        let e = self.vault.get(vt)?;
+        self.grant(&e.grant)?;
+        Some(e.clone())
+    }
+
+    /// Dropping one token never revokes a grant another token shares.
+    pub fn drop_token(&mut self, vt: &str) -> FsResult<()> {
+        if self.vault.remove(vt).is_none() {
+            return Err(FsError::unknown_token());
+        }
+        self.persist()
+    }
+
+    pub fn data_dir(&self) -> &Path {
+        &self.data_dir
+    }
+}
+
+/// §9.11: a staging file is recorded in the data folder before it is made, and
+/// the record goes when its write settles. A kill leaves the record: the next
+/// start removes the staging file it names.
+pub struct StagingJournal {
+    dir: PathBuf,
+}
+
+impl StagingJournal {
+    pub fn new(data_dir: &Path) -> Self {
+        StagingJournal { dir: data_dir.join("staging") }
+    }
+    pub fn record(&self, staging: &Path) -> std::io::Result<PathBuf> {
+        fs::create_dir_all(&self.dir)?;
+        let rec = self.dir.join(random_hex(8));
+        let mut f = fs::File::create(&rec)?;
+        f.write_all(staging.as_os_str().to_string_lossy().as_bytes())?;
+        f.sync_all()?;
+        Ok(rec)
+    }
+    pub fn settle(&self, rec: &Path) {
+        let _ = fs::remove_file(rec);
+    }
+    /// At start: every staging file a kill left behind is removed.
+    pub fn sweep(&self) -> usize {
+        let mut n = 0;
+        if let Ok(rd) = fs::read_dir(&self.dir) {
+            for e in rd.flatten() {
+                if let Ok(target) = fs::read_to_string(e.path()) {
+                    let t = PathBuf::from(target.trim());
+                    let named = t.file_name().map(|s| crate::names::is_staging_name(&s.to_string_lossy())).unwrap_or(false);
+                    if named && fs::remove_file(&t).is_ok() {
+                        n += 1;
+                    }
+                }
+                let _ = fs::remove_file(e.path());
+            }
+        }
+        n
+    }
+}

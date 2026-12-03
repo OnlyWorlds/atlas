@@ -37,6 +37,7 @@
 import type { ElementType } from '../core/types';
 import { isQuietRef } from './tour-flag';
 import type { TourPhase } from './tour-view';
+import { appWords } from '../core/app-words';
 
 export const TOUR_SENTENCE: readonly string[] =
   ('The Hegemony Consul sat on the balcony of his ebony spaceship and played ' +
@@ -209,7 +210,7 @@ export const TOUR_WRITING_LINKABLE = 7;
  */
 export const FINALE_META = {
   folder: 'Keep this world to go on building in it, save it to a folder on your drive, or start fresh. Start fresh deletes the tour world and everything you made in it.',
-  browser: 'Keep this world to go on building in it in this browser, or start fresh. Start fresh deletes the tour world and everything you made in it.',
+  browser: import.meta.env.VITE_ATLAS_SHELL ? appWords('tour.finaleKept') : 'Keep this world to go on building in it in this browser, or start fresh. Start fresh deletes the tour world and everything you made in it.',
   legacy: 'Ending the tour deletes the tour world and everything you made in it. Replay the tour anytime from settings.',
 } as const;
 
@@ -254,7 +255,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       body:
         'How do you create a world for something as big or as small as a single sentence?\nAtlas uses a folder per world, that contains elements as text files.' +
         '\n\nClick the **start a world** icon in the top left. Call it Hyperion after the novel.',
-      meta: 'The tour world lives in this browser, not in a folder on your drive. At the end of the tour you can keep it.',
+      meta: import.meta.env.VITE_ATLAS_SHELL ? appWords('tour.firstMeta') : 'The tour world lives in this browser, not in a folder on your drive. At the end of the tour you can keep it.',
     }],
     handsOn: 'create-world',
   },

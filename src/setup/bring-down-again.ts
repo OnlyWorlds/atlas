@@ -38,6 +38,7 @@ import type { WorldRegistryEntry, WorldsRegistry } from '../core/types';
 import { atlasProducer } from '../core/provenance';
 import { readsWithoutPin } from '../core/key-scope';
 import { clearedKeyRefusalLine } from '../sync/world-key-lines';
+import { appWords } from '../core/app-words';
 
 /**
  * The world.json id this entry was made with. Every `handle_key` is
@@ -54,14 +55,14 @@ export function ownWorldIdOf(entry: Pick<WorldRegistryEntry, 'folder' | 'api'>):
 }
 
 const REGISTRY_NOT_SAVED =
-  'Atlas could not save its list of worlds in this browser, so the world was not brought back. Free some space in this browser, then try again.';
+  import.meta.env.VITE_ATLAS_SHELL ? appWords('back.listNotSaved') : 'Atlas could not save its list of worlds in this browser, so the world was not brought back. Free some space in this browser, then try again.';
 const CHANGED_ELSEWHERE =
-  'This world changed in another tab while it was downloading. Look at its row, then try again.';
+  import.meta.env.VITE_ATLAS_SHELL ? appWords('back.changedMeanwhile') : 'This world changed in another tab while it was downloading. Look at its row, then try again.';
 
 // Moved to `core/key-scope.ts` (1.125.0), where the owner's open reads it too.
 export { readsWithoutPin } from '../core/key-scope';
 
-const NOT_CLEARED_NOW = 'This world is no longer cleared: another tab may have brought it back. Look at its row.';
+const NOT_CLEARED_NOW = import.meta.env.VITE_ATLAS_SHELL ? appWords('back.notClearedNow') : 'This world is no longer cleared: another tab may have brought it back. Look at its row.';
 
 export interface BringDownAgainOpts {
   onProgress?: (p: InitialDownloadProgress) => void;
@@ -92,7 +93,7 @@ export function bringDownAgain(
 async function run(worldId: string, opts: BringDownAgainOpts): Promise<BringDownAgainResult> {
   const entry = entryNow(worldId);
   if (!entry || !isBrowserWorld(entry) || entry.demo === true) {
-    throw new PlainError('Only a world this browser cleared can be downloaded again.');
+    throw new PlainError(import.meta.env.VITE_ATLAS_SHELL ? appWords('back.onlyCleared') : 'Only a world this browser cleared can be downloaded again.');
   }
   if (!entry.cleared_at) throw new PlainError(NOT_CLEARED_NOW);
   if (!entry.api?.api_key || !entry.api.world_id) {
@@ -154,6 +155,14 @@ async function run(worldId: string, opts: BringDownAgainOpts): Promise<BringDown
     throw err;
   }
 
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    // The app (P13): staged on its way to the home folder; put back cleared by the next start unless it gets there.
+    try {
+      const k = 'atlas_shell_staged_v1';
+      const l = JSON.parse(localStorage.getItem(k) ?? '[]') as Array<{ id: string }>;
+      localStorage.setItem(k, JSON.stringify([...(Array.isArray(l) ? l : []).filter(x => x.id !== worldId), { id: worldId, dir: subName, kind: 'restore' }]));
+    } catch { /* a full localStorage: the row stays as it is */ }
+  }
   // Committed: only now leave the world that was open (conv. 98), then open this one.
   await releasePriorWorld();
   const activated = setActiveWorld(getState().registry, worldId);

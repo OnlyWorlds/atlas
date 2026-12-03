@@ -26,6 +26,7 @@ import { FILE_MAX_DEPTH } from './json-depth';
 import { ATLAS_INTERNAL_DIR, FOLDER_FORMAT_VERSION } from '../core/constants';
 import { withProvenance, type ExportedAs, type WorldSource } from '../core/provenance';
 import { isTransientPath, walkWorld, worldFileName, WORLD_FILE_MAX_BYTES, WORLD_FILE_MAX_ENTRIES } from './world-tree';
+import { appWords } from '../core/app-words';
 
 const WORLD_FILE = 'world.json';
 /** Left out of a portable copy: they describe this browser's sync, not the world. */
@@ -35,7 +36,7 @@ export const NOT_A_WORLD = 'That file is not a world: it has no world.json.';
 export const NOT_OPENABLE = 'That file is not a world Atlas can open.';
 const UNSAFE_PATH = 'That file is not a world Atlas can open: one of its paths cannot be opened safely.';
 const MORE_THAN_ONE = 'That file holds more than one world, or files outside the world\'s folder. Atlas opens one world at a time.';
-const TOO_BIG = 'That file is too big to open in this browser.';
+const TOO_BIG = import.meta.env.VITE_ATLAS_SHELL ? appWords('file.tooBig') : 'That file is too big to open in this browser.';
 const TOO_MANY = 'That file has too many files to be a world Atlas can open.';
 // Folder Format §4.7's causes (SDK 4.49).
 const DUPLICATE = 'That file is not a world Atlas can open: it holds the same file twice.';

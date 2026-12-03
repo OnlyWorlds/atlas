@@ -21,6 +21,7 @@ import { escapeAttr, escapeText } from '../core/dom-utils';
 import { noAccountYetHtml } from '../core/ow-site';
 import { WAITS_FOR_SIGN_IN, type ToastManager } from './toast-manager';
 import { onlyWorldsSignInButtonHtml } from './onlyworlds-sign-in-button';
+import { appWords } from '../core/app-words';
 
 /** The signed-out fields: email or username, password, and where to make an account. */
 export function signInFieldsHtml(prefillLogin = ''): string {
@@ -35,7 +36,7 @@ export function signInFieldsHtml(prefillLogin = ''): string {
         <span>Password</span>
         <input class="atlas-input" type="password" name="signin-password" placeholder="Your OnlyWorlds password" autocomplete="current-password" />
       </label>
-      <p class="atlas-modal-hint" data-role="no-account">Atlas signs in to your account and makes the world there. It keeps a token for this browser, never your password. ${noAccountYetHtml()}</p>
+      <p class="atlas-modal-hint" data-role="no-account">Atlas signs in to your account and makes the world there. It keeps a token ${import.meta.env.VITE_ATLAS_SHELL ? appWords('account.tokenFor.frag') : 'for this browser'}, never your password. ${noAccountYetHtml()}</p>
     </div>`;
 }
 

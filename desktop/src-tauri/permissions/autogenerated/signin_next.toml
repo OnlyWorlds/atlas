@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-signin-next"
+description = "Enables the signin_next command without any pre-configured scope."
+commands.allow = ["signin_next"]
+
+[[permission]]
+identifier = "deny-signin-next"
+description = "Denies the signin_next command without any pre-configured scope."
+commands.deny = ["signin_next"]

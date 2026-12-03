@@ -37,6 +37,7 @@ import { renderGate } from '../../ui/render-gate';
 import { copyLine, worldIsCopiedBy } from '../../core/world-copy';
 import { drawnFrame } from './map-frame';
 import { missingLabel, nameOrUnnamed } from '../../core/type-words';
+import { appWords } from '../../core/app-words';
 
 export interface RightPaneMount {
   tabBar: HTMLElement;
@@ -408,7 +409,7 @@ function renderSyncIndicator(state: ReturnType<typeof getState>, toasts: ToastMa
   if (!linked) {
     pill.dataset.state = 'local';
     pill.title = filesWhereOf(entry) === 'browser'
-      ? 'Local world: kept in this browser'
+      ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('pill.localInside') : 'Local world: kept in this browser')
       : 'Local world: the folder is the source of truth';
     writePill(pill, `
       <span class="atlas-sync-pill-dot"></span>
@@ -451,7 +452,7 @@ function renderSyncIndicator(state: ReturnType<typeof getState>, toasts: ToastMa
   // Inside a 429's wait an idle engine is waiting, never "Synced just now": the pill says the wait.
   const wait = engine?.kind === 'idle' ? getCurrentSyncEngine()?.rateWaitNow() : null;
   const base = wait
-    ? { dataState: 'pending', label: 'Waiting', title: rateWaitLine(wait.pin, wait.leftMs, filesWhereOf(entry) === 'browser' ? 'in this browser' : 'in the folder', pinWhoOf(entry)) }
+    ? { dataState: 'pending', label: 'Waiting', title: rateWaitLine(wait.pin, wait.leftMs, filesWhereOf(entry) === 'browser' ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('pill.savedInside.frag') : 'in this browser') : 'in the folder', pinWhoOf(entry)) }
     : mapEngineStateToPill(engine);
   // Pending conflicts override "synced" — sync is technically idle but the
   // user has unresolved divergence. Show warm "review N" label instead of

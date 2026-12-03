@@ -16,6 +16,7 @@ import { PlainError } from '../core/plain-error';
 import { problemFor } from '../core/problems';
 import { isHostRefusal } from './sync-engine';
 import { typeNameStart } from '../core/type-words';
+import { appWords } from '../core/app-words';
 
 /**
  * Who a link is for (Titus's yes, 2026-10-19):
@@ -70,7 +71,7 @@ export async function makeInvite(
     if (err instanceof OwNetworkError) throw new PlainError('Atlas could not reach OnlyWorlds, so no link was made. Check the connection and try again.');
     if (err instanceof OwApiError) {
       if (err.isNotFound) throw new PlainError(INVITE_NOT_OWNER_LINE);
-      if (err.isAuthError) throw new PlainError('OnlyWorlds no longer takes this browser\'s sign-in. Sign in again in Settings, OnlyWorlds.');
+      if (err.isAuthError) throw new PlainError(import.meta.env.VITE_ATLAS_SHELL ? appWords('invite.signInGone') : 'OnlyWorlds no longer takes this browser\'s sign-in. Sign in again in Settings, OnlyWorlds.');
       // keel's cap on a world's open invites (50, links not yet used counted:
       // keel accounts/agents.py, MAX_PENDING_INVITES) is a 422 naming no field;
       // a retry never helps.

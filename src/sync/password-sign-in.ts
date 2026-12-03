@@ -15,6 +15,8 @@ import { CANNOT_REACH_LINE } from '../setup/key-check-errors';
 
 /** The token's name on the site's Account tokens page: which browser holds it. */
 export function tokenNameForThisBrowser(ua: string = navigator.userAgent): string {
+  // The desktop app's own name, never read from the user agent (round B, P15, §7.3).
+  if (import.meta.env.VITE_ATLAS_SHELL) return 'OnlyWorlds app';
   const browser = /Edg\//.test(ua) ? 'Edge'
     : /Firefox\//.test(ua) ? 'Firefox'
     : /Chrome\//.test(ua) ? 'Chrome'

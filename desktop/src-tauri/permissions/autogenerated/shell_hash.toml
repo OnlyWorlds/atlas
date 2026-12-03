@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-hash"
+description = "Enables the shell_hash command without any pre-configured scope."
+commands.allow = ["shell_hash"]
+
+[[permission]]
+identifier = "deny-shell-hash"
+description = "Denies the shell_hash command without any pre-configured scope."
+commands.deny = ["shell_hash"]

@@ -1,4 +1,5 @@
 {
+  "src/core/app-words.ts": 62,
   "src/core/browser-worlds.ts": 1,
   "src/core/live-folder.ts": 1,
   "src/core/problems.ts": 11,
@@ -49,7 +50,7 @@
   "src/ui/link-world-modal.ts": 1,
   "src/ui/move-browser-world-modal.ts": 11,
   "src/ui/new-api-world-modal.ts": 3,
-  "src/ui/open-world-file.ts": 2,
+  "src/ui/open-world-file.ts": 3,
   "src/ui/problem-fixes.ts": 4,
   "src/ui/view-world-modal.ts": 1,
   "src/ui/where-choice.ts": 8

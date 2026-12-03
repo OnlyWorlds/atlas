@@ -1,0 +1,599 @@
+{
+  "about": "P11 (b): each string literal of the shell bundle that holds a word of P11's list and is not replaced, judged: code (never shown), console, ua-test, unreachable (a census OK row, or a place the app never reaches), your-browser, other-sense; and world-file: a sentence Atlas writes into a world's own files, which contract B §2a W keeps in the web's bytes (census 1.19). Read by desktop/scripts/browser-words.mjs.",
+  "judgments": [
+    {
+      "id": "A.A-sigil",
+      "text": "Open onlyworlds.com in your browser",
+      "as": "your-browser",
+      "why": "the app's aria-label for the sigil link, which opens onlyworlds.com in the person's browser (middle/welcome-panel.ts:235, key welcome.sigilLabel)"
+    },
+    {
+      "id": "A.A-lock-checking",
+      "text": "Checking whether Atlas in your browser, or on another computer, has \"{name}\" open…",
+      "as": "your-browser",
+      "why": "the other holder of a folder is Atlas in the person's browser or another computer (sidebar/worlds-sidebar.ts:717, key lock.checking)"
+    },
+    {
+      "id": "A.A-lock-stayed",
+      "text": "\"{name}\" stayed closed here. Atlas in your browser, or on another computer, may still have it open. Close it there and open the world again here, or open it again and choose to take it over.",
+      "as": "your-browser",
+      "why": "held-lock line; the holder is Atlas in the person's browser or another computer (sidebar/worlds-sidebar.ts:757, key lock.stayedClosed)"
+    },
+    {
+      "id": "A.A-lock-closed",
+      "text": "{world} was closed here: Atlas in your browser, or on another computer, may have it open now. Open it again to take it back.",
+      "as": "your-browser",
+      "why": "lock taken by Atlas in the person's browser or another computer (sidebar/worlds-sidebar.ts:765, key lock.closedHere)"
+    },
+    {
+      "id": "A.A-open-failed",
+      "text": "Could not open {name}. The folder is still there, so nothing was removed. Try again, and check that Atlas in your browser, or on another computer, does not have it open.",
+      "as": "your-browser",
+      "why": "census 4.6 in the app's words (sidebar/worlds-sidebar.ts:1177, key open.failedFolder)"
+    },
+    {
+      "id": "A.A-takeover",
+      "text": "\"{name}\" appears to be open in Atlas in your browser, or on another computer{age}.",
+      "as": "your-browser",
+      "why": "census 3.21/4.2 take-over confirm in the app's words, first line (sidebar/worlds-sidebar.ts:1204, key lock.takeOver)"
+    },
+    {
+      "id": "A.A-checking-key",
+      "text": "checking-other-tab:${…}",
+      "as": "code",
+      "why": "a toast dedupe key, never shown (sidebar/worlds-sidebar.ts:730)"
+    },
+    {
+      "id": "A.A-path-hint",
+      "text": "browser storage/${…}",
+      "as": "code",
+      "why": "the registry's stored path hint for a world kept in the web view's storage; such rows show 'Kept inside the app' instead, and Settings shows 'Stored in' (core/browser-home.ts:410)"
+    },
+    {
+      "id": "A.A-1.3",
+      "text": "Worlds you make here live in this browser. Folders on your drive need desktop Chrome, Edge or Brave.",
+      "as": "unreachable",
+      "why": "census 1.3 OK: said only without folder mode, and the app always has folder mode (middle/welcome-panel.ts:220)"
+    },
+    {
+      "id": "A.A-worlds-tab-1",
+      "text": "No worlds yet. Create one from the Worlds tab.",
+      "as": "other-sense",
+      "why": "Atlas's own Worlds panel tab (sidebar/elements-sidebar.ts:803)"
+    },
+    {
+      "id": "A.A-worlds-tab-2",
+      "text": "No world open. Pick one from the Worlds tab.",
+      "as": "other-sense",
+      "why": "Atlas's own Worlds panel tab (sidebar/elements-sidebar.ts:805)"
+    },
+    {
+      "id": "A.A-map-tab-stale",
+      "text": "This map is no longer in the current world. Click anywhere on the tab to close it",
+      "as": "other-sense",
+      "why": "Atlas's own map tab in the right pane (tabs/right/right-pane.ts:255)"
+    },
+    {
+      "id": "A.A-tab-key",
+      "text": "Tab",
+      "as": "other-sense",
+      "why": "the Tab key, e.key === 'Tab' (middle/home-grid-acts.ts:274, middle/home-grid-kinds.ts:164)"
+    },
+    {
+      "id": "A.A-right-tab-cls",
+      "match": "^(atlas-tab|atlas-tab-stale|data-tab-index|data-tab-kind|data-tab-map-id)$",
+      "as": "code",
+      "why": "class names and data attributes of the right pane's map tabs (tabs/right/right-pane.ts:210-240)"
+    },
+    {
+      "id": "A.A-home-tab-cls",
+      "match": "^(tab-strand|tab-|tab-[$][{]…[}]|atlas-home-tabs|home-tabs|atlas-home-tab|atlas-home-tab-[$][{]…[}]|tab|data-tab)$",
+      "as": "code",
+      "why": "focus keys, class names, ARIA role and data attributes of the home's own tabs (middle/home-strand.ts:139-249)"
+    },
+    {
+      "id": "B.B-where-code",
+      "text": "browser",
+      "as": "code",
+      "why": "filesWhereOf(world) === 'browser' and where: 'folder' | 'browser' values, src/middle/settings-world.ts:500,906; src/middle/import-room.ts:583,733"
+    },
+    {
+      "id": "B.B-forget-action",
+      "text": "forget-browser",
+      "as": "code",
+      "why": "data-role / data-action / data-form value, src/middle/settings-storage.ts:84,88; src/ui/forget-browser-modal.ts:26"
+    },
+    {
+      "id": "B.B-delete-action",
+      "text": "delete-browser-world",
+      "as": "code",
+      "why": "data-action value of the Delete world button, src/middle/settings-world.ts:177,599"
+    },
+    {
+      "id": "B.B-forget-chunk",
+      "match": "^(assets/|\\./)forget-browser-modal-[\\w-]+\\.js$",
+      "as": "code",
+      "why": "chunk file name of the dynamic import, src/middle/settings-storage.ts:76"
+    },
+    {
+      "id": "B.B-delete-chunk",
+      "match": "^(assets/|\\./)delete-browser-world-modal-[\\w-]+\\.js$",
+      "as": "code",
+      "why": "chunk file name of the dynamic import, src/middle/settings-world.ts:601"
+    },
+    {
+      "id": "B.B-move-chunk",
+      "match": "^(assets/|\\./)move-browser-world-modal-[\\w-]+\\.js$",
+      "as": "code",
+      "why": "chunk file name of the dynamic import, src/middle/settings-world.ts:596"
+    },
+    {
+      "id": "B.B-forget-rollcall-one",
+      "text": "tab",
+      "as": "unreachable",
+      "why": "src/ui/forget-browser-modal.ts:111, said only when otherAtlasTabs() > 0; the app has one window running Atlas (a second launch brings it forward; the Full page window is a static blob page with no Atlas script), so the BroadcastChannel roll call always counts 0"
+    },
+    {
+      "id": "B.B-forget-rollcall-many",
+      "text": "${…} tabs",
+      "as": "unreachable",
+      "why": "src/ui/forget-browser-modal.ts:111, same roll call as B-forget-rollcall-one: always 0 in the app"
+    },
+    {
+      "id": "B.B-settings-tab-role",
+      "text": "role=\"tab\"",
+      "as": "code",
+      "why": "ARIA role of Atlas's own Settings tabs, src/middle/settings-panel.ts:123"
+    },
+    {
+      "id": "B.B-settings-tab-data",
+      "text": "data-settings-tab=\"${…}\"",
+      "as": "code",
+      "why": "data-* attribute of Atlas's own Settings tabs, src/middle/settings-panel.ts:124"
+    },
+    {
+      "id": "B.B-settings-tab-class",
+      "text": "class=\"atlas-settings-tab ${…}\"",
+      "as": "code",
+      "why": "CSS class of Atlas's own Settings tabs, src/middle/settings-panel.ts:122"
+    },
+    {
+      "id": "B.B-room-tabs",
+      "text": "atlas-room-tabs",
+      "as": "code",
+      "why": "CSS class of the Data room's In/Out tabs, src/middle/import-room.ts:244"
+    },
+    {
+      "id": "B.B-room-tab",
+      "text": "atlas-room-tab",
+      "as": "code",
+      "why": "CSS class of the Data room's In/Out tabs, src/middle/import-room.ts:297"
+    },
+    {
+      "id": "B.B-room-data-tab",
+      "text": "data-tab",
+      "as": "code",
+      "why": "data-* attribute of the Data room's In/Out tabs, src/middle/import-room.ts:245"
+    },
+    {
+      "id": "B.B-folder-needs-chromium",
+      "text": "Keeping worlds in a folder on your drive needs a desktop Chromium browser: Chrome, Edge or Brave.",
+      "as": "unreachable",
+      "why": "src/middle/settings-storage.ts:120, shown only when !hasFolderMode(); the shell's adapter always defines showDirectoryPicker (desktop/bridge/adapter.js:279), so hasFolderMode() is true in the app"
+    },
+    {
+      "id": "B.B-about-world-browser",
+      "text": "Atlas v${…}: the OnlyWorlds world browser and editor. ${…}; syncing with onlyworlds.com is optional.",
+      "as": "other-sense",
+      "why": "\"world browser\" names Atlas as a browser of worlds (census 1.27 marks it OK); the where part is replaced, src/middle/settings-general.ts:34"
+    },
+    {
+      "id": "B.B-pin-tab",
+      "text": "Set your World PIN on the OnlyWorlds tab first.",
+      "as": "other-sense",
+      "why": "the OnlyWorlds tab of Atlas's own Settings, src/middle/settings-world.ts:833"
+    },
+    {
+      "id": "B.B-web-tab",
+      "text": "The graph and lists in the right pane's Web tab, for this world. The",
+      "as": "other-sense",
+      "why": "Atlas's own right-pane Web tab, src/middle/settings-context.ts:21"
+    },
+    {
+      "id": "B.B-export-site",
+      "text": "Download ${…} as an onlyworlds.com world export, the same file the site downloads. Untick types to export a subset.",
+      "as": "other-sense",
+      "why": "\"the site\" is onlyworlds.com, not where the app runs, src/middle/import-room.ts:737"
+    },
+    {
+      "id": "B.B-download-opens",
+      "text": "Atlas 1.17 or later opens it, in the app or in your browser.",
+      "as": "your-browser",
+      "why": "the app's own sentence (key world.downloadOpens): Atlas in the person's own browser opens the downloaded file, src/middle/settings-world.ts:175"
+    },
+    {
+      "id": "B.B-forget-console",
+      "text": "[forget] removing browser storage failed:",
+      "as": "console",
+      "why": "console.warn, src/setup/forget-browser.ts:160"
+    },
+    {
+      "id": "C.C-tab-lock",
+      "text": "tab-lock",
+      "as": "code",
+      "why": "a ProblemKind value, core/problems.ts:37,113,179,260"
+    },
+    {
+      "id": "C.C-live-tab",
+      "text": "live-tab",
+      "as": "code",
+      "why": "a registry-copy reason value, registry/registry-copy.ts:65,409"
+    },
+    {
+      "id": "C.C-browser-id-key",
+      "text": "atlas-browser-id",
+      "as": "code",
+      "why": "a storage key name, store/folder-store-fs.ts:2837"
+    },
+    {
+      "id": "C.C-lock-held-msg",
+      "text": "folder lock held by tab ${…} (heartbeat ${…})",
+      "as": "code",
+      "why": "ELockHeld's own message, store/folder-store-fs.ts:216; never shown: classifyError makes it 'tab-lock' and its sentence (core/problems.ts:180)"
+    },
+    {
+      "id": "C.C-no-idb",
+      "text": "this browser has no IndexedDB, so the list of worlds has no copy",
+      "as": "console",
+      "why": "a console say(), registry/registry-copy.ts:97 (census master delta: OK)"
+    },
+    {
+      "id": "C.C-home-console",
+      "text": "[browser-home] move recovery waits",
+      "as": "console",
+      "why": "console.warn, app.ts:144"
+    },
+    {
+      "id": "C.C-autopull-console",
+      "text": "[auto-pull] tick: tab hidden — skipping",
+      "as": "console",
+      "why": "console line, sync/auto-pull-scheduler.ts:113"
+    },
+    {
+      "id": "C.C-no-storage-line",
+      "text": "This window does not allow browser storage, so no world can be kept here. If it is a private window, open Atlas in a normal one.",
+      "as": "unreachable",
+      "why": "census 1.15 OK: core/capabilities.ts:135, shown only when OPFS is refused (a private window); WebView2 keeps OPFS"
+    },
+    {
+      "id": "C.C-no-storage-doing",
+      "text": "This window does not let Atlas use browser storage, so it could not finish ${…}. If it is a private window, open Atlas in a normal one.",
+      "as": "unreachable",
+      "why": "census 1.15 OK: core/problems.ts:165, OPFS refused by a private window; WebView2 keeps OPFS"
+    },
+    {
+      "id": "C.C-pin-tab-1",
+      "text": "OnlyWorlds did not accept this World PIN. Check it on the OnlyWorlds tab.",
+      "as": "other-sense",
+      "why": "Settings' own OnlyWorlds tab, sync/world-key-lines.ts:99"
+    },
+    {
+      "id": "C.C-pin-tab-2",
+      "text": "OnlyWorlds did not accept this world's key or the World PIN. Check the World PIN on the OnlyWorlds tab, or put in a new key below.",
+      "as": "other-sense",
+      "why": "Settings' own OnlyWorlds tab, sync/world-key-lines.ts:100"
+    },
+    {
+      "id": "C.C-pin-tab-3",
+      "text": "OnlyWorlds did not accept this World PIN with that key. Check that the key is from your own account, then the World PIN on the OnlyWorlds tab.",
+      "as": "other-sense",
+      "why": "Settings' own OnlyWorlds tab, sync/world-key.ts:83"
+    },
+    {
+      "id": "C.C-lock-held-folder",
+      "text": "Atlas in your browser, or on another computer, may still have this world open. Close it there, then try again.",
+      "as": "your-browser",
+      "why": "the app's sentence 'lock.heldFolder' (core/app-words.ts, section C) for core/problems.ts:180: Atlas in the person's browser is the other holder"
+    },
+    {
+      "id": "D.D-edge-color-field",
+      "text": "Fallback canvas color (atlas auto-extracts an edge color from the image when one is set)",
+      "as": "other-sense",
+      "why": "an image's edge colour, src/editor/field-descriptions.ts:263"
+    },
+    {
+      "id": "D.D-edge-color-map",
+      "text": "Canvas fallback color. Atlas auto-extracts an edge color from the image when one is set.",
+      "as": "other-sense",
+      "why": "an image's edge colour, src/ui/map-create-modal.ts:196"
+    },
+    {
+      "id": "D.D-tab-bar-class",
+      "text": "atlas-tab-bar",
+      "as": "code",
+      "why": "CSS class of Atlas's right-pane tab bar, src/layout/app-shell.ts:183"
+    },
+    {
+      "id": "D.D-room-tabs-action",
+      "text": "atlas-room-tabs-action",
+      "as": "code",
+      "why": "CSS class, src/middle/knowledge-room.ts:732"
+    },
+    {
+      "id": "D.D-room-tabs-spacer",
+      "text": "atlas-room-tabs-spacer",
+      "as": "code",
+      "why": "CSS class, src/ui/room-tabs.ts:63"
+    },
+    {
+      "id": "D.D-map-tab-wrapper",
+      "text": "atlas-map-tab-wrapper",
+      "as": "code",
+      "why": "CSS class of the map tab, src/tabs/right/map-tab.ts:100"
+    },
+    {
+      "id": "D.D-map-tab-toolbar",
+      "text": "data-map-tab-toolbar",
+      "as": "code",
+      "why": "data-* attribute name, src/tabs/right/map-tab-toolbar.ts:43"
+    },
+    {
+      "id": "D.D-tab-map-id",
+      "text": "data-tab-map-id",
+      "as": "code",
+      "why": "data-* attribute in a selector, src/tabs/right/map-index-tab.ts:737"
+    },
+    {
+      "id": "D.D-tab-to-link",
+      "text": "Tab to link as ${…}",
+      "as": "other-sense",
+      "why": "the Tab key, src/middle/writing-workspace-autolink.ts:123"
+    },
+    {
+      "id": "D.D-maptab-console-dim",
+      "text": "[map-tab] dim persist failed:",
+      "as": "console",
+      "why": "console.warn, src/tabs/right/map-tab-backgrounds.ts:194"
+    },
+    {
+      "id": "D.D-maptab-console-media",
+      "text": "[map-tab] failed to load local media for map:",
+      "as": "console",
+      "why": "console.warn, src/tabs/right/map-tab-backgrounds.ts:217"
+    },
+    {
+      "id": "D.D-maptab-console-ground",
+      "text": "[map-tab] failed to load the ground map's local picture:",
+      "as": "console",
+      "why": "console.warn, src/tabs/right/map-tab-backgrounds.ts:254"
+    },
+    {
+      "id": "D.D-maptab-console-imageless",
+      "text": "[map-tab] imageless dim persist failed:",
+      "as": "console",
+      "why": "console.warn, src/tabs/right/map-tab-backgrounds.ts:279"
+    },
+    {
+      "id": "D.D-maptab-console-pin",
+      "text": "[map-tab] pin drag persist failed:",
+      "as": "console",
+      "why": "console.warn, src/tabs/right/map-tab-pin-drag.ts:120"
+    },
+    {
+      "id": "D.D-righttabs-console",
+      "text": "[right-tabs-persistence] world prune failed:",
+      "as": "console",
+      "why": "console.warn, src/tabs/right/right-tabs-persistence.ts:122"
+    },
+    {
+      "id": "D.D-close-map-tab",
+      "text": "Close tab",
+      "as": "other-sense",
+      "why": "closes Atlas's own map tab in the right pane, src/tabs/right/map-tab-stale.ts:23"
+    },
+    {
+      "id": "D.D-tour-tab-key",
+      "text": "Click one of the blue underlined words, or hover + Tab to make one.",
+      "as": "other-sense",
+      "why": "the Tab key, src/tour/tour-data.ts:566"
+    },
+    {
+      "id": "D.D-no-picker",
+      "text": "This browser cannot open folders. Worlds here live in this browser instead.",
+      "as": "unreachable",
+      "why": "said only when window.showDirectoryPicker is missing; the shell's adapter (desktop/bridge/adapter.js) defines its own, src/ui/directory-picker.ts:33"
+    },
+    {
+      "id": "D.D-element-name-tab",
+      "text": "Element name (TAB to place existing)",
+      "as": "other-sense",
+      "why": "the Tab key, src/ui/element-create-modal.ts:253"
+    },
+    {
+      "id": "D.D-help-web-tab",
+      "text": "see in the Web tab where it is mentioned but not linked, and link every mention with one click",
+      "as": "other-sense",
+      "why": "Atlas's own Web tab in the right pane, src/ui/help-content.ts:76"
+    },
+    {
+      "id": "D.D-shortcut-fit",
+      "text": "Fit map to bounds (when map tab is focused)",
+      "as": "other-sense",
+      "why": "Atlas's own map tab, src/ui/shortcuts-content.ts:53"
+    },
+    {
+      "id": "D.D-shortcut-close",
+      "text": "Close the map tab that has focus",
+      "as": "other-sense",
+      "why": "Atlas's own map tab, src/ui/shortcuts-content.ts:54"
+    },
+    {
+      "id": "D.D-shortcut-pin",
+      "text": "Create element + drop pin (TAB-autocomplete to place existing)",
+      "as": "other-sense",
+      "why": "the Tab key, src/ui/shortcuts-content.ts:74"
+    },
+    {
+      "id": "D.D-demo-page",
+      "match": "^[{]\"schema_version\":1,\"title\":\"Highlights\"",
+      "as": "other-sense",
+      "why": "the demo world's page data: archaeological 'sites', 'brave', 'edge of' territories, 'installed' a king, src/demo/demo-page.json"
+    },
+    {
+      "id": "D.D-hyperion-note",
+      "text": "Chapter 1 story baked with NO ow:// chips: the writing beat is hands-on, the user Tab-links the recognised words themselves and bulk-links the rest. The aliases above are what make every surface form recognisable",
+      "as": "other-sense",
+      "why": "the Tab key, in a _bake_notes entry never shown, src/demo/hyperion-world.json:18"
+    },
+    {
+      "id": "E.E-root-label",
+      "text": "browser storage",
+      "as": "code",
+      "why": "rootFolderName default that only builds the stored pathHint: setup/atlas-root-flow.ts:748,818"
+    },
+    {
+      "id": "E.E-guard-move",
+      "text": "moveBrowserWorldToFolder: not a browser world",
+      "as": "code",
+      "why": "a programming guard (raw-error-ok, never shown): setup/browser-world-move.ts:172"
+    },
+    {
+      "id": "E.E-guard-delete",
+      "text": "deleteBrowserWorld: not a browser world",
+      "as": "code",
+      "why": "a programming guard (raw-error-ok, never shown): setup/browser-world-delete.ts:45"
+    },
+    {
+      "id": "E.E-guard-remove",
+      "text": "removeBrowserWorldDir: not a browser world",
+      "as": "code",
+      "why": "a programming guard (raw-error-ok, never shown): core/browser-worlds.ts:157"
+    },
+    {
+      "id": "E.E-modal-move",
+      "text": "move-browser-world",
+      "as": "code",
+      "why": "data-modal value: ui/move-browser-world-modal.ts:90"
+    },
+    {
+      "id": "E.E-opfs-home",
+      "text": "browser-worlds",
+      "as": "code",
+      "why": "BROWSER_HOME, the OPFS directory name: core/browser-worlds.ts:26"
+    },
+    {
+      "id": "E.E-console-make",
+      "text": "[browser-make] could not remove the half-made world",
+      "as": "console",
+      "why": "console.warn: setup/atlas-root-flow.ts:732"
+    },
+    {
+      "id": "E.E-console-move",
+      "text": "[atlas:move] the browser copy stays until the next start",
+      "as": "console",
+      "why": "console.warn: setup/browser-world-move.ts:300"
+    },
+    {
+      "id": "E.E-chunks",
+      "match": "^(\\./|assets/)(move-browser-world-modal|browser-world-move|delete-browser-world-modal)-[\\w-]+\\.js$",
+      "as": "code",
+      "why": "Vite chunk file names of ui/move-browser-world-modal.ts, setup/browser-world-move.ts, ui/delete-browser-world-modal.ts (dynamic imports and preload lists)"
+    },
+    {
+      "id": "E.E-route-tab",
+      "text": "data-route-tab",
+      "as": "code",
+      "why": "data-* attribute name of Make online's own route tabs (Atlas's panel tabs): ui/make-online-modal.ts:99,246-252"
+    },
+    {
+      "id": "E.E-tab-class",
+      "text": "atlas-tab",
+      "as": "code",
+      "why": "CSS class of Atlas's own modal tabs: ui/make-online-modal.ts:169-170"
+    },
+    {
+      "id": "L.sdk-slug",
+      "text": "the world is not an id (or, in the site's address only, a slug)",
+      "as": "code",
+      "why": "the SDK's TypeError for a caller's argument (@onlyworlds/sdk), never a sentence Atlas shows"
+    },
+    {
+      "id": "L.sdk-surface",
+      "text": "surface.browser is a boolean",
+      "as": "code",
+      "why": "the SDK's argument check, never shown"
+    },
+    {
+      "id": "L.opens-your-browser",
+      "text": "Opens in your browser",
+      "as": "your-browser",
+      "why": "the SDK's state line for a door that opens the person's own browser (@onlyworlds/sdk), 'your browser'"
+    },
+    {
+      "id": "L.ua-values",
+      "match": "^(site|chrome|safari|leaflet-safari)$",
+      "as": "ua-test",
+      "why": "user-agent and CSS-class values (Leaflet, problems.ts describeBrowser), never shown"
+    },
+    {
+      "id": "L.package-desc",
+      "text": "Atlas: folder-first OnlyWorlds world browser and editor with optional API sync",
+      "as": "other-sense",
+      "why": "package.json's description: 'world browser' is Atlas browsing worlds, never shown in the app"
+    },
+    {
+      "id": "L.firefox-note",
+      "match": "^Firefox will ask whether Atlas may keep data on this device",
+      "as": "unreachable",
+      "why": "census 6.10 (OK row): shown only on Firefox; the app never shows it (P17)"
+    },
+    {
+      "id": "L.notes-merge",
+      "text": "Notes from this browser:",
+      "as": "world-file",
+      "why": "census 1.19: written into the world's own files (world-prefs.json); contract B §2a W keeps the web's bytes there (round A's P2)"
+    },
+    {
+      "id": "L.console-prefs",
+      "match": "^\\[world-prefs\\] ",
+      "as": "console",
+      "why": "console.warn in world-prefs.ts"
+    },
+    {
+      "id": "L.console-signin",
+      "match": "^\\[sign-in\\] ",
+      "as": "console",
+      "why": "console.info in sign-in-return.ts"
+    },
+    {
+      "id": "L.unsupported",
+      "match": "^(Atlas needs a newer browser|Chrome , Edge or Brave , or in the browser's own|storage in a recent Firefox or Safari \\. This browser can|Download Chrome →|Download Brave →)$",
+      "as": "unreachable",
+      "why": "census 1.1 (OK row): main.ts renderUnsupportedPage, shown only without folders and private storage; the web view has both"
+    },
+    {
+      "id": "L.prosemirror",
+      "match": "^(There's no \\$\\{…\\}th edge in this content match|Using an array from an attribute object as a DOM spec\\. This may be an attempted cross site scripting attack\\.|font-feature-settings: \"liga\" 0; /\\* the above doesn't seem to work in Edge \\*/)$",
+      "as": "code",
+      "why": "ProseMirror's own error messages and CSS comment (the writing room's editor library), never shown"
+    },
+    {
+      "id": "L.shift-tab",
+      "text": "Shift-Tab",
+      "as": "other-sense",
+      "why": "the Tab key (ProseMirror keymap)"
+    },
+    {
+      "id": "L.ask-persist",
+      "text": "Ask the browser to keep ${…}",
+      "as": "unreachable",
+      "why": "census 1.32: Settings' Storage markup, kept in the web's bytes; in the app the shell's wiring takes the row out before it can show (settings-storage.ts, P17)"
+    },
+    {
+      "id": "L.persist-roles",
+      "match": "^browser-(persisted|persist-actions|persist-note)$",
+      "as": "code",
+      "why": "data-role values (settings-storage.ts), never shown"
+    }
+  ]
+}

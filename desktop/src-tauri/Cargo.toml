@@ -1,0 +1,49 @@
+[package]
+name = "onlyworlds-desktop"
+version = "1.125.51"
+description = "The OnlyWorlds desktop app, rung one: Atlas at the pin in a Tauri 2 shell"
+license = "MIT"
+edition = "2021"
+publish = false
+
+[features]
+# The test build (§2c, P8c): the debugging port, the test grant, the data
+# folder variable, the one-trip read, the update feed variable. The shipped
+# build is compiled without it and reads none of them.
+test-build = []
+
+[build-dependencies]
+tauri-build = { version = "=2.7.6", features = [] }
+
+[dependencies]
+tauri = { version = "=2.12.7", features = [] }
+tauri-plugin-single-instance = "=2.5.5"
+tauri-plugin-updater = "=2.14.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rfd = { version = "0.15", default-features = false, features = ["common-controls-v6"] }
+getrandom = "0.2"
+percent-encoding = "2"
+url = "2"
+dirs = "6"
+# P14: WebView2's script dialogs answered by the shell (the versions wry 0.57.4 builds with)
+webview2-com = "=0.39.1"
+windows-core = "=0.62.2"
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Registry",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Controls",
+  "Win32_System_IO",
+] }
+
+[profile.release]
+codegen-units = 4
+lto = "thin"
+opt-level = "s"
+strip = true
+panic = "abort"

@@ -45,6 +45,7 @@ import { isWorldFile, openWorldFileFrom, startsLikeWorldFile, WORLD_FILE_ACCEPT 
 import { downloadWorldFromClick } from '../ui/download-world';
 import { filesWhereOf } from '../core/browser-worlds';
 import { forPointer } from '../core/pointer';
+import { appWords } from '../core/app-words';
 
 type Mode = 'new' | 'merge';
 
@@ -174,7 +175,7 @@ export function jsonFaultLine(lead: string, text: string, err: unknown, pasted: 
 }
 
 /** The clipboard refused a write (no focus, or the permission is off). */
-export const CLIPBOARD_BLOCKED = 'The browser did not let Atlas use the clipboard. Click in the page, then try again.';
+export const CLIPBOARD_BLOCKED = import.meta.env.VITE_ATLAS_SHELL ? appWords('clip.blocked') : 'The browser did not let Atlas use the clipboard. Click in the page, then try again.';
 
 /**
  * The review's list of what to check, with the note on what Import does with each kind. A row leads with
@@ -736,7 +737,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       <p class="atlas-share-section-hint">Download <b>${escapeText(aw.meta?.name ?? 'this world')}</b> as an onlyworlds.com world export, the same file the site downloads. Untick types to export a subset.</p>
       <p class="atlas-share-section-hint">${outInBrowser
         ? (outWholeFile
-          ? "The file holds the world's elements. Pages, aliases, saved charts, notes, writing formatting and images stay in this browser. Download the whole world keeps all of it in one file."
+          ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('export.staysInside') : "The file holds the world's elements. Pages, aliases, saved charts, notes, writing formatting and images stay in this browser. Download the whole world keeps all of it in one file.")
           // The tour world has no whole-world download.
           : "The file holds the world's elements. Pages, aliases, saved charts, notes, writing formatting and images stay with the tour world. Keep it at the end of the tour to download it whole.")
         : "The file holds the world's elements. Pages, aliases, saved charts, notes, writing formatting and images kept in the folder stay in your world folder, which is the full copy of your world."}</p>

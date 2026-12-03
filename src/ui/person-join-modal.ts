@@ -23,6 +23,7 @@ import {
   holdJoinForSignIn, isRefusedCode, JOIN_REFUSED_LINE, personRoleLine, type JoinPreview,
 } from '../setup/join-door';
 import type { AccountWorldRow } from '../core/types';
+import { appWords } from '../core/app-words';
 
 export class PersonJoinModal extends BaseModal {
   constructor(private toasts: ToastManager, private code: string, private preview: JoinPreview) {
@@ -85,7 +86,7 @@ export class PersonJoinModal extends BaseModal {
           holdJoinForSignIn(this.code);
           this.hide();
           navigate(settingsHash(getState().active?.worldId ?? null, 'onlyworlds'));
-          this.toasts.show('Sign in under Account with your OnlyWorlds account. The invitation opens again after that, in this tab; if you reload, open the link again.', 'info', 15_000, { dedupeKey: WAITS_FOR_SIGN_IN });
+          this.toasts.show(import.meta.env.VITE_ATLAS_SHELL ? appWords('join.waitsSignIn') : 'Sign in under Account with your OnlyWorlds account. The invitation opens again after that, in this tab; if you reload, open the link again.', 'info', 15_000, { dedupeKey: WAITS_FOR_SIGN_IN });
           return;
         }
         await this.join(say, goBtn, cancelBtn);

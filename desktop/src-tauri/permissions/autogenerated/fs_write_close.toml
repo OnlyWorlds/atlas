@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-fs-write-close"
+description = "Enables the fs_write_close command without any pre-configured scope."
+commands.allow = ["fs_write_close"]
+
+[[permission]]
+identifier = "deny-fs-write-close"
+description = "Denies the fs_write_close command without any pre-configured scope."
+commands.deny = ["fs_write_close"]

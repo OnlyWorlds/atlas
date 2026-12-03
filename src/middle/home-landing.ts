@@ -7,10 +7,11 @@
 import type { WorldRegistryEntry } from '../core/types';
 import { isBrowserWorld } from '../core/browser-worlds';
 import { liveLanding, type LandingProgress } from '../store/land-behind';
+import { appWords } from '../core/app-words';
 
 const words = (p: LandingProgress) => p.total > 0
-  ? `Saving this world in this browser · ${p.done.toLocaleString()} of ${p.total.toLocaleString()} files. Keep this tab open until it finishes.`
-  : 'Saving this world in this browser. Keep this tab open until it finishes.';
+  ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('home.landingCount', { done: p.done.toLocaleString(), total: p.total.toLocaleString() }) : `Saving this world in this browser · ${p.done.toLocaleString()} of ${p.total.toLocaleString()} files. Keep this tab open until it finishes.`)
+  : (import.meta.env.VITE_ATLAS_SHELL ? appWords('home.landing') : 'Saving this world in this browser. Keep this tab open until it finishes.');
 
 export function buildLandingLine(entry: WorldRegistryEntry | undefined): HTMLElement | null {
   const landing = entry && isBrowserWorld(entry) ? liveLanding(entry.folder.folder_name) : undefined;

@@ -56,13 +56,14 @@ import { PlainError } from '../core/plain-error';
 import { browserStorageFullSentence, markLeftBehind } from '../core/problems';
 import { keyCheckError } from './key-check-errors';
 import { isPinRefusal, notePinState, recordPinState } from '../registry/pin-proof';
+import { appWords } from '../core/app-words';
 
 // The refusals below are user copy: each is a `PlainError`, so the
 // catch site shows it as its own sentence. Developer text stays a plain
 // `Error` and is worded by `problemFor` where it is caught.
 const NO_HOME_FOLDER = 'Atlas has no OnlyWorlds folder yet. Choose one in Settings, under Storage, then try again.';
 const HOME_FOLDER_LOST = 'Atlas lost its link to your OnlyWorlds folder. Choose it again in Settings, under Storage, then try again.';
-const HOME_FOLDER_DENIED = 'Atlas needs permission to change your OnlyWorlds folder. Try again, and choose Allow when the browser asks.';
+const HOME_FOLDER_DENIED = import.meta.env.VITE_ATLAS_SHELL ? appWords('root.permChange') : 'Atlas needs permission to change your OnlyWorlds folder. Try again, and choose Allow when the browser asks.';
 
 /**
  * Prompt the user to pick the atlas root folder. On success: resolve the
@@ -100,7 +101,7 @@ export async function setupAtlasRoot(): Promise<SetupAtlasRootResult | null> {
 export async function setupAtlasRootFrom(picked: FileSystemDirectoryHandle): Promise<SetupAtlasRootResult> {
   const granted = await ensureWritable(picked);
   if (!granted) {
-    throw new PlainError('Atlas needs permission to change that folder. Pick it again, and choose Allow when the browser asks.');
+    throw new PlainError(import.meta.env.VITE_ATLAS_SHELL ? appWords('root.permPick') : 'Atlas needs permission to change that folder. Pick it again, and choose Allow when the browser asks.');
   }
 
   // A world folder is the wrong kind of thing for this door. Detect BEFORE
@@ -307,7 +308,7 @@ export async function openWorldFolder(
   // link is not this world: the folder opens as its own.
   const browserTwin = worldAlreadyHere(getState().registry, meta.id);
   if (browserTwin && isBrowserWorld(browserTwin) && browserTwin.demo !== true && !browserTwin.cleared_at) {
-    throw new PlainError('This world is already in Atlas, kept in this browser. Use Move to a folder in Settings, under This world.');
+    throw new PlainError(import.meta.env.VITE_ATLAS_SHELL ? appWords('root.alreadyInside') : 'This world is already in Atlas, kept in this browser. Use Move to a folder in Settings, under This world.');
   }
   const restore = clearedOwnTwin(getState().registry, meta.id);
   if (restore) {
@@ -493,7 +494,7 @@ export async function recoverAtlasRoot(): Promise<{ imported: number } | null> {
   }
   const granted = await ensureWritable(handle);
   if (!granted) {
-    throw new PlainError('Atlas needs permission to use your OnlyWorlds folder. Try again, and choose Allow when the browser asks.');
+    throw new PlainError(import.meta.env.VITE_ATLAS_SHELL ? appWords('root.permUse') : 'Atlas needs permission to use your OnlyWorlds folder. Try again, and choose Allow when the browser asks.');
   }
   // Validate marker so a re-purposed folder doesn't masquerade as an atlas
   // root. If the marker's gone, clear the orphan and let the user pick fresh.

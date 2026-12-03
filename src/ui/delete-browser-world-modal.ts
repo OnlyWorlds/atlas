@@ -13,6 +13,7 @@ import { deleteBrowserWorld, BROWSER_DELETE_FAILED } from '../setup/browser-worl
 import { downloadWorldFromClick } from './download-world';
 import type { WorldRegistryEntry } from '../core/types';
 import { quotedWorld } from '../core/type-words';
+import { appWords } from '../core/app-words';
 
 export class DeleteBrowserWorldModal extends BaseModal {
   constructor(private readonly world: WorldRegistryEntry, private readonly toasts: ToastManager) {
@@ -23,7 +24,7 @@ export class DeleteBrowserWorldModal extends BaseModal {
     const w = this.world;
     const { overlay, body } = this.buildModalShell({ title: `Delete ${quotedWorld(w.name)}?`, dataModal: 'delete-browser-world' });
     body.innerHTML = `
-      <p class="atlas-modal-hint">This removes the world from Atlas and deletes it from this browser: elements, maps and media. There is no undo.</p>
+      <p class="atlas-modal-hint">${import.meta.env.VITE_ATLAS_SHELL ? appWords('remove.intro') : 'This removes the world from Atlas and deletes it from this browser: elements, maps and media. There is no undo.'}</p>
       ${w.state === 'api-linked' ? '<p class="atlas-modal-hint" data-role="linked-line">The world on onlyworlds.com is not deleted.</p>' : ''}
       <div class="atlas-modal-error" data-role="error" hidden></div>
       <div class="atlas-modal-actions">
@@ -62,7 +63,7 @@ export class DeleteBrowserWorldModal extends BaseModal {
       if (result.ok) {
         this.hide();
         if (result.listSaved) this.toasts.success(`Deleted ${w.name}`);
-        else this.toasts.info(`Deleted ${w.name}. Atlas could not save your list of worlds, so after a reload it may show as cleared by this browser: remove it from the list then.`, 10_000);
+        else this.toasts.info(import.meta.env.VITE_ATLAS_SHELL ? appWords('remove.listNotSaved', { name: w.name }) : `Deleted ${w.name}. Atlas could not save your list of worlds, so after a reload it may show as cleared by this browser: remove it from the list then.`, 10_000);
         navigate('#/');
         return;
       }

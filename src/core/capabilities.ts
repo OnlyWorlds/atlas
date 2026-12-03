@@ -16,6 +16,8 @@
  * unsupported page to the rest.
  */
 
+import { appWords } from './app-words';
+
 export function hasFolderMode(): boolean {
   return typeof window !== 'undefined' && 'showDirectoryPicker' in window;
 }
@@ -134,4 +136,4 @@ export const NO_BROWSER_STORAGE_LINE =
 
 /** The plain line for a full origin, where no act is under way (the landing, Settings). */
 export const BROWSER_STORAGE_FULL_LINE =
-  "This browser's storage for Atlas is full, so no world can be made in this browser now. Free some space, then reload.";
+  import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.full') : "This browser's storage for Atlas is full, so no world can be made in this browser now. Free some space, then reload.";

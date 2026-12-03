@@ -4,6 +4,7 @@
  */
 
 import { flushBeforeLeavingWorld } from './leave-flush';
+import { appWords } from './app-words';
 
 /**
  * How long a reload waits for the rooms' saves. A save that
@@ -40,9 +41,9 @@ export function installStaleCodeRecovery(): void {
     // A lazy load also fails with no network at all, and then
     // "Atlas was updated" is not true.
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-    showReloadBanner(offline
+    showReloadBanner(import.meta.env.VITE_ATLAS_SHELL ? appWords('code.loadFailed') : (offline
       ? 'Part of Atlas could not load while offline. Reload once you are back online.'
-      : 'Atlas was updated while this tab was open. Reload to keep going.', false,
+      : 'Atlas was updated while this tab was open. Reload to keep going.'), false,
     () => { void reloadAfterFlush(); });
   });
 }

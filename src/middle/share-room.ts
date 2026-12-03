@@ -64,6 +64,7 @@ import { makeDrillInPrefix } from '../ui/drill-in';
 import { onLeaveWorld } from '../core/leave-flush';
 import { isPartialSlice } from '../core/provenance';
 import { missingLabel, nameOrUnnamed, ownName, quotedName, typeNameStart } from '../core/type-words';
+import { appWords } from '../core/app-words';
 
 /** What a Full pin shares, in the words the rows of what a page shares use. A Full pin sends every filled-in field but
  * what `isCardSkipField` keeps back: the server's stamps and author fields, its marks, `known_of`, the profile keys
@@ -74,7 +75,7 @@ export const FULL_PIN_ON = `Sharing every filled-in field of this element, ${FUL
 /** The hint drawn above a map block's pins: short, so it points at the switch and the list rather than repeat them. */
 export const FULL_PIN_SHOWN_HINT = 'Checked pins share name, type, description and image. Click Full on a pin to share more of its element: the switch says what, and the list of what this page shares names each field.';
 /** Said at the top of a Full page tab: its address is this browser's own, so it cannot be sent. */
-export const FULL_PAGE_NOTE = 'A preview in this tab only: its address opens nowhere else. To share the page, publish it.';
+export const FULL_PAGE_NOTE = import.meta.env.VITE_ATLAS_SHELL ? appWords('share.fullPageNote') : 'A preview in this tab only: its address opens nowhere else. To share the page, publish it.';
 export const FULL_PIN_OFF = `Sharing name, type, description and image. Click to share every filled-in field of this element, ${FULL_PIN_LEAVES}.`;
 
 /**
@@ -2457,7 +2458,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     fullPreview.type = 'button';
     fullPreview.className = 'atlas-share-preview-toggle';
     fullPreview.dataset.action = 'full-preview';
-    fullPreview.title = 'Open a full-page preview in a new tab';
+    fullPreview.title = import.meta.env.VITE_ATLAS_SHELL ? appWords('share.fullPageTitle') : 'Open a full-page preview in a new tab';
     fullPreview.innerHTML = `<span class="material-symbols-outlined">open_in_new</span> <span class="atlas-share-action-word">Full page</span>`;
     fullPreview.addEventListener('click', () => {
       void (async () => {
@@ -2490,7 +2491,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
           toasts.success('Page JSON copied');
         } catch {
           console.info('[share-room] page JSON (clipboard unavailable):\n' + json);
-          toasts.info('The browser did not let Atlas use the clipboard. Click in the page, then try again.');
+          toasts.info(import.meta.env.VITE_ATLAS_SHELL ? appWords('clip.blocked') : 'The browser did not let Atlas use the clipboard. Click in the page, then try again.');
         }
       })();
     });

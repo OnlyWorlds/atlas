@@ -30,6 +30,7 @@ import {
   type WorldWhere,
 } from '../setup/world-parent';
 import { BaseModal } from './modal-base';
+import { appWords } from '../core/app-words';
 import { TOUR_STARTED_EVENT } from '../tour/tour-flag';
 import type { ToastManager } from './toast-manager';
 
@@ -49,7 +50,7 @@ export { FIREFOX_PERSIST_NOTE };
  * browser loses only what has not synced, so the question folds to one line.
  * A world with no other copy keeps the whole question (1.17, conv. 129).
  */
-export const WHERE_ONLINE_LINE = 'Kept in this browser; the world stays on onlyworlds.com too.';
+export const WHERE_ONLINE_LINE = import.meta.env.VITE_ATLAS_SHELL ? appWords('where.onlineLine') : 'Kept in this browser; the world stays on onlyworlds.com too.';
 
 /**
  * The question's markup: the two rows, or the browser-only line. `online`:
@@ -58,6 +59,10 @@ export const WHERE_ONLINE_LINE = 'Kept in this browser; the world stays on onlyw
  * folder already preselected shows the rows as before.
  */
 export function whereChoiceHtml(opts: { online?: boolean } = {}): string {
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    // The app (P13): one answer, a folder, so the question is not shown.
+    return '';
+  }
   if (!hasFolderMode()) {
     return `<p class="atlas-modal-hint" data-role="where-browser">${opts.online ? WHERE_ONLINE_LINE : WHERE_BROWSER_ONLY_LINE}</p>
       <p class="atlas-modal-hint" data-role="persist-note" hidden>${FIREFOX_PERSIST_NOTE}</p>`;
@@ -77,7 +82,7 @@ export function whereChoiceHtml(opts: { online?: boolean } = {}): string {
       </label>
       <label class="atlas-where-row">
         <input type="radio" name="where" value="browser" ${preselect === 'browser' ? 'checked' : ''} />
-        <span><strong>In this browser</strong><span>${WHERE_BROWSER_CAPTION}</span></span>
+        <span><strong>${import.meta.env.VITE_ATLAS_SHELL ? appWords('where.insideRow') : 'In this browser'}</strong><span>${WHERE_BROWSER_CAPTION}</span></span>
       </label>
     </fieldset>`;
 }
@@ -88,6 +93,10 @@ export function whereChoiceHtml(opts: { online?: boolean } = {}): string {
  * prompt comes with the first one).
  */
 export function wireWhereChoice(root: ParentNode): void {
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    // The app: no question, and no Firefox note (P13, P17).
+    return;
+  }
   // The one-line form: "Choose a folder instead" opens the rows with the folder picked.
   const short = root.querySelector<HTMLElement>('[data-role="where-short"]');
   const rows = root.querySelector<HTMLElement>('[data-role="where"]');
@@ -118,6 +127,10 @@ export function lockWhereChoice(root: ParentNode, locked: boolean): void {
  * and the pick is remembered for the next dialog.
  */
 export function takeWhereInClick(root: ParentNode): WorldWhere {
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    // The app (P13): always the folder; nothing asks to keep storage (P17).
+    return 'folder';
+  }
   if (!hasFolderMode()) {
     requestPersistOnFirstBrowserWorld();
     return 'browser';
@@ -134,6 +147,12 @@ export function takeWhereInClick(root: ParentNode): WorldWhere {
  * cancelled the home-folder step (nothing to say), or a sentence to show.
  */
 export async function readyWhere(where: WorldWhere, toasts: ToastManager, purpose: string): Promise<true | false | string> {
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    // The app (P13): the folder answer, whatever was passed; the home folder asked for when none is set.
+    if (getState().atlasRoot) return true;
+    const { ensureAtlasRoot } = await import('../setup/world-doors');
+    return ensureAtlasRoot(toasts, purpose);
+  }
   if (where === 'browser') return (await browserStorageProblem('making the world')) ?? true;
   if (getState().atlasRoot) return true;
   const { ensureAtlasRoot } = await import('../setup/world-doors');
@@ -155,6 +174,19 @@ export async function askWhere(opts: {
    */
   putDownOnMove?: boolean;
 }): Promise<WorldWhere | null> {
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    // The open from a link (the owner's ruling, Ask 2b.4): a one-line confirm stands in the question's
+    // place before any key is made on onlyworlds.com; Cancel makes nothing.
+    if (opts.putDownOnMove) {
+      const pending = new WhereAskModal().ask(opts);
+      document.querySelector('[data-modal="where-ask"] form')?.insertAdjacentHTML('afterbegin', `<p class="atlas-modal-hint" data-role="where-confirm">${escapeText(appWords('where.confirmLine'))}</p>`);
+      return (await pending)?.where ?? null;
+    }
+    // The app (P13): no question; the folder answer, the home folder asked for when none is set.
+    if (getState().atlasRoot) return 'folder';
+    const { ensureAtlasRoot } = await import('../setup/world-doors');
+    return (await ensureAtlasRoot(opts.toasts, opts.purpose)) ? 'folder' : null;
+  }
   if (!hasFolderMode()) {
     requestPersistOnFirstBrowserWorld();
     const problem = await browserStorageProblem('making the world');
@@ -178,6 +210,20 @@ export type WhereWithHome =
  * without one. For a browser with the folder picker; null when cancelled.
  */
 export async function askWhereWithHome(opts: { title: string; action: string; purpose: string; toasts: ToastManager }): Promise<WhereWithHome | null> {
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    // The app (P13): no question; the home folder asked for when none is set,
+    // then handed over writable (the app's folders need no prompt).
+    if (!getState().atlasRoot) {
+      const { ensureAtlasRoot } = await import('../setup/world-doors');
+      if (!(await ensureAtlasRoot(opts.toasts, opts.purpose))) return null;
+    }
+    const home = await writableHome();
+    if (typeof home === 'string') {
+      opts.toasts.error(home);
+      return null;
+    }
+    return { where: 'folder', ...home };
+  }
   const answer = await new WhereAskModal().ask({ ...opts, withHome: true });
   if (!answer) return null;
   return answer.where === 'folder' && answer.home
@@ -191,7 +237,7 @@ async function writableHome(): Promise<{ home: FileSystemDirectoryHandle; hint: 
   const { ATLAS_ROOT_HANDLE_KEY } = await import('../core/constants');
   const home = await loadHandle(ATLAS_ROOT_HANDLE_KEY).catch(() => undefined);
   if (!home || !(await ensureWritable(home).catch(() => false))) {
-    return 'Atlas needs to be allowed to change your OnlyWorlds folder to put the world there. Allow it, or choose this browser.';
+    return import.meta.env.VITE_ATLAS_SHELL ? appWords('where.folderRefused') : 'Atlas needs to be allowed to change your OnlyWorlds folder to put the world there. Allow it, or choose this browser.';
   }
   const root = getState().atlasRoot;
   return { home, hint: root?.pathHint ?? root?.folderName ?? home.name };

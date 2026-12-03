@@ -21,9 +21,41 @@ async function db(): Promise<IDBDatabase> {
 }
 
 /**
+ * The desktop shell's own handles (its File System Access adapter) cannot be
+ * cloned into IndexedDB: its build keeps a token the shell minted from the
+ * handle instead, and asks the shell to rebuild the handle from it.
+ */
+interface ShellVault {
+  isAdapterHandle(h: unknown): boolean;
+  vault: {
+    keep(h: FileSystemDirectoryHandle): Promise<string>;
+    rebuild(token: string): Promise<FileSystemDirectoryHandle | undefined>;
+    drop(token: string): Promise<void>;
+  };
+}
+function shellVault(): ShellVault | undefined {
+  return (window as unknown as { __owShell?: ShellVault }).__owShell;
+}
+
+/**
  * Store a handle under the given key. Overwrites any existing handle for that key.
  */
 export async function storeHandle(handleKey: string, handle: FileSystemDirectoryHandle): Promise<void> {
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    const shell = shellVault();
+    if (shell?.isAdapterHandle(handle)) {
+      const token = await shell.vault.keep(handle);
+      const conn = await db();
+      try {
+        const before = await idbGet<unknown>(conn, HANDLE_VAULT_STORE, handleKey);
+        await idbPut(conn, HANDLE_VAULT_STORE, token, handleKey);
+        if (typeof before === 'string' && before !== token) await shell.vault.drop(before);
+      } finally {
+        conn.close();
+      }
+      return;
+    }
+  }
   const conn = await db();
   try {
     await idbPut(conn, HANDLE_VAULT_STORE, handle, handleKey);
@@ -40,6 +72,18 @@ export async function storeHandle(handleKey: string, handle: FileSystemDirectory
  * Callers handle the permission dance separately.
  */
 export async function loadHandle(handleKey: string): Promise<FileSystemDirectoryHandle | undefined> {
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    const conn = await db();
+    let stored: unknown;
+    try {
+      stored = await idbGet<unknown>(conn, HANDLE_VAULT_STORE, handleKey);
+    } finally {
+      conn.close();
+    }
+    // A token the shell no longer knows answers undefined (Atlas repairs that: "lost access").
+    if (typeof stored === 'string') return (await shellVault()?.vault.rebuild(stored)) ?? undefined;
+    return stored as FileSystemDirectoryHandle | undefined;
+  }
   const conn = await db();
   try {
     return await idbGet<FileSystemDirectoryHandle>(conn, HANDLE_VAULT_STORE, handleKey);
@@ -52,6 +96,17 @@ export async function loadHandle(handleKey: string): Promise<FileSystemDirectory
  * Remove a handle from the vault. Used when a world is deleted from the registry.
  */
 export async function deleteHandle(handleKey: string): Promise<void> {
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    const conn = await db();
+    try {
+      const stored = await idbGet<unknown>(conn, HANDLE_VAULT_STORE, handleKey);
+      await idbDelete(conn, HANDLE_VAULT_STORE, handleKey);
+      if (typeof stored === 'string') await shellVault()?.vault.drop(stored);
+    } finally {
+      conn.close();
+    }
+    return;
+  }
   const conn = await db();
   try {
     await idbDelete(conn, HANDLE_VAULT_STORE, handleKey);

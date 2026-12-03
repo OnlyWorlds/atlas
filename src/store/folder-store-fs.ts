@@ -145,6 +145,7 @@ import {
   type FileStamp,
 } from './fs-utils';
 import { parseBounded } from './json-depth';
+import { appWords } from '../core/app-words';
 
 const DEFAULT_META: WorldMeta = { id: '', name: '' };
 const DEFAULT_SYNC_STATE: SyncState = {
@@ -585,7 +586,7 @@ export class FsFolderStore implements FolderStore {
       const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
       const lock = await readJsonStrict<LockPayload>(atlasDir, LOCK_FILE);
       if (!this.ownsLock(lock)) {
-        if (on) throw new PlainError('Another Atlas tab has this world open, so it cannot be moved from here.');
+        if (on) throw new PlainError(import.meta.env.VITE_ATLAS_SHELL ? appWords('lock.moveHeld') : 'Another Atlas tab has this world open, so it cannot be moved from here.');
         return;
       }
       const { moving: _was, ...rest } = lock;

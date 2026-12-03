@@ -11,6 +11,7 @@ import type { WorldRegistryEntry } from '../core/types';
 import { escapeAttr } from '../core/dom-utils';
 import { worldIsViewOnly } from '../core/view-only';
 import { getActiveStore, patchElementsFrom } from '../core/active-store';
+import { appWords } from '../core/app-words';
 
 export function renderWritingTab(entry: WorldRegistryEntry): string {
   const labels = {
@@ -77,7 +78,7 @@ export function renderWritingTab(entry: WorldRegistryEntry): string {
       </div>
       <label class="atlas-settings-toggle">
         <input type="checkbox" data-setting="writing_spellcheck" ${entry.writing_spellcheck !== false ? 'checked' : ''} />
-        <span>Spellcheck prose (browser-native; uncheck to disable squiggle lines)</span>
+        <span>${import.meta.env.VITE_ATLAS_SHELL ? appWords('writing.spellcheck') : 'Spellcheck prose (browser-native; uncheck to disable squiggle lines)'}</span>
       </label>
     </section>
   `;

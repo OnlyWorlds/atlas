@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-fs-tree"
+description = "Enables the fs_tree command without any pre-configured scope."
+commands.allow = ["fs_tree"]
+
+[[permission]]
+identifier = "deny-fs-tree"
+description = "Denies the fs_tree command without any pre-configured scope."
+commands.deny = ["fs_tree"]

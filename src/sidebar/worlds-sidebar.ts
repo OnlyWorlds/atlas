@@ -36,6 +36,7 @@ import { SEAT_REMOVE_WHERE, SEAT_SECRET_MISSING_LINE } from '../core/seat';
 import { resumeWaitLine, waitsOnPin } from '../core/saves-online';
 import { LANDING_FAILED_HERE, LANDING_IN_ANOTHER_TAB, MOVING_IN_ANOTHER_TAB, deriveBrowserWorldHandle, filesWhereOf, isBrowserWorld, isGoneError, markWorldCleared, unmarkWorldCleared, worldHandleFor } from '../core/browser-worlds';
 import { CreateWorldModal } from '../ui/create-world-modal';
+import { appWords } from '../core/app-words';
 // setupAtlasRoot/recoverAtlasRoot are wired in the welcome panel only (W2).
 import type { WorldRegistryEntry, WorldsRegistry } from '../core/types';
 import { resetElementDetailScrollMemory } from '../middle/element-detail';
@@ -126,9 +127,9 @@ export function mountWorldsBody(mount: WorldsBodyMount): () => void {
       // `aria-label` (the chooser's own row title) for a screen reader, which
       // would otherwise read the glyphs' ligature text ("add folder_open").
       const icons = state.registry.worlds_add_icons === false ? '' : `<div class="atlas-worlds-add-icons">
-        ${addIconButton('create-local', newWorldGlyph(), hasFolderMode() ? 'Create a world: in a folder on your drive or in this browser' : 'Create a world: kept in this browser')}
+        ${addIconButton('create-local', newWorldGlyph(), hasFolderMode() ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('add.createFolder') : 'Create a world: in a folder on your drive or in this browser') : (import.meta.env.VITE_ATLAS_SHELL ? appWords('add.createInside') : 'Create a world: kept in this browser'))}
         ${hasFolderMode() ? addIconButton('open-folder', 'folder_open', 'Open a world folder you already have. It opens where it is; nothing is copied.') : ''}
-        ${addIconButton('new-api', 'cloud_upload', hasFolderMode() ? 'New world on OnlyWorlds: made on onlyworlds.com and on your drive or in this browser' : 'New world on OnlyWorlds: made on onlyworlds.com and in this browser')}
+        ${addIconButton('new-api', 'cloud_upload', hasFolderMode() ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('add.onlineFolder') : 'New world on OnlyWorlds: made on onlyworlds.com and on your drive or in this browser') : (import.meta.env.VITE_ATLAS_SHELL ? appWords('add.onlineInside') : 'New world on OnlyWorlds: made on onlyworlds.com and in this browser'))}
         ${addIconButton('link-api', 'link', 'Download a world from OnlyWorlds with its API key')}
         ${addIconButton('view-api', 'visibility', 'View a shared world with a read key, view only')}
         </div>`;
@@ -152,7 +153,7 @@ export function mountWorldsBody(mount: WorldsBodyMount): () => void {
         <div class="atlas-worlds-add-icons">
         ${addIconButton('create-local', newWorldGlyph(), 'Create a world. This one is the tour’s: Hyperion.', { pulse: true })}
         ${hasFolderMode() ? addIconButton('open-folder', 'folder_open', 'Open a world folder already on your drive. Yours to use after the tour.', { locked: true }) : ''}
-        ${addIconButton('new-api', 'cloud_upload', hasFolderMode() ? 'Create a world that lives on onlyworlds.com as well as on your drive or in this browser. Yours to use after the tour.' : 'Create a world that lives on onlyworlds.com as well as in this browser. Yours to use after the tour.', { locked: true })}
+        ${addIconButton('new-api', 'cloud_upload', hasFolderMode() ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('add.tourOnlineFolder') : 'Create a world that lives on onlyworlds.com as well as on your drive or in this browser. Yours to use after the tour.') : (import.meta.env.VITE_ATLAS_SHELL ? appWords('add.tourOnlineInside') : 'Create a world that lives on onlyworlds.com as well as in this browser. Yours to use after the tour.'), { locked: true })}
         ${addIconButton('link-api', 'link', 'Bring in a world you already keep on onlyworlds.com. Yours to use after the tour.', { locked: true })}
         ${addIconButton('view-api', 'visibility', 'Open someone else\'s world with a read key, look but do not touch. Yours to use after the tour.', { locked: true })}
         </div>
@@ -316,6 +317,7 @@ export function mountWorldsBody(mount: WorldsBodyMount): () => void {
       const worldId = removeBtn.getAttribute('data-world-id')!;
       const entry = getState().registry.worlds.find(w => w.id === worldId);
       if (!entry?.cleared_at) return;
+      if (import.meta.env.VITE_ATLAS_SHELL) { if (!window.confirm(appWords('rows.removeCleared', { name: entry.name }))) return; } else
       if (!window.confirm(`Remove "${entry.name}" from your list? The browser has already cleared its storage.`)) return;
       // Re-read from storage after the blocking confirm: another tab's
       // Download again could have restored this row with a live key meanwhile
@@ -481,7 +483,7 @@ export function mountWorldsBody(mount: WorldsBodyMount): () => void {
         : '';
       return `
         <div class="atlas-row atlas-remote-row ${opening ? 'is-opening' : ''}" data-remote-world-id="${escapeAttr(r.id)}" role="button" tabindex="0"
-             title="${r.role === 'collaborator' ? 'Shared with you. ' : ''}${(hasFolderMode() && getState().atlasRoot) ? 'Open: download this world into your OnlyWorlds folder' : 'Open: download this world into this browser'}">
+             title="${r.role === 'collaborator' ? 'Shared with you. ' : ''}${(hasFolderMode() && getState().atlasRoot) ? 'Open: download this world into your OnlyWorlds folder' : (import.meta.env.VITE_ATLAS_SHELL ? appWords('rows.downloadInside') : 'Open: download this world into this browser')}">
           <span class="material-symbols-outlined">${opening ? 'downloading' : 'cloud'}</span>
           <span class="atlas-row-main">${escapeText(r.name)}</span>
           ${roleChip}
@@ -563,7 +565,7 @@ export function renderRow(world: WorldRegistryEntry, active: boolean, _settingsA
       ? (isPaused ? 'cloud_off' : 'cloud')
       : inBrowser ? 'web' : 'folder';
   const stateChip = cleared
-    ? '<span class="atlas-world-state-chip cleared" title="Cleared by this browser">cleared</span>'
+    ? (import.meta.env.VITE_ATLAS_SHELL ? `<span class="atlas-world-state-chip cleared" title="${appWords('rows.clearedChip')}">cleared</span>` : '<span class="atlas-world-state-chip cleared" title="Cleared by this browser">cleared</span>')
     : copy
     ? `<span class="atlas-world-state-chip view-only" title="${escapeAttr(copyLine(world.name, copy, false))}">${escapeText(copyChip(copy))}</span>`
     : viewOnly
@@ -587,8 +589,8 @@ export function renderRow(world: WorldRegistryEntry, active: boolean, _settingsA
         </button>`
     : '';
   const pathHint = cleared
-    ? 'Cleared by this browser: its storage for this world is gone.'
-    : inBrowser ? 'Stored in this browser' : world.folder?.last_path_hint ?? '';
+    ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('rows.clearedHint') : 'Cleared by this browser: its storage for this world is gone.')
+    : inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('rows.keptInside') : 'Stored in this browser') : world.folder?.last_path_hint ?? '';
   // A linked world comes back from onlyworlds.com under this row (contract §3.3).
   const bringDown = cleared && world.api?.api_key
     ? `<button type="button" class="atlas-icon-btn-sm" data-role="bring-down-cleared" data-world-id="${escapeAttr(world.id)}" title="Download it again from onlyworlds.com" aria-label="Download it again">
@@ -708,12 +710,12 @@ export interface ActivateWorldOpts {
 
 /** Said at startup when the world's own make-and-move lock is busy: another page has it, or moves it, and a move cannot be taken over. */
 export function stayedClosedWhileBusy(name: string): string {
-  return `"${name}" stayed closed here. Another Atlas tab may still have it open, or be moving it. Open it again here once that tab is done.`;
+  return import.meta.env.VITE_ATLAS_SHELL ? appWords('lock.busyInside', { name }) : `"${name}" stayed closed here. Another Atlas tab may still have it open, or be moving it. Open it again here once that tab is done.`;
 }
 
 /** Said while the open asks whether another tab still holds the world, once that ask has lasted a second. */
 export function checkingOtherTabLine(name: string): string {
-  return `Checking whether another tab has "${name}" open…`;
+  return import.meta.env.VITE_ATLAS_SHELL ? appWords('lock.checking', { name }) : `Checking whether another tab has "${name}" open…`;
 }
 /** How long the ask runs unsaid: a quick answer (most opens) shows nothing. */
 export const CHECKING_OTHER_TAB_AFTER_MS = 1_000;
@@ -753,7 +755,7 @@ function checkingOtherTab(name: string, toasts: ToastManager): { start: () => vo
  * the browser still keeps after it was left.
  */
 export function stayedClosedHere(name: string): string {
-  return `"${name}" stayed closed here. Another Atlas tab may still have it open. Close that tab and open the world again here, or open it again and choose to take it over.`;
+  return import.meta.env.VITE_ATLAS_SHELL ? appWords('lock.stayedClosed', { name }) : `"${name}" stayed closed here. Another Atlas tab may still have it open. Close that tab and open the world again here, or open it again and choose to take it over.`;
 }
 
 /** Said when another tab took the world this tab was on while a different world failed to open here. */
@@ -761,7 +763,7 @@ export function openElsewhereNow(name: string | undefined): string {
   // A name is said in quotes; a world with none is said plainly, never a phrase in quotes as if it were its name.
   // The list's entry is read as stored, so a name that is no text counts as none.
   const world = typeof name === 'string' && name.trim() ? `"${name}"` : 'The world you were on';
-  return `${world} was closed here: another Atlas tab may have it open now. Open it again to take it back.`;
+  return import.meta.env.VITE_ATLAS_SHELL ? appWords('lock.closedHere', { world }) : `${world} was closed here: another Atlas tab may have it open now. Open it again to take it back.`;
 }
 
 /**
@@ -813,7 +815,7 @@ export async function activateWorld(
     // guidance beats silence; the hang itself is banked for forensics.
     const watchdog = setTimeout(() => {
       if (getState().data.loading) {
-        toasts.info('This world is taking unusually long to open. A reload usually clears it.');
+        toasts.info(import.meta.env.VITE_ATLAS_SHELL ? appWords('open.slow') : 'This world is taking unusually long to open. A reload usually clears it.');
       }
     }, 15_000);
     // The open's own way back to the prior world, set once it has begun to leave it (1.125.9).
@@ -1173,7 +1175,7 @@ async function doActivateWorld(
       console.error('[worlds-sidebar] open failed but the root directory exists', err);
       evictParkedStore(worldId);
       if (!silent) {
-        toasts.error(`Could not open ${entry.name}. ${filesWhereOf(entry) === 'browser' ? 'Its storage' : 'The folder'} is still there, so nothing was removed. Try again, and check that no other Atlas tab has it open.`);
+        toasts.error(import.meta.env.VITE_ATLAS_SHELL ? appWords(filesWhereOf(entry) === 'browser' ? 'open.failedInside' : 'open.failedFolder', { name: entry.name }) : `Could not open ${entry.name}. ${filesWhereOf(entry) === 'browser' ? 'Its storage' : 'The folder'} is still there, so nothing was removed. Try again, and check that no other Atlas tab has it open.`);
       }
       await giveBack();
       return false;
@@ -1199,7 +1201,7 @@ async function doActivateWorld(
       }
       const hb = Date.parse(err.lock.last_heartbeat);
       const ageS = Number.isFinite(hb) ? Math.max(0, Math.round((Date.now() - hb) / 1000)) : null;
-      const take = window.confirm(
+      const take = window.confirm(import.meta.env.VITE_ATLAS_SHELL ? appWords(filesWhereOf(entry) === 'browser' ? 'lock.takeOverInside' : 'lock.takeOver', { name: entry.name, age: ageS != null ? appWords('lock.age.frag', { secs: ageS }) : '' }) :
         `"${entry.name}" appears to be open in another Atlas tab` +
         (ageS != null ? ` (last active ${ageS}s ago)` : '') +
         `.\n\nClose the other tab, or take over here. Taking over while the other tab is still in use can lose changes.\n\nTake over?`
@@ -1442,7 +1444,7 @@ function settleGoneBrowserWorld(entry: WorldRegistryEntry, silent: boolean, toas
   }
   // The row is still there, with the ways back on it.
   if (!silent) {
-    toasts.info(entry.api?.api_key
+    toasts.info(import.meta.env.VITE_ATLAS_SHELL ? appWords(entry.api?.api_key ? 'rows.clearedOnline' : 'rows.clearedFile', { name: entry.name }) : entry.api?.api_key
       ? `"${entry.name}" was cleared by this browser. Its row can bring it back from onlyworlds.com or from a world file.`
       : `"${entry.name}" was cleared by this browser. Its row can bring it back from a world file.`);
   }

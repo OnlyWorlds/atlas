@@ -22,6 +22,7 @@ import { dropHeldSeat } from '../core/held-seats';
 import type { InitialDownloadProgress, DownloadStop } from '../sync/initial-download';
 import type { WorldWhere } from './world-parent';
 import type { WorldRegistryEntry } from '../core/types';
+import { appWords } from '../core/app-words';
 
 /** What `/join/preview` says about a code, without spending it. */
 export interface JoinPreview {
@@ -85,6 +86,8 @@ function joinBase(): string {
 
 /** The name Members shows for this seat (R4): which browser, never who. */
 export function seatAgentName(ua: string = typeof navigator === 'undefined' ? '' : navigator.userAgent): string {
+  // The desktop app's own name, never read from the user agent (round B, P15, §7.3).
+  if (import.meta.env.VITE_ATLAS_SHELL) return 'OnlyWorlds app';
   if (/Firefox\//.test(ua)) return 'Atlas (Firefox)';
   if (/Edg\//.test(ua)) return 'Atlas (Edge)';
   if (/Chrome\//.test(ua)) return 'Atlas (Chrome)';
@@ -386,7 +389,7 @@ export async function openJoinedWorld(opts: {
         seat_secret: seat.secret,
       },
     });
-    if (!saveRegistry(next)) throw new PlainError('Atlas could not save the new seat in this browser. Try again.');
+    if (!saveRegistry(next)) throw new PlainError(import.meta.env.VITE_ATLAS_SHELL ? appWords('seat.notSaved') : 'Atlas could not save the new seat in this browser. Try again.');
     // Dropped once the registry holding the secret is saved, never before.
     dropHeldSeat(seat.world.id);
     patchSlice('registry', next);

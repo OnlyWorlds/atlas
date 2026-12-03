@@ -36,6 +36,7 @@ import { buildWorldFile, notWholeLine } from './demo-copy';
 import { requestPersistOnFirstBrowserWorld } from './world-parent';
 import { copyDay, openedCopyLine } from '../core/world-copy';
 import { PublicAskModal } from '../ui/public-ask-modal';
+import { appWords } from '../core/app-words';
 
 export const PUBLIC_UNREAD_LINE = 'Atlas could not reach OnlyWorlds just now. Try the link again in a moment.';
 export const PUBLIC_SIGN_IN_CHANGED_LINE = 'You signed in or out while Atlas was opening this world. Open the link again.';
@@ -43,14 +44,14 @@ const OPEN_TOUR_LINE = 'Finish the tour first, then open the world again from on
 
 /** The ask, signed out: the copy, or a sign-in for a person whose world it is. */
 export function publicAskLine(name: string): string {
-  return `Open a view-only copy of "${name}" in this browser? If it is your world, sign in instead to open it as your own.`;
+  return import.meta.env.VITE_ATLAS_SHELL ? appWords('public.ask', { name }) : `Open a view-only copy of "${name}" in this browser? If it is your world, sign in instead to open it as your own.`;
 }
 
 /** The ask, signed in with an account that has no row for the world. */
 export function publicAskSignedInLine(name: string, who: string | null | undefined): string {
   return who
-    ? `"${name}" is not one of your worlds (you are signed in as ${who}). Open a view-only copy in this browser?`
-    : `"${name}" is not one of the worlds of the account Atlas is signed in with. Open a view-only copy in this browser?`;
+    ? import.meta.env.VITE_ATLAS_SHELL ? appWords('public.askSignedIn', { name, who }) : `"${name}" is not one of your worlds (you are signed in as ${who}). Open a view-only copy in this browser?`
+    : import.meta.env.VITE_ATLAS_SHELL ? appWords('public.askOther', { name }) : `"${name}" is not one of the worlds of the account Atlas is signed in with. Open a view-only copy in this browser?`;
 }
 
 /** Said on the progress line while keel's 429 is waited out. */
@@ -116,7 +117,8 @@ export async function runPublicDoor(id: string, toasts: ToastManager, ctx: Publi
   const where = window.location.hash;
   const found = findPublicCopy(getState().registry, id);
   // One request, never paced: a 429 here is "anything else".
-  const reader = new PublicWorldReader(id, { ...ctx.readerOpts, maxWaits: 0 });
+  // the desktop app's test build reads keel's test site through dev-api-base's switch (round B, P12)
+  const reader = new PublicWorldReader(id, import.meta.env.VITE_ATLAS_SHELL ? { baseUrl: (await import('../sync/dev-api-base')).devV2Base() ?? undefined, ...ctx.readerOpts, maxWaits: 0 } : { ...ctx.readerOpts, maxWaits: 0 });
   let world: PublicWorld | null = null;
   let failure: unknown = null;
   try {
@@ -206,7 +208,13 @@ async function buildAndOpen(id: string, name: string, toasts: ToastManager, ctx:
   const overlay = showLoadingOverlay(`Downloading ${name}`);
   overlay.update('Asking OnlyWorlds for it…');
   try {
-    const reader = new PublicWorldReader(id, {
+    const reader = import.meta.env.VITE_ATLAS_SHELL ? new PublicWorldReader(id, {
+      // the desktop app's test build reads keel's test site through dev-api-base's switch (round B, P12)
+      baseUrl: (await import('../sync/dev-api-base')).devV2Base() ?? undefined,
+      ...ctx.readerOpts,
+      onWait: s => overlay.update(publicWaitLine(s)),
+      onResume: () => overlay.update('Asking OnlyWorlds for it…'),
+    }) : new PublicWorldReader(id, {
       ...ctx.readerOpts,
       onWait: s => overlay.update(publicWaitLine(s)),
       // The wait is over: the line no longer says to wait.
