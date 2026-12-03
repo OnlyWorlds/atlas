@@ -34,6 +34,7 @@ import type { Element } from '../core/types';
 import { escapeText } from '../core/dom-utils';
 import { mountGuideRoomBar } from './guide-room-bar';
 import { noteStrandOpened } from '../core/strand-lines';
+import { appWords } from '../core/app-words';
 
 // Re-export for backward compat with any callers still importing from writing.
 export { getWritingLabels } from './writing-helpers';
@@ -320,7 +321,7 @@ function mountEditor(container: HTMLElement, toasts: ToastManager): () => void {
       }).catch((err) => {
         console.error('[writing] workspace chunk failed to load', err);
         if (mountGen === mountGeneration && mountedDetailForId === mountTargetId) {
-          detailMount.innerHTML = '<div class="atlas-pane-empty">Editor failed to load. Reload the page to try again.</div>';
+          detailMount.innerHTML = import.meta.env.VITE_ATLAS_SHELL ? `<div class="atlas-pane-empty">${appWords('editor.loadFailed')}</div>` : '<div class="atlas-pane-empty">Editor failed to load. Reload the page to try again.</div>';
         }
       });
     }

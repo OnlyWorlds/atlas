@@ -10,10 +10,11 @@
  */
 
 import type { WorldMeta, WorldRegistryEntry, WorldsRegistry } from './types';
+import { appWords } from './app-words';
 
 /** A seat world whose secret this browser no longer has (a cleared registry, a folder opened again). */
 export const SEAT_SECRET_MISSING_LINE =
-  'This world was opened on a seat, and this browser no longer has its seat secret, so it cannot sync.';
+  import.meta.env.VITE_ATLAS_SHELL ? appWords('seat.secretGone') : 'This world was opened on a seat, and this browser no longer has its seat secret, so it cannot sync.';
 
 /** keel's seat secret: `ow_s_` + urlsafe characters (accounts/agents.py). */
 const SEAT_SECRET_RE = /^ow_s_[\w-]{16,}$/;

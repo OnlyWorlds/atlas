@@ -1064,6 +1064,19 @@ async function exitTourInner(p: TourPersist): Promise<void> {
  * `tour-keep.ts`.
  */
 export function keepTourWorld(opts: { quiet?: boolean; finishing?: boolean } = {}): Promise<{ kind: 'kept' | 'refused' | 'gone'; entry?: WorldRegistryEntry }> {
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    // The app (P13): the finale's Keep this world keeps it into the home
+    // folder, asked for first when none is set: Save it to a folder's road
+    // (the keep, then Atlas's own move). Its own inner keep is `quiet`; a
+    // resume or a teardown finishing a keep is `finishing`: both go on below.
+    if (!opts.quiet && !opts.finishing) {
+      const worldId = readTourState()?.worldId;
+      return import('./tour-keep').then(m => m.saveTourWorldToFolder()).then(() => {
+        const entry = getState().registry.worlds.find(w => w.id === worldId);
+        return entry && entry.demo !== true ? { kind: 'kept' as const, entry } : { kind: entry ? 'refused' as const : 'gone' as const };
+      });
+    }
+  }
   let outcome: { kind: 'kept' | 'refused' | 'gone'; entry?: WorldRegistryEntry } = { kind: 'gone' };
   stepChain = stepChain
     .catch(() => { /* prior step failed — the keep proceeds regardless */ })

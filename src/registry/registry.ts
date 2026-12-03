@@ -15,6 +15,7 @@ import { readsOnlyByShape } from '../core/key-scope';
 import { registrySeq, writeRegistryCopy } from './registry-copy';
 import { defaultRegistry } from '../core/types';
 import type { TypeStripNames, WorldRegistryEntry, WorldsRegistry } from '../core/types';
+import { appWords } from '../core/app-words';
 
 // ---- Persistence ----
 
@@ -206,9 +207,9 @@ export function saveRegistry(reg: WorldsRegistry): boolean {
       const browserWorlds = reg.worlds.some(w => w.where === 'browser' && w.demo !== true);
       void import('../ui/toast-manager').then(({ toastManager }) => {
         toastManager.show(
-          browserWorlds
+          import.meta.env.VITE_ATLAS_SHELL ? appWords(browserWorlds ? 'registry.saveFailedInside' : 'registry.saveFailedFolders') : (browserWorlds
             ? 'Atlas could not save your list of worlds in this browser, so changes to it may be gone after a reload. Worlds kept in this browser share its storage, so free some space, then reload.'
-            : 'Atlas could not save your list of worlds in this browser, so changes to it may be gone after a reload. Your world folders are not affected. If the browser is low on storage, free some, then reload.',
+            : 'Atlas could not save your list of worlds in this browser, so changes to it may be gone after a reload. Your world folders are not affected. If the browser is low on storage, free some, then reload.'),
           'error', 8000, { sticky: true },
         );
       }).catch(() => {});

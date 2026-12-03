@@ -26,6 +26,7 @@ import { worldFileName, WORLD_FILE_MAX_BYTES } from '../store/world-tree';
 import { getCurrentSyncEngine, getCurrentSyncWorldId } from '../sync/sync-attach';
 import { exportProvenance } from '../sync/export-provenance';
 import type { WorldRegistryEntry } from '../core/types';
+import { appWords } from '../core/app-words';
 
 export const TORN_LINE = 'The world changed while its file was being made. Try again.';
 const TOUR_LINE = 'The tour world can be downloaded once you keep it at the end of the tour.';
@@ -162,7 +163,7 @@ export async function downloadWorld(
       if (collected.reduce((n, f) => n + f.data.byteLength, 0) > (opts.maxBytes ?? WORLD_FILE_MAX_BYTES)) {
         throw new PlainError(hasFolderMode()
           ? 'This world is too big for one file. Move it to a folder instead.'
-          : 'This world is too big to download in this browser.');
+          : import.meta.env.VITE_ATLAS_SHELL ? appWords('download.tooBig') : 'This world is too big to download in this browser.');
       }
       // The rule's default first: the writer leaves private records out, and
       // the file's own entries say whose (folder spec §4.7 OW-8, v0.3.15).

@@ -19,6 +19,7 @@ import type { WorldRegistryEntry } from '../core/types';
 import { isCodeLoadError } from '../core/reload-offer';
 import { showLoadingOverlay, type LoadingOverlayHandle } from './loading-overlay';
 import { progressLine } from './download-progress';
+import { appWords } from '../core/app-words';
 
 /**
  * The file picker, opened SYNCHRONOUSLY inside the caller's click (a file
@@ -82,7 +83,7 @@ const FILE_WORDS: OpenWords = {
   opening: 'Opening the world file…',
   cancelled: 'The world file was not opened.',
   already: 'This world is already in Atlas.',
-  opened: name => `Opened "${name}". It lives in this browser.`,
+  opened: name => import.meta.env.VITE_ATLAS_SHELL ? appWords('file.opened', { name }) : `Opened "${name}". It lives in this browser.`,
   restored: (name, linked) => `Restored "${name}" from the file.${linked ? ' Changes that conflict with OnlyWorlds wait for you.' : ''}`,
   offerCopy: true,
 };
@@ -92,7 +93,7 @@ export async function openWorldFileFrom(file: File, toasts: ToastManager): Promi
   if (!(await storageReady(toasts, FILE_WORDS))) return;
   // Past the budget, refused before the file is read into memory.
   if (file.size > WORLD_FILE_MAX_BYTES) {
-    toasts.error('That file is too big to open in this browser.');
+    toasts.error(import.meta.env.VITE_ATLAS_SHELL ? appWords('file.tooBig') : 'That file is too big to open in this browser.');
     return;
   }
   await openWorldBytes(async () => new Uint8Array(await file.arrayBuffer()), toasts, FILE_WORDS);
@@ -136,8 +137,8 @@ const DEMO_WORDS: OpenWords = {
   title: `Try ${DEMO_WORLD_NAME}`,
   cancelled: `${DEMO_WORLD_NAME} was not opened.`,
   already: `${DEMO_WORLD_NAME} is already in Atlas.`,
-  opened: name => `Opened "${name}": your own copy, in this browser. Nothing you change goes back to OnlyWorlds.`,
-  restored: name => `Brought back a fresh copy of "${name}" in this browser.`,
+  opened: name => import.meta.env.VITE_ATLAS_SHELL ? appWords('demo.opened', { name }) : `Opened "${name}": your own copy, in this browser. Nothing you change goes back to OnlyWorlds.`,
+  restored: name => import.meta.env.VITE_ATLAS_SHELL ? appWords('demo.restored', { name }) : `Brought back a fresh copy of "${name}" in this browser.`,
 };
 
 /**
@@ -244,6 +245,21 @@ async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>, toasts
   // Without a home folder it lands in this browser, and Move to a folder is
   // one click away; a restore always lands where the world was.
   let moveTo: { home: FileSystemDirectoryHandle; hint: string } | null = null;
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    // The app (P13): a new world goes into the home folder, asked for first
+    // when none is set; the question below then has its one answer, not shown.
+    if (!getState().atlasRoot) {
+      overlay?.hide();
+      const { ensureAtlasRoot } = await import('../setup/world-doors');
+      const ok = await ensureAtlasRoot(toasts, 'Opening a world file puts it in a new folder.');
+      overlay?.show();
+      if (!ok) {
+        overlay?.close();
+        toasts.info(words.cancelled);
+        return;
+      }
+    }
+  }
   const chooseWhere = hasFolderMode() && getState().atlasRoot
     ? async (): Promise<'browser' | 'folder' | null> => {
         overlay?.close();
@@ -280,6 +296,74 @@ async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>, toasts
     // (TypeScript cannot see the closure's assignment, hence the cast.)
     const home = moveTo as { home: FileSystemDirectoryHandle; hint: string } | null;
     if (home && entry) {
+      if (import.meta.env.VITE_ATLAS_SHELL) {
+        // The app's staged worlds (P13): `atlas_shell_staged_v1`, [{ id, dir, kind }], written where a world lands on its way to a folder.
+        const stagedKey = 'atlas_shell_staged_v1';
+        const stagedList = (): Array<{ id: string; dir: string; kind: string }> => {
+          try { const l = JSON.parse(localStorage.getItem(stagedKey) ?? '[]') as unknown; return Array.isArray(l) ? l : []; } catch { return []; }
+        };
+        const unstage = (id: string): void => {
+          try { localStorage.setItem(stagedKey, JSON.stringify(stagedList().filter(x => x.id !== id))); } catch { /* the next start finds it */ }
+        };
+        // Drop a staged world now, closed as a delete closes it (`browser-world-delete.ts`): its
+        // directory removed, its row gone (a new world) or cleared again (a restore). Left for the next start when it cannot go.
+        const dropStaged = async (id: string): Promise<void> => {
+          const s = stagedList().find(x => x.id === id);
+          if (!s) return;
+          const [{ enqueueActivationTask }, act, { flushBeforeLeavingWorld }, land, sync, { isBrowserWorld, markWorldCleared, removeBrowserWorldDir }, reg] = await Promise.all([
+            import('../core/activation-chain'), import('../core/active-store'), import('../core/leave-flush'),
+            import('../store/land-behind'), import('../sync/sync-attach'), Promise.resolve((globalThis as unknown as { __owBrowserWorlds: Pick<typeof import('../core/browser-worlds'), 'isBrowserWorld' | 'markWorldCleared' | 'removeBrowserWorldDir'> }).__owBrowserWorlds), import('../registry/registry'),
+          ]);
+          await enqueueActivationTask(async () => {
+            const e = getState().registry.worlds.find(w => w.id === id);
+            if (!e || !isBrowserWorld(e) || e.folder.folder_name !== s.dir || e.cleared_at) { unstage(id); return; }
+            const wasActive = getState().active?.worldId === id;
+            const landing = land.liveLanding(s.dir);
+            if (landing) { landing.stop(); await landing.landed.catch(() => {}); }
+            if (wasActive) await flushBeforeLeavingWorld().catch(() => {});
+            if (sync.getCurrentSyncWorldId() === id) sync.detachSyncEngine();
+            if (wasActive) {
+              const store = act.getActiveStore();
+              if (store) await store.close().catch(() => {});
+              act.setActiveStore(null);
+            }
+            act.evictParkedStore(id);
+            await act.awaitEviction(id);
+            try {
+              await removeBrowserWorldDir(e);
+            } catch (err) {
+              land.forgetLanding(s.dir);
+              console.warn('[staged] the staged copy stays until the next start', err); // raw-error-ok: a console record
+              return;
+            }
+            land.forgetLanding(s.dir);
+            const next = s.kind === 'restore' ? markWorldCleared(getState().registry, id) : reg.deleteWorldEntry(getState().registry, id);
+            reg.saveRegistry(next);
+            patchSlice('registry', next);
+            unstage(id);
+            if (wasActive) {
+              patchSlice('active', null);
+              patchSlice('data', { elements: [] });
+              patchSlice('ui', { ...getState().ui, selectedElementId: null });
+            }
+          });
+        };
+        // The app (P13): moved into the home folder by Atlas's own move; a world
+        // that did not open, or a move that did not finish, is not kept inside the app.
+        if (opened) {
+          const { MoveBrowserWorldModal } = await import('./move-browser-world-modal');
+          const now = getState().registry.worlds.find(w => w.id === out.worldId) ?? entry;
+          const { liveLanding } = await import('../store/land-behind');
+          await liveLanding(now?.folder.folder_name ?? '')?.landed.catch(() => {});
+          const moved = await new MoveBrowserWorldModal(now, toasts).start(home, { failed: appWords('stage.moveFailed', { name }) });
+          if (moved) unstage(out.worldId);
+          else await dropStaged(out.worldId);
+        } else {
+          await dropStaged(out.worldId);
+          toasts.error(appWords('stage.notOpened', { name }));
+        }
+        return;
+      }
       if (opened) {
         // The move's own dialog says how it went, either way.
         const { MoveBrowserWorldModal } = await import('./move-browser-world-modal');
@@ -290,7 +374,7 @@ async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>, toasts
         await new MoveBrowserWorldModal(now, toasts).start(home);
       } else {
         // The world is whole in this browser; the move is one click away (§7.5's wording).
-        toasts.info(`"${name}" is in Atlas and lives in this browser; it did not open, so it was not moved to your folder. Settings, This world, can move it.`);
+        toasts.info(import.meta.env.VITE_ATLAS_SHELL ? appWords('file.notMoved', { name }) : `"${name}" is in Atlas and lives in this browser; it did not open, so it was not moved to your folder. Settings, This world, can move it.`);
       }
       return;
     }

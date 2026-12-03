@@ -1,0 +1,52 @@
+{
+  "chrome": "158.0.8127.89",
+  "measuredAt": "2026-11-28T00:24:00.760Z",
+  "modes": [
+    {
+      "hold": "ReadWrite/None",
+      "ops": {
+        "getFile": "ok",
+        "read (getFile+text)": "NotReadableError: The requested file could not be read, typically due to permission problems that have occurred after a reference to a file was acquired.",
+        "staging createWritable()": "ok",
+        "staging createWritable({keepExistingData:true})": "NoModificationAllowedError: An attempt was made to write to a file or directory which could not be modified due to the state of the underlying filesystem.",
+        "staging write()": "ok",
+        "commit close()": "InvalidStateError: An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk."
+      },
+      "fileAfter": "{\"before\":true}\n"
+    },
+    {
+      "hold": "Read/Read",
+      "ops": {
+        "getFile": "ok",
+        "read (getFile+text)": "ok",
+        "staging createWritable()": "ok",
+        "staging createWritable({keepExistingData:true})": "ok",
+        "staging write()": "ok",
+        "commit close()": "InvalidStateError: An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk."
+      },
+      "fileAfter": "{\"before\":true}\n"
+    },
+    {
+      "hold": "Read/ReadWrite",
+      "ops": {
+        "getFile": "ok",
+        "read (getFile+text)": "ok",
+        "staging createWritable()": "ok",
+        "staging createWritable({keepExistingData:true})": "ok",
+        "staging write()": "ok",
+        "commit close()": "InvalidStateError: An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk."
+      },
+      "fileAfter": "{\"before\":true}\n"
+    },
+    {
+      "hold": "read-only attribute, no hold",
+      "ops": {
+        "read (getFile+text)": "ok",
+        "staging createWritable({keepExistingData:true})": "NoModificationAllowedError: Failed to execute 'createWritable' on 'FileSystemFileHandle': Cannot write to a read-only file.",
+        "commit close()": "NoModificationAllowedError: Failed to execute 'createWritable' on 'FileSystemFileHandle': Cannot write to a read-only file.",
+        "removeEntry": "ok"
+      },
+      "fileAfter": "(removed)"
+    }
+  ]
+}

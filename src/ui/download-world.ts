@@ -10,6 +10,7 @@ import type { WorldRegistryEntry } from '../core/types';
 import { downloadName, downloadWorld, pickSaveTarget } from '../setup/world-download';
 import { showProblem } from './problem-fixes';
 import { PrivateRecordsModal } from './private-records-modal';
+import { appWords } from '../core/app-words';
 
 export async function downloadWorldFromClick(
   world: WorldRegistryEntry,
@@ -32,7 +33,7 @@ export async function downloadWorldFromClick(
     const { file, leftOut } = done;
     const kept = target.kind === 'picker'
       ? `Saved ${file}. Keep it: it brings this world back.`
-      : `Your browser is saving ${file}. Keep the file: it brings this world back.`;
+      : import.meta.env.VITE_ATLAS_SHELL ? appWords('download.saving', { file }) : `Your browser is saving ${file}. Keep the file: it brings this world back.`;
     toasts.success(leftOut.length ? `${kept} Private records were left out.` : kept);
     return true;
   } catch (err) {

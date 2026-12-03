@@ -19,6 +19,7 @@ import { forgetLanding, onLandingFailed, type Landing } from '../store/land-behi
 import { showProblem } from '../ui/problem-fixes';
 import { toastManager } from '../ui/toast-manager';
 import { navigate } from '../core/router';
+import { appWords } from '../core/app-words';
 
 const settled = new Set<string>();
 
@@ -56,12 +57,12 @@ export async function settleIfLandingFailed(landing: Landing): Promise<void> {
       patchSlice('registry', marked);
     }
     forgetLanding(landing.dir);
-    showProblem(landing.error, { doing: `saving "${entry.name}" in this browser`, worldId: entry.id, toasts: toastManager });
+    showProblem(landing.error, { doing: import.meta.env.VITE_ATLAS_SHELL ? appWords('landing.doing', { name: entry.name }) : `saving "${entry.name}" in this browser`, worldId: entry.id, toasts: toastManager });
     const changes = lost === 0 ? ''
       : entry.api?.api_key ? ' Changes made since it opened may not have been saved.'
         : ' The changes made since it opened were not saved.';
     const back = entry.api?.api_key ? 'Its row can bring it back from onlyworlds.com.' : 'Its row can bring it back from a world file.';
-    toastManager.info(`"${entry.name}" was not kept in this browser.${changes} ${back}`, 15_000);
+    toastManager.info(import.meta.env.VITE_ATLAS_SHELL ? appWords('landing.notKept', { name: entry.name, changes, back }) : `"${entry.name}" was not kept in this browser.${changes} ${back}`, 15_000);
     if (wasActive) navigate('#/');
   });
 }

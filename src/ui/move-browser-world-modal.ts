@@ -16,6 +16,7 @@ import { escapeText } from '../core/dom-utils';
 import { ensureWritable, loadHandle } from '../store/handle-vault';
 import { ensureAtlasRoot } from '../setup/world-doors';
 import { moveBrowserWorldToFolder, MOVE_DID_NOT_FINISH } from '../setup/browser-world-move';
+import { appWords } from '../core/app-words';
 
 function appRoot(): HTMLElement | null {
   return document.querySelector<HTMLElement>('.atlas-shell');
@@ -33,7 +34,7 @@ export async function readyHome(toasts: ToastManager): Promise<{ home: FileSyste
   }
   const home = await loadHandle(ATLAS_ROOT_HANDLE_KEY).catch(() => undefined);
   if (!home || !(await ensureWritable(home).catch(() => false))) {
-    toasts.info('To move the world there, try again and choose Allow when the browser asks.');
+    toasts.info(import.meta.env.VITE_ATLAS_SHELL ? appWords('move.tryAgain') : 'To move the world there, try again and choose Allow when the browser asks.');
     return null;
   }
   const root = getState().atlasRoot;
@@ -49,7 +50,7 @@ export class MoveBrowserWorldModal extends BaseModal {
     const w = this.world;
     const root = getState().atlasRoot;
     const { cancel, confirm, progress } = this.shell(`
-      <p class="atlas-modal-hint">Atlas copies the world into ${root ? `your OnlyWorlds folder, <code>${escapeText(root.pathHint ?? root.folderName)}</code>` : 'a folder on your drive'}, checks the copy, then removes it from this browser. In the folder, your AI and other tools can work on it.</p>
+      <p class="atlas-modal-hint">Atlas copies the world into ${root ? `your OnlyWorlds folder, <code>${escapeText(root.pathHint ?? root.folderName)}</code>` : 'a folder on your drive'}, checks the copy, then ${import.meta.env.VITE_ATLAS_SHELL ? appWords('move.removes.frag') : 'removes it from this browser'}. In the folder, your AI and other tools can work on it.</p>
       ${root ? '' : '<p class="atlas-modal-hint">You pick that folder once; Atlas keeps your worlds in it as plain files.</p>'}`);
     confirm.focus();
     cancel.addEventListener('click', () => this.hide());
@@ -78,7 +79,7 @@ export class MoveBrowserWorldModal extends BaseModal {
     // Already asked (the where-question): a statement, not a question, and no
     // confirm button.
     const { cancel, confirm, progress } = this.shell(
-      `<p class="atlas-modal-hint">Atlas copies the world into your OnlyWorlds folder, <code>${escapeText(ready.hint)}</code>, checks the copy, then removes it from this browser.</p>`,
+      `<p class="atlas-modal-hint">Atlas copies the world into your OnlyWorlds folder, <code>${escapeText(ready.hint)}</code>, checks the copy, then ${import.meta.env.VITE_ATLAS_SHELL ? appWords('move.removes.frag') : 'removes it from this browser'}.</p>`,
       `Moving "${this.world.name}" to your folder`);
     cancel.addEventListener('click', () => this.hide());
     confirm.hidden = true;
@@ -142,7 +143,7 @@ export class MoveBrowserWorldModal extends BaseModal {
     if (outcome?.ok) {
       this.hide();
       this.toasts.success((lines.success ?? `"${w.name}" now lives in a folder on your drive: ${outcome.pathHint}.`)
-        + (outcome.leftBrowserCopy ? ' Its old copy in this browser is removed the next time Atlas starts.' : ''));
+        + (outcome.leftBrowserCopy ? import.meta.env.VITE_ATLAS_SHELL ? appWords('move.oldCopyLeft') : ' Its old copy in this browser is removed the next time Atlas starts.' : ''));
       return true;
     }
     if (outcome && !outcome.ok) console.warn('[atlas:move] did not finish:', outcome.error);

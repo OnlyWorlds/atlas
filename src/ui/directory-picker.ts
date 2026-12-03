@@ -9,6 +9,7 @@
  */
 
 import { PlainError } from '../core/plain-error';
+import { appWords } from '../core/app-words';
 
 interface TestApiPick {
   pickDirectory?: () => Promise<FileSystemDirectoryHandle | null>;
@@ -32,7 +33,7 @@ export const NO_FOLDER_PICKER_LINE =
   'This browser cannot open folders. Worlds here live in this browser instead.';
 
 export const PICKER_CANCELLED_HINT =
-  'No folder chosen. If the picker refused one, choose a subfolder: the browser does not open the top of Desktop, Documents or Downloads.';
+  import.meta.env.VITE_ATLAS_SHELL ? appWords('picker.cancelled') : 'No folder chosen. If the picker refused one, choose a subfolder: the browser does not open the top of Desktop, Documents or Downloads.';
 
 export async function pickDirectory(): Promise<FileSystemDirectoryHandle | null> {
   const test = (window as unknown as { __atlasTestApi?: TestApiPick }).__atlasTestApi;

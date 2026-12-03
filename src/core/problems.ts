@@ -24,6 +24,7 @@ import { getState } from './state';
 import { hasFolderMode } from './capabilities';
 import { filesWhereOf, type FilesWhere } from './browser-worlds';
 import { pinWhoOf, type PinWho } from './seat';
+import { appWords } from './app-words';
 
 export { PlainError, isPlainError };
 
@@ -139,14 +140,14 @@ const DEFAULT_DOING = 'doing that';
  */
 export function browserStorageFullSentence(doing: string): string {
   const way = hasFolderMode() ? 'Free some space or move a world to a folder' : 'Free some space';
-  return `This browser's storage for Atlas is full, so Atlas could not finish ${doing}. ${way}, then try again.`;
+  return import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.fullDoing', { doing }) : `This browser's storage for Atlas is full, so Atlas could not finish ${doing}. ${way}, then try again.`;
 }
 
 function sentenceFor(kind: ProblemKind, err: unknown, doing: string, opts: ProblemOpts, where: FilesWhere): string {
   // True only where the failed step was an upload of edits already on disk:
   // "your changes are saved" is false for signing in or linking.
   const inBrowser = where === 'browser' && opts.folder !== 'picked';
-  const savedPlace = inBrowser ? 'in this browser' : 'in the folder';
+  const savedPlace = inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('kept.inside.frag') : 'in this browser') : 'in the folder';
   const saved = opts.savedLocally ? ` Your changes are saved ${savedPlace}.` : '';
   switch (kind) {
     case 'refused': return messageOf(err);
@@ -155,17 +156,17 @@ function sentenceFor(kind: ProblemKind, err: unknown, doing: string, opts: Probl
       // In this browser only another Atlas tab (or a stale writer) holds a
       // file; never OneDrive (1.17, census §3.1).
       return inBrowser
-        ? `Another Atlas tab may be saving to this world, so Atlas could not finish ${doing}. Wait a moment, then try again.`
+        ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('problem.busyInside', { doing }) : `Another Atlas tab may be saving to this world, so Atlas could not finish ${doing}. Wait a moment, then try again.`)
         : `Another program is using a file in this world's folder, so Atlas could not finish ${doing}. A cloud sync app such as OneDrive or Dropbox often does this. Wait a moment, then try again.`;
     case 'disk-permission':
       return opts.folder === 'picked'
-        ? `The browser did not let Atlas use that folder, so it could not finish ${doing}. Try again, and choose Allow when the browser asks.`
+        ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('problem.folderRefused', { doing }) : `The browser did not let Atlas use that folder, so it could not finish ${doing}. Try again, and choose Allow when the browser asks.`)
         : inBrowser
           ? `This window does not let Atlas use browser storage, so it could not finish ${doing}. If it is a private window, open Atlas in a normal one.`
           : `Atlas does not have permission to change this world's folder, so it could not finish ${doing}. Allow access, then try again.`;
     case 'disk-missing':
       return inBrowser
-        ? `Atlas could not find a file it needed while ${doing}. The browser may have cleared some of its storage. Your other worlds are fine.`
+        ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('problem.missingInside', { doing }) : `Atlas could not find a file it needed while ${doing}. The browser may have cleared some of its storage. Your other worlds are fine.`)
         : `Atlas could not find a file it needed while ${doing}. If this world's folder was moved or renamed, open it again from the sidebar. Your other worlds are fine.`;
     case 'disk-full':
       return inBrowser
@@ -176,7 +177,7 @@ function sentenceFor(kind: ProblemKind, err: unknown, doing: string, opts: Probl
       return damagedFileSentence(typeof file === 'string' && file ? file : 'A file', inBrowser ? 'browser' : 'folder');
     }
     case 'tab-lock':
-      return 'Another Atlas tab still has this world open. Close that tab, then try again.';
+      return import.meta.env.VITE_ATLAS_SHELL ? appWords(inBrowser ? 'lock.heldInside' : 'lock.heldFolder') : 'Another Atlas tab still has this world open. Close that tab, then try again.';
     case 'not-yours':
       return memberRefusal(err) === 'owner_only'
         ? `Only the world's owner can change its details on OnlyWorlds, so Atlas could not finish ${doing}.${saved}`
@@ -237,7 +238,7 @@ function sentenceFor(kind: ProblemKind, err: unknown, doing: string, opts: Probl
       return `OnlyWorlds is busy, so Atlas could not finish ${doing}.${saved} Try again in a minute.`;
     }
     case 'server-refused':
-      return `OnlyWorlds did not accept something while Atlas was ${doing}.${opts.savedLocally ? (inBrowser ? ' It stays saved in this browser.' : ' It stays saved in your folder.') : ''}${opts.inline ? '' : ' If it keeps happening, send the details as feedback.'}`;
+      return `OnlyWorlds did not accept something while Atlas was ${doing}.${opts.savedLocally ? (inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('refused.keptInside') : ' It stays saved in this browser.') : ' It stays saved in your folder.') : ''}${opts.inline ? '' : ' If it keeps happening, send the details as feedback.'}`;
     case 'host-refused':
       return `The web host in front of OnlyWorlds refused this before it reached OnlyWorlds, so Atlas could not finish ${doing}.${saved}${isHostBlocked(err) ? ` ${hostRefusalCause('then try again', opts.oneLine === true)}` : ''}`;
     case 'server':
@@ -467,10 +468,10 @@ function headerLines(ctx: DetailsContext): string[] {
   const base = ctx.world === 'linked' ? `linked, sync ${ctx.syncPaused ? 'paused' : 'on'}`
     : ctx.world === 'local' ? 'local'
     : 'none open';
-  const world = ctx.world !== 'none' && ctx.where === 'browser' ? `${base}, browser` : base;
+  const world = ctx.world !== 'none' && ctx.where === 'browser' ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('details.worldInside', { base }) : `${base}, browser`) : base;
   return [
     `Atlas ${pkg.version}`,
-    `Browser: ${ctx.browser ?? describeBrowser()}`,
+    import.meta.env.VITE_ATLAS_SHELL ? appWords('details.system') : `Browser: ${ctx.browser ?? describeBrowser()}`,
     `World: ${world}`,
   ];
 }

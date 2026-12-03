@@ -18,6 +18,8 @@ const LABEL = 'Sign in with OnlyWorlds';
 
 /** Whether the round trip can come back here: the registered origin, no dev API override, no tour. */
 export function onlyWorldsSignInOffered(): boolean {
+  // The desktop app's test build talks to keel's test site through dev-api-base, and signs in there (round B, P12).
+  if (import.meta.env.VITE_ATLAS_SHELL) return canSignInWithOnlyWorlds() && !isTourFlagActive();
   return canSignInWithOnlyWorlds() && !devV2Base() && !isTourFlagActive();
 }
 
@@ -71,6 +73,8 @@ export function wireOnlyWorldsSignIn(root: ParentNode, toasts: ToastManager, doo
           btn.textContent = LABEL;
         }, { once: true });
         await beginOnlyWorldsSignIn(resume);
+        // In the app the page never left: the sign-in is over, and the button is offered again.
+        if (import.meta.env.VITE_ATLAS_SHELL) { btn.disabled = false; btn.textContent = LABEL; }
       } catch (err) {
         btn.disabled = false;
         btn.textContent = LABEL;

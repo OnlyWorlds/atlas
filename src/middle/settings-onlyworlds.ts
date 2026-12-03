@@ -22,6 +22,7 @@ import { PATH_WAYPOINTS, RING_WAYPOINTS, OW_COUNCIL_URL, waypointsLit, type Wayp
 import { guideElements, loadGuideState, setNotesOff, showNotesAgain } from '../core/guide';
 import { keepSafeCard } from './home-keepsafe';
 import { keepSafeStrand } from './keepsafe-strand';
+import { appWords } from '../core/app-words';
 
 const OW_SITE_URL = 'https://onlyworlds.com';
 const OW_TOOLKIT_URL = 'https://onlyworlds.github.io';
@@ -55,7 +56,7 @@ export function renderOnlyWorldsTab(reg: WorldsRegistry, activeWorld: WorldRegis
     </section>
     <section class="atlas-settings-section">
       <h3>For developers</h3>
-      <p class="atlas-settings-hint">The folder is the API: every world is plain JSON on disk, one file per element. Read the type folders and key on each file's internal id. A world kept in this browser is readable by Atlas only, until you ${hasFolderMode() ? 'move it to a folder or ' : ''}download it as one file (Settings, This world).</p>
+      <p class="atlas-settings-hint">The folder is the API: every world is plain JSON on disk, one file per element. Read the type folders and key on each file's internal id. A world kept ${import.meta.env.VITE_ATLAS_SHELL ? appWords('where.inside.frag') : 'in this browser'} is readable by Atlas only, until you ${hasFolderMode() ? 'move it to a folder or ' : ''}download it as one file (Settings, This world).</p>
       <div class="atlas-ow-links">
         <a href="${OW_SDK_URL}" target="_blank" rel="noopener">@onlyworlds/sdk</a>
         <a href="${OW_TOOLKIT_URL}" target="_blank" rel="noopener">Schema reference</a>

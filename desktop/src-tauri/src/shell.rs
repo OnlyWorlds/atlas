@@ -1,0 +1,749 @@
+//! The window and what the shell does for it (§2b): where it starts, the tab
+//! id, links that leave, the second window, the close gate, the folder dialog
+//! and its refusals, the version line.
+
+use crate::errors::{FsError, FsResult};
+use crate::fsops::{main_only, Desc, Fs};
+use crate::grants::{resolve_on_disk, GrantKind};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+use tauri::webview::{NewWindowFeatures, NewWindowResponse};
+use tauri::{AppHandle, Manager, State, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry};
+
+pub const APP_HOST: &str = "tauri.localhost";
+const ACTION_ROUTES: [&str; 5] = ["#/open", "#/join", "#/try-demo", "#/start", "#/bring-in"];
+
+pub fn is_app_origin(u: &Url) -> bool {
+    u.scheme() == "http" && u.host_str() == Some(APP_HOST) && u.port().is_none()
+}
+
+/// A `blob:` address of the app's own origin (the page preview).
+fn is_app_blob(u: &Url) -> bool {
+    u.scheme() == "blob" && Url::parse(u.path()).map(|inner| is_app_origin(&inner)).unwrap_or(false)
+}
+
+static ONE_TRIP: AtomicBool = AtomicBool::new(false);
+pub fn one_trip() -> bool {
+    ONE_TRIP.load(Ordering::Relaxed)
+}
+
+/// What the shell knows about this start.
+pub struct Boot {
+    pub data_dir: PathBuf,
+    pub install_dir: PathBuf,
+    pub test_grant: Option<PathBuf>,
+    pub debug_port: Option<u16>,
+    pub open_log_only: bool,
+    /// The test build's hidden start (`OW_DESKTOP_HIDDEN=1`): every window created hidden, never shown, never focused.
+    pub hidden: bool,
+}
+
+static BOOT: OnceLock<Boot> = OnceLock::new();
+pub fn boot() -> &'static Boot {
+    BOOT.get().expect("boot")
+}
+
+#[cfg(feature = "test-build")]
+fn test_env(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|s| !s.is_empty())
+}
+
+pub fn read_boot(app: &AppHandle) -> &'static Boot {
+    #[allow(unused_mut)]
+    let mut data_dir = app.path().app_local_data_dir().expect("local app data");
+    #[allow(unused_mut)]
+    let mut test_grant = None;
+    #[allow(unused_mut)]
+    let mut debug_port = None;
+    #[allow(unused_mut)]
+    let mut open_log_only = false;
+    #[allow(unused_mut)]
+    let mut hidden = false;
+    #[cfg(feature = "test-build")]
+    {
+        hidden = test_env("OW_DESKTOP_HIDDEN").as_deref() == Some("1");
+        if let Some(d) = test_env("OW_DESKTOP_DATA_DIR") {
+            data_dir = PathBuf::from(d);
+        }
+        test_grant = test_env("OW_DESKTOP_TEST_GRANT").map(PathBuf::from);
+        debug_port = test_env("OW_DESKTOP_DEBUG_PORT").and_then(|p| p.parse().ok());
+        open_log_only = test_env("OW_DESKTOP_OPEN_LOG_ONLY").is_some();
+        ONE_TRIP.store(test_env("OW_DESKTOP_ONE_TRIP").as_deref() == Some("1"), Ordering::Relaxed);
+    }
+    let _ = fs::create_dir_all(&data_dir);
+    let data_dir = fs::canonicalize(&data_dir).unwrap_or(data_dir);
+    let install_dir = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)).map(|p| fs::canonicalize(&p).unwrap_or(p)).unwrap_or_default();
+    BOOT.get_or_init(|| Boot { data_dir, install_dir, test_grant, debug_port, open_log_only, hidden })
+}
+
+/// A small file of the shell's, written whole: a temp file beside it, then a rename (a kill mid-write
+/// leaves the old file, never an empty one; the owner's gate, NOTE-11).
+fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = path.with_extension(format!("{}.tmp", crate::grants::random_hex(4)));
+    fs::write(&tmp, bytes)?;
+    fs::rename(&tmp, path).inspect_err(|_| { let _ = fs::remove_file(&tmp); })
+}
+
+// ---- the tab id (§2b): the same at every start, per Windows user, in local app data ----
+
+#[derive(Serialize, Deserialize)]
+struct TabId {
+    id: String,
+    machine: String,
+    user: String,
+}
+
+fn machine_guid() -> String {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY};
+    let key: Vec<u16> = "SOFTWARE\\Microsoft\\Cryptography\0".encode_utf16().collect();
+    let val: Vec<u16> = "MachineGuid\0".encode_utf16().collect();
+    let mut buf = [0u16; 128];
+    let mut len = (buf.len() * 2) as u32;
+    let r = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), val.as_ptr(), RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, std::ptr::null_mut(), buf.as_mut_ptr() as *mut _, &mut len) };
+    if r != 0 {
+        return String::new();
+    }
+    String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1)])
+}
+
+/// A copied data folder (another machine or user) never carries a live tab id: it is made anew there.
+pub fn tab_id(data_dir: &Path) -> String {
+    kept_id(data_dir, "tab-id.json", "desktop")
+}
+
+/// Atlas's per-profile id (`localStorage.atlas_browser_id`, round B §0): under the same rules as the tab id.
+pub fn browser_id(data_dir: &Path) -> String {
+    kept_id(data_dir, "browser-id.json", "desktop-profile")
+}
+
+fn kept_id(data_dir: &Path, file_name: &str, prefix: &str) -> String {
+    let file = data_dir.join(file_name);
+    let machine = machine_guid();
+    let user = std::env::var("USERNAME").unwrap_or_default();
+    if let Ok(t) = fs::read_to_string(&file).and_then(|s| serde_json::from_str::<TabId>(&s).map_err(std::io::Error::other)) {
+        if t.machine == machine && t.user == user && !t.id.is_empty() {
+            return t.id;
+        }
+    }
+    let id = format!("{prefix}-{}", crate::grants::random_hex(8));
+    let _ = write_whole(&file, &serde_json::to_vec(&TabId { id: id.clone(), machine, user }).unwrap());
+    id
+}
+
+// ---- where it starts (§2b) ----
+
+fn address_file() -> PathBuf {
+    boot().data_dir.join("address")
+}
+
+pub fn restore_hash() -> String {
+    let h = fs::read_to_string(address_file()).unwrap_or_default();
+    let h = h.trim();
+    if !h.starts_with('#') {
+        return String::new();
+    }
+    if ACTION_ROUTES.iter().any(|r| h == *r || h.starts_with(&format!("{r}/")) || h.starts_with(&format!("{r}?"))) {
+        return "#/".into();
+    }
+    h.to_string()
+}
+
+#[tauri::command(async)]
+pub fn shell_hash(webview: Webview, hash: String) -> FsResult<()> {
+    main_only(&webview)?;
+    if !(hash.is_empty() || hash.starts_with('#')) || hash.len() > 8192 {
+        return Err(FsError::new("TypeError", "not an address"));
+    }
+    // written at once: a kill gives no close
+    write_whole(&address_file(), hash.as_bytes()).map_err(|e| FsError::new("UnknownError", e.to_string()))
+}
+
+// ---- links that leave (§2b) ----
+
+/// The person's own browser (a link out, the sign-in, P12). The test build with
+/// OW_DESKTOP_OPEN_LOG_ONLY logs it instead.
+pub fn open_in_browser(u: &Url) {
+    open_outside(u)
+}
+
+fn open_outside(u: &Url) {
+    let b = boot();
+    #[cfg(feature = "test-build")]
+    {
+        use std::io::Write;
+        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(b.data_dir.join("opened.log")) {
+            let _ = writeln!(f, "{}", u.as_str());
+        }
+    }
+    if b.open_log_only {
+        return;
+    }
+    let w: Vec<u16> = u.as_str().encode_utf16().chain(std::iter::once(0)).collect();
+    let verb: Vec<u16> = "open\0".encode_utf16().collect();
+    unsafe {
+        windows_sys::Win32::UI::Shell::ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), w.as_ptr(), std::ptr::null(), std::ptr::null(), 1);
+    }
+}
+
+fn leaves_for_browser(u: &Url) -> bool {
+    matches!(u.scheme(), "http" | "https" | "mailto") && !is_app_origin(u)
+}
+
+/// A navigation of either window: the app's own origin stays; http, https and
+/// mailto go to the person's browser; every other scheme is refused.
+fn navigation_policy(u: &Url, main: bool) -> bool {
+    #[cfg(feature = "test-build")]
+    {
+        use std::io::Write;
+        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(boot().data_dir.join("navigation.log")) {
+            let _ = writeln!(f, "{} {}", if main { "main" } else { "aux" }, u.as_str());
+        }
+    }
+    if is_app_origin(u) {
+        return true;
+    }
+    if !main && (is_app_blob(u) || u.as_str() == "about:blank") {
+        return true;
+    }
+    if leaves_for_browser(u) {
+        open_outside(u);
+    }
+    false
+}
+
+static AUX: AtomicU32 = AtomicU32::new(0);
+
+fn new_window_policy(app: &AppHandle, u: Url, features: NewWindowFeatures) -> NewWindowResponse<Wry> {
+    if is_app_origin(&u) || is_app_blob(&u) {
+        let label = format!("aux-{}", AUX.fetch_add(1, Ordering::Relaxed));
+        let app2 = app.clone();
+        let b = WebviewWindowBuilder::new(app, &label, WebviewUrl::External("about:blank".parse().unwrap()))
+            .window_features(features)
+            // no adapter here, and none of WebView2's own roads either (SHOULD-6)
+            .initialization_script_for_all_frames(STRIP_JS)
+            // the opener's own data folder: without it Tauri makes the default one (%LOCALAPPDATA%\<identifier>)
+            // even though the window shares the opener's web view environment
+            .data_directory(boot().data_dir.clone())
+            .title("OnlyWorlds")
+            .visible(!boot().hidden)
+            .focused(!boot().hidden)
+            .disable_drag_drop_handler()
+            .on_navigation(|u| navigation_policy(u, false))
+            .on_new_window(move |u, f| new_window_policy(&app2, u, f))
+            .on_document_title_changed(|w, t| {
+                let _ = w.set_title(&t);
+            });
+        return match b.build() {
+            Ok(window) => NewWindowResponse::Create { window },
+            Err(_) => NewWindowResponse::Deny,
+        };
+    }
+    if leaves_for_browser(&u) {
+        open_outside(&u);
+    }
+    NewWindowResponse::Deny
+}
+
+/// WebView2's own File System Access roads, taken off in every frame and window (SHOULD-6).
+pub const STRIP_JS: &str = include_str!("../../bridge/strip.js");
+
+pub fn build_main(app: &AppHandle, init_script: String) -> tauri::Result<WebviewWindow> {
+    let b = boot();
+    let app2 = app.clone();
+    let mut wb = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+        .title("Atlas · OnlyWorlds")
+        .inner_size(1280.0, 860.0)
+        .min_inner_size(480.0, 360.0)
+        // the test build's hidden start: created and rendering, never shown, never focused
+        .visible(!b.hidden)
+        .focused(!b.hidden)
+        // WebView2's own roads off in every frame first (SHOULD-6), then the adapter in the main frame
+        .initialization_script_for_all_frames(STRIP_JS)
+        .initialization_script(init_script)
+        .disable_drag_drop_handler()
+        // WebView2 keeps its profile in an EBWebView folder it makes inside this one
+        .data_directory(b.data_dir.clone())
+        .on_navigation(|u| navigation_policy(u, true))
+        .on_new_window(move |u, f| new_window_policy(&app2, u, f))
+        .on_document_title_changed(|w, t| {
+            let _ = w.set_title(&t);
+        });
+    // S5 (measured: scripts/measure-downloads.mjs): a saved file lands in the
+    // person's Downloads under its own name, as in Chrome, so WebView2's own
+    // download is allowed as it is, in both builds. The test build logs it.
+    wb = wb.on_download(|_w, _ev| {
+        #[cfg(feature = "test-build")]
+        {
+            use std::io::Write;
+            let line = match &_ev {
+                tauri::webview::DownloadEvent::Requested { url, destination } => format!("requested {} -> {}", url, destination.display()),
+                tauri::webview::DownloadEvent::Finished { url, path, success } => format!("finished {} -> {:?} success={}", url, path, success),
+                _ => "other".into(),
+            };
+            if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(boot().data_dir.join("download.log")) {
+                let _ = writeln!(f, "{line}");
+            }
+        }
+        true
+    });
+    // Tauri's own defaults, kept; the test build's debugging port added (P8c).
+    #[allow(unused_mut)]
+    let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+    #[cfg(feature = "test-build")]
+    if let Some(p) = b.debug_port {
+        args.push_str(&format!(" --remote-debugging-port={p}"));
+    }
+    wb = wb.additional_browser_args(&args);
+    wb.build()
+}
+
+// ---- the close gate (S4, §8) ----
+
+#[derive(Default)]
+pub struct Gate {
+    pub allowed: AtomicBool,
+    pub running: AtomicBool,
+    pub purpose: Mutex<Option<&'static str>>,
+    pub answered: AtomicBool,
+    /// Each gate's number: an answer counts only for the gate it was given for (SHOULD-1).
+    pub gen: AtomicU32,
+}
+
+use crate::words;
+
+pub fn start_gate(app: &AppHandle, purpose: &'static str) {
+    let gate = app.state::<Gate>();
+    if gate.running.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    *gate.purpose.lock().unwrap() = Some(purpose);
+    gate.answered.store(false, Ordering::SeqCst);
+    let gen = gate.gen.fetch_add(1, Ordering::SeqCst) + 1;
+    if let Some(w) = app.get_webview_window("main") {
+        let js = format!("window.__owShell ? window.__owShell.__gate('{purpose}', {gen}) : window.__TAURI_INTERNALS__.invoke('shell_leave', {{ outcome: 'failed', gen: {gen} }})");
+        if w.eval(js).is_err() {
+            answer(app, "failed", gen);
+            return;
+        }
+    }
+    // the ceiling (§8: 10 s): the page did not answer, so the save did not land
+    let app2 = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(11_500));
+        let g = app2.state::<Gate>();
+        // this gate's ceiling only: a later gate has its own (SHOULD-1)
+        if g.gen.load(Ordering::SeqCst) == gen && g.running.load(Ordering::SeqCst) && !g.answered.load(Ordering::SeqCst) {
+            answer(&app2, "failed", gen);
+        }
+    });
+}
+
+/// The test build's hidden start shows no dialog either (the owner's ruling): it is written to
+/// `dialogs.log` in the data folder and answered with the answer that keeps the work (no).
+pub fn hidden_dialog(title: &str, text: &str, buttons: &[&str]) -> bool {
+    if !boot().hidden {
+        return false;
+    }
+    use std::io::Write;
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(boot().data_dir.join("dialogs.log")) {
+        let _ = writeln!(f, "{}", serde_json::json!({ "title": title, "text": text, "buttons": buttons }));
+    }
+    true
+}
+
+pub fn ask(app: &AppHandle, text: &str, yes: &str, no: &str) -> bool {
+    ask_in(app.get_webview_window("main").as_ref(), text, yes, no)
+}
+
+/// A question of the shell's, titled "OnlyWorlds", parented to the window (a task dialog, its buttons named).
+pub fn ask_in(parent: Option<&WebviewWindow>, text: &str, yes: &str, no: &str) -> bool {
+    if hidden_dialog(words::TITLE, text, &[yes, no]) {
+        return false;
+    }
+    let mut d = rfd::MessageDialog::new().set_title(words::TITLE).set_description(text).set_level(rfd::MessageLevel::Warning).set_buttons(rfd::MessageButtons::OkCancelCustom(yes.into(), no.into()));
+    if let Some(p) = parent {
+        d = d.set_parent(p);
+    }
+    match d.show() {
+        rfd::MessageDialogResult::Custom(s) => s == yes,
+        rfd::MessageDialogResult::Ok | rfd::MessageDialogResult::Yes => true,
+        _ => false,
+    }
+}
+
+/// The page's answer, or the ceiling's.
+pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
+    let gate = app.state::<Gate>();
+    // only while a gate waits, and only for that gate: the page cannot close the app by answering unasked,
+    // and an earlier gate's late answer or ceiling never answers a later gate
+    if gate.gen.load(Ordering::SeqCst) != gen || !gate.running.load(Ordering::SeqCst) || gate.answered.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let purpose = gate.purpose.lock().unwrap().unwrap_or("close");
+    let close = match (purpose, outcome) {
+        (_, "saved") => true,
+        ("update", _) => false, // a Restart waits for a gate that passes; the offer stands (P19)
+        (_, "landing") => ask(app, words::LANDING_CLOSE, words::LANDING_CLOSE_YES, words::CANCEL),
+        _ => ask(app, words::LOST, words::LOST_YES, words::LOST_NO),
+    };
+    gate.running.store(false, Ordering::SeqCst);
+    if purpose == "update" {
+        crate::update::gate_answered(app, close);
+        return;
+    }
+    if close {
+        gate.allowed.store(true, Ordering::SeqCst);
+        app.state::<Fs>().abandon_all();
+        // an update put off with Later installs now, and the app stays closed (P19)
+        crate::update::install_on_close();
+        app.exit(0);
+    }
+}
+
+#[tauri::command(async)]
+pub fn shell_leave(app: AppHandle, webview: Webview, outcome: String, gen: u32) -> FsResult<()> {
+    main_only(&webview)?;
+    let o = match outcome.as_str() {
+        "saved" => "saved",
+        "landing" => "landing",
+        _ => "failed",
+    };
+    answer(&app, o, gen);
+    Ok(())
+}
+
+// ---- the folder dialog and its refusals (§2b, §9.4) ----
+
+/// The folders Atlas's own hint names (the top of Desktop, Documents and
+/// Downloads) and the app's own data and install folders (and inside them).
+pub fn refused(p: &Path) -> bool {
+    guard().refuses_folder(p)
+}
+
+/// MUST-1's refusals, from this start's facts: the app's data and install
+/// folders (never under a grant), and the folders refused when picked exactly:
+/// the home folder and the tops of Desktop, Documents and Downloads.
+pub fn guard() -> crate::grants::Guard {
+    let b = boot();
+    let exact = exact_folders();
+    // P18: the install folder is fenced whole only when the exe runs from the installer's own folder;
+    // anywhere else (a test exe in place, a bare exe in Downloads) its folder stays grantable, and
+    // only an .exe, a .dll or the exe's own file beside it is refused.
+    if runs_installed() {
+        crate::grants::Guard { app: vec![b.data_dir.clone(), b.install_dir.clone()], exact, beside_exe: None }
+    } else {
+        let exe = std::env::current_exe().ok().and_then(|e| e.file_name().map(|n| n.to_string_lossy().to_lowercase())).unwrap_or_default();
+        crate::grants::Guard { app: vec![b.data_dir.clone()], exact, beside_exe: Some((b.install_dir.clone(), exe)) }
+    }
+}
+
+/// The folders refused when picked exactly: the home folder and the tops of Desktop, Documents and Downloads.
+fn exact_folders() -> Vec<PathBuf> {
+    let canon = |p: PathBuf| fs::canonicalize(&p).unwrap_or(p);
+    [dirs::home_dir(), dirs::desktop_dir(), dirs::document_dir(), dirs::download_dir()].into_iter().flatten().map(canon).collect()
+}
+
+/// The installer's folder (P18, §7.4): `%LOCALAPPDATA%\Programs\OnlyWorlds`.
+pub fn install_folder() -> Option<PathBuf> {
+    dirs::data_local_dir().map(|d| d.join("Programs").join("OnlyWorlds"))
+}
+
+/// The folder the installer recorded as its install folder: its own key's default value
+/// (`HKCU\Software\onlyworlds\OnlyWorlds`, `$INSTDIR`), which a person may have chosen on the
+/// directory page or by `/D=` (gate 2's NOTE-R). None where there is no such key.
+fn recorded_install_folder() -> Option<PathBuf> {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    let key: Vec<u16> = "Software\\onlyworlds\\OnlyWorlds\0".encode_utf16().collect();
+    let mut buf = vec![0u16; 1024];
+    let mut len = (buf.len() * 2) as u32;
+    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), std::ptr::null(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr() as *mut _, &mut len) };
+    if r != 0 {
+        return None;
+    }
+    let s = String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1)]);
+    let s = s.trim().trim_matches('"');
+    (!s.is_empty()).then(|| PathBuf::from(s))
+}
+
+/// Whether this exe runs from the installer's folder: the one its own key records (a folder the
+/// person chose), or, where there is none, the default (gate 2's NOTE-R).
+pub fn runs_installed() -> bool {
+    let b = boot();
+    let canon = |p: PathBuf| fs::canonicalize(&p).unwrap_or(p);
+    fenced_whole(&b.install_dir, recorded_install_folder().map(canon).as_deref(), install_folder().map(canon).as_deref(), &exact_folders())
+}
+
+/// The rule of `runs_installed`, apart from this machine's facts: whether the exe's folder is
+/// fenced whole, given the folder the installer recorded, the default, and `guard()`'s exact folders.
+/// The recorded folder is fenced whole only when it is not a drive root and neither is nor holds one
+/// of the exact folders (gate 3's NOTE-Y): a person who installs into their home folder, Documents or
+/// `D:\` keeps it grantable, with the `beside_exe` refusal, as for an exe run elsewhere (P18).
+fn fenced_whole(exe_dir: &Path, recorded: Option<&Path>, default: Option<&Path>, exact: &[PathBuf]) -> bool {
+    use crate::grants::{is_root, same_path, within};
+    let recorded = recorded.filter(|r| !is_root(r) && !exact.iter().any(|e| within(r, e)));
+    [recorded, default].into_iter().flatten().any(|p| same_path(p, exe_dir))
+}
+
+fn folder_desc(fsx: &Fs, path: PathBuf, test: bool) -> FsResult<Desc> {
+    let name = path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string_lossy().to_string());
+    let token = fsx.store.lock().unwrap().add_grant(path, GrantKind::Directory, test)?;
+    Ok(Desc { token, name, kind: "directory" })
+}
+
+fn known_folder(name: &str) -> Option<PathBuf> {
+    match name {
+        "desktop" => dirs::desktop_dir(),
+        "documents" => dirs::document_dir(),
+        "downloads" => dirs::download_dir(),
+        "music" => dirs::audio_dir(),
+        "pictures" => dirs::picture_dir(),
+        "videos" => dirs::video_dir(),
+        _ => None,
+    }
+}
+
+/// The folder picker. `start_in` is a well-known folder's name or `start_in_token`
+/// a handle the adapter made; `id` is not taken (said in the report).
+#[tauri::command(async)]
+pub fn pick_folder(app: AppHandle, webview: Webview, fsx: State<'_, Fs>, start_in: Option<String>, start_in_token: Option<String>) -> FsResult<Desc> {
+    main_only(&webview)?;
+    let b = boot();
+    if let Some(g) = b.test_grant.as_ref() {
+        // §9.4: the test grant passes the dialog's refusals, and no dialog opens
+        let c = fs::canonicalize(g).map_err(|_| FsError::abort())?;
+        if !c.is_dir() || refused(&c) {
+            return Err(FsError::abort());
+        }
+        return folder_desc(&fsx, c, true);
+    }
+    let mut start = start_in.as_deref().and_then(known_folder);
+    if let Some(t) = start_in_token.as_deref() {
+        let store = fsx.store.lock().unwrap();
+        if let Ok(e) = store.entry(t) {
+            if let Ok((p, _, _)) = store.path_of(&e) {
+                start = Some(if p.is_dir() { p } else { p.parent().map(Path::to_path_buf).unwrap_or(p) });
+            }
+        }
+    }
+    let mut d = rfd::FileDialog::new().set_title("Select folder");
+    if let Some(s) = start {
+        d = d.set_directory(s);
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        d = d.set_parent(&w);
+    }
+    let picked = d.pick_folder().ok_or_else(FsError::abort)?;
+    let c = fs::canonicalize(&picked).map_err(|_| FsError::abort())?;
+    if refused(&c) && hidden_dialog(words::TITLE, words::REFUSED_FOLDER, &["OK"]) {
+        return Err(FsError::abort());
+    }
+    if refused(&c) {
+        let mut m = rfd::MessageDialog::new().set_title(words::TITLE).set_description(words::REFUSED_FOLDER).set_level(rfd::MessageLevel::Info).set_buttons(rfd::MessageButtons::Ok);
+        if let Some(w) = app.get_webview_window("main") {
+            m = m.set_parent(&w);
+        }
+        m.show();
+        return Err(FsError::abort());
+    }
+    folder_desc(&fsx, c, false)
+}
+
+/// The save picker: a grant of that one file (§8). With a test grant set it
+/// answers as a cancel and opens no dialog (§9.4). P20: a file inside the app's
+/// own folders (or beside its exe, P18) is refused before anything is written.
+/// The test build's `OW_DESKTOP_SAVE_TO` answers that path as if the person chose
+/// it, through the same refusals, and opens no dialog (round B §7.7).
+#[tauri::command(async)]
+pub fn pick_save_file(app: AppHandle, webview: Webview, fsx: State<'_, Fs>, suggested_name: Option<String>, filter_name: Option<String>, filter_exts: Option<String>) -> FsResult<Desc> {
+    main_only(&webview)?;
+    #[allow(unused_mut)]
+    let mut chosen: Option<PathBuf> = None;
+    #[cfg(feature = "test-build")]
+    {
+        chosen = test_env("OW_DESKTOP_SAVE_TO").map(PathBuf::from).filter(|p| p.is_absolute());
+    }
+    let picked = match chosen {
+        Some(p) => p,
+        None => {
+            if boot().test_grant.is_some() {
+                return Err(FsError::abort());
+            }
+            let mut d = rfd::FileDialog::new();
+            if let Some(n) = suggested_name.filter(|n| crate::names::valid_child_name(n)) {
+                d = d.set_file_name(n);
+            }
+            if let Some(exts) = filter_exts {
+                let list: Vec<String> = exts.split(',').map(|s| s.trim().trim_start_matches('.').to_string()).filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric())).collect();
+                if !list.is_empty() {
+                    d = d.add_filter(filter_name.unwrap_or_else(|| "Files".into()), &list);
+                }
+            }
+            if let Some(w) = app.get_webview_window("main") {
+                d = d.set_parent(&w);
+            }
+            d.save_file().ok_or_else(FsError::abort)?
+        }
+    };
+    // P20: refused before anything is written, the folder resolved on disk (links and case included)
+    let name = picked.file_name().map(|s| s.to_string_lossy().to_string()).filter(|n| crate::names::valid_child_name(n)).ok_or_else(FsError::abort)?;
+    let parent = picked.parent().and_then(|p| fs::canonicalize(p).ok()).ok_or_else(FsError::abort)?;
+    if save_refused(&parent.join(&name)) {
+        return Err(FsError::abort());
+    }
+    if fs::symlink_metadata(&picked).is_ok() {
+        // an existing file (or a link): where the disk resolves it is refused the same way
+        if resolve_on_disk(&picked).map(|p| save_refused(&p)).unwrap_or(true) {
+            return Err(FsError::abort());
+        }
+    } else {
+        fs::write(&picked, b"").map_err(|e| crate::errors::map_io(crate::errors::Op::Create, &e))?;
+    }
+    let c = resolve_on_disk(&picked).map_err(|_| FsError::abort())?;
+    if save_refused(&c) {
+        return Err(FsError::abort());
+    }
+    let name = c.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let token = fsx.store.lock().unwrap().add_grant(c, GrantKind::File, false)?;
+    Ok(Desc { token, name, kind: "file" })
+}
+
+/// A file no save may name: inside the app's own folders, or beside its exe (P18, P20).
+fn save_refused(p: &Path) -> bool {
+    let g = guard();
+    p.parent().map(|d| g.touches_app(d)).unwrap_or(true) || g.refuses_file(p)
+}
+
+
+// ---- the vault (S1) ----
+
+#[tauri::command(async)]
+pub fn vault_keep(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<String> {
+    main_only(&webview)?;
+    fsx.store.lock().unwrap().keep(&token)
+}
+
+#[tauri::command(async)]
+pub fn vault_load(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<Option<Desc>> {
+    main_only(&webview)?;
+    let mut store = fsx.store.lock().unwrap();
+    // unknown: an error here, `undefined` to Atlas (the adapter's rebuild catches it)
+    let Some(entry) = store.load(&token) else { return Err(FsError::unknown_token()) };
+    let g = store.grant(&entry.grant).cloned().ok_or_else(FsError::unknown_token)?;
+    let name = entry.rel.last().cloned().unwrap_or_else(|| g.path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
+    // A folder moved while the app was closed: the handle comes back as Chrome's
+    // would, and its first operation answers NotFoundError (Atlas's own outcome).
+    let kind = if g.kind == GrantKind::File && entry.rel.is_empty() {
+        "file"
+    } else {
+        match store.path_of(&entry).ok().and_then(|(p, _, _)| fs::metadata(p).ok()) {
+            Some(m) if !m.is_dir() => "file",
+            _ => "directory",
+        }
+    };
+    let live = store.mint(entry);
+    Ok(Some(Desc { token: live, name, kind }))
+}
+
+#[tauri::command(async)]
+pub fn vault_drop(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<()> {
+    main_only(&webview)?;
+    fsx.store.lock().unwrap().drop_token(&token)
+}
+
+/// §2c: one line, `version <x.y.z>`, on every start, shipped and test alike.
+pub fn write_version_line(version: &str) {
+    if let Ok(f) = std::env::var("OW_DESKTOP_VERSION_FILE") {
+        if !f.is_empty() {
+            let _ = fs::write(f, format!("version {version}\n"));
+        }
+    }
+}
+
+// ---- Show folder (P16): Explorer at a folder inside a grant, named by a token, never a path ----
+
+#[tauri::command(async)]
+pub fn reveal_folder(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<()> {
+    main_only(&webview)?;
+    let p = {
+        let store = fsx.store.lock().unwrap();
+        let entry = store.entry(&token)?;
+        let (p, gk, is_root) = store.path_of(&entry)?;
+        if gk == GrantKind::File && is_root {
+            return Err(FsError::type_mismatch());
+        }
+        let on_disk = resolve_on_disk(&p).map_err(|e| crate::errors::map_io(crate::errors::Op::List, &e))?;
+        if !on_disk.is_dir() {
+            return Err(FsError::type_mismatch());
+        }
+        if store.guard().touches_app(&on_disk) || store.guard().holds_app(&on_disk) {
+            return Err(FsError::outside());
+        }
+        on_disk
+    };
+    let shown = explorer_path(&p.to_string_lossy());
+    let b = boot();
+    #[cfg(feature = "test-build")]
+    {
+        use std::io::Write;
+        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(b.data_dir.join("opened.log")) {
+            let _ = writeln!(f, "explore {shown}");
+        }
+    }
+    if b.open_log_only {
+        return Ok(());
+    }
+    let w: Vec<u16> = shown.encode_utf16().chain(std::iter::once(0)).collect();
+    let verb: Vec<u16> = "explore\0".encode_utf16().collect();
+    let r = unsafe { windows_sys::Win32::UI::Shell::ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), w.as_ptr(), std::ptr::null(), std::ptr::null(), 1) };
+    if (r as isize) <= 32 {
+        return Err(FsError::new("NotAllowedError", "Explorer did not open the folder."));
+    }
+    Ok(())
+}
+
+/// The path Explorer is handed for a folder the disk resolved (verbatim, `\\?\…`).
+fn explorer_path(verbatim: &str) -> String {
+    // a mapped drive or a share comes back as \\?\UNC\server\share\…: Explorer takes \\server\share\…
+    if let Some(rest) = verbatim.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{rest}");
+    }
+    verbatim.strip_prefix(r"\\?\").unwrap_or(verbatim).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{explorer_path, fenced_whole};
+    use std::path::{Path, PathBuf};
+
+    /// Gate 3's NOTE-Y: a recorded install folder is fenced whole only when it is not a drive root
+    /// and neither is nor holds one of the exact folders; otherwise the exe's folder stays grantable.
+    #[test]
+    fn a_recorded_install_folder_is_fenced_whole_only_where_it_holds_nothing_shared() {
+        let home = PathBuf::from(r"C:\Users\Ana");
+        let exact = vec![home.clone(), home.join("Desktop"), home.join("Documents"), home.join("Downloads")];
+        let default = PathBuf::from(r"C:\Users\Ana\AppData\Local\Programs\OnlyWorlds");
+        let fenced = |exe_dir: &str, recorded: &str| fenced_whole(Path::new(exe_dir), Some(Path::new(recorded)), Some(&default), &exact);
+        // the default, and a folder of the person's own choosing that holds nothing shared: fenced whole
+        assert!(fenced(r"C:\Users\Ana\AppData\Local\Programs\OnlyWorlds", r"C:\Users\Ana\AppData\Local\Programs\OnlyWorlds"));
+        assert!(fenced(r"D:\Apps\OnlyWorlds", r"D:\Apps\OnlyWorlds"));
+        // the home folder, Documents, a folder that holds the home folder, a drive root: the exe's folder stays grantable
+        assert!(!fenced(r"C:\Users\Ana", r"C:\Users\Ana"), "the home folder fenced whole");
+        assert!(!fenced(r"C:\Users\Ana\Documents", r"C:\Users\Ana\Documents"), "Documents fenced whole");
+        assert!(!fenced(r"C:\Users", r"C:\Users"), "a folder holding the home folder fenced whole");
+        assert!(!fenced(r"D:\", r"D:\"), "a drive root fenced whole");
+        // an exe run elsewhere is never fenced whole
+        assert!(!fenced(r"C:\Users\Ana\Downloads", r"D:\Apps\OnlyWorlds"));
+    }
+
+    #[test]
+    fn explorer_path_of_a_local_folder_and_a_share() {
+        assert_eq!(explorer_path(r"\\?\C:\Worlds\Ana"), r"C:\Worlds\Ana");
+        // a mapped drive or a share resolves to \\?\UNC\server\share\… (the gate's SHOULD-3)
+        assert_eq!(explorer_path(r"\\?\UNC\server\share\Worlds\Ana"), r"\\server\share\Worlds\Ana");
+        assert_eq!(explorer_path(r"C:\Worlds\Ana"), r"C:\Worlds\Ana");
+    }
+}

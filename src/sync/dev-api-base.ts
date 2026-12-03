@@ -15,6 +15,9 @@
  * leak past `import.meta.env.DEV`.
  */
 export function devApiOrigin(): string | null {
+  // The desktop app's test build (round B, P12 and P15): keel's test site, for the sign-in and every
+  // door. The shipped build talks to production only.
+  if (import.meta.env.VITE_ATLAS_SHELL && import.meta.env.VITE_ATLAS_TEST_DOOR) return 'https://keel-staging.onrender.com';
   if (!import.meta.env.DEV) return null;
   try {
     const v = localStorage.getItem('atlas_dev_api_base');
@@ -31,4 +34,11 @@ export function devApiOrigin(): string | null {
 export function devV2Base(): string | null {
   const origin = devApiOrigin();
   return origin ? `${origin}/api/v2` : null;
+}
+
+// The desktop app (round B, P12): a door built synchronously that does not import this module
+// (the sharing client) reads the same switch here. A new static import of this module would move
+// it in the web build's bundle, so none is added.
+if (import.meta.env.VITE_ATLAS_SHELL) {
+  (globalThis as unknown as { __owDevApi?: { origin(): string | null } }).__owDevApi = { origin: devApiOrigin };
 }

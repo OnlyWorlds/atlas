@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-leave"
+description = "Enables the shell_leave command without any pre-configured scope."
+commands.allow = ["shell_leave"]
+
+[[permission]]
+identifier = "deny-shell-leave"
+description = "Denies the shell_leave command without any pre-configured scope."
+commands.deny = ["shell_leave"]

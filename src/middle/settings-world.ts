@@ -66,6 +66,7 @@ import { WORLD_UNIT_FIELDS, WORLD_UNIT_MAX_LENGTH, type WorldUnitField } from '.
 import { downloadLabel, exportDate, isPartialSlice, sliceLine } from '../core/provenance';
 import { unlinkProvenance } from '../sync/export-provenance';
 import { recordPinState } from '../registry/pin-proof';
+import { appWords } from '../core/app-words';
 
 /** World units (Atlas #149): label, placeholder, the fields it labels. */
 const UNIT_ROWS: Readonly<Record<WorldUnitField, { label: string; placeholder: string; toast: string }>> = {
@@ -169,12 +170,12 @@ export function renderWorldTab(world: WorldRegistryEntry): string {
     ? ''
     : isBrowserWorld(world)
       ? `<div class="atlas-settings-actions">
-        ${hasFolderMode() ? '<button class="atlas-btn-ghost" data-action="move-to-folder" title="Copy it into a folder on your drive, where other tools can open it, and remove it from this browser">Move to a folder</button>' : ''}
+        ${hasFolderMode() ? (import.meta.env.VITE_ATLAS_SHELL ? '<button class="atlas-btn-ghost" data-action="move-to-folder" title="' + appWords('world.moveTitle') + '">Move to a folder</button>' : '<button class="atlas-btn-ghost" data-action="move-to-folder" title="Copy it into a folder on your drive, where other tools can open it, and remove it from this browser">Move to a folder</button>') : ''}
         <button class="atlas-btn-ghost" data-action="download-world">${downloadLabel(getState().active?.meta)}</button>
       </div>
-      <p class="atlas-settings-hint" data-role="download-hint">One file holding ${isPartialSlice(getState().active?.meta) ? 'this copy' : 'the whole world'}: elements, pages, notes, charts and images. Atlas 1.17 or later opens it in any browser.${world.state === 'api-linked' ? ' It leaves out the OnlyWorlds link and its key, so the copy opens as a local world.' : ''}</p>
+      <p class="atlas-settings-hint" data-role="download-hint">One file holding ${isPartialSlice(getState().active?.meta) ? 'this copy' : 'the whole world'}: elements, pages, notes, charts and images. ${import.meta.env.VITE_ATLAS_SHELL ? appWords('world.downloadOpens') : 'Atlas 1.17 or later opens it in any browser.'}${world.state === 'api-linked' ? ' It leaves out the OnlyWorlds link and its key, so the copy opens as a local world.' : ''}</p>
       <div class="atlas-settings-actions atlas-settings-actions-danger">
-        <button class="atlas-btn-ghost atlas-btn-danger" data-action="delete-browser-world" title="Remove it from Atlas and from this browser">Delete world</button>
+        <button class="atlas-btn-ghost atlas-btn-danger" data-action="delete-browser-world" title="${import.meta.env.VITE_ATLAS_SHELL ? appWords('world.deleteTitle') : 'Remove it from Atlas and from this browser'}">Delete world</button>
       </div>`
       : `<div class="atlas-settings-actions atlas-settings-actions-danger">
         <button class="atlas-btn-ghost" data-action="delete-world">Forget world (keep folder)</button>
@@ -227,10 +228,10 @@ export function renderWorldTab(world: WorldRegistryEntry): string {
       <dl class="atlas-settings-meta">
         <dt>State</dt><dd>${stateLabel}</dd>
         ${inBrowser
-          ? '<dt>Stored in</dt><dd data-role="stored-in">This browser</dd>'
+          ? (import.meta.env.VITE_ATLAS_SHELL ? '<dt>Stored in</dt><dd data-role="stored-in">' + appWords('world.storedIn') + '</dd>' : '<dt>Stored in</dt><dd data-role="stored-in">This browser</dd>')
           : `<dt>Folder</dt><dd><code>${escapeText(world.folder.last_path_hint ?? world.folder.folder_name)}</code>
           <button class="atlas-btn-ghost" data-action="show-folder"
-            title="A web page cannot open your file explorer, so this opens the folder picker inside this world's folder. Close it when you have looked.">Show folder</button></dd>`}
+            title="${import.meta.env.VITE_ATLAS_SHELL ? appWords('world.showFolderTitle') : "A web page cannot open your file explorer, so this opens the folder picker inside this world's folder. Close it when you have looked."}">Show folder</button></dd>`}
         <dt>ID</dt><dd><code>${escapeText(world.id)}</code></dd>
         ${world.state === 'api-linked' && world.api
           ? `<dt>Online ID</dt><dd><code>${escapeText(world.api.world_id)}</code></dd>`
@@ -364,6 +365,14 @@ export function wireWorldTab(world: WorldRegistryEntry, toasts: ToastManager): v
   document.querySelector<HTMLButtonElement>('.atlas-settings [data-action="show-folder"]')
     ?.addEventListener('click', async () => {
       const handle = await loadHandle(world.folder.handle_key).catch(() => undefined);
+      // The desktop app (round B, P16): Explorer at the world's folder, by the shell's command that takes the
+      // folder's handle (a token), never a path.
+      if (import.meta.env.VITE_ATLAS_SHELL) {
+        const shell = (window as unknown as { __owShell?: { showFolder(h: unknown): Promise<void> } }).__owShell;
+        if (!handle || !shell) { toasts.info(appWords('world.showFolderFailed')); return; }
+        try { await shell.showFolder(handle); } catch { toasts.info(appWords('world.showFolderFailed')); }
+        return;
+      }
       const picker = (window as unknown as { showDirectoryPicker?: (o: unknown) => Promise<unknown> }).showDirectoryPicker;
       if (!handle || !picker) { toasts.info('This browser cannot show the folder. Its name is shown beside the button'); return; }
       try {
@@ -498,7 +507,7 @@ export function wireWorldTab(world: WorldRegistryEntry, toasts: ToastManager): v
       '',
       `WHAT HAPPENS:`,
       filesWhereOf(world) === 'browser'
-        ? `  • The world${elementCount > 0 ? ` (${elementCount} element${elementCount === 1 ? '' : 's'})` : ''} stays in this browser`
+        ? import.meta.env.VITE_ATLAS_SHELL ? appWords('world.unlinkStays', { count: elementCount }) : `  • The world${elementCount > 0 ? ` (${elementCount} element${elementCount === 1 ? '' : 's'})` : ''} stays in this browser`
         : `  • Local folder${elementCount > 0 ? ` (${elementCount} element${elementCount === 1 ? '' : 's'})` : ''} stays exactly where it is`,
       `  • Sync stops immediately: no more push or pull`,
       `  • Deletes not yet sent to onlyworlds.com are dropped`,
@@ -535,7 +544,7 @@ export function wireWorldTab(world: WorldRegistryEntry, toasts: ToastManager): v
         // still proceeds, but warn loudly so the next Make-Online doesn't
         // silently produce an empty world.
         console.warn('[unlink] resetSyncBaseline failed:', err);
-        toasts.error('The world is unlinked, but Atlas could not clear its old sync record in this world. Before taking it online again, reload the page; if Make online then shows an empty world, tell us at onlyworlds.com/feedback.');
+        toasts.error(import.meta.env.VITE_ATLAS_SHELL ? appWords('world.unlinkRecord') : 'The world is unlinked, but Atlas could not clear its old sync record in this world. Before taking it online again, reload the page; if Make online then shows an empty world, tell us at onlyworlds.com/feedback.');
       }
     }
     // The key Atlas minted leaves with the link; on a browser world it is
@@ -923,30 +932,30 @@ export function syncIssueLine(issue: SyncIssue, where: 'folder' | 'browser' = 'f
         : 'It holds more than 1 MB of text and links, more than OnlyWorlds takes in one element. Shorten a text, or split it over more than one element, to let it sync.';
     case 'wrong_kind':
       return f.kind_fault
-        ? `Its ${faultFieldWords(f.kind_fault)} field holds ${f.kind_fault.value}, and OnlyWorlds takes ${faultTakes(f.kind_fault)}, so it was not sent. ${faultFix(f.kind_fault)} to let it sync. It stays ${inBrowser ? 'in this browser' : 'in the folder'}.`
+        ? `Its ${faultFieldWords(f.kind_fault)} field holds ${f.kind_fault.value}, and OnlyWorlds takes ${faultTakes(f.kind_fault)}, so it was not sent. ${faultFix(f.kind_fault)} to let it sync. It stays ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('where.inside.frag') : 'in this browser') : 'in the folder'}.`
         : 'It links to a new element that was not sent, and syncs when that one does.';
     case 'not_yours':
       return issue.type === 'world'
-        ? `Only the world's owner can change its details on OnlyWorlds. Your change stays ${inBrowser ? 'in this browser' : 'in the folder'}.`
-        : `Someone else made it, and this world lets Atlas change only what it made. Your change stays ${inBrowser ? 'in this browser' : 'in the folder'}.`;
+        ? `Only the world's owner can change its details on OnlyWorlds. Your change stays ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('where.inside.frag') : 'in this browser') : 'in the folder'}.`
+        : `Someone else made it, and this world lets Atlas change only what it made. Your change stays ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('where.inside.frag') : 'in this browser') : 'in the folder'}.`;
     case 'host_refused':
-      return `The web host in front of OnlyWorlds refused the change before it reached OnlyWorlds.${f.host_blocked ? ` ${HOST_REFUSAL_CAUSE}` : ''} Nothing was lost: your change stays ${inBrowser ? 'in this browser' : 'in the folder'}.`;
+      return `The web host in front of OnlyWorlds refused the change before it reached OnlyWorlds.${f.host_blocked ? ` ${HOST_REFUSAL_CAUSE}` : ''} Nothing was lost: your change stays ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('where.inside.frag') : 'in this browser') : 'in the folder'}.`;
     case 'keeper_only':
-      return `Only the owner and co-builders can change it on OnlyWorlds. Ask one of them. Your change stays ${inBrowser ? 'in this browser' : 'in the folder'}.`;
+      return `Only the owner and co-builders can change it on OnlyWorlds. Ask one of them. Your change stays ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('where.inside.frag') : 'in this browser') : 'in the folder'}.`;
     case 'replaced_held':
       return `OnlyWorlds answered as if it had replaced a copy it already held, though Atlas asked it only to create one. The copy here is unchanged and not marked as sent. Your next save sends it again, and Atlas compares it with the copy OnlyWorlds holds.`;
     case 'review_mark':
-      return `It carries a review mark made by someone else (proposed or checked), and only the owner and co-builders can send such a mark to OnlyWorlds. Ask one of them to sync it. It stays ${inBrowser ? 'in this browser' : 'in the folder'}.`;
+      return `It carries a review mark made by someone else (proposed or checked), and only the owner and co-builders can send such a mark to OnlyWorlds. Ask one of them to sync it. It stays ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('where.inside.frag') : 'in this browser') : 'in the folder'}.`;
     case 'file_busy': {
       // No round redoes these two, busy or not: never "tries again by itself".
       if (f.local_step === 'restore_links' || f.local_step === 'remove') return diskStepLine(f, inBrowser, alone);
-      const held = inBrowser ? 'another Atlas tab was saving to this world' : 'another program was using its file in the folder';
+      const held = inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('world.heldInside.frag') : 'another Atlas tab was saving to this world') : 'another program was using its file in the folder';
       if (f.operation === 'read') {
         return `Its newer copy from OnlyWorlds could not be saved: ${held}. ${alone ? 'Refresh later to try again.' : 'Try again now, or refresh later.'}`;
       }
       // "By itself" only where the round armed the timer (`retry_armed`).
       const again = f.retry_armed ? 'Atlas tries again by itself.' : 'Atlas tries again with your next save.';
-      const there = inBrowser ? 'in this browser' : 'there';
+      const there = inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('where.inside.frag') : 'in this browser') : 'there';
       // OnlyWorlds took the change before the note here met the held file:
       // that comes first (the busy case decides the cause, the step the news).
       switch (f.local_step) {
@@ -993,7 +1002,7 @@ export function syncIssueLine(issue: SyncIssue, where: 'folder' | 'browser' = 'f
  * steps no round redoes.
  */
 function diskStepLine(f: SyncIssue['failure'], inBrowser: boolean, alone: boolean): string {
-  const place = inBrowser ? 'in this browser' : 'in the folder';
+  const place = inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('where.inside.frag') : 'in this browser') : 'in the folder';
   switch (f.local_step) {
     case 'note':
       return f.operation === 'delete'
@@ -1006,7 +1015,7 @@ function diskStepLine(f: SyncIssue['failure'], inBrowser: boolean, alone: boolea
     case 'restore_links':
       return `OnlyWorlds kept an element this one links to, but Atlas could not put that link back ${place}. Add the link again to keep it.`;
     case 'remove':
-      return `It is no longer in what OnlyWorlds shows you, but Atlas could not remove it ${inBrowser ? 'from this browser' : 'from the folder'}. It stays here as it was, and nothing changed on OnlyWorlds.`;
+      return `It is no longer in what OnlyWorlds shows you, but Atlas could not remove it ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('where.fromInside.frag') : 'from this browser') : 'from the folder'}. It stays here as it was, and nothing changed on OnlyWorlds.`;
     default:
       return `Atlas could not write it ${place}. Atlas tries again with your next save.`;
   }
@@ -1060,7 +1069,7 @@ function wireSyncIssues(world: WorldRegistryEntry, toasts: ToastManager): void {
       const issue = issuesFor(world.id).find(i => i.element_id === id);
       if (!issue) return;
       void navigator.clipboard?.writeText(buildFailureDetails([issue.failure], detailsContext()))
-        .then(() => toasts.info('Details copied'), () => toasts.info('The browser did not allow copying here.'));
+        .then(() => toasts.info('Details copied'), () => toasts.info(import.meta.env.VITE_ATLAS_SHELL ? appWords('clip.copyRefused') : 'The browser did not allow copying here.'));
     } else if (action === 'retry-sync-issues') {
       const engine = getCurrentSyncWorldId() === world.id ? getCurrentSyncEngine() : null;
       if (!engine) { surfaceSyncUnavailable(toasts); return; }

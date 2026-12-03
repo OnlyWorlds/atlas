@@ -1,0 +1,66 @@
+# The owner's gate cases on the branch as handed in (33112fab; its test exe built 14:40, its shipped exe 14:22), 2026-11-28, second machine
+  ✘  1 suite\specs\owner-gate.spec.ts:34:7 › MUST-1: the app's own folders are never under a grant › a test grant on a folder that contains the data folder is refused, and the page cannot write grants.json (1.8s)
+  ✘  2 suite\specs\owner-gate.spec.ts:60:7 › MUST-1: the app's own folders are never under a grant › a grant in grants.json that the refusals would refuse is dropped at start, with its tokens (988ms)
+  ✘  3 suite\specs\owner-gate.spec.ts:84:7 › MUST-1: the app's own folders are never under a grant › the home folder, a drive's root and a folder that contains the install folder are refused (1.7s)
+  ✘  4 suite\specs\owner-gate.spec.ts:91:5 › SHOULD-1: an earlier gate's ceiling never answers a later gate (14.4s)
+  ✘  5 suite\specs\owner-gate.spec.ts:119:5 › SHOULD-2: an update's gate runs Atlas's landing check, as a close's does (1.5s)
+  ✘  6 suite\specs\owner-gate.spec.ts:133:5 › SHOULD-4: the write watch sees a failed create and a failed remove, not only a failed commit (1.6s)
+  ✘  7 suite\specs\owner-gate.spec.ts:169:7 › SHOULD-6: no frame or window of the app's origin keeps WebView2's own pickers › an about:blank frame and a same-origin frame made by the page (1.0s)
+  ✘  8 suite\specs\owner-gate.spec.ts:189:7 › SHOULD-6: no frame or window of the app's origin keeps WebView2's own pickers › the second window (an address of the app's own origin) (22.0s)
+    Error: grants.json holds the page's forged grant
+    Expected: false
+    Received: true
+    Error: expect(received).toBeNull()
+    Received: "reached 397 bytes"
+    Error: the home folder
+    Expected: "AbortError"
+    Received: "granted <the home folder's own name>"
+    Error: a dialog shown while gate 2 was still writing
+    +   "Your last changes did not save. Keep the window open, or close and lose them.",
+    Error: Atlas's beforeunload asked by an update's gate
+    Expected: 1
+    Received: 0
+    Error: expect(received).toEqual(expected) // deep equality
+    -   "create": true,
+    +   "create": false,
+    -   "remove": true,
+    +   "remove": false,
+    Error: page.evaluate: SecurityError: Failed to read a named property 'showDirectoryPicker' from 'Window': Blocked a frame with origin "http://tauri.localhost" from accessing a cross-origin frame.
+    Error: expect(received).toEqual(expected) // deep equality
+    -   "getAsFileSystemHandle": false,
+    -   "showDirectoryPicker": false,
+    -   "showOpenFilePicker": false,
+    -   "showSaveFilePicker": false,
+    +   "getAsFileSystemHandle": true,
+    +   "showDirectoryPicker": true,
+    +   "showOpenFilePicker": true,
+    +   "showSaveFilePicker": true,
+# the frame case, rewritten (srcdoc), on the same build
+  ✘  1 suite\specs\owner-gate.spec.ts:169:7 › SHOULD-6: no frame or window of the app's origin keeps WebView2's own pickers › an about:blank frame and a srcdoc frame made by the page (a frame of a real same-origin page cannot load: the policy has frame-ancestors none) (1.3s)
+    Error: expect(received).toEqual(expected) // deep equality
+    - Expected  - 12
+    + Received  + 12
+    -     "getAsFileSystemHandle": false,
+    -     "showDirectoryPicker": false,
+    -     "showOpenFilePicker": false,
+    -     "showSaveFilePicker": false,
+    +     "getAsFileSystemHandle": true,
+    +     "showDirectoryPicker": true,
+    +     "showOpenFilePicker": true,
+    +     "showSaveFilePicker": true,
+    -     "getAsFileSystemHandle": false,
+    -     "showDirectoryPicker": false,
+    -     "showOpenFilePicker": false,
+    -     "showSaveFilePicker": false,
+    +     "getAsFileSystemHandle": true,
+    +     "showDirectoryPicker": true,
+    +     "showOpenFilePicker": true,
+    +     "showSaveFilePicker": true,
+    -     "getAsFileSystemHandle": false,
+    -     "showDirectoryPicker": false,
+    -     "showOpenFilePicker": false,
+    -     "showSaveFilePicker": false,
+    +     "getAsFileSystemHandle": true,
+    +     "showDirectoryPicker": true,
+    +     "showOpenFilePicker": true,
+    +     "showSaveFilePicker": true,

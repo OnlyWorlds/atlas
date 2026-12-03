@@ -27,6 +27,7 @@ import { wireOnlyWorldsSignIn } from './onlyworlds-sign-in-button';
 import { notePinState } from '../registry/pin-proof';
 import { isSeatSecret } from '../core/seat';
 import { navigate, worldHash } from '../core/router';
+import { appWords } from '../core/app-words';
 // view-only-ok: writes a new world of its own, never the active one (conv. 149).
 
 export class NewApiWorldModal extends BaseModal {
@@ -133,7 +134,7 @@ export class NewApiWorldModal extends BaseModal {
         if (reuse) {
           entry = reuse;
         } else {
-          progressEl.textContent = where === 'browser' ? `Creating "${name}" in this browser…` : `Creating "${name}" in your folder…`;
+          progressEl.textContent = where === 'browser' ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('newWorld.creating', { name }) : `Creating "${name}" in this browser…`) : `Creating "${name}" in your folder…`;
           ({ entry } = await createWorldInRoot(name, { where }));
           madeLocally = { id: entry.id, name: entry.name };
         }

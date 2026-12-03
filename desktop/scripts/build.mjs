@@ -1,0 +1,88 @@
+// The shell's builds (§2c). Each is Atlas at the pin built a second time with
+// VITE_ATLAS_SHELL (the test build adds VITE_ATLAS_TEST_DOOR), wrapped by the
+// Tauri shell (the test build adds the cargo feature `test-build`).
+//
+//   node scripts/build.mjs shipped   -> desktop/out/shipped/OnlyWorlds.exe
+//   node scripts/build.mjs test      -> desktop/out/test/OnlyWorlds-test.exe
+//
+// Exported for build-update-pair.mjs: buildWeb(kind), buildShell(kind, opts).
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+export const DESKTOP = resolve(here, '..');
+export const REPO = resolve(DESKTOP, '..');
+export const OUT = join(DESKTOP, 'out');
+const TAURI_DIR = join(DESKTOP, 'src-tauri');
+// Cargo's build output lives outside the repository: tens of thousands of
+// files there made Vite's dev server (Atlas's own e2e, P8b) run out of memory
+// watching them. CARGO_TARGET_DIR, when set, is kept.
+export const TARGET = process.env.CARGO_TARGET_DIR || join(process.env.LOCALAPPDATA || tmpdir(), 'onlyworlds-desktop-build', 'target');
+process.env.CARGO_TARGET_DIR = TARGET;
+
+export function run(cmd, args, opts = {}) {
+  console.log(`> ${cmd} ${args.join(' ')}${opts.cwd ? `   (in ${opts.cwd})` : ''}`);
+  const r = spawnSync(cmd, args, { stdio: 'inherit', shell: true, ...opts, env: { ...process.env, ...(opts.env ?? {}) } });
+  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} exited ${r.status}`);
+}
+
+/** Atlas's own build, a second time, with the shell's flag (S1-S4). */
+export function buildWeb(kind) {
+  const outDir = join(OUT, kind === 'shipped' ? 'web-shipped' : 'web-test');
+  const env = { VITE_ATLAS_SHELL: '1', ...(kind === 'shipped' ? {} : { VITE_ATLAS_TEST_DOOR: '1' }) };
+  run('npm', ['run', 'changelog'], { cwd: REPO });
+  run('npx', ['tsc', '--noEmit'], { cwd: REPO });
+  run('npx', ['vite', 'build', '--outDir', JSON.stringify(outDir), '--emptyOutDir'], { cwd: REPO, env });
+  return outDir;
+}
+
+const BASE = JSON.parse(readFileSync(join(TAURI_DIR, 'tauri.conf.json'), 'utf8'));
+/** keel's test site (round B §7.2): the test build's only added origin. */
+export const TEST_SITE = 'https://keel-staging.onrender.com';
+
+/** The Tauri shell around it. `bundle` makes the NSIS installer (the update pair only). */
+export function buildShell(kind, { version, bundle = false, updater = false, identifier, nsisTemplate } = {}) {
+  const test = kind !== 'shipped';
+  const web = join(OUT, test ? 'web-test' : 'web-shipped');
+  const overlay = {
+    mainBinaryName: test ? 'OnlyWorlds-test' : 'OnlyWorlds',
+    // relative to src-tauri: an absolute C:/ path reads as a URL to Tauri
+    build: { frontendDist: test ? '../out/web-test' : '../out/web-shipped' },
+    ...(version ? { version } : {}),
+    ...(identifier ? { identifier } : {}),
+    // the test build talks to keel's test site (round B, P12, P15): its policy gains that origin and nothing else
+    ...(test ? { app: { security: { csp: { ...BASE.app.security.csp, 'connect-src': BASE.app.security.csp['connect-src'] + ' ' + TEST_SITE } } } } : {}),
+    ...(updater ? { bundle: { createUpdaterArtifacts: true, ...(nsisTemplate ? { windows: { nsis: { installMode: 'currentUser', template: nsisTemplate } } } : {}) }, plugins: { updater: { pubkey: process.env.OW_DESKTOP_UPDATE_PUBKEY ?? '', endpoints: [], dangerousInsecureTransportProtocol: true, windows: { installMode: 'quiet' } } } } : {}),
+  };
+  mkdirSync(OUT, { recursive: true });
+  const overlayFile = join(OUT, `tauri.${kind}.conf.json`);
+  writeFileSync(overlayFile, JSON.stringify(overlay, null, 2));
+  const args = ['tauri', 'build', '--config', JSON.stringify(overlayFile)];
+  if (test) args.push('--features', 'test-build');
+  if (bundle) args.push('--bundles', 'nsis'); else args.push('--no-bundle');
+  run('npx', args, { cwd: DESKTOP });
+  const exeName = `${overlay.mainBinaryName}.exe`;
+  const built = join(TARGET, 'release', exeName);
+  if (!existsSync(built)) throw new Error('no exe at ' + built);
+  return { built, exeName };
+}
+
+export function placeExe(kind, built, exeName) {
+  const dir = join(OUT, kind);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  copyFileSync(built, join(dir, exeName));
+  console.log(`built ${join(dir, exeName)}`);
+  return join(dir, exeName);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const kind = process.argv[2];
+  if (kind !== 'shipped' && kind !== 'test') throw new Error('usage: build.mjs shipped|test');
+  buildWeb(kind);
+  const { built, exeName } = buildShell(kind);
+  placeExe(kind, built, exeName);
+}

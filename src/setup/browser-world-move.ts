@@ -47,15 +47,16 @@ import { saveRegistry, storedRegistry, updateWorldEntry } from '../registry/regi
 import { attachSyncEngine, getCurrentSyncEngine, getCurrentSyncWorldId } from '../sync/sync-attach';
 import { isRekeyRunning, withIdMoveLock } from '../sync/rekey-run';
 import type { WorldRegistryEntry, WorldsRegistry } from '../core/types';
+import { appWords } from '../core/app-words';
 
 /** Said when a move did not reach its commit: the browser copy is still the world. */
 export const MOVE_DID_NOT_FINISH = (name: string) =>
-  `Moving "${name}" did not finish, so nothing changed: it is still in this browser.`;
+  import.meta.env.VITE_ATLAS_SHELL ? appWords('move.notFinished', { name }) : `Moving "${name}" did not finish, so nothing changed: it is still in this browser.`;
 
 export { MOVING_IN_ANOTHER_TAB };
 
 const REGISTRY_NOT_SAVED =
-  'Atlas could not save its list of worlds in this browser, so it stopped before changing anything. Free some space in this browser, then try again.';
+  import.meta.env.VITE_ATLAS_SHELL ? appWords('move.listNotSaved') : 'Atlas could not save its list of worlds in this browser, so it stopped before changing anything. Free some space in this browser, then try again.';
 
 export type MoveOutcome =
   | { ok: true; folderName: string; pathHint: string; leftBrowserCopy: boolean }
@@ -174,7 +175,7 @@ export async function moveBrowserWorldToFolder(world: WorldRegistryEntry, opts: 
   if (isRekeyRunning()) throw new PlainError('Wait for the id update to finish, then move the world.');
   const dir = world.folder.folder_name;
   // Its files still landing (#865): the move would wait on them holding every world click (gate G7).
-  if (liveLanding(dir)?.state === 'landing') throw new PlainError('Wait until this world is saved in this browser, then move it.');
+  if (liveLanding(dir)?.state === 'landing') throw new PlainError(import.meta.env.VITE_ATLAS_SHELL ? appWords('move.waitSaved') : 'Wait until this world is saved in this browser, then move it.');
   return withIdMoveLock(() => enqueueActivationTask(() => withWorldLock(dir, async () => {
     movingHere.add(world.id);
     try {

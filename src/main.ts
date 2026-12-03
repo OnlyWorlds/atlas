@@ -32,6 +32,7 @@ import { applyTheme } from './core/theme';
 import { installUnexpectedErrorReporter } from './ui/unexpected-errors';
 import { captureJoinCode } from './core/join-capture';
 import { captureOpenWorld } from './core/open-capture';
+import { flushBeforeLeavingWorld } from './core/leave-flush';
 import { isSignInCallback, startSignInCallback, type SignInOutcome } from './sync/onlyworlds-sign-in';
 import {
   deleteRegistryCopy, restoreRegistryAtBoot, resumeRegistryCopyWrites, stopRegistryCopyWrites,
@@ -137,6 +138,11 @@ if (document.readyState === 'loading') {
 // emits a no-op SW in dev unless explicitly enabled). The SW precaches the
 // app shell so atlas works offline after first load.
 registerServiceWorker();
+// The desktop shell's build hands the leave flush to the shell: a close waits
+// for it, and closes only when it says every flush wrote.
+if (import.meta.env.VITE_ATLAS_SHELL) {
+  (window as unknown as { __owShell?: { setLeaveFlush(fn: () => Promise<unknown>): void } }).__owShell?.setLeaveFlush(flushBeforeLeavingWorld);
+}
 // A tab from before a deploy asks for code files the deploy replaced.
 installStaleCodeRecovery();
 
@@ -149,7 +155,8 @@ installStaleCodeRecovery();
 // `OPFS` (origin-private filesystem) uses the SAME FileSystemDirectoryHandle
 // interface as the user-chosen folder, so the test exercises the real impl
 // end-to-end — only the handle source differs.
-if (import.meta.env.DEV) {
+// The desktop shell's test build (VITE_ATLAS_TEST_DOOR) carries the door too.
+if (import.meta.env.DEV || import.meta.env.VITE_ATLAS_TEST_DOOR) {
   // Stash on window without polluting the type system in production.
   (window as unknown as Record<string, unknown>).__atlasTestApi = {
     FsFolderStore,

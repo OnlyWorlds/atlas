@@ -20,6 +20,7 @@ import type { WorldRegistryEntry, WorldsRegistry } from './types';
 import { updateWorldEntry } from '../registry/registry';
 import { loadHandle } from '../store/handle-vault';
 import { hasLandingMarker, landingLockHeld, liveLanding, removeLandingMarker } from '../store/land-behind';
+import { appWords } from './app-words';
 
 /** The one OPFS directory every browser world lives in. */
 export const BROWSER_HOME = 'browser-worlds';
@@ -68,6 +69,12 @@ export async function browserHome(opts: { create?: boolean } = {}): Promise<File
 export async function deriveBrowserWorldHandle(
   entry: Pick<WorldRegistryEntry, 'folder'>,
 ): Promise<FileSystemDirectoryHandle> {
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    // The app (P13): a view-only copy is its memory; after a start it is gone.
+    const held = (window as unknown as { __owMemoryWorlds?: Map<string, FileSystemDirectoryHandle> }).__owMemoryWorlds?.get(entry.folder.folder_name);
+    if (held) return held;
+    if (entry.folder.folder_name.startsWith('memory-')) throw Object.assign(new Error('a copy held in memory only'), { name: 'NotFoundError' });
+  }
   const home = await browserHome();
   return home.getDirectoryHandle(entry.folder.folder_name, { create: false });
 }
@@ -88,9 +95,9 @@ export type WorldHandleResult =
   | { kind: 'failed' };
 
 /** Said when a world is opened, deleted or downloaded while another tab lands it (contract L4', L8'). */
-export const LANDING_IN_ANOTHER_TAB = (doing: 'Open' | 'Delete') => `This world is still being saved in this browser in another tab. ${doing} it once that finishes.`;
+export const LANDING_IN_ANOTHER_TAB = (doing: 'Open' | 'Delete') => import.meta.env.VITE_ATLAS_SHELL ? appWords('landing.stillSaving', { doing }) : `This world is still being saved in this browser in another tab. ${doing} it once that finishes.`;
 /** Said when a world whose landing failed here is clicked before its cleanup ends. */
-export const LANDING_FAILED_HERE = 'This world could not be saved in this browser.';
+export const LANDING_FAILED_HERE = import.meta.env.VITE_ATLAS_SHELL ? appWords('landing.failedHere') : 'This world could not be saved in this browser.';
 
 /**
  * A landing that died (its marker stands, no tab holds its lock), decided by
@@ -181,7 +188,7 @@ export async function removeBrowserWorldDir(
 }
 
 /** Said to a tab that tries to open a world another tab is moving to a folder (contract §4.4). */
-export const MOVING_IN_ANOTHER_TAB = 'This world is moving to a folder in another tab. Open it once that finishes.';
+export const MOVING_IN_ANOTHER_TAB = import.meta.env.VITE_ATLAS_SHELL ? appWords('move.stillMoving') : 'This world is moving to a folder in another tab. Open it once that finishes.';
 
 /** Mark a browser world as cleared by the browser. Pure; the caller saves. */
 export function markWorldCleared(reg: WorldsRegistry, worldId: string, at = new Date().toISOString()): WorldsRegistry {
@@ -191,4 +198,11 @@ export function markWorldCleared(reg: WorldsRegistry, worldId: string, at = new 
 /** Clear the mark (its directory is back, or a restore finished). Pure. */
 export function unmarkWorldCleared(reg: WorldsRegistry, worldId: string): WorldsRegistry {
   return updateWorldEntry(reg, worldId, { cleared_at: undefined });
+}
+
+// The desktop app's roads (round B, P13: the staged copies' sweep and drop) read these three here,
+// never by a dynamic import of this module: that puts every export of it in the shell bundle, among
+// them a name (opfsRoot) the shipped build's check reads as the test door's.
+if (import.meta.env.VITE_ATLAS_SHELL) {
+  (globalThis as unknown as { __owBrowserWorlds?: unknown }).__owBrowserWorlds = { isBrowserWorld, markWorldCleared, removeBrowserWorldDir };
 }

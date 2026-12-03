@@ -33,6 +33,7 @@ import type { WorldMeta, WorldRegistryEntry } from '../core/types';
 import type { FolderStore } from '../store/folder-store';
 import { BaseModal } from '../ui/modal-base';
 import { commitTourKeep } from './tour-engine';
+import { appWords } from '../core/app-words';
 
 export type KeepOutcome =
   | { kind: 'kept'; entry: WorldRegistryEntry }
@@ -81,8 +82,8 @@ export async function keepTourWorldNow(worldId: string, opts: { quiet?: boolean;
     const opened = await activateWorld(worldId, toastManager, { quietRekey: true });
     if (!opened || !isOpen(worldId)) {
       return refuse(new PlainError(opts.finishing
-        ? `Atlas could not open ${name} to keep it. Close any other tab that has it open; Atlas tries again the next time it starts.`
-        : `Atlas could not open ${name} to keep it. Close any other tab that has it open, then press Keep this world again.`));
+        ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('tour.keepHeldLater', { name }) : `Atlas could not open ${name} to keep it. Close any other tab that has it open; Atlas tries again the next time it starts.`)
+        : (import.meta.env.VITE_ATLAS_SHELL ? appWords('tour.keepHeld', { name }) : `Atlas could not open ${name} to keep it. Close any other tab that has it open, then press Keep this world again.`)));
     }
   }
   const store = getActiveStore()!;
@@ -136,10 +137,33 @@ export async function keepTourWorldNow(worldId: string, opts: { quiet?: boolean;
 
   // K4.
   if (!commitTourKeep(worldId)) {
-    return refuse(new PlainError(`Atlas could not save your list of worlds, so keeping ${name} did not finish. Free some space in this browser, then press Keep this world again; Atlas also finishes it the next time it starts.`));
+    return refuse(new PlainError(import.meta.env.VITE_ATLAS_SHELL ? appWords('tour.keepFull', { name }) : `Atlas could not save your list of worlds, so keeping ${name} did not finish. Free some space in this browser, then press Keep this world again; Atlas also finishes it the next time it starts.`));
   }
   patchSlice('ui', { ...getState().ui, sidebarMode: 'elements' });
-  if (!opts.quiet) toastManager.success(`${name} is yours now. It lives in this browser.`);
+  // The app (the owner's ruling, Ask 2b.2): a keep finished at a start or a teardown goes into the
+  // home folder when one is set, with no question; with none, it stays kept inside the app, said so.
+  if (import.meta.env.VITE_ATLAS_SHELL && opts.finishing) {
+    if (unrewritten.length > 0) {
+      const { unrewrittenMessage } = await import('../ui/rekey-modal');
+      toastManager.error(unrewrittenMessage(unrewritten), 10_000);
+    }
+    const keptEntry = getState().registry.worlds.find(w => w.id === worldId) ?? entry;
+    const keptName = keptEntry.name || name;
+    if (getState().atlasRoot) {
+      const { readyHome, MoveBrowserWorldModal } = await import('../ui/move-browser-world-modal');
+      const ready = await readyHome(toastManager);
+      if (ready) {
+        await new MoveBrowserWorldModal(keptEntry, toastManager).start(ready, {
+          success: appWords('tour.finishedInFolder', { name: keptName }),
+          failed: appWords('tour.keptNotMoved', { name: keptName }),
+        });
+        return { kind: 'kept', entry: getState().registry.worlds.find(w => w.id === worldId) ?? keptEntry };
+      }
+    }
+    toastManager.info(appWords('tour.keptNoHome', { name: keptName }), 12_000);
+    return { kind: 'kept', entry: keptEntry };
+  }
+  if (!opts.quiet) toastManager.success(import.meta.env.VITE_ATLAS_SHELL ? appWords('tour.keptToast', { name }) : `${name} is yours now. It lives in this browser.`);
   if (unrewritten.length > 0) {
     const { unrewrittenMessage } = await import('../ui/rekey-modal');
     toastManager.error(unrewrittenMessage(unrewritten), 10_000);
@@ -203,7 +227,7 @@ export async function saveTourWorldToFolder(): Promise<boolean> {
   const name = kept.entry.name || 'The tour world';
   return new MoveBrowserWorldModal(kept.entry, toastManager).start(ready, {
     success: `${name} is yours now, in your OnlyWorlds folder.`,
-    failed: `${name} is yours and lives in this browser; moving it to your folder did not finish. Settings, This world, can move it.`,
+    failed: import.meta.env.VITE_ATLAS_SHELL ? appWords('tour.keptNotMoved', { name }) : `${name} is yours and lives in this browser; moving it to your folder did not finish. Settings, This world, can move it.`,
   });
 }
 

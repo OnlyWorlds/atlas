@@ -21,6 +21,8 @@ export function registerServiceWorker(): void {
   // `devOptions.enabled` is true. Guard so dev reloads aren't slowed by SW
   // intercept or stale caches.
   if (import.meta.env.DEV) return;
+  // The desktop shell's build registers no worker: its updates are the shell's.
+  if (import.meta.env.VITE_ATLAS_SHELL) return;
 
   // Lazy-import the virtual module; vitest aliases it to a stub. The import
   // must stay analysable: with `@vite-ignore`, Vite 8 left the specifier

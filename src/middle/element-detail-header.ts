@@ -56,6 +56,7 @@ import { choosable } from '../core/web-lens';
 import { openWebOn } from '../ui/open-web';
 import { waitsOnPin, waitsOnWorldPin } from '../core/saves-online';
 import { SEAT_SECRET_MISSING_LINE } from '../core/seat';
+import { appWords } from '../core/app-words';
 
 /**
  * Pending "auto-edit on next render" signal. When set to an element id, the
@@ -457,7 +458,7 @@ function buildSyncDot(el: Element): HTMLElement {
   let state: 'local' | 'synced' | 'dirty';
   if (!isApi) {
     icon = 'save';
-    title = filesWhereOf(worldEntry) === 'browser' ? 'Saved in this browser' : 'Saved to folder';
+    title = filesWhereOf(worldEntry) === 'browser' ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('element.savedInside') : 'Saved in this browser') : 'Saved to folder';
     state = 'local';
   } else {
     // By instant; an unreadable stamp shows as changed (conv. 190, R3), and so does a copy with no record

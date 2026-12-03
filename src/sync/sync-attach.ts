@@ -45,6 +45,7 @@ import { deleteRefusedLine, proposalAcceptedLine, proposalSentLine } from './pro
 import type { SyncResult } from '../core/types';
 import { recordPinState } from '../registry/pin-proof';
 import { rateWaitLine, waitWords } from './rate-wait';
+import { appWords } from '../core/app-words';
 
 let currentEngine: SyncEngine | null = null;
 let currentWorldId: string | null = null;
@@ -352,7 +353,7 @@ async function flushPendingOnAttach(
       // Notify the user — these writes were stuck from a prior session.
       // Neutral about WHO made them: the user's own offline
       // edits, or another tool's while Atlas was closed.
-      toastManager.success(`Uploaded ${synced} ${synced === 1 ? 'change that was' : 'changes that were'} waiting in ${inBrowser ? 'this browser' : 'the folder'}`);
+      toastManager.success(`Uploaded ${synced} ${synced === 1 ? 'change that was' : 'changes that were'} waiting in ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('kept.app.frag') : 'this browser') : 'the folder'}`);
     }
     if (result.failures.length > 0) {
       console.warn('[atlas:sync] flush-on-attach: some writes failed', result.failures);
@@ -786,7 +787,7 @@ let currentFolder: FolderStore | null = null;
 /** "in this browser" or "in the folder": where the syncing world keeps its edits (1.17). */
 function savedPlaceOfSyncWorld(): string {
   const id = getCurrentSyncWorldId();
-  return filesWhereOf(getState().registry.worlds.find(w => w.id === id)) === 'browser' ? 'in this browser' : 'in the folder';
+  return filesWhereOf(getState().registry.worlds.find(w => w.id === id)) === 'browser' ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('kept.inside.frag') : 'in this browser') : 'in the folder';
 }
 
 /** Whose `API-Pin` the attached engine's world sends: the World PIN, or a seat's secret. */

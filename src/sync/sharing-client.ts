@@ -182,7 +182,8 @@ export class SharingClient {
   private fetchFn: typeof fetch;
 
   constructor(opts: SharingClientOptions) {
-    this.baseUrl = (opts.baseUrl ?? SHARING_BASE_URL).replace(/\/+$/, '');
+    // the desktop app's test build: dev-api-base's switch (keel's test site), registered by that module (round B, P12)
+    this.baseUrl = (opts.baseUrl ?? (import.meta.env.VITE_ATLAS_SHELL ? ((globalThis as unknown as { __owDevApi?: { origin(): string | null } }).__owDevApi?.origin() ? `${(globalThis as unknown as { __owDevApi: { origin(): string } }).__owDevApi.origin()}/api/sharing` : SHARING_BASE_URL) : SHARING_BASE_URL)).replace(/\/+$/, '');
     this.apiKey = opts.apiKey;
     this.pin = opts.pin;
     this.fetchFn = opts.fetchFn ?? fetch.bind(globalThis);

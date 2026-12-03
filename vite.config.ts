@@ -1,11 +1,20 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 /** The CSP has one home, public/_headers (what Pages serves, #302); preview serves the same line so a walk runs under it. */
 const CSP = readFileSync('public/_headers', 'utf8').match(/Content-Security-Policy: (.+)/)?.[1]?.trim() ?? '';
 
+/**
+ * The desktop shell's build (desktop/, contract S2): no service worker, no
+ * manifest, and `virtual:pwa-register` resolves to the stub Vitest already
+ * uses. The web build never reads the flag.
+ */
+const SHELL = Boolean(process.env.VITE_ATLAS_SHELL);
+
 export default defineConfig({
+  ...(SHELL ? { resolve: { alias: { 'virtual:pwa-register': fileURLToPath(new URL('./tests/fixtures/pwa-register-stub.ts', import.meta.url)) } } } : {}),
   // Absolute: the app is served at more than the root since Sign in with
   // OnlyWorlds (`/signin/callback`, public/_redirects), and a relative './'
   // resolved its scripts under /signin/ there (a review gate's G1).
@@ -40,7 +49,7 @@ export default defineConfig({
       },
     },
   },
-  plugins: [
+  plugins: SHELL ? [] : [
     VitePWA({
       // 'prompt': 'autoUpdate' reloaded the page under a returning
       // visitor the moment a new deploy's worker took over (they saw the old

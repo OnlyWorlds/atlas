@@ -1,0 +1,20 @@
+{
+  "name": "onlyworlds-desktop",
+  "version": "1.125.51",
+  "private": true,
+  "license": "MIT",
+  "description": "The OnlyWorlds desktop app, rung one: Atlas at the pin in a Tauri 2 shell",
+  "scripts": {
+    "build:shipped": "node scripts/build.mjs shipped",
+    "build:test": "node scripts/build.mjs test",
+    "start:test": "node scripts/start-test.mjs",
+    "build:update-pair": "node scripts/build-update-pair.mjs",
+    "suite": "node scripts/link-fixtures.mjs && playwright test -c suite/playwright.config.ts",
+    "suite:shipped": "node scripts/link-fixtures.mjs && playwright test -c suite/playwright.shipped.config.ts",
+    "check:copies": "node scripts/check-copies.mjs",
+    "check:web": "node scripts/check-web.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.6"
+  }
+}

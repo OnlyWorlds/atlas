@@ -13,6 +13,8 @@
  * without opening it; the activation heals the mirror from world.json.
  */
 
+import { appWords } from './app-words';
+
 export interface CopyOf {
   /** The world this is a copy of (`snapshot_of`), when the file says. */
   world_id?: string;
@@ -113,5 +115,9 @@ export function copyLine(name: string, copy: CopyOf, worldHere: boolean): string
 
 /** The success line of every door that opens a copy (the world file's, the public link's). */
 export function openedCopyLine(name: string, copy: CopyOf): string {
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    // The app (P13): a copy is held in memory only, and says so.
+    return appWords('copy.openedInMemory', { copy: copyPhrase(name, copy) });
+  }
   return `Opened ${copyPhrase(name, copy)}.`;
 }

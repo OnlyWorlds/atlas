@@ -143,6 +143,8 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
   // older text never overwrites a newer one.
   const latestSave = new Map<string, number>();
   let saveSeq = 0;
+  // The desktop shell's build: saves that did not reach the folder, counted for its close gate.
+  let persistFailures = 0;
   // Track last-seen elements array reference so we only rebuild the autolink
   // index (and dispatch a tx) when state.data.elements actually swaps.
   let lastSeenElementsRef: Element[] | null = null;
@@ -490,6 +492,14 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
         };
       }
     }
+    // The desktop shell's build: the leave flush rejects when its text did
+    // not reach the folder, so the shell's close waits (contract §8).
+    if (import.meta.env.VITE_ATLAS_SHELL) {
+      const failedBefore = persistFailures;
+      return flushPendingSave().then(() => {
+        if (persistFailures !== failedBefore) throw new Error('The scene did not save.');
+      });
+    }
     return flushPendingSave();
   }
   window.addEventListener('pagehide', onPageHide);
@@ -594,6 +604,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
       // sync dot (sets data-state via local_updated_at vs server_updated_at)
       // is now the single source of truth for save/sync visual feedback.
     } catch (err) {
+      if (import.meta.env.VITE_ATLAS_SHELL) persistFailures++;
       console.error('[writing-workspace] save failed', err);
       showProblem(err, {
         doing: 'saving this scene',

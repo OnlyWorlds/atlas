@@ -25,6 +25,7 @@ import { showProblem } from '../ui/problem-fixes';
 import { isNarrowSidebar, openDrawer } from '../layout/narrow-layout';
 import { isCoarsePointer } from '../core/pointer';
 import { lanternLineHtml } from '../core/ow-site';
+import { appWords } from '../core/app-words';
 import { landingAccountWorldsHtml } from './landing-account-worlds';
 import { openAccountWorld, refreshAccountWorlds, remoteAccountWorlds } from '../sync/account-worlds';
 
@@ -103,7 +104,7 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
         <header class="atlas-room-header"><h1>Welcome back</h1></header>
         <div class="atlas-welcome-empty">
           <p>Atlas found the folder you set up before on this device: <code>${escapeText(atlasRootRecoverable.folderName)}</code>.</p>
-          <p class="atlas-welcome-hint">Your worlds are still on disk. Allow the folder again below to bring the list back.</p>
+          <p class="atlas-welcome-hint">${import.meta.env.VITE_ATLAS_SHELL ? appWords('welcome.relinkHint') : 'Your worlds are still on disk. Allow the folder again below to bring the list back.'}</p>
           <div class="atlas-welcome-actions">
             <button class="atlas-btn-entry" data-action="recover-atlas">Re-link OnlyWorlds folder</button>
           </div>
@@ -196,8 +197,8 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
         // Entry; the demo door is Standard, the everyday button. The words and
         // the short sublines are Titus's (2026-10-28).
         choice('start-world', 'atlas-btn-entry', 'Create a world', folderMode
-          ? 'In a folder or in this browser'
-          : 'In this browser'),
+          ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('welcome.createInFolder') : 'In a folder or in this browser')
+          : (import.meta.env.VITE_ATLAS_SHELL ? appWords('welcome.createInside') : 'In this browser')),
         // #113: the demo world as the user's own copy (needs browser storage).
         choice('try-demo', 'atlas-btn-primary', 'Explore', 'An example world'),
       ].join('');
@@ -231,7 +232,7 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
         <div class="atlas-landing atlas-landing-compact">
           <div class="atlas-landing-hero">
             <a class="atlas-landing-siglink" href="https://www.onlyworlds.com" target="_blank"
-              rel="noopener noreferrer" title="onlyworlds.com" aria-label="Open onlyworlds.com in a new tab">
+              rel="noopener noreferrer" title="onlyworlds.com" aria-label="${import.meta.env.VITE_ATLAS_SHELL ? appWords('welcome.sigilLabel') : 'Open onlyworlds.com in a new tab'}">
               <video class="atlas-landing-sigil" autoplay loop muted playsinline
                 src="${import.meta.env.BASE_URL}ow-logo.mp4" aria-hidden="true"></video>
             </a>
@@ -373,7 +374,7 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
           'create-local': `
             <span class="material-symbols-outlined atlas-grounded-detail-icon">create_new_folder</span>
             <h3>Create a world</h3>
-            <p>A new world, in your OnlyWorlds folder or in this browser: the dialog asks. It is plain files, works offline, and can go online later.</p>
+            ${import.meta.env.VITE_ATLAS_SHELL ? appWords('welcome.createDetail') : '<p>A new world, in your OnlyWorlds folder or in this browser: the dialog asks. It is plain files, works offline, and can go online later.</p>'}
             <p class="atlas-grounded-detail-hint">Click the icon to start</p>`,
           'new-api': `
             <span class="material-symbols-outlined atlas-grounded-detail-icon">cloud_upload</span>

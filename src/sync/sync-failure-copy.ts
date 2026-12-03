@@ -14,6 +14,7 @@
 import type { PerElementFailure } from '../core/types';
 import { isFileBusyError } from '../store/fs-utils';
 import { KIND_WAITS_MESSAGE, faultFieldWords } from './kind-fault';
+import { appWords } from '../core/app-words';
 
 export type FailureKind = 'foreign_id' | 'id_in_use' | 'too_large' | 'over_limit' | 'file_busy' | 'host_refused' | 'not_yours' | 'keeper_only' | 'review_mark' | 'replaced_held' | 'wrong_kind' | 'other';
 
@@ -105,11 +106,11 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
   const parts: string[] = [];
   const foreign = byKind.get('foreign_id');
   if (foreign) {
-    parts.push(`${plural(foreign.length, 'element', 'elements')} could not upload because ${foreign.length === 1 ? 'its id already belongs' : 'their ids already belong'} to another OnlyWorlds world. This happens with ${inBrowser ? 'a copied or imported world' : 'a copied or imported folder'}, or a world taken online a second time. ${foreign.length === 1 ? 'It stays safe' : 'They stay safe'} ${inBrowser ? 'in this browser' : 'on your disk'}, and Settings, under This world, can give ${foreign.length === 1 ? 'it a new id' : 'them new ids'}.`);
+    parts.push(`${plural(foreign.length, 'element', 'elements')} could not upload because ${foreign.length === 1 ? 'its id already belongs' : 'their ids already belong'} to another OnlyWorlds world. This happens with ${inBrowser ? 'a copied or imported world' : 'a copied or imported folder'}, or a world taken online a second time. ${foreign.length === 1 ? 'It stays safe' : 'They stay safe'} ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('kept.inside.frag') : 'in this browser') : 'on your disk'}, and Settings, under This world, can give ${foreign.length === 1 ? 'it a new id' : 'them new ids'}.`);
   }
   const inUse = byKind.get('id_in_use');
   if (inUse) {
-    parts.push(`${plural(inUse.length, 'element', 'elements')} could not upload because ${inUse.length === 1 ? 'its id is' : 'their ids are'} already in use on OnlyWorlds. ${inUse.length === 1 ? 'It stays safe' : 'They stay safe'} ${inBrowser ? 'in this browser' : 'on your disk'}, and Settings, under This world, can give ${inUse.length === 1 ? 'it a new id' : 'them new ids'}.`);
+    parts.push(`${plural(inUse.length, 'element', 'elements')} could not upload because ${inUse.length === 1 ? 'its id is' : 'their ids are'} already in use on OnlyWorlds. ${inUse.length === 1 ? 'It stays safe' : 'They stay safe'} ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('kept.inside.frag') : 'in this browser') : 'on your disk'}, and Settings, under This world, can give ${inUse.length === 1 ? 'it a new id' : 'them new ids'}.`);
   }
   const large = byKind.get('too_large');
   if (large) {
@@ -124,7 +125,7 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
       // The first two by field and value, so the person can find them; Settings lists every one.
       const shown = named.slice(0, 2).map(f => `${faultFieldWords(f.kind_fault!)} ${f.kind_fault!.value}`).join(', ');
       const more = n > 2 ? `, and ${n - 2} more` : '';
-      const stays = `${n === 1 ? 'It stays' : 'They stay'} ${inBrowser ? 'in this browser' : 'on your disk'}.`;
+      const stays = `${n === 1 ? 'It stays' : 'They stay'} ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('kept.inside.frag') : 'in this browser') : 'on your disk'}.`;
       // Whole numbers alone keep their own words; a text field among them gets the words for both kinds.
       parts.push(named.every(f => f.kind_fault!.kind !== 'text')
         ? `${plural(n, 'element was', 'elements were')} not sent: ${n === 1 ? 'a field that takes' : 'fields that take'} only a whole number ${n === 1 ? 'holds' : 'hold'} something else (${shown}${more}), which OnlyWorlds would not keep as written. Change ${n === 1 ? 'it' : 'each'} to a whole number, such as 12, to let ${n === 1 ? 'it' : 'them'} sync. ${stays}`
@@ -143,7 +144,7 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
     const bytes = overLimit.some(f => !isLinkLimit(f));
     const which = links && bytes ? '1 MB of text and links, or 5,000 links' : links ? '5,000 links' : '1 MB of text and links';
     const fix = links && bytes ? 'Shorten a text or remove some links' : links ? 'Remove some links' : 'Shorten a text';
-    parts.push(`${plural(n, 'element holds', 'elements hold')} more than OnlyWorlds takes in one element: ${which}. ${fix}, or split ${n === 1 ? 'it' : 'them'} over more than one element, to let ${n === 1 ? 'it' : 'them'} sync. ${n === 1 ? 'It stays' : 'They stay'} ${inBrowser ? 'in this browser' : 'on your disk'}.`);
+    parts.push(`${plural(n, 'element holds', 'elements hold')} more than OnlyWorlds takes in one element: ${which}. ${fix}, or split ${n === 1 ? 'it' : 'them'} over more than one element, to let ${n === 1 ? 'it' : 'them'} sync. ${n === 1 ? 'It stays' : 'They stay'} ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('kept.inside.frag') : 'in this browser') : 'on your disk'}.`);
   }
   // Counted by element: the world's own sync record can report twice in one
   // round (the world step and the round's end), and it is one change.
@@ -152,7 +153,7 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
   const busyPull = [...new Set(byKind.get('file_busy')?.filter(f => f.operation === 'read').map(f => f.element_id) ?? [])];
   if (busyPull.length > 0) {
     parts.push(inBrowser
-      ? `${plural(busyPull.length, 'newer copy', 'newer copies')} from OnlyWorlds could not be saved because another Atlas tab was saving to this world. Refresh in a moment to try again.`
+      ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('sync.pullHeldInside', { count: busyPull.length }) : `${plural(busyPull.length, 'newer copy', 'newer copies')} from OnlyWorlds could not be saved because another Atlas tab was saving to this world. Refresh in a moment to try again.`)
       : `${plural(busyPull.length, 'newer copy', 'newer copies')} from OnlyWorlds could not be saved because another program was using ${busyPull.length === 1 ? 'its file' : 'their files'} in this world's folder. A cloud sync app such as OneDrive or Dropbox, or antivirus, often does this. Refresh in a moment to try again.`);
   }
   // An upload's held file: "in a moment" only where the round armed the
@@ -162,11 +163,11 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
   const busyUp = byKind.get('file_busy')?.filter(f => f.operation !== 'read') ?? [];
   const ids = (fs: PerElementFailure[]): string[] => [...new Set(fs.map(f => f.element_id))];
   const heldBy = (n: number): string => inBrowser
-    ? 'another Atlas tab was saving to this world'
+    ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('sync.heldInside.frag') : 'another Atlas tab was saving to this world')
     : `another program was using ${n === 1 ? 'its file' : 'their files'} in this world's folder. A cloud sync app such as OneDrive or Dropbox, or antivirus, often does this`;
   const againFor = (fs: PerElementFailure[]): string => fs.every(f => f.retry_armed)
     ? 'Atlas tries again in a moment.' : 'Atlas tries again with your next save.';
-  const place = inBrowser ? 'in this browser' : 'on your disk';
+  const place = inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('kept.inside.frag') : 'in this browser') : 'on your disk';
   const noted = busyUp.filter(f => f.local_step === 'note');
   const notedEdits = busyUp.filter(f => f.local_step === 'note_edit');
   const putBack = busyUp.filter(f => f.local_step === 'put_back');
@@ -192,11 +193,11 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
   }
   if (busy.length > 0) {
     const n = ids(busy).length;
-    parts.push(`${plural(n, 'change', 'changes')} could not sync yet because ${heldBy(n)}. ${n === 1 ? 'It is' : 'They are'} saved ${inBrowser ? 'in this browser' : 'on your disk'}. ${againFor(busy)}`);
+    parts.push(`${plural(n, 'change', 'changes')} could not sync yet because ${heldBy(n)}. ${n === 1 ? 'It is' : 'They are'} saved ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('kept.inside.frag') : 'in this browser') : 'on your disk'}. ${againFor(busy)}`);
   }
   const hostRefused = byKind.get('host_refused');
   if (hostRefused) {
-    const place = inBrowser ? 'in this browser' : 'on your disk';
+    const place = inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('kept.inside.frag') : 'in this browser') : 'on your disk';
     // Two tiers: the "Blocked" page names its usual cause; any other refusal by the host is said without a guess.
     for (const blocked of [true, false]) {
       const tier = hostRefused.filter(f => (f.host_blocked === true) === blocked);
@@ -208,7 +209,7 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
   }
   const notYours = byKind.get('not_yours');
   if (notYours) {
-    const place = inBrowser ? 'in this browser' : 'on your disk';
+    const place = inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('kept.inside.frag') : 'in this browser') : 'on your disk';
     const world = notYours.filter(f => f.type === 'world').length > 0;
     const els = notYours.filter(f => f.type !== 'world').length;
     if (els > 0) parts.push(`${plural(els, 'change', 'changes')} could not sync because this world lets Atlas change only what it made: ${els === 1 ? 'that element was' : 'those elements were'} made by someone else. ${els === 1 ? 'The change stays' : 'The changes stay'} ${place}.`);
@@ -217,7 +218,7 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
   const keeper = byKind.get('keeper_only');
   if (keeper) {
     const n = new Set(keeper.map(f => f.element_id)).size;
-    parts.push(`${plural(n, 'change', 'changes')} could not sync because only the owner and co-builders can change ${n === 1 ? 'that element' : 'those elements'}. Ask one of them. ${n === 1 ? 'The change stays' : 'The changes stay'} ${inBrowser ? 'in this browser' : 'on your disk'}.`);
+    parts.push(`${plural(n, 'change', 'changes')} could not sync because only the owner and co-builders can change ${n === 1 ? 'that element' : 'those elements'}. Ask one of them. ${n === 1 ? 'The change stays' : 'The changes stay'} ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('kept.inside.frag') : 'in this browser') : 'on your disk'}.`);
   }
   // Not counted as sent, so the next round sends it again as a create: keel answers that it holds it,
   // and Atlas compares the two copies (adopts the same content, holds other content for the person).
@@ -229,7 +230,7 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
   const reviewMark = byKind.get('review_mark');
   if (reviewMark) {
     const n = new Set(reviewMark.map(f => f.element_id)).size;
-    parts.push(`${plural(n, 'element', 'elements')} could not sync because ${n === 1 ? 'it carries a review mark' : 'they carry review marks'} made by someone else, and only the owner and co-builders can send such a mark. Settings, under This world, ${n === 1 ? 'names it' : 'names them'}. ${n === 1 ? 'It stays' : 'They stay'} ${inBrowser ? 'in this browser' : 'on your disk'}.`);
+    parts.push(`${plural(n, 'element', 'elements')} could not sync because ${n === 1 ? 'it carries a review mark' : 'they carry review marks'} made by someone else, and only the owner and co-builders can send such a mark. Settings, under This world, ${n === 1 ? 'names it' : 'names them'}. ${n === 1 ? 'It stays' : 'They stay'} ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('kept.inside.frag') : 'in this browser') : 'on your disk'}.`);
   }
   const other = byKind.get('other');
   if (other) {

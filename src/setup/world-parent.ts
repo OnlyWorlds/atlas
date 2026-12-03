@@ -11,15 +11,16 @@ import { getState } from '../core/state';
 import { hasFolderMode, knownOpfsStatus } from '../core/capabilities';
 import { isBrowserWorld } from '../core/browser-worlds';
 import { loadUiPrefs } from '../core/ui-prefs';
+import { appWords } from '../core/app-words';
 
 export type WorldWhere = 'folder' | 'browser';
 
 /** The browser row's caption: where the loss model is said before it matters. */
-export const WHERE_BROWSER_CAPTION =
+export const WHERE_BROWSER_CAPTION = import.meta.env.VITE_ATLAS_SHELL ? appWords('where.insideCaption') :
   'Only this browser can open it, and clearing its site data (or closing a private window) removes it. You can move it to a folder or download it later.';
 
 /** Said instead of the question on a browser without the folder picker. */
-export const WHERE_BROWSER_ONLY_LINE = 'It lives in this browser.';
+export const WHERE_BROWSER_ONLY_LINE = import.meta.env.VITE_ATLAS_SHELL ? appWords('where.insideOnly') : 'It lives in this browser.';
 
 /**
  * The row the where-question pre-selects (`ui/where-choice.ts`): the home
@@ -27,6 +28,10 @@ export const WHERE_BROWSER_ONLY_LINE = 'It lives in this browser.';
  * always this browser without the folder picker).
  */
 export function defaultWorldWhere(): WorldWhere {
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    // The app (P13): a new world goes in a folder, always.
+    return 'folder';
+  }
   if (!hasFolderMode()) return 'browser';
   if (getState().atlasRoot) return 'folder';
   // This browser's storage refused or is full: the row that can work.
@@ -56,6 +61,10 @@ export function keepsABrowserWorld(): boolean {
  * persisted (built as a lean pending Titus's ruling).
  */
 export function askBrowserToKeepWorlds(say?: (line: string) => void): void {
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    // The app never asks to keep its storage (P17), and says no Firefox note.
+    return;
+  }
   const storage = (navigator as unknown as { storage?: { persist?: () => Promise<boolean>; persisted?: () => Promise<boolean> } }).storage;
   if (typeof storage?.persist !== 'function') return;
   void storage.persist().catch(() => {});
@@ -69,6 +78,10 @@ export function askBrowserToKeepWorlds(say?: (line: string) => void): void {
  * user's own.
  */
 export function requestPersistOnFirstBrowserWorld(say?: (line: string) => void): void {
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    // The app never asks to keep its storage (P17).
+    return;
+  }
   if (keepsABrowserWorld()) return;
   askBrowserToKeepWorlds(say);
 }

@@ -11,6 +11,7 @@ import { getState } from '../core/state';
 import { hasFolderMode } from '../core/capabilities';
 import { filesWhereOf } from '../core/browser-worlds';
 import { isCoarsePointer } from '../core/pointer';
+import { appWords } from '../core/app-words';
 
 /**
  * A line that names a mouse or key gesture carries its touch line (#279):
@@ -53,7 +54,7 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
       'in a world on OnlyWorlds, press the OnlyWorlds mark beside its name to open it on onlyworlds.com (signed in there) or in another tool, or to copy its link',
       'opened from onlyworlds.com, your world asks for your World PIN when you first change it: press Add PIN at the bottom, give the four digits you chose on onlyworlds.com, and your changes save there; until then they are kept here',
       "once the world holds more than its strand, press Strand beside the picture to see it: the story, an event in it, where it happened, its main character and where they are now; a part's name opens its page (a story kept in a room opens there, and its menu has Open its page), and its ⋯ menu holds Edit here, the room that edits it (Edit in the writing room, Edit in Charts, or Pin it on a map, Create a map while the world has none) and Use another; Picture and Strand keep your place on Home",
-      "a short line above the story, the event, where it happened and the main character takes you where it can grow, its link in the words: the writing room, the timeline in Charts, a map, the main character's page; it goes once you have opened that room or page, or pinned the place, or on its ×, in this browser only",
+      import.meta.env.VITE_ATLAS_SHELL ? appWords('help.strandLine') : "a short line above the story, the event, where it happened and the main character takes you where it can grow, its link in the words: the writing room, the timeline in Charts, a map, the main character's page; it goes once you have opened that room or page, or pinned the place, or on its ×, in this browser only",
       "on the Picture the strand's parts stand first, in the same places every time, with everything else beside and below them",
     ],
   },

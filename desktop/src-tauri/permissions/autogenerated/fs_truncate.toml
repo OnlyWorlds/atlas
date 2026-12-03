@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-fs-truncate"
+description = "Enables the fs_truncate command without any pre-configured scope."
+commands.allow = ["fs_truncate"]
+
+[[permission]]
+identifier = "deny-fs-truncate"
+description = "Denies the fs_truncate command without any pre-configured scope."
+commands.deny = ["fs_truncate"]

@@ -22,8 +22,13 @@ export function onLeaveWorld(fn: Flush): () => void {
   return () => { flushes.delete(fn); };
 }
 
-/** Run every registered flush and wait for all of them. Never throws. */
-export async function flushBeforeLeavingWorld(): Promise<void> {
+/**
+ * Run every registered flush and wait for all of them. Never throws. In the
+ * desktop shell's build it also says whether every flush wrote: the shell's
+ * close and an update's install wait for `true`.
+ */
+export async function flushBeforeLeavingWorld(): Promise<void | boolean> {
+  if (import.meta.env.VITE_ATLAS_SHELL) return flushAndSay();
   if (flushes.size === 0) return;
   const results = await Promise.allSettled([...flushes].map(fn => Promise.resolve().then(fn)));
   for (const r of results) {
@@ -35,5 +40,34 @@ export async function flushBeforeLeavingWorld(): Promise<void> {
     void import('../ui/problem-fixes').then(({ showProblem }) => {
       showProblem(reason, { doing: 'saving your last changes before leaving the world' });
     }).catch(() => {});
+  }
+}
+
+/**
+ * The desktop shell's flush (contract §8): the same flushes, said the same way,
+ * and `true` only when every one wrote. A room that catches its own failure
+ * (the knowledge and share rooms resolve after a refused save) is read by the
+ * shell's write watch: a write its adapter could not commit while the flushes
+ * ran is a flush that did not write.
+ */
+async function flushAndSay(): Promise<boolean> {
+  const shell = (globalThis as unknown as { __owShell?: { watchWrites(): { failed(): boolean; stop(): void } } }).__owShell;
+  const watch = shell?.watchWrites();
+  try {
+    if (flushes.size === 0) return true;
+    const results = await Promise.allSettled([...flushes].map(fn => Promise.resolve().then(fn)));
+    let wrote = true;
+    for (const r of results) {
+      if (r.status !== 'rejected') continue;
+      wrote = false;
+      console.warn('[atlas] a pending save failed while leaving the world:', r.reason);
+      const reason = r.reason;
+      void import('../ui/problem-fixes').then(({ showProblem }) => {
+        showProblem(reason, { doing: 'saving your last changes before leaving the world' });
+      }).catch(() => {});
+    }
+    return wrote && !watch?.failed();
+  } finally {
+    watch?.stop();
   }
 }

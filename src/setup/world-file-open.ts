@@ -34,6 +34,7 @@ import { memoryDirectoryWith } from '../store/memory-dir';
 import { startLanding, type Landing } from '../store/land-behind';
 import { abandonLanding } from './browser-first-download';
 import { settleIfLandingFailed } from './landing-failed';
+import { appWords } from '../core/app-words';
 
 export type OpenWorldFileOutcome =
   | { kind: 'opened' | 'restored'; worldId: string }
@@ -61,7 +62,7 @@ export interface OpenWorldFileOpts {
 }
 
 const REGISTRY_NOT_SAVED =
-  'Atlas could not save its list of worlds in this browser, so the world file was not opened. Free some space in this browser, then try again.';
+  import.meta.env.VITE_ATLAS_SHELL ? appWords('file.listNotSaved') : 'Atlas could not save its list of worlds in this browser, so the world file was not opened. Free some space in this browser, then try again.';
 
 /** World ids being opened from a file in this tab. */
 const opening = new Set<string>();
@@ -187,6 +188,25 @@ async function openCopy(read: { worldId: string; worldName: string; files: World
   const sameHere = () => getState().registry.worlds.find(w => !w.cleared_at && sameCopy(w.copy_of, copy));
   const first = sameHere();
   if (first) return { kind: 'already', worldId: first.id };
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    // The app (P13): a view-only copy is held in memory only, never in the
+    // app's own storage; its row goes at the next start (the staged list's `memory`, `app.ts`).
+    // The memory is this window's `__owMemoryWorlds`, read where a world's directory is derived (`browser-worlds.ts`).
+    const dir = `memory-${freshId}`;
+    const json = new TextEncoder().encode(JSON.stringify(meta, null, 2) + '\n');
+    const held = window as unknown as { __owMemoryWorlds?: Map<string, FileSystemDirectoryHandle> };
+    (held.__owMemoryWorlds ??= new Map()).set(dir, await memoryDirectoryWith([...read.files.filter(f => f.path !== 'world.json'), { path: 'world.json', data: json }]));
+    const made = createLocalWorld(getState().registry, { name: read.worldName, folderName: dir, handleKey: `world-${freshId}`, pathHint: dir });
+    const next = updateWorldEntry(made.next, made.entry.id, { where: 'browser', copy_of: copy });
+    if (!saveRegistry(next)) throw new PlainError(REGISTRY_NOT_SAVED);
+    try {
+      const k = 'atlas_shell_staged_v1';
+      const l = JSON.parse(localStorage.getItem(k) ?? '[]') as Array<{ id: string }>;
+      localStorage.setItem(k, JSON.stringify([...(Array.isArray(l) ? l : []).filter(x => x.id !== made.entry.id), { id: made.entry.id, dir: dir, kind: 'memory' }]));
+    } catch { /* a full localStorage: the row stays as it is */ }
+    patchSlice('registry', next);
+    return { kind: 'copied', worldId: made.entry.id };
+  }
 
   const make = await openBrowserMake(read.worldName, freshId);
   let landing: Landing;
@@ -229,6 +249,10 @@ async function openRead(read: { worldId: string; worldName: string; files: World
   const first = placeOf(getState().registry, read.worldId);
   if (first.already) return { kind: 'already', worldId: first.already.id };
   const restore = first.restore;
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    // The app (P13): a cleared world restored goes into the home folder too, asked for first.
+    if (restore && opts.chooseWhere && !(await opts.chooseWhere())) return { kind: 'cancelled' };
+  }
   if (!restore && opts.chooseWhere && !(await opts.chooseWhere())) return { kind: 'cancelled' };
 
   let worldJson = read.files.find(f => f.path === 'world.json')!.data;
@@ -264,7 +288,7 @@ async function openRead(read: { worldId: string; worldName: string; files: World
     await make.abort().catch(() => {});
     const here = worldAlreadyHere(getState().registry, read.worldId);
     if (here) return { kind: 'already', worldId: here.id };
-    throw new PlainError('This world changed in another tab while the file was opening. Try again.');
+    throw new PlainError(import.meta.env.VITE_ATLAS_SHELL ? appWords('file.changedMeanwhile') : 'This world changed in another tab while the file was opening. Try again.');
   }
 
   let worldId: string;
@@ -301,5 +325,13 @@ async function openRead(read: { worldId: string; worldName: string; files: World
     throw err;
   }
   void settleIfLandingFailed(landing); // failed between its open and the commit (contract G6)
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    // The app (P13): staged on its way to the home folder; gone by the next start unless it gets there.
+    try {
+      const k = 'atlas_shell_staged_v1';
+      const l = JSON.parse(localStorage.getItem(k) ?? '[]') as Array<{ id: string }>;
+      localStorage.setItem(k, JSON.stringify([...(Array.isArray(l) ? l : []).filter(x => x.id !== worldId), { id: worldId, dir: make.dir, kind: restore ? 'restore' : 'new' }]));
+    } catch { /* a full localStorage: the row stays as it is */ }
+  }
   return { kind: restore ? 'restored' : 'opened', worldId };
 }
