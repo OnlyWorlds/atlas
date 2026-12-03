@@ -59,7 +59,7 @@ export const MOVE_CANCELLED = (name: string) =>
 
 /** Said after a cancel when the unfinished folder could not be removed yet (no browser word: it is about the drive). */
 export const MOVE_PART_LEFT = (folder: string) =>
-  `A part copy is left in your OnlyWorlds folder as "${folder}"; Atlas removes it the next time this world is moved.`;
+  `A part copy is left in your OnlyWorlds folder as "${folder}" while another program holds it; Atlas removes it on a later start or move.`;
 
 /**
  * The reason a move's signal is aborted with when the person cancels. Thrown
