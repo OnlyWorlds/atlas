@@ -15,7 +15,7 @@ import { ATLAS_ROOT_HANDLE_KEY } from '../core/constants';
 import { escapeText } from '../core/dom-utils';
 import { ensureWritable, loadHandle } from '../store/handle-vault';
 import { ensureAtlasRoot } from '../setup/world-doors';
-import { moveBrowserWorldToFolder, MOVE_DID_NOT_FINISH } from '../setup/browser-world-move';
+import { moveBrowserWorldToFolder, MOVE_DID_NOT_FINISH, MOVE_CANCELLED, MoveCancelled } from '../setup/browser-world-move';
 import { appWords } from '../core/app-words';
 
 function appRoot(): HTMLElement | null {
@@ -42,6 +42,9 @@ export async function readyHome(toasts: ToastManager): Promise<{ home: FileSyste
 }
 
 export class MoveBrowserWorldModal extends BaseModal {
+  /** The running move's Cancel; null when no move runs (Cancel then closes the dialog). */
+  private stopper: AbortController | null = null;
+
   constructor(private readonly world: WorldRegistryEntry, private readonly toasts: ToastManager) {
     super();
   }
@@ -53,7 +56,7 @@ export class MoveBrowserWorldModal extends BaseModal {
       <p class="atlas-modal-hint">Atlas copies the world into ${root ? `your OnlyWorlds folder, <code>${escapeText(root.pathHint ?? root.folderName)}</code>` : 'a folder on your drive'}, checks the copy, then ${import.meta.env.VITE_ATLAS_SHELL ? appWords('move.removes.frag') : 'removes it from this browser'}. In the folder, your AI and other tools can work on it.</p>
       ${root ? '' : '<p class="atlas-modal-hint">You pick that folder once; Atlas keeps your worlds in it as plain files.</p>'}`);
     confirm.focus();
-    cancel.addEventListener('click', () => this.hide());
+    cancel.addEventListener('click', () => this.cancelPressed(cancel, progress));
     confirm.addEventListener('click', async () => {
       // Locked from the click: readying the home folder can
       // take a dialog, a picker and a permission prompt, and a dialog closed
@@ -81,7 +84,7 @@ export class MoveBrowserWorldModal extends BaseModal {
     const { cancel, confirm, progress } = this.shell(
       `<p class="atlas-modal-hint">Atlas copies the world into your OnlyWorlds folder, <code>${escapeText(ready.hint)}</code>, checks the copy, then ${import.meta.env.VITE_ATLAS_SHELL ? appWords('move.removes.frag') : 'removes it from this browser'}.</p>`,
       `Moving "${this.world.name}" to your folder`);
-    cancel.addEventListener('click', () => this.hide());
+    cancel.addEventListener('click', () => this.cancelPressed(cancel, progress));
     confirm.hidden = true;
     this.lock(cancel, confirm, true);
     return this.run(ready, { cancel, confirm, progress }, lines);
@@ -111,6 +114,15 @@ export class MoveBrowserWorldModal extends BaseModal {
     };
   }
 
+  /** Cancel while a move runs stops the move (it takes itself back); otherwise it closes the dialog. */
+  private cancelPressed(cancel: HTMLButtonElement, progress: HTMLElement): void {
+    if (!this.stopper) { this.hide(); return; }
+    if (this.stopper.signal.aborted) return;
+    this.stopper.abort(new MoveCancelled());
+    cancel.disabled = true;
+    progress.textContent = 'Stopping: Atlas removes what it copied so far.';
+  }
+
   private lock(cancel: HTMLButtonElement, confirm: HTMLButtonElement, locked: boolean): void {
     confirm.disabled = locked;
     cancel.disabled = locked;
@@ -127,19 +139,38 @@ export class MoveBrowserWorldModal extends BaseModal {
     appRoot()?.setAttribute('inert', '');
     progress.hidden = false;
     progress.textContent = 'Getting the world ready…';
+    // Cancel works until the commit: the dialog stays locked (no Escape, no
+    // click outside), and the button stops the move, never just the dialog.
+    const stopper = new AbortController();
+    this.stopper = stopper;
+    cancel.disabled = false;
     let outcome: Awaited<ReturnType<typeof moveBrowserWorldToFolder>> | null = null;
     let refusal: unknown = null;
     try {
       outcome = await moveBrowserWorldToFolder(w, {
         home: ready.home,
         homeHint: ready.hint,
-        onProgress: (done, total) => { progress.textContent = `Copying: ${done} of ${total} files`; },
+        signal: stopper.signal,
+        onProgress: (done, total) => { if (!stopper.signal.aborted) progress.textContent = `Copying: ${done} of ${total} files`; },
+        onCommitting: () => {
+          cancel.disabled = true;
+          progress.textContent = 'Checked: Atlas is switching the world over to the folder, a last step that cannot be stopped.';
+        },
       });
     } catch (err) {
       refusal = err;
     }
+    this.stopper = null;
     unlockApp();
     this.dismissLocked = false;
+    if (outcome && !outcome.ok && outcome.error instanceof MoveCancelled) {
+      progress.textContent = MOVE_CANCELLED(w.name);
+      cancel.disabled = false;
+      cancel.textContent = 'Close';
+      confirm.hidden = true;
+      cancel.focus();
+      return false;
+    }
     if (outcome?.ok) {
       this.hide();
       this.toasts.success((lines.success ?? `"${w.name}" now lives in a folder on your drive: ${outcome.pathHint}.`)

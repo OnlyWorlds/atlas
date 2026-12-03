@@ -53,6 +53,22 @@ import { appWords } from '../core/app-words';
 export const MOVE_DID_NOT_FINISH = (name: string) =>
   import.meta.env.VITE_ATLAS_SHELL ? appWords('move.notFinished', { name }) : `Moving "${name}" did not finish, so nothing changed: it is still in this browser.`;
 
+/** Said when the person pressed Cancel before the commit: the move took itself back. */
+export const MOVE_CANCELLED = (name: string) =>
+  import.meta.env.VITE_ATLAS_SHELL ? appWords('move.cancelled', { name }) : `Nothing was moved: "${name}" is still in this browser.`;
+
+/**
+ * The reason a move's signal is aborted with when the person cancels. Thrown
+ * by the signal at the next check before the commit, it takes the move's own
+ * failure road: the folder this move made is removed, the world stays where it was.
+ */
+export class MoveCancelled extends PlainError {
+  constructor() {
+    super('The move was cancelled before it changed anything.');
+    this.name = 'MoveCancelled';
+  }
+}
+
 export { MOVING_IN_ANOTHER_TAB };
 
 const REGISTRY_NOT_SAVED =
@@ -68,6 +84,14 @@ export interface MoveOpts {
   /** How the home folder is named on screen (`state.atlasRoot.pathHint`). */
   homeHint: string;
   onProgress?: (done: number, total: number) => void;
+  /**
+   * Cancel: checked before the folder is made, between every two files of
+   * the copy, and after the verify. Aborted, it throws its reason there and
+   * the move takes its failure road. Never read from the commit on.
+   */
+  signal?: AbortSignal;
+  /** Called once, synchronously, after the last check and before the commit's first step: from here the move cannot be cancelled. */
+  onCommitting?: () => void;
 }
 
 /** World ids this tab is moving now: recovery from anywhere but the move itself stands down. */
@@ -229,6 +253,7 @@ async function runMove(worldId: string, lockedDir: string, opts: MoveOpts): Prom
     await source.beginMove();
     // 4. Copy into a folder that was empty, then verify.
     const src = await deriveBrowserWorldHandle(start);
+    opts.signal?.throwIfAborted();
     const made = await home.getDirectoryHandle(toDir, { create: true });
     if (!(await holdsOnly(made, ''))) {
       // Someone made a folder of that name since it was found free:
@@ -236,10 +261,14 @@ async function runMove(worldId: string, lockedDir: string, opts: MoveOpts): Prom
       throw new PlainError(`A folder named "${toDir}" appeared in your OnlyWorlds folder while moving. Nothing was moved; try again.`);
     }
     dest = made;
-    await copyWorldTree(src, dest, { moveId: move.move_id, onProgress: opts.onProgress });
+    await copyWorldTree(src, dest, { moveId: move.move_id, onProgress: opts.onProgress, signal: opts.signal });
     const check = await verifyWorldTree(src, dest);
     if (!check.ok) throw new PlainError(`The copy in the folder did not match the world. Try again.`);
     if (!(await tokenIs(dest, move.move_id))) throw new PlainError('The copy in the folder changed while moving. Try again.');
+    // The last chance to cancel; the check and the call run with no await
+    // between them, so no press lands after the one and before the other.
+    opts.signal?.throwIfAborted();
+    opts.onCommitting?.();
     // 5a. The destination's own store, claiming its lock.
     destStore = new FsFolderStore();
     await destStore.open(dest);

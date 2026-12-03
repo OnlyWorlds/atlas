@@ -202,6 +202,7 @@ const WORDS: Record<string, Entry> = {
   'remove.intro': 'This removes the world from Atlas and deletes it from the app\'s own storage: elements, maps and media. There is no undo.',
   'remove.listNotSaved': 'Deleted {name}. Atlas could not save your list of worlds, so the next time the app opens it may show as cleared: remove it from the list then.',
   'move.notFinished': 'Moving "{name}" did not finish, so nothing changed: it is still kept inside the app.',
+  'move.cancelled': 'Nothing was moved: "{name}" is still kept inside the app.',
   'move.listNotSaved': 'Atlas could not save its list of worlds inside the app, so it stopped before changing anything. Free some space on your disk, then try again.',
   'move.waitSaved': 'Wait until this world is saved inside the app, then move it.',
   'move.stillMoving': 'This world is still moving to a folder. Open it once that finishes.',

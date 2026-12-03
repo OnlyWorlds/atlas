@@ -38,7 +38,7 @@ vi.mock('../../src/sync/rekey-run', () => ({
   withIdMoveLock: <T>(work: () => Promise<T>) => work(),
 }));
 
-import { moveBrowserWorldToFolder, recoverBrowserMove } from '../../src/setup/browser-world-move';
+import { moveBrowserWorldToFolder, recoverBrowserMove, MoveCancelled } from '../../src/setup/browser-world-move';
 
 const j = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
 const asDir = (d: FakeDirHandle) => d as unknown as FileSystemDirectoryHandle;
@@ -286,6 +286,55 @@ describe('the crash matrix: a failure before the commit changes nothing (invaria
       await expect(source.createElement('character', { name: `after ${k}` } as never)).resolves.toBeTruthy();
       expect((await source.__debug_readLock())?.moving).toBeUndefined();
     }
+  });
+
+  it('Cancel after every file of the copy takes the move back, and never reaches the commit', async () => {
+    const files = Object.keys(snapshot(browserDir())).length;
+    for (let k = 0; k <= files; k++) {
+      await setup();
+      const before = snapshot(browserDir());
+      const stop = new AbortController();
+      if (k === 0) stop.abort(new MoveCancelled()); // pressed while the world was got ready
+      let committing = 0;
+      let lastDone = 0;
+      const made = vi.spyOn(drive, 'getDirectoryHandle');
+      const out = await moveBrowserWorldToFolder(cur(), {
+        home: asDir(drive), homeHint: 'OnlyWorlds', signal: stop.signal,
+        onProgress: done => { lastDone = done; if (done === k) stop.abort(new MoveCancelled()); },
+        onCommitting: () => { committing++; },
+      });
+      // The copy stops at the press: no file is written after it.
+      expect(lastDone, `cancel after ${k}: files copied`).toBe(k);
+      // A press before the copy: the folder is never made on the drive.
+      if (k === 0) expect(made.mock.calls.some(([name, o]) => name === TO && (o as { create?: boolean } | undefined)?.create), 'cancel before the copy: no folder made').toBe(false);
+      made.mockRestore();
+      expect(out.ok, `cancel after ${k}`).toBe(false);
+      expect((out as { error: unknown }).error, `cancel after ${k}`).toBeInstanceOf(MoveCancelled);
+      expect(committing, `cancel after ${k}: no commit began`).toBe(0);
+      expect(drive.children.has(TO), `cancel after ${k}: the unfinished folder is gone`).toBe(false);
+      expect(cur().where).toBe('browser');
+      expect(cur().move).toBeUndefined();
+      expect(cur().folder.folder_name).toBe(DIR);
+      expect(snapshot(browserDir())).toEqual(before);
+      expect(getActiveStore()).toBe(source);
+      await expect(source.createElement('character', { name: `after ${k}` } as never)).resolves.toBeTruthy();
+      expect((await source.__debug_readLock())?.moving).toBeUndefined();
+    }
+  });
+
+  it('a move nobody cancels says once, before the commit, that it can no longer be stopped', async () => {
+    const stop = new AbortController();
+    const seen: string[] = [];
+    const out = await moveBrowserWorldToFolder(cur(), {
+      home: asDir(drive), homeHint: 'OnlyWorlds', signal: stop.signal,
+      onProgress: () => { seen.push('copy'); },
+      onCommitting: () => { seen.push(`commit while ${cur().folder.folder_name === DIR ? 'still the browser world' : 'already moved'}`); },
+    });
+    expect(out.ok).toBe(true);
+    expect(seen.filter(s => s.startsWith('commit'))).toEqual(['commit while still the browser world']);
+    expect(seen.lastIndexOf('copy')).toBeLessThan(seen.findIndex(s => s.startsWith('commit')));
+    stop.abort(new MoveCancelled()); // a press after the commit changes nothing
+    expect(cur().folder.folder_name).toBe(TO);
   });
 
   it('a destination that cannot be removed keeps the journal, so recovery finishes it (gate F6)', async () => {
