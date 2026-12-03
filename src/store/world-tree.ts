@@ -121,7 +121,7 @@ async function writeFile(root: FileSystemDirectoryHandle, path: string, data: Bl
 export async function copyWorldTree(
   src: FileSystemDirectoryHandle,
   dst: FileSystemDirectoryHandle,
-  opts: { moveId: string; onProgress?: (done: number, total: number) => void },
+  opts: { moveId: string; onProgress?: (done: number, total: number) => void; signal?: AbortSignal },
 ): Promise<void> {
   const files = await walkWorld(src);
   const bad = unportableName(files.map(f => f.path));
@@ -134,6 +134,8 @@ export async function copyWorldTree(
   const ordered = [...files.filter(f => f.path !== WORLD_FILE), ...files.filter(f => f.path === WORLD_FILE)];
   let done = 0;
   for (const f of ordered) {
+    // Cancel stops between two files: the caller removes what was written (it carries the move's token).
+    opts.signal?.throwIfAborted();
     await writeFile(dst, f.path, await f.handle.getFile());
     opts.onProgress?.(++done, ordered.length);
   }

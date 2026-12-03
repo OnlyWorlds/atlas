@@ -149,6 +149,48 @@ test('a browser world moved to a folder: the folder holds it, the browser copy i
   expect(names).toEqual(['Ada', 'Bel']);
 });
 
+test('Cancel during the copy stops the move: nothing on the drive, the world still in this browser', async ({ page }) => {
+  await boot(page);
+  await setHomeFolder(page);
+  const id = await seedBrowserWorld(page);
+  expect(await activate(page, id)).toBe(true);
+  const before = await where(page);
+  // The copy waits at world.json (its last file) until the test lets it go.
+  await page.evaluate(() => {
+    const proto = (window as any).FileSystemFileHandle.prototype;
+    const orig = proto.createWritable;
+    (window as any).__copyGate = new Promise<void>(r => { (window as any).__openCopyGate = r; });
+    proto.createWritable = async function (this: FileSystemFileHandle, ...a: unknown[]) {
+      if (this.name === 'world.json' && (window as any).__copyGate) {
+        (window as any).__copyAtGate = true;
+        await (window as any).__copyGate;
+      }
+      return orig.apply(this, a);
+    };
+  });
+  const modal = await openMove(page, id);
+  await modal.locator('[data-action="move-confirm"]').click();
+  await page.waitForFunction(() => (window as any).__copyAtGate === true);
+
+  const cancel = modal.locator('[data-action="cancel"]');
+  await expect(modal.locator('[data-role="move-progress"]')).toContainText('Copying:'); // the press lands during the copy
+  await expect(cancel).toBeEnabled();
+  await cancel.click();
+  await expect(cancel).toBeDisabled();
+  await expect(modal.locator('[data-role="move-progress"]')).toHaveText('Stopping the move…');
+  await page.evaluate(() => { (window as any).__copyGate = null; (window as any).__openCopyGate(); });
+
+  await expect(modal.locator('[data-role="move-progress"]')).toHaveText('Nothing was moved: "Alpha" is still in this browser.');
+  await expect(cancel).toHaveText('Close');
+  await expect(cancel).toBeEnabled();
+  const after = await where(page);
+  expect(after).toMatchObject({ where: 'browser', folder: before.folder, move: null, movedFrom: null, browser: before.browser });
+  expect(after.drive).toEqual(before.drive); // no folder left on the drive
+  await cancel.click();
+  await expect(modal).toHaveCount(0);
+  await expect(page.locator('.atlas-shell')).not.toHaveAttribute('inert', /.*/);
+});
+
 test('a linked world moved to a folder syncs its next edit', async ({ page }) => {
   const V2 = 'https://www.onlyworlds.com/api/v2';
   const SERVER = '11111111-2222-4333-8444-555555555555';

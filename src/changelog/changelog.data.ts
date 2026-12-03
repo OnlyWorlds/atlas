@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.58',
+    date: '2026-12-03',
+    theme: 'A move you can stop',
+    entries: [
+      {
+        id: 'move-cancel',
+        title: 'Cancel works while a world moves to a folder',
+        body: 'While Atlas copies a world into your folder, Cancel now stops the move, and the world stays where it was. Only the last step, the switch to the folder, cannot be stopped, and the box says so.',
+        tags: ['folder', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.125.57',
     date: '2026-12-02',
     theme: 'Two sentences finished',

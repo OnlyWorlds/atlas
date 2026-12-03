@@ -156,6 +156,7 @@ export async function keepTourWorldNow(worldId: string, opts: { quiet?: boolean;
         await new MoveBrowserWorldModal(keptEntry, toastManager).start(ready, {
           success: appWords('tour.finishedInFolder', { name: keptName }),
           failed: appWords('tour.keptNotMoved', { name: keptName }),
+          cancelled: appWords('tour.keptNotMovedCancelled', { name: keptName }),
         });
         return { kind: 'kept', entry: getState().registry.worlds.find(w => w.id === worldId) ?? keptEntry };
       }
@@ -228,6 +229,7 @@ export async function saveTourWorldToFolder(): Promise<boolean> {
   return new MoveBrowserWorldModal(kept.entry, toastManager).start(ready, {
     success: `${name} is yours now, in your OnlyWorlds folder.`,
     failed: import.meta.env.VITE_ATLAS_SHELL ? appWords('tour.keptNotMoved', { name }) : `${name} is yours and lives in this browser; moving it to your folder did not finish. Settings, This world, can move it.`,
+    cancelled: import.meta.env.VITE_ATLAS_SHELL ? appWords('tour.keptNotMovedCancelled', { name }) : `${name} is yours and lives in this browser; nothing was moved. Settings, This world, can move it.`,
   });
 }
 

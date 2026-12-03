@@ -355,7 +355,7 @@ async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>, toasts
           const now = getState().registry.worlds.find(w => w.id === out.worldId) ?? entry;
           const { liveLanding } = await import('../store/land-behind');
           await liveLanding(now?.folder.folder_name ?? '')?.landed.catch(() => {});
-          const moved = await new MoveBrowserWorldModal(now, toasts).start(home, { failed: appWords('stage.moveFailed', { name }) });
+          const moved = await new MoveBrowserWorldModal(now, toasts).start(home, { failed: appWords('stage.moveFailed', { name }), cancelled: appWords('stage.moveCancelled', { name }) });
           if (moved) unstage(out.worldId);
           else await dropStaged(out.worldId);
         } else {
