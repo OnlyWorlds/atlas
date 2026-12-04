@@ -26,18 +26,19 @@ export interface WorldLink { target: string; field: string }
 
 const READER_FLAGS = { rooms: true, hidden: true, proposed: true, mapSpace: true, readingAids: true } as const;
 
-/** Per elements array (the store swaps the array on every write, and never mutates one in place). */
-const readerMemo = new WeakMap<readonly Element[], Map<string, WorldLink[]>>();
+/** Map space, the graph's one kind out by default that carries no mark (`worldGraph`'s doc: Map, Pin, Marker; a Zone is content). */
+export const MAP_SPACE_TYPES: ReadonlySet<string> = new Set(['map', 'pin', 'marker']);
 
-/**
- * Every element's outgoing links as the reader reads them, in the reader's order (field name, then the
- * target's place in the list): each target and field once, never the element itself.
- */
-export function readerEdgesOf(elements: readonly Element[]): Map<string, WorldLink[]> {
+interface ReaderRead { edges: Map<string, WorldLink[]>; plain: string[] }
+
+/** Per elements array (the store swaps the array on every write, and never mutates one in place). */
+const readerMemo = new WeakMap<readonly Element[], ReaderRead>();
+
+function readerRead(elements: readonly Element[]): ReaderRead {
   const memo = readerMemo.get(elements);
   if (memo) return memo;
   const handed = elements.filter(isBody).map(withoutStraySpellings);
-  const out = new Map<string, WorldLink[]>();
+  const edges = new Map<string, WorldLink[]>();
   let graph: ReturnType<typeof worldGraph> | null = null;
   try {
     graph = worldGraph({ elements: handed as unknown as object[] }, { rung: 'owner' }, READER_FLAGS);
@@ -47,12 +48,34 @@ export function readerEdgesOf(elements: readonly Element[]): Map<string, WorldLi
   }
   for (const e of graph?.edges ?? []) {
     if (e.source === e.target) continue;
-    let list = out.get(e.source);
-    if (!list) { list = []; out.set(e.source, list); }
+    let list = edges.get(e.source);
+    if (!list) { list = []; edges.set(e.source, list); }
     if (!list.some(l => l.target === e.target && l.field === e.field)) list.push({ target: e.target, field: e.field });
   }
-  readerMemo.set(elements, out);
-  return out;
+  // Every flag brought its kind back marked (map space unmarked), so the nodes with no mark that are
+  // not map space are the graph's nodes without flags, in its order: one build serves both readings.
+  const plain = (graph?.nodes ?? []).filter(n => !n.marks?.length && !MAP_SPACE_TYPES.has(n.type)).map(n => n.id);
+  const read = { edges, plain };
+  readerMemo.set(elements, read);
+  return read;
+}
+
+/**
+ * Every element's outgoing links as the reader reads them, in the reader's order (field name, then the
+ * target's place in the list): each target and field once, never the element itself.
+ */
+export function readerEdgesOf(elements: readonly Element[]): Map<string, WorldLink[]> {
+  return readerRead(elements).edges;
+}
+
+/**
+ * The ids `worldGraph` gives as nodes with no flag (no room, hidden, proposed or reading aid, no map
+ * space), in its order (by id), read off the same build as {@link readerEdgesOf}: Home's Picture ranks
+ * its centre over them without building the graph a second time (a 20,928-element world paid 170 ms
+ * for that second build in its first paint). Empty for a world the reader refuses.
+ */
+export function plainNodeIdsOf(elements: readonly Element[]): readonly string[] {
+  return readerRead(elements).plain;
 }
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);

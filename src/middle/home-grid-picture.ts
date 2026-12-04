@@ -20,7 +20,7 @@
 import { worldGraph } from '@onlyworlds/sdk';
 import type { Element } from '../core/types';
 import { gridOf, strandPinsOf, STRAND_CELL, STRAND_COLS, type Grid, type GridPins } from '../core/home-grid';
-import { looseIds } from '../core/world-links';
+import { looseIds, MAP_SPACE_TYPES as MAP_SPACE } from '../core/world-links';
 import { drawGrid, geometryFor, gridHeight, withoutPlusLine, type GridGeometry, type PlusSquare } from './home-grid-view';
 import { missingWords, nameOrUnnamed } from '../core/type-words';
 import { strandWord } from '../core/strand-journey';
@@ -29,7 +29,6 @@ import { GRID_CLOSED, GRID_OPEN_ATTR } from './home-grid-kinds';
 /** The grid gives way past this height (a lean from the design's drawings, 2026-10-30: about the first screen under the card's head). */
 export const HAND_OVER_PX = 640;
 const TOO_MANY = 48;
-const MAP_SPACE = new Set(['map', 'pin', 'marker']);
 
 // The grid's loose squares and the loose threads band's "unlinked" read one rule (core/world-links.ts).
 export { looseIds };

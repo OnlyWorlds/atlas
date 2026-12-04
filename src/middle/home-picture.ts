@@ -18,8 +18,8 @@
  *   A press on the centre, or See <name>'s world, opens the Web on it.
  */
 
-import { worldGraph } from '@onlyworlds/sdk';
 import type { Element, ElementType } from '../core/types';
+import { plainNodeIdsOf } from '../core/world-links';
 import { getState } from '../core/state';
 import { currentLore, loreSwitches } from '../core/parlor-room';
 import { buildWebLinks, mountContextGraph, ringOneOf, type GraphHandle } from '../tabs/right/context-pane-graph';
@@ -57,18 +57,15 @@ export function homeCentre(worldId: string, said: string): string | null {
   memoKey = key;
   memoSaid = said;
   ranks++;
-  memoCentre = rankCentre(getState().data.elements, new Set(filters));
+  memoCentre = rankCentre(new Set(filters));
   return memoCentre;
 }
 
-function rankCentre(all: readonly Element[], hidden: ReadonlySet<string>): string | null {
-  let nodes: string[];
-  try {
-    nodes = worldGraph({ elements: all }, { rung: 'owner' }).nodes.map(n => n.id);
-  } catch {
-    return null;
-  }
+function rankCentre(hidden: ReadonlySet<string>): string | null {
   const lore = currentLore();
+  // The graph's nodes without flags, read off the build the Web's links below share (one build, not two:
+  // a 20,928-element world's first paint spent 170 ms on a second); a refused world has none.
+  const nodes = plainNodeIdsOf(lore);
   const byId = new Map(lore.map(e => [e.id, e] as const));
   // One build serves every candidate: none is a pin or a marker, the only centres that change it.
   const links = buildWebLinks(lore, '');

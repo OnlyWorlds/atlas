@@ -4,7 +4,8 @@
  * The references, Home's loose threads and the writing pane's lists read it; nothing else is a link.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { atlasAdditionsOf, incomingOf, readerEdgesOf } from '../../src/core/world-links';
+import { worldGraph } from '@onlyworlds/sdk';
+import { atlasAdditionsOf, incomingOf, plainNodeIdsOf, readerEdgesOf } from '../../src/core/world-links';
 import { readerLinksOf } from '../../src/tabs/right/context-pane-graph';
 import { collectReferencedIds, findIncomingReferences, groupOthersByField } from '../../src/middle/element-detail-refs';
 import { mountContextLists } from '../../src/tabs/right/context-pane-lists';
@@ -25,6 +26,31 @@ describe('the shared reading', () => {
     expect(readerEdgesOf(world).get(R(2))).toEqual([{ target: R(1), field: 'birthplace' }]);
     expect(readerLinksOf(world).get(R(2))).toEqual([R(1)]);
     expect(incomingOf(world)).toBe(incomingOf(world));
+  });
+
+  it('gives the graph\'s nodes without flags off the same build, as worldGraph gives them unflagged', () => {
+    // Every kind the graph leaves out by default, each beside plain elements, out of id order:
+    // a room's Take, a hidden one, a proposed one, a charter (a reading aid), map space, and a Zone (content).
+    const world = [
+      mk(R(9), 'character', { birthplace: R(1) }),
+      mk(R(1), 'location'),
+      mk(R(7), 'relation', { supertype: 'Take', x_room_of: R(99) }),
+      mk(R(6), 'character', { hidden: true }),
+      mk(R(5), 'character', { x_review_proposed: { by: 'm1' } }),
+      mk(R(4), 'law', { supertype: 'Charter', x_charter_of: 'w' }),
+      mk(R(3), 'map'), mk(R(2), 'pin', { map: R(3), element_id: R(1) }), mk(R(8), 'marker', { map: R(3) }),
+      mk(R(10), 'zone'),
+    ];
+    const unflagged = worldGraph({ elements: world as unknown as object[] }, { rung: 'owner' }).nodes.map(n => n.id);
+    expect(plainNodeIdsOf(world)).toEqual(unflagged);
+    // The fixture reaches every kind: each of the four marks is out, and so is map space.
+    const flagged = worldGraph({ elements: world as unknown as object[] }, { rung: 'owner' },
+      { rooms: true, hidden: true, proposed: true, mapSpace: true, readingAids: true }).nodes;
+    expect(new Set(flagged.flatMap(n => n.marks ?? []))).toEqual(new Set(['room', 'hidden', 'proposed', 'reading_aid']));
+    expect(unflagged).not.toContain(R(3));
+    expect(unflagged.length).toBeLessThan(world.length - 3);
+    // One build: the same memo as the edges.
+    expect(plainNodeIdsOf(world)).toBe(plainNodeIdsOf(world));
   });
 
   it('keeps the writing tree for the references, though the Web leaves it undrawn', () => {
