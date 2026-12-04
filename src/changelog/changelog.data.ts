@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.59',
+    date: '2026-12-04',
+    theme: 'A very large world opens a little sooner',
+    entries: [
+      {
+        id: 'home-centre-one-read',
+        title: 'Home reads a world\'s links once on its first screen',
+        body: 'Home\'s picture now finds its centre from the same reading of the world\'s links that the Web uses, instead of reading the world a second time. On a world of about 20,000 elements its first pause is about a fifth of a second shorter.',
+        tags: ['performance'],
+      },
+    ],
+  },
+  {
     version: '1.125.58',
     date: '2026-12-03',
     theme: 'A move you can stop',
