@@ -7,12 +7,12 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-const offered = vi.hoisted(() => ({ ow: false, pressed: 0, end: (_leaving: boolean) => {} }));
+const offered = vi.hoisted(() => ({ ow: false, pressed: 0, end: (_leaving: boolean) => {}, fail: (_err: unknown) => {} }));
 vi.mock('../../src/ui/onlyworlds-sign-in-button', async (orig) => ({
   ...(await orig<typeof import('../../src/ui/onlyworlds-sign-in-button')>()),
   onlyWorldsSignInOffered: () => offered.ow,
   onlyWorldsSignInButtonHtml: () => '',
-  pressOnlyWorldsSignIn: () => { offered.pressed++; return new Promise<boolean>((r) => { offered.end = r; }); },
+  pressOnlyWorldsSignIn: () => { offered.pressed++; return new Promise<boolean>((r, j) => { offered.end = r; offered.fail = j; }); },
 }));
 
 import { getState, patchSlice } from '../../src/core/state';
@@ -88,6 +88,70 @@ describe('the landing\'s block', () => {
     await Promise.resolve(); await Promise.resolve();
     el = dom(landingAccountWorldsHtml(getState()));
     expect(el.querySelector<HTMLButtonElement>('[data-role="ended-sign-in"]')!.disabled).toBe(false);
+  });
+
+  /** A press, then a redraw mid-press (the sidebar redraws on every state change): the live button is the redrawn one. */
+  function pressThenRedraw(): HTMLButtonElement {
+    mark();
+    offered.ow = true;
+    const el = dom(landingAccountWorldsHtml(getState()));
+    handleSignInEndedClick(el.querySelector<HTMLElement>('[data-role="ended-sign-in"]')!, {} as never);
+    const redrawn = dom(landingAccountWorldsHtml(getState())).querySelector<HTMLButtonElement>('[data-role="ended-sign-in"]')!;
+    expect(redrawn.disabled).toBe(true);
+    return redrawn;
+  }
+  const settle = async (): Promise<void> => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
+  const live = (): HTMLButtonElement => document.querySelector<HTMLButtonElement>('[data-role="ended-sign-in"]')!;
+  const givenBack = (): void => {
+    expect(live().disabled).toBe(false);
+    expect(live().textContent).toBe('Sign in with OnlyWorlds');
+  };
+
+  it('the press ends here (end false) after a redraw: the button on screen is given back, with no further redraw', async () => {
+    pressThenRedraw();
+    offered.end(false);
+    await settle();
+    givenBack();
+  });
+
+  it('Back from onlyworlds.com out of the cache: the button on screen is given back', async () => {
+    pressThenRedraw();
+    offered.end(true);
+    await settle();
+    expect(live().disabled).toBe(true);
+    const back = new Event('pageshow') as Event & { persisted: boolean };
+    Object.defineProperty(back, 'persisted', { value: true });
+    window.dispatchEvent(back);
+    givenBack();
+  });
+
+  it('a page that stayed (a leave prompt answered Stay) gives the button back a few seconds later; a page that left does not', async () => {
+    vi.useFakeTimers();
+    try {
+      pressThenRedraw();
+      offered.end(true);
+      await settle();
+      expect(live().disabled).toBe(true);
+      vi.advanceTimersByTime(10_000);
+      givenBack();
+      // Pressed again, and this time the page goes (pagehide): the timer is cancelled.
+      __resetEndedPressForTests();
+      pressThenRedraw();
+      offered.end(true);
+      await settle();
+      window.dispatchEvent(new Event('pagehide'));
+      vi.advanceTimersByTime(10_000);
+      expect(live().disabled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a press that rejects still gives the button back', async () => {
+    pressThenRedraw();
+    offered.fail(new Error('thrown inside the press'));
+    await settle();
+    givenBack();
   });
 
   it('Not now takes the mark away, and the block with it', () => {

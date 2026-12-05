@@ -15,11 +15,33 @@ import { WAITS_FOR_SIGN_IN, type ToastAction, type ToastManager } from './toast-
 
 const OPEN_SETTINGS_LABEL = 'Open Settings, OnlyWorlds';
 
+const SIGN_IN_LABEL = 'Sign in with OnlyWorlds';
+
 /** The ended block's Sign in pressed and not over: the landing and the sidebar redraw it busy. */
 let endedPressing = false;
 
+/** A press answered "leaving" whose page is still here this long after stayed (a leave prompt answered Stay). */
+const STAYED_MS = 8_000;
+let stayedTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * The press is over here: the flag goes, and every ended Sign in on screen is given back. A redraw during
+ * the press replaced the button the press holds, so the one on screen is found, never assumed.
+ */
+function endEndedPress(): void {
+  endedPressing = false;
+  if (stayedTimer) { clearTimeout(stayedTimer); stayedTimer = null; }
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-role="ended-sign-in"]')) {
+    b.disabled = false;
+    b.textContent = SIGN_IN_LABEL;
+  }
+}
+
 /** Tests: no press in flight. */
-export function __resetEndedPressForTests(): void { endedPressing = false; }
+export function __resetEndedPressForTests(): void {
+  endedPressing = false;
+  if (stayedTimer) { clearTimeout(stayedTimer); stayedTimer = null; }
+}
 
 function openAccountSettings(): void {
   navigate(settingsHash(getState().active?.worldId ?? null, 'onlyworlds'));
@@ -49,7 +71,7 @@ export function signInEndedHtml(lineClass: string): string {
   const way = onlyWorldsSignInOffered()
     ? (endedPressing
       ? '<button type="button" class="atlas-btn-primary" data-role="ended-sign-in" disabled>Opening OnlyWorlds…</button>'
-      : '<button type="button" class="atlas-btn-primary" data-role="ended-sign-in">Sign in with OnlyWorlds</button>')
+      : `<button type="button" class="atlas-btn-primary" data-role="ended-sign-in">${SIGN_IN_LABEL}</button>`)
     : `<button type="button" class="atlas-btn-link" role="link" data-role="ended-settings">${OPEN_SETTINGS_LABEL}</button>`;
   return `
     <div class="atlas-sign-in-ended" data-role="sign-in-ended">
@@ -67,10 +89,18 @@ export function handleSignInEndedClick(target: HTMLElement, toasts: ToastManager
   if (signIn) {
     if (signIn.disabled || endedPressing) return true;
     endedPressing = true;
-    // The tab leaving keeps it pressed; a Back that brings the page out of the cache, a refusal to begin,
-    // or the desktop app's sign-in over, gives it back.
-    window.addEventListener('pageshow', (e) => { if (e.persisted) endedPressing = false; }, { once: true });
-    void pressOnlyWorldsSignIn(toasts, { btn: signIn }).then((leaving) => { if (!leaving) endedPressing = false; });
+    // The tab leaving keeps it pressed. Given back: a refusal to begin, the desktop app's sign-in over, a
+    // press that threw, a Back that brings the page out of the cache, and a page still here a few seconds
+    // after it said it was leaving (a leave prompt answered Stay; `pagehide` cancels that wait).
+    window.addEventListener('pageshow', (e) => { if (e.persisted) endEndedPress(); }, { once: true });
+    void pressOnlyWorldsSignIn(toasts, { btn: signIn }).then((leaving) => {
+      if (!leaving) { endEndedPress(); return; }
+      if (stayedTimer) clearTimeout(stayedTimer);
+      stayedTimer = setTimeout(endEndedPress, STAYED_MS);
+      window.addEventListener('pagehide', () => {
+        if (stayedTimer) { clearTimeout(stayedTimer); stayedTimer = null; }
+      }, { once: true });
+    }, () => endEndedPress());
     return true;
   }
   if (target.closest('[data-role="ended-settings"]')) { openAccountSettings(); return true; }
