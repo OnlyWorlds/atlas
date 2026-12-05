@@ -11,7 +11,7 @@ describe('the pill before a round answered', () => {
     const p = mapEngineStateToPill({ kind: 'idle', last_sync_at: null });
     expect(p.label).toBe('Linked');
     expect(p.title).toBe(NO_ROUND_YET_TITLE);
-    expect(p.title).toBe('No sync has answered yet in this window');
+    expect(p.title).toBe('OnlyWorlds has not answered yet in this window');
     expect(p.dataState).toBe('api');
   });
 

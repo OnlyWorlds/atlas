@@ -1,5 +1,5 @@
 /**
- * 2026-12-05, R5 (gate finding 3): "No sync has answered yet in this window"
+ * 2026-12-05, R5 (gate finding 3): "OnlyWorlds has not answered yet in this window"
  * must stay true. Every attach builds a new engine (a world switch, the swap
  * after Make a new key, a PIN re-attach), so the last answered round's time
  * for each world in this window is kept beside the engines and seeded into

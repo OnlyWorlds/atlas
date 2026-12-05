@@ -69,7 +69,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'sign-in-ended-world-key',
         title: 'A world whose key ended with your sign-in says so',
-        body: 'A world whose key ended with your sign-in says so and offers the sign-in. Signed in again, you can make the world a new key, and everything in it stays as it is.',
+        body: 'A world whose key ended with your sign-in says so and offers the sign-in. Signed in again, you can make a new key for the world, and everything in it stays as it is.',
         tags: ['sync', 'account'],
       },
       {

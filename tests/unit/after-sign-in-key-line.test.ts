@@ -71,7 +71,7 @@ describe('after a sign-in, a world still paused for its revoked key', () => {
     const { calls, t } = fakeToasts();
     await keepSignIn(TOKEN, 'wren', t, null);
     expect(calls[0]).toEqual({ kind: 'success', line: 'Signed in as wren' });
-    expect(calls[1].line).toBe('Kessel\'s sync is still paused: make it a new key.');
+    expect(calls[1].line).toBe('Kessel\'s sync is still paused: make a new key for it.');
     expect(calls[1].actions?.map(a => a.label)).toEqual(['Make a new key']);
     await calls[1].actions![0].run();
     expect(h.pressed).toEqual(['local-1']);

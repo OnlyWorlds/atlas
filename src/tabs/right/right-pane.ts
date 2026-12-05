@@ -41,7 +41,7 @@ import { appWords } from '../../core/app-words';
 import { KEY_SIGN_IN_ENDED_PILL, signInEndedMark } from '../../sync/sign-in-ended';
 
 /** The pill's title over an idle engine no round has answered yet (2026-12-05, R5). */
-export const NO_ROUND_YET_TITLE = 'No sync has answered yet in this window';
+export const NO_ROUND_YET_TITLE = 'OnlyWorlds has not answered yet in this window';
 
 export interface RightPaneMount {
   tabBar: HTMLElement;

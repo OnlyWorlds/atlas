@@ -19,7 +19,7 @@ import { navigate } from '../core/router';
 
 /** The line after a sign-in when the open world is still paused for its revoked key (2026-12-05, R4). */
 export function keyStillPausedLine(worldName: string): string {
-  return `${worldName}'s sync is still paused: make it a new key.`;
+  return `${worldName}'s sync is still paused: make a new key for it.`;
 }
 
 /**

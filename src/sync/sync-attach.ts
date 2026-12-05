@@ -1086,7 +1086,7 @@ async function maybeAutoOpenServerDeleteModal(): Promise<void> {
 /**
  * When a round last answered, per world, in this window (2026-12-05, R5): every attach builds a new
  * engine (a world switch, the swap after Make a new key, a PIN re-attach), and each one starts from this,
- * so "No sync has answered yet in this window" stays true. Memory only: a new window starts with none.
+ * so "OnlyWorlds has not answered yet in this window" stays true. Memory only: a new window starts with none.
  */
 const answeredAt = new Map<string, string>();
 
