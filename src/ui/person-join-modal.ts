@@ -69,7 +69,7 @@ export class PersonJoinModal extends BaseModal {
     body.querySelector<HTMLElement>('[data-role="account"]')!.textContent = signedIn
       ? `You join with your OnlyWorlds account${username ? ` (${username})` : ''}. Then Atlas downloads the world, with a key made for you.`
       // A sign-in that ended says so (2026-12-05, R3); the Sign in below is the way back.
-      : signInEndedNow() ? SIGN_IN_ENDED_LINE
+      : signInEndedNow() ? `${SIGN_IN_ENDED_LINE} The invitation waits until you do.`
       : 'This invitation is for a person: you join with your own OnlyWorlds account. Sign in to Atlas with your OnlyWorlds account first; the invitation waits until you do.';
 
     const form = body.querySelector<HTMLFormElement>('form')!;
