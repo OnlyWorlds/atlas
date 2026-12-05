@@ -148,6 +148,7 @@ export function attachSyncEngine(
     // keel's 429 wait is the key's: a world opened again, or a PIN saved, finds the one still running.
     rateWaitKey: entry.api.api_key,
     policy: policyNow(),
+    lastSyncAt: answeredAt.get(entry.id) ?? null,
     onStateChange: (s) => publishSyncState(entry.id, s),
     onSyncResult: (phase, result) => {
       // What this round said of the account PIN it sent (never a seat's secret, never beside a read key):
@@ -1082,7 +1083,18 @@ async function maybeAutoOpenServerDeleteModal(): Promise<void> {
   }
 }
 
+/**
+ * When a round last answered, per world, in this window (2026-12-05, R5): every attach builds a new
+ * engine (a world switch, the swap after Make a new key, a PIN re-attach), and each one starts from this,
+ * so "No sync has answered yet in this window" stays true. Memory only: a new window starts with none.
+ */
+const answeredAt = new Map<string, string>();
+
+/** Tests: a new window, no round answered yet. */
+export function __resetAnsweredAtForTests(): void { answeredAt.clear(); }
+
 function publishSyncState(worldId: string, engineState: SyncEngineState): void {
+  if (engineState.kind === 'idle' && engineState.last_sync_at) answeredAt.set(worldId, engineState.last_sync_at);
   const sync = getState().sync;
   patchSlice('sync', {
     byWorld: { ...sync.byWorld, [worldId]: engineState },
