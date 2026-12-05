@@ -41,6 +41,8 @@ import { appWords } from '../core/app-words';
 import type { WorldRegistryEntry, WorldsRegistry } from '../core/types';
 import { resetElementDetailScrollMemory } from '../middle/element-detail';
 import { openAccountWorld, refreshAccountWorlds, remoteAccountWorlds } from '../sync/account-worlds';
+import { signInEndedMark } from '../sync/sign-in-ended';
+import { handleSignInEndedClick, signInEndedHtml } from '../ui/sign-in-ended-ways';
 import { takeBackMintedKey } from '../sync/key-takeback';
 import { attachSyncEngine, detachSyncEngine, getCurrentSyncEngine, getCurrentSyncWorldId, pullNowAndRefresh, refusedEngineLine } from '../sync/sync-attach';
 import { surfaceSyncUnavailable, upToDate } from '../ui/sync-toasts';
@@ -264,6 +266,7 @@ export function mountWorldsBody(mount: WorldsBodyMount): () => void {
 
   remoteEl.addEventListener('click', async (e) => {
     const target = e.target as HTMLElement;
+    if (handleSignInEndedClick(target, toasts)) return;
     const refreshBtn = target.closest<HTMLElement>('[data-role="remote-refresh"]');
     if (refreshBtn) {
       refreshAccountWorlds(true);
@@ -447,6 +450,14 @@ export function mountWorldsBody(mount: WorldsBodyMount): () => void {
   function renderRemote(): void {
     const state = getState();
     const token = state.registry.account_token;
+    if (!token && isAtlasGrounded(state) && signInEndedMark(state.registry)) {
+      // A sign-in that ended (2026-12-05, R2): its mark says so here, with the way back.
+      setHtml(remoteEl, `
+        <div class="atlas-remote-head"><span>On OnlyWorlds</span></div>
+        ${signInEndedHtml('atlas-remote-error')}
+      `);
+      return;
+    }
     if (!token || !isAtlasGrounded(state)) {
       setHtml(remoteEl, '');
       return;

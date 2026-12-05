@@ -17,6 +17,8 @@ const h = vi.hoisted(() => ({
   store: null as unknown,
   pinAnswer: '4242' as string | null,
   checkPin: null as null | ((key: string) => Promise<void>),
+  listError: null as unknown,
+  mintError: null as unknown,
 }));
 
 vi.mock('../../src/sync/ow-v2-client-adapter', async (importOriginal) => {
@@ -44,9 +46,10 @@ vi.mock('../../src/sync/make-online', async (importOriginal) => {
 vi.mock('../../src/sync/account-client', async (importOriginal) => {
   const m = await importOriginal<typeof import('../../src/sync/account-client')>();
   class FakeAccount {
-    async listWorlds() { return h.rows; }
+    async listWorlds() { if (h.listError) throw h.listError; return h.rows; }
     async mintWorldKey(worldId: string, _name?: string, scope = 'write') {
       h.mintCalls.push({ worldId, scope });
+      if (h.mintError) throw h.mintError;
       return h.mintAnswer!(scope);
     }
     async revokeWorldKey(_worldId: string, keyId: string) { h.revoked.push(keyId); }
@@ -69,6 +72,9 @@ import { MockFolderStore } from '../fixtures/mock-folder-store';
 import {
   checkNewKey, putKeyInPlace, makeNewWorldKey, recoverRefusedKey, keyRefusalFor, resetKeyRecoveryForTests,
 } from '../../src/sync/world-key';
+import { saveRegistry, setAccountToken, __setRegistryTabBaseForTests } from '../../src/registry/registry';
+import { KEY_SIGN_IN_ENDED_LINE } from '../../src/sync/sign-in-ended';
+import { isMakingKey, pressMakeNewKey } from '../../src/ui/make-key-press';
 
 const WORLD = 'w-server-1';
 const OLD = 'ow_w_' + 'a'.repeat(32);
@@ -97,6 +103,8 @@ beforeEach(async () => {
   h.mintCalls.length = 0;
   h.revoked.length = 0;
   h.rows = [];
+  h.listError = null;
+  h.mintError = null;
   h.pinAnswer = '4242';
   h.checkPin = null;
   h.getWorld = async () => ({ id: WORLD, name: 'Kessel' });
@@ -328,3 +336,128 @@ describe('a key Atlas makes, signed in', () => {
     expect(current().api!.api_key).toBe('ow_w_' + 'e'.repeat(32));
   });
 });
+
+describe('2026-12-05 R4: a world refused key_revoked while a sign-in that ended stands', () => {
+  const TOKEN = 'ow_a_' + 'T'.repeat(40);
+  const TOKEN_ID = '5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d';
+  const revokedErr = (): OwV2Error => refused('key_revoked');
+
+  /** Signed in with a minted token, in storage as in memory (R1 reads storage). */
+  function signInMinted(): void {
+    localStorage.clear();
+    __setRegistryTabBaseForTests(null);
+    const next = setAccountToken(getState().registry, TOKEN, 'wren', TOKEN_ID);
+    saveRegistry(next);
+    patchSlice('registry', next);
+  }
+
+  /** The mark: a username and no token. */
+  function marked(): void {
+    const { account_token: _t, account_token_id: _i, account_token_id_tail: _tail, ...rest } = getState().registry;
+    patchSlice('registry', { ...rest, account_username: 'wren' });
+  }
+
+  it('the line offers the sign-in, asked before canMakeWorldKey (which a cleared token fails)', async () => {
+    marked();
+    const said = await recoverRefusedKey(current(), 'key_revoked');
+    expect(said).toEqual({ ok: false, line: KEY_SIGN_IN_ENDED_LINE, signInEnded: true });
+    expect(said!.line).toBe('Sync paused: your sign-in ended on OnlyWorlds, and this world\'s key with it. Sign in again and Atlas makes it a new key. Everything here stays as it is.');
+    // Its first line still records the cause, which Settings' Make a new key reads.
+    expect(keyRefusalFor('local-1')).toBe('key_revoked');
+    expect(h.mintCalls).toEqual([]);
+  });
+
+  it('key_unknown and a PIN refusal keep their own lines while the mark stands', async () => {
+    marked();
+    expect(await recoverRefusedKey(current(), 'key_unknown')).toBeNull();
+    expect(await recoverRefusedKey(current(), 'pin')).toBeNull();
+  });
+
+  it('a seat world is never offered the sign-in for its key', async () => {
+    marked();
+    const seat = { ...current(), api: { ...current().api!, seat: { id: 's-1', role: 'contributor' } } } as WorldRegistryEntry;
+    patchSlice('registry', { ...getState().registry, worlds: [seat] });
+    expect(await recoverRefusedKey(current(), 'key_revoked')).toBeNull();
+  });
+
+  it('the list fetched inside makeNewWorldKey meets R1: the same line, the token gone, the username kept', async () => {
+    signInMinted();
+    h.listError = revokedErr();
+    const said = await recoverRefusedKey(current(), 'key_revoked');
+    expect(said?.signInEnded).toBe(true);
+    expect(said?.line).toBe(KEY_SIGN_IN_ENDED_LINE);
+    expect(getState().registry.account_token).toBeUndefined();
+    expect(getState().registry.account_username).toBe('wren');
+    expect(h.mintCalls).toEqual([]);
+    // Nothing was tried that a sign-in would not change: signed in again, the next refusal mends the key.
+    h.listError = null;
+    h.rows = [{ id: WORLD, name: 'Kessel', role: 'owner', public_read: false, keys: [] }];
+    patchSlice('registry', setAccountToken(getState().registry, 'ow_a_' + 'N'.repeat(40), 'wren', null));
+    const again = await recoverRefusedKey(current(), 'key_revoked');
+    expect(again?.ok).toBe(true);
+    expect(current().api!.api_key).toBe(NEW);
+  });
+
+  it('the mint meeting R1 answers sign-in-ended', async () => {
+    signInMinted();
+    h.rows = [{ id: WORLD, name: 'Kessel', role: 'owner', public_read: false, keys: [] }];
+    h.mintError = revokedErr();
+    const out = await makeNewWorldKey(current(), { keyDead: true, cause: 'key_revoked' });
+    expect(out.kind).toBe('sign-in-ended');
+    expect(getState().registry.account_token).toBeUndefined();
+  });
+
+  it('a pasted token refused keeps today\'s path: nothing cleared, the caller says its own line', async () => {
+    localStorage.clear();
+    __setRegistryTabBaseForTests(null);
+    const next = setAccountToken(getState().registry, TOKEN, 'wren', null);
+    saveRegistry(next);
+    patchSlice('registry', next);
+    h.listError = revokedErr();
+    expect(await recoverRefusedKey(current(), 'key_revoked')).toBeNull();
+    expect(getState().registry.account_token).toBe(TOKEN);
+  });
+});
+
+describe('2026-12-05 R4: Make a new key, one function for Settings and the line after a sign-in', () => {
+  const toasts = () => {
+    const said: Array<{ type: string; line: string; actions?: string[] }> = [];
+    return {
+      said,
+      success: (line: string) => said.push({ type: 'success', line }),
+      error: (line: string) => said.push({ type: 'error', line }),
+      info: (line: string) => said.push({ type: 'info', line }),
+      show: (line: string, type: string, _d?: number, o?: { actions?: Array<{ label: string }> }) => said.push({ type, line, actions: o?.actions?.map(a => a.label) }),
+    };
+  };
+
+  it('another account, not a member: the not-on-account answer is said', async () => {
+    patchSlice('registry', { ...getState().registry, account_token: 'ow_a_other', account_username: 'rook' });
+    recordRefusal('key_revoked');
+    h.rows = [];
+    const t = toasts();
+    await pressMakeNewKey('local-1', t as never);
+    expect(t.said).toEqual([{ type: 'error', line: 'Kessel is not on the OnlyWorlds account you are signed in with, so Atlas cannot make its key. Put in a key from the world\'s page on onlyworlds.com.' }]);
+    expect(h.mintCalls).toEqual([]);
+  });
+
+  it('the same account: a new key, and sync on', async () => {
+    patchSlice('registry', { ...getState().registry, account_token: 'ow_a_same', account_username: 'wren' });
+    recordRefusal('key_revoked');
+    h.rows = [{ id: WORLD, name: 'Kessel', role: 'owner', public_read: false, keys: [] }];
+    const t = toasts();
+    await pressMakeNewKey('local-1', t as never);
+    expect(t.said).toEqual([{ type: 'success', line: 'Kessel has a new key from your account. Sync is on again.' }]);
+    expect(current().api!.api_key).toBe(NEW);
+    expect(isMakingKey()).toBe(false);
+  });
+});
+
+/** Sync's refusal recorded for the world, as a round's does (signed out, nothing else happens). */
+function recordRefusal(reason: 'key_revoked'): void {
+  const reg = getState().registry;
+  const { account_token: _t, ...rest } = reg;
+  patchSlice('registry', rest);
+  void recoverRefusedKey(current(), reason);
+  patchSlice('registry', reg);
+}

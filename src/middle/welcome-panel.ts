@@ -27,6 +27,7 @@ import { isCoarsePointer } from '../core/pointer';
 import { lanternLineHtml } from '../core/ow-site';
 import { appWords } from '../core/app-words';
 import { landingAccountWorldsHtml } from './landing-account-worlds';
+import { handleSignInEndedClick } from '../ui/sign-in-ended-ways';
 import { openAccountWorld, refreshAccountWorlds, remoteAccountWorlds } from '../sync/account-worlds';
 
 /**
@@ -71,6 +72,7 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
       navigate(settingsHash(null, 'onlyworlds'));
       return;
     }
+    if (handleSignInEndedClick(target, toastManager)) return;
     const btn = target.closest<HTMLElement>('[data-landing-world-id]');
     if (!btn) return;
     const row = remoteAccountWorlds().find(r => r.id === btn.getAttribute('data-landing-world-id'));

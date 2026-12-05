@@ -1,0 +1,118 @@
+/**
+ * 2026-12-05, R2: while the mark of a sign-in that ended stands, the account's
+ * places say so with the way back: the landing's block (Sign in with
+ * OnlyWorlds where offered, else Open Settings, OnlyWorlds; a quiet Not now),
+ * and Settings, OnlyWorlds above its signed-out block. Without the mark,
+ * nothing changes. R6: a refusal toast's button opens the place its line names.
+ */
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+const offered = vi.hoisted(() => ({ ow: false, pressed: 0 }));
+vi.mock('../../src/ui/onlyworlds-sign-in-button', async (orig) => ({
+  ...(await orig<typeof import('../../src/ui/onlyworlds-sign-in-button')>()),
+  onlyWorldsSignInOffered: () => offered.ow,
+  onlyWorldsSignInButtonHtml: () => '',
+  pressOnlyWorldsSignIn: () => { offered.pressed++; },
+}));
+
+import { getState, patchSlice } from '../../src/core/state';
+import { defaultRegistry } from '../../src/core/types';
+import { landingAccountWorldsHtml } from '../../src/middle/landing-account-worlds';
+import { renderAccountTab } from '../../src/middle/settings-account';
+import { handleSignInEndedClick, signInAgainAction } from '../../src/ui/sign-in-ended-ways';
+import { refusalPlaceAction } from '../../src/sync/sync-attach';
+import { saveRegistry, __setRegistryTabBaseForTests } from '../../src/registry/registry';
+
+const ENDED = 'Your sign-in ended on OnlyWorlds. Sign in again to see your worlds there.';
+
+function mark(): void {
+  localStorage.clear();
+  __setRegistryTabBaseForTests(null);
+  const reg = { ...defaultRegistry(), account_username: 'wren' };
+  saveRegistry(reg);
+  patchSlice('registry', reg);
+}
+
+function dom(html: string): HTMLElement {
+  const div = document.createElement('div');
+  div.innerHTML = html;
+  document.body.replaceChildren(div);
+  return div;
+}
+
+beforeEach(() => {
+  offered.ow = false;
+  offered.pressed = 0;
+  window.location.hash = '#/';
+});
+
+describe('the landing\'s block', () => {
+  it('says the sign-in ended, with Open Settings, OnlyWorlds where the sign-in is not offered, and Not now', () => {
+    mark();
+    const el = dom(landingAccountWorldsHtml(getState()));
+    expect(el.textContent).toContain(ENDED);
+    expect([...el.querySelectorAll('button')].map(b => b.textContent?.trim())).toEqual(['Open Settings, OnlyWorlds', 'Not now']);
+    handleSignInEndedClick(el.querySelector<HTMLElement>('[data-role="ended-settings"]')!, {} as never);
+    expect(window.location.hash).toBe('#/settings/onlyworlds');
+  });
+
+  it('offers Sign in with OnlyWorlds where it is offered', () => {
+    mark();
+    offered.ow = true;
+    const el = dom(landingAccountWorldsHtml(getState()));
+    expect([...el.querySelectorAll('button')].map(b => b.textContent?.trim())).toEqual(['Sign in with OnlyWorlds', 'Not now']);
+    handleSignInEndedClick(el.querySelector<HTMLElement>('[data-role="ended-sign-in"]')!, {} as never);
+    expect(offered.pressed).toBe(1);
+  });
+
+  it('Not now takes the mark away, and the block with it', () => {
+    mark();
+    const el = dom(landingAccountWorldsHtml(getState()));
+    handleSignInEndedClick(el.querySelector<HTMLElement>('[data-role="ended-not-now"]')!, {} as never);
+    expect(getState().registry.account_username).toBeUndefined();
+    expect(landingAccountWorldsHtml(getState())).toBe('');
+  });
+
+  it('signed out with no mark: nothing, as before', () => {
+    patchSlice('registry', defaultRegistry());
+    expect(landingAccountWorldsHtml(getState())).toBe('');
+  });
+});
+
+describe('Settings, OnlyWorlds', () => {
+  it('shows the line above its signed-out block while the mark stands', () => {
+    mark();
+    const el = dom(renderAccountTab(getState().registry));
+    const line = el.querySelector('[data-role="sign-in-ended"]');
+    expect(line?.textContent).toBe(ENDED);
+    // Above the way back: the first thing in the block.
+    expect(el.querySelector('[data-role="account-token-block"]')!.firstElementChild).toBe(line);
+  });
+
+  it('no line without the mark', () => {
+    patchSlice('registry', defaultRegistry());
+    expect(dom(renderAccountTab(getState().registry)).querySelector('[data-role="sign-in-ended"]')).toBeNull();
+  });
+});
+
+describe('a toast\'s ways', () => {
+  it('Sign in where offered, else Open Settings, OnlyWorlds', () => {
+    offered.ow = true;
+    expect(signInAgainAction({} as never).label).toBe('Sign in');
+    offered.ow = false;
+    const a = signInAgainAction({} as never);
+    expect(a.label).toBe('Open Settings, OnlyWorlds');
+  });
+
+  it('R6: a refusal\'s button opens the place its line names', () => {
+    const key = refusalPlaceAction('key_revoked', 'local-1');
+    expect(key.label).toBe('Open Settings, This world');
+    key.run();
+    expect(window.location.hash).toBe('#/w/local-1/settings/world');
+    expect(refusalPlaceAction('key_unknown', 'local-1').label).toBe('Open Settings, This world');
+    const pin = refusalPlaceAction('pin', 'local-1');
+    expect(pin.label).toBe('Open Settings, OnlyWorlds');
+    pin.run();
+    expect(window.location.hash).toBe('#/w/local-1/settings/onlyworlds');
+  });
+});

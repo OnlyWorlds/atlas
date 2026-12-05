@@ -22,6 +22,7 @@ import { problemFor } from '../core/problems';
 import { INVITE_DAYS, makeInvite, NEW_CHARACTER, type InviteFor, type MadeInvite } from '../sync/invite-link';
 import { qrCodeSvg } from './qr-code';
 import { SIGNED_IN_AGAIN_LINE } from '../sync/token-revoke';
+import { SIGN_IN_ENDED_LINE, signInEndedNow } from '../sync/sign-in-ended';
 
 const FOR_WORDS: Record<InviteFor, { title: string; line: string; as: string; needs: string }> = {
   contributor: { title: 'A contributor', line: 'Sees the whole world and adds to it.', as: 'a contributor', needs: 'They need a free account.' },
@@ -148,7 +149,8 @@ export class InviteModal extends BaseModal {
       // said as that, never as a refused key or PIN.
       if (getState().registry.account_token !== this.token) {
         this.dismissLocked = false;
-        errorBox.textContent = `${SIGNED_IN_AGAIN_LINE} Close this and choose Invite someone again.`;
+        // Or the sign-in ended meanwhile (2026-12-05, R3): said as that.
+        errorBox.textContent = signInEndedNow() ? SIGN_IN_ENDED_LINE : `${SIGNED_IN_AGAIN_LINE} Close this and choose Invite someone again.`;
         errorBox.hidden = false;
         lock(false);
         makeBtn.textContent = 'Make the link';

@@ -332,3 +332,65 @@ describe('R2: signed in, the account row is one question, named', () => {
     expect(said.map(s => s.msg)).toEqual(['Finish the tour first, then open the world again from onlyworlds.com.']);
   });
 });
+
+describe('2026-12-05 R3: an Open in Atlas link and a sign-in that ended', () => {
+  const ENDED = 'Your sign-in ended on OnlyWorlds. Sign in again to see your worlds there.';
+  const MINTED = 'ow_a_' + 'M'.repeat(40);
+  const MINTED_ID = '5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d';
+  let publicReads = 0;
+
+  /** Signed in with a minted token, kept in storage too (R1 reads storage). */
+  async function signedInMinted(): Promise<void> {
+    const { saveRegistry, setAccountToken, __setRegistryTabBaseForTests } = await import('../../src/registry/registry');
+    localStorage.clear();
+    __setRegistryTabBaseForTests(null);
+    const next = setAccountToken({ ...getState().registry, worlds: [] }, MINTED, 'wren', MINTED_ID);
+    saveRegistry(next);
+    patchSlice('registry', next);
+  }
+
+  beforeEach(() => {
+    publicReads = 0;
+    mswServer.use(http.get('*/api/v2/world/', () => {
+      publicReads++;
+      return HttpResponse.json({ error: { type: 'not_found', code: 'not_found', message: 'no', param: null } }, { status: 404 });
+    }));
+  });
+
+  it('arriving with the mark: the card says the sign-in ended, the id waits, and no public read is tried', async () => {
+    patchSlice('registry', { ...getState().registry, worlds: [], account_token: undefined, account_username: 'wren' });
+    const { said, t } = fakeToasts();
+    await runOpenLink(ID, t);
+    expect(card()?.textContent).toContain(ENDED);
+    expect(openHeldForSignIn()).toBe(ID);
+    expect(publicReads).toBe(0);
+    expect(said).toEqual([]);
+  });
+
+  it('the list refused key_revoked for a minted token: R1 lets it go, the card says so, the id waits', async () => {
+    await signedInMinted();
+    mswServer.use(http.get('*/account/worlds', () => {
+      lists++;
+      return HttpResponse.json({ error: { type: 'authentication_error', code: 'key_revoked', message: 'revoked', param: null } }, { status: 401 });
+    }));
+    const { said, t } = fakeToasts();
+    await runOpenLink(ID, t);
+    expect(getState().registry.account_token).toBeUndefined();
+    expect(getState().registry.account_username).toBe('wren');
+    expect(card()?.textContent).toContain(ENDED);
+    expect(openHeldForSignIn()).toBe(ID);
+    // Never "signed in again" or "create a new token".
+    expect(said.map(s => s.msg).join(' ')).not.toMatch(/signed in again|Create a new one/);
+  });
+
+  it('a pasted token refused keeps today\'s words, and the token', async () => {
+    patchSlice('registry', { ...getState().registry, worlds: [], account_token: TOKEN, account_username: 'me', account_token_id: undefined, account_token_id_tail: undefined });
+    localStorage.setItem('atlas_worlds_registry', JSON.stringify(getState().registry));
+    mswServer.use(http.get('*/account/worlds', () => HttpResponse.json({ error: { type: 'authentication_error', code: 'key_revoked', message: 'revoked', param: null } }, { status: 401 })));
+    const { said, t } = fakeToasts();
+    await runOpenLink(ID, t);
+    expect(getState().registry.account_token).toBe(TOKEN);
+    expect(said.map(s => s.msg)).toEqual(['This account token was revoked. Create a new one on onlyworlds.com.']);
+    expect(card()).toBeNull();
+  });
+});

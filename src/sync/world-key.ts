@@ -35,6 +35,7 @@ import { keyCheckError } from '../setup/key-check-errors';
 import { mintRecordOf, takeBackMintedKey, type KeyMint } from './key-takeback';
 import { isPinRefusal, notePinState, recordPinState } from '../registry/pin-proof';
 import { appWords } from '../core/app-words';
+import { KEY_SIGN_IN_ENDED_LINE, noteAccountRefusal, signInEndedNow } from './sign-in-ended';
 
 /** A read key, by keel's prefix or the demo range (`readsOnlyByShape`); a write key otherwise. */
 export function isReadKey(key: string): boolean {
@@ -183,6 +184,8 @@ export type MakeKeyOutcome =
   | { kind: 'not-on-account'; line: string }
   | { kind: 'kept'; line: string }
   | { kind: 'cancelled' }
+  /** The account's token was refused as revoked and let go (2026-12-05, R1): the sign-in ended. */
+  | { kind: 'sign-in-ended' }
   | { kind: 'failed'; error?: unknown };
 
 /**
@@ -211,7 +214,8 @@ const keyInFlight = new Set<string>();
 
 async function makeNewWorldKeyOnce(entry: WorldRegistryEntry & { api: NonNullable<WorldRegistryEntry['api']> }, opts: { keyDead: boolean; cause?: KeyRefusal }, token: string, worldId: string): Promise<MakeKeyOutcome> {
   const fetched = await accountWorldsWhenFetched(token, 15_000, { fresh: true });
-  if (fetched === null) return { kind: 'failed' };
+  // The list's refusal went through R1 in its fetch (2026-12-05): a sign-in that ended says so.
+  if (fetched === null) return signInEndedNow() ? { kind: 'sign-in-ended' } : { kind: 'failed' };
   const row: AccountWorldRow | undefined = getState().accountWorlds.rows.find(r => r.id === worldId);
   if (!row) {
     // Deleted or removed only when keel said it no longer knows the key; a
@@ -225,6 +229,9 @@ async function makeNewWorldKeyOnce(entry: WorldRegistryEntry & { api: NonNullabl
   try {
     minted = await mintOwnKey(client, row);
   } catch (err) {
+    const refusal = noteAccountRefusal(err, token);
+    if (refusal === 'ended') return { kind: 'sign-in-ended' };
+    if (refusal === 'moved') return { kind: 'failed' };
     return { kind: 'failed', error: err };
   }
   const takeBack = (): Promise<void> => client.revokeWorldKey(worldId, minted.minted.id).catch(() => {});
@@ -303,11 +310,22 @@ export function newKeyCures(reason: KeyRefusal | undefined): boolean {
  * and session (a second refusal is a cause a key does not cure). Resolves to
  * the line to say, or null when the caller should say its own.
  */
-export async function recoverRefusedKey(entry: WorldRegistryEntry, reason: KeyRefusal | undefined): Promise<{ ok: boolean; line: string } | null> {
+export async function recoverRefusedKey(entry: WorldRegistryEntry, reason: KeyRefusal | undefined): Promise<{ ok: boolean; line: string; signInEnded?: true } | null> {
   lastRefusal.set(entry.id, reason);
+  // A sign-in that ended took this world's key with it (2026-12-05, R4): asked before `canMakeWorldKey`,
+  // which a cleared token fails. The line offers the sign-in; after it, a new key is one press.
+  if (reason === 'key_revoked' && canTakeNewKey(entry) && signInEndedNow()) {
+    return { ok: false, line: KEY_SIGN_IN_ENDED_LINE, signInEnded: true };
+  }
   if (!newKeyCures(reason) || !canMakeWorldKey(entry) || triedThisSession.has(entry.id)) return null;
   triedThisSession.add(entry.id);
   const outcome = await makeNewWorldKey(entry, { keyDead: true, cause: reason });
+  if (outcome.kind === 'sign-in-ended') {
+    // The list or the mint inside met R1: nothing was tried that a sign-in would not change.
+    triedThisSession.delete(entry.id);
+    if (reason === 'key_revoked') return { ok: false, line: KEY_SIGN_IN_ENDED_LINE, signInEnded: true };
+    return null;
+  }
   if (outcome.kind === 'swapped') {
     return {
       ok: true,

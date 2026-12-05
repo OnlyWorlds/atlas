@@ -38,6 +38,10 @@ import { copyLine, worldIsCopiedBy } from '../../core/world-copy';
 import { drawnFrame } from './map-frame';
 import { missingLabel, nameOrUnnamed } from '../../core/type-words';
 import { appWords } from '../../core/app-words';
+import { KEY_SIGN_IN_ENDED_PILL, signInEndedMark } from '../../sync/sign-in-ended';
+
+/** The pill's title over an idle engine no round has answered yet (2026-12-05, R5). */
+export const NO_ROUND_YET_TITLE = 'No sync has answered yet in this window';
 
 export interface RightPaneMount {
   tabBar: HTMLElement;
@@ -451,13 +455,19 @@ function renderSyncIndicator(state: ReturnType<typeof getState>, toasts: ToastMa
   const conflictCount = state.sync.activeConflictsCount;
   // Inside a 429's wait an idle engine is waiting, never "Synced just now": the pill says the wait.
   const wait = engine?.kind === 'idle' ? getCurrentSyncEngine()?.rateWaitNow() : null;
-  const base = wait
+  const mapped = wait
     ? { dataState: 'pending', label: 'Waiting', title: rateWaitLine(wait.pin, wait.leftMs, filesWhereOf(entry) === 'browser' ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('pill.savedInside.frag') : 'in this browser') : 'in the folder', pinWhoOf(entry)) }
     : mapEngineStateToPill(engine);
+  // A key refused as revoked while a sign-in that ended stands (2026-12-05, R4): the title says so, as the toast
+  // does. Read at each draw: R1 may let the token go after the round's refusal.
+  const endedKey = engine?.kind === 'error' && engine.auth_reason === 'key_revoked' && !isSeatWorld(entry) && signInEndedMark(state.registry);
+  const base = endedKey ? { ...mapped, title: KEY_SIGN_IN_ENDED_PILL } : mapped;
+  // An idle engine with nothing answered yet reads Linked (R5), and conflicts kept from before still lead.
+  const idleQuiet = base.dataState === 'synced' || (engine?.kind === 'idle' && !wait && base.dataState === 'api');
   // Pending conflicts override "synced" — sync is technically idle but the
   // user has unresolved divergence. Show warm "review N" label instead of
   // misleading green-synced.
-  const { dataState, label, title } = conflictCount > 0 && base.dataState === 'synced'
+  const { dataState, label, title } = conflictCount > 0 && idleQuiet
     ? {
         dataState: 'pending',
         label: `Review ${conflictCount}`,
@@ -501,7 +511,7 @@ function renderSyncIndicator(state: ReturnType<typeof getState>, toasts: ToastMa
     : roundOnly ? `${syncPhaseWords(engine?.kind === 'syncing' ? engine.phase : undefined)} now`
     : 'Refresh from OnlyWorlds';
   // "Review N" is the badge's name too: the label is not said twice.
-  const labelHidden = conflictCount > 0 && base.dataState === 'synced' ? ' aria-hidden="true"' : '';
+  const labelHidden = conflictCount > 0 && idleQuiet ? ' aria-hidden="true"' : '';
   // The badges' listeners go on with the markup that made them; a skipped
   // write keeps both (conv. 146).
   const wrote = writePill(pill, `
@@ -607,7 +617,8 @@ function syncPhaseWords(phase: string | undefined): string {
   return phase === 'push' ? 'Saving to OnlyWorlds' : 'Fetching from OnlyWorlds';
 }
 
-function mapEngineStateToPill(
+/** The pill's words for an engine state. Exported for tests. */
+export function mapEngineStateToPill(
   engine: ReturnType<typeof getState>['sync']['activeSync']
 ): { dataState: string; label: string; title: string } {
   if (!engine) {
@@ -631,15 +642,18 @@ function mapEngineStateToPill(
   }
   switch (engine.kind) {
     case 'idle': {
+      // Synced only after a round answered (2026-12-05, R5): a new engine starts idle, and with pull-on-open
+      // and the cadence off by default no round runs at open, so "Synced" once stood over nothing but
+      // refusals. Until one answers, the no-engine words.
+      if (!engine.last_sync_at) return { dataState: 'api', label: 'Linked', title: NO_ROUND_YET_TITLE };
       // Surface "synced 3m ago" inline on the pill — the timestamp used to
       // live only in the tooltip, hiding the most useful signal (is sync
       // recent?) behind a hover. Relative-time helper falls back to a
       // wall-clock label once entries age past the hour.
-      const rel = engine.last_sync_at ? formatRelative(engine.last_sync_at) : null;
       return {
         dataState: 'synced',
-        label: rel ? `Synced ${rel}` : 'Synced',
-        title: engine.last_sync_at ? `Last synced ${formatTime(engine.last_sync_at)}` : 'Idle · no sync yet',
+        label: `Synced ${formatRelative(engine.last_sync_at)}`,
+        title: `Last synced ${formatTime(engine.last_sync_at)}`,
       };
     }
     case 'syncing':

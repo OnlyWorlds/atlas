@@ -24,6 +24,7 @@ import {
 } from '../setup/join-door';
 import type { AccountWorldRow } from '../core/types';
 import { appWords } from '../core/app-words';
+import { noteAccountRefusal, SIGN_IN_ENDED_LINE, signInEndedNow } from '../sync/sign-in-ended';
 
 export class PersonJoinModal extends BaseModal {
   constructor(private toasts: ToastManager, private code: string, private preview: JoinPreview) {
@@ -67,6 +68,8 @@ export class PersonJoinModal extends BaseModal {
     const username = getState().registry.account_username;
     body.querySelector<HTMLElement>('[data-role="account"]')!.textContent = signedIn
       ? `You join with your OnlyWorlds account${username ? ` (${username})` : ''}. Then Atlas downloads the world, with a key made for you.`
+      // A sign-in that ended says so (2026-12-05, R3); the Sign in below is the way back.
+      : signInEndedNow() ? SIGN_IN_ENDED_LINE
       : 'This invitation is for a person: you join with your own OnlyWorlds account. Sign in to Atlas with your OnlyWorlds account first; the invitation waits until you do.';
 
     const form = body.querySelector<HTMLFormElement>('form')!;
@@ -82,7 +85,8 @@ export class PersonJoinModal extends BaseModal {
       if (submitting) return;
       submitting = true;
       try {
-        if (!signedIn) {
+        // Read now, not at the dialog's build: a sign-in that ended while it stood turns Join into Sign in.
+        if (!getState().registry.account_token) {
           holdJoinForSignIn(this.code);
           this.hide();
           navigate(settingsHash(getState().active?.worldId ?? null, 'onlyworlds'));
@@ -127,6 +131,15 @@ export class PersonJoinModal extends BaseModal {
         cancelBtn.textContent = 'Close';
         return;
       }
+      // A sign-in that ended (2026-12-05, R3): the token goes, the line says so, and the invitation waits for the
+      // sign-in as a signed-out person's does (the button turns to Sign in). Another tab's sign-in or Forget
+      // meanwhile: taken in, and the button follows it, nothing said.
+      const refusal = noteAccountRefusal(err, token);
+      if (refusal !== 'none') {
+        if (refusal === 'ended') { holdJoinForSignIn(this.code); say(SIGN_IN_ENDED_LINE); }
+        this.followSignIn(goBtn);
+        return;
+      }
       say(isAccountAuthError(err) ? accountErrorMessage(err) : problemFor(err, { inline: true, doing: 'joining the world', noPin: true }).sentence);
       return;
     }
@@ -143,6 +156,13 @@ export class PersonJoinModal extends BaseModal {
     };
     this.toasts.success(`You joined ${row.name}.`);
     await openUntilOpened(row, this.toasts);
+  }
+
+  /** The go button as the sign-in now stands: Join signed in, Sign in signed out. */
+  private followSignIn(goBtn: HTMLButtonElement): void {
+    const signedIn = !!getState().registry.account_token;
+    goBtn.dataset.action = signedIn ? 'join' : 'sign-in';
+    goBtn.textContent = signedIn ? 'Join' : 'Sign in';
   }
 }
 

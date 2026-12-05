@@ -14,12 +14,19 @@
 import { escapeAttr, escapeText } from '../core/dom-utils';
 import type { AppState } from '../core/state';
 import { opensToWrite, remoteAccountWorlds } from '../sync/account-worlds';
+import { signInEndedMark } from '../sync/sign-in-ended';
+import { signInEndedHtml } from '../ui/sign-in-ended-ways';
 
 export const LANDING_WORLDS_HEAD = 'Your worlds on OnlyWorlds';
 
 /** The block's markup for this state, or '' when there is nothing to say. */
 export function landingAccountWorldsHtml(state: AppState): string {
-  if (!state.registry.account_token) return '';
+  if (!state.registry.account_token) {
+    // A sign-in that ended (2026-12-05, R2): its mark says so, with the way back.
+    return signInEndedMark(state.registry)
+      ? `<p class="atlas-landing-worlds-head">${LANDING_WORLDS_HEAD}</p>${signInEndedHtml('atlas-landing-worlds-error')}`
+      : '';
+  }
   const aw = state.accountWorlds;
   const rows = remoteAccountWorlds();
   if (aw.status === 'error' && rows.length === 0) {

@@ -18,6 +18,8 @@
 import { OwApiError, OwV2Client } from '@onlyworlds/sdk';
 import { ATLAS_CLIENT_NAME, DEFAULT_V2_BASE, OwV2ClientAdapter } from './ow-v2-client-adapter';
 import { accountErrorMessage } from './account-client';
+import { noteAccountRefusal, SIGN_IN_ENDED_LINE } from './sign-in-ended';
+import { SIGNED_IN_AGAIN_LINE } from './token-revoke';
 import { PlainError } from '../core/plain-error';
 import { isSeatSecret } from '../core/seat';
 import { getState } from '../core/state';
@@ -171,6 +173,11 @@ export async function createApiWorld(opts: CreateApiWorldOpts): Promise<CreateAp
       } else {
         // Only the account refusals Atlas has words for pass as refusals;
         // anything else keeps its kind and details.
+        // A sign-in that ended lets the token go first (2026-12-05, R1), so the words say so.
+        const refusal = noteAccountRefusal(err, token);
+        if (refusal === 'ended') throw new PlainError(SIGN_IN_ENDED_LINE);
+        // Another tab signed in again or signed out meanwhile: the dialog's press still gets an answer.
+        if (refusal === 'moved') throw new PlainError(getState().registry.account_token ? SIGNED_IN_AGAIN_LINE : SIGNED_OUT_LINE);
         const coded = err instanceof OwApiError && (err.code === 'key_revoked' || err.status === 401 || err.code === 'rate_limited');
         throw coded ? new PlainError(accountErrorMessage(err)) : err;
       }
@@ -181,8 +188,10 @@ export async function createApiWorld(opts: CreateApiWorldOpts): Promise<CreateAp
     return { apiKey: created.key, worldId: created.id, worldName: created.name };
   }
 
-  throw new PlainError('Sign in to OnlyWorlds first: the new world is made on your account.');
+  throw new PlainError(SIGNED_OUT_LINE);
 }
+
+const SIGNED_OUT_LINE = 'Sign in to OnlyWorlds first: the new world is made on your account.';
 
 // ---------------------------------------------------------------------------
 // Route 2: merge a local world into an existing api world

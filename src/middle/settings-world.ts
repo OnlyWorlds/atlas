@@ -52,7 +52,8 @@ import { sharedRuleHolds, sharedWorldLine } from '../sync/shared-world';
 import { memberRoleLine } from '../sync/role-change';
 import { buildV2Adapter } from '../sync/make-online';
 import { readsOnlyByShape } from '../core/key-scope';
-import { keyRefusalFor, makeNewWorldKey, newKeyCures, offersMakeKey } from '../sync/world-key';
+import { keyRefusalFor, offersMakeKey } from '../sync/world-key';
+import { isMakingKey, pressMakeNewKey } from '../ui/make-key-press';
 import { takeBackMintedKey } from '../sync/key-takeback';
 import { keyRefusalHere, keyRefusalOf, seatRefusalLine } from '../sync/world-key-lines';
 import type { WorldRegistryEntry } from '../core/types';
@@ -127,8 +128,6 @@ export function seatLine(world: WorldRegistryEntry): string {
   return world.api?.seat_secret ? base : `${base} ${SEAT_SECRET_MISSING_LINE}`;
 }
 
-/** A press of Make a new key in flight: the panel rebuilds on every state change, so the button reads this. */
-let makingKey = false;
 
 /**
  * The world's key and the two ways a new one goes in place (#198): never
@@ -153,7 +152,7 @@ export function worldKeyHtml(world: WorldRegistryEntry): string {
       <p class="atlas-settings-hint" data-role="key-line">This world's key ends in ${escapeText(tail)}${does}. A new key takes its place here, and everything in the world stays as it is.</p>
       ${roleLine ? `<p class="atlas-settings-hint" data-role="member-role-line">${escapeText(roleLine)}</p>` : ''}
       <div class="atlas-settings-actions">
-        ${offerMake ? `<button class="atlas-btn-ghost" data-action="make-new-key" ${makingKey ? 'disabled' : ''} title="Atlas makes a key from your OnlyWorlds account">${makingKey ? 'Making a key…' : 'Make a new key'}</button>` : ''}
+        ${offerMake ? `<button class="atlas-btn-ghost" data-action="make-new-key" ${isMakingKey() ? 'disabled' : ''} title="Atlas makes a key from your OnlyWorlds account">${isMakingKey() ? 'Making a key…' : 'Make a new key'}</button>` : ''}
         <button class="atlas-btn-ghost" data-action="put-new-key" title="Paste a key from the world's page on onlyworlds.com">Put in a new key</button>
       </div>
     </div>`;
@@ -322,28 +321,8 @@ export function wireWorldTab(world: WorldRegistryEntry, toasts: ToastManager): v
       void import('../ui/world-key-modal').then(({ NewKeyModal }) => new NewKeyModal(world, toasts).open());
     });
   document.querySelector<HTMLButtonElement>('.atlas-settings [data-action="make-new-key"]')
-    ?.addEventListener('click', async () => {
-      if (makingKey) return;
-      const refusal = keyRefusalFor(world.id);
-      // A refused PIN is not the key's: a new key would meet the same answer.
-      if (refusal === 'pin') { toasts.error(keyRefusalHere('pin')); return; }
-      makingKey = true;
-      patchSlice('registry', { ...getState().registry }); // repaint the button as busy
-      try {
-        const entry = getState().registry.worlds.find(w => w.id === world.id) ?? world;
-        const outcome = await makeNewWorldKey(entry, { keyDead: newKeyCures(refusal), cause: refusal });
-        if (outcome.kind === 'swapped') toasts.success(outcome.line);
-        else if (outcome.kind === 'gone' || outcome.kind === 'not-on-account') toasts.error(outcome.line);
-        else if (outcome.kind === 'kept') toasts.info(outcome.line, 12_000);
-        else if (outcome.kind === 'failed') {
-          if (outcome.error) showProblem(outcome.error, { doing: 'making a new key', worldId: world.id, toasts });
-          else toasts.error('Atlas could not reach your OnlyWorlds account to make a key. Try again, or put in a key from the world\'s page on onlyworlds.com.');
-        }
-      } finally {
-        makingKey = false;
-        patchSlice('registry', { ...getState().registry });
-      }
-    });
+    // One function with the line after a sign-in (2026-12-05, R4): `ui/make-key-press.ts`.
+    ?.addEventListener('click', () => { void pressMakeNewKey(world.id, toasts); });
   document.querySelector<HTMLButtonElement>('.atlas-settings [data-action="invite-someone"]')
     ?.addEventListener('click', async () => {
       const token = getState().registry.account_token;

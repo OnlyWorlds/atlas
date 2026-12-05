@@ -3596,6 +3596,18 @@ button.atlas-element-sync-dot {
   color: var(--atlas-text-muted);
 }
 
+/* A sign-in that ended (the sidebar's On OnlyWorlds, the landing's block): the line, then the way back
+   and a quiet Not now. */
+.atlas-sign-in-ended-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 6px;
+}
+.atlas-remote-worlds .atlas-sign-in-ended-actions { padding: 0 10px 6px; }
+.atlas-remote-worlds .atlas-sign-in-ended .atlas-btn-primary { font-size: 12px; padding: 4px 10px; }
+
 /* Blocking progress overlay for multi-second flows (account open).
    Sits above modals; the activation chain already serializes the work —
    this makes the wait visible instead of a frozen app. */

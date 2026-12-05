@@ -927,7 +927,9 @@ export class SyncEngine {
       this.setState({ kind: 'error', message: damagedFileSentence(err.fileName, this.where), recoverable: true });
       return;
     }
-    this.setState({ kind: 'idle', last_sync_at: null });
+    // The last answered round's time stands (2026-12-05, R5): a thrown round answered nothing, and the pill reads
+    // Synced only after one did.
+    this.setState({ kind: 'idle', last_sync_at: this.lastSyncAt });
   }
 
   private setAuthError(): void {

@@ -538,11 +538,11 @@ describe('registry — setAccountToken', () => {
     expect(r1.account_username).toBe('titus');
   });
 
-  it('keeps the prior username when a later set omits one', () => {
+  it('a later set that brings no username clears the prior one (2026-12-05: a kept name is the mark of a sign-in that ended)', () => {
     const r1 = setAccountToken(defaultRegistry(), 'ow_a_1', 'titus');
     const r2 = setAccountToken(r1, 'ow_a_2');
     expect(r2.account_token).toBe('ow_a_2');
-    expect(r2.account_username).toBe('titus');
+    expect(r2.account_username).toBeUndefined();
   });
 
   it('clearing (undefined) drops both token AND username', () => {

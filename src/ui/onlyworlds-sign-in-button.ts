@@ -46,40 +46,52 @@ export function wireOnlyWorldsSignIn(root: ParentNode, toasts: ToastManager, doo
     // A form signing in with the password, or making the world, holds its
     // inputs disabled: leaving the page then would cut it off.
     if (btn.closest('[data-role="sign-in-fields"]')?.querySelector('input:disabled')) return;
-    btn.disabled = true;
-    btn.textContent = 'Opening OnlyWorlds…';
-    void (async () => {
-      try {
-        const [{ openHeldForSignIn }, { joinHeldForSignIn }] = await Promise.all([
-          import('../setup/open-door'), import('../setup/join-door'),
-        ]);
-        const resume: SignInResume = { hash: location.hash || '#/' };
-        if (door) resume.door = door;
-        const open = openHeldForSignIn();
-        if (open) {
-          resume.open = open;
-          // Where that link lands goes with it (1.123): the page unload drops memory.
-          const landing = parkedLandingFor(open);
-          if (landing) resume.landing = landing;
-        }
-        const join = joinHeldForSignIn();
-        if (join) resume.join = join;
-        await flushBeforeUnloading();
-        // Back from onlyworlds.com can bring this very page back from the
-        // browser's cache: the button works again.
-        window.addEventListener('pageshow', (e) => {
-          if (!e.persisted) return;
-          btn.disabled = false;
-          btn.textContent = LABEL;
-        }, { once: true });
-        await beginOnlyWorldsSignIn(resume);
-        // In the app the page never left: the sign-in is over, and the button is offered again.
-        if (import.meta.env.VITE_ATLAS_SHELL) { btn.disabled = false; btn.textContent = LABEL; }
-      } catch (err) {
-        btn.disabled = false;
-        btn.textContent = LABEL;
-        toasts.error(problemFor(err, { inline: true, doing: 'signing in' }).sentence);
-      }
-    })();
+    pressOnlyWorldsSignIn(toasts, { door, btn });
   });
+}
+
+/**
+ * The press itself, for the shared button and for any other control that offers Sign in with OnlyWorlds
+ * (the ended line's, a toast's Sign in, 2026-12-05). `btn`, when there is one, reads busy until the page leaves.
+ */
+export function pressOnlyWorldsSignIn(toasts: ToastManager, opts: { door?: SignInDoor; btn?: HTMLButtonElement } = {}): void {
+  const { door, btn } = opts;
+  const label = btn?.textContent ?? LABEL;
+  const busy = (on: boolean): void => {
+    if (!btn) return;
+    btn.disabled = on;
+    btn.textContent = on ? 'Opening OnlyWorlds…' : label;
+  };
+  busy(true);
+  void (async () => {
+    try {
+      const [{ openHeldForSignIn }, { joinHeldForSignIn }] = await Promise.all([
+        import('../setup/open-door'), import('../setup/join-door'),
+      ]);
+      const resume: SignInResume = { hash: location.hash || '#/' };
+      if (door) resume.door = door;
+      const open = openHeldForSignIn();
+      if (open) {
+        resume.open = open;
+        // Where that link lands goes with it (1.123): the page unload drops memory.
+        const landing = parkedLandingFor(open);
+        if (landing) resume.landing = landing;
+      }
+      const join = joinHeldForSignIn();
+      if (join) resume.join = join;
+      await flushBeforeUnloading();
+      // Back from onlyworlds.com can bring this very page back from the
+      // browser's cache: the button works again.
+      window.addEventListener('pageshow', (e) => {
+        if (!e.persisted) return;
+        busy(false);
+      }, { once: true });
+      await beginOnlyWorldsSignIn(resume);
+      // In the app the page never left: the sign-in is over, and the button is offered again.
+      if (import.meta.env.VITE_ATLAS_SHELL) busy(false);
+    } catch (err) {
+      busy(false);
+      toasts.error(problemFor(err, { inline: true, doing: 'signing in' }).sentence);
+    }
+  })();
 }

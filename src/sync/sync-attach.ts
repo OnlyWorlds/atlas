@@ -26,7 +26,8 @@ import { getActiveStore, patchElementsFrom } from '../core/active-store';
 import { askAboutPin, pinQuestionOut } from './pin-ask';
 import { toastManager, type ToastAction } from '../ui/toast-manager';
 import type { FolderStore } from '../store/folder-store';
-import type { Element, WorldRegistryEntry, SyncEngineState } from '../core/types';
+import type { Element, KeyRefusal, WorldRegistryEntry, SyncEngineState } from '../core/types';
+import { navigate, settingsHash } from '../core/router';
 import { failureToastOnce, classifyFailure } from './sync-failure-copy';
 import { noteRoundIssues } from './sync-issues';
 import { buildFailureDetails, type FixId } from '../core/problems';
@@ -797,6 +798,18 @@ function pinWhoOfSyncWorld(): ReturnType<typeof pinWhoOf> {
 }
 
 /**
+ * The button of a refusal's toast (2026-12-05, R6): the place its line names. Settings, OnlyWorlds for the
+ * PIN; Settings, This world for a key (revoked, unknown, read only) and for the general line, whose key
+ * section and Test connection are there.
+ */
+export function refusalPlaceAction(reason: KeyRefusal | null | undefined, worldId: string | null): ToastAction {
+  if (reason === 'pin') {
+    return { label: 'Open Settings, OnlyWorlds', run: () => navigate(settingsHash(worldId, 'onlyworlds')) };
+  }
+  return { label: 'Open Settings, This world', run: () => navigate(settingsHash(worldId, 'world')) };
+}
+
+/**
  * What a toggle says when unticking a pause cannot resume the attached engine: a refused key or PIN
  * stopped it, and only a new one brings it back. Null when it resumed (or nothing is attached).
  */
@@ -1154,10 +1167,15 @@ function emitConflictToasts(
     void import('./world-key')
       .then(({ recoverRefusedKey }) => entry ? recoverRefusedKey(entry, reason) : null)
       .catch((err) => { console.warn('[sync-attach] key recovery failed:', err); return null; }) // raw-error-ok: a log
-      .then((said) => {
-        if (!said) toastManager.error(keyRefusalLine(reason));
+      .then(async (said) => {
+        // A line that names a place has the button to it (2026-12-05, R6); a sign-in that ended offers the
+        // sign-in (R4).
+        if (!said) toastManager.show(keyRefusalLine(reason), 'error', 0, { actions: [refusalPlaceAction(reason, from.worldId)] });
         else if (said.ok) toastManager.success(said.line);
-        else toastManager.error(said.line);
+        else if (said.signInEnded) {
+          const { signInAgainAction } = await import('../ui/sign-in-ended-ways');
+          toastManager.show(said.line, 'error', 0, { actions: [signInAgainAction(toastManager)] });
+        } else toastManager.error(said.line);
       });
     return;
   }

@@ -25,6 +25,7 @@ import { OW_SETTINGS_URL, noAccountYetHtml } from '../core/ow-site';
 import { signInWithPassword, passwordSignInLine } from '../sync/password-sign-in';
 import { keepSignIn } from '../sync/after-sign-in';
 import { revokeAtlasToken } from '../sync/token-revoke';
+import { SIGN_IN_ENDED_LINE, signInEndedMark } from '../sync/sign-in-ended';
 import { onlyWorldsSignInButtonHtml, wireOnlyWorldsSignIn } from '../ui/onlyworlds-sign-in-button';
 import { isSeatWorld } from '../core/seat';
 import { pinCheckWaitLine, rateWaitOf } from '../sync/rate-wait';
@@ -42,7 +43,8 @@ export { askAboutPin, __setPinAskTimeoutForTests, type PinAnswer } from '../sync
  */
 export function signInErrorLine(err: unknown): string {
   if (err instanceof OwV2Error) {
-    if (err.code === 'key_revoked' || err.status === 401 || err.code === 'rate_limited') return accountErrorMessage(err);
+    // The token refused is the one being checked, never the kept one (2026-12-05).
+    if (err.code === 'key_revoked' || err.status === 401 || err.code === 'rate_limited') return accountErrorMessage(err, { notKept: true });
     if (err.status === 429) return 'Too many attempts. Wait a moment and try again.';
     if (err.status >= 400 && err.status < 500) {
       return 'OnlyWorlds did not accept that account token. Check it on onlyworlds.com, in Account settings under Account tokens.';
@@ -124,8 +126,13 @@ function renderAccountTokenBlock(reg: WorldsRegistry): string {
   // Sign in with OnlyWorlds button stands, the lead paragraph introduces it and
   // a label saying the same above it goes (2026-10-24).
   const owButton = onlyWorldsSignInButtonHtml('Or with your email or username and password:');
+  // A sign-in that ended (2026-12-05, R2): said above the way back, while its mark stands.
+  const ended = signInEndedMark(reg)
+    ? `<p class="atlas-settings-hint" data-role="sign-in-ended" role="status">${escapeText(SIGN_IN_ENDED_LINE)}</p>`
+    : '';
   return `
     <div class="atlas-settings-field atlas-account-token-block" data-role="account-token-block">
+      ${ended}
       ${owButton ? '' : '<span>Sign in to OnlyWorlds</span>'}
       ${owButton}
       <form class="atlas-account-password" data-role="account-password-form" novalidate>

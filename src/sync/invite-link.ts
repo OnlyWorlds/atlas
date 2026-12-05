@@ -17,6 +17,7 @@ import { problemFor } from '../core/problems';
 import { isHostRefusal } from './sync-engine';
 import { typeNameStart } from '../core/type-words';
 import { appWords } from '../core/app-words';
+import { noteAccountRefusal, SIGN_IN_ENDED_LINE } from './sign-in-ended';
 
 /**
  * Who a link is for (Titus's yes, 2026-10-19):
@@ -69,6 +70,9 @@ export async function makeInvite(
   } catch (err) {
     // Every refusal is worded here, never read out (conv. 125).
     if (err instanceof OwNetworkError) throw new PlainError('Atlas could not reach OnlyWorlds, so no link was made. Check the connection and try again.');
+    // The invite is an account call: a sign-in that ended lets the token go here (2026-12-05, R1, R3).
+    const refusal = noteAccountRefusal(err, token);
+    if (refusal === 'ended') throw new PlainError(SIGN_IN_ENDED_LINE);
     if (err instanceof OwApiError) {
       if (err.isNotFound) throw new PlainError(INVITE_NOT_OWNER_LINE);
       if (err.isAuthError) throw new PlainError(import.meta.env.VITE_ATLAS_SHELL ? appWords('invite.signInGone') : 'OnlyWorlds no longer takes this browser\'s sign-in. Sign in again in Settings, OnlyWorlds.');
