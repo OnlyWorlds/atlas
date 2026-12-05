@@ -27,10 +27,10 @@ import { OwV2Error } from './ow-v2-client-adapter';
 export const SIGN_IN_ENDED_LINE = 'Your sign-in ended on OnlyWorlds. Sign in again to see your worlds there.';
 
 /** A refused world key while the mark stands: the toast's line. */
-export const KEY_SIGN_IN_ENDED_LINE = 'Sync paused: your sign-in ended on OnlyWorlds, and this world\'s key with it. Sign in again and Atlas makes it a new key. Everything here stays as it is.';
+export const KEY_SIGN_IN_ENDED_LINE = 'Sync paused: your sign-in ended on OnlyWorlds, and this world\'s key with it. Sign in again to make it a new key. Everything here stays as it is.';
 
 /** The pill's title for the same, short, as `keyRefusalPill` is (no closing stop). */
-export const KEY_SIGN_IN_ENDED_PILL = 'Your sign-in ended on OnlyWorlds, and this world\'s key with it. Sign in again and Atlas makes it a new key';
+export const KEY_SIGN_IN_ENDED_PILL = 'Your sign-in ended on OnlyWorlds, and this world\'s key with it. Sign in again to make it a new key';
 
 /** The mark: a username kept with no token. Only `noteAccountRefusal` makes that pair. */
 export function signInEndedMark(reg: Pick<WorldsRegistry, 'account_token' | 'account_username'>): boolean {

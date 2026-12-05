@@ -361,7 +361,7 @@ describe('2026-12-05 R4: a world refused key_revoked while a sign-in that ended 
     marked();
     const said = await recoverRefusedKey(current(), 'key_revoked');
     expect(said).toEqual({ ok: false, line: KEY_SIGN_IN_ENDED_LINE, signInEnded: true });
-    expect(said!.line).toBe('Sync paused: your sign-in ended on OnlyWorlds, and this world\'s key with it. Sign in again and Atlas makes it a new key. Everything here stays as it is.');
+    expect(said!.line).toBe('Sync paused: your sign-in ended on OnlyWorlds, and this world\'s key with it. Sign in again to make it a new key. Everything here stays as it is.');
     // Its first line still records the cause, which Settings' Make a new key reads.
     expect(keyRefusalFor('local-1')).toBe('key_revoked');
     expect(h.mintCalls).toEqual([]);

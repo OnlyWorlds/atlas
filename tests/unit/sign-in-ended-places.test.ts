@@ -97,6 +97,14 @@ describe('Settings, OnlyWorlds', () => {
   });
 });
 
+describe('the words of a world\'s key that ended with the sign-in', () => {
+  it('promise no key made by itself: the toast and the pill title', async () => {
+    const { KEY_SIGN_IN_ENDED_LINE, KEY_SIGN_IN_ENDED_PILL } = await import('../../src/sync/sign-in-ended');
+    expect(KEY_SIGN_IN_ENDED_LINE).toBe('Sync paused: your sign-in ended on OnlyWorlds, and this world\'s key with it. Sign in again to make it a new key. Everything here stays as it is.');
+    expect(KEY_SIGN_IN_ENDED_PILL).toBe('Your sign-in ended on OnlyWorlds, and this world\'s key with it. Sign in again to make it a new key');
+  });
+});
+
 describe('the sign-in takes the ended toast down (gate finding 2)', () => {
   it('a world\'s key toast for a sign-in that ended goes when the sign-in lands, wherever it was done', async () => {
     document.body.innerHTML = '<div id="toast-container"></div>';

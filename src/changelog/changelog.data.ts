@@ -63,13 +63,13 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'sign-in-ended',
         title: 'When your sign-in ends on OnlyWorlds, Atlas says so and offers it again',
-        body: 'If you sign out everywhere on onlyworlds.com, Atlas now says your sign-in ended, in the sidebar, on the first screen and in Settings, with Sign in with OnlyWorlds beside it. It no longer tells you to make a new account token you never made.',
+        body: 'When your sign-in on OnlyWorlds ends, Atlas now says so, in the sidebar, on the first screen and in Settings, with Sign in with OnlyWorlds beside it. It no longer tells you to make a new account token you never made.',
         tags: ['account', 'fix'],
       },
       {
         id: 'sign-in-ended-world-key',
-        title: 'A world whose key ended with it is one press from syncing',
-        body: 'A world whose key ended with your sign-in says so and offers the sign-in. Once you are signed in again, Atlas makes the world a new key, and everything in it stays as it is.',
+        title: 'A world whose key ended with your sign-in says so',
+        body: 'A world whose key ended with your sign-in says so and offers the sign-in. Signed in again, you can make the world a new key, and everything in it stays as it is.',
         tags: ['sync', 'account'],
       },
       {
