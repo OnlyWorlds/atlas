@@ -7,19 +7,19 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-const offered = vi.hoisted(() => ({ ow: false, pressed: 0 }));
+const offered = vi.hoisted(() => ({ ow: false, pressed: 0, end: (_leaving: boolean) => {} }));
 vi.mock('../../src/ui/onlyworlds-sign-in-button', async (orig) => ({
   ...(await orig<typeof import('../../src/ui/onlyworlds-sign-in-button')>()),
   onlyWorldsSignInOffered: () => offered.ow,
   onlyWorldsSignInButtonHtml: () => '',
-  pressOnlyWorldsSignIn: () => { offered.pressed++; },
+  pressOnlyWorldsSignIn: () => { offered.pressed++; return new Promise<boolean>((r) => { offered.end = r; }); },
 }));
 
 import { getState, patchSlice } from '../../src/core/state';
 import { defaultRegistry } from '../../src/core/types';
 import { landingAccountWorldsHtml } from '../../src/middle/landing-account-worlds';
 import { renderAccountTab } from '../../src/middle/settings-account';
-import { handleSignInEndedClick, sayKeySignInEnded, signInAgainAction } from '../../src/ui/sign-in-ended-ways';
+import { handleSignInEndedClick, sayKeySignInEnded, signInAgainAction, __resetEndedPressForTests } from '../../src/ui/sign-in-ended-ways';
 import { ToastManager } from '../../src/ui/toast-manager';
 import { keepSignIn } from '../../src/sync/after-sign-in';
 import { refusalPlaceAction } from '../../src/sync/sync-attach';
@@ -45,6 +45,7 @@ function dom(html: string): HTMLElement {
 beforeEach(() => {
   offered.ow = false;
   offered.pressed = 0;
+  __resetEndedPressForTests();
   window.location.hash = '#/';
 });
 
@@ -65,6 +66,28 @@ describe('the landing\'s block', () => {
     expect([...el.querySelectorAll('button')].map(b => b.textContent?.trim())).toEqual(['Sign in with OnlyWorlds', 'Not now']);
     handleSignInEndedClick(el.querySelector<HTMLElement>('[data-role="ended-sign-in"]')!, {} as never);
     expect(offered.pressed).toBe(1);
+  });
+
+  it('a press in flight survives a redraw: the redrawn button reads busy and starts no second sign-in', async () => {
+    mark();
+    offered.ow = true;
+    let el = dom(landingAccountWorldsHtml(getState()));
+    handleSignInEndedClick(el.querySelector<HTMLElement>('[data-role="ended-sign-in"]')!, {} as never);
+    expect(offered.pressed).toBe(1);
+    // The landing redraws (any state change): the new button is busy, and a click on it does nothing.
+    el = dom(landingAccountWorldsHtml(getState()));
+    const again = el.querySelector<HTMLButtonElement>('[data-role="ended-sign-in"]')!;
+    expect(again.disabled).toBe(true);
+    expect(again.textContent).toBe('Opening OnlyWorlds…');
+    handleSignInEndedClick(again, {} as never);
+    again.disabled = false;
+    handleSignInEndedClick(again, {} as never);
+    expect(offered.pressed).toBe(1);
+    // The press ended here (a refusal to begin): offered again.
+    offered.end(false);
+    await Promise.resolve(); await Promise.resolve();
+    el = dom(landingAccountWorldsHtml(getState()));
+    expect(el.querySelector<HTMLButtonElement>('[data-role="ended-sign-in"]')!.disabled).toBe(false);
   });
 
   it('Not now takes the mark away, and the block with it', () => {

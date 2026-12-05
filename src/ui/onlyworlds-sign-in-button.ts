@@ -46,15 +46,17 @@ export function wireOnlyWorldsSignIn(root: ParentNode, toasts: ToastManager, doo
     // A form signing in with the password, or making the world, holds its
     // inputs disabled: leaving the page then would cut it off.
     if (btn.closest('[data-role="sign-in-fields"]')?.querySelector('input:disabled')) return;
-    pressOnlyWorldsSignIn(toasts, { door, btn });
+    void pressOnlyWorldsSignIn(toasts, { door, btn });
   });
 }
 
 /**
  * The press itself, for the shared button and for any other control that offers Sign in with OnlyWorlds
  * (the ended line's, a toast's Sign in, 2026-12-05). `btn`, when there is one, reads busy until the page leaves.
+ * Resolves true when the tab is leaving for onlyworlds.com, false when the press ended here (a refusal to
+ * begin, or the desktop app's sign-in over).
  */
-export function pressOnlyWorldsSignIn(toasts: ToastManager, opts: { door?: SignInDoor; btn?: HTMLButtonElement } = {}): void {
+export function pressOnlyWorldsSignIn(toasts: ToastManager, opts: { door?: SignInDoor; btn?: HTMLButtonElement } = {}): Promise<boolean> {
   const { door, btn } = opts;
   const label = btn?.textContent ?? LABEL;
   const busy = (on: boolean): void => {
@@ -63,7 +65,7 @@ export function pressOnlyWorldsSignIn(toasts: ToastManager, opts: { door?: SignI
     btn.textContent = on ? 'Opening OnlyWorlds…' : label;
   };
   busy(true);
-  void (async () => {
+  return (async () => {
     try {
       const [{ openHeldForSignIn }, { joinHeldForSignIn }] = await Promise.all([
         import('../setup/open-door'), import('../setup/join-door'),
@@ -88,10 +90,12 @@ export function pressOnlyWorldsSignIn(toasts: ToastManager, opts: { door?: SignI
       }, { once: true });
       await beginOnlyWorldsSignIn(resume);
       // In the app the page never left: the sign-in is over, and the button is offered again.
-      if (import.meta.env.VITE_ATLAS_SHELL) busy(false);
+      if (import.meta.env.VITE_ATLAS_SHELL) { busy(false); return false; }
+      return true;
     } catch (err) {
       busy(false);
       toasts.error(problemFor(err, { inline: true, doing: 'signing in' }).sentence);
+      return false;
     }
   })();
 }
