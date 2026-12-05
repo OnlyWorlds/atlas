@@ -11,6 +11,7 @@ import { getState, patchSlice } from '../../src/core/state';
 import { defaultRegistry, type WorldRegistryEntry } from '../../src/core/types';
 import { setPin } from '../../src/registry/registry';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
+import { mapEngineStateToPill } from '../../src/tabs/right/right-pane';
 
 const AT = '2026-12-05T06:00:00.000Z';
 
@@ -50,6 +51,33 @@ describe('the last answered time outlives the engine', () => {
     await attach(w1);
     expect(getCurrentSyncEngine()!.getState()).toEqual({ kind: 'idle', last_sync_at: AT });
     expect(getState().sync.activeSync).toEqual({ kind: 'idle', last_sync_at: AT });
+  });
+
+  it('answered, then refused (key_revoked), B and back to A: the pill reads Linked, never Synced over a dead key', async () => {
+    const a = entry('wa', 'srv-a');
+    const b = entry('wb', 'srv-b');
+    await attach(a);
+    roundAnswered(AT);
+    const refusing = getCurrentSyncEngine() as unknown as { lastAuthReason: string | null; setAuthError(): void };
+    refusing.lastAuthReason = 'key_revoked';
+    refusing.setAuthError();
+    expect(getState().sync.activeSync).toMatchObject({ kind: 'error', auth_reason: 'key_revoked' });
+    await attach(b);
+    await attach(a);
+    const s = getCurrentSyncEngine()!.getState();
+    expect(s).toEqual({ kind: 'idle', last_sync_at: null });
+    expect(mapEngineStateToPill(s).label).toBe('Linked');
+  });
+
+  it('keyed by the online world too: a new key for the same world keeps the time, a relink to another drops it', async () => {
+    await attach(entry('wa', 'srv-a'));
+    roundAnswered(AT);
+    // Make a new key: the same entry, the same online world, another key.
+    await attach({ ...entry('wa', 'srv-a'), api: { world_id: 'srv-a', api_key: 'key-new' } });
+    expect(getCurrentSyncEngine()!.getState()).toEqual({ kind: 'idle', last_sync_at: AT });
+    // The same entry linked to another online world: nothing answered for that one.
+    await attach({ ...entry('wa', 'srv-a'), api: { world_id: 'srv-other', api_key: 'key-other' } });
+    expect(getCurrentSyncEngine()!.getState()).toEqual({ kind: 'idle', last_sync_at: null });
   });
 
   it('A to B to A: A keeps its time, B starts with none', async () => {

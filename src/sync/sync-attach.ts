@@ -148,8 +148,8 @@ export function attachSyncEngine(
     // keel's 429 wait is the key's: a world opened again, or a PIN saved, finds the one still running.
     rateWaitKey: entry.api.api_key,
     policy: policyNow(),
-    lastSyncAt: answeredAt.get(entry.id) ?? null,
-    onStateChange: (s) => publishSyncState(entry.id, s),
+    lastSyncAt: answeredAt.get(answeredKey(entry)) ?? null,
+    onStateChange: (s) => publishSyncState(entry.id, s, answeredKey(entry)),
     onSyncResult: (phase, result) => {
       // What this round said of the account PIN it sent (never a seat's secret, never beside a read key):
       // a write landed proves it; keel's refusal of the PIN says so.
@@ -1090,11 +1090,24 @@ async function maybeAutoOpenServerDeleteModal(): Promise<void> {
  */
 const answeredAt = new Map<string, string>();
 
+/**
+ * The map's key: the entry here and the world on OnlyWorlds it is linked to, so a new key for the same
+ * world (Make a new key) keeps the time and a link to another world starts with none.
+ */
+function answeredKey(entry: WorldRegistryEntry): string {
+  return `${entry.id}|${entry.api?.world_id ?? ''}`;
+}
+
 /** Tests: a new window, no round answered yet. */
 export function __resetAnsweredAtForTests(): void { answeredAt.clear(); }
 
-function publishSyncState(worldId: string, engineState: SyncEngineState): void {
-  if (engineState.kind === 'idle' && engineState.last_sync_at) answeredAt.set(worldId, engineState.last_sync_at);
+function publishSyncState(worldId: string, engineState: SyncEngineState, answered?: string): void {
+  if (answered) {
+    if (engineState.kind === 'idle' && engineState.last_sync_at) answeredAt.set(answered, engineState.last_sync_at);
+    // A refused key or PIN: what answered before is no longer true of it, and a re-attach (a world switch,
+    // where no round runs at open) must read Linked, never Synced over a dead key.
+    else if (engineState.kind === 'error' && engineState.auth_reason) answeredAt.delete(answered);
+  }
   const sync = getState().sync;
   patchSlice('sync', {
     byWorld: { ...sync.byWorld, [worldId]: engineState },
