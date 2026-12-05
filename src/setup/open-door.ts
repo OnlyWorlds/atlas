@@ -91,10 +91,9 @@ async function openWorldById(id: string, toasts: ToastManager): Promise<void> {
   if (await openHere(id, toasts)) return;
   const token = getState().registry.account_token;
   if (!token) {
-    // A sign-in that ended (2026-12-05, R3): the link waits for the sign-in, the card saying so. Not the
-    // public path: the world is likely the person's own, and a view-only copy would stand in for it.
-    if (signInEndedNow()) { saySignIn(id, toasts); return; }
-    // Signed out: a world anyone may read takes the public path (1.123).
+    // Signed out: a world anyone may read takes the public path (1.123). A sign-in that ended takes it
+    // too (2026-12-05, R3): a world the public cannot read gets the card, which then says the sign-in
+    // ended, and the id waits.
     await runPublicDoor(id, toasts, publicCtx(id, null, toasts));
     return;
   }
@@ -102,9 +101,9 @@ async function openWorldById(id: string, toasts: ToastManager): Promise<void> {
   // and an old failure is not repeated from the slice.
   const rows = await accountWorldsWhenFetched(token, undefined, { fresh: true });
   if (getState().registry.account_token !== token) {
-    // The list met a sign-in that ended (R1 let the token go): said, and the id waits (R3). A sign-in
-    // or a Forget elsewhere meanwhile: nothing.
-    if (signInEndedNow()) saySignIn(id, toasts);
+    // The list met a sign-in that ended (R1 let the token go): the signed-out path, as above (R3). A
+    // sign-in or a Forget elsewhere meanwhile: nothing.
+    if (signInEndedNow()) await runPublicDoor(id, toasts, publicCtx(id, null, toasts));
     return;
   }
   if (rows === null) {

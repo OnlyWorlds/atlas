@@ -357,14 +357,64 @@ describe('2026-12-05 R3: an Open in Atlas link and a sign-in that ended', () => 
     }));
   });
 
-  it('arriving with the mark: the card says the sign-in ended, the id waits, and no public read is tried', async () => {
+  const marked = (): void => {
     patchSlice('registry', { ...getState().registry, worlds: [], account_token: undefined, account_username: 'wren' });
+    localStorage.setItem('atlas_worlds_registry', JSON.stringify(getState().registry));
+  };
+  const publicWorld = (): void => {
+    mswServer.use(http.get('*/api/v2/world/', () => {
+      publicReads++;
+      return HttpResponse.json({ id: ID, name: 'Open Lands', meta: { name: 'Open Lands', counts: {} } });
+    }));
+  };
+  const ask = () => document.querySelector<HTMLElement>('[data-modal="public-ask"]');
+
+  it('arriving with the mark, a world the public cannot read: the public path is asked first, then the card says the sign-in ended and the id waits', async () => {
+    marked();
     const { said, t } = fakeToasts();
     await runOpenLink(ID, t);
+    expect(publicReads).toBeGreaterThan(0);
     expect(card()?.textContent).toContain(ENDED);
     expect(openHeldForSignIn()).toBe(ID);
-    expect(publicReads).toBe(0);
     expect(said).toEqual([]);
+  });
+
+  it('a world anyone can read keeps the public ask under the mark, link after link (the gate\'s sequence)', async () => {
+    // Control: signed out, no mark.
+    signedOut();
+    publicWorld();
+    await runOpenLink(ID, fakeToasts().t);
+    expect(ask()).not.toBeNull();
+    expect(card()).toBeNull();
+    ask()!.querySelector<HTMLButtonElement>('[data-action="not-now"]')!.click();
+    await tick();
+    // The mark: the same public ask, never the card.
+    marked();
+    await runOpenLink(ID, fakeToasts().t);
+    expect(ask()).not.toBeNull();
+    expect(card()).toBeNull();
+    // Not now, then the link again: the public ask again.
+    ask()!.querySelector<HTMLButtonElement>('[data-action="not-now"]')!.click();
+    await tick();
+    expect(ask()).toBeNull();
+    await runOpenLink(ID, fakeToasts().t);
+    expect(ask()).not.toBeNull();
+    expect(card()).toBeNull();
+    // Its Sign in opens the card, which says the sign-in ended.
+    ask()!.querySelector<HTMLButtonElement>('[data-action="sign-in"]')!.click();
+    await tick();
+    expect(card()?.textContent).toContain(ENDED);
+    expect(getState().registry.account_username).toBe('wren');
+  });
+
+  it('the list refused key_revoked for a minted token and the world is public: R1 lets the token go, and the public ask follows', async () => {
+    await signedInMinted();
+    publicWorld();
+    mswServer.use(http.get('*/account/worlds', () => HttpResponse.json({ error: { type: 'authentication_error', code: 'key_revoked', message: 'revoked', param: null } }, { status: 401 })));
+    await runOpenLink(ID, fakeToasts().t);
+    expect(getState().registry.account_token).toBeUndefined();
+    expect(ask()).not.toBeNull();
+    expect(card()).toBeNull();
   });
 
   it('the list refused key_revoked for a minted token: R1 lets it go, the card says so, the id waits', async () => {
