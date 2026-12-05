@@ -10,8 +10,8 @@ import { getState } from '../core/state';
 import { escapeText } from '../core/dom-utils';
 import { navigate, settingsHash } from '../core/router';
 import { onlyWorldsSignInOffered, pressOnlyWorldsSignIn } from './onlyworlds-sign-in-button';
-import { dismissSignInEnded, SIGN_IN_ENDED_LINE } from '../sync/sign-in-ended';
-import type { ToastAction, ToastManager } from './toast-manager';
+import { dismissSignInEnded, KEY_SIGN_IN_ENDED_LINE, SIGN_IN_ENDED_LINE } from '../sync/sign-in-ended';
+import { WAITS_FOR_SIGN_IN, type ToastAction, type ToastManager } from './toast-manager';
 
 const OPEN_SETTINGS_LABEL = 'Open Settings, OnlyWorlds';
 
@@ -23,6 +23,14 @@ function openAccountSettings(): void {
 export function signInAgainAction(toasts: ToastManager, label = 'Sign in'): ToastAction {
   if (onlyWorldsSignInOffered()) return { label, run: () => pressOnlyWorldsSignIn(toasts) };
   return { label: OPEN_SETTINGS_LABEL, run: openAccountSettings };
+}
+
+/**
+ * A world's key refused while a sign-in that ended stands (R4): the line with the sign-in, sticky, keyed
+ * as asking for the sign-in, so the sign-in takes it down wherever it is done (`keepSignIn`).
+ */
+export function sayKeySignInEnded(toasts: ToastManager): void {
+  toasts.show(KEY_SIGN_IN_ENDED_LINE, 'error', 0, { actions: [signInAgainAction(toasts)], dedupeKey: WAITS_FOR_SIGN_IN });
 }
 
 /**

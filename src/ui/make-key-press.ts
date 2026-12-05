@@ -7,7 +7,6 @@
 import { getState, patchSlice } from '../core/state';
 import { keyRefusalFor, makeNewWorldKey, newKeyCures } from '../sync/world-key';
 import { keyRefusalHere } from '../sync/world-key-lines';
-import { KEY_SIGN_IN_ENDED_LINE } from '../sync/sign-in-ended';
 import { showProblem } from './problem-fixes';
 import type { ToastManager } from './toast-manager';
 
@@ -34,8 +33,8 @@ export async function pressMakeNewKey(worldId: string, toasts: ToastManager): Pr
     else if (outcome.kind === 'gone' || outcome.kind === 'not-on-account') toasts.error(outcome.line);
     else if (outcome.kind === 'kept') toasts.info(outcome.line, 12_000);
     else if (outcome.kind === 'sign-in-ended') {
-      const { signInAgainAction } = await import('./sign-in-ended-ways');
-      toasts.show(KEY_SIGN_IN_ENDED_LINE, 'error', 0, { actions: [signInAgainAction(toasts)] });
+      const { sayKeySignInEnded } = await import('./sign-in-ended-ways');
+      sayKeySignInEnded(toasts);
     } else if (outcome.kind === 'failed') {
       if (outcome.error) showProblem(outcome.error, { doing: 'making a new key', worldId, toasts });
       else toasts.error('Atlas could not reach your OnlyWorlds account to make a key. Try again, or put in a key from the world\'s page on onlyworlds.com.');

@@ -19,7 +19,9 @@ import { getState, patchSlice } from '../../src/core/state';
 import { defaultRegistry } from '../../src/core/types';
 import { landingAccountWorldsHtml } from '../../src/middle/landing-account-worlds';
 import { renderAccountTab } from '../../src/middle/settings-account';
-import { handleSignInEndedClick, signInAgainAction } from '../../src/ui/sign-in-ended-ways';
+import { handleSignInEndedClick, sayKeySignInEnded, signInAgainAction } from '../../src/ui/sign-in-ended-ways';
+import { ToastManager } from '../../src/ui/toast-manager';
+import { keepSignIn } from '../../src/sync/after-sign-in';
 import { refusalPlaceAction } from '../../src/sync/sync-attach';
 import { saveRegistry, __setRegistryTabBaseForTests } from '../../src/registry/registry';
 
@@ -92,6 +94,21 @@ describe('Settings, OnlyWorlds', () => {
   it('no line without the mark', () => {
     patchSlice('registry', defaultRegistry());
     expect(dom(renderAccountTab(getState().registry)).querySelector('[data-role="sign-in-ended"]')).toBeNull();
+  });
+});
+
+describe('the sign-in takes the ended toast down (gate finding 2)', () => {
+  it('a world\'s key toast for a sign-in that ended goes when the sign-in lands, wherever it was done', async () => {
+    document.body.innerHTML = '<div id="toast-container"></div>';
+    const tm = new ToastManager();
+    tm.init();
+    sayKeySignInEnded(tm);
+    const live = () => document.querySelector('#toast-container')!.textContent ?? '';
+    expect(live()).toContain('Sync paused: your sign-in ended on OnlyWorlds');
+    patchSlice('active', null as never);
+    await keepSignIn('ow_a_' + 'N'.repeat(40), 'wren', tm, null);
+    expect(live()).not.toContain('Sync paused: your sign-in ended on OnlyWorlds');
+    expect(live()).toContain('Signed in as wren');
   });
 });
 

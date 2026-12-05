@@ -1173,8 +1173,8 @@ function emitConflictToasts(
         if (!said) toastManager.show(keyRefusalLine(reason), 'error', 0, { actions: [refusalPlaceAction(reason, from.worldId)] });
         else if (said.ok) toastManager.success(said.line);
         else if (said.signInEnded) {
-          const { signInAgainAction } = await import('../ui/sign-in-ended-ways');
-          toastManager.show(said.line, 'error', 0, { actions: [signInAgainAction(toastManager)] });
+          const { sayKeySignInEnded } = await import('../ui/sign-in-ended-ways');
+          sayKeySignInEnded(toastManager);
         } else toastManager.error(said.line);
       });
     return;
