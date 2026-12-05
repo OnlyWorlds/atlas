@@ -202,7 +202,8 @@ describe('the sign-in takes the ended toast down (gate finding 2)', () => {
     expect(live()).toContain('Sync paused: your sign-in ended on OnlyWorlds');
     patchSlice('active', null as never);
     await keepSignIn('ow_a_' + 'N'.repeat(40), 'wren', tm, null);
-    expect(live()).not.toContain('Sync paused: your sign-in ended on OnlyWorlds');
+    // A dismissed toast fades for 300 ms before it leaves the page: wait for it, never for keepSignIn's own length.
+    await vi.waitFor(() => expect(live()).not.toContain('Sync paused: your sign-in ended on OnlyWorlds'), { timeout: 2000 });
     expect(live()).toContain('Signed in as wren');
   });
 });
