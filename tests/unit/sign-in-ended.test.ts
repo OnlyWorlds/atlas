@@ -4,7 +4,7 @@
  * pasted token, `invalid_credentials`, a PIN refusal and a token storage has
  * already replaced are left as they are.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { OwApiError } from '@onlyworlds/sdk';
 import {
   saveRegistry, loadRegistry, setAccountToken, adoptStoredRegistry, __setRegistryTabBaseForTests,
@@ -21,6 +21,7 @@ import { http, HttpResponse } from 'msw';
 import { mswServer } from '../setup';
 import { createApiWorld } from '../../src/sync/make-online';
 import { makeInvite } from '../../src/sync/invite-link';
+import { refreshAccountWorlds } from '../../src/sync/account-worlds';
 
 const TOKEN = 'ow_a_' + 'T'.repeat(40);
 const OTHER = 'ow_a_' + 'N'.repeat(40);
@@ -123,6 +124,22 @@ describe('R1: who is let go', () => {
     otherTabSaves(marked as WorldsRegistry);
     expect(noteAccountRefusal(revoked(), TOKEN)).toBe('ended');
     expect(signInEndedMark(getState().registry)).toBe(true);
+  });
+});
+
+describe('R1 and a token storage never had (a lost save)', () => {
+  it('answers none, so the step says its own words; the list ends in an error, never a hang', async () => {
+    // A sign-in whose save failed: the token lives in memory alone, the tab's base from before it.
+    __setRegistryTabBaseForTests(defaultRegistry());
+    patchSlice('registry', setAccountToken(defaultRegistry(), TOKEN, 'wren', ID));
+    expect(noteAccountRefusal(revoked(), TOKEN)).toBe('none');
+    expect(getState().registry.account_token).toBe(TOKEN);
+    mswServer.use(http.get('*/account/worlds', () => HttpResponse.json({ error: { type: 'authentication_error', code: 'key_revoked', message: 'revoked', param: null } }, { status: 401 })));
+    patchSlice('accountWorlds', { ...getState().accountWorlds, status: 'idle', rows: [], fetchedWithToken: undefined });
+    refreshAccountWorlds(true);
+    await vi.waitFor(() => expect(getState().accountWorlds.status).toBe('error'));
+    expect(getState().accountWorlds.errorKind).toBe('auth');
+    expect(getState().accountWorlds.error).toBeTruthy();
   });
 });
 

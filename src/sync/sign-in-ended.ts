@@ -85,6 +85,9 @@ export function noteAccountRefusal(err: unknown, token: string | null | undefine
   // Storage moved on: take it in (its storage event may not have reached this tab yet).
   const merged = adoptStoredRegistry(getState().registry);
   if (merged) patchSlice('registry', merged);
+  // This tab still holds the refused token after taking storage in: storage never had it (a save
+  // that failed at the sign-in). Not another tab's move: the step says its own words.
+  if (getState().registry.account_token === token) return 'none';
   return signInEndedMark(stored) ? 'ended' : 'moved';
 }
 
