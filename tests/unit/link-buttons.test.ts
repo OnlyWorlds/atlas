@@ -53,6 +53,7 @@ const CENSUS: Record<string, Entry> = {
   'src/tabs/right/map-zone-panel.ts': { acts: ['"apply-to-zones"', '"clear-rule"'] },
   'src/middle/element-detail-zone-sections.ts': { acts: ['"use-kind-colour"'] },
   'src/ui/where-choice.ts': { acts: ['"where-folder"'] },
+  'src/ui/sign-in-ended-ways.ts': { link: ['data-role="ended-settings"'], acts: ['data-role="ended-not-now"'] },
 };
 
 /** How many `.atlas-btn-link` controls each file draws (the class's own occurrences). */
@@ -76,6 +77,7 @@ const COUNTS: Record<string, number> = {
   'src/tabs/right/map-zone-panel.ts': 2,
   'src/middle/element-detail-zone-sections.ts': 1,
   'src/ui/where-choice.ts': 1,
+  'src/ui/sign-in-ended-ways.ts': 2,
 };
 
 function walk(dir: string, out: string[] = []): string[] {

@@ -35,6 +35,7 @@ import { beginOnlyWorldsSignIn, type SignInResume } from '../sync/onlyworlds-sig
 import { flushBeforeUnloading } from '../core/reload-offer';
 import { problemFor } from '../core/problems';
 import { joinHeldForSignIn } from './join-door';
+import { SIGN_IN_ENDED_LINE, signInEndedNow } from '../sync/sign-in-ended';
 
 export const OPEN_MALFORMED_LINE = 'This link to open a world is not complete. Open the world again from onlyworlds.com.';
 /** The card's line when the world's name is not known (a private world, read keyless). */
@@ -90,14 +91,21 @@ async function openWorldById(id: string, toasts: ToastManager): Promise<void> {
   if (await openHere(id, toasts)) return;
   const token = getState().registry.account_token;
   if (!token) {
-    // Signed out: a world anyone may read takes the public path (1.123).
+    // Signed out: a world anyone may read takes the public path (1.123). A sign-in that ended takes it
+    // too (2026-12-05, R3): a world the public cannot read gets the card, which then says the sign-in
+    // ended, and the id waits.
     await runPublicDoor(id, toasts, publicCtx(id, null, toasts));
     return;
   }
   // A fresh read: a world made or shared since this tab last asked is on it,
   // and an old failure is not repeated from the slice.
   const rows = await accountWorldsWhenFetched(token, undefined, { fresh: true });
-  if (getState().registry.account_token !== token) return;
+  if (getState().registry.account_token !== token) {
+    // The list met a sign-in that ended (R1 let the token go): the signed-out path, as above (R3). A
+    // sign-in or a Forget elsewhere meanwhile: nothing.
+    if (signInEndedNow()) await runPublicDoor(id, toasts, publicCtx(id, null, toasts));
+    return;
+  }
   if (rows === null) {
     toasts.error(getState().accountWorlds.error ?? OPEN_UNREAD_LINE, 12_000);
     return;
@@ -117,6 +125,11 @@ function saySignIn(id: string, toasts: ToastManager, name?: string): void {
   showSignInCard(toasts, name);
 }
 
+/** An open from a link whose token a sign-in that ended let go (2026-12-05, R3): the id waits, the card says so. */
+export function holdOpenAfterSignInEnded(id: string, toasts: ToastManager): void {
+  saySignIn(id, toasts);
+}
+
 /**
  * A sign-in that came back cancelled or failed with an id held (`sign-in-return.ts`): the card again,
  * the id still held, in place of the return's Open Settings. Its Not now drops the id.
@@ -128,7 +141,8 @@ export function askSignInAgain(toasts: ToastManager): void {
 /** The card (`ui/open-sign-in-card.ts`), over the page as it is: it does not navigate. */
 function showSignInCard(toasts: ToastManager, name?: string): void {
   new OpenSignInCard({
-    line: name ? openSignInNamedLine(name) : OPEN_SIGN_IN_CARD_LINE,
+    // While a sign-in that ended stands, the card says that (2026-12-05, R3).
+    line: signInEndedNow() ? SIGN_IN_ENDED_LINE : name ? openSignInNamedLine(name) : OPEN_SIGN_IN_CARD_LINE,
     focusNotNow: !!getState().active?.worldId,
     ...(onlyWorldsSignInOffered() ? { onOnlyWorlds: () => signInWithOnlyWorldsFromCard(toasts, name) } : {}),
     onPassword: () => {
@@ -203,11 +217,16 @@ export function openAccountLine(row: AccountWorldRow): string {
 function askToOpen(row: AccountWorldRow, token: string, toasts: ToastManager): void {
   // The tour may have started, or the sign-in moved, while the list was read: checked before any question.
   if (isTourFlagActive()) { toasts.info(OPEN_TOUR_LINE); return; }
-  if (getState().registry.account_token !== token) { toasts.info(SIGNED_IN_ANOTHER_LINE); return; }
+  // A token gone since the list: a sign-in that ended says so and the id waits (2026-12-05, R3); else another account.
+  const tokenMoved = (): void => {
+    if (signInEndedNow()) saySignIn(row.id, toasts);
+    else toasts.info(SIGNED_IN_ANOTHER_LINE);
+  };
+  if (getState().registry.account_token !== token) { tokenMoved(); return; }
   const stillAsked = (): boolean => {
     // The toast and the card stay until pressed: the row is this token's, and the tour may have started since.
     if (isTourFlagActive()) { toasts.info(OPEN_TOUR_LINE); return false; }
-    if (getState().registry.account_token !== token) { toasts.info(SIGNED_IN_ANOTHER_LINE); return false; }
+    if (getState().registry.account_token !== token) { tokenMoved(); return false; }
     return true;
   };
   if (getState().active?.worldId) {

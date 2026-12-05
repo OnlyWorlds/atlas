@@ -690,6 +690,9 @@ export function setEmail(reg: WorldsRegistry, email: string | undefined): Worlds
  * Set (or clear) the OnlyWorlds account token + its display-name cache.
  * Clearing ("forget") drops both; worlds already opened via minted keys keep
  * working — their keys live in world.json, independent of the token.
+ * A token set brings its own name or none: a name kept from before (the mark
+ * of a sign-in that ended, `sync/sign-in-ended.ts`) never sits beside another
+ * account's token.
  */
 export function setAccountToken(
   reg: WorldsRegistry,
@@ -705,7 +708,7 @@ export function setAccountToken(
     account_token: trimmed,
     account_token_id: id,
     account_token_id_tail: id ? trimmed!.slice(-8) : undefined,
-    account_username: trimmed ? (username?.trim() || reg.account_username) : undefined,
+    account_username: trimmed ? (username?.trim() || undefined) : undefined,
   };
 }
 

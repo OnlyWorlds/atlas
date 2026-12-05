@@ -38,6 +38,9 @@ import { isHostBlockedPage } from './host-blocked-page';
 import { devV2Base } from './dev-api-base';
 import type { AccountWorldRow } from '../core/types';
 import { problemFor } from '../core/problems';
+import { getState } from '../core/state';
+import { mintedTokenId } from '../registry/registry';
+import { SIGN_IN_ENDED_LINE, signInEndedMark } from './sign-in-ended';
 
 export type { AccountWorldRow };
 
@@ -67,13 +70,20 @@ export function isAccountAuthError(err: unknown): boolean {
 
 /**
  * User-facing message for a failed account call, code-aware. `noPin`: the caller's step sends no `API-Pin`,
- * so a refusal names no PIN (`problemFor`'s option, as given).
+ * so a refusal names no PIN (`problemFor`'s option, as given). `notKept`: the refused token is one a
+ * sign-in is checking, not the kept one, so it is said as that token's, whatever the kept one's state.
  */
-export function accountErrorMessage(err: unknown, opts: { noPin?: boolean | 'may-have-left' } = {}): string {
+export function accountErrorMessage(err: unknown, opts: { noPin?: boolean | 'may-have-left'; notKept?: boolean } = {}): string {
   // Atlas's own account calls throw OwV2Error; an SDK call (the world create
   // since 1.83.1) throws the SDK's OwApiError, read the same way.
   if (err instanceof OwV2Error || err instanceof OwApiError) {
-    if (err.code === 'key_revoked') return 'This account token was revoked. Create a new one on onlyworlds.com.';
+    if (err.code === 'key_revoked') {
+      // Someone who signed in never made a token (2026-12-05): a minted token refused, or the mark of one
+      // that ended (`sync/sign-in-ended.ts`, perhaps cleared a moment before), is a sign-in that ended.
+      const reg = getState().registry;
+      if (!opts.notKept && (mintedTokenId(reg) || signInEndedMark(reg))) return SIGN_IN_ENDED_LINE;
+      return 'This account token was revoked. Create a new one on onlyworlds.com.';
+    }
     if (err.status === 401) return 'Account token not recognized. Check it on onlyworlds.com, in Account settings under Account tokens.';
     if (err.code === 'rate_limited') return 'Too many attempts. Wait a moment and try again.';
   }

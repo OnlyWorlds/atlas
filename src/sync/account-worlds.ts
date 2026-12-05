@@ -19,6 +19,7 @@
 import { progressLine } from '../ui/download-progress';
 import { getState, patchSlice, subscribe } from '../core/state';
 import { SIGNED_IN_AGAIN_LINE } from './token-revoke';
+import { noteAccountRefusal, SIGN_IN_ENDED_LINE, signInEndedNow } from './sign-in-ended';
 import { mintRecordOf } from './key-takeback';
 import { navigate, homeHash } from '../core/router';
 import { findWorldByServerId, findLinkedWorld } from '../registry/registry';
@@ -86,6 +87,8 @@ export function refreshAccountWorlds(force = false): void {
         error: undefined, errorKind: undefined,
       });
     } catch (err) {
+      // A sign-in that ended (2026-12-05) lets the token go here, and the account's places say so from its mark.
+      if (noteAccountRefusal(err, token) !== 'none') return;
       if (getState().registry.account_token !== token) return;
       patchSlice('accountWorlds', {
         ...getState().accountWorlds,
@@ -234,6 +237,18 @@ export async function openAccountWorld(row: AccountWorldRow, toasts: ToastManage
 
 let openStarted = false;
 
+/**
+ * An open whose token a sign-in that ended let go (2026-12-05, R3): the ended line. From an Open in Atlas
+ * link the id waits for the sign-in, as a signed-out person's does (the door's card).
+ */
+async function sayOpenEnded(row: AccountWorldRow, toasts: ToastManager, opts: AccountOpenOpts): Promise<void> {
+  if (opts.fromLink) {
+    (await import('../setup/open-door')).holdOpenAfterSignInEnded(row.id, toasts);
+    return;
+  }
+  toasts.error(SIGN_IN_ENDED_LINE, 12_000);
+}
+
 async function openAccountWorldOnce(row: AccountWorldRow, toasts: ToastManager, opts: AccountOpenOpts): Promise<boolean> {
   const state = getState();
   const token = state.registry.account_token;
@@ -283,6 +298,8 @@ async function openAccountWorldOnce(row: AccountWorldRow, toasts: ToastManager, 
   // A sign-in in another tab while the questions waited replaced the token, and the old one is
   // revoked (conv. 179): stop here rather than say the new one was refused.
   if (getState().registry.account_token !== token) {
+    // Or the sign-in ended meanwhile (2026-12-05, R3): said as that, never as a sign-in again.
+    if (signInEndedNow()) { await sayOpenEnded(row, toasts, opts); return false; }
     toasts.info(SIGNED_IN_AGAIN_LINE);
     refreshAccountWorlds(true);
     return false;
@@ -296,7 +313,18 @@ async function openAccountWorldOnce(row: AccountWorldRow, toasts: ToastManager, 
     // ---- Mint (the one server-side mutation before the download) ----
     overlay.update('Making a key…');
     const client = new AccountClient(token);
-    const { minted, readOnly, why } = await mintOwnKey(client, row);
+    let made: Awaited<ReturnType<typeof mintOwnKey>>;
+    try {
+      made = await mintOwnKey(client, row);
+    } catch (err) {
+      // The mint is the open's account call: a sign-in that ended lets the token go here, and the
+      // open says so (2026-12-05, R3); a token another tab replaced or forgot meanwhile, nothing.
+      const refusal = noteAccountRefusal(err, token);
+      if (refusal === 'ended') { await sayOpenEnded(row, toasts, opts); return false; }
+      if (refusal === 'moved') return false;
+      throw err;
+    }
+    const { minted, readOnly, why } = made;
     // A member with a PIN on their account and none saved here: asked now,
     // with the overlay down. A Cancel takes the new key back, so a refusal
     // leaves nothing on keel.

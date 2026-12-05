@@ -24,7 +24,7 @@ import { setActiveStore } from '../../src/core/active-store';
 import { DEFAULT_V2_BASE } from '../../src/sync/ow-v2-client-adapter';
 import {
   attachSyncEngine, detachSyncEngine, getCurrentSyncEngine, pullNowAndRefresh, refusedEngineLine, sayRateWait,
-  __resetSamePinRevivedForTests,
+  __resetSamePinRevivedForTests, __resetAnsweredAtForTests,
 } from '../../src/sync/sync-attach';
 import { testWorldConnection } from '../../src/middle/settings-world';
 import { setPin } from '../../src/registry/registry';
@@ -96,6 +96,8 @@ beforeEach(() => {
   __resetRateWaitsForTests();
   __resetPinAskedForTests();
   __resetSamePinRevivedForTests();
+  // Each test's window is new: an earlier test's answered round is not this one's.
+  __resetAnsweredAtForTests();
   const played = playedKeel(BASE, { keys: { [KEY]: { scope: 'write' }, [OTHER_KEY]: { scope: 'write' } }, worldPin: RIGHT });
   keel = played.state;
   const clock = new MonotonicClock('2026-01-01T00:00:00.000Z');

@@ -261,6 +261,12 @@ export interface SyncEngineOptions {
   client: OwApiClient;
   policy?: ConflictPolicy;
   /**
+   * When a round last answered for this world in this window, kept beside the engines by sync-attach:
+   * a re-attach (a world switch, a new key, a PIN) starts from it, so the pill says Synced only after a
+   * round answered, and never forgets one that did (2026-12-05, R5).
+   */
+  lastSyncAt?: string | null;
+  /**
    * View-only world (linked with a READ key, no PIN). The engine never
    * pushes: every push trigger (autosave debounce, flushPendingPush, syncNow's
    * push half, the local-wins convergence push) dies at the `pushOnce` /
@@ -415,6 +421,10 @@ export class SyncEngine {
     this.onStateChange = opts.onStateChange ?? (() => {});
     this.onPushProgress = opts.onPushProgress ?? (() => {});
     this.onSyncResult = opts.onSyncResult ?? (() => {});
+    if (opts.lastSyncAt) {
+      this.lastSyncAt = opts.lastSyncAt;
+      this.state = { kind: 'idle', last_sync_at: opts.lastSyncAt };
+    }
   }
 
   getState(): SyncEngineState {
@@ -927,7 +937,9 @@ export class SyncEngine {
       this.setState({ kind: 'error', message: damagedFileSentence(err.fileName, this.where), recoverable: true });
       return;
     }
-    this.setState({ kind: 'idle', last_sync_at: null });
+    // The last answered round's time stands (2026-12-05, R5): a thrown round answered nothing, and the pill reads
+    // Synced only after one did.
+    this.setState({ kind: 'idle', last_sync_at: this.lastSyncAt });
   }
 
   private setAuthError(): void {

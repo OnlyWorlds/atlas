@@ -26,7 +26,8 @@ import { getActiveStore, patchElementsFrom } from '../core/active-store';
 import { askAboutPin, pinQuestionOut } from './pin-ask';
 import { toastManager, type ToastAction } from '../ui/toast-manager';
 import type { FolderStore } from '../store/folder-store';
-import type { Element, WorldRegistryEntry, SyncEngineState } from '../core/types';
+import type { Element, KeyRefusal, WorldRegistryEntry, SyncEngineState } from '../core/types';
+import { navigate, settingsHash } from '../core/router';
 import { failureToastOnce, classifyFailure } from './sync-failure-copy';
 import { noteRoundIssues } from './sync-issues';
 import { buildFailureDetails, type FixId } from '../core/problems';
@@ -147,7 +148,8 @@ export function attachSyncEngine(
     // keel's 429 wait is the key's: a world opened again, or a PIN saved, finds the one still running.
     rateWaitKey: entry.api.api_key,
     policy: policyNow(),
-    onStateChange: (s) => publishSyncState(entry.id, s),
+    lastSyncAt: answeredAt.get(answeredKey(entry)) ?? null,
+    onStateChange: (s) => publishSyncState(entry.id, s, answeredKey(entry)),
     onSyncResult: (phase, result) => {
       // What this round said of the account PIN it sent (never a seat's secret, never beside a read key):
       // a write landed proves it; keel's refusal of the PIN says so.
@@ -797,6 +799,18 @@ function pinWhoOfSyncWorld(): ReturnType<typeof pinWhoOf> {
 }
 
 /**
+ * The button of a refusal's toast (2026-12-05, R6): the place its line names. Settings, OnlyWorlds for the
+ * PIN; Settings, This world for a key (revoked, unknown, read only) and for the general line, whose key
+ * section and Test connection are there.
+ */
+export function refusalPlaceAction(reason: KeyRefusal | null | undefined, worldId: string | null): ToastAction {
+  if (reason === 'pin') {
+    return { label: 'Open Settings, OnlyWorlds', run: () => navigate(settingsHash(worldId, 'onlyworlds')) };
+  }
+  return { label: 'Open Settings, This world', run: () => navigate(settingsHash(worldId, 'world')) };
+}
+
+/**
  * What a toggle says when unticking a pause cannot resume the attached engine: a refused key or PIN
  * stopped it, and only a new one brings it back. Null when it resumed (or nothing is attached).
  */
@@ -1069,7 +1083,31 @@ async function maybeAutoOpenServerDeleteModal(): Promise<void> {
   }
 }
 
-function publishSyncState(worldId: string, engineState: SyncEngineState): void {
+/**
+ * When a round last answered, per world, in this window (2026-12-05, R5): every attach builds a new
+ * engine (a world switch, the swap after Make a new key, a PIN re-attach), and each one starts from this,
+ * so "OnlyWorlds has not answered yet in this window" stays true. Memory only: a new window starts with none.
+ */
+const answeredAt = new Map<string, string>();
+
+/**
+ * The map's key: the entry here and the world on OnlyWorlds it is linked to, so a new key for the same
+ * world (Make a new key) keeps the time and a link to another world starts with none.
+ */
+function answeredKey(entry: WorldRegistryEntry): string {
+  return `${entry.id}|${entry.api?.world_id ?? ''}`;
+}
+
+/** Tests: a new window, no round answered yet. */
+export function __resetAnsweredAtForTests(): void { answeredAt.clear(); }
+
+function publishSyncState(worldId: string, engineState: SyncEngineState, answered?: string): void {
+  if (answered) {
+    if (engineState.kind === 'idle' && engineState.last_sync_at) answeredAt.set(answered, engineState.last_sync_at);
+    // A refused key or PIN: what answered before is no longer true of it, and a re-attach (a world switch,
+    // where no round runs at open) must read Linked, never Synced over a dead key.
+    else if (engineState.kind === 'error' && engineState.auth_reason) answeredAt.delete(answered);
+  }
   const sync = getState().sync;
   patchSlice('sync', {
     byWorld: { ...sync.byWorld, [worldId]: engineState },
@@ -1154,10 +1192,15 @@ function emitConflictToasts(
     void import('./world-key')
       .then(({ recoverRefusedKey }) => entry ? recoverRefusedKey(entry, reason) : null)
       .catch((err) => { console.warn('[sync-attach] key recovery failed:', err); return null; }) // raw-error-ok: a log
-      .then((said) => {
-        if (!said) toastManager.error(keyRefusalLine(reason));
+      .then(async (said) => {
+        // A line that names a place has the button to it (2026-12-05, R6); a sign-in that ended offers the
+        // sign-in (R4).
+        if (!said) toastManager.show(keyRefusalLine(reason), 'error', 0, { actions: [refusalPlaceAction(reason, from.worldId)] });
         else if (said.ok) toastManager.success(said.line);
-        else toastManager.error(said.line);
+        else if (said.signInEnded) {
+          const { sayKeySignInEnded } = await import('../ui/sign-in-ended-ways');
+          sayKeySignInEnded(toastManager);
+        } else toastManager.error(said.line);
       });
     return;
   }

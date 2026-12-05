@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.60',
+    date: '2026-12-05',
+    theme: 'A sign-in that ended says so',
+    entries: [
+      {
+        id: 'sign-in-ended',
+        title: 'When your sign-in ends on OnlyWorlds, Atlas says so and offers it again',
+        body: 'When your sign-in on OnlyWorlds ends, Atlas now says so, in the sidebar, on the first screen and in Settings, with Sign in with OnlyWorlds beside it. It no longer tells you to make a new account token you never made.',
+        tags: ['account', 'fix'],
+      },
+      {
+        id: 'sign-in-ended-world-key',
+        title: 'A world whose key ended with your sign-in says so',
+        body: 'A world whose key ended with your sign-in says so and offers the sign-in. Signed in again, you can make a new key for the world, and everything in it stays as it is.',
+        tags: ['sync', 'account'],
+      },
+      {
+        id: 'pill-linked-until-answered',
+        title: 'The sync label reads Synced only once OnlyWorlds has answered',
+        body: 'A world that has not synced since you opened Atlas reads Linked, where it used to read Synced before anything had been asked. A message about a refused key now has a button to the place it names in Settings.',
+        tags: ['sync', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.125.59',
     date: '2026-12-04',
     theme: 'A very large world opens a little sooner',
