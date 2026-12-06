@@ -30,7 +30,7 @@ export const SIGN_IN_ENDED_LINE = 'Your sign-in ended on OnlyWorlds. Sign in aga
 export const KEY_SIGN_IN_ENDED_LINE = 'Sync paused: your sign-in ended on OnlyWorlds, and this world\'s key with it. Sign in again to make a new key for it. Everything here stays as it is.';
 
 /** The pill's title for the same, short, as `keyRefusalPill` is (no closing stop). */
-export const KEY_SIGN_IN_ENDED_PILL = 'Your sign-in ended on OnlyWorlds, and this world\'s key with it. Sign in again to make a new key for it';
+export const KEY_SIGN_IN_ENDED_PILL = 'Your sign-in ended on OnlyWorlds, and this world\'s key with it. Sign in again to make a new key for it.';
 
 /** The mark: a username kept with no token. Only `noteAccountRefusal` makes that pair. */
 export function signInEndedMark(reg: Pick<WorldsRegistry, 'account_token' | 'account_username'>): boolean {
