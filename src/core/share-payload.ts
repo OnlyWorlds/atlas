@@ -171,15 +171,21 @@ export function isCardFieldOf(el: Element, name: string): boolean {
 
 const WORLD_FIELDS = new Map<string, Set<string>>();
 
+/** What the server says about an element (its stamps, authors and marks): never a field of the world, whatever its prefix (`x_served_trimmed`). */
+const SERVER_SAID: ReadonlySet<string> = new Set<string>([...SERVER_STAMP_FIELDS, ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, 'type', 'known_of']);
+
 /**
- * Is this key a field of the world for an element of this type? The type's fields in the
+ * Is this key a field of the world for an element of this type? Its `id`, the type's fields in the
  * standard's schema (the base fields among them), each link under the name Atlas holds it by
- * (`map_id` on a pin), and a key in an extension namespace. Any other key in a body is not
+ * (`map_id` on a pin), and a key in an extension namespace, as written; never `world` or a key the
+ * server lists (its stamps, authors and marks), whatever its prefix. The standard's own cases are
+ * `tests/unit/own-fields-cases.test.ts` (schema-dist 153). Any other key in a body is not
  * the world's, whoever put it there: a key the server adds tomorrow is never published by a
  * Full pin because nobody listed it.
  */
 export function isWorldFieldOf(type: string, name: string): boolean {
-  if (isExtensionField(name)) return true;
+  if (SERVER_SAID.has(name)) return false;
+  if (name === 'id' || isExtensionField(name)) return true;
   let names = WORLD_FIELDS.get(type);
   if (!names) {
     const schema = (FIELD_SCHEMA as Record<string, Record<string, unknown> | undefined>)[type];
