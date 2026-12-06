@@ -1,0 +1,52 @@
+{
+  "type": "event",
+  "id": "047fe397-b161-7629-86ae-ecd5059d406a",
+  "name": "Chief Engineer Wrinkles and Admiral Fluffington meet at Feltropolis",
+  "description": "Chief Engineer Wrinkles and Admiral Fluffington were both at Feltropolis.",
+  "supertype": "Meeting",
+  "subtype": "",
+  "image_url": "",
+  "history": "",
+  "challenges": "",
+  "consequences": "",
+  "start_date": 455,
+  "end_date": 455,
+  "triggers": [],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+    "01a19e63-0a34-7473-920d-fb1661946b54"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb4d45d9fe59"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "created_at": "2026-11-22T03:22:04.072858+00:00",
+  "updated_at": "2026-11-22T03:22:04.072869+00:00",
+  "change_seq": 13071,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-turn",
+  "doors": {
+    "ow-turn": "2026-11-22T03:22:04.072869+00:00"
+  },
+  "x_day_passes": {
+    "set": "turn",
+    "rule": "meet",
+    "seed": "1",
+    "turn": 1
+  }
+}

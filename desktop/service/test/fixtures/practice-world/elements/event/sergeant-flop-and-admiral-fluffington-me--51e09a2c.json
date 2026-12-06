@@ -1,0 +1,52 @@
+{
+  "type": "event",
+  "id": "449c5241-5306-75f7-ba5a-fcc151e09a2c",
+  "name": "Sergeant Flop and Admiral Fluffington meet at Feltropolis",
+  "description": "Sergeant Flop and Admiral Fluffington were both at Feltropolis.",
+  "supertype": "Meeting",
+  "subtype": "",
+  "image_url": "",
+  "history": "",
+  "challenges": "",
+  "consequences": "",
+  "start_date": 456,
+  "end_date": 456,
+  "triggers": [],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb0fcc14633f",
+    "01a19e63-0a34-7473-920d-fb1661946b54"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb4d45d9fe59"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "created_at": "2026-11-22T03:30:29.157746+00:00",
+  "updated_at": "2026-11-22T03:30:29.157756+00:00",
+  "change_seq": 13087,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-turn",
+  "doors": {
+    "ow-turn": "2026-11-22T03:30:29.157756+00:00"
+  },
+  "x_day_passes": {
+    "set": "turn",
+    "rule": "meet",
+    "seed": "1",
+    "turn": 1
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "type": "character",
+  "id": "01a19e63-0a34-7473-920d-fb0c4eb1a75d",
+  "name": "Squeaky",
+  "description": "Communications Officer on the USS Fuzzball. Bright green felt. Name is ironic - actually has a very deep voice.",
+  "supertype": "Military",
+  "subtype": "Officer",
+  "image_url": "",
+  "physicality": "Bright green felt.",
+  "mentality": "",
+  "background": "",
+  "motivations": "",
+  "reputation": "",
+  "height": null,
+  "weight": null,
+  "birth_date": 395,
+  "charisma": null,
+  "coercion": null,
+  "competence": null,
+  "compassion": null,
+  "creativity": null,
+  "courage": null,
+  "level": null,
+  "hit_points": null,
+  "STR": null,
+  "DEX": null,
+  "CON": null,
+  "INT": null,
+  "WIS": null,
+  "CHA": null,
+  "birthplace": null,
+  "location": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+  "species": [
+    "01a19e63-0a34-7473-920d-fb21075ad776"
+  ],
+  "traits": [],
+  "abilities": [],
+  "languages": [],
+  "objects": [
+    "01a19e63-0a34-7473-920d-fb535cf768f3"
+  ],
+  "institutions": [
+    "01a19e63-0a34-7473-920d-fb30cc772faf"
+  ],
+  "family": [],
+  "friends": [
+    "01a19e63-0a34-7473-920d-fb1661946b54",
+    "01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+    "01a19e63-0a34-7473-920d-fb0d695bb0ad",
+    "01a19e63-0a34-7473-920d-fb0edf67d7bf",
+    "01a19e63-0a34-7473-920d-fb0fcc14633f",
+    "01a19e63-0a34-7473-920d-fb10dcc58733"
+  ],
+  "rivals": [],
+  "created_at": "2026-11-02T22:30:58.536346+00:00",
+  "updated_at": "2026-11-22T04:15:13.816345+00:00",
+  "change_seq": 13206,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-turn",
+  "doors": {
+    "api": "2026-11-02T22:31:26.791464+00:00",
+    "site": "2026-11-22T03:02:26.806737+00:00",
+    "ow-turn": "2026-11-22T04:15:13.816345+00:00"
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "type": "event",
+  "id": "25e09f2e-1681-7e75-8880-2a3282fd766a",
+  "name": "Year 465 in Practice",
+  "description": "",
+  "supertype": "Record",
+  "subtype": "Day",
+  "image_url": "",
+  "history": "",
+  "challenges": "",
+  "consequences": "",
+  "start_date": 465,
+  "end_date": 465,
+  "triggers": [],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb08f9749cbb",
+    "01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+    "01a19e63-0a34-7473-920d-fb0b798de623",
+    "01a19e63-0a34-7473-920d-fb0d695bb0ad",
+    "01a19e63-0a34-7473-920d-fb0edf67d7bf",
+    "01a19e63-0a34-7473-920d-fb0fcc14633f",
+    "01a19e63-0a34-7473-920d-fb10dcc58733",
+    "01a19e63-0a34-7473-920d-fb119d5447dc",
+    "01a19e63-0a34-7473-920d-fb120bb69dda",
+    "01a19e63-0a34-7473-920d-fb13475b6a70",
+    "01a19e63-0a34-7473-920d-fb1423f1f378",
+    "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+    "01a19e63-0a34-7473-920d-fb1661946b54",
+    "01a19e63-0a34-7473-920d-fb174265e24c",
+    "01a19e63-0a34-7473-920d-fb18d2365689"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb39d60fded6",
+    "01a19e63-0a34-7473-920d-fb3d53328083",
+    "01a19e63-0a34-7473-920d-fb4d45d9fe59",
+    "01a19e63-0a34-7473-920d-fb4e30545dc3"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "created_at": "2026-11-22T06:41:29.955391+00:00",
+  "updated_at": "2026-11-22T06:41:29.955404+00:00",
+  "change_seq": 13721,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-day-passes",
+  "doors": {
+    "ow-day-passes": "2026-11-22T06:41:29.955404+00:00"
+  },
+  "x_record": {
+    "seed": "1",
+    "tool": "day-passes",
+    "version": "0.1.0",
+    "played_at": "2026-11-22T06:41:27Z"
+  },
+  "x_day_passes": {
+    "day": 465,
+    "seed": "1",
+    "sets": [
+      "turn",
+      "word-travels"
+    ],
+    "turn": 1
+  }
+}

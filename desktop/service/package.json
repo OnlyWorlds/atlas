@@ -1,0 +1,19 @@
+{
+  "name": "onlyworlds-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The OnlyWorlds local service: a named-pipe door, an MCP bridge, and the SDK's folder tools in a Node child.",
+  "scripts": {
+    "build:shipped": "node scripts/build.mjs shipped",
+    "build:test": "node scripts/build.mjs test",
+    "test": "node test/run.mjs anywhere",
+    "test:windows": "node test/run.mjs windows"
+  },
+  "dependencies": {
+    "@onlyworlds/sdk": "4.227.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

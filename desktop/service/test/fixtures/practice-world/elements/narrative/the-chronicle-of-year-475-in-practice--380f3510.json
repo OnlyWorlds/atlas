@@ -1,0 +1,287 @@
+{
+  "type": "narrative",
+  "id": "2ccf2434-e599-78c7-8ffe-616c380f3510",
+  "name": "The chronicle of Year 475 in Practice",
+  "description": "",
+  "supertype": "Chronicle",
+  "subtype": "",
+  "image_url": "",
+  "story": "Squeaky and Captain Snoot met at Naval Academy.\nNibbles and Captain Snoot met at Naval Academy.\nChief Engineer Wrinkles and Rudder met at Puddleton.\nChief Engineer Wrinkles and Admiral Fluffington met at Puddleton.\nLieutenant Jonas left The Thread Market for Naval Academy.\nDrizzle left The Thread Market for Naval Academy.",
+  "consequences": "",
+  "start_date": 475,
+  "end_date": null,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": null,
+  "antagonist": null,
+  "narrator": null,
+  "conservator": null,
+  "events": [
+    "14f86e2d-e9ca-73d9-9fed-29754f65dfec"
+  ],
+  "characters": [],
+  "objects": [],
+  "locations": [],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-22T13:32:10.399870+00:00",
+  "updated_at": "2026-11-22T13:32:10.399883+00:00",
+  "change_seq": 13934,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-day-passes",
+  "doors": {
+    "ow-day-passes": "2026-11-22T13:32:10.399883+00:00"
+  },
+  "x_day_passes": {
+    "day": 475,
+    "seed": "1",
+    "sets": [
+      "turn"
+    ],
+    "turn": 22,
+    "counts": {
+      "kept": {
+        "meet": 4,
+        "drift": 2
+      },
+      "dropped": {},
+      "declined": {}
+    },
+    "changes": [
+      {
+        "key": "t22/meet/01a19e63-0a34-7473-920d-fb0c4eb1a75d|01a19e63-0a34-7473-920d-fb15aa57f1b4",
+        "set": "turn",
+        "why": "Captain Snoot came home yesterday.",
+        "line": "Squeaky and Captain Snoot met at Naval Academy.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Squeaky and Captain Snoot meet at Naval Academy",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0c4eb1a75d",
+            "name": "Squeaky"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+            "name": "Captain Snoot"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "name": "Naval Academy"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 475
+      },
+      {
+        "key": "t22/meet/01a19e63-0a34-7473-920d-fb119d5447dc|01a19e63-0a34-7473-920d-fb15aa57f1b4",
+        "set": "turn",
+        "why": "Captain Snoot came home yesterday.",
+        "line": "Nibbles and Captain Snoot met at Naval Academy.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Nibbles and Captain Snoot meet at Naval Academy",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb119d5447dc",
+            "name": "Nibbles"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+            "name": "Captain Snoot"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "name": "Naval Academy"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 475
+      },
+      {
+        "key": "t22/meet/01a19e63-0a34-7473-920d-fb0a5d0ce7e9|01a19e63-0a34-7473-920d-fb0edf67d7bf",
+        "set": "turn",
+        "why": "Chief Engineer Wrinkles came yesterday, to Commander Vera, a friend. Rudder is a friend too.",
+        "line": "Chief Engineer Wrinkles and Rudder met at Puddleton.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Chief Engineer Wrinkles and Rudder meet at Puddleton",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+            "name": "Chief Engineer Wrinkles"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0edf67d7bf",
+            "name": "Rudder"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb50b79b7a1a",
+            "name": "Puddleton"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb10dcc58733",
+            "name": "Commander Vera"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 475
+      },
+      {
+        "key": "t22/meet/01a19e63-0a34-7473-920d-fb0a5d0ce7e9|01a19e63-0a34-7473-920d-fb1661946b54",
+        "set": "turn",
+        "why": "Chief Engineer Wrinkles came yesterday; they are friends.",
+        "line": "Chief Engineer Wrinkles and Admiral Fluffington met at Puddleton.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Chief Engineer Wrinkles and Admiral Fluffington meet at Puddleton",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+            "name": "Chief Engineer Wrinkles"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb1661946b54",
+            "name": "Admiral Fluffington"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb50b79b7a1a",
+            "name": "Puddleton"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 475
+      },
+      {
+        "key": "t22/drift/01a19e63-0a34-7473-920d-fb035b16df28",
+        "set": "turn",
+        "why": "Captain Snoot, a friend, is there.",
+        "line": "Lieutenant Jonas left The Thread Market for Naval Academy.",
+        "rule": "drift",
+        "status": "kept",
+        "writes": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb035b16df28",
+            "op": "patch",
+            "new": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "old": "01a19e63-0a34-7473-920d-fb3d53328083",
+            "type": "character",
+            "field": "location"
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb035b16df28",
+            "name": "Lieutenant Jonas"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb3d53328083",
+            "name": "The Thread Market"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "name": "Naval Academy"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+            "name": "Captain Snoot"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 475
+      },
+      {
+        "key": "t22/drift/01a19e63-0a34-7473-920d-fb08f9749cbb",
+        "set": "turn",
+        "why": "Captain Snoot, a friend, is there.",
+        "line": "Drizzle left The Thread Market for Naval Academy.",
+        "rule": "drift",
+        "status": "kept",
+        "writes": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb08f9749cbb",
+            "op": "patch",
+            "new": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "old": "01a19e63-0a34-7473-920d-fb3d53328083",
+            "type": "character",
+            "field": "location"
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb08f9749cbb",
+            "name": "Drizzle"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb3d53328083",
+            "name": "The Thread Market"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "name": "Naval Academy"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+            "name": "Captain Snoot"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 475
+      }
+    ],
+    "not_proposed": {
+      "why": null,
+      "count": 0
+    }
+  }
+}

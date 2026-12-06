@@ -1,0 +1,32 @@
+{
+  "type": "family",
+  "id": "01a19e63-0a34-7473-920d-fb29497861b9",
+  "name": "House Stuffington",
+  "description": "The preeminent naval dynasty of Puddleton. Three generations of Admirals, or two, depending on what you believe. Admiral Stuffington (the patriarch) is officially deceased, a war hero who gave everything for the Puddle Navy. Admiral Fluffington (his son) carries the name with pink-felted dignity and an inherited compass. The family crest features three water drops and a felt star, which adorns the USS Fuzzball's bridge. There are no other known Stuffingtons, which makes Fluffington the last of the line, a fact he drinks about more than he'd admit.",
+  "supertype": "Dynasty",
+  "subtype": "Naval",
+  "image_url": "",
+  "spirit": "Naval service is expected, not chosen. Every Stuffington takes the salt (absorption of seawater) before their tenth birthday. The family compass passes to the eldest serving officer.",
+  "history": "",
+  "reputation": "",
+  "traditions": [],
+  "traits": [],
+  "abilities": [],
+  "languages": [],
+  "ancestors": [],
+  "estates": [],
+  "governs": [],
+  "heirlooms": [],
+  "creatures": [],
+  "created_at": "2026-11-02T22:30:59.263763+00:00",
+  "updated_at": "2026-11-22T03:02:27.664214+00:00",
+  "change_seq": 12770,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:27.126655+00:00",
+    "site": "2026-11-22T03:02:27.664214+00:00"
+  }
+}

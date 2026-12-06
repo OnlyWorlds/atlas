@@ -1,0 +1,245 @@
+{
+  "type": "narrative",
+  "id": "a1ada8b4-4c5e-7513-afe8-82ddc6ca1a5f",
+  "name": "The chronicle of Year 469 in Practice",
+  "description": "",
+  "supertype": "Chronicle",
+  "subtype": "",
+  "image_url": "",
+  "story": "Lieutenant Jonas and Captain Snoot met at Naval Academy.\nDrizzle and Captain Snoot met at Naval Academy.\nChief Engineer Wrinkles and Rudder met at Feltropolis.\nDoc Stitch and Rudder met at Feltropolis.\nDoc Stitch went home to Naval Academy.",
+  "consequences": "",
+  "start_date": 469,
+  "end_date": null,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": null,
+  "antagonist": null,
+  "narrator": null,
+  "conservator": null,
+  "events": [
+    "6543e69a-8155-7006-8087-dc1f86bb27c4"
+  ],
+  "characters": [],
+  "objects": [],
+  "locations": [],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-22T11:48:03.318188+00:00",
+  "updated_at": "2026-11-22T11:48:03.318201+00:00",
+  "change_seq": 13865,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-day-passes",
+  "doors": {
+    "ow-day-passes": "2026-11-22T11:48:03.318201+00:00"
+  },
+  "x_day_passes": {
+    "day": 469,
+    "seed": "1",
+    "sets": [
+      "turn"
+    ],
+    "turn": 16,
+    "counts": {
+      "kept": {
+        "home": 1,
+        "meet": 4
+      },
+      "dropped": {},
+      "declined": {}
+    },
+    "changes": [
+      {
+        "key": "t16/meet/01a19e63-0a34-7473-920d-fb035b16df28|01a19e63-0a34-7473-920d-fb15aa57f1b4",
+        "set": "turn",
+        "why": "Lieutenant Jonas came yesterday; they are friends.",
+        "line": "Lieutenant Jonas and Captain Snoot met at Naval Academy.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Lieutenant Jonas and Captain Snoot meet at Naval Academy",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb035b16df28",
+            "name": "Lieutenant Jonas"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+            "name": "Captain Snoot"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "name": "Naval Academy"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 469
+      },
+      {
+        "key": "t16/meet/01a19e63-0a34-7473-920d-fb08f9749cbb|01a19e63-0a34-7473-920d-fb15aa57f1b4",
+        "set": "turn",
+        "why": "Captain Snoot came home two days ago; they are friends.",
+        "line": "Drizzle and Captain Snoot met at Naval Academy.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Drizzle and Captain Snoot meet at Naval Academy",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb08f9749cbb",
+            "name": "Drizzle"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+            "name": "Captain Snoot"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "name": "Naval Academy"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 469
+      },
+      {
+        "key": "t16/meet/01a19e63-0a34-7473-920d-fb0a5d0ce7e9|01a19e63-0a34-7473-920d-fb0edf67d7bf",
+        "set": "turn",
+        "why": "Rudder came yesterday; they are friends.",
+        "line": "Chief Engineer Wrinkles and Rudder met at Feltropolis.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Chief Engineer Wrinkles and Rudder meet at Feltropolis",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+            "name": "Chief Engineer Wrinkles"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0edf67d7bf",
+            "name": "Rudder"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4d45d9fe59",
+            "name": "Feltropolis"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 469
+      },
+      {
+        "key": "t16/meet/01a19e63-0a34-7473-920d-fb0d695bb0ad|01a19e63-0a34-7473-920d-fb0edf67d7bf",
+        "set": "turn",
+        "why": "Rudder came yesterday, to Chief Engineer Wrinkles, a friend. Doc Stitch is a friend too.",
+        "line": "Doc Stitch and Rudder met at Feltropolis.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Doc Stitch and Rudder meet at Feltropolis",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0d695bb0ad",
+            "name": "Doc Stitch"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0edf67d7bf",
+            "name": "Rudder"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4d45d9fe59",
+            "name": "Feltropolis"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+            "name": "Chief Engineer Wrinkles"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 469
+      },
+      {
+        "key": "t16/home/01a19e63-0a34-7473-920d-fb0d695bb0ad",
+        "set": "turn",
+        "why": "Puddle Navy rules it.",
+        "line": "Doc Stitch went home to Naval Academy.",
+        "rule": "home",
+        "status": "kept",
+        "writes": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0d695bb0ad",
+            "op": "patch",
+            "new": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "old": "01a19e63-0a34-7473-920d-fb4d45d9fe59",
+            "type": "character",
+            "field": "location"
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0d695bb0ad",
+            "name": "Doc Stitch"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "name": "Naval Academy"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb30cc772faf",
+            "name": "Puddle Navy"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 469
+      }
+    ],
+    "not_proposed": {
+      "why": null,
+      "count": 0
+    }
+  }
+}

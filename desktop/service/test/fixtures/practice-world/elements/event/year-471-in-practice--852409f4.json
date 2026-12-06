@@ -1,0 +1,70 @@
+{
+  "type": "event",
+  "id": "ef69c614-4f1a-7bf7-b0f1-21ba852409f4",
+  "name": "Year 471 in Practice",
+  "description": "",
+  "supertype": "Record",
+  "subtype": "Day",
+  "image_url": "",
+  "history": "",
+  "challenges": "",
+  "consequences": "",
+  "start_date": 471,
+  "end_date": 471,
+  "triggers": [],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb035b16df28",
+    "01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+    "01a19e63-0a34-7473-920d-fb0b798de623",
+    "01a19e63-0a34-7473-920d-fb0d695bb0ad",
+    "01a19e63-0a34-7473-920d-fb0edf67d7bf",
+    "01a19e63-0a34-7473-920d-fb0fcc14633f",
+    "01a19e63-0a34-7473-920d-fb10dcc58733",
+    "01a19e63-0a34-7473-920d-fb1661946b54",
+    "01a19e63-0a34-7473-920d-fb174265e24c"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb3d53328083",
+    "01a19e63-0a34-7473-920d-fb4d45d9fe59",
+    "01a19e63-0a34-7473-920d-fb4e30545dc3",
+    "01a19e63-0a34-7473-920d-fb50b79b7a1a"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "created_at": "2026-11-22T11:50:02.940768+00:00",
+  "updated_at": "2026-11-22T11:50:02.940779+00:00",
+  "change_seq": 13874,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-day-passes",
+  "doors": {
+    "ow-day-passes": "2026-11-22T11:50:02.940779+00:00"
+  },
+  "x_record": {
+    "seed": "1",
+    "tool": "day-passes",
+    "version": "0.1.0",
+    "played_at": "2026-11-22T11:50:01Z"
+  },
+  "x_day_passes": {
+    "day": 471,
+    "seed": "1",
+    "sets": [
+      "turn"
+    ],
+    "turn": 18
+  }
+}

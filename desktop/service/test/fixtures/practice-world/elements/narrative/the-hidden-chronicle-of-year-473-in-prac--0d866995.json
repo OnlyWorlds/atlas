@@ -1,0 +1,186 @@
+{
+  "type": "narrative",
+  "id": "e048f469-8624-709c-8447-b6950d866995",
+  "name": "The hidden chronicle of Year 473 in Practice",
+  "description": "",
+  "supertype": "Chronicle",
+  "subtype": "",
+  "image_url": "",
+  "story": "Squeaky heard word from Captain Snoot.\nMadame Threadbare heard word from Lieutenant Jonas at The Thread Market.\nThud heard word from Captain Snoot.",
+  "consequences": "",
+  "start_date": 473,
+  "end_date": null,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": null,
+  "antagonist": null,
+  "narrator": null,
+  "conservator": null,
+  "events": [
+    "dcfda80f-b529-7725-ad36-e124eb420033"
+  ],
+  "characters": [],
+  "objects": [],
+  "locations": [],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-22T11:54:04.255820+00:00",
+  "updated_at": "2026-11-22T11:54:04.255831+00:00",
+  "change_seq": 13887,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-day-passes",
+  "doors": {
+    "ow-day-passes": "2026-11-22T11:54:04.255831+00:00"
+  },
+  "x_day_passes": {
+    "day": 473,
+    "seed": "1",
+    "sets": [
+      "turn",
+      "word-travels"
+    ],
+    "turn": 20,
+    "counts": {
+      "kept": {
+        "tell": 3
+      },
+      "dropped": {},
+      "declined": {}
+    },
+    "changes": [
+      {
+        "key": "t20/tell/96d29a1a-07eb-7d2b-8cdd-5b64788ee118/01a19e63-0a34-7473-920d-fb0c4eb1a75d",
+        "set": "word-travels",
+        "why": "Both belong to Puddle Navy.",
+        "line": "Squeaky heard word from Captain Snoot.",
+        "rule": "tell",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Squeaky hears word from Captain Snoot, Year 473",
+            "old": null,
+            "type": "event",
+            "field": null
+          },
+          {
+            "id": "8c9488b7-67f5-7c03-8383-7d1013f60e9c",
+            "op": "create",
+            "new": "What Squeaky heard from Captain Snoot, Year 473",
+            "old": null,
+            "type": "narrative",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+            "name": "Captain Snoot"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0c4eb1a75d",
+            "name": "Squeaky"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 473
+      },
+      {
+        "key": "t20/tell/96d29a1a-07eb-7d2b-8cdd-5b64788ee118/01a19e63-0a34-7473-920d-fb120bb69dda",
+        "set": "word-travels",
+        "why": "Both are at The Thread Market.",
+        "line": "Madame Threadbare heard word from Lieutenant Jonas at The Thread Market.",
+        "rule": "tell",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Madame Threadbare hears word from Lieutenant Jonas, Year 473",
+            "old": null,
+            "type": "event",
+            "field": null
+          },
+          {
+            "id": "8c8b7daf-3330-74e0-ac84-e66e813fe25c",
+            "op": "create",
+            "new": "What Madame Threadbare heard from Lieutenant Jonas, Year 473",
+            "old": null,
+            "type": "narrative",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb035b16df28",
+            "name": "Lieutenant Jonas"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb120bb69dda",
+            "name": "Madame Threadbare"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 473
+      },
+      {
+        "key": "t20/tell/96d29a1a-07eb-7d2b-8cdd-5b64788ee118/01a19e63-0a34-7473-920d-fb0b798de623",
+        "set": "word-travels",
+        "why": "Both belong to Puddle Navy.",
+        "line": "Thud heard word from Captain Snoot.",
+        "rule": "tell",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Thud hears word from Captain Snoot, Year 473",
+            "old": null,
+            "type": "event",
+            "field": null
+          },
+          {
+            "id": "8593d4d1-cfeb-7fd2-bf96-c7187203c8ab",
+            "op": "create",
+            "new": "What Thud heard from Captain Snoot, Year 473",
+            "old": null,
+            "type": "narrative",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+            "name": "Captain Snoot"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0b798de623",
+            "name": "Thud"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 473
+      }
+    ],
+    "not_proposed": {
+      "why": null,
+      "count": 0
+    }
+  },
+  "hidden": true
+}

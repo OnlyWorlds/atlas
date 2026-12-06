@@ -1,0 +1,61 @@
+{
+  "type": "narrative",
+  "id": "8c8b7daf-3330-74e0-ac84-e66e813fe25c",
+  "name": "What Madame Threadbare heard from Lieutenant Jonas, Year 473",
+  "description": "",
+  "supertype": "Account",
+  "subtype": "knowledge",
+  "image_url": "",
+  "story": "Lieutenant Jonas told Madame Threadbare of The Stolen Chart, at The Thread Market.",
+  "consequences": "",
+  "start_date": 473,
+  "end_date": null,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": null,
+  "antagonist": null,
+  "narrator": "01a19e63-0a34-7473-920d-fb120bb69dda",
+  "conservator": null,
+  "events": [
+    "96d29a1a-07eb-7d2b-8cdd-5b64788ee118"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb035b16df28",
+    "01a19e63-0a34-7473-920d-fb120bb69dda"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb3d53328083"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-22T11:54:04.744662+00:00",
+  "updated_at": "2026-11-22T11:54:04.744670+00:00",
+  "change_seq": 13892,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-word-travels",
+  "doors": {
+    "ow-word-travels": "2026-11-22T11:54:04.744670+00:00"
+  },
+  "x_day_passes": {
+    "set": "word-travels",
+    "rule": "tell",
+    "seed": "1",
+    "turn": 20
+  },
+  "hidden": true
+}

@@ -1,0 +1,27 @@
+{
+  "type": "map",
+  "id": "01a19e63-0a35-712c-8df2-750fa638b44f",
+  "name": "Moppetopia Space Map",
+  "description": "Moppetopia from above: Soggia and its moon, Feltropolis in orbit, the Snack Nebula with the Crumblefields and the Soft Spot, the Rolling Pin beyond, and the Drying Chamber far off. The island map is Soggia's own surface, one level down.",
+  "supertype": "World",
+  "subtype": "Space",
+  "image_url": "https://media.onlyworlds.com/worlds/moppetopia/maps/moppetopia-space-v2.webp",
+  "background_color": "",
+  "hierarchy": null,
+  "width": 2400,
+  "height": 1600,
+  "depth": null,
+  "parent_map": null,
+  "location": null,
+  "created_at": "2026-11-02T22:31:01.777648+00:00",
+  "updated_at": "2026-11-22T03:02:28.301141+00:00",
+  "change_seq": 12811,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:28.906688+00:00",
+    "site": "2026-11-22T03:02:28.301141+00:00"
+  }
+}

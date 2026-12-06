@@ -1,0 +1,71 @@
+{
+  "at": "2026-12-06T00:12:03.372Z",
+  "build": "test (memory, processor); shipped (bytes)",
+  "shipped_bytes": {
+    "node.exe": 99791176,
+    "onlyworlds-service.exe": 1493504,
+    "onlyworlds-service.mjs": 395968
+  },
+  "shipped_total": 101680648,
+  "no_world": {
+    "service": {
+      "working_set_mb": 8.1,
+      "private_mb": 1.6,
+      "cpu_ms": 15.625
+    },
+    "node": null
+  },
+  "idle_minute_no_world_cpu_ms": {
+    "service": 0
+  },
+  "practice": {
+    "hold_ms": 1105,
+    "first_answer_ms": 1121,
+    "elements": 464,
+    "memory": {
+      "service": {
+        "working_set_mb": 9.6,
+        "private_mb": 2.7,
+        "cpu_ms": 46.875
+      },
+      "node": {
+        "working_set_mb": 65.1,
+        "private_mb": 73.7,
+        "cpu_ms": 234.375
+      }
+    }
+  },
+  "idle_minute_practice_cpu_ms": {
+    "service": 125,
+    "node": 0,
+    "node_child_same": true
+  },
+  "large_world": {
+    "bytes": 31016034,
+    "files": 20001,
+    "elements_made": 20000
+  },
+  "large": {
+    "hold_ms": 167466,
+    "first_answer_ms": 167808,
+    "elements": 20000,
+    "memory": {
+      "service": {
+        "working_set_mb": 21.9,
+        "private_mb": 18.4,
+        "cpu_ms": 609.375
+      },
+      "node": {
+        "working_set_mb": 306,
+        "private_mb": 320.7,
+        "cpu_ms": 11640.625
+      }
+    }
+  },
+  "waits_during_snapshots_ms": {
+    "calls": 11977,
+    "median": 0.8,
+    "longest": 862.9,
+    "world_id": "e3eae04c-a454-45e0-8243-905466cde464"
+  }
+}

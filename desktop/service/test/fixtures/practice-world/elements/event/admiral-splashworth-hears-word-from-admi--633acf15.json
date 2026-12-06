@@ -1,0 +1,53 @@
+{
+  "type": "event",
+  "id": "c55f225a-7b06-761a-b0cf-c6fd633acf15",
+  "name": "Admiral Splashworth hears word from Admiral Stuffington, Year 455",
+  "description": "Admiral Stuffington told Admiral Splashworth.",
+  "supertype": "Telling",
+  "subtype": "",
+  "image_url": "",
+  "history": "",
+  "challenges": "",
+  "consequences": "",
+  "start_date": 455,
+  "end_date": 455,
+  "triggers": [
+    "01a19e63-0a35-712c-8df2-74fedf826052",
+    "69af62da-606f-7e5e-a47f-04e34bd81b14"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb195810929b",
+    "01a19e63-0a34-7473-920d-fb174265e24c"
+  ],
+  "objects": [],
+  "locations": [],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "created_at": "2026-11-22T03:22:04.586997+00:00",
+  "updated_at": "2026-11-22T03:22:04.587009+00:00",
+  "change_seq": 13081,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-word-travels",
+  "doors": {
+    "ow-word-travels": "2026-11-22T03:22:04.587009+00:00"
+  },
+  "x_day_passes": {
+    "set": "word-travels",
+    "rule": "tell",
+    "seed": "1",
+    "turn": 1
+  }
+}

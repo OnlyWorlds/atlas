@@ -1,0 +1,499 @@
+{
+  "type": "narrative",
+  "id": "66fa9180-3b6a-7677-a404-434ccd55ef14",
+  "name": "The chronicle of Year 462 in Practice",
+  "description": "",
+  "supertype": "Chronicle",
+  "subtype": "",
+  "image_url": "",
+  "story": "Drizzle and Captain Snoot met at The Thread Market.\nCommander Vera and Admiral Fluffington met at Feltropolis.\nAdmiral Fluffington and Admiral Splashworth met at Feltropolis.\nRudder and Admiral Stuffington met at Naval Academy.\nProfessor Fuzz and Governor Dampworth met at Feltropolis - Level 5: Administration.\nPuddle Navy gathered at Feltropolis: Chief Engineer Wrinkles, Thud, Squeaky, Doc Stitch, Sergeant Flop, Commander Vera, Admiral Fluffington, Admiral Splashworth and Pip.\nTreaty Council gathered at Feltropolis - Level 5: Administration: Professor Fuzz and Governor Dampworth.\nGovernor Dampworth heard word from Admiral Stuffington.\nLieutenant Jonas heard word from Captain Snoot at The Thread Market.\nDrizzle went home to Naval Academy.\nSqueaky went home to Naval Academy.",
+  "consequences": "",
+  "start_date": 462,
+  "end_date": null,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": null,
+  "antagonist": null,
+  "narrator": null,
+  "conservator": null,
+  "events": [
+    "31e963e8-6f46-7f60-b8e3-32c4199af322"
+  ],
+  "characters": [],
+  "objects": [],
+  "locations": [],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-22T04:15:14.042324+00:00",
+  "updated_at": "2026-11-22T04:15:14.042341+00:00",
+  "change_seq": 13208,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-day-passes",
+  "doors": {
+    "ow-day-passes": "2026-11-22T04:15:14.042341+00:00"
+  },
+  "x_day_passes": {
+    "day": 462,
+    "seed": "1",
+    "sets": [
+      "turn",
+      "word-travels"
+    ],
+    "turn": 1,
+    "counts": {
+      "kept": {
+        "home": 2,
+        "meet": 5,
+        "tell": 2,
+        "gather": 2
+      },
+      "dropped": {},
+      "declined": {
+        "meet": 1
+      }
+    },
+    "changes": [
+      {
+        "set": "turn",
+        "rule": "meet",
+        "status": "declined"
+      },
+      {
+        "key": "t1/meet/01a19e63-0a34-7473-920d-fb08f9749cbb|01a19e63-0a34-7473-920d-fb15aa57f1b4",
+        "set": "turn",
+        "why": "Both are there, and they are friends.",
+        "line": "Drizzle and Captain Snoot met at The Thread Market.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Drizzle and Captain Snoot meet at The Thread Market",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb08f9749cbb",
+            "name": "Drizzle"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+            "name": "Captain Snoot"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb3d53328083",
+            "name": "The Thread Market"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 462
+      },
+      {
+        "key": "t1/meet/01a19e63-0a34-7473-920d-fb10dcc58733|01a19e63-0a34-7473-920d-fb1661946b54",
+        "set": "turn",
+        "why": "Both are there, and they are friends.",
+        "line": "Commander Vera and Admiral Fluffington met at Feltropolis.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Commander Vera and Admiral Fluffington meet at Feltropolis",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb10dcc58733",
+            "name": "Commander Vera"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb1661946b54",
+            "name": "Admiral Fluffington"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4d45d9fe59",
+            "name": "Feltropolis"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 462
+      },
+      {
+        "key": "t1/meet/01a19e63-0a34-7473-920d-fb1661946b54|01a19e63-0a34-7473-920d-fb174265e24c",
+        "set": "turn",
+        "why": "Both are there, and they are friends.",
+        "line": "Admiral Fluffington and Admiral Splashworth met at Feltropolis.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Admiral Fluffington and Admiral Splashworth meet at Feltropolis",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb1661946b54",
+            "name": "Admiral Fluffington"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb174265e24c",
+            "name": "Admiral Splashworth"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4d45d9fe59",
+            "name": "Feltropolis"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 462
+      },
+      {
+        "key": "t1/meet/01a19e63-0a34-7473-920d-fb0edf67d7bf|01a19e63-0a34-7473-920d-fb195810929b",
+        "set": "turn",
+        "why": "Both are there.",
+        "line": "Rudder and Admiral Stuffington met at Naval Academy.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Rudder and Admiral Stuffington meet at Naval Academy",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0edf67d7bf",
+            "name": "Rudder"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb195810929b",
+            "name": "Admiral Stuffington"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "name": "Naval Academy"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 462
+      },
+      {
+        "key": "t1/meet/01a19e63-0a34-7473-920d-fb13475b6a70|01a19e63-0a34-7473-920d-fb1423f1f378",
+        "set": "turn",
+        "why": "Both are there.",
+        "line": "Professor Fuzz and Governor Dampworth met at Feltropolis - Level 5: Administration.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Professor Fuzz and Governor Dampworth meet at Feltropolis - Level 5: Administration",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb13475b6a70",
+            "name": "Professor Fuzz"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb1423f1f378",
+            "name": "Governor Dampworth"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb39d60fded6",
+            "name": "Feltropolis - Level 5: Administration"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 462
+      },
+      {
+        "key": "t1/gather/01a19e63-0a34-7473-920d-fb30cc772faf",
+        "set": "turn",
+        "why": "They are its members, and they are there.",
+        "line": "Puddle Navy gathered at Feltropolis: Chief Engineer Wrinkles, Thud, Squeaky, Doc Stitch, Sergeant Flop, Commander Vera, Admiral Fluffington, Admiral Splashworth and Pip.",
+        "rule": "gather",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Puddle Navy gathers at Feltropolis",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb30cc772faf",
+            "name": "Puddle Navy"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4d45d9fe59",
+            "name": "Feltropolis"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+            "name": "Chief Engineer Wrinkles"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0b798de623",
+            "name": "Thud"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0c4eb1a75d",
+            "name": "Squeaky"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0d695bb0ad",
+            "name": "Doc Stitch"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0fcc14633f",
+            "name": "Sergeant Flop"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb10dcc58733",
+            "name": "Commander Vera"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb1661946b54",
+            "name": "Admiral Fluffington"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb174265e24c",
+            "name": "Admiral Splashworth"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb18d2365689",
+            "name": "Pip"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 462
+      },
+      {
+        "key": "t1/gather/01a19e63-0a34-7473-920d-fb32c148d514",
+        "set": "turn",
+        "why": "They are its members, and they are there.",
+        "line": "Treaty Council gathered at Feltropolis - Level 5: Administration: Professor Fuzz and Governor Dampworth.",
+        "rule": "gather",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Treaty Council gathers at Feltropolis - Level 5: Administration",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb32c148d514",
+            "name": "Treaty Council"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb39d60fded6",
+            "name": "Feltropolis - Level 5: Administration"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb13475b6a70",
+            "name": "Professor Fuzz"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb1423f1f378",
+            "name": "Governor Dampworth"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 462
+      },
+      {
+        "key": "t1/tell/01a19e63-0a35-712c-8df2-74fedf826052/01a19e63-0a34-7473-920d-fb1423f1f378",
+        "set": "word-travels",
+        "why": "Both belong to Treaty Council.",
+        "line": "Governor Dampworth heard word from Admiral Stuffington.",
+        "rule": "tell",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Governor Dampworth hears word from Admiral Stuffington, Year 462",
+            "old": null,
+            "type": "event",
+            "field": null
+          },
+          {
+            "id": "8366d1da-b3dc-7377-b60b-e03d56aef884",
+            "op": "create",
+            "new": "What Governor Dampworth heard from Admiral Stuffington, Year 462",
+            "old": null,
+            "type": "narrative",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb195810929b",
+            "name": "Admiral Stuffington"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb1423f1f378",
+            "name": "Governor Dampworth"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 462
+      },
+      {
+        "key": "t1/tell/01a19e63-0a35-712c-8df2-74fedf826052/01a19e63-0a34-7473-920d-fb035b16df28",
+        "set": "word-travels",
+        "why": "Both are at The Thread Market.",
+        "line": "Lieutenant Jonas heard word from Captain Snoot at The Thread Market.",
+        "rule": "tell",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Lieutenant Jonas hears word from Captain Snoot, Year 462",
+            "old": null,
+            "type": "event",
+            "field": null
+          },
+          {
+            "id": "497ab833-2e36-7168-b27e-ed4be7b30b74",
+            "op": "create",
+            "new": "What Lieutenant Jonas heard from Captain Snoot, Year 462",
+            "old": null,
+            "type": "narrative",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+            "name": "Captain Snoot"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb035b16df28",
+            "name": "Lieutenant Jonas"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 462
+      },
+      {
+        "key": "t1/home/01a19e63-0a34-7473-920d-fb08f9749cbb",
+        "set": "turn",
+        "why": "Puddle Navy rules it.",
+        "line": "Drizzle went home to Naval Academy.",
+        "rule": "home",
+        "status": "kept",
+        "writes": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb08f9749cbb",
+            "op": "patch",
+            "new": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "old": "01a19e63-0a34-7473-920d-fb3d53328083",
+            "type": "character",
+            "field": "location"
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb08f9749cbb",
+            "name": "Drizzle"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "name": "Naval Academy"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb30cc772faf",
+            "name": "Puddle Navy"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 462
+      },
+      {
+        "key": "t1/home/01a19e63-0a34-7473-920d-fb0c4eb1a75d",
+        "set": "turn",
+        "why": "Puddle Navy rules it.",
+        "line": "Squeaky went home to Naval Academy.",
+        "rule": "home",
+        "status": "kept",
+        "writes": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0c4eb1a75d",
+            "op": "patch",
+            "new": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "old": "01a19e63-0a34-7473-920d-fb4d45d9fe59",
+            "type": "character",
+            "field": "location"
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0c4eb1a75d",
+            "name": "Squeaky"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "name": "Naval Academy"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb30cc772faf",
+            "name": "Puddle Navy"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 462
+      }
+    ],
+    "not_proposed": {
+      "why": "the day holds at most 12 changes, drawn by lot",
+      "count": 1
+    }
+  }
+}

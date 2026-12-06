@@ -1,0 +1,52 @@
+{
+  "type": "event",
+  "id": "1f07a243-22a2-7045-b118-13e936b0ebb1",
+  "name": "Drizzle hears word from Chief Engineer Wrinkles, Year 455",
+  "description": "Chief Engineer Wrinkles told Drizzle.",
+  "supertype": "Telling",
+  "subtype": "",
+  "image_url": "",
+  "history": "",
+  "challenges": "",
+  "consequences": "",
+  "start_date": 455,
+  "end_date": 455,
+  "triggers": [
+    "01a19e63-0a35-712c-8df2-74fedf826052"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+    "01a19e63-0a34-7473-920d-fb08f9749cbb"
+  ],
+  "objects": [],
+  "locations": [],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "created_at": "2026-11-22T03:22:04.503832+00:00",
+  "updated_at": "2026-11-22T03:22:04.503844+00:00",
+  "change_seq": 13079,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-word-travels",
+  "doors": {
+    "ow-word-travels": "2026-11-22T03:22:04.503844+00:00"
+  },
+  "x_day_passes": {
+    "set": "word-travels",
+    "rule": "tell",
+    "seed": "1",
+    "turn": 1
+  }
+}

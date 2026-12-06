@@ -1,0 +1,61 @@
+{
+  "type": "narrative",
+  "id": "95ec2bfb-2cf0-7b39-8718-bcae09dee12c",
+  "name": "What Madame Threadbare heard from Drizzle, Year 465",
+  "description": "",
+  "supertype": "Account",
+  "subtype": "knowledge",
+  "image_url": "",
+  "story": "Drizzle told Madame Threadbare of The Crumblefield Standoff, at The Thread Market.",
+  "consequences": "",
+  "start_date": 465,
+  "end_date": null,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": null,
+  "antagonist": null,
+  "narrator": "01a19e63-0a34-7473-920d-fb120bb69dda",
+  "conservator": null,
+  "events": [
+    "01a19e63-0a35-712c-8df2-74fedf826052",
+    "25e09f2e-1681-7e75-8880-2a3282fd766a"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb08f9749cbb",
+    "01a19e63-0a34-7473-920d-fb120bb69dda"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb3d53328083"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-22T06:41:30.124272+00:00",
+  "updated_at": "2026-11-22T06:41:30.124286+00:00",
+  "change_seq": 13723,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-word-travels",
+  "doors": {
+    "ow-word-travels": "2026-11-22T06:41:30.124286+00:00"
+  },
+  "x_day_passes": {
+    "set": "word-travels",
+    "rule": "tell",
+    "seed": "1",
+    "turn": 1
+  }
+}

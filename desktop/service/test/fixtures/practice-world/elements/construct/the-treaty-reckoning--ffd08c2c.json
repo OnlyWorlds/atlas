@@ -1,0 +1,65 @@
+{
+  "type": "construct",
+  "id": "01a19e63-0a34-7473-920d-fb6bffd08c2c",
+  "name": "The Treaty Reckoning",
+  "description": "How Moppetopia counts its years: back from the Treaty of Soft Landings (BT, before the Treaty) and forward from it (YSL, years since Soft Landings). Year 0 is the Treaty, which the Treaty Council celebrates every year in Drip Plaza.",
+  "supertype": "calendar",
+  "subtype": "Era",
+  "image_url": "",
+  "rationale": "",
+  "history": "",
+  "status": "",
+  "reach": "",
+  "start_date": null,
+  "end_date": null,
+  "founder": null,
+  "custodian": null,
+  "characters": [],
+  "objects": [],
+  "locations": [],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "events": [],
+  "narratives": [],
+  "created_at": "2026-11-02T22:31:00.589101+00:00",
+  "updated_at": "2026-11-22T03:02:27.153669+00:00",
+  "change_seq": 12742,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:27.933375+00:00",
+    "site": "2026-11-22T03:02:27.153669+00:00"
+  },
+  "atlas_calendar": {
+    "eras": [
+      {
+        "name": "Before the Treaty",
+        "start": 250,
+        "abbrev": "BT",
+        "direction": "down"
+      },
+      {
+        "name": "Years since Soft Landings",
+        "start": 250,
+        "abbrev": "YSL",
+        "year_base": 0
+      }
+    ],
+    "grain": "Year",
+    "format": "Year {year} {era}",
+    "version": 1
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "type": "event",
+  "id": "94e8cd2f-0f66-7d8d-8c48-61591d3a2c9c",
+  "name": "Squeaky and Rudder meet at Naval Academy",
+  "description": "Squeaky and Rudder were both at Naval Academy.",
+  "supertype": "Meeting",
+  "subtype": "",
+  "image_url": "",
+  "history": "",
+  "challenges": "",
+  "consequences": "",
+  "start_date": 463,
+  "end_date": 463,
+  "triggers": [],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb0c4eb1a75d",
+    "01a19e63-0a34-7473-920d-fb0edf67d7bf"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb4e30545dc3"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "created_at": "2026-11-22T05:49:04.295645+00:00",
+  "updated_at": "2026-11-22T05:49:04.295660+00:00",
+  "change_seq": 13477,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-turn",
+  "doors": {
+    "ow-turn": "2026-11-22T05:49:04.295660+00:00"
+  },
+  "x_day_passes": {
+    "set": "turn",
+    "rule": "meet",
+    "seed": "1",
+    "turn": 1
+  }
+}

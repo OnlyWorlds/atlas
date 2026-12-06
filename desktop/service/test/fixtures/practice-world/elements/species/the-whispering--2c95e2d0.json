@@ -1,0 +1,39 @@
+{
+  "type": "species",
+  "id": "01a19e63-0a34-7473-920d-fb272c95e2d0",
+  "name": "The Whispering",
+  "description": "Ancient Bakerfolk minds preserved in cookie substrate in the deep Snack Nebula. Not evil, just lonely. Hungry to be remembered. The Crumbler hears them. Speaks without speaking: non-physical, incorporeal communication.",
+  "supertype": "Precursor",
+  "subtype": "Remnant",
+  "image_url": "",
+  "appearance": "Unknown. Non-physical presence in cookie debris.",
+  "instincts": "",
+  "sociality": "",
+  "temperament": "",
+  "communication": "Speaks without speaking. Preserved consciousness communicating across time.",
+  "role": "",
+  "life_span": null,
+  "weight": null,
+  "aggression": null,
+  "parent_species": "01a19e63-0a34-7473-920d-fb28ed62667a",
+  "nourishment": [],
+  "reproduction": [],
+  "adaptations": [],
+  "traits": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb335ce61a79"
+  ],
+  "zones": [],
+  "affinities": [],
+  "created_at": "2026-11-02T22:30:59.221249+00:00",
+  "updated_at": "2026-11-22T03:02:29.928383+00:00",
+  "change_seq": 12990,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:27.105513+00:00",
+    "site": "2026-11-22T03:02:29.928383+00:00"
+  }
+}

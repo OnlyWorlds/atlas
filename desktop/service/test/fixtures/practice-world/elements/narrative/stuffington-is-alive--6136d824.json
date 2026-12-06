@@ -1,0 +1,58 @@
+{
+  "type": "narrative",
+  "id": "01a19e63-0a35-712c-8df2-75026136d824",
+  "name": "Stuffington Is Alive",
+  "description": "The official history says Admiral Stuffington died in the war. He did not.",
+  "supertype": "Secret",
+  "subtype": "knowledge",
+  "image_url": "",
+  "story": "Admiral Stuffington did not die in the war. He has been held in The Locked Room on Feltropolis Level 7 since the Treaty was signed. The Treaty Council keeps him there, and keeps the record that calls him a dead war hero. His son does not know.",
+  "consequences": "As long as the Council holds him, the official history stands.",
+  "start_date": 250,
+  "end_date": null,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": null,
+  "antagonist": null,
+  "narrator": null,
+  "conservator": "01a19e63-0a34-7473-920d-fb32c148d514",
+  "events": [
+    "01a19e63-0a34-7473-920d-fb8bc8a8840a"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb195810929b"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb512dc0a8d0"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [
+    "01a19e63-0a34-7473-920d-fb32c148d514"
+  ],
+  "traits": [],
+  "collectives": [
+    "01a19e63-0a34-7473-920d-fb2b66125c2e"
+  ],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-02T22:31:01.504604+00:00",
+  "updated_at": "2026-11-22T03:02:29.518933+00:00",
+  "change_seq": 12946,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:28.649769+00:00",
+    "site": "2026-11-22T03:02:29.518933+00:00"
+  }
+}

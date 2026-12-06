@@ -1,0 +1,61 @@
+{
+  "type": "narrative",
+  "id": "82be76b0-7bf6-71f9-899b-e89d3315c52c",
+  "name": "What Governor Threadsworth heard from Admiral Fluffington, Year 457",
+  "description": "",
+  "supertype": "Account",
+  "subtype": "knowledge",
+  "image_url": "",
+  "story": "Admiral Fluffington told Governor Threadsworth of Puddle Navy gathers at Feltropolis, at Feltropolis.",
+  "consequences": "",
+  "start_date": 457,
+  "end_date": null,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": null,
+  "antagonist": null,
+  "narrator": "01a19e63-0a34-7473-920d-fb058a4bb6ff",
+  "conservator": null,
+  "events": [
+    "e844503f-a8ba-73ff-93c2-5194d0a32e7e",
+    "395442c9-3974-7e2b-89ed-dcb7bd0a6331"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb1661946b54",
+    "01a19e63-0a34-7473-920d-fb058a4bb6ff"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb4d45d9fe59"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-22T03:31:52.353591+00:00",
+  "updated_at": "2026-11-22T03:31:52.353602+00:00",
+  "change_seq": 13110,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-word-travels",
+  "doors": {
+    "ow-word-travels": "2026-11-22T03:31:52.353602+00:00"
+  },
+  "x_day_passes": {
+    "set": "word-travels",
+    "rule": "tell",
+    "seed": "1",
+    "turn": 1
+  }
+}

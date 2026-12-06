@@ -1,0 +1,44 @@
+{
+  "type": "collective",
+  "id": "01a19e63-0a34-7473-920d-fb2dea2f0702",
+  "name": "Cookie Pirates",
+  "description": "Not criminals: refugees. Descendants of the old Dry Ones bakers who fled to the Snack Nebula after the Treaty of Soft Landings disbanded the Baking Guilds (Treaty Article 7 banned weaponized crumbs). Led by The Crumbler. Live by the Cookie Pirate Code. Make pilgrimages to the Soft Spot. Signature combat maneuver: The Stale Roll, a full-speed lateral spin that turns the Stale Vengeance into a spinning battering ram. Nibbles serves as quartermaster, tracking every crumb in a wafer ledger.",
+  "supertype": "Community",
+  "subtype": "Exiles",
+  "image_url": "",
+  "composition": "Descendants of Dust Moppet (Dry Ones) bakers and massacre survivors who fled after the Treaty.",
+  "activity": "Operate in the Snack Nebula. Trade occasionally with outsiders like Captain Snoot. Preserve Bakerfolk heritage.",
+  "disposition": "",
+  "state": "",
+  "count": null,
+  "formation_date": null,
+  "operator": null,
+  "equipment": [],
+  "abilities": [],
+  "symbolism": [
+    "01a19e63-0a34-7473-920d-fb6d777ea99b"
+  ],
+  "species": [
+    "01a19e63-0a34-7473-920d-fb229c6f48f4",
+    "01a19e63-0a34-7473-920d-fb28ed62667a"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+    "01a19e63-0a34-7473-920d-fb09bdbd0fe2",
+    "01a19e63-0a34-7473-920d-fb06cd9889e3",
+    "01a19e63-0a34-7473-920d-fb119d5447dc"
+  ],
+  "creatures": [],
+  "phenomena": [],
+  "created_at": "2026-11-02T22:30:59.346252+00:00",
+  "updated_at": "2026-11-22T03:02:26.848435+00:00",
+  "change_seq": 12716,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:27.172263+00:00",
+    "site": "2026-11-22T03:02:26.848435+00:00"
+  }
+}

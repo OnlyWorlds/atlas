@@ -1,0 +1,58 @@
+{
+  "type": "narrative",
+  "id": "01a19e63-0a35-712c-8df2-7506acb28865",
+  "name": "The Failing",
+  "description": "Pip's spreadsheet of the Eternal Drip's water pressure, kept for five years.",
+  "supertype": "Record",
+  "subtype": "Data",
+  "image_url": "",
+  "story": "A spreadsheet. Technically. Pip started tracking the Eternal Drip's pressure readings five years ago because she was bored on night watch and the instrument panel had a decimal readout nobody else looked at. The first year showed 0.3% decline. She assumed measurement error. The second year showed 0.3% decline. She recalibrated the instruments. The third year showed 0.3% decline and she stopped sleeping well. By Year 201 YSL she had mapped the decline curve, cross-referenced it with historical flow records she sweet-talked out of the Museum of Moistened History filing clerk (the same filing system that loses Professor Fuzz's requests works fine for a nervous yellow moppet who brings baked goods), and projected a failure date she has written on a scrap of felt she keeps folded in her left pocket. She has not told anyone on the USS Fuzzball. She has not told Admiral Fluffington. She mentioned it once to Nibbles during a supply exchange at the edge of the Crumblefields, and Nibbles -- who counts every crumb because the universe is only honest at the decimal level -- looked at the numbers and said 'Oh.' They sat in silence for four minutes. On a ship-to-ship channel between a Navy navigator and a Cookie Pirate quartermaster, four minutes of silence is either an act of war or an act of trust. It was trust. Somewhere in the Feltropolis commodity pits, Damp Margot and The Drippers are seeing the same curve from the financial side -- water futures ticking down, absorption ritual attendance steady, the gap between what the numbers say and what the culture believes growing wider by the quarter. They have never met Pip. The distance between these two datasets is the width of a civilization's remaining denial.",
+  "consequences": "The youngest crew member on the flagship and a fired accountant turned pirate quartermaster are the only two people who understand that moppet civilization has an expiration date. The Drippers are the only others who sense it, and they are using the knowledge to make money rather than sound alarms, because alerting the market would collapse their positions and nobody would believe them anyway. When these threads converge -- and they will, because numbers do not care about social strata -- the Eternal Drip stops being sacred and starts being a machine that someone needs to fix. The Bakerfolk built it. The Whispering might know how. But the people who hear the Whispering and the people who track the numbers have not yet found each other. Pip's scrap of felt and Damp Margot's ledger are two halves of the same alarm, folded in different pockets, in different parts of the station, waiting.",
+  "start_date": 430,
+  "end_date": 453,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": "01a19e63-0a34-7473-920d-fb18d2365689",
+  "antagonist": null,
+  "narrator": "01a19e63-0a34-7473-920d-fb18d2365689",
+  "conservator": null,
+  "events": [
+    "01a19e63-0a35-712c-8df2-74ff1f94fd1a"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb119d5447dc"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb5280d883a1"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [
+    "01a19e63-0a34-7473-920d-fb2adcede9d4"
+  ],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [
+    "01a19e63-0a34-7473-920d-fb739a797cde"
+  ],
+  "laws": [],
+  "created_at": "2026-11-02T22:31:01.585333+00:00",
+  "updated_at": "2026-11-22T03:02:29.548922+00:00",
+  "change_seq": 12949,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:28.759793+00:00",
+    "site": "2026-11-22T03:02:29.548922+00:00"
+  }
+}

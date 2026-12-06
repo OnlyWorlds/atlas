@@ -1,0 +1,58 @@
+{
+  "type": "construct",
+  "id": "01a19e63-0a34-7473-920d-fb6cb4fefc7d",
+  "name": "Institutional Cover-Up",
+  "description": "The system of lies, suppression, and narrative control that conceals the truth about the Moistened Valley Massacre. Maintained by the Puddle Navy leadership, the Treaty Council, and The Claw. Splashworth is remembered as a war hero who died in battle, not murdered by his own side. Admiral Stuffington's war crime is erased from history (he's secretly imprisoned, not dead). The Treaty is celebrated as peaceful resolution, not a cover-up. Professor Fuzz's research is getting close to the truth but he doesn't realize he's uncovering a conspiracy.",
+  "supertype": "Society",
+  "subtype": "Structure",
+  "image_url": "",
+  "rationale": "The Navy cannot admit what happened at Moistened Valley without admitting it killed Splashworth to keep it quiet. The Fluffington family cannot survive that admission. So: social stability.",
+  "history": "Began at Year 0 with the Treaty signing and Stuffington's imprisonment. Maintained through control of historical records, pressure on witnesses like Drizzle, and removal of truth-seekers like Snoot.",
+  "status": "Active for two hundred years. Cracks forming: Snoot has proof, Pip has data, Fuzz has research, and Drizzle is old enough that the cover-up may outlive her usefulness as a silenced witness. The Navy is running out of time to keep the story straight.",
+  "reach": "",
+  "start_date": 244,
+  "end_date": null,
+  "founder": null,
+  "custodian": null,
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb174265e24c",
+    "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+    "01a19e63-0a34-7473-920d-fb08f9749cbb",
+    "01a19e63-0a34-7473-920d-fb18d2365689",
+    "01a19e63-0a34-7473-920d-fb195810929b"
+  ],
+  "objects": [],
+  "locations": [],
+  "species": [],
+  "creatures": [],
+  "institutions": [
+    "01a19e63-0a34-7473-920d-fb30cc772faf",
+    "01a19e63-0a34-7473-920d-fb32c148d514",
+    "01a19e63-0a34-7473-920d-fb31873c75c5"
+  ],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "events": [
+    "01a19e63-0a35-712c-8df2-7501a7d654ad"
+  ],
+  "narratives": [],
+  "created_at": "2026-11-02T22:31:00.608105+00:00",
+  "updated_at": "2026-11-22T03:02:26.984812+00:00",
+  "change_seq": 12730,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:27.949542+00:00",
+    "site": "2026-11-22T03:02:26.984812+00:00"
+  }
+}

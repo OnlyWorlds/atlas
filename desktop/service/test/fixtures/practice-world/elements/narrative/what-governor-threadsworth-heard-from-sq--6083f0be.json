@@ -1,0 +1,61 @@
+{
+  "type": "narrative",
+  "id": "5281ed8d-86db-7dc2-be64-76b56083f0be",
+  "name": "What Governor Threadsworth heard from Squeaky, Year 459",
+  "description": "",
+  "supertype": "Account",
+  "subtype": "knowledge",
+  "image_url": "",
+  "story": "Squeaky told Governor Threadsworth of Puddle Navy gathers at Feltropolis, at Feltropolis.",
+  "consequences": "",
+  "start_date": 459,
+  "end_date": null,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": null,
+  "antagonist": null,
+  "narrator": "01a19e63-0a34-7473-920d-fb058a4bb6ff",
+  "conservator": null,
+  "events": [
+    "e10deadf-ebd8-71ca-93f0-581ea9eca76e",
+    "03b517c6-052a-70ac-8e1e-42c87f8986f1"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb0c4eb1a75d",
+    "01a19e63-0a34-7473-920d-fb058a4bb6ff"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb4d45d9fe59"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-22T03:34:10.707164+00:00",
+  "updated_at": "2026-11-22T03:34:10.707177+00:00",
+  "change_seq": 13139,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-word-travels",
+  "doors": {
+    "ow-word-travels": "2026-11-22T03:34:10.707177+00:00"
+  },
+  "x_day_passes": {
+    "set": "word-travels",
+    "rule": "tell",
+    "seed": "1",
+    "turn": 1
+  }
+}

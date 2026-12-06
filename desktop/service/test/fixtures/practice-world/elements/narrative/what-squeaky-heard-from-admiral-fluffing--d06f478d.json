@@ -1,0 +1,59 @@
+{
+  "type": "narrative",
+  "id": "af6d5ef5-a49f-7789-845f-59d9d06f478d",
+  "name": "What Squeaky heard from Admiral Fluffington, Year 455",
+  "description": "",
+  "supertype": "Account",
+  "subtype": "knowledge",
+  "image_url": "",
+  "story": "Admiral Fluffington told Squeaky of The Crumblefield Standoff.",
+  "consequences": "",
+  "start_date": 455,
+  "end_date": null,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": null,
+  "antagonist": null,
+  "narrator": "01a19e63-0a34-7473-920d-fb0c4eb1a75d",
+  "conservator": null,
+  "events": [
+    "01a19e63-0a35-712c-8df2-74fedf826052",
+    "a23c404e-31dd-7117-b90e-b88f3731fb4d"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb1661946b54",
+    "01a19e63-0a34-7473-920d-fb0c4eb1a75d"
+  ],
+  "objects": [],
+  "locations": [],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-22T03:22:04.377643+00:00",
+  "updated_at": "2026-11-22T03:22:04.377655+00:00",
+  "change_seq": 13076,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-word-travels",
+  "doors": {
+    "ow-word-travels": "2026-11-22T03:22:04.377655+00:00"
+  },
+  "x_day_passes": {
+    "set": "word-travels",
+    "rule": "tell",
+    "seed": "1",
+    "turn": 1
+  }
+}

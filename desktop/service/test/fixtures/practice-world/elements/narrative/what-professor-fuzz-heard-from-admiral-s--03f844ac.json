@@ -1,0 +1,59 @@
+{
+  "type": "narrative",
+  "id": "e810507c-3978-7d5d-adc9-a26903f844ac",
+  "name": "What Professor Fuzz heard from Admiral Stuffington, Year 461",
+  "description": "",
+  "supertype": "Account",
+  "subtype": "knowledge",
+  "image_url": "",
+  "story": "Admiral Stuffington told Professor Fuzz of The Crumblefield Standoff.",
+  "consequences": "",
+  "start_date": 461,
+  "end_date": null,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": null,
+  "antagonist": null,
+  "narrator": "01a19e63-0a34-7473-920d-fb13475b6a70",
+  "conservator": null,
+  "events": [
+    "01a19e63-0a35-712c-8df2-74fedf826052",
+    "ca4f1b0c-18ba-74d5-9fcf-1ce4783b1af5"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb195810929b",
+    "01a19e63-0a34-7473-920d-fb13475b6a70"
+  ],
+  "objects": [],
+  "locations": [],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-22T04:11:11.978094+00:00",
+  "updated_at": "2026-11-22T04:11:11.978104+00:00",
+  "change_seq": 13204,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-word-travels",
+  "doors": {
+    "ow-word-travels": "2026-11-22T04:11:11.978104+00:00"
+  },
+  "x_day_passes": {
+    "set": "word-travels",
+    "rule": "tell",
+    "seed": "1",
+    "turn": 1
+  }
+}

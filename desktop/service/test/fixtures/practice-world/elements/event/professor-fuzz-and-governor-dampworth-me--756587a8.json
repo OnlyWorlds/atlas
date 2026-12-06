@@ -1,0 +1,52 @@
+{
+  "type": "event",
+  "id": "e4def732-9f1b-7f71-974b-b310756587a8",
+  "name": "Professor Fuzz and Governor Dampworth meet at Feltropolis - Level 5: Administration",
+  "description": "Professor Fuzz and Governor Dampworth were both at Feltropolis - Level 5: Administration.",
+  "supertype": "Meeting",
+  "subtype": "",
+  "image_url": "",
+  "history": "",
+  "challenges": "",
+  "consequences": "",
+  "start_date": 463,
+  "end_date": 463,
+  "triggers": [],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb13475b6a70",
+    "01a19e63-0a34-7473-920d-fb1423f1f378"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb39d60fded6"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "created_at": "2026-11-22T05:49:04.333924+00:00",
+  "updated_at": "2026-11-22T05:49:04.333938+00:00",
+  "change_seq": 13478,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-turn",
+  "doors": {
+    "ow-turn": "2026-11-22T05:49:04.333938+00:00"
+  },
+  "x_day_passes": {
+    "set": "turn",
+    "rule": "meet",
+    "seed": "1",
+    "turn": 1
+  }
+}
