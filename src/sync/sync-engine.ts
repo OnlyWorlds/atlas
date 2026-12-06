@@ -94,7 +94,7 @@ export interface BulkResult {
      */
     updatedAt?: string;
     /** `limit`: which of keel's limits the slot's 422 passed, when keel names it. */
-    error?: { code: string; message: string; param: string | null; limit?: string };
+    error?: { code: string; message: string; param: string | null; limit?: string; targetType?: string; targetId?: string };
   }>;
 }
 
@@ -4941,11 +4941,15 @@ function emptyResult(): SyncResult {
  * structurally so the engine stays decoupled from the adapter module and
  * so errors that crossed a module boundary still qualify.
  */
-function typedError(err: unknown): { status: number; code: string; param: string | null; limit: string | null; message: string } | null {
+function typedError(err: unknown): { status: number; code: string; param: string | null; limit: string | null; targetType: string | null; targetId: string | null; message: string } | null {
   if (!(err instanceof Error)) return null;
-  const e = err as Error & { status?: unknown; code?: unknown; param?: unknown; limit?: unknown };
+  const e = err as Error & { status?: unknown; code?: unknown; param?: unknown; limit?: unknown; targetType?: unknown; targetId?: unknown };
   if (typeof e.status !== 'number' || typeof e.code !== 'string') return null;
-  return { status: e.status, code: e.code, param: typeof e.param === 'string' ? e.param : null, limit: typeof e.limit === 'string' ? e.limit : null, message: e.message };
+  return {
+    status: e.status, code: e.code, param: typeof e.param === 'string' ? e.param : null, limit: typeof e.limit === 'string' ? e.limit : null,
+    targetType: typeof e.targetType === 'string' ? e.targetType : null, targetId: typeof e.targetId === 'string' ? e.targetId : null,
+    message: e.message,
+  };
 }
 
 /**
@@ -5140,9 +5144,24 @@ export function parseInvalidLinkError(
   // Typed path requires the code; legacy fallback requires the exact message
   // shape (fakes throwing plain Errors during the transition).
   if (t && code !== 'invalid_link') return null;
-  const m = message.match(/(\S+) references (\w+) '([0-9a-fA-F-]{36})' which does not exist/);
+  const named = refusedTarget(t?.param ?? null, t?.targetType ?? null, t?.targetId ?? null);
+  if (named) return named;
+  const m = message.match(INVALID_LINK_HEAD);
   if (!m) return null;
   return { field: t?.param ?? m[1], refType: m[2].toLowerCase(), refId: m[3] };
+}
+
+/**
+ * The head of keel's link refusal, up to the id: `<field> references <Type> '<id>'`. What follows the id
+ * is keel's to word (it said "which does not exist" until a missing link and one not the caller's to link
+ * were answered alike); the head is what Atlas reads when keel names no `target_type` and `target_id`.
+ */
+const INVALID_LINK_HEAD = /(\S+) references (\w+) '([0-9a-fA-F-]{36})'/;
+
+/** keel's `target_type` and `target_id` beside `param` (D353), read first: the refused link by name, never by its sentence. */
+function refusedTarget(param: string | null, targetType: string | null, targetId: string | null): { field: string; refType: string; refId: string } | null {
+  if (!param || !targetType || !targetId) return null;
+  return { field: param, refType: targetType.toLowerCase(), refId: targetId };
 }
 
 /**
@@ -5326,10 +5345,12 @@ export function isIdConflictError(err: unknown): boolean {
 
 /** Same parse applied to a /bulk per-item error object (not a thrown Error). */
 export function parseInvalidLinkItem(
-  item: { code: string; message: string; param: string | null },
+  item: { code: string; message: string; param: string | null; targetType?: string; targetId?: string },
 ): { field: string; refType: string; refId: string } | null {
   if (item.code !== 'invalid_link') return null;
-  const m = item.message.match(/(\S+) references (\w+) '([0-9a-fA-F-]{36})' which does not exist/);
+  const named = refusedTarget(item.param, item.targetType ?? null, item.targetId ?? null);
+  if (named) return named;
+  const m = item.message.match(INVALID_LINK_HEAD);
   if (!m) return null;
   return { field: item.param ?? m[1], refType: m[2].toLowerCase(), refId: m[3] };
 }

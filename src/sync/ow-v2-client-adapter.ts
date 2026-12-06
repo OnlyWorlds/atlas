@@ -117,6 +117,9 @@ export class OwV2Error extends Error {
   readonly code: string;
   readonly errorType: string;
   readonly param: string | null;
+  /** An `invalid_link`'s refused link, when keel names it beside `param`: the linked type (lower case) and id; null when absent. */
+  readonly targetType: string | null;
+  readonly targetId: string | null;
   /** Parsed `Retry-After` (seconds or an HTTP date), in ms; null when absent. */
   readonly retryAfterMs: number | null;
   /** Why keel answered so, when it says (the 409 resync_required's `role` or `view`); null when absent. */
@@ -140,7 +143,7 @@ export class OwV2Error extends Error {
    */
   current: Record<string, unknown> | null = null;
 
-  constructor(status: number, envelope: { type?: string; code?: string; message?: string; param?: string | null; reason?: unknown; limit?: unknown } | null, rawBody: string, retryAfter: string | null = null, opts: { sentBody?: boolean; hostBlocked?: boolean; jsonBody?: boolean } = {}) {
+  constructor(status: number, envelope: { type?: string; code?: string; message?: string; param?: string | null; reason?: unknown; limit?: unknown; target_type?: unknown; target_id?: unknown } | null, rawBody: string, retryAfter: string | null = null, opts: { sentBody?: boolean; hostBlocked?: boolean; jsonBody?: boolean } = {}) {
     const serverMsg = envelope?.message ?? (rawBody || 'request failed');
     super(`API Error ${status}: ${serverMsg}`);
     this.name = 'OwV2Error';
@@ -148,6 +151,8 @@ export class OwV2Error extends Error {
     this.code = envelope?.code ?? 'unknown';
     this.errorType = envelope?.type ?? 'unknown';
     this.param = envelope?.param ?? null;
+    this.targetType = typeof envelope?.target_type === 'string' ? envelope.target_type : null;
+    this.targetId = typeof envelope?.target_id === 'string' ? envelope.target_id : null;
     this.retryAfterMs = parseRetryAfter(retryAfter);
     this.reason = typeof envelope?.reason === 'string' ? envelope.reason : null;
     this.limit = typeof envelope?.limit === 'string' ? envelope.limit : null;
@@ -404,7 +409,7 @@ export class OwV2ClientAdapter implements OwApiClient {
       if (proposal) throw new OwProposed(proposal);
     }
     if (!response.ok) {
-      type Envelope = { type?: string; code?: string; message?: string; param?: string | null; reason?: unknown; limit?: unknown };
+      type Envelope = { type?: string; code?: string; message?: string; param?: string | null; reason?: unknown; limit?: unknown; target_type?: unknown; target_id?: unknown };
       let envelope: Envelope | null = null;
       let jsonBody = false;
       let current: Record<string, unknown> | null = null;
@@ -770,7 +775,7 @@ export class OwV2ClientAdapter implements OwApiClient {
       items: wireItems,
     }, headers) as {
       errors?: boolean;
-      items?: Array<{ status: number; id: string; updated_at?: string; created_at?: string; error?: { code?: string; message?: string; param?: string | null; limit?: unknown } }>;
+      items?: Array<{ status: number; id: string; updated_at?: string; created_at?: string; error?: { code?: string; message?: string; param?: string | null; limit?: unknown; target_type?: unknown; target_id?: unknown } }>;
     };
     return {
       errors: !!response?.errors,
@@ -782,7 +787,7 @@ export class OwV2ClientAdapter implements OwApiClient {
         // only read-back-backfills items lacking them.
         updatedAt: typeof it.updated_at === 'string' ? it.updated_at : undefined,
         error: it.error
-          ? { code: it.error.code ?? 'unknown', message: it.error.message ?? '', param: it.error.param ?? null, ...(typeof it.error.limit === 'string' ? { limit: it.error.limit } : {}) }
+          ? { code: it.error.code ?? 'unknown', message: it.error.message ?? '', param: it.error.param ?? null, ...(typeof it.error.limit === 'string' ? { limit: it.error.limit } : {}), ...(typeof it.error.target_type === 'string' && typeof it.error.target_id === 'string' ? { targetType: it.error.target_type, targetId: it.error.target_id } : {}) }
           : undefined,
       })),
     };

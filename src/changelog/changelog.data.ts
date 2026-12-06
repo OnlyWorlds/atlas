@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.62',
+    date: '2026-12-06',
+    theme: 'A refused link is still found',
+    entries: [
+      {
+        id: 'refused-link-by-name',
+        title: 'A link OnlyWorlds refuses still comes to you for review',
+        body: 'When OnlyWorlds refuses an element because it links to one it does not have, Atlas reads which link from OnlyWorlds\' answer by name, as it will soon be given, and still offers you the review: keep the linked element and send it again, or remove it here.',
+        tags: ['sync', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.125.61',
     date: '2026-12-06',
     theme: 'A published page shares only your world',
