@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.63',
+    date: '2026-12-06',
+    theme: 'The parlor among the tools',
+    entries: [
+      {
+        id: 'parlor-among-tools',
+        title: 'OnlyWorlds Parlor is listed among the tools that open your world',
+        body: 'The tools a world opens in now include OnlyWorlds Parlor, a team\'s live room on a world, which needs an account. An element last changed in the parlor says "in OnlyWorlds Parlor". A world folder Atlas writes now says folder format 0.3.27, the standard\'s newest, which changes nothing in its files.',
+        tags: ['sharing'],
+      },
+    ],
+  },
+  {
     version: '1.125.62',
     date: '2026-12-06',
     theme: 'A refused link is still found',
