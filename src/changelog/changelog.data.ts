@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.61',
+    date: '2026-12-06',
+    theme: 'A published page shares only your world',
+    entries: [
+      {
+        id: 'page-world-fields-only',
+        title: 'A published page shares only the fields of your world',
+        body: 'An element shown whole on a published page now shares only its fields in the OnlyWorlds standard and your own x_ fields. Anything else an element file holds, such as a note a server or another tool added, stays off the page.',
+        tags: ['sharing', 'privacy'],
+      },
+    ],
+  },
+  {
     version: '1.125.60',
     date: '2026-12-05',
     theme: 'A sign-in that ended says so',

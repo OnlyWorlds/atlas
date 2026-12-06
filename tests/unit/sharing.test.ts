@@ -271,14 +271,15 @@ describe('populatedCardFields — the card field checklist source', () => {
       birthplace: 'loc-1',
       species: ['sp-1'],
       titles: [],                          // empty array → skipped
-      age: 31,
+      height: 31,                          // a number field of the type
+      age: 31,                             // no field of a character's: not the world's → skipped
       physicality: '   ',                  // whitespace-only → skipped
       image_url: 'https://x/img.png',      // rendered as the card image, not a field
       local_updated_at: '2026-01-01',      // sync stamp → skipped
       atlas_aliases: ['The Mask'],         // atlas-local → skipped
       image_media_id: 'm-1',               // atlas-local → skipped
     });
-    expect(populatedCardFields(char)).toEqual(['description', 'birthplace', 'species', 'age']);
+    expect(populatedCardFields(char)).toEqual(['description', 'birthplace', 'species', 'height']);
   });
 });
 

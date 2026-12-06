@@ -23,7 +23,8 @@
  */
 
 import { ALL_ELEMENT_TYPES, type Element, type ElementType } from './types';
-import { SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS, SERVER_STAMP_FIELDS, isProfileField } from './constants';
+import { SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS, SERVER_STAMP_FIELDS, isExtensionField, isProfileField } from './constants';
+import { FIELD_SCHEMA } from '@onlyworlds/sdk';
 import { relationFieldsFor } from '../editor/field-schema';
 import { isStraySpelling } from '../store/disk-link-names';
 import {
@@ -138,9 +139,11 @@ export interface PagePayload {
  * field row), the whole atlas-local extension family, and what the server
  * says about an element (1.125.14: the world it is in, when and by whom and
  * through which door it was written, its marks, and `known_of`, a stub's
- * mark, which says how its reader sees the world). A Full pin sends every
- * filled field this does not skip, so a server field left off this list is
- * published by every Full pin. A published profile's key (`isProfileField`:
+ * mark, which says how its reader sees the world). A Full pin sends only a
+ * world's fields (`isWorldFieldOf`), so a server key left off this list is
+ * still not published; this list keeps back, besides, what passes that test
+ * and is still no card row (the name and the image, drawn apart, and the
+ * extension keys of Atlas, the server and the profiles). A published profile's key (`isProfileField`:
  * a room's, a review's, a report's mark and the like) is machinery other
  * tools read, some of it ids of this world, and is no card field either; a
  * person's own `x_` field is. `__proto__` is never a field: a file can hold
@@ -163,7 +166,28 @@ export function isCardSkipField(name: string): boolean {
  * holding `map` beside `map_id` offers and sends the one map Atlas reads.
  */
 export function isCardFieldOf(el: Element, name: string): boolean {
-  return !isCardSkipField(name) && !isStraySpelling(el, name);
+  return !isCardSkipField(name) && !isStraySpelling(el, name) && isWorldFieldOf(el.type, name);
+}
+
+const WORLD_FIELDS = new Map<string, Set<string>>();
+
+/**
+ * Is this key a field of the world for an element of this type? The type's fields in the
+ * standard's schema (the base fields among them), each link under the name Atlas holds it by
+ * (`map_id` on a pin), and a key in an extension namespace. Any other key in a body is not
+ * the world's, whoever put it there: a key the server adds tomorrow is never published by a
+ * Full pin because nobody listed it.
+ */
+export function isWorldFieldOf(type: string, name: string): boolean {
+  if (isExtensionField(name)) return true;
+  let names = WORLD_FIELDS.get(type);
+  if (!names) {
+    const schema = (FIELD_SCHEMA as Record<string, Record<string, unknown> | undefined>)[type];
+    names = new Set(schema ? Object.keys(schema) : []);
+    for (const f of relationFieldsFor(type as ElementType)) names.add(f.diskField);
+    WORLD_FIELDS.set(type, names);
+  }
+  return names.has(name);
 }
 
 /** Does this object hold the key itself? Never `in` or a bare lookup: a world file can tick `constructor`, or card an element by that id. */
