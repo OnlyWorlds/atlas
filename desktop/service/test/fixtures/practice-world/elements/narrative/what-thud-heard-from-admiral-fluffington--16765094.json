@@ -1,0 +1,59 @@
+{
+  "type": "narrative",
+  "id": "67fde7a7-a8d3-7ad5-91c4-c17a16765094",
+  "name": "What Thud heard from Admiral Fluffington, Year 454",
+  "description": "",
+  "supertype": "Account",
+  "subtype": "knowledge",
+  "image_url": "",
+  "story": "Admiral Fluffington told Thud of The Crumblefield Standoff.",
+  "consequences": "",
+  "start_date": 454,
+  "end_date": null,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": null,
+  "antagonist": null,
+  "narrator": "01a19e63-0a34-7473-920d-fb0b798de623",
+  "conservator": null,
+  "events": [
+    "01a19e63-0a35-712c-8df2-74fedf826052",
+    "896a7be0-28c3-7fd4-9f99-6747dd0b19ea"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb1661946b54",
+    "01a19e63-0a34-7473-920d-fb0b798de623"
+  ],
+  "objects": [],
+  "locations": [],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-22T03:20:11.446755+00:00",
+  "updated_at": "2026-11-22T03:20:11.446765+00:00",
+  "change_seq": 13046,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-word-travels",
+  "doors": {
+    "ow-word-travels": "2026-11-22T03:20:11.446765+00:00"
+  },
+  "x_day_passes": {
+    "set": "word-travels",
+    "rule": "tell",
+    "seed": "1",
+    "turn": 1
+  }
+}

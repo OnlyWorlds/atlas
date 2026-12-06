@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "id": "01a19e63-0a34-7473-920d-fb59d209d9b8",
+  "name": "Googly Eye of Truth",
+  "description": "Ancient precursor artifact: a First Fuzzy One's preserved consciousness in googly eye form. Possibly hidden in The Locked Room on Feltropolis Level 7, or possibly in the socket under Snoot's eyepatch (he found it in the Snack Nebula crash, traded it to the Cookie Pirates for safe passage, and they gave it back because The Crumbler couldn't bear its visions). If Snoot has it, this is why he sees things and drinks. Precursor to modern Googly Eye Technology.",
+  "supertype": "Artifact",
+  "subtype": "Precursor",
+  "image_url": "",
+  "aesthetics": "",
+  "utility": "Unknown. Shows visions of truth. Possibly contains advanced consciousness or navigation capabilities.",
+  "origins": "Created by the ancient Bakerfolk/First Fuzzy Ones civilization. Contains preserved consciousness.",
+  "weight": null,
+  "amount": null,
+  "parent_object": null,
+  "location": "01a19e63-0a34-7473-920d-fb512dc0a8d0",
+  "language": null,
+  "materials": [],
+  "technology": [
+    "01a19e63-0a34-7473-920d-fb5e20f1bf1c"
+  ],
+  "effects": [],
+  "abilities": [],
+  "consumes": [],
+  "affinities": [],
+  "created_at": "2026-11-02T22:31:00.238553+00:00",
+  "updated_at": "2026-11-22T03:02:29.627613+00:00",
+  "change_seq": 12957,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:27.710221+00:00",
+    "mcp": "2026-11-21T13:23:16.194227+00:00",
+    "sdk": "2026-11-21T11:36:39.772009+00:00",
+    "site": "2026-11-22T03:02:29.627613+00:00",
+    "kael-measure": "2026-11-21T13:23:44.749168+00:00"
+  }
+}

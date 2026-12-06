@@ -1,0 +1,52 @@
+{
+  "type": "event",
+  "id": "9123a8a7-d952-7bfc-b997-aaf681440e28",
+  "name": "Squeaky hears word from Chief Engineer Wrinkles, Year 457",
+  "description": "Chief Engineer Wrinkles told Squeaky.",
+  "supertype": "Telling",
+  "subtype": "",
+  "image_url": "",
+  "history": "",
+  "challenges": "",
+  "consequences": "",
+  "start_date": 457,
+  "end_date": 457,
+  "triggers": [
+    "e844503f-a8ba-73ff-93c2-5194d0a32e7e"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+    "01a19e63-0a34-7473-920d-fb0c4eb1a75d"
+  ],
+  "objects": [],
+  "locations": [],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "created_at": "2026-11-22T03:31:52.056839+00:00",
+  "updated_at": "2026-11-22T03:31:52.056849+00:00",
+  "change_seq": 13103,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-word-travels",
+  "doors": {
+    "ow-word-travels": "2026-11-22T03:31:52.056849+00:00"
+  },
+  "x_day_passes": {
+    "set": "word-travels",
+    "rule": "tell",
+    "seed": "1",
+    "turn": 1
+  }
+}

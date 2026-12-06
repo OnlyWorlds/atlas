@@ -1,0 +1,356 @@
+{
+  "type": "narrative",
+  "id": "d8014a2d-e32d-7e4a-b96d-ae91133f7ba6",
+  "name": "The chronicle of Year 467 in Practice",
+  "description": "",
+  "supertype": "Chronicle",
+  "subtype": "",
+  "image_url": "",
+  "story": "Chief Engineer Wrinkles and Commander Vera met at Feltropolis.\nGovernor Threadsworth and Chief Engineer Wrinkles met at Feltropolis.\nThud and Rudder met at Naval Academy.\nSergeant Flop and Pip met at Naval Academy.\nSergeant Flop left Naval Academy for Feltropolis.\nNibbles left Feltropolis for Naval Academy.\nCaptain Snoot went home to Naval Academy.\nAdmiral Splashworth went home to Naval Academy.",
+  "consequences": "",
+  "start_date": 467,
+  "end_date": null,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": null,
+  "antagonist": null,
+  "narrator": null,
+  "conservator": null,
+  "events": [
+    "7f508066-1c0f-7f23-afcd-0daf4f995d9c"
+  ],
+  "characters": [],
+  "objects": [],
+  "locations": [],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-22T07:59:06.661117+00:00",
+  "updated_at": "2026-11-22T07:59:06.661130+00:00",
+  "change_seq": 13831,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-day-passes",
+  "doors": {
+    "ow-day-passes": "2026-11-22T07:59:06.661130+00:00"
+  },
+  "x_day_passes": {
+    "day": 467,
+    "seed": "1",
+    "sets": [
+      "turn"
+    ],
+    "turn": 14,
+    "counts": {
+      "kept": {
+        "home": 2,
+        "meet": 4,
+        "drift": 2
+      },
+      "dropped": {},
+      "declined": {}
+    },
+    "changes": [
+      {
+        "key": "t14/meet/01a19e63-0a34-7473-920d-fb0a5d0ce7e9|01a19e63-0a34-7473-920d-fb10dcc58733",
+        "set": "turn",
+        "why": "Chief Engineer Wrinkles came two days ago; they are friends.",
+        "line": "Chief Engineer Wrinkles and Commander Vera met at Feltropolis.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Chief Engineer Wrinkles and Commander Vera meet at Feltropolis",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+            "name": "Chief Engineer Wrinkles"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb10dcc58733",
+            "name": "Commander Vera"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4d45d9fe59",
+            "name": "Feltropolis"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 467
+      },
+      {
+        "key": "t14/meet/01a19e63-0a34-7473-920d-fb058a4bb6ff|01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+        "set": "turn",
+        "why": "Chief Engineer Wrinkles came two days ago, to Commander Vera, a friend.",
+        "line": "Governor Threadsworth and Chief Engineer Wrinkles met at Feltropolis.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Governor Threadsworth and Chief Engineer Wrinkles meet at Feltropolis",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb058a4bb6ff",
+            "name": "Governor Threadsworth"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+            "name": "Chief Engineer Wrinkles"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4d45d9fe59",
+            "name": "Feltropolis"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb10dcc58733",
+            "name": "Commander Vera"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 467
+      },
+      {
+        "key": "t14/meet/01a19e63-0a34-7473-920d-fb0b798de623|01a19e63-0a34-7473-920d-fb0edf67d7bf",
+        "set": "turn",
+        "why": "Thud came home yesterday; they are friends.",
+        "line": "Thud and Rudder met at Naval Academy.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Thud and Rudder meet at Naval Academy",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0b798de623",
+            "name": "Thud"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0edf67d7bf",
+            "name": "Rudder"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "name": "Naval Academy"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 467
+      },
+      {
+        "key": "t14/meet/01a19e63-0a34-7473-920d-fb0fcc14633f|01a19e63-0a34-7473-920d-fb18d2365689",
+        "set": "turn",
+        "why": "Pip came home yesterday; they are friends.",
+        "line": "Sergeant Flop and Pip met at Naval Academy.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Sergeant Flop and Pip meet at Naval Academy",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0fcc14633f",
+            "name": "Sergeant Flop"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb18d2365689",
+            "name": "Pip"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "name": "Naval Academy"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 467
+      },
+      {
+        "key": "t14/drift/01a19e63-0a34-7473-920d-fb0fcc14633f",
+        "set": "turn",
+        "why": "Commander Vera, a friend, is there.",
+        "line": "Sergeant Flop left Naval Academy for Feltropolis.",
+        "rule": "drift",
+        "status": "kept",
+        "writes": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0fcc14633f",
+            "op": "patch",
+            "new": "01a19e63-0a34-7473-920d-fb4d45d9fe59",
+            "old": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "type": "character",
+            "field": "location"
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0fcc14633f",
+            "name": "Sergeant Flop"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "name": "Naval Academy"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4d45d9fe59",
+            "name": "Feltropolis"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb10dcc58733",
+            "name": "Commander Vera"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 467
+      },
+      {
+        "key": "t14/drift/01a19e63-0a34-7473-920d-fb119d5447dc",
+        "set": "turn",
+        "why": "Pip, a friend, is there.",
+        "line": "Nibbles left Feltropolis for Naval Academy.",
+        "rule": "drift",
+        "status": "kept",
+        "writes": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb119d5447dc",
+            "op": "patch",
+            "new": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "old": "01a19e63-0a34-7473-920d-fb4d45d9fe59",
+            "type": "character",
+            "field": "location"
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb119d5447dc",
+            "name": "Nibbles"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4d45d9fe59",
+            "name": "Feltropolis"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "name": "Naval Academy"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb18d2365689",
+            "name": "Pip"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 467
+      },
+      {
+        "key": "t14/home/01a19e63-0a34-7473-920d-fb15aa57f1b4",
+        "set": "turn",
+        "why": "Puddle Navy rules it.",
+        "line": "Captain Snoot went home to Naval Academy.",
+        "rule": "home",
+        "status": "kept",
+        "writes": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+            "op": "patch",
+            "new": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "old": "01a19e63-0a34-7473-920d-fb3d53328083",
+            "type": "character",
+            "field": "location"
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+            "name": "Captain Snoot"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "name": "Naval Academy"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb30cc772faf",
+            "name": "Puddle Navy"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 467
+      },
+      {
+        "key": "t14/home/01a19e63-0a34-7473-920d-fb174265e24c",
+        "set": "turn",
+        "why": "Puddle Navy rules it.",
+        "line": "Admiral Splashworth went home to Naval Academy.",
+        "rule": "home",
+        "status": "kept",
+        "writes": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb174265e24c",
+            "op": "patch",
+            "new": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "old": "01a19e63-0a34-7473-920d-fb4d45d9fe59",
+            "type": "character",
+            "field": "location"
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb174265e24c",
+            "name": "Admiral Splashworth"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "name": "Naval Academy"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb30cc772faf",
+            "name": "Puddle Navy"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 467
+      }
+    ],
+    "not_proposed": {
+      "why": null,
+      "count": 0
+    }
+  }
+}

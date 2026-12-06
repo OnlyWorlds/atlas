@@ -1,0 +1,35 @@
+{
+  "type": "phenomenon",
+  "id": "01a19e63-0a35-712c-8df2-750c86fda4d6",
+  "name": "Googly Eye Consciousness",
+  "description": "Googly eyes are functional organs connected to moppet consciousness and soul. The liquid inside contains the floating pupil and is linked to the moppet's sense of self. Pupil movements are involuntary responses - eyes wobble when moppets lie. Googly Eye Technology amplifies what's naturally there. Removing an eye is not just physical damage but soul damage - removing part of consciousness itself. Transplanted eyes carry fragments of previous owner's consciousness (Fluffington has Splashworth's left eye and experiences his memories).",
+  "supertype": "Natural",
+  "subtype": "Mind",
+  "image_url": "",
+  "expression": "Googly eyes function as both sensory organs and the primary interface for moppet consciousness. Pupil movement reflects emotional and mental state: a still eye is always a bad sign.",
+  "effects": "Removing an eye takes something out of a moppet that doesn't grow back. Transplanted eyes sometimes carry fragments of the previous owner's consciousness, which is either a gift or a haunting depending on who they were. Eyes can be calibrated and amplified for use in technology. Ancient eyes appear to preserve consciousness across long spans of time, which raises questions nobody in the Navy wants raised.",
+  "mythology": "Moppet eyes are where the soul actually lives. Not a metaphor. The Bakerfolk seem to have known this. Whether they built the googly eye for that reason, or discovered it by accident, is not recorded.",
+  "duration": null,
+  "system": null,
+  "catalysts": [],
+  "empowerments": [],
+  "triggers": [
+    "01a19e63-0a34-7473-920d-fb5e20f1bf1c"
+  ],
+  "wielders": [
+    "01a19e63-0a34-7473-920d-fb174265e24c",
+    "01a19e63-0a34-7473-920d-fb1661946b54"
+  ],
+  "environments": [],
+  "created_at": "2026-11-02T22:31:01.715171+00:00",
+  "updated_at": "2026-11-22T03:02:29.700192+00:00",
+  "change_seq": 12965,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:28.861056+00:00",
+    "site": "2026-11-22T03:02:29.700192+00:00"
+  }
+}

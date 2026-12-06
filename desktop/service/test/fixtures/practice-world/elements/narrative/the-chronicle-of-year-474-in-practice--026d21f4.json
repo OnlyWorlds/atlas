@@ -1,0 +1,256 @@
+{
+  "type": "narrative",
+  "id": "a8c747be-205e-7152-951e-bc7e026d21f4",
+  "name": "The chronicle of Year 474 in Practice",
+  "description": "",
+  "supertype": "Chronicle",
+  "subtype": "",
+  "image_url": "",
+  "story": "Lieutenant Jonas and Drizzle met at The Thread Market.\nRudder and Commander Vera met at Puddleton.\nAdmiral Fluffington and Admiral Splashworth met at Puddleton.\nChief Engineer Wrinkles left Naval Academy for Puddleton.\nCaptain Snoot went home to Naval Academy.",
+  "consequences": "",
+  "start_date": 474,
+  "end_date": null,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": null,
+  "antagonist": null,
+  "narrator": null,
+  "conservator": null,
+  "events": [
+    "bee34d0c-bf35-7208-a4f8-38e9ae286b3e"
+  ],
+  "characters": [],
+  "objects": [],
+  "locations": [],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-22T11:54:04.439788+00:00",
+  "updated_at": "2026-11-22T11:54:04.439798+00:00",
+  "change_seq": 13889,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-day-passes",
+  "doors": {
+    "ow-day-passes": "2026-11-22T11:54:04.439798+00:00"
+  },
+  "x_day_passes": {
+    "day": 474,
+    "seed": "1",
+    "sets": [
+      "turn",
+      "word-travels"
+    ],
+    "turn": 21,
+    "counts": {
+      "kept": {
+        "home": 1,
+        "meet": 3,
+        "drift": 1
+      },
+      "dropped": {},
+      "declined": {}
+    },
+    "changes": [
+      {
+        "key": "t21/meet/01a19e63-0a34-7473-920d-fb035b16df28|01a19e63-0a34-7473-920d-fb08f9749cbb",
+        "set": "turn",
+        "why": "Both are there.",
+        "line": "Lieutenant Jonas and Drizzle met at The Thread Market.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Lieutenant Jonas and Drizzle meet at The Thread Market",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb035b16df28",
+            "name": "Lieutenant Jonas"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb08f9749cbb",
+            "name": "Drizzle"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb3d53328083",
+            "name": "The Thread Market"
+          }
+        ],
+        "leans_on": [
+          "t19/drift/01a19e63-0a34-7473-920d-fb08f9749cbb"
+        ],
+        "world_time": 474
+      },
+      {
+        "key": "t21/meet/01a19e63-0a34-7473-920d-fb0edf67d7bf|01a19e63-0a34-7473-920d-fb10dcc58733",
+        "set": "turn",
+        "why": "Both are there, and they are friends.",
+        "line": "Rudder and Commander Vera met at Puddleton.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Rudder and Commander Vera meet at Puddleton",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0edf67d7bf",
+            "name": "Rudder"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb10dcc58733",
+            "name": "Commander Vera"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb50b79b7a1a",
+            "name": "Puddleton"
+          }
+        ],
+        "leans_on": [
+          "t20/drift/01a19e63-0a34-7473-920d-fb0edf67d7bf",
+          "t19/drift/01a19e63-0a34-7473-920d-fb10dcc58733"
+        ],
+        "world_time": 474
+      },
+      {
+        "key": "t21/meet/01a19e63-0a34-7473-920d-fb1661946b54|01a19e63-0a34-7473-920d-fb174265e24c",
+        "set": "turn",
+        "why": "Both are there, and they are friends.",
+        "line": "Admiral Fluffington and Admiral Splashworth met at Puddleton.",
+        "rule": "meet",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Admiral Fluffington and Admiral Splashworth meet at Puddleton",
+            "old": null,
+            "type": "event",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb1661946b54",
+            "name": "Admiral Fluffington"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb174265e24c",
+            "name": "Admiral Splashworth"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb50b79b7a1a",
+            "name": "Puddleton"
+          }
+        ],
+        "leans_on": [
+          "t20/drift/01a19e63-0a34-7473-920d-fb174265e24c"
+        ],
+        "world_time": 474
+      },
+      {
+        "key": "t21/drift/01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+        "set": "turn",
+        "why": "Admiral Splashworth, a friend, is there.",
+        "line": "Chief Engineer Wrinkles left Naval Academy for Puddleton.",
+        "rule": "drift",
+        "status": "kept",
+        "writes": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+            "op": "patch",
+            "new": "01a19e63-0a34-7473-920d-fb50b79b7a1a",
+            "old": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "type": "character",
+            "field": "location"
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+            "name": "Chief Engineer Wrinkles"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "name": "Naval Academy"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb50b79b7a1a",
+            "name": "Puddleton"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb174265e24c",
+            "name": "Admiral Splashworth"
+          }
+        ],
+        "leans_on": [
+          "t20/drift/01a19e63-0a34-7473-920d-fb174265e24c"
+        ],
+        "world_time": 474
+      },
+      {
+        "key": "t21/home/01a19e63-0a34-7473-920d-fb15aa57f1b4",
+        "set": "turn",
+        "why": "Puddle Navy rules it.",
+        "line": "Captain Snoot went home to Naval Academy.",
+        "rule": "home",
+        "status": "kept",
+        "writes": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+            "op": "patch",
+            "new": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "old": "01a19e63-0a34-7473-920d-fb3d53328083",
+            "type": "character",
+            "field": "location"
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+            "name": "Captain Snoot"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb4e30545dc3",
+            "name": "Naval Academy"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb30cc772faf",
+            "name": "Puddle Navy"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 474
+      }
+    ],
+    "not_proposed": {
+      "why": null,
+      "count": 0
+    }
+  }
+}

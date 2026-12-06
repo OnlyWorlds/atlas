@@ -1,0 +1,57 @@
+{
+  "type": "narrative",
+  "id": "01a19e63-0a35-712c-8df2-7509eeae4cd9",
+  "name": "The Ballad of Splashworth",
+  "description": "The public legend of Admiral Splashworth, Hero of the Founding, in at least six versions.",
+  "supertype": "Legend",
+  "subtype": "Song",
+  "image_url": "",
+  "story": "The public legend of Admiral Splashworth, Hero of the Founding. Exists in at least six versions: a shanty sung in Navy mess halls that rhymes valor with sailor and gets worse from there; a children's felt-puppet show performed annually at the Academy in which tiny Splashworth defeats a cookie ten times his size; a bronze plaque beneath the Drip Plaza statue; a chapter in the Naval History of Moppetopia authored by the Treaty Council Historical Committee; a drinking song popular at The Soggy Sock that Drizzle refuses to serve during; and a commemorative absorption ceremony in which young cadets dip their left hand in water blessed at the Eternal Drip. None of these six versions agree on how Splashworth actually died. The shanty says he fell fighting. The puppet show says he sacrificed himself to save the Drip. The plaque says he gave his life for the future of all moppets. The drinking song, which is the oldest version, has a verse about the eye that saw too much that nobody can explain and everyone assumes is about a telescope. The ceremony involves closing your left eye. Nobody remembers why.",
+  "consequences": "Splashworth is the most recognized name in moppet history and the least understood person. His compass is on a flagship commanded by his murderer's son. His left googly eye is in that son's skull. His statue in Drip Plaza may be hollow -- there are rumors of something sealed inside during construction, but the statue was commissioned by the Treaty Council and questioning a public monument is considered poor form. He is beloved. He is also, in a sense that would horrify every moppet who sings about him, still trying to speak.",
+  "start_date": 255,
+  "end_date": 453,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": "01a19e63-0a34-7473-920d-fb174265e24c",
+  "antagonist": null,
+  "narrator": null,
+  "conservator": "01a19e63-0a34-7473-920d-fb30cc772faf",
+  "events": [
+    "01a19e63-0a35-712c-8df2-7501a7d654ad"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb1661946b54",
+    "01a19e63-0a34-7473-920d-fb08f9749cbb"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb480db31c64",
+    "01a19e63-0a34-7473-920d-fb4535b16d47",
+    "01a19e63-0a34-7473-920d-fb4e30545dc3"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-02T22:31:01.647224+00:00",
+  "updated_at": "2026-11-22T03:02:29.529262+00:00",
+  "change_seq": 12947,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:28.810138+00:00",
+    "site": "2026-11-22T03:02:29.529262+00:00"
+  }
+}

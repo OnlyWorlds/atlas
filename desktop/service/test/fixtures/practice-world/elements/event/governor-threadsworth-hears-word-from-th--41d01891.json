@@ -1,0 +1,55 @@
+{
+  "type": "event",
+  "id": "92465d61-1095-7556-a7db-ee8941d01891",
+  "name": "Governor Threadsworth hears word from Thud, Year 456",
+  "description": "Thud told Governor Threadsworth at Feltropolis.",
+  "supertype": "Telling",
+  "subtype": "",
+  "image_url": "",
+  "history": "",
+  "challenges": "",
+  "consequences": "",
+  "start_date": 456,
+  "end_date": 456,
+  "triggers": [
+    "01a19e63-0a35-712c-8df2-74fedf826052",
+    "896a7be0-28c3-7fd4-9f99-6747dd0b19ea"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb0b798de623",
+    "01a19e63-0a34-7473-920d-fb058a4bb6ff"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb4d45d9fe59"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "created_at": "2026-11-22T03:30:29.660677+00:00",
+  "updated_at": "2026-11-22T03:30:29.660690+00:00",
+  "change_seq": 13095,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-word-travels",
+  "doors": {
+    "ow-word-travels": "2026-11-22T03:30:29.660690+00:00"
+  },
+  "x_day_passes": {
+    "set": "word-travels",
+    "rule": "tell",
+    "seed": "1",
+    "turn": 1
+  }
+}

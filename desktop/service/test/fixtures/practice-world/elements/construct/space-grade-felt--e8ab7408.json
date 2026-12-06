@@ -1,0 +1,50 @@
+{
+  "type": "construct",
+  "id": "01a19e63-0a34-7473-920d-fb62e8ab7408",
+  "name": "Space-Grade Felt",
+  "description": "High-quality felt produced through zero-gravity weaving. Waterproof AND space-worthy. Triple-layered construction. Used for ship hulls and station construction.",
+  "supertype": "Technology",
+  "subtype": "Material",
+  "image_url": "",
+  "rationale": "Stronger than regular felt. Waterproof and vacuum-rated, which is a weird thing to need but here we are.",
+  "history": "",
+  "status": "",
+  "reach": "",
+  "start_date": null,
+  "end_date": null,
+  "founder": null,
+  "custodian": null,
+  "characters": [],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb4d45d9fe59"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [
+    "01a19e63-0a34-7473-920d-fb6141d2b041"
+  ],
+  "events": [],
+  "narratives": [],
+  "created_at": "2026-11-02T22:31:00.415957+00:00",
+  "updated_at": "2026-11-22T03:02:27.041983+00:00",
+  "change_seq": 12736,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:27.817222+00:00",
+    "site": "2026-11-22T03:02:27.041983+00:00"
+  }
+}

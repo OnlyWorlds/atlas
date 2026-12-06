@@ -1,0 +1,26 @@
+{
+  "type": "marker",
+  "id": "01a19e63-0a35-712c-8df2-75237a91bb9e",
+  "name": "",
+  "description": "",
+  "supertype": "",
+  "subtype": "",
+  "image_url": "",
+  "x": 531,
+  "y": 341,
+  "z": null,
+  "order": 5,
+  "map": "01a19e63-0a35-712c-8df2-750ebdbbd704",
+  "zone": "01a19e63-0a35-712c-8df2-75ac041ee153",
+  "created_at": "2026-11-02T22:31:29.314815+00:00",
+  "updated_at": "2026-11-22T03:02:28.344962+00:00",
+  "change_seq": 12816,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:29.314833+00:00",
+    "site": "2026-11-22T03:02:28.344962+00:00"
+  }
+}

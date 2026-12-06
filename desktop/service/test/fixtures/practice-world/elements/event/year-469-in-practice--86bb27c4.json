@@ -1,0 +1,65 @@
+{
+  "type": "event",
+  "id": "6543e69a-8155-7006-8087-dc1f86bb27c4",
+  "name": "Year 469 in Practice",
+  "description": "",
+  "supertype": "Record",
+  "subtype": "Day",
+  "image_url": "",
+  "history": "",
+  "challenges": "",
+  "consequences": "",
+  "start_date": 469,
+  "end_date": 469,
+  "triggers": [],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb035b16df28",
+    "01a19e63-0a34-7473-920d-fb08f9749cbb",
+    "01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+    "01a19e63-0a34-7473-920d-fb0d695bb0ad",
+    "01a19e63-0a34-7473-920d-fb0edf67d7bf",
+    "01a19e63-0a34-7473-920d-fb15aa57f1b4"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb4d45d9fe59",
+    "01a19e63-0a34-7473-920d-fb4e30545dc3"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "created_at": "2026-11-22T11:48:03.274266+00:00",
+  "updated_at": "2026-11-22T11:48:03.274277+00:00",
+  "change_seq": 13864,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-day-passes",
+  "doors": {
+    "ow-day-passes": "2026-11-22T11:48:03.274277+00:00"
+  },
+  "x_record": {
+    "seed": "1",
+    "tool": "day-passes",
+    "version": "0.1.0",
+    "played_at": "2026-11-22T11:48:02Z"
+  },
+  "x_day_passes": {
+    "day": 469,
+    "seed": "1",
+    "sets": [
+      "turn"
+    ],
+    "turn": 16
+  }
+}

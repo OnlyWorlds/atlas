@@ -1,0 +1,2 @@
+# The packet's practice world and S1 calls are kept byte for byte.
+test/fixtures/** -text

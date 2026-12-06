@@ -1,0 +1,52 @@
+{
+  "type": "event",
+  "id": "1439df22-8899-729a-8c30-25e1fe0a8bd8",
+  "name": "Lieutenant Jonas and Captain Snoot meet at The Soggy Sock",
+  "description": "Lieutenant Jonas and Captain Snoot were both at The Soggy Sock.",
+  "supertype": "Meeting",
+  "subtype": "",
+  "image_url": "",
+  "history": "",
+  "challenges": "",
+  "consequences": "",
+  "start_date": 458,
+  "end_date": 458,
+  "triggers": [],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb035b16df28",
+    "01a19e63-0a34-7473-920d-fb15aa57f1b4"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb4535b16d47"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "created_at": "2026-11-22T03:33:57.584620+00:00",
+  "updated_at": "2026-11-22T03:33:57.584632+00:00",
+  "change_seq": 13115,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-turn",
+  "doors": {
+    "ow-turn": "2026-11-22T03:33:57.584632+00:00"
+  },
+  "x_day_passes": {
+    "set": "turn",
+    "rule": "meet",
+    "seed": "1",
+    "turn": 1
+  }
+}

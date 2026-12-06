@@ -1,0 +1,48 @@
+{
+  "type": "event",
+  "id": "01a19e63-0a35-712c-8df2-74fd5806b147",
+  "name": "Soggy Sock Incident",
+  "description": "Year 203 YSL. Captain Snoot arrives at The Soggy Sock with half a cookie jammed in his eyepatch socket and a feral moppet on a zero-G felt leash. He has been past the Crumblefields into a previously unknown Bakerfolk ruin called The Rolling Pin, three kilometers long and humming. He brought back a fragment: warm, smells like cinnamon. When Pip held it up, her googly eyes went completely still for ten seconds. Eyes don't DO that. Her calculations show the fragment's resonance matches the Eternal Drip's pump cycle. The next morning, The Crumbler sent three words: \"We're coming home.\" Damages: one barstool (feral moppet), two mugs (Snoot's gesturing), and Drizzle's peace of mind (irreplaceable).",
+  "supertype": "Discovery",
+  "subtype": "Expedition",
+  "image_url": "",
+  "history": "",
+  "challenges": "",
+  "consequences": "Pip's discovery connects The Rolling Pin to the Eternal Drip - confirming Bakerfolk technology underlies moppet civilization. The Crumbler's message signals Cookie Pirates returning from exile. These two facts together will shatter the political order within months.",
+  "start_date": 453,
+  "end_date": null,
+  "triggers": [],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+    "01a19e63-0a34-7473-920d-fb08f9749cbb",
+    "01a19e63-0a34-7473-920d-fb18d2365689"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb4535b16d47"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "created_at": "2026-11-02T22:31:01.394258+00:00",
+  "updated_at": "2026-11-22T03:02:27.504770+00:00",
+  "change_seq": 12764,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:28.560242+00:00",
+    "site": "2026-11-22T03:02:27.504770+00:00"
+  }
+}

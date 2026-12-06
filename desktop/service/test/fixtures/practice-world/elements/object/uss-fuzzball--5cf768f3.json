@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "id": "01a19e63-0a34-7473-920d-fb535cf768f3",
+  "name": "USS Fuzzball",
+  "description": "Flagship of the Puddle Navy commanded by Admiral Fluffington.",
+  "supertype": "Vessel",
+  "subtype": "Naval",
+  "image_url": "",
+  "aesthetics": "",
+  "utility": "",
+  "origins": "",
+  "weight": null,
+  "amount": null,
+  "parent_object": null,
+  "location": null,
+  "language": null,
+  "materials": [],
+  "technology": [
+    "01a19e63-0a34-7473-920d-fb5e20f1bf1c"
+  ],
+  "effects": [],
+  "abilities": [],
+  "consumes": [],
+  "affinities": [],
+  "created_at": "2026-11-02T22:31:00.117190+00:00",
+  "updated_at": "2026-11-22T03:02:29.681347+00:00",
+  "change_seq": 12963,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:27.634603+00:00",
+    "site": "2026-11-22T03:02:29.681347+00:00"
+  }
+}

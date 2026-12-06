@@ -1,0 +1,277 @@
+// The glue: the Node child's whole program, beside the SDK (bundled into one file at build time).
+// It holds no rule of the folder format or of a tool's answer: each of its seven jobs is one of
+// the SDK's own calls (spec §2f). It speaks to the service over its standard input and output,
+// one JSON line per message: a request {id, op, ...} and an answer {id, ok, ...}. Requests are
+// handled as they arrive, side by side, on the one thread: a call is answered from the tools it
+// finds at its arrival while a snapshot is being made.
+import { OwV2Client } from '@onlyworlds/sdk';
+import { folderFetch, entriesFromDirectory, countsPath } from '@onlyworlds/sdk/folder';
+import { folderMcpTools, OwMcpError } from '@onlyworlds/sdk/mcp';
+import * as fsp from 'node:fs/promises';
+import { appendFileSync, realpath } from 'node:fs';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
+import { join } from 'node:path';
+
+const require = createRequire(import.meta.url);
+
+/** Entry sets by the service's own number: each a Promise of a Map path -> bytes. */
+const sets = new Map();
+/** Clients by the service's own number. */
+const clients = new Map();
+/** The tools over the ready worlds' clients (none held: an empty list, spec §2e). */
+let tools = folderMcpTools([]);
+let slowSnapshotMs = 0;
+
+const codePoint = (a, b) => {
+  // Order by code point, as entriesFromDirectory returns its entries.
+  const ia = a[Symbol.iterator](), ib = b[Symbol.iterator]();
+  for (;;) {
+    const x = ia.next(), y = ib.next();
+    if (x.done || y.done) return x.done === y.done ? 0 : x.done ? -1 : 1;
+    const d = x.value.codePointAt(0) - y.value.codePointAt(0);
+    if (d) return d;
+  }
+};
+const asEntries = (map) => [...map.entries()].sort((a, b) => codePoint(a[0], b[0])).map(([path, data]) => ({ path, data }));
+
+/** Test build only (spec §7.14, §8.3): keep each file open a moment after reading it, and log when. */
+let holdOpenMs = 0, holdOpenLog = null;
+const stamp = () => new Date().toISOString();
+function holdOpen(ms, log) {
+  holdOpenMs = ms;
+  holdOpenLog = log;
+  const wrapped = async (path, opts) => {
+    const fh = await fsp.open(path, 'r');
+    try {
+      appendFileSync(log, `open ${path} ${stamp()}\n`);
+      const data = await fh.readFile(opts);
+      await new Promise((r) => setTimeout(r, ms));
+      return data;
+    } finally {
+      await fh.close();
+      appendFileSync(log, `closed ${path} ${stamp()}\n`);
+    }
+  };
+  const mod = require('node:fs/promises');
+  mod.readFile = wrapped;
+  require('node:fs').promises.readFile = wrapped;
+  syncBuiltinESMExports();
+}
+
+/** The start of a files read's error when the set it starts from failed or is not there. */
+const BASE_FAILED = 'base failed: ';
+
+/** A link where a folder or file of the world should be: the reader follows none (tool-layer.md). */
+class Linked extends Error {}
+
+const idOf = (st) => `${st.dev}:${st.ino}`;
+const realpathNative = (p) => new Promise((ok, no) => realpath.native(p, (e, r) => (e ? no(e) : ok(r))));
+
+/** Every part from the world's root down to the file, looked at without following it and through
+ *  it: a link anywhere is Linked, and so is a part whose lstat and stat ids differ (gate 2,
+ *  G2-M1: libuv's lstat does not report a junction to a `\\?\Volume{...}` path as a link, and
+ *  follows it, so the two agree there; the realpath test below catches that one). */
+async function partsUnlinked(folder, parts) {
+  const ids = [];
+  let p = folder;
+  for (const part of parts) {
+    p = join(p, part);
+    const l = await fsp.lstat(p, { bigint: true });
+    if (l.isSymbolicLink()) throw new Linked(p);
+    const s = await fsp.stat(p, { bigint: true });
+    if (idOf(l) !== idOf(s)) throw new Linked(p);
+    ids.push(idOf(l));
+  }
+  return ids;
+}
+
+/** One file already among a world's entries, read as the reader would: through no link on its
+ *  path (gate 1, D-M1; gate 2, G2-M1). The parts are looked at before the file is opened and again
+ *  after, and the file opened is the one looked at (its id), so a link swapped in between is not
+ *  read either. After the open, the system's own final path of the file (`realpath.native`) must
+ *  be the path as spelled, letters' case aside, and the opened file's id that final path's: a
+ *  junction or mount point anywhere on the path makes the final path another. The final path is
+ *  looked at with the world's root as Node was granted it (the same folder: the two paths are equal
+ *  case aside, and Node's permission model compares case exactly). */
+async function readUnlinked(folder, rel) {
+  const parts = rel.split('/');
+  const path = join(folder, ...parts);
+  const before = await partsUnlinked(folder, parts);
+  const fh = await fsp.open(path, 'r');
+  try {
+    if (holdOpenLog) appendFileSync(holdOpenLog, `open ${path} ${stamp()}\n`);
+    const st = await fh.stat({ bigint: true });
+    const after = await partsUnlinked(folder, parts);
+    if (idOf(st) !== before[before.length - 1] || after.join('|') !== before.join('|')) throw new Linked(path);
+    const real = await realpathNative(path);
+    if (real.toLowerCase() !== path.toLowerCase()) throw new Linked(path);
+    const root = join(folder).length;
+    const rs = await fsp.stat(path.slice(0, root) + real.slice(root), { bigint: true });
+    if (idOf(rs) !== idOf(st)) throw new Linked(path);
+    const data = await fh.readFile();
+    if (holdOpenMs) await new Promise((r) => setTimeout(r, holdOpenMs));
+    return data;
+  } finally {
+    await fh.close();
+    if (holdOpenLog) appendFileSync(holdOpenLog, `closed ${path} ${stamp()}\n`);
+  }
+}
+
+const ops = {
+  init(m) {
+    if (m.holdOpenMs > 0 && m.readsLog) holdOpen(m.holdOpenMs, m.readsLog);
+    slowSnapshotMs = m.slowSnapshotMs > 0 ? m.slowSnapshotMs : 0;
+    return {};
+  },
+  // 1. The reader's own test, asked of new paths.
+  counts(m) {
+    return {
+      counts: m.paths.map((p) => {
+        try { return countsPath(p); } catch { return null; }
+      }),
+    };
+  },
+  // 2. A folder read whole into entries.
+  async whole(m) {
+    const p = entriesFromDirectory(m.folder).then((list) => new Map(list.map((e) => [e.path, e.data])));
+    sets.set(m.set, p);
+    try {
+      const map = await p;
+      return { paths: [...map.keys()] };
+    } catch (e) {
+      sets.delete(m.set);
+      throw e;
+    }
+  },
+  // 3. Files already among a world's entries (or settled new ones), read again by Node's own reading,
+  //    through no link (the reader's own rule: it follows none);
+  //    the ones that are not there are taken out, a read that fails otherwise keeps the old entry.
+  async files(m) {
+    const results = {};
+    const p = (async () => {
+      // a files read that fails only because the set it starts from failed says so (gate 3, G3-S1:
+      // the service counts that set's failure, not this one)
+      let base;
+      try {
+        base = await sets.get(m.base);
+      } catch (e) {
+        throw new Error(BASE_FAILED + m.base + ': ' + String((e && e.message) || e));
+      }
+      if (!base) throw new Error(BASE_FAILED + 'no base set ' + m.base);
+      const map = new Map(base);
+      await Promise.all(m.paths.map(async (rel) => {
+        try {
+          map.set(rel, new Uint8Array(await readUnlinked(m.folder, rel)));
+          results[rel] = 'read';
+        } catch (e) {
+          // a link on the path is served as a whole read serves it: not there
+          if (e instanceof Linked || (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR'))) { map.delete(rel); results[rel] = 'gone'; }
+          else results[rel] = 'failed';
+        }
+      }));
+      return map;
+    })();
+    sets.set(m.set, p);
+    try {
+      const map = await p;
+      return { results, paths: [...map.keys()] };
+    } catch (e) {
+      sets.delete(m.set);
+      throw e;
+    }
+  },
+  // A set made from another with some paths' entries taken from a third (an old entry put back).
+  async derive(m) {
+    const p = (async () => {
+      const base = await sets.get(m.base), from = await sets.get(m.from);
+      if (!base || !from) throw new Error('no such set');
+      const map = new Map(base);
+      for (const rel of m.paths) {
+        if (from.has(rel)) map.set(rel, from.get(rel)); else map.delete(rel);
+      }
+      return map;
+    })();
+    sets.set(m.set, p);
+    const map = await p;
+    return { paths: [...map.keys()] };
+  },
+  // 4 and 5. A client over a set's entries, its read report whole, and its world's id and name by list_worlds.
+  async client(m) {
+    const map = await sets.get(m.set);
+    if (!map) throw new Error('no set ' + m.set);
+    let report = null;
+    const client = new OwV2Client({ fetch: folderFetch(asEntries(map), { onRead: (r) => { report = r; } }) });
+    try { await client.getWorld(); } catch { /* the report says why */ }
+    let id = null, name = null;
+    if (report && report.world) {
+      const r = await folderMcpTools([{ client }]).callTool('list_worlds', {});
+      const row = r && r.structuredContent && Array.isArray(r.structuredContent.data) ? r.structuredContent.data[0] : null;
+      if (row) { id = row.id ?? null; name = row.name ?? null; }
+    }
+    clients.set(m.client, client);
+    if (slowSnapshotMs) await new Promise((r) => setTimeout(r, slowSnapshotMs));
+    return { report, id, name };
+  },
+  // 6. The tools over the ready worlds' clients.
+  tools(m) {
+    tools = folderMcpTools(m.clients.map((c) => {
+      const client = clients.get(c);
+      if (!client) throw new Error('no client ' + c);
+      return { client };
+    }));
+    return {};
+  },
+  // 7. One tool call or one resource read, and its result back.
+  async call(m) {
+    const t = tools;
+    return { result: await t.callTool(m.tool, m.arguments ?? undefined) };
+  },
+  async read(m) {
+    const t = tools;
+    try {
+      return { result: await t.readResource(m.uri) };
+    } catch (e) {
+      if (e instanceof OwMcpError) return { threw: { code: e.code, message: e.message } };
+      throw e;
+    }
+  },
+  // What the program carries (spec §2e): read at build time.
+  lists() {
+    return { tools: tools.tools, resources: tools.resources, resourceTemplates: tools.resourceTemplates };
+  },
+  free(m) {
+    for (const s of m.sets ?? []) sets.delete(s);
+    for (const c of m.clients ?? []) clients.delete(c);
+    return {};
+  },
+};
+
+function send(obj) {
+  process.stdout.write(JSON.stringify(obj) + '\n');
+}
+
+async function handle(line) {
+  let m;
+  try { m = JSON.parse(line); } catch { return; }
+  const op = ops[m.op];
+  if (!op) return send({ id: m.id, ok: false, error: { message: 'unknown op ' + m.op } });
+  try {
+    send({ id: m.id, ok: true, r: await op(m) });
+  } catch (e) {
+    send({ id: m.id, ok: false, error: { message: String(e && e.message || e), code: e && e.code } });
+  }
+}
+
+let buf = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (chunk) => {
+  buf += chunk;
+  let i;
+  while ((i = buf.indexOf('\n')) >= 0) {
+    const line = buf.slice(0, i);
+    buf = buf.slice(i + 1);
+    if (line.trim()) handle(line);
+  }
+});
+// The service is gone: so is the child.
+process.stdin.on('end', () => process.exit(0));

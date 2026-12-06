@@ -1,0 +1,51 @@
+{
+  "type": "event",
+  "id": "01a19e63-0a35-712c-8df2-74fedf826052",
+  "name": "The Crumblefield Standoff",
+  "description": "Year 197 YSL. The USS Fuzzball encountered the Stale Vengeance at the edge of the Crumblefields during a routine patrol. Admiral Fluffington ordered battle stations. The Crumbler responded by steering directly into the densest crumb cloud. Fluffington pursued for exactly forty seconds before Chief Engineer Wrinkles pointed out that weapons fire in the Crumblefields would ignite the compressed sugar particles, creating a chain detonation that would destroy both ships and probably reshape the local geography. Both ships withdrew. Fluffington logged it as tactical repositioning. The Crumbler didn't log it at all, because Cookie Pirates don't do paperwork. Sergeant Flop reportedly said, \"I could have taken them seventeen times during the retreat.\" Nobody agreed.",
+  "supertype": "Conflict",
+  "subtype": "Engagement",
+  "image_url": "",
+  "history": "",
+  "challenges": "",
+  "consequences": "Established an unofficial no-fire zone in the Crumblefields. The Crumbler now uses the area as a buffer, knowing the Navy won't risk engagement there. Fluffington has never returned to the area. The Crumblefields are effectively Cookie Pirate territory by mutual unspoken agreement.",
+  "start_date": 447,
+  "end_date": null,
+  "triggers": [],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb1661946b54",
+    "01a19e63-0a34-7473-920d-fb09bdbd0fe2",
+    "01a19e63-0a34-7473-920d-fb0a5d0ce7e9",
+    "01a19e63-0a34-7473-920d-fb0fcc14633f"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb4b5148d7bf"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [
+    "01a19e63-0a34-7473-920d-fb30cc772faf"
+  ],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "created_at": "2026-11-02T22:31:01.418190+00:00",
+  "updated_at": "2026-11-22T03:02:27.530241+00:00",
+  "change_seq": 12765,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:28.578310+00:00",
+    "site": "2026-11-22T03:02:27.530241+00:00"
+  }
+}

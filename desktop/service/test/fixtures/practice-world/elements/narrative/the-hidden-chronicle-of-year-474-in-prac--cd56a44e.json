@@ -1,0 +1,349 @@
+{
+  "type": "narrative",
+  "id": "c8d5494c-81da-79f4-8d75-8b48cd56a44e",
+  "name": "The hidden chronicle of Year 474 in Practice",
+  "description": "",
+  "supertype": "Chronicle",
+  "subtype": "",
+  "image_url": "",
+  "story": "Admiral Stuffington heard word from Thud at Naval Academy.\nOld Biscuit heard word from Captain Snoot.\nDoc Stitch heard word from Squeaky at Naval Academy.\nAdmiral Fluffington heard word from Thud.\nAdmiral Splashworth heard word from Captain Snoot.\nRudder heard word from Squeaky.\nDrizzle heard word from Lieutenant Jonas at The Thread Market.",
+  "consequences": "",
+  "start_date": 474,
+  "end_date": null,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": null,
+  "antagonist": null,
+  "narrator": null,
+  "conservator": null,
+  "events": [
+    "bee34d0c-bf35-7208-a4f8-38e9ae286b3e"
+  ],
+  "characters": [],
+  "objects": [],
+  "locations": [],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-22T11:54:04.569714+00:00",
+  "updated_at": "2026-11-22T11:54:04.569725+00:00",
+  "change_seq": 13890,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-day-passes",
+  "doors": {
+    "ow-day-passes": "2026-11-22T11:54:04.569725+00:00"
+  },
+  "x_day_passes": {
+    "day": 474,
+    "seed": "1",
+    "sets": [
+      "turn",
+      "word-travels"
+    ],
+    "turn": 21,
+    "counts": {
+      "kept": {
+        "tell": 7
+      },
+      "dropped": {},
+      "declined": {}
+    },
+    "changes": [
+      {
+        "key": "t21/tell/96d29a1a-07eb-7d2b-8cdd-5b64788ee118/01a19e63-0a34-7473-920d-fb195810929b",
+        "set": "word-travels",
+        "why": "Both are at Naval Academy.",
+        "line": "Admiral Stuffington heard word from Thud at Naval Academy.",
+        "rule": "tell",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Admiral Stuffington hears word from Thud, Year 474",
+            "old": null,
+            "type": "event",
+            "field": null
+          },
+          {
+            "id": "76f560ee-ed1a-7a9f-9387-f11a3fcdecff",
+            "op": "create",
+            "new": "What Admiral Stuffington heard from Thud, Year 474",
+            "old": null,
+            "type": "narrative",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0b798de623",
+            "name": "Thud"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb195810929b",
+            "name": "Admiral Stuffington"
+          }
+        ],
+        "leans_on": [
+          "t20/tell/96d29a1a-07eb-7d2b-8cdd-5b64788ee118/01a19e63-0a34-7473-920d-fb0b798de623"
+        ],
+        "world_time": 474
+      },
+      {
+        "key": "t21/tell/96d29a1a-07eb-7d2b-8cdd-5b64788ee118/01a19e63-0a34-7473-920d-fb06cd9889e3",
+        "set": "word-travels",
+        "why": "Both are of Cookie Pirates.",
+        "line": "Old Biscuit heard word from Captain Snoot.",
+        "rule": "tell",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Old Biscuit hears word from Captain Snoot, Year 474",
+            "old": null,
+            "type": "event",
+            "field": null
+          },
+          {
+            "id": "965a9875-c660-7777-ae31-c729d1594ae7",
+            "op": "create",
+            "new": "What Old Biscuit heard from Captain Snoot, Year 474",
+            "old": null,
+            "type": "narrative",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+            "name": "Captain Snoot"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb06cd9889e3",
+            "name": "Old Biscuit"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 474
+      },
+      {
+        "key": "t21/tell/96d29a1a-07eb-7d2b-8cdd-5b64788ee118/01a19e63-0a34-7473-920d-fb0d695bb0ad",
+        "set": "word-travels",
+        "why": "Both are at Naval Academy.",
+        "line": "Doc Stitch heard word from Squeaky at Naval Academy.",
+        "rule": "tell",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Doc Stitch hears word from Squeaky, Year 474",
+            "old": null,
+            "type": "event",
+            "field": null
+          },
+          {
+            "id": "6d3d7574-6efb-74db-8327-799c7e12a623",
+            "op": "create",
+            "new": "What Doc Stitch heard from Squeaky, Year 474",
+            "old": null,
+            "type": "narrative",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0c4eb1a75d",
+            "name": "Squeaky"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0d695bb0ad",
+            "name": "Doc Stitch"
+          }
+        ],
+        "leans_on": [
+          "t20/tell/96d29a1a-07eb-7d2b-8cdd-5b64788ee118/01a19e63-0a34-7473-920d-fb0c4eb1a75d"
+        ],
+        "world_time": 474
+      },
+      {
+        "key": "t21/tell/96d29a1a-07eb-7d2b-8cdd-5b64788ee118/01a19e63-0a34-7473-920d-fb1661946b54",
+        "set": "word-travels",
+        "why": "Thud and Admiral Fluffington are friends.",
+        "line": "Admiral Fluffington heard word from Thud.",
+        "rule": "tell",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Admiral Fluffington hears word from Thud, Year 474",
+            "old": null,
+            "type": "event",
+            "field": null
+          },
+          {
+            "id": "14e27c50-e0af-7b1c-b76e-23449178049a",
+            "op": "create",
+            "new": "What Admiral Fluffington heard from Thud, Year 474",
+            "old": null,
+            "type": "narrative",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0b798de623",
+            "name": "Thud"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb1661946b54",
+            "name": "Admiral Fluffington"
+          }
+        ],
+        "leans_on": [
+          "t20/tell/96d29a1a-07eb-7d2b-8cdd-5b64788ee118/01a19e63-0a34-7473-920d-fb0b798de623"
+        ],
+        "world_time": 474
+      },
+      {
+        "key": "t21/tell/96d29a1a-07eb-7d2b-8cdd-5b64788ee118/01a19e63-0a34-7473-920d-fb174265e24c",
+        "set": "word-travels",
+        "why": "Both belong to Puddle Navy.",
+        "line": "Admiral Splashworth heard word from Captain Snoot.",
+        "rule": "tell",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Admiral Splashworth hears word from Captain Snoot, Year 474",
+            "old": null,
+            "type": "event",
+            "field": null
+          },
+          {
+            "id": "ff4e0d85-140b-7bdf-adae-4a5380d7e909",
+            "op": "create",
+            "new": "What Admiral Splashworth heard from Captain Snoot, Year 474",
+            "old": null,
+            "type": "narrative",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+            "name": "Captain Snoot"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb174265e24c",
+            "name": "Admiral Splashworth"
+          }
+        ],
+        "leans_on": [],
+        "world_time": 474
+      },
+      {
+        "key": "t21/tell/96d29a1a-07eb-7d2b-8cdd-5b64788ee118/01a19e63-0a34-7473-920d-fb0edf67d7bf",
+        "set": "word-travels",
+        "why": "Squeaky and Rudder are friends.",
+        "line": "Rudder heard word from Squeaky.",
+        "rule": "tell",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Rudder hears word from Squeaky, Year 474",
+            "old": null,
+            "type": "event",
+            "field": null
+          },
+          {
+            "id": "5ce0ca0c-137c-7121-a122-c62998fdee9a",
+            "op": "create",
+            "new": "What Rudder heard from Squeaky, Year 474",
+            "old": null,
+            "type": "narrative",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0c4eb1a75d",
+            "name": "Squeaky"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb0edf67d7bf",
+            "name": "Rudder"
+          }
+        ],
+        "leans_on": [
+          "t20/tell/96d29a1a-07eb-7d2b-8cdd-5b64788ee118/01a19e63-0a34-7473-920d-fb0c4eb1a75d"
+        ],
+        "world_time": 474
+      },
+      {
+        "key": "t21/tell/96d29a1a-07eb-7d2b-8cdd-5b64788ee118/01a19e63-0a34-7473-920d-fb08f9749cbb",
+        "set": "word-travels",
+        "why": "They met at The Thread Market.",
+        "line": "Drizzle heard word from Lieutenant Jonas at The Thread Market.",
+        "rule": "tell",
+        "status": "kept",
+        "writes": [
+          {
+            "id": null,
+            "op": "fold",
+            "new": "Drizzle hears word from Lieutenant Jonas, Year 474",
+            "old": null,
+            "type": "event",
+            "field": null
+          },
+          {
+            "id": "c7f1a957-f9fc-75a0-b5a2-cf1121728da3",
+            "op": "create",
+            "new": "What Drizzle heard from Lieutenant Jonas, Year 474",
+            "old": null,
+            "type": "narrative",
+            "field": null
+          }
+        ],
+        "targets": [
+          {
+            "id": "01a19e63-0a34-7473-920d-fb035b16df28",
+            "name": "Lieutenant Jonas"
+          },
+          {
+            "id": "01a19e63-0a34-7473-920d-fb08f9749cbb",
+            "name": "Drizzle"
+          }
+        ],
+        "leans_on": [
+          "t21/meet/01a19e63-0a34-7473-920d-fb035b16df28|01a19e63-0a34-7473-920d-fb08f9749cbb",
+          "t19/drift/01a19e63-0a34-7473-920d-fb08f9749cbb"
+        ],
+        "world_time": 474
+      }
+    ],
+    "not_proposed": {
+      "why": null,
+      "count": 0
+    }
+  },
+  "hidden": true
+}

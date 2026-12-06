@@ -1,0 +1,69 @@
+{
+  "type": "construct",
+  "id": "01a19e63-0a34-7473-920d-fb7b6774e01f",
+  "name": "The spine",
+  "description": "Moppetopia in six: the navy, its admiral, two cities, the war and the treaty that ended it, each with a line on why it matters. For a visitor with two minutes.",
+  "supertype": "Lens",
+  "subtype": "",
+  "image_url": "",
+  "rationale": "Moppetopia in six: the navy, its admiral, two cities, the war and the treaty that ended it, each with a line on why it matters. For a visitor with two minutes.",
+  "history": "",
+  "status": "",
+  "reach": "",
+  "start_date": null,
+  "end_date": null,
+  "founder": null,
+  "custodian": null,
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb1661946b54"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb4d45d9fe59",
+    "01a19e63-0a34-7473-920d-fb50b79b7a1a"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [
+    "01a19e63-0a34-7473-920d-fb30cc772faf"
+  ],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "events": [
+    "01a19e63-0a34-7473-920d-fb8d8e18d425",
+    "01a19e63-0a34-7473-920d-fb8bc8a8840a"
+  ],
+  "narratives": [],
+  "created_at": "2026-11-02T22:31:00.918482+00:00",
+  "updated_at": "2026-11-22T03:02:27.104205+00:00",
+  "change_seq": 12740,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:28.195848+00:00",
+    "site": "2026-11-22T03:02:27.104205+00:00"
+  },
+  "x_lens": {
+    "show": "first_line",
+    "depth": 0,
+    "notes": {
+      "0695db83-8ce7-7510-8000-5f44d31b8f79": "The old town the war was fought over.",
+      "0695db83-972a-74da-8000-262f1559a7f1": "The city founded when the war ended; the world's capital of soft things.",
+      "0695db83-afd7-76ee-8000-00f4295f8866": "The admiral at the centre of the war, the peace and the rivalry that outlived both.",
+      "0695db83-c6e8-7ab6-8000-bf4b7d713f37": "The most-linked thing in the world: the navy nearly everyone serves, fights or fears.",
+      "0695db83-e681-7a14-8000-5f411a586fb6": "The war that shaped everything after it.",
+      "0695db83-f0d2-71c5-8000-f74fac372c98": "The peace, and the world's year zero."
+    },
+    "budget": 10
+  }
+}

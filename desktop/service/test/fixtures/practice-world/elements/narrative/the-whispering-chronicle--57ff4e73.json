@@ -1,0 +1,61 @@
+{
+  "type": "narrative",
+  "id": "01a19e63-0a35-712c-8df2-750757ff4e73",
+  "name": "The Whispering Chronicle",
+  "description": "Nobody wrote it and nobody tells it. It tells itself, from inside the cookie substrate of the Snack Nebula.",
+  "supertype": "Legend",
+  "subtype": "Myth",
+  "image_url": "",
+  "story": "Nobody wrote this. Nobody tells it. It tells itself, from inside the cookie substrate of the Snack Nebula, in frequencies that feel like remembering something you never experienced. The Bakerfolk were here before moppets. They built the Eternal Drip, the Rolling Pin, the ovens that still hum at The Soft Spot. They are gone in every way that matters except that their minds persist in compressed cookie material, dreaming in crumbs, lonely beyond what language can hold, and hungry to be remembered by anyone soft enough to hear them. The Crumbler hears them. Makes pilgrimages to The Soft Spot and sits for hours in the warm chewy anomaly, helmet off, macaron crust cooling. Comes back with information nobody asked for and nobody can verify. Pip heard them once, when she held the Fragment, and her googly eyes went completely still for ten seconds. Eyes do not do that. Old Biscuit claims the Whispering told him the recipe for immortality but he forgot it because he was also being told the recipe for a decent scone and got confused. He insists both were clearly labeled but the Whispering does not use labels. The Chronicle is not a story with a beginning and end. It is a continuous murmur of a dead civilization that built the infrastructure the living depend on and would very much like someone to notice.",
+  "consequences": "The deepest knowledge in moppet space is held by minds preserved in biscuit debris that nobody in power takes seriously. The Bakerfolk built the machine that keeps everyone alive. The machine is failing. The Whispering may contain the instructions for fixing it. The only people who can hear it are a pirate captain who wears a fused macaron helmet, a nervous navigator whose eyes should not have gone still, and an elderly pirate who got distracted by pastry recipes. The Treaty Council classifies The Soft Spot as contested territory of no strategic value, which is the single most incorrect assessment in the history of moppet intelligence.",
+  "start_date": 50,
+  "end_date": 453,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": "01a19e63-0a34-7473-920d-fb09bdbd0fe2",
+  "antagonist": null,
+  "narrator": null,
+  "conservator": null,
+  "events": [],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb06cd9889e3",
+    "01a19e63-0a34-7473-920d-fb18d2365689"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb335ce61a79",
+    "01a19e63-0a34-7473-920d-fb44aaf2cb90",
+    "01a19e63-0a34-7473-920d-fb4c98e5c51f"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [
+    "01a19e63-0a34-7473-920d-fb2dea2f0702"
+  ],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [
+    "01a19e63-0a35-712c-8df2-750c86fda4d6"
+  ],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [
+    "01a19e63-0a34-7473-920d-fb739a797cde"
+  ],
+  "laws": [],
+  "created_at": "2026-11-02T22:31:01.604748+00:00",
+  "updated_at": "2026-11-22T03:02:29.579706+00:00",
+  "change_seq": 12952,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:28.778258+00:00",
+    "site": "2026-11-22T03:02:29.579706+00:00"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "type": "institution",
+  "id": "01a19e63-0a34-7473-920d-fb2ff74553d4",
+  "name": "Moisture Merchants Guild",
+  "description": "The trade association governing absorption station vendors on Feltropolis Level 2. Runs fourteen licensed stations dispensing flavored moisture - salted puddle (classic), nebula mist (tangy), deep drip (premium, supposedly from the Eternal Drip source itself, actually just regular water with marketing). Membership requires a felting license and a clean absorption record. The Guild's real power is controlling moisture quality standards, which means controlling who gets to sell drinks on the station. Drizzle's Soggy Sock on Level 3 operates without Guild membership, which the Guild pretends not to notice because nobody wants to argue with a 260-year-old war veteran who saw things.",
+  "supertype": "Guild",
+  "subtype": "Trade",
+  "image_url": "",
+  "doctrine": "Quality moisture for quality moppets. Fourteen approved flavors. No unauthorized absorption stations above Level 3.",
+  "status": "",
+  "founding_date": 270,
+  "parent_institution": null,
+  "zones": [],
+  "objects": [],
+  "creatures": [],
+  "allies": [],
+  "adversaries": [],
+  "constructs": [],
+  "created_at": "2026-11-02T22:30:59.388646+00:00",
+  "updated_at": "2026-11-22T03:02:27.714267+00:00",
+  "change_seq": 12772,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:27.192796+00:00",
+    "site": "2026-11-22T03:02:27.714267+00:00"
+  }
+}

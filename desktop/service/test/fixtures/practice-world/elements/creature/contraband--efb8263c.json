@@ -1,0 +1,40 @@
+{
+  "type": "creature",
+  "id": "01a19e63-0a34-7473-920d-fb1fefb8263c",
+  "name": "Contraband",
+  "description": "A Coravel, one of the school that follows the Leaky Bucket on every run, and the one the whole crew knows by name. Snoot says he will not feed it. He feeds it whatever he can't sell, and hardtack when there is nothing else.",
+  "supertype": "Fauna",
+  "subtype": "Open Space",
+  "image_url": "",
+  "appearance": "",
+  "habits": "",
+  "demeanor": "",
+  "status": "",
+  "weight": null,
+  "height": null,
+  "birth_date": null,
+  "challenge_rating": null,
+  "hit_points": null,
+  "armor_class": null,
+  "speed": null,
+  "location": "01a19e63-0a34-7473-920d-fb466ade9d6d",
+  "zone": null,
+  "species": [
+    "01a19e63-0a34-7473-920d-fb25f1ee2683"
+  ],
+  "traits": [],
+  "abilities": [],
+  "languages": [],
+  "actions": [],
+  "created_at": "2026-11-02T22:30:59.045542+00:00",
+  "updated_at": "2026-11-22T03:02:27.307324+00:00",
+  "change_seq": 12751,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:27.013183+00:00",
+    "site": "2026-11-22T03:02:27.307324+00:00"
+  }
+}

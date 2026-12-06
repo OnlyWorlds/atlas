@@ -1,0 +1,28 @@
+{
+  "type": "language",
+  "id": "01a19e63-0a34-7473-920d-fb886fee2311",
+  "name": "Standard Moppet",
+  "description": "The common language of moppet space, written and spoken the same in Puddleton and on Feltropolis. The Crumbler's three-word message went out in plain Standard, and The Claw still spent six weeks looking for the encryption.",
+  "supertype": "Living",
+  "subtype": "Common",
+  "image_url": "",
+  "phonology": "",
+  "grammar": "",
+  "lexicon": "",
+  "writing": "",
+  "status": "",
+  "classification": null,
+  "spread": [],
+  "dialects": [],
+  "created_at": "2026-11-02T22:31:01.178568+00:00",
+  "updated_at": "2026-11-22T03:02:27.796507+00:00",
+  "change_seq": 12776,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "site",
+  "changed_client": null,
+  "doors": {
+    "api": "2026-11-02T22:31:28.402162+00:00",
+    "site": "2026-11-22T03:02:27.796507+00:00"
+  }
+}

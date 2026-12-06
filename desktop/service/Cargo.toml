@@ -1,0 +1,68 @@
+[package]
+name = "onlyworlds-service"
+version = "0.1.0"
+edition = "2021"
+description = "The OnlyWorlds local service: a named-pipe door, an MCP bridge, the SDK's folder tools in a Node child"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "onlyworlds-service"
+path = "src/main.rs"
+
+# A test tool for S7 (a job object around the bridge), built only with the test build's feature.
+[[bin]]
+name = "ow-jobrun"
+path = "src/bin/jobrun.rs"
+required-features = ["test-build"]
+
+# A test tool for the owner's runs (O-S2, O-N1): a program in a console of its own, with no window.
+[[bin]]
+name = "ow-console"
+path = "src/bin/console.rs"
+required-features = ["test-build"]
+
+[features]
+# The test build: reads the OW_SERVICE_* switches (spec §8.3). The shipped build never does.
+test-build = []
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-util", "io-std", "net", "process", "sync", "time", "fs"] }
+serde = { version = "1", features = ["derive"] }
+# arbitrary_precision: a number is carried as written (Claude Desktop's file keeps an integer past
+# u64 exactly; gate 1, P-N6)
+serde_json = { version = "1", features = ["preserve_order", "raw_value", "arbitrary_precision"] }
+toml_edit = "0.22"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Security_Cryptography",
+  "Win32_Storage_FileSystem",
+  "Win32_System_IO",
+  "Win32_System_Pipes",
+  "Win32_System_Threading",
+  "Win32_System_JobObjects",
+  "Win32_System_Environment",
+  "Win32_System_Memory",
+  "Win32_System_LibraryLoader",
+  "Win32_System_ProcessStatus",
+  "Win32_System_Console",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Controls",
+  "Win32_Graphics_Gdi",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+
+# The test build (feature test-build) lands in its own folder, so the two builds do not rebuild over each other.
+[profile.release-test]
+inherits = "release"

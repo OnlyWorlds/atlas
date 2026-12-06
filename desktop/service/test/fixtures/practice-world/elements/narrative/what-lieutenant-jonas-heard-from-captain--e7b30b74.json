@@ -1,0 +1,61 @@
+{
+  "type": "narrative",
+  "id": "497ab833-2e36-7168-b27e-ed4be7b30b74",
+  "name": "What Lieutenant Jonas heard from Captain Snoot, Year 462",
+  "description": "",
+  "supertype": "Account",
+  "subtype": "knowledge",
+  "image_url": "",
+  "story": "Captain Snoot told Lieutenant Jonas of The Crumblefield Standoff, at The Thread Market.",
+  "consequences": "",
+  "start_date": 462,
+  "end_date": null,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": null,
+  "antagonist": null,
+  "narrator": "01a19e63-0a34-7473-920d-fb035b16df28",
+  "conservator": null,
+  "events": [
+    "01a19e63-0a35-712c-8df2-74fedf826052",
+    "31e963e8-6f46-7f60-b8e3-32c4199af322"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+    "01a19e63-0a34-7473-920d-fb035b16df28"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb3d53328083"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-22T04:15:14.294030+00:00",
+  "updated_at": "2026-11-22T04:15:14.294043+00:00",
+  "change_seq": 13210,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-word-travels",
+  "doors": {
+    "ow-word-travels": "2026-11-22T04:15:14.294043+00:00"
+  },
+  "x_day_passes": {
+    "set": "word-travels",
+    "rule": "tell",
+    "seed": "1",
+    "turn": 1
+  }
+}

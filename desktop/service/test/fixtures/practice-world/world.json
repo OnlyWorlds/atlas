@@ -1,0 +1,61 @@
+{
+  "id": "a3eae04c-a454-45e0-8243-905466cde460",
+  "name": "Practice",
+  "description": "The practice world. Anyone can write here with the key and PIN on the docs' Keys and PINs page, and every night at 03:00 UTC it goes back to the same copy of Moppetopia. Nothing private: whatever you write, everyone with the key can read until the reset.",
+  "image_url": "",
+  "time_format_names": [],
+  "time_format_equivalents": [],
+  "time_basic_unit": "",
+  "time_range_min": null,
+  "time_range_max": null,
+  "time_range_current": null,
+  "length_unit": "",
+  "mass_unit": "",
+  "distance_unit": "",
+  "public_read": false,
+  "agent_narrator_rule": false,
+  "agent_writes_proposed": false,
+  "owner_character": null,
+  "slug": null,
+  "public_page": {
+    "on": false,
+    "palette": null,
+    "hero": "",
+    "sections": [],
+    "pin": null,
+    "index": false
+  },
+  "origin": {
+    "source": null,
+    "producer": null
+  },
+  "created_at": "2026-11-02T22:25:25.989470+00:00",
+  "updated_at": "2026-11-22T05:24:03.391686+00:00",
+  "counts": {
+    "total": 464,
+    "types": {
+      "ability": 1,
+      "character": 23,
+      "collective": 4,
+      "construct": 31,
+      "creature": 7,
+      "event": 98,
+      "family": 1,
+      "institution": 5,
+      "language": 1,
+      "law": 2,
+      "location": 32,
+      "map": 2,
+      "marker": 131,
+      "narrative": 68,
+      "object": 11,
+      "phenomenon": 1,
+      "pin": 16,
+      "relation": 2,
+      "species": 8,
+      "title": 9,
+      "trait": 1,
+      "zone": 10
+    }
+  }
+}

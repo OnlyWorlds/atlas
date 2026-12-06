@@ -1,0 +1,61 @@
+{
+  "type": "narrative",
+  "id": "09abb23e-9199-7279-8e54-fd3ae2b61262",
+  "name": "What Nibbles heard from Commander Vera, Year 460",
+  "description": "",
+  "supertype": "Account",
+  "subtype": "knowledge",
+  "image_url": "",
+  "story": "Commander Vera told Nibbles of The Crumblefield Standoff, at Feltropolis.",
+  "consequences": "",
+  "start_date": 460,
+  "end_date": null,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": null,
+  "antagonist": null,
+  "narrator": "01a19e63-0a34-7473-920d-fb119d5447dc",
+  "conservator": null,
+  "events": [
+    "01a19e63-0a35-712c-8df2-74fedf826052",
+    "145b1bbc-87a2-74e4-877b-d6f2585cd697"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb10dcc58733",
+    "01a19e63-0a34-7473-920d-fb119d5447dc"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb4d45d9fe59"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-22T04:05:00.910983+00:00",
+  "updated_at": "2026-11-22T04:05:00.910996+00:00",
+  "change_seq": 13172,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-word-travels",
+  "doors": {
+    "ow-word-travels": "2026-11-22T04:05:00.910996+00:00"
+  },
+  "x_day_passes": {
+    "set": "word-travels",
+    "rule": "tell",
+    "seed": "1",
+    "turn": 1
+  }
+}

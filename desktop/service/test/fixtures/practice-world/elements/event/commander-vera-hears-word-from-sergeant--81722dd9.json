@@ -1,0 +1,52 @@
+{
+  "type": "event",
+  "id": "c9577b8a-e3a6-70a9-ad79-c86481722dd9",
+  "name": "Commander Vera hears word from Sergeant Flop, Year 454",
+  "description": "Sergeant Flop told Commander Vera.",
+  "supertype": "Telling",
+  "subtype": "",
+  "image_url": "",
+  "history": "",
+  "challenges": "",
+  "consequences": "",
+  "start_date": 454,
+  "end_date": 454,
+  "triggers": [
+    "01a19e63-0a35-712c-8df2-74fedf826052"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb0fcc14633f",
+    "01a19e63-0a34-7473-920d-fb10dcc58733"
+  ],
+  "objects": [],
+  "locations": [],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "created_at": "2026-11-22T03:20:11.570135+00:00",
+  "updated_at": "2026-11-22T03:20:11.570144+00:00",
+  "change_seq": 13049,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-word-travels",
+  "doors": {
+    "ow-word-travels": "2026-11-22T03:20:11.570144+00:00"
+  },
+  "x_day_passes": {
+    "set": "word-travels",
+    "rule": "tell",
+    "seed": "1",
+    "turn": 1
+  }
+}

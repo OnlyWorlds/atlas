@@ -1,0 +1,59 @@
+{
+  "type": "narrative",
+  "id": "66577621-0d4f-7208-b74a-28424abf53a9",
+  "name": "What Old Biscuit heard from Captain Snoot, Year 460",
+  "description": "",
+  "supertype": "Account",
+  "subtype": "knowledge",
+  "image_url": "",
+  "story": "Captain Snoot told Old Biscuit of The Crumblefield Standoff.",
+  "consequences": "",
+  "start_date": 460,
+  "end_date": null,
+  "order": null,
+  "parent_narrative": null,
+  "protagonist": null,
+  "antagonist": null,
+  "narrator": "01a19e63-0a34-7473-920d-fb06cd9889e3",
+  "conservator": null,
+  "events": [
+    "01a19e63-0a35-712c-8df2-74fedf826052",
+    "145b1bbc-87a2-74e4-877b-d6f2585cd697"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb15aa57f1b4",
+    "01a19e63-0a34-7473-920d-fb06cd9889e3"
+  ],
+  "objects": [],
+  "locations": [],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "laws": [],
+  "created_at": "2026-11-22T04:05:00.872492+00:00",
+  "updated_at": "2026-11-22T04:05:00.872503+00:00",
+  "change_seq": 13171,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-word-travels",
+  "doors": {
+    "ow-word-travels": "2026-11-22T04:05:00.872503+00:00"
+  },
+  "x_day_passes": {
+    "set": "word-travels",
+    "rule": "tell",
+    "seed": "1",
+    "turn": 1
+  }
+}

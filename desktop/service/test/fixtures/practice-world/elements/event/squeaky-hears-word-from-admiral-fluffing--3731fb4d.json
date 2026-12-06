@@ -1,0 +1,52 @@
+{
+  "type": "event",
+  "id": "a23c404e-31dd-7117-b90e-b88f3731fb4d",
+  "name": "Squeaky hears word from Admiral Fluffington, Year 455",
+  "description": "Admiral Fluffington told Squeaky.",
+  "supertype": "Telling",
+  "subtype": "",
+  "image_url": "",
+  "history": "",
+  "challenges": "",
+  "consequences": "",
+  "start_date": 455,
+  "end_date": 455,
+  "triggers": [
+    "01a19e63-0a35-712c-8df2-74fedf826052"
+  ],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb1661946b54",
+    "01a19e63-0a34-7473-920d-fb0c4eb1a75d"
+  ],
+  "objects": [],
+  "locations": [],
+  "species": [],
+  "creatures": [],
+  "institutions": [],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "created_at": "2026-11-22T03:22:04.335696+00:00",
+  "updated_at": "2026-11-22T03:22:04.335706+00:00",
+  "change_seq": 13075,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-word-travels",
+  "doors": {
+    "ow-word-travels": "2026-11-22T03:22:04.335706+00:00"
+  },
+  "x_day_passes": {
+    "set": "word-travels",
+    "rule": "tell",
+    "seed": "1",
+    "turn": 1
+  }
+}

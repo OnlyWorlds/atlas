@@ -1,0 +1,54 @@
+{
+  "type": "event",
+  "id": "be3d813b-5630-7aa4-a0bb-4f664bef0897",
+  "name": "Treaty Council gathers at Feltropolis - Level 5: Administration",
+  "description": "Professor Fuzz and Governor Dampworth of Treaty Council were together at Feltropolis - Level 5: Administration.",
+  "supertype": "Gathering",
+  "subtype": "",
+  "image_url": "",
+  "history": "",
+  "challenges": "",
+  "consequences": "",
+  "start_date": 463,
+  "end_date": 463,
+  "triggers": [],
+  "characters": [
+    "01a19e63-0a34-7473-920d-fb13475b6a70",
+    "01a19e63-0a34-7473-920d-fb1423f1f378"
+  ],
+  "objects": [],
+  "locations": [
+    "01a19e63-0a34-7473-920d-fb39d60fded6"
+  ],
+  "species": [],
+  "creatures": [],
+  "institutions": [
+    "01a19e63-0a34-7473-920d-fb32c148d514"
+  ],
+  "traits": [],
+  "collectives": [],
+  "zones": [],
+  "abilities": [],
+  "phenomena": [],
+  "languages": [],
+  "families": [],
+  "relations": [],
+  "titles": [],
+  "constructs": [],
+  "created_at": "2026-11-22T05:49:04.414490+00:00",
+  "updated_at": "2026-11-22T05:49:04.414506+00:00",
+  "change_seq": 13480,
+  "created_by": null,
+  "changed_by": null,
+  "changed_via": "api",
+  "changed_client": "ow-turn",
+  "doors": {
+    "ow-turn": "2026-11-22T05:49:04.414506+00:00"
+  },
+  "x_day_passes": {
+    "set": "turn",
+    "rule": "gather",
+    "seed": "1",
+    "turn": 1
+  }
+}
