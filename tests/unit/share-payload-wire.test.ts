@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
-  buildPagePayload, isCardSkipField, leftOutPageLine, pageSharesOf, populatedFieldNames,
+  buildPagePayload, isCardSkipField, isWorldFieldOf, leftOutPageLine, pageSharesOf, populatedFieldNames,
 } from '../../src/core/share-payload';
 import { populatedCardFields } from '../../src/middle/share-page-render';
 import { SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS, SERVER_STAMP_FIELDS } from '../../src/core/constants';
@@ -133,6 +133,34 @@ describe('what the server says about an element is never a card field', () => {
     expect(json).not.toContain(WORLD_ID);
     expect(json).not.toContain(WREN);
     expect(json).not.toContain('being-7');
+  });
+
+  it('a key no schema lists and no prefix marks is neither offered nor sent: a tenth server key, a stray', () => {
+    const odd = el('a7000000-0000-0000-0000-000000000007', 'Odd', {
+      description: 'Kept.', x_mood: 'calm', server_tenth_key: 'a stamp nobody listed', notes: 'a key of no type',
+    });
+    const pin = el('d7000000-0000-0000-0000-000000000007', '', { map_id: MAP, element_id: odd.id, x: 300, y: 300 }, 'pin');
+    expect(populatedFieldNames(odd).sort()).toEqual(['description', 'x_mood']);
+    expect(populatedCardFields(odd).sort()).toEqual(['description', 'x_mood']);
+    const p = buildPagePayload(page([
+      { id: 'b1', kind: 'map', mapId: MAP, pinIds: [pin.id], fullPinIds: [pin.id] },
+      { id: 'b2', kind: 'element-card', elementId: odd.id, variant: 'full', fields: ['server_tenth_key', 'notes', 'description'] },
+    ]), [...world(), odd, pin]);
+    expect(Object.keys(p.elements[odd.id].fields).sort()).toEqual(['description', 'x_mood']);
+    const json = JSON.stringify(p);
+    expect(json).not.toContain('server_tenth_key');
+    expect(json).not.toContain('a stamp nobody listed');
+    expect(json).not.toContain('a key of no type');
+  });
+
+  it("a world's field by the name Atlas holds it is still one: a pin's map_id, a link, a base field", () => {
+    expect(isWorldFieldOf('pin', 'map_id')).toBe(true);
+    expect(isWorldFieldOf('pin', 'element_id')).toBe(true);
+    expect(isWorldFieldOf('character', 'birthplace')).toBe(true);
+    expect(isWorldFieldOf('character', 'supertype')).toBe(true);
+    expect(isWorldFieldOf('character', 'shadow_note')).toBe(true);
+    expect(isWorldFieldOf('character', 'server_tenth_key')).toBe(false);
+    expect(isWorldFieldOf('location', 'birthplace')).toBe(false);
   });
 
   it('none is a card field; a field of the world still is', () => {
