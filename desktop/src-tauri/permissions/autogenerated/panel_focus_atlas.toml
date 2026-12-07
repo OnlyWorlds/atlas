@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-panel-focus-atlas"
+description = "Enables the panel_focus_atlas command without any pre-configured scope."
+commands.allow = ["panel_focus_atlas"]
+
+[[permission]]
+identifier = "deny-panel-focus-atlas"
+description = "Denies the panel_focus_atlas command without any pre-configured scope."
+commands.deny = ["panel_focus_atlas"]

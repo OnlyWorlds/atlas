@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
+import { refuseClientVerb } from './client-guard.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const SERVICE = resolve(here, '..', '..');
@@ -47,6 +48,8 @@ export function sandbox(name, extra = {}) {
 
 /** Runs a verb; its one line of JSON and its exit code. */
 export function verb(sb, args, { env, timeout = 120000 } = {}) {
+  // the bundle job (§8.1): `connect release` and `connect restore` only with the test's own client folders
+  refuseClientVerb(args, env ?? sb.env);
   const r = spawnSync(EXE, args, { env: env ?? sb.env, encoding: 'utf8', timeout, windowsHide: true });
   const lines = (r.stdout || '').trim().split(/\r?\n/).filter(Boolean);
   let json = null;

@@ -1,0 +1,21 @@
+# gate 2's Windows plants on the test build of d848e54a, hidden, 2026-12-06T22:37:09+01:00
+
+## B2-M1, on d848e54a's build (its final form)
+  ✘  1 suite\window\gate2.spec.ts:59:5 › B2-M1: a subscription dropped 1,000 behind and made again: the gap's read and problem reach the page, no hole left (29.9s)
+    Error: sentences missing from the panel
+  1 failed
+  the page read, after the new subscription (cut): Attached 1 Connect an AI Claude Code Attached · last read 22:34 · listed characters Read Write later ▸ What touched this world All 391 Reads 388 Changes 0 Problems 0 Today 22:34 Claude Code is listing the worlds ▸ 22:34 Claude Code is listing the worlds ▸ 22:34 Claude Code is listing the worlds ▸ 22:34 Claude Code is listing the worlds ▸ 22:34 Claude Code is listing the worlds ▸ 22:34 Claude Code listed the …
+
+## A2-S1 on d848e54a's build: the code reads right, so the new check is green there
+  ✓  2 suite\window\gate2.spec.ts:99:5 › A2-S1: Show the file refuses a pipe, a share and a spelling that leaves the world, and reaches none of them (6.4s)
+
+## A2-S1's plant: d848e54a's shell with the words-first refusal taken out of in_held_world (canonicalize first, as at 46797047)
+### gate 1's A-N1 check on it: misses the plant
+  ✓  1 suite\window\gate1.spec.ts:342:5 › A-N1: Show the file refuses by the path's words first: a pipe, a share, a spelling that leaves the world (6.6s)
+  1 passed (7.6s)
+### gate 2's A2-S1 check on it: red
+  ✘  1 suite\window\gate2.spec.ts:102:5 › A2-S1: Show the file refuses a pipe, a share and a spelling that leaves the world, and reaches none of them (5.6s)
+    Error: the pipe was opened: a path was reached before it was refused
+    Expected: 0
+    Received: 1
+  1 failed

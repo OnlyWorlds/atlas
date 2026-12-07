@@ -43,6 +43,8 @@ pub fn log(line: &str) {
 }
 
 fn feed() -> Option<Url> {
+    // the bundle job (§2d over the window): the update road is back as the port built it, now that
+    // the update carries the service too
     #[cfg(feature = "test-build")]
     {
         if let Some(f) = std::env::var("OW_DESKTOP_UPDATE_FEED").ok().filter(|s| !s.is_empty()) {

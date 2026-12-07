@@ -216,6 +216,10 @@ pub struct Mcp {
 
 impl Mcp {
     pub fn start(stand: &StandIn) -> Mcp {
+        Mcp::start_as(stand, crate::VERSION)
+    }
+    /// A bridge of the given version (the bundle job's B5: an old bridge is one of another version).
+    pub fn start_as(stand: &StandIn, version: &str) -> Mcp {
         let (input, bin) = tokio::io::duplex(1 << 22);
         let (bout, output) = tokio::io::duplex(1 << 22);
         let opts = bridge::Opts {
@@ -223,7 +227,7 @@ impl Mcp {
             token: Arc::new(|| Some(TOKEN.to_string())),
             kept_stopped: Arc::new(|| false),
             launch: Arc::new(|| false),
-            version: crate::VERSION.into(),
+            version: version.into(),
             look_every: Duration::from_millis(500),
             deadline: bridge::CALL_DEADLINE,
         };
@@ -355,7 +359,12 @@ pub fn json_eq(a: &Value, b: &Value, path: &str) -> Result<(), String> {
 
 /// Runs every call of s1-calls.json through the bridge in one form; the differences, by label.
 pub async fn run_s1(mcp: &mut Mcp, current: bool) -> Vec<String> {
-    let file: Value = serde_json::from_str(&std::fs::read_to_string(fixtures().join("s1-calls.json")).unwrap()).unwrap();
+    run_s1_with(mcp, current, "s1-calls.json").await
+}
+
+/// The same against another key in the fixtures (the bundle job's B11: the 4.227.1 control).
+pub async fn run_s1_with(mcp: &mut Mcp, current: bool, key: &str) -> Vec<String> {
+    let file: Value = serde_json::from_str(&std::fs::read_to_string(fixtures().join(key)).unwrap()).unwrap();
     let mut bad = vec![];
     for call in file["calls"].as_array().unwrap() {
         let label = call["label"].as_str().unwrap();

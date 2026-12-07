@@ -9,6 +9,7 @@ mod log;
 mod paths;
 mod sentences;
 mod service;
+mod sweep;
 mod switches;
 mod util;
 mod verbs;
@@ -22,10 +23,18 @@ mod tests_gate2;
 mod tests_gate3;
 #[cfg(test)]
 mod tests_gate4;
+#[cfg(test)]
+mod tests_bundle;
 #[cfg(windows)]
 mod win;
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The version (bundle job §2c, §8.4): `OW_SERVICE_VERSION` read at compile time, which
+/// desktop/scripts/build.mjs sets to the version it gives the app; with none set (the service's own
+/// `build:shipped` and `build:test` run alone), Cargo.toml's.
+pub const VERSION: &str = match option_env!("OW_SERVICE_VERSION") {
+    Some(v) if !v.is_empty() => v,
+    _ => env!("CARGO_PKG_VERSION"),
+};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -40,7 +49,7 @@ fn main() {
             std::process::exit(0);
         }
         Some("mcp") => std::process::exit(run_bridge()),
-        Some("launch") => std::process::exit(verbs::launch()),
+        Some("launch") => std::process::exit(verbs::launch(&args[1..])),
         Some(_) => std::process::exit(verbs::run(&args)),
     }
 }
@@ -101,12 +110,18 @@ fn run_service() -> i32 {
         let (quit_tx, mut quit_rx) = tokio::sync::mpsc::unbounded_channel();
         let no_tray = sw.no_tray;
         let tray_start = sw.tray_start;
+        let tray_open = sw.tray_open;
         let panic_test = sw.panic;
         let svc = Service::new(Boot { kept, sw, token, data_dir: dir.clone() }, quit_tx);
         logln!("service up, version {VERSION}, state {}", svc.lock().state_str());
-        if !no_tray || tray_start {
-            // with no tray, OW_SERVICE_TRAY_START makes the tray's window alone (O-M1's check)
-            let ui = win::tray::start(svc.clone(), no_tray);
+        // bundle job §2c: the program files an install renamed aside, once nothing holds them
+        if let Some(beside) = paths::own_exe().parent() {
+            sweep::sweep(beside);
+        }
+        if !no_tray || tray_start || tray_open {
+            // with no tray, OW_SERVICE_TRAY_START (O-M1's check) or OW_SERVICE_TRAY_OPEN (job 2's W7)
+            // makes the tray's window alone
+            let ui = win::tray::start(svc.clone(), no_tray, tray_start, tray_open);
             *svc.ui.lock().unwrap() = ui;
         }
         if panic_test {

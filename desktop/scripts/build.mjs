@@ -5,7 +5,11 @@
 //   node scripts/build.mjs shipped   -> desktop/out/shipped/OnlyWorlds.exe
 //   node scripts/build.mjs test      -> desktop/out/test/OnlyWorlds-test.exe
 //   node scripts/build.mjs shipped --installer
-//                                    -> desktop/out/installer/OnlyWorlds_<version>_x64-setup.exe (unsigned)
+//                                    -> desktop/out/installer/OnlyWorlds_<version>_x64-setup.exe (unsigned),
+//                                       the service's three files carried in it (the bundle job, §2a)
+//
+// Every build gives the service the version it gives the app (the bundle job, §2c, §8.4):
+// OW_SERVICE_VERSION, read by the service's program at compile time.
 //
 // Exported for build-update-pair.mjs: buildWeb(kind), buildShell(kind, opts).
 import { spawnSync } from 'node:child_process';
@@ -45,8 +49,48 @@ const BASE = JSON.parse(readFileSync(join(TAURI_DIR, 'tauri.conf.json'), 'utf8')
 /** keel's test site (round B §7.2): the test build's only added origin. */
 export const TEST_SITE = 'https://keel-staging.onrender.com';
 
-/** The Tauri shell around it. `bundle` makes the NSIS installer (the update pair only). */
-export function buildShell(kind, { version, bundle = false, updater = false, identifier, nsisTemplate } = {}) {
+/** Job 2: the app's page (desktop/window), built by Vite into desktop/out/window, which the shell carries. */
+export function buildWindow() {
+  const out = join(OUT, 'window');
+  run('npx', ['tsc', '-p', JSON.stringify(join(DESKTOP, 'window', 'tsconfig.json'))], { cwd: REPO });
+  run('npx', ['vite', 'build', '--config', JSON.stringify(join(DESKTOP, 'window', 'vite.config.mts'))], { cwd: REPO, env: { OW_WINDOW_OUT: out } });
+  return out;
+}
+
+/**
+ * The service's three files (the bundle job, §2a): one list for every build. `build:shipped` and
+ * `build:test` place them beside the exe; the installers carry them as resources, each to the
+ * install folder's root under its own name.
+ */
+export const SERVICE_FILES = ['onlyworlds-service.exe', 'node.exe', 'onlyworlds-service.mjs'];
+
+/** The version the shell's own config gives the app (`build:shipped`, `build:test`). */
+export const SHELL_VERSION = BASE.version;
+
+/**
+ * Job 2 (§8.1): the service's matching build, made as the service makes it (its own node.exe fetched
+ * as today). The bundle job (§2c): `version`, the version this build gives the app, is the
+ * service's too, by OW_SERVICE_VERSION.
+ */
+export function buildService(kind, version) {
+  if (!version) throw new Error('buildService: the version this build gives the app is required (the bundle job, §2c)');
+  run('npm', ['run', kind === 'shipped' ? 'build:shipped' : 'build:test'], { cwd: join(DESKTOP, 'service'), env: { OW_SERVICE_VERSION: version } });
+  return join(DESKTOP, 'service', 'out', kind);
+}
+
+/** The installer's resources (map form): each of the service's files to the install folder's root. */
+export function serviceResources(service) {
+  // relative to src-tauri: an absolute C:/ path reads as a URL to Tauri
+  return Object.fromEntries(SERVICE_FILES.map((f) => [`../service/out/${service}/${f}`, f]));
+}
+
+/**
+ * The Tauri shell around it. `bundle` makes the NSIS installer (the shipped installer and the update
+ * pair), carrying the service's build `service` names ('shipped' or 'test') as resources.
+ */
+export function buildShell(kind, { version, bundle = false, updater = false, identifier, nsisTemplate, service } = {}) {
+  if (bundle && !service) throw new Error('an installer carries the service: name its build (the bundle job, §2a)');
+  const resources = bundle ? { resources: serviceResources(service) } : {};
   const test = kind !== 'shipped';
   const web = join(OUT, test ? 'web-test' : 'web-shipped');
   const overlay = {
@@ -57,11 +101,12 @@ export function buildShell(kind, { version, bundle = false, updater = false, ide
     ...(identifier ? { identifier } : {}),
     // the test build talks to keel's test site (round B, P12, P15): its policy gains that origin and nothing else
     ...(test ? { app: { security: { csp: { ...BASE.app.security.csp, 'connect-src': BASE.app.security.csp['connect-src'] + ' ' + TEST_SITE } } } } : {}),
-    ...(updater ? { bundle: { createUpdaterArtifacts: true, ...(nsisTemplate ? { windows: { nsis: { installMode: 'currentUser', template: nsisTemplate } } } : {}) }, plugins: { updater: { pubkey: process.env.OW_DESKTOP_UPDATE_PUBKEY ?? '', endpoints: [], dangerousInsecureTransportProtocol: true, windows: { installMode: 'quiet' } } } } : {}),
+    ...(updater ? { bundle: { ...resources, createUpdaterArtifacts: true, ...(nsisTemplate ? { windows: { nsis: { installMode: 'currentUser', template: nsisTemplate } } } : {}) }, plugins: { updater: { pubkey: process.env.OW_DESKTOP_UPDATE_PUBKEY ?? '', endpoints: [], dangerousInsecureTransportProtocol: true, windows: { installMode: 'quiet' } } } } : (bundle ? { bundle: resources } : {})),
   };
   mkdirSync(OUT, { recursive: true });
   const overlayFile = join(OUT, `tauri.${kind}.conf.json`);
   writeFileSync(overlayFile, JSON.stringify(overlay, null, 2));
+  buildWindow();
   const args = ['tauri', 'build', '--config', JSON.stringify(overlayFile)];
   if (test) args.push('--features', 'test-build');
   if (bundle) args.push('--bundles', 'nsis'); else args.push('--no-bundle');
@@ -72,11 +117,15 @@ export function buildShell(kind, { version, bundle = false, updater = false, ide
   return { built, exeName };
 }
 
-export function placeExe(kind, built, exeName) {
+export function placeExe(kind, built, exeName, serviceDir) {
   const dir = join(OUT, kind);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   copyFileSync(built, join(dir, exeName));
+  // job 2 (§8.1): the build's folder also holds the service's matching build, from the one list
+  if (serviceDir) {
+    for (const f of SERVICE_FILES) copyFileSync(join(serviceDir, f), join(dir, f));
+  }
   console.log(`built ${join(dir, exeName)}`);
   return join(dir, exeName);
 }
@@ -88,9 +137,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (installer && kind !== 'shipped') throw new Error('--installer is for the shipped build only');
   buildWeb(kind);
   if (installer) {
-    // The NSIS installer, unsigned and with no updater: for trying the app by hand. Its version is Atlas's own.
+    // The NSIS installer, unsigned and with no updater: for trying the app by hand. Its version is
+    // Atlas's own, and the service it carries is built with it (the bundle job, §2a, §2c).
     const version = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8')).version;
-    buildShell(kind, { version, bundle: true });
+    buildService('shipped', version);
+    buildShell(kind, { version, bundle: true, service: 'shipped' });
     const nsis = join(TARGET, 'release', 'bundle', 'nsis');
     const setups = readdirSync(nsis).filter(n => n.endsWith('-setup.exe') && n.includes(`_${version}_`));
     if (setups.length !== 1) throw new Error(`expected one installer for ${version} in ${nsis}, found: ${setups.join(', ') || 'none'}`);
@@ -98,9 +149,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     copyFileSync(join(nsis, setups[0]), join(dir, setups[0]));
+    // the bundle job's checks (B1, B2): the NSIS script the bundler generated for it, and the service's
+    // files it carries, kept beside it (the bundler's own folder is written over by the next build)
+    copyFileSync(join(TARGET, 'release', 'nsis', 'x64', 'installer.nsi'), join(dir, 'installer.nsi'));
+    mkdirSync(join(dir, 'service'), { recursive: true });
+    for (const f of SERVICE_FILES) copyFileSync(join(DESKTOP, 'service', 'out', 'shipped', f), join(dir, 'service', f));
     console.log(`built ${join(dir, setups[0])}`);
   } else {
+    const serviceDir = buildService(kind, SHELL_VERSION);
     const { built, exeName } = buildShell(kind);
-    placeExe(kind, built, exeName);
+    placeExe(kind, built, exeName, serviceDir);
   }
 }

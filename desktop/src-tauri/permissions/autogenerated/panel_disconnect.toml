@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-panel-disconnect"
+description = "Enables the panel_disconnect command without any pre-configured scope."
+commands.allow = ["panel_disconnect"]
+
+[[permission]]
+identifier = "deny-panel-disconnect"
+description = "Denies the panel_disconnect command without any pre-configured scope."
+commands.deny = ["panel_disconnect"]

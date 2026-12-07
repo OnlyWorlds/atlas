@@ -1,0 +1,290 @@
+; The installer's hooks (the bundle job, §2b): the service's three files travel with the app, so an
+; install or an uninstall first meets the service that runs from them. Named by
+; bundle.windows.nsis.installerHooks; the template (installer.nsi) stays as it is and includes this
+; file before it declares its own variables, so everything here is a macro, expanded where the
+; template inserts it, with the values it needs passed in.
+;
+; Every verb is the installed service's own program file, run by nsExec::ExecToStack (stock NSIS,
+; §8.9): hidden, no console window, its output and exit code read and written to the details. No
+; process is ended by name or by force: the only end is the service's own `quit`. Nothing here
+; reads an environment variable, shows a dialog, or asks for a restart.
+;
+; These verbs, their JSON and reconnect.json's shape are a contract from the bundle job on: a later
+; installer's PREINSTALL runs this version's verbs, and a later upgrade can run this version's own
+; uninstaller (`status`, `quit`, `launch`, `connect release`, `connect restore`).
+
+!define OW_SERVICE "onlyworlds-service.exe"
+!define OW_NODE "node.exe"
+; how long the hooks wait for a quit service to end, and then for its two files to be free (ms)
+!define OW_QUIT_WAIT 10000
+!define OW_FREE_WAIT 5000
+
+; 1 when PREINSTALL (or PREUNINSTALL) found the service running: its `status` came through the door.
+Var OwFoundRunning
+
+; ---- helpers ---------------------------------------------------------------------------------
+
+; ${out} = 1 when ${hay} holds ${needle}, else 0. Uses $R9, $R8, $R7 (kept).
+!macro OW_Holds out hay needle
+  !define OW_H_ID ${__LINE__}
+  Push $R9
+  Push $R8
+  Push $R7
+  StrCpy $R9 0
+  StrLen $R8 `${needle}`
+  ow_holds_loop_${OW_H_ID}:
+    StrCpy $R7 `${hay}` $R8 $R9
+    StrCmp $R7 "" ow_holds_no_${OW_H_ID}
+    StrCmp $R7 `${needle}` ow_holds_yes_${OW_H_ID}
+    IntOp $R9 $R9 + 1
+    Goto ow_holds_loop_${OW_H_ID}
+  ow_holds_yes_${OW_H_ID}:
+    StrCpy $R9 1
+    Goto ow_holds_done_${OW_H_ID}
+  ow_holds_no_${OW_H_ID}:
+    StrCpy $R9 0
+  ow_holds_done_${OW_H_ID}:
+  Pop $R7
+  Pop $R8
+  Exch $R9
+  Pop ${out}
+  !undef OW_H_ID
+!macroend
+
+; Runs the installed service's verb ${args}: its exit code in $0, its output in $1, both in the details.
+!macro OW_Verb args
+  nsExec::ExecToStack '"$INSTDIR\${OW_SERVICE}" ${args}'
+  Pop $0
+  Pop $1
+  DetailPrint "onlyworlds-service ${args}: exit $0: $1"
+!macroend
+
+; $OwFoundRunning = 1 when `status` comes through the door (`state` `on` or `stopped`).
+!macro OW_FindRunning
+  StrCpy $OwFoundRunning 0
+  !insertmacro OW_Verb "status"
+  !insertmacro OW_Holds $2 $1 '"state":"on"'
+  ${If} $2 = 1
+    StrCpy $OwFoundRunning 1
+  ${EndIf}
+  !insertmacro OW_Holds $2 $1 '"state":"stopped"'
+  ${If} $2 = 1
+    StrCpy $OwFoundRunning 1
+  ${EndIf}
+!macroend
+
+; `quit`, then `status` again until it reads not_running, for up to 10 s (each `status` itself can
+; take up to 125 s on a hung service; no wait of the hooks' own is added to that).
+!macro OW_QuitAndWait
+  !define OW_Q_ID ${__LINE__}
+  !insertmacro OW_Verb "quit"
+  System::Call 'kernel32::GetTickCount() i .r3'
+  ow_quit_loop_${OW_Q_ID}:
+    nsExec::ExecToStack '"$INSTDIR\${OW_SERVICE}" status'
+    Pop $0
+    Pop $1
+    !insertmacro OW_Holds $2 $1 '"state":"not_running"'
+    StrCmp $2 1 ow_quit_done_${OW_Q_ID}
+    System::Call 'kernel32::GetTickCount() i .r4'
+    IntOp $4 $4 - $3
+    IntCmp $4 ${OW_QUIT_WAIT} ow_quit_late_${OW_Q_ID} 0 ow_quit_late_${OW_Q_ID}
+    Sleep 200
+    Goto ow_quit_loop_${OW_Q_ID}
+  ow_quit_late_${OW_Q_ID}:
+    DetailPrint "OnlyWorlds's service still answered 10 s after it was asked to quit: $1"
+    Goto ow_quit_end_${OW_Q_ID}
+  ow_quit_done_${OW_Q_ID}:
+    DetailPrint "OnlyWorlds's service has quit."
+  ow_quit_end_${OW_Q_ID}:
+  !undef OW_Q_ID
+!macroend
+
+; ${out} = 1 when ${file} is not there or nothing holds it: it opens for writing, shared with no one.
+!macro OW_Free out file
+  !define OW_F_ID ${__LINE__}
+  StrCpy ${out} 1
+  IfFileExists "${file}" 0 ow_free_done_${OW_F_ID}
+  ; GENERIC_WRITE, no sharing, OPEN_EXISTING: refused while a process runs from it or has it open
+  System::Call 'kernel32::CreateFileW(w "${file}", i 0x40000000, i 0, p 0, i 3, i 0, p 0) p .r9'
+  ${If} $9 P= -1
+    StrCpy ${out} 0
+  ${Else}
+    System::Call 'kernel32::CloseHandle(p r9)'
+  ${EndIf}
+  ow_free_done_${OW_F_ID}:
+  !undef OW_F_ID
+!macroend
+
+; Waits up to 5 s for both program files to be free.
+!macro OW_WaitFree
+  !define OW_W_ID ${__LINE__}
+  Push $9
+  System::Call 'kernel32::GetTickCount() i .r3'
+  ow_wait_loop_${OW_W_ID}:
+    !insertmacro OW_Free $5 "$INSTDIR\${OW_SERVICE}"
+    !insertmacro OW_Free $6 "$INSTDIR\${OW_NODE}"
+    IntOp $7 $5 & $6
+    StrCmp $7 1 ow_wait_done_${OW_W_ID}
+    System::Call 'kernel32::GetTickCount() i .r4'
+    IntOp $4 $4 - $3
+    IntCmp $4 ${OW_FREE_WAIT} ow_wait_done_${OW_W_ID} 0 ow_wait_done_${OW_W_ID}
+    Sleep 100
+    Goto ow_wait_loop_${OW_W_ID}
+  ow_wait_done_${OW_W_ID}:
+  Pop $9
+  !undef OW_W_ID
+!macroend
+
+; Renames ${name} aside, when still held, to <name>.old-<n>, <n> the smallest from 1 not taken.
+; ${moved} = the new name, or "" when it was free; ${ok} = 0 when the rename failed.
+!macro OW_Aside name moved ok
+  !define OW_A_ID ${__LINE__}
+  StrCpy ${moved} ""
+  StrCpy ${ok} 1
+  Push $9
+  !insertmacro OW_Free $8 "$INSTDIR\${name}"
+  StrCmp $8 1 ow_aside_done_${OW_A_ID}
+  StrCpy $8 1
+  ow_aside_n_${OW_A_ID}:
+    IfFileExists "$INSTDIR\${name}.old-$8" 0 ow_aside_go_${OW_A_ID}
+    IntOp $8 $8 + 1
+    Goto ow_aside_n_${OW_A_ID}
+  ow_aside_go_${OW_A_ID}:
+  ClearErrors
+  Rename "$INSTDIR\${name}" "$INSTDIR\${name}.old-$8"
+  ${If} ${Errors}
+    StrCpy ${ok} 0
+    DetailPrint "${name} is held and could not be renamed aside."
+  ${Else}
+    StrCpy ${moved} "${name}.old-$8"
+    DetailPrint "${name} is held: renamed aside to ${name}.old-$8."
+  ${EndIf}
+  ow_aside_done_${OW_A_ID}:
+  Pop $9
+  !undef OW_A_ID
+!macroend
+
+; Renames each still-held program file aside, the service's first and node.exe second. A rename
+; that fails undoes the step: a file already renamed aside in it is renamed back. ${ok} = 0 then.
+!macro OW_RenameAside ok
+  !define OW_R_ID ${__LINE__}
+  !insertmacro OW_Aside ${OW_SERVICE} $R5 ${ok}
+  StrCmp ${ok} 0 ow_ren_done_${OW_R_ID}
+  !insertmacro OW_Aside ${OW_NODE} $R6 ${ok}
+  StrCmp ${ok} 1 ow_ren_done_${OW_R_ID}
+  StrCmp $R5 "" ow_ren_done_${OW_R_ID}
+  ClearErrors
+  Rename "$INSTDIR\$R5" "$INSTDIR\${OW_SERVICE}"
+  ${If} ${Errors}
+    DetailPrint "$R5 could not be renamed back to ${OW_SERVICE}."
+  ${Else}
+    DetailPrint "$R5 renamed back to ${OW_SERVICE}."
+  ${EndIf}
+  ow_ren_done_${OW_R_ID}:
+  !undef OW_R_ID
+!macroend
+
+; Quit, wait, rename aside (PREINSTALL steps 3 to 5). ${ok} = 0 when a rename failed (undone).
+!macro OW_FreeTheFiles ok
+  ${If} $OwFoundRunning = 1
+    !insertmacro OW_QuitAndWait
+  ${EndIf}
+  !insertmacro OW_WaitFree
+  !insertmacro OW_RenameAside ${ok}
+!macroend
+
+; ${out} = 1 when this installer runs elevated (its token's TokenElevation).
+!macro OW_Elevated out
+  StrCpy ${out} 0
+  ; TOKEN_QUERY on this process's own token (the pseudo-handle -1), then TokenElevation (20)
+  System::Call 'advapi32::OpenProcessToken(p -1, i 0x8, *p .r8) i .r9'
+  ${If} $9 <> 0
+    System::Call 'advapi32::GetTokenInformation(p r8, i 20, *i .r9, i 4, *i .r7) i .r6'
+    ${If} $6 <> 0
+    ${AndIf} $9 <> 0
+      StrCpy ${out} 1
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p r8)'
+  ${EndIf}
+!macroend
+
+; ---- the four hooks --------------------------------------------------------------------------
+
+!macro NSIS_HOOK_PREINSTALL
+  ; 1. the template's own app check first: a Cancel ends the install with nothing quit or renamed
+  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  StrCpy $OwFoundRunning 0
+  ${If} ${FileExists} "$INSTDIR\${OW_SERVICE}"
+    ; 2. found running?  3.-5. quit, wait, rename aside
+    !insertmacro OW_FindRunning
+    !insertmacro OW_FreeTheFiles $R4
+    ${If} $R4 = 0
+      DetailPrint "OnlyWorlds was not installed: a file of its service is held by another program and could not be renamed aside. The installed version is left as it was."
+      Abort "OnlyWorlds was not installed: a file of its service is held by another program."
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_POSTINSTALL
+  ; 1. connect again what the same upgrade's uninstall released (nothing when there is nothing)
+  !insertmacro OW_Verb "connect restore"
+  !insertmacro OW_Holds $2 $1 '"stale":true'
+  ${If} $2 = 1
+    DetailPrint "Connections OnlyWorlds's uninstall released more than an hour ago were not restored."
+  ${EndIf}
+  ; 2. the service comes back only if it was there
+  !insertmacro OW_Holds $2 $1 '"launch":true'
+  ${If} $OwFoundRunning = 1
+    StrCpy $2 1
+  ${EndIf}
+  ${If} $2 = 1
+    !insertmacro OW_Elevated $3
+    ${If} $3 = 1
+      DetailPrint "This installer runs elevated, so it starts no service; OnlyWorlds starts it at its next open."
+    ${Else}
+      !insertmacro OW_Verb "launch"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_PREUNINSTALL
+  ; 1. the app check, as before an install
+  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  StrCpy $OwFoundRunning 0
+  ${If} ${FileExists} "$INSTDIR\${OW_SERVICE}"
+    ; 2. found running?
+    !insertmacro OW_FindRunning
+    ; 3. outside update mode: every AI app unconnected, remembered for an hour
+    ${If} $UpdateMode <> 1
+      ${If} $OwFoundRunning = 1
+        !insertmacro OW_Verb "connect release --service-running"
+      ${Else}
+        !insertmacro OW_Verb "connect release"
+      ${EndIf}
+      ${If} $0 <> 0
+        DetailPrint "The AI apps could not all be unconnected; the uninstall goes on."
+      ${EndIf}
+    ${EndIf}
+    ; 4. quit, wait, rename aside
+    !insertmacro OW_FreeTheFiles $R4
+    ${If} $R4 = 0
+      ; 5. undone already; connect again what was released, then stop before any delete
+      ${If} $UpdateMode <> 1
+        !insertmacro OW_Verb "connect restore"
+      ${EndIf}
+      DetailPrint "OnlyWorlds was not uninstalled: a file of its service is held by another program and could not be renamed aside. It is left as it was."
+      Abort "OnlyWorlds was not uninstalled: a file of its service is held by another program."
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_POSTUNINSTALL
+  ; "Delete app data", outside update mode: the service's data folder, by that path and nothing
+  ; above or beside it. RMDir /r removes a link inside it as a link and does not follow it.
+  ${If} $DeleteAppDataCheckboxState = 1
+  ${AndIf} $UpdateMode <> 1
+    SetShellVarContext current
+    RMDir /r "$LOCALAPPDATA\OnlyWorlds\service"
+    DetailPrint "Removed $LOCALAPPDATA\OnlyWorlds\service."
+  ${EndIf}
+!macroend

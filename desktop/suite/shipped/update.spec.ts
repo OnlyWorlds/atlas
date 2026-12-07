@@ -19,6 +19,10 @@ import { freshDir, pidsOf, sleep } from '../lib/app';
 import { postClose } from '../lib/windows';
 import { createElement, freshAtlas, makeFolderWorld } from '../lib/world';
 import { DESKTOP } from '../lib/launch-md';
+import { runnerOnly } from '../../scripts/runner-guard.mjs';
+
+// the bundle job (§6, §8.6): this file installs and uninstalls; it goes on only where the guard passes
+runnerOnly();
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(600_000);

@@ -12,11 +12,22 @@ pause points: service-start,token-written,state-temp-written,state-swapped,setti
 Build from `desktop/service/`: `npm ci`, then `npm run build:shipped` and `npm run build:test`. Each lands
 in `out/shipped/` or `out/test/` as three files: `onlyworlds-service.exe`, `node.exe` (Node v26.14.0,
 the official Windows x64 build, its SHA-256 checked against that release's `SHASUMS256.txt`) and
-`onlyworlds-service.mjs` (the glue and `@onlyworlds/sdk` 4.227.1 in one file). Cargo's build folder is
+`onlyworlds-service.mjs` (the glue and `@onlyworlds/sdk` 4.237.0 in one file). Cargo's build folder is
 `CARGO_TARGET_DIR`, outside the repository.
 
 - `onlyworlds-service.exe` with no argument is the service; `mcp` is the bridge; any other word is a verb
-  (`--help` lists them). `--version` prints `version <x.y.z>`.
+  (`--help` lists them). `--version` prints `version <x.y.z>`: `OW_SERVICE_VERSION` as it was at compile
+  time (desktop/scripts/build.mjs sets it to the version it gives the app), else Cargo.toml's.
+- From the bundle job on, the installer's hooks run five verbs of the installed file, `status`, `quit`,
+  `launch`, `connect release [--service-running]` and `connect restore`; their JSON as the service's
+  §8.4 gives them, and `reconnect.json` and the two verbs' output as the bundle job's §8.10 gives them,
+  are a contract: a later installer runs this version's verbs, and a later upgrade this version's
+  uninstaller.
+- `connect release` unconnects every AI app that is connected and always writes `reconnect.json`
+  `{"clients", "service_running", "written"}`; `connect restore` connects again what a file written
+  within the hour lists, and prints `{"restored", "failed", "dropped", "launch", "stale"}`.
+- At each start the service deletes `onlyworlds-service.exe.old-<n>` and `node.exe.old-<n>` beside its
+  program once nothing holds them (an install renames a held program file so), naming each in its log.
 - The test build reads the switches of spec §8.3 (`OW_SERVICE_DATA_DIR`, `OW_SERVICE_PIPE`,
   `OW_SERVICE_NO_TRAY`, `OW_SERVICE_ASK`, `OW_SERVICE_CLIENT_HOME`, `OW_SERVICE_CLIENT_PATH`,
   `OW_SERVICE_HOLD_OPEN_MS`, `OW_SERVICE_SLOW_SNAPSHOT_MS`, `OW_SERVICE_PAUSE`); the shipped build reads
@@ -30,5 +41,9 @@ the official Windows x64 build, its SHA-256 checked against that release's `SHAS
 - The test build also makes `out/test-tools/ow-jobrun.exe` (S7's job objects; never in a build's
   folder). `node scripts/plant.mjs [<id> ...]` plants section 6's faults one by one and logs to
   `measurements/planted.jsonl`; `measurements/s14.json` is S14's last measure.
+- `scripts/fetch-node.mjs` keeps `NODE_SHA256` beside `NODE_VERSION`: a node.exe, the cached one
+  included, is used only when its hash equals that and the release's `SHASUMS256.txt`.
+- `test/fixtures/s1-calls.json` is S1's key at `@onlyworlds/sdk` 4.237.0; `s1-calls-4.227.1.json` the old
+  one, kept as the control; `scripts/make-s1-key.mjs` made both and is never run by the build or the checks.
 - `npm test` runs the checks that need no Windows (S1, S9, S10 over the stand-in pipe; S11's writers);
   `npm run test:windows` runs the rest against `out/test/`.

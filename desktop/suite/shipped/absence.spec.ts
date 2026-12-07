@@ -15,6 +15,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { freshDir, NEEDS_VISIBLE, pidsOf, shippedExe, sleep, VISIBLE } from '../lib/app';
 import { DESKTOP } from '../lib/launch-md';
+// the bundle job (§6, §8.6): each start of the shipped app here is behind the guard; off the runner it exits 1, `runner only`
+import { runnerOnly } from '../../scripts/runner-guard.mjs';
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(180_000);
@@ -68,6 +70,7 @@ test('started in place with no arguments: no listening socket in its process tre
   // a copy of this build already running was not started by this run: the check stops none it did not start (NOTE-K)
   expect(pidsOf(exe), 'this build\'s shipped exe is already running: close it first').toEqual([]);
   const env = { ...process.env, OW_DESKTOP_TEST_GRANT: freshDir('shipped-grant'), OW_DESKTOP_DEBUG_PORT: '9333' };
+  runnerOnly();
   const proc = spawn(exe, [], { env, stdio: 'ignore' });
   await sleep(8000);
   const ids = tree(proc.pid!);
@@ -92,6 +95,7 @@ test('attached from outside: no door, no worker, no test grant', async () => {
   const set = spawnSync('powershell', ['-NoProfile', '-Command', `New-Item -Path '${key}' -Force | Out-Null; New-ItemProperty -Path '${key}' -Name '${basename(exe)}' -Value '--remote-debugging-port=9334' -PropertyType String -Force | Out-Null; 'ok'`], { encoding: 'utf8' });
   expect(set.stdout, set.stderr).toContain('ok');
   const grant = freshDir('shipped-grant');
+  runnerOnly();
   const proc = spawn(exe, [], { env: { ...process.env, OW_DESKTOP_TEST_GRANT: grant }, stdio: 'ignore' });
   try {
     let up = false;

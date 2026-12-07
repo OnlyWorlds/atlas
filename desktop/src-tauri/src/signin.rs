@@ -11,7 +11,7 @@
 //! minutes with no accepted answer the port closes and the page is told.
 
 use crate::errors::{FsError, FsResult};
-use crate::fsops::main_only;
+use crate::fsops::atlas_only;
 use serde::Serialize;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
@@ -275,7 +275,7 @@ fn end_if(id: &str) -> bool {
 /// The press: a port picked now on 127.0.0.1 (never `localhost`), listening until the sign-in ends.
 #[tauri::command(async)]
 pub fn signin_listen(webview: Webview) -> FsResult<Listening> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     end_current();
     let listener = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).map_err(|e| FsError::new("NotAllowedError", e.to_string()))?;
     let port = listener.local_addr().map_err(|e| FsError::new("NotAllowedError", e.to_string()))?.port();
@@ -293,7 +293,7 @@ pub fn signin_listen(webview: Webview) -> FsResult<Listening> {
 /// returning to this sign-in's own port, once per sign-in.
 #[tauri::command(async)]
 pub fn signin_open(webview: Webview, session: String, url: String) -> FsResult<()> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     let mut guard = SESSION.lock().unwrap();
     let Some(s) = guard.as_mut().filter(|s| s.id == session) else { return Err(no_session()) };
     let u = Url::parse(&url).map_err(|_| FsError::new("TypeError", "not an address"))?;
@@ -320,7 +320,7 @@ pub fn signin_open(webview: Webview, session: String, url: String) -> FsResult<(
 /// The next request the browser made on the callback path, for the page to check.
 #[tauri::command(async)]
 pub fn signin_next(webview: Webview, session: String) -> FsResult<Next> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     let rx = {
         let guard = SESSION.lock().unwrap();
         match guard.as_ref().filter(|s| s.id == session) {
@@ -351,7 +351,7 @@ static PENDING: Mutex<Option<(String, Incoming)>> = Mutex::new(None);
 /// The page's word on the request it was handed: accepted (its own state) ends the sign-in's listening.
 #[tauri::command(async)]
 pub fn signin_reply(webview: Webview, session: String, accepted: bool) -> FsResult<()> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     let mut pending = PENDING.lock().unwrap();
     if !pending.as_ref().is_some_and(|(id, _)| *id == session) {
         return Err(no_session());
@@ -380,7 +380,7 @@ pub fn signin_reply(webview: Webview, session: String, accepted: bool) -> FsResu
 /// The page gave up on this sign-in (a press elsewhere, the window leaving): the port closes.
 #[tauri::command(async)]
 pub fn signin_cancel(webview: Webview, session: String) -> FsResult<()> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     if !end_if(&session) {
         return Err(no_session());
     }

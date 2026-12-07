@@ -9,7 +9,7 @@
 //! answered no (the owner's ruling).
 
 use std::cell::RefCell;
-use tauri::WebviewWindow;
+use tauri::{Webview, Window};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_SCRIPT_DIALOG_KIND, COREWEBVIEW2_SCRIPT_DIALOG_KIND_ALERT, COREWEBVIEW2_SCRIPT_DIALOG_KIND_BEFOREUNLOAD,
     COREWEBVIEW2_SCRIPT_DIALOG_KIND_CONFIRM, COREWEBVIEW2_SCRIPT_DIALOG_KIND_PROMPT,
@@ -151,11 +151,12 @@ pub fn prompt(owner: HWND, message: &str, default: &str) -> Option<String> {
     if r == 1 { out } else { None }
 }
 
-/// Switch off WebView2's own script dialogs in the main window and answer them with the shell's.
-pub fn install(window: &WebviewWindow) {
+/// Switch off WebView2's own script dialogs in the `atlas` view and answer them with the shell's,
+/// parented to the window that holds it.
+pub fn install(window: &Window, atlas: &Webview) {
     let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
     let parent = window.clone();
-    let _ = window.with_webview(move |pv| unsafe {
+    let _ = atlas.with_webview(move |pv| unsafe {
         let Ok(core) = pv.controller().CoreWebView2() else { return };
         if let Ok(settings) = core.Settings() {
             let _ = settings.SetAreDefaultScriptDialogsEnabled(false);
@@ -227,7 +228,7 @@ pub fn choose(app: &tauri::AppHandle, text: &str, yes: &str, no: &str, press: Op
     if crate::shell::hidden_dialog(TITLE, text, &[yes, no]) {
         return false;
     }
-    let owner = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0) as HWND;
+    let owner = app.get_window(crate::shell::WINDOW).and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0) as HWND;
     let (t, m, y, n) = (wide(TITLE), wide(text), wide(yes), wide(no));
     let buttons = [TASKDIALOG_BUTTON { nButtonID: ID_YES, pszButtonText: y.as_ptr() }, TASKDIALOG_BUTTON { nButtonID: ID_NO, pszButtonText: n.as_ptr() }];
     PRESS_AT.with(|p| *p.borrow_mut() = press.map(|(yes, ms)| (if yes { ID_YES } else { ID_NO }, ms)));

@@ -243,6 +243,12 @@ pub fn unconnect(env: &Env) -> Result<C, Error> {
     Ok(C { client: "claude-desktop", found: true, connected: false, changed, by: "file", where_: where_of(&written), restart: changed, copy: Value::Null })
 }
 
+/// Whether any of the files the installed app reads holds our entry (bundle job §2c: an entry in
+/// one of two files, read as not connected, is released too).
+pub fn holds_in_any(env: &Env) -> bool {
+    targets(env).iter().any(|p| std::fs::read(p).ok().and_then(|b| read_json(Some(&b), p).ok()).map(|(_, m)| holds_entry(env, &m)).unwrap_or(false))
+}
+
 pub fn status(env: &Env) -> C {
     let targets = targets(env);
     if targets.is_empty() {

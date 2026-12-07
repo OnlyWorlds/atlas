@@ -193,6 +193,8 @@ function flat(c, m) {
 }
 for (const f of changed) {
   if (f === 'src/core/app-words.ts') { say(`ok   ${f}: the words file (new)`); continue; }
+  // the bundle job (§2, over the window): the runner's workflow is the one file outside desktop/ it changes
+  if (f === '.github/workflows/desktop.yml') { say(`ok   ${f}: the runner's workflow (the bundle job, §2g)`); continue; }
   // the owner's ruling (Ask 2c): the folder-words census's baseline, by its own command, its counts only
   if (f === 'tests/unit/folder-words-baseline.json') {
     const lines = git(['diff', '-U0', pin, '--', f]).split(/\r?\n/).filter(l => /^[-+] /.test(l));

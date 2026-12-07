@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-window-observed"
+description = "Enables the window_observed command without any pre-configured scope."
+commands.allow = ["window_observed"]
+
+[[permission]]
+identifier = "deny-window-observed"
+description = "Denies the window_observed command without any pre-configured scope."
+commands.deny = ["window_observed"]

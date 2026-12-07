@@ -1,0 +1,43 @@
+{"at":"2026-12-06T02:20:21.820Z","plant":"W5-stale-reading","check":"W5","fault":"a row that keeps Reading now after the answer","planted":"red","removed":"green"}
+{"at":"2026-12-06T02:20:40.976Z","plant":"W5-other-world-question","check":"W5","fault":"a question for another world not shown","planted":"red","removed":"green"}
+{"at":"2026-12-06T02:20:54.258Z","plant":"W5-count-filter","check":"W5","fault":"a count that does not follow its filter","planted":"red","removed":"green"}
+{"at":"2026-12-06T02:21:13.497Z","plant":"W12-reworded","check":"W12","fault":"one sentence reworded","planted":"red","removed":"green"}
+{"at":"2026-12-06T02:21:33.956Z","plant":"W8-rebuilt","check":"W8","fault":"a list built again from nothing on every line, with a press held across one","planted":"red","removed":"green"}
+{"at":"2026-12-06T02:21:45.103Z","plant":"W9-no-name","check":"W9","fault":"a press with no name and no role","planted":"red","removed":"green"}
+{"at":"2026-12-06T02:22:00.401Z","plant":"W9-no-wrap","check":"W9","fault":"a row that does not wrap","planted":"red","removed":"green"}
+{"at":"2026-12-06T02:22:11.653Z","plant":"W9-contrast","check":"W9","fault":"quiet text below 4.5 to 1","planted":"red","removed":"green"}
+{"at":"2026-12-06T02:22:20.984Z","plant":"W13-markup","check":"W13","fault":"one value set as markup","planted":"red","removed":"green"}
+{"at":"2026-12-06T07:39:51.682Z","plant":"W5-stale-reading","check":"W5","fault":"a row that keeps Reading now after the answer","planted":"red","removed":"green"}
+{"at":"2026-12-06T07:40:12.226Z","plant":"W5-other-world-question","check":"W5","fault":"a question for another world not shown","planted":"red","removed":"green"}
+{"at":"2026-12-06T07:40:26.576Z","plant":"W5-count-filter","check":"W5","fault":"a count that does not follow its filter","planted":"red","removed":"green"}
+{"at":"2026-12-06T07:40:41.841Z","plant":"W12-reworded","check":"W12","fault":"one sentence reworded","planted":"red","removed":"green"}
+{"at":"2026-12-06T07:41:10.225Z","plant":"W8-rebuilt","check":"W8","fault":"a list built again from nothing on every line, with a press held across one","planted":"green (the check missed it)","removed":"green"}
+{"at":"2026-12-06T07:41:23.228Z","plant":"W9-no-name","check":"W9","fault":"a press with no name and no role","planted":"red","removed":"green"}
+{"at":"2026-12-06T07:41:39.423Z","plant":"W9-no-wrap","check":"W9","fault":"a row that does not wrap","planted":"red","removed":"green"}
+{"at":"2026-12-06T07:41:52.612Z","plant":"W9-contrast","check":"W9","fault":"quiet text below 4.5 to 1","planted":"red","removed":"green"}
+{"at":"2026-12-06T07:42:02.926Z","plant":"W13-markup","check":"W13","fault":"one value set as markup","planted":"red","removed":"green"}
+{"at":"2026-12-06T07:42:27.800Z","plant":"W8-rebuilt","check":"W8","fault":"a list built again from nothing on every line, with a press held across one","planted":"red","removed":"red"}
+{"at":"2026-12-06T07:44:42.903Z","plant":"W8-rebuilt","check":"W8","fault":"a list built again from nothing on every line, with a press held across one","planted":"red","removed":"green"}
+{"at":"2026-12-06T07:47:08.737Z","plant":"W8-rebuilt","check":"W8","fault":"a list built again from nothing on every line, with a press held across one","planted":"red","removed":"green"}
+{"at":"2026-12-06T22:13:29.457Z","plant":"W5-stale-reading","check":"W5","fault":"a row that keeps Reading now after the answer","planted":"red","removed":"green"}
+{"at":"2026-12-06T22:13:47.478Z","plant":"W5-other-world-question","check":"W5","fault":"a question for another world not shown","planted":"red","removed":"green"}
+{"at":"2026-12-06T22:14:00.503Z","plant":"W5-count-filter","check":"W5","fault":"a count that does not follow its filter","planted":"red","removed":"green"}
+{"at":"2026-12-06T22:14:13.022Z","plant":"W12-reworded","check":"W12","fault":"one sentence reworded","planted":"red","removed":"green"}
+{"at":"2026-12-06T22:14:29.562Z","plant":"W8-rebuilt","check":"W8","fault":"a list built again from nothing on every line, with a press held across one","planted":"red","removed":"green"}
+{"at":"2026-12-06T22:14:40.898Z","plant":"W9-no-name","check":"W9","fault":"a press with no name and no role","planted":"red","removed":"green"}
+{"at":"2026-12-06T22:14:57.040Z","plant":"W9-no-wrap","check":"W9","fault":"a row that does not wrap","planted":"red","removed":"green"}
+{"at":"2026-12-06T22:15:08.310Z","plant":"W9-contrast","check":"W9","fault":"quiet text below 4.5 to 1","planted":"red","removed":"green"}
+{"at":"2026-12-06T22:15:16.830Z","plant":"W13-markup","check":"W13","fault":"one value set as markup","planted":"red","removed":"green"}
+{"at":"2026-12-06T23:10:56.240Z","plant":"G3-S2-floor-newest","check":"B2-M1 (G3-S2)","fault":"a gap read down to the newest line held alone, leaving an older read not yet (guess 21)","planted":"red","removed":"green"}
+{"at":"2026-12-06T23:11:04.471Z","plant":"G3-N1-always-replace","check":"G3-N1","fault":"a record answer always replacing the line held, an event folded since undone (guess 22)","planted":"red","removed":"green"}
+{"at":"2026-12-06T23:17:54.530Z","plant":"W5-stale-reading","check":"W5","fault":"a row that keeps Reading now after the answer","planted":"red","removed":"green"}
+{"at":"2026-12-06T23:18:12.037Z","plant":"W5-other-world-question","check":"W5","fault":"a question for another world not shown","planted":"red","removed":"green"}
+{"at":"2026-12-06T23:18:24.177Z","plant":"W5-count-filter","check":"W5","fault":"a count that does not follow its filter","planted":"red","removed":"green"}
+{"at":"2026-12-06T23:18:35.701Z","plant":"W12-reworded","check":"W12","fault":"one sentence reworded","planted":"red","removed":"green"}
+{"at":"2026-12-06T23:18:51.521Z","plant":"W8-rebuilt","check":"W8","fault":"a list built again from nothing on every line, with a press held across one","planted":"red","removed":"green"}
+{"at":"2026-12-06T23:19:01.391Z","plant":"W9-no-name","check":"W9","fault":"a press with no name and no role","planted":"red","removed":"green"}
+{"at":"2026-12-06T23:19:14.697Z","plant":"W9-no-wrap","check":"W9","fault":"a row that does not wrap","planted":"red","removed":"green"}
+{"at":"2026-12-06T23:19:23.745Z","plant":"W9-contrast","check":"W9","fault":"quiet text below 4.5 to 1","planted":"red","removed":"green"}
+{"at":"2026-12-06T23:19:35.507Z","plant":"G3-S2-floor-newest","check":"B2-M1 (G3-S2)","fault":"a gap read down to the newest line held alone, leaving an older read not yet (guess 21)","planted":"red","removed":"green"}
+{"at":"2026-12-06T23:19:43.091Z","plant":"G3-N1-always-replace","check":"G3-N1","fault":"a record answer always replacing the line held, an event folded since undone (guess 22)","planted":"red","removed":"green"}
+{"at":"2026-12-06T23:19:50.417Z","plant":"W13-markup","check":"W13","fault":"one value set as markup","planted":"red","removed":"green"}

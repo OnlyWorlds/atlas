@@ -30,6 +30,9 @@ pub struct Switches {
     /// The owner's runs, O-M1: with no tray, the tray's window is still made (no icon, no menu, no
     /// dialog), and after each Stop the menu's Start command is posted to its window procedure.
     pub tray_start: bool,
+    /// Job 2's §2j: the tray's `Open the window` command posted to the tray's own window, once, as
+    /// soon as it is made (with no tray, the window is made with no icon, and no Start follows a Stop).
+    pub tray_open: bool,
     /// The owner's runs, O-S1: a plain thread panics on purpose once the service is up.
     pub panic: bool,
     pub pause: Vec<String>,
@@ -48,6 +51,7 @@ pub const NAMES: &[&str] = &[
     "OW_SERVICE_SNAPSHOT_DELAY_MS",
     "OW_SERVICE_WHOLE_DELAY_MS",
     "OW_SERVICE_TRAY_START",
+    "OW_SERVICE_TRAY_OPEN",
     "OW_SERVICE_PANIC",
     "OW_SERVICE_PAUSE",
 ];
@@ -94,6 +98,7 @@ pub fn read() -> Result<Switches, String> {
         }
     };
     s.tray_start = flag("OW_SERVICE_TRAY_START")?;
+    s.tray_open = flag("OW_SERVICE_TRAY_OPEN")?;
     s.panic = flag("OW_SERVICE_PANIC")?;
     if let Some(v) = get("OW_SERVICE_ASK") {
         s.ask = Some(match v.as_str() {

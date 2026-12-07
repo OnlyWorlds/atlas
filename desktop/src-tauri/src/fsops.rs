@@ -62,10 +62,10 @@ pub struct Stat {
     name: String,
 }
 
-/// Only the main window on the app's own origin reaches a command (§8: the
-/// second window has none; its capability grants none either).
-pub fn main_only(w: &Webview) -> FsResult<()> {
-    if w.label() != "main" {
+/// Only the `atlas` view on the app's own origin reaches a port command (§8, job 2's §2b: the
+/// `chrome` view and the second windows have none; their capabilities grant none either).
+pub fn atlas_only(w: &Webview) -> FsResult<()> {
+    if w.label() != crate::panel::ATLAS {
         return Err(FsError::not_allowed("This window has no access to the app's commands."));
     }
     match w.url() {
@@ -112,7 +112,7 @@ fn dir_of(store: &Store, token: &str) -> FsResult<(Entry, PathBuf)> {
 
 #[tauri::command(async)]
 pub fn fs_child(webview: Webview, fsx: State<'_, Fs>, token: String, name: String, kind: String, create: bool) -> FsResult<Desc> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     if !valid_child_name(&name) || is_staging_name(&name) {
         return Err(FsError::bad_name());
     }
@@ -177,7 +177,7 @@ pub fn fs_child(webview: Webview, fsx: State<'_, Fs>, token: String, name: Strin
 
 #[tauri::command(async)]
 pub fn fs_list(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<Vec<Desc>> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     let mut store = fsx.store.lock().unwrap();
     let (entry, dir) = dir_of(&store, &token)?;
     let mut out = vec![];
@@ -217,7 +217,7 @@ fn file_path(store: &Store, token: &str) -> FsResult<PathBuf> {
 
 #[tauri::command(async)]
 pub fn fs_stat(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<Stat> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     let p = file_path(&fsx.store.lock().unwrap(), &token)?;
     let m = fs::metadata(&p).map_err(|e| map_io(Op::Read, &e))?;
     Ok(Stat { kind: kind_of(&m), size: m.len(), last_modified: mtime_ms(&m), name: file_name_of(&p) })
@@ -226,7 +226,7 @@ pub fn fs_stat(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<
 /// One trip: a header (u32 length, then JSON of the stat) and the file's bytes.
 #[tauri::command(async)]
 pub fn fs_read(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<Response> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     let p = file_path(&fsx.store.lock().unwrap(), &token)?;
     let m = fs::metadata(&p).map_err(|e| map_io(Op::Read, &e))?;
     if m.is_dir() {
@@ -264,7 +264,7 @@ struct TreeEntry {
 /// folder read in one trip, every entry under it with its bytes.
 #[tauri::command(async)]
 pub fn fs_tree(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<Response> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     if !crate::shell::one_trip() {
         return Err(FsError::not_allowed("The one-trip read is off in this build."));
     }
@@ -312,7 +312,7 @@ pub fn fs_tree(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<
 
 #[tauri::command(async)]
 pub fn fs_remove(webview: Webview, fsx: State<'_, Fs>, token: String, name: String, recursive: bool) -> FsResult<()> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     if !valid_child_name(&name) || is_staging_name(&name) {
         return Err(FsError::bad_name());
     }
@@ -369,7 +369,7 @@ fn remove_entry(p: &Path, lm: &fs::Metadata, recursive: bool) -> FsResult<()> {
 
 #[tauri::command(async)]
 pub fn fs_resolve(webview: Webview, fsx: State<'_, Fs>, token: String, descendant: String) -> FsResult<Option<Vec<String>>> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     let store = fsx.store.lock().unwrap();
     let a = store.entry(&token)?;
     let b = store.entry(&descendant)?;
@@ -384,7 +384,7 @@ pub fn fs_resolve(webview: Webview, fsx: State<'_, Fs>, token: String, descendan
 
 #[tauri::command(async)]
 pub fn fs_same(webview: Webview, fsx: State<'_, Fs>, token: String, other: String) -> FsResult<bool> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     let store = fsx.store.lock().unwrap();
     let (pa, _, _) = store.path_of(&store.entry(&token)?)?;
     let (pb, _, _) = store.path_of(&store.entry(&other)?)?;
@@ -395,7 +395,7 @@ pub fn fs_same(webview: Webview, fsx: State<'_, Fs>, token: String, other: Strin
 
 #[tauri::command(async)]
 pub fn fs_write_open(webview: Webview, fsx: State<'_, Fs>, token: String, keep_existing: bool) -> FsResult<String> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     let dest = {
         let store = fsx.store.lock().unwrap();
         let dest = file_path(&store, &token)?;
@@ -446,7 +446,7 @@ fn header(req: &Request<'_>, name: &str) -> FsResult<String> {
 /// Raw body: the bytes; headers x-writer (the write's id) and x-position.
 #[tauri::command(async)]
 pub fn fs_write(webview: Webview, fsx: State<'_, Fs>, request: Request<'_>) -> FsResult<()> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     let writer = header(&request, "x-writer")?;
     let position: u64 = header(&request, "x-position")?.parse().map_err(|_| FsError::new("TypeError", "position is not a number"))?;
     let InvokeBody::Raw(bytes) = request.body() else { return Err(FsError::new("TypeError", "the body must be bytes")) };
@@ -460,7 +460,7 @@ pub fn fs_write(webview: Webview, fsx: State<'_, Fs>, request: Request<'_>) -> F
 
 #[tauri::command(async)]
 pub fn fs_truncate(webview: Webview, fsx: State<'_, Fs>, writer: String, size: u64) -> FsResult<()> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     let mut ws = fsx.writers.lock().unwrap();
     let w = ws.get_mut(&writer).ok_or_else(|| FsError::new("TypeError", "This write is closed."))?;
     let f = w.file.as_mut().ok_or_else(|| FsError::new("TypeError", "This write is closed."))?;
@@ -469,7 +469,7 @@ pub fn fs_truncate(webview: Webview, fsx: State<'_, Fs>, writer: String, size: u
 
 #[tauri::command(async)]
 pub fn fs_write_abort(webview: Webview, fsx: State<'_, Fs>, writer: String) -> FsResult<()> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     let mut w = fsx.writers.lock().unwrap().remove(&writer).ok_or_else(|| FsError::new("TypeError", "This write is closed."))?;
     w.file.take();
     let _ = fs::remove_file(&w.staging);
@@ -480,7 +480,7 @@ pub fn fs_write_abort(webview: Webview, fsx: State<'_, Fs>, writer: String) -> F
 /// The commit: the staged bytes reach the disk, then replace the destination whole.
 #[tauri::command(async)]
 pub fn fs_write_close(webview: Webview, fsx: State<'_, Fs>, writer: String) -> FsResult<()> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     let mut w = fsx.writers.lock().unwrap().remove(&writer).ok_or_else(|| FsError::new("TypeError", "This write is closed."))?;
     let result = (|| -> FsResult<()> {
         let f = w.file.take().ok_or_else(|| FsError::new("TypeError", "This write is closed."))?;

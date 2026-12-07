@@ -21,6 +21,8 @@ pub enum S {
     Lost,
     NotOurs,
     TooLarge,
+    /// Bundle job §8.3: a bridge of an older version than the service it found (made by the bridge).
+    Updated,
 }
 
 impl S {
@@ -41,6 +43,7 @@ impl S {
             S::Lost => "lost",
             S::NotOurs => "not_ours",
             S::TooLarge => "too_large",
+            S::Updated => "updated",
         }
     }
 
@@ -62,6 +65,7 @@ impl S {
             S::Lost => "OnlyWorlds stopped answering during this read. Nothing was returned. Try again.".into(),
             S::NotOurs => "Another program is in the place of OnlyWorlds on this computer, so nothing was read.".into(),
             S::TooLarge => "This request is too large for OnlyWorlds on this computer. Nothing was read.".into(),
+            S::Updated => "OnlyWorlds was updated on this computer, so nothing was read. The person can close this AI app and open it again to use the new version.".into(),
         }
     }
 }

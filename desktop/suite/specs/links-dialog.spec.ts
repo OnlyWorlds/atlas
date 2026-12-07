@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import { APP_ORIGIN, PORT, freshDir, launchApp, sleep, testExe, type App } from '../lib/app';
 import { readLaunch } from '../lib/launch-md';
 import { appWindowsOf } from '../lib/windows';
+import { freshAtlas, makeFolderWorld } from '../lib/world';
 /** The main window's title, read by Win32 (a hidden window's too). */
 const windowTitle = (pid: number): string => appWindowsOf(pid).map(w => w.title)[0] ?? '';
 
@@ -68,9 +69,10 @@ test('links: http, https and mailto leave for the person\'s browser; every other
     const log = existsSync(join(app.dataDir, 'opened.log')) ? readFileSync(join(app.dataDir, 'opened.log'), 'utf8').split(/\r?\n/).filter(Boolean) : [];
     const opened = new Set(log);
     expect([...opened].sort()).toEqual(['http://example.org/b', 'https://example.com/a', 'mailto:someone@example.com']);
-    // no other window of the app was made for an outside address
+    // no other window of the app was made for an outside address (job 2: the window's second view,
+    // the app's own page at its own address, is one of the pages the debugging port lists)
     const appPages = app.browser.contexts().flatMap(c => c.pages());
-    expect(appPages.every(p => p.url().startsWith(APP_ORIGIN) || p.url().startsWith('blob:' + APP_ORIGIN))).toBe(true);
+    expect(appPages.every(p => p.url().startsWith(APP_ORIGIN) || p.url().startsWith('blob:' + APP_ORIGIN) || p.url() === 'http://owwindow.localhost/window/index.html')).toBe(true);
   } finally { await app.close().catch(() => app.kill()); }
 });
 
@@ -126,20 +128,22 @@ test('an address of the app\'s own origin opens in a second window that has no b
   } finally { await app.close().catch(() => app.kill()); }
 });
 
-test('the window\'s title follows the page\'s title', async () => {
+test('the window\'s title is the open world\'s name · OnlyWorlds, or OnlyWorlds alone (job 2, §2b over the port)', async () => {
   const app = await launchApp();
   try {
-    // Atlas sets the title for each route itself (installDocumentTitle): the window follows whatever it is
+    // no world open: `OnlyWorlds` alone, whatever Atlas's page calls itself
     await app.page.waitForTimeout(1000);
-    const first = await app.page.title();
-    await expect.poll(() => windowTitle(app.pid), { timeout: 5000 }).toBe(first);
+    await expect.poll(() => windowTitle(app.pid), { timeout: 5000 }).toBe('OnlyWorlds');
     await app.page.evaluate(() => { location.hash = '#/settings'; });
     await app.page.waitForTimeout(1000);
-    const second = await app.page.title();
-    await expect.poll(() => windowTitle(app.pid), { timeout: 5000 }).toBe(second);
-    // a title the page sets outright, through the same title element
+    await expect.poll(() => windowTitle(app.pid), { timeout: 5000 }).toBe('OnlyWorlds');
+    // a title the page sets outright is not the window's
     await app.page.evaluate(() => { const t = document.querySelector('title') ?? document.head.appendChild(document.createElement('title')); t.textContent = 'A title ✦ from the page'; });
-    const third = await app.page.title();
-    await expect.poll(() => windowTitle(app.pid), { timeout: 5000 }).toBe(third);
+    await app.page.waitForTimeout(1000);
+    await expect.poll(() => windowTitle(app.pid), { timeout: 5000 }).toBe('OnlyWorlds');
+    // a world open in Atlas: its name (Atlas's, until the service answers its hold), then ` · OnlyWorlds`
+    await freshAtlas(app.page);
+    await makeFolderWorld(app.page, 'Title World');
+    await expect.poll(() => windowTitle(app.pid), { timeout: 5000 }).toBe('Title World · OnlyWorlds');
   } finally { await app.close().catch(() => app.kill()); }
 });

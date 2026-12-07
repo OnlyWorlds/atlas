@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-panel-record"
+description = "Enables the panel_record command without any pre-configured scope."
+commands.allow = ["panel_record"]
+
+[[permission]]
+identifier = "deny-panel-record"
+description = "Denies the panel_record command without any pre-configured scope."
+commands.deny = ["panel_record"]

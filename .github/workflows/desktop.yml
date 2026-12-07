@@ -4,6 +4,14 @@
 # build the other checks read. It runs on every pull request, a fork's included, and on a push
 # to master. It reads the repository and nothing else, uses no secret, signs nothing, and a
 # fork's run gets none.
+#
+# The bundle job (its §2g): the installer carries the service. Two jobs, each inside its 60 minutes:
+# `windows` builds everything, keeps the installer, and runs the service's and the bundle's checks
+# that need no install; `install-rows` takes the guard first, then builds again what it installs
+# (the shipped installer and the update pair, the pair signed with a throwaway key made inside the
+# run, as the port's script does) and runs every install, upgrade, update and uninstall row. Node's
+# node.exe comes from a cache keyed by its version and is trusted twice each run: the hash kept in
+# desktop/service/scripts/fetch-node.mjs and the release's SHASUMS256.txt, fetched each run.
 name: desktop
 
 on:
@@ -40,6 +48,22 @@ jobs:
       - if: steps.shell.outputs.present == 'yes'
         working-directory: desktop
         run: npm ci
+      # The service's own dependencies: build.mjs builds the service beside the app, and the
+      # service's build reads its node_modules (the SDK and the bundler).
+      - if: steps.shell.outputs.present == 'yes'
+        working-directory: desktop/service
+        run: npm ci
+      # node.exe from a cache keyed by its version; fetch-node.mjs checks it against both hashes
+      - name: node.exe's version
+        id: node
+        if: steps.shell.outputs.present == 'yes'
+        shell: bash
+        run: echo "version=$(node -e "import('./desktop/service/scripts/fetch-node.mjs').then(m => console.log(m.NODE_VERSION))")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        if: steps.shell.outputs.present == 'yes'
+        with:
+          path: desktop/service/out/node-cache/${{ steps.node.outputs.version }}
+          key: node-exe-win-x64-${{ steps.node.outputs.version }}
       # No key of any kind: the release hand signs, never this check.
       - if: steps.shell.outputs.present == 'yes'
         working-directory: desktop
@@ -47,8 +71,9 @@ jobs:
       - if: steps.shell.outputs.present == 'yes'
         working-directory: desktop
         run: npm run build:test
-      # The shipped build as an NSIS installer, unsigned and with no updater, kept as this run's
-      # build file for two weeks: for trying the app by hand. Windows warns before it runs.
+      # The shipped build as an NSIS installer, unsigned and with no updater, the service's three
+      # files carried in it, kept as this run's build file for two weeks: for trying the app by
+      # hand. Windows warns before it runs.
       - if: steps.shell.outputs.present == 'yes'
         working-directory: desktop
         run: npm run build:installer
@@ -59,3 +84,95 @@ jobs:
           path: desktop/out/installer/*-setup.exe
           if-no-files-found: error
           retention-days: 14
+      - name: the service's checks
+        if: steps.shell.outputs.present == 'yes'
+        working-directory: desktop/service
+        run: npm test
+      # The bundle's checks that need no install (B1's list, B2, B5, B6, B7b's verbs, B10's hashes,
+      # B11, the hooks read); every connect release and restore in them runs on folders of its own.
+      - name: the bundle's checks
+        if: steps.shell.outputs.present == 'yes'
+        working-directory: desktop
+        run: npm run test:bundle
+
+  install-rows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      # The guard (the bundle job, §8.6), taken once, before anything is installed: GitHub's hosted
+      # runner, no uninstall key of OnlyWorlds under HKCU and no install folder. It leaves
+      # ow-guard-ok in RUNNER_TEMP; every install row, the port's update.spec.ts and each start of the
+      # shipped app in its absence.spec.ts read it and refuse without it.
+      - name: the guard
+        id: guard
+        shell: bash
+        run: |
+          if [ ! -f desktop/package.json ]; then echo "present=no" >> "$GITHUB_OUTPUT"; echo "No desktop/ folder on this commit: nothing to install."; exit 0; fi
+          echo "present=yes" >> "$GITHUB_OUTPUT"
+          node desktop/scripts/runner-guard.mjs --first
+      # The job's elevation, read before the rows: they run as a standard user the job makes when
+      # the job is elevated (desktop/bundle/runner/users.mjs).
+      - name: the job's elevation
+        if: steps.guard.outputs.present == 'yes'
+        shell: pwsh
+        run: |
+          whoami /groups
+          Add-Type -TypeDefinition @"
+          using System; using System.Runtime.InteropServices;
+          public static class OwTok {
+            [DllImport("advapi32.dll", SetLastError=true)] public static extern bool OpenProcessToken(IntPtr p, uint a, out IntPtr t);
+            [DllImport("advapi32.dll", SetLastError=true)] public static extern bool GetTokenInformation(IntPtr t, int c, out int v, int l, out int r);
+            [DllImport("kernel32.dll")] public static extern IntPtr GetCurrentProcess();
+          }
+          "@
+          $t = [IntPtr]::Zero; $v = 0; $r = 0
+          [void][OwTok]::OpenProcessToken([OwTok]::GetCurrentProcess(), 8, [ref]$t)
+          [void][OwTok]::GetTokenInformation($t, 20, [ref]$v, 4, [ref]$r)
+          "TokenElevation: $v"
+      - uses: actions/setup-node@v4
+        if: steps.guard.outputs.present == 'yes'
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.guard.outputs.present == 'yes'
+        run: npm ci
+      - if: steps.guard.outputs.present == 'yes'
+        working-directory: desktop
+        run: npm ci
+      - if: steps.guard.outputs.present == 'yes'
+        working-directory: desktop/service
+        run: npm ci
+      - name: node.exe's version
+        id: node
+        if: steps.guard.outputs.present == 'yes'
+        shell: bash
+        run: echo "version=$(node -e "import('./desktop/service/scripts/fetch-node.mjs').then(m => console.log(m.NODE_VERSION))")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        if: steps.guard.outputs.present == 'yes'
+        with:
+          path: desktop/service/out/node-cache/${{ steps.node.outputs.version }}
+          key: node-exe-win-x64-${{ steps.node.outputs.version }}
+      - if: steps.guard.outputs.present == 'yes'
+        working-directory: desktop
+        run: npm run build:shipped
+      - if: steps.guard.outputs.present == 'yes'
+        working-directory: desktop
+        run: npm run build:test
+      - if: steps.guard.outputs.present == 'yes'
+        working-directory: desktop
+        run: npm run build:installer
+      # The port's update pair, each carrying the test service and the hooks, signed with a throwaway
+      # key made inside this run and removed at its end; then the port's update.spec.ts (behind the guard).
+      - name: the update pair, and the port's update checks
+        if: steps.guard.outputs.present == 'yes'
+        working-directory: desktop
+        run: node scripts/run-update-pair.mjs
+      - name: the install, upgrade, update and uninstall rows
+        if: steps.guard.outputs.present == 'yes'
+        working-directory: desktop
+        run: npm run test:bundle:runner
+      - name: the port's absence checks of the shipped app
+        if: steps.guard.outputs.present == 'yes'
+        working-directory: desktop
+        run: npx playwright test -c suite/playwright.shipped.config.ts shipped/absence.spec.ts

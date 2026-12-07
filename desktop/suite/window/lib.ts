@@ -1,0 +1,232 @@
+/**
+ * Job 2's Windows suite: the test build of the window (desktop/out/test), with the service's test
+ * build beside it, started hidden from outside. Each run has a sandbox of its own under TEMP (the
+ * service's data folder, its pipe suffix, a stand-in home and PATH for Connect), so no window, icon
+ * or dialog ever shows, the person's own service pipe is never taken and the real AI apps' files are
+ * never touched. Every process a run starts is stopped by its pid at the end.
+ */
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { type Browser, type Page, expect } from 'playwright/test';
+import { launchApp, freshDir, type App, type LaunchOpts } from '../lib/app';
+import { DESKTOP } from '../lib/launch-md';
+import { freshAtlas, makeFolderWorld } from '../lib/world';
+import { pathToFileURL } from 'node:url';
+
+/**
+ * The service's own harness (its sandboxes, verbs, door client and bridge), driving the exe beside
+ * the app. An ES module, loaded at run time as Node loads it (Playwright's own loader would turn it
+ * into CommonJS): each spec calls `ready()` first.
+ */
+export const H: any = {};
+const nativeImport = new Function('u', 'return import(u)') as (u: string) => Promise<any>;
+export async function ready() {
+  if (!H.sandbox) Object.assign(H, await nativeImport(pathToFileURL(join(DESKTOP, 'service', 'test', 'lib', 'harness.mjs')).href));
+}
+export const WINDOW_ORIGIN = 'http://owwindow.localhost';
+export const SERVICE_EXE = join(DESKTOP, 'out', 'test', 'onlyworlds-service.exe');
+
+export interface Sandbox { name: string; dir: string; data: string; client: string; path: string; worlds: string; env: Record<string, string>; suffix: string; pids: Set<number> }
+
+export interface Win {
+  app: App;
+  atlas: Page;
+  chrome: Page;
+  sb: Sandbox;
+}
+
+/** A sandbox for the service the window starts: the service harness's own (no tray, a pipe, a stand-in home). */
+export function sandbox(name: string, extra: Record<string, string | undefined> = {}): Sandbox {
+  const sb = H.sandbox(name, extra) as Sandbox;
+  live.sandboxes.push(sb);
+  return sb;
+}
+
+/** What a run started, so a run cut by its time limit still stops everything (each spec's afterEach). */
+const live: { sandboxes: Sandbox[]; wins: Win[] } = { sandboxes: [], wins: [] };
+export async function cleanupAll() {
+  for (const w of live.wins.splice(0)) await w.app.kill().catch(() => {});
+  for (const sb of live.sandboxes.splice(0)) await H.cleanup(sb).catch(() => {});
+}
+
+/** The `chrome` view's page, told apart from Atlas's by its address. */
+export async function chromePage(browser: Browser, ms = 20000): Promise<Page> {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    for (const ctx of browser.contexts()) for (const p of ctx.pages()) if (p.url().startsWith(WINDOW_ORIGIN + '/window/')) return p;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error('no chrome page over the debugging port');
+}
+
+/** Starts the window's test build hidden, with the sandbox's service switches. */
+export async function openWindow(sb: Sandbox, opts: LaunchOpts & { waitService?: boolean } = {}): Promise<Win> {
+  const app = await launchApp({ ...opts, env: { ...sb.env, ...(opts.env ?? {}) } });
+  const chrome = await chromePage(app.browser);
+  const w = { app, atlas: app.page, chrome, sb };
+  live.wins.push(w);
+  if (opts.waitService !== false) await waitLook(w, 'on', 30000);
+  return w;
+}
+
+/** Ends the window (its close request) and everything of the sandbox's, by pid. */
+export async function closeAll(w: Win | null, sb?: Sandbox) {
+  if (w) {
+    await w.app.close().catch(() => w.app.kill());
+    live.wins.splice(live.wins.indexOf(w), 1);
+  }
+  await H.cleanup(sb ?? w!.sb);
+}
+
+export async function panelState(chrome: Page): Promise<any> {
+  return chrome.evaluate(() => (window as any).__TAURI_INTERNALS__.invoke('panel_state'));
+}
+export async function waitLook(w: Win, look: string, ms = 20000) {
+  await expect.poll(async () => (await panelState(w.chrome)).service.look, { timeout: ms, message: `the look ${look}` }).toBe(look);
+}
+/** The panel's words, as a person reads them. */
+export async function words(chrome: Page, sel = 'body'): Promise<string> {
+  return (await chrome.locator(sel).innerText()).replace(/\s+/g, ' ');
+}
+export async function sees(chrome: Page, sentences: string[], ms = 20000, sel = 'body') {
+  let t = '';
+  try {
+    await expect.poll(async () => {
+      t = await words(chrome, sel);
+      return sentences.filter((s) => !t.includes(s));
+    }, { timeout: ms, message: 'sentences missing from the panel' }).toEqual([]);
+  } catch (e) {
+    throw new Error(`${(e as Error).message}
+--- the page read:
+${t}`);
+  }
+}
+
+/** An empty folder of the sandbox's: the test grant, which Atlas takes as its home folder. */
+export function homeFolder(sb: Sandbox): string {
+  const d = join(sb.dir, 'home');
+  mkdirSync(d, { recursive: true });
+  return d;
+}
+/** A copy of the service's practice world, as a folder of its own. */
+export function practiceWorld(sb: Sandbox, name = 'practice'): string {
+  return H.copyWorld(sb, name) as string;
+}
+
+/**
+ * A world made in Atlas, by Atlas's own presses (the port's `makeFolderWorld`), in the test grant as
+ * its home folder: Atlas opens it, and the shell learns it from Atlas. Answers its folder.
+ */
+export async function openGrantInAtlas(atlas: Page, grant: string, name = 'Practice'): Promise<string> {
+  await freshAtlas(atlas);
+  const made = await makeFolderWorld(atlas, name);
+  await atlas.waitForFunction((n) => document.title.endsWith(n + ' · Atlas'), name, { timeout: 30000 });
+  return join(grant, made.folder);
+}
+
+/** The window's own top-level window handle (hidden or not). */
+export function windowHandle(pid: number): number {
+  const out = ps(`[OwWin]::Top(${pid})`);
+  return Number(out.trim().split(/\r?\n/)[0] || 0);
+}
+
+const PS = `
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -TypeDefinition @"
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class OwWin {
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr p, EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
+  [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
+  [DllImport("user32.dll")] public static extern bool AdjustWindowRectExForDpi(ref RECT r, int style, bool menu, int ex, uint dpi);
+  [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr v);
+  public static string Top(uint want) {
+    string found = "";
+    EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == want) {
+      var t = new StringBuilder(512); GetWindowText(h, t, 512); var c = new StringBuilder(256); GetClassName(h, c, 256);
+      if (found == "" && t.Length > 0 && !c.ToString().StartsWith("Tao Thread")) found = h.ToInt64().ToString(); } return true; }, IntPtr.Zero);
+    return found;
+  }
+  // the client size of the window, then each child web view host: class, left, top, width, height in client pixels
+  public static List<string> Views(IntPtr top) {
+    var o = new List<string>();
+    RECT cr; GetClientRect(top, out cr); var origin = new POINT(); ClientToScreen(top, ref origin);
+    o.Add("client\\t" + (cr.R - cr.L) + "\\t" + (cr.B - cr.T) + "\\t" + GetDpiForWindow(top));
+    EnumChildWindows(top, (h, l) => {
+      if (GetParent(h) != top) return true;
+      var c = new StringBuilder(256); GetClassName(h, c, 256); RECT r; GetWindowRect(h, out r);
+      o.Add(c + "\\t" + (r.L - origin.X) + "\\t" + (r.T - origin.Y) + "\\t" + (r.R - r.L) + "\\t" + (r.B - r.T) + "\\t" + (IsWindowVisible(h) ? 1 : 0));
+      return true; }, IntPtr.Zero);
+    return o;
+  }
+  // resizes the window so its client area is w by h device pixels (no activation, no showing)
+  public static void Client(IntPtr top, int w, int h) {
+    int style = GetWindowLong(top, -16), ex = GetWindowLong(top, -20);
+    var r = new RECT { L = 0, T = 0, R = w, B = h };
+    AdjustWindowRectExForDpi(ref r, style, false, ex, GetDpiForWindow(top));
+    SetWindowPos(top, IntPtr.Zero, 0, 0, r.R - r.L, r.B - r.T, 0x0002 | 0x0004 | 0x0010);
+  }
+}
+"@
+`;
+export function ps(body: string): string {
+  // per-monitor aware (v2), so every size read or set is in the window's own device pixels
+  const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', PS + '[void][OwWin]::SetProcessDpiAwarenessContext([IntPtr]-4); ' + body], { encoding: 'utf8', windowsHide: true });
+  return r.stdout ?? '';
+}
+
+export interface ViewRect { cls: string; x: number; y: number; w: number; h: number; visible: boolean }
+/** The window's client size and the rectangles of its child web view hosts, read from outside. */
+export function viewRects(hwnd: number): { client: { w: number; h: number; dpi: number }; views: ViewRect[] } {
+  const lines = ps(`[OwWin]::Views([IntPtr]${hwnd}) | ForEach-Object { $_ }`).split(/\r?\n/).filter(Boolean);
+  const [, cw, ch, dpi] = lines[0].split('\t');
+  const views = lines.slice(1).map((l) => { const [cls, x, y, w, h, v] = l.split('\t'); return { cls, x: +x, y: +y, w: +w, h: +h, visible: v === '1' }; });
+  return { client: { w: +cw, h: +ch, dpi: +dpi }, views };
+}
+export function setClientSize(hwnd: number, w: number, h: number) {
+  ps(`[OwWin]::Client([IntPtr]${hwnd}, ${w}, ${h})`);
+}
+
+/** Every file under a folder, for a search of its bytes. */
+export function filesUnder(root: string): string[] {
+  const out: string[] = [];
+  const walk = (d: string) => {
+    let names: string[] = [];
+    try { names = readdirSync(d); } catch { return; }
+    for (const n of names) {
+      const f = join(d, n);
+      let st;
+      try { st = statSync(f); } catch { continue; }
+      if (st.isDirectory()) walk(f); else out.push(f);
+    }
+  };
+  walk(root);
+  return out;
+}
+/** Files under `root` whose bytes hold `needle` (as UTF-8 or as UTF-16). */
+export function filesHolding(root: string, needle: string): string[] {
+  const a = Buffer.from(needle, 'utf8');
+  const b = Buffer.from(needle, 'utf16le');
+  return filesUnder(root).filter((f) => {
+    try { const x = readFileSync(f); return x.includes(a) || x.includes(b); } catch { return false; }
+  });
+}
+
+export function freshData(label = 'win'): string {
+  return freshDir(label);
+}
+export { existsSync };

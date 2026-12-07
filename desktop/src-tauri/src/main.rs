@@ -6,16 +6,50 @@ mod errors;
 mod fsops;
 mod grants;
 mod names;
+mod panel;
 mod shell;
 mod signin;
 mod update;
 mod winfs;
+mod winsys;
 mod words;
 
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use tauri::{Manager, RunEvent, WindowEvent};
+
+// The app's page (job 2, desktop/window), built by Vite into desktop/out/window and carried in the
+// program: `WINDOW_ASSETS`, each file by its path under `/window/`.
+include!(concat!(env!("OUT_DIR"), "/window_assets.rs"));
+
+/// The policy of the app's page (§2k, W10): its own origin and the shell's own channel, nothing else.
+const WINDOW_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+
+/// The page's own scheme: `/window/<file>` from the carried files, with its policy; nothing else.
+fn window_asset(path: &str) -> tauri::http::Response<Vec<u8>> {
+    let rel = path.strip_prefix("/window/").unwrap_or("");
+    let found = WINDOW_ASSETS.iter().find(|(p, _)| *p == rel);
+    let Some((p, bytes)) = found else {
+        return tauri::http::Response::builder().status(404).header("Content-Security-Policy", WINDOW_CSP).body(Vec::new()).unwrap();
+    };
+    let mime = match p.rsplit('.').next().unwrap_or("") {
+        "html" => "text/html; charset=utf-8",
+        "js" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "woff2" => "font/woff2",
+        "svg" => "image/svg+xml",
+        _ => "application/octet-stream",
+    };
+    tauri::http::Response::builder()
+        .status(200)
+        .header("Content-Type", mime)
+        .header("Content-Security-Policy", WINDOW_CSP)
+        .header("X-Content-Type-Options", "nosniff")
+        .header("Cache-Control", "no-store")
+        .body(bytes.to_vec())
+        .unwrap()
+}
 
 /// The adapter (§2b), installed in the main window before Atlas's scripts run.
 const ADAPTER_JS: &str = include_str!("../../bridge/adapter.js");
@@ -38,7 +72,7 @@ fn main() {
             if shell::boot().hidden {
                 return;
             }
-            if let Some(w) = app.get_webview_window("main") {
+            if let Some(w) = app.get_window(shell::WINDOW) {
                 let _ = w.unminimize();
                 let _ = w.show();
                 let _ = w.set_always_on_top(true);
@@ -47,6 +81,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .register_uri_scheme_protocol(shell::WINDOW_SCHEME, |_ctx, req| window_asset(req.uri().path()))
         .manage(shell::Gate::default())
         .invoke_handler(tauri::generate_handler![
             fsops::fs_child,
@@ -74,7 +109,24 @@ fn main() {
             signin::signin_open,
             signin::signin_next,
             signin::signin_reply,
-            signin::signin_cancel
+            signin::signin_cancel,
+            panel::window_observed,
+            panel::window_focus_other,
+            panel::panel_state,
+            panel::panel_record,
+            panel::panel_problems,
+            panel::panel_disconnect,
+            panel::panel_answer,
+            panel::panel_allow_reset,
+            panel::panel_reread,
+            panel::panel_stop,
+            panel::panel_start,
+            panel::panel_connect,
+            panel::panel_unconnect,
+            panel::panel_connect_status,
+            panel::panel_setup,
+            panel::panel_show_file,
+            panel::panel_focus_atlas
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -102,21 +154,34 @@ fn main() {
             #[cfg(not(feature = "test-build"))]
             let adapter = ADAPTER_JS;
             let script = format!("window.__owBoot = {boot_json};\n{adapter}");
-            let main = shell::build_main(&handle, script)?;
-            dialogs::install(&main);
+            let the_panel = panel::Panel::new(handle.clone());
+            app.manage(the_panel.clone());
+            let (window, atlas) = shell::build_window(&handle, script)?;
+            dialogs::install(&window, &atlas);
+            shell::place(&handle);
+            // the bundle job (§2d over the window): the update check and offer, where the port ran them
             update::start(&handle);
+            // Atlas is shown first; then the shell looks for the service (§2c)
+            the_panel.spawn();
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() != "main" {
-                    return;
+            // the window that holds the `atlas` view: its close goes through the port's gate
+            if window.label() != shell::WINDOW {
+                return;
+            }
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    let app = window.app_handle();
+                    if !app.state::<shell::Gate>().allowed.load(Ordering::SeqCst) {
+                        api.prevent_close();
+                        shell::start_gate(app, "close");
+                    }
                 }
-                let app = window.app_handle();
-                if !app.state::<shell::Gate>().allowed.load(Ordering::SeqCst) {
-                    api.prevent_close();
-                    shell::start_gate(app, "close");
+                WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } | WindowEvent::Moved(_) | WindowEvent::Focused(_) => {
+                    shell::place(window.app_handle());
                 }
+                _ => {}
             }
         })
         .build(tauri::generate_context!())
