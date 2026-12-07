@@ -1,6 +1,7 @@
 /**
- * The folder writer's case files (folder spec §3.2, folder format 0.3.26), vendored
- * byte for byte from schema-dist's release `v0.34.1-dist.150` into
+ * The folder writer's case files (folder spec §3.2, folder format 0.3.28), vendored
+ * byte for byte from schema-dist's releases `v0.34.1-dist.150` (id-tail, case-collide)
+ * and `v0.34.1-dist.154` (unsafe-ids, and lone-surrogate-ids, its two half-pair rows) into
  * `tests/fixtures/folder-writer/`: their sha256 first, then the id tail through
  * Atlas's own name function, then the bytes Atlas writes for every id it mints.
  * The store-level replays (unsafe ids, folded names) are
@@ -16,7 +17,8 @@ import { newElementId } from '../../src/store/folder-store';
 const DIR = resolve(process.cwd(), 'tests', 'fixtures', 'folder-writer');
 const SHA_PREFIX: Record<string, string> = {
   'id-tail.cases.json': '9684866e',
-  'unsafe-ids.cases.json': 'de446111',
+  'unsafe-ids.cases.json': 'c79712dd',
+  'lone-surrogate-ids.cases.json': '5e087869',
   'case-collide.cases.json': '6458bd08',
 };
 

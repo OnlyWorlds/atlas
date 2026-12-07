@@ -37,7 +37,18 @@ async function openStore(dir: FileSystemDirectoryHandle): Promise<FsFolderStore>
   return store;
 }
 
-const unsafe = JSON.parse(readFileSync(join(CASES, 'unsafe-ids.cases.json'), 'utf8')) as {
+// Serial 154 keeps the two ids holding half of a surrogate pair in a file of their own (a reader that
+// cannot hold such a string skips that file); Node holds them, so both files run here as one list.
+const readCases = (name: string) => JSON.parse(readFileSync(join(CASES, name), 'utf8')) as {
+  refused: Array<{ id: string; name: string; why: string }>;
+  written?: Array<{ id: string; name: string; path: string }>;
+};
+const unsafeFile = readCases('unsafe-ids.cases.json');
+const loneFile = readCases('lone-surrogate-ids.cases.json');
+const unsafe = {
+  refused: [...unsafeFile.refused, ...loneFile.refused],
+  written: [...(unsafeFile.written ?? []), ...(loneFile.written ?? [])],
+} as {
   refused: Array<{ id: string; name: string; why: string }>;
   written: Array<{ id: string; name: string; path: string }>;
 };
