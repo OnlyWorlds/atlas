@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.64',
+    date: '2026-12-07',
+    theme: 'Two lines read again',
+    entries: [
+      {
+        id: 'ended-key-title-stop',
+        title: 'The sync title for an ended sign-in ends as a sentence',
+        body: 'When your sign-in ended on OnlyWorlds and took a world\'s key with it, the title on the sync status now ends with a full stop, as its neighbours do. The note on 1.125.59 now gives the pause it saved as measured: about 0.15 s.',
+        tags: ['sync', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.125.63',
     date: '2026-12-06',
     theme: 'The parlor among the tools',
@@ -127,7 +140,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'home-centre-one-read',
         title: 'Home reads a world\'s links once on its first screen',
-        body: 'Home\'s picture now finds its centre from the same reading of the world\'s links that the Web uses, instead of reading the world a second time. On a world of about 20,000 elements its first pause is about a fifth of a second shorter.',
+        body: 'Home\'s picture now finds its centre from the same reading of the world\'s links that the Web uses, instead of reading the world a second time. On a world of about 20,000 elements its first pause is about 0.15 s shorter.',
         tags: ['performance'],
       },
     ],
