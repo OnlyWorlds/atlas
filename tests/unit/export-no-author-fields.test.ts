@@ -30,4 +30,17 @@ describe('export leaves the author fields out', () => {
     for (const f of SERVER_AUTHOR_FIELDS) expect(row, f).not.toHaveProperty(f);
     expect(row.created_at).toBe('2026-10-01T00:00:00Z');
   });
+
+  it('keel\'s seal on this member\'s read stays in the folder and leaves no export (folder spec §5 v0.3.29)', async () => {
+    const store = new MockFolderStore();
+    await store.open(null);
+    await store.writeWorldMeta({ name: 'Linked' } as never);
+    const pulled = { id: '00000000-0000-4000-8000-0000000000f2', type: 'character', name: 'Ireena', left_out_seal: 'v1.c2VhbA.eA', updated_at: '2026-12-07T12:00:00Z' };
+    await store.applyServerRecord('character', pulled, '2026-12-07T12:00:00Z');
+    expect(((await store.getElement(pulled.id)) as unknown as Record<string, unknown>).left_out_seal).toBe('v1.c2VhbA.eA');
+    const data = await buildWorldExport(store) as Record<string, unknown>;
+    const row = (data.elements as Record<string, Record<string, unknown>[]>).character[0];
+    expect(row.name).toBe('Ireena');
+    expect(row).not.toHaveProperty('left_out_seal');
+  });
 });

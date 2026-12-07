@@ -34,7 +34,7 @@ import {
 import {
   ALL_ELEMENT_TYPES,
 } from '../core/types';
-import { ATLAS_LOCAL_ONLY_FIELDS, SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS } from '../core/constants';
+import { ATLAS_LOCAL_ONLY_FIELDS, LEFT_OUT_SEAL, SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS } from '../core/constants';
 import { keptOnCreate } from '../core/review-mark';
 import { CorruptFileError, damagedFileSentence, isFileBusyError } from '../store/fs-utils';
 import { isBusyFailure } from './sync-failure-copy';
@@ -1443,7 +1443,7 @@ export class SyncEngine {
     }
     if (fields.length === 0) {
       await this.folder.stampServerUpdatedAt(local.id, local.type, remote.updated_at, local.local_updated_at ?? '',
-        { ...keptOnCreate(remote), ...stampWordOf(remote) }, { asServed: true });
+        { ...keptOnCreate(remote), ...stampWordOf(remote), ...sealAdoptedFrom(remote) }, { asServed: true });
       console.info(`[atlas:sync] ${door}: ${local.type}/${local.id} has no baseline and holds what OnlyWorlds holds; keel's stamp adopted`);
       return { kind: 'adopted' };
     }
@@ -4842,6 +4842,16 @@ function stripServerOnlyFields(record: Record<string, unknown>): Record<string, 
  */
 /** Same content on the wire's terms: server stamps and atlas's local-only fields do not count. */
 /** What keel's answer leaves in the copy with the stamp: a create's proposed mark (conv. 168) and keel's word on the hidden mark (conv. 170). */
+/**
+ * A copy adopted as keel's (the same content, conv. 192) is keel's read: it takes keel's seal with keel's
+ * stamp, or none when keel served none, so its next save sends the seal of the values it now holds
+ * (folder spec §5 v0.3.29). The only place a seal comes from keel without its values landing whole.
+ */
+function sealAdoptedFrom(served: Record<string, unknown>): Record<string, unknown> {
+  const seal = served[LEFT_OUT_SEAL];
+  return { [LEFT_OUT_SEAL]: typeof seal === 'string' && seal !== '' ? seal : undefined };
+}
+
 function keptFrom(answer: unknown, onCreate: boolean): Record<string, unknown> | undefined {
   const kept = { ...(onCreate ? keptOnCreate(answer) : undefined), ...stampKeptOf(answer) };
   return Object.keys(kept).length > 0 ? kept : undefined;
@@ -4861,7 +4871,7 @@ export function diffFieldNames(local: Element, remote: Record<string, unknown>):
   // read-only: a local file that never saw a pull lacks it, and every server
   // write moves the last two, which is not a difference anyone made. keel's
   // hidden mark is said to some readers only: not a difference either.
-  const SKIP = new Set<string>(['id', 'type', 'local_updated_at', 'server_updated_at', 'updated_at', HIDDEN_SHOWN_ONLINE, ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS]);
+  const SKIP = new Set<string>(['id', 'type', 'local_updated_at', 'server_updated_at', 'updated_at', HIDDEN_SHOWN_ONLINE, ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, ...SERVER_SENT_BACK_FIELDS]);
   const keys = new Set<string>([...Object.keys(local), ...Object.keys(remote)]);
   const diff: string[] = [];
   for (const key of keys) {

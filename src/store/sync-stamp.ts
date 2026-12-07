@@ -24,6 +24,7 @@ import { instantOf } from '@onlyworlds/sdk';
 import type { Element } from '../core/types';
 import { HIDDEN_SHOWN_ONLINE, isHiddenMark } from '../core/hidden-mark';
 import { BASELINE_UNKNOWN, readableBaseline } from '../core/baseline-unknown';
+import { LEFT_OUT_SEAL } from '../core/constants';
 
 /**
  * The one ORDERING of two element times (DESIGN_LAWS conv. 190, R1): each read
@@ -113,6 +114,9 @@ export function stampedBody(
   // A first stamp with no answer body (a `/bulk` echo) is a create keel took, which takes the mark or
   // refuses the create: a word left by a cleared baseline (a Keep, a reset, a re-key) never survives it.
   const rec = next as Record<string, unknown>;
+  // A stamp that names the seal says it whole: named as nothing, the copy holds none (an adopted copy
+  // keel served without one). A stamp that does not name it leaves the file's as it was.
+  if (kept && LEFT_OUT_SEAL in kept && kept[LEFT_OUT_SEAL] === undefined) delete rec[LEFT_OUT_SEAL];
   const said = kept !== undefined && HIDDEN_SHOWN_ONLINE in kept;
   if (!said && !existing.server_updated_at) delete rec[HIDDEN_SHOWN_ONLINE];
   if (rec[HIDDEN_SHOWN_ONLINE] !== true || !isHiddenMark(next)) delete rec[HIDDEN_SHOWN_ONLINE];

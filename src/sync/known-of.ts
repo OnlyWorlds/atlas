@@ -8,7 +8,7 @@
  */
 import type { Element } from '../core/types';
 import { PlainError } from '../core/plain-error';
-import { SERVER_AUTHOR_FIELDS } from '../core/constants';
+import { SERVER_AUTHOR_FIELDS, SERVER_SENT_BACK_FIELDS } from '../core/constants';
 import { editedSince } from '../store/sync-stamp';
 import { hasNoBaseline } from '../core/baseline-unknown';
 
@@ -47,7 +47,8 @@ function unset(v: unknown): boolean {
 export function stubShape(record: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(record)) {
-    if (KNOWN_OF_AUTHOR_KEYS.includes(k) || k === 'change_seq') continue;
+    // keel's seal rides a body served whole (keel's D366), never a stub: one carried here would be sent back with a write of nothing.
+    if (KNOWN_OF_AUTHOR_KEYS.includes(k) || k === 'change_seq' || (SERVER_SENT_BACK_FIELDS as readonly string[]).includes(k)) continue;
     if (KNOWN_OF_KEPT_KEYS.includes(k) || !unset(v)) out[k] = v;
   }
   out.known_of = true;

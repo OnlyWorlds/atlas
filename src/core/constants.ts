@@ -254,6 +254,22 @@ export const SERVER_AUTHOR_FIELDS = ['created_by', 'changed_by', 'changed_via', 
 export const SERVER_MARK_FIELDS = ['hidden', 'x_served_trimmed'] as const;
 
 /**
+ * keel's seal on a body served whole to a reader who does not see everything
+ * (`left_out_seal`: folder spec §5 v0.3.29, the `sent_back` list of
+ * `server_fields.json`): an opaque string naming, sealed, the ids left out of
+ * that copy. Unlike `SERVER_MARK_FIELDS` it goes up: a seal and the values it
+ * came with are one copy, so the file keeps it byte for byte with the values
+ * of the read it came from, and a write of those values carries it, which lets
+ * keel keep what this reader never saw. Like them it is never a difference
+ * anyone made (never compared), never taken from a write's answer (the file
+ * keeps the seal of the values it sent), left off keel's stub, and meaningless
+ * in another world or under other ids (an import, an export and a re-key drop
+ * it). A copy adopted as keel's takes keel's seal with keel's stamp.
+ */
+export const SERVER_SENT_BACK_FIELDS = ['left_out_seal'] as const;
+export const LEFT_OUT_SEAL = 'left_out_seal';
+
+/**
  * keel's own record of an element beside who wrote it: the world it is in,
  * when it was made and last changed there, and its commit counter. On disk
  * where a pull wrote them (`created_at` is on a file made here too;

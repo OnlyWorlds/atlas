@@ -12,7 +12,7 @@
  */
 
 import { knownFieldsFor, polymorphicPairFor, relationFieldsFor, scalarKindsFor, type RelationField } from '../editor/field-schema';
-import { isExtensionField, SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS, SPATIAL_TYPES } from '../core/constants';
+import { isExtensionField, SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS, SPATIAL_TYPES } from '../core/constants';
 import { typeName } from '../core/type-words';
 import { fieldLabel } from '@onlyworlds/sdk';
 import { ALL_ELEMENT_TYPES, type Element, type ElementType } from '../core/types';
@@ -26,7 +26,7 @@ const SPATIAL_SAFE = new Set(['x', 'y', 'z', 'order', 'element_type']);
 // world-export envelope — without it a 36-element import shows "36 things to
 // check", one per element (2026-07-23). Reconcile strips them all; the
 // validator's job is only to not cry wolf.
-const SERVER_STAMPS = new Set<string>(['created_at', 'updated_at', 'change_seq', ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS]);
+const SERVER_STAMPS = new Set<string>(['created_at', 'updated_at', 'change_seq', ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, ...SERVER_SENT_BACK_FIELDS]);
 const VALID_TYPE_LIST = ALL_ELEMENT_TYPES.map(t => cap(t)).join(', ');
 
 function cap(s: string): string {
