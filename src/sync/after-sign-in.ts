@@ -11,7 +11,8 @@ import { getState, patchSlice } from '../core/state';
 import { effectiveSyncPaused, saveRegistry, setAccountToken } from '../registry/registry';
 import { isSeatWorld } from '../core/seat';
 import { revokeReplacedToken } from './token-revoke';
-import { WAITS_FOR_SIGN_IN, type ToastManager } from '../ui/toast-manager';
+import { ACCOUNT_WORLDS_LISTED, WAITS_FOR_SIGN_IN, type ToastManager } from '../ui/toast-manager';
+import { landingWorldsListShown } from '../middle/landing-account-worlds';
 import { isAtlasGrounded } from '../core/grounded';
 import { isTourFlagActive } from '../tour/tour-flag';
 import { accountWorldsWhenFetched } from './account-worlds';
@@ -66,7 +67,11 @@ export async function keepSignIn(token: string, username: string, toasts: ToastM
   // Said only once the list has come with worlds in it, and never under the tour.
   const rows = await accountWorldsWhenFetched(token);
   if (!rows?.length || isAtlasGrounded() || isTourFlagActive()) return;
+  // Not said beside the list it points at: on the first screen the list is already there, and the list
+  // takes the line down when the person comes to it (`welcome-panel.ts`).
+  if (landingWorldsListShown()) return;
   toasts.show(`Your worlds on OnlyWorlds (${rows.length}) are listed on the first screen.`, 'info', 0, {
     actions: [{ label: 'Show them', run: () => navigate('#/') }],
+    dedupeKey: ACCOUNT_WORLDS_LISTED,
   });
 }

@@ -494,6 +494,18 @@ test('signing in on a browser with no world points at the first screen, which li
   await expect(page.locator(`[data-landing-world-id="${SHARED_ID}"]`)).toBeVisible();
 });
 
+test('the line pointing at the first screen goes when the person comes to the list by any way', async ({ page }) => {
+  // Not by its own Show them: by the address, as a link to the first screen lands (a live walk saw the
+  // line stand beside the list in Firefox).
+  await mockSharedKeel(page, { memberRole: 'guest', accountHasPin: true });
+  await signInFromSettings(page);
+  const toast = page.locator('.ow-toast', { hasText: 'listed on the first screen' });
+  await expect(toast).toBeVisible();
+  await page.evaluate(() => { location.hash = '#/'; });
+  await expect(page.locator(`[data-landing-world-id="${SHARED_ID}"]`)).toBeVisible();
+  await expect(toast).toHaveCount(0);
+});
+
 test('signing in with an account that has no worlds promises no list', async ({ page }) => {
   await page.route(`${V2}/account/worlds`, route => route.fulfill({ json: { data: [] } }));
   await signInFromSettings(page);

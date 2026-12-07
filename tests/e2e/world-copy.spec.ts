@@ -56,10 +56,15 @@ for (const engine of ['chromium', 'firefox'] as const) {
     await expect.poll(() => activeId(page)).not.toBe(firstId);
     const copyId = (await activeId(page))!;
 
-    // Both rows carry the world's name; the copy's says so, with its day.
+    // Both rows carry the world's name; the copy's says so in one word on one line (its day only when
+    // two copies share a name), and its title gives the day.
     const rows = page.locator('.atlas-row', { hasText: 'Hollow Reach' });
     await expect(rows).toHaveCount(2);
-    await expect(page.locator('.atlas-world-state-chip', { hasText: /^copy, / })).toHaveCount(1);
+    const chip = page.locator('.atlas-world-state-chip', { hasText: /^copy$/ });
+    await expect(chip).toHaveCount(1);
+    await expect(chip).toHaveAttribute('title', /^A view-only copy of "Hollow Reach" from .*2026/);
+    const box = await chip.boundingBox();
+    expect(box!.height).toBeLessThan(20);
 
     // Home and the pill say what it is and where the world itself is; nothing offers an edit or Make online.
     await page.evaluate((wid) => { window.location.hash = `#/w/${wid}`; }, copyId);

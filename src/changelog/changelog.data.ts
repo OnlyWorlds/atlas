@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.66',
+    date: '2026-12-07',
+    theme: 'Room for the name',
+    entries: [
+      {
+        id: 'copy-chip-one-line',
+        title: 'A copy\'s chip in the worlds list sits on one line',
+        body: 'A view-only copy\'s chip now says "copy" on one line, so the world\'s name beside it keeps its room. Its day shows only when two copies of one name are in the list, to tell them apart, and is always in the row\'s tooltip and on its Home.',
+        tags: ['worlds', 'fix'],
+      },
+      {
+        id: 'account-worlds-line-beside-list',
+        title: 'No line about the first screen while you are on it',
+        body: 'After you sign in, the line saying your worlds on OnlyWorlds are listed on the first screen is no longer shown beside that list, and it goes when you come to the list by any way.',
+        tags: ['onboarding', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.125.65',
     date: '2026-12-07',
     theme: 'Folder format 0.3.28',

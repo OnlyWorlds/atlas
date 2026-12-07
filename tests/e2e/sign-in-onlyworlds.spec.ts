@@ -86,6 +86,28 @@ test('Settings: signed in with no password typed, back on the same route, the ex
   expect(await page.evaluate(() => sessionStorage.getItem('ow_signin:atlas'))).toBeNull();
 });
 
+test('back on the first screen from its ended sign-in: the list, and no line pointing at the list', async ({ page }) => {
+  await serveAtlasAtItsOrigin(page, 'code');
+  await page.route('https://www.onlyworlds.com/api/v2/account/worlds**', route => route.fulfill({
+    json: { data: [{ id: 'w-465', name: 'Wren Realm', role: 'owner', member_role: null, public_read: false, keys: [] }] },
+  }));
+  await boot(page, '#/');
+  // The ended sign-in's mark: the account's name kept, no token (sign-in-ended.ts).
+  await page.evaluate(() => {
+    const reg = (window as any).__atlasTestApi.getState().registry;
+    localStorage.setItem('atlas_worlds_registry', JSON.stringify({ ...reg, account_token: null, account_username: 'wren' }));
+  });
+  await page.reload();
+  await page.waitForSelector('.atlas-shell');
+  await page.locator('[data-role="ended-sign-in"]').click();
+  await expect(page.locator('.ow-toast', { hasText: 'Signed in as wren' })).toBeVisible();
+  expect(new URL(page.url()).hash).toBe('#/');
+  await expect(page.locator('[data-landing-world-id="w-465"]')).toBeVisible();
+  await page.waitForFunction(() => (window as any).__atlasTestApi.getState().accountWorlds.status === 'ready');
+  await page.waitForTimeout(300);
+  await expect(page.locator('.ow-toast', { hasText: 'listed on the first screen' })).toHaveCount(0);
+});
+
 test('cancelled on onlyworlds.com: said as a cancel, nothing kept, back on the same route', async ({ page }) => {
   const keel = await serveAtlasAtItsOrigin(page, 'cancel');
   await boot(page, '#/settings/onlyworlds');
