@@ -20,6 +20,7 @@ import { postClose } from '../lib/windows';
 import { createElement, freshAtlas, makeFolderWorld } from '../lib/world';
 import { DESKTOP } from '../lib/launch-md';
 import { runnerOnly } from '../../scripts/runner-guard.cjs';
+import { removeFolder } from '../../service/test/lib/links.mjs';
 
 // the bundle job (§6, §8.6): this file installs and uninstalls; it goes on only where the guard passes
 runnerOnly();
@@ -288,7 +289,7 @@ test('P18: the installer installs into %LOCALAPPDATA%\\Programs\\OnlyWorlds; ins
   } finally {
     rmSync(join(INSTALL_DIR, 'a-person-left-this.txt'), { force: true });
     try { rmdirSync(INSTALL_DIR); } catch { /* not empty, or gone */ }
-    rmSync(probe, { recursive: true, force: true });
+    removeFolder(probe);
     // %LOCALAPPDATA%\OnlyWorlds goes only when this case made it and it is empty now (gate 2's NOTE-R)
     if (!othersBefore) try { rmdirSync(others); } catch { /* not empty: another program's */ }
   }
@@ -315,7 +316,7 @@ test('P18: an install folder inside %LOCALAPPDATA%\\OnlyWorlds is refused, given
       for (let i = 0; i < 60 && existsSync(join(target, 'OnlyWorlds-test.exe')); i++) await sleep(500);
       await sleep(2000);
     }
-    rmSync(probe, { recursive: true, force: true });
+    removeFolder(probe);
     if (!othersBefore) try { rmdirSync(others); } catch { /* not empty: another program's */ }
     if (!PRODUCT_KEY_BEFORE && keyThere(PRODUCT_KEY)) spawnSync('reg', ['delete', PRODUCT_KEY, '/f']);
   }
@@ -354,7 +355,7 @@ test('P18: an install folder the person chose (by /D=, as on the directory page)
       for (let i = 0; i < 60 && existsSync(exe); i++) await sleep(500);
       await sleep(2000);
     }
-    rmSync(chosen, { recursive: true, force: true });
+    removeFolder(chosen);
     if (!PRODUCT_KEY_BEFORE && keyThere(PRODUCT_KEY)) spawnSync('reg', ['delete', PRODUCT_KEY, '/f']);
   }
 });
@@ -436,5 +437,5 @@ test.afterAll(async () => {
   // the installer's own key, only when this check made it
   if (!PRODUCT_KEY_BEFORE && keyThere(PRODUCT_KEY)) spawnSync('reg', ['delete', PRODUCT_KEY, '/f']);
   // the default data folder, only when this check made it
-  if (!DEFAULT_DATA_BEFORE && existsSync(DEFAULT_DATA)) { await sleep(2000); rmSync(DEFAULT_DATA, { recursive: true, force: true }); }
+  if (!DEFAULT_DATA_BEFORE && existsSync(DEFAULT_DATA)) { await sleep(2000); removeFolder(DEFAULT_DATA); }
 });

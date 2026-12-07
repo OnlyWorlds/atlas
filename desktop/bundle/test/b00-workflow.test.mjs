@@ -20,9 +20,20 @@ test('R6: B1\'s pair case runs in install-rows, right after the pair is built, a
   const pair = rows.indexOf('node scripts/run-update-pair.mjs');
   assert.ok(pair > 0, 'the pair is built in install-rows');
   const after = rows.slice(pair);
-  const step = /- name: [^\n]*\n\s+if: \$\{\{ !cancelled\(\) && steps\.guard\.outputs\.present == 'yes' \}\}\n\s+working-directory: desktop\n\s+run: node --test [^\n]*bundle\/test\/b01-b02-builds\.test\.mjs/.exec(after);
+  const step = /- name: [^\n]*\n\s+if: \$\{\{ !cancelled\(\) && [^\n]*steps\.guard\.outputs\.present == 'yes' \}\}\n\s+working-directory: desktop\n\s+run: node --test [^\n]*bundle\/test\/b01-b02-builds\.test\.mjs/.exec(after);
   assert.ok(step, 'a step after the pair runs bundle/test/b01-b02-builds.test.mjs, even when the update checks failed');
   assert.equal(after.slice(0, step.index).includes('- name:'), false, 'it is the very next step');
   const b01 = read(join(DESKTOP, 'bundle', 'test', 'b01-b02-builds.test.mjs'));
   assert.match(b01, /t\.skip\([^)]*install-rows/, 'the skip names the job that runs it instead');
+});
+
+// code gate 3, note 5: `present=yes` is written before the guard's --first, so !cancelled() alone ran
+// this step past a refused guard. It runs only on a guard that passed; !cancelled() stays beside it,
+// since without a status function GitHub adds success(), which would skip it after the pair's update
+// checks failed (R6: whatever they did).
+test('gate 3, note 5: B1\'s and B2\'s pair step runs only on a guard that passed', () => {
+  const rows = job('install-rows');
+  const m = /- name: the pair's file list and versions \(B1, B2\)\n\s+if: ([^\n]+)\n/.exec(rows);
+  assert.ok(m, 'the pair\'s step');
+  assert.match(m[1], /steps\.guard\.outcome == 'success'/, 'only on a guard that passed');
 });

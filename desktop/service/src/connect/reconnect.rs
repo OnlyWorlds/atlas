@@ -40,8 +40,9 @@ fn connected(env: &Env, client: &str) -> bool {
     }
 }
 
-/// Unconnects every client that is connected, by the same road as `unconnect <client>`, and
-/// always writes `reconnect.json`: the clients whose unconnect succeeded, possibly none. Returns
+/// Unconnects every client that is connected, by the same road as `unconnect <client>`, then
+/// writes `reconnect.json` at every run (code gate 3, note 4: a write can fail): the clients whose
+/// unconnect succeeded, possibly none. Returns
 /// the output and whether the file was written: the output lists what was released either way,
 /// with `kept` beside it (gate 1, B-S3: a failed write loses nothing already unconnected).
 pub fn release(env: &Env, service_running: bool) -> (Value, bool) {

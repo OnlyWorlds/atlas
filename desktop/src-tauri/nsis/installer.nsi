@@ -4,7 +4,8 @@
 ; never $LOCALAPPDATA\${PRODUCTNAME}, which other OnlyWorlds tools use; (2) a previous install location
 ; read back from the registry is never that folder either; (3) a shortcut named ${PRODUCTNAME} that points
 ; at another program is never overwritten; (4) the uninstaller always removes the installer's own key
-; (Software\${MANUFACTURER}\${PRODUCTNAME}) and never the manufacturer key above it; (5) an install
+; (Software\${MANUFACTURER}\${PRODUCTNAME}) and never the manufacturer key above it while that holds a
+; key or a value (the bundle job, R7: an empty one, which the install made, goes); (5) an install
 ; folder that is, or sits inside, $LOCALAPPDATA\OnlyWorlds is refused, on the directory page and by /D=.
 Unicode true
 ManifestDPIAware true
@@ -975,9 +976,29 @@ Section Uninstall
 
   ; round B (the owner's ruling, Ask 2d): the installer's own key (its install location and language)
   ; always goes, never the manufacturer key above it or anything else in it
+  ; the bundle job, R7 (the runner's third run): the install's write of its own key makes the
+  ; manufacturer key too, so the uninstall takes that away only when it holds no key and no value (the
+  ; first of each read just before, and /ifempty); another product's key or a value in it keeps it
   ${If} $UpdateMode <> 1
     DeleteRegKey SHCTX "${MANUPRODUCTKEY}"
     DeleteRegKey HKCU "${MANUPRODUCTKEY}"
+    Push $R0
+    Push $R1
+    EnumRegKey $R0 SHCTX "${MANUKEY}" 0
+    EnumRegValue $R1 SHCTX "${MANUKEY}" 0
+    ${If} $R0 == ""
+    ${AndIf} $R1 == ""
+      DeleteRegKey /ifempty SHCTX "${MANUKEY}"
+    ${EndIf}
+    EnumRegKey $R0 HKCU "${MANUKEY}" 0
+    EnumRegValue $R1 HKCU "${MANUKEY}" 0
+    ${If} $R0 == ""
+    ${AndIf} $R1 == ""
+      DeleteRegKey /ifempty HKCU "${MANUKEY}"
+    ${EndIf}
+    Pop $R1
+    Pop $R0
+    ClearErrors
   ${EndIf}
 
   ; Delete app data if the checkbox is selected

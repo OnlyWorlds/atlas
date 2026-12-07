@@ -4,6 +4,7 @@
 // (bundle/runner/), where B3 to B8 read what they do.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { DESKTOP, read, json } from '../lib.mjs';
 
@@ -155,7 +156,21 @@ function afterRelease() {
 }
 
 test('gate 2, note 2: kept false says the AI apps were unconnected but could not be remembered', () => {
-  assert.match(afterRelease(), /OW_Holds \$2 \$1 '"kept":false'\s+\$\{If\} \$2 = 1\s+DetailPrint "[^"]*unconnected, but[^"]*could not remember/);
+  assert.match(afterRelease(), /OW_Holds \$2 \$1 '"kept":false'\s+\$\{If\} \$2 = 1[\s\S]*?DetailPrint "[^"]*unconnected, but[^"]*could not remember/);
+});
+
+test('gate 3, note 3: a release that crashed (an exit other than 0 or 1) keeps a plain line', () => {
+  assert.match(afterRelease(), /\$\{ElseIf\} \$0 != "0"\s+\$\{AndIf\} \$0 != "1"\s+DetailPrint "[^"]*release stopped before it finished[^"]*"/);
+});
+
+test('gate 3, note 3: kept false with nothing released says it could not remember them, and not that any was unconnected', () => {
+  const after = afterRelease();
+  const kept = after.slice(after.indexOf('\'"kept":false\''), after.indexOf('StrCpy $3 ""'));
+  const m = /OW_Holds (\$\w+) \$1 '"released":\[\]'\s+\$\{If\} \1 = 1\s+DetailPrint "([^"]*)"\s+\$\{Else\}\s+DetailPrint "([^"]*)"/.exec(kept);
+  assert.ok(m, 'an empty released read under kept false, a line for each case');
+  assert.match(m[2], /could not remember them/, 'nothing released: could not remember them');
+  assert.doesNotMatch(m[2], /were unconnected/, 'nothing released: no word of any unconnected');
+  assert.match(m[3], /were unconnected, but[^"]*could not remember them/, 'something released: as before');
 });
 
 test('gate 2, note 2: a client in failed is named, whatever the exit (a partial failure exits 0)', () => {
@@ -164,7 +179,53 @@ test('gate 2, note 2: a client in failed is named, whatever the exit (a partial 
     assert.match(after, new RegExp(`OW_Holds \\$2 \\$1 '\\{"client":"${client}"'[\\s\\S]*?${shown}`), `${client} read from failed and named`);
   }
   assert.match(after, /DetailPrint "These AI apps could not be unconnected: \$3/);
-  // read from the output alone: no line of note 2 sits under a test of the exit code but nsExec's "error"
-  const exitTests = [...after.matchAll(/\$\{If\} \$0 ([^\n]+)/g)].map((m) => m[1].trim());
-  assert.deepEqual(exitTests, ['== "error"'], 'the only test of the exit is for a release that could not start');
+  // read from the output alone: no line of note 2 sits under a test of the exit code; the only tests
+  // of the exit are nsExec's "error" and (gate 3, note 3) a release that crashed
+  const exitTests = [...after.matchAll(/\$\{(If|ElseIf|AndIf)\} \$0 ([^\n]+)/g)].map((m) => `${m[1]} ${m[2].trim()}`);
+  assert.deepEqual(exitTests, ['If == "error"', 'ElseIf != "0"', 'AndIf != "1"'], 'the only tests of the exit: a release that could not start, one that crashed');
+});
+
+// R7 (the runner's third run): P18 found HKCU\Software\onlyworlds after the uninstall, made by the
+// install (writing the product key below it makes it) and never removed. The uninstaller now removes
+// it only when it holds no key and no value (Ask 2d's "never the manufacturer key above it" kept for
+// every key that holds anything): read in the template, and in the shipped installer's generated
+// script when one is built.
+test('R7: the uninstaller removes the manufacturer key only when it holds no key and no value, after its own key, outside update mode', () => {
+  const scripts = [['the template', join(DESKTOP, 'src-tauri', 'nsis', 'installer.nsi')]];
+  const generated = join(DESKTOP, 'out', 'installer', 'installer.nsi');
+  if (existsSync(generated)) scripts.push(['the shipped installer\'s generated script', generated]);
+  for (const [name, file] of scripts) {
+    const lines = read(file).split(/\r?\n/).map((l) => l.replace(/^\s*;.*$/, ''));
+    const start = lines.findIndex((l) => /^Section Uninstall\b/.test(l));
+    const end = lines.findIndex((l, i) => i > start && /^SectionEnd\b/.test(l));
+    assert.ok(start >= 0 && end > start, `${name}: its uninstall section`);
+    const un = lines.slice(start, end);
+    const at = (re) => un.findIndex((l) => re.test(l));
+    // every removal of the manufacturer key is the empty-only one
+    const manu = un.map((l, i) => [l.trim(), i]).filter(([l]) => /^DeleteRegKey\b.*"\$\{MANUKEY\}"/.test(l));
+    for (const [l] of manu) assert.match(l, /^DeleteRegKey \/ifempty (SHCTX|HKCU) "\$\{MANUKEY\}"$/, `${name}: ${l}`);
+    for (const root of ['SHCTX', 'HKCU']) {
+      const del = at(new RegExp(`^\\s*DeleteRegKey /ifempty ${root} "\\$\\{MANUKEY\\}"\\s*$`));
+      assert.ok(del >= 0, `${name}: the manufacturer key removed from ${root} when empty`);
+      const own = at(new RegExp(`^\\s*DeleteRegKey ${root} "\\$\\{MANUPRODUCTKEY\\}"`));
+      assert.ok(own >= 0 && own < del, `${name}: ${root}: its own key first`);
+      // by hand too: no subkey and no value, read just before
+      const between = un.slice(own, del).join('\n');
+      const k = new RegExp(`EnumRegKey (\\$\\w+) ${root} "\\$\\{MANUKEY\\}" 0`).exec(between);
+      const v = new RegExp(`EnumRegValue (\\$\\w+) ${root} "\\$\\{MANUKEY\\}" 0`).exec(between);
+      assert.ok(k && v, `${name}: ${root}: its first subkey and first value read`);
+      const cond = between.slice(Math.max(k.index, v.index));
+      assert.ok(cond.includes(`\${If} ${k[1]} == ""`) || cond.includes(`\${AndIf} ${k[1]} == ""`), `${name}: ${root}: removed only with no subkey`);
+      assert.ok(cond.includes(`\${If} ${v[1]} == ""`) || cond.includes(`\${AndIf} ${v[1]} == ""`), `${name}: ${root}: removed only with no value`);
+      // outside update mode: inside the ${If} $UpdateMode <> 1 that holds its own key's removal
+      const mode = un.slice(0, own).map((l, i) => [l, i]).filter(([l]) => /\$\{If\} \$UpdateMode <> 1/.test(l)).pop();
+      assert.ok(mode, `${name}: ${root}: under a test of update mode`);
+      let depth = 0;
+      for (let i = mode[1]; i <= del; i++) {
+        if (/^\s*\$\{If\}/.test(un[i])) depth += 1;
+        if (/^\s*\$\{EndIf\}/.test(un[i])) depth -= 1;
+        assert.ok(depth >= 1 || i === mode[1], `${name}: ${root}: still inside the update-mode test at line ${start + i + 1}`);
+      }
+    }
+  }
 });

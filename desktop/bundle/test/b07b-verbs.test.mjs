@@ -233,3 +233,9 @@ test('gate 2, note 1: the service\'s LAUNCH.md names release\'s output as it is'
   assert.match(launch, /exits 1 when `kept` is false/);
   assert.match(launch, /released from some of its files and not others is listed in both/);
 });
+
+test('gate 3, note 4: LAUNCH.md says when release writes reconnect.json, as it is: at every run, kept saying whether the write succeeded', () => {
+  const launch = readFileSync(new URL('../../service/LAUNCH.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(!launch.includes('always writes `reconnect.json`'), 'no "always writes": a write can fail (kept false)');
+  assert.match(launch, /`connect release` unconnects every AI app that is connected, then writes `reconnect.json` `\{"clients", "service_running", "written"\}` at every run, none connected included \(`kept` below says whether that write succeeded\)/);
+});

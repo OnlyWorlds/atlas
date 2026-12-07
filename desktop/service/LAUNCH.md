@@ -23,8 +23,9 @@ the official Windows x64 build, its SHA-256 checked against that release's `SHAS
   §8.4 gives them, and `reconnect.json` and the two verbs' output as the bundle job's §8.10 gives them,
   are a contract: a later installer runs this version's verbs, and a later upgrade this version's
   uninstaller.
-- `connect release` unconnects every AI app that is connected and always writes `reconnect.json`
-  `{"clients", "service_running", "written"}`; it prints
+- `connect release` unconnects every AI app that is connected, then writes `reconnect.json`
+  `{"clients", "service_running", "written"}` at every run, none connected included (`kept` below
+  says whether that write succeeded); it prints
   `{"released":[…],"failed":[{"client":…,"code":…}],"kept":true|false}` and exits 1 when `kept` is false
   (the file could not be written: what was released is still listed, and will not come back by itself).
   A client released from some of its files and not others is listed in both `released` and `failed`.

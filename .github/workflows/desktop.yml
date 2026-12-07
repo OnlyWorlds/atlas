@@ -171,7 +171,7 @@ jobs:
       # B1's and B2's cases of the pair, which skip in the windows job (the pair is built here only):
       # right after the pair is built, whatever the port's update checks in that step did
       - name: the pair's file list and versions (B1, B2)
-        if: ${{ !cancelled() && steps.guard.outputs.present == 'yes' }}
+        if: ${{ !cancelled() && steps.guard.outcome == 'success' && steps.guard.outputs.present == 'yes' }}
         working-directory: desktop
         run: node --test --test-concurrency=1 bundle/test/b01-b02-builds.test.mjs
       - name: the install, upgrade, update and uninstall rows

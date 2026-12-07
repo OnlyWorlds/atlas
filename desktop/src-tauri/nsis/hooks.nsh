@@ -325,10 +325,20 @@ Var OwFoundRunning
       ${If} $0 == "error"
         ; nsExec could not start it at all (gate 1, A-N3)
         DetailPrint "The AI apps could not be unconnected: OnlyWorlds's release could not be started; the uninstall goes on."
+      ${ElseIf} $0 != "0"
+      ${AndIf} $0 != "1"
+        ; it started and did not end as release ends (0, or 1 with kept false): a crash (gate 3, note 3)
+        DetailPrint "OnlyWorlds's release stopped before it finished (exit $0), so the AI apps may not all be unconnected; the uninstall goes on."
       ${EndIf}
       !insertmacro OW_Holds $2 $1 '"kept":false'
       ${If} $2 = 1
-        DetailPrint "The AI apps were unconnected, but OnlyWorlds could not remember them, so they will not be connected again by themselves."
+        ; nothing released: nothing was unconnected, only the file was not written (gate 3, note 3)
+        !insertmacro OW_Holds $3 $1 '"released":[]'
+        ${If} $3 = 1
+          DetailPrint "No AI app was connected, and OnlyWorlds could not remember them; nothing changes for the AI apps."
+        ${Else}
+          DetailPrint "The AI apps were unconnected, but OnlyWorlds could not remember them, so they will not be connected again by themselves."
+        ${EndIf}
       ${EndIf}
       ; the clients in failed: each a {"client":…} object there, and nowhere else in the output
       StrCpy $3 ""

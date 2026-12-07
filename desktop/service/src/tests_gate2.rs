@@ -64,14 +64,39 @@ mod g2_m1 {
             std::fs::remove_dir(link).unwrap();
             self.0.retain(|l| l != link);
         }
+        /// Every link still held, each removed as the link alone; a line for each that would not go
+        /// (code gate 3, note 1), which is left in place, a link.
+        fn remove_all(&mut self) -> Vec<String> {
+            let mut said = vec![];
+            for l in self.0.drain(..) {
+                if let Err(e) = std::fs::remove_dir(&l) {
+                    said.push(format!(
+                        "g2_m1: the junction {} could not be removed as a link ({e}); it is left in place: remove it alone (rmdir on the link), never by walking it",
+                        l.display()
+                    ));
+                }
+            }
+            said
+        }
     }
 
     impl Drop for Links {
         fn drop(&mut self) {
-            for l in self.0.drain(..) {
-                let _ = std::fs::remove_dir(&l);
+            // on standard error, where cargo shows it beside the test's own failure (code gate 3, note 1)
+            for line in self.remove_all() {
+                eprintln!("{line}");
             }
         }
+    }
+
+    /// Code gate 3, note 1: a link the guard could not remove is said, by name, never passed over.
+    #[test]
+    fn g3_n1_a_link_the_guard_could_not_remove_is_said() {
+        let gone = crate::tests_anywhere::temp("g3n1").join("no-link-here");
+        let mut links = Links(vec![gone.clone()]);
+        let said = links.remove_all();
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].contains(&gone.display().to_string()), "{said:?}");
     }
 
     fn outside_body(world: &Path) -> String {
@@ -113,7 +138,9 @@ mod g2_m1 {
             |_| {},
         )
         .unwrap();
-        // every junction this test makes, removed on every way out (dropped last of all)
+        // every junction this test makes, removed on every way out: declared after `dir` and `child`,
+        // so dropped before them (Rust drops locals in reverse order), and each junction goes before
+        // the child is ended
         let mut links = Links(vec![]);
         let folder = win(&world);
         let r = child.ask("whole", json!({"set": 1, "folder": folder})).await.unwrap();

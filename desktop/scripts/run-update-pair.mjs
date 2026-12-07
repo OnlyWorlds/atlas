@@ -4,11 +4,12 @@
 // and "file and feed entry together" cases, then suite/shipped/update.spec.ts.
 //   node desktop/scripts/run-update-pair.mjs [--no-build]   (OW_PAIR_GREP=<a case's words> runs that case alone)
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DESKTOP, OUT, REPO } from './build.mjs';
 import { makeThrowawayKey } from './throwaway-key.mjs';
+import { removeFolder } from '../service/test/lib/links.mjs';
 
 const N1 = process.env.OW_PAIR_N1 || '1.125.52';
 const a = makeThrowawayKey();
@@ -38,8 +39,8 @@ try {
   writeFileSync(join(other, 'changed.sig'), readFileSync(changedFile + '.sig'));
   run('node', [JSON.stringify(join(REPO, 'node_modules', '@playwright', 'test', 'cli.js')), 'test', '-c', 'suite/playwright.shipped.config.ts', 'shipped/update.spec.ts', ...(process.env.OW_PAIR_GREP ? ['-g', JSON.stringify(process.env.OW_PAIR_GREP)] : [])], { OW_PAIR_OTHER_SIG_DIR: other });
 } finally {
-  rmSync(a.dir, { recursive: true, force: true });
-  rmSync(b.dir, { recursive: true, force: true });
+  removeFolder(a.dir);
+  removeFolder(b.dir);
   // the copies signed with the other key go too
-  if (other) rmSync(other, { recursive: true, force: true });
+  if (other) removeFolder(other);
 }
