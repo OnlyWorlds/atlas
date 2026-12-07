@@ -1,9 +1,10 @@
 # Runs one program as the standard user the job made (the bundle job, section 6), with that user's own
-# environment: Start-Process hands the child the caller's, so USERPROFILE, LOCALAPPDATA, APPDATA, TEMP
-# and TMP are set here from the user's own known folders; GITHUB_ACTIONS, RUNNER_ENVIRONMENT and
-# RUNNER_TEMP come over from the caller. Started by bundle/runner/users.mjs through
-# Start-Process -Credential -LoadUserProfile; exits with the program's exit code. Its standard output
-# and error go to -Out.
+# environment: USERPROFILE, LOCALAPPDATA, APPDATA, TEMP and TMP are set here from the user's own known
+# folders. Started by bundle/runner/users.mjs through Start-Process -Credential -LoadUserProfile, which
+# gives this script the user's environment and none of the caller's: the caller's GITHUB_ACTIONS,
+# RUNNER_ENVIRONMENT, RUNNER_TEMP, CI and the run's own OW_ names come as -EnvB64 (base64 of a JSON
+# object) and are set here (the runner's seventh run: the rows' guard read no GITHUB_ACTIONS). Exits
+# with the program's exit code. Its standard output and error go to -Out.
 #
 # The arguments come as base64 of a JSON list: a JSON list inside -ArgumentList's one command line
 # lost its double quotes to Windows' parser (the runner's sixth run: node was handed
@@ -13,10 +14,15 @@
 param(
   [Parameter(Mandatory = $true)][string]$Exe,
   [string]$ArgsB64 = '',
+  [string]$EnvB64 = '',
   [string]$Cwd = '',
   [Parameter(Mandatory = $true)][string]$Out
 )
 $ErrorActionPreference = 'Stop'
+if ($EnvB64) {
+  $carried = ConvertFrom-Json ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($EnvB64)))
+  foreach ($prop in $carried.PSObject.Properties) { [Environment]::SetEnvironmentVariable($prop.Name, [string]$prop.Value, 'Process') }
+}
 $env:USERPROFILE = [Environment]::GetFolderPath('UserProfile')
 $env:LOCALAPPDATA = [Environment]::GetFolderPath('LocalApplicationData')
 $env:APPDATA = [Environment]::GetFolderPath('ApplicationData')

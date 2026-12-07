@@ -54,7 +54,12 @@ export function makeUser() {
 export function asUser(user, exe, args = [], { cwd = '', tag = 'run', timeoutMs = 600000 } = {}) {
   const log = join(user.out, `${tag}-${Date.now()}.log`);
   const b64 = Buffer.from(JSON.stringify(args), 'utf8').toString('base64');
-  const inner = `-NoProfile -ExecutionPolicy Bypass -File "${join(here, 'as-user.ps1')}" -Exe "${exe}" -ArgsB64 ${b64} -Cwd "${cwd}" -Out "${log}"`;
+  // -Credential hands the script the user's environment and none of the caller's: the runner's names
+  // and the run's own OW_ ones are carried by name (never the user's password).
+  const carried = Object.fromEntries(Object.entries(process.env)
+    .filter(([k]) => /^(GITHUB_ACTIONS|RUNNER_ENVIRONMENT|RUNNER_TEMP|CI)$/i.test(k) || (/^OW_/i.test(k) && k.toUpperCase() !== 'OW_ROW_PW')));
+  const envB64 = Buffer.from(JSON.stringify(carried), 'utf8').toString('base64');
+  const inner = `-NoProfile -ExecutionPolicy Bypass -File "${join(here, 'as-user.ps1')}" -Exe "${exe}" -ArgsB64 ${b64} -EnvB64 ${envB64} -Cwd "${cwd}" -Out "${log}"`;
   const script = `$c = New-Object System.Management.Automation.PSCredential('${user.name}', (ConvertTo-SecureString $env:OW_ROW_PW -AsPlainText -Force)); `
     + `$p = Start-Process -FilePath powershell -ArgumentList '${inner.replace(/'/g, "''")}' -Credential $c -LoadUserProfile -WorkingDirectory '${REPO}' -WindowStyle Hidden -PassThru; `
     + `$null = $p.Handle; if (-not $p.WaitForExit(${timeoutMs})) { Stop-Process -Id $p.Id -Force; exit 124 }; exit $p.ExitCode`;
