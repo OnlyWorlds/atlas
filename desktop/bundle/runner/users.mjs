@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, existsSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { runnerOnly } from '../../scripts/runner-guard.cjs';
@@ -44,14 +44,24 @@ export function makeUser() {
   return { name, pw, out };
 }
 
-/** Runs `exe args` as the user, with its own environment (as-user.ps1); its exit code and output. */
-export function asUser(user, exe, args = [], { cwd = '', tag = 'run' } = {}) {
+/**
+ * Runs `exe args` as the user, with its own environment (as-user.ps1); its exit code and output.
+ * The arguments go as base64 of their JSON list (a JSON list in -ArgumentList's command line lost its
+ * quotes to Windows' parser: the runner's sixth run). The wait is for that one process, never
+ * Start-Process -Wait, which waits for every process it started (the service a `launch` leaves
+ * running), and it ends at `timeoutMs` with code 124. One line per call says what ran and how it ended.
+ */
+export function asUser(user, exe, args = [], { cwd = '', tag = 'run', timeoutMs = 600000 } = {}) {
   const log = join(user.out, `${tag}-${Date.now()}.log`);
-  const inner = `-NoProfile -ExecutionPolicy Bypass -File "${join(here, 'as-user.ps1')}" -Exe "${exe}" -ArgsJson '${JSON.stringify(args).replace(/'/g, "''")}' -Cwd "${cwd}" -Out "${log}"`;
+  const b64 = Buffer.from(JSON.stringify(args), 'utf8').toString('base64');
+  const inner = `-NoProfile -ExecutionPolicy Bypass -File "${join(here, 'as-user.ps1')}" -Exe "${exe}" -ArgsB64 ${b64} -Cwd "${cwd}" -Out "${log}"`;
   const script = `$c = New-Object System.Management.Automation.PSCredential('${user.name}', (ConvertTo-SecureString $env:OW_ROW_PW -AsPlainText -Force)); `
-    + `$p = Start-Process -FilePath powershell -ArgumentList '${inner.replace(/'/g, "''")}' -Credential $c -LoadUserProfile -WorkingDirectory '${REPO}' -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode`;
+    + `$p = Start-Process -FilePath powershell -ArgumentList '${inner.replace(/'/g, "''")}' -Credential $c -LoadUserProfile -WorkingDirectory '${REPO}' -WindowStyle Hidden -PassThru; `
+    + `$null = $p.Handle; if (-not $p.WaitForExit(${timeoutMs})) { Stop-Process -Id $p.Id -Force; exit 124 }; exit $p.ExitCode`;
+  const t0 = Date.now();
   const r = ps(script, { OW_ROW_PW: user.pw });
   const output = existsSync(log) ? readFileSync(log, 'utf8') : r.stderr;
+  console.log(`# as the standard user (${tag}): ${basename(exe)} ${args.length} argument(s), code ${r.status} in ${Date.now() - t0} ms`);
   return { code: r.status, output };
 }
 

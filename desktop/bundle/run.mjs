@@ -25,7 +25,9 @@ const [, , kind = 'anywhere', ...only] = process.argv;
 // dropped here, before any child starts, and what was dropped is printed.
 if (process.platform === 'win32' && process.env.PSModulePath) {
   const parts = process.env.PSModulePath.split(';');
-  const seven = (p) => /[\\/]PowerShell[\\/](7[^\\/]*[\\/])?Modules[\\/]?$/i.test(p);
+  // 7's own folders only: Documents\PowerShell, Program Files\PowerShell and PowerShell\7*; another
+  // program's ...\PowerShell\Modules (SQL Server's tools) stays.
+  const seven = (p) => /[\\/](Documents|Program Files)[\\/]PowerShell[\\/]Modules[\\/]?$/i.test(p) || /[\\/]PowerShell[\\/]7[^\\/]*[\\/]Modules[\\/]?$/i.test(p);
   const dropped = parts.filter(seven);
   if (dropped.length) {
     process.env.PSModulePath = parts.filter((p) => !seven(p)).join(';');
@@ -65,7 +67,7 @@ if (kind === 'anywhere') {
     ok = run(process.execPath, ['--test', '--test-concurrency=1', '--test-timeout=1800000', ...files(join('runner', 'elevated'))]) && ok;
     const user = makeUser();
     try {
-      const r = asUser(user, process.execPath, [join(here, 'run.mjs'), 'rows', ...only], { cwd: join(here, '..'), tag: 'rows' });
+      const r = asUser(user, process.execPath, [join(here, 'run.mjs'), 'rows', ...only], { cwd: join(here, '..'), tag: 'rows', timeoutMs: 45 * 60000 });
       console.log(r.output);
       ok = r.code === 0 && ok;
     } finally {
