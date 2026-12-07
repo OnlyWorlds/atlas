@@ -3504,6 +3504,10 @@ button.atlas-element-sync-dot {
   color: var(--atlas-text-muted);
   margin-left: 6px;
   font-weight: 700;
+  /* A chip is one line: the name beside it is what gives way, to its ellipsis (a copy's
+     chip wrapped to two lines at 1440 px and cut the name anyway). */
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .atlas-world-state-chip.api-linked {

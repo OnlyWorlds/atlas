@@ -19,6 +19,12 @@ import { signInEndedHtml } from '../ui/sign-in-ended-ways';
 
 export const LANDING_WORLDS_HEAD = 'Your worlds on OnlyWorlds';
 
+/** Whether the first screen's list of the account's worlds is drawn on screen now (asked of the page, not the route). */
+export function landingWorldsListShown(doc: Document = document): boolean {
+  const list = doc.querySelector<HTMLElement>('.atlas-landing-worlds-list');
+  return !!list && list.getClientRects().length > 0;
+}
+
 /** The block's markup for this state, or '' when there is nothing to say. */
 export function landingAccountWorldsHtml(state: AppState): string {
   if (!state.registry.account_token) {

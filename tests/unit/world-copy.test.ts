@@ -4,7 +4,7 @@
  * said, `writable: false`, every other key kept, never a link.
  */
 import { describe, expect, it } from 'vitest';
-import { copyChip, copyLine, copyMarkOnOpen, copyOfMeta, copyWorldJson, openedCopyLine, sameCopy, worldIsCopiedBy } from '../../src/core/world-copy';
+import { copyChip, copyLine, copyMarkOnOpen, copyNamesShared, copyOfMeta, copyWorldJson, openedCopyLine, sameCopy, worldIsCopiedBy } from '../../src/core/world-copy';
 import { entryIsViewOnly } from '../../src/core/view-only';
 import type { WorldRegistryEntry } from '../../src/core/types';
 
@@ -82,8 +82,22 @@ describe('the same copy, and the words', () => {
     // The doors' success line is the same family, the name quoted (a colon in it read as the sentence's).
     expect(openedCopyLine('Blood Meridian: the scalp country, 1849-50', { world_id: WID })).toBe('Opened a view-only copy of "Blood Meridian: the scalp country, 1849-50".');
     expect(openedCopyLine('Blood Meridian: the scalp country, 1849-50', { world_id: WID, at: AT })).toMatch(/^Opened a view-only copy of "Blood Meridian: the scalp country, 1849-50" from .*2026\.$/);
+    // The chip is one word, so it stays on one line beside the name; its day only to tell two copies of one name apart.
     expect(copyChip({})).toBe('copy');
-    expect(copyChip({ at: AT })).toMatch(/^copy, /);
+    expect(copyChip({ at: AT })).toBe('copy');
+    expect(copyChip({}, true)).toBe('copy');
+    expect(copyChip({ at: AT }, true)).toMatch(/^copy, \S/);
+  });
+
+  it('names the copies whose name another copy in the list shares, any case, a world of that name aside', () => {
+    const shared = copyNamesShared([
+      { name: 'Hollow Reach' },
+      { name: 'Hollow Reach', copy_of: { world_id: WID, at: AT } },
+      { name: 'Tern', copy_of: { world_id: WID } },
+      { name: ' tern ', copy_of: { world_id: WID, at: AT } },
+      { name: 'Alone', copy_of: { world_id: WID, at: AT } },
+    ]);
+    expect([...shared]).toEqual(['tern']);
   });
 
   it('knows the world a copy copies by its own id or its link', () => {

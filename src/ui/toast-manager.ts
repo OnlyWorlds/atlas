@@ -16,6 +16,13 @@ type ToastType = 'success' | 'error' | 'info';
  */
 export const WAITS_FOR_SIGN_IN = 'waits-for-sign-in';
 
+/**
+ * The key of the line after a sign-in that points at the first screen's list of the account's worlds
+ * (`after-sign-in.ts`): the list takes it down when it is drawn on screen (`welcome-panel.ts`), so the
+ * line never stands beside the list it points at.
+ */
+export const ACCOUNT_WORLDS_LISTED = 'account-worlds-listed';
+
 export interface ToastAction {
   label: string;
   run: () => void | Promise<void>;

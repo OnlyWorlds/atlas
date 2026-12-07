@@ -20,13 +20,13 @@ import { finishSetupDoor, openAddWorldChooser, runAddWorldAction } from '../setu
 import { isAtlasGrounded } from '../core/grounded';
 import { heldSeats } from '../core/held-seats';
 import { isTourFlagActive } from '../tour/tour-flag';
-import { toastManager } from '../ui/toast-manager';
+import { ACCOUNT_WORLDS_LISTED, toastManager } from '../ui/toast-manager';
 import { showProblem } from '../ui/problem-fixes';
 import { isNarrowSidebar, openDrawer } from '../layout/narrow-layout';
 import { isCoarsePointer } from '../core/pointer';
 import { lanternLineHtml } from '../core/ow-site';
 import { appWords } from '../core/app-words';
-import { landingAccountWorldsHtml } from './landing-account-worlds';
+import { landingAccountWorldsHtml, landingWorldsListShown } from './landing-account-worlds';
 import { handleSignInEndedClick } from '../ui/sign-in-ended-ways';
 import { openAccountWorld, refreshAccountWorlds, remoteAccountWorlds } from '../sync/account-worlds';
 
@@ -60,6 +60,10 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
   // against innerHTML, which the browser re-serializes (compared with it,
   // every notify rebuilt the rows and a focused row lost its focus).
   let lastAccountBlock = '';
+  // The list of the account's worlds, once drawn, takes down the line after a sign-in that points at it.
+  const listDrawn = (): void => {
+    if (landingWorldsListShown()) toastManager.dismiss(ACCOUNT_WORLDS_LISTED);
+  };
 
   // The landing's account rows open as the sidebar's do, owned or shared.
   root.addEventListener('click', (e) => {
@@ -167,6 +171,7 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
         if (accountBlock !== lastAccountBlock) block.innerHTML = accountBlock;
         lastAccountBlock = accountBlock;
         block.hidden = accountBlock === '';
+        listDrawn();
         return;
       }
       landingKey = key;
@@ -250,6 +255,7 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
           </div>
         </div>
       `;
+      listDrawn();
       const tourBtn = root.querySelector<HTMLButtonElement>('[data-action="start-tour"]')!;
       // A window that refuses browser storage (a Firefox private window), or
       // whose storage is full, says why up front rather than on a click

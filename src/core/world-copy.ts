@@ -84,10 +84,28 @@ export function copyDay(at: string | undefined): string | null {
   return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-/** The worlds list's chip: "copy, 24 Oct", or "copy" with no day. */
-export function copyChip(copy: CopyOf): string {
-  if (!isTime(copy.at)) return 'copy';
+/**
+ * The worlds list's chip: "copy", one short word like the row's other chips, so it stays on one line
+ * and leaves the name its room (the day is in the row's title and on Home). With `withDay`, for a copy
+ * whose name another copy in the list shares: "copy, 24 Oct", which tells the two apart ("copy" when
+ * it has no day).
+ */
+export function copyChip(copy: CopyOf, withDay = false): string {
+  if (!withDay || !isTime(copy.at)) return 'copy';
   return `copy, ${new Date(copy.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
+}
+
+/** The names (trimmed, any case) that more than one copy in the list carries: their chips say their day. */
+export function copyNamesShared(worlds: readonly { name?: string; copy_of?: CopyOf | null }[]): Set<string> {
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const w of worlds) {
+    if (!w.copy_of) continue;
+    const key = (w.name ?? '').trim().toLowerCase();
+    if (seen.has(key)) shared.add(key);
+    seen.add(key);
+  }
+  return shared;
 }
 
 /** The same copy already here: same world, same time. A copy with no time is never "the same" as another. */

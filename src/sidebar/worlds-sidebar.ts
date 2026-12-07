@@ -30,7 +30,7 @@ import { deleteWorldEntry, effectiveSyncPaused, saveRegistry, setActiveWorld, se
 import { ELockHeld, FsFolderStore } from '../store/folder-store-fs';
 import { isPlainError } from '../core/plain-error';
 import { deleteHandle, ensureWritable, queryWritable } from '../store/handle-vault';
-import { copyChip, copyLine } from '../core/world-copy';
+import { copyChip, copyLine, copyNamesShared } from '../core/world-copy';
 import { dropHeldSeat, heldSeat, heldSeatBusy, heldSeats, type HeldSeat } from '../core/held-seats';
 import { SEAT_REMOVE_WHERE, SEAT_SECRET_MISSING_LINE } from '../core/seat';
 import { resumeWaitLine, waitsOnPin } from '../core/saves-online';
@@ -442,8 +442,10 @@ export function mountWorldsBody(mount: WorldsBodyMount): () => void {
       return (a.name ?? '').localeCompare(b.name ?? '');
     });
     const globalPaused = !!state.registry.sync_pause_all;
+    const sharedCopyNames = copyNamesShared(sorted);
     setHtml(listEl, sorted
-      .map(w => renderRow(w, w.id === activeId, route.mode === 'settings' && w.id === activeId, globalPaused))
+      .map(w => renderRow(w, w.id === activeId, route.mode === 'settings' && w.id === activeId, globalPaused,
+        !!w.copy_of && sharedCopyNames.has((w.name ?? '').trim().toLowerCase())))
       .join('') + held);
   }
 
@@ -549,7 +551,7 @@ function addIconButton(
 export const PIN_WAITS_CHIP_TITLE = 'Does not save to OnlyWorlds yet. Add your World PIN to save it there.';
 
 /** One world's row (exported for the not-online readers' unit, 1.125.0). */
-export function renderRow(world: WorldRegistryEntry, active: boolean, _settingsActive: boolean, globalPaused: boolean): string {
+export function renderRow(world: WorldRegistryEntry, active: boolean, _settingsActive: boolean, globalPaused: boolean, copyWithDay = false): string {
   // `cloud_off` (strike-through cloud) when this world is paused — either by
   // its own toggle or by the global "pause all sync" master switch. Local-only
   // worlds always render `folder` regardless of pause state (no sync to pause).
@@ -561,8 +563,8 @@ export function renderRow(world: WorldRegistryEntry, active: boolean, _settingsA
   // one the browser cleared says so in the row, never "folder".
   const inBrowser = isBrowserWorld(world);
   const cleared = inBrowser && !!world.cleared_at && world.demo !== true;
-  // A view-only copy (conv. 177): the eye, and a chip with its day, so two
-  // rows of one name say which is the world and which the copy.
+  // A view-only copy (conv. 177): the eye, and a chip, so two rows of one name say which is the world
+  // and which the copy; the chip says its day only where two copies share a name (`copyNamesShared`).
   const copy = world.copy_of;
   // Linked, and waiting on the World PIN (1.125.0): nothing saves to OnlyWorlds yet, so the row shows where
   // its changes are kept and a chip that says so; its sync controls stay (they are keyed to the link).
@@ -578,7 +580,7 @@ export function renderRow(world: WorldRegistryEntry, active: boolean, _settingsA
   const stateChip = cleared
     ? (import.meta.env.VITE_ATLAS_SHELL ? `<span class="atlas-world-state-chip cleared" title="${appWords('rows.clearedChip')}">cleared</span>` : '<span class="atlas-world-state-chip cleared" title="Cleared by this browser">cleared</span>')
     : copy
-    ? `<span class="atlas-world-state-chip view-only" title="${escapeAttr(copyLine(world.name, copy, false))}">${escapeText(copyChip(copy))}</span>`
+    ? `<span class="atlas-world-state-chip view-only" title="${escapeAttr(copyLine(world.name, copy, false))}">${escapeText(copyChip(copy, copyWithDay))}</span>`
     : viewOnly
     ? '<span class="atlas-world-state-chip view-only">view</span>'
     : pinWaits
