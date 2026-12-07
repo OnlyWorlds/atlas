@@ -34,7 +34,7 @@
  *     verify the cursor advances (probed 2026-07-12, the silent-replay trap).
  */
 
-import { ATLAS_LOCAL_ONLY_FIELDS, SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS } from '../core/constants';
+import { ATLAS_LOCAL_ONLY_FIELDS, LEFT_OUT_SEAL, SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS } from '../core/constants';
 import { relationFieldsFor } from '../editor/field-schema';
 import type { ElementType } from '../core/types';
 import type { OwApiClient, BulkItem, BulkResult, ChangesPage, WorldMetaWire } from './sync-engine';
@@ -262,6 +262,9 @@ export function toV2WireShape(
     // The checked mark the same way: a keeper writes it, so an older copy pushed back over a newer check
     // would rewrite who checked it (and keel refuses that from a writer below co-builder).
     if (op === 'update' && (k === PROPOSED_MARK || k === CHECKED_MARK)) continue;
+    // keel's seal goes back with a write of the values it came with (folder spec §5 v0.3.29): an
+    // update. A create's values came from no read of this row, so it carries none.
+    if (op === 'create' && k === LEFT_OUT_SEAL) continue;
     out[rename.get(k) ?? k] = v;
   }
   // The hidden mark goes up on the create only (folder spec §4.8; keel takes it there and ignores

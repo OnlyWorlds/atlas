@@ -252,6 +252,8 @@ export class FakeOwApiClient implements OwApiClient {
     // for "clear this field" (real OW would interpret the missing key as
     // "no change", FakeOwApiClient would otherwise apply it as "clear").
     const wireBody = stripUndefined(body);
+    // The adapter sends no seal on a create (`toV2WireShape`): mirrored, so a create here is what keel sees.
+    delete wireBody.left_out_seal;
     this.calls.push({ method: 'create', type, body: { ...wireBody } });
     if (this.strictUpdateLinks) this.throwIfDanglingOnUpdate(String(wireBody.id ?? ''), wireBody);
     // Mirror real OW: pin requires element_type whenever element_id is set.
@@ -349,7 +351,9 @@ export class FakeOwApiClient implements OwApiClient {
     }
     stale();
     // keel (probed live): an update ignores `hidden` both ways; only the site's Hide moves it.
-    const { hidden: _ignored, ...patch } = wireBody;
+    // keel reads a sent seal (folder format 0.3.29) and never stores it as a field: a seal reaches this
+    // fake's copy only by `__server_mutate`, so a test never reads its own seal back as keel's.
+    const { hidden: _ignored, left_out_seal: _seal, ...patch } = wireBody;
     const next: ServerRecord = this.stampDoors({ ...existing, ...patch, ...this.writeDoor, id, type, updated_at: this.clock() });
     m.set(id, next);
     this.appendUpsert(next);
@@ -715,6 +719,7 @@ export class FakeOwApiClient implements OwApiClient {
     let anyError = false;
     for (const it of items) {
       const wireBody = stripUndefined(it.element);
+      delete wireBody.left_out_seal; // a create carries none (the adapter's rule)
       const id = (wireBody.id as string) ?? cryptoRandomId();
       // An id hidden from this key: the item is 404, nothing made (keel's /bulk, 2026-10-20).
       if (this.outOfView.has(id)) {

@@ -24,6 +24,7 @@ import { instantOf } from '@onlyworlds/sdk';
 import type { Element } from '../core/types';
 import { HIDDEN_SHOWN_ONLINE, isHiddenMark } from '../core/hidden-mark';
 import { BASELINE_UNKNOWN, readableBaseline } from '../core/baseline-unknown';
+import { LEFT_OUT_SEAL } from '../core/constants';
 
 /**
  * The one ORDERING of two element times (DESIGN_LAWS conv. 190, R1): each read
@@ -113,6 +114,9 @@ export function stampedBody(
   // A first stamp with no answer body (a `/bulk` echo) is a create keel took, which takes the mark or
   // refuses the create: a word left by a cleared baseline (a Keep, a reset, a re-key) never survives it.
   const rec = next as Record<string, unknown>;
+  // A stamp that names the seal says it whole: named as nothing, the copy holds none (an adopted copy
+  // keel served without one). A stamp that does not name it leaves the file's as it was.
+  if (kept && LEFT_OUT_SEAL in kept && kept[LEFT_OUT_SEAL] === undefined) delete rec[LEFT_OUT_SEAL];
   const said = kept !== undefined && HIDDEN_SHOWN_ONLINE in kept;
   if (!said && !existing.server_updated_at) delete rec[HIDDEN_SHOWN_ONLINE];
   if (rec[HIDDEN_SHOWN_ONLINE] !== true || !isHiddenMark(next)) delete rec[HIDDEN_SHOWN_ONLINE];
@@ -121,6 +125,10 @@ export function stampedBody(
   // world, the old id, the pull before an Unlink) would name tools that never wrote this row, and a
   // `/bulk` echo brings no body to replace it (#760, the code gate's G1).
   if (!existing.server_updated_at && !(kept && 'doors' in kept)) delete rec.doors;
+  // The same for keel's seal: a new row's values came from no read of it, so a seal left from the old
+  // row (Keep after a server delete, Make online after an unlink, a re-key) would go up with its next
+  // update naming ids that row never left out. Only a stamp that names one (an adopt) keeps one.
+  if (!existing.server_updated_at && !(kept && LEFT_OUT_SEAL in kept)) delete rec[LEFT_OUT_SEAL];
   // No edit in flight (the caller passed no argument, or the file still holds the stamp it sent):
   // the copy is what keel now holds. An absent or unreadable local stamp becomes keel's stamp as
   // served (R4b), so the copy reads clean next round instead of uploading every round. A body sent

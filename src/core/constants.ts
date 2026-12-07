@@ -124,7 +124,7 @@ export const WORLD_META_FILE = 'world.json';
  * reader must not rewrite keys as a side effect, and an edit is not a
  * capture). Absence means pre-0.3.3 or unknown, which every reader tolerates.
  */
-export const FOLDER_FORMAT_VERSION = '0.3.28';
+export const FOLDER_FORMAT_VERSION = '0.3.29';
 export const ELEMENTS_DIR = 'elements' as const;
 export const SPATIAL_DIR = 'spatial' as const;
 export const MEDIA_DIR = 'media';
@@ -252,6 +252,23 @@ export const SERVER_AUTHOR_FIELDS = ['created_by', 'changed_by', 'changed_via', 
  * spec §4.4 rule 6). Being an x_ key, an import keeps it as any other.
  */
 export const SERVER_MARK_FIELDS = ['hidden', 'x_served_trimmed'] as const;
+
+/**
+ * keel's seal on a body served whole to a reader who does not see everything
+ * (`left_out_seal`: folder spec §5 v0.3.29, the `sent_back` list of
+ * `server_fields.json`): an opaque string naming, sealed, the ids left out of
+ * that copy. Unlike `SERVER_MARK_FIELDS` it goes up: a seal and the values it
+ * came with are one copy, so the file keeps it byte for byte with the values
+ * of the read it came from, and a write of those values carries it, which lets
+ * keel keep what this reader never saw. Like them it is never a difference
+ * anyone made (never compared), never taken from a write's answer (the file
+ * keeps the seal of the values it sent), left off keel's stub, and meaningless
+ * in another world or on another row (an import and an export drop it; a
+ * re-key leaves it as no id, and a new row's first stamp drops it). A copy
+ * adopted as keel's takes keel's seal with keel's stamp.
+ */
+export const SERVER_SENT_BACK_FIELDS = ['left_out_seal'] as const;
+export const LEFT_OUT_SEAL = 'left_out_seal';
 
 /**
  * keel's own record of an element beside who wrote it: the world it is in,

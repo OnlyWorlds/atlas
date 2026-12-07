@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.67',
+    date: '2026-12-07',
+    theme: 'Folder format 0.3.29',
+    entries: [
+      {
+        id: 'folder-format-0-3-29',
+        title: 'Atlas keeps what OnlyWorlds leaves out of your copy, and a folder it writes says 0.3.29',
+        body: 'When a world hides some elements from you, OnlyWorlds will soon send a seal with each element naming, unreadably, what your copy left out. Atlas keeps that seal with the values it came with, in the element\'s file too, and sends it back with your next change, so OnlyWorlds keeps a link you could not see when you save that list. Until OnlyWorlds sends seals, nothing changes.',
+        tags: ['sync', 'folder'],
+      },
+    ],
+  },
+  {
     version: '1.125.66',
     date: '2026-12-07',
     theme: 'Room for the name',

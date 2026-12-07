@@ -12,7 +12,7 @@
  *   - an extension key or any other key: absent and `null`;
  *   - an object's keys in any order.
  * Never compared: the stamps, keel's own bookkeeping (`created_at`,
- * `change_seq`, who wrote it, its marks) and Atlas's local-only fields.
+ * `change_seq`, who wrote it, its marks, its seal) and Atlas's local-only fields.
  * keel's create-time writes are no difference when the file lacks them (M1):
  * the review mark keel puts on a seat's new element (`x_review_proposed`), and a
  * Narrative's narrator keel fills for a guest or a held seat.
@@ -23,7 +23,7 @@
  */
 import { FIELD_SCHEMA } from '@onlyworlds/sdk';
 import type { Element, ElementType } from '../core/types';
-import { ATLAS_LOCAL_ONLY_FIELDS, SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS } from '../core/constants';
+import { ATLAS_LOCAL_ONLY_FIELDS, SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS } from '../core/constants';
 import { PROPOSED_MARK } from '../core/review-mark';
 import { relationFieldsFor } from '../editor/field-schema';
 
@@ -32,7 +32,7 @@ type Kind = 'text' | 'number' | 'link' | 'links' | 'other';
 /** Fields no copy is compared on: stamps, keel's bookkeeping, Atlas's own. */
 const NOT_COMPARED = new Set<string>([
   'id', 'type', 'local_updated_at', 'server_updated_at', 'updated_at', 'created_at', 'change_seq', 'world',
-  ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, ...ATLAS_LOCAL_ONLY_FIELDS,
+  ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, ...SERVER_SENT_BACK_FIELDS, ...ATLAS_LOCAL_ONLY_FIELDS,
 ]);
 
 const kindsCache = new Map<ElementType, Map<string, Kind>>();

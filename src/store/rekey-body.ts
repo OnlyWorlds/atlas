@@ -44,7 +44,7 @@
  * `REKEY_EXEMPT_PREFIXES`).
  */
 import type { Element, ElementType } from '../core/types';
-import { SERVER_AUTHOR_FIELDS, isRekeyExemptField } from '../core/constants';
+import { SERVER_AUTHOR_FIELDS, SERVER_SENT_BACK_FIELDS, isRekeyExemptField } from '../core/constants';
 import { DECLARED_LINKS } from '@onlyworlds/sdk';
 import { namedId, rewriteOwLinks } from '../core/ow-links';
 import { knownFieldsFor, numberFieldsFor, relationFieldsFor } from '../editor/field-schema';
@@ -53,6 +53,7 @@ export type IdMap = ReadonlyMap<string, string>;
 
 const SKIP = new Set<string>([
   ...SERVER_AUTHOR_FIELDS,
+  ...SERVER_SENT_BACK_FIELDS, // opaque: never an id to rewrite
   'id', 'type', 'name', 'created_at', 'local_updated_at', 'server_updated_at', 'updated_at',
   'image_media_id', 'atlas_page_pub', 'atlas_calendar', 'atlas_page_theme', 'atlas_page_intent', 'atlas_aliases',
 ]);
