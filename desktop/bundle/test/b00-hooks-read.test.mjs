@@ -80,18 +80,70 @@ test('B7: connect release only outside update mode; the release before the quit'
 });
 
 test('B7: the data folder goes only with the box, outside update mode, by its own path; nothing above or beside it', () => {
+  // every removal is inside the one macro that removes the data folder (gate 1, A-S2), on its `dir`
   const removes = [...code.matchAll(/^\s*(RMDir|Delete)\b[^\n]*/gm)].map((m) => m[0].trim());
-  assert.deepEqual(removes, ['RMDir /r "$LOCALAPPDATA\\OnlyWorlds\\service"']);
+  assert.deepEqual(removes, ['RMDir "${dir}"', 'RMDir "${dir}\\$3"', 'Delete "${dir}\\$3"', 'RMDir /r "${dir}"']);
+  for (const r of removes) assert.ok(macro('OW_RemoveDataFolder').includes(r), `${r} outside OW_RemoveDataFolder`);
+  // and that macro is inserted once, by POSTUNINSTALL, on the service's folder, with the box, outside update mode
+  assert.equal((code.match(/!insertmacro OW_RemoveDataFolder/g) ?? []).length, 1);
   const post = macro('NSIS_HOOK_POSTUNINSTALL');
-  assert.match(post, /\$\{If\} \$DeleteAppDataCheckboxState = 1\s+\$\{AndIf\} \$UpdateMode <> 1\s+SetShellVarContext current\s+RMDir \/r "\$LOCALAPPDATA\\OnlyWorlds\\service"/);
+  assert.match(post, /\$\{If\} \$DeleteAppDataCheckboxState = 1\s+\$\{AndIf\} \$UpdateMode <> 1\s+SetShellVarContext current\s+!insertmacro OW_RemoveDataFolder "\$LOCALAPPDATA\\OnlyWorlds\\service"/);
 });
 
 test('B4c: a rename that fails is undone, then stops the install or the uninstall with a line in the details', () => {
   const ren = macro('OW_RenameAside');
   assert.match(ren, /OW_Aside \$\{OW_SERVICE\}[\s\S]*OW_Aside \$\{OW_NODE\}/, 'the service first, node.exe second');
   assert.match(ren, /Rename "\$INSTDIR\\\$R5" "\$INSTDIR\\\$\{OW_SERVICE\}"/, 'the first renamed back');
-  const pre = macro('NSIS_HOOK_PREINSTALL');
-  assert.match(pre, /\$\{If\} \$R4 = 0\s+DetailPrint[^\n]+\s+Abort/);
+  // the failed-rename branch, with A-S1's branch for a rename back that failed cut out: it still
+  // ends in a details line and an Abort (gate 1: a check this commit's A-S1 change had weakened)
+  const failedBranch = (body) => {
+    const from = body.indexOf('${If} $R4 = 0');
+    assert.ok(from >= 0);
+    let rest = body.slice(from);
+    const r3 = rest.indexOf('${If} $R3 = 1');
+    if (r3 >= 0) rest = rest.slice(0, r3) + rest.slice(rest.indexOf('${EndIf}', r3) + '${EndIf}'.length);
+    return rest;
+  };
+  assert.match(failedBranch(macro('NSIS_HOOK_PREINSTALL')), /^\$\{If\} \$R4 = 0\s+DetailPrint[^\n]+\s+Abort "/);
+  assert.match(failedBranch(macro('NSIS_HOOK_PREUNINSTALL')), /OW_Verb "connect restore"\s+\$\{EndIf\}\s+DetailPrint[^\n]+\s+Abort "/);
+});
+
+test('A-S1: a rename back that fails is tried again for up to 5 s, and the stop names the file left aside and its name', () => {
+  const ren = macro('OW_RenameAside');
+  assert.match(ren, /\$\{OW_BACK_WAIT\}/, 'the rename back has a time of its own');
+  assert.match(code, /!define OW_BACK_WAIT 5000/);
+  assert.match(ren, /ow_back_loop_[\s\S]*Rename "\$INSTDIR\\\$R5" "\$INSTDIR\\\$\{OW_SERVICE\}"[\s\S]*Goto ow_back_loop_/, 'tried again in a loop');
+  assert.match(ren, /StrCpy \$R3 1/, 'a rename back that still fails is told to the hook');
+  for (const hook of ['NSIS_HOOK_PREINSTALL', 'NSIS_HOOK_PREUNINSTALL']) {
+    const body = macro(hook);
+    assert.match(body, /\$\{If\} \$R3 = 1[\s\S]*Abort "[^"]*\$INSTDIR\\\$R5[^"]*\$\{OW_SERVICE\}[^"]*"/, `${hook}: the Abort names the file left aside and its name`);
+  }
+});
+
+test('A-S1: at an uninstall, connect restore runs after a failed rename only when the service\'s program is in place', () => {
   const un = macro('NSIS_HOOK_PREUNINSTALL');
-  assert.match(un, /\$\{If\} \$R4 = 0[\s\S]*OW_Verb "connect restore"[\s\S]*DetailPrint[^\n]+\s+Abort/);
+  const restore = un.indexOf('OW_Verb "connect restore"');
+  const guard = un.lastIndexOf('${If} ${FileExists} "$INSTDIR\\${OW_SERVICE}"', restore);
+  assert.ok(guard >= 0 && guard > un.indexOf('${If} $R4 = 0'), 'restore under a FileExists of the service\'s program, inside the failed-rename branch');
+  assert.equal(un.slice(guard, restore).includes('${EndIf}'), false);
+});
+
+test('A-S2: the data folder\'s links go as links: the folder itself a link, the link alone; inside it, each link as a link, before RMDir /r', () => {
+  assert.match(macro('NSIS_HOOK_POSTUNINSTALL'), /!insertmacro OW_RemoveDataFolder "\$LOCALAPPDATA\\OnlyWorlds\\service"/);
+  const rm = macro('OW_RemoveDataFolder');
+  const recursive = rm.indexOf('RMDir /r');
+  assert.ok(recursive > 0, 'the folder removed whole at the end');
+  const before = rm.slice(0, recursive);
+  assert.ok((before.match(/& 0x400/g) ?? []).length >= 2, 'its own attributes and each entry\'s read for a reparse point before RMDir /r');
+  assert.match(before, /GetFileAttributesW\(w "\$\{dir\}"\)[\s\S]*& 0x400[\s\S]*RMDir "\$\{dir\}"[\s\S]*Goto ow_data_done_/, 'the folder itself a link: the link alone, nothing inside it');
+  assert.match(before, /FindFirst[\s\S]*& 0x400[\s\S]*RMDir "\$\{dir\}\\\$3"[\s\S]*Delete "\$\{dir\}\\\$3"[\s\S]*FindNext/, 'inside it, each link removed as a link');
+});
+
+test('A-N2: no details line names a fixed wait', () => {
+  for (const m of code.matchAll(/DetailPrint "([^"]*)"/g)) assert.equal(/\b\d+ s\b/.test(m[1]), false, m[1]);
+});
+
+test('A-N3: a release that cannot be started at all writes its failure line too', () => {
+  const pre = macro('NSIS_HOOK_PREUNINSTALL');
+  assert.match(pre, /OW_Verb "connect release"\s+\$\{EndIf\}\s+\$\{If\} \$0 != "0"\s+DetailPrint "The AI apps could not all be unconnected/, 'the exit compared as text: nsExec\'s "error" counts');
 });

@@ -61,6 +61,21 @@ test('B5: an old bridge whose file was renamed aside says it is old, in both for
   // the bridge said it once, on its own standard error
   assert.equal((br.stderr.match(/every call is answered `updated`/g) ?? []).length, 1, br.stderr);
   assert.ok(existsSync(sb.exe + '.old-1'), 'held: the sweep left it');
+
+  // gate 1, B-S4: the same bridge, once a service of its own version is there again, attaches and is answered
+  verb(sb, ['quit']);
+  await waitFor(() => verb(sb, ['status']).json?.state === 'not_running', 10000, 'the other version to quit');
+  for (const f of SERVICE_FILES) cpSync(join(testBuild(), f), join(sb.install, f));
+  await startService(sb);
+  assert.equal(verb(sb, ['status']).json.version, mine);
+  const t = Date.now();
+  const again = await br.request('tools/call', { name: 'list_worlds', arguments: {} });
+  assert.ok(Date.now() - t < 10000, `inside 10 s: ${Date.now() - t} ms`);
+  assert.notEqual(again.result?.content?.[0]?.text, UPDATED, 'answered again, not refused: ' + JSON.stringify(again));
+  assert.notEqual(again.result?.isError, true, JSON.stringify(again));
+  const atts = verb(sb, ['attachments']).json.attachments;
+  assert.equal(atts.length, 1, 'the same bridge attached: ' + JSON.stringify(atts));
+  assert.equal(atts[0].name, 'b5-old');
   br.close();
   await br.exited;
 });

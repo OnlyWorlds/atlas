@@ -158,11 +158,20 @@ export function connectedAt(exe = EXE) {
   return codex.includes(NAME) && codex.includes(exe) && desk.mcpServers?.[NAME]?.command === exe && codex.includes('other-one') && desk.mcpServers['other-two'];
 }
 
-/** Removes everything a row made: the install, the data folder, the stand-ins. */
+/** The stand-in `claude` folder off this user's sign-in Path again, and the folder gone (gate 1, A-S4). */
+export function takeStandInOffPath() {
+  const ps = `$p=[Environment]::GetEnvironmentVariable('Path','User'); if ($p) { $n = (($p -split ';') | Where-Object { $_ -and $_ -ne '${STANDIN_DIR}' }) -join ';'; [Environment]::SetEnvironmentVariable('Path', $n, 'User') }`;
+  spawnSync('powershell', ['-NoProfile', '-Command', ps]);
+  rmSync(STANDIN_DIR, { recursive: true, force: true });
+}
+
+/** Removes everything a row made: the install, the data folder, the stand-ins. No real AI app first (gate 1, A-S3). */
 export async function clean() {
+  noRealApps();
   if (existsSync(EXE)) { try { await quitAndWait(); } catch { /* not running */ } }
   if (existsSync(join(INSTALL, 'uninstall.exe'))) { uninstall(['/S']); tidyAfterInPlace(); }
   for (const p of [INSTALL, join(LOCAL, 'OnlyWorlds'), join(HOME, '.codex'), join(ROAMING, 'Claude'), join(LOCAL, 'Packages', 'Claude_owtest'), CLAUDE_CODE, CLAUDE_ARGS]) rmSync(p, { recursive: true, force: true });
+  takeStandInOffPath();
 }
 
 /** A static feed on 127.0.0.1 offering `installer` (the port's update.spec.ts, as a module). */

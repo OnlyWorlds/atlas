@@ -4,10 +4,10 @@
 //! a later version's installer runs this version's verbs.
 //!
 //! `reconnect.json`: `{"clients":[…],"service_running":true|false,"written":"<ISO time>"}`
-//! `connect release`: `{"released":[…],"failed":[{"client":…,"code":…}]}`
+//! `connect release`: `{"released":[…],"failed":[{"client":…,"code":…}],"kept":true|false}` (gate 1, B-S3: `kept`)
 //! `connect restore`: `{"restored":[…],"failed":[…],"dropped":[…],"launch":…,"stale":…}`
 
-use super::{claude_code, codex, desktop, Env, Error};
+use super::{claude_code, codex, desktop, Env};
 use crate::kept::{Kept, Loaded};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -41,8 +41,10 @@ fn connected(env: &Env, client: &str) -> bool {
 }
 
 /// Unconnects every client that is connected, by the same road as `unconnect <client>`, and
-/// always writes `reconnect.json`: the clients whose unconnect succeeded, possibly none.
-pub fn release(env: &Env, service_running: bool) -> Result<Value, Error> {
+/// always writes `reconnect.json`: the clients whose unconnect succeeded, possibly none. Returns
+/// the output and whether the file was written: the output lists what was released either way,
+/// with `kept` beside it (gate 1, B-S3: a failed write loses nothing already unconnected).
+pub fn release(env: &Env, service_running: bool) -> (Value, bool) {
     let mut released: Vec<String> = vec![];
     let mut failed: Vec<Value> = vec![];
     for client in ORDER {
@@ -52,16 +54,21 @@ pub fn release(env: &Env, service_running: bool) -> Result<Value, Error> {
         match super::run(env, client, true) {
             // `claude` gone from the search path: the entry could not be taken away
             Ok(c) if c["found"] == json!(false) => failed.push(json!({"client": client, "code": "not_found"})),
-            // every one of Claude Desktop's files is looked at again: none may keep our entry
-            Ok(_) if client == "claude-desktop" && desktop::holds_in_any(env) => failed.push(json!({"client": client, "code": "write_failed"})),
-            Ok(_) => released.push(client.to_string()),
+            Ok(_) => {
+                // released (gate 1, lens B's note): Claude Desktop taken out of some of its files is
+                // recorded, so a restore writes its entry back to every file; a file that still holds
+                // it is named in `failed` too
+                released.push(client.to_string());
+                if client == "claude-desktop" && desktop::holds_in_any(env) {
+                    failed.push(json!({"client": client, "code": "write_failed"}));
+                }
+            }
             Err(e) => failed.push(json!({"client": client, "code": e.code})),
         }
     }
     let file = Remembered { clients: released.clone(), service_running, written: crate::util::now_iso() };
-    let k = kept(env);
-    k.save(FILE, &file).map_err(|_| Error::new("write_failed", "reconnect.json could not be written.", Some(&k.path(FILE))))?;
-    Ok(json!({"released": released, "failed": failed}))
+    let kept_ok = kept(env).save(FILE, &file).is_ok();
+    (json!({"released": released, "failed": failed, "kept": kept_ok}), kept_ok)
 }
 
 /// Whether a file written at `written` is within the hour at `now`. A time that does not read, or

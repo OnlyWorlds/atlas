@@ -63,7 +63,11 @@ mod g2_m1 {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn the_files_read_follows_no_volume_junction_or_mount_point() {
         crate::tests_anywhere::child_paths();
-        let dir = crate::tests_anywhere::temp("g2m1-glue");
+        // the folders by their final paths, as the service gives them to the child (the runner's first
+        // run, R3: there TEMP is spelled with 8.3 short names, and a folder given so made every file
+        // read `gone`, the plants below included, for that reason alone)
+        let final_of = |p: &Path| crate::paths::plain(&std::fs::canonicalize(p).unwrap());
+        let dir = final_of(&crate::tests_anywhere::temp("g2m1-glue"));
         let world = dir.join("world");
         crate::tests_anywhere::copy_dir(&crate::tests_anywhere::fixtures().join("practice-world"), &world);
         let outside = dir.join("outside");
@@ -91,6 +95,14 @@ mod g2_m1 {
         let chars = world.join("elements").join("character");
         std::fs::rename(&chars, world.join("elements").join("character-moved")).unwrap();
         junction(&chars, &by_volume(&outchars));
+        // the plant is made: read through the junction by this process, the outside text is there
+        // (else the machine cannot make it, and the check says so and skips: never green on a plant
+        // it did not make)
+        if !std::fs::read_to_string(world.join(REL.replace('/', "\\"))).map(|t| t.contains(OUTSIDE)).unwrap_or(false) {
+            eprintln!("skipped: a junction to a volume GUID path cannot be read through on this machine, so the plant is not made");
+            child.end();
+            return;
+        }
         let r = child.ask("files", json!({"set": 2, "base": 1, "folder": folder, "paths": [REL]})).await.unwrap();
         let c = child.ask("client", json!({"set": 2, "client": 2})).await.unwrap();
         assert_eq!(r["results"][REL], "gone", "a file under a volume GUID junction is not read: {}", r["results"]);
@@ -103,6 +115,13 @@ mod g2_m1 {
         let mnt = world.join("elements").join("mnt");
         junction(&mnt, &volume_of(&world));
         let through = format!("elements/mnt/{}", win(&outchars.join("admiral-fluffington--61946b54.json"))[3..].replace('\\', "/"));
+        // the plant is made: the outside file read through the mount point by this process
+        if !std::fs::read_to_string(world.join(through.replace('/', "\\"))).map(|t| t.contains(OUTSIDE)).unwrap_or(false) {
+            eprintln!("skipped: the volume's root cannot be read through a junction on this machine, so the mount point plant is not made");
+            child.end();
+            let _ = std::fs::remove_dir(&mnt);
+            return;
+        }
         let r = child.ask("files", json!({"set": 3, "base": 1, "folder": folder, "paths": [through]})).await.unwrap();
         assert_eq!(r["results"][&through], "gone", "a file through a mount point is not read: {}", r["results"]);
         let c = child.ask("client", json!({"set": 3, "client": 3})).await.unwrap();
@@ -546,8 +565,8 @@ mod p_s3_partly {
             }
         }
         assert!(held, "the drop's allow list was written");
-        let held_tmp = data.join(format!("{}.tmp", crate::paths::HELD));
-        let allow_tmp = data.join(format!("{}.tmp", crate::paths::ALLOW));
+        let held_tmp = data.join(format!("{}.{}.tmp", crate::paths::HELD, std::process::id())); // the temporary file is this process's own (gate 1, B-S3)
+        let allow_tmp = data.join(format!("{}.{}.tmp", crate::paths::ALLOW, std::process::id())); // the temporary file is this process's own (gate 1, B-S3)
         std::fs::create_dir_all(&held_tmp).unwrap();
         std::fs::create_dir_all(&allow_tmp).unwrap();
         std::fs::write(&go, b"").unwrap();

@@ -47,12 +47,12 @@ const PLANTS = [
     put: 'name.contains(".old") // PLANTED: a wider pattern',
     build: 'svc', check: { node: ['b06-sweep', 'B6'] } },
   { id: 'B7b-writes-nothing', row: 'B7b: a connect release that writes nothing', file: 'service/src/connect/reconnect.rs',
-    find: '    k.save(FILE, &file).map_err(',
-    put: '    Ok::<(), std::io::Error>(()).map_err( // PLANTED: nothing written\n',
+    find: '    let kept_ok = kept(env).save(FILE, &file).is_ok();',
+    put: '    let kept_ok = true; // PLANTED: nothing written',
     build: 'svc', check: { node: ['b07b-verbs', 'release unconnects all three'] } },
   { id: 'B7b-none-no-file', row: 'B7b: a connect release that writes nothing when no AI app is connected', file: 'service/src/connect/reconnect.rs',
-    find: '    let k = kept(env);\n    k.save(FILE, &file)',
-    put: '    let k = kept(env);\n    if file.clients.is_empty() { return Ok(json!({"released": released, "failed": failed})); } // PLANTED\n    k.save(FILE, &file)',
+    find: '    let kept_ok = kept(env).save(FILE, &file).is_ok();',
+    put: '    let kept_ok = if file.clients.is_empty() { true } else { kept(env).save(FILE, &file).is_ok() }; // PLANTED',
     build: 'svc', check: { node: ['b07b-verbs', 'with no AI app connected'] } },
   { id: 'B7b-left-after-success', row: 'B7b: a connect restore that leaves the file after success', file: 'service/src/connect/reconnect.rs',
     find: '    if left.is_empty() {\n        let _ = std::fs::remove_file(k.path(FILE));',
@@ -86,7 +86,7 @@ const PLANTS = [
     put: '    ${If} 1 = 1 ; PLANTED: in update mode too\n      ${If} $OwFoundRunning = 1\n        !insertmacro OW_Verb "connect release --service-running"',
     build: 'none', check: { node: ['b00-hooks-read', 'B7: connect release only'] } },
   { id: 'B7-parent', row: 'B7: the parent folder removed', file: HOOKS,
-    find: '    RMDir /r "$LOCALAPPDATA\\OnlyWorlds\\service"', put: '    RMDir /r "$LOCALAPPDATA\\OnlyWorlds" ; PLANTED',
+    find: '    !insertmacro OW_RemoveDataFolder "$LOCALAPPDATA\\OnlyWorlds\\service"', put: '    !insertmacro OW_RemoveDataFolder "$LOCALAPPDATA\\OnlyWorlds" ; PLANTED',
     build: 'none', check: { node: ['b00-hooks-read', 'B7: the data folder'] } },
   { id: 'B4c-goes-on', row: 'B4c: the copy after a failed rename', file: HOOKS,
     find: '      Abort "OnlyWorlds was not installed: a file of its service is held by another program."\n',
@@ -99,11 +99,95 @@ const PLANTS = [
   { id: 'B11-case-exact', row: 'B11: a changed-path test that stays case-exact', file: 'service/src/service/worlds.rs',
     find: '    matches!(folded.as_str(), "elements" | "spatial" | "world.json") && first != folded',
     put: '    false && matches!(folded.as_str(), "elements" | "spatial" | "world.json") && first != folded // PLANTED',
-    build: 'svc', check: { node: ['b11-sdk', 'gains an Elements'] } },
+    // gate 1, B-S5: each case that rests on the fold under the plant, each to read red. The rename
+    // case does not rest on it (the old name `elements/` counts by the reader's own test, so the
+    // world is read whole either way); it has a plant of its own, B11-rename-unread, below
+    build: 'svc', check: { node: ['b11-sdk', 'gains an Elements|becomes World\\.json'], each: true } },
+  { id: 'B11-rename-unread', row: "B11: a folder's own rename that makes no whole read (the rename case)", file: 'service/src/service/worlds.rs',
+    find: '                Pending::Folder => ask.push(format!("{p}/")),',
+    put: '                Pending::Folder => {} // PLANTED: a folder\'s own change asks nothing',
+    build: 'svc', check: { node: ['b11-sdk', 'renamed Elements'] } },
   { id: 'B11-lock', row: 'B11: the lock left at 4.227.1', file: 'service/package-lock.json',
     find: '    "node_modules/@onlyworlds/sdk": {\n      "version": "4.237.0",',
     put: '    "node_modules/@onlyworlds/sdk": {\n      "version": "4.227.1",',
     build: 'none', check: { node: ['b11-sdk', 'npm ls'] } },
+  // gate 1's findings, each with a plant of its own
+  { id: 'G1-A-M1-guard-late', row: 'A-M1: a write of machine state before the guard (absence.spec.ts)', file: 'suite/shipped/absence.spec.ts',
+    find: "  // the guard before anything is written (gate 1, A-M1): off the runner it exits here, and nothing is left behind\n  runnerOnly();\n  const exe = shippedExe();",
+    put: "  const exe = shippedExe(); // PLANTED: the guard after the write",
+    build: 'none', check: { node: ['b00-guard-order', 'A-M1'] } },
+  { id: 'G1-A-S1-no-retry', row: 'A-S1: a rename back tried once only', file: HOOKS,
+    find: '    Sleep 200\n    Goto ow_back_loop_${OW_R_ID}',
+    put: '    Goto ow_back_fail_${OW_R_ID} ; PLANTED: tried once',
+    build: 'none', check: { node: ['b00-hooks-read', 'A-S1: a rename back'] } },
+  { id: 'G1-A-S1-restore-unguarded', row: 'A-S1: connect restore with no service program in place', file: HOOKS,
+    find: '      ${If} ${FileExists} "$INSTDIR\\${OW_SERVICE}"\n      ${AndIf} $UpdateMode <> 1\n        !insertmacro OW_Verb "connect restore"',
+    put: '      ${If} $UpdateMode <> 1 ; PLANTED: no FileExists\n        !insertmacro OW_Verb "connect restore"',
+    build: 'none', check: { node: ['b00-hooks-read', 'A-S1: at an uninstall'] } },
+  { id: 'G1-B-S1-no-data-dir', row: 'B-S1: the client guard ignores the data folder', file: 'service/test/lib/client-guard.mjs',
+    find: "for (const name of ['OW_SERVICE_CLIENT_HOME', 'OW_SERVICE_CLIENT_PATH', 'OW_SERVICE_DATA_DIR']) {",
+    put: "for (const name of ['OW_SERVICE_CLIENT_HOME', 'OW_SERVICE_CLIENT_PATH']) { // PLANTED",
+    build: 'none', check: { node: ['b07b-verbs', 'B-S1'] } },
+  { id: 'G1-A-S3-clean-first', row: 'A-S3: clean() removes the AI apps\' settings before it looks for real apps', file: 'bundle/runner/lib.mjs',
+    find: 'export async function clean() {\n  noRealApps();\n',
+    put: 'export async function clean() { // PLANTED: no look first\n',
+    build: 'none', check: { node: ['b00-runner-lib', 'A-S3: clean'] } },
+  { id: 'G1-A-S3-first-folders', row: 'A-S3: the first step refuses only on the key and the install folder', file: 'scripts/runner-guard.mjs',
+    find: "  ].filter((p) => existsSync(p));",
+    put: "  ].slice(0, 1).filter((p) => existsSync(p)); // PLANTED",
+    build: 'none', check: { node: ['b00-runner-lib', "first step"] } },
+  { id: 'G1-A-S4-path-kept', row: 'A-S4: the stand-in claude folder left on the sign-in Path', file: 'bundle/runner/lib.mjs',
+    find: 'CLAUDE_CODE, CLAUDE_ARGS]) rmSync(p, { recursive: true, force: true });\n  takeStandInOffPath();\n',
+    put: 'CLAUDE_CODE, CLAUDE_ARGS]) rmSync(p, { recursive: true, force: true }); // PLANTED: left on the Path\n',
+    build: 'none', check: { node: ['b00-runner-lib', 'A-S4'] } },
+  { id: 'G1-B-S2-gate-out', row: 'B-S2: release without its gate (a client there and not connected is released)', file: 'service/src/connect/reconnect.rs',
+    find: '        if !connected(env, client) {\n            continue;\n        }\n',
+    put: '        // PLANTED: no gate\n',
+    build: 'svc', check: { node: ['b07b-verbs', 'B-S2'] } },
+  { id: 'G1-B-S3-lost', row: 'B-S3: a failed write of reconnect.json loses what was released', file: 'service/src/connect/reconnect.rs',
+    find: '    let kept_ok = kept(env).save(FILE, &file).is_ok();\n',
+    put: '    let kept_ok = kept(env).save(FILE, &file).is_ok();\n    if !kept_ok { return (json!({"error": {"code": "write_failed"}}), false); } // PLANTED\n',
+    build: 'svc', check: { node: ['b07b-verbs', 'B-S3'] } },
+  { id: 'G1-B-S3-shared-tmp', row: 'B-S3: two writers share one temporary file', file: 'service/src/kept.rs',
+    find: '        let tmp = self.path(&format!("{name}.{}.tmp", std::process::id()));',
+    put: '        let tmp = self.path(&format!("{name}.tmp")); // PLANTED',
+    build: 'none', check: { cargo: 'g1_b_s3' } },
+  { id: 'G1-note-desktop-partial', row: 'note: Claude Desktop released from some of its files and not recorded', file: 'service/src/connect/reconnect.rs',
+    find: '            Ok(_) => {\n                // released (gate 1',
+    put: '            Ok(_) if client == "claude-desktop" && desktop::holds_in_any(env) => failed.push(json!({"client": client, "code": "write_failed"})), // PLANTED\n            Ok(_) => {\n                // released (gate 1',
+    build: 'svc', check: { node: ['b07b-verbs', 'gate 1 note'] } },
+  { id: 'G1-A-S2-folder-link', row: 'A-S2: the data folder itself a link, followed (its own attributes not read)', file: HOOKS,
+    find: '  IntOp $1 $0 & 0x400\n  ${If} $1 <> 0\n    RMDir "${dir}"',
+    put: '  StrCpy $1 0 ; PLANTED: its own attributes not read\n  ${If} $1 <> 0\n    RMDir "${dir}"',
+    build: 'none', check: { node: ['b00-hooks-read', 'A-S2'] } },
+  { id: 'G1-A-S2-inner-links', row: 'A-S2: a link inside the data folder left to RMDir /r', file: HOOKS,
+    find: '    IntOp $1 $0 & 0x400\n    ${If} $1 <> 0\n      IntOp $1 $0 & 0x10',
+    put: '    StrCpy $1 0 ; PLANTED: no entry read for a link\n    ${If} $1 <> 0\n      IntOp $1 $0 & 0x10',
+    build: 'none', check: { node: ['b00-hooks-read', 'A-S2'] } },
+  { id: 'G1-A-N2-fixed-wait', row: 'A-N2: the details name a fixed 10 s', file: HOOKS,
+    find: '"OnlyWorlds\'s service had not ended after its wait: $1"',
+    put: '"OnlyWorlds\'s service still answered 10 s after it was asked to quit: $1" ; PLANTED',
+    build: 'none', check: { node: ['b00-hooks-read', 'A-N2'] } },
+  { id: 'G1-A-N3-not-started', row: 'A-N3: a release that cannot be started writes no failure line', file: HOOKS,
+    find: '      ${If} $0 != "0"\n', put: '      ${If} $0 <> 0 ; PLANTED\n',
+    build: 'none', check: { node: ['b00-hooks-read', 'A-N3'] } },
+  { id: 'G1-B-S4-updated-for-good', row: 'B-S4: the updated state made permanent (the old bridge never attaches again)', file: 'service/src/bridge/mod.rs',
+    find: '    async fn try_link(self: &Arc<Self>, within: Duration) {\n        if self.linked() {\n            return;\n        }',
+    put: '    async fn try_link(self: &Arc<Self>, within: Duration) {\n        if self.linked() || self.door_state() == Door::Updated { // PLANTED: updated for good\n            return;\n        }',
+    build: 'svc', check: { node: ['b05-old-bridge', 'B5'] } },
+  // the runner's first run
+  { id: 'R1-no-parse', row: 'R1: a runner script that does not parse (a newline inside a quoted string)', file: 'scripts/pair-template.mjs',
+    find: "  'Section Uninstall',\n",
+    put: "  'Section\nUninstall', // PLANTED\n",
+    build: 'none', check: { node: ['b00-parse', 'every .mjs'] } },
+  { id: 'R2-sddl-as-text', row: "R2: an access list's SID compared as text (the runner's LA)", file: 'service/src/tests_bundle.rs',
+    find: 'pub fn same_dacl(a: &str, b: &str) -> bool {\n',
+    put: 'pub fn same_dacl(a: &str, b: &str) -> bool {\n    if true { return a == b; } // PLANTED: as text\n',
+    build: 'none', check: { cargo: 'r2_' } },
+  { id: 'R3-folder-as-given', row: "R3: the files read given the world's folder as spelled, not its final path (TEMP in 8.3 short form)", file: 'service/src/tests_gate2.rs',
+    find: '        let dir = final_of(&crate::tests_anywhere::temp("g2m1-glue"));',
+    put: '        let dir = crate::tests_anywhere::temp("g2m1-glue"); let _ = &final_of; // PLANTED: as spelled',
+    build: 'none', check: { cargo: 'the_files_read_follows_no_volume_junction', shortTemp: true } },
   // the install rows' faults: shown red and green on the runner, by us (§6); never run here
   ...[
     ['B1-node-changed', "B1: node.exe changed by one byte on its way in (r01: the installed node.exe against Node's published file and its signature)"],
@@ -146,12 +230,19 @@ function build(kind) {
 
 function check(c) {
   if (c.cargo) {
-    const r = sh('cargo', ['test', '--features', 'test-build', c.cargo], { cwd: SERVICE });
+    // `shortTemp` (the runner's first run, R3): TEMP and TMP spelled with 8.3 short names, as on the runner
+    const env = c.shortTemp ? (() => {
+      const s = spawnSync('powershell', ['-NoProfile', '-Command', '(New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:TEMP).ShortPath'], { encoding: 'utf8' }).stdout.trim();
+      return { TEMP: s, TMP: s };
+    })() : {};
+    const r = sh('cargo', ['test', '--features', 'test-build', c.cargo], { cwd: SERVICE, env });
     return { ok: r.ok, tail: r.out.split(/\r?\n/).filter((l) => /^test |test result|panicked/.test(l)).slice(-6).join(' | ') };
   }
   const [file, pattern] = c.node;
   const r = sh(process.execPath, ['--test', '--test-concurrency=1', `--test-name-pattern=${pattern}`, join(here, 'test', `${file}.test.mjs`)], { cwd: DESKTOP });
-  return { ok: r.ok, tail: r.out.split(/\r?\n/).filter((l) => /^(not )?ok \d|^# (pass|fail)/.test(l)).slice(0, 8).join(' | ') };
+  const count = (k) => Number((new RegExp(`^# ${k} (\\d+)`, 'm').exec(r.out) ?? [0, 0])[1]);
+  // `each` (gate 1, B-S5): red only when every case the pattern matches fails
+  return { ok: r.ok, allFailed: count('pass') === 0 && count('fail') > 0, tail: r.out.split(/\r?\n/).filter((l) => /^(not )?ok \d|^# (pass|fail)/.test(l)).slice(0, 8).join(' | ') };
 }
 
 const only = process.argv.slice(2);
@@ -176,9 +267,10 @@ for (const p of PLANTS.filter((x) => only.length === 0 || only.includes(x.id))) 
   }
   build(p.build);
   const green = check(p.check);
-  const ok = !red.ok && green.ok;
+  const isRed = p.check.each ? red.allFailed : !red.ok;
+  const ok = isRed && green.ok;
   if (!ok) bad += 1;
-  appendFileSync(LOG, JSON.stringify({ at: new Date().toISOString(), id: p.id, row: p.row, red: !red.ok, green: green.ok, redTail: red.tail, greenTail: green.tail }) + '\n');
-  console.log(`${ok ? 'ok  ' : 'BAD '} ${p.id}: red ${!red.ok}, green ${green.ok}\n     red:   ${red.tail}\n     green: ${green.tail}`);
+  appendFileSync(LOG, JSON.stringify({ at: new Date().toISOString(), id: p.id, row: p.row, red: isRed, green: green.ok, redTail: red.tail, greenTail: green.tail }) + '\n');
+  console.log(`${ok ? 'ok  ' : 'BAD '} ${p.id}: red ${isRed}, green ${green.ok}\n     red:   ${red.tail}\n     green: ${green.tail}`);
 }
 process.exit(bad ? 1 : 0);

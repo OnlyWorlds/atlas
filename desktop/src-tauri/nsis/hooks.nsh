@@ -18,6 +18,8 @@
 ; how long the hooks wait for a quit service to end, and then for its two files to be free (ms)
 !define OW_QUIT_WAIT 10000
 !define OW_FREE_WAIT 5000
+; how long a rename back is tried again before the hook gives up on it (ms; gate 1, A-S1)
+!define OW_BACK_WAIT 5000
 
 ; 1 when PREINSTALL (or PREUNINSTALL) found the service running: its `status` came through the door.
 Var OwFoundRunning
@@ -91,7 +93,7 @@ Var OwFoundRunning
     Sleep 200
     Goto ow_quit_loop_${OW_Q_ID}
   ow_quit_late_${OW_Q_ID}:
-    DetailPrint "OnlyWorlds's service still answered 10 s after it was asked to quit: $1"
+    DetailPrint "OnlyWorlds's service had not ended after its wait: $1"
     Goto ow_quit_end_${OW_Q_ID}
   ow_quit_done_${OW_Q_ID}:
     DetailPrint "OnlyWorlds's service has quit."
@@ -165,21 +167,33 @@ Var OwFoundRunning
 !macroend
 
 ; Renames each still-held program file aside, the service's first and node.exe second. A rename
-; that fails undoes the step: a file already renamed aside in it is renamed back. ${ok} = 0 then.
+; that fails undoes the step: a file already renamed aside in it is renamed back, tried again for
+; up to 5 s (gate 1, A-S1). ${ok} = 0 then; $R3 = 1 when the rename back failed too, $R5 the name
+; the service's program was left under.
 !macro OW_RenameAside ok
   !define OW_R_ID ${__LINE__}
+  StrCpy $R3 0
   !insertmacro OW_Aside ${OW_SERVICE} $R5 ${ok}
   StrCmp ${ok} 0 ow_ren_done_${OW_R_ID}
   !insertmacro OW_Aside ${OW_NODE} $R6 ${ok}
   StrCmp ${ok} 1 ow_ren_done_${OW_R_ID}
   StrCmp $R5 "" ow_ren_done_${OW_R_ID}
-  ClearErrors
-  Rename "$INSTDIR\$R5" "$INSTDIR\${OW_SERVICE}"
-  ${If} ${Errors}
-    DetailPrint "$R5 could not be renamed back to ${OW_SERVICE}."
-  ${Else}
+  System::Call 'kernel32::GetTickCount() i .r3'
+  ow_back_loop_${OW_R_ID}:
+    ClearErrors
+    Rename "$INSTDIR\$R5" "$INSTDIR\${OW_SERVICE}"
+    IfErrors 0 ow_back_ok_${OW_R_ID}
+    System::Call 'kernel32::GetTickCount() i .r4'
+    IntOp $4 $4 - $3
+    IntCmp $4 ${OW_BACK_WAIT} ow_back_fail_${OW_R_ID} 0 ow_back_fail_${OW_R_ID}
+    Sleep 200
+    Goto ow_back_loop_${OW_R_ID}
+  ow_back_fail_${OW_R_ID}:
+    StrCpy $R3 1
+    DetailPrint "$INSTDIR\$R5 could not be renamed back to ${OW_SERVICE}."
+    Goto ow_ren_done_${OW_R_ID}
+  ow_back_ok_${OW_R_ID}:
     DetailPrint "$R5 renamed back to ${OW_SERVICE}."
-  ${EndIf}
   ow_ren_done_${OW_R_ID}:
   !undef OW_R_ID
 !macroend
@@ -208,6 +222,47 @@ Var OwFoundRunning
   ${EndIf}
 !macroend
 
+; Removes the folder ${dir}, following no link out of it (gate 1, A-S2). The folder itself a link
+; (a junction or a symbolic link, FILE_ATTRIBUTE_REPARSE_POINT 0x400): the link alone goes, its
+; target stays. Else each entry in it that is a link goes first, as a link (RMDir for a folder link,
+; Delete for a file link: neither touches what it points at), then the folder with what is left.
+!macro OW_RemoveDataFolder dir
+  !define OW_D_ID ${__LINE__}
+  System::Call 'kernel32::GetFileAttributesW(w "${dir}") i .r0'
+  StrCmp $0 -1 ow_data_done_${OW_D_ID}
+  IntOp $1 $0 & 0x400
+  ${If} $1 <> 0
+    RMDir "${dir}"
+    DetailPrint "Removed the link ${dir}; what it points at is left as it is."
+    Goto ow_data_done_${OW_D_ID}
+  ${EndIf}
+  FindFirst $2 $3 "${dir}\*"
+  ow_data_loop_${OW_D_ID}:
+    StrCmp $3 "" ow_data_end_${OW_D_ID}
+    StrCmp $3 "." ow_data_next_${OW_D_ID}
+    StrCmp $3 ".." ow_data_next_${OW_D_ID}
+    System::Call 'kernel32::GetFileAttributesW(w "${dir}\$3") i .r0'
+    IntOp $1 $0 & 0x400
+    ${If} $1 <> 0
+      IntOp $1 $0 & 0x10
+      ${If} $1 <> 0
+        RMDir "${dir}\$3"
+      ${Else}
+        Delete "${dir}\$3"
+      ${EndIf}
+      DetailPrint "Removed the link ${dir}\$3; what it points at is left as it is."
+    ${EndIf}
+  ow_data_next_${OW_D_ID}:
+    FindNext $2 $3
+    Goto ow_data_loop_${OW_D_ID}
+  ow_data_end_${OW_D_ID}:
+  FindClose $2
+  RMDir /r "${dir}"
+  DetailPrint "Removed ${dir}."
+  ow_data_done_${OW_D_ID}:
+  !undef OW_D_ID
+!macroend
+
 ; ---- the four hooks --------------------------------------------------------------------------
 
 !macro NSIS_HOOK_PREINSTALL
@@ -219,6 +274,10 @@ Var OwFoundRunning
     !insertmacro OW_FindRunning
     !insertmacro OW_FreeTheFiles $R4
     ${If} $R4 = 0
+      ${If} $R3 = 1
+        DetailPrint "OnlyWorlds was not installed: a file of its service is held by another program, and $INSTDIR\$R5 could not be renamed back to ${OW_SERVICE}."
+        Abort "OnlyWorlds was not installed. Its service's program was left as $INSTDIR\$R5: rename it to ${OW_SERVICE} to put the installed version back."
+      ${EndIf}
       DetailPrint "OnlyWorlds was not installed: a file of its service is held by another program and could not be renamed aside. The installed version is left as it was."
       Abort "OnlyWorlds was not installed: a file of its service is held by another program."
     ${EndIf}
@@ -261,16 +320,23 @@ Var OwFoundRunning
       ${Else}
         !insertmacro OW_Verb "connect release"
       ${EndIf}
-      ${If} $0 <> 0
+      ; compared as text: a release that could not be started at all leaves "error" (gate 1, A-N3)
+      ${If} $0 != "0"
         DetailPrint "The AI apps could not all be unconnected; the uninstall goes on."
       ${EndIf}
     ${EndIf}
     ; 4. quit, wait, rename aside
     !insertmacro OW_FreeTheFiles $R4
     ${If} $R4 = 0
-      ; 5. undone already; connect again what was released, then stop before any delete
-      ${If} $UpdateMode <> 1
+      ; 5. undone already; connect again what was released (only with the service's program in
+      ; place: gate 1, A-S1), then stop before any delete
+      ${If} ${FileExists} "$INSTDIR\${OW_SERVICE}"
+      ${AndIf} $UpdateMode <> 1
         !insertmacro OW_Verb "connect restore"
+      ${EndIf}
+      ${If} $R3 = 1
+        DetailPrint "OnlyWorlds was not uninstalled: a file of its service is held by another program, and $INSTDIR\$R5 could not be renamed back to ${OW_SERVICE}."
+        Abort "OnlyWorlds was not uninstalled. Its service's program was left as $INSTDIR\$R5: rename it to ${OW_SERVICE} to put it back."
       ${EndIf}
       DetailPrint "OnlyWorlds was not uninstalled: a file of its service is held by another program and could not be renamed aside. It is left as it was."
       Abort "OnlyWorlds was not uninstalled: a file of its service is held by another program."
@@ -280,11 +346,10 @@ Var OwFoundRunning
 
 !macro NSIS_HOOK_POSTUNINSTALL
   ; "Delete app data", outside update mode: the service's data folder, by that path and nothing
-  ; above or beside it. RMDir /r removes a link inside it as a link and does not follow it.
+  ; above or beside it, following no link out of it
   ${If} $DeleteAppDataCheckboxState = 1
   ${AndIf} $UpdateMode <> 1
     SetShellVarContext current
-    RMDir /r "$LOCALAPPDATA\OnlyWorlds\service"
-    DetailPrint "Removed $LOCALAPPDATA\OnlyWorlds\service."
+    !insertmacro OW_RemoveDataFolder "$LOCALAPPDATA\OnlyWorlds\service"
   ${EndIf}
 !macroend

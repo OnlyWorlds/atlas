@@ -5,8 +5,9 @@
 // the check sets it.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readdirSync } from 'node:fs';
 import { sandbox, installFrom, testBuild, verb, cleanup, put, read } from '../lib.mjs';
 import { refuseClientVerb } from '../../service/test/lib/client-guard.mjs';
 
@@ -57,11 +58,22 @@ test('B7b: the refusal: release and restore never run without the test\'s own cl
   assert.doesNotThrow(() => refuseClientVerb(['connect', 'status'], env));
 });
 
+test('B-S1: the refusal also wants the data folder: no OW_SERVICE_DATA_DIR of the test\'s own, no release or restore', () => {
+  const sb = sandbox('b7b-guard-data');
+  boxes.push(sb);
+  const env = { ...sb.env };
+  delete env.OW_SERVICE_DATA_DIR;
+  // the client folders are the test's own, the data folder is not set: the person's reconnect.json would be read and written
+  assert.throws(() => refuseClientVerb(['connect', 'release'], env), /OW_SERVICE_DATA_DIR/);
+  assert.throws(() => refuseClientVerb(['connect', 'restore'], { ...env, OW_SERVICE_DATA_DIR: join(process.env.LOCALAPPDATA, 'OnlyWorlds', 'service') }), /OW_SERVICE_DATA_DIR/);
+  assert.doesNotThrow(() => refuseClientVerb(['connect', 'release'], sb.env));
+});
+
 test('B7b: release unconnects all three, keeps every other server, and remembers them with service_running', () => {
   const { sb, s } = setup('b7b-rel');
   const r = verb(sb, ['connect', 'release', '--service-running']);
   assert.equal(r.code, 0, r.stdout);
-  assert.deepEqual(r.json, { released: ['claude-code', 'codex', 'claude-desktop'], failed: [] });
+  assert.deepEqual(r.json, { released: ['claude-code', 'codex', 'claude-desktop'], failed: [], kept: true });
   assert.match(read(s.args), /^mcp remove onlyworlds-local --scope user\s*$/m);
   assert.equal(holds(s.codex), false);
   for (const kept of [/other-one/, /other-two/, /# mine/]) assert.match(read(s.codex), kept);
@@ -81,7 +93,7 @@ test('B7b: with no AI app connected the file is still written, its clients empty
   installFrom(sb, testBuild());
   const r = verb(sb, ['connect', 'release']);
   assert.equal(r.code, 0, r.stdout);
-  assert.deepEqual(r.json, { released: [], failed: [] });
+  assert.deepEqual(r.json, { released: [], failed: [], kept: true });
   const f = JSON.parse(read(reconnect(sb)));
   assert.deepEqual(f.clients, []);
   assert.equal(f.service_running, false);
@@ -158,3 +170,58 @@ test('B7b: the hooks never read reconnect.json themselves', () => {
   assert.equal(/reconnect\.json/i.test(code), false, 'a hook names reconnect.json');
   assert.equal(/FileOpen|FileRead|ReadINIStr|nsJSON/i.test(code), false, 'a hook reads a file');
 });
+
+test('B-S2: a client there but not connected is left alone: nothing run, nothing removed, nothing recorded', () => {
+  const sb = sandbox('b7b-present');
+  boxes.push(sb);
+  installFrom(sb, testBuild());
+  const home = join(sb.client, 'home');
+  const files = {
+    codex: join(home, '.codex', 'config.toml'),
+    desk: join(sb.client, 'roaming', 'Claude', 'claude_desktop_config.json'),
+    code: join(home, CLAUDE_CODE_FILE),
+  };
+  put(files.codex, '[mcp_servers.other-one]\ncommand = "a.exe"\n');
+  put(files.desk, JSON.stringify({ mcpServers: { 'other-one': { command: 'a.exe' } } }, null, 2) + '\n');
+  put(files.code, JSON.stringify({ mcpServers: { other: {} } }));
+  setClaude(sb, 0);
+  const before = Object.fromEntries(Object.entries(files).map(([k, p]) => [k, readFileSync(p)]));
+  const r = verb(sb, ['connect', 'release']);
+  assert.deepEqual(r.json, { released: [], failed: [], kept: true }, r.stdout);
+  assert.equal(existsSync(join(sb.dir, 'claude-args.txt')), false, 'claude was not run');
+  for (const [k, p] of Object.entries(files)) assert.ok(readFileSync(p).equals(before[k]), `${k} as it was`);
+  assert.deepEqual(JSON.parse(read(reconnect(sb))).clients, []);
+});
+
+test('B-S3: a failed write of reconnect.json still lists what was released, with kept false', () => {
+  const { sb, s } = setup('b7b-keptfail');
+  mkdirSync(reconnect(sb)); // a folder where the file goes: the swap fails
+  const r = verb(sb, ['connect', 'release', '--service-running']);
+  assert.equal(r.code, 1, 'an error, as the write failed');
+  assert.deepEqual(r.json, { released: ['claude-code', 'codex', 'claude-desktop'], failed: [], kept: false }, r.stdout);
+  assert.equal(holds(s.codex), false, 'what was released stays released, and the output says so');
+  assert.deepEqual(require_tmp_left(sb), [], 'no temporary file left beside it');
+});
+
+test('gate 1 note: Claude Desktop taken out of one of its files and not the other is recorded, and restore writes it back to both', () => {
+  const { sb, s } = setup('b7b-desk-part', { pkg: true, desktopIn: ['pkg', 'roaming'], apps: ['claude-desktop'] });
+  chmodSync(s.desk.pkg, 0o444); // the package's file cannot be written: it keeps the entry
+  try {
+    const r = verb(sb, ['connect', 'release']);
+    assert.ok(r.json.released.includes('claude-desktop'), r.stdout);
+    assert.ok(r.json.failed.some((f) => f.client === 'claude-desktop'), 'the file that kept it is said');
+    assert.ok(JSON.parse(read(reconnect(sb))).clients.includes('claude-desktop'), 'recorded for the restore');
+    assert.equal(holds(s.desk.roaming), false);
+    assert.equal(holds(s.desk.pkg), true);
+  } finally {
+    chmodSync(s.desk.pkg, 0o666);
+  }
+  const back = verb(sb, ['connect', 'restore']);
+  assert.ok(back.json.restored.includes('claude-desktop'), back.stdout);
+  assert.equal(holds(s.desk.roaming), true);
+  assert.equal(holds(s.desk.pkg), true);
+});
+
+function require_tmp_left(sb) {
+  return readdirSync(sb.data).filter((n) => n.startsWith('reconnect.json.') && n.endsWith('.tmp'));
+}

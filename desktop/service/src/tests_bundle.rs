@@ -127,3 +127,87 @@ mod b11 {
         }
     }
 }
+
+/// Gate 1, B-S3: two writers at once never share one temporary file. Another writer's temporary
+/// file, under the name a shared scheme would give it, held open with no sharing, does not stop a save.
+#[cfg(windows)]
+#[test]
+fn g1_b_s3_a_kept_file_save_beside_another_writers_temporary_file() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let d = temp("keptpid");
+    let k = crate::kept::Kept { dir: d.clone(), pause: vec![] };
+    let other = d.join("reconnect.json.tmp");
+    let _held = std::fs::OpenOptions::new().write(true).create(true).share_mode(0).open(&other).unwrap();
+    k.save("reconnect.json", &json!({"clients": [], "service_running": false, "written": "2026-12-07T00:00:00.000Z"}))
+        .expect("written beside another writer's temporary file");
+    let back: Value = serde_json::from_slice(&std::fs::read(d.join("reconnect.json")).unwrap()).unwrap();
+    assert_eq!(back["clients"], json!([]));
+}
+
+/// Two access lists in SDDL compared by value (the runner's first run, R2): each entry's SID, an
+/// alias (`LA`, `SY`) or a SID string, turned into a SID and read back as its full string form.
+#[cfg(windows)]
+pub fn same_dacl(a: &str, b: &str) -> bool {
+    /// The DACL's header (`D:P`) and each entry, its SID in its full string form.
+    fn read(s: &str) -> Option<(String, Vec<String>)> {
+        let head = s.split('(').next()?.to_string();
+        let mut aces = vec![];
+        for ace in s.split('(').skip(1) {
+            let ace = ace.strip_suffix(')')?;
+            let mut f: Vec<&str> = ace.split(';').collect();
+            if f.len() != 6 {
+                return None;
+            }
+            let sid = sid_string_of(f[5])?;
+            f.pop();
+            aces.push(format!("{};{sid}", f.join(";")));
+        }
+        Some((head, aces))
+    }
+    match (read(a), read(b)) {
+        (Some(x), Some(y)) => x == y,
+        _ => false,
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn r2_an_access_list_s_sid_compared_by_value() {
+    // a well-known alias and its SID
+    assert!(same_dacl("D:P(A;;FA;;;SY)", "D:P(A;;FA;;;S-1-5-18)"), "SY is S-1-5-18");
+    // the built-in administrator (relative id 500), written `LA` by the string form, as on the runner
+    let la = crate::tests_bundle::sid_string_of("LA").expect("LA resolves on this machine");
+    assert!(la.starts_with("S-1-5-21-") && la.ends_with("-500"), "{la}");
+    assert!(same_dacl("D:P(A;;FA;;;LA)", &format!("D:P(A;;FA;;;{la})")));
+    // and what differs still differs
+    assert!(!same_dacl("D:P(A;;FA;;;SY)", "D:P(A;;FA;;;BA)"));
+    assert!(!same_dacl("D:P(A;;FA;;;SY)", "D:P(A;;FR;;;SY)"));
+    assert!(!same_dacl("D:P(A;;FA;;;SY)", "D:(A;;FA;;;SY)"));
+}
+
+/// A SID's full string form from an alias or a SID string (`ConvertStringSidToSidW`, then back).
+#[cfg(windows)]
+pub fn sid_string_of(s: &str) -> Option<String> {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Authorization::{ConvertSidToStringSidW, ConvertStringSidToSidW};
+    let w: Vec<u16> = s.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut sid: *mut std::ffi::c_void = std::ptr::null_mut();
+    unsafe {
+        if ConvertStringSidToSidW(w.as_ptr(), &mut sid) == 0 {
+            return None;
+        }
+        let mut out: *mut u16 = std::ptr::null_mut();
+        let ok = ConvertSidToStringSidW(sid, &mut out) != 0;
+        LocalFree(sid as _);
+        if !ok {
+            return None;
+        }
+        let mut n = 0;
+        while *out.add(n) != 0 {
+            n += 1;
+        }
+        let r = String::from_utf16_lossy(std::slice::from_raw_parts(out, n));
+        LocalFree(out as _);
+        Some(r)
+    }
+}

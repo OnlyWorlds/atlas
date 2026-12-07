@@ -90,12 +90,13 @@ test('attached from outside: no door, no worker, no test grant', async () => {
   test.skip(process.env.OW_SUITE_NO_HKLM === '1', 'OW_SUITE_NO_HKLM=1: HKLM cannot be written on this machine');
   // the shipped exe starts visible (it reads no variable)
   test.skip(!VISIBLE, NEEDS_VISIBLE);
+  // the guard before anything is written (gate 1, A-M1): off the runner it exits here, and nothing is left behind
+  runnerOnly();
   const exe = shippedExe();
   const key = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments';
   const set = spawnSync('powershell', ['-NoProfile', '-Command', `New-Item -Path '${key}' -Force | Out-Null; New-ItemProperty -Path '${key}' -Name '${basename(exe)}' -Value '--remote-debugging-port=9334' -PropertyType String -Force | Out-Null; 'ok'`], { encoding: 'utf8' });
   expect(set.stdout, set.stderr).toContain('ok');
   const grant = freshDir('shipped-grant');
-  runnerOnly();
   const proc = spawn(exe, [], { env: { ...process.env, OW_DESKTOP_TEST_GRANT: grant }, stdio: 'ignore' });
   try {
     let up = false;

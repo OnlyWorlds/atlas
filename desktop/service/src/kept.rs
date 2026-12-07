@@ -88,7 +88,8 @@ impl Kept {
     /// Writes a kept file whole: a copy beside it, then swapped in over the old one.
     pub fn save<T: Serialize>(&self, name: &str, v: &T) -> std::io::Result<()> {
         let text = serde_json::to_vec_pretty(v).map_err(std::io::Error::other)?;
-        let tmp = self.path(&format!("{name}.tmp"));
+        // unique to this process: two writers at once never share one temporary file (gate 1, B-S3)
+        let tmp = self.path(&format!("{name}.{}.tmp", std::process::id()));
         {
             use std::io::Write;
             // made with this user's protected access list, whatever the data folder passes on (gate 1, D-N1)
@@ -101,7 +102,10 @@ impl Kept {
             f.sync_all()?;
         }
         self.pause_at("state-temp-written");
-        replace_file(&tmp, &self.path(name))?;
+        if let Err(e) = replace_file(&tmp, &self.path(name)) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
+        }
         self.pause_at("state-swapped");
         Ok(())
     }

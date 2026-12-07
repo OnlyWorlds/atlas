@@ -102,6 +102,26 @@ test('B7: with the box, the service\'s data folder is gone; its parent\'s file a
   rmSync(targetFile, { force: true });
 });
 
+test('A-S2: with the box, a data folder that is itself a junction goes as the link alone; its target and what is in it stay', async () => {
+  assert.equal(runInstaller(pairInstaller(N)), 0);
+  plantStandIns();
+  await launchAndWait();
+  verb(['quit']);
+  await sleep(2000);
+  // the service's folder moved aside, and a junction to it put in its place
+  const target = join(LOCAL, 'ow-r07-service-target');
+  rmSync(target, { recursive: true, force: true });
+  spawnSync('cmd', ['/c', 'move', DATA, target]);
+  writeFileSync(join(target, 'planted.txt'), 'kept');
+  assert.equal(spawnSync('cmd', ['/c', 'mklink', '/J', DATA, target]).status, 0, 'the junction made');
+  assert.equal(uninstall(['/S', '/OWDELETEDATA']), 0);
+  tidyAfterInPlace();
+  assert.equal(existsSync(DATA), false, 'the junction is gone');
+  assert.equal(read(join(target, 'planted.txt')), 'kept', 'its target and what is in it are untouched');
+  assert.ok(existsSync(join(target, 'token')), 'the service\'s own files in the target are untouched too');
+  rmSync(target, { recursive: true, force: true });
+});
+
 test('B7: a claude that never exits: the uninstall still ends, inside two minutes', async () => {
   assert.equal(runInstaller(pairInstaller(N)), 0);
   plantStandIns({ claudeExit: 'hang' });

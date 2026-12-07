@@ -741,11 +741,12 @@ mod d_n1 {
         let want = crate::win::sec::file_sddl(&sid);
         rig.svc.kept.save(crate::paths::HELD, &crate::kept::HeldList::default()).unwrap();
         let got = crate::win::sec::dacl_sddl_of_path(&data.join(crate::paths::HELD)).unwrap();
-        assert_eq!(got, want, "held.json");
+        // compared by value: the runner's built-in administrator is written `LA` (the runner's first run, R2)
+        assert!(crate::tests_bundle::same_dacl(&got, &want), "held.json: {got} is not {want}");
         let log = data.join("dn1-service.log");
         crate::log::create_protected(&log);
         let got = crate::win::sec::dacl_sddl_of_path(&log).unwrap();
-        assert_eq!(got, want, "the log");
+        assert!(crate::tests_bundle::same_dacl(&got, &want), "the log: {got} is not {want}");
     }
 }
 

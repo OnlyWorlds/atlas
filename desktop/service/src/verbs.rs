@@ -50,13 +50,11 @@ pub fn run(args: &[String]) -> i32 {
             let dir = paths::data_dir(&sw);
             let _ = kept::ensure_data_dir(&dir);
             let env = connect::Env::for_service(&sw, &dir);
-            return match connect::reconnect::release(&env, a.len() == 3) {
-                Ok(v) => {
-                    print(&v);
-                    0
-                }
-                Err(e) => fail(e.code, &e.message),
-            };
+            // the output lists what was released even when reconnect.json could not be written
+            // (`kept` false, exit 1: gate 1, B-S3)
+            let (v, kept_ok) = connect::reconnect::release(&env, a.len() == 3);
+            print(&v);
+            return if kept_ok { 0 } else { 1 };
         }
         ["connect", "restore"] => {
             let dir = paths::data_dir(&sw);

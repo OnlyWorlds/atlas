@@ -8,6 +8,11 @@ import { mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { runnerOnly } from '../../scripts/runner-guard.mjs';
+
+// the guard before anything here can make a user or change an access list (gate 1, A-M1)
+runnerOnly();
+
 const here = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(here, '..', '..', '..');
 

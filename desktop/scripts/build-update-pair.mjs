@@ -14,6 +14,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildService, buildShell, buildWeb, DESKTOP, OUT, SERVICE_FILES, TARGET } from './build.mjs';
+import { pairTemplateOf } from './pair-template.mjs';
 
 for (const v of ['TAURI_SIGNING_PRIVATE_KEY', 'OW_DESKTOP_UPDATE_PUBKEY']) {
   if (!process.env[v]) throw new Error(`${v} is not set: the pair is signed with a key given by environment only`);
@@ -24,34 +25,9 @@ const dest = join(OUT, 'update-pair');
 rmSync(dest, { recursive: true, force: true });
 mkdirSync(dest, { recursive: true });
 buildWeb('test');
-// The pair's installer is the shipped template (src-tauri/nsis/installer.nsi) with its two shortcut
-// calls taken out: a silent install would put OnlyWorlds.lnk on the Desktop and in the Start menu of
-// the machine it runs on, a person's own folders there, and overwrite one of that name another
-// OnlyWorlds tool made. Everything else, the install folder above all (P18), is the shipped form.
-const template = readFileSync(join(DESKTOP, 'src-tauri', 'nsis', 'installer.nsi'), 'utf8');
-const calls = ['    Call CreateOrUpdateStartMenuShortcut', '    Call CreateOrUpdateDesktopShortcut'];
-let pairTemplate = template;
-for (const c of calls) {
-  if (pairTemplate.split(c).length !== 2) throw new Error('the template no longer holds exactly one: ' + c.trim());
-  pairTemplate = pairTemplate.replace(c, '    ; the update pair: no shortcut (scripts/build-update-pair.mjs)');
-}
-// The bundle job (§6): "Delete app data" cannot be ticked in a silent uninstall. The pair's own
-// template, and only it, ticks it when its uninstaller is given /OWDELETEDATA, so the runner's B7 and
-// B7b rows read what the box does without changing what the shipped uninstaller does.
-const unInitEnd = '  ${GetOptions} $CMDLINE "/UPDATE" $UpdateMode
-  ${IfNot} ${Errors}
-    StrCpy $UpdateMode 1
-  ${EndIf}
-FunctionEnd
-
-Section Uninstall';
-if (pairTemplate.split(unInitEnd).length !== 2) throw new Error('the template no longer holds un.onInit's /UPDATE read as written');
-pairTemplate = pairTemplate.replace(unInitEnd, unInitEnd.replace('FunctionEnd', '  ; the update pair: the box ticked by /OWDELETEDATA (scripts/build-update-pair.mjs)
-  ${GetOptions} $CMDLINE "/OWDELETEDATA" $R0
-  ${IfNot} ${Errors}
-    StrCpy $DeleteAppDataCheckboxState 1
-  ${EndIf}
-FunctionEnd'));
+// The pair's own template (scripts/pair-template.mjs): the shipped one less its two shortcut calls,
+// and "Delete app data" ticked by /OWDELETEDATA.
+const pairTemplate = pairTemplateOf(readFileSync(join(DESKTOP, 'src-tauri', 'nsis', 'installer.nsi'), 'utf8'));
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'installer-pair.nsi'), pairTemplate);
 for (const version of [N, N1]) {

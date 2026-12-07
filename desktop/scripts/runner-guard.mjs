@@ -3,7 +3,8 @@
 //   1. GITHUB_ACTIONS is `true`;
 //   2. RUNNER_ENVIRONMENT is `github-hosted`;
 //   3. before the job's first install, there is no uninstall key of OnlyWorlds under HKCU (the
-//      template's UNINSTKEY, read from the template) and no install folder.
+//      template's UNINSTKEY, read from the template) and no install folder; nor (gate 1, A-S3)
+//      %LOCALAPPDATA%\OnlyWorlds, ~\.codex, %APPDATA%\Claude or Claude Code's file in the home.
 // The third is taken once, by the workflow's first step (`node desktop/scripts/runner-guard.mjs
 // --first`), which then leaves the marker `ow-guard-ok` in RUNNER_TEMP. Every script that runs one
 // of those checks the first two and the marker (`runnerOnly`), and exits 1 with `runner only` otherwise.
@@ -49,20 +50,33 @@ export function runnerOnly(env = process.env) {
   }
 }
 
-/** Test 3, taken once by the workflow's first step: no uninstall key under HKCU, no install folder. */
+/**
+ * Test 3's reason to refuse, or null (gate 1, A-S3: the AI apps' and OnlyWorlds's own folders too):
+ * the uninstall key under HKCU (`hasKey(key)`), the install folder, %LOCALAPPDATA%\OnlyWorlds, ~\.codex,
+ * %APPDATA%\Claude or Claude Code's file in the home, any of them there before the job made it.
+ */
+export function firstProblem(env, hasKey) {
+  if (env.GITHUB_ACTIONS !== 'true' || env.RUNNER_ENVIRONMENT !== 'github-hosted') return "not GitHub's hosted runner";
+  const key = `HKCU\\${uninstallKey()}`;
+  if (hasKey(key)) return `${key} is there before the first install`;
+  const there = [
+    installFolder(env),
+    join(env.LOCALAPPDATA ?? '', 'OnlyWorlds'),
+    join(env.USERPROFILE ?? '', '.codex'),
+    join(env.APPDATA ?? '', 'Claude'),
+    join(env.USERPROFILE ?? '', '.claude' + '.json'),
+  ].filter((p) => existsSync(p));
+  if (there.length) return `${there.join(', ')} ${there.length === 1 ? 'is' : 'are'} there before the job made it`;
+  return null;
+}
+
+/** Test 3, taken once by the workflow's first step; then the marker. */
 function first() {
   const env = process.env;
-  if (env.GITHUB_ACTIONS !== 'true' || env.RUNNER_ENVIRONMENT !== 'github-hosted') {
-    console.log('runner only');
-    process.exit(1);
-  }
-  const key = `HKCU\\${uninstallKey()}`;
-  const q = spawnSync('reg', ['query', key], { encoding: 'utf8' });
-  if (q.status === 0) { console.log(`runner only: ${key} is there before the first install`); process.exit(1); }
-  const dir = installFolder(env);
-  if (existsSync(dir)) { console.log(`runner only: ${dir} is there before the first install`); process.exit(1); }
+  const why = firstProblem(env, (key) => spawnSync('reg', ['query', key], { encoding: 'utf8' }).status === 0);
+  if (why) { console.log(`runner only: ${why}`); process.exit(1); }
   writeFileSync(join(env.RUNNER_TEMP, MARKER), `${new Date().toISOString()}\n`);
-  console.log(`guard: no ${key}, no ${dir}; ${MARKER} left in RUNNER_TEMP`);
+  console.log(`guard: no uninstall key, no install folder, no OnlyWorlds or AI app folder; ${MARKER} left in RUNNER_TEMP`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
