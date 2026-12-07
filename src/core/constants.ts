@@ -263,8 +263,9 @@ export const SERVER_MARK_FIELDS = ['hidden', 'x_served_trimmed'] as const;
  * keel keep what this reader never saw. Like them it is never a difference
  * anyone made (never compared), never taken from a write's answer (the file
  * keeps the seal of the values it sent), left off keel's stub, and meaningless
- * in another world or under other ids (an import, an export and a re-key drop
- * it). A copy adopted as keel's takes keel's seal with keel's stamp.
+ * in another world or on another row (an import and an export drop it; a
+ * re-key leaves it as no id, and a new row's first stamp drops it). A copy
+ * adopted as keel's takes keel's seal with keel's stamp.
  */
 export const SERVER_SENT_BACK_FIELDS = ['left_out_seal'] as const;
 export const LEFT_OUT_SEAL = 'left_out_seal';

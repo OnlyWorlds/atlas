@@ -130,3 +130,65 @@ describe('a copy with no record of what OnlyWorlds held (conv. 192)', () => {
     expect('left_out_seal' in updates()[0].body).toBe(false);
   });
 });
+
+describe('the roads the gate ran (GATE-seal, M1, M3, F1 to F3)', () => {
+  it('F1: the full-list pull lands a new seal with its values', async () => {
+    const engine = await sealedCopy();
+    (client as unknown as { pullChanges?: unknown }).pullChanges = undefined;
+    client.__server_mutate('character', A, { description: 'v3', left_out_seal: SEAL_2 });
+    await engine.syncNow();
+    expect(file(A).description).toBe('v3');
+    expect(file(A).left_out_seal).toBe(SEAL_2);
+  });
+
+  it('F2: Keep the OnlyWorlds copy lands keel\'s seal with keel\'s values', async () => {
+    const engine = await sealedCopy();
+    await store.updateElement(A, { description: 'mine' });
+    client.__server_mutate('character', A, { description: 'theirs', left_out_seal: SEAL_2 });
+    await engine.syncNow();
+    expect((await rows()).map(r => r.element_id)).toEqual([A]);
+    await engine.resolveConflict(A, 'pull-theirs');
+    expect(file(A).description).toBe('theirs');
+    expect(file(A).left_out_seal).toBe(SEAL_2);
+  });
+
+  it('F3: Keep this copy sends the file\'s seal with the file\'s values and keeps it, whatever the answer holds', async () => {
+    const engine = await sealedCopy();
+    await store.updateElement(A, { description: 'mine' });
+    client.__server_mutate('character', A, { description: 'theirs', left_out_seal: SEAL_2 });
+    await engine.syncNow();
+    client.calls = [];
+    await engine.resolveConflict(A, 'overwrite-mine');
+    expect(updates()[updates().length - 1].body.left_out_seal).toBe(SEAL);
+    expect(onKeel(A).left_out_seal).toBe(SEAL_2); // keel's own, never the one sent
+    expect(file(A).description).toBe('mine');
+    expect(file(A).left_out_seal).toBe(SEAL);
+  });
+
+  it('M1: Keep after a server delete makes a new row, which holds no seal of the old one and sends none', async () => {
+    const engine = await sealedCopy();
+    await client.deleteElement('character', A);
+    await engine.syncNow();
+    await engine.resolveServerDelete(A, 'keep');
+    await engine.syncNow();
+    expect(onKeel(A)).toBeTruthy();
+    expect('left_out_seal' in file(A)).toBe(false);
+    client.calls = [];
+    await store.updateElement(A, { description: 'mine' });
+    await engine.syncNow();
+    expect(updates()).toHaveLength(1);
+    expect('left_out_seal' in updates()[0].body).toBe(false);
+  });
+
+  it('M3: a held row whose keel copy now holds the same content is adopted with keel\'s seal (the 412 refresh)', async () => {
+    const engine = await sealedCopy();
+    client.__server_mutate('character', A, { left_out_seal: undefined });
+    await put(A, { name: 'Ada', description: 'mine', local_updated_at: stamp() });
+    await engine.syncNow();
+    expect((await rows()).map(r => r.element_id)).toEqual([A]);
+    client.__server_mutate('character', A, { description: 'mine', left_out_seal: SEAL_2 });
+    await engine.resolveConflict(A, 'overwrite-mine');
+    expect(await rows()).toEqual([]);
+    expect(file(A).left_out_seal).toBe(SEAL_2);
+  });
+});

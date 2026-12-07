@@ -1484,7 +1484,7 @@ export class SyncEngine {
     const fields = await this.copyFields(local, remoteBody);
     if (fields.length === 0) {
       await this.folder.stampServerUpdatedAt(id, local.type, current.updated_at, local.local_updated_at ?? '',
-        { ...keptOnCreate(current), ...stampWordOf(current) }, { asServed: true });
+        { ...keptOnCreate(current), ...stampWordOf(current), ...sealAdoptedFrom(current) }, { asServed: true });
       await this.folder.updateSyncState(s => ({ conflicts: s.conflicts.filter(c => c.element_id !== id) }));
       return true;
     }
