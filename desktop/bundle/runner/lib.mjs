@@ -167,9 +167,27 @@ export function takeStandInOffPath() {
 }
 
 /** Removes everything a row made: the install, the data folder, the stand-ins. No real AI app first (gate 1, A-S3). */
+/**
+ * Stops what a case left running from the install folder (its image under INSTALL), waits until each
+ * is gone, and names each in the log: a bridge started from a file an update renamed aside holds that
+ * file, and the folder's removal then meets EPERM (the runner's eighth run, B8 Later's hook). A row
+ * that should leave nothing running reads this line as its own fault.
+ */
+async function stopLeftInInstall() {
+  const ps = `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith('${INSTALL.replace(/'/g, "''")}\\', [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { "$($_.ProcessId) $($_.ExecutablePath)" }`;
+  const left = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8' }).stdout
+    .split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => ({ pid: Number(l.split(' ')[0]), path: l.slice(l.indexOf(' ') + 1) }));
+  for (const p of left) {
+    console.log(`# clean: stopped ${p.path} (pid ${p.pid}), left running from the install folder`);
+    try { process.kill(p.pid); } catch { /* gone */ }
+  }
+  if (left.length) await waitFor(() => left.every((p) => !alive(p.pid)), 15000, 'what was left running to stop');
+}
+
 export async function clean() {
   noRealApps();
   if (existsSync(EXE)) { try { await quitAndWait(); } catch { /* not running */ } }
+  if (existsSync(INSTALL)) await stopLeftInInstall();
   if (existsSync(join(INSTALL, 'uninstall.exe'))) { uninstall(['/S']); tidyAfterInPlace(); }
   for (const p of [INSTALL, join(LOCAL, 'OnlyWorlds'), join(HOME, '.codex'), join(ROAMING, 'Claude'), join(LOCAL, 'Packages', 'Claude_owtest'), CLAUDE_CODE, CLAUDE_ARGS]) removeFolder(p);
   takeStandInOffPath();
