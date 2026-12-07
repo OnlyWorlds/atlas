@@ -277,7 +277,8 @@ fn browser_args() -> String {
 /// The owner's run 1, S3: the first window fits the work area (`rcWork`) of the monitor it opens on,
 /// not the screen, so the status strip is never under the taskbar. Its outer size is cut to the work
 /// area (the window's own least size still holds), then it is moved inside. The test build's
-/// `OW_DESKTOP_TEST_WORK_AREA` (`x,y,width,height`, device pixels) stands in for the monitor's.
+/// `OW_DESKTOP_TEST_WORK_AREA` (`x,y,width,height`, device pixels) stands in for the monitor's,
+/// once that monitor is read.
 fn fit_to_work_area(window: &tauri::Window) {
     use tauri::{PhysicalPosition, PhysicalSize};
     #[allow(unused_mut)]
@@ -285,10 +286,17 @@ fn fit_to_work_area(window: &tauri::Window) {
         let a = m.work_area();
         (a.position.x, a.position.y, a.size.width as i32, a.size.height as i32)
     });
+    // the test build: `OW_DESKTOP_TEST_NO_MONITOR=1` stands in for a monitor read that fails (the
+    // gate of leg 8, N4)
+    #[cfg(feature = "test-build")]
+    if test_env("OW_DESKTOP_TEST_NO_MONITOR").as_deref() == Some("1") {
+        area = None;
+    }
     #[cfg(feature = "test-build")]
     if let Some(v) = test_env("OW_DESKTOP_TEST_WORK_AREA") {
         let n: Vec<i32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
-        if n.len() == 4 {
+        // only in place of a monitor that was read: a failed read is not fitted (the gate of leg 8, N4)
+        if n.len() == 4 && area.is_some() {
             area = Some((n[0], n[1], n[2], n[3]));
         }
     }

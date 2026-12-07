@@ -63,3 +63,13 @@ test('N6: the question box named by its sentence; a problem line read with space
   await expect(page.locator('.stand [data-a="reread"]').first()).toHaveText('Read it again');
   await expect(page.locator('.stand [data-a="showfile"]').first()).toHaveText('Show the file');
 });
+
+test('N2 (gate of leg 8): a name holding $& and its kin is named as written in a press\'s name', async ({ page }) => {
+  resetN();
+  const W = 'Mop $& $` $\' $$ pe';
+  await open(page, state({ worlds: [world({ name: W, problems: 2 })], questions: [q('q1', null)], open: { entry: 'e1', name: W, kind: 'folder', folder: 'C:\\Worlds\\Mop', world: world({ name: W, problems: 2 }), hold_error: null } }),
+    [problem('not_json', 'elements/character/a$&b$$c.json', at(19, 4)), problem('world_unreadable', null, at(19, 6), { misnamed: { found: 'World.json', wanted: 'world.json' } })]);
+  await page.waitForTimeout(500);
+  const names = await page.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? ''));
+  for (const want of ['Read a$&b$$c.json again', 'Show the file a$&b$$c.json', `Read ${W} again`, `Allow for an unnamed program, ${W}`, `Not now for an unnamed program, ${W}`]) expect(names, want).toContain(want);
+});

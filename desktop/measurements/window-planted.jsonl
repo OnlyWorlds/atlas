@@ -49,3 +49,13 @@
 {"at":"2026-12-07T21:51:36.394Z","plant":"OR1-N6-no-spaces","check":"OR1-N6","fault":"a problem line whose parts are read with nothing between them","planted":"red","removed":"green"}
 {"at":"2026-12-07T21:51:44.844Z","plant":"OR1-N6-press-unnamed","check":"OR1-N6","fault":"Show the file named by its words alone, with two problems standing","planted":"red","removed":"green"}
 {"at":"2026-12-07T21:51:59.107Z","plant":"OR1-N5-bar-selects","check":"OR1-N5","fault":"the bar of the app whose words a drag selects","planted":"red","removed":"green"}
+{"at":"2026-12-07T22:20:40.836Z","plant":"OR1-N6-no-spaces","check":"OR1-N6","fault":"a problem line whose parts are read with nothing between them","planted":"red","removed":"green"}
+{"at":"2026-12-07T22:20:52.877Z","plant":"G8-M1-sp-collapsed","check":"G8-M1","fault":"the leg-8 rule of the screen reader's space back on .sp, the page's flex spacer","planted":"red","removed":"green"}
+{"at":"2026-12-07T22:47:14.725Z","plant":"OR1-N6-press-unnamed","check":"OR1-N6","fault":"Show the file named by its words alone, with two problems standing","planted":"red","removed":"green"}
+{"at":"2026-12-07T22:47:23.385Z","plant":"G8-N2-string-replace","check":"G8-N2","fault":"a name put in a press name by a string replacement, its dollar patterns expanded","planted":"red","removed":"green"}
+{"at":"2026-12-07T23:23:59.080Z","plant":"OR1-N6-box-unnamed","check":"OR1-N6","fault":"a question box with no name","planted":"red","removed":"green"}
+{"at":"2026-12-07T23:24:07.609Z","plant":"OR1-N6-no-spaces","check":"OR1-N6","fault":"a problem line whose parts are read with nothing between them","planted":"red","removed":"green"}
+{"at":"2026-12-07T23:24:15.603Z","plant":"OR1-N6-press-unnamed","check":"OR1-N6","fault":"Show the file named by its words alone, with two problems standing","planted":"red","removed":"green"}
+{"at":"2026-12-07T23:24:27.731Z","plant":"G8-M1-sp-collapsed","check":"G8-M1","fault":"the leg-8 rule of the screen reader's space back on .sp, the page's flex spacer","planted":"red","removed":"green"}
+{"at":"2026-12-07T23:24:35.771Z","plant":"G8-N2-string-replace","check":"G8-N2","fault":"a name put in a press name by a string replacement, its dollar patterns expanded","planted":"red","removed":"green"}
+{"at":"2026-12-07T23:24:55.742Z","plant":"OR1-N5-bar-selects","check":"OR1-N5","fault":"the bar of the app whose words a drag selects","planted":"red","removed":"green"}

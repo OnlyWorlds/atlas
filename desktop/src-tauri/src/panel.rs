@@ -6,7 +6,7 @@
 
 use crate::shell::boot;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -66,6 +66,14 @@ pub fn watch_test_drawn(p: Arc<Panel>) {
         }
         std::thread::sleep(Duration::from_millis(40));
     });
+}
+
+/// The test build: the number held by the file a switch names, read at each use; None when the
+/// switch is unset, the file absent or not a number.
+#[cfg(feature = "test-build")]
+fn test_file_n(var: &str) -> Option<u64> {
+    let f = std::env::var_os(var).filter(|s| !s.is_empty())?;
+    std::fs::read_to_string(f).ok()?.trim().parse().ok()
 }
 
 // ---- where the service lives (§8.2) ----
@@ -230,6 +238,9 @@ struct Core {
     /// a new connection is being made at once (a change of `drawn`, or a drop made again): a press
     /// waits for it rather than being refused (the owner's run 1, M1)
     handing: bool,
+    /// the connections handed over and still read for their presses' answers (`drain`): the
+    /// presses sent on them are theirs to answer or drop, never the door-gone road's (gate of leg 8, S-3)
+    draining: HashSet<u64>,
     /// whether the subscription shows questions (the page drawn)
     asks: bool,
     /// a hold in flight, for the open entry
@@ -313,7 +324,7 @@ impl Panel {
     pub fn new(app: AppHandle) -> Arc<Panel> {
         Arc::new(Panel {
             app,
-            core: Mutex::new(Core { rev: 1, look: "starting", reason: None, open: None, rect: Rect::default(), door: None, waiting: HashMap::new(), sender: None, conn: 0, handing: false, asks: true, holding: None, retry_hold: false, retry_gen: 0, resolving: None, resolve_gen: 0, sub: 0 }),
+            core: Mutex::new(Core { rev: 1, look: "starting", reason: None, open: None, rect: Rect::default(), door: None, waiting: HashMap::new(), sender: None, conn: 0, handing: false, draining: HashSet::new(), asks: true, holding: None, retry_hold: false, retry_gen: 0, resolving: None, resolve_gen: 0, sub: 0 }),
             next_id: AtomicU64::new(10),
             wake: Notify::new(),
             resub: Notify::new(),
@@ -495,8 +506,10 @@ impl Panel {
 
     /// The method's own JSON, with the run's `started` beside it (§8.3).
     pub async fn door_call(&self, method: &str, params: Value) -> Result<Value, Value> {
-        let started = self.started();
         let mut r = self.request(method, params).await?;
+        // read after the answer: a press that waited out a hand-over may be answered by a new run,
+        // whose subscription came before the answer on that connection (the gate of leg 8, N1)
+        let started = self.started();
         if let Some(o) = r.as_object_mut() {
             o.insert("started".into(), started);
         } else {
@@ -527,12 +540,15 @@ impl Panel {
                         if let Served::Handed(old) = self.serve(conn).await {
                             // a change of `drawn`: no drop, so not counted; the old connection is
                             // closed once the presses sent on it are answered
+                            self.core.lock().unwrap().draining.insert(old.conn);
                             let me = self.clone();
                             tauri::async_runtime::spawn(async move { me.drain(old).await });
                             if let Ok(c) = self.connect().await {
                                 next = Some(c);
+                                continue;
                             }
-                            continue;
+                            // its new connection refused: made again as a drop's is, below, before
+                            // the road of a door gone for good (the gate of leg 8, S-3)
                         }
                         if began.elapsed() > Duration::from_secs(5) {
                             again = 0;
@@ -551,9 +567,10 @@ impl Panel {
                     c.door = None;
                     c.sender = None;
                     c.handing = false;
-                    for (_, w) in c.waiting.drain() {
-                        drop(w);
-                    }
+                    // the presses still waiting, bar those on a connection being drained: `drain`
+                    // answers those, or drops them when it ends (the gate of leg 8, S-3)
+                    let Core { waiting, draining, .. } = &mut *c;
+                    waiting.retain(|_, (n, _)| draining.contains(n));
                     if let Some(o) = c.open.as_mut() {
                         o.world = None;
                         o.hold_error = None;
@@ -666,6 +683,23 @@ impl Panel {
         use std::os::windows::io::AsRawHandle;
         use tokio::net::windows::named_pipe::ClientOptions;
         let Some(name) = pipe_name() else { return Err(Reach::NotRunning) };
+        // the test build: `OW_DESKTOP_TEST_REFUSE_CONNECT` names a file; while it holds a count above
+        // 0, each connect takes one off and fails as a pipe that cannot be opened (the gate of leg 8,
+        // S-3: the service refusing the first connect after a flip)
+        #[cfg(feature = "test-build")]
+        if let Some(n) = test_file_n("OW_DESKTOP_TEST_REFUSE_CONNECT").filter(|n| *n > 0) {
+            if let Some(f) = std::env::var_os("OW_DESKTOP_TEST_REFUSE_CONNECT") {
+                let _ = std::fs::write(f, (n - 1).to_string());
+            }
+            return Err(Reach::NotRunning);
+        }
+        // the test build: `OW_DESKTOP_TEST_HOLD_CONNECT` names a file; while it holds a number of ms,
+        // each connect waits that long before it opens the pipe (the gate of leg 8, N1: a press that
+        // waits out a hand-over answered by a run started meanwhile)
+        #[cfg(feature = "test-build")]
+        if let Some(ms) = test_file_n("OW_DESKTOP_TEST_HOLD_CONNECT") {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+        }
         let end = std::time::Instant::now() + Duration::from_secs(3);
         let client = loop {
             let mut o = ClientOptions::new();
@@ -709,6 +743,19 @@ impl Panel {
             let _ = wdone_tx.send(());
         });
         let asks = self.drawn.load(Ordering::SeqCst);
+        // the test build: `OW_DESKTOP_TEST_HOLD_HELLO` names a file; while it holds a number of ms,
+        // each new connection waits that long here, before its hello is queued, so that a press can
+        // be pressed into a hand-over's gap (the gate of leg 8, S-1)
+        #[cfg(feature = "test-build")]
+        if let Some(ms) = test_file_n("OW_DESKTOP_TEST_HOLD_HELLO") {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+        }
+        // the hello is the shell's own: it never reaches a page (W4). It and the subscribe are queued
+        // before `sender` is published, so a press waiting out a hand-over goes after them: the
+        // service closes a connection whose first line is not its hello (the gate of leg 8, S-1)
+        let _ = tx.send(json!({"jsonrpc": "2.0", "id": 1, "method": "ow/hello", "params": {"token": token, "role": "control", "pid": std::process::id()}}).to_string());
+        drop(token);
+        let _ = tx.send(json!({"jsonrpc": "2.0", "id": 2, "method": "ow/subscribe", "params": {"asks": asks}}).to_string());
         let me = {
             let mut c = self.core.lock().unwrap();
             c.conn += 1;
@@ -717,10 +764,6 @@ impl Panel {
             c.asks = asks;
             c.conn
         };
-        // the hello is the shell's own: it never reaches a page (W4)
-        let _ = tx.send(json!({"jsonrpc": "2.0", "id": 1, "method": "ow/hello", "params": {"token": token, "role": "control", "pid": std::process::id()}}).to_string());
-        drop(token);
-        let _ = tx.send(json!({"jsonrpc": "2.0", "id": 2, "method": "ow/subscribe", "params": {"asks": asks}}).to_string());
         let mut lines = BufReader::new(r).lines();
         let handed = loop {
             let next = match first_of(lines.next_line(), &mut wdone, self.resub.notified()).await {
@@ -823,6 +866,7 @@ impl Panel {
         let _ = writer.await;
         drop(lines);
         self.drop_waiting(conn);
+        self.core.lock().unwrap().draining.remove(&conn);
     }
 
     /// A new subscription: its answer is the door; the page gets a new state (§2c).

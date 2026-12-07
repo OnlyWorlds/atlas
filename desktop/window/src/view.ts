@@ -110,7 +110,7 @@ function btn(text: unknown, a: string, v: string | null, o: BtnOpts = {}): VNode
  * nowhere, out of the row's grid and the presses' flex, kept as text by `white-space: pre`.
  */
 function sp(key: string): VNode {
-  return h('span', { class: 'sp', key }, ' ');
+  return h('span', { class: 'srsp', key }, ' ');
 }
 /** The file's own name, from a problem's path relative to its world's folder. */
 function fileName(path: string): string {
@@ -275,8 +275,8 @@ function question(store: Store, ui: Ui, q: Q): VNode {
   const key = (a: string) => pressKey(a, q.id);
   const forWho = named ? ' for ' + shown(q.shown) : null;
   // an unnamed program's presses are named by the world it asks for (gate 1, B-N11)
-  const allowLabel = forWho ? SAY.allow + forWho : SAY.allowUnnamed.replace('<world>', shown(wname));
-  const notNowLabel = forWho ? SAY.notNow + forWho : SAY.notNowUnnamed.replace('<world>', shown(wname));
+  const allowLabel = forWho ? SAY.allow + forWho : SAY.allowUnnamed.replace('<world>', () => shown(wname));
+  const notNowLabel = forWho ? SAY.notNow + forWho : SAY.notNowUnnamed.replace('<world>', () => shown(wname));
   const acts = [btn(SAY.allow, 'allow', q.id, { key: 'allow', busy: ui.busy.has(key('allow')), label: allowLabel })];
   if (named) acts.push(btn(fill(SAY.allowAlways, { name: { v: q.shown } }).map((p) => (typeof p === 'string' ? p : val((p as { v: string }).v))), 'always', q.id, { key: 'always', busy: ui.busy.has(key('always')) }));
   acts.push(btn(SAY.notNow, 'notnow', q.id, { cls: 'quiet', key: 'notnow', busy: ui.busy.has(key('notnow')), label: notNowLabel }));
@@ -523,8 +523,8 @@ function problemActs(store: Store, ui: Ui, l: Line): VNode | null {
   // each press named with its file (or, for a problem of no path, its world, as the line names it):
   // `Read broken.json again`, `Show the file broken.json`; the words seen unchanged (N6)
   const what = shown(l.path ? fileName(l.path) : (w?.name ?? ''));
-  const acts: unknown[] = [btn(SAY.readAgain, 'reread', String(l.n), { key: 'reread', label: SAY.readNamedAgain.replace('<file>', what), busy: ui.busy.has(pressKey('reread', String(l.n))) })];
-  if (isFile && l.path) acts.push(sp('sp4'), btn(SAY.showFile, 'showfile', String(l.n), { cls: 'quiet', key: 'showfile', label: SAY.showFileNamed.replace('<file>', what), busy: ui.busy.has(pressKey('showfile', String(l.n))) }));
+  const acts: unknown[] = [btn(SAY.readAgain, 'reread', String(l.n), { key: 'reread', label: SAY.readNamedAgain.replace('<file>', () => what), busy: ui.busy.has(pressKey('reread', String(l.n))) })];
+  if (isFile && l.path) acts.push(sp('sp4'), btn(SAY.showFile, 'showfile', String(l.n), { cls: 'quiet', key: 'showfile', label: SAY.showFileNamed.replace('<file>', () => what), busy: ui.busy.has(pressKey('showfile', String(l.n))) }));
   kids.push(h('div', { class: 'acts', key: 'acts' }, acts));
   const said = ui.probSaid.get(l.n);
   if (said) kids.push(h('p', { class: 'said', role: 'status', key: 'said' }, said));

@@ -52,7 +52,8 @@ async function withDrawn(name: string, f: (w: Win, sb: Sandbox, flip: (v: 0 | 1)
   const grant = homeFolder(sb);
   let w: Win | null = null;
   try {
-    w = await openWindow(sb, { grant, env: { OW_DESKTOP_TEST_DRAWN: switchFile } });
+    // the gate of leg 8's three switches, each a file that is absent until a case writes it
+    w = await openWindow(sb, { grant, env: { OW_DESKTOP_TEST_DRAWN: switchFile, OW_DESKTOP_TEST_HOLD_HELLO: join(sb.dir, 'hold-hello'), OW_DESKTOP_TEST_REFUSE_CONNECT: join(sb.dir, 'refuse-connect'), OW_DESKTOP_TEST_HOLD_CONNECT: join(sb.dir, 'hold-connect') } });
     await openGrantInAtlas(w.atlas, grant);
     await expect.poll(async () => (await panelState(w!.chrome)).open?.world?.state, { timeout: 90000 }).toBe('ready');
     // a flip is taken within the switch's 40 ms look; 300 ms is ample, and no wait for the new
@@ -168,6 +169,130 @@ test('M1: a flip while a press waits: the press is answered, and every road afte
   });
 });
 
+/** Read it again by the page's own call, timed: its answer's code (`ok`) and how long it took. */
+async function rereadTimed(w: Win): Promise<{ r: string; took: number }> {
+  const id = (await panelState(w.chrome)).open.world.id;
+  const t0 = Date.now();
+  const r = await w.chrome.evaluate(async (wid) => { try { await (window as any).__TAURI_INTERNALS__.invoke('panel_reread', { world: wid }); return 'ok'; } catch (e: any) { return e?.code ?? String(e); } }, id);
+  return { r, took: Date.now() - t0 };
+}
+
+/**
+ * S-1 (the gate of leg 8): a press that waited out a hand-over reaches the new connection after
+ * that connection's hello. The gap between the new connection's `sender` being published and its
+ * hello being queued was microseconds wide; the test build's `OW_DESKTOP_TEST_HOLD_HELLO` holds every
+ * new connection 3 s just before its hello is queued, and the press is pressed in that hold. Queued
+ * first, the press's line would be the service's first line, and the service closes a connection
+ * whose first line is not its hello: the press answered "The service went away".
+ */
+test('S-1 (gate of leg 8): a press pressed into a hand-over\'s gap is sent after the new connection\'s hello', async () => {
+  await withDrawn('g8s1', async (w, sb, flip) => {
+    const hold = join(sb.dir, 'hold-hello');
+    writeFileSync(hold, '3000');
+    // minimized: the hand-over's new connection is made, then held before its hello
+    await flip(0);
+    const { r, took } = await rereadTimed(w);
+    rmSync(hold, { force: true });
+    expect(r, 'Read it again pressed in the hand-over').toBe('ok');
+    expect(took, 'the press waited for the new connection (it was pressed in the gap, not on the old one)').toBeGreaterThan(1500);
+    await noRefusal(w, 'the press in the gap');
+    expect((await panelState(w.chrome)).service.look).toBe('on');
+    // and every road after it, restored
+    await flip(1);
+    await reread(w, sb);
+    await stopAndStart(w, sb);
+    await noRefusal(w, 'after the press in the gap');
+  });
+});
+
+/**
+ * N1 (the gate of leg 8): an answer is tagged with the run that gave it. A press that waits out a
+ * hand-over, a connection ended and a connection made again to a new run is answered by the new
+ * run, so its `started` is the new run's, not the one the door held when it was pressed (the page
+ * drops an answer whose `started` is not its door's). The hand-over's connect is held 5 s before
+ * it opens the pipe (`OW_DESKTOP_TEST_HOLD_CONNECT`); meanwhile the service is quit and a new one
+ * started, so the connection is made to the new run with the press still waiting.
+ */
+test('N1 (gate of leg 8): a press answered by a new run after a hand-over is tagged with that run\'s started', async () => {
+  await withDrawn('g8n1', async (w, sb, flip) => {
+    const old = (await panelState(w.chrome)).door.started;
+    const hold = join(sb.dir, 'hold-connect');
+    writeFileSync(hold, '5000');
+    await flip(0);
+    const id = (await panelState(w.chrome)).open.world.id;
+    const pressed = w.chrome.evaluate(async (wid) => { try { return await (window as any).__TAURI_INTERNALS__.invoke('panel_record', { world: wid, limit: 1 }); } catch (e: any) { return { error: e?.code ?? String(e) }; } }, id);
+    H.verb(sb, ['quit']);
+    // the old run gone before the new one is started (quit answers before its run ends)
+    for (const end = Date.now() + 3000; Date.now() < end && H.verb(sb, ['status']).json.state !== 'not_running';) await sleep(50);
+    expect(H.verb(sb, ['start']).json.started, 'a new run started').not.toBe(old);
+    rmSync(hold, { force: true });
+    const r: any = await pressed;
+    expect(r.error, 'the record read waited across the new run').toBeUndefined();
+    await waitLook(w, 'on');
+    const now = (await panelState(w.chrome)).door.started;
+    expect(now, 'a new run').not.toBe(old);
+    expect(r.started, 'the answer tagged with the run that gave it').toBe(now);
+    await flip(1);
+    await reread(w, sb);
+    await noRefusal(w, 'after the press across a new run');
+  });
+});
+
+/**
+ * S-3 (the gate of leg 8): the new connection of a hand-over refused. It is made again as a drop's
+ * is, before the road of a door gone for good; a press waiting on the connection handed over is
+ * not dropped by it, and the panel never reads "not running". The test build's
+ * `OW_DESKTOP_TEST_REFUSE_CONNECT` (a file holding a count) fails the next connect as a pipe that
+ * cannot be opened; it holds 1 at the flip, so the hand-over's own connect is the one refused.
+ */
+test('S-3 (gate of leg 8): the first connect after a flip refused: made again; the press waiting on the old connection answered', async () => {
+  await withDrawn('g8s3', async (w, sb, flip, p) => {
+    const refuse = join(sb.dir, 'refuse-connect');
+    // a Stop held by the service at its save: it waits on the connection about to be handed over
+    p.hold();
+    await w.chrome.locator('[data-a="stop"]').click();
+    await w.chrome.locator('[data-a="stopyes"]').click();
+    await sleep(500);
+    expect((await panelState(w.chrome)).service.look, 'Stop is waiting').toBe('on');
+    writeFileSync(refuse, '1');
+    // minimized: the looks the shell gives through the hand-over and the 2 s a door gone would last
+    writeFileSync(join(sb.dir, 'drawn'), '0');
+    const looks = new Set<string>();
+    for (const end = Date.now() + 3000; Date.now() < end;) {
+      looks.add((await panelState(w.chrome)).service.look);
+      await sleep(40);
+    }
+    expect(readFileSync(refuse, 'utf8').trim(), 'the hand-over\'s connect was refused').toBe('0');
+    expect([...looks], 'the looks through the refused connect').toEqual(['on']);
+    // the waiting Stop is answered once the service lets it go
+    p.release();
+    await waitLook(w, 'stopped');
+    expect(H.verb(sb, ['status']).json.state).toBe('stopped');
+    await noRefusal(w, 'the Stop waiting through a refused connect');
+    // restored: Start and Read it again
+    await flip(1);
+    await w.chrome.locator('[data-a="start"]').click();
+    await waitLook(w, 'on');
+    await reread(w, sb);
+    await noRefusal(w, 'after the refused connect');
+    // refused twice (the hand-over's connect and the one made again): the road of a door gone. The
+    // Stop waiting on the connection handed over is not dropped by it: it is answered when let go
+    p.hold();
+    await w.chrome.locator('[data-a="stop"]').click();
+    await w.chrome.locator('[data-a="stopyes"]').click();
+    await sleep(500);
+    expect((await panelState(w.chrome)).service.look, 'Stop is waiting again').toBe('on');
+    writeFileSync(refuse, '2');
+    writeFileSync(join(sb.dir, 'drawn'), '0');
+    await expect.poll(async () => (await panelState(w.chrome)).service.look, { timeout: 5000, message: 'the door-gone road taken' }).toBe('not_running');
+    expect(readFileSync(refuse, 'utf8').trim(), 'both connects refused').toBe('0');
+    p.release();
+    await waitLook(w, 'stopped');
+    expect(H.verb(sb, ['status']).json.state).toBe('stopped');
+    await noRefusal(w, 'the Stop waiting on the drained connection through the door-gone road');
+  });
+});
+
 /**
  * M2 (§2k, W9): F6 and Shift+F6 from Atlas move focus to the panel. Real focus needs a visible
  * window, so this covers what a hidden one can: the key pressed in Atlas's page reaches the shell's
@@ -257,5 +382,30 @@ test('S3: the first window fits the work area of its monitor, the strip inside i
   } finally {
     if (w) await closeAll(w);
     void sb;
+  }
+});
+
+/**
+ * N4 (the gate of leg 8): the test build's work area stands in for the monitor's only when the
+ * monitor was read. With the read failing (`OW_DESKTOP_TEST_NO_MONITOR=1`) there is nothing to fit
+ * to: the window opens at its first size, wherever the system puts it, though a small work area is
+ * given. Before, the given area was taken in place of a monitor never read, so S3's second part
+ * passed with a broken monitor read.
+ */
+test('N4 (gate of leg 8): no monitor read: the window is not fitted, the work area given notwithstanding', async () => {
+  const sb = sandbox('n4');
+  let w: Win | null = null;
+  try {
+    const s = 1.5; // at most the scale of this screen; the area is smaller than the first size at any scale up to it
+    const area = { x: 60, y: 60, w: Math.ceil(700 * s), h: Math.ceil(530 * s) };
+    w = await openWindow(sb, { waitService: false, env: { OW_DESKTOP_TEST_NO_MONITOR: '1', OW_DESKTOP_TEST_WORK_AREA: `${area.x},${area.y},${area.w},${area.h}` } });
+    const o = outerRect(windowHandle(w.app.proc.pid!));
+    const k = o.dpi / 96;
+    // the first inner size, 1,280 by 860, with its frame: not cut to the area
+    expect(o.r - o.l, `the window's width ${JSON.stringify(o)}`).toBeGreaterThanOrEqual(Math.floor(1280 * k));
+    expect(o.b - o.t, `the window's height ${JSON.stringify(o)}`).toBeGreaterThanOrEqual(Math.floor(860 * k));
+    expect(inside(o, { l: area.x, t: area.y, r: area.x + area.w, b: area.y + area.h })).toBe(false);
+  } finally {
+    if (w) await closeAll(w);
   }
 });
