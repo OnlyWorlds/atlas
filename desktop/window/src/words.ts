@@ -107,6 +107,9 @@ export const SAY = {
   others: 'the other <n> elements read as before',
   readAgain: 'Read it again',
   showFile: 'Show the file',
+  // their names for a screen reader, with the file (the owner's ruling on run 1, N6)
+  readNamedAgain: 'Read <file> again',
+  showFileNamed: 'Show the file <file>',
   worldMisnamed: "This world's folder holds <found> where it needs <wanted>. Rename <found> to <wanted>, then read the world again.",
   worldFault: "This world's world.json cannot be read: ",
   worldUnreadable: "This world's world.json cannot be read.",

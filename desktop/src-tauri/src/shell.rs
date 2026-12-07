@@ -274,6 +274,41 @@ fn browser_args() -> String {
     args
 }
 
+/// The owner's run 1, S3: the first window fits the work area (`rcWork`) of the monitor it opens on,
+/// not the screen, so the status strip is never under the taskbar. Its outer size is cut to the work
+/// area (the window's own least size still holds), then it is moved inside. The test build's
+/// `OW_DESKTOP_TEST_WORK_AREA` (`x,y,width,height`, device pixels) stands in for the monitor's.
+fn fit_to_work_area(window: &tauri::Window) {
+    use tauri::{PhysicalPosition, PhysicalSize};
+    #[allow(unused_mut)]
+    let mut area = window.current_monitor().ok().flatten().map(|m| {
+        let a = m.work_area();
+        (a.position.x, a.position.y, a.size.width as i32, a.size.height as i32)
+    });
+    #[cfg(feature = "test-build")]
+    if let Some(v) = test_env("OW_DESKTOP_TEST_WORK_AREA") {
+        let n: Vec<i32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        if n.len() == 4 {
+            area = Some((n[0], n[1], n[2], n[3]));
+        }
+    }
+    let Some((ax, ay, aw, ah)) = area else { return };
+    let (Ok(outer), Ok(inner)) = (window.outer_size(), window.inner_size()) else { return };
+    let (ow, oh) = (outer.width as i32, outer.height as i32);
+    if ow > aw || oh > ah {
+        // the frame is what the outer size has over the inner; the inner size is what is set
+        let (fw, fh) = (ow - inner.width as i32, oh - inner.height as i32);
+        let _ = window.set_size(PhysicalSize::new((ow.min(aw) - fw).max(1) as u32, (oh.min(ah) - fh).max(1) as u32));
+    }
+    let (Ok(outer), Ok(pos)) = (window.outer_size(), window.outer_position()) else { return };
+    let (ow, oh) = (outer.width as i32, outer.height as i32);
+    let x = pos.x.max(ax).min((ax + aw - ow).max(ax));
+    let y = pos.y.max(ay).min((ay + ah - oh).max(ay));
+    if (x, y) != (pos.x, pos.y) {
+        let _ = window.set_position(PhysicalPosition::new(x, y));
+    }
+}
+
 /// The one window, with its two views: the app's page filling it, Atlas laid over the world side.
 pub fn build_window(app: &AppHandle, init_script: String) -> tauri::Result<(tauri::Window, Webview)> {
     use tauri::{LogicalSize, PhysicalPosition, PhysicalSize};
@@ -282,10 +317,12 @@ pub fn build_window(app: &AppHandle, init_script: String) -> tauri::Result<(taur
         .title("OnlyWorlds")
         .inner_size(1280.0, 860.0)
         .min_inner_size(680.0, 480.0)
-        // the test build's hidden start: the whole window, both views, created and rendering, never shown
-        .visible(!b.hidden)
+        // made hidden, fitted to the work area, then shown (S3); the test build's hidden start: the
+        // whole window, both views, created and rendering, never shown
+        .visible(false)
         .focused(!b.hidden)
         .build()?;
+    fit_to_work_area(&window);
     // read here, on the main thread, once (the flash's handle; gate 1, A-M1)
     if let Ok(h) = window.hwnd() {
         let _ = WINDOW_HWND.set(h.0 as isize);
@@ -346,6 +383,12 @@ pub fn build_window(app: &AppHandle, init_script: String) -> tauri::Result<(taur
     });
     let atlas = window.add_child(wb, PhysicalPosition::new(r.x as i32, r.y as i32), PhysicalSize::new(r.width.max(1) as u32, r.height.max(1) as u32))?;
     let _ = chrome;
+    // fitted, now shown (S3), and Atlas focused as it was when the window was made shown
+    if !b.hidden {
+        let _ = window.show();
+        let _ = window.set_focus();
+        let _ = atlas.set_focus();
+    }
     Ok((window, atlas))
 }
 
@@ -393,9 +436,22 @@ pub fn place(app: &AppHandle) {
     }
     if let Some(p) = app.try_state::<std::sync::Arc<crate::panel::Panel>>() {
         p.set_rect(r);
-        // shown and not minimized: the page is drawn (a hidden test build counts as drawn, §2c)
-        let drawn = boot().hidden || (window.is_visible().unwrap_or(true) && !window.is_minimized().unwrap_or(false));
-        p.set_drawn(drawn);
+        // shown and not minimized: the page is drawn (a hidden test build counts as drawn, §2c); the
+        // test build's switch stands in for both, so a hidden window can be minimized and restored
+        let (visible, minimized) = (window.is_visible(), window.is_minimized());
+        let drawn = crate::panel::test_drawn().unwrap_or_else(|| boot().hidden || (*visible.as_ref().unwrap_or(&true) && !*minimized.as_ref().unwrap_or(&false)));
+        if p.set_drawn(drawn) {
+            // the test build writes each change and what the window said, so a visible run can tell
+            // what flipped `drawn` (the owner's run 1 met M1 in an app never minimized)
+            #[cfg(feature = "test-build")]
+            {
+                use std::io::Write;
+                if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(boot().data_dir.join("drawn.log")) {
+                    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+                    let _ = writeln!(f, "{ms} drawn={drawn} visible={visible:?} minimized={minimized:?} switch={:?}", crate::panel::test_drawn());
+                }
+            }
+        }
     }
 }
 

@@ -33,6 +33,41 @@ fn err(code: &str, message: &str) -> Value {
     json!({"code": code, "message": message})
 }
 
+// ---- the test build's switch for `drawn` (the owner's run 1, M1) ----
+
+/// 0 drawn no, 1 drawn yes, 2 no switch: the window's own state decides.
+static TEST_DRAWN: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
+
+/// The test build's stand-in for "shown and not minimized", set by the file `OW_DESKTOP_TEST_DRAWN`
+/// names; None in the shipped build, and in a test build without the switch.
+pub fn test_drawn() -> Option<bool> {
+    match TEST_DRAWN.load(Ordering::SeqCst) {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    }
+}
+
+/// The test build: a hidden window minimized and restored with no window shown. The file
+/// `OW_DESKTOP_TEST_DRAWN` names holds `0` or `1`; each change is a change of `drawn`, taken by
+/// the same road a minimize or a restore takes (`set_drawn`).
+#[cfg(feature = "test-build")]
+pub fn watch_test_drawn(p: Arc<Panel>) {
+    let Some(file) = std::env::var_os("OW_DESKTOP_TEST_DRAWN").filter(|s| !s.is_empty()).map(PathBuf::from) else { return };
+    std::thread::spawn(move || loop {
+        let v = match std::fs::read_to_string(&file).map(|s| s.trim().to_string()).as_deref() {
+            Ok("0") => 0,
+            Ok("1") => 1,
+            _ => 2,
+        };
+        if TEST_DRAWN.swap(v, Ordering::SeqCst) != v && v != 2 {
+            // by the road a minimize or a restore takes, and logged by it
+            crate::shell::place(&p.app);
+        }
+        std::thread::sleep(Duration::from_millis(40));
+    });
+}
+
 // ---- where the service lives (§8.2) ----
 
 /// The service's program, beside the app's (the test build: `OW_DESKTOP_SERVICE_EXE` when set).
@@ -187,9 +222,14 @@ struct Core {
     open: Option<Open>,
     rect: Rect,
     door: Option<Value>,
-    /// requests waiting for their answer, by id
-    waiting: HashMap<u64, oneshot::Sender<Value>>,
+    /// requests waiting for their answer, by id, each with the connection it was sent on
+    waiting: HashMap<u64, (u64, oneshot::Sender<Value>)>,
     sender: Option<mpsc::UnboundedSender<String>>,
+    /// the live connection's number, growing; `sender` writes to it
+    conn: u64,
+    /// a new connection is being made at once (a change of `drawn`, or a drop made again): a press
+    /// waits for it rather than being refused (the owner's run 1, M1)
+    handing: bool,
     /// whether the subscription shows questions (the page drawn)
     asks: bool,
     /// a hold in flight, for the open entry
@@ -207,12 +247,58 @@ struct Core {
     sub: u64,
 }
 
+/// How a connection's serving ended: it ended (or failed), or it was handed over (M1).
+enum Served {
+    Ended,
+    Handed(Handover),
+}
+
+/// What came first of a connection's three waits.
+enum Next {
+    Line(std::io::Result<Option<String>>),
+    WriterGone,
+    Other,
+}
+
+/// The first of: the next line (cancel safe: a line not yet whole stays in the reader's buffer), the
+/// writer's end, and one other wait. Written by hand, as the shell's tokio has no `select!`.
+async fn first_of(line: impl std::future::Future<Output = std::io::Result<Option<String>>>, wdone: &mut oneshot::Receiver<()>, other: impl std::future::Future) -> Next {
+    use std::future::Future;
+    use std::task::Poll;
+    let mut line = std::pin::pin!(line);
+    let mut other = std::pin::pin!(other);
+    std::future::poll_fn(|cx| {
+        if let Poll::Ready(l) = line.as_mut().poll(cx) {
+            return Poll::Ready(Next::Line(l));
+        }
+        if std::pin::Pin::new(&mut *wdone).poll(cx).is_ready() {
+            return Poll::Ready(Next::WriterGone);
+        }
+        if other.as_mut().poll(cx).is_ready() {
+            return Poll::Ready(Next::Other);
+        }
+        Poll::Pending
+    })
+    .await
+}
+
+/// A connection handed over: read until the presses sent on it are answered, then closed.
+struct Handover {
+    conn: u64,
+    lines: tokio::io::Lines<BufReader<tokio::io::ReadHalf<tokio::net::windows::named_pipe::NamedPipeClient>>>,
+    tx: mpsc::UnboundedSender<String>,
+    writer: tauri::async_runtime::JoinHandle<()>,
+    wdone: oneshot::Receiver<()>,
+}
+
 pub struct Panel {
     app: AppHandle,
     core: Mutex<Core>,
     next_id: AtomicU64,
     /// wakes the door's loop to look again at once
     wake: Notify,
+    /// `drawn` changed: the live connection is handed over to a new one with the new `asks`
+    resub: Notify,
     starting: AtomicBool,
     /// the window is drawn: shown and not minimized (a hidden test build counts as drawn)
     drawn: AtomicBool,
@@ -227,9 +313,10 @@ impl Panel {
     pub fn new(app: AppHandle) -> Arc<Panel> {
         Arc::new(Panel {
             app,
-            core: Mutex::new(Core { rev: 1, look: "starting", reason: None, open: None, rect: Rect::default(), door: None, waiting: HashMap::new(), sender: None, asks: true, holding: None, retry_hold: false, retry_gen: 0, resolving: None, resolve_gen: 0, sub: 0 }),
+            core: Mutex::new(Core { rev: 1, look: "starting", reason: None, open: None, rect: Rect::default(), door: None, waiting: HashMap::new(), sender: None, conn: 0, handing: false, asks: true, holding: None, retry_hold: false, retry_gen: 0, resolving: None, resolve_gen: 0, sub: 0 }),
             next_id: AtomicU64::new(10),
             wake: Notify::new(),
+            resub: Notify::new(),
             starting: AtomicBool::new(false),
             drawn: AtomicBool::new(true),
             title_set: Mutex::new(String::new()),
@@ -317,14 +404,29 @@ impl Panel {
     }
 
     /// Whether the window is drawn; a change makes the subscription again with `asks` to match (§2c).
-    pub fn set_drawn(&self, drawn: bool) {
+    ///
+    /// The owner's run 1, M1: this sent the writer its empty line and counted on the connection
+    /// closing. It did not: the writer ended, but a named pipe's `shutdown` is only a flush (tokio's
+    /// `NamedPipeClient::poll_shutdown`), and the read half kept the pipe open. The service saw no
+    /// end, its events kept coming on the old subscription, `run` never made a new one, and `sender`
+    /// was left writing to a writer that had gone: every press `not_running`, the look `Running`.
+    /// Now the serving loop hands the connection over: a new one is made and subscribed, presses
+    /// sent meanwhile wait for it, and the old one is closed once the presses sent on it are answered.
+    /// Whether it changed.
+    pub fn set_drawn(&self, drawn: bool) -> bool {
         if self.drawn.swap(drawn, Ordering::SeqCst) == drawn {
-            return;
+            return false;
         }
-        let c = self.core.lock().unwrap();
-        if let Some(s) = &c.sender {
-            // closing the connection makes the subscription again at once, with the new `asks`
-            let _ = s.send(String::new());
+        self.resub.notify_one();
+        true
+    }
+
+    /// The presses still waiting on a connection that has ended: answered `not_running` at once.
+    fn drop_waiting(&self, conn: u64) {
+        let mut c = self.core.lock().unwrap();
+        let gone: Vec<u64> = c.waiting.iter().filter(|(_, (n, _))| *n == conn).map(|(k, _)| *k).collect();
+        for k in gone {
+            c.waiting.remove(&k);
         }
     }
 
@@ -334,18 +436,35 @@ impl Panel {
     pub async fn request(&self, method: &str, params: Value) -> Result<Value, Value> {
         let (tx, rx) = oneshot::channel();
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        {
-            let mut c = self.core.lock().unwrap();
-            let Some(s) = c.sender.clone() else { return Err(err("not_running", "There is no service.")) };
-            c.waiting.insert(id, tx);
-            let line = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string();
-            if s.send(line).is_err() {
-                c.waiting.remove(&id);
-                return Err(err("not_running", "There is no service."));
+        let line = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string();
+        // while a new connection is being made at once (a minimize, a restore, a drop made again),
+        // the press waits for it, up to 10 s, rather than being refused (the owner's run 1, M1)
+        let until = std::time::Instant::now() + Duration::from_secs(10);
+        let mut tx = Some(tx);
+        loop {
+            {
+                let mut c = self.core.lock().unwrap();
+                if let Some(s) = c.sender.clone() {
+                    let conn = c.conn;
+                    c.waiting.insert(id, (conn, tx.take().expect("sent once")));
+                    if s.send(line.clone()).is_err() {
+                        c.waiting.remove(&id);
+                        return Err(err("not_running", "There is no service."));
+                    }
+                    break;
+                }
+                if !c.handing || std::time::Instant::now() >= until {
+                    return Err(err("not_running", "There is no service."));
+                }
             }
+            tokio::time::sleep(Duration::from_millis(20)).await;
         }
         let wait = if method == "ow/hold" { 600 } else { 120 };
-        match tokio::time::timeout(Duration::from_secs(wait), rx).await {
+        let answered = tokio::time::timeout(Duration::from_secs(wait), rx).await;
+        if answered.is_err() {
+            self.core.lock().unwrap().waiting.remove(&id);
+        }
+        match answered {
             Ok(Ok(v)) => {
                 if let Some(r) = v.get("result") {
                     Ok(r.clone())
@@ -405,7 +524,16 @@ impl Panel {
                     let mut again = 0;
                     while let Some(conn) = next.take() {
                         let began = std::time::Instant::now();
-                        self.serve(conn).await;
+                        if let Served::Handed(old) = self.serve(conn).await {
+                            // a change of `drawn`: no drop, so not counted; the old connection is
+                            // closed once the presses sent on it are answered
+                            let me = self.clone();
+                            tauri::async_runtime::spawn(async move { me.drain(old).await });
+                            if let Ok(c) = self.connect().await {
+                                next = Some(c);
+                            }
+                            continue;
+                        }
                         if began.elapsed() > Duration::from_secs(5) {
                             again = 0;
                         }
@@ -422,6 +550,7 @@ impl Panel {
                     let mut c = self.core.lock().unwrap();
                     c.door = None;
                     c.sender = None;
+                    c.handing = false;
                     for (_, w) in c.waiting.drain() {
                         drop(w);
                     }
@@ -555,12 +684,16 @@ impl Panel {
         Ok(client)
     }
 
-    /// One connection: hello, subscribe, then every answer and event until it ends.
-    async fn serve(self: &Arc<Self>, conn: tokio::net::windows::named_pipe::NamedPipeClient) {
-        let Some(token) = read_token(&service_data_dir()) else { return };
+    /// One connection: hello, subscribe, then every answer and event until it ends, or until
+    /// `drawn` changes and it is handed over (M1).
+    async fn serve(self: &Arc<Self>, conn: tokio::net::windows::named_pipe::NamedPipeClient) -> Served {
+        let Some(token) = read_token(&service_data_dir()) else { return Served::Ended };
         let (r, mut w) = tokio::io::split(conn);
         let (tx, mut rx) = mpsc::unbounded_channel::<String>();
-        // the writer: one line at a time; an empty line closes the connection
+        let (wdone_tx, mut wdone) = oneshot::channel::<()>();
+        // the writer: one line at a time; an empty line ends it. Its end does not close the pipe (a
+        // named pipe's `shutdown` is only a flush, and the read half holds it open): it says so on
+        // `wdone`, and the reader below then ends too, which closes the pipe (M1)
         let writer = tauri::async_runtime::spawn(async move {
             while let Some(line) = rx.recv().await {
                 if line.is_empty() {
@@ -572,22 +705,39 @@ impl Panel {
                 let _ = w.flush().await;
             }
             let _ = w.shutdown().await;
+            drop(w);
+            let _ = wdone_tx.send(());
         });
         let asks = self.drawn.load(Ordering::SeqCst);
-        {
+        let me = {
             let mut c = self.core.lock().unwrap();
+            c.conn += 1;
             c.sender = Some(tx.clone());
+            c.handing = false;
             c.asks = asks;
-        }
+            c.conn
+        };
         // the hello is the shell's own: it never reaches a page (W4)
         let _ = tx.send(json!({"jsonrpc": "2.0", "id": 1, "method": "ow/hello", "params": {"token": token, "role": "control", "pid": std::process::id()}}).to_string());
         drop(token);
         let _ = tx.send(json!({"jsonrpc": "2.0", "id": 2, "method": "ow/subscribe", "params": {"asks": asks}}).to_string());
         let mut lines = BufReader::new(r).lines();
-        loop {
-            let line = match lines.next_line().await {
+        let handed = loop {
+            let next = match first_of(lines.next_line(), &mut wdone, self.resub.notified()).await {
+                Next::Line(l) => l,
+                Next::WriterGone => break false,
+                Next::Other => {
+                    // a change of `drawn` since this subscription was made (a change and its undoing
+                    // before this loop looked leave nothing to do)
+                    if self.drawn.load(Ordering::SeqCst) != asks {
+                        break true;
+                    }
+                    continue;
+                }
+            };
+            let line = match next {
                 Ok(Some(l)) => l,
-                _ => break,
+                _ => break false,
             };
             let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
             if v.get("method").and_then(Value::as_str) == Some("ow/event") {
@@ -597,24 +747,82 @@ impl Panel {
             match v.get("id").and_then(Value::as_u64) {
                 Some(1) => {
                     if v.get("error").is_some() {
-                        break;
+                        break false;
                     }
                 }
                 Some(2) => {
-                    let Some(door) = v.get("result").cloned() else { break };
+                    let Some(door) = v.get("result").cloned() else { break false };
                     self.subscribed(door);
                 }
                 Some(id) => {
                     let w = self.core.lock().unwrap().waiting.remove(&id);
-                    if let Some(w) = w {
+                    if let Some((_, w)) = w {
                         let _ = w.send(v);
                     }
                 }
                 None => {}
             }
+        };
+        if handed {
+            // no new press goes on this connection; presses sent from now wait for the next one
+            let mut c = self.core.lock().unwrap();
+            if c.conn == me {
+                c.sender = None;
+                c.handing = true;
+            }
+            drop(c);
+            return Served::Handed(Handover { conn: me, lines, tx, writer, wdone });
         }
         let _ = tx.send(String::new());
         let _ = writer.await;
+        drop(lines);
+        // the presses sent on it are answered at once; one sent from now waits while `run` makes
+        // the connection again, and is refused if it cannot
+        self.drop_waiting(me);
+        let mut c = self.core.lock().unwrap();
+        if c.conn == me {
+            c.sender = None;
+            c.handing = true;
+        }
+        Served::Ended
+    }
+
+    /// A connection handed over (M1): its answers still reach the presses sent on it; its events are
+    /// the new subscription's to give. Closed once none of its presses waits, or when it ends.
+    async fn drain(self: Arc<Self>, h: Handover) {
+        let Handover { conn, mut lines, tx, writer, mut wdone } = h;
+        loop {
+            if !self.core.lock().unwrap().waiting.values().any(|(n, _)| *n == conn) {
+                break;
+            }
+            let l = match first_of(lines.next_line(), &mut wdone, tokio::time::sleep(Duration::from_millis(100))).await {
+                Next::Line(l) => l,
+                Next::WriterGone => break,
+                // look again whether a press still waits on it (one may have timed out)
+                Next::Other => continue,
+            };
+            let Ok(Some(line)) = l else { break };
+            let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+            if v.get("method").is_some() {
+                continue;
+            }
+            if let Some(id) = v.get("id").and_then(Value::as_u64) {
+                let w = {
+                    let mut c = self.core.lock().unwrap();
+                    match c.waiting.get(&id) {
+                        Some((n, _)) if *n == conn => c.waiting.remove(&id),
+                        _ => None,
+                    }
+                };
+                if let Some((_, w)) = w {
+                    let _ = w.send(v);
+                }
+            }
+        }
+        let _ = tx.send(String::new());
+        let _ = writer.await;
+        drop(lines);
+        self.drop_waiting(conn);
     }
 
     /// A new subscription: its answer is the door; the page gets a new state (§2c).

@@ -105,6 +105,18 @@ function btn(text: unknown, a: string, v: string | null, o: BtnOpts = {}): VNode
     'aria-pressed': o.pressed === undefined ? null : String(o.pressed), 'aria-disabled': o.disabled ? 'true' : null,
   }, Array.isArray(text) ? h('span', null, text) : text);
 }
+/**
+ * A space a screen reader reads between two parts laid out apart (the owner's run 1, N6): drawn
+ * nowhere, out of the row's grid and the presses' flex, kept as text by `white-space: pre`.
+ */
+function sp(key: string): VNode {
+  return h('span', { class: 'sp', key }, ' ');
+}
+/** The file's own name, from a problem's path relative to its world's folder. */
+function fileName(path: string): string {
+  const parts = path.split(/[\\/]/);
+  return parts[parts.length - 1] || path;
+}
 function pressKey(a: string, v: string | null): string {
   return a + '|' + (v ?? '');
 }
@@ -272,7 +284,9 @@ function question(store: Store, ui: Ui, q: Q): VNode {
   if (named && client) note.push(parts(fill(SAY.named, { client })), ' ');
   note.push(SAY.courtesy);
   const said = ui.qSaid.get(q.id);
-  return h('div', { class: 'ask q', key: 'q-' + q.id, 'data-q': q.id, role: 'group' },
+  // the box is named by its sentence (N6)
+  const boxName = textOf(fill(SAY.asks, { name: named ? { v: who } : who, world: { v: wname } }));
+  return h('div', { class: 'ask q', key: 'q-' + q.id, 'data-q': q.id, role: 'group', 'aria-label': boxName },
     // keyed, so a part that goes (the folder line, when the twin world goes) never moves the presses
     // onto another part's place (gate 2, B2-N1)
     h('p', { class: 'qq', key: 'qq' }, parts(fill(SAY.asks, { name: named ? { v: who } : who, world: { v: wname } }))),
@@ -492,12 +506,12 @@ function lineEl(store: Store, ui: Ui, g: Shown, wname: string, stand: boolean): 
   const who = h('span', { class: 'who', 'aria-hidden': 'true' }, ic(l.kind === 'problem' ? 'service' : l.kind === 'change' ? 'file' : 'ai'));
   const sEl = h('span', { class: 's' }, parts(lineWords(store, g, wname)));
   const rowEl = can
-    ? h('button', { type: 'button', class: 'row', 'data-a': 'line', 'data-v': String(g.key), 'aria-expanded': String(op), key: 'r' }, tm, who, sEl, h('span', { class: 'cv', 'aria-hidden': 'true' }, op ? '▾' : '▸'))
-    : h('div', { class: 'row plain', key: 'p' }, tm, who, sEl, h('span'));
+    ? h('button', { type: 'button', class: 'row', 'data-a': 'line', 'data-v': String(g.key), 'aria-expanded': String(op), key: 'r' }, tm, sp('sp1'), who, sEl, h('span', { class: 'cv', 'aria-hidden': 'true' }, op ? '▾' : '▸'))
+    : h('div', { class: 'row plain', key: 'p' }, tm, sp('sp1'), who, sEl, h('span'));
   let detEl: VNode | null = null;
   if (stand) detEl = problemActs(store, ui, l);
   else if (op) detEl = h('div', { class: 'det', key: 'det' }, det!.map(([k, v], i) => h('div', { class: 'dl', key: 'd' + i }, h('span', null, k + ':'), h('span', null, v))));
-  return h('div', { class: 're' + (live ? ' live' : '') + (bad ? ' bad' : '') + (op ? ' opn' : '') + (stand ? ' stand' : ''), role: 'listitem', key: (stand ? 's' : 'l') + g.key, 'data-n': String(g.key) }, rowEl, detEl);
+  return h('div', { class: 're' + (live ? ' live' : '') + (bad ? ' bad' : '') + (op ? ' opn' : '') + (stand ? ' stand' : ''), role: 'listitem', key: (stand ? 's' : 'l') + g.key, 'data-n': String(g.key) }, rowEl, detEl ? sp('sp2') : null, detEl);
 }
 
 function problemActs(store: Store, ui: Ui, l: Line): VNode | null {
@@ -505,9 +519,12 @@ function problemActs(store: Store, ui: Ui, l: Line): VNode | null {
   const w = store.openWorld();
   const isFile = FILE_REASONS.has(l.reason ?? '');
   const kids: unknown[] = [];
-  if (isFile && w && w.elements !== null && w.elements !== undefined) kids.push(h('div', { class: 'sub', key: 'sub' }, fill(SAY.others, { n: w.elements }).join('')));
-  const acts: unknown[] = [btn(SAY.readAgain, 'reread', String(l.n), { key: 'reread', busy: ui.busy.has(pressKey('reread', String(l.n))) })];
-  if (isFile && l.path) acts.push(btn(SAY.showFile, 'showfile', String(l.n), { cls: 'quiet', key: 'showfile', busy: ui.busy.has(pressKey('showfile', String(l.n))) }));
+  if (isFile && w && w.elements !== null && w.elements !== undefined) kids.push(h('div', { class: 'sub', key: 'sub' }, fill(SAY.others, { n: w.elements }).join('')), sp('sp3'));
+  // each press named with its file (or, for a problem of no path, its world, as the line names it):
+  // `Read broken.json again`, `Show the file broken.json`; the words seen unchanged (N6)
+  const what = shown(l.path ? fileName(l.path) : (w?.name ?? ''));
+  const acts: unknown[] = [btn(SAY.readAgain, 'reread', String(l.n), { key: 'reread', label: SAY.readNamedAgain.replace('<file>', what), busy: ui.busy.has(pressKey('reread', String(l.n))) })];
+  if (isFile && l.path) acts.push(sp('sp4'), btn(SAY.showFile, 'showfile', String(l.n), { cls: 'quiet', key: 'showfile', label: SAY.showFileNamed.replace('<file>', what), busy: ui.busy.has(pressKey('showfile', String(l.n))) }));
   kids.push(h('div', { class: 'acts', key: 'acts' }, acts));
   const said = ui.probSaid.get(l.n);
   if (said) kids.push(h('p', { class: 'said', role: 'status', key: 'said' }, said));

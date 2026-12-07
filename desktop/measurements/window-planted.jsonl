@@ -41,3 +41,11 @@
 {"at":"2026-12-06T23:19:35.507Z","plant":"G3-S2-floor-newest","check":"B2-M1 (G3-S2)","fault":"a gap read down to the newest line held alone, leaving an older read not yet (guess 21)","planted":"red","removed":"green"}
 {"at":"2026-12-06T23:19:43.091Z","plant":"G3-N1-always-replace","check":"G3-N1","fault":"a record answer always replacing the line held, an event folded since undone (guess 22)","planted":"red","removed":"green"}
 {"at":"2026-12-06T23:19:50.417Z","plant":"W13-markup","check":"W13","fault":"one value set as markup","planted":"red","removed":"green"}
+{"at":"2026-12-07T21:32:12.517Z","plant":"OR1-N5-bar-selects","check":"OR1-N5","fault":"the bar of the app whose words a drag selects","planted":"red","removed":"green"}
+{"at":"2026-12-07T21:34:58.228Z","plant":"OR1-N6-box-unnamed","check":"OR1-N6","fault":"a question box with no name","planted":"red","removed":"green"}
+{"at":"2026-12-07T21:35:08.098Z","plant":"OR1-N6-no-spaces","check":"OR1-N6","fault":"a problem line whose parts are read with nothing between them","planted":"red","removed":"green"}
+{"at":"2026-12-07T21:35:17.475Z","plant":"OR1-N6-press-unnamed","check":"OR1-N6","fault":"Show the file named by its words alone, with two problems standing","planted":"red","removed":"green"}
+{"at":"2026-12-07T21:51:28.186Z","plant":"OR1-N6-box-unnamed","check":"OR1-N6","fault":"a question box with no name","planted":"red","removed":"green"}
+{"at":"2026-12-07T21:51:36.394Z","plant":"OR1-N6-no-spaces","check":"OR1-N6","fault":"a problem line whose parts are read with nothing between them","planted":"red","removed":"green"}
+{"at":"2026-12-07T21:51:44.844Z","plant":"OR1-N6-press-unnamed","check":"OR1-N6","fault":"Show the file named by its words alone, with two problems standing","planted":"red","removed":"green"}
+{"at":"2026-12-07T21:51:59.107Z","plant":"OR1-N5-bar-selects","check":"OR1-N5","fault":"the bar of the app whose words a drag selects","planted":"red","removed":"green"}

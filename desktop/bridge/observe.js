@@ -18,6 +18,27 @@
   if (!internals || typeof internals.invoke !== 'function') return;
   const invoke = internals.invoke.bind(internals);
 
+  // F6 (§2k): focus to the other view; back here, focus returns to where it last was. First, before
+  // anything that could throw (the owner's run 1, M2: this part came last, after a watch of
+  // `document.documentElement`, which is null when this script runs; that line threw, and neither
+  // this listener nor `__owFocusBack` was ever installed)
+  let lastFocus = null;
+  document.addEventListener('focusin', (e) => { lastFocus = e.target; }, true);
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'F6' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      invoke('window_focus_other', {}).catch(() => {});
+    }
+  }, true);
+  Object.defineProperty(window, '__owFocusBack', {
+    value: () => {
+      const el = lastFocus && lastFocus.isConnected ? lastFocus : document.querySelector('button, a[href], input, [tabindex]:not([tabindex="-1"])');
+      if (el && typeof el.focus === 'function') el.focus();
+    },
+    configurable: false, enumerable: false, writable: false,
+  });
+
   const QUIET_MS = 500;
   let candidate = null; // { key, since, entry, name, browser, handleKey }
   let said = null;
@@ -93,25 +114,13 @@
     else setTimeout(watchTitle, 100);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchTitle); else watchTitle();
-  new MutationObserver(() => { if (document.querySelector('title')) look(); }).observe(document.documentElement, { childList: true });
+  // the page's root, once there is one: this script runs before the document has its element
+  const watchRoot = () => {
+    if (document.documentElement) new MutationObserver(() => { if (document.querySelector('title')) look(); }).observe(document.documentElement, { childList: true });
+    else setTimeout(watchRoot, 20);
+  };
+  watchRoot();
   setInterval(look, 1000);
   setTimeout(look, 0);
 
-  // F6 (§2k): focus to the other view; back here, focus returns to where it last was
-  let lastFocus = null;
-  document.addEventListener('focusin', (e) => { lastFocus = e.target; }, true);
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'F6' && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      invoke('window_focus_other', {}).catch(() => {});
-    }
-  }, true);
-  Object.defineProperty(window, '__owFocusBack', {
-    value: () => {
-      const el = lastFocus && lastFocus.isConnected ? lastFocus : document.querySelector('button, a[href], input, [tabindex]:not([tabindex="-1"])');
-      if (el && typeof el.focus === 'function') el.focus();
-    },
-    configurable: false, enumerable: false, writable: false,
-  });
 })();

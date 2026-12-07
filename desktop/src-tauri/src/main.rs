@@ -163,6 +163,8 @@ fn main() {
             update::start(&handle);
             // Atlas is shown first; then the shell looks for the service (§2c)
             the_panel.spawn();
+            #[cfg(feature = "test-build")]
+            panel::watch_test_drawn(the_panel.clone());
             Ok(())
         })
         .on_window_event(|window, event| {
