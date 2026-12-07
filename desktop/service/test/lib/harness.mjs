@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { refuseClientVerb } from './client-guard.mjs';
+import { removeFolder } from './links.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const SERVICE = resolve(here, '..', '..');
@@ -25,7 +26,7 @@ export function sandbox(name, extra = {}) {
   n += 1;
   const tag = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 14);
   const dir = join(TEMP, 'ow-win', `${tag}-${process.pid}-${n}`);
-  rmSync(dir, { recursive: true, force: true });
+  removeFolder(dir);
   const data = join(dir, 'data');
   const client = join(dir, 'client');
   const path = join(dir, 'path');

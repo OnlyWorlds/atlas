@@ -17,6 +17,7 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSy
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { removeFolder } from '../service/test/lib/links.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const DESKTOP = resolve(here, '..');
@@ -119,7 +120,7 @@ export function buildShell(kind, { version, bundle = false, updater = false, ide
 
 export function placeExe(kind, built, exeName, serviceDir) {
   const dir = join(OUT, kind);
-  rmSync(dir, { recursive: true, force: true });
+  removeFolder(dir);
   mkdirSync(dir, { recursive: true });
   copyFileSync(built, join(dir, exeName));
   // job 2 (§8.1): the build's folder also holds the service's matching build, from the one list
@@ -146,7 +147,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const setups = readdirSync(nsis).filter(n => n.endsWith('-setup.exe') && n.includes(`_${version}_`));
     if (setups.length !== 1) throw new Error(`expected one installer for ${version} in ${nsis}, found: ${setups.join(', ') || 'none'}`);
     const dir = join(OUT, 'installer');
-    rmSync(dir, { recursive: true, force: true });
+    removeFolder(dir);
     mkdirSync(dir, { recursive: true });
     copyFileSync(join(nsis, setups[0]), join(dir, setups[0]));
     // the bundle job's checks (B1, B2): the NSIS script the bundler generated for it, and the service's

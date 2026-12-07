@@ -9,8 +9,7 @@ import { spawnSync } from 'node:child_process';
 import {
   spawn, existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync, rmSync, join, LOCAL, INSTALL, EXE, DATA, PAIR, N, N1,
   pairInstaller, runInstaller, uninstall, tidyAfterInPlace, verb, state, servicePid, launchAndWait, bridge, sameFiles, plantStandIns,
-  holds, CODEX, DESKTOP_ROAMING, DESKTOP_PKG, CLAUDE_ARGS, clean, alive, sleep, read,
-} from './lib.mjs';
+  holds, CODEX, DESKTOP_ROAMING, DESKTOP_PKG, CLAUDE_ARGS, clean, alive, sleep, read, removeFolder } from './lib.mjs';
 
 beforeEach(clean);
 after(clean);
@@ -98,7 +97,7 @@ test('B7: with the box, the service\'s data folder is gone; its parent\'s file a
   assert.equal(read(join(targetDir, 'inside.txt')), 'kept', 'the junction\'s target is untouched');
   if (sym.status === 0) assert.equal(read(targetFile), 'kept', 'the file symlink\'s target is untouched');
   else console.log('a file symlink cannot be made by this user here: that part is the owner\'s run');
-  rmSync(targetDir, { recursive: true, force: true });
+  removeFolder(targetDir);
   rmSync(targetFile, { force: true });
 });
 
@@ -110,7 +109,7 @@ test('A-S2: with the box, a data folder that is itself a junction goes as the li
   await sleep(2000);
   // the service's folder moved aside, and a junction to it put in its place
   const target = join(LOCAL, 'ow-r07-service-target');
-  rmSync(target, { recursive: true, force: true });
+  removeFolder(target);
   spawnSync('cmd', ['/c', 'move', DATA, target]);
   writeFileSync(join(target, 'planted.txt'), 'kept');
   assert.equal(spawnSync('cmd', ['/c', 'mklink', '/J', DATA, target]).status, 0, 'the junction made');
@@ -119,7 +118,7 @@ test('A-S2: with the box, a data folder that is itself a junction goes as the li
   assert.equal(existsSync(DATA), false, 'the junction is gone');
   assert.equal(read(join(target, 'planted.txt')), 'kept', 'its target and what is in it are untouched');
   assert.ok(existsSync(join(target, 'token')), 'the service\'s own files in the target are untouched too');
-  rmSync(target, { recursive: true, force: true });
+  removeFolder(target);
 });
 
 test('B7: a claude that never exits: the uninstall still ends, inside two minutes', async () => {

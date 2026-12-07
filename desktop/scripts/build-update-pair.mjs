@@ -15,6 +15,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import { join } from 'node:path';
 import { buildService, buildShell, buildWeb, DESKTOP, OUT, SERVICE_FILES, TARGET } from './build.mjs';
 import { pairTemplateOf } from './pair-template.mjs';
+import { removeFolder } from '../service/test/lib/links.mjs';
 
 for (const v of ['TAURI_SIGNING_PRIVATE_KEY', 'OW_DESKTOP_UPDATE_PUBKEY']) {
   if (!process.env[v]) throw new Error(`${v} is not set: the pair is signed with a key given by environment only`);
@@ -22,7 +23,7 @@ for (const v of ['TAURI_SIGNING_PRIVATE_KEY', 'OW_DESKTOP_UPDATE_PUBKEY']) {
 const N = process.env.OW_PAIR_N || '1.125.51';
 const N1 = process.env.OW_PAIR_N1 || '1.125.52';
 const dest = join(OUT, 'update-pair');
-rmSync(dest, { recursive: true, force: true });
+removeFolder(dest);
 mkdirSync(dest, { recursive: true });
 buildWeb('test');
 // The pair's own template (scripts/pair-template.mjs): the shipped one less its two shortcut calls,

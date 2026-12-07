@@ -110,7 +110,7 @@ jobs:
         run: |
           if [ ! -f desktop/package.json ]; then echo "present=no" >> "$GITHUB_OUTPUT"; echo "No desktop/ folder on this commit: nothing to install."; exit 0; fi
           echo "present=yes" >> "$GITHUB_OUTPUT"
-          node desktop/scripts/runner-guard.mjs --first
+          node desktop/scripts/runner-guard.cjs --first
       # The job's elevation, read before the rows: they run as a standard user the job makes when
       # the job is elevated (desktop/bundle/runner/users.mjs).
       - name: the job's elevation
@@ -168,6 +168,12 @@ jobs:
         if: steps.guard.outputs.present == 'yes'
         working-directory: desktop
         run: node scripts/run-update-pair.mjs
+      # B1's and B2's cases of the pair, which skip in the windows job (the pair is built here only):
+      # right after the pair is built, whatever the port's update checks in that step did
+      - name: the pair's file list and versions (B1, B2)
+        if: ${{ !cancelled() && steps.guard.outputs.present == 'yes' }}
+        working-directory: desktop
+        run: node --test --test-concurrency=1 bundle/test/b01-b02-builds.test.mjs
       - name: the install, upgrade, update and uninstall rows
         if: steps.guard.outputs.present == 'yes'
         working-directory: desktop

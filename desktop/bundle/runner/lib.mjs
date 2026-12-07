@@ -1,12 +1,13 @@
 // The install rows' own helpers (the bundle job, §6). GitHub's hosted runner only: every file here
-// takes the guard (scripts/runner-guard.mjs) before anything else, and the runner holds no person's
+// takes the guard (scripts/runner-guard.cjs) before anything else, and the runner holds no person's
 // install, so the real install folder, data folder and settings paths of the user the rows run as
 // are the test's own. Nothing here is run on a person's computer.
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
-import { runnerOnly, installFolder } from '../../scripts/runner-guard.mjs';
+import { runnerOnly, installFolder } from '../../scripts/runner-guard.cjs';
+import { removeFolder } from '../../service/test/lib/links.mjs';
 import { DESKTOP, OUT, SERVICE, SERVICE_FILES, sleep, waitFor, alive, read, json, versions, versionOf, currentMeta, UPDATED, NOT_OURS } from '../lib.mjs';
 
 runnerOnly();
@@ -143,7 +144,7 @@ export function plantStandIns({ exe = EXE, apps = ['claude-code', 'codex', 'clau
   mkdirSync(join(ROAMING, 'Claude'), { recursive: true });
   writeFileSync(join(ROAMING, 'Claude', '.ow-standin'), '');
   for (const [f, path] of [['roaming', DESKTOP_ROAMING], ['pkg', DESKTOP_PKG]]) {
-    if (!desktopFiles.includes(f) && f === 'pkg') { rmSync(join(LOCAL, 'Packages', 'Claude_owtest'), { recursive: true, force: true }); continue; }
+    if (!desktopFiles.includes(f) && f === 'pkg') { removeFolder(join(LOCAL, 'Packages', 'Claude_owtest')); continue; }
     put(path, JSON.stringify({ mcpServers: servers(apps.includes('claude-desktop') && desktopFiles.includes(f)) }, null, 2) + '\n');
   }
   put(CLAUDE_CODE, JSON.stringify({ mcpServers: apps.includes('claude-code') ? { [NAME]: { command: exe, args: ['mcp'] } } : {} }));
@@ -162,7 +163,7 @@ export function connectedAt(exe = EXE) {
 export function takeStandInOffPath() {
   const ps = `$p=[Environment]::GetEnvironmentVariable('Path','User'); if ($p) { $n = (($p -split ';') | Where-Object { $_ -and $_ -ne '${STANDIN_DIR}' }) -join ';'; [Environment]::SetEnvironmentVariable('Path', $n, 'User') }`;
   spawnSync('powershell', ['-NoProfile', '-Command', ps]);
-  rmSync(STANDIN_DIR, { recursive: true, force: true });
+  removeFolder(STANDIN_DIR);
 }
 
 /** Removes everything a row made: the install, the data folder, the stand-ins. No real AI app first (gate 1, A-S3). */
@@ -170,7 +171,7 @@ export async function clean() {
   noRealApps();
   if (existsSync(EXE)) { try { await quitAndWait(); } catch { /* not running */ } }
   if (existsSync(join(INSTALL, 'uninstall.exe'))) { uninstall(['/S']); tidyAfterInPlace(); }
-  for (const p of [INSTALL, join(LOCAL, 'OnlyWorlds'), join(HOME, '.codex'), join(ROAMING, 'Claude'), join(LOCAL, 'Packages', 'Claude_owtest'), CLAUDE_CODE, CLAUDE_ARGS]) rmSync(p, { recursive: true, force: true });
+  for (const p of [INSTALL, join(LOCAL, 'OnlyWorlds'), join(HOME, '.codex'), join(ROAMING, 'Claude'), join(LOCAL, 'Packages', 'Claude_owtest'), CLAUDE_CODE, CLAUDE_ARGS]) removeFolder(p);
   takeStandInOffPath();
 }
 
@@ -192,7 +193,7 @@ export async function feed(installer, signature, version = N1) {
   return { url: `http://127.0.0.1:${server.address().port}`, seen, close: () => server.close() };
 }
 
-export { spawn, spawnSync, existsSync, readFileSync, readdirSync, writeFileSync, rmSync, mkdirSync, cpSync, join };
+export { spawn, spawnSync, existsSync, readFileSync, readdirSync, writeFileSync, rmSync, mkdirSync, cpSync, join, removeFolder };
 
 /** WM_CLOSE to each of the app's own windows, hidden ones included: the title bar's X (as suite/lib/windows.ts). */
 export function postClose(pid) {

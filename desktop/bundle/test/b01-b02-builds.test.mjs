@@ -50,7 +50,7 @@ test('B1: the shipped installer\'s list is the app, the service\'s three files a
 test('B1: each of the update pair carries the test service and the hooks', (t) => {
   const pair = join(OUT, 'update-pair');
   const nsis = existsSync(pair) ? readdirSync(pair).filter((f) => /^installer-.*\.nsi$/.test(f)) : [];
-  if (!nsis.length) return t.skip('the pair is not built here (npm run build:update-pair needs a throwaway key; the runner builds it)');
+  if (!nsis.length) return t.skip('the pair is not built here: the runner\'s install-rows job runs this case right after it builds the pair (the runner\'s second run, R6)');
   for (const f of nsis) readsAsList(join(pair, f), 'OnlyWorlds-test.exe', 'test');
 });
 

@@ -320,9 +320,40 @@ Var OwFoundRunning
       ${Else}
         !insertmacro OW_Verb "connect release"
       ${EndIf}
-      ; compared as text: a release that could not be started at all leaves "error" (gate 1, A-N3)
-      ${If} $0 != "0"
-        DetailPrint "The AI apps could not all be unconnected; the uninstall goes on."
+      ; what release said, each case its own line, read from its output whatever its exit (gate 2,
+      ; note 2: a client in failed with kept true exits 0); the uninstall goes on in every case
+      ${If} $0 == "error"
+        ; nsExec could not start it at all (gate 1, A-N3)
+        DetailPrint "The AI apps could not be unconnected: OnlyWorlds's release could not be started; the uninstall goes on."
+      ${EndIf}
+      !insertmacro OW_Holds $2 $1 '"kept":false'
+      ${If} $2 = 1
+        DetailPrint "The AI apps were unconnected, but OnlyWorlds could not remember them, so they will not be connected again by themselves."
+      ${EndIf}
+      ; the clients in failed: each a {"client":…} object there, and nowhere else in the output
+      StrCpy $3 ""
+      !insertmacro OW_Holds $2 $1 '{"client":"claude-code"'
+      ${If} $2 = 1
+        StrCpy $3 "Claude Code"
+      ${EndIf}
+      !insertmacro OW_Holds $2 $1 '{"client":"codex"'
+      ${If} $2 = 1
+        ${If} $3 == ""
+          StrCpy $3 "Codex"
+        ${Else}
+          StrCpy $3 "$3, Codex"
+        ${EndIf}
+      ${EndIf}
+      !insertmacro OW_Holds $2 $1 '{"client":"claude-desktop"'
+      ${If} $2 = 1
+        ${If} $3 == ""
+          StrCpy $3 "Claude Desktop"
+        ${Else}
+          StrCpy $3 "$3, Claude Desktop"
+        ${EndIf}
+      ${EndIf}
+      ${If} $3 != ""
+        DetailPrint "These AI apps could not be unconnected: $3. The uninstall goes on."
       ${EndIf}
     ${EndIf}
     ; 4. quit, wait, rename aside

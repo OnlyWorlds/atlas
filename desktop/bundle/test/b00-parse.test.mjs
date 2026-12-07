@@ -26,6 +26,8 @@ const rel = (p) => relative(DESKTOP, p).replace(/\\/g, '/');
 test('R1: every .mjs the runner runs parses (node --check)', () => {
   const files = [
     ...walk(join(DESKTOP, 'scripts'), '.mjs'),
+    // the guard is CommonJS, the one module the specs and the scripts share (R4)
+    ...walk(join(DESKTOP, 'scripts'), '.cjs'),
     ...walk(join(DESKTOP, 'bundle'), '.mjs'),
     ...walk(join(DESKTOP, 'service', 'scripts'), '.mjs'),
     ...walk(join(DESKTOP, 'service', 'test', 'lib'), '.mjs'),

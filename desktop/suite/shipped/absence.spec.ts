@@ -16,7 +16,7 @@ import { basename, join } from 'node:path';
 import { freshDir, NEEDS_VISIBLE, pidsOf, shippedExe, sleep, VISIBLE } from '../lib/app';
 import { DESKTOP } from '../lib/launch-md';
 // the bundle job (§6, §8.6): each start of the shipped app here is behind the guard; off the runner it exits 1, `runner only`
-import { runnerOnly } from '../../scripts/runner-guard.mjs';
+import { runnerOnly } from '../../scripts/runner-guard.cjs';
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(180_000);

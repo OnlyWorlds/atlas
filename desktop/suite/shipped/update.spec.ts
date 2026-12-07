@@ -19,7 +19,7 @@ import { freshDir, pidsOf, sleep } from '../lib/app';
 import { postClose } from '../lib/windows';
 import { createElement, freshAtlas, makeFolderWorld } from '../lib/world';
 import { DESKTOP } from '../lib/launch-md';
-import { runnerOnly } from '../../scripts/runner-guard.mjs';
+import { runnerOnly } from '../../scripts/runner-guard.cjs';
 
 // the bundle job (§6, §8.6): this file installs and uninstalls; it goes on only where the guard passes
 runnerOnly();

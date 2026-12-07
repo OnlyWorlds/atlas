@@ -5,13 +5,13 @@
 // shipped build's (desktop/out/shipped). Uninstalled: none of the three is left.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync, existsSync, readFileSync, rmSync, join, OUT, SERVICE, SERVICE_FILES, LOCAL, ENV, shippedInstaller, runInstaller, verb, waitFor, versions, versionOf, clean } from './lib.mjs';
+import { spawnSync, existsSync, readFileSync, rmSync, join, OUT, SERVICE, SERVICE_FILES, LOCAL, ENV, shippedInstaller, runInstaller, verb, waitFor, versions, versionOf, clean, removeFolder } from './lib.mjs';
 
 const DIR = join(LOCAL, 'ow-r01-install', 'OnlyWorlds');
 after(clean);
 
 test('B1: installed by /D=, the three files are the shipped build\'s, node.exe Node\'s own and signed; uninstalled, none is left', async () => {
-  rmSync(join(LOCAL, 'ow-r01-install'), { recursive: true, force: true });
+  removeFolder(join(LOCAL, 'ow-r01-install'));
   assert.equal(runInstaller(shippedInstaller(), ['/S', `/D=${DIR}`]), 0, 'installed');
   const carried = join(OUT, 'installer', 'service');
   for (const f of SERVICE_FILES) assert.ok(readFileSync(join(DIR, f)).equals(readFileSync(join(carried, f))), `${f} byte-equal to the shipped service build`);

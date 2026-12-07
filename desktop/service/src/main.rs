@@ -118,6 +118,8 @@ fn run_service() -> i32 {
         if let Some(beside) = paths::own_exe().parent() {
             sweep::sweep(beside);
         }
+        // gate 2, note 3: a kept file's temporary file left by a process killed mid-write
+        sweep::sweep_kept_tmp(&dir, &sweep::process_alive);
         if !no_tray || tray_start || tray_open {
             // with no tray, OW_SERVICE_TRAY_START (O-M1's check) or OW_SERVICE_TRAY_OPEN (job 2's W7)
             // makes the tray's window alone

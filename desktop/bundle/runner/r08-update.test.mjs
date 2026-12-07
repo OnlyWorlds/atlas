@@ -8,8 +8,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
   spawn, existsSync, readFileSync, mkdirSync, rmSync, join, LOCAL, INSTALL, EXE, PAIR, N, N1, pairInstaller, runInstaller,
-  verb, bridge, sameFiles, clean, alive, waitFor, sleep, feed, postClose, UPDATED,
-} from './lib.mjs';
+  verb, bridge, sameFiles, clean, alive, waitFor, sleep, feed, postClose, UPDATED, removeFolder } from './lib.mjs';
 
 beforeEach(clean);
 after(clean);
@@ -20,7 +19,7 @@ const sig = (v) => readFileSync(join(PAIR, `OnlyWorlds_${v}_x64-setup.exe.sig`),
 async function startN(press) {
   assert.equal(runInstaller(pairInstaller(N)), 0);
   const data = join(LOCAL, `ow-r08-${press}`);
-  rmSync(data, { recursive: true, force: true });
+  removeFolder(data);
   mkdirSync(data, { recursive: true });
   const svcEnv = { ...process.env, OW_SERVICE_NO_TRAY: '1', OW_SERVICE_PIPE: 'desktop-test', OW_SERVICE_DATA_DIR: join(data, 'service') };
   const f = await feed(readFileSync(pairInstaller(N1)), sig(N1));

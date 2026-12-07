@@ -211,3 +211,33 @@ pub fn sid_string_of(s: &str) -> Option<String> {
         Some(r)
     }
 }
+
+/// The owner's rulings after the runner's first run, 2: std::fs::remove_dir_all (which clears every
+/// cargo test's sandbox in tests_anywhere::temp, where a failed g2_m1 once left a mount point) takes a
+/// junction spelled by its volume GUID path, as g2_m1 makes it, as the link alone: what it points at
+/// stays. The target here is a scratch folder of the test's own, never a volume's root.
+#[cfg(windows)]
+#[test]
+fn rr2_remove_dir_all_takes_a_volume_junction_as_a_link() {
+    let d = temp("rr2");
+    let d = crate::paths::plain(&std::fs::canonicalize(&d).unwrap());
+    let target = d.join("target");
+    std::fs::create_dir_all(&target).unwrap();
+    std::fs::write(target.join("kept.txt"), b"kept").unwrap();
+    // the volume GUID spelling of the target, as g2_m1's by_volume makes it
+    let s = target.display().to_string();
+    let root = format!("{}\\", &s[..2]);
+    let o = std::process::Command::new("mountvol").args([&root, "/L"]).output().unwrap();
+    let vol = String::from_utf8_lossy(&o.stdout).trim().to_string();
+    assert!(vol.starts_with(r"\\?\Volume{"), "mountvol: {vol}");
+    let by_volume = format!("{vol}{}", &s[3..]);
+    let gone = d.join("gone");
+    let link = gone.join("inner").join("mnt");
+    std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+    let m = std::process::Command::new("cmd").args(["/d", "/c", "mklink", "/J", &link.display().to_string(), &by_volume]).output().unwrap();
+    assert!(m.status.success(), "mklink /J: {}", String::from_utf8_lossy(&m.stdout));
+    assert_eq!(std::fs::read(link.join("kept.txt")).unwrap(), b"kept", "the junction reads through to the target");
+    std::fs::remove_dir_all(&gone).unwrap();
+    assert!(!gone.exists(), "the folder and its link are gone");
+    assert_eq!(std::fs::read(target.join("kept.txt")).unwrap(), b"kept", "what the junction pointed at stays");
+}

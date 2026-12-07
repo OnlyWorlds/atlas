@@ -145,5 +145,26 @@ test('A-N2: no details line names a fixed wait', () => {
 
 test('A-N3: a release that cannot be started at all writes its failure line too', () => {
   const pre = macro('NSIS_HOOK_PREUNINSTALL');
-  assert.match(pre, /OW_Verb "connect release"\s+\$\{EndIf\}\s+\$\{If\} \$0 != "0"\s+DetailPrint "The AI apps could not all be unconnected/, 'the exit compared as text: nsExec\'s "error" counts');
+  assert.match(pre, /\$\{If\} \$0 == "error"\s+DetailPrint "[^"]*could not be started/, 'nsExec\'s "error" has a line of its own');
+});
+
+/** What PREUNINSTALL does with release's output: from its verb to the quit, wait and rename. */
+function afterRelease() {
+  const pre = macro('NSIS_HOOK_PREUNINSTALL');
+  return pre.slice(pre.indexOf('OW_Verb "connect release"'), pre.indexOf('OW_FreeTheFiles'));
+}
+
+test('gate 2, note 2: kept false says the AI apps were unconnected but could not be remembered', () => {
+  assert.match(afterRelease(), /OW_Holds \$2 \$1 '"kept":false'\s+\$\{If\} \$2 = 1\s+DetailPrint "[^"]*unconnected, but[^"]*could not remember/);
+});
+
+test('gate 2, note 2: a client in failed is named, whatever the exit (a partial failure exits 0)', () => {
+  const after = afterRelease();
+  for (const [client, shown] of [['claude-code', 'Claude Code'], ['codex', 'Codex'], ['claude-desktop', 'Claude Desktop']]) {
+    assert.match(after, new RegExp(`OW_Holds \\$2 \\$1 '\\{"client":"${client}"'[\\s\\S]*?${shown}`), `${client} read from failed and named`);
+  }
+  assert.match(after, /DetailPrint "These AI apps could not be unconnected: \$3/);
+  // read from the output alone: no line of note 2 sits under a test of the exit code but nsExec's "error"
+  const exitTests = [...after.matchAll(/\$\{If\} \$0 ([^\n]+)/g)].map((m) => m[1].trim());
+  assert.deepEqual(exitTests, ['== "error"'], 'the only test of the exit is for a release that could not start');
 });

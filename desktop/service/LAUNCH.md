@@ -24,10 +24,16 @@ the official Windows x64 build, its SHA-256 checked against that release's `SHAS
   are a contract: a later installer runs this version's verbs, and a later upgrade this version's
   uninstaller.
 - `connect release` unconnects every AI app that is connected and always writes `reconnect.json`
-  `{"clients", "service_running", "written"}`; `connect restore` connects again what a file written
-  within the hour lists, and prints `{"restored", "failed", "dropped", "launch", "stale"}`.
+  `{"clients", "service_running", "written"}`; it prints
+  `{"released":[…],"failed":[{"client":…,"code":…}],"kept":true|false}` and exits 1 when `kept` is false
+  (the file could not be written: what was released is still listed, and will not come back by itself).
+  A client released from some of its files and not others is listed in both `released` and `failed`.
+  `connect restore` connects again what a file written within the hour lists, and prints
+  `{"restored", "failed", "dropped", "launch", "stale"}`.
 - At each start the service deletes `onlyworlds-service.exe.old-<n>` and `node.exe.old-<n>` beside its
-  program once nothing holds them (an install renames a held program file so), naming each in its log.
+  program once nothing holds them (an install renames a held program file so), naming each in its log;
+  and in its data folder, each kept file's temporary file `<name>.<pid>.tmp` left by a process killed
+  mid-write, once no process of that id is running.
 - The test build reads the switches of spec §8.3 (`OW_SERVICE_DATA_DIR`, `OW_SERVICE_PIPE`,
   `OW_SERVICE_NO_TRAY`, `OW_SERVICE_ASK`, `OW_SERVICE_CLIENT_HOME`, `OW_SERVICE_CLIENT_PATH`,
   `OW_SERVICE_HOLD_OPEN_MS`, `OW_SERVICE_SLOW_SNAPSHOT_MS`, `OW_SERVICE_PAUSE`); the shipped build reads

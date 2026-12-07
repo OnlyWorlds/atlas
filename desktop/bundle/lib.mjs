@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { refuseClientVerb } from '../service/test/lib/client-guard.mjs';
+import { removeFolder } from '../service/test/lib/links.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const DESKTOP = resolve(here, '..');
@@ -49,7 +50,7 @@ export function sandbox(name, extra = {}) {
   n += 1;
   const tag = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 12);
   const dir = join(TEMP, 'ow-bundle', `${tag}-${process.pid}-${n}`);
-  rmSync(dir, { recursive: true, force: true });
+  removeFolder(dir);
   const sb = {
     name, dir,
     install: join(dir, 'install'),

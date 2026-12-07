@@ -1,6 +1,6 @@
 // The install rows' own housekeeping, read and run where it can be (gate 1, A-S3, A-S4):
 // - `clean()` checks that no real AI app is on the machine before it removes any AI app's settings;
-// - the guard's first step (`runner-guard.mjs --first`) also refuses when %LOCALAPPDATA%\OnlyWorlds,
+// - the guard's first step (`runner-guard.cjs --first`) also refuses when %LOCALAPPDATA%\OnlyWorlds,
 //   ~\.codex, %APPDATA%\Claude or Claude Code's file in the home is there before the job made it
 //   (run here against folders of the test's own under TEMP, never the real ones);
 // - `clean()` takes the stand-in `claude` folder off the user's sign-in Path again.
@@ -10,7 +10,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DESKTOP, TEMP, read } from '../lib.mjs';
-import * as guard from '../../scripts/runner-guard.mjs';
+import * as guard from '../../scripts/runner-guard.cjs';
+import { removeFolder } from '../../service/test/lib/links.mjs';
 
 const lib = read(join(DESKTOP, 'bundle', 'runner', 'lib.mjs'));
 function body(name) {
@@ -23,7 +24,7 @@ test('A-S3: clean() looks for real AI apps before it removes anything', () => {
   const b = body('clean');
   const check = b.indexOf('noRealApps()');
   assert.ok(check >= 0, 'clean() calls noRealApps()');
-  for (const w of ['rmSync(', 'uninstall(', 'quitAndWait(']) {
+  for (const w of ['rmSync(', 'removeFolder(', 'uninstall(', 'quitAndWait(']) {
     const at = b.indexOf(w);
     if (at >= 0) assert.ok(check < at, `${w} before noRealApps()`);
   }
@@ -38,9 +39,9 @@ test('A-S4: clean() takes the stand-in claude folder off the sign-in Path', () =
 });
 
 test('A-S3: the guard\'s first step refuses when an AI app\'s or OnlyWorlds\'s folder is there before the job made it', () => {
-  assert.equal(typeof guard.firstProblem, 'function', 'runner-guard.mjs exports firstProblem(env, hasKey)');
+  assert.equal(typeof guard.firstProblem, 'function', 'runner-guard.cjs exports firstProblem(env, hasKey)');
   const root = join(TEMP, 'ow-bundle', `first-${process.pid}`);
-  rmSync(root, { recursive: true, force: true });
+  removeFolder(root);
   const env = { GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted', USERPROFILE: join(root, 'home'), LOCALAPPDATA: join(root, 'local'), APPDATA: join(root, 'roaming') };
   for (const d of [env.USERPROFILE, env.LOCALAPPDATA, env.APPDATA]) mkdirSync(d, { recursive: true });
   const none = () => false;
@@ -56,7 +57,7 @@ test('A-S3: the guard\'s first step refuses when an AI app\'s or OnlyWorlds\'s f
   for (const [p, kind] of plants) {
     if (kind === 'dir') mkdirSync(p, { recursive: true }); else writeFileSync(p, '{}');
     assert.ok(guard.firstProblem(env, none)?.includes(p), `refused for ${p}`);
-    rmSync(p, { recursive: true, force: true });
+    removeFolder(p);
   }
-  rmSync(root, { recursive: true, force: true });
+  removeFolder(root);
 });

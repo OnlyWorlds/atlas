@@ -7,6 +7,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { SERVICE, TEMP } from '../lib.mjs';
+import { removeFolder } from '../../service/test/lib/links.mjs';
 
 const fetchNode = await import(pathToFileURL(join(SERVICE, 'scripts', 'fetch-node.mjs')).href);
 const { NODE_SHA256, NODE_VERSION, CACHE_DIR, nodeExe, publishedSha256, sha256 } = fetchNode;
@@ -26,7 +27,7 @@ test('B10: a planted wrong kept hash fails, naming both values', async () => {
 
 test('B10: a cached node.exe changed by one byte fails, naming both values, and stays as it was', async () => {
   const dir = join(TEMP, 'ow-bundle', `node-cache-${process.pid}`);
-  rmSync(dir, { recursive: true, force: true });
+  removeFolder(dir);
   mkdirSync(dir, { recursive: true });
   cpSync(join(CACHE_DIR, 'node.exe'), join(dir, 'node.exe'));
   const bytes = readFileSync(join(dir, 'node.exe'));
@@ -38,5 +39,5 @@ test('B10: a cached node.exe changed by one byte fails, naming both values, and 
     return true;
   });
   assert.equal(sha256(readFileSync(join(dir, 'node.exe'))), changed, 'not fetched over');
-  rmSync(dir, { recursive: true, force: true });
+  removeFolder(dir);
 });

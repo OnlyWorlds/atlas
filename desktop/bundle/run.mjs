@@ -8,7 +8,7 @@
 //                                to folders of the test's own (service/test/lib/client-guard.mjs).
 //   npm run test:bundle:runner   the install rows (bundle/runner/): installs, upgrades, the pair's
 //                                update and uninstalls. They refuse to start unless the guard of
-//                                §8.6 passes (scripts/runner-guard.mjs): GitHub's hosted runner only.
+//                                §8.6 passes (scripts/runner-guard.cjs): GitHub's hosted runner only.
 //   ... -- <name> ...            only the files whose names start so
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
@@ -41,7 +41,7 @@ if (kind === 'anywhere') {
   if (list.length) ok = run(process.execPath, ['--test', '--test-concurrency=1', '--test-timeout=900000', ...list]) && ok;
 } else if (kind === 'runner') {
   // the guard first: nothing below may start off GitHub's hosted runner
-  const { runnerOnly } = await import('../scripts/runner-guard.mjs');
+  const { runnerOnly } = await import('../scripts/runner-guard.cjs');
   runnerOnly();
   const { elevated, makeUser, asUser, removeUser } = await import('./runner/users.mjs');
   if (elevated()) {
@@ -62,7 +62,7 @@ if (kind === 'anywhere') {
   }
 } else if (kind === 'rows') {
   // the rows themselves, as the user they run as; the guard again (the marker readable by this user)
-  const { runnerOnly } = await import('../scripts/runner-guard.mjs');
+  const { runnerOnly } = await import('../scripts/runner-guard.cjs');
   runnerOnly();
   ok = run(process.execPath, ['--test', '--test-concurrency=1', '--test-timeout=1800000', ...files('runner')]);
 } else {

@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { readdirSync } from 'node:fs';
 import { sandbox, installFrom, testBuild, verb, cleanup, put, read } from '../lib.mjs';
 import { refuseClientVerb } from '../../service/test/lib/client-guard.mjs';
+import { removeFolder } from '../../service/test/lib/links.mjs';
 
 const boxes = [];
 after(async () => { for (const sb of boxes) await cleanup(sb); });
@@ -132,7 +133,7 @@ test('B7b: without service_running, restore says no launch', () => {
 test('B7b: a client not found is dropped and leaves the file; one whose connect fails stays in it', () => {
   const { sb, s } = setup('b7b-drop');
   verb(sb, ['connect', 'release', '--service-running']);
-  rmSync(join(s.home, '.codex'), { recursive: true, force: true }); // Codex gone: not found
+  removeFolder(join(s.home, '.codex')); // Codex gone: not found
   setClaude(sb, 1); // claude's connect fails
   const r = verb(sb, ['connect', 'restore']);
   assert.deepEqual(r.json.dropped, ['codex'], r.stdout);
@@ -225,3 +226,10 @@ test('gate 1 note: Claude Desktop taken out of one of its files and not the othe
 function require_tmp_left(sb) {
   return readdirSync(sb.data).filter((n) => n.startsWith('reconnect.json.') && n.endsWith('.tmp'));
 }
+
+test('gate 2, note 1: the service\'s LAUNCH.md names release\'s output as it is', () => {
+  const launch = readFileSync(new URL('../../service/LAUNCH.md', import.meta.url), 'utf8');
+  assert.ok(launch.includes('`{"released":[…],"failed":[{"client":…,"code":…}],"kept":true|false}`'), 'the shape, kept beside released and failed');
+  assert.match(launch, /exits 1 when `kept` is false/);
+  assert.match(launch, /released from some of its files and not others is listed in both/);
+});
