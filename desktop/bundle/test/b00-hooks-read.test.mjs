@@ -166,11 +166,24 @@ test('gate 3, note 3: a release that crashed (an exit other than 0 or 1) keeps a
 test('gate 3, note 3: kept false with nothing released says it could not remember them, and not that any was unconnected', () => {
   const after = afterRelease();
   const kept = after.slice(after.indexOf('\'"kept":false\''), after.indexOf('StrCpy $3 ""'));
-  const m = /OW_Holds (\$\w+) \$1 '"released":\[\]'\s+\$\{If\} \1 = 1\s+DetailPrint "([^"]*)"\s+\$\{Else\}\s+DetailPrint "([^"]*)"/.exec(kept);
+  // (gate 4, N5: the none-connected line also sits under an empty failed, read inside)
+  const m = /OW_Holds (\$\w+) \$1 '"released":\[\]'\s+\$\{If\} \1 = 1\s+(?:!insertmacro OW_Holds (\$\w+) \$1 '"failed":\[\]'\s+\$\{If\} \2 = 1\s+)?DetailPrint "([^"]*)"\s+(?:\$\{EndIf\}\s+)?\$\{Else\}\s+DetailPrint "([^"]*)"/.exec(kept);
   assert.ok(m, 'an empty released read under kept false, a line for each case');
-  assert.match(m[2], /could not remember them/, 'nothing released: could not remember them');
-  assert.doesNotMatch(m[2], /were unconnected/, 'nothing released: no word of any unconnected');
-  assert.match(m[3], /were unconnected, but[^"]*could not remember them/, 'something released: as before');
+  assert.match(m[3], /could not remember them/, 'nothing released: could not remember them');
+  assert.doesNotMatch(m[3], /were unconnected/, 'nothing released: no word of any unconnected');
+  assert.match(m[4], /were unconnected, but[^"]*could not remember them/, 'something released: as before');
+});
+
+test('gate 4, N5: nothing released, a client failed and kept false: no line says no AI app was connected, the client is named', () => {
+  // {"released":[],"failed":[{"client":"codex",…}],"kept":false}: one AI app was connected and could
+  // not be unconnected, so "No AI app was connected" is said only when failed is empty too
+  const after = afterRelease();
+  const kept = after.slice(after.indexOf('\'"kept":false\''), after.indexOf('StrCpy $3 ""'));
+  const none = kept.indexOf('No AI app was connected');
+  assert.ok(none >= 0, 'the line for none connected, under kept false');
+  const m = /OW_Holds (\$\w+) \$1 '"released":\[\]'\s+\$\{If\} \1 = 1\s+!insertmacro OW_Holds (\$\w+) \$1 '"failed":\[\]'\s+\$\{If\} \2 = 1\s+DetailPrint "No AI app was connected/.exec(kept);
+  assert.ok(m, 'the none-connected line only under an empty released and an empty failed, both read');
+  assert.match(after.slice(after.indexOf('StrCpy $3 ""')), /DetailPrint "These AI apps could not be unconnected: \$3/, 'the client named after');
 });
 
 test('gate 2, note 2: a client in failed is named, whatever the exit (a partial failure exits 0)', () => {

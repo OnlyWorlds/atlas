@@ -335,7 +335,11 @@ Var OwFoundRunning
         ; nothing released: nothing was unconnected, only the file was not written (gate 3, note 3)
         !insertmacro OW_Holds $3 $1 '"released":[]'
         ${If} $3 = 1
-          DetailPrint "No AI app was connected, and OnlyWorlds could not remember them; nothing changes for the AI apps."
+          ; and none failed: a client in failed was connected, and is named below (gate 4, N5)
+          !insertmacro OW_Holds $3 $1 '"failed":[]'
+          ${If} $3 = 1
+            DetailPrint "No AI app was connected, and OnlyWorlds could not remember them; nothing changes for the AI apps."
+          ${EndIf}
         ${Else}
           DetailPrint "The AI apps were unconnected, but OnlyWorlds could not remember them, so they will not be connected again by themselves."
         ${EndIf}

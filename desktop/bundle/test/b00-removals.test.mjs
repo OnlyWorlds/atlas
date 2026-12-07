@@ -21,11 +21,12 @@ import { readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { DESKTOP, REPO, read } from '../lib.mjs';
 
-/** The trees the bundle's runs execute (code gate 3, S2), each with the files read in it. */
+/** The trees the bundle's runs execute (code gate 3, S2; service/scripts, code gate 4, S2), each with the files read in it. */
 const TREES = [
   ['bundle', () => true],
   ['scripts', () => true],
   ['service/test', () => true],
+  ['service/scripts', () => true],
   ['service/src', (n) => n.endsWith('.rs')],
   ['suite', (n) => n.endsWith('.ts')],
   ['src-tauri/nsis', () => true],
@@ -92,12 +93,46 @@ function mayRecurse(opts) {
   return /\brecursive\b(?!\s*:\s*false\b)/.test(opts);
 }
 
+/**
+ * From `start` (just after a command's name), the rest of that command (code gate 4, S1): through any
+ * call or bracket opened after the name (an argument built by `join(…)`, a template's `${…}`), to the
+ * end of the call or array the name is in, followed through a Rust `.arg(…)` / `.args([…])` chain; it
+ * ends at `;`, `&` or `|`, or at a line's end, unless the line ends in `,` (an args array across lines),
+ * a PowerShell backtick or cmd's caret; at most four lines.
+ */
+function commandAfter(code, start) {
+  let depth = 0;
+  let lines = 0;
+  let i = start;
+  for (; i < code.length; i++) {
+    const c = code[i];
+    if (c === '\n') {
+      if ((depth > 0 || /[,`^]$/.test(code.slice(start, i).trimEnd())) && ++lines < 4) continue;
+      break;
+    }
+    if ('([{'.includes(c)) { depth += 1; continue; }
+    if (')]}'.includes(c)) {
+      if (depth > 0) { depth -= 1; continue; }
+      const chain = /^[\])]*\s*\.args?\s*\(\s*\[?/.exec(code.slice(i));
+      // inside the chained call (and its array): `&d` there is an argument, not cmd's `&`
+      if (chain) { i += chain[0].length - 1; depth = chain[0].endsWith('[') ? 2 : 1; continue; }
+      break;
+    }
+    if (depth === 0 && ';&|'.includes(c)) break;
+  }
+  return code.slice(start, i);
+}
+
+/** Shell forms whose flag may come anywhere in the command: the name, then a test on the rest. */
+const SHELL_COMMANDS = [
+  // rmdir or rd, then /s before the command ends (`rd/s/q` with no space included)
+  ['rmdir /s', /\b(rmdir|rd)\b(?=['"\s,/])/gi, /(^|['"\s,/])\/s\b/i],
+  ['del /s', /\b(del|erase)\b(?=['"\s,/])/gi, /(^|['"\s,/])\/s\b/i],
+  ['Remove-Item -Recurse', /\b(Remove-Item|ri)\b(?!-)(?=['"\s,`])/gi, /(^|['"\s,])-r[a-z]*\b/i],
+];
 const SHELL = [
-  // rmdir or rd, then /s before the command ends (an args array across lines included)
-  ['rmdir /s', /\b(rmdir|rd)\b(?=['"\s,])[^;)\]|&\n]*(\n[^;)\]|&\n]*){0,3}?['"\s,]\/s\b/gi],
-  ['del /s', /\b(del|erase)\b(?=['"\s,])[^;)\]|&\n]*(\n[^;)\]|&\n]*){0,3}?['"\s,]\/s\b/gi],
-  ['rm -r', /\brm\b['"\s,[]+(-[a-zA-Z]*[rR][a-zA-Z]*\b|--recursive\b)/g],
-  ['Remove-Item -Recurse', /\b(Remove-Item|ri)\b(?!-)[^\n;|]*?\s-r[a-z]*\b/gi],
+  // rm, then any flags, one of them recursive (`rm -f -r`, `rm --force --recursive` included)
+  ['rm -r', /\brm\b(?:['"\s,[]+--?[a-zA-Z][\w-]*)*?['"\s,[]+(-[a-zA-Z]*[rR][a-zA-Z]*\b|--recursive\b)/g],
   ['Directory::Delete', /Directory\]::Delete\s*\([^)]*,\s*\$true/gi],
   ['rimraf', /\brimraf\b/g],
 ];
@@ -110,6 +145,9 @@ export function removalsIn(text, rel) {
   const found = [];
   const add = (i, form) => found.push({ line: lineOf(i), form, text: lines[lineOf(i) - 1].trim().slice(0, 120) });
   for (const [form, re] of SHELL) for (const m of code.matchAll(re)) add(m.index, form);
+  for (const [form, name, flag] of SHELL_COMMANDS) {
+    for (const m of code.matchAll(name)) if (flag.test(commandAfter(code, m.index + m[0].length))) add(m.index, form);
+  }
   if (/\.(m?js|cjs|ts)$/.test(rel)) {
     for (const m of code.matchAll(/\b(rmSync|rmdirSync|rm|rmdir)\s*\(/g)) {
       const args = argsOf(code, m.index + m[0].length - 1);
@@ -174,7 +212,7 @@ test('the census reads every tree the bundle\'s runs execute', () => {
   for (const want of [
     'desktop/bundle/lib.mjs', 'desktop/bundle/runner/lib.mjs', 'desktop/bundle/runner/as-user.ps1',
     'desktop/scripts/run-update-pair.mjs', 'desktop/scripts/build.mjs', 'desktop/scripts/runner-guard.cjs',
-    'desktop/service/test/lib/links.mjs', 'desktop/service/test/lib/harness.mjs',
+    'desktop/service/test/lib/links.mjs', 'desktop/service/test/lib/harness.mjs', 'desktop/service/scripts/build.mjs',
     'desktop/service/src/tests_anywhere.rs', 'desktop/service/src/sweep.rs',
     'desktop/suite/shipped/update.spec.ts', 'desktop/suite/shipped/absence.spec.ts',
     'desktop/src-tauri/nsis/hooks.nsh', '.github/workflows/desktop.yml',
@@ -212,6 +250,18 @@ const FORMS = [
   ['x.rs', 'let _ = std::fs::remove_dir_all(&d);'],
   ['x.nsh', '  RMDir /r "$INSTDIR\\x"'],
   ['x.nsh', '  RMDir /REBOOTOK /r "$INSTDIR\\x"'],
+  // code gate 4, S1: an argument built by a call before /s; no space after the name; rm's flags apart
+  ['x.mjs', "spawnSync('cmd', ['/c', 'rmdir', join(base, n), '/s', '/q']);"],
+  ['x.mjs', 'execSync(`rmdir "${join(a, b)}" /s /q`);'],
+  ['x.mjs', "spawnSync('cmd', ['/c', 'del', join(a, b), '/s', '/q']);"],
+  ['x.rs', 'Command::new("cmd").args(["/c", "rd"]).arg(&d).args(["/s", "/q"]).status();'],
+  ['x.yml', '        run: cmd /c rd/s/q out'],
+  ['x.mjs', "execSync('rmdir/s/q out');"],
+  ['x.yml', '        run: rm -f -r out'],
+  ['x.yml', '        run: rm --force --recursive out'],
+  ['x.mjs', "spawnSync('rm', ['-f', '-r', d]);"],
+  ['x.mjs', "spawnSync('powershell', ['-Command', 'Remove-Item', d, '-Recurse']);"],
+  ['x.ps1', 'Remove-Item -LiteralPath $d `\n  -Recurse -Force'],
 ];
 const NOT_FORMS = [
   ['x.mjs', "rmSync(join(dir, 'uninstall.exe'), { force: true });"],
@@ -224,6 +274,13 @@ const NOT_FORMS = [
   ['x.nsh', '  RMDir /REBOOTOK "$INSTDIR\\x"'],
   ['x.mjs', '// rmSync(d, { recursive: true })'],
   ['x.ps1', "[System.Windows.Forms.SendKeys]::SendWait('^a{DEL}')"],
+  // code gate 4, S1: the same calls with no recursive flag
+  ['x.mjs', "spawnSync('cmd', ['/c', 'rmdir', join(base, n)], { windowsHide: true });"],
+  ['x.mjs', "spawnSync('cmd', ['/c', 'rmdir', join(base, n)]); spawnSync('x', ['/s']);"],
+  ['x.rs', 'Command::new("cmd").args(["/c", "rd"]).arg(&d).status();'],
+  ['x.yml', '        run: rm -f out'],
+  ['x.mjs', "spawnSync('rm', ['-f', d]);"],
+  ['x.mjs', "spawnSync('powershell', ['-Command', 'Remove-Item', d, '-Force']);"],
 ];
 
 test('the census finds each form of recursive removal, however written', () => {

@@ -12,10 +12,12 @@
 // symlink, the link alone), or, when what it names is not a folder, by fs.unlinkSync (a file link);
 // when it is still there after that, removeLink throws at once, naming it, and nothing else is removed.
 // No `del` and no `cmd` (code gate 3, M1: `del /f /q` on a junction that rmdir refused deleted the
-// files at the top of its target). (Measured here on a
-// scratch junction spelled by its volume GUID path: Node 22's fs.rmSync took it as a link and kept
-// its target, and so did Rust's std::fs::remove_dir_all; any walker that decides by lstat would not.
-// The links go first all the same: rule 8 asks it for a folder a failed test left.)
+// files at the top of its target). (Measured in leg 4 on a junction spelled by its volume GUID path
+// to a scratch subfolder, never to a volume's root: Node 22's fs.rmSync took it as a link and kept its
+// target, and so did Rust's std::fs::remove_dir_all. Whether lstat called that junction a link is
+// unsettled: two later probes read such junctions differently (code gate 4, N7). Nothing here rests on
+// it: a folder is a link by lstat or by its real path, and the links go first all the same, as rule 8
+// asks for a folder a failed test left.)
 // The folder given is normalised first (code gate 3, S1): a trailing separator or an 8.3 short name as
 // its last part once made a plain folder read as a link.
 // Shared by the bundle's checks and the service's harness, as client-guard.mjs is.
@@ -74,6 +76,13 @@ export function linksUnder(dir) {
  * file id). A name its parent's listing gives neither so nor by one id throws.
  */
 function normalised(given) {
+  // a path that is not absolute is refused, named, before anything is read (code gate 4, S3): '', '.',
+  // a bare drive ('C:', which Node resolves to that drive's current folder), a relative name, and a
+  // path rooted on no drive ('\x') all name a place by the current folder or drive. Absolute here is a
+  // drive and its root ('C:\…'), or two separators first ('\\server\share\…', '\\?\…')
+  if (typeof given !== 'string' || !/^(?:[A-Za-z]:[\\/]|[\\/]{2})/.test(given)) {
+    throw new Error(`the folder "${given}" is not an absolute path: never listed or removed`);
+  }
   const dir = resolve(given);
   const parent = dirname(dir);
   if (parent === dir) throw new Error(`${given} is a volume's root: never removed`);

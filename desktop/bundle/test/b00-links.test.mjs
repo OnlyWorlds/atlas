@@ -204,3 +204,29 @@ for (const [what, deny] of [['resolved', 'RX'], ['listed', 'RD']]) test(`gate 3,
   assert.throws(() => removeFolder(box), (e) => e.message.includes(shut), 'removeFolder throws, naming the folder');
   assert.ok(existsSync(join(box, 'top.txt')), 'nothing in the folder removed');
 });
+
+test('gate 4, S3: a path that is not absolute is refused, named, before anything is listed or removed', () => {
+  // the current folder is a scratch box of this check's own, holding a file, a sub-folder and a junction
+  // to a scratch target: a path resolved against the current folder would reach each of them
+  const tg = target('s3-target');
+  const before = files(tg);
+  const box = plain(join(ROOT, 's3-box'));
+  const link = junction(join(box, 'lnk'), tg);
+  const drive = box.slice(0, 2);
+  assert.match(drive, /^[A-Za-z]:$/, 'the scratch box is on a drive');
+  const given = ['', '.', '..', drive, drive.toLowerCase(), 'sub', `.${sep}sub`, `sub${sep}`, 'lnk', `${sep}ow-bundle-s3-${process.pid}-absent`, `${drive}ow-bundle-s3-absent`];
+  const was = process.cwd();
+  process.chdir(box);
+  try {
+    for (const g of given) {
+      for (const [name, fn] of [['linksUnder', linksUnder], ['removeFolder', removeFolder]]) {
+        assert.throws(() => fn(g), (e) => e.message.includes(`"${g}" is not an absolute path`), `${name}("${g}") refused, naming it`);
+        assert.ok(lstatOrNull(link), `the junction in the current folder kept, after ${name}("${g}")`);
+        assert.ok(existsSync(join(box, 'top.txt')) && existsSync(join(box, 'sub', 'inner.txt')), `the current folder's files kept, after ${name}("${g}")`);
+        assert.deepEqual(files(tg), before, `the target's files, as before, after ${name}("${g}")`);
+      }
+    }
+  } finally {
+    process.chdir(was);
+  }
+});
