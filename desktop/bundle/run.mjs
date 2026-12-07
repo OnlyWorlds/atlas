@@ -18,6 +18,21 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const [, , kind = 'anywhere', ...only] = process.argv;
 
+// Every check here spawns Windows PowerShell (powershell.exe, 5.1). Started from PowerShell 7 (the
+// hosted runner's default shell), it inherits 7's PSModulePath, finds 7's own copy of a module such as
+// Microsoft.PowerShell.Security first and cannot load it ("found in the module ... but the module
+// could not be loaded"; the runner's fifth run, at the first standard user). So the 7 entries are
+// dropped here, before any child starts, and what was dropped is printed.
+if (process.platform === 'win32' && process.env.PSModulePath) {
+  const parts = process.env.PSModulePath.split(';');
+  const seven = (p) => /[\\/]PowerShell[\\/](7[^\\/]*[\\/])?Modules[\\/]?$/i.test(p);
+  const dropped = parts.filter(seven);
+  if (dropped.length) {
+    process.env.PSModulePath = parts.filter((p) => !seven(p)).join(';');
+    console.log(`PSModulePath: PowerShell 7's entries dropped for Windows PowerShell's children: ${dropped.join('; ')}`);
+  }
+}
+
 function files(dir) {
   return readdirSync(join(here, dir))
     .filter((f) => f.endsWith('.test.mjs'))
