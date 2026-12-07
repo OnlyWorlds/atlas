@@ -26,7 +26,13 @@ const [, , kind = 'anywhere', ...only] = process.argv;
 if (process.platform === 'win32' && process.env.PSModulePath) {
   const parts = process.env.PSModulePath.split(';');
   // 7's own folders only: Documents\PowerShell, Program Files\PowerShell and PowerShell\7*; another
-  // program's ...\PowerShell\Modules (SQL Server's tools) stays.
+  // program's ...\PowerShell\Modules (SQL Server's tools) stays. Keyed to the hosted runner's 7 (the
+  // toolcache's, an MSI install); not covered (code gate 5, note 3, left as ruled): the Microsoft
+  // Store's $PSHOME (...\WindowsApps\Microsoft.PowerShell_7...\Modules), a dotnet global tool's, a zip
+  // or scoop install's, a localized or redirected Documents (...\OneDrive\Dokumente\PowerShell\Modules),
+  // Program Files (x86)\PowerShell\Modules; and any ...\PowerShell\7<x>\Modules is dropped though
+  // another program's. The steps that start Windows PowerShell outside this script
+  // (run-update-pair.mjs, absence.spec.ts) get no such drop.
   const seven = (p) => /[\\/](Documents|Program Files)[\\/]PowerShell[\\/]Modules[\\/]?$/i.test(p) || /[\\/]PowerShell[\\/]7[^\\/]*[\\/]Modules[\\/]?$/i.test(p);
   const dropped = parts.filter(seven);
   if (dropped.length) {
@@ -67,7 +73,12 @@ if (kind === 'anywhere') {
     ok = run(process.execPath, ['--test', '--test-concurrency=1', '--test-timeout=1800000', ...files(join('runner', 'elevated'))]) && ok;
     const user = makeUser();
     try {
-      const r = asUser(user, process.execPath, [join(here, 'run.mjs'), 'rows', ...only], { cwd: join(here, '..'), tag: 'rows', timeoutMs: 45 * 60000 });
+      // The limit ends inside the job, so a hang is cut here, with what the rows wrote printed below,
+      // never by GitHub's cut, which prints nothing of them (code gate 5, S1). The job has 60 minutes
+      // (desktop.yml, install-rows); in the runner's ninth run this step began 17 minutes in (16:17:17 to
+      // 16:34:07). 60 - 17 = 43 left for the elevated rows above, this call, the user's removal and the
+      // absence step after; 35 here leaves 8 for the rest. A longer build before this step shrinks that 8.
+      const r = asUser(user, process.execPath, [join(here, 'run.mjs'), 'rows', ...only], { cwd: join(here, '..'), tag: 'rows', timeoutMs: 35 * 60000 });
       console.log(r.output);
       ok = r.code === 0 && ok;
     } finally {

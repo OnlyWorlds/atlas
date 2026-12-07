@@ -6,7 +6,8 @@
 //
 // The forms (code gate 3, S2), matched by the call's or command's name, not its spelling:
 // - shell, in any file (however spawned: a command line, an args array, a run step): rmdir or rd with
-//   /s, del or erase with /s, rm with -r, -R or --recursive, Remove-Item or ri with -Recurse or -r,
+//   /s (alone or after other switches: /q/s), del or erase with /s, rm with -r, -R or --recursive
+//   anywhere before `--` (after its operand too), Remove-Item or ri with -Recurse or -r,
 //   [IO.Directory]::Delete(…, $true), rimraf;
 // - JavaScript and TypeScript: rmSync, rmdirSync, rm and rmdir called with options that may recurse:
 //   an object naming `recursive` (but `recursive: false`), a spread, or anything not an object
@@ -97,42 +98,58 @@ function mayRecurse(opts) {
  * From `start` (just after a command's name), the rest of that command (code gate 4, S1): through any
  * call or bracket opened after the name (an argument built by `join(…)`, a template's `${…}`), to the
  * end of the call or array the name is in, followed through a Rust `.arg(…)` / `.args([…])` chain; it
- * ends at `;`, `&` or `|`, or at a line's end, unless the line ends in `,` (an args array across lines),
- * a PowerShell backtick or cmd's caret; at most four lines.
+ * ends at `;`, `&` or `|`, or at a line's end, unless a bracket is still open, the line ends in `,` (an
+ * args array across lines), a PowerShell backtick or cmd's caret, or the next line starts with `.` (a
+ * chain one call per line, as rustfmt writes it: code gate 5, S3). Depth is counted, not lines; forty
+ * lines is only a backstop against a bracket in a string that never closes.
  */
-function commandAfter(code, start) {
+function commandAfter(code, start, js = false) {
   let depth = 0;
   let lines = 0;
+  let quote = null;
   let i = start;
   for (; i < code.length; i++) {
     const c = code[i];
     if (c === '\n') {
-      if ((depth > 0 || /[,`^]$/.test(code.slice(start, i).trimEnd())) && ++lines < 4) continue;
+      quote = null;
+      const goesOn = depth > 0 || /[,`^]$/.test(code.slice(start, i).trimEnd()) || /^[ \t]*\./.test(code.slice(i + 1));
+      if (goesOn && ++lines < 40) continue;
       break;
     }
+    // code gate 5, note 7 (the cheap part, no parser): a quote opened after the name holds `;`, `&` and
+    // `|` as text ('rd "R&D" /s', 'a;b'). Where the name itself sits in a string the pairing may be
+    // off by one, so brackets are counted inside a quote as outside it and still end the command
+    if (quote) { if (c === quote) quote = null; } else if (c === '"' || c === '\'') quote = c;
     if ('([{'.includes(c)) { depth += 1; continue; }
     if (')]}'.includes(c)) {
       if (depth > 0) { depth -= 1; continue; }
-      const chain = /^[\])]*\s*\.args?\s*\(\s*\[?/.exec(code.slice(i));
+      // a Rust .arg/.args chain, or JavaScript's .concat([…]) after the array (code gate 5, note 7)
+      const chain = /^[\])]*\s*\.(?:args?|concat)\s*\(\s*\[?/.exec(code.slice(i));
       // inside the chained call (and its array): `&d` there is an argument, not cmd's `&`
       if (chain) { i += chain[0].length - 1; depth = chain[0].endsWith('[') ? 2 : 1; continue; }
       break;
     }
-    if (depth === 0 && ';&|'.includes(c)) break;
+    // in JavaScript or TypeScript, `||` is the language's or, not cmd's (code gate 5, note 7)
+    if (js && !quote && c === '|' && code[i + 1] === '|') { i += 1; continue; }
+    if (!quote && depth === 0 && ';&|'.includes(c)) break;
   }
   return code.slice(start, i);
 }
 
 /** Shell forms whose flag may come anywhere in the command: the name, then a test on the rest. */
+// /s as a switch of its own or straight after others (`/q/s`, `/Q/S`, `rd/q/s`: code gate 5, S3)
+const SLASH_S = /(?:^|['"\s,])(?:\/[a-z]+)*\/s\b/i;
+/** rm's recursive flag among every token before `--` (GNU rm permutes its options: code gate 5, S3). */
+const rmRecurses = (rest) => /(?:^|['"\s,[])(-[a-zA-Z]*[rR][a-zA-Z]*\b|--recursive\b)/.test(rest.split(/(?:^|['"\s,[])--(?=['"\s,\]]|$)/)[0]);
 const SHELL_COMMANDS = [
   // rmdir or rd, then /s before the command ends (`rd/s/q` with no space included)
-  ['rmdir /s', /\b(rmdir|rd)\b(?=['"\s,/])/gi, /(^|['"\s,/])\/s\b/i],
-  ['del /s', /\b(del|erase)\b(?=['"\s,/])/gi, /(^|['"\s,/])\/s\b/i],
-  ['Remove-Item -Recurse', /\b(Remove-Item|ri)\b(?!-)(?=['"\s,`])/gi, /(^|['"\s,])-r[a-z]*\b/i],
+  ['rmdir /s', /\b(rmdir|rd)\b(?=['"\s,/])/gi, (rest) => SLASH_S.test(rest)],
+  ['del /s', /\b(del|erase)\b(?=['"\s,/])/gi, (rest) => SLASH_S.test(rest)],
+  ['Remove-Item -Recurse', /\b(Remove-Item|ri)\b(?!-)(?=['"\s,`])/gi, (rest) => /(^|['"\s,])-r[a-z]*\b/i.test(rest)],
+  // rm, then a recursive flag anywhere before `--` (`rm -f -r`, `rm --force --recursive`, `rm out -rf`)
+  ['rm -r', /\brm\b(?=['"\s,[])/g, rmRecurses],
 ];
 const SHELL = [
-  // rm, then any flags, one of them recursive (`rm -f -r`, `rm --force --recursive` included)
-  ['rm -r', /\brm\b(?:['"\s,[]+--?[a-zA-Z][\w-]*)*?['"\s,[]+(-[a-zA-Z]*[rR][a-zA-Z]*\b|--recursive\b)/g],
   ['Directory::Delete', /Directory\]::Delete\s*\([^)]*,\s*\$true/gi],
   ['rimraf', /\brimraf\b/g],
 ];
@@ -146,7 +163,7 @@ export function removalsIn(text, rel) {
   const add = (i, form) => found.push({ line: lineOf(i), form, text: lines[lineOf(i) - 1].trim().slice(0, 120) });
   for (const [form, re] of SHELL) for (const m of code.matchAll(re)) add(m.index, form);
   for (const [form, name, flag] of SHELL_COMMANDS) {
-    for (const m of code.matchAll(name)) if (flag.test(commandAfter(code, m.index + m[0].length))) add(m.index, form);
+    for (const m of code.matchAll(name)) if (flag(commandAfter(code, m.index + m[0].length, /\.(m?js|cjs|ts)$/.test(rel)))) add(m.index, form);
   }
   if (/\.(m?js|cjs|ts)$/.test(rel)) {
     for (const m of code.matchAll(/\b(rmSync|rmdirSync|rm|rmdir)\s*\(/g)) {
@@ -262,6 +279,23 @@ const FORMS = [
   ['x.mjs', "spawnSync('rm', ['-f', '-r', d]);"],
   ['x.mjs', "spawnSync('powershell', ['-Command', 'Remove-Item', d, '-Recurse']);"],
   ['x.ps1', 'Remove-Item -LiteralPath $d `\n  -Recurse -Force'],
+  // code gate 5, S3: /s straight after another switch; a Rust chain one call per line (rustfmt's
+  // shape) and an argument built across more than four lines; rm's recursive flag after its operand
+  ['x.yml', '        run: cmd /c rd /q/s out'],
+  ['x.yml', '        run: cmd /c rd/q/s out'],
+  ['x.yml', '        run: del /q/s out'],
+  ['x.ps1', 'cmd /c rmdir /Q/S $d'],
+  ['x.mjs', "spawnSync('cmd', ['/c', 'rd', '/q/s', d]);"],
+  ['x.rs', 'Command::new("cmd")\n    .args(["/c", "rd"])\n    .arg(&d)\n    .args(["/s", "/q"])\n    .status();'],
+  ['x.mjs', "spawnSync('cmd', ['/c', 'rmdir', join(\n  base,\n  a,\n  b,\n  c,\n), '/s', '/q']);"],
+  ['x.yml', '        run: rm out -rf'],
+  ['x.yml', '        run: rm -f out -r'],
+  ['x.mjs', "spawnSync('rm', ['-f', d, '-r']);"],
+  // code gate 5, note 7: `&`, `|` or `;` inside a quote opened after the name, a JS `||`, `.concat([…])`
+  ['x.mjs', "execSync('rd \"R&D\" /s /q');"],
+  ['x.ps1', "Remove-Item -LiteralPath 'a;b' -Recurse"],
+  ['x.mjs', "spawnSync('cmd', ['/c', 'rmdir', d || join(a, b), '/s', '/q']);"],
+  ['x.mjs', "spawnSync('cmd', ['/c', 'rd', d].concat(['/s', '/q']));"],
 ];
 const NOT_FORMS = [
   ['x.mjs', "rmSync(join(dir, 'uninstall.exe'), { force: true });"],
@@ -281,6 +315,13 @@ const NOT_FORMS = [
   ['x.yml', '        run: rm -f out'],
   ['x.mjs', "spawnSync('rm', ['-f', d]);"],
   ['x.mjs', "spawnSync('powershell', ['-Command', 'Remove-Item', d, '-Force']);"],
+  // code gate 5, S3: the same with no recursive flag; a file named -r after `--`
+  ['x.rs', 'Command::new("cmd")\n    .args(["/c", "rd"])\n    .arg(&d)\n    .status();'],
+  ['x.yml', '        run: rm -f -- -r'],
+  ['x.yml', '        run: rd /q out'],
+  // code gate 5, note 7: cmd's own `&` and `||` still end the command
+  ['x.mjs', "execSync('rd /q out & echo /s');"],
+  ['x.yml', '        run: rd /q out || echo /s'],
 ];
 
 test('the census finds each form of recursive removal, however written', () => {

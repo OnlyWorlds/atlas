@@ -6,7 +6,7 @@ import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   existsSync, writeFileSync, join, INSTALL, EXE, DATA, N, N1, pairInstaller, runInstaller, uninstall, tidyAfterInPlace, verb, state,
-  launchAndWait, plantStandIns, connectedAt, holds, CODEX, DESKTOP_ROAMING, clean, read, sleep,
+  launchAndWait, plantStandIns, connectedAt, holds, CODEX, DESKTOP_ROAMING, clean, read, sleep, quitAndWait, nothingLeftRunning,
 } from './lib.mjs';
 
 beforeEach(clean);
@@ -71,4 +71,8 @@ test('B7b: with the box ticked, nothing is reconnected', async () => {
   await uninstallFirst({ running: true, box: true });
   for (const p of [CODEX, DESKTOP_ROAMING]) assert.equal(holds(p), false, `${p} not reconnected`);
   assert.equal(existsSync(reconnect), false);
+  // R14 (the runner's ninth run): clean() stopped an onlyworlds-service.exe this case left. It ends
+  // what it started and waits: the service quit if one answers, then nothing left in the install folder
+  if (state() !== 'not_running') await quitAndWait();
+  await nothingLeftRunning();
 });

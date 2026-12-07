@@ -166,6 +166,39 @@ export function takeStandInOffPath() {
   removeFolder(STANDIN_DIR);
 }
 
+/**
+ * Each process whose image is under the install folder: [{ pid, path }]. Its edges (code gate 5, note
+ * 4, left as ruled): a process started by its 8.3 path (...\ONLYWO~1\...) is not listed, since
+ * ExecutablePath keeps the short spelling (nothing in the rows starts one so); the path is read from
+ * PowerShell's output in the OEM code page as UTF-8, so a non-ASCII name prints wrong (the pid is
+ * right); a query that fails lists nothing.
+ */
+export function runningFromInstall() {
+  const ps = `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith('${INSTALL.replace(/'/g, "''")}\\', [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { "$($_.ProcessId) $($_.ExecutablePath)" }`;
+  return spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8' }).stdout
+    .split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => ({ pid: Number(l.split(' ')[0]), path: l.slice(l.indexOf(' ') + 1) }));
+}
+
+/**
+ * A row's own end (R14, the runner's ninth run): waits until nothing runs from the install folder, so
+ * what a case started has ended before the next case's clean(); throws naming each still running.
+ */
+export async function nothingLeftRunning(ms = 30000) {
+  let left = [];
+  try {
+    await waitFor(() => (left = runningFromInstall()).length === 0, ms, 'nothing running from the install folder', 1000);
+  } catch {
+    throw new Error(`still running from the install folder after ${ms} ms: ${left.map((p) => `${p.path} (pid ${p.pid})`).join(', ')}`);
+  }
+}
+
+/** Waits for a child's `exited` promise (R14); throws naming it when it has not ended within `ms`. */
+export async function exitedWithin(exited, pid, what, ms = 30000) {
+  let timer;
+  const late = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`${what} (pid ${pid}) had not exited ${ms} ms after its close`)), ms); });
+  try { await Promise.race([exited, late]); } finally { clearTimeout(timer); }
+}
+
 /** Removes everything a row made: the install, the data folder, the stand-ins. No real AI app first (gate 1, A-S3). */
 /**
  * Stops what a case left running from the install folder (its image under INSTALL), waits until each
@@ -174,23 +207,25 @@ export function takeStandInOffPath() {
  * that should leave nothing running reads this line as its own fault.
  */
 async function stopLeftInInstall() {
-  const ps = `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith('${INSTALL.replace(/'/g, "''")}\\', [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { "$($_.ProcessId) $($_.ExecutablePath)" }`;
-  const left = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8' }).stdout
-    .split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => ({ pid: Number(l.split(' ')[0]), path: l.slice(l.indexOf(' ') + 1) }));
+  const left = runningFromInstall();
   for (const p of left) {
     console.log(`# clean: stopped ${p.path} (pid ${p.pid}), left running from the install folder`);
     try { process.kill(p.pid); } catch { /* gone */ }
   }
   if (left.length) await waitFor(() => left.every((p) => !alive(p.pid)), 15000, 'what was left running to stop');
+  return left;
 }
 
 export async function clean() {
   noRealApps();
   if (existsSync(EXE)) { try { await quitAndWait(); } catch { /* not running */ } }
-  if (existsSync(INSTALL)) await stopLeftInInstall();
+  const stopped = existsSync(INSTALL) ? await stopLeftInInstall() : [];
   if (existsSync(join(INSTALL, 'uninstall.exe'))) { uninstall(['/S']); tidyAfterInPlace(); }
   for (const p of [INSTALL, join(LOCAL, 'OnlyWorlds'), join(HOME, '.codex'), join(ROAMING, 'Claude'), join(LOCAL, 'Packages', 'Claude_owtest'), CLAUDE_CODE, CLAUDE_ARGS]) removeFolder(p);
   takeStandInOffPath();
+  // the removal is finished first, so the next case starts clean; then the hook fails (code gate 5,
+  // note 5): since R14 every row waits for what it started, so a process left is a row's fault, red
+  if (stopped.length) throw new Error(`clean() stopped what a case left running from the install folder: ${stopped.map((p) => `${p.path} (pid ${p.pid})`).join(', ')}`);
 }
 
 /** A static feed on 127.0.0.1 offering `installer` (the port's update.spec.ts, as a module). */

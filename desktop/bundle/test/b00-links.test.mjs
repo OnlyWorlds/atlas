@@ -230,3 +230,52 @@ test('gate 4, S3: a path that is not absolute is refused, named, before anything
     process.chdir(was);
   }
 });
+
+// Gate 5, S2: spellings with no drive that Node resolves against the current drive. Each is aimed at a
+// scratch folder of this check's own (its path with the drive taken off) or at a name that is not
+// there, so a red run removes nothing but scratch. The current folder is a scratch box on that drive.
+// one backslash by its code, so no spelling below depends on how many a shell or an editor kept
+const BS = String.fromCharCode(92);
+const S2 = [
+  ['two backslashes and a name (a server, no share)', () => `${BS}${BS}ow-bundle-s2-${process.pid}-absent`],
+  ['two backslashes, a name and a backslash (a server, no share)', () => `${BS}${BS}ow-bundle-s2-${process.pid}-absent${BS}`],
+  ['three backslashes and a path', (victim) => `${BS}${BS}${victim.slice(2)}`],
+  ['four forward slashes and a path', (victim) => `///${victim.slice(2).split(BS).join('/')}`],
+  ['two backslashes, ? and a backslash alone', () => `${BS}${BS}?${BS}`],
+];
+for (const [what, spell] of S2) test(`gate 5, S2: a path with no drive, ${what}, is refused, named; nothing removed`, () => {
+  const box = plain(join(ROOT, `s2-box-${S2.findIndex((s) => s[0] === what)}`));
+  const victim = plain(join(ROOT, `s2-victim-${S2.findIndex((s) => s[0] === what)}`));
+  const g = spell(victim);
+  const was = process.cwd();
+  process.chdir(box);
+  try {
+    for (const [name, fn] of [['linksUnder', linksUnder], ['removeFolder', removeFolder]]) {
+      assert.throws(() => fn(g), (e) => e.message.includes(`"${g}" is not an absolute path`), `${name}("${g}") refused, naming it`);
+      assert.ok(existsSync(join(victim, 'top.txt')) && existsSync(join(victim, 'sub', 'inner.txt')), `the folder it names kept, after ${name}("${g}")`);
+    }
+  } finally {
+    process.chdir(was);
+  }
+});
+
+test('gate 5, S2: a full path is still taken: by a drive, by the long prefix, by a server and share', () => {
+  const box = plain(join(ROOT, 's2-taken'));
+  for (const g of [box, `${BS}${BS}?${BS}${box}`, `${BS}${BS}localhost${BS}${box[0]}$${box.slice(2)}`]) assert.deepEqual(linksUnder(g), [], `${g} listed`);
+});
+
+test('gate 5, note 6: removeLink refuses a path that is not absolute, naming it; nothing removed', () => {
+  const box = plain(join(ROOT, 'n6-box'));
+  writeFileSync(join(box, 'plain.txt'), 'plain');
+  mkdirSync(join(box, 'emptydir'));
+  const was = process.cwd();
+  process.chdir(box);
+  try {
+    for (const g of ['plain.txt', 'emptydir', `.${sep}emptydir`, `${BS}${BS}${join(box, 'emptydir').slice(2)}`]) {
+      assert.throws(() => removeLink(g), (e) => e.message.includes(`"${g}" is not an absolute path`), `removeLink("${g}") refused, naming it`);
+    }
+  } finally {
+    process.chdir(was);
+  }
+  assert.ok(existsSync(join(box, 'plain.txt')) && existsSync(join(box, 'emptydir')), 'the file and the empty folder kept');
+});

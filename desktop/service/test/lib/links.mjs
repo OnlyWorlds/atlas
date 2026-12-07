@@ -22,7 +22,7 @@
 // its last part once made a plain folder read as a link.
 // Shared by the bundle's checks and the service's harness, as client-guard.mjs is.
 import { lstatSync, readdirSync, realpathSync, rmdirSync, rmSync, statSync, unlinkSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve, win32 } from 'node:path';
 
 /** Whether `p`, found in the folder whose real path is `realParent`, is a link of any kind. */
 function isLink(p, name, realParent, st) {
@@ -76,13 +76,7 @@ export function linksUnder(dir) {
  * file id). A name its parent's listing gives neither so nor by one id throws.
  */
 function normalised(given) {
-  // a path that is not absolute is refused, named, before anything is read (code gate 4, S3): '', '.',
-  // a bare drive ('C:', which Node resolves to that drive's current folder), a relative name, and a
-  // path rooted on no drive ('\x') all name a place by the current folder or drive. Absolute here is a
-  // drive and its root ('C:\…'), or two separators first ('\\server\share\…', '\\?\…')
-  if (typeof given !== 'string' || !/^(?:[A-Za-z]:[\\/]|[\\/]{2})/.test(given)) {
-    throw new Error(`the folder "${given}" is not an absolute path: never listed or removed`);
-  }
+  absolute(given);
   const dir = resolve(given);
   const parent = dirname(dir);
   if (parent === dir) throw new Error(`${given} is a volume's root: never removed`);
@@ -101,8 +95,25 @@ function normalised(given) {
   throw new Error(`the folder ${given}: its name is not one its parent's listing gives (${same.length} entries of its id); nothing removed`);
 }
 
-/** Removes one link alone, never what it points at; throws, naming it, when it is still there. */
+/** Throws, naming it, unless `given` is an absolute path; shared by normalised() and removeLink(). */
+function absolute(given) {
+  // a path that is not absolute is refused, named, before anything is read (code gate 4, S3): '', '.',
+  // a bare drive ('C:', which Node resolves to that drive's current folder), a relative name, and a
+  // path rooted on no drive ('\x') all name a place by the current folder or drive. Absolute here is a
+  // drive and its root ('C:\…'), or two separators first ('\\server\share\…', '\\?\…'), and in either
+  // case a path that resolves to the same place against two different drives' roots (code gate 5, S2):
+  // Node reads two separators with a server and no share ('\\x', '\\x\'), three or more separators
+  // ('\\\Users\…', '////Users/…') and '\\?\' alone as rooted on the current drive
+  if (typeof given !== 'string' || !/^(?:[A-Za-z]:[\\/]|[\\/]{2})/.test(given)
+    || win32.resolve('C:\\a', given) !== win32.resolve('D:\\b', given)) {
+    throw new Error(`the folder "${given}" is not an absolute path: never listed or removed`);
+  }
+}
+
+/** Removes one link alone, never what it points at; throws, naming it, when it is still there. A path
+ * that is not absolute is refused first, as removeFolder refuses it (code gate 5, note 6). */
 export function removeLink(p) {
+  absolute(p);
   if (!lstatOrNull(p)) return;
   // a folder link (a junction, a folder symlink): rmdir alone, which takes the link and never enters it
   let refusal = null;

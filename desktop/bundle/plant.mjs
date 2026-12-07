@@ -400,6 +400,120 @@ const PLANTS = [
     find: "  removeFolder(out);\n",
     put: "  rmSync(out, { recursive: true, force: true }); // PLANTED\n",
     build: 'none', check: { node: ['b00-removals', 'no folder removal'] } },
+  // code gate 5, S1: asUser's ways out
+  { id: 'G5-S1-one-process', row: "gate 5, S1: at the limit only as-user.ps1's PowerShell is stopped, the program left running", file: 'bundle/runner/as-user-run.mjs',
+    find: 'taskkill /T /F /PID $p.Id | Out-Null; ',
+    put: '<# PLANTED: no taskkill #> ',
+    build: 'none', check: { node: ['b00-as-user', 'at the limit'] } },
+  { id: 'G5-S1-out-only', row: "gate 5, S1: the output read only from -Out, nothing when as-user.ps1 wrote none", file: 'bundle/runner/as-user-run.mjs',
+    find: ' : unfinished(log, r, timeoutMs);',
+    put: ' : r.stderr; void unfinished; // PLANTED',
+    build: 'none', check: { node: ['b00-as-user', 'at the limit'] } },
+  { id: 'G5-S1-ps1-silent', row: "gate 5, S1: as-user.ps1 writes its own failure nowhere but its hidden window", file: 'bundle/runner/as-user.ps1',
+    find: '  if ($Out) { try { Set-Content -Path $Out -Value $msg -Encoding UTF8 } catch { } }\n',
+    put: '  # PLANTED: the failure not written to -Out\n',
+    build: 'none', check: { node: ['b00-as-user', 'cannot start|could not bind|no -Exe'], each: true } },
+  { id: 'G5-S1-prompt', row: "gate 5, S1: a mandatory -Exe and no -NonInteractive: a missing one waits at a hidden prompt until the limit", file: 'bundle/runner/as-user.ps1',
+    find: "  [string]$Exe = '',\n",
+    put: "  [Parameter(Mandatory = $true)][string]$Exe, # PLANTED\n",
+    elsewhere: [{ file: 'bundle/runner/as-user-run.mjs', find: 'return `-NoProfile -NonInteractive -ExecutionPolicy', put: 'return `-NoProfile -ExecutionPolicy' }],
+    build: 'none', check: { node: ['b00-as-user', 'no -Exe'] } },
+  { id: 'G5-S1-rows-45', row: "gate 5, S1: the rows' own limit at 45 minutes, past the job's end", file: 'bundle/run.mjs',
+    find: "tag: 'rows', timeoutMs: 35 * 60000 }",
+    put: "tag: 'rows', timeoutMs: 45 * 60000 } /* PLANTED */",
+    build: 'none', check: { node: ['b00-as-user', 'inside the job'] } },
+  // code gate 5, S2: drive-less rooted paths
+  { id: 'G5-S2-drive-less', row: "gate 5, S2: a path with no drive that Node roots on the current drive taken as absolute", file: 'service/test/lib/links.mjs',
+    find: "\n    || win32.resolve('C:\\\\a', given) !== win32.resolve('D:\\\\b', given)) {",
+    put: ") { void win32; // PLANTED: the two drives' test taken out",
+    build: 'none', check: { node: ['b00-links', 'gate 5, S2: a path with no drive'], each: true } },
+  // code gate 5, S3: the census's missed spellings
+  { id: 'G5-S3-rd-q-s', row: "gate 5, S3: an rd /q/s (/s straight after /q), found by the census", file: '../.github/workflows/desktop.yml',
+    find: "        run: npm run test:bundle\n",
+    put: "        run: cmd /c rd /q/s out & npm run test:bundle\n",
+    build: 'none', check: { node: ['b00-removals', 'no folder removal'] } },
+  { id: 'G5-S3-rd-q-s-nospace', row: "gate 5, S3: an rd/q/s with no space, found by the census", file: '../.github/workflows/desktop.yml',
+    find: "        run: npm run test:bundle\n",
+    put: "        run: cmd /c rd/q/s out & npm run test:bundle\n",
+    build: 'none', check: { node: ['b00-removals', 'no folder removal'] } },
+  { id: 'G5-S3-del-q-s', row: "gate 5, S3: a del with '/q/s' in an args array, found by the census", file: 'bundle/lib.mjs',
+    find: "  removeFolder(dir);\n",
+    put: "  spawnSync('cmd', ['/d', '/c', 'del', '/q/s', dir]); // PLANTED\n",
+    build: 'none', check: { node: ['b00-removals', 'no folder removal'] } },
+  { id: 'G5-S3-rd-chain-lines', row: "gate 5, S3: an rd spawned by Rust as a chain one call per line, found by the census", file: 'service/src/sweep.rs',
+    find: "pub fn sweep(dir: &Path) -> Vec<(String, bool)> {\n",
+    put: "pub fn sweep(dir: &Path) -> Vec<(String, bool)> {\n    let _ = std::process::Command::new(\"cmd\")\n        .args([\"/c\", \"rd\"])\n        .arg(dir)\n        .args([\"/s\", \"/q\"])\n        .status(); // PLANTED\n",
+    build: 'none', check: { node: ['b00-removals', 'no folder removal'] } },
+  { id: 'G5-S3-rmdir-long-arg', row: "gate 5, S3: an rmdir whose argument is built across more than four lines before /s, found by the census", file: 'scripts/run-update-pair.mjs',
+    find: "  removeFolder(a.dir);\n",
+    put: "  spawnSync('cmd', ['/c', 'rmdir', join(\n    a.dir,\n    '.',\n    '.',\n    '.',\n  ), '/s', '/q']); // PLANTED\n",
+    build: 'none', check: { node: ['b00-removals', 'no folder removal'] } },
+  { id: 'G5-S3-rm-rf-after', row: "gate 5, S3: an rm with -rf after its operand, found by the census", file: '../.github/workflows/desktop.yml',
+    find: "        run: npm run test:bundle\n",
+    put: "        run: rm out -rf && npm run test:bundle\n",
+    build: 'none', check: { node: ['b00-removals', 'no folder removal'] } },
+  { id: 'G5-S3-rm-args-after', row: "gate 5, S3: an rm spawned with '-r' after its operand, found by the census", file: 'bundle/runner/lib.mjs',
+    find: "  removeFolder(STANDIN_DIR);\n",
+    put: "  spawnSync('rm', ['-f', STANDIN_DIR, '-r']); // PLANTED\n",
+    build: 'none', check: { node: ['b00-removals', 'no folder removal'] } },
+  // the runner's ninth run, R14: the rows wait for what they started (read here; the rows run on the runner)
+  { id: 'R14-bridge-unwaited', row: "R14: B8 closes its bridge and does not wait for its exit", file: 'bundle/runner/r08-update.test.mjs',
+    find: "  await exitedWithin(s.br.exited, s.br.pid, 'the stand-in bridge');\n",
+    put: "  // PLANTED: the bridge's exit not awaited\n",
+    build: 'none', check: { node: ['b00-runner-lib', 'R14: B8'] } },
+  { id: 'R14-b7b-unwaited', row: "R14: B7b's last case ends without waiting for what it started", file: 'bundle/runner/r07b-uninstall-first.test.mjs',
+    find: "  await nothingLeftRunning();\n",
+    put: "  // PLANTED: no wait\n",
+    build: 'none', check: { node: ['b00-runner-lib', "R14: B7b"] } },
+  // code gate 5, note 5: clean() fails its hook when it stopped anything
+  { id: 'G5-N5-stop-silent', row: "gate 5, note 5: clean() stops what a case left and the hook passes", file: 'bundle/runner/lib.mjs',
+    find: "  if (stopped.length) throw new Error(",
+    put: "  if (stopped.length) console.log( // PLANTED: a line, not a red\n    ",
+    build: 'none', check: { node: ['b00-runner-lib', 'note 5'] } },
+  // code gate 5, note 1: one quoting by CommandLineToArgvW's rules
+  { id: 'G5-N1-quotes-only', row: "gate 5, note 1: a quote escaped and the backslashes before it, and before the closing quote, left as they are", file: 'bundle/runner/as-user-run.mjs',
+    find: ".replace(/(\\\\*)\"/g, '$1$1\\\\\"').replace(/(\\\\+)$/, '$1$1')}",
+    put: ".replace(/\"/g, '\\\\\"')}",
+    build: 'none', check: { node: ['b00-as-user', 'arguments arrive whole'] } },
+  { id: 'G5-N1-cwd-as-was', row: "gate 5, note 1: -Cwd put in quotes as it is: a drive's root swallows -Out", file: 'bundle/runner/as-user-run.mjs',
+    find: '-Cwd ${winArg(cwd)}',
+    put: '-Cwd "${cwd}"',
+    build: 'none', check: { node: ['b00-as-user', 'drive\'s root'] } },
+  { id: 'G5-N1-empty-bare', row: "gate 5, note 1: an empty -LineB64 left bare: it takes the next parameter's name", file: 'bundle/runner/as-user-run.mjs',
+    find: '-LineB64 ${winArg(b64)}',
+    put: '-LineB64 ${b64}',
+    build: 'none', check: { node: ['b00-as-user', 'no argument at all'] } },
+  { id: 'G5-N1-repo-apostrophe', row: "gate 5, note 1: the working folder put into a PowerShell string with its apostrophes as they are", file: 'bundle/runner/as-user-run.mjs',
+    find: "-WorkingDirectory '${repo.replace(/'/g, \"''\")}'",
+    put: "-WorkingDirectory '${repo}'",
+    build: 'none', check: { node: ['b00-as-user', 'apostrophe'] } },
+  // code gate 5, note 2: the carry by a named list
+  { id: 'G5-N2-every-OW', row: "gate 5, note 2: every OW_ name but the password carried onto the command line", file: 'bundle/runner/as-user-run.mjs',
+    find: ".filter(([k]) => CARRIED.includes(k.toUpperCase())));",
+    put: ".filter(([k]) => CARRIED.includes(k.toUpperCase()) || (/^OW_/i.test(k) && k.toUpperCase() !== 'OW_ROW_PW'))); // PLANTED",
+    build: 'none', check: { node: ['b00-as-user', 'note 2'] } },
+  // code gate 5, note 6: removeLink's own absolute test
+  { id: 'G5-N6-link-relative', row: "gate 5, note 6: removeLink takes a relative path (a plain file or an empty folder by the current folder)", file: 'service/test/lib/links.mjs',
+    find: "export function removeLink(p) {\n  absolute(p);\n",
+    put: "export function removeLink(p) {\n  // PLANTED: no absolute test\n",
+    build: 'none', check: { node: ['b00-links', 'note 6'] } },
+  // code gate 5, note 7: the census's cheap cuts
+  { id: 'G5-N7-quoted-amp', row: "gate 5, note 7: an rd whose folder holds & in quotes before /s, found by the census", file: 'bundle/lib.mjs',
+    find: "  removeFolder(dir);\n",
+    put: "  execSync('rd \"R&D\" /s /q'); // PLANTED\n",
+    build: 'none', check: { node: ['b00-removals', 'no folder removal'] } },
+  { id: 'G5-N7-quoted-semicolon', row: "gate 5, note 7: a Remove-Item whose path holds ; in quotes before -Recurse, found by the census", file: 'bundle/runner/as-user.ps1',
+    find: "$ErrorActionPreference = 'Stop'\n",
+    put: "$ErrorActionPreference = 'Stop'\nRemove-Item -LiteralPath 'a;b' -Recurse # PLANTED\n",
+    build: 'none', check: { node: ['b00-removals', 'no folder removal'] } },
+  { id: 'G5-N7-js-or', row: "gate 5, note 7: an rmdir whose argument holds a JS || before /s, found by the census", file: 'scripts/run-update-pair.mjs',
+    find: "  removeFolder(a.dir);\n",
+    put: "  spawnSync('cmd', ['/c', 'rmdir', a.dir || join(a.dir, '.'), '/s', '/q']); // PLANTED\n",
+    build: 'none', check: { node: ['b00-removals', 'no folder removal'] } },
+  { id: 'G5-N7-concat', row: "gate 5, note 7: an rd array with /s added by .concat([...]), found by the census", file: 'service/test/lib/harness.mjs',
+    find: "  removeFolder(dir);\n",
+    put: "  spawnSync('cmd', ['/c', 'rd', dir].concat(['/s', '/q'])); // PLANTED\n",
+    build: 'none', check: { node: ['b00-removals', 'no folder removal'] } },
   // the install rows' faults: shown red and green on the runner, by us (§6); never run here
   ...[
     ['B1-node-changed', "B1: node.exe changed by one byte on its way in (r01: the installed node.exe against Node's published file and its signature)"],
@@ -419,6 +533,7 @@ const PLANTS = [
     ['B8-no-update-hook', 'B8: no hook in update mode (r08)'],
     ['B8-default-pipe', 'B8: a launch that comes up on the default pipe (r08)'],
     ['B9-address', 'B9: one address put in the shipped list (r09)'],
+    ['R14-left-running', 'R14 and gate 5 note 5: a row that leaves a process running from the install folder (r08, r07b: the row ends red naming it; the next clean() fails its hook)'],
   ].map(([id, row]) => ({ id, row, runner: true })),
 ];
 
@@ -466,22 +581,25 @@ for (const p of PLANTS.filter((x) => only.length === 0 || only.includes(x.id))) 
     console.log(`--   ${p.id}: the runner's`);
     continue;
   }
-  const path = join(DESKTOP, p.file);
-  const text = readFileSync(path, 'utf8');
-  // `more` (code gate 3, S1): further exact edits in the same file, each found once, made together
-  const edits = [[p.find, p.put], ...(p.more ?? [])];
-  let planted = text;
-  for (const [f, u] of edits) {
-    if (text.split(f).length !== 2) throw new Error(`${p.id}: the text to plant is not in ${p.file} exactly once`);
-    planted = planted.replace(f, () => u);
+  // `more` (code gate 3, S1): further exact edits in the same file, each found once, made together;
+  // `elsewhere` (code gate 5, S1): one exact edit in each of other files, made with them
+  const files = [{ file: p.file, edits: [[p.find, p.put], ...(p.more ?? [])] }, ...(p.elsewhere ?? []).map((e) => ({ file: e.file, edits: [[e.find, e.put]] }))];
+  for (const f of files) {
+    f.path = join(DESKTOP, f.file);
+    f.text = readFileSync(f.path, 'utf8');
+    f.planted = f.text;
+    for (const [find, put] of f.edits) {
+      if (f.text.split(find).length !== 2) throw new Error(`${p.id}: the text to plant is not in ${f.file} exactly once`);
+      f.planted = f.planted.replace(find, () => put);
+    }
   }
   let red;
-  writeFileSync(path, planted);
+  for (const f of files) writeFileSync(f.path, f.planted);
   try {
     build(p.build);
     red = check(p.check);
   } finally {
-    writeFileSync(path, text);
+    for (const f of files) writeFileSync(f.path, f.text);
   }
   build(p.build);
   const green = check(p.check);

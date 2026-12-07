@@ -14,8 +14,8 @@ import * as guard from '../../scripts/runner-guard.cjs';
 import { removeFolder } from '../../service/test/lib/links.mjs';
 
 const lib = read(join(DESKTOP, 'bundle', 'runner', 'lib.mjs'));
-function body(name) {
-  const m = new RegExp(`export (async )?function ${name}\\b[^\\n]*\\n([\\s\\S]*?)\\n\\}`).exec(lib);
+function body(name, text = lib) {
+  const m = new RegExp(`(?:^|\\n)(?:export )?(async )?function ${name}\\b[^\\n]*\\n([\\s\\S]*?)\\n\\}`).exec(text);
   assert.ok(m, `no function ${name}`);
   return m[2];
 }
@@ -60,4 +60,41 @@ test('A-S3: the guard\'s first step refuses when an AI app\'s or OnlyWorlds\'s f
     removeFolder(p);
   }
   removeFolder(root);
+});
+
+// R14 (the runner's ninth run): the two rows whose leftovers clean() stopped wait for what they
+// started to end before they end. Read here, as the rows run only on the runner.
+const row = (f) => read(join(DESKTOP, 'bundle', 'runner', f));
+/** The text of the case whose name starts so, to the next case or the file's end. */
+function caseText(text, starts) {
+  const at = text.indexOf(`test('${starts}`);
+  assert.ok(at >= 0, `no case ${starts}`);
+  const next = text.indexOf('\ntest(', at + 1);
+  return text.slice(at, next < 0 ? undefined : next);
+}
+
+test('R14: B8 ends what it started and waits: the bridge closed and its exit awaited, the app gone, the service quit, nothing left running', () => {
+  const r08 = row('r08-update.test.mjs');
+  const end = body('endN', r08);
+  assert.match(end, /\.close\(\);[\s\S]*await exitedWithin\(s\.br\.exited\b/, "the bridge's exit awaited after its close");
+  assert.match(end, /await waitFor\([^\n]*!alive/, "the app's processes waited out");
+  assert.match(end, /not_running/, 'the service waited out');
+  assert.match(end, /await nothingLeftRunning\(/, 'nothing left running from the install folder');
+  for (const c of ['B8: Restart', 'B8: Later']) assert.match(caseText(r08, c), /withN\(/, `${c} goes through withN, which ends with endN`);
+  assert.match(body('withN', r08), /await endN\(s\)/);
+});
+
+test('R14: B7b\'s last case (the box ticked) waits until nothing it started runs from the install folder', () => {
+  const r07b = row('r07b-uninstall-first.test.mjs');
+  assert.match(caseText(r07b, 'B7b: with the box ticked'), /await nothingLeftRunning\(/);
+});
+
+test('gate 5, note 5: clean() finishes its removal, then fails its hook when it stopped anything', () => {
+  const b = body('clean');
+  const stop = /const (\w+) = [^\n]*await stopLeftInInstall\(\)/.exec(b);
+  assert.ok(stop, "what stopLeftInInstall() stopped is kept");
+  assert.match(body('stopLeftInInstall'), /return left;/, 'stopLeftInInstall() returns what it stopped');
+  const thrown = b.indexOf(`if (${stop[1]}.length) throw new Error(`);
+  assert.ok(thrown >= 0, 'a throw when anything was stopped');
+  for (const w of ['removeFolder(p)', 'takeStandInOffPath()', 'uninstall(']) assert.ok(b.indexOf(w) >= 0 && b.indexOf(w) < thrown, `${w} before the throw`);
 });
