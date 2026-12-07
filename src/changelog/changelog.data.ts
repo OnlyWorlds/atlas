@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.65',
+    date: '2026-12-07',
+    theme: 'Folder format 0.3.28',
+    entries: [
+      {
+        id: 'folder-format-0-3-28',
+        title: 'A world folder Atlas writes says folder format 0.3.28',
+        body: 'The standard\'s newest folder format names one more id that cannot name a file: one holding half of a surrogate pair, which is not well-formed text. Atlas already kept such an element in the file it came in and never made a file from its id, so nothing it does changes; a folder it writes now says 0.3.28.',
+        tags: ['folder'],
+      },
+    ],
+  },
+  {
     version: '1.125.64',
     date: '2026-12-07',
     theme: 'Two lines read again',
