@@ -7,7 +7,7 @@
 // in a scratch folder of this check's own under TEMP\ow-bundle; each is stopped by its pid at the end.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DESKTOP, TEMP, alive, sleep } from '../lib.mjs';
 import { removeFolder } from '../../service/test/lib/links.mjs';
@@ -66,8 +66,9 @@ test('gate 5, S1: a parameter as-user.ps1 could not bind is named in its output,
 
 test('gate 5, S1: as-user.ps1 with no -Exe says so at once (the inner line is non-interactive)', () => {
   const log = join(DIR, `no-exe-${Date.now()}.log`);
-  const line = asUserLine(process.execPath, [], '', log).replace(/ -Exe "[^"]*"/, '');
-  assert.doesNotMatch(line, / -Exe "/);
+  // winArg quotes only a path that needs it: the runner's node path has no space (R15).
+  const line = asUserLine(process.execPath, [], '', log).replace(/ -Exe (?:"[^"]*"|\S+)/, '');
+  assert.doesNotMatch(line, / -Exe /);
   const t0 = Date.now();
   const r = runLine(ME, line, log, { timeoutMs: 20000 });
   assert.notEqual(r.code, 124, `not the limit (${Date.now() - t0} ms)`);
@@ -136,5 +137,6 @@ test('gate 5, note 1: a working folder and a program path holding an apostrophe,
   mkdirSync(odd, { recursive: true });
   const r = runAs(ME, process.execPath, [ECHO], { tag: 'odd', timeoutMs: 60000, repo: odd });
   assert.equal(r.code, 0, r.output);
-  assert.equal(echoed(r).cwd, odd, 'the program started in the working folder given');
+  // The runner's TEMP is an 8.3 name (RUNNER~1); the program reports the long one (R15).
+  assert.equal(realpathSync.native(echoed(r).cwd), realpathSync.native(odd), 'the program started in the working folder given');
 });
