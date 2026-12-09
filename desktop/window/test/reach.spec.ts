@@ -121,7 +121,9 @@ test('W9: every press has a name; repeated ones name their shown name', async ({
   await open(page, full.s, full.lines);
   await page.waitForTimeout(350);
   await openAll(page);
-  for (const [sel, label] of [['[data-a="disconnect"][data-v="a1"]', `Disconnect for ${N60}`], ['[data-a="who"][data-v="a1"]', `Show what it did for ${N60}`],
+  // a1 is allowed always, so its row offers no Ask again; a2 is asked first and does
+  await expect(page.locator('[data-a="disconnect"][data-v="a1"]')).toHaveCount(0);
+  for (const [sel, label] of [['[data-a="disconnect"][data-v="a2"]', 'Ask again for Codex'], ['[data-a="who"][data-v="a1"]', `Show what it did for ${N60}`],
     ['.pfoot [data-a="reset"]', `Reset for ${N60}`], ['[data-q="q1"] [data-a="allow"]', `Allow for ${N60}`], ['[data-q="q1"] [data-a="notnow"]', `Not now for ${N60}`]]) {
     await expect(page.locator(sel)).toHaveAttribute('aria-label', label);
   }

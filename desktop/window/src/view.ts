@@ -407,7 +407,8 @@ function opened(store: Store, ui: Ui, r: Row, w: RowWord): VNode {
   const client = clientOf(r.a.name, r.a.version);
   const acts: unknown[] = [];
   const attached = !r.gone && store.door?.state === 'on';
-  if (attached) acts.push(btn(SAY.disconnect, 'disconnect', r.id, { cls: 'stopq', label: SAY.disconnect + ' for ' + shown(r.a.shown), key: 'disconnect', busy: ui.busy.has(pressKey('disconnect', r.id)) }), h('span', { class: 'note' }, SAY.again));
+  // an always name reads again without asking: Ask again would change nothing there, Reset is its way
+  if (attached && aw?.allowed !== 'always') acts.push(btn(SAY.disconnect, 'disconnect', r.id, { cls: 'stopq', label: SAY.disconnect + ' for ' + shown(r.a.shown), key: 'disconnect', busy: ui.busy.has(pressKey('disconnect', r.id)) }), h('span', { class: 'note' }, SAY.again));
   acts.push(h('span', { class: 'sp' }), btn(SAY.showWhat, 'who', r.id, { cls: 'quiet', label: SAY.showWhat + ' for ' + shown(r.a.shown), key: 'who' }));
   return h('div', { class: 'aopen', key: 'aopen' },
     rows.length ? h('dl', null, rows.map(([k, v]) => [h('dt', null, k), h('dd', null, v)])) : null,
