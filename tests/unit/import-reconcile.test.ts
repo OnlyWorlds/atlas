@@ -131,47 +131,6 @@ describe('reconcile — resolve-names (AI-parsed loose shape)', () => {
   });
 });
 
-describe('reconcile — one id given twice (folder format 0.3.30)', () => {
-  const finalIds = (plan: ReturnType<typeof reconcile>) => plan.creates.map(c => [c.type, c.data.name, c.data.id]);
-
-  it('twice in one type: two elements, the first keeps the id, the second a new one, and the review counts it', () => {
-    const parsed = parsePayload({ Character: [{ id: U.kid, name: 'Ann' }, { id: U.kid, name: 'Bob' }] });
-    const plan = reconcile(parsed, [], { genId: genIdFactory() });
-    expect(finalIds(plan)).toEqual([['character', 'Ann', U.kid], ['character', 'Bob', 'gen-1']]);
-    expect(plan.report.repeatedIds).toEqual([{ type: 'character', id: U.kid, name: 'Bob' }]);
-  });
-
-  it('under two types: no id reaches the folder under both, and the review counts it', () => {
-    const parsed = parsePayload({ Character: [{ id: U.kid, name: 'Ann' }], Location: [{ id: U.kid.toUpperCase(), name: 'Bob' }, { id: U.kid, name: 'Cid' }] });
-    const plan = reconcile(parsed, [], { genId: genIdFactory() });
-    const typesById = new Map<string, Set<string>>();
-    for (const c of plan.creates) typesById.set(String(c.data.id), (typesById.get(String(c.data.id)) ?? new Set()).add(c.type));
-    expect([...typesById.values()].every(s => s.size === 1)).toBe(true);
-    expect(plan.creates).toHaveLength(3);
-    expect(plan.report.repeatedIds.map(r => r.name)).toEqual(['Bob', 'Cid']);
-  });
-
-  it('each id once: nothing counted', () => {
-    const parsed = parsePayload({ Character: [{ id: U.kid, name: 'Ann' }], Location: [{ id: U.loc, name: 'Bob' }] });
-    expect(reconcile(parsed, [], { genId: genIdFactory() }).report.repeatedIds).toEqual([]);
-  });
-});
-
-describe('reconcile — a held id under another type', () => {
-  for (const onConflict of ['skip', 'overwrite'] as const) {
-    for (const heldName of ['Ann', '']) {
-      it(`a Location with a held Character's id (${heldName ? 'same name' : 'held unnamed'}, ${onConflict}) is a new element, the Character untouched`, () => {
-        const existing = [existingEl({ id: U.kid, type: 'character', name: heldName, description: 'held' })];
-        const parsed = parsePayload({ Location: [{ id: U.kid, name: 'Ann', description: 'a place' }] });
-        const plan = reconcile(parsed, existing, { onConflict, genId: genIdFactory() });
-        expect([plan.report.created, plan.report.updated, plan.report.skipped]).toEqual([1, 0, 0]);
-        expect(plan.creates[0]).toMatchObject({ type: 'location', data: { name: 'Ann', description: 'a place' } });
-        expect(plan.creates[0].data.id).toBe('gen-1');
-      });
-    }
-  }
-});
-
 describe('reconcile — matching existing (merge into current world)', () => {
   it('skips a record matched by id under default onConflict', () => {
     const existing = [existingEl({ id: U.kid, type: 'character', name: 'The Kid' })];

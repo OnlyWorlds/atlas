@@ -87,12 +87,6 @@ export interface ImportReport {
   droppedLinks: DroppedLink[];
   /** (type, name) pairs appearing 2+ times in the import — name refs bind to one arbitrarily. */
   ambiguousNames: Array<{ type: ElementType; name: string }>;
-  /**
-   * Records carrying an id an earlier record of this import already carries (in any type): each is
-   * kept as an element of its own under a new id, so no text is lost and no id reaches the folder
-   * under two types (folder format 0.3.30's bound). The review names the count.
-   */
-  repeatedIds: Array<{ type: ElementType; id: string; name: string }>;
 }
 
 export interface ImportPlan {

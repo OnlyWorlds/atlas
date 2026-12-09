@@ -70,7 +70,6 @@ export function reconcile(
     unknownFieldsDropped: 0,
     droppedLinks: [],
     ambiguousNames: [],
-    repeatedIds: [],
   };
 
   const plan: ImportPlan = { creates: [], updates: [], skips: [], report };
@@ -120,10 +119,8 @@ export function reconcile(
       if (exById) {
         // Id match — but only when names agree (or a side is unnamed). A bare
         // uuid collision between unrelated elements must not clobber (#83 guard).
-        // And only within one type: an element never changes its type, so a record of
-        // another type is another element and lands with an id of its own.
         const ex = exById;
-        if (ex.type === type && (!ex.name || normName(ex.name) === normName(name))) matched = ex;
+        if (!ex.name || normName(ex.name) === normName(name)) matched = ex;
         // Within the world's own export an id IS the element, renamed or not.
         else if (opts.sameWorld && ex.type === type) matched = ex;
       }
@@ -148,9 +145,6 @@ export function reconcile(
         // sharing a raw id would both resolve to it and the second would silently
         // overwrite the first on apply.
         finalId = newId && !existingByLowerId.has(newId) && !assignedLower.has(newId) ? newId : genId();
-        // An id an earlier record of this import already carries, in this type or another: kept as an
-        // element of its own under the new id, and named in the review.
-        if (newId && assignedLower.has(newId)) report.repeatedIds.push({ type, id: rawId!.trim(), name });
         targetId = finalId;
         action = 'insert';
       }

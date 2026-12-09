@@ -58,14 +58,8 @@ export const CHANGELOG: ChangelogRelease[] = [
   {
     version: '1.125.68',
     date: '2026-12-09',
-    theme: 'One id, one element',
+    theme: 'Folder format 0.3.30',
     entries: [
-      {
-        id: 'import-repeated-ids',
-        title: 'An import says when two records share an id, and never takes one type for another',
-        body: 'When pasted JSON or a world export gives one id to two records, the review now says so: each record is still kept as an element of its own, the first with that id and the others with new ones, so no text is lost. And an imported element whose id an element of another type already holds in the world now arrives as a new element, where before it was taken for the one you have.',
-        tags: ['import', 'fix'],
-      },
       {
         id: 'folder-format-0-3-30',
         title: 'A world folder Atlas writes says folder format 0.3.30',
