@@ -538,6 +538,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
             ${r.skipped ? `<span class="atlas-import-stat is-dim"><b>${r.skipped}</b> skip</span>` : ''}
             ${r.invalidRecords ? `<span class="atlas-import-stat is-warn"><b>${r.invalidRecords}</b> invalid</span>` : ''}
             ${r.droppedLinks.length ? `<span class="atlas-import-stat is-warn" title="Links to elements found neither in this import nor in the world. The connection is dropped; each element is still created.">${r.droppedLinks.length} link${r.droppedLinks.length === 1 ? '' : 's'} dropped</span>` : ''}
+            ${r.repeatedIds.length ? `<span class="atlas-import-stat is-warn" data-role="repeated-ids" title="${r.repeatedIds.length === 1 ? 'A record carries' : 'Records carry'} an id an earlier record in this import already has. Each is kept as an element of its own with a new id, so no text is lost; the first keeps the id.">${r.repeatedIds.length} repeated id${r.repeatedIds.length === 1 ? '' : 's'} · new ids given</span>` : ''}
           </div>
           ` : `
           <p class="atlas-import-subnote"><span class="material-symbols-outlined">info</span> Opens ${escapeText(mergeTargetName)} and merges these ${parsed.totalElements} element${parsed.totalElements === 1 ? '' : 's'} in. Existing elements are kept (choose overwrite once it's open to replace them).</p>
