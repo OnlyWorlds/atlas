@@ -80,7 +80,10 @@ test('s4: a row opened, a row that went', async ({ page }) => {
   await event(page, { kind: 'attachment', gone: 'a2' });
   await page.locator('[data-row="a1"] .arow').click();
   await has(page, ['May do', 'Can read this world. Cannot change it.', 'Reaches by', 'The local service', 'Asked first', 'Allowed always', 'It named itself “claude-code 2.1.4” when it connected; a name proves nothing.',
-    'Disconnect', 'It may connect again.', 'Show what it did', 'Disconnected · 11:24', 'Codex disconnected', 'Codex Disconnected']);
+    'Show what it did', 'Disconnected · 11:24', 'Codex disconnected', 'Codex Disconnected']);
+  // a1 is allowed always: Ask again would change nothing, so it is not offered
+  await hasNot(page, ['Ask again', 'Its next read asks you first.'], '[data-row="a1"]');
+  expect(await page.locator('[data-a="disconnect"][data-v="a1"]').count()).toBe(0);
   await page.locator('[data-a="line"]', { hasText: 'Codex disconnected' }).click();
   await has(page, ['By:', 'Codex itself']);
   await page.locator('[data-a="who"][data-v="a1"]').click();
@@ -231,6 +234,15 @@ test('stopped with no door, not running, starting, could not be started', async 
     await setState(page, state({ look: code === 'system' ? 'missing' : 'failed', door: false, reason: { code, text: code === 'system' ? 'The system cannot find the file specified.' : null } }));
     await has(page, ['Not running', 'The service could not be started, so no AI can read this world. Atlas works as usual.', said, 'Service not running']);
   }
+});
+
+test('s4: an attached row asked first offers Ask again', async ({ page }) => {
+  const a = att('a1', CC, { allowed: 'once', since: at(14, 31) });
+  await open(page, state({ attachments: [a] }), [conn('a1', CC, 'connected', at(14, 31))]);
+  await page.locator('[data-row="a1"] .arow').click();
+  await has(page, ['Ask again', 'Its next read asks you first.'], '[data-row="a1"]');
+  await hasNot(page, ['Disconnect', 'It may connect again.'], '[data-row="a1"]');
+  expect(await page.locator('[data-a="disconnect"][data-v="a1"]').getAttribute('aria-label')).toBe('Ask again for Claude Code');
 });
 
 test('s21: a row told not now', async ({ page }) => {

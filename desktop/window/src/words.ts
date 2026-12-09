@@ -71,8 +71,9 @@ export const SAY = {
   allowedAlways: 'Allowed always',
   once: 'Allowed this time; asked again next time',
   reset: 'Reset',
-  disconnect: 'Disconnect',
-  again: 'It may connect again.',
+  // ends the attachment; the AI's app links again at once, so the press is named for what the person gets
+  disconnect: 'Ask again',
+  again: 'Its next read asks you first.',
   showWhat: 'Show what it did',
   lastReadLabel: 'Last read',
   // §2g.4

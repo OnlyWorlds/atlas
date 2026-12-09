@@ -11,7 +11,7 @@ import { WID, state, att, read, ans, at, resetN, RUN } from './fx';
 test('W8: 5,000 lines, fifty a second for a minute', async ({ page }) => {
   test.setTimeout(240_000);
   resetN();
-  const a = att('a1', 'Claude Code', { allowed: 'always' });
+  const a = att('a1', 'Claude Code', { allowed: 'once' }); // asked first: its row offers the press (Ask again)
   const lines: unknown[] = [];
   const base = Date.now() - 6 * 3600_000;
   for (let i = 0; i < 5000; i++) {
@@ -100,7 +100,7 @@ test('W8: 5,000 lines, fifty a second for a minute', async ({ page }) => {
 
 test('W8: 100 presses of Disconnect, each with a line arriving while the pointer is down: 100 land', async ({ page }) => {
   resetN();
-  const a = att('a1', 'Claude Code', { allowed: 'always' });
+  const a = att('a1', 'Claude Code', { allowed: 'once' }); // asked first: its row offers the press (Ask again)
   const lines: unknown[] = [];
   for (let i = 0; i < 300; i++) lines.push(read('a1', 'Claude Code', 'get_me', {}, at(9, i % 60), ans(at(9, i % 60))));
   await open(page, state({ attachments: [a] }), lines);

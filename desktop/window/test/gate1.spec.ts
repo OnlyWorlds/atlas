@@ -113,7 +113,7 @@ test('B-M2: presses of the Connect card\'s, each with the reading lead going whi
 });
 
 test('B-M3: a question arriving moves nothing under the pointer: the growth taken by the scroll', async ({ page }) => {
-  const a = att('a1', CC);
+  const a = att('a1', CC, { allowed: 'once' }); // asked first: its row offers the press (Ask again)
   await open(page, state({ attachments: [a] }), today(80), 1280, 700);
   await page.locator('[data-row="a1"] .arow').click();
   const d = page.locator('[data-a="disconnect"]');
@@ -127,7 +127,7 @@ test('B-M3: a question arriving moves nothing under the pointer: the growth take
 });
 
 test('B-M3: where the scroll cannot take it, the question is drawn when the pointer comes up, and the press lands', async ({ page }) => {
-  const a = att('a1', CC);
+  const a = att('a1', CC, { allowed: 'once' }); // asked first: its row offers the press (Ask again)
   await open(page, state({ attachments: [a] }), today(2), 1280, 1000);
   await fixed(page, 'panel_disconnect', { started: RUN });
   await page.locator('[data-row="a1"] .arow').click();
