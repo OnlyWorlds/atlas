@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OnlyWorlds for Windows</title>
+  <meta name="description" content="Atlas in a window of its own, with your worlds as folders on your own disk. A beta for Windows." />
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="stylesheet" href="/desktop/page.css" />
+  <script type="module" src="/desktop/page.js"></script>
+</head>
+<body>
+  <main class="dp-wrap">
+    <p class="dp-brand"><a href="/">Atlas</a> · OnlyWorlds</p>
+    <h1>OnlyWorlds for Windows</h1>
+    <p class="dp-lead">Atlas in a window of its own, with your worlds as folders on your own disk. It needs no account. This is the first version, a beta, for Windows only for now.</p>
+
+    <p class="dp-status" data-role="status">Reading the newest version…</p>
+    <p class="dp-get" data-role="get" hidden><a class="dp-download" data-role="download" href="#">Download OnlyWorlds for Windows</a></p>
+    <p class="dp-small">64-bit Windows 10 or 11. It installs for you alone and needs no administrator.</p>
+
+    <section class="dp-panel">
+      <h2>Windows will warn you the first time</h2>
+      <p>This version is not signed yet, so when you open the download Windows shows “Windows protected your PC” and an unknown publisher. Press “More info”, then “Run anyway”.</p>
+      <p class="dp-sum-row" data-role="sum-row" hidden>To check your download, compare the SHA-256 that PowerShell's <code>Get-FileHash</code> prints for the file with this one: <span class="dp-sum" data-role="sum"></span></p>
+    </section>
+
+    <section class="dp-panel">
+      <h2>Updates</h2>
+      <p>When it starts, it asks static.onlyworlds.com whether a newer version exists. The question carries no name, account or id. A newer version is offered: “Restart to update” installs it now, “Later” installs it when you next close the app.</p>
+      <p>To stop the question, put <code>{"updates": false}</code> in <code>settings.json</code> in <code>%LOCALAPPDATA%\com.onlyworlds.desktop</code>.</p>
+    </section>
+
+    <section class="dp-panel">
+      <h2>AI</h2>
+      <p>AI in OnlyWorlds is completely optional. You never need it to build or use a world, and our main editor (Atlas) calls no AI at all. Where optional AI features exist, they are built to help you organize and explore your own world, not to generate lore for you, using a small free daily allowance or your own key.</p>
+      <p>No AI runs in this app. An AI app on your computer can connect to it, and reads a world only after you allow it in the window.</p>
+    </section>
+
+    <p class="dp-foot">Prefer the browser? <a href="/">Atlas</a> runs there too. What changed lately: <a href="/changelog.html">the changelog</a>.</p>
+  </main>
+</body>
+</html>

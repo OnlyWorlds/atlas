@@ -86,8 +86,10 @@ describe('public/_headers (#302)', () => {
       // (make-online's create-world-external retired.)
       ...[...read('src/sync/media-upload.ts').matchAll(/EDGE_ORIGINS = \[([^\]]+)\]/g)]
         .flatMap((m) => [...m[1].matchAll(/'([^']+)'/g)].map((s) => s[1])),
+      // the desktop page reads the release line's feed and checksum (desktop.html)
+      new URL(read('public/desktop/feed.js').match(/RELEASE_HOST = '([^']+)'/)![1]).origin,
     ];
-    expect(origins.length).toBe(2);
+    expect(origins.length).toBe(3);
     const allowed = csp.get('connect-src') ?? [];
     for (const o of origins) expect(allowed, o).toContain(o);
   });
@@ -106,7 +108,8 @@ describe('public/_headers (#302)', () => {
     // nine today: keel v2 (adapter, account, join, the sign-in exchange's
     // timed fetch, and the public reader's keyless reads, 1.123), the media
     // edge twice, and the tour's own pictures twice (same origin).
-    // worldsync's has since left.
+    // worldsync's has since left. The desktop page's two reads (1.125.70) are
+    // in public/desktop/page.js, not here; their host is in the origins above.
     expect(sites, sites.join('\n')).toHaveLength(9);
   });
 });

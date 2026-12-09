@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.70',
+    date: '2026-12-09',
+    theme: 'OnlyWorlds for Windows, a beta',
+    entries: [
+      {
+        id: 'desktop-app-beta',
+        title: 'OnlyWorlds for Windows: Atlas in a window of its own, a beta',
+        body: 'Your worlds as folders on your own disk, with no account needed. Its page says how to install it: it is not signed yet, so Windows warns the first time. In a browser that cannot open folders, Atlas on Windows now points to it, and so does Help.',
+        tags: ['desktop'],
+      },
+      {
+        id: 'import-repeated-id-words',
+        title: 'The import review says a repeated id plainly',
+        body: 'Hovering the repeated-id count now says a record carries "the same id as an earlier record in this import".',
+        tags: ['import'],
+      },
+    ],
+  },
+  {
     version: '1.125.69',
     date: '2026-12-09',
     theme: 'An import keeps each id to its own type',

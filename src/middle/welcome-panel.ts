@@ -24,7 +24,7 @@ import { ACCOUNT_WORLDS_LISTED, toastManager } from '../ui/toast-manager';
 import { showProblem } from '../ui/problem-fixes';
 import { isNarrowSidebar, openDrawer } from '../layout/narrow-layout';
 import { isCoarsePointer } from '../core/pointer';
-import { lanternLineHtml } from '../core/ow-site';
+import { DESKTOP_PAGE, lanternLineHtml, offerDesktop } from '../core/ow-site';
 import { appWords } from '../core/app-words';
 import { landingAccountWorldsHtml, landingWorldsListShown } from './landing-account-worlds';
 import { handleSignInEndedClick } from '../ui/sign-in-ended-ways';
@@ -224,7 +224,8 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
       // Chrome has no folder picker either, so the sentence says "desktop".
       const folderNote = folderMode
         ? ''
-        : 'Worlds you make here live in this browser. Folders on your drive need desktop Chrome, Edge or Brave.';
+        : 'Worlds you make here live in this browser. Folders on your drive need desktop Chrome, Edge or Brave'
+          + (offerDesktop() ? `, or <a class="atlas-settings-link atlas-link-inline" data-link="desktop" href="${DESKTOP_PAGE}" target="_blank" rel="noopener">the OnlyWorlds app for Windows</a>.` : '.');
       // (The example-page door, "see an example page" → #/demo, was removed
       // with the other two example-page links. The #/demo route itself
       // still answers, for old links.)
