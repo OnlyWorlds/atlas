@@ -6,11 +6,13 @@
 //! offered, Restart to update or Later, and nothing installs without that
 //! press or a close of the person's own; round A's silent retry is gone.
 //!
-//! Shipped: switched off behind one setting in the data folder
-//! (`settings.json`, `"updates": false`), and its list of addresses is empty:
-//! neither is the builder's to fill. Test build: `OW_DESKTOP_UPDATE_FEED` set
-//! asks that address for `latest.json` within 30 s of the start, whatever the
-//! setting says; without it nothing is checked.
+//! Shipped: one address, the release line's feed, asked when the build carries
+//! the release key (`build.mjs shipped --installer --release` compiles in
+//! `release/update.pub`; every other build carries none and checks nothing).
+//! On unless the data folder's `settings.json` says `"updates": false`.
+//! Test build: `OW_DESKTOP_UPDATE_FEED` set asks that address for
+//! `latest.json` within 30 s of the start, whatever the setting says; without
+//! it nothing is checked.
 
 use crate::shell::{boot, start_gate};
 use serde::Deserialize;
@@ -21,15 +23,26 @@ use std::time::Duration;
 use tauri::{AppHandle, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-/// The shipped build's feed addresses: left empty (P7: not the builder's to choose).
-const SHIPPED_ENDPOINTS: &[&str] = &[];
+/// The shipped build's feed address: the release line's, one file replaced at each release.
+const SHIPPED_ENDPOINTS: &[&str] = &["https://static.onlyworlds.com/desktop/latest.json"];
 
 static PENDING: Mutex<Option<(Update, Vec<u8>)>> = Mutex::new(None);
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize)]
 struct Settings {
-    #[serde(default)]
+    /// On unless switched off: an absent or unreadable settings file leaves it on.
+    #[serde(default = "on")]
     updates: bool,
+}
+
+fn on() -> bool {
+    true
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { updates: on() }
+    }
 }
 
 fn settings() -> Settings {

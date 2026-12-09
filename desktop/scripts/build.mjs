@@ -7,6 +7,10 @@
 //   node scripts/build.mjs shipped --installer
 //                                    -> desktop/out/installer/OnlyWorlds_<version>_x64-setup.exe (unsigned),
 //                                       the service's three files carried in it (the bundle job, §2a)
+//   node scripts/build.mjs shipped --installer --release
+//                                    -> the same installer with release/update.pub compiled in, so it
+//                                       asks the release line's feed (src-tauri/src/update.rs). The
+//                                       release hand signs it after; no build here holds a private key.
 //
 // Every build gives the service the version it gives the app (the bundle job, §2c, §8.4):
 // OW_SERVICE_VERSION, read by the service's program at compile time.
@@ -136,10 +140,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const installer = process.argv.includes('--installer');
   if (kind !== 'shipped' && kind !== 'test') throw new Error('usage: build.mjs shipped|test [--installer]');
   if (installer && kind !== 'shipped') throw new Error('--installer is for the shipped build only');
+  const release = process.argv.includes('--release');
+  if (release && !installer) throw new Error('--release is for the shipped installer only');
+  // The release line's public half, compiled in only here (update.rs reads it at compile time); every
+  // other shipped build carries no key and checks for nothing.
+  if (release) process.env.OW_DESKTOP_UPDATE_PUBKEY = readFileSync(join(DESKTOP, 'release', 'update.pub'), 'utf8').trim();
+  else if (kind === 'shipped') delete process.env.OW_DESKTOP_UPDATE_PUBKEY;
   buildWeb(kind);
   if (installer) {
-    // The NSIS installer, unsigned and with no updater: for trying the app by hand. Its version is
-    // Atlas's own, and the service it carries is built with it (the bundle job, §2a, §2c).
+    // The NSIS installer, unsigned and with no updater artifacts: for trying the app by hand, or with
+    // --release the build the release hand signs. Its version is Atlas's own, and the service it
+    // carries is built with it (the bundle job, §2a, §2c).
     const version = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8')).version;
     buildService('shipped', version);
     buildShell(kind, { version, bundle: true, service: 'shipped' });

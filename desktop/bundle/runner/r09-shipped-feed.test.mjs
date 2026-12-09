@@ -1,15 +1,20 @@
-// B9 on the runner (the bundle job, §3): what ships checks for nothing. The shipped app, started on the
-// runner (it reads no switch, so it starts visible), with OW_DESKTOP_UPDATE_FEED set in its environment
-// and a local feed offering a newer build, makes no request to it in two minutes. Its feed list is
-// empty in the source and its setting reads off.
+// B9 on the runner (the bundle job, §3): a shipped build without the release key checks for nothing.
+// The shipped app, started on the runner (it reads no switch, so it starts visible), with
+// OW_DESKTOP_UPDATE_FEED set in its environment and a local feed offering a newer build, makes no
+// request to it in two minutes. In the source: one feed address, the release line's; the key enters
+// only by `build.mjs shipped --installer --release`, from release/update.pub; the shell's config
+// holds neither.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync, readFileSync, join, OUT, DESKTOP, PAIR, N1, sleep, feed, alive, postClose, verb } from './lib.mjs';
 
-test('B9: the shipped list is empty and its setting off, in the source', () => {
+test('B9: one feed address, the key only in the release build, in the source', () => {
   const src = readFileSync(join(DESKTOP, 'src-tauri', 'src', 'update.rs'), 'utf8');
-  assert.match(src, /const SHIPPED_ENDPOINTS: &\[&str\] = &\[\];/);
-  assert.match(src, /#\[serde\(default\)\]\s+updates: bool,/, 'the setting defaults to off');
+  assert.match(src, /const SHIPPED_ENDPOINTS: &\[&str\] = &\["https:\/\/static\.onlyworlds\.com\/desktop\/latest\.json"\];/);
+  assert.match(src, /let Some\(pubkey\) = option_env!\("OW_DESKTOP_UPDATE_PUBKEY"\) else \{ return \};/, 'no key compiled in, no check');
+  const build = readFileSync(join(DESKTOP, 'scripts', 'build.mjs'), 'utf8');
+  assert.match(build, /if \(release\) process\.env\.OW_DESKTOP_UPDATE_PUBKEY = /);
+  assert.match(build, /else if \(kind === 'shipped'\) delete process\.env\.OW_DESKTOP_UPDATE_PUBKEY;/);
   const conf = JSON.parse(readFileSync(join(DESKTOP, 'src-tauri', 'tauri.conf.json'), 'utf8'));
   assert.deepEqual(conf.plugins.updater.endpoints, []);
   assert.equal(conf.plugins.updater.pubkey, '');
