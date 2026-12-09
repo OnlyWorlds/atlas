@@ -70,6 +70,7 @@ export function reconcile(
     unknownFieldsDropped: 0,
     droppedLinks: [],
     ambiguousNames: [],
+    repeatedIds: [],
   };
 
   const plan: ImportPlan = { creates: [], updates: [], skips: [], report };
@@ -94,6 +95,7 @@ export function reconcile(
   const lowerRemap = new Map<string, string>(); // the same, keyed lowercase (a fallback for any spelling)
   const assignedIds = new Set<string>(); // final ids already claimed this batch (in-batch dup guard)
   const assignedLower = new Set<string>(); // the same, lowercase (a guard that ignores case)
+  const seenLower = new Set<string>(); // the ids this import's records carry, lowercase, for the review's count
   for (const [type, records] of parsed.byType) {
     const claimed = new Set<string>(); // existing ids claimed by a name match this type
     for (const raw of records) {
@@ -115,14 +117,19 @@ export function reconcile(
       const newId = rawId?.trim().toLowerCase();
 
       let matched: Element | undefined;
+      let heldOtherType = false;
       const exById = rawId ? existingOf(rawId.trim()) : undefined;
       if (exById) {
         // Id match — but only when names agree (or a side is unnamed). A bare
         // uuid collision between unrelated elements must not clobber (#83 guard).
+        // And only within one type: an element never changes its type, so a record of another type is
+        // another element, and lands with an id of its own.
         const ex = exById;
-        if (!ex.name || normName(ex.name) === normName(name)) matched = ex;
+        const named = !ex.name || normName(ex.name) === normName(name);
+        if (ex.type === type && named) matched = ex;
         // Within the world's own export an id IS the element, renamed or not.
         else if (opts.sameWorld && ex.type === type) matched = ex;
+        else if (ex.type !== type && named) heldOtherType = true;
       }
       if (!matched && matchByName && name.trim()) {
         // Empty names never name-match (two unnamed pins are not "the same").
@@ -150,6 +157,25 @@ export function reconcile(
       }
       assignedIds.add(finalId);
       assignedLower.add(finalId.toLowerCase());
+      // An id an earlier record of this import already carries, in any case and any type, that arrives
+      // as an element of its own under a new id (above) is named in the review (1.125.69).
+      if (newId && seenLower.has(newId) && action === 'insert' && finalId.toLowerCase() !== newId) report.repeatedIds.push({ type, id: rawId!.trim(), name });
+      if (newId) seenLower.add(newId);
+      // A held element of another type that this record's id names, under the same name or none, which
+      // an import took for this record until 1.125.69: the record is an element of its own now, and a
+      // reference to the id keeps naming the held element, as it did then, so no remap entry is made
+      // (links by type are not read here, so none moves). The held id keeps the bookkeeping a match
+      // gave it (claimed, and every spelling of it re-spelled to the held one), so no reference
+      // resolves otherwise than it did.
+      if (heldOtherType) {
+        const refId = exById!.id;
+        assignedIds.add(refId);
+        if (rawId && rawId !== refId) incomingIdRemap.set(rawId, refId);
+        if (rawId && rawId.trim() !== rawId && rawId.trim() !== refId) incomingIdRemap.set(rawId.trim(), refId);
+        if (newId && newId !== refId && !incomingIdRemap.has(newId) && !lowerRemap.has(newId) && !assignedIds.has(newId)) lowerRemap.set(newId, refId);
+        incoming.push({ type, record, name, finalId, action, targetId });
+        continue;
+      }
       if (rawId && rawId !== finalId) incomingIdRemap.set(rawId, finalId);
       if (rawId && rawId.trim() !== rawId && rawId.trim() !== finalId) incomingIdRemap.set(rawId.trim(), finalId);
       // Keyed lowercase too, so a reference in any spelling follows a record

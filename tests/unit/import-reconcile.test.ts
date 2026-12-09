@@ -131,6 +131,100 @@ describe('reconcile — resolve-names (AI-parsed loose shape)', () => {
   });
 });
 
+describe('reconcile — one id given twice (folder format 0.3.30)', () => {
+  const finalIds = (plan: ReturnType<typeof reconcile>) => plan.creates.map(c => [c.type, c.data.name, c.data.id]);
+  const created = (plan: ReturnType<typeof reconcile>, name: string) => plan.creates.find(c => c.data.name === name)!.data;
+
+  it('twice in one type: two elements, the first keeps the id, the second a new one, and the review counts it', () => {
+    const parsed = parsePayload({ Character: [{ id: U.kid, name: 'Ann' }, { id: U.kid, name: 'Bob' }] });
+    const plan = reconcile(parsed, [], { genId: genIdFactory() });
+    expect(finalIds(plan)).toEqual([['character', 'Ann', U.kid], ['character', 'Bob', 'gen-1']]);
+    expect(plan.report.repeatedIds).toEqual([{ type: 'character', id: U.kid, name: 'Bob' }]);
+  });
+
+  it('under two types: no id reaches the folder under both, and the review counts it', () => {
+    const parsed = parsePayload({ Character: [{ id: U.kid, name: 'Ann' }], Location: [{ id: U.kid.toUpperCase(), name: 'Bob' }, { id: U.kid, name: 'Cid' }] });
+    const plan = reconcile(parsed, [], { genId: genIdFactory() });
+    const typesById = new Map<string, Set<string>>();
+    for (const c of plan.creates) typesById.set(String(c.data.id), (typesById.get(String(c.data.id)) ?? new Set()).add(c.type));
+    expect([...typesById.values()].every(s => s.size === 1)).toBe(true);
+    expect(plan.creates).toHaveLength(3);
+    expect(plan.report.repeatedIds.map(r => r.name)).toEqual(['Bob', 'Cid']);
+  });
+
+  it('each id once: nothing counted', () => {
+    const parsed = parsePayload({ Character: [{ id: U.kid, name: 'Ann' }], Location: [{ id: U.loc, name: 'Bob' }] });
+    expect(reconcile(parsed, [], { genId: genIdFactory() }).report.repeatedIds).toEqual([]);
+  });
+
+  it('a repeat that keeps its own id (the first went to a held element by name) is not counted', () => {
+    const existing = [existingEl({ id: U.loc, type: 'character', name: 'Ann' })];
+    const parsed = parsePayload({ Character: [{ id: U.kid, name: 'Ann' }, { id: U.kid, name: 'Bob' }] });
+    const plan = reconcile(parsed, existing, { genId: genIdFactory() });
+    expect(plan.report.repeatedIds).toEqual([]);
+  });
+});
+
+describe('reconcile — a held id under another type', () => {
+  for (const onConflict of ['skip', 'overwrite'] as const) {
+    for (const heldName of ['Ann', '']) {
+      it(`a Location with a held Character's id (${heldName ? 'same name' : 'held unnamed'}, ${onConflict}) is a new element, the Character untouched`, () => {
+        const existing = [existingEl({ id: U.kid, type: 'character', name: heldName, description: 'held' })];
+        const parsed = parsePayload({ Location: [{ id: U.kid, name: 'Ann', description: 'a place' }] });
+        const plan = reconcile(parsed, existing, { onConflict, genId: genIdFactory() });
+        expect([plan.report.created, plan.report.updated, plan.report.skipped]).toEqual([1, 0, 0]);
+        expect(plan.creates[0]).toMatchObject({ type: 'location', data: { name: 'Ann', description: 'a place' } });
+        expect(plan.creates[0].data.id).toBe('gen-1');
+      });
+    }
+  }
+
+  it('a reference to the id still names the held Character, in a link and in prose, as before (no link moves onto the new element)', () => {
+    const existing = [existingEl({ id: U.kid, type: 'character', name: 'Ann' })];
+    const parsed = parsePayload({
+      Location: [{ id: U.kid, name: 'Ann' }],
+      Character: [{ name: 'Zed', friends: [U.kid], birthplace: U.kid, description: `[Ann](ow://character/${U.kid})` }],
+    });
+    const plan = reconcile(parsed, existing, { genId: genIdFactory() });
+    const zed = plan.creates.find(c => c.data.name === 'Zed')!.data;
+    expect(zed.friends).toEqual([U.kid]);
+    expect(zed.birthplace).toBe(U.kid);
+    expect(zed.description).toBe(`[Ann](ow://character/${U.kid})`);
+  });
+
+  it('a reference spelled like the held id names the held element, never another record re-minted from that id in capitals', () => {
+    const existing = [existingEl({ id: U.kid, type: 'character', name: 'Ann' })];
+    const parsed = parsePayload({
+      Location: [{ id: U.kid, name: 'Ann' }],
+      Character: [{ id: U.kid.toUpperCase(), name: 'Bob' }, { name: 'Zed', friends: [U.kid], description: `[c](ow://character/${U.kid})` }],
+    });
+    const plan = reconcile(parsed, existing, { genId: genIdFactory() });
+    const zed = plan.creates.find(c => c.data.name === 'Zed')!.data;
+    expect(zed.friends).toEqual([U.kid]);
+    expect(zed.description).toBe(`[c](ow://character/${U.kid})`);
+  });
+
+  it('a reference in another spelling of a held id in capitals is re-spelled to it, as before', () => {
+    const HELD = U.kid.toUpperCase();
+    const existing = [existingEl({ id: HELD, type: 'character', name: 'Ann' })];
+    const parsed = parsePayload({ Location: [{ id: U.kid, name: 'Ann' }], Character: [{ name: 'Zed', friends: [U.kid] }] });
+    const plan = reconcile(parsed, existing, { genId: genIdFactory() });
+    expect(plan.creates.find(c => c.data.name === 'Zed')!.data.friends).toEqual([HELD]);
+  });
+
+  it('a held element of another type under another name: the record gets a new id and the import\'s references follow it, as before', () => {
+    const existing = [existingEl({ id: U.kid, type: 'character', name: 'Someone' })];
+    const parsed = parsePayload({
+      Location: [{ id: U.kid, name: 'Bay' }],
+      Character: [{ name: 'Zed', birthplace: U.kid }],
+    });
+    const plan = reconcile(parsed, existing, { genId: genIdFactory() });
+    const bay = plan.creates.find(c => c.data.name === 'Bay')!.data.id;
+    expect(bay).not.toBe(U.kid);
+    expect(plan.creates.find(c => c.data.name === 'Zed')!.data.birthplace).toBe(bay);
+  });
+});
+
 describe('reconcile — matching existing (merge into current world)', () => {
   it('skips a record matched by id under default onConflict', () => {
     const existing = [existingEl({ id: U.kid, type: 'character', name: 'The Kid' })];
