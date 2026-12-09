@@ -16,6 +16,11 @@ name: desktop
 
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Also build the release installer (release/update.pub compiled in), for the release hand to sign
+        type: boolean
+        default: false
   pull_request:
   push:
     branches: [master]
@@ -94,6 +99,25 @@ jobs:
         if: steps.shell.outputs.present == 'yes'
         working-directory: desktop
         run: npm run test:bundle
+      # Only on a dispatch that asks for it, after every check above: the shipped installer again,
+      # with the release line's public half compiled in, and its sha256. Still unsigned, no private
+      # key here: the release hand signs it, writes the feed and puts both on the host.
+      - name: the release installer
+        if: steps.shell.outputs.present == 'yes' && github.event_name == 'workflow_dispatch' && inputs.release
+        working-directory: desktop
+        shell: bash
+        run: |
+          npm run build:release
+          cd out/installer && sha256sum *-setup.exe | tee SHA256SUMS.txt
+      - if: steps.shell.outputs.present == 'yes' && github.event_name == 'workflow_dispatch' && inputs.release
+        uses: actions/upload-artifact@v4
+        with:
+          name: onlyworlds-desktop-release
+          path: |
+            desktop/out/installer/*-setup.exe
+            desktop/out/installer/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
 
   install-rows:
     runs-on: windows-latest
