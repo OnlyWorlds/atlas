@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.68',
+    date: '2026-12-09',
+    theme: 'Folder format 0.3.30',
+    entries: [
+      {
+        id: 'folder-format-0-3-30',
+        title: 'A world folder Atlas writes says folder format 0.3.30',
+        body: 'The standard\'s newest folder format says what a writer does when it is given one id twice. Atlas writes one element at a time and never one id under two types, so nothing it writes changes; a folder it writes now says 0.3.30.',
+        tags: ['folder'],
+      },
+    ],
+  },
+  {
     version: '1.125.67',
     date: '2026-12-07',
     theme: 'Folder format 0.3.29',
