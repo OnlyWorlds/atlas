@@ -3,13 +3,15 @@
 //   node scripts/build.mjs test     -> out/test/   (the same, built with the switches of §8.3)
 // Cargo's build folder is outside the repository: CARGO_TARGET_DIR, set as desktop/scripts/build.mjs sets it.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, rmSync, existsSync } from 'node:fs';
+import { copyFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { nodeExe } from './fetch-node.mjs';
 import { bundleGlue, GLUE_NAME } from './bundle-glue.mjs';
 import { genLists } from './gen-lists.mjs';
+// every folder removal goes through links.mjs, which takes a link as a link (code gate 4, S2)
+import { removeFolder } from '../test/lib/links.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const SERVICE = resolve(here, '..');
@@ -29,7 +31,7 @@ export async function build(kind) {
   const built = join(TARGET, profile, 'onlyworlds-service.exe');
   if (!existsSync(built)) throw new Error('no exe at ' + built);
   const out = join(SERVICE, 'out', kind);
-  rmSync(out, { recursive: true, force: true });
+  removeFolder(out);
   mkdirSync(out, { recursive: true });
   copyFileSync(built, join(out, 'onlyworlds-service.exe'));
   copyFileSync(node.exe, join(out, 'node.exe'));

@@ -1,0 +1,27 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "chrome",
+  "description": "The `chrome` web view (the app's page, job 2) reaches the panel's commands (§8.3) and listening to its two events, and nothing else: none of the port's commands, none of the `atlas` view's, no other plugin's.",
+  "webviews": [
+    "chrome"
+  ],
+  "permissions": [
+    "allow-panel-state",
+    "allow-panel-record",
+    "allow-panel-problems",
+    "allow-panel-disconnect",
+    "allow-panel-answer",
+    "allow-panel-allow-reset",
+    "allow-panel-reread",
+    "allow-panel-stop",
+    "allow-panel-start",
+    "allow-panel-connect",
+    "allow-panel-unconnect",
+    "allow-panel-connect-status",
+    "allow-panel-setup",
+    "allow-panel-show-file",
+    "allow-panel-focus-atlas",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

@@ -20,6 +20,8 @@ fn main() {
         std::fs::write(&res, icon_res(&ico)).expect("icon.res");
         println!("cargo:rustc-link-arg-bin=onlyworlds-service={}", res.display());
     }
+    // the version the desktop's build gives the app (bundle job §2c): a change of it builds again
+    println!("cargo:rerun-if-env-changed=OW_SERVICE_VERSION");
     println!("cargo:rerun-if-env-changed=OW_LISTS_JSON");
     let lists = std::env::var("OW_LISTS_JSON")
         .map(std::path::PathBuf::from)

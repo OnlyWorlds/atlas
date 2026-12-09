@@ -20,20 +20,40 @@ use std::time::Duration;
 #[cfg(windows)]
 mod g4_s1 {
     use super::*;
+    use crate::tests_gate1::{text, Door};
     use crate::tests_gate3::g3_s::{unreadable, Denied};
 
-    /// G3-S2 (a). G2-S3's problem raised (`elements/zone` denied, three failed whole reads); the
-    /// folder given back and Reread pressed, so a whole read runs that will succeed, its task held
-    /// 1.5 s (the test switch); a character file edited meanwhile makes a files snapshot chained on
-    /// it, which answers first. The whole read still applies, in its turn, and clears the problem:
-    /// it is cleared while that whole read is the only one sent since the Reread.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-    async fn a_whole_read_overtaken_by_its_chained_snapshot_still_clears_world_unreadable() {
-        let rig = Rig::with("g4s1a", Some(Ask::Always), |sw, _| sw.whole_delay_ms = Some(1500));
+    const LINE: &str = "\"what\":\"changed\",\"element\":{\"type\":\"character\",\"id\":\"01a19e63-0a34-7473-920d-fb1661946b54\",\"name\":\"Admiral Fluffington Again\"";
+
+    async fn served(a: &mut Door, name: &str, id: &str) -> bool {
+        let list = a.call("search_elements", json!({"query": name}), 20_000);
+        let v = a.wait(list).await;
+        text(&v).contains(id)
+    }
+
+    /// What the run saw: the whole reads sent since the Reread when the problem cleared, the record
+    /// then, and, once the edit's own line came (12 s at most), the record then and whether the edit
+    /// was served at that moment.
+    struct Seen {
+        cleared: Option<u64>,
+        at_clear: String,
+        landed: Option<(Value, bool)>,
+    }
+
+    /// G2-S3's problem raised (`elements/zone` denied, three failed whole reads); the folder given
+    /// back and Reread pressed, so a whole read runs that will succeed, its task held 1.5 s (the test
+    /// switch); a character file edited 100 ms later makes a files snapshot chained on it, its task
+    /// held `files_hold` ms (the test switch: the first files snapshot's) or not at all.
+    async fn run(name: &str, files_hold: Option<u64>) -> Seen {
+        let rig = Rig::with(name, Some(Ask::Always), |sw, _| {
+            sw.whole_delay_ms = Some(1500);
+            sw.snapshot_delay_ms = files_hold;
+        });
         let world = rig.world("world");
         let mut c = rig.control().await;
         let w = c.hold(&world).await;
         let wid = w["id"].as_str().unwrap().to_string();
+        let mut a = Door::open(&rig.stand, Some(name)).await;
         let mut denied = Denied::new(&world.join("elements").join("zone"));
         c.call("ow/reread", json!({"world": wid})).await;
         let mut raised = false;
@@ -58,10 +78,54 @@ mod g4_s1 {
                 break;
             }
         }
-        let rec = record_text(&mut c, &wid).await;
-        assert!(rec.contains("Admiral Fluffington Again"), "the edit's files snapshot was applied: {rec}");
-        assert_eq!(cleared, Some(1), "cleared by the Reread's whole read (whole reads sent since it, when cleared; None: not cleared in 12 s)");
+        let at_clear = record_text(&mut c, &wid).await;
+        // the edit's line is written when its files snapshot is applied, which is after the whole
+        // read's (start order), and may be a moment after the clear: it is waited for, with a limit
+        // (leg 10, G4-S1 on the runner: the runner's red read the record at the clear)
+        let mut landed = None;
+        for _ in 0..120 {
+            let rec = c.call("ow/record", json!({"world": wid, "limit": 500})).await;
+            if rec.to_string().contains(LINE) {
+                landed = Some((rec, served(&mut a, "Admiral Fluffington Again", "61946b54").await));
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        a.close();
         c.close();
+        Seen { cleared, at_clear, landed }
+    }
+
+    /// The edit's change line comes after the problem's clearing, and the edit is served then.
+    fn after_the_clear(seen: &Seen) {
+        let (rec, served) = seen.landed.as_ref().unwrap_or_else(|| panic!("the edit's files snapshot applied, its line in the record within 12 s; at the clear: {}", seen.at_clear));
+        assert!(*served, "the edit served when its line came (after the clear), not covered by the older whole read: {rec}");
+        let lines = rec["lines"].as_array().unwrap();
+        let cleared_at = lines.iter().find(|l| l["reason"] == "world_unreadable").and_then(|l| l["cleared_at"].as_str()).expect("world_unreadable's line, cleared").to_string();
+        let edit = lines.iter().find(|l| l.to_string().contains(LINE)).unwrap();
+        assert!(edit["at"].as_str().unwrap() >= cleared_at.as_str(), "the edit's line after the clear (start order): {rec}");
+    }
+
+    /// G3-S2 (a). The files snapshot answers first and is held for the whole read: the whole read
+    /// still applies, in its turn, and clears the problem: it is cleared while that whole read is the
+    /// only one sent since the Reread. The edit is applied after it and served.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_whole_read_overtaken_by_its_chained_snapshot_still_clears_world_unreadable() {
+        let seen = run("g4s1a", None).await;
+        assert_eq!(seen.cleared, Some(1), "cleared by the Reread's whole read (whole reads sent since it, when cleared; None: not cleared in 12 s)");
+        after_the_clear(&seen);
+    }
+
+    /// The runner's order, held (leg 10, G4-S1 on the runner): the edit's files snapshot's task held
+    /// 3 s, so it answers after the whole read it is chained on, as it did on the runner in runs 11
+    /// and 13. The whole read applies first and clears the problem, the record then holding no line
+    /// of the edit (the runner's red); the edit is applied after it, its line written and it served.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_chained_snapshot_answering_after_its_whole_read_is_applied_after_it() {
+        let seen = run("g4s1b", Some(3000)).await;
+        assert_eq!(seen.cleared, Some(1), "cleared by the Reread's whole read (None: not cleared in 12 s)");
+        assert!(!seen.at_clear.contains("Admiral Fluffington Again"), "the hold took: the edit not yet applied when the problem cleared: {}", seen.at_clear);
+        after_the_clear(&seen);
     }
 }
 

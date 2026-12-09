@@ -1,6 +1,6 @@
-# Starting the OnlyWorlds desktop app (rung one)
+# Starting the OnlyWorlds desktop app (rung one, and job 2's window)
 
-Paths are relative to `desktop/`. Build first: `npm run build:shipped` and `npm run build:test` (in `desktop/`).
+Paths are relative to `desktop/`. Build first: `npm run build:shipped` and `npm run build:test` (in `desktop/`). Each build's folder also holds the service's matching build (`onlyworlds-service.exe`, `node.exe`, `onlyworlds-service.mjs`, from `desktop/service/out/<kind>/`).
 
 shipped exe: out/shipped/OnlyWorlds.exe
 test exe: out/test/OnlyWorlds-test.exe
@@ -11,46 +11,118 @@ attach shipped: WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<p
 
 The shipped exe is started in place with no arguments. The test exe is what `npm run start:test` starts, with the environment it is given:
 `OW_DESKTOP_TEST_GRANT` (the one fixture folder), `OW_DESKTOP_DEBUG_PORT` (the web view's debugging port), `OW_DESKTOP_DATA_DIR` (grants, vault and web view data),
-`OW_DESKTOP_ONE_TRIP=1` (P10's one-trip read), `OW_DESKTOP_UPDATE_FEED` (the update pair's feed), `OW_DESKTOP_HIDDEN=1` (the hidden start). The shipped build reads none of them.
+`OW_DESKTOP_ONE_TRIP=1` (P10's one-trip read), `OW_DESKTOP_HIDDEN=1` (the hidden start: the whole window, both views), `OW_DESKTOP_OPEN_LOG_ONLY=1` (a link that leaves, Show folder and Show the file write a line to `opened.log` in the data folder and open nothing),
+`OW_DESKTOP_SERVICE_EXE` (job 2: another program file to start as the service, and the one whose identity the shell checks the door against), `OW_DESKTOP_TEST_DRAWN` (a file holding `0` or `1`: the hidden window counted as minimized or restored, each change taken as a minimize or a restore is), `OW_DESKTOP_TEST_WORK_AREA` (`x,y,width,height` in device pixels: the work area the first window is fitted to, in place of its monitor's), `OW_DESKTOP_TEST_HOLD_HELLO` (a file holding a number of ms: each new connection to the service waits that long before its hello is queued, so a press can be pressed into a hand-over), `OW_DESKTOP_TEST_REFUSE_CONNECT` (a file holding a count: while it is above 0, each connect to the service takes one off and fails as a pipe that cannot be opened), `OW_DESKTOP_TEST_HOLD_CONNECT` (a file holding a number of ms: each connect to the service waits that long before it opens the pipe), `OW_DESKTOP_TEST_NO_MONITOR` (`1`: the monitor's read taken as failed, so the first window is not fitted, and `OW_DESKTOP_TEST_WORK_AREA` is not taken either). The shipped build reads none of them.
+Job 2: the test build keeps the service's data folder in `OW_DESKTOP_DATA_DIR`'s `service` (without it, in the data folder's `service`) and gives the service's pipe the suffix `desktop-test`, unless `OW_SERVICE_DATA_DIR` and `OW_SERVICE_PIPE` are set; every `OW_SERVICE_*` switch of its environment reaches the service it starts.
+In job 2 the update check and its offer are not run (the updater stays switched off), and `OW_DESKTOP_UPDATE_FEED` and `OW_DESKTOP_UPDATE_PRESS` are not read.
 Both write `version <x.y.z>` to the file `OW_DESKTOP_VERSION_FILE` names, at every start.
 The test build with `OW_DESKTOP_HIDDEN=1` starts every window of its own hidden: created, rendering and reachable by the debugging port, never shown and never focused (the owner's ruling, round B; measured by `suite/specs/hidden.spec.ts`). The shipped build reads no variable, so it has no hidden start.
 
 On this machine, WebView2 does not read the attach variable from the environment. The suite attaches the same way through the WebView2 policy value
 `HKLM\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments`, named `OnlyWorlds.exe`, set for that start and removed afterwards (cover note, item 2).
 
-Every native command the page can call (the main window only; the second window none), with the kind of each argument.
+Job 2: one window with two web views. `atlas` is Atlas, at the same address as before (`http://tauri.localhost/index.html`), laid over the world side; `chrome` is the app's page, at
+`http://owwindow.localhost/window/index.html` (title `OnlyWorlds`), filling the window. A check tells the two pages apart by address.
+
+Every native command a page can call, with the kind of each argument; after each, the one view that may call it (`view: <command> atlas` or `view: <command> chrome`); the port's second windows call none.
 `token` is an opaque token the shell minted from a handle it made. `name` is one child name under a token's folder.
 JSON arguments are named as the Rust parameters are (Tauri also accepts camelCase). The writer of a staged write is an id the shell gave out.
 
 command: fs_child(token: token, name: name, kind: string(file|directory), create: bool)
+view: fs_child atlas
 command: fs_list(token: token)
+view: fs_list atlas
 command: fs_stat(token: token)
+view: fs_stat atlas
 command: fs_read(token: token)
+view: fs_read atlas
 command: fs_tree(token: token)
+view: fs_tree atlas
 command: fs_remove(token: token, name: name, recursive: bool)
+view: fs_remove atlas
 command: fs_resolve(token: token, descendant: token)
+view: fs_resolve atlas
 command: fs_same(token: token, other: token)
+view: fs_same atlas
 command: fs_write_open(token: token, keep_existing: bool)
+view: fs_write_open atlas
 command: fs_write(writer: string @header, position: number @header, data: bytes @body)
+view: fs_write atlas
 command: fs_truncate(writer: string, size: number)
+view: fs_truncate atlas
 command: fs_write_abort(writer: string)
+view: fs_write_abort atlas
 command: fs_write_close(writer: string)
+view: fs_write_close atlas
 command: pick_folder(start_in: string(desktop|documents|downloads|music|pictures|videos), start_in_token: token) picker
+view: pick_folder atlas
 command: pick_save_file(suggested_name: name, filter_name: string, filter_exts: string)
+view: pick_save_file atlas
 command: vault_keep(token: token)
+view: vault_keep atlas
 command: vault_load(token: token)
+view: vault_load atlas
 command: vault_drop(token: token)
+view: vault_drop atlas
 command: shell_hash(hash: string)
+view: shell_hash atlas
 command: shell_leave(outcome: string(saved|landing|failed), gen: number)
+view: shell_leave atlas
 command: reveal_folder(token: token)
+view: reveal_folder atlas
 command: signin_listen()
+view: signin_listen atlas
 command: signin_open(session: string, url: string)
+view: signin_open atlas
 command: signin_next(session: string)
+view: signin_next atlas
 command: signin_reply(session: string, accepted: bool)
+view: signin_reply atlas
 command: signin_cancel(session: string)
+view: signin_cancel atlas
 
 No command takes a path. Every file-system argument is a token or one name under a token's folder, checked natively (separators, `.`, `..`, colon,
 trailing dot or space, device names refused) and resolved through the disk, reparse points included, inside its grant.
 `fs_tree` answers only in the test build with `OW_DESKTOP_ONE_TRIP=1`.
 Round B's commands: `reveal_folder` opens Explorer at a folder inside a grant, named by its token (P16). The five `signin_*` commands are Sign in with OnlyWorlds' loopback road (P12): `signin_listen` binds `127.0.0.1` at a port picked at that moment and answers the session and the return address; `signin_open` opens only keel's own `/signin/authorize` page for the client `onlyworlds-desktop` that returns to that port (production's host; keel's test site in the test build); `signin_next` hands the page each request made on `/signin/callback` that carries `state` and `code` or `error`; `signin_reply` is the page's word on it (accepted closes the port); `signin_cancel` closes it. No `signin_*` argument is a path, and none reaches the file system.
-The test build also reads `OW_DESKTOP_UPDATE_PRESS` (`restart` or `later`: P19's offer answered 5 s after it shows) and `OW_DESKTOP_SAVE_TO` (an absolute path: the save picker answers it as if the person chose it, through the same refusals, with no dialog). `shell_leave` answers only while the shell's close gate waits for the page.
+The test build also reads `OW_DESKTOP_SAVE_TO` (an absolute path: the save picker answers it as if the person chose it, through the same refusals, with no dialog). `shell_leave` answers only while the shell's close gate waits for the page.
+
+Job 2's commands. `window_observed` takes one JSON body, `{"entry", "name", "browser", "vault"}`: the open world as the shell's script in the `atlas` view reads it (Atlas's registry entry id,
+its name, whether it has no folder, and the value Atlas keeps under its handle key, which is the shell's own vault token); none of it is a path. `window_focus_other` is `F6` in Atlas.
+The panel's commands each take and answer JSON (§8.3 of job 2's spec): the door's methods one for one, with the run's `started` beside the answer; `panel_show_file`'s `path` is allowed only inside a held world's folder.
+The shell sends `chrome` alone the events `panel:state` and `panel:event`. Every state carries `sub`, which grows with each new subscription to the door.
+
+command: window_observed(observed: bytes @body)
+view: window_observed atlas
+command: window_focus_other()
+view: window_focus_other atlas
+command: panel_state()
+view: panel_state chrome
+command: panel_record(world: Option<string>, before: Option<number>, limit: Option<number>)
+view: panel_record chrome
+command: panel_problems(world: Option<string>)
+view: panel_problems chrome
+command: panel_disconnect(attachment: string)
+view: panel_disconnect chrome
+command: panel_answer(question: string, answer: string(allow|always|not_now))
+view: panel_answer chrome
+command: panel_allow_reset(name: string, world: string)
+view: panel_allow_reset chrome
+command: panel_reread(world: string)
+view: panel_reread chrome
+command: panel_stop()
+view: panel_stop chrome
+command: panel_start()
+view: panel_start chrome
+command: panel_connect(client: string(claude-code|codex|claude-desktop))
+view: panel_connect chrome
+command: panel_unconnect(client: string(claude-code|codex|claude-desktop))
+view: panel_unconnect chrome
+command: panel_connect_status()
+view: panel_connect_status chrome
+command: panel_setup()
+view: panel_setup chrome
+command: panel_show_file(path: path)
+view: panel_show_file chrome
+command: panel_focus_atlas()
+view: panel_focus_atlas chrome

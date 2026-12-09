@@ -174,6 +174,15 @@ const FAULTS = [
     find: '        self.held.insert(seq, d);\n        self.drain()\n',
     put: '        self.on_done(d) // PLANTED: handled as it comes, not held\n',
     build: 'cargo', cargo: ['tests_gate3::g3_m1::a_delayed_snapshot_task_never_fails_its_successor', 'tests_gate4::g4_s1'] },
+  // ---- leg 10, G4-S1 on the runner: the waiting test still goes red if the service loses the edit ----
+  { id: 'g4s1-whole-over-edit', row: 'G4-S1 (runner): an older whole read applied over the newer snapshot of an edit', file: 'src/service/worlds.rs',
+    find: '        self.held.insert(seq, d);\n        self.drain()\n',
+    put: '        self.applied = 0; // PLANTED: handled as it comes, and an older whole read applied over a newer snapshot\n        self.on_done(d)\n',
+    build: 'cargo', cargo: 'tests_gate4::g4_s1' },
+  { id: 'g4s1-whole-drops-chained', row: 'G4-S1 (runner): a whole read applied drops the snapshots started after it', file: 'src/service/worlds.rs',
+    find: '        self.applied = m.seq;\n        self.whole_applied(&m);\n        let id = m.id.clone();',
+    put: '        self.applied = if m.whole { self.seq } else { m.seq }; // PLANTED: what started after a whole read is stale at its apply\n        self.whole_applied(&m);\n        let id = m.id.clone();',
+    build: 'cargo', cargo: 'tests_gate4::g4_s1' },
   // ---- the owner's runs (on 6884b59e) ----
   { id: 'om1-bare-thread', row: "O-M1: the tray's Start run on a bare thread, outside the runtime", file: 'src/win/tray.rs',
     find: '            sh.svc.rt.spawn_blocking(move || {\n                let _ = svc.start();',

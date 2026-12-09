@@ -54,6 +54,9 @@ struct Persisted {
 /// Desktop, Documents and Downloads; every command refuses a path that
 /// resolves inside the data or install folder, whatever grant it came through;
 /// and at start a stored grant these refusals would refuse is dropped.
+/// The service's three files, placed beside the app's exe by its builds (job 2, §8.1).
+pub const SERVICE_FILES: [&str; 3] = ["onlyworlds-service.exe", "node.exe", "onlyworlds-service.mjs"];
+
 #[derive(Clone, Default)]
 pub struct Guard {
     /// The app's own folders: never under a grant, never reached.
@@ -87,8 +90,9 @@ impl Guard {
     pub fn refuses_file(&self, p: &Path) -> bool {
         self.touches_app(p) || self.guards_beside_exe(p)
     }
-    /// P18: in the folder the exe runs from, an `.exe`, a `.dll` or the exe's own file, which the
-    /// page may never write, replace or remove (nothing planted beside the exe).
+    /// P18: in the folder the exe runs from, an `.exe`, a `.dll`, the exe's own file or one of the
+    /// service's three files beside it (job 2, §8.1), which the page may never write, replace or
+    /// remove (nothing planted beside the exe; gate 1, A-S2: the service runs its script).
     pub fn guards_beside_exe(&self, p: &Path) -> bool {
         let Some((dir, exe)) = &self.beside_exe else { return false };
         let Some(parent) = p.parent() else { return false };
@@ -96,7 +100,7 @@ impl Guard {
             return false;
         }
         let n = p.file_name().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
-        n == *exe || n.ends_with(".exe") || n.ends_with(".dll")
+        n == *exe || n.ends_with(".exe") || n.ends_with(".dll") || SERVICE_FILES.contains(&n.as_str())
     }
     /// P18: a path that holds the exe's folder (or is it): never removed whole.
     pub fn holds_exe(&self, p: &Path) -> bool {

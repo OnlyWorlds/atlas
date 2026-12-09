@@ -4,6 +4,7 @@
 pub mod claude_code;
 pub mod codex;
 pub mod desktop;
+pub mod reconnect;
 pub mod text;
 
 use crate::paths;

@@ -15,6 +15,7 @@ pub const HELP: &str = "onlyworlds-service: the OnlyWorlds local service.
   allow list | allow reset [<name> [<world id>]]
   record [<world id>] [--before <number>] [--limit <n>] | problems [<world id>]
   connect <client> | unconnect <client> | connect status | setup
+  connect release [--service-running] | connect restore
   (clients: claude-code, codex, claude-desktop)";
 
 fn print(v: &Value) {
@@ -42,6 +43,23 @@ pub fn run(args: &[String]) -> i32 {
             let dir = paths::data_dir(&sw);
             let _ = kept::ensure_data_dir(&dir);
             print(&connect::status(&connect::Env::for_service(&sw, &dir)));
+            return 0;
+        }
+        // bundle job §2c: matched before the client match, where they would parse as clients
+        ["connect", "release"] | ["connect", "release", "--service-running"] => {
+            let dir = paths::data_dir(&sw);
+            let _ = kept::ensure_data_dir(&dir);
+            let env = connect::Env::for_service(&sw, &dir);
+            // the output lists what was released even when reconnect.json could not be written
+            // (`kept` false, exit 1: gate 1, B-S3)
+            let (v, kept_ok) = connect::reconnect::release(&env, a.len() == 3);
+            print(&v);
+            return if kept_ok { 0 } else { 1 };
+        }
+        ["connect", "restore"] => {
+            let dir = paths::data_dir(&sw);
+            let _ = kept::ensure_data_dir(&dir);
+            print(&connect::reconnect::restore(&connect::Env::for_service(&sw, &dir)));
             return 0;
         }
         ["connect", client] | ["unconnect", client] => {
@@ -216,7 +234,7 @@ fn start(sw: &switches::Switches) -> i32 {
             if crate::win::sec::is_elevated() {
                 return fail("not_running", "An elevated program starts no service.");
             }
-            launch_from_bridge();
+            launch_service(true);
             let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
             loop {
                 if let Reach::Answer(_) = call(sw, "ow/status", json!({})) {
@@ -246,6 +264,17 @@ fn start(_sw: &switches::Switches) -> i32 {
 /// the bridge is elevated: it starts no service.
 #[cfg(windows)]
 pub fn launch_from_bridge() -> bool {
+    launch_service(false)
+}
+
+/// The argument by which the `start` verb, and nothing else, asks `launch` to pass on the window's
+/// `OW_DESKTOP_*` switches (job 2's §2j; the test build only: the bridge never passes it).
+pub const WINDOW_SWITCHES_ARG: &str = "--window-switches";
+
+/// A short-lived `launch` of this program. `window_switches`: the `start` verb's launch, which in the
+/// test build passes the window's `OW_DESKTOP_*` switches on to the service it starts.
+#[cfg(windows)]
+fn launch_service(window_switches: bool) -> bool {
     if crate::win::sec::is_elevated() {
         return false;
     }
@@ -253,7 +282,8 @@ pub fn launch_from_bridge() -> bool {
     let dir = paths::data_dir(&sw);
     let _ = kept::ensure_data_dir(&dir);
     let env: Vec<(String, String)> = std::env::vars().collect();
-    crate::win::proc::run_hidden_wait(&paths::own_exe(), &["launch"], &dir, &env, std::time::Duration::from_secs(5)).is_ok()
+    let args: &[&str] = if window_switches && switches::TEST_BUILD { &["launch", WINDOW_SWITCHES_ARG] } else { &["launch"] };
+    crate::win::proc::run_hidden_wait(&paths::own_exe(), args, &dir, &env, std::time::Duration::from_secs(5)).is_ok()
 }
 #[cfg(not(windows))]
 pub fn launch_from_bridge() -> bool {
@@ -263,7 +293,8 @@ pub fn launch_from_bridge() -> bool {
 /// `launch`: starts the service detached and exits at once: the same program file, no argument, no
 /// handles, the data folder as its working folder, the sign-in environment plus the test switches.
 #[cfg(windows)]
-pub fn launch() -> i32 {
+pub fn launch(args: &[String]) -> i32 {
+    let window_switches = args.iter().any(|a| a == WINDOW_SWITCHES_ARG);
     let sw = switches::read().unwrap_or_default();
     let dir = paths::data_dir(&sw);
     if kept::ensure_data_dir(&dir).is_err() {
@@ -277,6 +308,15 @@ pub fn launch() -> i32 {
                 env.push((n.to_string(), v));
             }
         }
+        if window_switches {
+            // the window's switches, so the window the tray's `Open the window` starts carries them
+            for (k, v) in std::env::vars() {
+                if k.to_ascii_uppercase().starts_with("OW_DESKTOP_") {
+                    env.retain(|(x, _)| !x.eq_ignore_ascii_case(&k));
+                    env.push((k, v));
+                }
+            }
+        }
     }
     match crate::win::proc::start_detached(&paths::own_exe(), &[], &dir, &env) {
         Ok(_) => 0,
@@ -284,7 +324,7 @@ pub fn launch() -> i32 {
     }
 }
 #[cfg(not(windows))]
-pub fn launch() -> i32 {
+pub fn launch(_args: &[String]) -> i32 {
     1
 }
 

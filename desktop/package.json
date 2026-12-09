@@ -13,7 +13,13 @@
     "suite": "node scripts/link-fixtures.mjs && playwright test -c suite/playwright.config.ts",
     "suite:shipped": "node scripts/link-fixtures.mjs && playwright test -c suite/playwright.shipped.config.ts",
     "check:copies": "node scripts/check-copies.mjs",
-    "check:web": "node scripts/check-web.mjs"
+    "check:web": "node scripts/check-web.mjs",
+    "test:window": "node window/test/run.mjs",
+    "test:window:windows": "node scripts/link-fixtures.mjs && playwright test -c suite/playwright.window.config.ts",
+    "plant:window": "node window/test/plant.mjs",
+    "test:bundle": "node bundle/run.mjs anywhere",
+    "test:bundle:runner": "node bundle/run.mjs runner",
+    "plant:bundle": "node bundle/plant.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.12.6"

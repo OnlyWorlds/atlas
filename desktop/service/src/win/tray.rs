@@ -23,6 +23,8 @@ const WM_QUIT_TRAY: u32 = WM_APP + 3;
 
 const ID_STOP_START: usize = 10;
 const ID_QUIT: usize = 11;
+/// Job 2's §2j: starts the app's program file beside this one.
+const ID_OPEN_WINDOW: usize = 12;
 
 const BTN_ALLOW: i32 = 100;
 const BTN_ALWAYS: i32 = 101;
@@ -41,6 +43,10 @@ struct Shared {
     /// The test build's `OW_SERVICE_TRAY_START` with no tray: the window is made, with no icon, no
     /// menu and no dialog, and each Stop is followed by the menu's Start command posted to it.
     headless: bool,
+    /// The test build's `OW_SERVICE_TRAY_START`: after each Stop, the menu's Start is posted.
+    start_after_stop: bool,
+    /// The test build's `OW_SERVICE_TRAY_OPEN`: `Open the window` posted once the window is made.
+    open_once: bool,
 }
 
 pub struct TrayUi(Arc<Shared>);
@@ -52,7 +58,7 @@ impl Ui for TrayUi {
         let h = self.0.hwnd.load(Ordering::SeqCst);
         if h != 0 {
             unsafe { PostMessageW(h as HWND, WM_STATE, 0, 0) };
-            if self.0.headless && !on {
+            if self.0.headless && self.0.start_after_stop && !on {
                 // O-M1's check: the menu's Start, as the menu sends it (its command id, to the window's
                 // own procedure), from a thread that is not the runtime's
                 std::thread::spawn(move || {
@@ -95,9 +101,10 @@ impl Ui for TrayUi {
     }
 }
 
-/// The tray. `headless` (the test build's `OW_SERVICE_TRAY_START` with no tray): its window only.
-pub fn start(svc: Svc, headless: bool) -> Arc<dyn Ui> {
-    let shared = Arc::new(Shared { svc, hwnd: AtomicIsize::new(0), queue: Mutex::new(VecDeque::new()), wake: Condvar::new(), open: Mutex::new(HashMap::new()), headless });
+/// The tray. `headless` (the test build's `OW_SERVICE_TRAY_START` or `OW_SERVICE_TRAY_OPEN` with no
+/// tray): its window only. `start_after_stop`: `OW_SERVICE_TRAY_START`. `open_once`: `OW_SERVICE_TRAY_OPEN`.
+pub fn start(svc: Svc, headless: bool, start_after_stop: bool, open_once: bool) -> Arc<dyn Ui> {
+    let shared = Arc::new(Shared { svc, hwnd: AtomicIsize::new(0), queue: Mutex::new(VecDeque::new()), wake: Condvar::new(), open: Mutex::new(HashMap::new()), headless, start_after_stop, open_once });
     *SHARED.lock().unwrap() = Some(shared.clone());
     let s1 = shared.clone();
     std::thread::spawn(move || tray_thread(s1));
@@ -208,10 +215,18 @@ unsafe fn menu(hwnd: HWND, sh: &Arc<Shared>) {
     let status = wide(if on { "Running · this computer only" } else { "Stopped" });
     let stop = wide(if on { "Stop the service" } else { "Start the service" });
     let quit = wide("Quit the service");
+    let open_w = wide("Open the window");
+    let last = wide("It runs while the window is closed.");
     AppendMenuW(m, MF_STRING | MF_DISABLED, 1, title.as_ptr());
     AppendMenuW(m, MF_STRING | MF_DISABLED, 2, status.as_ptr());
+    // job 2's §2j: `Open the window`, after the status line, only where the app's program is beside this one
+    if window_exe().is_some() {
+        AppendMenuW(m, MF_STRING, ID_OPEN_WINDOW, open_w.as_ptr());
+    }
     AppendMenuW(m, MF_STRING, ID_STOP_START, stop.as_ptr());
     AppendMenuW(m, MF_STRING, ID_QUIT, quit.as_ptr());
+    AppendMenuW(m, MF_SEPARATOR, 0, std::ptr::null());
+    AppendMenuW(m, MF_STRING | MF_DISABLED, 3, last.as_ptr());
     let mut pt = POINT { x: 0, y: 0 };
     GetCursorPos(&mut pt);
     SetForegroundWindow(hwnd);
@@ -249,8 +264,36 @@ fn command(sh: &Arc<Shared>, cmd: usize) {
         ID_QUIT => {
             sh.svc.on_runtime(|| sh.svc.quit());
         }
+        ID_OPEN_WINDOW => open_window(),
         _ => {}
     }
+}
+
+/// The app's program file beside this one: `shipped exe` in the shipped build, `test exe` in the test
+/// build (the port's `LAUNCH.md`), or None where there is no such file.
+fn window_exe() -> Option<std::path::PathBuf> {
+    let name = if crate::switches::TEST_BUILD { "OnlyWorlds-test.exe" } else { "OnlyWorlds.exe" };
+    let p = crate::paths::own_exe().parent()?.join(name);
+    p.is_file().then_some(p)
+}
+
+/// `Open the window` (job 2's §2j): starts the app's program with the environment this service was
+/// started with, and does nothing more. Off the runtime: a thread of its own, never the runtime's.
+fn open_window() {
+    std::thread::spawn(|| {
+        let Some(exe) = window_exe() else {
+            crate::logln!("open the window: no app program beside the service");
+            return;
+        };
+        // only the variables it can read as Unicode: `vars()` would panic on another, and the service
+        // is built to abort on a panic (gate 1 of job 2, A-N8)
+        let env: Vec<(String, String)> = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
+        let cwd = exe.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+        match super::proc::start_detached(&exe, &[], &cwd, &env) {
+            Ok(pid) => crate::logln!("open the window: started pid {pid}"),
+            Err(e) => crate::logln!("open the window: not started ({e})"),
+        }
+    });
 }
 
 fn tray_thread(sh: Arc<Shared>) {
@@ -272,6 +315,11 @@ fn tray_thread(sh: Arc<Shared>) {
         }
         sh.hwnd.store(hwnd as isize, Ordering::SeqCst);
         notify(hwnd, NIM_ADD, sh.svc.is_on());
+        if sh.open_once {
+            // the test build's OW_SERVICE_TRAY_OPEN: the press's own command, to this window, once
+            crate::logln!("test: the menu's Open the window command posted to the tray window");
+            PostMessageW(hwnd, WM_COMMAND, ID_OPEN_WINDOW, 0);
+        }
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
             TranslateMessage(&msg);

@@ -15,6 +15,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { freshDir, NEEDS_VISIBLE, pidsOf, shippedExe, sleep, VISIBLE } from '../lib/app';
 import { DESKTOP } from '../lib/launch-md';
+// the bundle job (§6, §8.6): each start of the shipped app here is behind the guard; off the runner it exits 1, `runner only`
+import { runnerOnly } from '../../scripts/runner-guard.cjs';
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(180_000);
@@ -46,7 +48,7 @@ test('the shipped bundle defines no door, no worker and no manifest link', () =>
 
 test('the shipped exe holds none of the test build\'s variables or commands', () => {
   const exe = readFileSync(shippedExe());
-  for (const s of ['OW_DESKTOP_TEST_GRANT', 'OW_DESKTOP_DEBUG_PORT', 'OW_DESKTOP_DATA_DIR', 'OW_DESKTOP_ONE_TRIP', 'OW_DESKTOP_UPDATE_FEED', 'OW_DESKTOP_OPEN_LOG_ONLY', 'OW_DESKTOP_HIDDEN', 'OW_DESKTOP_UPDATE_PRESS', 'OW_DESKTOP_SAVE_TO', 'keel-staging', 'remote-debugging-port']) {
+  for (const s of ['OW_DESKTOP_TEST_GRANT', 'OW_DESKTOP_DEBUG_PORT', 'OW_DESKTOP_DATA_DIR', 'OW_DESKTOP_ONE_TRIP', 'OW_DESKTOP_UPDATE_FEED', 'OW_DESKTOP_OPEN_LOG_ONLY', 'OW_DESKTOP_HIDDEN', 'OW_DESKTOP_UPDATE_PRESS', 'OW_DESKTOP_SAVE_TO', 'OW_DESKTOP_TEST_DRAWN', 'OW_DESKTOP_TEST_WORK_AREA', 'OW_DESKTOP_TEST_HOLD_HELLO', 'OW_DESKTOP_TEST_REFUSE_CONNECT', 'OW_DESKTOP_TEST_HOLD_CONNECT', 'OW_DESKTOP_TEST_NO_MONITOR', 'keel-staging', 'remote-debugging-port']) {
     expect(exe.includes(Buffer.from(s, 'utf8')), s).toBe(false);
     expect(exe.includes(Buffer.from(s, 'utf16le')), s + ' (utf-16)').toBe(false);
   }
@@ -68,6 +70,7 @@ test('started in place with no arguments: no listening socket in its process tre
   // a copy of this build already running was not started by this run: the check stops none it did not start (NOTE-K)
   expect(pidsOf(exe), 'this build\'s shipped exe is already running: close it first').toEqual([]);
   const env = { ...process.env, OW_DESKTOP_TEST_GRANT: freshDir('shipped-grant'), OW_DESKTOP_DEBUG_PORT: '9333' };
+  runnerOnly();
   const proc = spawn(exe, [], { env, stdio: 'ignore' });
   await sleep(8000);
   const ids = tree(proc.pid!);
@@ -87,6 +90,8 @@ test('attached from outside: no door, no worker, no test grant', async () => {
   test.skip(process.env.OW_SUITE_NO_HKLM === '1', 'OW_SUITE_NO_HKLM=1: HKLM cannot be written on this machine');
   // the shipped exe starts visible (it reads no variable)
   test.skip(!VISIBLE, NEEDS_VISIBLE);
+  // the guard before anything is written (gate 1, A-M1): off the runner it exits here, and nothing is left behind
+  runnerOnly();
   const exe = shippedExe();
   const key = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments';
   const set = spawnSync('powershell', ['-NoProfile', '-Command', `New-Item -Path '${key}' -Force | Out-Null; New-ItemProperty -Path '${key}' -Name '${basename(exe)}' -Value '--remote-debugging-port=9334' -PropertyType String -Force | Out-Null; 'ok'`], { encoding: 'utf8' });

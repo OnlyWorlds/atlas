@@ -1,0 +1,63 @@
+// The standard user the install rows run as when the job is elevated (the bundle job, §6): made in
+// the run with a password made in the run, never kept or printed (it reaches PowerShell by
+// environment only), given read access to the checkout and to RUNNER_TEMP's marker, and removed
+// with its profile at the end. GitHub's hosted runner only (the guard is taken by run.mjs first).
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { runnerOnly } from '../../scripts/runner-guard.cjs';
+import { runAs } from './as-user-run.mjs';
+
+// the guard before anything here can make a user or change an access list (gate 1, A-M1)
+runnerOnly();
+
+const here = dirname(fileURLToPath(import.meta.url));
+const REPO = resolve(here, '..', '..', '..');
+
+function ps(script, env = {}) {
+  return spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', env: { ...process.env, ...env } });
+}
+
+/** Whether this process runs elevated (its token's integrity is high). */
+export function elevated() {
+  return /S-1-16-12288/.test(spawnSync('whoami', ['/groups'], { encoding: 'utf8' }).stdout);
+}
+
+/** Makes the user; its name and password (the password only in the returned object). */
+export function makeUser() {
+  const name = `owrow${randomBytes(3).toString('hex')}`;
+  const pw = `Ow!${randomBytes(18).toString('base64url')}9a`;
+  const r = ps(`$s = ConvertTo-SecureString $env:OW_ROW_PW -AsPlainText -Force; New-LocalUser -Name '${name}' -Password $s -PasswordNeverExpires -AccountNeverExpires | Out-Null; Add-LocalGroupMember -Group 'Users' -Member '${name}'`, { OW_ROW_PW: pw });
+  if (r.status !== 0) throw new Error('the standard user could not be made: ' + r.stderr);
+  // read and run the checkout; read the marker
+  spawnSync('icacls', [REPO, '/grant', `${name}:(OI)(CI)RX`, '/T', '/Q']);
+  const marker = join(process.env.RUNNER_TEMP, 'ow-guard-ok');
+  spawnSync('icacls', [process.env.RUNNER_TEMP, '/grant', `${name}:(RX)`, '/Q']);
+  spawnSync('icacls', [marker, '/grant', `${name}:(R)`, '/Q']);
+  const out = join(process.env.RUNNER_TEMP, 'ow-rows');
+  mkdirSync(out, { recursive: true });
+  spawnSync('icacls', [out, '/grant', `${name}:(OI)(CI)M`, '/Q']);
+  // the node the job uses
+  spawnSync('icacls', [dirname(process.execPath), '/grant', `${name}:(OI)(CI)RX`, '/T', '/Q']);
+  return { name, pw, out };
+}
+
+/** Runs `exe args` as the user, with its own environment (as-user.ps1): as-user-run.mjs. */
+export function asUser(user, exe, args = [], opts = {}) {
+  return runAs(user, exe, args, opts);
+}
+
+/** The user's own folders, read as the user. */
+export function userFolders(user) {
+  const r = asUser(user, 'powershell', ['-NoProfile', '-Command', "[Environment]::GetFolderPath('UserProfile'); [Environment]::GetFolderPath('LocalApplicationData'); [Environment]::GetFolderPath('ApplicationData')"], { tag: 'folders' });
+  const [home, local, roaming] = r.output.trim().split(/\r?\n/).map((s) => s.trim());
+  return { home, local, roaming };
+}
+
+/** Removes the user and its profile. */
+export function removeUser(user) {
+  ps(`Get-CimInstance Win32_UserProfile | Where-Object { $_.LocalPath -like '*\\${user.name}' } | Remove-CimInstance; Remove-LocalUser -Name '${user.name}'`);
+}

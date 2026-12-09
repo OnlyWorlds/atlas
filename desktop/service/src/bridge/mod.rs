@@ -66,6 +66,10 @@ enum Door {
     Stopped,
     NotRunning,
     NotOurs,
+    /// Bundle job §2c: the service answered the hello with another version than this bridge's own.
+    /// Nothing more is sent on that connection; every call gets the `updated` sentence until a look
+    /// finds a service of this bridge's own version.
+    Updated,
 }
 
 struct Link {
@@ -96,6 +100,8 @@ pub struct Bridge {
     /// Held across an attach and the `ow/call` sent under it, so no attach under another name
     /// comes between them (gate 1, P-S6).
     turn: tokio::sync::Mutex<()>,
+    /// Whether the bridge has said, once, on its own standard error, that it refuses (§2c).
+    refusing: AtomicBool,
 }
 
 type B = Arc<Bridge>;
@@ -128,6 +134,7 @@ where
         open: Mutex::new(HashMap::new()),
         link_lock: tokio::sync::Mutex::new(()),
         turn: tokio::sync::Mutex::new(()),
+        refusing: AtomicBool::new(false),
     });
     // beside the reading: look for the service, and start it when none runs (§2c)
     let b2 = b.clone();
@@ -479,6 +486,17 @@ impl Bridge {
         let hello = json!({"token": token, "role": "bridge", "pid": std::process::id()});
         let r = self.request(&link, "ow/hello", hello, HELLO_WAIT.min(left)).await;
         match r {
+            // bundle job §2c: the service's version is read in the hello's answer, before anything
+            // else is sent; another version than this bridge's own closes the connection
+            Some(v) if v.get("result").is_some() && v.pointer("/result/version").and_then(Value::as_str) != Some(self.opts.version.as_str()) => {
+                link.sender.close();
+                link.alive.store(false, Ordering::SeqCst);
+                if !self.refusing.swap(true, Ordering::SeqCst) {
+                    let theirs = v.pointer("/result/version").and_then(Value::as_str).unwrap_or("none");
+                    eprintln!("onlyworlds-service {} (bridge): the service answers version {theirs}; every call is answered `updated` until this AI app is opened again", self.opts.version);
+                }
+                return Err(Door::Updated);
+            }
             Some(v) if v.get("result").is_some() => {
                 *self.link.lock().unwrap() = Some(link);
                 *self.door.lock().unwrap() = Door::Linked;
@@ -612,6 +630,7 @@ impl Bridge {
             _ => match self.door_state() {
                 Door::Stopped => S::Stopped,
                 Door::NotOurs => S::NotOurs,
+                Door::Updated => S::Updated,
                 Door::NotRunning if (self.opts.kept_stopped)() => S::Stopped,
                 Door::NotRunning => S::NotRunning,
                 Door::Looking | Door::Starting(_) | Door::Linked => S::Starting,
@@ -735,6 +754,7 @@ impl Bridge {
             match self.door_state() {
                 Door::Stopped => return sentence(S::Stopped),
                 Door::NotOurs => return sentence(S::NotOurs),
+                Door::Updated => return sentence(S::Updated),
                 Door::NotRunning => {
                     if (self.opts.kept_stopped)() {
                         return sentence(S::Stopped);

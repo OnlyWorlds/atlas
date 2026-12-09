@@ -1,0 +1,21 @@
+# gate 1's Windows plants on the test build of 46797047, 2026-12-06T07:01:48+01:00
+  ✘  1 suite\window\gate1.spec.ts:55:5 › A-M1: a hidden window resized in a stream while events and holds arrive never freezes (bound: 60 s) (34.6s)
+  ✘  2 suite\window\gate1.spec.ts:120:5 › A-S1: the service's data folder is fenced from Atlas: a pick that is it, holds it or sits inside it is refused (4.2s)
+  ✘  3 suite\window\gate1.spec.ts:142:5 › A-S2: beside an exe run in place, the service's three files cannot be written (4.6s)
+  ✘  4 suite\window\gate1.spec.ts:171:5 › A-S3: the shell refuses a Reset with no world: the always list keeps the name in every world (11.5s)
+  ✘  5 suite\window\gate1.spec.ts:198:5 › B-M4: Start from the stopped look with no door: the service starts, and nothing says it did not (7.3s)
+  ✘  6 suite\window\gate1.spec.ts:225:5 › B-M5: a dropped subscription made again keeps the open world: no state without it, the opened row and its narrowing kept (27.8s)
+  ✘  7 suite\window\gate1.spec.ts:264:5 › B-S3: a held world opened again while the service is stopped: its foot and its lines, as the service holds them (17.4s)
+  8 failed
+
+# B-S7's plant, reworked, on the test build of 46797047, 2026-12-06T07:04:45+01:00
+  ✘  1 suite\window\gate1.spec.ts:290:5 › B-S7: a vault value the shell cannot resolve is tried again on the 5 s clock, resolving it again (23.5s)
+  1 failed
+
+# A-M1's plant in its final form, on the shell and page of 46797047, 2026-12-06T07:41:06+01:00
+A-M1: frozen after 17 resizes, still frozen 30 s later; 1332 reads
+  ✘  1 suite\window\gate1.spec.ts:55:5 › A-M1: a hidden window resized in a stream while events and holds arrive never freezes (bound: 60 s) (1.1m)
+  1) suite\window\gate1.spec.ts:55:5 › A-M1: a hidden window resized in a stream while events and holds arrive never freezes (bound: 60 s) 
+      119 |     console.log(`A-M1: ${said.trim()}; ${reads} reads`);
+  1 failed
+    suite\window\gate1.spec.ts:55:5 › A-M1: a hidden window resized in a stream while events and holds arrive never freezes (bound: 60 s) 

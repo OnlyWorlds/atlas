@@ -48,6 +48,57 @@ mod g2_m1 {
         assert!(s.status.success(), "mklink /J: {}", String::from_utf8_lossy(&s.stdout));
     }
 
+    /// The junctions a test made, removed when it is dropped: on every way out, a failure and a panic
+    /// included (the owner's rulings after the runner's first run, 1). Each is removed as the link
+    /// alone (`remove_dir`, RemoveDirectoryW on the junction), never by walking it: one is a junction
+    /// to a volume's root.
+    struct Links(Vec<PathBuf>);
+
+    impl Links {
+        fn make(&mut self, link: &Path, target: &str) {
+            junction(link, target);
+            self.0.push(link.to_path_buf());
+        }
+        /// One taken away before the end (the test puts the folder back in its place).
+        fn remove(&mut self, link: &Path) {
+            std::fs::remove_dir(link).unwrap();
+            self.0.retain(|l| l != link);
+        }
+        /// Every link still held, each removed as the link alone; a line for each that would not go
+        /// (code gate 3, note 1), which is left in place, a link.
+        fn remove_all(&mut self) -> Vec<String> {
+            let mut said = vec![];
+            for l in self.0.drain(..) {
+                if let Err(e) = std::fs::remove_dir(&l) {
+                    said.push(format!(
+                        "g2_m1: the junction {} could not be removed as a link ({e}); it is left in place: remove it alone (rmdir on the link), never by walking it",
+                        l.display()
+                    ));
+                }
+            }
+            said
+        }
+    }
+
+    impl Drop for Links {
+        fn drop(&mut self) {
+            // on standard error, where cargo shows it beside the test's own failure (code gate 3, note 1)
+            for line in self.remove_all() {
+                eprintln!("{line}");
+            }
+        }
+    }
+
+    /// Code gate 3, note 1: a link the guard could not remove is said, by name, never passed over.
+    #[test]
+    fn g3_n1_a_link_the_guard_could_not_remove_is_said() {
+        let gone = crate::tests_anywhere::temp("g3n1").join("no-link-here");
+        let mut links = Links(vec![gone.clone()]);
+        let said = links.remove_all();
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].contains(&gone.display().to_string()), "{said:?}");
+    }
+
     fn outside_body(world: &Path) -> String {
         let orig = std::fs::read_to_string(world.join(REL.replace('/', "\\"))).unwrap();
         let mut v: Value = serde_json::from_str(&orig).unwrap();
@@ -63,7 +114,11 @@ mod g2_m1 {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn the_files_read_follows_no_volume_junction_or_mount_point() {
         crate::tests_anywhere::child_paths();
-        let dir = crate::tests_anywhere::temp("g2m1-glue");
+        // the folders by their final paths, as the service gives them to the child (the runner's first
+        // run, R3: there TEMP is spelled with 8.3 short names, and a folder given so made every file
+        // read `gone`, the plants below included, for that reason alone)
+        let final_of = |p: &Path| crate::paths::plain(&std::fs::canonicalize(p).unwrap());
+        let dir = final_of(&crate::tests_anywhere::temp("g2m1-glue"));
         let world = dir.join("world");
         crate::tests_anywhere::copy_dir(&crate::tests_anywhere::fixtures().join("practice-world"), &world);
         let outside = dir.join("outside");
@@ -83,6 +138,10 @@ mod g2_m1 {
             |_| {},
         )
         .unwrap();
+        // every junction this test makes, removed on every way out: declared after `dir` and `child`,
+        // so dropped before them (Rust drops locals in reverse order), and each junction goes before
+        // the child is ended
+        let mut links = Links(vec![]);
         let folder = win(&world);
         let r = child.ask("whole", json!({"set": 1, "folder": folder})).await.unwrap();
         assert!(r["paths"].as_array().unwrap().iter().any(|p| p == REL));
@@ -90,19 +149,39 @@ mod g2_m1 {
         // 1. a junction to a volume GUID path in place of a folder on the file's path
         let chars = world.join("elements").join("character");
         std::fs::rename(&chars, world.join("elements").join("character-moved")).unwrap();
-        junction(&chars, &by_volume(&outchars));
+        links.make(&chars, &by_volume(&outchars));
+        // the plant is made: read through the junction by this process, the outside text is there
+        // (else the machine cannot make it, and the check says so and skips: never green on a plant
+        // it did not make)
+        if !std::fs::read_to_string(world.join(REL.replace('/', "\\"))).map(|t| t.contains(OUTSIDE)).unwrap_or(false) {
+            eprintln!("skipped: a junction to a volume GUID path cannot be read through on this machine, so the plant is not made");
+            child.end();
+            return;
+        }
         let r = child.ask("files", json!({"set": 2, "base": 1, "folder": folder, "paths": [REL]})).await.unwrap();
         let c = child.ask("client", json!({"set": 2, "client": 2})).await.unwrap();
         assert_eq!(r["results"][REL], "gone", "a file under a volume GUID junction is not read: {}", r["results"]);
         assert!(!c.to_string().contains(OUTSIDE), "the outside text reached the report: {c}");
-        std::fs::remove_dir(&chars).unwrap();
+        links.remove(&chars);
         std::fs::rename(world.join("elements").join("character-moved"), &chars).unwrap();
 
         // 2. a mount point (a junction to the volume's root) inside the world, and a path through it
         //    to the outside file (the files read takes the paths it is given)
         let mnt = world.join("elements").join("mnt");
-        junction(&mnt, &volume_of(&world));
+        links.make(&mnt, &volume_of(&world));
         let through = format!("elements/mnt/{}", win(&outchars.join("admiral-fluffington--61946b54.json"))[3..].replace('\\', "/"));
+        // the plant is made: the outside file read through the mount point by this process
+        if !std::fs::read_to_string(world.join(through.replace('/', "\\"))).map(|t| t.contains(OUTSIDE)).unwrap_or(false) {
+            eprintln!("skipped: the volume's root cannot be read through a junction on this machine, so the mount point plant is not made");
+            child.end();
+            return;
+        }
+        // a failure planted here by the bundle's check (b00-junction-guard): with the mount point made,
+        // the test fails, and nothing of it may be left a link (the owner's rulings after the runner's
+        // first run, 1)
+        if std::env::var_os("OW_TEST_G2M1_FAIL").is_some() {
+            panic!("planted failure (OW_TEST_G2M1_FAIL), with the mount point made");
+        }
         let r = child.ask("files", json!({"set": 3, "base": 1, "folder": folder, "paths": [through]})).await.unwrap();
         assert_eq!(r["results"][&through], "gone", "a file through a mount point is not read: {}", r["results"]);
         let c = child.ask("client", json!({"set": 3, "client": 3})).await.unwrap();
@@ -111,7 +190,7 @@ mod g2_m1 {
         let r = child.ask("files", json!({"set": 4, "base": 1, "folder": folder, "paths": [REL]})).await.unwrap();
         assert_eq!(r["results"][REL], "read", "{}", r["results"]);
         child.end();
-        let _ = std::fs::remove_dir(&mnt);
+        links.remove(&mnt);
     }
 
     /// End to end, as gate 2 ran it: a file written in place, and 120 ms later its folder swapped for
@@ -143,7 +222,8 @@ mod g2_m1 {
         tokio::time::sleep(Duration::from_millis(120)).await;
         let chars = world.join("elements").join("character");
         std::fs::rename(&chars, world.join("elements").join("moved")).unwrap();
-        junction(&chars, &by_volume(&outchars));
+        let mut links = Links(vec![]);
+        links.make(&chars, &by_volume(&outchars));
         for _ in 0..30 {
             tokio::time::sleep(Duration::from_millis(100)).await;
             let r = a.call("search_elements", json!({"query": "Snoot"}), 20_000);
@@ -152,7 +232,7 @@ mod g2_m1 {
         }
         let rec = c.call("ow/record", json!({"world": wid, "limit": 500})).await.to_string();
         assert!(!rec.contains(OUTSIDE), "a record line holds the outside text");
-        let _ = std::fs::remove_dir(&chars);
+        links.remove(&chars);
         a.close();
         c.close();
     }
@@ -546,8 +626,8 @@ mod p_s3_partly {
             }
         }
         assert!(held, "the drop's allow list was written");
-        let held_tmp = data.join(format!("{}.tmp", crate::paths::HELD));
-        let allow_tmp = data.join(format!("{}.tmp", crate::paths::ALLOW));
+        let held_tmp = data.join(format!("{}.{}.tmp", crate::paths::HELD, std::process::id())); // the temporary file is this process's own (gate 1, B-S3)
+        let allow_tmp = data.join(format!("{}.{}.tmp", crate::paths::ALLOW, std::process::id())); // the temporary file is this process's own (gate 1, B-S3)
         std::fs::create_dir_all(&held_tmp).unwrap();
         std::fs::create_dir_all(&allow_tmp).unwrap();
         std::fs::write(&go, b"").unwrap();

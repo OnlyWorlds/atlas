@@ -3,7 +3,7 @@
 //! and its refusals, the version line.
 
 use crate::errors::{FsError, FsResult};
-use crate::fsops::{main_only, Desc, Fs};
+use crate::fsops::{atlas_only, Desc, Fs};
 use crate::grants::{resolve_on_disk, GrantKind};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tauri::webview::{NewWindowFeatures, NewWindowResponse};
-use tauri::{AppHandle, Manager, State, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry};
+use tauri::{AppHandle, Manager, State, Url, Webview, WebviewUrl, WebviewWindowBuilder, Wry};
 
 pub const APP_HOST: &str = "tauri.localhost";
 const ACTION_ROUTES: [&str; 5] = ["#/open", "#/join", "#/try-demo", "#/start", "#/bring-in"];
@@ -154,7 +154,7 @@ pub fn restore_hash() -> String {
 
 #[tauri::command(async)]
 pub fn shell_hash(webview: Webview, hash: String) -> FsResult<()> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     if !(hash.is_empty() || hash.starts_with('#')) || hash.len() > 8192 {
         return Err(FsError::new("TypeError", "not an address"));
     }
@@ -200,7 +200,7 @@ fn navigation_policy(u: &Url, main: bool) -> bool {
     {
         use std::io::Write;
         if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(boot().data_dir.join("navigation.log")) {
-            let _ = writeln!(f, "{} {}", if main { "main" } else { "aux" }, u.as_str());
+            let _ = writeln!(f, "{} {}", if main { "atlas" } else { "aux" }, u.as_str());
         }
     }
     if is_app_origin(u) {
@@ -251,27 +251,126 @@ fn new_window_policy(app: &AppHandle, u: Url, features: NewWindowFeatures) -> Ne
 /// WebView2's own File System Access roads, taken off in every frame and window (SHOULD-6).
 pub const STRIP_JS: &str = include_str!("../../bridge/strip.js");
 
-pub fn build_main(app: &AppHandle, init_script: String) -> tauri::Result<WebviewWindow> {
+/// The window's label; its two views are `chrome` (the app's page) and `atlas` (Atlas), §2b.
+pub const WINDOW: &str = "onlyworlds";
+/// The app's page's own origin (§2b): a scheme of the shell's own, `http://owwindow.localhost/` on Windows.
+pub const WINDOW_SCHEME: &str = "owwindow";
+pub const WINDOW_HOST: &str = "owwindow.localhost";
+pub const WINDOW_PAGE: &str = "http://owwindow.localhost/window/index.html";
+
+pub fn is_window_origin(u: &Url) -> bool {
+    u.scheme() == "http" && u.host_str() == Some(WINDOW_HOST) && u.port().is_none()
+}
+
+/// The browser arguments both views share, so they share one web view environment and its one
+/// debugging port (§2b): Tauri's own defaults, the test build's port added (P8c).
+fn browser_args() -> String {
+    #[allow(unused_mut)]
+    let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+    #[cfg(feature = "test-build")]
+    if let Some(p) = boot().debug_port {
+        args.push_str(&format!(" --remote-debugging-port={p}"));
+    }
+    args
+}
+
+/// The owner's run 1, S3: the first window fits the work area (`rcWork`) of the monitor it opens on,
+/// not the screen, so the status strip is never under the taskbar. Its outer size is cut to the work
+/// area (the window's own least size still holds), then it is moved inside. The test build's
+/// `OW_DESKTOP_TEST_WORK_AREA` (`x,y,width,height`, device pixels) stands in for the monitor's,
+/// once that monitor is read.
+fn fit_to_work_area(window: &tauri::Window) {
+    use tauri::{PhysicalPosition, PhysicalSize};
+    #[allow(unused_mut)]
+    let mut area = window.current_monitor().ok().flatten().map(|m| {
+        let a = m.work_area();
+        (a.position.x, a.position.y, a.size.width as i32, a.size.height as i32)
+    });
+    // the test build: `OW_DESKTOP_TEST_NO_MONITOR=1` stands in for a monitor read that fails (the
+    // gate of leg 8, N4)
+    #[cfg(feature = "test-build")]
+    if test_env("OW_DESKTOP_TEST_NO_MONITOR").as_deref() == Some("1") {
+        area = None;
+    }
+    #[cfg(feature = "test-build")]
+    if let Some(v) = test_env("OW_DESKTOP_TEST_WORK_AREA") {
+        let n: Vec<i32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        // only in place of a monitor that was read: a failed read is not fitted (the gate of leg 8, N4)
+        if n.len() == 4 && area.is_some() {
+            area = Some((n[0], n[1], n[2], n[3]));
+        }
+    }
+    let Some((ax, ay, aw, ah)) = area else { return };
+    let (Ok(outer), Ok(inner)) = (window.outer_size(), window.inner_size()) else { return };
+    let (ow, oh) = (outer.width as i32, outer.height as i32);
+    if ow > aw || oh > ah {
+        // the frame is what the outer size has over the inner; the inner size is what is set
+        let (fw, fh) = (ow - inner.width as i32, oh - inner.height as i32);
+        let _ = window.set_size(PhysicalSize::new((ow.min(aw) - fw).max(1) as u32, (oh.min(ah) - fh).max(1) as u32));
+    }
+    let (Ok(outer), Ok(pos)) = (window.outer_size(), window.outer_position()) else { return };
+    let (ow, oh) = (outer.width as i32, outer.height as i32);
+    let x = pos.x.max(ax).min((ax + aw - ow).max(ax));
+    let y = pos.y.max(ay).min((ay + ah - oh).max(ay));
+    if (x, y) != (pos.x, pos.y) {
+        let _ = window.set_position(PhysicalPosition::new(x, y));
+    }
+}
+
+/// The one window, with its two views: the app's page filling it, Atlas laid over the world side.
+pub fn build_window(app: &AppHandle, init_script: String) -> tauri::Result<(tauri::Window, Webview)> {
+    use tauri::{LogicalSize, PhysicalPosition, PhysicalSize};
     let b = boot();
-    let app2 = app.clone();
-    let mut wb = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-        .title("Atlas · OnlyWorlds")
+    let window = tauri::window::WindowBuilder::new(app, WINDOW)
+        .title("OnlyWorlds")
         .inner_size(1280.0, 860.0)
-        .min_inner_size(480.0, 360.0)
-        // the test build's hidden start: created and rendering, never shown, never focused
-        .visible(!b.hidden)
+        .min_inner_size(680.0, 480.0)
+        // made hidden, fitted to the work area, then shown (S3); the test build's hidden start: the
+        // whole window, both views, created and rendering, never shown
+        .visible(false)
         .focused(!b.hidden)
+        .build()?;
+    fit_to_work_area(&window);
+    // read here, on the main thread, once (the flash's handle; gate 1, A-M1)
+    if let Ok(h) = window.hwnd() {
+        let _ = WINDOW_HWND.set(h.0 as isize);
+    }
+    let inner = window.inner_size()?;
+    let scale = window.scale_factor()?;
+    let r = layout(inner.width as i64, inner.height as i64, scale);
+    // the app's page: the window whole, its own origin, no drag and drop, no navigation, no new window
+    let chrome = tauri::webview::WebviewBuilder::new(crate::panel::CHROME, WebviewUrl::CustomProtocol(Url::parse(WINDOW_PAGE).unwrap()))
+        .initialization_script_for_all_frames(STRIP_JS)
+        .initialization_script(CHROME_JS)
+        .disable_drag_drop_handler()
+        .data_directory(b.data_dir.clone())
+        .additional_browser_args(&browser_args())
+        .zoom_hotkeys_enabled(false)
+        .focused(!b.hidden)
+        .on_navigation(|u| {
+            log_navigation("chrome", u);
+            u.as_str() == WINDOW_PAGE
+        })
+        .on_new_window(|u, _| {
+            log_navigation("chrome-new", &u);
+            NewWindowResponse::Deny
+        });
+    let chrome = window.add_child(chrome, PhysicalPosition::new(0, 0), PhysicalSize::new(inner.width, inner.height))?;
+    let _ = LogicalSize::new(0.0, 0.0);
+    // Atlas: the port's page, at the port's address, with everything the port's shell did for its window
+    let app2 = app.clone();
+    let mut wb = tauri::webview::WebviewBuilder::new(crate::panel::ATLAS, WebviewUrl::App("index.html".into()))
         // WebView2's own roads off in every frame first (SHOULD-6), then the adapter in the main frame
         .initialization_script_for_all_frames(STRIP_JS)
         .initialization_script(init_script)
+        .initialization_script(OBSERVE_JS)
         .disable_drag_drop_handler()
         // WebView2 keeps its profile in an EBWebView folder it makes inside this one
         .data_directory(b.data_dir.clone())
+        .additional_browser_args(&browser_args())
+        .focused(!b.hidden)
         .on_navigation(|u| navigation_policy(u, true))
-        .on_new_window(move |u, f| new_window_policy(&app2, u, f))
-        .on_document_title_changed(|w, t| {
-            let _ = w.set_title(&t);
-        });
+        .on_new_window(move |u, f| new_window_policy(&app2, u, f));
     // S5 (measured: scripts/measure-downloads.mjs): a saved file lands in the
     // person's Downloads under its own name, as in Chrome, so WebView2's own
     // download is allowed as it is, in both builds. The test build logs it.
@@ -290,16 +389,154 @@ pub fn build_main(app: &AppHandle, init_script: String) -> tauri::Result<Webview
         }
         true
     });
-    // Tauri's own defaults, kept; the test build's debugging port added (P8c).
-    #[allow(unused_mut)]
-    let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
-    #[cfg(feature = "test-build")]
-    if let Some(p) = b.debug_port {
-        args.push_str(&format!(" --remote-debugging-port={p}"));
+    let atlas = window.add_child(wb, PhysicalPosition::new(r.x as i32, r.y as i32), PhysicalSize::new(r.width.max(1) as u32, r.height.max(1) as u32))?;
+    let _ = chrome;
+    // fitted, now shown (S3), and Atlas focused as it was when the window was made shown
+    if !b.hidden {
+        let _ = window.show();
+        let _ = window.set_focus();
+        let _ = atlas.set_focus();
     }
-    wb = wb.additional_browser_args(&args);
-    wb.build()
+    Ok((window, atlas))
 }
+
+fn log_navigation(_view: &str, _u: &Url) {
+    #[cfg(feature = "test-build")]
+    {
+        use std::io::Write;
+        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(boot().data_dir.join("navigation.log")) {
+            let _ = writeln!(f, "{} {}", _view, _u.as_str());
+        }
+    }
+}
+
+/// Rounded half up to a whole device pixel, once (§2b).
+fn half_up(x: f64) -> i64 {
+    (x + 0.5).floor() as i64
+}
+
+/// §2b: from the window's inner size in device pixels (W by H) and its scale s, the panel's width is
+/// the larger of W/3 and 360·s; Atlas's rectangle is left 0, top 70·s, width W less the panel's,
+/// height H less its top less 28·s. Each value rounded half up, once, here.
+pub fn layout(w: i64, h: i64, s: f64) -> crate::panel::Rect {
+    let third = half_up(w as f64 / 3.0);
+    let min = half_up(360.0 * s);
+    let panel = third.max(min);
+    let top = half_up(70.0 * s);
+    let strip = half_up(28.0 * s);
+    crate::panel::Rect { x: 0, y: top, width: (w - panel).max(0), height: (h - top - strip).max(0), panel_width: panel, scale: s }
+}
+
+/// The shell places both views on every resize, maximize, restore and change of scale (§2b), and
+/// gives the app's page the same numbers.
+pub fn place(app: &AppHandle) {
+    use tauri::{PhysicalPosition, PhysicalSize};
+    let Some(window) = app.get_window(WINDOW) else { return };
+    let (Ok(inner), Ok(scale)) = (window.inner_size(), window.scale_factor()) else { return };
+    let r = layout(inner.width as i64, inner.height as i64, scale);
+    if let Some(c) = app.get_webview(crate::panel::CHROME) {
+        let _ = c.set_position(PhysicalPosition::new(0, 0));
+        let _ = c.set_size(PhysicalSize::new(inner.width, inner.height));
+    }
+    if let Some(a) = app.get_webview(crate::panel::ATLAS) {
+        let _ = a.set_position(PhysicalPosition::new(r.x as i32, r.y as i32));
+        let _ = a.set_size(PhysicalSize::new(r.width.max(1) as u32, r.height.max(1) as u32));
+    }
+    if let Some(p) = app.try_state::<std::sync::Arc<crate::panel::Panel>>() {
+        p.set_rect(r);
+        // shown and not minimized: the page is drawn (a hidden test build counts as drawn, §2c); the
+        // test build's switch stands in for both, so a hidden window can be minimized and restored
+        let (visible, minimized) = (window.is_visible(), window.is_minimized());
+        let drawn = crate::panel::test_drawn().unwrap_or_else(|| boot().hidden || (*visible.as_ref().unwrap_or(&true) && !*minimized.as_ref().unwrap_or(&false)));
+        if p.set_drawn(drawn) {
+            // the test build writes each change and what the window said, so a visible run can tell
+            // what flipped `drawn` (the owner's run 1 met M1 in an app never minimized)
+            #[cfg(feature = "test-build")]
+            {
+                use std::io::Write;
+                if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(boot().data_dir.join("drawn.log")) {
+                    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+                    let _ = writeln!(f, "{ms} drawn={drawn} visible={visible:?} minimized={minimized:?} switch={:?}", crate::panel::test_drawn());
+                }
+            }
+        }
+    }
+}
+
+/// The window's title (§2b): set by the shell from the bar's name, never from Atlas's page title. A
+/// setter only: it posts to the main thread and never waits, and the title is never read back (a
+/// getter waits on the main thread; gate 1, A-M1).
+pub fn set_title(app: &AppHandle, title: &str) {
+    if let Some(w) = app.get_window(WINDOW) {
+        let _ = w.set_title(title);
+    }
+}
+
+/// The window's own handle, read once on the main thread when the window is made, so the flash never
+/// asks the window for it (a getter waits on the main thread; gate 1, A-M1).
+static WINDOW_HWND: std::sync::OnceLock<isize> = std::sync::OnceLock::new();
+
+/// While a question is open and the window is not in front, its taskbar button flashes until it is (§2c).
+pub fn flash_for_question() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FlashWindowEx, GetForegroundWindow, FLASHWINFO, FLASHW_TIMERNOFG, FLASHW_TRAY};
+    if boot().hidden {
+        return;
+    }
+    let Some(&h) = WINDOW_HWND.get() else { return };
+    let hwnd = h as windows_sys::Win32::Foundation::HWND;
+    unsafe {
+        if GetForegroundWindow() == hwnd {
+            return;
+        }
+        let fi = FLASHWINFO { cbSize: std::mem::size_of::<FLASHWINFO>() as u32, hwnd, dwFlags: FLASHW_TRAY | FLASHW_TIMERNOFG, uCount: 0, dwTimeout: 0 };
+        FlashWindowEx(&fi);
+    }
+}
+
+/// `F6`: focus to the other view, to where it last was there or else its first press (§2k).
+pub fn focus_view(app: &AppHandle, label: &str) {
+    if let Some(v) = app.get_webview(label) {
+        let _ = v.set_focus();
+        let js = if label == crate::panel::CHROME { "window.__owFocusBack && window.__owFocusBack()" } else { "window.__owFocusBack && window.__owFocusBack()" };
+        let _ = v.eval(js);
+    }
+}
+
+/// Show the file (§2b, §7.10): the system's file manager with the file selected. The test build with
+/// `OW_DESKTOP_OPEN_LOG_ONLY` writes a line holding the file's path to `opened.log` and opens nothing.
+pub fn show_in_explorer(file: &Path) -> Result<(), String> {
+    let shown = explorer_path(&file.to_string_lossy());
+    let b = boot();
+    #[cfg(feature = "test-build")]
+    {
+        use std::io::Write;
+        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(b.data_dir.join("opened.log")) {
+            let _ = writeln!(f, "select {shown}");
+        }
+    }
+    if b.open_log_only {
+        return Ok(());
+    }
+    use std::os::windows::process::CommandExt;
+    // by its full path in the system's Windows folder, never found by a search that starts in the
+    // app's own folder (gate 1, A-N4)
+    let explorer = windows_folder().ok_or_else(|| "no Windows folder".to_string())?.join("explorer.exe");
+    std::process::Command::new(explorer).raw_arg(format!("/select,\"{shown}\"")).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// The system's Windows folder, as the system gives it (none if it gives none).
+fn windows_folder() -> Option<PathBuf> {
+    use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
+    let mut buf = vec![0u16; 1024];
+    let n = unsafe { GetSystemWindowsDirectoryW(buf.as_mut_ptr(), buf.len() as u32) } as usize;
+    (n > 0 && n < buf.len()).then(|| PathBuf::from(String::from_utf16_lossy(&buf[..n])))
+}
+
+/// The app's page's own script in its view: nothing but the focus it gives back on `F6`.
+const CHROME_JS: &str = "";
+/// The shell's script in the `atlas` view (§8.4): reads the address, the registry and the vault entry
+/// Atlas keeps, and tells the shell which world is open. It changes nothing of Atlas.
+pub const OBSERVE_JS: &str = include_str!("../../bridge/observe.js");
 
 // ---- the close gate (S4, §8) ----
 
@@ -323,7 +560,7 @@ pub fn start_gate(app: &AppHandle, purpose: &'static str) {
     *gate.purpose.lock().unwrap() = Some(purpose);
     gate.answered.store(false, Ordering::SeqCst);
     let gen = gate.gen.fetch_add(1, Ordering::SeqCst) + 1;
-    if let Some(w) = app.get_webview_window("main") {
+    if let Some(w) = app.get_webview(crate::panel::ATLAS) {
         let js = format!("window.__owShell ? window.__owShell.__gate('{purpose}', {gen}) : window.__TAURI_INTERNALS__.invoke('shell_leave', {{ outcome: 'failed', gen: {gen} }})");
         if w.eval(js).is_err() {
             answer(app, "failed", gen);
@@ -356,11 +593,11 @@ pub fn hidden_dialog(title: &str, text: &str, buttons: &[&str]) -> bool {
 }
 
 pub fn ask(app: &AppHandle, text: &str, yes: &str, no: &str) -> bool {
-    ask_in(app.get_webview_window("main").as_ref(), text, yes, no)
+    ask_in(app.get_window(WINDOW).as_ref(), text, yes, no)
 }
 
 /// A question of the shell's, titled "OnlyWorlds", parented to the window (a task dialog, its buttons named).
-pub fn ask_in(parent: Option<&WebviewWindow>, text: &str, yes: &str, no: &str) -> bool {
+pub fn ask_in(parent: Option<&tauri::Window>, text: &str, yes: &str, no: &str) -> bool {
     if hidden_dialog(words::TITLE, text, &[yes, no]) {
         return false;
     }
@@ -406,7 +643,7 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
 
 #[tauri::command(async)]
 pub fn shell_leave(app: AppHandle, webview: Webview, outcome: String, gen: u32) -> FsResult<()> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     let o = match outcome.as_str() {
         "saved" => "saved",
         "landing" => "landing",
@@ -430,15 +667,31 @@ pub fn refused(p: &Path) -> bool {
 pub fn guard() -> crate::grants::Guard {
     let b = boot();
     let exact = exact_folders();
+    let mut app = vec![b.data_dir.clone()];
+    app.extend(service_folders());
     // P18: the install folder is fenced whole only when the exe runs from the installer's own folder;
     // anywhere else (a test exe in place, a bare exe in Downloads) its folder stays grantable, and
-    // only an .exe, a .dll or the exe's own file beside it is refused.
+    // only an .exe, a .dll, the exe's own file or the service's three files beside it are refused.
     if runs_installed() {
-        crate::grants::Guard { app: vec![b.data_dir.clone(), b.install_dir.clone()], exact, beside_exe: None }
+        app.push(b.install_dir.clone());
+        crate::grants::Guard { app, exact, beside_exe: None }
     } else {
         let exe = std::env::current_exe().ok().and_then(|e| e.file_name().map(|n| n.to_string_lossy().to_lowercase())).unwrap_or_default();
-        crate::grants::Guard { app: vec![b.data_dir.clone()], exact, beside_exe: Some((b.install_dir.clone(), exe)) }
+        crate::grants::Guard { app, exact, beside_exe: Some((b.install_dir.clone(), exe)) }
     }
+}
+
+/// The service's data folder (its token, its always list, its held worlds, its logs), fenced from
+/// Atlas as the app's own data folder is (gate 1, A-S1): the shipped build's
+/// `%LOCALAPPDATA%\OnlyWorlds\service`, the test build's `service` in the test data folder and the
+/// folder `OW_SERVICE_DATA_DIR` names. Each as spelled and as it resolves on disk.
+fn service_folders() -> Vec<PathBuf> {
+    let mut out = vec![crate::panel::service_data_dir()];
+    #[cfg(feature = "test-build")]
+    out.push(boot().data_dir.join("service"));
+    let resolved: Vec<PathBuf> = out.iter().filter_map(|p| fs::canonicalize(p).ok()).collect();
+    out.extend(resolved);
+    out
 }
 
 /// The folders refused when picked exactly: the home folder and the tops of Desktop, Documents and Downloads.
@@ -510,7 +763,7 @@ fn known_folder(name: &str) -> Option<PathBuf> {
 /// a handle the adapter made; `id` is not taken (said in the report).
 #[tauri::command(async)]
 pub fn pick_folder(app: AppHandle, webview: Webview, fsx: State<'_, Fs>, start_in: Option<String>, start_in_token: Option<String>) -> FsResult<Desc> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     let b = boot();
     if let Some(g) = b.test_grant.as_ref() {
         // §9.4: the test grant passes the dialog's refusals, and no dialog opens
@@ -533,7 +786,7 @@ pub fn pick_folder(app: AppHandle, webview: Webview, fsx: State<'_, Fs>, start_i
     if let Some(s) = start {
         d = d.set_directory(s);
     }
-    if let Some(w) = app.get_webview_window("main") {
+    if let Some(w) = app.get_window(WINDOW) {
         d = d.set_parent(&w);
     }
     let picked = d.pick_folder().ok_or_else(FsError::abort)?;
@@ -543,7 +796,7 @@ pub fn pick_folder(app: AppHandle, webview: Webview, fsx: State<'_, Fs>, start_i
     }
     if refused(&c) {
         let mut m = rfd::MessageDialog::new().set_title(words::TITLE).set_description(words::REFUSED_FOLDER).set_level(rfd::MessageLevel::Info).set_buttons(rfd::MessageButtons::Ok);
-        if let Some(w) = app.get_webview_window("main") {
+        if let Some(w) = app.get_window(WINDOW) {
             m = m.set_parent(&w);
         }
         m.show();
@@ -559,7 +812,7 @@ pub fn pick_folder(app: AppHandle, webview: Webview, fsx: State<'_, Fs>, start_i
 /// it, through the same refusals, and opens no dialog (round B §7.7).
 #[tauri::command(async)]
 pub fn pick_save_file(app: AppHandle, webview: Webview, fsx: State<'_, Fs>, suggested_name: Option<String>, filter_name: Option<String>, filter_exts: Option<String>) -> FsResult<Desc> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     #[allow(unused_mut)]
     let mut chosen: Option<PathBuf> = None;
     #[cfg(feature = "test-build")]
@@ -582,7 +835,7 @@ pub fn pick_save_file(app: AppHandle, webview: Webview, fsx: State<'_, Fs>, sugg
                     d = d.add_filter(filter_name.unwrap_or_else(|| "Files".into()), &list);
                 }
             }
-            if let Some(w) = app.get_webview_window("main") {
+            if let Some(w) = app.get_window(WINDOW) {
                 d = d.set_parent(&w);
             }
             d.save_file().ok_or_else(FsError::abort)?
@@ -622,13 +875,13 @@ fn save_refused(p: &Path) -> bool {
 
 #[tauri::command(async)]
 pub fn vault_keep(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<String> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     fsx.store.lock().unwrap().keep(&token)
 }
 
 #[tauri::command(async)]
 pub fn vault_load(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<Option<Desc>> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     let mut store = fsx.store.lock().unwrap();
     // unknown: an error here, `undefined` to Atlas (the adapter's rebuild catches it)
     let Some(entry) = store.load(&token) else { return Err(FsError::unknown_token()) };
@@ -650,7 +903,7 @@ pub fn vault_load(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResu
 
 #[tauri::command(async)]
 pub fn vault_drop(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<()> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     fsx.store.lock().unwrap().drop_token(&token)
 }
 
@@ -667,7 +920,7 @@ pub fn write_version_line(version: &str) {
 
 #[tauri::command(async)]
 pub fn reveal_folder(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<()> {
-    main_only(&webview)?;
+    atlas_only(&webview)?;
     let p = {
         let store = fsx.store.lock().unwrap();
         let entry = store.entry(&token)?;
@@ -706,6 +959,11 @@ pub fn reveal_folder(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsR
 }
 
 /// The path Explorer is handed for a folder the disk resolved (verbatim, `\\?\…`).
+/// A path the disk resolved (`\?\…`), written as people and other programs write it.
+pub fn plain_path(verbatim: &str) -> String {
+    explorer_path(verbatim)
+}
+
 fn explorer_path(verbatim: &str) -> String {
     // a mapped drive or a share comes back as \\?\UNC\server\share\…: Explorer takes \\server\share\…
     if let Some(rest) = verbatim.strip_prefix(r"\\?\UNC\") {

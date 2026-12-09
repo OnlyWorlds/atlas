@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-panel-allow-reset"
+description = "Enables the panel_allow_reset command without any pre-configured scope."
+commands.allow = ["panel_allow_reset"]
+
+[[permission]]
+identifier = "deny-panel-allow-reset"
+description = "Denies the panel_allow_reset command without any pre-configured scope."
+commands.deny = ["panel_allow_reset"]

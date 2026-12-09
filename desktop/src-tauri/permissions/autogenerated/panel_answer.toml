@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-panel-answer"
+description = "Enables the panel_answer command without any pre-configured scope."
+commands.allow = ["panel_answer"]
+
+[[permission]]
+identifier = "deny-panel-answer"
+description = "Denies the panel_answer command without any pre-configured scope."
+commands.deny = ["panel_answer"]

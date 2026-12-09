@@ -467,7 +467,9 @@ impl Worker {
         if !ask.is_empty() {
             let counts = self.counts(&ask).await;
             for (i, p) in ask.iter().enumerate() {
-                if counts.get(i).copied().flatten() != Some(true) {
+                // bundle job §2c (over the service's §2f): a name the reader collects as misnamed
+                // counts as a change of the world, so a held world turns unreadable at that change
+                if counts.get(i).copied().flatten() != Some(true) && !misspelled(p) {
                     continue;
                 }
                 if i < n_dirs {
@@ -1408,4 +1410,27 @@ pub fn drop_world(svc: &Svc, id: &str) -> Result<(), (&'static str, String)> {
     drop(c);
     svc.poke();
     Ok(())
+}
+
+/// Whether a changed path's first segment is, folded, `elements`, `spatial` or `world.json`, and is
+/// not written so (bundle job §2c: at `@onlyworlds/sdk` 4.237.0 the reader names such a folder or
+/// file in its report's `misnamed`).
+pub fn misspelled(rel: &str) -> bool {
+    let first = rel.split(['/', '\\']).next().unwrap_or("");
+    let folded = first.to_ascii_lowercase();
+    matches!(folded.as_str(), "elements" | "spatial" | "world.json") && first != folded
+}
+
+#[cfg(test)]
+mod misspelled_tests {
+    #[test]
+    fn folded_first_segment_not_written_so() {
+        use super::misspelled;
+        for yes in ["Elements/", "Elements/event/x.json", "ELEMENTS", "Spatial/", "World.json", "WORLD.JSON"] {
+            assert!(misspelled(yes), "{yes}");
+        }
+        for no in ["elements/", "elements/event/x.json", "spatial/", "world.json", "Element/", "notes/Elements/", "Worlds.json", ""] {
+            assert!(!misspelled(no), "{no}");
+        }
+    }
 }

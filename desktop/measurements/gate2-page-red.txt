@@ -1,0 +1,29 @@
+# gate 2's page plants and note checks on d848e54a (the page as gate 2 read it), 2026-12-06T22:29:30+01:00
+  ✘  1 test\gate2.spec.ts:23:5 › B2-M1: a subscription made again in the same run: the gap's lines read, a line left not yet completed, its problem standing (8.4s)
+  ✘  2 test\gate2.spec.ts:51:5 › B2-S1: while stopped, Attached counts no row that had disconnected before the stop (5.3s)
+  ✓  3 test\gate2.spec.ts:69:5 › A2-N1: the freeze's fix stands: tauri-runtime-wry is built without tracing (Cargo.lock) (7ms)
+  ✘  4 test\gate2.spec.ts:79:5 › B2-N1: focus stays on Allow when the question's folder line goes, and on Read it again when the other elements line goes (311ms)
+  ✘  5 test\gate2.spec.ts:94:5 › B2-N2: an earlier press's answer is drawn when the pointer comes up, not while another press is down (6.5s)
+  ✘  6 test\gate2.spec.ts:115:5 › B2-N3: the scroll the page adds for an arriving question is not the person's: no freeze, no <n> new (5.7s)
+  ✘  7 test\gate2.spec.ts:133:5 › B2-N4: an empty record under All says nothing; a filter that hides every line says so, with Show all (5.5s)
+    Error: the lines made while the subscription was down were never read
+    Expected: "461"
+    Received: "11"
+    Error: a row gone before the stop counted
+    expect(locator).toHaveText(expected) failed
+    Expected: "1"
+    Received: "2"
+    Error: Allow made again: focus moved
+    Expected: true
+    Received: false
+    Error: expect(locator).toHaveAttribute(expected) failed
+    Expected: "true"
+    Error: element(s) not found
+    Error: expect(locator).toHaveCount(expected) failed
+    Expected: 0
+    Received: 1
+    Error: expect(locator).toHaveCount(expected) failed
+    Expected: 0
+    Received: 1
+  6 failed
+  1 passed (46.6s)

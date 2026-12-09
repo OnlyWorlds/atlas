@@ -21,7 +21,22 @@ export async function makeFolderWorld(page: Page, name: string): Promise<{ world
   await page.click('[data-action="create-local"]');
   await page.fill('input[name="world-name"]', name);
   await page.click('[data-modal="create-world"] [data-action="pick"]');
-  await expect(page.locator('[data-role="elements-search"]')).toBeVisible({ timeout: 20000 });
+  // The new world's first screen, in either of Atlas's layouts (the runner's fourth run, R8): the
+  // dialog gone, the world open with its store (as Atlas's own chart-touch.spec.ts waits), and its
+  // name as the page's heading. The element list's box is in the page either way, but on screen only
+  // while the sidebar is a column: with Atlas's view 820 px wide or less (the shell gives Atlas two
+  // thirds of a window under about 1230 px, as on a 1024 x 768 screen) the sidebar is a closed drawer.
+  await expect(page.locator('[data-modal="create-world"]')).toHaveCount(0, { timeout: 20000 });
+  await page.waitForFunction(() => {
+    const api = (window as any).__atlasTestApi;
+    return Boolean(api?.getState().active?.worldId && api.getActiveStore());
+  }, null, { timeout: 20000 });
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible({ timeout: 20000 });
+  const search = page.locator('[data-role="elements-search"]');
+  await expect(search).toBeAttached({ timeout: 20000 });
+  const view = await page.evaluate(() => ({ width: window.innerWidth, drawer: document.body.classList.contains('atlas-narrow-sidebar') }));
+  if (view.drawer) console.log(`makeFolderWorld: Atlas's view is ${view.width} px wide, so its sidebar is a drawer; the element list's box is not on screen`);
+  else await expect(search).toBeVisible({ timeout: 20000 });
   return page.evaluate(() => {
     const st = (window as any).__atlasTestApi.getState();
     const w = st.registry.worlds.find((x: any) => x.id === st.active.worldId);

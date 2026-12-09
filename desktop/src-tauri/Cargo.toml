@@ -16,7 +16,12 @@ test-build = []
 tauri-build = { version = "=2.7.6", features = [] }
 
 [dependencies]
-tauri = { version = "=2.12.7", features = [] }
+# The window does not freeze (gate 1, A-M1) only while tauri-runtime-wry is built without its
+# `tracing` feature: then `eval_script` (every `emit_to`, sent under the panel's lock) posts to the
+# main thread and returns; with `tracing` it waits on the main thread, which takes that lock. Turn no
+# feature on that enables it. The page suite's A2-N1 check reads Cargo.lock for it (gate 2).
+# `unstable`: one window with two web views (job 2, §0)
+tauri = { version = "=2.12.7", features = ["unstable"] }
 tauri-plugin-single-instance = "=2.5.5"
 tauri-plugin-updater = "=2.14.1"
 serde = { version = "1", features = ["derive"] }
@@ -26,12 +31,18 @@ getrandom = "0.2"
 percent-encoding = "2"
 url = "2"
 dirs = "6"
+# job 2: the door's named pipe, as a control client (the version Tauri already builds with)
+tokio = { version = "1", features = ["net", "io-util", "sync", "time", "rt"] }
 # P14: WebView2's script dialogs answered by the shell (the versions wry 0.57.4 builds with)
 webview2-com = "=0.39.1"
 windows-core = "=0.62.2"
 windows-sys = { version = "0.59", features = [
   "Win32_Foundation",
   "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_System_Pipes",
+  "Win32_System_Threading",
+  "Win32_System_SystemInformation",
   "Win32_Storage_FileSystem",
   "Win32_System_Registry",
   "Win32_UI_Shell",

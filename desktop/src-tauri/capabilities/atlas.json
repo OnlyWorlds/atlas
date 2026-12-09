@@ -1,8 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
-  "identifier": "main",
-  "description": "The main window, and only it, reaches the shell's own commands (§8). The second window has no capability, so it reaches none, and no plugin's command (fs, dialog, updater, opener) is given to any window.",
-  "windows": ["main"],
+  "identifier": "atlas",
+  "description": "The `atlas` web view, and only it, reaches the port's own commands (§8) and the two that tell the shell which world is open (job 2, §8.4). Each capability names a web view, never a window (job 2, §2b): the `chrome` view reaches none of these, the second windows have no capability, and no plugin's command (fs, dialog, updater, opener, event) is given to Atlas.",
+  "webviews": [
+    "atlas"
+  ],
   "permissions": [
     "allow-fs-child",
     "allow-fs-list",
@@ -29,6 +31,8 @@
     "allow-signin-open",
     "allow-signin-next",
     "allow-signin-reply",
-    "allow-signin-cancel"
+    "allow-signin-cancel",
+    "allow-window-observed",
+    "allow-window-focus-other"
   ]
 }

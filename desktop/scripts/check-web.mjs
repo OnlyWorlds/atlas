@@ -7,10 +7,11 @@
 //   node desktop/scripts/check-web.mjs [--pin 5387d729]
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { REPO } from './build.mjs';
+import { removeFolder } from '../service/test/lib/links.mjs';
 
 const pin = process.argv.includes('--pin') ? process.argv[process.argv.indexOf('--pin') + 1] : '5387d729';
 
@@ -61,7 +62,7 @@ try {
   try { rmdirSync(link); } catch { /* not made */ }
   if (existsSync(link)) throw new Error('the node_modules junction is still in the worktree; it was not removed, and nothing was deleted');
   spawnSync('git', ['worktree', 'remove', '--force', JSON.stringify(wt)], { cwd: REPO, shell: true });
-  rmSync(work, { recursive: true, force: true });
+  removeFolder(work);
   if (!existsSync(join(REPO, 'node_modules', '.bin'))) throw new Error('the repository node_modules is damaged');
 }
 process.exit(failed ? 1 : 0);

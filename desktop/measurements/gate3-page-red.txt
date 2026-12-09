@@ -1,0 +1,25 @@
+# gate 3's page plants on bdd2470c (the branch as gate 3 read it), 2026-12-07
+
+## G3-S1 and G3-N3: red on the page as it stood
+  ✘  test\gate3.spec.ts › G3-S1: the door gone and back in the same run: the record read down to what the page held, no hole, the pending read completed (8.4s)
+    Error: only the newest 200 read: a hole below them
+    Expected: "312"
+    Received: "212+"
+  ✘  test\gate3.spec.ts › G3-N3: a gap read that fails is tried again by itself, and the pending read is completed (9.2s)
+    Error: the failed gap read was never tried again
+    Expected: "32"
+    Received: "12"
+
+## G3-S2: B2-M1's check, an answered read held after the unanswered one, 399 lines after it in the gap
+  on bdd2470c as it stands (the floor right): green
+  ✓  test\gate2.spec.ts › B2-M1 (502ms)
+  with the floor taken as the newest line alone (store.ts floorOf: `return top;`):
+  ✘  test\gate2.spec.ts › B2-M1 (5.6s)
+    expect(locator).not.toContainText(expected) failed   (the pending read's line: "not yet")
+  ✓  B2-M1's check as it stood at bdd2470c, same plant: green (it could not see guess 21 broken)
+
+## G3-N1: an event folded during the gap read, then an older record answer for the same line
+  on bdd2470c as it stands (guess 22 right): green
+  ✓  test\gate3.spec.ts › G3-N1 (983ms)
+  with a record answer always replacing the line held (store.ts merge: `this.addLine(l);`): red
+  (plant.mjs G3-N1-always-replace, logged in window-planted.jsonl: planted red, removed green)
