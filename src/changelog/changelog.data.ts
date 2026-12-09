@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.69',
+    date: '2026-12-09',
+    theme: 'An import keeps each id to its own type',
+    entries: [
+      {
+        id: 'import-id-own-type',
+        title: 'An import never takes an element of one type for another with the same id',
+        body: 'A record in an import that carries the id of an element of another type in your world is no longer skipped as that element or written over it: it arrives as an element of its own type, and links to that id still name the element you had. A record that repeats an earlier record\'s id is now counted in the review; as before, it arrives with a new id.',
+        tags: ['import'],
+      },
+    ],
+  },
+  {
     version: '1.125.68',
     date: '2026-12-09',
     theme: 'Folder format 0.3.30',
