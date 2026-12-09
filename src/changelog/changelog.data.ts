@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'folder-format-0-3-30',
         title: 'A world folder Atlas writes says folder format 0.3.30',
-        body: 'The standard\'s newest folder format says what a writer does when it is given one id twice. Atlas writes one element at a time and never one id under two types, so nothing it writes changes; a folder it writes now says 0.3.30.',
+        body: 'The standard\'s newest folder format says what a tool that writes a folder does when it is given one id twice. Atlas writes one element at a time and never one id under two types, so nothing it writes changes; a folder it writes now says 0.3.30.',
         tags: ['folder'],
       },
     ],
