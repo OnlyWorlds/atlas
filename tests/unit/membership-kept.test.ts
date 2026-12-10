@@ -157,7 +157,24 @@ describe('the played Character the owner let this key change (keel D387)', () =>
     expect(mayChange(entryNow(), { ...(await folder.getElement(A))!, created_by: 'mem-other' } as never)).toBe(false);
   });
 
-  it('a key that holds no grant sends no extra /me on a pull round', async () => {
+  it('given again after a take-back: the next pull round shows it', async () => {
+    await client.createElement('character', { id: A, name: 'Maarten' });
+    client.keyRole = 'contributor';
+    client.keyMembership = ME;
+    client.keyChangesPlayed = null;
+    const engine = attachSyncEngine(entryNow(), folder)!;
+    await settle();
+    await engine.pullNow();
+    await settle();
+    expect(entryNow().api?.changes_played).toBeNull();
+    client.keyChangesPlayed = A;
+    await engine.pullNow();
+    await settle();
+    await settle();
+    expect(entryNow().api?.changes_played).toBe(A);
+  });
+
+  it('a key whose /me serves no such word sends no extra /me on a pull round', async () => {
     client.keyRole = 'contributor';
     client.keyMembership = ME;
     const engine = attachSyncEngine(entryNow(), folder)!;

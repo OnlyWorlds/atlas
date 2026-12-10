@@ -176,7 +176,7 @@ export function attachSyncEngine(
       // A role that moved, and what this key no longer sees (conv. 151).
       if (currentEngine === engine) void noteRoleNews(entry.id, folder, result);
       // The right to change the played Character (keel D387) can be taken back with nothing in the feed, and a
-      // pull reads /me only on a resync: while the entry holds one, a round that said nothing of it asks /me again.
+      // pull reads /me only on a resync: while the entry follows one, a round that said nothing of it asks /me again.
       if (currentEngine === engine && result.own_changes_played === undefined && !result.transient_blocked && !result.auth_blocked) {
         void recheckPlayedGrant(entry.id, adapter, () => currentEngine === engine);
       }
@@ -479,15 +479,17 @@ async function refreshKeptCount(worldId: string, folder: FolderStore): Promise<v
 const grantChecks = new Map<string, Promise<void>>();
 
 /**
- * While a world's entry holds a played Character's grant (`api.changes_played`), one `GET /me`
- * per round that said nothing of it: a grant taken back is then forgotten at the next round,
- * not at the next push. Single-flight per world; a failed read changes nothing.
+ * While a world's entry follows a played Character's grant (`api.changes_played`, the id or null),
+ * one `GET /me` per round that said nothing of it: a grant given or taken back shows at the next
+ * round, not at the next push. A key whose /me serves no such word (absent) sends none.
+ * Single-flight per world; a failed read changes nothing.
  */
 function recheckPlayedGrant(worldId: string, client: Pick<OwV2ClientAdapter, 'me'>, live: () => boolean): Promise<void> {
   const running = grantChecks.get(worldId);
   if (running) return running;
   const held = getState().registry.worlds.find(w => w.id === worldId)?.api?.changes_played;
-  if (typeof held !== 'string') return Promise.resolve();
+  // Absent: this key's /me serves no such word (the owner's keys, an older keel), so nothing to follow.
+  if (held === undefined) return Promise.resolve();
   const p = (async () => {
     try {
       const me = await client.me();
