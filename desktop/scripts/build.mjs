@@ -19,7 +19,7 @@
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { removeFolder } from '../service/test/lib/links.mjs';
 
@@ -146,6 +146,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // other shipped build carries no key and checks for nothing.
   if (release) process.env.OW_DESKTOP_UPDATE_PUBKEY = readFileSync(join(DESKTOP, 'release', 'update.pub'), 'utf8').trim();
   else if (kind === 'shipped') delete process.env.OW_DESKTOP_UPDATE_PUBKEY;
+  // A release ships no path of the machine that built it: the crates' sources under cargo's home
+  // (a user's folder) and this repository are remapped in every panic message and debug path,
+  // for the app and the service alike (both are built by cargo under this environment).
+  if (release) {
+    const cargoHome = process.env.CARGO_HOME || join(homedir(), '.cargo');
+    const remaps = [`--remap-path-prefix=${cargoHome}=cargo`, `--remap-path-prefix=${REPO}=atlas`];
+    process.env.CARGO_ENCODED_RUSTFLAGS = [process.env.CARGO_ENCODED_RUSTFLAGS, ...remaps].filter(Boolean).join('\x1f');
+  }
   buildWeb(kind);
   if (installer) {
     // The NSIS installer, unsigned and with no updater artifacts: for trying the app by hand, or with
