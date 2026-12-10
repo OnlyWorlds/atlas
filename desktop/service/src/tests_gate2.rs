@@ -587,6 +587,44 @@ mod p_s3_partly {
         }
     }
 
+    /// The test's bound, on a thread of its own (a hang can hold every runtime worker, and with them
+    /// tokio's timers): at 90 s it releases every pause and says the stage; at 150 s it ends the test
+    /// run with the stage named. The runner hung here twice more on 2026-12-10 after the first fix.
+    struct Watchdog {
+        done: Arc<AtomicBool>,
+        stage: Arc<std::sync::Mutex<&'static str>>,
+    }
+    impl Watchdog {
+        fn new(data: PathBuf) -> Self {
+            let done = Arc::new(AtomicBool::new(false));
+            let stage = Arc::new(std::sync::Mutex::new("start"));
+            let (d, s) = (done.clone(), stage.clone());
+            std::thread::spawn(move || {
+                for tick in 1..=150u32 {
+                    std::thread::sleep(Duration::from_secs(1));
+                    if d.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    if tick == 90 {
+                        eprintln!("p_s3_partly: 90 s at stage '{}': every pause released (go-all)", s.lock().unwrap());
+                        let _ = std::fs::write(data.join("go-all"), b"");
+                    }
+                }
+                eprintln!("p_s3_partly: 150 s at stage '{}': the test run ends here", s.lock().unwrap());
+                std::process::exit(101);
+            });
+            Watchdog { done, stage }
+        }
+        fn at(&self, stage: &'static str) {
+            *self.stage.lock().unwrap() = stage;
+        }
+    }
+    impl Drop for Watchdog {
+        fn drop(&mut self) {
+            self.done.store(true, Ordering::SeqCst);
+        }
+    }
+
     /// A drop whose allow list is written (this world's Allow always taken out) and whose held list
     /// then cannot be written, nor the allow list put back (each file's copy cannot be made: a
     /// folder stands where it goes). The drop answers `write_failed`, the world stays held with its
@@ -596,25 +634,39 @@ mod p_s3_partly {
         let rig = Rig::with("ps3p", Some(Ask::Always), |sw, _| sw.pause = vec!["state-swapped".into()]);
         let data = rig.dir.join("data");
         let _release_all = ReleaseAll(data.clone());
+        let dog = Watchdog::new(data.clone());
         let go = data.join("go-state-swapped");
         // every save goes on at once until the check holds one
         let release = Arc::new(AtomicBool::new(true));
         // each write of the release file after the first is a save that went through a pause
         let written = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let (r2, g2, w2) = (release.clone(), go.clone(), written.clone());
-        let releaser = tokio::spawn(async move {
-            loop {
+        // on a thread of its own, never a runtime task: a save held at a pause blocks the runtime
+        // worker it runs on (kept.rs sleeps there), and a releaser that needed a free worker, as
+        // tokio's timers do, could wait on the very saves it should release (the runner, 2026-12-10)
+        let stop = Arc::new(AtomicBool::new(false));
+        let (r2, g2, w2, s2) = (release.clone(), go.clone(), written.clone(), stop.clone());
+        let releaser = std::thread::spawn(move || {
+            while !s2.load(Ordering::SeqCst) {
                 if r2.load(Ordering::SeqCst) && !g2.exists() {
                     let _ = std::fs::write(&g2, b"");
                     w2.fetch_add(1, Ordering::SeqCst);
                 }
-                tokio::time::sleep(Duration::from_millis(10)).await;
+                std::thread::sleep(Duration::from_millis(10));
             }
         });
+        struct Stop(Arc<AtomicBool>);
+        impl Drop for Stop {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+        let _stop = Stop(stop);
         let world = rig.world("world");
+        dog.at("hold");
         let mut c = rig.control().await;
         let w = c.hold(&world).await;
         let wid = w["id"].as_str().unwrap().to_string();
+        dog.at("the first read");
         let mut a = Door::open(&rig.stand, Some("ps3p")).await;
         let r = a.call("count_elements", json!({}), 20_000);
         assert_eq!(a.wait(r).await["result"]["isError"], json!(false));
@@ -623,6 +675,7 @@ mod p_s3_partly {
         // hold the next save after its swap, once the saves the read set off are done: the release
         // file stands unconsumed for half a second (a save still coming would hold the state lock at
         // its pause, and the drop would wait on it; 2026-12-09)
+        dog.at("waiting for the saves to go quiet");
         let (mut quiet, mut seen) = (0, written.load(Ordering::SeqCst));
         for _ in 0..500 {
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -635,7 +688,7 @@ mod p_s3_partly {
         }
         assert!(quiet >= 25, "the saves after the read never went quiet");
         release.store(false, Ordering::SeqCst);
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        std::thread::sleep(Duration::from_millis(100));
         let _ = std::fs::remove_file(&go);
         let mut c2 = rig.control().await;
         let wid2 = wid.clone();
@@ -644,9 +697,11 @@ mod p_s3_partly {
             (v, c2)
         });
         // the drop's allow list (without the entry) is swapped in, and the save waits there
+        dog.at("the drop's allow list");
         let mut held = false;
         for _ in 0..200 {
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            // the test's own thread sleeps: a held save may hold the worker tokio's timer needs
+            std::thread::sleep(Duration::from_millis(20));
             if !allow().contains("ps3p") {
                 held = true;
                 break;
@@ -657,13 +712,17 @@ mod p_s3_partly {
         let allow_tmp = data.join(format!("{}.{}.tmp", crate::paths::ALLOW, std::process::id())); // the temporary file is this process's own (gate 1, B-S3)
         std::fs::create_dir_all(&held_tmp).unwrap();
         std::fs::create_dir_all(&allow_tmp).unwrap();
-        std::fs::write(&go, b"").unwrap();
+        // every pause goes on from here, not one: a single release file could free another save
+        // waiting at the same point and leave the drop's held for good (the runner, 2026-12-10).
+        // With the two folders standing, each later save of either list fails before its pause.
+        release.store(true, Ordering::SeqCst);
+        dog.at("the drop's answer");
         let (v, mut c2) = dropping.await.unwrap();
         assert_eq!(v["error"]["data"]["code"], "write_failed", "{v}");
         assert_eq!(c.call("ow/worlds", json!({})).await["worlds"].as_array().map(Vec::len), Some(1));
         assert!(c.call("ow/allow/list", json!({})).await.to_string().contains("ps3p"));
         // the data folder takes the allow list again: it is written back
-        release.store(true, Ordering::SeqCst);
+        dog.at("the write-back");
         std::fs::remove_dir(&allow_tmp).unwrap();
         std::fs::remove_dir(&held_tmp).unwrap();
         let mut back = false;
@@ -674,7 +733,8 @@ mod p_s3_partly {
                 break;
             }
         }
-        releaser.abort();
+        drop(_stop);
+        let _ = releaser.join();
         assert!(back, "the allow list on disk holds the world's Allow always again: {}", allow());
         a.close();
         c2.close();
