@@ -80,7 +80,7 @@ const REGISTRY_NOT_SAVED =
 
 export type MoveOutcome =
   | { ok: true; folderName: string; pathHint: string; leftBrowserCopy: boolean }
-  /** `leftFolder`: the unfinished folder could not be removed (a program held it). Recovery removes it later from the journal the world's row keeps; a world the app drops with its row keeps the journal in its staged list, and the next start removes it (`settleLeftMove`). */
+  /** `leftFolder`: the unfinished folder could not be removed (a program held it). Recovery removes it later from the journal the world's row keeps; a world opened from a file and dropped with its row leaves it on the drive. */
   | { ok: false; error: unknown; leftFolder?: string };
 
 export interface MoveOpts {
@@ -375,8 +375,21 @@ async function recoverUnlocked(worldId: string, opts: { home?: FileSystemDirecto
   if (!entry) return 'none';
   if (entry.move && isBrowserWorld(entry)) {
     if (!opts.self && await sourceMovingElsewhere(entry)) return 'waiting';
+    const home = opts.home ?? await loadHandle(ATLAS_ROOT_HANDLE_KEY).catch(() => undefined);
+    if (!home || !(opts.home || await queryWritable(home).catch(() => false))) return 'waiting';
     const { move } = entry;
-    if (await settleDestination(move, opts.home) === 'waiting') return 'waiting';
+    let gone: boolean;
+    try {
+      gone = await removeOwnDestination(home, move.to_folder_name, move.move_id);
+    } catch (err) {
+      console.warn('[atlas:move] the unfinished folder could not be removed yet', err); // raw-error-ok: a console record
+      return 'waiting';
+    }
+    if (!gone) {
+      // A folder by that name that is not this move's: someone's world, left
+      // alone. The journal has nothing left to name.
+      console.warn('[atlas:move] a folder with the moved world\'s name is not this move\'s: left alone', move.to_folder_name); // raw-error-ok: a console record
+    }
     if (entryOf(worldId)?.move?.move_id === move.move_id) saveReg(updateWorldEntry(getState().registry, worldId, { move: undefined }));
     return 'undone';
   }
@@ -387,39 +400,6 @@ async function recoverUnlocked(worldId: string, opts: { home?: FileSystemDirecto
     return 'finished';
   }
   return 'none';
-}
-
-/**
- * The unfinished folder a journal names: removed when it is this move's
- * (`removeOwnDestination`'s rule), 'gone' then, and 'gone' too when a folder
- * by that name is someone else's (left alone: the journal has nothing left
- * to name). 'waiting' without the home folder's permission (no gesture at
- * boot: `home` is given only by a click) or while the folder is held.
- */
-async function settleDestination(move: { move_id: string; to_folder_name: string }, given?: FileSystemDirectoryHandle): Promise<'gone' | 'waiting'> {
-  const home = given ?? await loadHandle(ATLAS_ROOT_HANDLE_KEY).catch(() => undefined);
-  if (!home || !(given || await queryWritable(home).catch(() => false))) return 'waiting';
-  let gone: boolean;
-  try {
-    gone = await removeOwnDestination(home, move.to_folder_name, move.move_id);
-  } catch (err) {
-    console.warn('[atlas:move] the unfinished folder could not be removed yet', err); // raw-error-ok: a console record
-    return 'waiting';
-  }
-  if (!gone) console.warn('[atlas:move] a folder with the moved world\'s name is not this move\'s: left alone', move.to_folder_name); // raw-error-ok: a console record
-  return 'gone';
-}
-
-/**
- * The app (P13): a world opened from a file whose move did not finish, with
- * its folder held, is dropped with its row, so its journal is kept in the
- * staged list instead (`shell-staged.ts`), and the next start finishes it
- * here by recovery's own rule, inside the world's Web Lock as recovery is.
- * The browser copy is gone by then: only the folder on the drive is left.
- */
-export async function settleLeftMove(dir: string, move: { move_id: string; to_folder_name: string }): Promise<'gone' | 'waiting'> {
-  const r = await ifWorldLockFree(dir, () => settleDestination(move));
-  return r.ran ? r.value : 'waiting';
 }
 
 /**

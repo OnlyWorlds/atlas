@@ -8,9 +8,7 @@ import { getState, patchSlice } from '../../src/core/state';
 import { defaultRegistry, type WorldRegistryEntry } from '../../src/core/types';
 import { getActiveStore, setActiveStore } from '../../src/core/active-store';
 import { FakeDirHandle, FakeFileHandle } from '../fixtures/fake-fs';
-import { BROWSER_HOME, isBrowserWorld, markWorldCleared, removeBrowserWorldDir, setOpfsRootForTests } from '../../src/core/browser-worlds';
-import { deleteWorldEntry } from '../../src/registry/registry';
-import { STAGED_KEY, droppedRow, readStaged, sweepStaged } from '../../src/setup/shell-staged';
+import { BROWSER_HOME, setOpfsRootForTests } from '../../src/core/browser-worlds';
 import { ELockHeld, FsFolderStore } from '../../src/store/folder-store-fs';
 import { installFakeLocks, type FakeLocks } from '../fixtures/fake-locks';
 
@@ -339,7 +337,7 @@ describe('the crash matrix: a failure before the commit changes nothing (invaria
     const realRemove = drive.removeEntry.bind(drive);
     drive.removeEntry = async () => { throw Object.assign(new Error('held'), { name: 'NoModificationAllowedError' }); };
     const out = await move();
-    expect(out.ok).toBe(false);
+    expect(out).toMatchObject({ ok: false, leftFolder: TO }); // named on a failure too: a dropped world's dialog says it
     expect(drive.children.has(TO)).toBe(true);
     expect(cur().move).toMatchObject({ to_folder_name: TO });
     drive.removeEntry = realRemove;
@@ -477,122 +475,6 @@ describe('recovery', () => {
     expect(browserDir()).toBeUndefined();
     expect(home.children.has('another-world-0192b000-ffff')).toBe(true);
     expect(cur().moved_from).toBeUndefined();
-  });
-});
-
-describe('the app drops a world whose move left its folder held (its row goes, the staged entry keeps the journal)', () => {
-  const HELD_TIMEOUT_MS = 30_000;
-  const bw = { isBrowserWorld, markWorldCleared, removeBrowserWorldDir };
-  const stage = (kind: string) => localStorage.setItem(STAGED_KEY, JSON.stringify([{ id: 'w1', dir: DIR, kind }]));
-  /** What the app's drop does after a move that did not finish: the store closed, the browser copy removed, the row's fate. */
-  async function drop(kind = 'new'): Promise<boolean> {
-    await source.close();
-    setActiveStore(null);
-    await removeBrowserWorldDir(cur());
-    const { next, staysStaged } = droppedRow('w1', kind, markWorldCleared, deleteWorldEntry);
-    patchSlice('registry', next);
-    if (!staysStaged) localStorage.removeItem(STAGED_KEY);
-    return staysStaged;
-  }
-  async function cancelWhileHeld(): Promise<() => void> {
-    const realRemove = drive.removeEntry.bind(drive);
-    drive.removeEntry = async () => { throw Object.assign(new Error('held'), { name: 'NoModificationAllowedError' }); };
-    const stop = new AbortController();
-    const out = await moveBrowserWorldToFolder(cur(), {
-      home: asDir(drive), homeHint: 'OnlyWorlds', signal: stop.signal,
-      onProgress: done => { if (done === 2) stop.abort(new MoveCancelled()); },
-    });
-    expect(out).toMatchObject({ ok: false, leftFolder: TO });
-    return () => { drive.removeEntry = realRemove; };
-  }
-  afterEach(() => { localStorage.removeItem(STAGED_KEY); });
-
-  it('the next start removes the part copy the dropped world left', async () => {
-    stage('new');
-    const free = await cancelWhileHeld();
-    const move = cur().move!;
-    expect(await drop()).toBe(true);
-    expect(getState().registry.worlds.find(w => w.id === 'w1')).toBeUndefined();
-    expect(readStaged()).toEqual([{ id: 'w1', dir: DIR, kind: 'new', move: { move_id: move.move_id, to_folder_name: TO } }]);
-    expect(drive.children.has(TO)).toBe(true);
-    free();
-    await sweepStaged(bw);
-    expect(drive.children.has(TO)).toBe(false);
-    expect(readStaged()).toEqual([]);
-  }, HELD_TIMEOUT_MS);
-
-  it('a folder still held at the start waits for a later start, journal and all', async () => {
-    stage('new');
-    const free = await cancelWhileHeld();
-    await drop();
-    await sweepStaged(bw);
-    expect(drive.children.has(TO)).toBe(true);
-    expect(readStaged()[0]?.move?.to_folder_name).toBe(TO);
-    free();
-    await sweepStaged(bw);
-    expect(drive.children.has(TO)).toBe(false);
-    expect(readStaged()).toEqual([]);
-  }, HELD_TIMEOUT_MS * 2);
-
-  it('without the home folder\'s permission the sweep waits, touching nothing', async () => {
-    stage('new');
-    const free = await cancelWhileHeld();
-    await drop();
-    free();
-    vault.writable = false;
-    await sweepStaged(bw);
-    expect(drive.children.has(TO)).toBe(true);
-    expect(readStaged()).toHaveLength(1);
-  }, HELD_TIMEOUT_MS);
-
-  it('a folder by that name without this move\'s token is someone\'s world: left whole, the journal goes', async () => {
-    localStorage.setItem(STAGED_KEY, JSON.stringify([{ id: 'gone-row', dir: DIR, kind: 'new', move: { move_id: 'm-1', to_folder_name: TO } }]));
-    drive.put(`${TO}/world.json`, j({ id: WORLD_ID, name: 'Hollow Reach' }));
-    drive.put(`${TO}/.atlas/move-incoming.json`, j({ move_id: 'some-other-move' }));
-    await sweepStaged(bw);
-    expect(drive.get(`${TO}/world.json`)).toBe(j({ id: WORLD_ID, name: 'Hollow Reach' }));
-    expect(readStaged()).toEqual([]);
-  });
-
-  it("while another tab holds the world's Web Lock the sweep waits", async () => {
-    localStorage.setItem(STAGED_KEY, JSON.stringify([{ id: 'gone-row', dir: DIR, kind: 'new', move: { move_id: 'm-1', to_folder_name: TO } }]));
-    drive.put(`${TO}/.atlas/move-incoming.json`, j({ move_id: 'm-1' }));
-    const release = await webLocks.hold(`atlas-world:${DIR}`);
-    await sweepStaged(bw);
-    expect(drive.children.has(TO)).toBe(true);
-    expect(readStaged()).toHaveLength(1);
-    release();
-  });
-
-  it('when the staged list cannot take the journal, the row stays, cleared, with it, and recovery finishes it', async () => {
-    stage('new');
-    const free = await cancelWhileHeld();
-    const realSet = Storage.prototype.setItem;
-    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
-      if (k === STAGED_KEY) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' });
-      realSet.call(this, k, v);
-    });
-    expect(await drop()).toBe(false);
-    setItem.mockRestore();
-    expect(cur().cleared_at).toBeTruthy();
-    expect(cur().move?.to_folder_name).toBe(TO);
-    free();
-    expect(await recoverBrowserMove('w1')).toBe('undone');
-    expect(drive.children.has(TO)).toBe(false);
-  }, HELD_TIMEOUT_MS);
-
-  it('a move that cleaned up after itself leaves nothing staged: the row goes as before', async () => {
-    stage('new');
-    expect(await drop()).toBe(false);
-    expect(getState().registry.worlds.find(w => w.id === 'w1')).toBeUndefined();
-  });
-
-  it('a restore is cleared again with its journal, as before', async () => {
-    stage('restore');
-    patchSlice('registry', { ...getState().registry, worlds: [entry({ move: { move_id: 'm-1', to_folder_name: TO, started_at: '2026-10-05T00:00:00.000Z' } })] });
-    expect(await drop('restore')).toBe(false);
-    expect(cur().cleared_at).toBeTruthy();
-    expect(cur().move?.move_id).toBe('m-1');
   });
 });
 

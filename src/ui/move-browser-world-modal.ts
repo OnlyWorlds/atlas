@@ -48,9 +48,24 @@ export async function readyHome(toasts: ToastManager): Promise<{ home: FileSyste
  * it is still kept.
  */
 export type MoveLines = { success?: string } & (
-  | { failed?: undefined; cancelled?: undefined }
-  | { failed: string; cancelled: string }
+  | { failed?: undefined; cancelled?: undefined; left?: undefined }
+  /** `left`: said after either when the move's own folder could not be removed (a caller that drops the world: no journal finishes it). */
+  | { failed: string; cancelled: string; left?: (folder: string) => string }
 );
+
+/**
+ * The sentence after how a move ended, for a folder the move made and could
+ * not remove (`leftFolder`), with its leading space; '' when none. Where the
+ * world's row survives (no lines of the caller's), its journal finishes the
+ * folder: a cancel says so (`MOVE_PART_LEFT`), a failure says nothing, as
+ * before. A caller that drops the world says its own `left` after either.
+ */
+export function leftFolderLine(lines: MoveLines, leftFolder: string | undefined, ended: 'cancelled' | 'failed'): string {
+  if (!leftFolder) return '';
+  if (lines.cancelled === undefined) return ended === 'cancelled' ? ` ${MOVE_PART_LEFT(leftFolder)}` : '';
+  const said = lines.left?.(leftFolder);
+  return said ? ` ${said}` : '';
+}
 
 export class MoveBrowserWorldModal extends BaseModal {
   /** The running move's Cancel; null when no move runs (Cancel then closes the dialog). */
@@ -179,9 +194,7 @@ export class MoveBrowserWorldModal extends BaseModal {
     if ((outcome && !outcome.ok ? outcome.error : refusal) instanceof MoveCancelled) {
       // The part copy is named only where the world's row survives the move, so its
       // journal can finish it: a caller with its own lines may drop the world after a false.
-      const left = outcome && !outcome.ok && lines.cancelled === undefined ? outcome.leftFolder : undefined;
-      progress.textContent = (lines.cancelled ?? MOVE_CANCELLED(w.name))
-        + (left ? ` ${MOVE_PART_LEFT(left)}` : '');
+      progress.textContent = (lines.cancelled ?? MOVE_CANCELLED(w.name)) + leftFolderLine(lines, outcome && !outcome.ok ? outcome.leftFolder : undefined, 'cancelled');
       cancel.disabled = false;
       cancel.textContent = 'Close';
       confirm.hidden = true;
@@ -197,7 +210,7 @@ export class MoveBrowserWorldModal extends BaseModal {
     if (outcome && !outcome.ok) console.warn('[atlas:move] did not finish:', outcome.error);
     const err = refusal ?? (outcome as { error: unknown }).error;
     const why = problemFor(err, { doing: 'moving this world to a folder', where: 'folder', folder: 'picked', inline: true }).sentence;
-    progress.textContent = lines.failed ? `${lines.failed} ${why}` : refusal ? why : `${MOVE_DID_NOT_FINISH(w.name)} ${why}`;
+    progress.textContent = lines.failed ? `${lines.failed} ${why}${leftFolderLine(lines, outcome && !outcome.ok ? outcome.leftFolder : undefined, 'failed')}` : refusal ? why : `${MOVE_DID_NOT_FINISH(w.name)} ${why}`;
     cancel.disabled = false;
     cancel.textContent = 'Close';
     confirm.hidden = true;

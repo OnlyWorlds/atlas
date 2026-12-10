@@ -58,12 +58,12 @@ export const CHANGELOG: ChangelogRelease[] = [
   {
     version: '1.125.71',
     date: '2026-12-10',
-    theme: 'A move the app could not finish leaves nothing in your folder',
+    theme: 'The app names a copy it could not remove',
     entries: [
       {
-        id: 'desktop-held-part-copy',
-        title: 'In the app, a part copy left by an unfinished move is removed',
-        body: 'When you open a world file in the app and its move to your OnlyWorlds folder is cancelled or fails while another program (OneDrive, an antivirus) holds the new folder, the part copy is now removed at the next start, or the first start after that program lets it go. Before, it stayed in your folder.',
+        id: 'desktop-left-copy-named',
+        title: 'In the app, a move that did not finish names the copy it left',
+        body: 'When you open a world file in the app and its move to your OnlyWorlds folder is cancelled or fails while another program (OneDrive, an antivirus) holds the new folder, the app now says the name of the copy it could not remove, so you can delete it or keep it. Before, it said nothing about it.',
         tags: ['desktop'],
       },
     ],
