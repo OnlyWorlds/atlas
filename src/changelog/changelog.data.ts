@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.71',
+    date: '2026-12-10',
+    theme: 'A move the app could not finish leaves nothing in your folder',
+    entries: [
+      {
+        id: 'desktop-held-part-copy',
+        title: 'In the app, a part copy left by an unfinished move is removed',
+        body: 'When you open a world file in the app and its move to your OnlyWorlds folder is cancelled or fails while another program (OneDrive, an antivirus) holds the new folder, the part copy is now removed at the next start, or the first start after that program lets it go. Before, it stayed in your folder.',
+        tags: ['desktop'],
+      },
+    ],
+  },
+  {
     version: '1.125.70',
     date: '2026-12-09',
     theme: 'OnlyWorlds for Windows, a beta',

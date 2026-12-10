@@ -310,9 +310,10 @@ async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>, toasts
         const dropStaged = async (id: string): Promise<void> => {
           const s = stagedList().find(x => x.id === id);
           if (!s) return;
-          const [{ enqueueActivationTask }, act, { flushBeforeLeavingWorld }, land, sync, { isBrowserWorld, markWorldCleared, removeBrowserWorldDir }, reg] = await Promise.all([
+          const [{ enqueueActivationTask }, act, { flushBeforeLeavingWorld }, land, sync, { isBrowserWorld, markWorldCleared, removeBrowserWorldDir }, reg, { droppedRow }] = await Promise.all([
             import('../core/activation-chain'), import('../core/active-store'), import('../core/leave-flush'),
             import('../store/land-behind'), import('../sync/sync-attach'), Promise.resolve((globalThis as unknown as { __owBrowserWorlds: Pick<typeof import('../core/browser-worlds'), 'isBrowserWorld' | 'markWorldCleared' | 'removeBrowserWorldDir'> }).__owBrowserWorlds), import('../registry/registry'),
+            import('../setup/shell-staged'),
           ]);
           await enqueueActivationTask(async () => {
             const e = getState().registry.worlds.find(w => w.id === id);
@@ -337,10 +338,11 @@ async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>, toasts
               return;
             }
             land.forgetLanding(s.dir);
-            const next = s.kind === 'restore' ? markWorldCleared(getState().registry, id) : reg.deleteWorldEntry(getState().registry, id);
+            // Its row goes (a new world) or is cleared (a restore); a move's journal on it is kept (`shell-staged.ts`).
+            const { next, staysStaged } = droppedRow(id, s.kind, markWorldCleared, reg.deleteWorldEntry);
             reg.saveRegistry(next);
             patchSlice('registry', next);
-            unstage(id);
+            if (!staysStaged) unstage(id);
             if (wasActive) {
               patchSlice('active', null);
               patchSlice('data', { elements: [] });

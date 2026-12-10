@@ -126,50 +126,11 @@ export function startApp(container: HTMLElement): AppHandle {
       await rootHydrated.catch(() => {});
       if (!hasOpfsMode()) return;
       if (import.meta.env.VITE_ATLAS_SHELL) {
-        // The app (P13): a world staged on its way to a folder, or a copy held in memory, is gone by this start.
-        // The staged list (`atlas_shell_staged_v1`) is written where a world lands on its way to a folder
-        // (`world-file-open.ts`, `bring-down-again.ts`) and forgotten when it gets there. A move a
-        // crash interrupted is undone first by Atlas's own recovery, so its folder goes too.
-        const sweep = async (): Promise<void> => {
-          const key = 'atlas_shell_staged_v1';
-          let list: Array<{ id: string; dir: string; kind: string }> = [];
-          try { const l = JSON.parse(localStorage.getItem(key) ?? '[]') as unknown; list = Array.isArray(l) ? l : []; } catch { list = []; }
-          if (!list.length) return;
-          const [bw, reg] = await Promise.all([Promise.resolve((globalThis as unknown as { __owBrowserWorlds: Pick<typeof import('./core/browser-worlds'), 'isBrowserWorld' | 'markWorldCleared' | 'removeBrowserWorldDir'> }).__owBrowserWorlds), import('./registry/registry')]);
-          const apply = (next: ReturnType<typeof getState>['registry']): void => { reg.saveRegistry(next); patchSlice('registry', next); };
-          const left: typeof list = [];
-          for (const s of list) {
-            let entry = getState().registry.worlds.find(w => w.id === s.id);
-            if (s.kind === 'memory') {
-              if (entry && bw.isBrowserWorld(entry) && entry.folder.folder_name === s.dir) apply(reg.deleteWorldEntry(getState().registry, s.id));
-              continue;
-            }
-            if (entry?.move && bw.isBrowserWorld(entry)) {
-              const { recoverBrowserMove } = await import('./setup/browser-world-move');
-              await recoverBrowserMove(s.id).catch(() => 'waiting' as const);
-              entry = getState().registry.worlds.find(w => w.id === s.id);
-            }
-            if (!entry || !bw.isBrowserWorld(entry) || entry.folder.folder_name !== s.dir || entry.cleared_at) {
-              // Moved (the folder's now), cleared, or never committed: a directory nothing names goes, so it is not adopted.
-              const named = getState().registry.worlds.some(w => (bw.isBrowserWorld(w) && w.folder.folder_name === s.dir) || w.moved_from === s.dir);
-              if (!named) await bw.removeBrowserWorldDir({ where: 'browser', folder: { handle_key: '', folder_name: s.dir } }).catch(() => {});
-              continue;
-            }
-            if (entry.move) { left.push(s); continue; } // its folder could not be checked yet: the next start
-            try {
-              await bw.removeBrowserWorldDir(entry);
-            } catch (err) {
-              console.warn('[staged] could not remove a staged copy at start', err); // raw-error-ok: a console record
-              left.push(s);
-              continue;
-            }
-            apply(s.kind === 'restore' ? bw.markWorldCleared(getState().registry, s.id) : reg.deleteWorldEntry(getState().registry, s.id));
-          }
-          try {
-            if (left.length) localStorage.setItem(key, JSON.stringify(left)); else localStorage.removeItem(key);
-          } catch { /* tried again next start */ }
-        };
-        await sweep().catch(err => console.warn('[staged] sweep skipped', err)); // raw-error-ok: a console record
+        // The app (P13): a world staged on its way to a folder, or a copy held in memory, is gone by this start
+        // (`setup/shell-staged.ts`); a move a crash interrupted, or one a dropped world left, is undone first.
+        const bw = (globalThis as unknown as { __owBrowserWorlds: Pick<typeof import('./core/browser-worlds'), 'isBrowserWorld' | 'markWorldCleared' | 'removeBrowserWorldDir'> }).__owBrowserWorlds;
+        const { sweepStaged } = await import('./setup/shell-staged');
+        await sweepStaged(bw).catch(err => console.warn('[staged] sweep skipped', err)); // raw-error-ok: a console record
       }
       const out = await reconcileAtBoot();
       if (out.adopted.length || out.removed.length || out.cleared.length || out.stale.length) {
