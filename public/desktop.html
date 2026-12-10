@@ -21,8 +21,10 @@
     <p class="dp-small">For 64-bit Windows. Installs just for your user account, with no admin rights needed.</p>
 
     <section class="dp-panel">
-      <h2>Windows will warn you the first time</h2>
-      <p>Because this early beta does not yet have a Windows code-signing certificate, Windows shows its “Windows protected your PC” screen, with an unknown publisher, the first time you open the installer. Press “More info”, then “Run anyway”.</p>
+      <h2>Edge and Windows will warn you the first time</h2>
+      <p>This early beta does not yet have a Windows code-signing certificate, so two warnings can come before it installs.</p>
+      <p>In Microsoft Edge, the download may stop with “isn't commonly downloaded”. Open Edge's downloads list (Ctrl+J) and choose “Keep”. Edge may ask once more before it keeps the file.</p>
+      <p>Then Windows shows its “Windows protected your PC” screen, with an unknown publisher, the first time you open the installer. Press “More info”, then “Run anyway”.</p>
       <p class="dp-sum-row" data-role="sum-row" hidden>Optional: to verify the download, compare the SHA-256 from PowerShell's <code>Get-FileHash</code> with this one: <span class="dp-sum" data-role="sum"></span></p>
     </section>
 
