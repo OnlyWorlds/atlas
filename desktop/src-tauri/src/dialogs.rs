@@ -208,7 +208,19 @@ const ID_YES: i32 = 1001;
 const ID_NO: i32 = 1002;
 
 unsafe extern "system" fn choose_proc(hwnd: HWND, msg: i32, wparam: WPARAM, _lparam: LPARAM, _data: isize) -> windows_sys::core::HRESULT {
-    use windows_sys::Win32::UI::Controls::{TDM_CLICK_BUTTON, TDN_TIMER};
+    use windows_sys::Win32::UI::Controls::{TDM_CLICK_BUTTON, TDN_CREATED, TDN_TIMER};
+    if msg == TDN_CREATED {
+        // the title bar shows the program's own icon, the globe, as the service's dialogs do (the first update read, 2026-12-10);
+        // tauri-build embeds the app's icon at WINDOWS_APP_ICON_RESOURCE_ID, 32512
+        use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+        let hinst = GetModuleHandleW(std::ptr::null());
+        for (which, cx, cy) in [(wm::ICON_SMALL, wm::SM_CXSMICON, wm::SM_CYSMICON), (wm::ICON_BIG, wm::SM_CXICON, wm::SM_CYICON)] {
+            let icon = wm::LoadImageW(hinst, 32512 as _, wm::IMAGE_ICON, wm::GetSystemMetrics(cx), wm::GetSystemMetrics(cy), wm::LR_SHARED);
+            if !icon.is_null() {
+                wm::SendMessageW(hwnd, wm::WM_SETICON, which as WPARAM, icon as LPARAM);
+            }
+        }
+    }
     if msg == TDN_TIMER {
         if let Some((id, ms)) = PRESS_AT.with(|p| *p.borrow()) {
             if wparam as u32 >= ms {

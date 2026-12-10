@@ -14,7 +14,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createServer, type IncomingHttpHeaders } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { hostname, userInfo } from 'node:os';
+import { hostname, tmpdir, userInfo } from 'node:os';
 import { freshDir, pidsOf, sleep } from '../lib/app';
 import { postClose } from '../lib/windows';
 import { createElement, freshAtlas, makeFolderWorld } from '../lib/world';
@@ -83,8 +83,8 @@ async function runOnce(f: Feed, dataDir: string, ms = 60000): Promise<string> {
 }
 
 /** Start the installed app with its debugging port, run one expression in its page (bare CDP), close it. */
-async function inPage(dataDir: string, expression: string): Promise<unknown> {
-  const p = spawn(INSTALLED, [], { env: { ...process.env, ...QUIET, OW_DESKTOP_DATA_DIR: dataDir, OW_DESKTOP_DEBUG_PORT: '9333', OW_DESKTOP_TEST_GRANT: freshDir('pair-grant') }, stdio: 'ignore' });
+async function inPage(dataDir: string, expression: string, extra: Record<string, string> = {}): Promise<unknown> {
+  const p = spawn(INSTALLED, [], { env: { ...process.env, ...QUIET, ...extra, OW_DESKTOP_DATA_DIR: dataDir, OW_DESKTOP_DEBUG_PORT: '9333', OW_DESKTOP_TEST_GRANT: freshDir('pair-grant') }, stdio: 'ignore' });
   let target: any;
   for (let i = 0; i < 80 && !target; i++) {
     await sleep(500);
@@ -137,7 +137,11 @@ test('the twin installs: N+1 starts by Tauri\'s relaunch, the request names no o
   console.log(`relaunch after the install: ${relaunchMs} ms`);
   expect(v).toBe(`version ${N1}`);
   // N+1: the same origin, the same data folder, the same list
-  expect(await inPage(data, `[location.origin, localStorage.getItem('ow-pair-mark')].join(' | ')`)).toBe(`http://tauri.localhost | kept by ${N}`);
+  expect(await inPage(data, `[location.origin, localStorage.getItem('ow-pair-mark')].join(' | ')`, { OW_DESKTOP_SWEEP_AFTER_MS: '1000' })).toBe(`http://tauri.localhost | kept by ${N}`);
+  // the updater's download (%TEMP%\<app>-<N+1>-updater-<6>\) is removed by N+1's next start
+  const updateLog = readFileSync(join(data, 'update.log'), 'utf8');
+  expect(updateLog, 'N+1 removed the updater\'s download').toMatch(new RegExp(`removed \\S+-${N1.replace(/\./g, '\\.')}-updater-[A-Za-z0-9]{6} `));
+  expect(readdirSync(tmpdir()).filter(n => n.includes(`-${N1}-updater-`)), 'no updater folder of N+1 left in %TEMP%').toEqual([]);
   const ua = f.seen.map(h => JSON.stringify(h)).join('\n');
   console.log('requests at the feed:\n' + ua);
   expect(ua.includes(hostname())).toBe(false);
