@@ -107,9 +107,43 @@ describe('the membership, kept beside the role', () => {
 
   it('a new key forgets it with the role', async () => {
     patchSlice('active', null);
-    patchSlice('registry', { ...getState().registry, worlds: [base({ member_role: 'contributor', membership: ME })] });
+    patchSlice('registry', { ...getState().registry, worlds: [base({ member_role: 'contributor', membership: ME, changes_played: A })] });
     await putKeyInPlace(entryNow(), 'ow_w_' + 'b'.repeat(32), false);
     expect(entryNow().api?.member_role).toBeUndefined();
     expect(entryNow().api && 'membership' in entryNow().api!).toBe(false);
+    expect(entryNow().api && 'changes_played' in entryNow().api!).toBe(false);
+  });
+});
+
+describe('the played Character the owner let this key change (keel D387)', () => {
+  it('a contributor\'s round keeps it, and the Character someone else made becomes changeable; another stays not', async () => {
+    await client.createElement('character', { id: A, name: 'Maarten' });
+    client.keyRole = 'contributor';
+    client.keyMembership = ME;
+    client.keyChangesPlayed = A;
+    await oneRound();
+    expect(entryNow().api?.changes_played).toBe(A);
+    const maarten = { ...(await folder.getElement(A))!, created_by: 'mem-other' } as never;
+    expect(mayChange(entryNow(), maarten)).toBe(true);
+    expect(mayChange(entryNow(), { ...(maarten as object), id: 'another-character' } as never)).toBe(false);
+  });
+
+  it('taken back: the next round keeps null, and the Character is not changeable again', async () => {
+    await setup({ member_role: 'contributor', membership: ME, changes_played: A });
+    await client.createElement('character', { id: A, name: 'Maarten' });
+    client.keyRole = 'contributor';
+    client.keyMembership = ME;
+    client.keyChangesPlayed = null;
+    await oneRound();
+    expect(entryNow().api?.changes_played).toBeNull();
+    expect(mayChange(entryNow(), { ...(await folder.getElement(A))!, created_by: 'mem-other' } as never)).toBe(false);
+  });
+
+  it('a /me that serves neither key leaves it as it was', async () => {
+    await setup({ member_role: 'contributor', membership: ME });
+    client.keyRole = 'contributor';
+    client.keyMembership = ME;
+    await oneRound();
+    expect(entryNow().api && 'changes_played' in entryNow().api!).toBe(false);
   });
 });

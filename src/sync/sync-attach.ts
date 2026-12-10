@@ -478,11 +478,14 @@ async function noteRoleNews(worldId: string, folder: FolderStore, result: SyncRe
   const roleMoved = result.own_role !== undefined && result.own_role !== entry.api.member_role;
   // The key's own membership, beside its role: what `created_by` holds for what this key makes (`may-change.ts`).
   const membershipMoved = result.own_membership !== undefined && result.own_membership !== entry.api.membership;
-  if (roleMoved || membershipMoved) {
+  // The played Character it may change though another made it (keel D387), beside the membership.
+  const playedMoved = result.own_changes_played !== undefined && result.own_changes_played !== entry.api.changes_played;
+  if (roleMoved || membershipMoved || playedMoved) {
     const api = {
       ...entry.api,
       ...(roleMoved ? { member_role: result.own_role } : {}),
       ...(membershipMoved ? { membership: result.own_membership } : {}),
+      ...(playedMoved ? { changes_played: result.own_changes_played } : {}),
     };
     const next = updateWorldEntry(getState().registry, worldId, { api });
     if (saveRegistry(next)) patchSlice('registry', next);

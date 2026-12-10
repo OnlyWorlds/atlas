@@ -75,6 +75,33 @@ describe('mayChange', () => {
   });
 });
 
+describe('mayChange: the Character this reader plays, when the owner gave the right (keel D387)', () => {
+  const played = (created_by: string | null, over: Partial<Element> = {}): Element =>
+    ({ id: 'c-played', type: 'character', name: 'Maarten', local_updated_at: 'x', created_by, ...over }) as Element;
+
+  it('a contributor changes the Character it plays though another made it', () => {
+    const e = entry({ member_role: 'contributor', membership: ME, changes_played: 'c-played' });
+    expect(mayChange(e, played(OTHER))).toBe(true);
+    expect(mayChange(e, played(null))).toBe(true);
+  });
+
+  it('only that Character: another Character, or an element of another type with that id, stays as before', () => {
+    const e = entry({ member_role: 'contributor', membership: ME, changes_played: 'c-played' });
+    expect(mayChange(e, played(OTHER, { id: 'c-other' }))).toBe(false);
+    expect(mayChange(e, played(OTHER, { type: 'event' as Element['type'] }))).toBe(false);
+  });
+
+  it('the right not held (null) or not yet read (absent): as before', () => {
+    expect(mayChange(entry({ member_role: 'contributor', membership: ME, changes_played: null }), played(OTHER))).toBe(false);
+    expect(mayChange(entry({ member_role: 'guest', membership: ME }), played(OTHER))).toBe(false);
+  });
+
+  it('never in a view-only world, nor on a known-of stub', () => {
+    expect(mayChange(entry({ read_only: true, member_role: 'contributor', membership: ME, changes_played: 'c-played' }), played(OTHER))).toBe(false);
+    expect(mayChange(entry({ member_role: 'contributor', membership: ME, changes_played: 'c-played' }), { ...played(OTHER), known_of: true } as Element)).toBe(false);
+  });
+});
+
 describe('mayChange: a known-of stub (the code gate C2)', () => {
   it('is never changeable, by an owner, a co-builder or a guest', () => {
     const stub = { ...el(), known_of: true } as Element;

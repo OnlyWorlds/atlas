@@ -24,6 +24,17 @@ describe('GET /me, read by the client', () => {
     expect(await answering({ role: 'owner', membership: null }).me()).toEqual({ role: 'owner', membership: null });
   });
 
+  it('may_change_character (keel D387): true gives the played Character\'s id, false gives null, absent gives nothing', async () => {
+    expect(await answering({ role: 'contributor', membership: 'mem-1', character: 'c-1', may_change_character: true }).me())
+      .toEqual({ role: 'contributor', membership: 'mem-1', changesPlayed: 'c-1' });
+    expect(await answering({ role: 'contributor', membership: 'mem-1', character: 'c-1', may_change_character: false }).me())
+      .toEqual({ role: 'contributor', membership: 'mem-1', changesPlayed: null });
+    expect(await answering({ role: 'contributor', membership: 'mem-1', character: null, may_change_character: true }).me())
+      .toEqual({ role: 'contributor', membership: 'mem-1', changesPlayed: null });
+    expect(await answering({ role: 'owner', membership: null, character: 'c-1' }).me()).toEqual({ role: 'owner', membership: null });
+    expect(await answering({ role: 'contributor', character: 'c-1', may_change_character: 'yes' }).me()).toEqual({ role: 'contributor' });
+  });
+
   it('a /me without it, or with something else there, gives the role alone', async () => {
     expect(await answering({ role: 'guest' }).me()).toEqual({ role: 'guest' });
     expect(await answering({ role: 'guest', membership: 7 }).me()).toEqual({ role: 'guest' });
