@@ -76,6 +76,14 @@ jobs:
       - if: steps.shell.outputs.present == 'yes'
         working-directory: desktop
         run: npm run build:test
+      # The shell's own tests, as the desktop-port job runs them on macOS and Linux: without and with
+      # the test build's feature (the app's page they carry is the one build.mjs just made).
+      - name: the shell's tests
+        if: steps.shell.outputs.present == 'yes'
+        run: cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
+      - name: the shell's tests (test build)
+        if: steps.shell.outputs.present == 'yes'
+        run: cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml
       # The shipped build as an NSIS installer, unsigned and with no updater, the service's three
       # files carried in it, kept as this run's build file for two weeks: for trying the app by
       # hand. Windows warns before it runs.

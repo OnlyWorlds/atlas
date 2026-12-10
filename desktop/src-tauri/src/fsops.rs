@@ -13,42 +13,99 @@ use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
 #[cfg(windows)]
 use std::os::windows::fs::{FileTypeExt, MetadataExt};
-#[cfg(not(windows))]
-use self::off_windows::{FileTypeExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{State, Webview};
 
+#[cfg(windows)]
 const FILE_ATTRIBUTE_READONLY: u32 = 0x1;
+#[cfg(windows)]
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 
-/// Off Windows: the two Windows readings this file makes of the disk, stubbed until the port's
-/// second leg. A link reads as a link, so none is followed; nothing reads as read-only, so the
-/// read-only refusal and the read-only remove never run here.
+// ---- the disk's readings, on each system ----
+
+/// A link of any kind, read without following it: on Windows a reparse point (junction, link,
+/// mount point), elsewhere a symbolic link. A link is followed only to see where it leads.
+#[cfg(windows)]
+fn is_link(lm: &fs::Metadata) -> bool {
+    lm.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+}
 #[cfg(not(windows))]
-mod off_windows {
-    // port leg 2: no Windows attributes off Windows; a Unix rule for read-only (the mode's write
-    // bits for this user), never `set_readonly(false)`, anything not a regular file or a folder
-    // skipped in a listing, links never followed.
-    pub trait MetadataExt {
-        fn file_attributes(&self) -> u32;
-    }
-    impl MetadataExt for std::fs::Metadata {
-        fn file_attributes(&self) -> u32 {
-            if self.file_type().is_symlink() { super::FILE_ATTRIBUTE_REPARSE_POINT } else { 0 }
+fn is_link(lm: &fs::Metadata) -> bool {
+    lm.file_type().is_symlink()
+}
+
+/// A file this app may not write: on Windows its read-only attribute; elsewhere this user has no
+/// write bit in its mode (`unix_read_only`).
+#[cfg(windows)]
+fn is_read_only(m: &fs::Metadata) -> bool {
+    m.file_attributes() & FILE_ATTRIBUTE_READONLY != 0
+}
+#[cfg(not(windows))]
+fn is_read_only(m: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    // SAFETY: these read the calling process's own ids; they cannot fail.
+    let (uid, gid) = unsafe { (libc::geteuid(), libc::getegid()) };
+    unix_read_only(m.mode(), m.uid(), m.gid(), uid, gid, &groups())
+}
+
+/// This process's other groups.
+#[cfg(not(windows))]
+fn groups() -> Vec<u32> {
+    // SAFETY: asked for the count first, then filled into a buffer of that size.
+    unsafe {
+        let n = libc::getgroups(0, std::ptr::null_mut());
+        if n <= 0 {
+            return vec![];
         }
+        let mut g = vec![0 as libc::gid_t; n as usize];
+        let n = libc::getgroups(n, g.as_mut_ptr());
+        g.truncate(n.max(0) as usize);
+        g.into_iter().map(|x| x as u32).collect()
     }
-    // port leg 2: a link is removed with `remove_file` on Unix, whatever it points at.
-    pub trait FileTypeExt {
-        fn is_symlink_dir(&self) -> bool;
+}
+
+/// The Unix rule for read-only: the write bit of the class this user falls in (the owner, else a
+/// group of theirs, else everyone else) is clear. The superuser writes everything.
+#[cfg(any(not(windows), test))]
+fn unix_read_only(mode: u32, owner: u32, group: u32, uid: u32, gid: u32, groups: &[u32]) -> bool {
+    if uid == 0 {
+        return false;
     }
-    impl FileTypeExt for std::fs::FileType {
-        fn is_symlink_dir(&self) -> bool {
-            false
-        }
-    }
+    let bit = if owner == uid {
+        0o200
+    } else if group == gid || groups.contains(&group) {
+        0o020
+    } else {
+        0o002
+    };
+    mode & bit == 0
+}
+
+/// What a listing shows: a regular file, a folder or a link, and nothing else (off Windows a FIFO,
+/// a socket or a device is skipped: reading one could wait forever). Windows lists every entry,
+/// as before.
+#[cfg(windows)]
+fn listable(_lm: &fs::Metadata) -> bool {
+    true
+}
+#[cfg(not(windows))]
+fn listable(lm: &fs::Metadata) -> bool {
+    let t = lm.file_type();
+    t.is_file() || t.is_dir() || t.is_symlink()
+}
+
+/// What a link may lead to, or a handle may name, to be read or written: a regular file or a folder
+/// (off Windows; on Windows everything the disk follows to is one of the two).
+#[cfg(windows)]
+fn plain(_m: &fs::Metadata) -> bool {
+    true
+}
+#[cfg(not(windows))]
+fn plain(m: &fs::Metadata) -> bool {
+    m.is_file() || m.is_dir()
 }
 
 pub struct Writer {
@@ -162,15 +219,15 @@ pub fn fs_child(webview: Webview, fsx: State<'_, Fs>, token: String, name: Strin
     }
     let disk_name = match fs::symlink_metadata(&child) {
         Ok(lm) => {
-            if lm.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 && !leads_inside(&store, &entry, &child) {
+            if is_link(&lm) && !leads_inside(&store, &entry, &child) {
                 return Err(FsError::outside());
             }
             let m = fs::metadata(&child).map_err(|e| map_io(Op::List, &e))?;
-            if m.is_dir() != want_dir {
+            if m.is_dir() != want_dir || !plain(&m) {
                 return Err(FsError::type_mismatch());
             }
             // the disk's spelling of the name (another case may have been asked for)
-            if lm.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            if is_link(&lm) {
                 name.clone()
             } else {
                 fs::canonicalize(&child).map(|c| file_name_of(&c)).unwrap_or_else(|_| name.clone())
@@ -223,11 +280,14 @@ pub fn fs_list(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<
             continue; // the app's own folders are never listed (MUST-1)
         }
         let Ok(lm) = fs::symlink_metadata(&p) else { continue };
-        let kind = if lm.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        if !listable(&lm) {
+            continue; // off Windows: a FIFO, a socket or a device is not listed
+        }
+        let kind = if is_link(&lm) {
             if !leads_inside(&store, &entry, &p) {
                 continue; // a link that leads out of the grant is not listed
             }
-            match fs::metadata(&p) { Ok(m) => kind_of(&m), Err(_) => continue }
+            match fs::metadata(&p) { Ok(m) if plain(&m) => kind_of(&m), _ => continue }
         } else {
             kind_of(&lm)
         };
@@ -259,7 +319,7 @@ pub fn fs_read(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<
     atlas_only(&webview)?;
     let p = file_path(&fsx.store.lock().unwrap(), &token)?;
     let m = fs::metadata(&p).map_err(|e| map_io(Op::Read, &e))?;
-    if m.is_dir() {
+    if m.is_dir() || !plain(&m) {
         return Err(FsError::type_mismatch());
     }
     let mut f = fs::File::open(&p).map_err(|e| map_io(Op::Read, &e))?;
@@ -315,14 +375,20 @@ pub fn fs_tree(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<
                 continue;
             }
             let Ok(lm) = fs::symlink_metadata(&p) else { continue };
+            if !listable(&lm) {
+                continue;
+            }
             let mut rel_here: Vec<String> = at.clone();
             rel_here.push(name.clone());
             let mut rel = entry.rel.clone();
             rel.extend(rel_here.iter().cloned());
-            if lm.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 && !leads_inside(&store, &entry, &p) {
+            if is_link(&lm) && !leads_inside(&store, &entry, &p) {
                 continue;
             }
             let Ok(m) = fs::metadata(&p) else { continue };
+            if !plain(&m) {
+                continue;
+            }
             let t = store.mint(Entry { grant: entry.grant.clone(), rel });
             if m.is_dir() {
                 entries.push(TreeEntry { path: rel_here.clone(), token: t, kind: "directory", size: 0, last_modified: mtime_ms(&m), offset: 0, len: 0, unreadable: false });
@@ -362,7 +428,7 @@ pub fn fs_remove(webview: Webview, fsx: State<'_, Fs>, token: String, name: Stri
     }
     let lm = fs::symlink_metadata(&child).map_err(|e| map_io(Op::Remove, &e))?;
     // a link that leads out of the grant is not the page's to name (it is never listed either)
-    if lm.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 && !leads_inside(&store, &entry, &child) {
+    if is_link(&lm) && !leads_inside(&store, &entry, &child) {
         return Err(FsError::outside());
     }
     drop(store);
@@ -371,10 +437,8 @@ pub fn fs_remove(webview: Webview, fsx: State<'_, Fs>, token: String, name: Stri
 
 /// A link is removed alone, never followed (§8: "removes the link alone and nothing behind it").
 fn remove_entry(p: &Path, lm: &fs::Metadata, recursive: bool) -> FsResult<()> {
-    let attrs = lm.file_attributes();
-    if attrs & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-        let r = if lm.is_dir() || lm.file_type().is_symlink_dir() { fs::remove_dir(p) } else { fs::remove_file(p) };
-        return r.or_else(|_| fs::remove_file(p)).or_else(|_| fs::remove_dir(p)).map_err(|e| map_io(Op::Remove, &e));
+    if is_link(lm) {
+        return remove_link(p, lm);
     }
     if lm.is_dir() {
         if recursive {
@@ -387,13 +451,29 @@ fn remove_entry(p: &Path, lm: &fs::Metadata, recursive: bool) -> FsResult<()> {
         }
         return fs::remove_dir(p).map_err(|e| map_io(Op::Remove, &e));
     }
-    if attrs & FILE_ATTRIBUTE_READONLY != 0 {
-        // Chrome 158 removes a read-only file (measured)
+    // Chrome 158 removes a read-only file (measured). On Windows its attribute is cleared first;
+    // elsewhere the folder decides, and the file's mode is never touched (`set_readonly(false)`
+    // there makes it writable by everyone)
+    #[cfg(windows)]
+    if lm.file_attributes() & FILE_ATTRIBUTE_READONLY != 0 {
         let mut perm = lm.permissions();
         #[allow(clippy::permissions_set_readonly_false)]
         perm.set_readonly(false);
         let _ = fs::set_permissions(p, perm);
     }
+    fs::remove_file(p).map_err(|e| map_io(Op::Remove, &e))
+}
+
+/// A link alone: on Windows a junction or a folder link as a folder, else as a file.
+#[cfg(windows)]
+fn remove_link(p: &Path, lm: &fs::Metadata) -> FsResult<()> {
+    let r = if lm.is_dir() || lm.file_type().is_symlink_dir() { fs::remove_dir(p) } else { fs::remove_file(p) };
+    r.or_else(|_| fs::remove_file(p)).or_else(|_| fs::remove_dir(p)).map_err(|e| map_io(Op::Remove, &e))
+}
+
+/// A link alone: off Windows `remove_file`, whatever it points at (it never enters a folder).
+#[cfg(not(windows))]
+fn remove_link(p: &Path, _lm: &fs::Metadata) -> FsResult<()> {
     fs::remove_file(p).map_err(|e| map_io(Op::Remove, &e))
 }
 
@@ -436,10 +516,10 @@ pub fn fs_write_open(webview: Webview, fsx: State<'_, Fs>, token: String, keep_e
         dest
     };
     let m = fs::metadata(&dest).map_err(|e| map_io(Op::Stage, &e))?;
-    if m.is_dir() {
+    if m.is_dir() || !plain(&m) {
         return Err(FsError::type_mismatch());
     }
-    if m.file_attributes() & FILE_ATTRIBUTE_READONLY != 0 {
+    if is_read_only(&m) {
         return Err(FsError::read_only());
     }
     let parent = dest.parent().ok_or_else(FsError::not_found)?;
@@ -523,4 +603,112 @@ pub fn fs_write_close(webview: Webview, fsx: State<'_, Fs>, writer: String) -> F
     }
     fsx.journal.settle(&w.rec);
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("ow-fsops-test-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn the_unix_rule_for_read_only() {
+        let (me, mine, other) = (1000, 1000, 2000);
+        // the owner's bit for the owner
+        assert!(!unix_read_only(0o644, me, mine, me, mine, &[]));
+        assert!(unix_read_only(0o444, me, mine, me, mine, &[]));
+        assert!(unix_read_only(0o066, me, mine, me, mine, &[]), "the owner's own bit decides, not the group's");
+        // a group of theirs, the main one or another
+        assert!(!unix_read_only(0o664, other, mine, me, mine, &[]));
+        assert!(!unix_read_only(0o664, other, 3000, me, mine, &[3000]));
+        assert!(unix_read_only(0o646, other, mine, me, mine, &[]), "in the group, the group's bit decides");
+        // everyone else
+        assert!(!unix_read_only(0o602, other, other, me, mine, &[]));
+        assert!(unix_read_only(0o664, other, other, me, mine, &[]));
+        // the superuser writes everything
+        assert!(!unix_read_only(0o444, other, other, 0, 0, &[]));
+    }
+
+    #[test]
+    fn a_read_only_file_reads_as_read_only() {
+        let d = folder("ro");
+        let f = d.join("a.json");
+        fs::write(&f, b"x").unwrap();
+        assert!(!is_read_only(&fs::metadata(&f).unwrap()));
+        let mut p = fs::metadata(&f).unwrap().permissions();
+        p.set_readonly(true);
+        fs::set_permissions(&f, p).unwrap();
+        // Windows: the attribute; elsewhere: no write bit for this user (the superuser excepted)
+        #[cfg(not(windows))]
+        let expect = unsafe { libc::geteuid() } != 0;
+        #[cfg(windows)]
+        let expect = true;
+        assert_eq!(is_read_only(&fs::metadata(&f).unwrap()), expect);
+        // removed all the same, as Chrome removes it
+        let lm = fs::symlink_metadata(&f).unwrap();
+        remove_entry(&f, &lm, false).unwrap();
+        assert!(!f.exists());
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_link_is_read_and_removed_as_a_link_never_followed() {
+        let d = folder("link");
+        let target = d.join("target");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("keep.json"), b"keep").unwrap();
+        let link = d.join("link");
+        #[cfg(windows)]
+        {
+            let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&link).arg(&target).output().unwrap();
+            assert!(made.status.success(), "{made:?}");
+        }
+        #[cfg(not(windows))]
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let lm = fs::symlink_metadata(&link).unwrap();
+        assert!(is_link(&lm));
+        assert!(listable(&lm));
+        assert!(!is_link(&fs::symlink_metadata(&target).unwrap()));
+        remove_entry(&link, &lm, true).unwrap();
+        assert!(fs::symlink_metadata(&link).is_err(), "the link is gone");
+        assert_eq!(fs::read(target.join("keep.json")).unwrap(), b"keep", "nothing behind it");
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn files_and_folders_are_listed_and_plain() {
+        let d = folder("plain");
+        let f = d.join("a.json");
+        fs::write(&f, b"x").unwrap();
+        for p in [&d, &f] {
+            let m = fs::symlink_metadata(p).unwrap();
+            assert!(listable(&m) && plain(&m), "{p:?}");
+        }
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// Off Windows a FIFO is neither listed nor read: opening one waits for a writer forever.
+    #[cfg(not(windows))]
+    #[test]
+    fn a_fifo_is_skipped() {
+        use std::os::unix::ffi::OsStrExt;
+        let d = folder("fifo");
+        let p = d.join("pipe");
+        let c = std::ffi::CString::new(p.as_os_str().as_bytes()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o644) }, 0);
+        let lm = fs::symlink_metadata(&p).unwrap();
+        assert!(!listable(&lm));
+        assert!(!plain(&fs::metadata(&p).unwrap()));
+        // a link to it is listable as a link, and what it leads to is not plain
+        let link = d.join("to-pipe");
+        std::os::unix::fs::symlink(&p, &link).unwrap();
+        assert!(listable(&fs::symlink_metadata(&link).unwrap()));
+        assert!(!plain(&fs::metadata(&link).unwrap()));
+        fs::remove_dir_all(&d).unwrap();
+    }
 }

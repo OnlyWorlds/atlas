@@ -3,7 +3,7 @@
 
 #[cfg(windows)]
 mod dialogs;
-// Off Windows: what the shell's Windows modules give the rest, stubbed until the port's second leg.
+// Off Windows: what the shell's Windows modules give the rest (the dialogs still stubbed).
 #[cfg(not(windows))]
 #[path = "off_windows/dialogs.rs"]
 mod dialogs;
@@ -161,9 +161,9 @@ fn main() {
                 "oneTrip": shell::one_trip(),
             });
             #[cfg(feature = "test-build")]
-            let adapter = ADAPTER_JS.replace("/*__OW_TEST__*/", TEST_JS);
+            let adapter = shell::with_app_origin(&ADAPTER_JS.replace("/*__OW_TEST__*/", TEST_JS));
             #[cfg(not(feature = "test-build"))]
-            let adapter = ADAPTER_JS;
+            let adapter = shell::with_app_origin(ADAPTER_JS);
             let script = format!("window.__owBoot = {boot_json};\n{adapter}");
             let the_panel = panel::Panel::new(handle.clone());
             app.manage(the_panel.clone());

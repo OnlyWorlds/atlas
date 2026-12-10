@@ -179,8 +179,16 @@ pub fn gate_answered(app: &AppHandle, passed: bool) {
             carry_variables();
             use tauri::Manager;
             app.state::<crate::fsops::Fs>().abandon_all();
-            if let Err(e) = update.install(bytes) {
+            let installed = update.install(bytes);
+            if let Err(e) = &installed {
                 log(&format!("install failed: {e}"));
+            }
+            // off Windows the updater replaces the app and does not start it again (on Windows the
+            // installer does): the app opens again here, as the new version
+            #[cfg(not(windows))]
+            if installed.is_ok() {
+                log("installed: restarting");
+                app.restart();
             }
         }
         return;

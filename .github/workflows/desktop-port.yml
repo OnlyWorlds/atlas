@@ -1,6 +1,7 @@
-# The desktop shell checked on macOS and Linux: the port's compile floor. Off Windows the shell's
-# Windows parts are stubbed behind `cfg`; this job says they stay compiling, with and without the
-# tests and the test build's feature. It builds nothing to run, signs nothing and uses no secret.
+# The desktop shell checked on macOS and Linux: it compiles, with and without the tests and the
+# test build's feature, and its own tests pass (the origins, the errors, containment, the file
+# rules, the commit, where the app lives). The parts not yet ported stay stubbed behind `cfg`.
+# It builds nothing to ship, signs nothing and uses no secret.
 # The service is not part of the shell's build off Windows, so its list is not made here.
 name: desktop-port
 
@@ -55,3 +56,8 @@ jobs:
         run: cargo check --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml
       - name: cargo check --tests --features test-build
         run: cargo check --locked --tests --features test-build --manifest-path desktop/src-tauri/Cargo.toml
+      # The shell's own tests on this system (the windows job in desktop.yml runs the same two)
+      - name: cargo test
+        run: cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
+      - name: cargo test --features test-build
+        run: cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml

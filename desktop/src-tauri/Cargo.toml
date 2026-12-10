@@ -34,6 +34,14 @@ dirs = "6"
 # job 2: the door's named pipe, as a control client (the version Tauri already builds with)
 tokio = { version = "1", features = ["net", "io-util", "sync", "time", "rt"] }
 
+# Off Windows: links, files and folders shown through the system's own opener (Windows keeps its
+# ShellExecuteW and Explorer roads), and the system calls the Unix file rules read (a file's mode,
+# the volume's case rule on macOS). Only their Rust functions are called: the plugin is not
+# registered, so no page reaches its commands.
+[target.'cfg(not(windows))'.dependencies]
+tauri-plugin-opener = "=2.7.3"
+libc = "0.2"
+
 # Linux: the file dialogs through GTK 3 (rfd has no backend there without a feature)
 [target.'cfg(target_os = "linux")'.dependencies]
 rfd = { version = "0.15", default-features = false, features = ["gtk3"] }
