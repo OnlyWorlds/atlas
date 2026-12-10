@@ -17,7 +17,7 @@ import { buildShortcutsContent } from './shortcuts-content';
 import { helpForRoom } from './help-content';
 import { parseHash } from '../core/router';
 import { isCoarsePointer } from '../core/pointer';
-import { lanternLineHtml } from '../core/ow-site';
+import { desktopLineHtml, lanternLineHtml, offerDesktop } from '../core/ow-site';
 import { getState } from '../core/state';
 
 /** True while the right pane's active tab is a map (its address stays the room's). */
@@ -114,6 +114,12 @@ class HelpOverlay extends BaseModal {
       // No room (the welcome): every group open, as before.
       const open = help ? [...help.keys, ...(mapHelp?.keys ?? [])] : undefined;
       keys.appendChild(buildShortcutsContent(open));
+      if (offerDesktop()) {
+        const desktop = document.createElement('p');
+        desktop.className = 'atlas-help-purpose atlas-help-desktop';
+        desktop.innerHTML = desktopLineHtml();
+        keys.appendChild(desktop);
+      }
     }
     body.appendChild(keys);
 

@@ -19,6 +19,26 @@ export function lanternLineHtml(): string {
   return `On a phone, <a class="atlas-settings-link atlas-link-inline" data-link="lantern" href="${LANTERN_URL}" target="_blank" rel="noopener">Lantern</a> is the OnlyWorlds app made for one: it catches notes at the table and keeps your world offline.`;
 }
 
+/** The desktop app's page (desktop.html, served beside the app): the warning first, then the download. */
+export const DESKTOP_PAGE = '/desktop.html';
+
+/** Whether to offer the desktop app: on Windows, by the browser's own word, and never inside the app itself. */
+export function offerDesktop(nav?: { userAgent?: string; userAgentData?: { platform?: string } }): boolean {
+  if (import.meta.env.VITE_ATLAS_SHELL) return false;
+  return onWindows(nav ?? (navigator as { userAgent?: string; userAgentData?: { platform?: string } }));
+}
+
+export function onWindows(nav: { userAgent?: string; userAgentData?: { platform?: string } }): boolean {
+  const platform = nav.userAgentData?.platform;
+  if (platform) return platform === 'Windows';
+  return /\bWindows\b/.test(nav.userAgent ?? '');
+}
+
+/** The line that points a Windows visitor at the desktop app. */
+export function desktopLineHtml(): string {
+  return `On Windows, <a class="atlas-settings-link atlas-link-inline" data-link="desktop" href="${DESKTOP_PAGE}" target="_blank" rel="noopener">the OnlyWorlds app</a> (a beta) keeps your worlds as folders on your own disk, with Atlas inside.`;
+}
+
 /** A world's own page on onlyworlds.com, for its members; signed out, the site's sign-in returns there. */
 export function owWorldUrl(apiWorldId: string): string {
   return `https://www.onlyworlds.com/account/worlds/${encodeURIComponent(apiWorldId)}`;
