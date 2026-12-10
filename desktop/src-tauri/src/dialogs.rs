@@ -210,12 +210,9 @@ const ID_NO: i32 = 1002;
 unsafe extern "system" fn choose_proc(hwnd: HWND, msg: i32, wparam: WPARAM, _lparam: LPARAM, _data: isize) -> windows_sys::core::HRESULT {
     use windows_sys::Win32::UI::Controls::{TDM_CLICK_BUTTON, TDN_CREATED, TDN_TIMER};
     if msg == TDN_CREATED {
-        // the title bar shows the program's own icon, the globe, as the service's dialogs do (the first update read, 2026-12-10);
-        // tauri-build embeds the app's icon at WINDOWS_APP_ICON_RESOURCE_ID, 32512
-        use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-        let hinst = GetModuleHandleW(std::ptr::null());
-        for (which, cx, cy) in [(wm::ICON_SMALL, wm::SM_CXSMICON, wm::SM_CYSMICON), (wm::ICON_BIG, wm::SM_CXICON, wm::SM_CYICON)] {
-            let icon = wm::LoadImageW(hinst, 32512 as _, wm::IMAGE_ICON, wm::GetSystemMetrics(cx), wm::GetSystemMetrics(cy), wm::LR_SHARED);
+        // the title bar shows the program's own icon, the globe, as the service's dialogs do (the first update read, 2026-12-10)
+        for (which, small) in [(wm::ICON_SMALL, true), (wm::ICON_BIG, false)] {
+            let icon = app_icon(small);
             if !icon.is_null() {
                 wm::SendMessageW(hwnd, wm::WM_SETICON, which as WPARAM, icon as LPARAM);
             }
@@ -258,4 +255,23 @@ pub fn choose(app: &tauri::AppHandle, text: &str, yes: &str, no: &str, press: Op
     let hr = unsafe { TaskDialogIndirect(&cfg, &mut pressed, std::ptr::null_mut(), std::ptr::null_mut()) };
     PRESS_AT.with(|p| *p.borrow_mut() = None);
     hr == 0 && pressed == ID_YES
+}
+
+/// The program's own icon at the system's small or large size: tauri-build embeds it at
+/// `tauri_utils::platform::WINDOWS_APP_ICON_RESOURCE_ID`, 32512. Shared, so never destroyed.
+fn app_icon(small: bool) -> wm::HICON {
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    let (cx, cy) = if small { (wm::SM_CXSMICON, wm::SM_CYSMICON) } else { (wm::SM_CXICON, wm::SM_CYICON) };
+    unsafe {
+        let hinst = GetModuleHandleW(std::ptr::null());
+        wm::LoadImageW(hinst, 32512 as _, wm::IMAGE_ICON, wm::GetSystemMetrics(cx), wm::GetSystemMetrics(cy), wm::LR_SHARED)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_globe_is_in_the_program() {
+        assert!(!super::app_icon(true).is_null() && !super::app_icon(false).is_null());
+    }
 }
