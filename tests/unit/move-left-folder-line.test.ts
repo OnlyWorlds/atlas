@@ -33,8 +33,14 @@ describe('leftFolderLine', () => {
     expect(leftFolderLine({ failed: 'F.', cancelled: 'C.' }, 'hollow-reach', 'failed')).toBe('');
   });
 
-  it('the app passes its own folder line where it drops a staged world opened from a file', () => {
-    const src = readFileSync('src/ui/open-world-file.ts', 'utf8');
-    expect(src).toMatch(/cancelled: appWords\('stage\.moveCancelled', \{ name \}\), left: folder => appWords\('stage\.partLeft', \{ folder \}\)/);
+  it('the app passes its own folder line only for a new world from a file: a restore keeps its journal on the cleared row', () => {
+    const src = readFileSync('src/ui/open-world-file.ts', 'utf8').replace(/\s+/g, ' ');
+    expect(src).toContain("left: out.kind === 'opened' ? folder => appWords('stage.partLeft', { folder }) : undefined");
+    expect(readFileSync('src/ui/bring-down-again-modal.ts', 'utf8')).not.toContain('stage.partLeft');
+  });
+
+  it('the failure line claims nothing about the folder before the folder line', async () => {
+    const { appWords } = await import('../../src/core/app-words');
+    expect(appWords('stage.moveFailed', { name: 'X' })).not.toMatch(/Nothing else changed/);
   });
 });

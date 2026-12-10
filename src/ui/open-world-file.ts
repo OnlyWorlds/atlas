@@ -355,7 +355,9 @@ async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>, toasts
           const now = getState().registry.worlds.find(w => w.id === out.worldId) ?? entry;
           const { liveLanding } = await import('../store/land-behind');
           await liveLanding(now?.folder.folder_name ?? '')?.landed.catch(() => {});
-          const moved = await new MoveBrowserWorldModal(now, toasts).start(home, { failed: appWords('stage.moveFailed', { name }), cancelled: appWords('stage.moveCancelled', { name }), left: folder => appWords('stage.partLeft', { folder }) });
+          const moved = await new MoveBrowserWorldModal(now, toasts).start(home, { failed: appWords('stage.moveFailed', { name }), cancelled: appWords('stage.moveCancelled', { name }),
+            // A new world's row goes with the drop, so nothing finishes its folder; a restore's cleared row keeps the journal, and recovery does.
+            left: out.kind === 'opened' ? folder => appWords('stage.partLeft', { folder }) : undefined });
           if (moved) unstage(out.worldId);
           else await dropStaged(out.worldId);
         } else {

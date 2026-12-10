@@ -204,7 +204,7 @@ const WORDS: Record<string, Entry> = {
   'move.notFinished': 'Moving "{name}" did not finish, so nothing changed: it is still kept inside the app.',
   'move.cancelled': 'Nothing was moved: "{name}" is still kept inside the app.',
   'stage.moveCancelled': 'Nothing was moved: "{name}" was not put in your OnlyWorlds folder, so the app did not keep it.',
-  'stage.partLeft': 'A copy of it, perhaps not whole, may be left in your OnlyWorlds folder as "{folder}": the app could not remove it, so delete it there if you do not want it.',
+  'stage.partLeft': 'A copy of it, whole or in part, may be left in your OnlyWorlds folder as "{folder}": the app could not remove it, so delete it there if you do not want it.',
   'tour.keptNotMovedCancelled': '{name} is yours and is kept inside the app; nothing was moved. Settings, This world, can move it.',
   'move.listNotSaved': 'Atlas could not save its list of worlds inside the app, so it stopped before changing anything. Free some space on your disk, then try again.',
   'move.waitSaved': 'Wait until this world is saved inside the app, then move it.',
@@ -241,7 +241,7 @@ const WORDS: Record<string, Entry> = {
   // ---- end F ----
 
   // ---- G: the roads that make a world (P13) ----
-  'stage.moveFailed': '"{name}" could not be put in your OnlyWorlds folder, so the app did not keep it. Nothing else changed; try again.',
+  'stage.moveFailed': '"{name}" could not be put in your OnlyWorlds folder, so the app did not keep it. Try again.',
   'stage.notOpened': '"{name}" did not open, so the app did not keep it or put it in your OnlyWorlds folder. Try again.',
   'stage.backInFolder': '"{name}" is back, in your OnlyWorlds folder.{more}',
   'copy.openedInMemory': 'Opened {copy}. The app shows it from memory only: it is not kept, and it is gone when the app closes.',
