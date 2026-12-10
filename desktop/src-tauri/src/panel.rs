@@ -3,6 +3,13 @@
 //! state the service answers with and every event after it, and gives the `chrome` view that state
 //! (`panel_state`, `panel:state`) and those events (`panel:event`), each with the run's `started`
 //! and a `rev` that grows.
+//!
+//! The service's door (its named pipe, its verbs) is Windows-only: off Windows the panel never finds
+//! a service, and the door's half of this file is not built.
+
+// port leg 2: off Windows the AI part becomes one state, "Connecting an AI app is on Windows for
+// now", and the door's helpers left unused here go with it.
+#![cfg_attr(not(windows), allow(dead_code))]
 
 use crate::shell::boot;
 use serde_json::{json, Value};
@@ -12,6 +19,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, EventTarget, Manager, Webview};
+#[cfg(windows)]
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot, Notify};
 
@@ -111,6 +119,7 @@ fn pipe_suffix() -> Option<String> {
     None
 }
 
+#[cfg(windows)]
 fn pipe_name() -> Option<String> {
     let sid = crate::winsys::user_sid().ok()?;
     Some(match pipe_suffix() {
@@ -140,6 +149,7 @@ pub enum VerbOut {
     NotStarted(String),
 }
 
+#[cfg(windows)]
 pub fn run_verb(args: &[&str], wait: Duration) -> VerbOut {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -180,7 +190,15 @@ pub fn run_verb(args: &[&str], wait: Duration) -> VerbOut {
     }
 }
 
+// port leg 2: the service's verbs run with no console off Windows once the service is ported
+// (rung two there). Until then no verb runs, and each answers as a program that did not start.
+#[cfg(not(windows))]
+pub fn run_verb(_args: &[&str], _wait: Duration) -> VerbOut {
+    VerbOut::NotStarted("The service is not on this system yet.".into())
+}
+
 /// Ends the process behind a handle the shell holds (a process that has ended already is left as it is).
+#[cfg(windows)]
 fn stop_held(h: &std::os::windows::io::OwnedHandle) {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::System::Threading::TerminateProcess;
@@ -259,6 +277,7 @@ struct Core {
 }
 
 /// How a connection's serving ended: it ended (or failed), or it was handed over (M1).
+#[cfg(windows)]
 enum Served {
     Ended,
     Handed(Handover),
@@ -294,6 +313,7 @@ async fn first_of(line: impl std::future::Future<Output = std::io::Result<Option
 }
 
 /// A connection handed over: read until the presses sent on it are answered, then closed.
+#[cfg(windows)]
 struct Handover {
     conn: u64,
     lines: tokio::io::Lines<BufReader<tokio::io::ReadHalf<tokio::net::windows::named_pipe::NamedPipeClient>>>,
@@ -525,6 +545,7 @@ impl Panel {
         tauri::async_runtime::spawn(async move { me.run().await });
     }
 
+    #[cfg(windows)]
     async fn run(self: Arc<Self>) {
         // §2c: Atlas is shown first; then the shell looks for the service
         let mut first = true;
@@ -601,6 +622,11 @@ impl Panel {
         }
     }
 
+    // port leg 2: off Windows the panel shows its one state, "Connecting an AI app is on Windows for
+    // now", and looks for no service. Until then it looks for none and keeps its first look.
+    #[cfg(not(windows))]
+    async fn run(self: Arc<Self>) {}
+
     /// No door at the start: the kept state says whether the person had stopped it; if not, start it.
     async fn first_look(&self) {
         let exe = service_exe();
@@ -631,6 +657,7 @@ impl Panel {
 
     /// The `start` verb (§2c): only when there is no door. Answers the look it leaves.
     pub async fn start_by_verb(&self) -> &'static str {
+        #[cfg(windows)]
         if crate::winsys::is_elevated() {
             // the shell reads its own elevation and does not run `start`
             self.set_look("failed", Some(json!({"code": "elevated", "text": null})));
@@ -679,6 +706,7 @@ impl Panel {
         look
     }
 
+    #[cfg(windows)]
     async fn connect(&self) -> Result<tokio::net::windows::named_pipe::NamedPipeClient, Reach> {
         use std::os::windows::io::AsRawHandle;
         use tokio::net::windows::named_pipe::ClientOptions;
@@ -720,6 +748,7 @@ impl Panel {
 
     /// One connection: hello, subscribe, then every answer and event until it ends, or until
     /// `drawn` changes and it is handed over (M1).
+    #[cfg(windows)]
     async fn serve(self: &Arc<Self>, conn: tokio::net::windows::named_pipe::NamedPipeClient) -> Served {
         let Some(token) = read_token(&service_data_dir()) else { return Served::Ended };
         let (r, mut w) = tokio::io::split(conn);
@@ -832,6 +861,7 @@ impl Panel {
 
     /// A connection handed over (M1): its answers still reach the presses sent on it; its events are
     /// the new subscription's to give. Closed once none of its presses waits, or when it ends.
+    #[cfg(windows)]
     async fn drain(self: Arc<Self>, h: Handover) {
         let Handover { conn, mut lines, tx, writer, mut wdone } = h;
         loop {

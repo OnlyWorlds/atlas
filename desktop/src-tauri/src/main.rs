@@ -1,6 +1,11 @@
 // The OnlyWorlds desktop app, rung one: Atlas at the pin in a Tauri 2 shell.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod dialogs;
+// Off Windows: what the shell's Windows modules give the rest, stubbed until the port's second leg.
+#[cfg(not(windows))]
+#[path = "off_windows/dialogs.rs"]
 mod dialogs;
 mod errors;
 mod fsops;
@@ -10,7 +15,12 @@ mod panel;
 mod shell;
 mod signin;
 mod update;
+#[cfg(windows)]
 mod winfs;
+#[cfg(not(windows))]
+#[path = "off_windows/winfs.rs"]
+mod winfs;
+#[cfg(windows)]
 mod winsys;
 mod words;
 
@@ -61,6 +71,7 @@ fn main() {
     // A second launch, started by the person, holds the foreground right: it
     // lets the first instance take the foreground before it hands over and
     // exits (Windows refuses the foreground to a background process otherwise).
+    #[cfg(windows)]
     unsafe {
         windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(windows_sys::Win32::UI::WindowsAndMessaging::ASFW_ANY);
     }

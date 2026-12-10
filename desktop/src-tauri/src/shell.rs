@@ -97,6 +97,7 @@ struct TabId {
     user: String,
 }
 
+#[cfg(windows)]
 fn machine_guid() -> String {
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY};
     let key: Vec<u16> = "SOFTWARE\\Microsoft\\Cryptography\0".encode_utf16().collect();
@@ -108,6 +109,13 @@ fn machine_guid() -> String {
         return String::new();
     }
     String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1)])
+}
+
+// port leg 2: the machine id from `/etc/machine-id` (then `/var/lib/dbus/machine-id`) on Linux and
+// `IOPlatformUUID` on macOS, else empty. Until then: empty, as on a Windows machine with no id.
+#[cfg(not(windows))]
+fn machine_guid() -> String {
+    String::new()
 }
 
 /// A copied data folder (another machine or user) never carries a live tab id: it is made anew there.
@@ -182,11 +190,18 @@ fn open_outside(u: &Url) {
     if b.open_log_only {
         return;
     }
-    let w: Vec<u16> = u.as_str().encode_utf16().chain(std::iter::once(0)).collect();
-    let verb: Vec<u16> = "open\0".encode_utf16().collect();
-    unsafe {
-        windows_sys::Win32::UI::Shell::ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), w.as_ptr(), std::ptr::null(), std::ptr::null(), 1);
+    #[cfg(windows)]
+    {
+        let w: Vec<u16> = u.as_str().encode_utf16().chain(std::iter::once(0)).collect();
+        let verb: Vec<u16> = "open\0".encode_utf16().collect();
+        unsafe {
+            windows_sys::Win32::UI::Shell::ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), w.as_ptr(), std::ptr::null(), std::ptr::null(), 1);
+        }
     }
+    // port leg 2: links opened through `tauri-plugin-opener` (an AppImage's environment cleaned
+    // before `xdg-open`). Until then nothing opens.
+    #[cfg(not(windows))]
+    let _ = u;
 }
 
 fn leaves_for_browser(u: &Url) -> bool {
@@ -332,6 +347,7 @@ pub fn build_window(app: &AppHandle, init_script: String) -> tauri::Result<(taur
         .build()?;
     fit_to_work_area(&window);
     // read here, on the main thread, once (the flash's handle; gate 1, A-M1)
+    #[cfg(windows)]
     if let Ok(h) = window.hwnd() {
         let _ = WINDOW_HWND.set(h.0 as isize);
     }
@@ -474,9 +490,11 @@ pub fn set_title(app: &AppHandle, title: &str) {
 
 /// The window's own handle, read once on the main thread when the window is made, so the flash never
 /// asks the window for it (a getter waits on the main thread; gate 1, A-M1).
+#[cfg(windows)]
 static WINDOW_HWND: std::sync::OnceLock<isize> = std::sync::OnceLock::new();
 
 /// While a question is open and the window is not in front, its taskbar button flashes until it is (§2c).
+#[cfg(windows)]
 pub fn flash_for_question() {
     use windows_sys::Win32::UI::WindowsAndMessaging::{FlashWindowEx, GetForegroundWindow, FLASHWINFO, FLASHW_TIMERNOFG, FLASHW_TRAY};
     if boot().hidden {
@@ -492,6 +510,11 @@ pub fn flash_for_question() {
         FlashWindowEx(&fi);
     }
 }
+
+// port leg 2: the window asks for attention through Tauri's `request_user_attention`. Until then
+// nothing flashes.
+#[cfg(not(windows))]
+pub fn flash_for_question() {}
 
 /// `F6`: focus to the other view, to where it last was there or else its first press (§2k).
 pub fn focus_view(app: &AppHandle, label: &str) {
@@ -517,14 +540,24 @@ pub fn show_in_explorer(file: &Path) -> Result<(), String> {
     if b.open_log_only {
         return Ok(());
     }
-    use std::os::windows::process::CommandExt;
-    // by its full path in the system's Windows folder, never found by a search that starts in the
-    // app's own folder (gate 1, A-N4)
-    let explorer = windows_folder().ok_or_else(|| "no Windows folder".to_string())?.join("explorer.exe");
-    std::process::Command::new(explorer).raw_arg(format!("/select,\"{shown}\"")).spawn().map(|_| ()).map_err(|e| e.to_string())
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // by its full path in the system's Windows folder, never found by a search that starts in the
+        // app's own folder (gate 1, A-N4)
+        let explorer = windows_folder().ok_or_else(|| "no Windows folder".to_string())?.join("explorer.exe");
+        std::process::Command::new(explorer).raw_arg(format!("/select,\"{shown}\"")).spawn().map(|_| ()).map_err(|e| e.to_string())
+    }
+    // port leg 2: the file shown in the system's file manager through `tauri-plugin-opener`.
+    // Until then: refused, nothing opens.
+    #[cfg(not(windows))]
+    {
+        Err(format!("Showing {shown} is not on this system yet."))
+    }
 }
 
 /// The system's Windows folder, as the system gives it (none if it gives none).
+#[cfg(windows)]
 fn windows_folder() -> Option<PathBuf> {
     use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
     let mut buf = vec![0u16; 1024];
@@ -708,6 +741,7 @@ pub fn install_folder() -> Option<PathBuf> {
 /// The folder the installer recorded as its install folder: its own key's default value
 /// (`HKCU\Software\onlyworlds\OnlyWorlds`, `$INSTDIR`), which a person may have chosen on the
 /// directory page or by `/D=` (gate 2's NOTE-R). None where there is no such key.
+#[cfg(windows)]
 fn recorded_install_folder() -> Option<PathBuf> {
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
     let key: Vec<u16> = "Software\\onlyworlds\\OnlyWorlds\0".encode_utf16().collect();
@@ -720,6 +754,13 @@ fn recorded_install_folder() -> Option<PathBuf> {
     let s = String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1)]);
     let s = s.trim().trim_matches('"');
     (!s.is_empty()).then(|| PathBuf::from(s))
+}
+
+// port leg 2: the install folder from the bundle (the `.app` on macOS) or `$APPIMAGE` on Linux,
+// never the running mount. Until then: none recorded, so only the default is fenced whole.
+#[cfg(not(windows))]
+fn recorded_install_folder() -> Option<PathBuf> {
+    None
 }
 
 /// Whether this exe runs from the installer's folder: the one its own key records (a folder the
@@ -949,13 +990,23 @@ pub fn reveal_folder(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsR
     if b.open_log_only {
         return Ok(());
     }
-    let w: Vec<u16> = shown.encode_utf16().chain(std::iter::once(0)).collect();
-    let verb: Vec<u16> = "explore\0".encode_utf16().collect();
-    let r = unsafe { windows_sys::Win32::UI::Shell::ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), w.as_ptr(), std::ptr::null(), std::ptr::null(), 1) };
-    if (r as isize) <= 32 {
-        return Err(FsError::new("NotAllowedError", "Explorer did not open the folder."));
+    #[cfg(windows)]
+    {
+        let w: Vec<u16> = shown.encode_utf16().chain(std::iter::once(0)).collect();
+        let verb: Vec<u16> = "explore\0".encode_utf16().collect();
+        let r = unsafe { windows_sys::Win32::UI::Shell::ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), w.as_ptr(), std::ptr::null(), std::ptr::null(), 1) };
+        if (r as isize) <= 32 {
+            return Err(FsError::new("NotAllowedError", "Explorer did not open the folder."));
+        }
+        Ok(())
     }
-    Ok(())
+    // port leg 2: the folder opened in the system's file manager through `tauri-plugin-opener`.
+    // Until then: refused, nothing opens.
+    #[cfg(not(windows))]
+    {
+        let _ = shown;
+        Err(FsError::not_allowed("Opening a folder is not on this system yet."))
+    }
 }
 
 /// The path Explorer is handed for a folder the disk resolved (verbatim, `\\?\…`).

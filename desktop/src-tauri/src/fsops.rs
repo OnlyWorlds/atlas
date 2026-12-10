@@ -11,7 +11,10 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
+#[cfg(windows)]
 use std::os::windows::fs::{FileTypeExt, MetadataExt};
+#[cfg(not(windows))]
+use self::off_windows::{FileTypeExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
@@ -20,6 +23,33 @@ use tauri::{State, Webview};
 
 const FILE_ATTRIBUTE_READONLY: u32 = 0x1;
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+
+/// Off Windows: the two Windows readings this file makes of the disk, stubbed until the port's
+/// second leg. A link reads as a link, so none is followed; nothing reads as read-only, so the
+/// read-only refusal and the read-only remove never run here.
+#[cfg(not(windows))]
+mod off_windows {
+    // port leg 2: no Windows attributes off Windows; a Unix rule for read-only (the mode's write
+    // bits for this user), never `set_readonly(false)`, anything not a regular file or a folder
+    // skipped in a listing, links never followed.
+    pub trait MetadataExt {
+        fn file_attributes(&self) -> u32;
+    }
+    impl MetadataExt for std::fs::Metadata {
+        fn file_attributes(&self) -> u32 {
+            if self.file_type().is_symlink() { super::FILE_ATTRIBUTE_REPARSE_POINT } else { 0 }
+        }
+    }
+    // port leg 2: a link is removed with `remove_file` on Unix, whatever it points at.
+    pub trait FileTypeExt {
+        fn is_symlink_dir(&self) -> bool;
+    }
+    impl FileTypeExt for std::fs::FileType {
+        fn is_symlink_dir(&self) -> bool {
+            false
+        }
+    }
+}
 
 pub struct Writer {
     dest: PathBuf,
