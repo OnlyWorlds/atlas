@@ -15,7 +15,7 @@ vi.mock('../../src/sync/ow-v2-client-adapter', async (importOriginal) => ({
   OwV2ClientAdapter: vi.fn(function () { return client; }),
 }));
 
-import { attachSyncEngine, detachSyncEngine } from '../../src/sync/sync-attach';
+import { attachSyncEngine, detachSyncEngine, __resetGrantChecksForTests } from '../../src/sync/sync-attach';
 import { putKeyInPlace } from '../../src/sync/world-key';
 import { getState, patchSlice } from '../../src/core/state';
 import { defaultRegistry, type WorldRegistryEntry } from '../../src/core/types';
@@ -43,6 +43,7 @@ let shown: string[];
 async function setup(api: Partial<NonNullable<WorldRegistryEntry['api']>> = {}): Promise<void> {
   detachSyncEngine();
   __resetLiveFolderForTests();
+  __resetGrantChecksForTests();
   const clock = new MonotonicClock('2026-01-01T00:00:00.000Z');
   folder = new MockFolderStore();
   folder.setClock(clock.next);
@@ -172,6 +173,64 @@ describe('the played Character the owner let this key change (keel D387)', () =>
     await settle();
     await settle();
     expect(entryNow().api?.changes_played).toBe(A);
+  });
+
+  /** A contributor's engine after one round that kept `played` (or null); answers the engine. */
+  async function following(played: string | null, role = 'contributor') {
+    if (played) await client.createElement('character', { id: played, name: 'Maarten' });
+    client.keyRole = role;
+    client.keyMembership = ME;
+    client.keyChangesPlayed = played;
+    const engine = attachSyncEngine(entryNow(), folder)!;
+    await settle();
+    await engine.pullNow();
+    await settle();
+    return engine;
+  }
+  const quietRound = async (engine: ReturnType<typeof attachSyncEngine>) => { await engine!.pullNow(); await settle(); await settle(); };
+
+  it('the recheck asks /me bare (keel serves the same body without the PIN)', async () => {
+    const engine = await following(A);
+    const before = client.meBare.length;
+    await quietRound(engine);
+    expect(client.meBare.slice(before)).toEqual([true]);
+  });
+
+  it('at most once in 30 s per world, and again after', async () => {
+    const engine = await following(A);
+    const reads = client.meReads;
+    const t0 = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(t0);
+    await quietRound(engine);
+    await quietRound(engine);
+    expect(client.meReads).toBe(reads + 1);
+    now.mockReturnValue(t0 + 31_000);
+    await quietRound(engine);
+    expect(client.meReads).toBe(reads + 2);
+  });
+
+  it('a co-builder (who changes everything anyway) sends no extra /me', async () => {
+    const engine = await following(null, 'co_builder');
+    const reads = client.meReads;
+    await quietRound(engine);
+    expect(client.meReads).toBe(reads);
+  });
+
+  it('a key swapped while the recheck\'s /me was out: the old key\'s answer is not written', async () => {
+    const engine = await following(A);
+    let release!: () => void;
+    client.meGate = new Promise(r => { release = r; });
+    client.keyChangesPlayed = 'the-old-keys-other';
+    void engine!.pullNow();
+    await settle();
+    patchSlice('active', null);
+    await putKeyInPlace(entryNow(), 'ow_w_' + 'c'.repeat(32), false);
+    expect(entryNow().api && 'changes_played' in entryNow().api!).toBe(false);
+    release();
+    client.meGate = null;
+    await settle();
+    await settle();
+    expect(entryNow().api && 'changes_played' in entryNow().api!).toBe(false);
   });
 
   it('a key whose /me serves no such word sends no extra /me on a pull round', async () => {

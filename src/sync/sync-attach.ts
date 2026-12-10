@@ -471,31 +471,41 @@ async function refreshKeptCount(worldId: string, folder: FolderStore): Promise<v
   } catch { /* Settings shows no count; the next round reads again */ }
 }
 
-/**
- * A round's role and kept news (conv. 151): the key's role recorded
- * on the entry, a move from a known role said once; elements a resync kept,
- * said when no role line did; edits that stay here, once per element.
- */
 const grantChecks = new Map<string, Promise<void>>();
+const grantCheckedAt = new Map<string, number>();
+/** The least time between two rechecks of one world: an autosave round runs every few seconds while someone types. */
+const GRANT_RECHECK_MS = 30_000;
 
 /**
  * While a world's entry follows a played Character's grant (`api.changes_played`, the id or null),
- * one `GET /me` per round that said nothing of it: a grant given or taken back shows at the next
- * round, not at the next push. A key whose /me serves no such word (absent) sends none.
- * Single-flight per world; a failed read changes nothing.
+ * one `GET /me` per round that said nothing of it, at most once in `GRANT_RECHECK_MS`: a grant given
+ * or taken back shows at a round soon after, not only at the next push. Only where the grant can
+ * matter: a contributor or a guest, in a world that is not view-only (an owner and a co-builder
+ * change everything). Bare, without the PIN: keel serves the same body. A key whose /me serves no
+ * such word (absent) sends none. Single-flight per world; a failed read changes nothing; the answer
+ * is written only if the world still holds the key it was read for.
  */
 function recheckPlayedGrant(worldId: string, client: Pick<OwV2ClientAdapter, 'me'>, live: () => boolean): Promise<void> {
   const running = grantChecks.get(worldId);
   if (running) return running;
-  const held = getState().registry.worlds.find(w => w.id === worldId)?.api?.changes_played;
+  const entry = getState().registry.worlds.find(w => w.id === worldId);
+  const api = entry?.api;
   // Absent: this key's /me serves no such word (the owner's keys, an older keel), so nothing to follow.
-  if (held === undefined) return Promise.resolve();
+  if (!api || api.changes_played === undefined || api.read_only) return Promise.resolve();
+  const role = api.member_role ?? api.seat?.role;
+  if (role !== 'contributor' && role !== 'guest') return Promise.resolve();
+  if (Date.now() - (grantCheckedAt.get(worldId) ?? 0) < GRANT_RECHECK_MS) return Promise.resolve();
+  grantCheckedAt.set(worldId, Date.now());
+  const key = api.api_key;
+  const world = api.world_id;
   const p = (async () => {
     try {
-      const me = await client.me();
+      const me = await client.me({ bare: true });
       if (!live() || me.changesPlayed === undefined) return;
       const now = getState().registry.worlds.find(w => w.id === worldId);
-      if (!now?.api || now.api.changes_played === me.changesPlayed) return;
+      // A key swapped (or the world linked again) while /me was out: that answer was the old key's.
+      if (!now?.api || now.api.api_key !== key || now.api.world_id !== world) return;
+      if (now.api.changes_played === me.changesPlayed) return;
       const next = updateWorldEntry(getState().registry, worldId, { api: { ...now.api, changes_played: me.changesPlayed } });
       if (saveRegistry(next)) patchSlice('registry', next);
     } catch (err) {
@@ -506,6 +516,11 @@ function recheckPlayedGrant(worldId: string, client: Pick<OwV2ClientAdapter, 'me
   return p;
 }
 
+/**
+ * A round's role and kept news (conv. 151): the key's role recorded
+ * on the entry, a move from a known role said once; elements a resync kept,
+ * said when no role line did; edits that stay here, once per element.
+ */
 async function noteRoleNews(worldId: string, folder: FolderStore, result: SyncResult): Promise<void> {
   const entry = getState().registry.worlds.find(w => w.id === worldId);
   if (!entry?.api) return;
@@ -1138,6 +1153,7 @@ function answeredKey(entry: WorldRegistryEntry): string {
 
 /** Tests: a new window, no round answered yet. */
 export function __resetAnsweredAtForTests(): void { answeredAt.clear(); }
+export function __resetGrantChecksForTests(): void { grantChecks.clear(); grantCheckedAt.clear(); }
 
 function publishSyncState(worldId: string, engineState: SyncEngineState, answered?: string): void {
   if (answered) {
