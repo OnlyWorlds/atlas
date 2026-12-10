@@ -577,6 +577,16 @@ mod p_s3_partly {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
 
+    /// On any exit (a panic included), releases every pause for good (`go-all`, kept.rs): a save
+    /// held at a pause would otherwise keep a runtime worker in its loop and the test's shutdown
+    /// waiting on it forever (50 minutes on the runner on 2026-12-09, no message).
+    struct ReleaseAll(PathBuf);
+    impl Drop for ReleaseAll {
+        fn drop(&mut self) {
+            let _ = std::fs::write(self.0.join("go-all"), b"");
+        }
+    }
+
     /// A drop whose allow list is written (this world's Allow always taken out) and whose held list
     /// then cannot be written, nor the allow list put back (each file's copy cannot be made: a
     /// folder stands where it goes). The drop answers `write_failed`, the world stays held with its
@@ -585,14 +595,18 @@ mod p_s3_partly {
     async fn a_failed_write_back_is_written_again() {
         let rig = Rig::with("ps3p", Some(Ask::Always), |sw, _| sw.pause = vec!["state-swapped".into()]);
         let data = rig.dir.join("data");
+        let _release_all = ReleaseAll(data.clone());
         let go = data.join("go-state-swapped");
         // every save goes on at once until the check holds one
         let release = Arc::new(AtomicBool::new(true));
-        let (r2, g2) = (release.clone(), go.clone());
+        // each write of the release file after the first is a save that went through a pause
+        let written = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (r2, g2, w2) = (release.clone(), go.clone(), written.clone());
         let releaser = tokio::spawn(async move {
             loop {
                 if r2.load(Ordering::SeqCst) && !g2.exists() {
                     let _ = std::fs::write(&g2, b"");
+                    w2.fetch_add(1, Ordering::SeqCst);
                 }
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
@@ -606,7 +620,20 @@ mod p_s3_partly {
         assert_eq!(a.wait(r).await["result"]["isError"], json!(false));
         let allow = || std::fs::read_to_string(data.join(crate::paths::ALLOW)).unwrap_or_default();
         assert!(allow().contains("ps3p"), "{}", allow());
-        // hold the next save after its swap
+        // hold the next save after its swap, once the saves the read set off are done: the release
+        // file stands unconsumed for half a second (a save still coming would hold the state lock at
+        // its pause, and the drop would wait on it; 2026-12-09)
+        let (mut quiet, mut seen) = (0, written.load(Ordering::SeqCst));
+        for _ in 0..500 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let now = written.load(Ordering::SeqCst);
+            quiet = if now == seen && go.exists() { quiet + 1 } else { 0 };
+            seen = now;
+            if quiet >= 25 {
+                break;
+            }
+        }
+        assert!(quiet >= 25, "the saves after the read never went quiet");
         release.store(false, Ordering::SeqCst);
         tokio::time::sleep(Duration::from_millis(100)).await;
         let _ = std::fs::remove_file(&go);

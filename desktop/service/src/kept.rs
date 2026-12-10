@@ -116,8 +116,14 @@ pub fn pause_at(dir: &Path, points: &[String], point: &str) {
         return;
     }
     let go = dir.join(format!("go-{point}"));
+    // `go-all` releases every pause and stays: a test's way out on any exit, so a fault fails it
+    // instead of leaving a worker in this loop that its runtime's shutdown waits on forever (2026-12-09)
+    let all = dir.join("go-all");
     crate::logln!("pause {point}");
     loop {
+        if all.exists() {
+            return;
+        }
         if go.exists() {
             let _ = std::fs::remove_file(&go);
             return;
