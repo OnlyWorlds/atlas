@@ -195,7 +195,7 @@ export interface OwApiClient {
    */
   pullChanges?(since: string | null, limit?: number): Promise<ChangesPage>;
   /** GET /me: the key's role (conv. 151). Absent: the role is unknown, and a resync keeps. */
-  me?(): Promise<{ role: string; membership?: string | null }>;
+  me?(): Promise<{ role: string; membership?: string | null; changesPlayed?: string | null }>;
   /** keel's queue, the caller's own rows (conv. 163, P5). Absent: entries stay until it is. */
   listProposals?(): Promise<{ rows: import('./proposals').ProposalRow[]; complete: boolean }>;
   /** The proposer withdraws its own open row (conv. 163, P3). */
@@ -671,9 +671,15 @@ export class SyncEngine {
   /** The key's membership id from the last `GET /me` that served it (null: the owner); undefined until then. Reported beside the role. */
   private meMembership: string | null | undefined = undefined;
 
-  /** `own_membership` for a result that reports a role: the membership the same key's /me served. */
-  private membershipField(): Pick<SyncResult, 'own_membership'> {
-    return this.meMembership !== undefined ? { own_membership: this.meMembership } : {};
+  /** The played Character the last `GET /me` said this key may change (null: not); undefined until a /me said either. */
+  private meChangesPlayed: string | null | undefined = undefined;
+
+  /** `own_membership` (and `own_changes_played`) for a result that reports a role: what the same key's /me served. */
+  private membershipField(): Pick<SyncResult, 'own_membership' | 'own_changes_played'> {
+    return {
+      ...(this.meMembership !== undefined ? { own_membership: this.meMembership } : {}),
+      ...(this.meChangesPlayed !== undefined ? { own_changes_played: this.meChangesPlayed } : {}),
+    };
   }
 
   /** The kept set as the running push or resolve read it: links to these never go out (`kept-links.ts`). */
@@ -786,6 +792,7 @@ export class SyncEngine {
       this.roleRead = me
         ? me().then(r => {
           if (r.membership !== undefined) this.meMembership = r.membership;
+          if (r.changesPlayed !== undefined) this.meChangesPlayed = r.changesPlayed;
           return r.role;
         }, (err: unknown) => {
           console.info('[atlas:sync] the key\'s role could not be read', err);
@@ -4914,9 +4921,10 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 }
 
 /** A round's role and kept news (conv. 151), carried from its push and pull phases into the round's result; the latest phase's role wins. */
-function keptFields(...parts: SyncResult[]): Pick<SyncResult, 'own_role' | 'own_membership' | 'kept' | 'kept_edit_ids' | 'proposed_ids' | 'delete_refused' | 'proposals_accepted' | 'hidden_held_ids' | 'hidden_shown_ids'> {
+function keptFields(...parts: SyncResult[]): Pick<SyncResult, 'own_role' | 'own_membership' | 'own_changes_played' | 'kept' | 'kept_edit_ids' | 'proposed_ids' | 'delete_refused' | 'proposals_accepted' | 'hidden_held_ids' | 'hidden_shown_ids'> {
   const role = parts.map(p => p.own_role).filter(r => r !== undefined).pop();
   const membership = parts.map(p => p.own_membership).filter(m => m !== undefined).pop();
+  const changesPlayed = parts.map(p => p.own_changes_played).filter(m => m !== undefined).pop();
   const kept = parts.reduce((n, p) => n + (p.kept ?? 0), 0);
   const edits = [...new Set(parts.flatMap(p => p.kept_edit_ids ?? []))];
   // The round's proposal news rides the same way (conv. 163).
@@ -4928,6 +4936,7 @@ function keptFields(...parts: SyncResult[]): Pick<SyncResult, 'own_role' | 'own_
   return {
     ...(role !== undefined ? { own_role: role } : {}),
     ...(membership !== undefined ? { own_membership: membership } : {}),
+    ...(changesPlayed !== undefined ? { own_changes_played: changesPlayed } : {}),
     ...(kept > 0 ? { kept } : {}),
     ...(edits.length > 0 ? { kept_edit_ids: edits } : {}),
     ...(proposed.length > 0 ? { proposed_ids: proposed } : {}),

@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.72',
+    date: '2026-12-10',
+    theme: 'The Character you play, yours to change when the owner says so',
+    entries: [
+      {
+        id: 'played-character-changeable',
+        title: 'Change the Character you play, once the world\'s owner lets you',
+        body: 'In a world you joined, a Character someone else made and you play can be given to you to change by the world\'s owner. Atlas now reads that, so Home and a strand offer its changes as OnlyWorlds takes them. Deleting it stays with the owner.',
+        tags: ['sync'],
+      },
+    ],
+  },
+  {
     version: '1.125.71',
     date: '2026-12-10',
     theme: 'The app names a copy it could not remove',

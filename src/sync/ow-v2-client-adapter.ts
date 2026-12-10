@@ -465,15 +465,20 @@ export class OwV2ClientAdapter implements OwApiClient {
    * A read key's call too. Its `scope` says what the key can do; once it says
    * read, no PIN goes beside this key again. `bare` asks without the PIN.
    */
-  async me(opts: { bare?: boolean } = {}): Promise<{ role: string; membership?: string | null; scope?: KeyScope }> {
-    const response = await this.request('GET', '/me', undefined, undefined, opts) as { role?: unknown; membership?: unknown; scope?: unknown } | undefined;
+  async me(opts: { bare?: boolean } = {}): Promise<{ role: string; membership?: string | null; changesPlayed?: string | null; scope?: KeyScope }> {
+    const response = await this.request('GET', '/me', undefined, undefined, opts) as { role?: unknown; membership?: unknown; scope?: unknown; character?: unknown; may_change_character?: unknown } | undefined;
     if (!response || typeof response.role !== 'string') throw new Error('v2 /me response missing role');
     const m = response.membership;
     const s = response.scope;
     if (s === 'read') this.readScope = true;
+    // The owner's right to change the Character this key plays though another made it (keel D387): its id
+    // when true, null when false; absent where keel serves no such key (the owner's keys, an older keel).
+    const may = response.may_change_character;
+    const played = response.character;
     return {
       role: response.role,
       ...(typeof m === 'string' || m === null ? { membership: m } : {}),
+      ...(typeof may === 'boolean' ? { changesPlayed: may && typeof played === 'string' && played ? played : null } : {}),
       ...(s === 'read' || s === 'write' ? { scope: s } : {}),
     };
   }

@@ -10,7 +10,9 @@
  * here and not yet read back, which is this person's. The reader's own
  * membership comes from `/me` each round (`api.membership`, beside
  * `member_role`); until a round has kept it, only an element made here counts
- * as theirs.
+ * as theirs. One more: the Character this reader plays, when the owner gave
+ * the right to change it (keel D387, `api.changes_played` from `/me`'s
+ * `may_change_character`); keel lets it be changed, never deleted.
  *
  * A world with no role kept reads as owned, as the rest of Atlas reads it
  * (a local world, or an online one before its first round).
@@ -31,6 +33,9 @@ export function mayChange(entry: WorldRegistryEntry | undefined, element: Elemen
   if (isKnownOf(element)) return false;
   const role = entry ? roleOf(entry) : undefined;
   if (role === undefined || role === 'owner' || role === 'co_builder') return true;
+  // The Character it plays, when the owner gave the right to change it (keel D387): changed, never deleted.
+  const played = entry?.api?.changes_played;
+  if (element.type === 'character' && typeof played === 'string' && element.id === played) return true;
   const by = (element as Record<string, unknown>).created_by;
   if (by === undefined || by === '') return true;
   // Null is the owner's; a membership is theirs only when it is this reader's own.

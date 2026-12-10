@@ -536,6 +536,8 @@ export interface SyncResult {
   own_role?: string;
   /** The key's membership id from the same `GET /me` (null for the owner); reported with `own_role`, when /me served it. */
   own_membership?: string | null;
+  /** The Character the same `GET /me` says this key may change though another made it (its `character` when `may_change_character` is true), null when not; absent when /me said neither. */
+  own_changes_played?: string | null;
   /** Elements a resync found outside this key's view and kept (conv. 151). */
   kept?: number;
   /** Local edits to kept elements: they stay here, unsent (conv. 151). */
@@ -667,6 +669,14 @@ export interface WorldRegistryEntry {
      * Kept and cleared beside `member_role`; absent until the first round reads it.
      */
     membership?: string | null;
+    /**
+     * The Character this key plays and may change though another membership
+     * made it: the owner gave the right (keel `GET /me` `may_change_character`
+     * true, its `character`). Null when /me says the right is not held;
+     * absent until a round reads it, or where keel serves no such key (the
+     * owner's keys). Kept and cleared beside `membership` (`may-change.ts`).
+     */
+    changes_played?: string | null;
     /** An agent seat (#104); mirrored in `WorldMeta.api.seat`. Read through `worldPin`. */
     seat?: { role?: string };
     /**

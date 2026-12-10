@@ -541,11 +541,23 @@ export class FakeOwApiClient implements OwApiClient {
   meFails = false;
   /** The key's membership id as /me serves it (null: the owner); undefined: not served. */
   keyMembership: string | null | undefined = undefined;
-  async me(): Promise<{ role: string; membership?: string | null }> {
+  /** What the adapter makes of `/me`'s `may_change_character` and `character` (keel D387); undefined: /me served neither. */
+  keyChangesPlayed: string | null | undefined = undefined;
+  /** Every `me()` call's `bare` flag, in order. */
+  meBare: boolean[] = [];
+  /** Held: each `me()` waits on this before it answers (a read in flight). */
+  meGate: Promise<void> | null = null;
+  async me(opts: { bare?: boolean } = {}): Promise<{ role: string; membership?: string | null; changesPlayed?: string | null }> {
     this.throwIfAuthBlocked();
     this.meReads++;
+    this.meBare.push(!!opts.bare);
+    if (this.meGate) await this.meGate;
     if (this.meFails) throw new Error('API Error 503: OnlyWorlds is busy.');
-    return { role: this.keyRole, ...(this.keyMembership !== undefined ? { membership: this.keyMembership } : {}) };
+    return {
+      role: this.keyRole,
+      ...(this.keyMembership !== undefined ? { membership: this.keyMembership } : {}),
+      ...(this.keyChangesPlayed !== undefined ? { changesPlayed: this.keyChangesPlayed } : {}),
+    };
   }
 
   /**
