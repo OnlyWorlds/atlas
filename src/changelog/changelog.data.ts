@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.71',
+    date: '2026-12-10',
+    theme: 'The app names a copy it could not remove',
+    entries: [
+      {
+        id: 'desktop-left-copy-named',
+        title: 'In the app, a move that did not finish names the copy it left',
+        body: 'When you open a world file in the app and its move to your OnlyWorlds folder is cancelled or fails while another program (OneDrive, an antivirus) holds the new folder, the app now says the name of the copy it could not remove, so you can delete it or keep it. Before, it said nothing about it.',
+        tags: ['desktop'],
+      },
+    ],
+  },
+  {
     version: '1.125.70',
     date: '2026-12-09',
     theme: 'OnlyWorlds for Windows, a beta',

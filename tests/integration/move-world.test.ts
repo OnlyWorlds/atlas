@@ -337,7 +337,7 @@ describe('the crash matrix: a failure before the commit changes nothing (invaria
     const realRemove = drive.removeEntry.bind(drive);
     drive.removeEntry = async () => { throw Object.assign(new Error('held'), { name: 'NoModificationAllowedError' }); };
     const out = await move();
-    expect(out.ok).toBe(false);
+    expect(out).toMatchObject({ ok: false, leftFolder: TO }); // named on a failure too: a dropped world's dialog says it
     expect(drive.children.has(TO)).toBe(true);
     expect(cur().move).toMatchObject({ to_folder_name: TO });
     drive.removeEntry = realRemove;
