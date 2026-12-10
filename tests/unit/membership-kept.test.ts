@@ -139,6 +139,38 @@ describe('the played Character the owner let this key change (keel D387)', () =>
     expect(mayChange(entryNow(), { ...(await folder.getElement(A))!, created_by: 'mem-other' } as never)).toBe(false);
   });
 
+  it('taken back between two pull rounds (a pull reads /me only on its first walk): the next round forgets it', async () => {
+    await client.createElement('character', { id: A, name: 'Maarten' });
+    client.keyRole = 'contributor';
+    client.keyMembership = ME;
+    client.keyChangesPlayed = A;
+    const engine = attachSyncEngine(entryNow(), folder)!;
+    await settle();
+    await engine.pullNow();
+    await settle();
+    expect(entryNow().api?.changes_played).toBe(A);
+    client.keyChangesPlayed = null;
+    await engine.pullNow();
+    await settle();
+    await settle();
+    expect(entryNow().api?.changes_played).toBeNull();
+    expect(mayChange(entryNow(), { ...(await folder.getElement(A))!, created_by: 'mem-other' } as never)).toBe(false);
+  });
+
+  it('a key that holds no grant sends no extra /me on a pull round', async () => {
+    client.keyRole = 'contributor';
+    client.keyMembership = ME;
+    const engine = attachSyncEngine(entryNow(), folder)!;
+    await settle();
+    await engine.pullNow();
+    await settle();
+    const reads = client.meReads;
+    await engine.pullNow();
+    await settle();
+    await settle();
+    expect(client.meReads).toBe(reads);
+  });
+
   it('a /me that serves neither key leaves it as it was', async () => {
     await setup({ member_role: 'contributor', membership: ME });
     client.keyRole = 'contributor';

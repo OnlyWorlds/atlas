@@ -175,6 +175,11 @@ export function attachSyncEngine(
       }
       // A role that moved, and what this key no longer sees (conv. 151).
       if (currentEngine === engine) void noteRoleNews(entry.id, folder, result);
+      // The right to change the played Character (keel D387) can be taken back with nothing in the feed, and a
+      // pull reads /me only on a resync: while the entry holds one, a round that said nothing of it asks /me again.
+      if (currentEngine === engine && result.own_changes_played === undefined && !result.transient_blocked && !result.auth_blocked) {
+        void recheckPlayedGrant(entry.id, adapter, () => currentEngine === engine);
+      }
       // Hidden elements this key cannot put online, said once (conv. 170).
       if (currentEngine === engine) noteHiddenHeld(entry.id, result);
       // What keel took as proposals, and what it settled (conv. 163).
@@ -471,6 +476,34 @@ async function refreshKeptCount(worldId: string, folder: FolderStore): Promise<v
  * on the entry, a move from a known role said once; elements a resync kept,
  * said when no role line did; edits that stay here, once per element.
  */
+const grantChecks = new Map<string, Promise<void>>();
+
+/**
+ * While a world's entry holds a played Character's grant (`api.changes_played`), one `GET /me`
+ * per round that said nothing of it: a grant taken back is then forgotten at the next round,
+ * not at the next push. Single-flight per world; a failed read changes nothing.
+ */
+function recheckPlayedGrant(worldId: string, client: Pick<OwV2ClientAdapter, 'me'>, live: () => boolean): Promise<void> {
+  const running = grantChecks.get(worldId);
+  if (running) return running;
+  const held = getState().registry.worlds.find(w => w.id === worldId)?.api?.changes_played;
+  if (typeof held !== 'string') return Promise.resolve();
+  const p = (async () => {
+    try {
+      const me = await client.me();
+      if (!live() || me.changesPlayed === undefined) return;
+      const now = getState().registry.worlds.find(w => w.id === worldId);
+      if (!now?.api || now.api.changes_played === me.changesPlayed) return;
+      const next = updateWorldEntry(getState().registry, worldId, { api: { ...now.api, changes_played: me.changesPlayed } });
+      if (saveRegistry(next)) patchSlice('registry', next);
+    } catch (err) {
+      console.info('[atlas:sync] the played Character\'s right could not be read again', err); // raw-error-ok: a console record
+    }
+  })().finally(() => { grantChecks.delete(worldId); });
+  grantChecks.set(worldId, p);
+  return p;
+}
+
 async function noteRoleNews(worldId: string, folder: FolderStore, result: SyncResult): Promise<void> {
   const entry = getState().registry.worlds.find(w => w.id === worldId);
   if (!entry?.api) return;
