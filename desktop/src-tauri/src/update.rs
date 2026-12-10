@@ -253,12 +253,15 @@ pub fn take_carried_variables() {
 // anywhere, so a folder goes only when it holds nothing but its own installer (or nothing), and
 // never through a link: the file by `remove_file`, the folder by `remove_dir`, which refuses a
 // folder that is not empty. A file still held (an installer still closing) stays for the next
-// start. 30 s after the start, so the installer that started this app has ended.
+// start. 30 s after the start, so the installer that started this app has ended; and only what
+// was made before this start, so an update this run is installing right now is never touched
+// (the plugin's file is open with delete sharing while it is written; the code gate's SHOULD 1).
 
 const SWEEP_AFTER: Duration = Duration::from_secs(30);
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 
 fn sweep_later(app_name: String) {
+    let started = std::time::SystemTime::now();
     #[allow(unused_mut)]
     let mut after = SWEEP_AFTER;
     // the update pair's check (suite/shipped/update.spec.ts) reads the sweep inside a short start
@@ -268,19 +271,38 @@ fn sweep_later(app_name: String) {
     }
     std::thread::spawn(move || {
         std::thread::sleep(after);
-        for line in sweep_in(&std::env::temp_dir(), &app_name) {
+        for line in sweep_in(&std::env::temp_dir(), &app_name, started) {
             log(&line);
         }
     });
 }
 
-/// `<app>-<version>-updater-<6 letters or digits>` → the version, else None.
+/// A version as the plugin writes it (a `semver::Version`): `1.2.3`, then `-pre` and `+build`.
+fn is_semver(v: &str) -> bool {
+    let ident = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'));
+    let (rest, build) = match v.split_once('+') {
+        Some((r, b)) => (r, Some(b)),
+        None => (v, None),
+    };
+    let (core, pre) = match rest.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (rest, None),
+    };
+    let parts: Vec<&str> = core.split('.').collect();
+    parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())) && pre.is_none_or(ident) && build.is_none_or(ident)
+}
+
+/// `<app>-<semver>-updater-<6 letters or digits>` → the version, else None.
 fn updater_folder_version<'a>(name: &'a str, app_name: &str) -> Option<&'a str> {
     let rest = name.strip_prefix(app_name)?.strip_prefix('-')?;
     let (version, random) = rest.rsplit_once("-updater-")?;
-    let version_ok = !version.is_empty() && version.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-'));
     let random_ok = random.len() == 6 && random.chars().all(|c| c.is_ascii_alphanumeric());
-    (version_ok && random_ok).then_some(version)
+    (is_semver(version) && random_ok).then_some(version)
+}
+
+/// Made and last changed before `start` (an unreadable time counts as not before).
+fn made_before(meta: &fs::Metadata, start: std::time::SystemTime) -> bool {
+    matches!((meta.created(), meta.modified()), (Ok(c), Ok(m)) if c < start && m < start)
 }
 
 fn is_link(meta: &fs::Metadata) -> bool {
@@ -296,7 +318,7 @@ fn is_link(meta: &fs::Metadata) -> bool {
 
 /// Removes the updater's leftover folders directly under `root`; returns one log line per folder
 /// it touched or left.
-fn sweep_in(root: &std::path::Path, app_name: &str) -> Vec<String> {
+fn sweep_in(root: &std::path::Path, app_name: &str, start: std::time::SystemTime) -> Vec<String> {
     let mut said = vec![];
     let Ok(entries) = fs::read_dir(root) else { return said };
     for entry in entries.flatten() {
@@ -304,7 +326,12 @@ fn sweep_in(root: &std::path::Path, app_name: &str) -> Vec<String> {
         let Some(version) = updater_folder_version(&name, app_name) else { continue };
         let dir = entry.path();
         match fs::symlink_metadata(&dir) {
-            Ok(m) if m.is_dir() && !is_link(&m) => {}
+            Ok(m) if m.is_dir() && !is_link(&m) => {
+                if !made_before(&m, start) {
+                    said.push(format!("left {name}: made since this start"));
+                    continue;
+                }
+            }
             _ => continue,
         }
         let ours = [format!("{app_name}-{version}-installer.exe"), format!("{app_name}-{version}-installer.msi")];
@@ -313,7 +340,7 @@ fn sweep_in(root: &std::path::Path, app_name: &str) -> Vec<String> {
         let mut foreign = false;
         for e in inside.flatten() {
             let n = e.file_name().to_string_lossy().into_owned();
-            let plain = fs::symlink_metadata(e.path()).map(|m| m.is_file() && !is_link(&m)).unwrap_or(false);
+            let plain = fs::symlink_metadata(e.path()).map(|m| m.is_file() && !is_link(&m) && made_before(&m, start)).unwrap_or(false);
             if plain && ours.contains(&n) {
                 files.push(e.path());
             } else {
@@ -340,6 +367,11 @@ fn sweep_in(root: &std::path::Path, app_name: &str) -> Vec<String> {
 mod sweep_tests {
     use super::*;
 
+    /// A start a moment after the test made its folders.
+    fn now() -> std::time::SystemTime {
+        std::time::SystemTime::now() + Duration::from_secs(1)
+    }
+
     fn root(tag: &str) -> std::path::PathBuf {
         let r = std::env::temp_dir().join(format!("ow-sweep-test-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&r);
@@ -360,6 +392,15 @@ mod sweep_tests {
             "OnlyWorldsX-1.0.0-updater-decn6q",
             "Other-1.0.0-updater-decn6q",
             "OnlyWorlds-1.0.0-installer.exe",
+            // the code gate's SHOULD 2: names the old match took
+            "OnlyWorlds-Foo-2.0.0-updater-abc123",
+            "OnlyWorlds-test-1.125.52-updater-abcdef",
+            "OnlyWorlds-my-backup-updater-backup",
+            "OnlyWorlds-notes-updater-drafts",
+            "OnlyWorlds-1.125-updater-abc123",
+            "OnlyWorlds-1.125.71.2-updater-abc123",
+            "OnlyWorlds-1.125.71--updater-abc123",
+            "OnlyWorlds-1..71-updater-abc123",
         ] {
             assert_eq!(updater_folder_version(n, "OnlyWorlds"), None, "{n}");
         }
@@ -390,13 +431,27 @@ mod sweep_tests {
         fs::create_dir(&near).unwrap();
         fs::write(near.join("OnlyWorlds-1.125.71-installer.exe"), b"x").unwrap();
 
-        let said = sweep_in(&r, "OnlyWorlds");
+        let said = sweep_in(&r, "OnlyWorlds", now());
         assert!(!a.exists() && !empty.exists(), "{said:?}");
         assert!(mixed.join("notes.txt").exists() && mixed.join("OnlyWorlds-1.125.72-installer.exe").exists());
         assert!(other.join("OnlyWorlds-1.125.70-installer.exe").exists());
         assert!(nested.join("OnlyWorlds-1.125.74-installer.exe").is_dir());
         assert!(near.join("OnlyWorlds-1.125.71-installer.exe").exists());
         assert_eq!(said.iter().filter(|l| l.starts_with("removed")).count(), 2, "{said:?}");
+        fs::remove_dir_all(&r).unwrap();
+    }
+
+    #[test]
+    fn what_this_run_is_installing_stays() {
+        // the code gate's SHOULD 1: an update this run downloads and installs is made after its start
+        let r = root("since");
+        let started = std::time::SystemTime::now() - Duration::from_secs(60);
+        let a = r.join("OnlyWorlds-1.125.71-updater-decn6q");
+        fs::create_dir(&a).unwrap();
+        fs::write(a.join("OnlyWorlds-1.125.71-installer.exe"), b"x").unwrap();
+        let said = sweep_in(&r, "OnlyWorlds", started);
+        assert!(a.join("OnlyWorlds-1.125.71-installer.exe").exists(), "{said:?}");
+        assert_eq!(said, vec!["left OnlyWorlds-1.125.71-updater-decn6q: made since this start".to_string()]);
         fs::remove_dir_all(&r).unwrap();
     }
 
@@ -411,11 +466,11 @@ mod sweep_tests {
             // held open without delete sharing, as a running installer is
             use std::os::windows::fs::OpenOptionsExt;
             let _held = fs::OpenOptions::new().read(true).share_mode(0x1).open(&exe).unwrap();
-            let said = sweep_in(&r, "OnlyWorlds");
+            let said = sweep_in(&r, "OnlyWorlds", now());
             assert!(exe.exists(), "{said:?}");
             assert!(said[0].starts_with("left"), "{said:?}");
         }
-        sweep_in(&r, "OnlyWorlds");
+        sweep_in(&r, "OnlyWorlds", now());
         assert!(!a.exists());
         fs::remove_dir_all(&r).unwrap();
     }
@@ -429,7 +484,7 @@ mod sweep_tests {
         let link = r.join("OnlyWorlds-1.125.71-updater-decn6q");
         let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&link).arg(&target).output().unwrap();
         assert!(made.status.success(), "{made:?}");
-        let said = sweep_in(&r, "OnlyWorlds");
+        let said = sweep_in(&r, "OnlyWorlds", now());
         assert!(target.join("OnlyWorlds-1.125.71-installer.exe").exists(), "{said:?}");
         assert!(said.is_empty(), "{said:?}");
         // the junction itself, removed as a link (rmdir on a junction never enters it)

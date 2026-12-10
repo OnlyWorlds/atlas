@@ -141,7 +141,9 @@ test('the twin installs: N+1 starts by Tauri\'s relaunch, the request names no o
   // the updater's download (%TEMP%\<app>-<N+1>-updater-<6>\) is removed by N+1's next start
   const updateLog = readFileSync(join(data, 'update.log'), 'utf8');
   expect(updateLog, 'N+1 removed the updater\'s download').toMatch(new RegExp(`removed \\S+-${N1.replace(/\./g, '\\.')}-updater-[A-Za-z0-9]{6} `));
-  expect(readdirSync(tmpdir()).filter(n => n.includes(`-${N1}-updater-`)), 'no updater folder of N+1 left in %TEMP%').toEqual([]);
+  // the app reads TMP first, Node TEMP first: both are listed
+  const temps = [...new Set([process.env.TMP, process.env.TEMP, tmpdir()].filter((d): d is string => !!d && existsSync(d)))];
+  expect(temps.flatMap(d => readdirSync(d).filter(n => n.includes(`-${N1}-updater-`))), `no updater folder of N+1 left in ${temps.join(', ')}`).toEqual([]);
   const ua = f.seen.map(h => JSON.stringify(h)).join('\n');
   console.log('requests at the feed:\n' + ua);
   expect(ua.includes(hostname())).toBe(false);
