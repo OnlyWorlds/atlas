@@ -33,6 +33,12 @@ url = "2"
 dirs = "6"
 # job 2: the door's named pipe, as a control client (the version Tauri already builds with)
 tokio = { version = "1", features = ["net", "io-util", "sync", "time", "rt"] }
+
+# Linux: the file dialogs through GTK 3 (rfd has no backend there without a feature)
+[target.'cfg(target_os = "linux")'.dependencies]
+rfd = { version = "0.15", default-features = false, features = ["gtk3"] }
+
+[target.'cfg(windows)'.dependencies]
 # P14: WebView2's script dialogs answered by the shell (the versions wry 0.57.4 builds with)
 webview2-com = "=0.39.1"
 windows-core = "=0.62.2"

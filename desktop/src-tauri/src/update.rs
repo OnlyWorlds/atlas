@@ -258,6 +258,7 @@ pub fn take_carried_variables() {
 // (the plugin's file is open with delete sharing while it is written; the code gate's SHOULD 1).
 
 const SWEEP_AFTER: Duration = Duration::from_secs(30);
+#[cfg(windows)]
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 
 fn sweep_later(app_name: String) {
@@ -464,6 +465,7 @@ mod sweep_tests {
         fs::remove_dir_all(&r).unwrap();
     }
 
+    #[cfg(windows)]
     #[test]
     fn a_held_installer_stays_for_the_next_start() {
         let r = root("held");
@@ -484,6 +486,7 @@ mod sweep_tests {
         fs::remove_dir_all(&r).unwrap();
     }
 
+    #[cfg(windows)]
     #[test]
     fn never_through_a_junction() {
         let r = root("link");

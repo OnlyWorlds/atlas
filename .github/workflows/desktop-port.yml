@@ -1,0 +1,57 @@
+# The desktop shell checked on macOS and Linux: the port's compile floor. Off Windows the shell's
+# Windows parts are stubbed behind `cfg`; this job says they stay compiling, with and without the
+# tests and the test build's feature. It builds nothing to run, signs nothing and uses no secret.
+# The service is not part of the shell's build off Windows, so its list is not made here.
+name: desktop-port
+
+on:
+  pull_request:
+  push:
+    branches: [desktop-port]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-port-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux libraries for the web view
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev build-essential
+      - name: stand-in web folders (the shell carries both)
+        run: |
+          mkdir -p desktop/out/web-shipped desktop/out/window
+          echo '<!doctype html><title>stand-in</title>' > desktop/out/web-shipped/index.html
+          echo '<!doctype html><title>stand-in</title>' > desktop/out/window/index.html
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            desktop/src-tauri/target
+          key: desktop-port-${{ matrix.os }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - name: cargo check
+        run: cargo check --locked --manifest-path desktop/src-tauri/Cargo.toml
+      - name: cargo check --tests
+        run: cargo check --locked --tests --manifest-path desktop/src-tauri/Cargo.toml
+      - name: cargo check --features test-build
+        run: cargo check --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml
+      - name: cargo check --tests --features test-build
+        run: cargo check --locked --tests --features test-build --manifest-path desktop/src-tauri/Cargo.toml
