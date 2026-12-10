@@ -87,6 +87,7 @@ enum Said {
 static SAID: Mutex<Option<Said>> = Mutex::new(None);
 
 pub fn start(app: &AppHandle) {
+    sweep_later(app.package_info().name.clone());
     let Some(pubkey) = option_env!("OW_DESKTOP_UPDATE_PUBKEY") else { return };
     let Some(url) = feed() else { return };
     let app = app.clone();
@@ -241,6 +242,263 @@ pub fn take_carried_variables() {
                 std::env::set_var(k, v);
             }
         }
+    }
+}
+
+// ---- the updater's own download, left in %TEMP% by every install (the first update read, 2026-12-10) ----
+//
+// tauri-plugin-updater writes the installer to `%TEMP%\<app>-<version>-updater-<6 random>\
+// <app>-<version>-installer.exe` and keeps the folder: the app exits for the installer before
+// the file's cleanup could run. Nothing else names a folder so, but a person can put things
+// anywhere, so a folder goes only when it holds nothing but its own installer (or nothing), and
+// never through a link: the file by `remove_file`, the folder by `remove_dir`, which refuses a
+// folder that is not empty. A file still held (an installer still closing) stays for the next
+// start. 30 s after the start, so the installer that started this app has ended; and only what
+// was made before this start, so an update this run is installing right now is never touched
+// (the plugin's file is open with delete sharing while it is written; the code gate's SHOULD 1).
+
+const SWEEP_AFTER: Duration = Duration::from_secs(30);
+const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+
+fn sweep_later(app_name: String) {
+    // 2 s back: file times come from a coarser clock than SystemTime's, and FAT rounds to 2 s
+    let started = std::time::SystemTime::now() - Duration::from_secs(2);
+    #[allow(unused_mut)]
+    let mut after = SWEEP_AFTER;
+    // the update pair's check (suite/shipped/update.spec.ts) reads the sweep inside a short start
+    #[cfg(feature = "test-build")]
+    if let Some(ms) = std::env::var("OW_DESKTOP_SWEEP_AFTER_MS").ok().and_then(|s| s.parse::<u64>().ok()) {
+        after = Duration::from_millis(ms);
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(after);
+        for line in sweep_in(&std::env::temp_dir(), &app_name, started) {
+            log(&line);
+        }
+    });
+}
+
+/// A version as the plugin writes it (a `semver::Version`): `1.2.3`, then `-pre` and `+build`.
+fn is_semver(v: &str) -> bool {
+    let ident = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'));
+    let (rest, build) = match v.split_once('+') {
+        Some((r, b)) => (r, Some(b)),
+        None => (v, None),
+    };
+    let (core, pre) = match rest.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (rest, None),
+    };
+    let parts: Vec<&str> = core.split('.').collect();
+    parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())) && pre.is_none_or(ident) && build.is_none_or(ident)
+}
+
+/// `<app>-<semver>-updater-<6 letters or digits>` → the version, else None.
+fn updater_folder_version<'a>(name: &'a str, app_name: &str) -> Option<&'a str> {
+    let rest = name.strip_prefix(app_name)?.strip_prefix('-')?;
+    let (version, random) = rest.rsplit_once("-updater-")?;
+    let random_ok = random.len() == 6 && random.chars().all(|c| c.is_ascii_alphanumeric());
+    (is_semver(version) && random_ok).then_some(version)
+}
+
+/// Made and last changed before `start` (an unreadable time counts as not before).
+fn made_before(meta: &fs::Metadata, start: std::time::SystemTime) -> bool {
+    matches!((meta.created(), meta.modified()), (Ok(c), Ok(m)) if c < start && m < start)
+}
+
+fn is_link(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    meta.file_type().is_symlink()
+}
+
+/// Removes the updater's leftover folders directly under `root`; returns one log line per folder
+/// it touched or left.
+fn sweep_in(root: &std::path::Path, app_name: &str, start: std::time::SystemTime) -> Vec<String> {
+    let mut said = vec![];
+    let Ok(entries) = fs::read_dir(root) else { return said };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(version) = updater_folder_version(&name, app_name) else { continue };
+        let dir = entry.path();
+        match fs::symlink_metadata(&dir) {
+            Ok(m) if m.is_dir() && !is_link(&m) => {
+                if !made_before(&m, start) {
+                    said.push(format!("left {name}: made since this start"));
+                    continue;
+                }
+            }
+            _ => continue,
+        }
+        let ours = [format!("{app_name}-{version}-installer.exe"), format!("{app_name}-{version}-installer.msi")];
+        let Ok(inside) = fs::read_dir(&dir) else { continue };
+        let mut files = vec![];
+        let (mut foreign, mut fresh) = (false, false);
+        for e in inside.flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            match fs::symlink_metadata(e.path()) {
+                Ok(m) if m.is_file() && !is_link(&m) && ours.contains(&n) => {
+                    if made_before(&m, start) {
+                        files.push(e.path());
+                    } else {
+                        fresh = true;
+                    }
+                }
+                _ => foreign = true,
+            }
+        }
+        if foreign {
+            said.push(format!("left {name}: it holds more than the updater's installer"));
+            continue;
+        }
+        if fresh {
+            said.push(format!("left {name}: made since this start"));
+            continue;
+        }
+        if let Some(e) = files.iter().find_map(|f| fs::remove_file(f).err()) {
+            said.push(format!("left {name} for the next start: {e}"));
+            continue;
+        }
+        match fs::remove_dir(&dir) {
+            Ok(()) => said.push(format!("removed {name} (the updater's download)")),
+            Err(e) => said.push(format!("left {name} for the next start: {e}")),
+        }
+    }
+    said
+}
+
+#[cfg(test)]
+mod sweep_tests {
+    use super::*;
+
+    /// A start a moment after the test made its folders.
+    fn now() -> std::time::SystemTime {
+        std::time::SystemTime::now() + Duration::from_secs(1)
+    }
+
+    fn root(tag: &str) -> std::path::PathBuf {
+        let r = std::env::temp_dir().join(format!("ow-sweep-test-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&r);
+        fs::create_dir_all(&r).unwrap();
+        r
+    }
+
+    #[test]
+    fn names() {
+        assert_eq!(updater_folder_version("OnlyWorlds-1.125.71-updater-decn6q", "OnlyWorlds"), Some("1.125.71"));
+        assert_eq!(updater_folder_version("OnlyWorlds-1.2.0-beta.1-updater-AB12cd", "OnlyWorlds"), Some("1.2.0-beta.1"));
+        for n in [
+            "OnlyWorlds-1.125.71-updater-decn6",
+            "OnlyWorlds-1.125.71-updater-decn6q7",
+            "OnlyWorlds-1.125.71-updater-dec.6q",
+            "OnlyWorlds--updater-decn6q",
+            "OnlyWorlds-my notes-updater-decn6q",
+            "OnlyWorldsX-1.0.0-updater-decn6q",
+            "Other-1.0.0-updater-decn6q",
+            "OnlyWorlds-1.0.0-installer.exe",
+            // the code gate's SHOULD 2: names the old match took
+            "OnlyWorlds-Foo-2.0.0-updater-abc123",
+            "OnlyWorlds-test-1.125.52-updater-abcdef",
+            "OnlyWorlds-my-backup-updater-backup",
+            "OnlyWorlds-notes-updater-drafts",
+            "OnlyWorlds-1.125-updater-abc123",
+            "OnlyWorlds-1.125.71.2-updater-abc123",
+            "OnlyWorlds-1.125.71--updater-abc123",
+            "OnlyWorlds-1..71-updater-abc123",
+        ] {
+            assert_eq!(updater_folder_version(n, "OnlyWorlds"), None, "{n}");
+        }
+    }
+
+    #[test]
+    fn removes_only_the_updaters_own() {
+        let r = root("own");
+        let a = r.join("OnlyWorlds-1.125.71-updater-decn6q");
+        fs::create_dir(&a).unwrap();
+        fs::write(a.join("OnlyWorlds-1.125.71-installer.exe"), b"x").unwrap();
+        let empty = r.join("OnlyWorlds-1.125.70-updater-zzzzzz");
+        fs::create_dir(&empty).unwrap();
+        // a person's file beside the installer: the folder stays whole
+        let mixed = r.join("OnlyWorlds-1.125.72-updater-abc123");
+        fs::create_dir(&mixed).unwrap();
+        fs::write(mixed.join("OnlyWorlds-1.125.72-installer.exe"), b"x").unwrap();
+        fs::write(mixed.join("notes.txt"), b"mine").unwrap();
+        // another version's installer name inside: not this folder's own
+        let other = r.join("OnlyWorlds-1.125.73-updater-abc124");
+        fs::create_dir(&other).unwrap();
+        fs::write(other.join("OnlyWorlds-1.125.70-installer.exe"), b"x").unwrap();
+        // a sub-folder: stays
+        let nested = r.join("OnlyWorlds-1.125.74-updater-abc125");
+        fs::create_dir_all(nested.join("OnlyWorlds-1.125.74-installer.exe")).unwrap();
+        // a name that does not fit: never read
+        let near = r.join("OnlyWorlds-1.125.71-updater-decn6qq");
+        fs::create_dir(&near).unwrap();
+        fs::write(near.join("OnlyWorlds-1.125.71-installer.exe"), b"x").unwrap();
+
+        let said = sweep_in(&r, "OnlyWorlds", now());
+        assert!(!a.exists() && !empty.exists(), "{said:?}");
+        assert!(mixed.join("notes.txt").exists() && mixed.join("OnlyWorlds-1.125.72-installer.exe").exists());
+        assert!(other.join("OnlyWorlds-1.125.70-installer.exe").exists());
+        assert!(nested.join("OnlyWorlds-1.125.74-installer.exe").is_dir());
+        assert!(near.join("OnlyWorlds-1.125.71-installer.exe").exists());
+        assert_eq!(said.iter().filter(|l| l.starts_with("removed")).count(), 2, "{said:?}");
+        fs::remove_dir_all(&r).unwrap();
+    }
+
+    #[test]
+    fn what_this_run_is_installing_stays() {
+        // the code gate's SHOULD 1: an update this run downloads and installs is made after its start
+        let r = root("since");
+        let started = std::time::SystemTime::now() - Duration::from_secs(60);
+        let a = r.join("OnlyWorlds-1.125.71-updater-decn6q");
+        fs::create_dir(&a).unwrap();
+        fs::write(a.join("OnlyWorlds-1.125.71-installer.exe"), b"x").unwrap();
+        let said = sweep_in(&r, "OnlyWorlds", started);
+        assert!(a.join("OnlyWorlds-1.125.71-installer.exe").exists(), "{said:?}");
+        assert_eq!(said, vec!["left OnlyWorlds-1.125.71-updater-decn6q: made since this start".to_string()]);
+        fs::remove_dir_all(&r).unwrap();
+    }
+
+    #[test]
+    fn a_held_installer_stays_for_the_next_start() {
+        let r = root("held");
+        let a = r.join("OnlyWorlds-1.125.71-updater-decn6q");
+        fs::create_dir(&a).unwrap();
+        let exe = a.join("OnlyWorlds-1.125.71-installer.exe");
+        fs::write(&exe, b"x").unwrap();
+        {
+            // held open without delete sharing, as a running installer is
+            use std::os::windows::fs::OpenOptionsExt;
+            let _held = fs::OpenOptions::new().read(true).share_mode(0x1).open(&exe).unwrap();
+            let said = sweep_in(&r, "OnlyWorlds", now());
+            assert!(exe.exists(), "{said:?}");
+            assert!(said[0].starts_with("left"), "{said:?}");
+        }
+        sweep_in(&r, "OnlyWorlds", now());
+        assert!(!a.exists());
+        fs::remove_dir_all(&r).unwrap();
+    }
+
+    #[test]
+    fn never_through_a_junction() {
+        let r = root("link");
+        let target = r.join("target");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("OnlyWorlds-1.125.71-installer.exe"), b"keep").unwrap();
+        let link = r.join("OnlyWorlds-1.125.71-updater-decn6q");
+        let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&link).arg(&target).output().unwrap();
+        assert!(made.status.success(), "{made:?}");
+        let said = sweep_in(&r, "OnlyWorlds", now());
+        assert!(target.join("OnlyWorlds-1.125.71-installer.exe").exists(), "{said:?}");
+        assert!(said.is_empty(), "{said:?}");
+        // the junction itself, removed as a link (rmdir on a junction never enters it)
+        fs::remove_dir(&link).unwrap();
+        fs::remove_dir_all(&r).unwrap();
     }
 }
 
