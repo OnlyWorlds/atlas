@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.73',
+    date: '2026-12-10',
+    theme: 'The app\'s page names Edge\'s warning too',
+    entries: [
+      {
+        id: 'desktop-page-edge-warning',
+        title: 'The download page says what Edge shows before Windows does',
+        body: 'Microsoft Edge can stop the installer\'s download with "isn\'t commonly downloaded" before Windows shows its own warning. The page now says where to keep the file (Edge\'s downloads list, Ctrl+J), then how to get past the Windows screen.',
+        tags: ['desktop'],
+      },
+    ],
+  },
+  {
     version: '1.125.72',
     date: '2026-12-10',
     theme: 'The Character you play, yours to change when the owner says so',
