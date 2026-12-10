@@ -261,7 +261,8 @@ const SWEEP_AFTER: Duration = Duration::from_secs(30);
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 
 fn sweep_later(app_name: String) {
-    let started = std::time::SystemTime::now();
+    // 2 s back: file times come from a coarser clock than SystemTime's, and FAT rounds to 2 s
+    let started = std::time::SystemTime::now() - Duration::from_secs(2);
     #[allow(unused_mut)]
     let mut after = SWEEP_AFTER;
     // the update pair's check (suite/shipped/update.spec.ts) reads the sweep inside a short start
@@ -337,18 +338,26 @@ fn sweep_in(root: &std::path::Path, app_name: &str, start: std::time::SystemTime
         let ours = [format!("{app_name}-{version}-installer.exe"), format!("{app_name}-{version}-installer.msi")];
         let Ok(inside) = fs::read_dir(&dir) else { continue };
         let mut files = vec![];
-        let mut foreign = false;
+        let (mut foreign, mut fresh) = (false, false);
         for e in inside.flatten() {
             let n = e.file_name().to_string_lossy().into_owned();
-            let plain = fs::symlink_metadata(e.path()).map(|m| m.is_file() && !is_link(&m) && made_before(&m, start)).unwrap_or(false);
-            if plain && ours.contains(&n) {
-                files.push(e.path());
-            } else {
-                foreign = true;
+            match fs::symlink_metadata(e.path()) {
+                Ok(m) if m.is_file() && !is_link(&m) && ours.contains(&n) => {
+                    if made_before(&m, start) {
+                        files.push(e.path());
+                    } else {
+                        fresh = true;
+                    }
+                }
+                _ => foreign = true,
             }
         }
         if foreign {
             said.push(format!("left {name}: it holds more than the updater's installer"));
+            continue;
+        }
+        if fresh {
+            said.push(format!("left {name}: made since this start"));
             continue;
         }
         if let Some(e) = files.iter().find_map(|f| fs::remove_file(f).err()) {
