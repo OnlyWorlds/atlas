@@ -16,7 +16,7 @@ export const LANTERN_URL = 'https://lantern.onlyworlds.com';
 
 /** The line that points a phone visitor at Lantern. */
 export function lanternLineHtml(): string {
-  return `On a phone, <a class="atlas-settings-link atlas-link-inline" data-link="lantern" href="${LANTERN_URL}" target="_blank" rel="noopener">Lantern</a> is the OnlyWorlds app made for one: it catches notes at the table and keeps your world offline.`;
+  return `On a phone, <a class="atlas-settings-link atlas-link-inline" data-link="lantern" href="${LANTERN_URL}" target="_blank" rel="noopener">Lantern</a> is the app made for one: it catches notes at the table and keeps your world offline.`;
 }
 
 /** The desktop app's page (desktop.html, served beside the app): the warning first, then the download. */
