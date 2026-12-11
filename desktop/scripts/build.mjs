@@ -12,8 +12,8 @@
 //                                       asks the release line's feed (src-tauri/src/update.rs). The
 //                                       release hand signs it after; no build here holds a private key.
 //   node scripts/build.mjs shipped --bundle   (macOS and Linux only; Windows has --installer)
-//                                    -> macOS: desktop/out/bundle/OnlyWorlds.app and its zip,
-//                                       OnlyWorlds_<version>_aarch64.app.zip (ditto, as Finder makes one)
+//                                    -> macOS: desktop/out/bundle/OnlyWorlds_<version>_aarch64.app.zip,
+//                                       the arm64 .app zipped by ditto (as Finder makes one)
 //                                    -> Linux: desktop/out/bundle/OnlyWorlds_<version>_amd64.AppImage
 //                                       Unsigned run files of the shipped build, Atlas's version: no
 //                                       service (it is Windows-only), no updater key, no updater artifacts.
@@ -144,8 +144,8 @@ export function placeExe(kind, built, exeName, serviceDir) {
 /**
  * Off Windows: the system's own run file of the shipped build (the web build already made), beside
  * buildShell rather than through it, so no Windows build changes. macOS: an arm64 `.app` (the icon
- * list gains icon.icns for this build only), copied to desktop/out/bundle and zipped there with
- * ditto. Linux: an AppImage, made on the oldest system it is meant to run on (Ubuntu 22.04 in CI).
+ * list gains icon.icns for this build only), zipped into desktop/out/bundle with ditto. Linux: an
+ * AppImage, made on the oldest system it is meant to run on (Ubuntu 22.04 in CI).
  * Neither carries the service, an updater key or updater artifacts, and neither is signed.
  */
 export function buildRunFile(version) {
@@ -174,19 +174,20 @@ export function buildRunFile(version) {
   const env = mac ? { CARGO_PROFILE_RELEASE_PANIC: 'unwind' } : {};
   run('npx', args, { cwd: DESKTOP, env });
   const bundles = join(TARGET, ...(target ? [target] : []), 'release', 'bundle');
+  // desktop/out/bundle holds files only, each replaced by name: no folder is ever removed here
   const dir = join(OUT, 'bundle');
-  // our own output folder, never a link (Unix's rmSync removes a link, not what it names)
-  rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
+  for (const n of readdirSync(dir)) {
+    if (/^OnlyWorlds_.*\.(app\.zip|AppImage)$/.test(n)) rmSync(join(dir, n), { force: true });
+  }
   if (mac) {
     const app = join(bundles, 'macos', 'OnlyWorlds.app');
     if (!existsSync(app)) throw new Error('no .app at ' + app);
-    const placed = join(dir, 'OnlyWorlds.app');
-    run('ditto', [JSON.stringify(app), JSON.stringify(placed)]);
+    // the .app as a person gets it: the zip (the bundle job starts what it unpacks)
     const zip = join(dir, `OnlyWorlds_${version}_aarch64.app.zip`);
-    run('ditto', ['-c', '-k', '--keepParent', JSON.stringify(placed), JSON.stringify(zip)]);
-    console.log(`built ${placed}\nbuilt ${zip}`);
-    return { app: placed, zip };
+    run('ditto', ['-c', '-k', '--keepParent', JSON.stringify(app), JSON.stringify(zip)]);
+    console.log(`built ${zip}`);
+    return { zip };
   }
   const name = `OnlyWorlds_${version}_amd64.AppImage`;
   const made = join(bundles, 'appimage', name);

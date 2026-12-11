@@ -39,9 +39,12 @@ show uname -a
 
 LOG="$EVIDENCE/start-$(echo "$OS" | tr '[:upper:]' '[:lower:]').log"
 if [ "$OS" = Darwin ]; then
-  APP="$BUNDLE/OnlyWorlds.app"
-  BIN="$APP/Contents/MacOS/OnlyWorlds"
   ZIP="$(ls "$BUNDLE"/OnlyWorlds_*_aarch64.app.zip)"
+  # the .app as a person gets it: unpacked from the zip (ditto, as Finder does), never quarantined here
+  U="$(mktemp -d "${RUNNER_TEMP:-/tmp}/ow-app.XXXXXX")"
+  ditto -x -k "$ZIP" "$U"
+  APP="$U/OnlyWorlds.app"
+  BIN="$APP/Contents/MacOS/OnlyWorlds"
   section "files"
   file_facts "$ZIP"
   file_facts "$BIN"
@@ -54,7 +57,7 @@ if [ "$OS" = Darwin ]; then
   say "CFBundleIdentifier: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist" 2>&1)"
   say "CFBundleShortVersionString: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist" 2>&1)"
   show plutil -p "$APP/Contents/Info.plist"
-  section "what a first start meets (built here: never downloaded, so never quarantined)"
+  section "what a first start meets (built here and unpacked from its zip: never downloaded, so never quarantined)"
   show xattr -lr "$APP"
   show xattr -l "$ZIP"
   show codesign -dv --verbose=4 "$APP"
