@@ -3,8 +3,9 @@
 # Linux: the shipped build itself, its window shown, Atlas's first screen drawn and pictured, then
 # closed as a person closes it (the close gate passes with nothing unsaved) and its exit read.
 # Everything it learns goes to the evidence folder: the pictures and one text manifest per system
-# (each file's size and sha256, `file`, the linked libraries, macOS's minimum version, what a first
-# start meets: quarantine, signature, Gatekeeper's answer; the start's log). It never copies the
+# (each file's size and sha256, `file`, the linked libraries, macOS's minimum version, the
+# AppImage's GStreamer plugins, what a first start meets: quarantine, signature, Gatekeeper's
+# answer; the start's log). It never copies the
 # run file itself there: a build anyone can download from a public repository is a release.
 # It reaches only what it started: the processes it reads are the app's own descendants, and a
 # keystroke goes only to the app when it is in front.
@@ -150,6 +151,13 @@ else
   file_facts "$INNER"
   show ls -la "$ROOT" "$ROOT/usr/bin"
   say "libraries carried in the AppImage: $(find "$ROOT" -name '*.so*' -type f | wc -l)"
+  # GStreamer's plugins it carries (bundleMediaFramework: the build system's own), so Atlas's view
+  # has an audio sink for its first screen's <video>; libav (FFmpeg's codecs) is never carried
+  section "GStreamer plugins carried"
+  GST="$(find "$ROOT" -path '*/gstreamer-1.0/*' -name 'libgst*.so' -type f -printf '%f\n' | sort)"
+  say "$(echo "$GST" | grep -c . ) plugins: $(echo "$GST" | tr '\n' ' ')"
+  echo "$GST" | grep -q '^libgstautodetect\.so$' || { say "FAIL: no autodetect plugin (autoaudiosink) carried"; fail=1; }
+  echo "$GST" | grep -q '^libgstlibav\.so$' && { say "FAIL: libav is carried"; fail=1; }
   section "linked libraries (ldd, the AppImage's own library folders first, as its AppRun sets them)"
   LIBS="$(find "$ROOT" -type d \( -name lib -o -name 'x86_64-linux-gnu' \) | tr '\n' ':')"
   LD_LIBRARY_PATH="$LIBS" ldd "$INNER" >"$X/ldd.txt" 2>&1

@@ -10,6 +10,10 @@ mod dialogs;
 #[cfg(target_os = "macos")]
 #[path = "off_windows/menu_mac.rs"]
 mod menu_mac;
+// Linux: the window's two views in one overlay, placed as elsewhere
+#[cfg(target_os = "linux")]
+#[path = "off_windows/views_gtk.rs"]
+mod views_gtk;
 mod errors;
 mod fsops;
 mod grants;

@@ -94,11 +94,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # GStreamer's base and good plugins: the AppImage carries them (build.mjs, bundleMediaFramework)
       - name: Linux libraries for the web view, the AppImage and the start
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev build-essential patchelf file libfuse2 xvfb dbus-x11 xdotool imagemagick python3-xlib gdb
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev build-essential patchelf file libfuse2 xvfb dbus-x11 xdotool imagemagick python3-xlib gdb gstreamer1.0-plugins-base gstreamer1.0-plugins-good
       - uses: actions/cache@v4
         with:
           path: |
@@ -114,13 +115,9 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/desktop-target
         run: node scripts/build.mjs shipped --bundle
-      # Linux's start is read but does not hold the check: the AppImage's first start has a known
-      # break, its two web views stacked half and half and Atlas's view left blank, so the close's
-      # gate is never answered (the next leg's walk of WebKitGTK). Its evidence is uploaded all the
-      # same; this step turns blocking once that break is fixed.
+      # Both systems' starts hold the check: Atlas's first screen drawn, the close through the gate,
+      # exit 0 (Linux: the two views in one overlay, the AppImage carrying GStreamer's plugins)
       - name: the start of the run file
-        id: start
-        continue-on-error: ${{ runner.os == 'Linux' }}
         env:
           RUST_BACKTRACE: '1'
         run: |
@@ -129,14 +126,6 @@ jobs:
           else
             bash desktop/scripts/port-run/start-built.sh "$RUNNER_TEMP/run-file-evidence"
           fi
-      # a start that failed but was not held says so where the run is read: a warning on the run and
-      # a line in its summary
-      - name: the Linux start, not held
-        if: runner.os == 'Linux' && steps.start.outcome == 'failure'
-        run: |
-          msg="The AppImage's start failed and does not fail this check: its known fault is open (the window's two web views stack half and half, and Atlas's view stays blank, so the close's gate is never answered). This step turns blocking once that fault is fixed."
-          echo "::warning title=Linux start not held::$msg"
-          echo "**Linux start not held.** $msg The evidence is in the artifact desktop-run-file-evidence-ubuntu-22.04." >> "$GITHUB_STEP_SUMMARY"
       - name: the evidence (pictures and the manifest, never the run file)
         if: always()
         uses: actions/upload-artifact@v4

@@ -145,7 +145,8 @@ export function placeExe(kind, built, exeName, serviceDir) {
  * Off Windows: the system's own run file of the shipped build (the web build already made), beside
  * buildShell rather than through it, so no Windows build changes. macOS: an arm64 `.app` (the icon
  * list gains icon.icns for this build only), zipped into desktop/out/bundle with ditto. Linux: an
- * AppImage, made on the oldest system it is meant to run on (Ubuntu 22.04 in CI).
+ * AppImage, made on the oldest system it is meant to run on (Ubuntu 22.04 in CI), carrying
+ * GStreamer's base and good plugins from that system.
  * Neither carries the service, an updater key or updater artifacts, and neither is signed.
  */
 export function buildRunFile(version) {
@@ -161,6 +162,11 @@ export function buildRunFile(version) {
     // macOS 11 is the arm64 binary's own floor (Apple silicon shipped with it): the bundle says so
     // rather than Tauri's default 10.13
     ...(mac ? { bundle: { icon: [...BASE.bundle.icon, 'icons/icon.icns'], macOS: { minimumSystemVersion: '11.0' } } } : {}),
+    // Linux: the AppImage carries the GStreamer plugins the build system has (in CI the base and
+    // good sets the bundle job installs; the start refuses an AppImage carrying libav). Without them its GStreamer found no
+    // plugin at all, so Atlas's first screen (its <video>) found no audio sink and WebKitGTK's web
+    // process for Atlas crashed on it, leaving Atlas's view blank (measured on the runner).
+    ...(mac ? {} : { bundle: { linux: { appimage: { bundleMediaFramework: true } } } }),
   };
   mkdirSync(OUT, { recursive: true });
   const overlayFile = join(OUT, 'tauri.bundle.conf.json');
