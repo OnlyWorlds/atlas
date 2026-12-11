@@ -531,6 +531,10 @@ pub fn build_window(app: &AppHandle, init_script: String) -> tauri::Result<(taur
         true
     });
     let atlas = window.add_child(wb, PhysicalPosition::new(r.x as i32, r.y as i32), PhysicalSize::new(r.width.max(1) as u32, r.height.max(1) as u32))?;
+    // Linux: Tauri stacks the two views in the window's box and never applies their bounds; both
+    // go into one overlay, Atlas placed by its margins (`views_gtk.rs`)
+    #[cfg(target_os = "linux")]
+    crate::views_gtk::overlay(&chrome, &atlas, crate::views_gtk::margins(&r, inner.width as i64, inner.height as i64));
     let _ = chrome;
     // fitted, now shown (S3), and Atlas focused as it was when the window was made shown
     if !b.hidden {
@@ -589,6 +593,9 @@ pub fn place(app: &AppHandle) {
     if let Some(a) = app.get_webview(crate::panel::ATLAS) {
         let _ = a.set_position(PhysicalPosition::new(r.x as i32, r.y as i32));
         let _ = a.set_size(PhysicalSize::new(r.width.max(1) as u32, r.height.max(1) as u32));
+        // Linux: the two calls above change nothing there (a view in a box); its margins place it
+        #[cfg(target_os = "linux")]
+        crate::views_gtk::place(&a, crate::views_gtk::margins(&r, inner.width as i64, inner.height as i64));
     }
     if let Some(p) = app.try_state::<std::sync::Arc<crate::panel::Panel>>() {
         p.set_rect(r);
