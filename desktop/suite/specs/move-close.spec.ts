@@ -34,13 +34,18 @@ function shellWord(name: string): string {
   return src.match(new RegExp(`pub const ${name}: &str = "([^"]*)";`))?.[1] ?? `(words.rs has no ${name})`;
 }
 
-/** The close as the title bar's X sends it, and when the app ended after it (or null while it runs). */
+/**
+ * The close as the title bar's X sends it, and when the app ended after it (or null while it runs).
+ * Timed from the message posted: the post itself starts PowerShell, which took up to 6 s on the runner.
+ */
 function closeTimed(a: App): { t0: number; endedAfter: () => number | null } {
-  const t0 = Date.now();
   let ended: number | null = null;
-  void a.exited.then(() => { ended = Date.now() - t0; });
+  let t0 = Date.now();
+  void a.exited.then(() => { ended = Date.now(); });
   closeWindowOf(a.pid);
-  return { t0, endedAfter: () => ended };
+  console.log(`move-close: the close posted in ${Date.now() - t0} ms`);
+  t0 = Date.now();
+  return { t0, endedAfter: () => (ended === null ? null : Math.max(0, ended - t0)) };
 }
 
 const j = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
@@ -143,7 +148,8 @@ test('a close mid-move waits for the move, asks in its words, and the world is l
   const { t0, endedAfter } = closeTimed(app);
   await sleep(3000);
   const running = app.proc.exitCode === null;
-  console.log(`move-close: 3 s after the close the app is ${running ? 'still running' : `gone (exit ${app.proc.exitCode}, ${endedAfter()} ms after the close)`}`);
+  const at3 = running ? await app.page.locator('[data-role="move-progress"]').textContent({ timeout: 1000 }).catch(() => null) : null;
+  console.log(`move-close: 3 s after the close the app is ${running ? `still running (progress: "${at3}")` : `gone (exit ${app.proc.exitCode}, ${endedAfter()} ms after the close)`}`);
   expect.soft(running, 'the app still runs 3 s after a close mid-move').toBe(true);
   // the gate waits up to 5 s for the commit, then asks: the hidden start logs the question and answers Wait
   const until = t0 + 15_000;
