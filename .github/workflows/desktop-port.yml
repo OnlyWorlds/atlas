@@ -94,7 +94,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # GStreamer's base and good plugins: the AppImage carries them (build.mjs, bundleMediaFramework)
+      # GStreamer's base and good plugins: the AppImage carries them with the core's (build.mjs, GSTREAMER_PACKAGES)
       - name: Linux libraries for the web view, the AppImage and the start
         if: runner.os == 'Linux'
         run: |
@@ -116,7 +116,7 @@ jobs:
           CARGO_TARGET_DIR: ${{ runner.temp }}/desktop-target
         run: node scripts/build.mjs shipped --bundle
       # Both systems' starts hold the check: Atlas's first screen drawn, the close through the gate,
-      # exit 0 (Linux: the two views in one overlay, the AppImage carrying GStreamer's base and good
+      # exit 0 (Linux: the two views in one overlay, the AppImage carrying GStreamer's core, base and good
       # plugins from their allowlist, GStreamer's registry in the app's own folder; browser storage on,
       # so Explore is offered: pressed, a home folder chosen in the system's dialog, its world made,
       # and the world there again after a second start)

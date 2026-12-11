@@ -143,12 +143,17 @@ export function placeExe(kind, built, exeName, serviceDir) {
 
 /**
  * Linux: the GStreamer plugins the AppImage may carry, copied into desktop/out/gst-plugins: the
- * plugin files (`.../gstreamer-1.0/libgst*.so`) of GStreamer's base and good packages as dpkg lists
- * them on the build system, nothing else, so no plugin the build system happens to have (libav,
- * the bad and ugly sets) is carried. The folder holds files only, each replaced by name.
+ * plugin files (`.../gstreamer-1.0/libgst*.so`) of GStreamer's own core package (its core elements,
+ * `queue` and `capsfilter` among them, and its tracers) and of its base and good packages, as dpkg
+ * lists them on the build system, nothing else, so no plugin the build system happens to have
+ * (libav, the bad and ugly sets, the GL and X sets) is carried. Without the core's elements
+ * WebKitGTK's audio sink was built with a hole in it (GStreamer-CRITICAL at Atlas's first screen,
+ * measured on the runner). The folder holds files only, each replaced by name.
  */
+export const GSTREAMER_PACKAGES = ['libgstreamer1.0-0', 'gstreamer1.0-plugins-base', 'gstreamer1.0-plugins-good'];
+
 export function gstreamerAllowlist() {
-  const packages = ['gstreamer1.0-plugins-base', 'gstreamer1.0-plugins-good'];
+  const packages = GSTREAMER_PACKAGES;
   const r = spawnSync('dpkg', ['-L', ...packages], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`dpkg -L ${packages.join(' ')} failed (${r.status}): ${r.stderr || r.error}`);
   const plugins = r.stdout.split('\n').filter(p => /\/gstreamer-1\.0\/libgst[^/]*\.so$/.test(p) && existsSync(p));
@@ -168,7 +173,7 @@ export function gstreamerAllowlist() {
  * buildShell rather than through it, so no Windows build changes. macOS: an arm64 `.app` (the icon
  * list gains icon.icns for this build only), zipped into desktop/out/bundle with ditto. Linux: an
  * AppImage, made on the oldest system it is meant to run on (Ubuntu 22.04 in CI), carrying
- * GStreamer's base and good plugins from that system.
+ * GStreamer's core, base and good plugins from that system (`gstreamerAllowlist`).
  * Neither carries the service, an updater key or updater artifacts, and neither is signed.
  */
 export function buildRunFile(version) {
@@ -184,7 +189,7 @@ export function buildRunFile(version) {
     // macOS 11 is the arm64 binary's own floor (Apple silicon shipped with it): the bundle says so
     // rather than Tauri's default 10.13
     ...(mac ? { bundle: { icon: [...BASE.bundle.icon, 'icons/icon.icns'], macOS: { minimumSystemVersion: '11.0' } } } : {}),
-    // Linux: the AppImage carries GStreamer's base and good plugins, from an allowlist
+    // Linux: the AppImage carries GStreamer's core, base and good plugins, from an allowlist
     // (`gstreamerAllowlist`; the start refuses any other plugin, libav among them). Without them its
     // GStreamer found no plugin at all, so Atlas's first screen (its <video>) found no audio sink and
     // WebKitGTK's web process for Atlas crashed on it, leaving Atlas's view blank (measured on the runner).
