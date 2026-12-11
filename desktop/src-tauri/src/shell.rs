@@ -85,6 +85,13 @@ pub fn boot() -> &'static Boot {
     BOOT.get().expect("boot")
 }
 
+/// The boot once it is read, else `None` (a unit test never reads one): for a log line that may
+/// be written from code a test runs.
+#[cfg(all(target_os = "macos", feature = "test-build"))]
+pub fn booted() -> Option<&'static Boot> {
+    BOOT.get()
+}
+
 #[cfg(feature = "test-build")]
 fn test_env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|s| !s.is_empty())

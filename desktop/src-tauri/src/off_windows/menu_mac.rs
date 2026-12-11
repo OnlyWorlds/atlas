@@ -340,12 +340,14 @@ fn add_should_terminate() -> Option<bool> {
     Some(unsafe { objc2::ffi::class_addMethod(cls, sel!(applicationShouldTerminate:), imp, c"Q@:@".as_ptr()) }.as_bool())
 }
 
-/// The test build writes how a quit went to `menu.log`.
+/// The test build writes how a quit went to `menu.log` (nothing before the boot is read: the unit
+/// tests reach `guarded`, which logs, with no app).
 fn test_log(_line: &str) {
     #[cfg(feature = "test-build")]
     {
         use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(crate::shell::boot().data_dir.join("menu.log")) {
+        let Some(b) = crate::shell::booted() else { return };
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(b.data_dir.join("menu.log")) {
             let _ = writeln!(f, "{_line}");
         }
     }
