@@ -78,7 +78,29 @@ const ADAPTER_JS: &str = include_str!("../../bridge/adapter.js");
 #[cfg(feature = "test-build")]
 const TEST_JS: &str = include_str!("../../bridge/test.js");
 
+/// Linux, the AppImage: GStreamer's registry kept in the app's own data folder. The AppImage's
+/// GStreamer hook gives its own plugin folders but no registry, so GStreamer kept it in the
+/// person's shared `~/.cache/gstreamer-1.0`, where each start, mounted at a new `/tmp/.mount_*`,
+/// wrote it again with plugin paths no other program has (measured on the runner), and the
+/// person's own GStreamer programs then scan theirs again. Set here, before any thread or web
+/// process starts (WebKitGTK's processes inherit it); a registry path given from outside wins.
+#[cfg(target_os = "linux")]
+fn gstreamer_registry() {
+    if std::env::var_os("APPIMAGE").is_none() || std::env::var_os("GST_REGISTRY_1_0").is_some() || std::env::var_os("GST_REGISTRY").is_some() {
+        return;
+    }
+    // the folder tauri's `app_local_data_dir` gives the app on Linux (shell::read_boot)
+    let Some(base) = dirs::data_local_dir() else { return };
+    let dir = base.join("com.onlyworlds.desktop").join("gstreamer-1.0");
+    if std::fs::create_dir_all(&dir).is_ok() {
+        std::env::set_var("GST_REGISTRY_1_0", dir.join(format!("registry.{}.bin", std::env::consts::ARCH)));
+    }
+}
+
 fn main() {
+    // Linux: GStreamer's registry out of the person's shared cache (first: no thread runs yet)
+    #[cfg(target_os = "linux")]
+    gstreamer_registry();
     // macOS: a Rust panic aborts, though the run file unwinds for wry's catch of WebKit's exceptions
     #[cfg(target_os = "macos")]
     menu_mac::abort_on_panic();
