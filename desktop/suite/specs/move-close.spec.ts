@@ -10,7 +10,9 @@
  * - Close anyway mid-move exits; the next start undoes the move and lists no world (P13, kept).
  * Each read is soft where a red build fails it, so a run on a build without the fix shows every
  * fault: the exit, the empty dialogs.log, and the listing after the restart.
- * The world's size: `OW_SUITE_MOVE_FILES` (default 3000 element files).
+ * The world's size: `OW_SUITE_MOVE_FILES` (default 1200 element files). On the windows runner the
+ * copy ran about 21 files a second (3002 files in 144 s), and posting the close took up to 8 s, so
+ * the move is still copying when the gate's 5 s wait ends.
  */
 import { test, expect, type Page } from 'playwright/test';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -23,7 +25,7 @@ import { freshAtlas, makeFolderWorld } from '../lib/world';
 // each case stands alone: a red one does not skip the next
 test.setTimeout(600_000);
 
-const FILES = Number(process.env.OW_SUITE_MOVE_FILES || 3000);
+const FILES = Number(process.env.OW_SUITE_MOVE_FILES || 1200);
 
 let app: App | null = null;
 test.afterEach(async () => { await app?.close().catch(() => app?.kill()); app = null; });

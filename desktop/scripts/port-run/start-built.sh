@@ -427,11 +427,12 @@ PY
         sleep 1
       done
       # the world opens from browser storage, then Atlas moves it into the home folder (504 files
-      # copied, checked, then removed from browser storage): pictured during the move, closed about
-      # ten seconds in, mid-move (before the gate knew of a move, that close exited at once, and the
-      # next start undid the move and listed no world: run 48839259503), the question answered
-      # Wait, then given a minute to finish before the close
-      sleep 10
+      # copied, checked, then removed from browser storage): pictured during the move, closed two
+      # seconds in, mid-move (before the gate knew of a move, a close ten seconds in exited at once,
+      # and the next start undid the move and listed no world: run 48839259503; with the gate's wait,
+      # a move ten seconds in commits inside the wait and nothing asks), the question answered Wait,
+      # then given a minute to finish before the close
+      sleep 2
       show import -window root "$EVIDENCE/explored-linux.png"
       if ! close_mid_move; then
         # the app ended at that close: the next start says whether the world was kept
