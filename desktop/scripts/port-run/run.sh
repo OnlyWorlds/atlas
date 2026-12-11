@@ -9,9 +9,8 @@
 # Usage: run.sh <the test build's binary>
 set -u
 BIN="$1"
-DATA="${RUNNER_TEMP:-/tmp}/ow-port-run"
-rm -rf "$DATA"
-mkdir -p "$DATA"
+# a fresh folder of its own each run (nothing removed: the runner's temp folder goes with the job)
+DATA="$(mktemp -d "${RUNNER_TEMP:-/tmp}/ow-port-run.XXXXXX")"
 export OW_DESKTOP_DATA_DIR="$DATA" OW_DESKTOP_TEST_DIALOG_PRESS=1500 NO_AT_BRIDGE=1
 OS="$(uname -s)"
 XPID=""
