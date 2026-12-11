@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.75',
+    date: '2026-12-11',
+    theme: 'Lantern named plainly',
+    entries: [
+      {
+        id: 'lantern-the-app-for-a-phone',
+        title: 'Help calls Lantern the app made for a phone',
+        body: 'Help said Lantern was "the OnlyWorlds app" for a phone, the name the Windows app now goes by. It now says "the app made for a phone".',
+        tags: ['help'],
+      },
+    ],
+  },
+  {
     version: '1.125.74',
     date: '2026-12-11',
     theme: 'One name for the app',
