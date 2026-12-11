@@ -20,7 +20,7 @@ import { launchApp, sleep, closeWindowOf, type App } from '../lib/app';
 import { DESKTOP } from '../lib/launch-md';
 import { freshAtlas, makeFolderWorld } from '../lib/world';
 
-test.describe.configure({ mode: 'serial' });
+// each case stands alone: a red one does not skip the next
 test.setTimeout(600_000);
 
 const FILES = Number(process.env.OW_SUITE_MOVE_FILES || 3000);
@@ -28,12 +28,19 @@ const FILES = Number(process.env.OW_SUITE_MOVE_FILES || 3000);
 let app: App | null = null;
 test.afterEach(async () => { await app?.close().catch(() => app?.kill()); app = null; });
 
-/** The shell's own sentence, read from its source (words.rs), never copied here. */
+/** The shell's own sentence, read from its source (words.rs), never copied here; a build without it reads as one. */
 function shellWord(name: string): string {
   const src = readFileSync(join(DESKTOP, 'src-tauri', 'src', 'words.rs'), 'utf8');
-  const m = src.match(new RegExp(`pub const ${name}: &str = "([^"]*)";`));
-  if (!m) throw new Error(`words.rs has no ${name}`);
-  return m[1];
+  return src.match(new RegExp(`pub const ${name}: &str = "([^"]*)";`))?.[1] ?? `(words.rs has no ${name})`;
+}
+
+/** The close as the title bar's X sends it, and when the app ended after it (or null while it runs). */
+function closeTimed(a: App): { t0: number; endedAfter: () => number | null } {
+  const t0 = Date.now();
+  let ended: number | null = null;
+  void a.exited.then(() => { ended = Date.now() - t0; });
+  closeWindowOf(a.pid);
+  return { t0, endedAfter: () => ended };
 }
 
 const j = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
@@ -133,11 +140,10 @@ test('a close mid-move waits for the move, asks in its words, and the world is l
   const NAME = 'Moving Close';
   app = await launchApp();
   await startMove(app, WID, NAME);
-  const t0 = Date.now();
-  closeWindowOf(app.pid);
+  const { t0, endedAfter } = closeTimed(app);
   await sleep(3000);
   const running = app.proc.exitCode === null;
-  console.log(`move-close: 3 s after the close the app is ${running ? 'still running' : `gone (exit ${app.proc.exitCode})`}`);
+  console.log(`move-close: 3 s after the close the app is ${running ? 'still running' : `gone (exit ${app.proc.exitCode}, ${endedAfter()} ms after the close)`}`);
   expect.soft(running, 'the app still runs 3 s after a close mid-move').toBe(true);
   // the gate waits up to 5 s for the commit, then asks: the hidden start logs the question and answers Wait
   const until = t0 + 15_000;
@@ -183,10 +189,9 @@ test('Close anyway mid-move exits, and the next start lists no world (P13)', asy
   const NAME = 'Moving Anyway';
   app = await launchApp({ env: { OW_DESKTOP_TEST_HIDDEN_YES: '1' } });
   await startMove(app, WID, NAME);
-  const t0 = Date.now();
-  closeWindowOf(app.pid);
+  const { endedAfter } = closeTimed(app);
   const code = await Promise.race([app.exited, sleep(20_000).then(() => 'still running' as const)]);
-  console.log(`move-close: Close anyway: ${code === 'still running' ? 'still running 20 s after the close' : `exit ${code} after ${Date.now() - t0} ms`}; dialogs.log ${JSON.stringify(dialogs(app))}`);
+  console.log(`move-close: Close anyway: ${code === 'still running' ? 'still running 20 s after the close' : `exit ${code}, ${endedAfter()} ms after the close`}; dialogs.log ${JSON.stringify(dialogs(app))}`);
   expect(code).toBe(0);
   expect.soft(dialogs(app).map(d => d.text), 'one question, in the move\'s words').toEqual([shellWord('MOVING_CLOSE')]);
   app = await relaunch(app);
