@@ -680,6 +680,24 @@ mod tests {
         fs::remove_dir_all(&d).unwrap();
     }
 
+    /// The commit on every system (`winfs::replace`): the staged bytes replace the destination
+    /// whole, and the staged file is gone; a destination not yet there is made.
+    #[test]
+    fn the_commit_replaces_the_file_whole() {
+        let d = folder("commit");
+        let (dest, staging) = (d.join("a.json"), d.join(".a.json.owstage-0123456789abcdef"));
+        fs::write(&dest, b"old and longer").unwrap();
+        fs::write(&staging, b"new").unwrap();
+        crate::winfs::replace(&staging, &dest).unwrap();
+        assert_eq!(fs::read(&dest).unwrap(), b"new");
+        assert!(!staging.exists());
+        let (fresh, staging) = (d.join("b.json"), d.join(".b.json.owstage-0123456789abcdef"));
+        fs::write(&staging, b"first").unwrap();
+        crate::winfs::replace(&staging, &fresh).unwrap();
+        assert_eq!(fs::read(&fresh).unwrap(), b"first");
+        fs::remove_dir_all(&d).unwrap();
+    }
+
     #[test]
     fn files_and_folders_are_listed_and_plain() {
         let d = folder("plain");
