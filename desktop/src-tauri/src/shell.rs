@@ -921,7 +921,7 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
         gate.running.store(false, Ordering::SeqCst);
     }
     if purpose == "update" {
-        crate::update::gate_answered(app, close);
+        crate::update::gate_answered(app, close, outcome);
         return;
     }
     if close {

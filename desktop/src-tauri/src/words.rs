@@ -16,9 +16,8 @@ pub const LANDING_RELOAD_YES: &str = "Reload";
 pub const CANCEL: &str = "Cancel";
 
 /// A close while a world is still moving into its folder (Atlas's move, before its commit), once the
-/// gate has waited a few seconds for it. Closing now: the next start undoes the move, and the world
-/// stays where it came from (a world file on the disk, the account, or inside the app).
-pub const MOVING_CLOSE: &str = "A world is still moving into its folder. Wait to let it finish. If you close the app now, the move is undone the next time the app opens, and the world stays where it came from.";
+/// gate has waited a few seconds for it. Closing now: the next start undoes the move.
+pub const MOVING_CLOSE: &str = "A world is still moving into its folder. Wait to let it finish, then close again. If you close now, the move is undone the next time the app opens.";
 pub const MOVING_CLOSE_YES: &str = "Close anyway";
 pub const MOVING_WAIT: &str = "Wait";
 
@@ -38,3 +37,6 @@ pub const UPDATE_RESTART: &str = "Restart to update";
 pub const UPDATE_LATER: &str = "Later";
 /// P19: a Restart whose close gate did not pass: the offer stands.
 pub const UPDATE_NOT_SAVED: &str = "Your last changes did not save yet, so the app did not restart.";
+/// P19: a Restart held by a world still moving into its folder: the offer stands, and nothing restarts
+/// by itself, so the person restarts once the move is done.
+pub const UPDATE_MOVING: &str = "A world is still moving into its folder, so the app did not restart. Once it has moved, restart to update.";

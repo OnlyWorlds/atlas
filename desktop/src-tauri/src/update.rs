@@ -108,7 +108,7 @@ pub fn start(app: &AppHandle) {
                         let version = update.version.clone();
                         *PENDING.lock().unwrap() = Some((update, bytes));
                         *SAID.lock().unwrap() = Some(Said::Waiting);
-                        offer(&app, &version, false);
+                        offer(&app, &version, None);
                     }
                     Err(e) => log(&format!("refused: {e}")),
                 }
@@ -135,13 +135,23 @@ fn test_press() -> Option<&'static str> {
 
 /// P19: the offer, a native dialog titled "OnlyWorlds": Restart to update, or Later. It waits for
 /// a press (or the test build's own, 5 s after it shows). Nothing closes the app without it.
-fn offer(app: &AppHandle, version: &str, after_failed_gate: bool) {
+/// Why a Restart did not restart, said before the offer again: the gate's outcome, in its own words.
+fn not_restarted(outcome: &str) -> &'static str {
+    match outcome {
+        "moving" => crate::words::UPDATE_MOVING,
+        _ => crate::words::UPDATE_NOT_SAVED,
+    }
+}
+
+/// `held`: the outcome of a gate that did not pass (the offer shown again after it), or none.
+fn offer(app: &AppHandle, version: &str, held: Option<&str>) {
     let app = app.clone();
     let version = version.to_string();
+    let why = held.map(not_restarted);
     std::thread::spawn(move || {
         let mut text = crate::words::update_offer(&version);
-        if after_failed_gate {
-            text = format!("{} {}", crate::words::UPDATE_NOT_SAVED, text);
+        if let Some(why) = why {
+            text = format!("{why} {text}");
         }
         log(&format!("offer shown: {text}"));
         let press = test_press();
@@ -170,7 +180,8 @@ fn offer(app: &AppHandle, version: &str, after_failed_gate: bool) {
 
 /// The close gate answered for a Restart: install only when every flush wrote; the app opens again.
 /// A gate that does not pass keeps the offer and the running version, and nothing tries again by itself.
-pub fn gate_answered(app: &AppHandle, passed: bool) {
+/// `outcome`: the page's word at the gate (saved, landing, moving, failed), said with the offer again.
+pub fn gate_answered(app: &AppHandle, passed: bool, outcome: &str) {
     if passed {
         let pending = PENDING.lock().unwrap().take();
         if let Some((update, bytes)) = pending {
@@ -209,7 +220,7 @@ pub fn gate_answered(app: &AppHandle, passed: bool) {
     log("waiting: the close gate did not pass; the offer stands");
     let version = PENDING.lock().unwrap().as_ref().map(|(u, _)| u.version.clone());
     if let Some(v) = version {
-        offer(app, &v, true);
+        offer(app, &v, Some(outcome));
     }
 }
 
@@ -501,6 +512,15 @@ fn sweep_in(root: &std::path::Path, app_name: &str, start: std::time::SystemTime
 #[cfg(test)]
 mod sweep_tests {
     use super::*;
+
+    #[test]
+    fn a_restart_held_by_a_move_says_so() {
+        assert_eq!(not_restarted("moving"), crate::words::UPDATE_MOVING);
+        for o in ["landing", "failed"] {
+            assert_eq!(not_restarted(o), crate::words::UPDATE_NOT_SAVED);
+        }
+        assert!(!crate::words::UPDATE_MOVING.contains('\u{2014}'));
+    }
 
     /// A start a moment after the test made its folders.
     fn now() -> std::time::SystemTime {
