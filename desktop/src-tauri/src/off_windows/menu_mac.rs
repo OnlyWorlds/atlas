@@ -99,7 +99,14 @@ const TERMINATE_NOW: usize = 1;
 /// runs the gate (or joins the gate already running). After: Now.
 unsafe extern "C-unwind" fn should_terminate(_this: *mut objc2::runtime::AnyObject, _cmd: objc2::runtime::Sel, _sender: *mut objc2::runtime::AnyObject) -> usize {
     let Some(app) = APP.get() else { return TERMINATE_NOW };
-    if app.state::<crate::shell::Gate>().allowed.load(std::sync::atomic::Ordering::SeqCst) {
+    let gate = app.state::<crate::shell::Gate>();
+    // a gate or an update's install is under way (the install holds `running` after the gate let
+    // the window close, so `allowed` alone would end the process mid-install): Cancel, start nothing
+    if gate.running.load(std::sync::atomic::Ordering::SeqCst) {
+        test_log("should-terminate: cancel, a gate or an install is under way");
+        return TERMINATE_CANCEL;
+    }
+    if gate.allowed.load(std::sync::atomic::Ordering::SeqCst) {
         test_log("should-terminate: now (the gate let the window close)");
         return TERMINATE_NOW;
     }
