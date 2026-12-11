@@ -5,7 +5,8 @@
 # Linux it is started twice: in the first, Explore is pressed (found in the picture, clicked), its
 # question for a home folder answered with a fresh folder through the system's folder dialog, and
 # its world made (browser storage first, then moved into that folder, as the app keeps every new
-# world), the window's title naming it; the second must open with that world there.
+# world), the window's title naming it, a close made while the world moves (the question that asks
+# answered Wait) and another once it has moved; the second must open with that world there.
 # Everything it learns goes to the evidence folder: the pictures and one text manifest per system
 # (each file's size and sha256, `file`, the linked libraries, macOS's minimum version, the
 # AppImage's GStreamer plugins against their allowlist and its AppRun's GStreamer hook, GStreamer's
@@ -320,6 +321,59 @@ PY
     return 1
   }
 
+  # the close while Explore's world moves into the home folder: the gate waits for the move up to
+  # 5 s, then asks in the move's words (rfd's GTK dialog, a second window of the app's process),
+  # answered Wait: Escape, which GTK answers as a dialog closed and the shell takes as its no, the
+  # answer that keeps the window. Fails (1) when the app ended at the close instead, its exit read:
+  # with no question, that is a move the gate did not wait for, or one that committed inside the wait
+  close_mid_move() {
+    local t0 dlg="" w code
+    section "a close mid-move"
+    close_window "$win"
+    t0=$(date +%s)
+    for _ in $(seq 1 20); do
+      kill -0 "$PID" 2>/dev/null || break
+      for w in $(app_windows); do
+        [ "$w" != "$win" ] && dlg="$w"
+      done
+      [ -n "$dlg" ] && break
+      sleep 1
+    done
+    if ! kill -0 "$PID" 2>/dev/null; then
+      wait "$PID"
+      code=$?
+      say "the close mid-move: the app ended $(( $(date +%s) - t0 )) s after it, with $code, and asked nothing"
+      [ "$code" = 0 ] || { say "FAIL: the app ended with $code, not 0"; fail=1; }
+      return 1
+    fi
+    if [ -z "$dlg" ]; then
+      show import -window root "$EVIDENCE/mid-move-no-question-linux.png"
+      say "FAIL: the close mid-move: no question within 20 s, and the app still runs"
+      fail=1
+      return 0
+    fi
+    say "the close mid-move: a question $(( $(date +%s) - t0 )) s after it: window $dlg, titled $(xdotool getwindowname "$dlg" 2>/dev/null)"
+    show import -window root "$EVIDENCE/mid-move-question-linux.png"
+    xdotool mousemove --window "$dlg" 20 20
+    sleep 1
+    for attempt in 1 2 3; do
+      xdotool key Escape
+      sleep 2
+      app_windows | grep -qx "$dlg" || break
+    done
+    if app_windows | grep -qx "$dlg"; then
+      show import -window root "$EVIDENCE/mid-move-question-stuck-linux.png"
+      say "FAIL: the question did not close after Escape"
+      fail=1
+    elif kill -0 "$PID" 2>/dev/null; then
+      say "answered Wait (Escape, attempt $attempt): the app still runs"
+    else
+      say "FAIL: the app ended after the question was answered Wait"
+      fail=1
+    fi
+    return 0
+  }
+
   # one start of the AppImage: found, pictured, `$2` done in it (explore, or nothing), its title read,
   # then closed through the gate and its exit read. Sets TITLE.
   START_LOGS=""
@@ -373,11 +427,20 @@ PY
         sleep 1
       done
       # the world opens from browser storage, then Atlas moves it into the home folder (504 files
-      # copied, checked, then removed from browser storage): pictured during the move, then given a
-      # minute to finish before the close (a close ten seconds in, mid-move, left the files on disk
-      # and no world listed after the restart, run 48839259503)
+      # copied, checked, then removed from browser storage): pictured during the move, closed about
+      # ten seconds in, mid-move (before the gate knew of a move, that close exited at once, and the
+      # next start undid the move and listed no world: run 48839259503), the question answered
+      # Wait, then given a minute to finish before the close
       sleep 10
       show import -window root "$EVIDENCE/explored-linux.png"
+      if ! close_mid_move; then
+        # the app ended at that close: the next start says whether the world was kept
+        TITLE="$t"
+        say "the window's title before the close: ${TITLE:-none}"
+        section "GStreamer's registry after start $n"
+        registries
+        return
+      fi
       sleep 60
       show import -window root "$EVIDENCE/explored-moved-linux.png"
     fi
