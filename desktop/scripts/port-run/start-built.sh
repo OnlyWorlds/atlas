@@ -372,8 +372,14 @@ PY
         [ -n "$t" ] && [ "$t" != OnlyWorlds ] && break
         sleep 1
       done
+      # the world opens from browser storage, then Atlas moves it into the home folder (504 files
+      # copied, checked, then removed from browser storage): pictured during the move, then given a
+      # minute to finish before the close (a close ten seconds in, mid-move, left the files on disk
+      # and no world listed after the restart, run 48839259503)
       sleep 10
       show import -window root "$EVIDENCE/explored-linux.png"
+      sleep 60
+      show import -window root "$EVIDENCE/explored-moved-linux.png"
     fi
     TITLE="$( [ -n "$win" ] && xdotool getwindowname "$win" 2>/dev/null)"
     say "the window's title: ${TITLE:-none}"
