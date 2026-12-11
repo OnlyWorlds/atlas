@@ -689,6 +689,7 @@ pub fn show_in_explorer(file: &Path) -> Result<(), String> {
     // file manager's own D-Bus road, else its folder through the desktop portal)
     #[cfg(not(windows))]
     {
+        let _ = shown;
         tauri_plugin_opener::reveal_item_in_dir(file).map_err(|e| e.to_string())
     }
 }
@@ -908,6 +909,8 @@ fn recorded_install_folder() -> Option<PathBuf> {
 /// Where the app lives off Windows, as the system put it there.
 #[cfg(any(not(windows), test))]
 #[derive(Debug, PartialEq)]
+// each system makes one of the two; the tests make both
+#[cfg_attr(not(test), allow(dead_code))]
 enum UnixInstall {
     /// macOS: the `.app` the program runs from, fenced whole.
     Bundle(PathBuf),
