@@ -110,6 +110,15 @@ if [ "$OS" = Darwin ]; then
     say "exit: $code"
     [ "$code" = 0 ] || { say "FAIL: the app ended with $code, not 0"; fail=1; }
   fi
+  # a crash leaves its report here (ReportCrash writes it a few seconds after)
+  if [ "$fail" != 0 ]; then
+    sleep 10
+    for r in "$HOME"/Library/Logs/DiagnosticReports/OnlyWorlds*; do
+      [ -e "$r" ] || continue
+      say "crash report: $(basename "$r")"
+      cp "$r" "$EVIDENCE/crash-$(basename "$r").txt"
+    done
+  fi
 else
   IMG="$(ls "$BUNDLE"/OnlyWorlds_*_amd64.AppImage)"
   section "files"
@@ -157,6 +166,13 @@ else
   show import -window root "$EVIDENCE/first-screen-linux-15s.png"
   sleep 15
   show import -window root "$EVIDENCE/first-screen-linux-30s.png"
+  # where each of the app's threads stands at the first screen (read when the screen or the close
+  # goes wrong; gdb, when the runner has it)
+  if command -v gdb >/dev/null; then
+    for p in $(pgrep -f 'usr/bin/OnlyWorlds'); do
+      sudo gdb -p "$p" -batch -ex 'thread apply all bt 40' >"$EVIDENCE/threads-linux-$p.txt" 2>&1
+    done
+  fi
   # the close as a window manager sends it: WM_DELETE_WINDOW to the window (the virtual display runs
   # no window manager, so the client message is sent straight to it)
   if [ -n "$win" ]; then

@@ -43,12 +43,10 @@ tauri-plugin-opener = "=2.7.3"
 libc = "0.2"
 
 # macOS: the page's script panels added to wry's UI delegate class and answered with an NSAlert, and
-# the app's own menu's Cmd+Q (the versions wry 0.57.4 and tao build with); the main queue, which
-# AppKit serves while a `terminate:` answered Later waits (the version rfd already builds with)
+# the app's own menu's Cmd+Q (the versions wry 0.57.4 and tao build with)
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "=0.6.5"
 block2 = "=0.6.2"
-dispatch2 = "=0.3.1"
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSString", "NSGeometry"] }
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "objc2-core-foundation", "NSAlert", "NSApplication", "NSButton", "NSControl", "NSEvent", "NSGraphicsContext", "NSMenu", "NSResponder", "NSTextField", "NSView", "NSWindow"] }
 

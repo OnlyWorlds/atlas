@@ -98,7 +98,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev build-essential patchelf file libfuse2 xvfb dbus-x11 xdotool imagemagick python3-xlib
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev build-essential patchelf file libfuse2 xvfb dbus-x11 xdotool imagemagick python3-xlib gdb
       - uses: actions/cache@v4
         with:
           path: |
@@ -113,8 +113,12 @@ jobs:
         working-directory: desktop
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/desktop-target
+          # DIAGNOSTIC (to be removed): symbols kept, so a crash report names the frames
+          CARGO_PROFILE_RELEASE_STRIP: 'false'
         run: node scripts/build.mjs shipped --bundle
       - name: the start of the run file
+        env:
+          RUST_BACKTRACE: '1'
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             NO_AT_BRIDGE=1 xvfb-run -a -s "-screen 0 1600x1000x24" bash desktop/scripts/port-run/start-built.sh "$RUNNER_TEMP/run-file-evidence"

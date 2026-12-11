@@ -22,6 +22,9 @@
     const c = confirm('Delete it? (port run)');
     const p = prompt('Name it (port run)', 'Moppetopia');
     r = '#probe=' + encodeURIComponent(JSON.stringify({ alert: a === undefined ? 'ok' : a, confirm: c, prompt: p }));
+    // what the app's origin is given here (read, not checked): Atlas calls crypto.randomUUID() as
+    // its modules load, and the web gives it only to a secure context
+    r += '&secure=' + window.isSecureContext + '&uuid=' + typeof (window.crypto && crypto.randomUUID) + '&idb=' + typeof window.indexedDB;
     const first = r;
     document.addEventListener('click', () => {
       window.name = MARK + first;

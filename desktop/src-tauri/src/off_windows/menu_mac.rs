@@ -99,6 +99,35 @@ const TERMINATE_LATER: usize = 2;
 /// A `terminate:` answered Later, waiting for `reply_terminate` (SHOULD-2).
 static LATER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+#[link(name = "CoreFoundation", kind = "framework")]
+extern "C" {
+    fn CFRunLoopGetMain() -> *mut std::ffi::c_void;
+    fn CFRunLoopPerformBlock(rl: *mut std::ffi::c_void, mode: *const std::ffi::c_void, block: *mut block2::Block<dyn Fn()>);
+    fn CFRunLoopWakeUp(rl: *mut std::ffi::c_void);
+    static kCFRunLoopCommonModes: *const std::ffi::c_void;
+}
+
+/// `work` on the main thread's run loop, in the common modes: it runs while AppKit waits for a
+/// `terminate:` answered Later (its modal panel mode is one of them) and inside a modal alert, from
+/// wherever that wait began. Neither the main queue (a serial queue, busy for as long as a block of
+/// its own is inside the wait: rfd runs its alert from one) nor tao's own events (held while tao's
+/// handler is inside the wait) can promise that; the run loop's own blocks can.
+fn on_main_loop<F: FnOnce() + Send + 'static>(work: F) {
+    let work = std::sync::Mutex::new(Some(work));
+    let block = block2::RcBlock::new(move || {
+        if let Some(w) = work.lock().ok().and_then(|mut w| w.take()) {
+            w();
+        }
+    });
+    // SAFETY: the main run loop is valid for the process's life; CFRunLoopPerformBlock copies the
+    // block (Block_copy), so ours may go when this returns
+    unsafe {
+        let rl = CFRunLoopGetMain();
+        CFRunLoopPerformBlock(rl, kCFRunLoopCommonModes, block2::RcBlock::as_ptr(&block));
+        CFRunLoopWakeUp(rl);
+    }
+}
+
 /// `applicationShouldTerminate:`: a quit that reached the application (`terminate:`) goes through
 /// the gate. Before the gate let the window close: Later, and the gate starts; AppKit waits, its
 /// run loop in the modal panel mode, until the gate's outcome replies (`reply_terminate`): yes once
@@ -107,11 +136,11 @@ static LATER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 /// word, and one the app had to stop is stopped only for unsaved work. After the gate let the
 /// window close: Now.
 ///
-/// The gate starts from the main queue, after this returns Later: AppKit's wait is entered first,
-/// and an outcome that comes at once (a gate whose question is answered inline) still replies to
-/// it. While AppKit waits, the main queue, tao's own events (its sources and observers are in the
-/// common modes) and WebKit's messages keep flowing, so the page's flush, the shell's question and
-/// an update's install run as they would outside the wait (measured on the runner, `port-run`).
+/// The gate starts from the run loop (`on_main_loop`), after this returns Later: AppKit's wait is
+/// entered first, and an outcome that comes at once (a gate whose question is answered inline)
+/// still replies to it. While AppKit waits, the run loop's common modes keep turning: tao's own
+/// main-thread tasks ran in the wait on the runner (`port-run`, `menu.log`), and the page's flush,
+/// the shell's question and the reply are proven there end to end.
 unsafe extern "C-unwind" fn should_terminate(_this: *mut objc2::runtime::AnyObject, _cmd: objc2::runtime::Sel, _sender: *mut objc2::runtime::AnyObject) -> usize {
     use std::sync::atomic::Ordering;
     let Some(app) = APP.get() else { return TERMINATE_NOW };
@@ -135,7 +164,7 @@ unsafe extern "C-unwind" fn should_terminate(_this: *mut objc2::runtime::AnyObje
     #[cfg(feature = "test-build")]
     test_ping_during_wait(app);
     let app = app.clone();
-    dispatch2::DispatchQueue::main().exec_async(move || {
+    on_main_loop(move || {
         // a gate (or an install) that started since has the window: this quit is answered no, and
         // that gate does what it does
         if !crate::shell::start_gate(&app, "close") {
@@ -148,7 +177,7 @@ unsafe extern "C-unwind" fn should_terminate(_this: *mut objc2::runtime::AnyObje
 
 /// The gate's outcome, given to a `terminate:` that waits (answered Later): `quit` yes, and AppKit
 /// ends the app (`applicationWillTerminate:`, tao's end of the loop, the app's own exit); no, and
-/// the app stays. Replied on the main queue, which AppKit serves while it waits. False when no
+/// the app stays. Replied from the run loop (`on_main_loop`), which turns while AppKit waits. False when no
 /// `terminate:` waits (a close of the window's own, or the menu's Quit): the caller ends the app
 /// itself, or keeps it.
 pub fn reply_terminate(quit: bool) -> bool {
@@ -156,7 +185,7 @@ pub fn reply_terminate(quit: bool) -> bool {
         return false;
     }
     test_log(if quit { "reply: yes, the app quits" } else { "reply: no, the app stays" });
-    dispatch2::DispatchQueue::main().exec_async(move || {
+    on_main_loop(move || {
         use objc2::MainThreadMarker;
         use objc2_app_kit::NSApplication;
         if let Some(mtm) = MainThreadMarker::new() {
@@ -212,8 +241,9 @@ fn test_log(_line: &str) {
 
 /// The test build: `terminate:` sent to the application so many ms after the start
 /// (`OW_DESKTOP_TEST_TERMINATE_MS`), as the Dock's Quit, a log-out or AppleScript's `quit` sends it:
-/// from the main queue, outside tao's own handler, as AppKit hands those over (sent from inside
-/// tao's handler, tao would hold its own events for as long as AppKit waits).
+/// from a block of the run loop, outside tao's own handler and outside the main queue, as AppKit
+/// hands an Apple event over (the first port run sent it from a main-queue block: the queue, serial,
+/// then ran nothing else for as long as AppKit waited).
 ///
 /// With `OW_DESKTOP_TEST_UNSAVED=1` the page holds an unsaved change first (the port run's page
 /// reads `window.__owPortRunUnsaved` and its flush fails), and the shell's question that follows,
@@ -251,10 +281,10 @@ fn test_terminate(app: &AppHandle) {
     });
 }
 
-/// `terminate:` from the main queue (the test build).
+/// `terminate:` from the run loop (the test build).
 #[cfg(feature = "test-build")]
 fn send_terminate() {
-    dispatch2::DispatchQueue::main().exec_async(|| {
+    on_main_loop(|| {
         use objc2::MainThreadMarker;
         use objc2_app_kit::NSApplication;
         let Some(mtm) = MainThreadMarker::new() else { return };
@@ -282,7 +312,7 @@ fn test_press_keep(app: &AppHandle) {
             std::thread::sleep(std::time::Duration::from_millis(250));
             let (tx, rx) = std::sync::mpsc::channel();
             let app2 = app.clone();
-            dispatch2::DispatchQueue::main().exec_async(move || {
+            on_main_loop(move || {
                 use objc2_app_kit::{NSAlertSecondButtonReturn, NSWindow};
                 let Some(w) = app2.get_window(crate::shell::WINDOW) else { return };
                 let Ok(ns) = w.ns_window() else { return };
