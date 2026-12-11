@@ -2,9 +2,10 @@
 # The desktop-port job's start of a built run file (`build.mjs shipped --bundle`), on macOS or
 # Linux: the shipped build itself, its window shown, Atlas's first screen drawn and pictured, then
 # closed as a person closes it (the close gate passes with nothing unsaved) and its exit read. On
-# Linux it is started twice: in the first, Explore is pressed (found in the picture, clicked) and
-# its world made in browser storage, the window's title naming it; the second must open with that
-# world there.
+# Linux it is started twice: in the first, Explore is pressed (found in the picture, clicked), its
+# question for a home folder answered with a fresh folder through the system's folder dialog, and
+# its world made (browser storage first, then moved into that folder, as the app keeps every new
+# world), the window's title naming it; the second must open with that world there.
 # Everything it learns goes to the evidence folder: the pictures and one text manifest per system
 # (each file's size and sha256, `file`, the linked libraries, macOS's minimum version, the
 # AppImage's GStreamer plugins against their allowlist and its AppRun's GStreamer hook, GStreamer's
@@ -252,6 +253,58 @@ PY
     fi
     say "Explore found at ($((WIDTH / 2)), $at) in the window (${WIDTH}x${HEIGHT} at $X,$Y): clicked"
     xdotool mousemove --window "$win" $((WIDTH / 2)) "$at" click 1
+    # the app keeps every new world in its home folder (Atlas's P13), so Explore asks for one first:
+    # its question opens with "Choose a folder" focused, and Return presses it (the keyboard goes to
+    # the window under the pointer: the virtual display runs no window manager)
+    sleep 4
+    show import -window root "$EVIDENCE/explore-where-linux.png"
+    xdotool key Return
+    choose_folder "$HOME/ow-home"
+  }
+
+  # the system's folder dialog (rfd's GTK chooser): a second window of the app's own process, its
+  # location typed after Ctrl+L, Return until it closes
+  app_windows() {
+    local p
+    for p in "$PID" $(descendants "$PID"); do
+      xdotool search --onlyvisible --pid "$p" 2>/dev/null
+    done
+  }
+  choose_folder() {
+    local dir="$1" dlg="" w
+    mkdir -p "$dir"
+    for _ in $(seq 1 20); do
+      for w in $(app_windows); do
+        [ "$w" != "$win" ] && dlg="$w"
+      done
+      [ -n "$dlg" ] && break
+      sleep 1
+    done
+    if [ -z "$dlg" ]; then
+      show import -window root "$EVIDENCE/explore-no-dialog-linux.png"
+      say "FAIL: no folder dialog came after the question was answered"
+      fail=1
+      return 1
+    fi
+    say "the folder dialog: window $dlg, titled $(xdotool getwindowname "$dlg" 2>/dev/null)"
+    show import -window root "$EVIDENCE/explore-folder-dialog-linux.png"
+    xdotool mousemove --window "$dlg" 20 20
+    xdotool windowfocus "$dlg" 2>/dev/null
+    sleep 1
+    xdotool key ctrl+l
+    sleep 1
+    xdotool type --delay 30 "$dir/"
+    sleep 1
+    xdotool key Return
+    for _ in 1 2 3 4; do
+      sleep 2
+      app_windows | grep -qx "$dlg" || { say "the folder dialog closed: $dir chosen"; return 0; }
+      xdotool key Return
+    done
+    show import -window root "$EVIDENCE/explore-dialog-stuck-linux.png"
+    say "FAIL: the folder dialog did not close after its location was typed"
+    fail=1
+    return 1
   }
 
   # one start of the AppImage: found, pictured, `$2` done in it (explore, or nothing), its title read,
@@ -300,7 +353,7 @@ PY
       show import -window root "$EVIDENCE/restart-linux.png"
     fi
     if [ "$act" = explore ] && [ -n "$win" ] && explore "$EVIDENCE/first-screen-linux-30s.png"; then
-      # the world made in browser storage and opened: the window's title becomes its name
+      # the world made and opened: the window's title becomes its name
       for _ in $(seq 1 60); do
         t="$(xdotool getwindowname "$win" 2>/dev/null)"
         [ -n "$t" ] && [ "$t" != OnlyWorlds ] && break
@@ -329,24 +382,34 @@ PY
     registries
   }
 
-  # the first start: Atlas's first screen, Explore pressed, Moppetopia made in browser storage and
-  # opened; the close through the gate
+  # the first start: Atlas's first screen, Explore pressed, a home folder chosen, Moppetopia brought
+  # down (into browser storage, then its folder) and opened; the close through the gate
   linux_start 1 explore
   MADE="$TITLE"
   if [ -z "$MADE" ] || [ "$MADE" = OnlyWorlds ]; then
     say "FAIL: Explore opened no world (the window's title stayed ${MADE:-empty})"
     fail=1
   fi
-  # the second: the app started again, Atlas back at the world it had open, read from browser storage
+  section "the home folder after start 1"
+  find "$HOME/ow-home" -maxdepth 3 2>/dev/null | head -30 >>"$M"
+  # the second: the app started again, Atlas back at the world it had open
   linux_start 2 none
   if [ -n "$MADE" ] && [ "$MADE" != OnlyWorlds ] && [ "$TITLE" = "$MADE" ]; then
-    say "the world made in browser storage is there after a restart: $TITLE"
+    say "Explore's world is there after a restart: $TITLE"
   else
     say "FAIL: after the restart the window's title is ${TITLE:-empty}, not ${MADE:-the name of a world}"
     fail=1
   fi
   section "browser storage in the app's data folder"
   find "$DATA_LINUX" -maxdepth 6 -path '*storage*' 2>/dev/null | head -40 >>"$M"
+  # GStreamer's registry is the app's own (main.rs, gstreamer_registry): the person's shared cache
+  # is never written by the app (it was, at every start, before)
+  if ls "${XDG_CACHE_HOME:-$HOME/.cache}"/gstreamer-1.0/registry.*.bin >/dev/null 2>&1; then
+    say "FAIL: the app wrote GStreamer's registry in the shared cache (~/.cache/gstreamer-1.0)"
+    fail=1
+  else
+    say "GStreamer's shared cache untouched; the registry is the app's own: $(ls "$DATA_LINUX"/gstreamer-1.0/ 2>/dev/null | tr '\n' ' ')"
+  fi
 fi
 
 section "the app's data folder after the start"
@@ -360,7 +423,7 @@ if [ "$fail" = 0 ]; then
   if [ "$OS" = Darwin ]; then
     say "PASS: started, first screen pictured, closed through the gate with exit 0"
   else
-    say "PASS: started, first screen pictured, Explore made a world in browser storage, closed through the gate with exit 0, started again with the world there, closed with exit 0"
+    say "PASS: started, first screen pictured, Explore made its world through browser storage into a chosen folder, closed through the gate with exit 0, started again with the world there, closed with exit 0"
   fi
 fi
 exit "$fail"
