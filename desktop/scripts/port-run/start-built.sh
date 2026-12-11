@@ -223,9 +223,9 @@ else
     [ -n "$any" ] || say "  (no registry file)"
   }
   eval "$(dbus-launch --sh-syntax)"
-  # the home folder Explore will ask for, fresh, and the folder the app starts in; GTK's file
-  # chooser opens in that working folder (its startup-mode, from a GSettings keyfile of the
-  # runner's own, read by these starts only through GSETTINGS_BACKEND)
+  # the home folder Explore will ask for, fresh; GTK's file chooser opens browsing the working
+  # folder rather than Recent (its startup-mode, from a GSettings keyfile of the runner's own, read
+  # by these starts only through GSETTINGS_BACKEND)
   mkdir -p "$HOME/ow-home" "${XDG_CONFIG_HOME:-$HOME/.config}/glib-2.0/settings"
   printf '[org/gtk/settings/file-chooser]\nstartup-mode=%s\n' "'cwd'" >"${XDG_CONFIG_HOME:-$HOME/.config}/glib-2.0/settings/keyfile"
   section "GStreamer's registry before the first start"
@@ -298,8 +298,15 @@ PY
     xdotool mousemove --window "$dlg" 20 20
     xdotool windowfocus "$dlg" 2>/dev/null
     sleep 1
-    # it opens in the app's working folder ($dir, startup-mode cwd): Open (Return) chooses it. Run 2
-    # of this road measured why: opened in Recent, a typed location leaves Open insensitive
+    # it opens browsing the app's working folder (startup-mode cwd), where Open is sensitive (in
+    # Recent, GTK's first view, a typed location left Open insensitive and Return did nothing); that
+    # folder is the AppImage's own `usr` (its AppRun changes into it), so the location is typed:
+    # Ctrl+L, the folder's path, Return
+    xdotool key ctrl+l
+    sleep 1
+    xdotool type --delay 30 "$dir"
+    sleep 1
+    show import -window root "$EVIDENCE/explore-folder-typed-linux.png"
     xdotool key Return
     for attempt in 1 2 3 4; do
       sleep 2
@@ -320,8 +327,8 @@ PY
     local n="$1" act="$2" log="$EVIDENCE/start-linux-$1.log" t
     START_LOGS="$START_LOGS $log"
     section "start $n ($act)"
-    say "how: $FUSE; from $HOME/ow-home, GSettings from the runner's keyfile"
-    (cd "$HOME/ow-home" && GSETTINGS_BACKEND=keyfile exec "$IMG") >"$log" 2>&1 &
+    say "how: $FUSE; GSettings from the runner's keyfile"
+    GSETTINGS_BACKEND=keyfile "$IMG" >"$log" 2>&1 &
     PID=$!
     say "started $IMG as pid $PID on $DISPLAY"
     win=""
