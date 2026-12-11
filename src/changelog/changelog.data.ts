@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.76',
+    date: '2026-12-11',
+    theme: 'Folder format 0.3.31',
+    entries: [
+      {
+        id: 'folder-format-0-3-31',
+        title: 'A world folder Atlas writes says folder format 0.3.31',
+        body: 'The standard\'s newest folder format says that an extension field holding null means the same as the field left out. Sync already compared the two as one, so nothing Atlas sends or writes changes; a folder it writes now says 0.3.31.',
+        tags: ['folder'],
+      },
+    ],
+  },
+  {
     version: '1.125.75',
     date: '2026-12-11',
     theme: 'Lantern named plainly',
@@ -63,7 +76,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'lantern-the-app-for-a-phone',
         title: 'Help calls Lantern the app made for a phone',
-        body: 'Help said Lantern was "the OnlyWorlds app" for a phone, the name the Windows app now goes by. It now says "the app made for a phone".',
+        body: 'Help said Lantern was "the OnlyWorlds app" for a phone, the name the Windows app now goes by. It now says that on a phone, Lantern is "the app made for one".',
         tags: ['help'],
       },
     ],
