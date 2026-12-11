@@ -326,8 +326,8 @@ PY
   # answered Wait: Escape, which GTK answers as a dialog closed and the shell takes as its no, the
   # answer that keeps the window. Fails (1) when the app ended at the close instead, its exit read:
   # with no question, that is a move the gate did not wait for, or one that committed inside the wait.
-  # The question path (the dialog found, Escape, Wait) has not run on a runner yet: Explore's world
-  # has moved inside the gate's 5 s wait in every run so far, so the app closed with no question
+  # Explore's world most often moves inside the gate's 5 s wait, so the app closes with no question;
+  # the question path (the dialog found, Escape, Wait) has run once on a runner (run 48898582896)
   close_mid_move() {
     local t0 dlg="" w code
     section "a close mid-move"
