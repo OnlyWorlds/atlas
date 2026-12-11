@@ -8,10 +8,11 @@
 //! a log-out, restart or shut-down, AppleScript's `quit` and Activity Monitor's Quit. tao's
 //! application delegate has no `applicationShouldTerminate:`, so `terminate:` ended the app with no
 //! gate. The method is added to tao's delegate class at run time (`class_addMethod`, as the script
-//! panels are added to wry's): it answers Cancel and quits through the gate the same way. The gate's
-//! own exit goes through tao's `stop:`, never `terminate:`, so it does not come back here; once the
-//! gate let the window close, `terminate:` is answered Now. A log-out the app cancelled this way has
-//! to be asked again once the app has quit (macOS says the app interrupted it).
+//! panels are added to wry's): it answers Later and runs the gate, whose outcome replies (SHOULD-2):
+//! yes, and AppKit ends the app; no, when the person keeps unsaved work, and the app stays (a
+//! log-out is then stopped, and macOS says the app interrupted it). The gate's own exit, when no
+//! `terminate:` waits, goes through tao's `stop:`, never `terminate:`, so it does not come back here;
+//! once the gate let the window close, `terminate:` is answered Now.
 //!
 //! The menu: the app menu (About, Services, Hide, Hide Others, Show All, Quit), Edit (Undo, Redo,
 //! Cut, Copy, Paste, Select All, so the text keys keep working in both views) and Window (Minimize,
@@ -90,29 +91,93 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
 /// The app, for `applicationShouldTerminate:` (a C function, with no state of its own).
 static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
 
-/// NSApplicationTerminateReply's two answers used here.
+/// NSApplicationTerminateReply's three answers.
 const TERMINATE_CANCEL: usize = 0;
 const TERMINATE_NOW: usize = 1;
+const TERMINATE_LATER: usize = 2;
+
+/// A `terminate:` answered Later, waiting for `reply_terminate` (SHOULD-2).
+static LATER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// `applicationShouldTerminate:`: a quit that reached the application (`terminate:`) goes through
-/// the gate. Before the gate let the window close: Cancel, and the window is asked to close, which
-/// runs the gate (or joins the gate already running). After: Now.
+/// the gate. Before the gate let the window close: Later, and the gate starts; AppKit waits, its
+/// run loop in the modal panel mode, until the gate's outcome replies (`reply_terminate`): yes once
+/// the page's writes have landed or the person chose to lose them, and the app ends; no when the
+/// person keeps the work, and the app stays. So a log-out with nothing unsaved goes on without a
+/// word, and one the app had to stop is stopped only for unsaved work. After the gate let the
+/// window close: Now.
+///
+/// The gate starts from the main queue, after this returns Later: AppKit's wait is entered first,
+/// and an outcome that comes at once (a gate whose question is answered inline) still replies to
+/// it. While AppKit waits, the main queue, tao's own events (its sources and observers are in the
+/// common modes) and WebKit's messages keep flowing, so the page's flush, the shell's question and
+/// an update's install run as they would outside the wait (measured on the runner, `port-run`).
 unsafe extern "C-unwind" fn should_terminate(_this: *mut objc2::runtime::AnyObject, _cmd: objc2::runtime::Sel, _sender: *mut objc2::runtime::AnyObject) -> usize {
+    use std::sync::atomic::Ordering;
     let Some(app) = APP.get() else { return TERMINATE_NOW };
     let gate = app.state::<crate::shell::Gate>();
     // a gate or an update's install is under way (the install holds `running` after the gate let
     // the window close, so `allowed` alone would end the process mid-install): Cancel, start nothing
-    if gate.running.load(std::sync::atomic::Ordering::SeqCst) {
+    if gate.running.load(Ordering::SeqCst) {
         test_log("should-terminate: cancel, a gate or an install is under way");
         return TERMINATE_CANCEL;
     }
-    if gate.allowed.load(std::sync::atomic::Ordering::SeqCst) {
+    if gate.allowed.load(Ordering::SeqCst) {
         test_log("should-terminate: now (the gate let the window close)");
         return TERMINATE_NOW;
     }
-    test_log("should-terminate: cancel, through the gate");
-    quit_through_gate(app);
-    TERMINATE_CANCEL
+    // one wait at a time: a second `terminate:` while AppKit waits for the first is cancelled
+    if LATER.swap(true, Ordering::SeqCst) {
+        test_log("should-terminate: cancel, a quit already waits for the gate");
+        return TERMINATE_CANCEL;
+    }
+    test_log("should-terminate: later, through the gate");
+    #[cfg(feature = "test-build")]
+    test_ping_during_wait(app);
+    let app = app.clone();
+    dispatch2::DispatchQueue::main().exec_async(move || {
+        // a gate (or an install) that started since has the window: this quit is answered no, and
+        // that gate does what it does
+        if !crate::shell::start_gate(&app, "close") {
+            test_log("should-terminate: a gate was already running");
+            reply_terminate(false);
+        }
+    });
+    TERMINATE_LATER
+}
+
+/// The gate's outcome, given to a `terminate:` that waits (answered Later): `quit` yes, and AppKit
+/// ends the app (`applicationWillTerminate:`, tao's end of the loop, the app's own exit); no, and
+/// the app stays. Replied on the main queue, which AppKit serves while it waits. False when no
+/// `terminate:` waits (a close of the window's own, or the menu's Quit): the caller ends the app
+/// itself, or keeps it.
+pub fn reply_terminate(quit: bool) -> bool {
+    if !LATER.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        return false;
+    }
+    test_log(if quit { "reply: yes, the app quits" } else { "reply: no, the app stays" });
+    dispatch2::DispatchQueue::main().exec_async(move || {
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::NSApplication;
+        if let Some(mtm) = MainThreadMarker::new() {
+            NSApplication::sharedApplication(mtm).replyToApplicationShouldTerminate(quit);
+        }
+    });
+    true
+}
+
+/// The test build: whether tao's own main-thread tasks (`run_on_main_thread`, as an update's hide
+/// uses) run while AppKit waits for the gate, written to `menu.log`. Sent from a thread of its own:
+/// from the main thread tauri would run it at once, inline.
+#[cfg(feature = "test-build")]
+fn test_ping_during_wait(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let _ = app.run_on_main_thread(|| {
+            let waiting = LATER.load(std::sync::atomic::Ordering::SeqCst);
+            test_log(&format!("tao: a main-thread task ran (a quit waiting: {waiting})"));
+        });
+    });
 }
 
 /// Adds `applicationShouldTerminate:` to the class of the application's delegate (tao's) where it
@@ -146,20 +211,95 @@ fn test_log(_line: &str) {
 }
 
 /// The test build: `terminate:` sent to the application so many ms after the start
-/// (`OW_DESKTOP_TEST_TERMINATE_MS`), as the Dock's Quit, a log-out or AppleScript's `quit` sends it.
+/// (`OW_DESKTOP_TEST_TERMINATE_MS`), as the Dock's Quit, a log-out or AppleScript's `quit` sends it:
+/// from the main queue, outside tao's own handler, as AppKit hands those over (sent from inside
+/// tao's handler, tao would hold its own events for as long as AppKit waits).
+///
+/// With `OW_DESKTOP_TEST_UNSAVED=1` the page holds an unsaved change first (the port run's page
+/// reads `window.__owPortRunUnsaved` and its flush fails), and the shell's question that follows,
+/// shown as a sheet on the window, is pressed "Keep the window open" (its second button), as a
+/// person keeping the work would: the reply is no and the app stays. Then, at
+/// `OW_DESKTOP_TEST_TERMINATE_AGAIN_MS`, the change is let go and `terminate:` sent again.
 #[cfg(feature = "test-build")]
 fn test_terminate(app: &AppHandle) {
-    let Some(ms) = std::env::var("OW_DESKTOP_TEST_TERMINATE_MS").ok().and_then(|v| v.trim().parse::<u64>().ok()) else { return };
+    let ms = |name: &str| std::env::var(name).ok().and_then(|v| v.trim().parse::<u64>().ok());
+    let Some(first) = ms("OW_DESKTOP_TEST_TERMINATE_MS") else { return };
+    let again = ms("OW_DESKTOP_TEST_TERMINATE_AGAIN_MS");
+    let unsaved = std::env::var("OW_DESKTOP_TEST_UNSAVED").ok().as_deref() == Some("1");
     let app = app.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(ms));
-        let _ = app.run_on_main_thread(|| {
-            use objc2::MainThreadMarker;
-            use objc2_app_kit::NSApplication;
-            let Some(mtm) = MainThreadMarker::new() else { return };
-            test_log("terminate: sent");
-            NSApplication::sharedApplication(mtm).terminate(None);
-        });
+        let started = std::time::Instant::now();
+        let wait_until = |at: u64| {
+            let at = std::time::Duration::from_millis(at);
+            if let Some(left) = at.checked_sub(started.elapsed()) {
+                std::thread::sleep(left);
+            }
+        };
+        if unsaved {
+            wait_until(first.saturating_sub(1000));
+            test_unsaved(&app, true);
+            test_press_keep(&app);
+        }
+        wait_until(first);
+        send_terminate();
+        if let Some(again) = again {
+            wait_until(again.saturating_sub(1000));
+            test_unsaved(&app, false);
+            wait_until(again);
+            send_terminate();
+        }
+    });
+}
+
+/// `terminate:` from the main queue (the test build).
+#[cfg(feature = "test-build")]
+fn send_terminate() {
+    dispatch2::DispatchQueue::main().exec_async(|| {
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::NSApplication;
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        test_log("terminate: sent");
+        NSApplication::sharedApplication(mtm).terminate(None);
+    });
+}
+
+/// The test build: the port run's page holds an unsaved change, or lets it go.
+#[cfg(feature = "test-build")]
+fn test_unsaved(app: &AppHandle, held: bool) {
+    if let Some(v) = app.get_webview(crate::panel::ATLAS) {
+        let _ = v.eval(format!("window.__owPortRunUnsaved = {held}"));
+    }
+    test_log(&format!("unsaved change held: {held}"));
+}
+
+/// The test build: the shell's next question, a sheet on the main window, pressed on its second
+/// button ("Keep the window open") once it shows, through the sheet's own end (as a click would).
+#[cfg(feature = "test-build")]
+fn test_press_keep(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        for _ in 0..200 {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            let (tx, rx) = std::sync::mpsc::channel();
+            let app2 = app.clone();
+            dispatch2::DispatchQueue::main().exec_async(move || {
+                use objc2_app_kit::{NSAlertSecondButtonReturn, NSWindow};
+                let Some(w) = app2.get_window(crate::shell::WINDOW) else { return };
+                let Ok(ns) = w.ns_window() else { return };
+                // SAFETY: tauri's own NSWindow for this window, alive while the window is
+                let Some(w) = (unsafe { (ns as *const NSWindow).as_ref() }) else { return };
+                if let Some(sheet) = w.attachedSheet() {
+                    let waiting = LATER.load(std::sync::atomic::Ordering::SeqCst);
+                    test_log(&format!("the shell's question shown as a sheet (a quit waiting: {waiting}); pressed: keep"));
+                    w.endSheet_returnCode(&sheet, NSAlertSecondButtonReturn);
+                    let _ = tx.send(());
+                }
+            });
+            if rx.recv_timeout(std::time::Duration::from_secs(5)).is_ok() {
+                return;
+            }
+        }
+        test_log("the shell's question never showed");
     });
 }
 

@@ -180,20 +180,29 @@ pub fn gate_answered(app: &AppHandle, passed: bool) {
             use tauri::Manager;
             app.state::<crate::fsops::Fs>().abandon_all();
             #[cfg(not(windows))]
-            hide_for_install(app);
+            let hold = hide_for_install(app);
             let installed = update.install(bytes);
             if let Err(e) = &installed {
                 log(&format!("install failed: {e}"));
             }
             // off Windows the updater replaces the app and does not start it again (on Windows the
-            // installer does): the app opens again here, as the new version
+            // installer does): the app opens again here, as the new version. A failed install drops
+            // the hold, which shows the window again and frees the gate.
             #[cfg(not(windows))]
             if installed.is_ok() {
                 log("installed: restarting");
+                hold.reached();
                 app.restart();
-            } else {
-                show_after_failed_install(app);
             }
+            return;
+        }
+        // off Windows the gate that passed was held running for the install (NIT-2): with nothing
+        // to install, it is freed here
+        #[cfg(not(windows))]
+        {
+            use std::sync::atomic::Ordering;
+            use tauri::Manager;
+            app.state::<crate::shell::Gate>().running.store(false, Ordering::SeqCst);
         }
         return;
     }
@@ -211,18 +220,79 @@ pub fn gate_answered(app: &AppHandle, passed: bool) {
 /// The gate is held running through the install, so a Quit in those seconds (the menu's, the
 /// Dock's, a log-out's) starts no second gate whose exit would cut the install short. On Windows
 /// the installer starts and the app ends at once, as before.
+///
+/// Returns the hold (NIT-1): dropped before `restart()` is reached (an install that failed, or one
+/// that panicked and unwound), it shows the window again and frees the gate, so the app is never
+/// left hidden with no quit. The shipped build aborts on a panic (`panic = "abort"`), so there the
+/// process ends instead; the hold covers the builds that unwind.
 #[cfg(not(windows))]
-fn hide_for_install(app: &AppHandle) {
+fn hide_for_install(app: &AppHandle) -> InstallHold<impl FnOnce()> {
     use std::sync::atomic::Ordering;
     use tauri::Manager;
     app.state::<crate::shell::Gate>().running.store(true, Ordering::SeqCst);
-    let Some(w) = app.get_window(crate::shell::WINDOW) else { return };
+    let again = app.clone();
+    let hold = InstallHold::new(move || show_after_failed_install(&again));
+    let Some(w) = app.get_window(crate::shell::WINDOW) else { return hold };
     let (tx, rx) = std::sync::mpsc::channel();
     let hidden = app.run_on_main_thread(move || {
         let _ = tx.send(w.hide().is_ok());
     });
-    let said = if hidden.is_ok() { rx.recv_timeout(Duration::from_secs(3)).ok() } else { None };
+    let said = if hidden.is_ok() { wait_hidden(&rx, Duration::from_secs(3), crate::dialogs::page_dialog_open, &mut |line: &str| log(line)) } else { None };
     log(&format!("window hidden for the install: {}", said.map(|h| h.to_string()).unwrap_or_else(|| "no answer".into())));
+    hold
+}
+
+/// NIT-5: the hide's answer, waited for. While a page's own dialog is up (its `confirm()`,
+/// `alert()`, `prompt()` or leave question), the main thread is inside that dialog, and on Linux the
+/// hide runs only once it ends. The install then waits for it, however long the person takes,
+/// rather than go ahead under a live window: an answer given there would be lost when the app ends
+/// (the gate has flushed and let go of every write already), and the app's end waits on that same
+/// main thread anyway. With no page dialog up the wait stays bounded at `step`: a main thread that
+/// does not answer in that time is logged, and the install goes ahead as before.
+#[cfg(not(windows))]
+fn wait_hidden(rx: &std::sync::mpsc::Receiver<bool>, step: Duration, page_dialog_open: impl Fn() -> bool, log: &mut dyn FnMut(&str)) -> Option<bool> {
+    use std::sync::mpsc::RecvTimeoutError;
+    let mut said_waiting = false;
+    loop {
+        match rx.recv_timeout(step) {
+            Ok(h) => return Some(h),
+            Err(RecvTimeoutError::Disconnected) => return None,
+            Err(RecvTimeoutError::Timeout) if page_dialog_open() => {
+                if !said_waiting {
+                    log("the install waits: a page's dialog is up, and the window hides once it ends");
+                    said_waiting = true;
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => return None,
+        }
+    }
+}
+
+/// NIT-1: what an install that never reached its end leaves behind, undone when it is dropped.
+#[cfg(not(windows))]
+struct InstallHold<F: FnOnce()> {
+    undo: Option<F>,
+}
+
+#[cfg(not(windows))]
+impl<F: FnOnce()> InstallHold<F> {
+    fn new(undo: F) -> Self {
+        InstallHold { undo: Some(undo) }
+    }
+
+    /// The install reached its end (the restart, or the app's own end after a close): nothing to undo.
+    fn reached(mut self) {
+        self.undo = None;
+    }
+}
+
+#[cfg(not(windows))]
+impl<F: FnOnce()> Drop for InstallHold<F> {
+    fn drop(&mut self) {
+        if let Some(undo) = self.undo.take() {
+            undo();
+        }
+    }
 }
 
 /// An install that failed off Windows: the app stays as it was, its window shown again and its
@@ -250,11 +320,14 @@ pub fn install_on_close(_app: &AppHandle) {
     if let Some((update, bytes)) = pending {
         log(&format!("installing {} at the close (later, no relaunch)", update.version));
         #[cfg(not(windows))]
-        hide_for_install(_app);
+        let hold = hide_for_install(_app);
         let update = update.restart_after_install(false);
         if let Err(e) = update.install(bytes) {
             log(&format!("install failed: {e}"));
         }
+        // the app ends next, installed or not: the person closed it
+        #[cfg(not(windows))]
+        hold.reached();
     }
 }
 
@@ -551,6 +624,81 @@ mod sweep_tests {
         // the junction itself, removed as a link (rmdir on a junction never enters it)
         fs::remove_dir(&link).unwrap();
         fs::remove_dir_all(&r).unwrap();
+    }
+}
+
+/// The install off Windows: its hold (NIT-1) and its wait for the hide (NIT-5).
+#[cfg(all(test, not(windows)))]
+mod install_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    /// An install that unwinds (a panic in the updater) drops its hold, which undoes the hide: the
+    /// window shown again and the gate freed. One that failed drops it the same way.
+    #[test]
+    fn a_panicking_install_undoes_its_hold() {
+        let undone = Arc::new(AtomicUsize::new(0));
+        let u = undone.clone();
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+            let _hold = InstallHold::new(move || {
+                u.fetch_add(1, Ordering::SeqCst);
+            });
+            panic!("the updater panicked");
+        }));
+        assert!(r.is_err());
+        assert_eq!(undone.load(Ordering::SeqCst), 1);
+        let u = undone.clone();
+        drop(InstallHold::new(move || {
+            u.fetch_add(1, Ordering::SeqCst);
+        }));
+        assert_eq!(undone.load(Ordering::SeqCst), 2);
+    }
+
+    /// An install that reached its end (the restart, or the app's end after a close) undoes nothing.
+    #[test]
+    fn an_install_that_reached_its_end_keeps_its_hold() {
+        let undone = Arc::new(AtomicBool::new(false));
+        let u = undone.clone();
+        let hold = InstallHold::new(move || u.store(true, Ordering::SeqCst));
+        hold.reached();
+        assert!(!undone.load(Ordering::SeqCst));
+    }
+
+    /// NIT-5: with no page dialog up, a hide that does not answer in one step lets the install go
+    /// ahead (None); while a page's dialog is up the install waits, past the step, for the hide
+    /// that comes once the dialog ends; a hide answered at once is taken at once.
+    #[test]
+    fn the_install_waits_for_a_page_dialog_and_only_for_one() {
+        let step = Duration::from_millis(50);
+        let mut lines = Vec::new();
+
+        let (_tx, rx) = std::sync::mpsc::channel::<bool>();
+        assert_eq!(wait_hidden(&rx, step, || false, &mut |l: &str| lines.push(l.to_string())), None);
+        assert!(lines.is_empty());
+
+        let (tx, rx) = std::sync::mpsc::channel::<bool>();
+        tx.send(true).unwrap();
+        assert_eq!(wait_hidden(&rx, step, || false, &mut |l: &str| lines.push(l.to_string())), Some(true));
+
+        let open = Arc::new(AtomicBool::new(true));
+        let (tx, rx) = std::sync::mpsc::channel::<bool>();
+        let o = open.clone();
+        let started = std::time::Instant::now();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            o.store(false, Ordering::SeqCst);
+            let _ = tx.send(true);
+        });
+        let o = open.clone();
+        assert_eq!(wait_hidden(&rx, step, move || o.load(Ordering::SeqCst), &mut |l: &str| lines.push(l.to_string())), Some(true));
+        assert!(started.elapsed() >= Duration::from_millis(400));
+        assert_eq!(lines.len(), 1, "said once: {lines:?}");
+
+        // the main thread gone (its sender dropped): no answer, at once
+        let (tx, rx) = std::sync::mpsc::channel::<bool>();
+        drop(tx);
+        assert_eq!(wait_hidden(&rx, step, || true, &mut |_: &str| {}), None);
     }
 }
 

@@ -170,7 +170,10 @@ fn show(kind: Kind, message: &str, default: &str) -> Answer {
             let _: () = msg_send![&*ok, performSelector: sel!(performClick:), withObject: Option::<&AnyObject>::None, afterDelay: ms as f64 / 1000.0, inModes: &*modes];
         }
     }
+    // up while it runs: an update's install waits for it to end (NIT-5, `update.rs`)
+    let up = super::PageDialog::up();
     let pressed = alert.runModal();
+    drop(up);
     let pressed_ok = pressed == if kind == Kind::Leave { NSAlertSecondButtonReturn } else { NSAlertFirstButtonReturn };
     let text = if pressed_ok { field.map(|f| f.stringValue().to_string()) } else { None };
     let answer = Answer { ok: pressed_ok || kind == Kind::Alert, text };

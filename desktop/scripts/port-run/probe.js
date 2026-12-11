@@ -5,7 +5,8 @@
 // (OW_DESKTOP_TEST_LEAVE_CLICK), the click asks for a reload while a world would be landing (a
 // `beforeunload` that asks, as Atlas's does); the shell's leave dialog is pressed Reload, and the
 // page loaded again writes `&left=reload`. On macOS it then waits for the close gate: the gate's
-// flush adds `&gate=ran`, so a quit that ended the app without the gate leaves no such mark.
+// flush adds `&gate=ran`, so a quit that ended the app without the gate leaves no such mark (and
+// `&gate=unsaved` while the test build holds an unsaved change).
 (() => {
   const internals = window.__TAURI_INTERNALS__;
   if (!internals || !window.__owShell) return; // not in the shell (a check that only compiles)
@@ -31,7 +32,13 @@
       location.reload();
     }, { once: true });
   }
+  // an unsaved change the test build holds (OW_DESKTOP_TEST_UNSAVED): the flush fails, as Atlas's
+  // does when a write did not land, and says so with `&gate=unsaved`
   window.__owShell.setLeaveFlush(async () => {
+    if (window.__owPortRunUnsaved) {
+      await say(r + '&gate=unsaved');
+      return false;
+    }
     await say(r + '&gate=ran');
     return true;
   });
