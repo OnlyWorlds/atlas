@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # The desktop-port job's start of a built run file (`build.mjs shipped --bundle`), on macOS or
 # Linux: the shipped build itself, its window shown, Atlas's first screen drawn and pictured, then
-# closed as a person closes it (the close gate passes with nothing unsaved) and its exit read.
+# closed as a person closes it (the close gate passes with nothing unsaved) and its exit read. On
+# Linux it is started twice: in the first, Explore is pressed (found in the picture, clicked) and
+# its world made in browser storage, the window's title naming it; the second must open with that
+# world there.
 # Everything it learns goes to the evidence folder: the pictures and one text manifest per system
 # (each file's size and sha256, `file`, the linked libraries, macOS's minimum version, the
-# AppImage's GStreamer plugins, what a first start meets: quarantine, signature, Gatekeeper's
-# answer; the start's log). It never copies the
+# AppImage's GStreamer plugins against their allowlist and its AppRun's GStreamer hook, GStreamer's
+# registry before and after each start, what a first start meets: quarantine, signature,
+# Gatekeeper's answer; each start's log). It never copies the
 # run file itself there: a build anyone can download from a public repository is a release.
 # It reaches only what it started: the processes it reads are the app's own descendants, and a
-# keystroke goes only to the app when it is in front.
+# keystroke or click goes only to the app's own window.
 # Usage: start-built.sh <evidence folder>   (Linux: run it under xvfb-run, which sets DISPLAY)
 set -u
 # a CI runner only: it sends keys and quits through System Events, reads processes by gdb as root
@@ -151,13 +155,41 @@ else
   file_facts "$INNER"
   show ls -la "$ROOT" "$ROOT/usr/bin"
   say "libraries carried in the AppImage: $(find "$ROOT" -name '*.so*' -type f | wc -l)"
-  # GStreamer's plugins it carries (bundleMediaFramework: the build system's own), so Atlas's view
-  # has an audio sink for its first screen's <video>; libav (FFmpeg's codecs) is never carried
-  section "GStreamer plugins carried"
+  # GStreamer's plugins it carries (bundleMediaFramework, from build.mjs's allowlist), so Atlas's
+  # view has an audio sink for its first screen's <video>; libav (FFmpeg's codecs) is never carried
+  section "GStreamer plugins carried, against the allowlist"
   GST="$(find "$ROOT" -path '*/gstreamer-1.0/*' -name 'libgst*.so' -type f -printf '%f\n' | sort)"
   say "$(echo "$GST" | grep -c . ) plugins: $(echo "$GST" | tr '\n' ' ')"
   echo "$GST" | grep -q '^libgstautodetect\.so$' || { say "FAIL: no autodetect plugin (autoaudiosink) carried"; fail=1; }
   echo "$GST" | grep -q '^libgstlibav\.so$' && { say "FAIL: libav is carried"; fail=1; }
+  # the allowlist: the plugin files of GStreamer's base and good packages on this system, nothing else
+  ALLOW="$(dpkg -L gstreamer1.0-plugins-base gstreamer1.0-plugins-good 2>/dev/null | grep -E '/gstreamer-1\.0/libgst[^/]*\.so$' | xargs -r -n1 basename | sort -u)"
+  say "allowlist (dpkg -L gstreamer1.0-plugins-base gstreamer1.0-plugins-good): $(echo "$ALLOW" | grep -c .) plugins"
+  if [ -z "$ALLOW" ]; then
+    say "FAIL: no allowlist (dpkg -L listed no plugin of the two packages)"
+    fail=1
+  else
+    EXTRA="$(comm -23 <(echo "$GST") <(echo "$ALLOW") | grep . || true)"
+    if [ -n "$EXTRA" ]; then
+      say "FAIL: carried but not on the allowlist: $(echo "$EXTRA" | tr '\n' ' ')"
+      fail=1
+    else
+      say "every carried plugin is on the allowlist"
+    fi
+    say "on the allowlist, not carried: $(comm -13 <(echo "$GST") <(echo "$ALLOW") | tr '\n' ' ')"
+  fi
+  # the AppRun and its hooks, as they set GStreamer up for the app's process and its children
+  section "the AppRun and its GStreamer hook"
+  show cat "$ROOT/AppRun"
+  for h in "$ROOT"/apprun-hooks/*; do
+    [ -f "$h" ] && show cat "$h"
+  done
+  say "GST_ variables the hooks set: $(cat "$ROOT"/apprun-hooks/* 2>/dev/null | grep -oE 'GST_[A-Z0-9_]+=' | tr -d '=' | sort -u | tr '\n' ' ')"
+  if cat "$ROOT"/apprun-hooks/* 2>/dev/null | grep -qE 'GST_REGISTRY(_1_0)?='; then
+    say "the hooks set the registry's path"
+  else
+    say "the hooks set no registry path: GStreamer keeps its registry in GST_REGISTRY_1_0 when the app's process sets it, else in ~/.cache/gstreamer-1.0"
+  fi
   section "linked libraries (ldd, the AppImage's own library folders first, as its AppRun sets them)"
   LIBS="$(find "$ROOT" -type d \( -name lib -o -name 'x86_64-linux-gnu' \) | tr '\n' ':')"
   LD_LIBRARY_PATH="$LIBS" ldd "$INNER" >"$X/ldd.txt" 2>&1
@@ -175,45 +207,26 @@ else
     FUSE="APPIMAGE_EXTRACT_AND_RUN=1: no FUSE on this runner"
   fi
 
-  section "the start"
-  say "how: $FUSE"
+  DATA_LINUX="${XDG_DATA_HOME:-$HOME/.local/share}/com.onlyworlds.desktop"
+  # GStreamer's registry files, the shared one in the user's cache and the app's own: size, time
+  # and hash, read before and after each start (is one written at every start?)
+  registries() {
+    local f any=""
+    for f in "${XDG_CACHE_HOME:-$HOME/.cache}"/gstreamer-1.0/registry.*.bin "$DATA_LINUX"/gstreamer-1.0/registry.*.bin; do
+      [ -e "$f" ] || continue
+      any=1
+      say "  $f: $(stat -c '%s bytes, written %y' "$f"), sha256 $(sha256sum "$f" | cut -c1-16)"
+    done
+    [ -n "$any" ] || say "  (no registry file)"
+  }
   eval "$(dbus-launch --sh-syntax)"
-  "$IMG" >"$LOG" 2>&1 &
-  PID=$!
-  say "started $IMG as pid $PID on $DISPLAY"
-  win=""
-  # the app's own window: one whose _NET_WM_PID is this pid (the AppImage's runtime execs the app
-  # in its place) or one of its descendants', never a window found by its title
-  for _ in $(seq 1 60); do
-    for p in "$PID" $(descendants "$PID"); do
-      win="$(xdotool search --onlyvisible --pid "$p" 2>/dev/null | head -1)"
-      [ -n "$win" ] && break
-    done
-    [ -n "$win" ] && break
-    kill -0 "$PID" 2>/dev/null || break
-    sleep 1
-  done
-  say "window: ${win:-none}"
-  sleep 15
-  kill -0 "$PID" 2>/dev/null && say "running 15 s after its window showed" || { say "FAIL: the app ended before its first screen"; fail=1; }
-  show import -window root "$EVIDENCE/first-screen-linux-15s.png"
-  sleep 15
-  show import -window root "$EVIDENCE/first-screen-linux-30s.png"
-  section "the app's processes at the first screen"
-  OURS="$PID $(descendants "$PID" | tr '\n' ' ')"
-  ps -o pid,ppid,rss,args -p "$(echo $OURS | tr ' ' ',')" >>"$M" 2>&1
-  # where each of the app's threads stands at the first screen (read when the screen or the close
-  # goes wrong; gdb, when the runner has it): the app and its descendants only
-  if command -v gdb >/dev/null; then
-    for p in $OURS; do
-      echo "== $(tr '\0' ' ' </proc/"$p"/cmdline 2>/dev/null)" >"$EVIDENCE/threads-linux-$p.txt"
-      sudo gdb -p "$p" -batch -ex 'thread apply all bt 40' >>"$EVIDENCE/threads-linux-$p.txt" 2>&1
-    done
-  fi
+  section "GStreamer's registry before the first start"
+  registries
+
   # the close as a window manager sends it: WM_DELETE_WINDOW to the window (the virtual display runs
   # no window manager, so the client message is sent straight to it)
-  if [ -n "$win" ]; then
-    python3 - "$win" <<'PY' >>"$M" 2>&1
+  close_window() {
+    python3 - "$1" <<'PY' >>"$M" 2>&1
 import sys
 from Xlib import X, display, protocol
 d = display.Display()
@@ -224,26 +237,130 @@ w.send_event(protocol.event.ClientMessage(window=w, client_type=protocols, data=
 d.flush()
 print(f"WM_DELETE_WINDOW sent to window {sys.argv[1]}")
 PY
-  fi
-  for _ in $(seq 1 30); do kill -0 "$PID" 2>/dev/null || break; sleep 1; done
-  if kill -0 "$PID" 2>/dev/null; then
-    show import -window root "$EVIDENCE/not-closed-linux.png"
-    say "FAIL: the app did not end after the close; stopped"
-    kill "$PID" 2>/dev/null
-    wait "$PID" 2>/dev/null
+  }
+
+  # Explore, pressed as a person presses it: the button found in a picture of the window
+  # (find-explore.py reads the column through its middle) and clicked there
+  explore() {
+    local shot="$1" X=0 Y=0 WIDTH=0 HEIGHT=0 SCREEN=0 WINDOW=0 at
+    eval "$(xdotool getwindowgeometry --shell "$win")"
+    at="$(convert "$shot" -crop "1x${HEIGHT}+$((X + WIDTH / 2))+${Y}" +repage -depth 8 txt:- | python3 "$HERE/find-explore.py")"
+    if [ -z "$at" ]; then
+      say "FAIL: no Explore on the first screen"
+      fail=1
+      return 1
+    fi
+    say "Explore found at ($((WIDTH / 2)), $at) in the window (${WIDTH}x${HEIGHT} at $X,$Y): clicked"
+    xdotool mousemove --window "$win" $((WIDTH / 2)) "$at" click 1
+  }
+
+  # one start of the AppImage: found, pictured, `$2` done in it (explore, or nothing), its title read,
+  # then closed through the gate and its exit read. Sets TITLE.
+  START_LOGS=""
+  linux_start() {
+    local n="$1" act="$2" log="$EVIDENCE/start-linux-$1.log" t
+    START_LOGS="$START_LOGS $log"
+    section "start $n ($act)"
+    say "how: $FUSE"
+    "$IMG" >"$log" 2>&1 &
+    PID=$!
+    say "started $IMG as pid $PID on $DISPLAY"
+    win=""
+    # the app's own window: one whose _NET_WM_PID is this pid (the AppImage's runtime execs the app
+    # in its place) or one of its descendants', never a window found by its title
+    for _ in $(seq 1 60); do
+      for p in "$PID" $(descendants "$PID"); do
+        win="$(xdotool search --onlyvisible --pid "$p" 2>/dev/null | head -1)"
+        [ -n "$win" ] && break
+      done
+      [ -n "$win" ] && break
+      kill -0 "$PID" 2>/dev/null || break
+      sleep 1
+    done
+    say "window: ${win:-none}"
+    sleep 15
+    kill -0 "$PID" 2>/dev/null && say "running 15 s after its window showed" || { say "FAIL: the app ended before its first screen"; fail=1; }
+    if [ "$n" = 1 ]; then
+      show import -window root "$EVIDENCE/first-screen-linux-15s.png"
+      sleep 15
+      show import -window root "$EVIDENCE/first-screen-linux-30s.png"
+      section "the app's processes at the first screen"
+      OURS="$PID $(descendants "$PID" | tr '\n' ' ')"
+      ps -o pid,ppid,rss,args -p "$(echo $OURS | tr ' ' ',')" >>"$M" 2>&1
+      # where each of the app's threads stands at the first screen (read when the screen or the close
+      # goes wrong; gdb, when the runner has it): the app and its descendants only
+      if command -v gdb >/dev/null; then
+        for p in $OURS; do
+          echo "== $(tr '\0' ' ' </proc/"$p"/cmdline 2>/dev/null)" >"$EVIDENCE/threads-linux-$p.txt"
+          sudo gdb -p "$p" -batch -ex 'thread apply all bt 40' >>"$EVIDENCE/threads-linux-$p.txt" 2>&1
+        done
+      fi
+    else
+      sleep 15
+      show import -window root "$EVIDENCE/restart-linux.png"
+    fi
+    if [ "$act" = explore ] && [ -n "$win" ] && explore "$EVIDENCE/first-screen-linux-30s.png"; then
+      # the world made in browser storage and opened: the window's title becomes its name
+      for _ in $(seq 1 60); do
+        t="$(xdotool getwindowname "$win" 2>/dev/null)"
+        [ -n "$t" ] && [ "$t" != OnlyWorlds ] && break
+        sleep 1
+      done
+      sleep 10
+      show import -window root "$EVIDENCE/explored-linux.png"
+    fi
+    TITLE="$( [ -n "$win" ] && xdotool getwindowname "$win" 2>/dev/null)"
+    say "the window's title: ${TITLE:-none}"
+    [ -n "$win" ] && close_window "$win"
+    for _ in $(seq 1 30); do kill -0 "$PID" 2>/dev/null || break; sleep 1; done
+    if kill -0 "$PID" 2>/dev/null; then
+      show import -window root "$EVIDENCE/not-closed-linux-$n.png"
+      say "FAIL: the app did not end after the close; stopped"
+      kill "$PID" 2>/dev/null
+      wait "$PID" 2>/dev/null
+      fail=1
+    else
+      wait "$PID"
+      code=$?
+      say "exit: $code"
+      [ "$code" = 0 ] || { say "FAIL: the app ended with $code, not 0"; fail=1; }
+    fi
+    section "GStreamer's registry after start $n"
+    registries
+  }
+
+  # the first start: Atlas's first screen, Explore pressed, Moppetopia made in browser storage and
+  # opened; the close through the gate
+  linux_start 1 explore
+  MADE="$TITLE"
+  if [ -z "$MADE" ] || [ "$MADE" = OnlyWorlds ]; then
+    say "FAIL: Explore opened no world (the window's title stayed ${MADE:-empty})"
     fail=1
-  else
-    wait "$PID"
-    code=$?
-    say "exit: $code"
-    [ "$code" = 0 ] || { say "FAIL: the app ended with $code, not 0"; fail=1; }
   fi
+  # the second: the app started again, Atlas back at the world it had open, read from browser storage
+  linux_start 2 none
+  if [ -n "$MADE" ] && [ "$MADE" != OnlyWorlds ] && [ "$TITLE" = "$MADE" ]; then
+    say "the world made in browser storage is there after a restart: $TITLE"
+  else
+    say "FAIL: after the restart the window's title is ${TITLE:-empty}, not ${MADE:-the name of a world}"
+    fail=1
+  fi
+  section "browser storage in the app's data folder"
+  find "$DATA_LINUX" -maxdepth 6 -path '*storage*' 2>/dev/null | head -40 >>"$M"
 fi
 
 section "the app's data folder after the start"
 if [ "$OS" = Darwin ]; then DATA="$HOME/Library/Application Support/com.onlyworlds.desktop"; else DATA="${XDG_DATA_HOME:-$HOME/.local/share}/com.onlyworlds.desktop"; fi
 show ls -la "$DATA"
-section "the start's log"
-cat "$LOG" >>"$M" 2>/dev/null || say "(none)"
-[ "$fail" = 0 ] && say "PASS: started, first screen pictured, closed through the gate with exit 0"
+for l in ${START_LOGS:-$LOG}; do
+  section "the start's log ($(basename "$l"))"
+  cat "$l" >>"$M" 2>/dev/null || say "(none)"
+done
+if [ "$fail" = 0 ]; then
+  if [ "$OS" = Darwin ]; then
+    say "PASS: started, first screen pictured, closed through the gate with exit 0"
+  else
+    say "PASS: started, first screen pictured, Explore made a world in browser storage, closed through the gate with exit 0, started again with the world there, closed with exit 0"
+  fi
+fi
 exit "$fail"
