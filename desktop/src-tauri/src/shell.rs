@@ -538,6 +538,10 @@ pub fn build_window(app: &AppHandle, init_script: String) -> tauri::Result<(taur
         true
     });
     let atlas = window.add_child(wb, PhysicalPosition::new(r.x as i32, r.y as i32), PhysicalSize::new(r.width.max(1) as u32, r.height.max(1) as u32))?;
+    // Linux: WebKitGTK leaves the web's storage API off (on only in Apple's WebKit); turned on in
+    // Atlas's view here, before its first document is made (`storage_gtk.rs`)
+    #[cfg(target_os = "linux")]
+    crate::storage_gtk::storage_on(&atlas);
     // Linux: Tauri stacks the two views in the window's box and never applies their bounds; both
     // go into one overlay, Atlas placed by its margins (`views_gtk.rs`)
     #[cfg(target_os = "linux")]
@@ -812,7 +816,10 @@ fn ceiling(app: &AppHandle, gen: u32) {
 /// after it held `running` and before its ceiling began (WebKit's eval throwing), so a gate that runs
 /// with no answer gets its ceiling again: its own answer, or the ceiling's "failed" after 11.5 s,
 /// lets `running` go. A second ceiling for a gate that has one changes nothing (each answers only an
-/// unanswered gate of its own number).
+/// unanswered gate of its own number). A gate already answered is not touched here: an exception
+/// after its answer can only come from its question, which `menu_mac::ask_guarded` catches where the
+/// modal runs, and `answer` lets `running` go after it (S1). One raised on a thread the shell's
+/// catches never run on is out of their reach.
 #[cfg(target_os = "macos")]
 pub fn gate_after_exception(app: &AppHandle) -> bool {
     let gate = app.state::<Gate>();
@@ -849,6 +856,9 @@ pub fn ask_in(parent: Option<&tauri::Window>, text: &str, yes: &str, no: &str) -
     if let Some(p) = parent {
         d = d.set_parent(p);
     }
+    // the test build: an Objective-C exception where the modal would run (`OW_DESKTOP_TEST_ASK_RAISES=1`)
+    #[cfg(all(target_os = "macos", feature = "test-build"))]
+    crate::menu_mac::test_raise_in_ask_once();
     match d.show() {
         rfd::MessageDialogResult::Custom(s) => s == yes,
         rfd::MessageDialogResult::Ok | rfd::MessageDialogResult::Yes => true,
@@ -865,6 +875,11 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
         return;
     }
     let purpose = gate.purpose.lock().unwrap().unwrap_or("close");
+    // macOS: the question asked inside `guarded` where its modal runs (the main thread), so an
+    // Objective-C exception in it counts as keeping the work, and the rest of this answer still lets
+    // `running` go (S1); elsewhere the question as it is
+    #[cfg(target_os = "macos")]
+    let ask = |app: &AppHandle, text: &str, yes: &str, no: &str| crate::menu_mac::ask_guarded(app, text, yes, no);
     let close = match (purpose, outcome) {
         (_, "saved") => true,
         ("update", _) => false, // a Restart waits for a gate that passes; the offer stands (P19)

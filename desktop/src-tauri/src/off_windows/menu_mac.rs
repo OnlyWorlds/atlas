@@ -249,12 +249,48 @@ pub fn reply_terminate(quit: bool) -> bool {
     true
 }
 
+/// The close gate's question (`shell::answer`), asked inside `guarded` on the main thread, where
+/// its modal runs: rfd runs the alert there, dispatched from any other thread, so a catch on the
+/// asking thread would never see an exception the modal raised. Asked from another thread (the
+/// page's answer, the ceiling), the question goes to the run loop (`on_main_loop`, which turns in
+/// AppKit's wait for a `terminate:` too) and the asking thread waits for it. An exception ends the
+/// question as "keep the window open" (false), and `answer` goes on: it lets `running` go and
+/// replies no to a `terminate:` that waits.
+pub fn ask_guarded(app: &AppHandle, text: &str, yes: &str, no: &str) -> bool {
+    if objc2::MainThreadMarker::new().is_some() {
+        return guarded("the gate's question", || crate::shell::ask(app, text, yes, no)).unwrap_or(false);
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (app, text, yes, no) = (app.clone(), text.to_owned(), yes.to_owned(), no.to_owned());
+    on_main_loop(move || {
+        let kept = guarded("the gate's question", || crate::shell::ask(&app, &text, &yes, &no)).unwrap_or(false);
+        let _ = tx.send(kept);
+    });
+    // a block that never answered (it was dropped) keeps the work too
+    rx.recv().unwrap_or(false)
+}
+
+/// The test build: `OW_DESKTOP_TEST_ASK_RAISES=1` throws one Objective-C exception inside the gate's
+/// question, where its modal would run (`shell::ask_in`, on the main thread), after `answer` has
+/// marked the gate answered.
+#[cfg(feature = "test-build")]
+pub fn test_raise_in_ask_once() {
+    static RAISED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if std::env::var("OW_DESKTOP_TEST_ASK_RAISES").ok().as_deref() != Some("1") || RAISED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    test_log("the gate's question throws an exception (the test build)");
+    throw_exception("OWTestAskRaises");
+}
+
 /// `work`, with an Objective-C exception out of it caught here and not passed on into AppKit or
 /// WebKit (NIT-C): the macOS run file unwinds (`build.mjs`), so an exception that escapes wry's own
 /// catches would otherwise unwind through the shell's `C-unwind` methods and run-loop blocks. A
-/// caught exception is written to stderr and counts as the gate failing
-/// (`shell::gate_after_exception`), so `running` is never left held; `None` tells the caller to
-/// give its own safe answer.
+/// caught exception is written to stderr and counts as the gate failing: a gate not yet answered
+/// gets its ceiling again (`shell::gate_after_exception`); one already answered is inside its
+/// question, which `ask_guarded` catches on the main thread and `answer` then finishes. `None`
+/// tells the caller to give its own safe answer. Out of reach: an exception on a thread none of
+/// these run on (one WebKit raises on its own threads ends the app, as it would without the shell).
 pub fn guarded<R>(what: &str, work: impl FnOnce() -> R) -> Option<R> {
     match objc2::exception::catch(std::panic::AssertUnwindSafe(work)) {
         Ok(r) => Some(r),
@@ -363,13 +399,16 @@ fn test_log(_line: &str) {
 /// reads `window.__owPortRunUnsaved` and its flush fails), and the shell's question that follows,
 /// shown as a sheet on the window, is pressed "Keep the window open" (its second button), as a
 /// person keeping the work would: the reply is no and the app stays. Then, at
-/// `OW_DESKTOP_TEST_TERMINATE_AGAIN_MS`, the change is let go and `terminate:` sent again.
+/// `OW_DESKTOP_TEST_TERMINATE_AGAIN_MS`, the change is let go and `terminate:` sent again. With
+/// `OW_DESKTOP_TEST_ASK_RAISES=1` as well, the question throws before it shows, and nothing is pressed.
 #[cfg(feature = "test-build")]
 fn test_terminate(app: &AppHandle) {
     let ms = |name: &str| std::env::var(name).ok().and_then(|v| v.trim().parse::<u64>().ok());
     let Some(first) = ms("OW_DESKTOP_TEST_TERMINATE_MS") else { return };
     let again = ms("OW_DESKTOP_TEST_TERMINATE_AGAIN_MS");
     let unsaved = std::env::var("OW_DESKTOP_TEST_UNSAVED").ok().as_deref() == Some("1");
+    // the question throws before it shows (S1): there is no sheet to press
+    let ask_raises = std::env::var("OW_DESKTOP_TEST_ASK_RAISES").ok().as_deref() == Some("1");
     // a gate cut short by an exception ends in its ceiling's question, which is pressed keep too
     let raises = std::env::var("OW_DESKTOP_TEST_GATE_RAISES").ok().as_deref() == Some("1");
     let app = app.clone();
@@ -384,7 +423,9 @@ fn test_terminate(app: &AppHandle) {
         if unsaved {
             wait_until(first.saturating_sub(1000));
             test_unsaved(&app, true);
-            test_press_keep(&app);
+            if !ask_raises {
+                test_press_keep(&app);
+            }
         } else if raises {
             test_press_keep(&app);
         }
