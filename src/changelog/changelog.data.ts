@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.77',
+    date: '2026-12-11',
+    theme: 'A close waits for a world on its way to its folder',
+    entries: [
+      {
+        id: 'desktop-close-waits-for-move',
+        title: 'In the app, closing while a world moves into its folder waits for it',
+        body: 'Closing the app while a world was still moving into its folder closed at once, and the next start quietly undid the move. The app now waits a few seconds for the move to finish, then asks: Wait, or Close anyway, which undoes the move the next time the app opens.',
+        tags: ['desktop'],
+      },
+    ],
+  },
+  {
     version: '1.125.76',
     date: '2026-12-11',
     theme: 'Folder format 0.3.31',

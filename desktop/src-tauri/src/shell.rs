@@ -843,6 +843,20 @@ pub fn hidden_dialog(title: &str, text: &str, buttons: &[&str]) -> bool {
     true
 }
 
+/// The hidden start answers a question of the shell's with its no, the answer that keeps the work.
+/// The test build answers its yes instead when `OW_DESKTOP_TEST_HIDDEN_YES=1` (a case that reads
+/// what the yes does, such as Close anyway while a world moves); the shipped build never reads it.
+fn hidden_says_yes() -> bool {
+    #[cfg(feature = "test-build")]
+    {
+        test_env("OW_DESKTOP_TEST_HIDDEN_YES").as_deref() == Some("1")
+    }
+    #[cfg(not(feature = "test-build"))]
+    {
+        false
+    }
+}
+
 pub fn ask(app: &AppHandle, text: &str, yes: &str, no: &str) -> bool {
     ask_in(app.get_window(WINDOW).as_ref(), text, yes, no)
 }
@@ -850,7 +864,7 @@ pub fn ask(app: &AppHandle, text: &str, yes: &str, no: &str) -> bool {
 /// A question of the shell's, titled "OnlyWorlds", parented to the window (a task dialog, its buttons named).
 pub fn ask_in(parent: Option<&tauri::Window>, text: &str, yes: &str, no: &str) -> bool {
     if hidden_dialog(words::TITLE, text, &[yes, no]) {
-        return false;
+        return hidden_says_yes();
     }
     let mut d = rfd::MessageDialog::new().set_title(words::TITLE).set_description(text).set_level(rfd::MessageLevel::Warning).set_buttons(rfd::MessageButtons::OkCancelCustom(yes.into(), no.into()));
     if let Some(p) = parent {
@@ -880,11 +894,10 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
     // `running` go (S1); elsewhere the question as it is
     #[cfg(target_os = "macos")]
     let ask = |app: &AppHandle, text: &str, yes: &str, no: &str| crate::menu_mac::ask_guarded(app, text, yes, no);
-    let close = match (purpose, outcome) {
-        (_, "saved") => true,
-        ("update", _) => false, // a Restart waits for a gate that passes; the offer stands (P19)
-        (_, "landing") => ask(app, words::LANDING_CLOSE, words::LANDING_CLOSE_YES, words::CANCEL),
-        _ => ask(app, words::LOST, words::LOST_YES, words::LOST_NO),
+    let close = match verdict(purpose, outcome) {
+        Verdict::Close => true,
+        Verdict::Hold => false,
+        Verdict::Ask(text, yes, no) => ask(app, text, yes, no),
     };
     // macOS: only a gate a `terminate:` started answers it (NIT-A); a gate of another purpose that
     // fails leaves the waiting quit to its own gate
@@ -929,13 +942,38 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
 #[tauri::command(async)]
 pub fn shell_leave(app: AppHandle, webview: Webview, outcome: String, gen: u32) -> FsResult<()> {
     atlas_only(&webview)?;
-    let o = match outcome.as_str() {
+    answer(&app, leave_outcome(&outcome), gen);
+    Ok(())
+}
+
+/// The page's word on leaving, as the gate takes it: one it does not know is a save that failed.
+fn leave_outcome(outcome: &str) -> &'static str {
+    match outcome {
         "saved" => "saved",
         "landing" => "landing",
+        "moving" => "moving",
         _ => "failed",
-    };
-    answer(&app, o, gen);
-    Ok(())
+    }
+}
+
+/// What a gate's outcome does: the app closes, the update's restart holds, or the person is asked
+/// (the question, its yes that closes, its no that keeps the window).
+#[derive(Debug, PartialEq)]
+enum Verdict {
+    Close,
+    Hold,
+    Ask(&'static str, &'static str, &'static str),
+}
+
+fn verdict(purpose: &str, outcome: &str) -> Verdict {
+    match (purpose, outcome) {
+        (_, "saved") => Verdict::Close,
+        // a Restart waits for a gate that passes, a landing or a move included; the offer stands (P19)
+        ("update", _) => Verdict::Hold,
+        (_, "landing") => Verdict::Ask(words::LANDING_CLOSE, words::LANDING_CLOSE_YES, words::CANCEL),
+        (_, "moving") => Verdict::Ask(words::MOVING_CLOSE, words::MOVING_CLOSE_YES, words::MOVING_WAIT),
+        _ => Verdict::Ask(words::LOST, words::LOST_YES, words::LOST_NO),
+    }
 }
 
 // ---- the folder dialog and its refusals (§2b, §9.4) ----
@@ -1641,5 +1679,37 @@ mod tests {
         assert_eq!((r.y, r.width, r.height, r.panel_width), (105, 900, 553, 0));
         let here = layout(1280, 860, 1.0);
         assert_eq!(here.panel_width, if cfg!(windows) { 427 } else { 0 });
+    }
+
+    #[test]
+    fn the_pages_word_on_leaving_and_what_the_gate_does_with_it() {
+        // the page's words the gate knows; any other is a save that failed
+        for w in ["saved", "landing", "moving"] {
+            assert_eq!(leave_outcome(w), w);
+        }
+        assert_eq!(leave_outcome("timeout"), "failed");
+        assert_eq!(leave_outcome(""), "failed");
+        // a close: saved closes, a landing and a move each ask in their own words, a failure asks LOST
+        assert_eq!(verdict("close", "saved"), Verdict::Close);
+        assert_eq!(verdict("close", "landing"), Verdict::Ask(words::LANDING_CLOSE, words::LANDING_CLOSE_YES, words::CANCEL));
+        assert_eq!(verdict("close", "moving"), Verdict::Ask(words::MOVING_CLOSE, words::MOVING_CLOSE_YES, words::MOVING_WAIT));
+        assert_eq!(verdict("close", "failed"), Verdict::Ask(words::LOST, words::LOST_YES, words::LOST_NO));
+        // an update's restart closes only on saved: a landing and a move hold it, never ask
+        assert_eq!(verdict("update", "saved"), Verdict::Close);
+        for o in ["landing", "moving", "failed"] {
+            assert_eq!(verdict("update", o), Verdict::Hold);
+        }
+        // the move's words carry no em-dash, and say what closing now does
+        for w in [words::MOVING_CLOSE, words::MOVING_CLOSE_YES, words::MOVING_WAIT] {
+            assert!(!w.contains('\u{2014}'), "{w}");
+        }
+        assert!(words::MOVING_CLOSE.contains("undone"));
+    }
+
+    #[test]
+    fn the_hidden_start_keeps_the_work_unless_the_test_build_is_told_yes() {
+        // the variable is not set in this process: every build answers no
+        assert!(std::env::var("OW_DESKTOP_TEST_HIDDEN_YES").is_err());
+        assert!(!hidden_says_yes());
     }
 }

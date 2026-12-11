@@ -15,6 +15,13 @@ pub const LANDING_RELOAD: &str = "A world is still being saved inside the app. R
 pub const LANDING_RELOAD_YES: &str = "Reload";
 pub const CANCEL: &str = "Cancel";
 
+/// A close while a world is still moving into its folder (Atlas's move, before its commit), once the
+/// gate has waited a few seconds for it. Closing now: the next start undoes the move, and the world
+/// stays where it came from (a world file on the disk, the account, or inside the app).
+pub const MOVING_CLOSE: &str = "A world is still moving into its folder. Wait to let it finish. If you close the app now, the move is undone the next time the app opens, and the world stays where it came from.";
+pub const MOVING_CLOSE_YES: &str = "Close anyway";
+pub const MOVING_WAIT: &str = "Wait";
+
 /// The close gate's lost-changes question (round A §8's sentence).
 pub const LOST: &str = "Your last changes did not save. Keep the window open, or close and lose them.";
 pub const LOST_YES: &str = "Close and lose them";

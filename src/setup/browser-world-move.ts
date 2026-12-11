@@ -205,17 +205,60 @@ export async function moveBrowserWorldToFolder(world: WorldRegistryEntry, opts: 
   const dir = world.folder.folder_name;
   // Its files still landing (#865): the move would wait on them holding every world click (gate G7).
   if (liveLanding(dir)?.state === 'landing') throw new PlainError(import.meta.env.VITE_ATLAS_SHELL ? appWords('move.waitSaved') : 'Wait until this world is saved in this browser, then move it.');
-  return withIdMoveLock(() => enqueueActivationTask(() => withWorldLock(dir, async () => {
-    movingHere.add(world.id);
-    try {
-      return await runMove(world.id, dir, opts);
-    } finally {
-      movingHere.delete(world.id);
-    }
-  })));
+  // The app: a close waits for the move from here, the lock wait included, to its commit.
+  const letLeave = holdLeaveWhileMoving();
+  try {
+    return await withIdMoveLock(() => enqueueActivationTask(() => withWorldLock(dir, async () => {
+      movingHere.add(world.id);
+      try {
+        return await runMove(world.id, dir, opts, letLeave);
+      } finally {
+        movingHere.delete(world.id);
+      }
+    })));
+  } finally {
+    letLeave();
+  }
 }
 
-async function runMove(worldId: string, lockedDir: string, opts: MoveOpts): Promise<MoveOutcome> {
+const leaveHolds = new Set<symbol>();
+let leaveSettled: { promise: Promise<void>; resolve: () => void } | null = null;
+function onLeaveWhileMoving(e: Event): void {
+  if (!leaveSettled) return;
+  if (typeof BeforeUnloadEvent !== 'undefined' && e instanceof BeforeUnloadEvent) return;
+  (e as Event & { owMoving?: Promise<void> }).owMoving = leaveSettled.promise;
+  e.preventDefault();
+}
+
+/**
+ * The app (desktop) only: while a move has not reached its commit, the shell's
+ * close gate hears "moving", waits a little for it, then asks. The gate asks
+ * the page with a `beforeunload` of its own (desktop/bridge/adapter.js); this
+ * handler prevents it and sets its `owMoving` to a promise that settles once no
+ * move is left before its commit. A real navigation's `BeforeUnloadEvent` (a
+ * reload) is left alone, so a reload asks nothing it did not ask before. At the
+ * next start a move that never committed is undone (P13), as before.
+ * Returns the release, safe to call more than once; the web build holds nothing.
+ */
+export function holdLeaveWhileMoving(): () => void {
+  if (!import.meta.env.VITE_ATLAS_SHELL || typeof window === 'undefined') return () => {};
+  const hold = Symbol('move');
+  if (!leaveSettled) {
+    let resolve!: () => void;
+    const promise = new Promise<void>(r => { resolve = r; });
+    leaveSettled = { promise, resolve };
+    window.addEventListener('beforeunload', onLeaveWhileMoving);
+  }
+  leaveHolds.add(hold);
+  return () => {
+    if (!leaveHolds.delete(hold) || leaveHolds.size > 0) return;
+    window.removeEventListener('beforeunload', onLeaveWhileMoving);
+    leaveSettled?.resolve();
+    leaveSettled = null;
+  };
+}
+
+async function runMove(worldId: string, lockedDir: string, opts: MoveOpts, letLeave: () => void): Promise<MoveOutcome> {
   const { home } = opts;
   const first = entryOf(worldId);
   const source = getActiveStore();
@@ -293,6 +336,8 @@ async function runMove(worldId: string, lockedDir: string, opts: MoveOpts): Prom
     });
     saveRegOrThrow(next, worldId, s => !!s && s.where === undefined && s.folder.folder_name === toDir && s.moved_from === fromDir);
     committed = entryOf(worldId)!;
+    // Committed: a close from here keeps the world (the next start finishes from `moved_from`).
+    letLeave();
   } catch (error) {
     // A failure before the commit: everything back as it was.
     if (destStore) await destStore.close().catch(() => {});
