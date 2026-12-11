@@ -20,7 +20,7 @@ async function fill() {
     release = null;
   }
   if (!release) {
-    status.textContent = 'The download could not be read just now. Try again in a minute.';
+    status.textContent = 'The download link could not be loaded just now. Try again in a minute.';
     return;
   }
   link.href = release.url;
