@@ -37,51 +37,62 @@ fn is_link(lm: &fs::Metadata) -> bool {
     lm.file_type().is_symlink()
 }
 
-/// A file this app may not write: on Windows its read-only attribute; elsewhere this user has no
-/// write bit in its mode (`unix_read_only`).
+/// A file this app may not write: on Windows its read-only attribute; elsewhere the kernel's own
+/// verdict on writing it (`faccessat`, `W_OK`, with this process's effective ids: the mode, every
+/// group, an ACL, a read-only volume, an immutable file), and on macOS also the flags of a file
+/// the Finder locked or made append-only, which a replace would be refused by. So a locked file is
+/// refused when the write opens, as on Windows, never after its bytes were staged.
 #[cfg(windows)]
-fn is_read_only(m: &fs::Metadata) -> bool {
+fn is_read_only(_p: &Path, m: &fs::Metadata) -> bool {
     m.file_attributes() & FILE_ATTRIBUTE_READONLY != 0
 }
 #[cfg(not(windows))]
-fn is_read_only(m: &fs::Metadata) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    // SAFETY: these read the calling process's own ids; they cannot fail.
-    let (uid, gid) = unsafe { (libc::geteuid(), libc::getegid()) };
-    unix_read_only(m.mode(), m.uid(), m.gid(), uid, gid, &groups())
+fn is_read_only(p: &Path, m: &fs::Metadata) -> bool {
+    locked_flags(m) || !kernel_lets_write(p)
 }
 
-/// This process's other groups.
+/// `faccessat(W_OK, AT_EACCESS)`: false only when the kernel refuses writing (`EACCES`, `EPERM`,
+/// `EROFS`, `ETXTBSY`); another error (the file gone since) leaves the write's own open to say it.
 #[cfg(not(windows))]
-fn groups() -> Vec<u32> {
-    // SAFETY: asked for the count first, then filled into a buffer of that size.
-    unsafe {
-        let n = libc::getgroups(0, std::ptr::null_mut());
-        if n <= 0 {
-            return vec![];
-        }
-        let mut g = vec![0 as libc::gid_t; n as usize];
-        let n = libc::getgroups(n, g.as_mut_ptr());
-        g.truncate(n.max(0) as usize);
-        g.into_iter().map(|x| x as u32).collect()
+fn kernel_lets_write(p: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(c) = std::ffi::CString::new(p.as_os_str().as_bytes()) else { return true };
+    // SAFETY: a NUL-terminated path; faccessat only reads it.
+    if unsafe { libc::faccessat(libc::AT_FDCWD, c.as_ptr(), libc::W_OK, libc::AT_EACCESS) } == 0 {
+        return true;
     }
+    let e = std::io::Error::last_os_error().raw_os_error();
+    !matches!(e, Some(libc::EACCES) | Some(libc::EPERM) | Some(libc::EROFS) | Some(libc::ETXTBSY))
 }
 
-/// The Unix rule for read-only: the write bit of the class this user falls in (the owner, else a
-/// group of theirs, else everyone else) is clear. The superuser writes everything.
-#[cfg(any(not(windows), test))]
-fn unix_read_only(mode: u32, owner: u32, group: u32, uid: u32, gid: u32, groups: &[u32]) -> bool {
-    if uid == 0 {
-        return false;
+/// macOS's file flags that refuse a replace: locked (`uchg`, `schg`) or append-only (`uappnd`,
+/// `sappnd`). Linux's own (`chattr +i`) reaches `faccessat` as `EPERM`.
+#[cfg(target_os = "macos")]
+const LOCKED_FLAGS: u32 = 0x0000_0002 | 0x0000_0004 | 0x0002_0000 | 0x0004_0000; // UF_IMMUTABLE | UF_APPEND | SF_IMMUTABLE | SF_APPEND
+
+#[cfg(target_os = "macos")]
+fn locked_flags(m: &fs::Metadata) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    m.st_flags() & LOCKED_FLAGS != 0
+}
+#[cfg(all(not(windows), not(target_os = "macos")))]
+fn locked_flags(_m: &fs::Metadata) -> bool {
+    false
+}
+
+/// The staged file, made new beside the destination. Off Windows it is made with the destination's
+/// permission bits (the umask can only narrow them), so while the write is open its bytes are never
+/// readable by more people than the destination's; the commit still sets the mode where it differs.
+/// Windows makes it as before.
+fn open_staging(staging: &Path, _dest: &fs::Metadata) -> std::io::Result<fs::File> {
+    let mut o = fs::OpenOptions::new();
+    o.read(true).write(true).create_new(true);
+    #[cfg(not(windows))]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        o.mode(_dest.permissions().mode() & 0o777);
     }
-    let bit = if owner == uid {
-        0o200
-    } else if group == gid || groups.contains(&group) {
-        0o020
-    } else {
-        0o002
-    };
-    mode & bit == 0
+    o.open(staging)
 }
 
 /// What a listing shows: a regular file, a folder or a link, and nothing else (off Windows a FIFO,
@@ -519,14 +530,14 @@ pub fn fs_write_open(webview: Webview, fsx: State<'_, Fs>, token: String, keep_e
     if m.is_dir() || !plain(&m) {
         return Err(FsError::type_mismatch());
     }
-    if is_read_only(&m) {
+    if is_read_only(&dest, &m) {
         return Err(FsError::read_only());
     }
     let parent = dest.parent().ok_or_else(FsError::not_found)?;
     let staging = parent.join(format!(".{}.owstage-{}", file_name_of(&dest), random_hex(8)));
     let rec = fsx.journal.record(&staging).map_err(|e| map_io(Op::Stage, &e))?;
     let made = (|| -> FsResult<fs::File> {
-        let mut f = fs::OpenOptions::new().read(true).write(true).create_new(true).open(&staging).map_err(|e| map_io(Op::Stage, &e))?;
+        let mut f = open_staging(&staging, &m).map_err(|e| map_io(Op::Stage, &e))?;
         if keep_existing {
             let mut src = fs::File::open(&dest).map_err(|e| map_io(Op::Stage, &e))?;
             std::io::copy(&mut src, &mut f).map_err(|e| map_io(Op::Stage, &e))?;
@@ -617,38 +628,20 @@ mod tests {
     }
 
     #[test]
-    fn the_unix_rule_for_read_only() {
-        let (me, mine, other) = (1000, 1000, 2000);
-        // the owner's bit for the owner
-        assert!(!unix_read_only(0o644, me, mine, me, mine, &[]));
-        assert!(unix_read_only(0o444, me, mine, me, mine, &[]));
-        assert!(unix_read_only(0o066, me, mine, me, mine, &[]), "the owner's own bit decides, not the group's");
-        // a group of theirs, the main one or another
-        assert!(!unix_read_only(0o664, other, mine, me, mine, &[]));
-        assert!(!unix_read_only(0o664, other, 3000, me, mine, &[3000]));
-        assert!(unix_read_only(0o646, other, mine, me, mine, &[]), "in the group, the group's bit decides");
-        // everyone else
-        assert!(!unix_read_only(0o602, other, other, me, mine, &[]));
-        assert!(unix_read_only(0o664, other, other, me, mine, &[]));
-        // the superuser writes everything
-        assert!(!unix_read_only(0o444, other, other, 0, 0, &[]));
-    }
-
-    #[test]
     fn a_read_only_file_reads_as_read_only() {
         let d = folder("ro");
         let f = d.join("a.json");
         fs::write(&f, b"x").unwrap();
-        assert!(!is_read_only(&fs::metadata(&f).unwrap()));
+        assert!(!is_read_only(&f, &fs::metadata(&f).unwrap()));
         let mut p = fs::metadata(&f).unwrap().permissions();
         p.set_readonly(true);
         fs::set_permissions(&f, p).unwrap();
-        // Windows: the attribute; elsewhere: no write bit for this user (the superuser excepted)
+        // Windows: the attribute; elsewhere: the kernel refuses this user the write (the superuser excepted)
         #[cfg(not(windows))]
         let expect = unsafe { libc::geteuid() } != 0;
         #[cfg(windows)]
         let expect = true;
-        assert_eq!(is_read_only(&fs::metadata(&f).unwrap()), expect);
+        assert_eq!(is_read_only(&f, &fs::metadata(&f).unwrap()), expect);
         // removed all the same, as Chrome removes it
         let lm = fs::symlink_metadata(&f).unwrap();
         remove_entry(&f, &lm, false).unwrap();
@@ -727,6 +720,78 @@ mod tests {
         std::os::unix::fs::symlink(&p, &link).unwrap();
         assert!(listable(&fs::symlink_metadata(&link).unwrap()));
         assert!(!plain(&fs::metadata(&link).unwrap()));
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// Off Windows read-only is the kernel's verdict for this user: the mode alone (the owner's bit,
+    /// whatever the group's and everyone's say), as `faccessat` reads it.
+    #[cfg(not(windows))]
+    #[test]
+    fn read_only_by_the_mode_alone_off_windows() {
+        use std::os::unix::fs::PermissionsExt;
+        if unsafe { libc::geteuid() } == 0 {
+            return; // the superuser is refused nothing by a mode
+        }
+        let d = folder("mode-ro");
+        let f = d.join("a.json");
+        fs::write(&f, b"x").unwrap();
+        for (mode, ro) in [(0o644, false), (0o600, false), (0o200, false), (0o444, true), (0o466, true), (0o077, true)] {
+            fs::set_permissions(&f, fs::Permissions::from_mode(mode)).unwrap();
+            assert_eq!(is_read_only(&f, &fs::metadata(&f).unwrap()), ro, "mode {mode:o}");
+        }
+        fs::set_permissions(&f, fs::Permissions::from_mode(0o644)).unwrap();
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// macOS: a file the Finder locked (`chflags uchg`) or made append-only (`uappnd`) keeps a mode
+    /// that says writable, and is still refused when the write opens, as Windows refuses its
+    /// read-only file; what `faccessat` alone says of it is printed.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_locked_file_reads_as_read_only_on_macos() {
+        let d = folder("uchg");
+        let f = d.join("locked.json");
+        fs::write(&f, b"x").unwrap();
+        assert!(!is_read_only(&f, &fs::metadata(&f).unwrap()));
+        for flag in ["uchg", "uappnd"] {
+            let set = std::process::Command::new("chflags").arg(flag).arg(&f).status().unwrap();
+            assert!(set.success(), "chflags {flag}");
+            let m = fs::metadata(&f).unwrap();
+            eprintln!("{flag}: st_flags {:#x}, faccessat lets write: {}", std::os::macos::fs::MetadataExt::st_flags(&m), kernel_lets_write(&f));
+            let ro = is_read_only(&f, &m);
+            let unset = std::process::Command::new("chflags").arg(format!("no{flag}")).arg(&f).status().unwrap();
+            assert!(unset.success(), "chflags no{flag}");
+            assert!(ro, "a file with {flag} is read-only");
+        }
+        assert!(!is_read_only(&f, &fs::metadata(&f).unwrap()), "unlocked again");
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// Off Windows the staged file is made with the destination's mode, so a file only its owner may
+    /// read is never readable by others while its write is open (the umask can only narrow it).
+    #[cfg(not(windows))]
+    #[test]
+    fn the_staged_file_is_made_with_the_destinations_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = folder("stage-mode");
+        let dest = d.join("a.json");
+        fs::write(&dest, b"old").unwrap();
+        for mode in [0o600, 0o640, 0o644] {
+            fs::set_permissions(&dest, fs::Permissions::from_mode(mode)).unwrap();
+            let staging = d.join(format!(".a.json.owstage-{mode:o}"));
+            let f = open_staging(&staging, &fs::metadata(&dest).unwrap()).unwrap();
+            // read while the write is open: never wider than the destination's
+            let have = fs::metadata(&staging).unwrap().permissions().mode() & 0o777;
+            assert_eq!(have & !mode, 0, "staged {have:o} beside {mode:o}");
+            if mode == 0o600 {
+                assert_eq!(have, 0o600);
+            }
+            drop(f);
+            fs::remove_file(&staging).unwrap();
+        }
+        // made new only: an existing name is never opened through
+        fs::write(d.join("taken"), b"x").unwrap();
+        assert!(open_staging(&d.join("taken"), &fs::metadata(&dest).unwrap()).is_err());
         fs::remove_dir_all(&d).unwrap();
     }
 }

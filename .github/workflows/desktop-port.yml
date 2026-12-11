@@ -2,8 +2,9 @@
 # test build's feature, and its own tests pass (the origins, the errors, containment, the file
 # rules, the commit, where the app lives, the script dialogs' hooks; Linux's under a virtual
 # display). Then a small run of the test build (desktop/scripts/port-run): a page's alert(),
-# confirm() and prompt() answered by the shell's own dialogs, and on macOS Cmd+Q through the close
-# gate. The parts not yet ported stay stubbed behind `cfg`.
+# confirm() and prompt() answered by the shell's own dialogs, a reload asked by its leave dialog
+# after a click, and on macOS Cmd+Q and `terminate:` through the close gate. The parts not yet
+# ported stay stubbed behind `cfg`.
 # It builds nothing to ship, signs nothing and uses no secret.
 # The service is not part of the shell's build off Windows, so its list is not made here.
 name: desktop-port
@@ -37,7 +38,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev build-essential xvfb dbus-x11
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev build-essential xvfb dbus-x11 xdotool
       # Atlas's stand-in is the small run's page (it asks the three script dialogs once in the shell)
       - name: stand-in web folders (the shell carries both)
         run: |

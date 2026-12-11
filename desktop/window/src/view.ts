@@ -722,7 +722,10 @@ export function bar(store: Store): VNode[] {
     const c = cut80(name);
     return h('span', { class: 'wn fit', key: 'wn', title: shown(name) }, c.text);
   })() : h('span', { class: 'wn', key: 'wn' });
-  return [h('div', { class: 'app', key: 'app' }, h('span', { class: 'logo', 'aria-hidden': 'true' }), SAY.app), nm];
+  // the ring beside the app's name stands for the service: with none on this system it is not drawn
+  // (Seethe's ruling for macOS and Linux); every other look draws it as before
+  const ring = store.state?.service.look === 'no_service' ? null : h('span', { class: 'logo', 'aria-hidden': 'true' });
+  return [h('div', { class: 'app', key: 'app' }, ...(ring ? [ring] : []), SAY.app), nm];
 }
 
 export function rowAbove(store: Store): VNode[] {

@@ -4,14 +4,16 @@
 # script dialog's OK after 1.5 s. Proves on the runner:
 # - the page's alert(), confirm() and prompt() come back with the dialog's answer (OK; the prompt's
 #   default kept), so the shell's own dialogs answered them, titled "OnlyWorlds";
+# - a reload the page asks for after a click, with a `beforeunload` that asks, is asked by the
+#   shell's own leave dialog ("Reload anyway?", titled "OnlyWorlds"), pressed Reload, and the page
+#   loads again (`&left=reload`);
 # - macOS: Cmd+Q, handed to the main menu as a key-down, quits through the close gate: the gate's
-#   flush ran (`&gate=ran` in the address) and the app ended by itself with code 0.
+#   flush ran (`&gate=ran` in the address) and the app ended by itself with code 0;
+# - macOS, a second start: `terminate:` sent to the application (as the Dock's Quit, a log-out or
+#   AppleScript's `quit` sends it) quits through the close gate the same way.
 # Usage: run.sh <the test build's binary>
 set -u
 BIN="$1"
-# a fresh folder of its own each run (nothing removed: the runner's temp folder goes with the job)
-DATA="$(mktemp -d "${RUNNER_TEMP:-/tmp}/ow-port-run.XXXXXX")"
-export OW_DESKTOP_DATA_DIR="$DATA" OW_DESKTOP_TEST_DIALOG_PRESS=1500 NO_AT_BRIDGE=1
 OS="$(uname -s)"
 XPID=""
 if [ "$OS" = Linux ]; then
@@ -20,54 +22,83 @@ if [ "$OS" = Linux ]; then
   export DISPLAY=:99
   sleep 2
   eval "$(dbus-launch --sh-syntax)"
-else
-  export OW_DESKTOP_TEST_QUIT_KEY_MS=30000
 fi
-
-"$BIN" >"$DATA/stdout.log" 2>&1 &
-APP=$!
+export OW_DESKTOP_TEST_DIALOG_PRESS=1500 NO_AT_BRIDGE=1
 fail=0
-for _ in $(seq 1 90); do
-  grep -q '#probe=' "$DATA/address" 2>/dev/null && break
-  kill -0 "$APP" 2>/dev/null || break
-  sleep 1
-done
 
-if [ "$OS" = Darwin ]; then
-  # the Cmd+Q comes 30 s after the start; the gate's flush, then the app ends by itself
+# one start: its name, then its variables (NAME=value ...)
+run_once() {
+  local name="$1"
+  shift
+  # a fresh folder of its own each run (nothing removed: the runner's temp folder goes with the job)
+  local data
+  data="$(mktemp -d "${RUNNER_TEMP:-/tmp}/ow-port-run-$name.XXXXXX")"
+  env OW_DESKTOP_DATA_DIR="$data" "$@" "$BIN" >"$data/stdout.log" 2>&1 &
+  local app=$!
   for _ in $(seq 1 90); do
-    kill -0 "$APP" 2>/dev/null || break
+    grep -q '#probe=' "$data/address" 2>/dev/null && break
+    kill -0 "$app" 2>/dev/null || break
     sleep 1
   done
-fi
-if kill -0 "$APP" 2>/dev/null; then
-  [ "$OS" = Darwin ] && { echo "FAIL: the app did not end after Cmd+Q"; fail=1; }
-  kill "$APP" 2>/dev/null
-  wait "$APP" 2>/dev/null
-  code=stopped
-else
-  wait "$APP"
-  code=$?
-fi
-[ -n "$XPID" ] && kill "$XPID" 2>/dev/null
-
-for f in address script-dialogs.log dialogs.log menu.log stdout.log; do
-  echo "--- $f"
-  cat "$DATA/$f" 2>/dev/null || echo "(none)"
-  echo
-done
-echo "--- exit: $code"
-
-python3 - "$DATA" "$OS" "$code" <<'PY' || fail=1
+  if [ "$OS" = Darwin ]; then
+    # the quit comes so many seconds after the start; the gate's flush, then the app ends by itself
+    for _ in $(seq 1 90); do
+      kill -0 "$app" 2>/dev/null || break
+      sleep 1
+    done
+  else
+    # Linux: the click through the X server, in the middle of the app's window, once the page is
+    # ready for it (macOS: the test build clicks, OW_DESKTOP_TEST_LEAVE_CLICK)
+    for _ in $(seq 1 60); do
+      grep -q 'ready=click' "$data/address" 2>/dev/null && break
+      kill -0 "$app" 2>/dev/null || break
+      sleep 1
+    done
+    sleep 1
+    local win
+    win="$(xdotool search --onlyvisible --name 'OnlyWorlds' 2>/dev/null | head -1)"
+    if [ -n "$win" ]; then
+      local WIDTH=0 HEIGHT=0 X=0 Y=0 SCREEN=0 WINDOW=0
+      eval "$(xdotool getwindowgeometry --shell "$win")"
+      xdotool mousemove --window "$win" $((WIDTH / 2)) $((HEIGHT / 2)) click 1
+      echo "clicked window $win at $((WIDTH / 2)),$((HEIGHT / 2)) of ${WIDTH}x${HEIGHT}" >"$data/click.log"
+    else
+      echo "no window found to click" >"$data/click.log"
+    fi
+    # the leave dialog and the page loaded again
+    for _ in $(seq 1 60); do
+      grep -q 'left=reload' "$data/address" 2>/dev/null && break
+      kill -0 "$app" 2>/dev/null || break
+      sleep 1
+    done
+  fi
+  local code
+  if kill -0 "$app" 2>/dev/null; then
+    [ "$OS" = Darwin ] && { echo "FAIL ($name): the app did not end after the quit"; fail=1; }
+    kill "$app" 2>/dev/null
+    wait "$app" 2>/dev/null
+    code=stopped
+  else
+    wait "$app"
+    code=$?
+  fi
+  echo "===== $name"
+  for f in address script-dialogs.log dialogs.log menu.log click.log stdout.log; do
+    echo "--- $f"
+    cat "$data/$f" 2>/dev/null || echo "(none)"
+    echo
+  done
+  echo "--- exit: $code"
+  python3 - "$data" "$OS" "$code" "$name" <<'PY' || fail=1
 import json, sys, urllib.parse
-data, os_name, code = sys.argv[1], sys.argv[2], sys.argv[3]
+data, os_name, code, name = sys.argv[1:5]
 bad = []
 try:
     addr = open(f"{data}/address", encoding="utf-8").read().strip()
 except OSError:
     addr = ""
 head, _, rest = addr.partition("#probe=")
-probe, _, tail = rest.partition("&")
+probe, *marks = rest.split("&")
 try:
     got = json.loads(urllib.parse.unquote(probe))
 except ValueError:
@@ -84,27 +115,51 @@ try:
 except OSError:
     pass
 kinds = [j["kind"] for j in shown]
-if kinds != ["alert", "confirm", "prompt"]:
-    bad.append(f"the shell showed {kinds!r}, not alert, confirm, prompt")
-if os_name == "Linux" and any(j.get("title") != "OnlyWorlds" for j in shown):
+leaves = name == "quit-key" or os_name == "Linux"
+want_kinds = ["alert", "confirm", "prompt"] + (["leave"] if leaves else [])
+if kinds != want_kinds:
+    bad.append(f"the shell showed {kinds!r}, not {want_kinds!r}")
+if any(j.get("title") != "OnlyWorlds" for j in shown):
     bad.append("a dialog was not titled OnlyWorlds")
 if any("localhost" in (j.get("title") or "") for j in shown):
     bad.append("a dialog's title holds the page's address")
+if leaves:
+    if "left=reload" not in marks:
+        bad.append("the page did not load again after the leave dialog")
+    leave = [j for j in shown if j["kind"] == "leave"]
+    if leave and not leave[0].get("ok"):
+        bad.append("the leave dialog was not answered Reload")
+try:
+    menu = open(f"{data}/menu.log", encoding="utf-8").read()
+except OSError:
+    menu = ""
 if os_name == "Darwin":
-    if tail != "gate=ran":
+    if "gate=ran" not in marks:
         bad.append("the close gate's flush did not run before the app ended")
-    try:
-        menu = open(f"{data}/menu.log", encoding="utf-8").read()
-    except OSError:
-        menu = ""
-    if "cmd-q handled=true" not in menu:
+    if "should-terminate added=Some(true)" not in menu:
+        bad.append("applicationShouldTerminate: was not added to the application's delegate")
+    if name == "quit-key" and "cmd-q handled=true" not in menu:
         bad.append("the main menu did not take Cmd+Q")
+    if name == "terminate":
+        if "terminate: sent" not in menu:
+            bad.append("terminate: was not sent")
+        if "should-terminate: cancel, through the gate" not in menu:
+            bad.append("terminate: did not go through the gate")
     if code != "0":
         bad.append(f"the app ended with {code}, not 0")
 for b in bad:
-    print("FAIL:", b)
+    print(f"FAIL ({name}):", b)
 if not bad:
-    print("PASS: every check of the small run held")
+    print(f"PASS ({name}): every check of the small run held")
 sys.exit(1 if bad else 0)
 PY
+}
+
+if [ "$OS" = Darwin ]; then
+  run_once quit-key OW_DESKTOP_TEST_LEAVE_CLICK=1 OW_DESKTOP_TEST_QUIT_KEY_MS=30000
+  run_once terminate OW_DESKTOP_TEST_TERMINATE_MS=20000
+else
+  run_once dialogs
+fi
+[ -n "$XPID" ] && kill "$XPID" 2>/dev/null
 exit "$fail"

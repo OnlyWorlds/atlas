@@ -10,23 +10,29 @@
 //! Each panel is an `NSAlert` run modally on the main thread (WebKit calls the delegate there): the
 //! page's message as its text, OK (and Cancel), and a text field holding the default for `prompt`.
 //! An `NSAlert` shows no title bar and never the page's address.
+//!
+//! A fourth method, WebKit's private `_webView:runBeforeUnloadConfirmPanelWithMessage:...`, is added
+//! the same way: without it WebKit never asks before a page unloads, and a reload while a world is
+//! still landing (Atlas's `beforeunload`) would just go. It asks in the Windows words, "Reload
+//! anyway?", with Cancel as the default and Reload beside it.
 
 use block2::Block;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
 use objc2::{msg_send, sel, MainThreadMarker};
-use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSTextField, NSView};
+use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSTextField, NSView};
 use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize, NSString};
 use tauri::{Webview, Window};
 
 use super::{Answer, Kind};
 
-/// WebKit's three JavaScript panel methods of `WKUIDelegate`.
-pub fn selectors() -> [Sel; 3] {
+/// WebKit's three JavaScript panel methods of `WKUIDelegate`, and its private `beforeunload` one.
+pub fn selectors() -> [Sel; 4] {
     [
         sel!(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:),
         sel!(webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:),
         sel!(webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:),
+        sel!(_webView:runBeforeUnloadConfirmPanelWithMessage:initiatedByFrame:completionHandler:),
     ]
 }
 
@@ -48,6 +54,14 @@ unsafe extern "C-unwind" fn confirm_panel(_this: *mut AnyObject, _cmd: Sel, _web
     }
 }
 
+unsafe extern "C-unwind" fn leave_panel(_this: *mut AnyObject, _cmd: Sel, _webview: *mut AnyObject, _message: *mut NSString, _frame: *mut AnyObject, done: *mut Block<dyn Fn(Bool)>) {
+    // the app's own words, never the page's (as on Windows and Linux)
+    let a = show(Kind::Leave, crate::words::LANDING_RELOAD, "");
+    if let Some(done) = unsafe { done.as_ref() } {
+        done.call((Bool::new(a.ok),));
+    }
+}
+
 unsafe extern "C-unwind" fn prompt_panel(_this: *mut AnyObject, _cmd: Sel, _webview: *mut AnyObject, prompt: *mut NSString, default: *mut NSString, _frame: *mut AnyObject, done: *mut Block<dyn Fn(*mut NSString)>) {
     let a = show(Kind::Prompt, &string_of(prompt), &string_of(default));
     let Some(done) = (unsafe { done.as_ref() }) else { return };
@@ -60,20 +74,21 @@ unsafe extern "C-unwind" fn prompt_panel(_this: *mut AnyObject, _cmd: Sel, _webv
     }
 }
 
-/// Adds the three panel methods to `cls` where it lacks them; for each, whether it was added (an
+/// Adds the four panel methods to `cls` where it lacks them; for each, whether it was added (an
 /// existing method is never replaced).
-pub fn add_panels(cls: &AnyClass) -> [bool; 3] {
+pub fn add_panels(cls: &AnyClass) -> [bool; 4] {
     type AlertFn = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject, *mut NSString, *mut AnyObject, *mut Block<dyn Fn()>);
     type ConfirmFn = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject, *mut NSString, *mut AnyObject, *mut Block<dyn Fn(Bool)>);
     type PromptFn = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject, *mut NSString, *mut NSString, *mut AnyObject, *mut Block<dyn Fn(*mut NSString)>);
-    let [a, c, p] = selectors();
+    let [a, c, p, l] = selectors();
     // SAFETY: each function has the signature its selector's type encoding names (void; self, _cmd,
     // then an object for each argument and a block for the completion handler)
-    let (ia, ic, ip) = unsafe {
+    let (ia, ic, ip, il) = unsafe {
         (
             std::mem::transmute::<AlertFn, Imp>(alert_panel as AlertFn),
             std::mem::transmute::<ConfirmFn, Imp>(confirm_panel as ConfirmFn),
             std::mem::transmute::<PromptFn, Imp>(prompt_panel as PromptFn),
+            std::mem::transmute::<ConfirmFn, Imp>(leave_panel as ConfirmFn),
         )
     };
     let cls = cls as *const AnyClass as *mut AnyClass;
@@ -82,6 +97,7 @@ pub fn add_panels(cls: &AnyClass) -> [bool; 3] {
             objc2::ffi::class_addMethod(cls, a, ia, c"v@:@@@@?".as_ptr()).as_bool(),
             objc2::ffi::class_addMethod(cls, c, ic, c"v@:@@@@?".as_ptr()).as_bool(),
             objc2::ffi::class_addMethod(cls, p, ip, c"v@:@@@@@?".as_ptr()).as_bool(),
+            objc2::ffi::class_addMethod(cls, l, il, c"v@:@@@@?".as_ptr()).as_bool(),
         ]
     }
 }
@@ -121,10 +137,19 @@ fn show(kind: Kind, message: &str, default: &str) -> Answer {
     }
     let alert = NSAlert::new(mtm);
     alert.setMessageText(&NSString::from_str(message));
-    let ok = alert.addButtonWithTitle(&NSString::from_str("OK"));
-    if kind != Kind::Alert {
-        let _ = alert.addButtonWithTitle(&NSString::from_str("Cancel"));
-    }
+    // a leave: Cancel first (the default, for Return and Escape), Reload beside it, and the test
+    // build presses Reload; otherwise OK first, then Cancel
+    let (first, second) = match kind {
+        Kind::Leave => (crate::words::CANCEL, Some(crate::words::LANDING_RELOAD_YES)),
+        Kind::Alert => ("OK", None),
+        _ => ("OK", Some("Cancel")),
+    };
+    let first = alert.addButtonWithTitle(&NSString::from_str(first));
+    let second = second.map(|t| alert.addButtonWithTitle(&NSString::from_str(t)));
+    let ok = match (kind, second) {
+        (Kind::Leave, Some(reload)) => reload,
+        _ => first,
+    };
     let field = (kind == Kind::Prompt).then(|| {
         let f = NSTextField::textFieldWithString(&NSString::from_str(default), mtm);
         f.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(280.0, 24.0)));
@@ -145,7 +170,8 @@ fn show(kind: Kind, message: &str, default: &str) -> Answer {
             let _: () = msg_send![&*ok, performSelector: sel!(performClick:), withObject: Option::<&AnyObject>::None, afterDelay: ms as f64 / 1000.0, inModes: &*modes];
         }
     }
-    let pressed_ok = alert.runModal() == NSAlertFirstButtonReturn;
+    let pressed = alert.runModal();
+    let pressed_ok = pressed == if kind == Kind::Leave { NSAlertSecondButtonReturn } else { NSAlertFirstButtonReturn };
     let text = if pressed_ok { field.map(|f| f.stringValue().to_string()) } else { None };
     let answer = Answer { ok: pressed_ok || kind == Kind::Alert, text };
     super::log_shown(kind, &window.title().to_string(), message, &answer);
@@ -159,21 +185,22 @@ mod tests {
     use objc2::ClassType;
     use std::sync::{Arc, Mutex};
 
-    /// The three methods are added to a delegate class that lacks them, its instances answer
+    /// The four methods are added to a delegate class that lacks them, its instances answer
     /// `respondsToSelector:` for each, and a second install adds nothing and breaks nothing. Each
     /// method calls the page's completion handler with the web's "no" when it cannot show a panel
-    /// (here, off the main thread): `confirm` false, `prompt` null, `alert` done.
+    /// (here, off the main thread): `confirm` false, `prompt` null, `alert` done, and a leave
+    /// false (the page stays).
     #[test]
     fn the_three_panels_are_added_to_a_delegate_class_and_answer() {
         let cls = ClassBuilder::new(c"OWPanelsTestDelegate", NSObject::class()).expect("a fresh class").register();
         for s in selectors() {
             assert!(!cls.responds_to(s));
         }
-        assert_eq!(add_panels(cls), [true; 3]);
+        assert_eq!(add_panels(cls), [true; 4]);
         for s in selectors() {
             assert!(cls.responds_to(s));
         }
-        assert_eq!(add_panels(cls), [false; 3]);
+        assert_eq!(add_panels(cls), [false; 4]);
 
         let obj: Retained<AnyObject> = unsafe { msg_send![cls, new] };
         for s in selectors() {
@@ -194,6 +221,9 @@ mod tests {
         let done = block2::RcBlock::new(move |t: *mut NSString| g.lock().unwrap().push(format!("prompt {:?}", unsafe { t.as_ref() }.map(|s| s.to_string()))));
         let dflt = NSString::from_str("Moppetopia");
         let _: () = unsafe { msg_send![&*obj, webView: none, runJavaScriptTextInputPanelWithPrompt: &*msg, defaultText: &*dflt, initiatedByFrame: none, completionHandler: &*done] };
-        assert_eq!(*got.lock().unwrap(), vec!["alert done".to_string(), "confirm false".into(), "prompt None".into()]);
+        let g = got.clone();
+        let done = block2::RcBlock::new(move |ok: Bool| g.lock().unwrap().push(format!("leave {}", ok.as_bool())));
+        let _: () = unsafe { msg_send![&*obj, _webView: none, runBeforeUnloadConfirmPanelWithMessage: &*msg, initiatedByFrame: none, completionHandler: &*done] };
+        assert_eq!(*got.lock().unwrap(), vec!["alert done".to_string(), "confirm false".into(), "prompt None".into(), "leave false".into()]);
     }
 }

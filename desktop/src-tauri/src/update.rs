@@ -179,6 +179,8 @@ pub fn gate_answered(app: &AppHandle, passed: bool) {
             carry_variables();
             use tauri::Manager;
             app.state::<crate::fsops::Fs>().abandon_all();
+            #[cfg(not(windows))]
+            hide_for_install(app);
             let installed = update.install(bytes);
             if let Err(e) = &installed {
                 log(&format!("install failed: {e}"));
@@ -189,6 +191,8 @@ pub fn gate_answered(app: &AppHandle, passed: bool) {
             if installed.is_ok() {
                 log("installed: restarting");
                 app.restart();
+            } else {
+                show_after_failed_install(app);
             }
         }
         return;
@@ -200,16 +204,53 @@ pub fn gate_answered(app: &AppHandle, passed: bool) {
     }
 }
 
+/// Off Windows `install()` writes the new app in place while this process runs, for some seconds,
+/// and the window would stay live: what a person typed in them would never be saved (the gate has
+/// already flushed, and the app ends after). So the window is hidden first, on the main thread, and
+/// the install waits until it is; the page needs to do nothing for it, and both views go at once.
+/// The gate is held running through the install, so a Quit in those seconds (the menu's, the
+/// Dock's, a log-out's) starts no second gate whose exit would cut the install short. On Windows
+/// the installer starts and the app ends at once, as before.
+#[cfg(not(windows))]
+fn hide_for_install(app: &AppHandle) {
+    use std::sync::atomic::Ordering;
+    use tauri::Manager;
+    app.state::<crate::shell::Gate>().running.store(true, Ordering::SeqCst);
+    let Some(w) = app.get_window(crate::shell::WINDOW) else { return };
+    let (tx, rx) = std::sync::mpsc::channel();
+    let hidden = app.run_on_main_thread(move || {
+        let _ = tx.send(w.hide().is_ok());
+    });
+    let said = if hidden.is_ok() { rx.recv_timeout(Duration::from_secs(3)).ok() } else { None };
+    log(&format!("window hidden for the install: {}", said.map(|h| h.to_string()).unwrap_or_else(|| "no answer".into())));
+}
+
+/// An install that failed off Windows: the app stays as it was, its window shown again and its
+/// gate free.
+#[cfg(not(windows))]
+fn show_after_failed_install(app: &AppHandle) {
+    use std::sync::atomic::Ordering;
+    use tauri::Manager;
+    app.state::<crate::shell::Gate>().running.store(false, Ordering::SeqCst);
+    if let Some(w) = app.get_window(crate::shell::WINDOW) {
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
 /// A close of the person's own, after its gate: an update put off with Later installs now, with
 /// no relaunch (the installer runs without its restart argument), and the app stays closed.
-/// Returns only when there is nothing to install (or the install could not start).
-pub fn install_on_close() {
+/// Returns only when there is nothing to install (or the install could not start). Off Windows the
+/// window is hidden for the install first, as for a Restart.
+pub fn install_on_close(_app: &AppHandle) {
     if *SAID.lock().unwrap() != Some(Said::Later) {
         return;
     }
     let pending = PENDING.lock().unwrap().take();
     if let Some((update, bytes)) = pending {
         log(&format!("installing {} at the close (later, no relaunch)", update.version));
+        #[cfg(not(windows))]
+        hide_for_install(_app);
         let update = update.restart_after_install(false);
         if let Err(e) = update.install(bytes) {
             log(&format!("install failed: {e}"));
