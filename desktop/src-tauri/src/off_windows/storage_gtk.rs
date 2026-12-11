@@ -5,7 +5,9 @@
 //! `PLATFORM(COCOA)` (WebKit's `UnifiedWebPreferences.yaml`, all "stable" or "mature"). Measured on
 //! the runner (WebKitGTK 2.50.4, Ubuntu 22.04): with them off, `navigator.storage` is undefined for
 //! every origin, `http://127.0.0.1` included, while localStorage and IndexedDB work; so Atlas found
-//! no browser storage, and offered no Explore and no tour.
+//! no browser storage ("absent", which its landing words as a window that refuses it), and offered
+//! no Explore and no tour. The origin itself is not refused: `tauri://localhost` is a secure origin
+//! of its own there, not opaque and not local.
 //!
 //! They are turned on through WebKitGTK's feature API (`webkit_settings_set_feature_enabled`, 2.42
 //! and later) on this one view's settings, once, as the view is made: Tauri runs `with_webview` on
@@ -16,10 +18,11 @@
 use std::ffi::{c_char, c_int, c_void, CStr};
 use tauri::Webview;
 
-/// The features Atlas's browser storage reads, by WebKit's own names: the Storage API and its
-/// estimate (`navigator.storage`, `estimate()`), the file system (`getDirectory`), and a file's
-/// writer (`createWritable` asks for both of the last two).
-pub const STORAGE_FEATURES: [&str; 5] = ["StorageAPIEnabled", "StorageAPIEstimateEnabled", "FileSystemEnabled", "AccessHandleEnabled", "FileSystemWritableStreamEnabled"];
+/// The features Atlas's browser storage reads, by the identifiers WebKitGTK's feature list gives
+/// (the preference's name less its `Enabled`, read on the runner): the Storage API and its estimate
+/// (`navigator.storage`, `estimate()`), the file system (`getDirectory`), and a file's writer
+/// (`createWritable` asks for both of the last two).
+pub const STORAGE_FEATURES: [&str; 5] = ["StorageAPI", "StorageAPIEstimate", "FileSystem", "AccessHandle", "FileSystemWritableStream"];
 
 /// What came of one feature: on before, on after; or not in this WebKitGTK's list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,4 +109,71 @@ pub fn storage_on(atlas: &Webview) {
         }
         Err(why) => eprintln!("browser storage stays off in Atlas's view: {why}"),
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The switch on real views (WebKitGTK's, under the job's virtual display), run in a child of
+    /// this test binary so GTK starts on that child's one test thread.
+    #[test]
+    fn the_storage_features_turn_on_in_one_view() {
+        if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
+            eprintln!("no display: the GTK check is not run here");
+            return;
+        }
+        let out = std::process::Command::new(std::env::current_exe().expect("this test binary"))
+            .args(["--exact", "storage_gtk::tests::storage_check", "--nocapture", "--test-threads=1"])
+            .env("OW_STORAGE_CHECK", "1")
+            .output()
+            .expect("the child starts");
+        let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success() && said.contains("STORAGE CHECK HELD"), "the storage check did not hold ({:?}): {said}", out.status);
+    }
+
+    /// The check itself, run only as the test above's child: two views of one page; in the one the
+    /// switch turned on (before its page loads, as the shell does), the page finds
+    /// `navigator.storage.getDirectory` and a file handle's `createWritable`; in the other, left as
+    /// WebKitGTK makes it, `navigator.storage` is undefined. A second turn finds each already on.
+    #[test]
+    fn storage_check() {
+        use gtk::prelude::*;
+        use webkit2gtk::{WebView, WebViewExt};
+        if std::env::var_os("OW_STORAGE_CHECK").is_none() {
+            return;
+        }
+        gtk::init().expect("GTK starts under the display");
+        let page = "<!doctype html><script>document.title = 'SEEN ' + [typeof navigator.storage, typeof (navigator.storage && navigator.storage.getDirectory), typeof (window.FileSystemFileHandle && FileSystemFileHandle.prototype.createWritable)].join(',')</script>";
+        let seen = |view: &WebView| -> String {
+            view.load_html(page, Some("http://127.0.0.1/"));
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            loop {
+                while gtk::events_pending() {
+                    gtk::main_iteration();
+                }
+                if let Some(t) = view.title().filter(|t| t.starts_with("SEEN ")) {
+                    return t.to_string();
+                }
+                assert!(std::time::Instant::now() < until, "the page never said what it found");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        };
+        let window = gtk::Window::new(gtk::WindowType::Toplevel);
+        let vbox = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        window.add(&vbox);
+        let on = WebView::new();
+        let off = WebView::new();
+        vbox.pack_start(&on, true, true, 0);
+        vbox.pack_start(&off, true, true, 0);
+        window.show_all();
+        let got = turn_on(&on, &STORAGE_FEATURES).expect("this WebKitGTK has the feature API");
+        eprintln!("turned: {got:?}");
+        assert!(got.iter().all(|(_, t)| matches!(t, Turned::Was { before: false, after: true })), "each feature was off and is on: {got:?}");
+        assert_eq!(seen(&on), "SEEN object,function,function", "the view turned on");
+        assert_eq!(seen(&off), "SEEN undefined,undefined,undefined", "the view left as it was");
+        let again = turn_on(&on, &STORAGE_FEATURES).expect("again");
+        assert!(again.iter().all(|(_, t)| matches!(t, Turned::Was { before: true, after: true })), "a second turn finds each on: {again:?}");
+        println!("STORAGE CHECK HELD");
+    }
 }
