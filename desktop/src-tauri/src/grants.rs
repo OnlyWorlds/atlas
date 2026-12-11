@@ -102,8 +102,9 @@ impl Guard {
         }
         let raw = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         let n = raw.to_lowercase();
-        // the app's own file by its name as the volume compares names (folded on Windows, as before)
-        let own = if folds_case(dir) { n == exe.to_lowercase() } else { raw == *exe };
+        // the app's own file by its name folded on every system: the guard may hold the name
+        // lower-cased, and a case-folding mount off Windows reaches the file by either spelling
+        let own = n == exe.to_lowercase();
         own || n.ends_with(".exe") || n.ends_with(".dll") || SERVICE_FILES.contains(&n.as_str())
     }
     /// P18: a path that holds the exe's folder (or is it): never removed whole.
@@ -474,7 +475,10 @@ mod tests {
         let d = folder("beside");
         let g = Guard { app: vec![], exact: vec![], beside_exe: Some((d.clone(), "OnlyWorlds.AppImage".into())) };
         assert!(g.guards_beside_exe(&d.join("OnlyWorlds.AppImage")));
-        assert_eq!(g.guards_beside_exe(&d.join("onlyworlds.appimage")), folds_case(&d));
+        assert!(g.guards_beside_exe(&d.join("onlyworlds.appimage")));
+        // the guard holds the name lower-cased (`guard()`): the binary's own spelling still matches
+        let lower = Guard { app: vec![], exact: vec![], beside_exe: Some((d.clone(), "onlyworlds".into())) };
+        assert!(lower.guards_beside_exe(&d.join("OnlyWorlds")));
         assert!(g.guards_beside_exe(&d.join("helper.DLL")));
         assert!(!g.guards_beside_exe(&d.join("notes.json")));
         assert!(!g.guards_beside_exe(&d.join("sub").join("OnlyWorlds.AppImage")));

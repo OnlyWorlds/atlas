@@ -14,7 +14,17 @@ pub fn replace(staging: &Path, dest: &Path) -> FsResult<()> {
     // the destination's mode, so a file only its owner could read never becomes readable by others;
     // the permission bits only (a set-id bit is never carried onto the new file)
     match fs::metadata(dest) {
-        Ok(m) => fs::set_permissions(staging, fs::Permissions::from_mode(m.permissions().mode() & 0o777)).map_err(|e| refusal(&e))?,
+        Ok(m) => {
+            // set only when it differs: a drive or share that refuses chmod (FAT, exFAT, SMB) still
+            // saves when the modes already agree, and a refused chmod is named as such
+            let want = m.permissions().mode() & 0o777;
+            let have = fs::metadata(staging).map_err(|e| map_io(Op::Commit, &e))?.permissions().mode() & 0o777;
+            if want != have {
+                fs::set_permissions(staging, fs::Permissions::from_mode(want)).map_err(|_| {
+                    FsError::not_allowed("This drive did not let the saved file keep the old file's permissions, so nothing was replaced.")
+                })?;
+            }
+        }
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return Err(refusal(&e)),
     }
