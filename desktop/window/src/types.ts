@@ -1,6 +1,11 @@
 /* What the shell and the service send (job 2's §8.3, the service's §8.5 and §8.7). */
 
-export type Look = 'on' | 'stopped' | 'not_running' | 'missing' | 'failed' | 'starting';
+/**
+ * `no_service`: this system has no service at all (macOS and Linux at rung one), unlike `missing`,
+ * the service's program not found where Windows installs it. The panel is not drawn; its part is one
+ * line in the status strip.
+ */
+export type Look = 'on' | 'stopped' | 'not_running' | 'missing' | 'failed' | 'starting' | 'no_service';
 
 export interface Reason {
   code: 'not_running' | 'not_ours' | 'elevated' | 'system' | string;

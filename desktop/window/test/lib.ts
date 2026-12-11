@@ -11,7 +11,8 @@ export const ORIGIN = 'http://owwindow.localhost';
 const STANDIN = readFileSync(join(__dirname, 'standin.js'), 'utf8');
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 
-export async function open(page: Page, state: unknown, lines: unknown[] = [], width = 1280, height = 800) {
+/** `ready`: what the page has drawn once it is up (the service head, on every system with a service). */
+export async function open(page: Page, state: unknown, lines: unknown[] = [], width = 1280, height = 800, ready = '#svc') {
   await page.setViewportSize({ width, height });
   const tried: string[] = [];
   await page.route('**/*', async (route) => {
@@ -31,7 +32,7 @@ export async function open(page: Page, state: unknown, lines: unknown[] = [], wi
     w.__standin.lines = l as unknown[];
   }, [state, lines] as const);
   await page.goto(`${ORIGIN}/window/index.html`);
-  await page.waitForFunction(() => document.getElementById('svc') !== null);
+  await page.waitForFunction((sel) => document.querySelector(sel) !== null, ready);
   return { tried };
 }
 

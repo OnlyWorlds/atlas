@@ -166,6 +166,8 @@ export const SAY = {
   stripStarting: 'Service starting',
   stripStopped: 'Service stopped',
   stripNotRunning: 'Service not running',
+  /** the AI part folded to one line, on a system with no service (macOS and Linux at rung one) */
+  stripNoService: 'Connecting an AI app works only on Windows.',
   stripAttached: 'Attached',
   stripReading: 'Reading now',
   stripAsks: 'Asks to connect',

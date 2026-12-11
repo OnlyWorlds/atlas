@@ -200,3 +200,7 @@ button.seg2:hover { background: rgba(126,154,206,.06) }
 .seg2.r { border-right: 0; border-left: 1px solid var(--line); color: var(--grey); flex: 0 1 auto; min-width: 0; overflow: hidden }
 .seg2.r > span { overflow: hidden; text-overflow: ellipsis }
 .grey { color: var(--grey) }
+
+/* a system with no service: no panel; its part is one line at the window's foot, in the panel's own colour */
+#panel[hidden] { display: none }
+.seg2.nosvc { background: var(--panel); color: var(--ink); border-right-color: var(--line2) }

@@ -1,6 +1,9 @@
 # The desktop shell checked on macOS and Linux: it compiles, with and without the tests and the
 # test build's feature, and its own tests pass (the origins, the errors, containment, the file
-# rules, the commit, where the app lives). The parts not yet ported stay stubbed behind `cfg`.
+# rules, the commit, where the app lives, the script dialogs' hooks; Linux's under a virtual
+# display). Then a small run of the test build (desktop/scripts/port-run): a page's alert(),
+# confirm() and prompt() answered by the shell's own dialogs, and on macOS Cmd+Q through the close
+# gate. The parts not yet ported stay stubbed behind `cfg`.
 # It builds nothing to ship, signs nothing and uses no secret.
 # The service is not part of the shell's build off Windows, so its list is not made here.
 name: desktop-port
@@ -34,11 +37,12 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev build-essential
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev build-essential xvfb dbus-x11
+      # Atlas's stand-in is the small run's page (it asks the three script dialogs once in the shell)
       - name: stand-in web folders (the shell carries both)
         run: |
           mkdir -p desktop/out/web-shipped desktop/out/window
-          echo '<!doctype html><title>stand-in</title>' > desktop/out/web-shipped/index.html
+          cp desktop/scripts/port-run/index.html desktop/scripts/port-run/probe.js desktop/out/web-shipped/
           echo '<!doctype html><title>stand-in</title>' > desktop/out/window/index.html
       - uses: actions/cache@v4
         with:
@@ -56,8 +60,13 @@ jobs:
         run: cargo check --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml
       - name: cargo check --tests --features test-build
         run: cargo check --locked --tests --features test-build --manifest-path desktop/src-tauri/Cargo.toml
-      # The shell's own tests on this system (the windows job in desktop.yml runs the same two)
+      # The shell's own tests on this system (the windows job in desktop.yml runs the same two); on
+      # Linux under a virtual display, so the script dialogs' check runs a real WebKitGTK view
       - name: cargo test
-        run: cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
+        run: ${{ runner.os == 'Linux' && 'NO_AT_BRIDGE=1 xvfb-run -a' || '' }} cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
       - name: cargo test --features test-build
-        run: cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml
+        run: ${{ runner.os == 'Linux' && 'NO_AT_BRIDGE=1 xvfb-run -a' || '' }} cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml
+      - name: the small run (the test build, its window shown)
+        run: |
+          cargo build --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml
+          bash desktop/scripts/port-run/run.sh desktop/src-tauri/target/debug/onlyworlds-desktop
