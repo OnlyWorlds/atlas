@@ -136,6 +136,8 @@ function drawNow() {
   const name = elBar.querySelector('.wn.fit');
   patchKids(elRow, rowAbove(store));
   const p = panel(store, ui);
+  // a system with no service draws no panel (Atlas has its width, the shell's numbers)
+  $('panel').hidden = store.state?.service.look === 'no_service';
   patchKids(elTop, p.top);
   patchKids(elScroll, p.body);
   ui.stripHidden = 0;

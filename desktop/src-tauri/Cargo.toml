@@ -42,9 +42,20 @@ tokio = { version = "1", features = ["net", "io-util", "sync", "time", "rt"] }
 tauri-plugin-opener = "=2.7.3"
 libc = "0.2"
 
-# Linux: the file dialogs through GTK 3 (rfd has no backend there without a feature)
+# macOS: the page's script panels added to wry's UI delegate class and answered with an NSAlert, and
+# the app's own menu's Cmd+Q (the versions wry 0.57.4 and tao build with)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "=0.6.5"
+block2 = "=0.6.2"
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSString", "NSGeometry"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "objc2-core-foundation", "NSAlert", "NSApplication", "NSButton", "NSControl", "NSEvent", "NSGraphicsContext", "NSMenu", "NSResponder", "NSTextField", "NSView", "NSWindow"] }
+
+# Linux: the file dialogs through GTK 3 (rfd has no backend there without a feature); the page's
+# script dialogs through WebKitGTK's `script-dialog` and a GTK dialog (the versions wry 0.57.4 builds with)
 [target.'cfg(target_os = "linux")'.dependencies]
 rfd = { version = "0.15", default-features = false, features = ["gtk3"] }
+gtk = "=0.18.2"
+webkit2gtk = "=2.0.2"
 
 [target.'cfg(windows)'.dependencies]
 # P14: WebView2's script dialogs answered by the shell (the versions wry 0.57.4 builds with)

@@ -636,6 +636,8 @@ export interface PanelView {
 
 export function panel(store: Store, ui: Ui): PanelView {
   const st = store.state;
+  // a system with no service: no panel at all; its part is the strip's one line
+  if (st?.service.look === 'no_service') return { top: [], body: [] };
   // the questions' presses come first in the keyboard's order (§2k), drawn under the head (CSS order)
   const top: VNode[] = [];
   const qs = store.door && store.door.state === 'on' ? store.door.questions : [];
@@ -735,7 +737,10 @@ export function rowAbove(store: Store): VNode[] {
 export function strip(store: Store, ui: Ui): VNode[] {
   const look = lookOf(store, ui);
   const kids: VNode[] = [];
-  const left = look === 'on'
+  const left = look === 'no_service'
+    // the AI part folded to one line, in the part's own colour, with nothing to press (Seethe's design)
+    ? h('span', { class: 'seg2 nosvc', key: 'svcw' }, SAY.stripNoService)
+    : look === 'on'
     ? h('span', { class: 'seg2', key: 'svcw' }, dot('on'), h('span', null, SAY.stripOn + ' ', h('span', { class: 'grey' }, SAY.stripOnWhere)))
     : h('span', { class: 'seg2', key: 'svcw' }, dot('dash'), look === 'starting' ? SAY.stripStarting : look === 'stopped' ? SAY.stripStopped : SAY.stripNotRunning);
   kids.push(left);

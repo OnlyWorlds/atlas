@@ -559,10 +559,17 @@ fn half_up(x: f64) -> i64 {
 /// §2b: from the window's inner size in device pixels (W by H) and its scale s, the panel's width is
 /// the larger of W/3 and 360·s; Atlas's rectangle is left 0, top 70·s, width W less the panel's,
 /// height H less its top less 28·s. Each value rounded half up, once, here.
+///
+/// Off Windows there is no panel (rung one there has no service): its part folds to one line in the
+/// strip at the window's foot, and Atlas takes the panel's width, the window's whole width.
 pub fn layout(w: i64, h: i64, s: f64) -> crate::panel::Rect {
+    layout_with(w, h, s, cfg!(windows))
+}
+
+fn layout_with(w: i64, h: i64, s: f64, panel_shown: bool) -> crate::panel::Rect {
     let third = half_up(w as f64 / 3.0);
     let min = half_up(360.0 * s);
-    let panel = third.max(min);
+    let panel = if panel_shown { third.max(min) } else { 0 };
     let top = half_up(70.0 * s);
     let strip = half_up(28.0 * s);
     crate::panel::Rect { x: 0, y: top, width: (w - panel).max(0), height: (h - top - strip).max(0), panel_width: panel, scale: s }
@@ -1419,5 +1426,21 @@ mod tests {
         // a mapped drive or a share resolves to \\?\UNC\server\share\… (the gate's SHOULD-3)
         assert_eq!(explorer_path(r"\\?\UNC\server\share\Worlds\Ana"), r"\\server\share\Worlds\Ana");
         assert_eq!(explorer_path(r"C:\Worlds\Ana"), r"C:\Worlds\Ana");
+    }
+
+    /// §2b's split on Windows (the panel the larger of a third and 360·s), and off Windows no panel:
+    /// Atlas the window's whole width, its top and the strip as on Windows.
+    #[test]
+    fn the_split_with_the_panel_and_without_it() {
+        let r = layout_with(1280, 860, 1.0, true);
+        assert_eq!((r.x, r.y, r.width, r.height, r.panel_width), (0, 70, 853, 762, 427));
+        let r = layout_with(900, 700, 1.5, true);
+        assert_eq!((r.width, r.height, r.panel_width), (360, 553, 540));
+        let r = layout_with(1280, 860, 1.0, false);
+        assert_eq!((r.x, r.y, r.width, r.height, r.panel_width), (0, 70, 1280, 762, 0));
+        let r = layout_with(900, 700, 1.5, false);
+        assert_eq!((r.y, r.width, r.height, r.panel_width), (105, 900, 553, 0));
+        let here = layout(1280, 860, 1.0);
+        assert_eq!(here.panel_width, if cfg!(windows) { 427 } else { 0 });
     }
 }

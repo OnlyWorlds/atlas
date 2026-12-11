@@ -3,10 +3,13 @@
 
 #[cfg(windows)]
 mod dialogs;
-// Off Windows: what the shell's Windows modules give the rest (the dialogs still stubbed).
+// Off Windows: what the shell's Windows modules give the rest; on macOS, the app's own menu.
 #[cfg(not(windows))]
 #[path = "off_windows/dialogs.rs"]
 mod dialogs;
+#[cfg(target_os = "macos")]
+#[path = "off_windows/menu_mac.rs"]
+mod menu_mac;
 mod errors;
 mod fsops;
 mod grants;
@@ -169,6 +172,9 @@ fn main() {
             app.manage(the_panel.clone());
             let (window, atlas) = shell::build_window(&handle, script)?;
             dialogs::install(&window, &atlas);
+            // macOS: the app's own menu, whose Quit goes through the close gate
+            #[cfg(target_os = "macos")]
+            menu_mac::install(&handle)?;
             shell::place(&handle);
             // the bundle job (§2d over the window): the update check and offer, where the port ran them
             update::start(&handle);

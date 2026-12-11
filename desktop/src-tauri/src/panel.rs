@@ -7,8 +7,8 @@
 //! The service's door (its named pipe, its verbs) is Windows-only: off Windows the panel never finds
 //! a service, and the door's half of this file is not built.
 
-// port leg 2: off Windows the AI part becomes one state, "Connecting an AI app is on Windows for
-// now", and the door's helpers left unused here go with it.
+// Off Windows the AI part has one look, `no_service` (the page folds it to one line at the window's
+// foot), and the door's helpers are left unused here until the service is ported (rung two there).
 #![cfg_attr(not(windows), allow(dead_code))]
 
 use crate::shell::boot;
@@ -190,8 +190,8 @@ pub fn run_verb(args: &[&str], wait: Duration) -> VerbOut {
     }
 }
 
-// port leg 2: the service's verbs run with no console off Windows once the service is ported
-// (rung two there). Until then no verb runs, and each answers as a program that did not start.
+// Rung two off Windows: the service's verbs run with no console once the service is ported there.
+// Until then no verb runs, and each answers as a program that did not start.
 #[cfg(not(windows))]
 pub fn run_verb(_args: &[&str], _wait: Duration) -> VerbOut {
     VerbOut::NotStarted("The service is not on this system yet.".into())
@@ -322,6 +322,14 @@ struct Handover {
     wdone: oneshot::Receiver<()>,
 }
 
+/// The look before the shell has looked for the service. Off Windows it is the look that stays:
+/// this system has no service (rung one there), and the page folds the AI part to one line at the
+/// window's foot.
+#[cfg(windows)]
+const FIRST_LOOK: &str = "starting";
+#[cfg(not(windows))]
+const FIRST_LOOK: &str = "no_service";
+
 pub struct Panel {
     app: AppHandle,
     core: Mutex<Core>,
@@ -344,7 +352,7 @@ impl Panel {
     pub fn new(app: AppHandle) -> Arc<Panel> {
         Arc::new(Panel {
             app,
-            core: Mutex::new(Core { rev: 1, look: "starting", reason: None, open: None, rect: Rect::default(), door: None, waiting: HashMap::new(), sender: None, conn: 0, handing: false, draining: HashSet::new(), asks: true, holding: None, retry_hold: false, retry_gen: 0, resolving: None, resolve_gen: 0, sub: 0 }),
+            core: Mutex::new(Core { rev: 1, look: FIRST_LOOK, reason: None, open: None, rect: Rect::default(), door: None, waiting: HashMap::new(), sender: None, conn: 0, handing: false, draining: HashSet::new(), asks: true, holding: None, retry_hold: false, retry_gen: 0, resolving: None, resolve_gen: 0, sub: 0 }),
             next_id: AtomicU64::new(10),
             wake: Notify::new(),
             resub: Notify::new(),
@@ -622,8 +630,7 @@ impl Panel {
         }
     }
 
-    // port leg 2: off Windows the panel shows its one state, "Connecting an AI app is on Windows for
-    // now", and looks for no service. Until then it looks for none and keeps its first look.
+    // Off Windows the shell looks for no service: the look stays `no_service` (`FIRST_LOOK`).
     #[cfg(not(windows))]
     async fn run(self: Arc<Self>) {}
 
