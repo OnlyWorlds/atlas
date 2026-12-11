@@ -511,7 +511,7 @@ describe('the app: a close waits for a move until its commit', () => {
 });
 
 describe('recovery', () => {
-  const journal ={ move_id: 'm-1', to_folder_name: TO, started_at: '2026-10-05T00:00:00.000Z' };
+  const journal = { move_id: 'm-1', to_folder_name: TO, started_at: '2026-10-05T00:00:00.000Z' };
 
   it('before the commit: removes the folder that carries this move\'s token, then the journal', async () => {
     await setup({ move: journal });

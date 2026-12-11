@@ -325,7 +325,9 @@ PY
   # 5 s, then asks in the move's words (rfd's GTK dialog, a second window of the app's process),
   # answered Wait: Escape, which GTK answers as a dialog closed and the shell takes as its no, the
   # answer that keeps the window. Fails (1) when the app ended at the close instead, its exit read:
-  # with no question, that is a move the gate did not wait for, or one that committed inside the wait
+  # with no question, that is a move the gate did not wait for, or one that committed inside the wait.
+  # The question path (the dialog found, Escape, Wait) has not run on a runner yet: Explore's world
+  # has moved inside the gate's 5 s wait in every run so far, so the app closed with no question
   close_mid_move() {
     local t0 dlg="" w code
     section "a close mid-move"
@@ -481,6 +483,18 @@ PY
     say "Explore's world is there after a restart: $TITLE"
   else
     say "FAIL: after the restart the window's title is ${TITLE:-empty}, not ${MADE:-the name of a world}"
+    fail=1
+  fi
+  # and its folder on disk, after the start that undoes a move that never committed: one world.json
+  # under the home folder naming the world (the title alone could pass on a close made before the
+  # move began, on either build)
+  NAME="${MADE% · OnlyWorlds}"
+  KEPT="$(find "$HOME/ow-home/onlyworlds-atlas" -mindepth 2 -maxdepth 2 -name world.json 2>/dev/null | while read -r f; do grep -qF "\"$NAME\"" "$f" && echo "$f"; done)"
+  if [ -n "$NAME" ] && [ "$(echo "$KEPT" | grep -c .)" = 1 ]; then
+    say "Explore's world is on disk after a restart: $KEPT"
+  else
+    say "FAIL: after the restart, world.json files naming ${NAME:-the world} under ow-home/onlyworlds-atlas: $(echo "$KEPT" | grep -c .) (want 1)"
+    show find "$HOME/ow-home" -maxdepth 3
     fail=1
   fi
   section "browser storage in the app's data folder"
