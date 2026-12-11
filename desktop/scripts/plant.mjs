@@ -59,7 +59,7 @@ const FAULTS = [
   { id: 'any-path', row: 'confinement (P5)', file: 'desktop/src-tauri/src/fsops.rs',
     find: '    if !valid_child_name(&name) || is_staging_name(&name) {\n        return Err(FsError::bad_name());\n    }\n    let want_dir',
     put: '    // PLANTED: a bridge that opens any path (no name check, no grant check)\n    let want_dir',
-    also: [{ find: '            if lm.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 && !leads_inside(&store, &entry, &child) {\n                return Err(FsError::outside());\n            }\n            let m = fs::metadata(&child)', put: '            let m = fs::metadata(&child)' }],
+    also: [{ find: '            if is_link(&lm) && !leads_inside(&store, &entry, &child) {\n                return Err(FsError::outside());\n            }\n            let m = fs::metadata(&child)', put: '            let m = fs::metadata(&child)' }],
     build: ['shell-test'], specs: ['specs/confinement.spec.ts'] },
   { id: 'second-window', row: 'the lock (P4): a second launch', file: 'desktop/src-tauri/src/main.rs',
     find: '        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {',

@@ -15,7 +15,10 @@
   'use strict';
   const boot = window.__owBoot || {};
   try { delete window.__owBoot; } catch (_) { window.__owBoot = undefined; }
-  if (location.protocol !== 'http:' || location.hostname !== 'tauri.localhost' || window.top !== window) return;
+  // the app's own origin, written here by the shell: http://tauri.localhost on Windows, tauri://localhost elsewhere
+  let appOrigin = null;
+  try { appOrigin = new URL('__OW_APP_ORIGIN__'); } catch (_) { /* not written: the adapter installs nothing */ }
+  if (!appOrigin || location.protocol !== appOrigin.protocol || location.hostname !== appOrigin.hostname || window.top !== window) return;
   const internals = window.__TAURI_INTERNALS__;
   if (!internals || typeof internals.invoke !== 'function') return;
   const invokeRaw = internals.invoke.bind(internals);

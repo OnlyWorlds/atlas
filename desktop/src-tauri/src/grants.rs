@@ -64,7 +64,8 @@ pub struct Guard {
     /// Refused as a pick when picked exactly (home, the tops of Desktop, Documents, Downloads).
     pub exact: Vec<PathBuf>,
     /// P18: an exe run from anywhere but the installer's folder: its folder and its own file name
-    /// (lower case). That folder stays grantable; beside the exe nothing can be planted.
+    /// (lower case on Windows). That folder stays grantable; beside the exe nothing can be planted.
+    /// On Linux an AppImage's folder and its file's name.
     pub beside_exe: Option<(PathBuf, String)>,
 }
 
@@ -99,8 +100,12 @@ impl Guard {
         if !same_path(dir, parent) {
             return false;
         }
-        let n = p.file_name().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
-        n == *exe || n.ends_with(".exe") || n.ends_with(".dll") || SERVICE_FILES.contains(&n.as_str())
+        let raw = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        let n = raw.to_lowercase();
+        // the app's own file by its name folded on every system: the guard may hold the name
+        // lower-cased, and a case-folding mount off Windows reaches the file by either spelling
+        let own = n == exe.to_lowercase();
+        own || n.ends_with(".exe") || n.ends_with(".dll") || SERVICE_FILES.contains(&n.as_str())
     }
     /// P18: a path that holds the exe's folder (or is it): never removed whole.
     pub fn holds_exe(&self, p: &Path) -> bool {
@@ -115,6 +120,8 @@ pub struct Store {
     live: HashMap<String, Entry>,
     by_entry: HashMap<String, String>,
     vault: HashMap<String, Entry>,
+    /// Each grant's volume: whether it folds case (`folds_case`), asked once.
+    folds: HashMap<String, bool>,
 }
 
 pub fn random_hex(bytes: usize) -> String {
@@ -123,22 +130,65 @@ pub fn random_hex(bytes: usize) -> String {
     buf.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Components compared without regard to case (Windows), as the disk resolves them.
+/// Components compared as the disk resolves them: without regard to case where the volume holding
+/// `root` folds case (`folds_case`), exactly elsewhere.
 pub fn within(root: &Path, p: &Path) -> bool {
-    let r: Vec<String> = root.components().map(norm_component).collect();
-    let q: Vec<String> = p.components().map(norm_component).collect();
-    q.len() >= r.len() && r.iter().zip(q.iter()).all(|(a, b)| a == b)
+    let r: Vec<Component> = root.components().collect();
+    let q: Vec<Component> = p.components().collect();
+    if q.len() < r.len() {
+        return false;
+    }
+    // folded first: what differs there differs on every volume
+    if !r.iter().zip(q.iter()).all(|(a, b)| norm_component(*a, true) == norm_component(*b, true)) {
+        return false;
+    }
+    // the same but for case: one place only on a volume that folds case (always on Windows)
+    r.iter().zip(q.iter()).all(|(a, b)| norm_component(*a, false) == norm_component(*b, false)) || folds_case(root)
 }
 
-fn norm_component(c: Component) -> String {
-    match c {
+fn norm_component(c: Component, fold: bool) -> String {
+    let s = match c {
         Component::Prefix(p) => {
             // \\?\C: and C: are one disk
             let s = p.as_os_str().to_string_lossy().to_string();
-            s.trim_start_matches(r"\\?\").trim_start_matches(r"UNC\").to_lowercase()
+            s.trim_start_matches(r"\\?\").trim_start_matches(r"UNC\").to_string()
         }
-        other => other.as_os_str().to_string_lossy().to_lowercase(),
+        other => other.as_os_str().to_string_lossy().to_string(),
+    };
+    if fold { s.to_lowercase() } else { s }
+}
+
+/// Whether the volume holding `p` takes two spellings that differ only in case as one name.
+/// Windows: always (as the shell always took it).
+#[cfg(windows)]
+pub fn folds_case(_p: &Path) -> bool {
+    true
+}
+
+/// macOS: the volume is asked (`pathconf`, `_PC_CASE_SENSITIVE`), at `p` or the nearest folder
+/// above it that exists; a volume that cannot say is taken as the system's default, which folds.
+#[cfg(target_os = "macos")]
+pub fn folds_case(p: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let mut at = Some(p);
+    while let Some(q) = at {
+        if let Ok(c) = std::ffi::CString::new(q.as_os_str().as_bytes()) {
+            // SAFETY: a NUL-terminated path; pathconf only reads it.
+            let r = unsafe { libc::pathconf(c.as_ptr(), libc::_PC_CASE_SENSITIVE) };
+            if r >= 0 {
+                return r == 0;
+            }
+        }
+        at = q.parent();
     }
+    true
+}
+
+/// Linux and the other Unix systems: never (a case-insensitive mount there is rare, and is taken
+/// as the exact names it reports).
+#[cfg(all(not(windows), not(target_os = "macos")))]
+pub fn folds_case(_p: &Path) -> bool {
+    false
 }
 
 pub fn same_path(a: &Path, b: &Path) -> bool {
@@ -160,7 +210,7 @@ pub fn resolve_on_disk(p: &Path) -> std::io::Result<PathBuf> {
 
 impl Store {
     pub fn open(data_dir: PathBuf, guard: Guard) -> Store {
-        let mut s = Store { guard, data_dir, grants: vec![], live: HashMap::new(), by_entry: HashMap::new(), vault: HashMap::new() };
+        let mut s = Store { guard, data_dir, grants: vec![], live: HashMap::new(), by_entry: HashMap::new(), vault: HashMap::new(), folds: HashMap::new() };
         if let Ok(text) = fs::read_to_string(s.file()) {
             if let Ok(p) = serde_json::from_str::<Persisted>(&text) {
                 let stored = p.grants.len() + p.vault.len();
@@ -220,6 +270,7 @@ impl Store {
         }
         let id = if test { "test".to_string() } else { random_hex(8) };
         self.grants.retain(|g| g.id != id);
+        self.folds.remove(&id);
         self.grants.push(Grant { id: id.clone(), path, kind, test });
         if !test {
             self.persist()?;
@@ -235,9 +286,20 @@ impl Store {
         self.grants.iter().map(|g| g.path.clone()).collect()
     }
 
-    /// One token per entry (compared without regard to case).
+    /// Whether the grant's volume folds case (`folds_case`), asked once per grant.
+    fn grant_folds(&mut self, id: &str) -> bool {
+        if let Some(f) = self.folds.get(id) {
+            return *f;
+        }
+        let f = self.grant(id).map(|g| folds_case(&g.path)).unwrap_or(true);
+        self.folds.insert(id.to_string(), f);
+        f
+    }
+
+    /// One token per entry (compared without regard to case where the grant's volume folds case).
     pub fn mint(&mut self, entry: Entry) -> String {
-        let key = format!("{}|{}", entry.grant, entry.rel.iter().map(|s| s.to_lowercase()).collect::<Vec<_>>().join("\u{1}"));
+        let fold = self.grant_folds(&entry.grant);
+        let key = format!("{}|{}", entry.grant, entry.rel.iter().map(|s| if fold { s.to_lowercase() } else { s.clone() }).collect::<Vec<_>>().join("\u{1}"));
         if let Some(t) = self.by_entry.get(&key) {
             if self.live.get(t).map(|e| e == &entry).unwrap_or(false) {
                 return t.clone();
@@ -341,5 +403,85 @@ impl StagingJournal {
             }
         }
         n
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("ow-grants-test-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        fs::canonicalize(&d).unwrap()
+    }
+
+    /// Whether this volume takes two spellings that differ in case as one file, measured on the disk.
+    fn volume_folds(d: &Path) -> bool {
+        fs::write(d.join("CaseProbe"), b"x").unwrap();
+        fs::metadata(d.join("caseprobe")).is_ok()
+    }
+
+    #[test]
+    fn case_folds_on_windows_never_on_linux_and_as_the_volume_says_on_macos() {
+        let d = folder("case");
+        let measured = volume_folds(&d);
+        #[cfg(windows)]
+        assert!(folds_case(&d));
+        #[cfg(target_os = "macos")]
+        assert_eq!(folds_case(&d), measured, "pathconf against the disk");
+        #[cfg(all(not(windows), not(target_os = "macos")))]
+        assert!(!folds_case(&d), "measured on the disk: {measured}");
+        // a path that does not exist yet is asked at the folder above it
+        assert_eq!(folds_case(&d.join("not").join("yet")), folds_case(&d));
+        let _ = measured;
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn containment_folds_case_only_where_the_volume_does() {
+        let d = folder("within");
+        let upper = d.join("Worlds").join("Ana");
+        let lower = d.join("worlds").join("ana").join("elements");
+        assert!(within(&d.join("Worlds"), &upper.join("elements")), "the same spelling is always inside");
+        assert!(!within(&upper, &d.join("Worlds")), "a parent is never inside its child");
+        assert!(!within(&d.join("Worlds").join("An"), &upper), "a name's start is not the name");
+        assert_eq!(within(&upper, &lower), folds_case(&d), "another case is inside only where case folds");
+        assert_eq!(same_path(&d.join("A.json"), &d.join("a.json")), folds_case(&d));
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn one_token_per_entry_as_the_volume_spells_names() {
+        let d = folder("mint");
+        let mut s = Store::open(d.join("data"), Guard::default());
+        let grant = d.join("world");
+        fs::create_dir_all(&grant).unwrap();
+        let root = s.add_grant(grant, GrantKind::Directory, true).unwrap();
+        let g = s.entry(&root).unwrap().grant;
+        let a = s.mint(Entry { grant: g.clone(), rel: vec!["Ana.json".into()] });
+        assert_eq!(a, s.mint(Entry { grant: g.clone(), rel: vec!["Ana.json".into()] }), "the same entry, the same token");
+        let other = s.mint(Entry { grant: g.clone(), rel: vec!["ana.json".into()] });
+        // the other spelling gets its own token in every case (the live entry differs); where case does
+        // not fold, the first spelling keeps its token too
+        assert_ne!(a, other);
+        assert_eq!(s.mint(Entry { grant: g.clone(), rel: vec!["Ana.json".into()] }) == a, !folds_case(&d));
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn beside_the_exe_the_own_file_is_named_as_the_volume_compares() {
+        let d = folder("beside");
+        let g = Guard { app: vec![], exact: vec![], beside_exe: Some((d.clone(), "OnlyWorlds.AppImage".into())) };
+        assert!(g.guards_beside_exe(&d.join("OnlyWorlds.AppImage")));
+        assert!(g.guards_beside_exe(&d.join("onlyworlds.appimage")));
+        // the guard holds the name lower-cased (`guard()`): the binary's own spelling still matches
+        let lower = Guard { app: vec![], exact: vec![], beside_exe: Some((d.clone(), "onlyworlds".into())) };
+        assert!(lower.guards_beside_exe(&d.join("OnlyWorlds")));
+        assert!(g.guards_beside_exe(&d.join("helper.DLL")));
+        assert!(!g.guards_beside_exe(&d.join("notes.json")));
+        assert!(!g.guards_beside_exe(&d.join("sub").join("OnlyWorlds.AppImage")));
+        fs::remove_dir_all(&d).unwrap();
     }
 }

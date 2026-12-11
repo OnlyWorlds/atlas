@@ -14,11 +14,49 @@ use std::time::Duration;
 use tauri::webview::{NewWindowFeatures, NewWindowResponse};
 use tauri::{AppHandle, Manager, State, Url, Webview, WebviewUrl, WebviewWindowBuilder, Wry};
 
-pub const APP_HOST: &str = "tauri.localhost";
 const ACTION_ROUTES: [&str; 5] = ["#/open", "#/join", "#/try-demo", "#/start", "#/bring-in"];
 
+// ---- the two origins: where Tauri serves Atlas and the app's page, on each system ----
+
+/// Where Tauri serves a scheme of its own (tauri 2.12.7, `protocol::origin`, over http):
+/// `http://<scheme>.localhost` on Windows, `<scheme>://localhost` everywhere else.
+fn served_origin(scheme: &str, windows: bool) -> String {
+    if windows {
+        format!("http://{scheme}.localhost")
+    } else {
+        format!("{scheme}://localhost")
+    }
+}
+
+/// Atlas's origin: `http://tauri.localhost` on Windows, `tauri://localhost` on macOS and Linux.
+pub fn app_origin() -> &'static str {
+    static O: OnceLock<String> = OnceLock::new();
+    O.get_or_init(|| served_origin("tauri", cfg!(windows)))
+}
+
+/// The app's page's origin: `http://owwindow.localhost` on Windows, `owwindow://localhost` elsewhere.
+pub fn window_origin() -> &'static str {
+    static O: OnceLock<String> = OnceLock::new();
+    O.get_or_init(|| served_origin(WINDOW_SCHEME, cfg!(windows)))
+}
+
+/// The same scheme and host as `origin`, and no port.
+fn of_origin(u: &Url, origin: &str) -> bool {
+    let Ok(o) = Url::parse(origin) else { return false };
+    u.scheme() == o.scheme() && u.host_str() == o.host_str() && u.port().is_none()
+}
+
 pub fn is_app_origin(u: &Url) -> bool {
-    u.scheme() == "http" && u.host_str() == Some(APP_HOST) && u.port().is_none()
+    of_origin(u, app_origin())
+}
+
+/// The bridge's scripts (`adapter.js`, `observe.js`) hold this mark where Atlas's origin goes; each
+/// installs nothing on a page of another origin.
+const APP_ORIGIN_MARK: &str = "__OW_APP_ORIGIN__";
+
+/// A bridge script with Atlas's origin written in.
+pub fn with_app_origin(script: &str) -> String {
+    script.replace(APP_ORIGIN_MARK, app_origin())
 }
 
 /// A `blob:` address of the app's own origin (the page preview).
@@ -111,11 +149,54 @@ fn machine_guid() -> String {
     String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1)])
 }
 
-// port leg 2: the machine id from `/etc/machine-id` (then `/var/lib/dbus/machine-id`) on Linux and
-// `IOPlatformUUID` on macOS, else empty. Until then: empty, as on a Windows machine with no id.
-#[cfg(not(windows))]
+/// macOS: the machine's `IOPlatformUUID`, as `ioreg` prints it (the system's own program, by its
+/// full path); empty when it gives none, as on a Windows machine with no id.
+#[cfg(target_os = "macos")]
 fn machine_guid() -> String {
-    String::new()
+    std::process::Command::new("/usr/sbin/ioreg")
+        .args(["-rd1", "-c", "IOPlatformExpertDevice"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| ioreg_platform_uuid(&String::from_utf8_lossy(&o.stdout)))
+        .unwrap_or_default()
+}
+
+/// Linux and the other Unix systems: `/etc/machine-id`, then `/var/lib/dbus/machine-id`; else empty.
+#[cfg(all(not(windows), not(target_os = "macos")))]
+fn machine_guid() -> String {
+    first_machine_id(&[Path::new("/etc/machine-id"), Path::new("/var/lib/dbus/machine-id")])
+}
+
+/// The first of these files that holds an id, trimmed.
+#[cfg(any(all(not(windows), not(target_os = "macos")), test))]
+fn first_machine_id(files: &[&Path]) -> String {
+    files.iter().filter_map(|f| fs::read_to_string(f).ok()).map(|s| s.trim().to_string()).find(|s| !s.is_empty()).unwrap_or_default()
+}
+
+/// `"IOPlatformUUID" = "…"` in what `ioreg -rd1 -c IOPlatformExpertDevice` prints.
+#[cfg(any(target_os = "macos", test))]
+fn ioreg_platform_uuid(text: &str) -> String {
+    text.lines()
+        .find_map(|l| {
+            let (key, value) = l.split_once('=')?;
+            (key.trim() == "\"IOPlatformUUID\"").then(|| value.trim().trim_matches('"').to_string())
+        })
+        .unwrap_or_default()
+}
+
+/// Who runs the app, as the system names them: `USERNAME` on Windows.
+#[cfg(windows)]
+fn user_name() -> String {
+    std::env::var("USERNAME").unwrap_or_default()
+}
+
+/// Off Windows: `USERNAME` when it is set, else `USER`, else the user's number.
+#[cfg(not(windows))]
+fn user_name() -> String {
+    let set = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    // SAFETY: `getuid` reads the calling process's real user id; it cannot fail.
+    set("USERNAME").or_else(|| set("USER")).unwrap_or_else(|| unsafe { libc::getuid() }.to_string())
 }
 
 /// A copied data folder (another machine or user) never carries a live tab id: it is made anew there.
@@ -131,7 +212,7 @@ pub fn browser_id(data_dir: &Path) -> String {
 fn kept_id(data_dir: &Path, file_name: &str, prefix: &str) -> String {
     let file = data_dir.join(file_name);
     let machine = machine_guid();
-    let user = std::env::var("USERNAME").unwrap_or_default();
+    let user = user_name();
     if let Ok(t) = fs::read_to_string(&file).and_then(|s| serde_json::from_str::<TabId>(&s).map_err(std::io::Error::other)) {
         if t.machine == machine && t.user == user && !t.id.is_empty() {
             return t.id;
@@ -198,10 +279,48 @@ fn open_outside(u: &Url) {
             windows_sys::Win32::UI::Shell::ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), w.as_ptr(), std::ptr::null(), std::ptr::null(), 1);
         }
     }
-    // port leg 2: links opened through `tauri-plugin-opener` (an AppImage's environment cleaned
-    // before `xdg-open`). Until then nothing opens.
+    // off Windows: the system's own opener, as Windows's ShellExecuteW, and nothing told back
     #[cfg(not(windows))]
-    let _ = u;
+    let _ = open_with_system(u.as_str());
+}
+
+/// Off Windows: a link or a folder handed to the system's opener (`tauri-plugin-opener`'s
+/// functions; the plugin is not registered, so no page reaches it). In an AppImage on Linux,
+/// `xdg-open` is started here instead, with the AppImage's own folders taken out of its
+/// environment, so the browser or file manager it starts does not load the AppImage's libraries.
+#[cfg(not(windows))]
+fn open_with_system(target: &str) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    if let Some(appdir) = std::env::var_os("APPDIR").filter(|_| std::env::var_os("APPIMAGE").is_some()) {
+        let mut cmd = std::process::Command::new("xdg-open");
+        cmd.arg(target).env_clear().envs(outside_appimage(std::env::vars_os(), Path::new(&appdir)));
+        cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        return cmd.spawn().map(|_| ()).map_err(|e| e.to_string());
+    }
+    if target.contains("://") || target.starts_with("mailto:") {
+        tauri_plugin_opener::open_url(target, None::<&str>).map_err(|e| e.to_string())
+    } else {
+        tauri_plugin_opener::open_path(target, None::<&str>).map_err(|e| e.to_string())
+    }
+}
+
+/// An environment with an AppImage's own folders taken out: each entry of a list (`:` between
+/// entries) that lies inside `appdir` goes, a variable left empty goes, and the AppImage's own
+/// variables (`APPDIR`, `APPIMAGE`, `ARGV0`, `OWD`) go.
+#[cfg(any(target_os = "linux", test))]
+fn outside_appimage(vars: impl Iterator<Item = (std::ffi::OsString, std::ffi::OsString)>, appdir: &Path) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+    let appdir = appdir.to_string_lossy().trim_end_matches('/').to_string();
+    let inside = |entry: &str| !appdir.is_empty() && (entry == appdir || entry.starts_with(&format!("{appdir}/")));
+    vars.filter(|(k, _)| !matches!(k.to_str(), Some("APPDIR" | "APPIMAGE" | "ARGV0" | "OWD")))
+        .filter_map(|(k, v)| {
+            let s = v.to_string_lossy().to_string();
+            if !s.contains(&appdir) || appdir.is_empty() {
+                return Some((k, v));
+            }
+            let kept: Vec<&str> = s.split(':').filter(|e| !e.is_empty() && !inside(e)).collect();
+            (!kept.is_empty()).then(|| (k, std::ffi::OsString::from(kept.join(":"))))
+        })
+        .collect()
 }
 
 fn leaves_for_browser(u: &Url) -> bool {
@@ -268,13 +387,17 @@ pub const STRIP_JS: &str = include_str!("../../bridge/strip.js");
 
 /// The window's label; its two views are `chrome` (the app's page) and `atlas` (Atlas), §2b.
 pub const WINDOW: &str = "onlyworlds";
-/// The app's page's own origin (§2b): a scheme of the shell's own, `http://owwindow.localhost/` on Windows.
+/// The app's page's own origin (§2b): a scheme of the shell's own, `window_origin()`.
 pub const WINDOW_SCHEME: &str = "owwindow";
-pub const WINDOW_HOST: &str = "owwindow.localhost";
-pub const WINDOW_PAGE: &str = "http://owwindow.localhost/window/index.html";
+
+/// The app's page: `http://owwindow.localhost/window/index.html` on Windows.
+pub fn window_page() -> &'static str {
+    static P: OnceLock<String> = OnceLock::new();
+    P.get_or_init(|| format!("{}/window/index.html", window_origin()))
+}
 
 pub fn is_window_origin(u: &Url) -> bool {
-    u.scheme() == "http" && u.host_str() == Some(WINDOW_HOST) && u.port().is_none()
+    of_origin(u, window_origin())
 }
 
 /// The browser arguments both views share, so they share one web view environment and its one
@@ -351,11 +474,13 @@ pub fn build_window(app: &AppHandle, init_script: String) -> tauri::Result<(taur
     if let Ok(h) = window.hwnd() {
         let _ = WINDOW_HWND.set(h.0 as isize);
     }
+    #[cfg(not(windows))]
+    let _ = APP.set(app.clone());
     let inner = window.inner_size()?;
     let scale = window.scale_factor()?;
     let r = layout(inner.width as i64, inner.height as i64, scale);
     // the app's page: the window whole, its own origin, no drag and drop, no navigation, no new window
-    let chrome = tauri::webview::WebviewBuilder::new(crate::panel::CHROME, WebviewUrl::CustomProtocol(Url::parse(WINDOW_PAGE).unwrap()))
+    let chrome = tauri::webview::WebviewBuilder::new(crate::panel::CHROME, WebviewUrl::CustomProtocol(Url::parse(window_page()).unwrap()))
         .initialization_script_for_all_frames(STRIP_JS)
         .initialization_script(CHROME_JS)
         .disable_drag_drop_handler()
@@ -365,7 +490,7 @@ pub fn build_window(app: &AppHandle, init_script: String) -> tauri::Result<(taur
         .focused(!b.hidden)
         .on_navigation(|u| {
             log_navigation("chrome", u);
-            u.as_str() == WINDOW_PAGE
+            u.as_str() == window_page()
         })
         .on_new_window(|u, _| {
             log_navigation("chrome-new", &u);
@@ -379,7 +504,7 @@ pub fn build_window(app: &AppHandle, init_script: String) -> tauri::Result<(taur
         // WebView2's own roads off in every frame first (SHOULD-6), then the adapter in the main frame
         .initialization_script_for_all_frames(STRIP_JS)
         .initialization_script(init_script)
-        .initialization_script(OBSERVE_JS)
+        .initialization_script(with_app_origin(OBSERVE_JS))
         .disable_drag_drop_handler()
         // WebView2 keeps its profile in an EBWebView folder it makes inside this one
         .data_directory(b.data_dir.clone())
@@ -511,10 +636,22 @@ pub fn flash_for_question() {
     }
 }
 
-// port leg 2: the window asks for attention through Tauri's `request_user_attention`. Until then
-// nothing flashes.
+/// The app, kept when the window is made, so the flash reaches its window without being handed it.
 #[cfg(not(windows))]
-pub fn flash_for_question() {}
+static APP: OnceLock<AppHandle> = OnceLock::new();
+
+/// Off Windows: the window asks for attention (the Dock's icon on macOS, the window list's mark on
+/// Linux); the system ends it when the window comes forward, and does nothing when it is in front
+/// already. A setter: it posts to the main thread and never waits, and nothing is read back.
+#[cfg(not(windows))]
+pub fn flash_for_question() {
+    if boot().hidden {
+        return;
+    }
+    if let Some(w) = APP.get().and_then(|a| a.get_window(WINDOW)) {
+        let _ = w.request_user_attention(Some(tauri::UserAttentionType::Informational));
+    }
+}
 
 /// `F6`: focus to the other view, to where it last was there or else its first press (§2k).
 pub fn focus_view(app: &AppHandle, label: &str) {
@@ -548,11 +685,12 @@ pub fn show_in_explorer(file: &Path) -> Result<(), String> {
         let explorer = windows_folder().ok_or_else(|| "no Windows folder".to_string())?.join("explorer.exe");
         std::process::Command::new(explorer).raw_arg(format!("/select,\"{shown}\"")).spawn().map(|_| ()).map_err(|e| e.to_string())
     }
-    // port leg 2: the file shown in the system's file manager through `tauri-plugin-opener`.
-    // Until then: refused, nothing opens.
+    // off Windows: the system's file manager with the file selected (Finder on macOS; on Linux the
+    // file manager's own D-Bus road, else its folder through the desktop portal)
     #[cfg(not(windows))]
     {
-        Err(format!("Showing {shown} is not on this system yet."))
+        let _ = shown;
+        tauri_plugin_opener::reveal_item_in_dir(file).map_err(|e| e.to_string())
     }
 }
 
@@ -702,6 +840,11 @@ pub fn guard() -> crate::grants::Guard {
     let exact = exact_folders();
     let mut app = vec![b.data_dir.clone()];
     app.extend(service_folders());
+    // off Windows: the app where the system put it, the `.app` on macOS and the AppImage on Linux
+    #[cfg(not(windows))]
+    if let Some(g) = install_guard(app.clone(), exact.clone(), unix_install()) {
+        return g;
+    }
     // P18: the install folder is fenced whole only when the exe runs from the installer's own folder;
     // anywhere else (a test exe in place, a bare exe in Downloads) its folder stays grantable, and
     // only an .exe, a .dll, the exe's own file or the service's three files beside it are refused.
@@ -756,11 +899,71 @@ fn recorded_install_folder() -> Option<PathBuf> {
     (!s.is_empty()).then(|| PathBuf::from(s))
 }
 
-// port leg 2: the install folder from the bundle (the `.app` on macOS) or `$APPIMAGE` on Linux,
-// never the running mount. Until then: none recorded, so only the default is fenced whole.
+/// Off Windows no installer records a folder: where the app lives is read from the bundle or
+/// `$APPIMAGE` (`unix_install`), and `guard()` fences that before it asks this.
 #[cfg(not(windows))]
 fn recorded_install_folder() -> Option<PathBuf> {
     None
+}
+
+/// Where the app lives off Windows, as the system put it there.
+#[cfg(any(not(windows), test))]
+#[derive(Debug, PartialEq)]
+// each system makes one of the two; the tests make both
+#[cfg_attr(not(test), allow(dead_code))]
+enum UnixInstall {
+    /// macOS: the `.app` the program runs from, fenced whole.
+    Bundle(PathBuf),
+    /// Linux: the AppImage's own file (`$APPIMAGE`), never the read-only mount the program runs
+    /// from; its folder stays grantable, the file is never written, replaced or removed.
+    AppImage(PathBuf),
+}
+
+#[cfg(target_os = "macos")]
+fn unix_install() -> Option<UnixInstall> {
+    let exe = std::env::current_exe().ok()?;
+    let exe = fs::canonicalize(&exe).unwrap_or(exe);
+    bundle_of(&exe).map(UnixInstall::Bundle)
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
+fn unix_install() -> Option<UnixInstall> {
+    let f = appimage_file(std::env::var_os("APPIMAGE"))?;
+    Some(UnixInstall::AppImage(fs::canonicalize(&f).unwrap_or(f)))
+}
+
+/// The `.app` a program runs from: `<name>.app/Contents/MacOS/<program>`.
+#[cfg(any(target_os = "macos", test))]
+fn bundle_of(exe: &Path) -> Option<PathBuf> {
+    let macos = exe.parent()?;
+    let contents = macos.parent()?;
+    let app = contents.parent()?;
+    let fits = macos.file_name()? == "MacOS" && contents.file_name()? == "Contents" && app.extension()? == "app";
+    fits.then(|| app.to_path_buf())
+}
+
+/// `$APPIMAGE`, when it names a file by its full path.
+#[cfg(any(all(not(windows), not(target_os = "macos")), test))]
+fn appimage_file(v: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let p = PathBuf::from(v.filter(|s| !s.is_empty())?);
+    (p.is_absolute() && p.file_name().is_some()).then_some(p)
+}
+
+/// The guard for an app the system put somewhere (None: none found, and `guard()` goes on as on
+/// Windows): a bundle joins the app's own folders; an AppImage's file is fenced as the exe is
+/// when it runs outside the installer's folder (P18).
+#[cfg(any(not(windows), test))]
+fn install_guard(mut app: Vec<PathBuf>, exact: Vec<PathBuf>, install: Option<UnixInstall>) -> Option<crate::grants::Guard> {
+    match install? {
+        UnixInstall::Bundle(bundle) => {
+            app.push(bundle);
+            Some(crate::grants::Guard { app, exact, beside_exe: None })
+        }
+        UnixInstall::AppImage(file) => {
+            let (dir, name) = (file.parent()?.to_path_buf(), file.file_name()?.to_string_lossy().to_string());
+            Some(crate::grants::Guard { app, exact, beside_exe: Some((dir, name)) })
+        }
+    }
 }
 
 /// Whether this exe runs from the installer's folder: the one its own key records (a folder the
@@ -1000,12 +1203,10 @@ pub fn reveal_folder(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsR
         }
         Ok(())
     }
-    // port leg 2: the folder opened in the system's file manager through `tauri-plugin-opener`.
-    // Until then: refused, nothing opens.
+    // off Windows: the folder opened in the system's file manager, a refusal worded as Windows's
     #[cfg(not(windows))]
     {
-        let _ = shown;
-        Err(FsError::not_allowed("Opening a folder is not on this system yet."))
+        open_with_system(&shown).map_err(|_| FsError::new("NotAllowedError", "The file manager did not open the folder."))
     }
 }
 
@@ -1025,11 +1226,175 @@ fn explorer_path(verbatim: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{explorer_path, fenced_whole};
-    use std::path::{Path, PathBuf};
+    use super::*;
+
+    #[test]
+    fn origins_follow_tauris_rule_on_each_system() {
+        // the rule, both forms, on every system
+        assert_eq!(served_origin("tauri", true), "http://tauri.localhost");
+        assert_eq!(served_origin("tauri", false), "tauri://localhost");
+        assert_eq!(served_origin(WINDOW_SCHEME, true), "http://owwindow.localhost");
+        assert_eq!(served_origin(WINDOW_SCHEME, false), "owwindow://localhost");
+        // this system's strings: Windows's are the ones the shell always used
+        #[cfg(windows)]
+        {
+            assert_eq!(app_origin(), "http://tauri.localhost");
+            assert_eq!(window_origin(), "http://owwindow.localhost");
+            assert_eq!(window_page(), "http://owwindow.localhost/window/index.html");
+        }
+        #[cfg(not(windows))]
+        {
+            assert_eq!(app_origin(), "tauri://localhost");
+            assert_eq!(window_origin(), "owwindow://localhost");
+            assert_eq!(window_page(), "owwindow://localhost/window/index.html");
+        }
+        // the page's address reads back as itself (the chrome view's navigation compares strings)
+        assert_eq!(Url::parse(window_page()).unwrap().as_str(), window_page());
+    }
+
+    #[test]
+    fn only_this_systems_origin_is_the_apps() {
+        let url = |s: &str| Url::parse(s).unwrap();
+        assert!(is_app_origin(&url(&format!("{}/index.html#/w/x", app_origin()))));
+        assert!(is_window_origin(&url(window_page())));
+        assert!(!is_app_origin(&url(window_page())), "the app's page is not Atlas");
+        assert!(!is_window_origin(&url(&format!("{}/index.html", app_origin()))), "Atlas is not the app's page");
+        // the other system's form, a port, another host: never the app's
+        let other = served_origin("tauri", !cfg!(windows));
+        assert!(!is_app_origin(&url(&format!("{other}/index.html"))), "{other}");
+        assert!(!is_app_origin(&url("http://tauri.localhost:8080/")));
+        assert!(!is_app_origin(&url("tauri://localhost:8080/")));
+        assert!(!is_app_origin(&url("https://tauri.localhost/")));
+        assert!(!is_app_origin(&url("http://evil.example/")));
+        // the page preview's blob address of the app's own origin
+        assert!(is_app_blob(&url(&format!("blob:{}/0b0c", app_origin()))));
+        assert!(!is_app_blob(&url("blob:http://evil.example/0b0c")));
+    }
+
+    #[test]
+    fn the_bridge_scripts_get_this_systems_origin() {
+        for script in [OBSERVE_JS, include_str!("../../bridge/adapter.js")] {
+            assert!(script.contains(APP_ORIGIN_MARK), "the mark is in the script");
+            let s = with_app_origin(script);
+            assert!(!s.contains(APP_ORIGIN_MARK));
+            assert!(s.contains(&format!("new URL('{}')", app_origin())), "{}", app_origin());
+        }
+    }
+
+    #[test]
+    fn machine_ids_off_windows() {
+        let ioreg = "+-o J314sAP  <class IOPlatformExpertDevice, id 0x100000254>\n    {\n      \"IOPlatformSerialNumber\" = \"XYZ\"\n      \"IOPlatformUUID\" = \"1A2B3C4D-0000-1111-2222-333344445555\"\n    }\n";
+        assert_eq!(ioreg_platform_uuid(ioreg), "1A2B3C4D-0000-1111-2222-333344445555");
+        assert_eq!(ioreg_platform_uuid("nothing here"), "");
+        let d = std::env::temp_dir().join(format!("ow-machine-id-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let (etc, dbus, missing) = (d.join("etc-machine-id"), d.join("dbus-machine-id"), d.join("none"));
+        fs::write(&dbus, "dbus0123\n").unwrap();
+        // the first file missing or empty, the second read
+        assert_eq!(first_machine_id(&[&missing, &dbus]), "dbus0123");
+        fs::write(&etc, "\n").unwrap();
+        assert_eq!(first_machine_id(&[&etc, &dbus]), "dbus0123");
+        fs::write(&etc, "etc4567\n").unwrap();
+        assert_eq!(first_machine_id(&[&etc, &dbus]), "etc4567");
+        assert_eq!(first_machine_id(&[&missing]), "");
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn the_user_is_named() {
+        // every system names who runs the app; off Windows `USER` stands in for `USERNAME`
+        #[cfg(not(windows))]
+        assert!(!user_name().is_empty());
+        #[cfg(windows)]
+        assert_eq!(user_name(), std::env::var("USERNAME").unwrap_or_default());
+    }
+
+    #[test]
+    fn an_appimages_folders_leave_the_opener_environment() {
+        use std::ffi::OsString;
+        let o = |s: &str| OsString::from(s);
+        let vars = vec![
+            (o("PATH"), o("/tmp/.mount_OnlyWo/usr/bin:/usr/local/bin:/usr/bin")),
+            (o("LD_LIBRARY_PATH"), o("/tmp/.mount_OnlyWo/usr/lib")),
+            (o("XDG_DATA_DIRS"), o("/tmp/.mount_OnlyWo/usr/share:/usr/share")),
+            (o("GSETTINGS_SCHEMA_DIR"), o("/tmp/.mount_OnlyWo/usr/share/glib-2.0/schemas")),
+            (o("APPDIR"), o("/tmp/.mount_OnlyWo")),
+            (o("APPIMAGE"), o("/home/ana/OnlyWorlds.AppImage")),
+            (o("HOME"), o("/home/ana")),
+            // a folder whose name starts as the mount's does is not inside it
+            (o("NOTES"), o("/tmp/.mount_OnlyWorlds-notes")),
+        ];
+        let out = outside_appimage(vars.into_iter(), Path::new("/tmp/.mount_OnlyWo"));
+        let get = |k: &str| out.iter().find(|(n, _)| n == k).map(|(_, v)| v.to_string_lossy().to_string());
+        assert_eq!(get("PATH").as_deref(), Some("/usr/local/bin:/usr/bin"));
+        assert_eq!(get("XDG_DATA_DIRS").as_deref(), Some("/usr/share"));
+        assert_eq!(get("HOME").as_deref(), Some("/home/ana"));
+        assert_eq!(get("NOTES").as_deref(), Some("/tmp/.mount_OnlyWorlds-notes"));
+        for gone in ["LD_LIBRARY_PATH", "GSETTINGS_SCHEMA_DIR", "APPDIR", "APPIMAGE"] {
+            assert_eq!(get(gone), None, "{gone}");
+        }
+    }
+
+    #[test]
+    fn where_the_app_lives_off_windows() {
+        let exe = Path::new("/Applications/OnlyWorlds.app/Contents/MacOS/onlyworlds-desktop");
+        assert_eq!(bundle_of(exe), Some(PathBuf::from("/Applications/OnlyWorlds.app")));
+        assert_eq!(bundle_of(Path::new("/Users/ana/target/debug/onlyworlds-desktop")), None);
+        assert_eq!(bundle_of(Path::new("/Applications/OnlyWorlds/Contents/MacOS/onlyworlds-desktop")), None);
+        // $APPIMAGE: a file by its full path, never a relative or empty one
+        let full = std::env::temp_dir().join("OnlyWorlds.AppImage");
+        assert_eq!(appimage_file(Some(full.clone().into_os_string())), Some(full));
+        assert_eq!(appimage_file(Some("OnlyWorlds.AppImage".into())), None);
+        assert_eq!(appimage_file(Some("".into())), None);
+        assert_eq!(appimage_file(None), None);
+    }
+
+    #[test]
+    fn the_fence_covers_the_bundle_whole_and_the_appimages_file() {
+        let root = std::env::temp_dir().join("ow-fence-test");
+        let data = root.join("data");
+        let apps = root.join("Applications");
+        // a bundle: fenced whole, a folder holding it is never granted
+        let bundle = apps.join("OnlyWorlds.app");
+        let g = install_guard(vec![data.clone()], vec![], Some(UnixInstall::Bundle(bundle.clone()))).unwrap();
+        assert!(g.touches_app(&bundle.join("Contents").join("Info.plist")));
+        assert!(g.refuses_file(&bundle.join("Contents").join("MacOS").join("onlyworlds-desktop")));
+        assert!(g.refuses_folder(&apps), "a folder holding the bundle");
+        assert!(!g.refuses_folder(&root.join("Worlds")));
+        // an AppImage: its file never written, replaced or removed; its folder stays grantable
+        let downloads = root.join("Downloads");
+        let image = downloads.join("OnlyWorlds.AppImage");
+        let g = install_guard(vec![data.clone()], vec![], Some(UnixInstall::AppImage(image.clone()))).unwrap();
+        assert!(g.refuses_file(&image));
+        assert!(g.guards_beside_exe(&image));
+        assert!(g.holds_exe(&downloads));
+        assert!(!g.refuses_folder(&downloads), "the AppImage's folder stays grantable");
+        assert!(!g.refuses_file(&downloads.join("notes.json")));
+        // none found: the guard goes on as on Windows
+        assert!(install_guard(vec![data], vec![], None).is_none());
+    }
+
+    /// Gate 3's NOTE-Y on Unix paths: the same rule (the drive root is `/`).
+    #[cfg(not(windows))]
+    #[test]
+    fn a_recorded_install_folder_is_fenced_whole_only_where_it_holds_nothing_shared_unix() {
+        let home = PathBuf::from("/home/ana");
+        let exact = vec![home.clone(), home.join("Desktop"), home.join("Documents"), home.join("Downloads")];
+        let default = PathBuf::from("/home/ana/.local/share/Programs/OnlyWorlds");
+        let fenced = |exe_dir: &str, recorded: &str| fenced_whole(Path::new(exe_dir), Some(Path::new(recorded)), Some(&default), &exact);
+        assert!(fenced("/home/ana/.local/share/Programs/OnlyWorlds", "/home/ana/.local/share/Programs/OnlyWorlds"));
+        assert!(fenced("/opt/OnlyWorlds", "/opt/OnlyWorlds"));
+        assert!(!fenced("/home/ana", "/home/ana"), "the home folder fenced whole");
+        assert!(!fenced("/home/ana/Documents", "/home/ana/Documents"), "Documents fenced whole");
+        assert!(!fenced("/home", "/home"), "a folder holding the home folder fenced whole");
+        assert!(!fenced("/", "/"), "the root fenced whole");
+        assert!(!fenced("/home/ana/Downloads", "/opt/OnlyWorlds"));
+    }
 
     /// Gate 3's NOTE-Y: a recorded install folder is fenced whole only when it is not a drive root
     /// and neither is nor holds one of the exact folders; otherwise the exe's folder stays grantable.
+    #[cfg(windows)]
     #[test]
     fn a_recorded_install_folder_is_fenced_whole_only_where_it_holds_nothing_shared() {
         let home = PathBuf::from(r"C:\Users\Ana");

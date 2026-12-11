@@ -13,7 +13,10 @@
  */
 (() => {
   'use strict';
-  if (location.protocol !== 'http:' || location.hostname !== 'tauri.localhost' || window.top !== window) return;
+  // the app's own origin, written here by the shell: http://tauri.localhost on Windows, tauri://localhost elsewhere
+  let appOrigin = null;
+  try { appOrigin = new URL('__OW_APP_ORIGIN__'); } catch (_) { /* not written: nothing here installs */ }
+  if (!appOrigin || location.protocol !== appOrigin.protocol || location.hostname !== appOrigin.hostname || window.top !== window) return;
   const internals = window.__TAURI_INTERNALS__;
   if (!internals || typeof internals.invoke !== 'function') return;
   const invoke = internals.invoke.bind(internals);
