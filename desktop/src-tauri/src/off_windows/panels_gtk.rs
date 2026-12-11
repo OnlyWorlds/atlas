@@ -110,10 +110,29 @@ mod tests {
     /// view (under a display: the runner's `xvfb-run`), each call comes back with the answer the
     /// handler gave, Cancel included, and WebKitGTK showed none of its own. Without a display it
     /// says so and checks nothing.
+    ///
+    /// The check runs in a child process of this test binary (`webkit_check`): WebKitGTK's teardown
+    /// at the exit of a process whose GTK ran on a test thread aborts the process, so the child
+    /// leaves with `_exit` once its check held, and this test reads its verdict.
     #[test]
     fn a_pages_dialogs_come_back_with_the_handlers_answer() {
         if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
             eprintln!("no display: the WebKitGTK check is not run here");
+            return;
+        }
+        let out = std::process::Command::new(std::env::current_exe().expect("this test binary"))
+            .args(["--exact", "dialogs::panels::tests::webkit_check", "--nocapture", "--test-threads=1"])
+            .env("OW_WEBKIT_CHECK", "1")
+            .output()
+            .expect("the child starts");
+        let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success() && said.contains("WEBKIT CHECK HELD"), "the WebKitGTK check did not hold ({:?}):\n{said}", out.status);
+    }
+
+    /// The check itself, run only as `a_pages_dialogs_come_back_with_the_handlers_answer`'s child.
+    #[test]
+    fn webkit_check() {
+        if std::env::var_os("OW_WEBKIT_CHECK").is_none() {
             return;
         }
         gtk::init().expect("GTK starts under the display");
@@ -156,6 +175,10 @@ mod tests {
         assert_eq!(asked[0], (Kind::Alert, "Saved.".into(), "".into()));
         assert_eq!(asked[1], (Kind::Confirm, "Delete it?".into(), "".into()));
         assert_eq!(asked[2], (Kind::Prompt, "Name it".into(), "Moppetopia".into()));
-        unsafe { win.destroy() };
+        println!("WEBKIT CHECK HELD");
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+        // SAFETY: the process ends here, its check held; nothing of it is read after
+        unsafe { libc::_exit(0) };
     }
 }

@@ -10,7 +10,8 @@ pub const TITLE: &str = "OnlyWorlds";
 /// A close while a world is still landing (Atlas's `beforeunload`).
 pub const LANDING_CLOSE: &str = "A world is still being saved inside the app. Close the app anyway? Changes that you made may not be saved.";
 pub const LANDING_CLOSE_YES: &str = "Close";
-/// A reload (F5) while a world is still landing.
+/// A reload (F5) while a world is still landing (WebKit on macOS asks the shell nothing for it).
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub const LANDING_RELOAD: &str = "A world is still being saved inside the app. Reload anyway? Changes that you made may not be saved.";
 pub const LANDING_RELOAD_YES: &str = "Reload";
 pub const CANCEL: &str = "Cancel";
