@@ -169,8 +169,9 @@ else
   # where each of the app's threads stands at the first screen (read when the screen or the close
   # goes wrong; gdb, when the runner has it)
   if command -v gdb >/dev/null; then
-    for p in $(pgrep -f 'usr/bin/OnlyWorlds'); do
-      sudo gdb -p "$p" -batch -ex 'thread apply all bt 40' >"$EVIDENCE/threads-linux-$p.txt" 2>&1
+    for p in $(pgrep -f 'OnlyWorlds|AppRun|WebKitWebProcess' | grep -v "^$$\$"); do
+      echo "== $(tr '\0' ' ' </proc/"$p"/cmdline 2>/dev/null)" >"$EVIDENCE/threads-linux-$p.txt"
+      sudo gdb -p "$p" -batch -ex 'thread apply all bt 40' >>"$EVIDENCE/threads-linux-$p.txt" 2>&1
     done
   fi
   # the close as a window manager sends it: WM_DELETE_WINDOW to the window (the virtual display runs

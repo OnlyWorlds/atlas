@@ -166,7 +166,13 @@ export function buildRunFile(version) {
   buildWindow();
   const args = ['tauri', 'build', '--config', JSON.stringify(overlayFile), '--bundles', mac ? 'app' : 'appimage'];
   if (target) args.push('--target', target);
-  run('npx', args, { cwd: DESKTOP });
+  // macOS: the release profile's `panic = "abort"` makes every frame unable to unwind, so an
+  // Objective-C exception WebKit raises inside wry's answer to a request the page has already
+  // dropped (`WKURLSchemeTask didFinish` on a stopped task) ends the app instead of reaching the
+  // catch wry puts around it (the first run file's start, 2026-12-11: abort on Atlas's first
+  // screen). The run file unwinds; Windows's builds keep the profile as it is.
+  const env = mac ? { CARGO_PROFILE_RELEASE_PANIC: 'unwind' } : {};
+  run('npx', args, { cwd: DESKTOP, env });
   const bundles = join(TARGET, ...(target ? [target] : []), 'release', 'bundle');
   const dir = join(OUT, 'bundle');
   // our own output folder, never a link (Unix's rmSync removes a link, not what it names)
