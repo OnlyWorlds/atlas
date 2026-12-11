@@ -163,9 +163,11 @@ else
   say "$(echo "$GST" | grep -c . ) plugins: $(echo "$GST" | tr '\n' ' ')"
   echo "$GST" | grep -q '^libgstautodetect\.so$' || { say "FAIL: no autodetect plugin (autoaudiosink) carried"; fail=1; }
   echo "$GST" | grep -q '^libgstlibav\.so$' && { say "FAIL: libav is carried"; fail=1; }
-  # the allowlist: the plugin files of GStreamer's base and good packages on this system, nothing else
-  ALLOW="$(dpkg -L gstreamer1.0-plugins-base gstreamer1.0-plugins-good 2>/dev/null | grep -E '/gstreamer-1\.0/libgst[^/]*\.so$' | xargs -r -n1 basename | sort -u)"
-  say "allowlist (dpkg -L gstreamer1.0-plugins-base gstreamer1.0-plugins-good): $(echo "$ALLOW" | grep -c .) plugins"
+  # the allowlist: the plugin files of GStreamer's core, base and good packages on this system,
+  # nothing else (build.mjs, GSTREAMER_PACKAGES)
+  PKGS="libgstreamer1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good"
+  ALLOW="$(dpkg -L $PKGS 2>/dev/null | grep -E '/gstreamer-1\.0/libgst[^/]*\.so$' | xargs -r -n1 basename | sort -u)"
+  say "allowlist (dpkg -L $PKGS): $(echo "$ALLOW" | grep -c .) plugins"
   if [ -z "$ALLOW" ]; then
     say "FAIL: no allowlist (dpkg -L listed no plugin of the two packages)"
     fail=1
@@ -221,6 +223,11 @@ else
     [ -n "$any" ] || say "  (no registry file)"
   }
   eval "$(dbus-launch --sh-syntax)"
+  # the home folder Explore will ask for, fresh, and the folder the app starts in; GTK's file
+  # chooser opens in that working folder (its startup-mode, from a GSettings keyfile of the
+  # runner's own, read by these starts only through GSETTINGS_BACKEND)
+  mkdir -p "$HOME/ow-home" "${XDG_CONFIG_HOME:-$HOME/.config}/glib-2.0/settings"
+  printf '[org/gtk/settings/file-chooser]\nstartup-mode=%s\n' "'cwd'" >"${XDG_CONFIG_HOME:-$HOME/.config}/glib-2.0/settings/keyfile"
   section "GStreamer's registry before the first start"
   registries
 
@@ -291,14 +298,13 @@ PY
     xdotool mousemove --window "$dlg" 20 20
     xdotool windowfocus "$dlg" 2>/dev/null
     sleep 1
-    xdotool key ctrl+l
-    sleep 1
-    xdotool type --delay 30 "$dir/"
-    sleep 1
+    # it opens in the app's working folder ($dir, startup-mode cwd): Open (Return) chooses it. Run 2
+    # of this road measured why: opened in Recent, a typed location leaves Open insensitive
     xdotool key Return
-    for _ in 1 2 3 4; do
+    for attempt in 1 2 3 4; do
       sleep 2
-      app_windows | grep -qx "$dlg" || { say "the folder dialog closed: $dir chosen"; return 0; }
+      app_windows | grep -qx "$dlg" || { say "the folder dialog closed after Return $attempt: $dir chosen"; return 0; }
+      [ "$attempt" = 1 ] && show import -window root "$EVIDENCE/explore-folder-dialog-after-return-linux.png"
       xdotool key Return
     done
     show import -window root "$EVIDENCE/explore-dialog-stuck-linux.png"
@@ -314,8 +320,8 @@ PY
     local n="$1" act="$2" log="$EVIDENCE/start-linux-$1.log" t
     START_LOGS="$START_LOGS $log"
     section "start $n ($act)"
-    say "how: $FUSE"
-    "$IMG" >"$log" 2>&1 &
+    say "how: $FUSE; from $HOME/ow-home, GSettings from the runner's keyfile"
+    (cd "$HOME/ow-home" && GSETTINGS_BACKEND=keyfile exec "$IMG") >"$log" 2>&1 &
     PID=$!
     say "started $IMG as pid $PID on $DISPLAY"
     win=""
