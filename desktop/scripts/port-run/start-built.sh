@@ -166,6 +166,8 @@ else
   show import -window root "$EVIDENCE/first-screen-linux-15s.png"
   sleep 15
   show import -window root "$EVIDENCE/first-screen-linux-30s.png"
+  section "the app's processes at the first screen"
+  ps -eo pid,ppid,rss,args | grep -E 'OnlyWorlds|AppRun|WebKit' | grep -v grep >>"$M"
   # where each of the app's threads stands at the first screen (read when the screen or the close
   # goes wrong; gdb, when the runner has it)
   if command -v gdb >/dev/null; then
