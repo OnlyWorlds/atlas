@@ -11,13 +11,19 @@
 //                                    -> the same installer with release/update.pub compiled in, so it
 //                                       asks the release line's feed (src-tauri/src/update.rs). The
 //                                       release hand signs it after; no build here holds a private key.
+//   node scripts/build.mjs shipped --bundle   (macOS and Linux only; Windows has --installer)
+//                                    -> macOS: desktop/out/bundle/OnlyWorlds.app and its zip,
+//                                       OnlyWorlds_<version>_aarch64.app.zip (ditto, as Finder makes one)
+//                                    -> Linux: desktop/out/bundle/OnlyWorlds_<version>_amd64.AppImage
+//                                       Unsigned run files of the shipped build, Atlas's version: no
+//                                       service (it is Windows-only), no updater key, no updater artifacts.
 //
 // Every build gives the service the version it gives the app (the bundle job, §2c, §8.4):
 // OW_SERVICE_VERSION, read by the service's program at compile time.
 //
 // Exported for build-update-pair.mjs: buildWeb(kind), buildShell(kind, opts).
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -135,11 +141,72 @@ export function placeExe(kind, built, exeName, serviceDir) {
   return join(dir, exeName);
 }
 
+/**
+ * Off Windows: the system's own run file of the shipped build (the web build already made), beside
+ * buildShell rather than through it, so no Windows build changes. macOS: an arm64 `.app` (the icon
+ * list gains icon.icns for this build only), copied to desktop/out/bundle and zipped there with
+ * ditto. Linux: an AppImage, made on the oldest system it is meant to run on (Ubuntu 22.04 in CI).
+ * Neither carries the service, an updater key or updater artifacts, and neither is signed.
+ */
+export function buildRunFile(version) {
+  const mac = process.platform === 'darwin';
+  if (!mac && process.platform !== 'linux') throw new Error(`--bundle makes the macOS and Linux run files; ${process.platform} has none`);
+  if (!mac && process.arch !== 'x64') throw new Error(`the AppImage is built on x64 (amd64), not ${process.arch}`);
+  const target = mac ? 'aarch64-apple-darwin' : null;
+  const overlay = {
+    mainBinaryName: 'OnlyWorlds',
+    // relative to src-tauri, as buildShell's
+    build: { frontendDist: '../out/web-shipped' },
+    version,
+    ...(mac ? { bundle: { icon: [...BASE.bundle.icon, 'icons/icon.icns'] } } : {}),
+  };
+  mkdirSync(OUT, { recursive: true });
+  const overlayFile = join(OUT, 'tauri.bundle.conf.json');
+  writeFileSync(overlayFile, JSON.stringify(overlay, null, 2));
+  buildWindow();
+  const args = ['tauri', 'build', '--config', JSON.stringify(overlayFile), '--bundles', mac ? 'app' : 'appimage'];
+  if (target) args.push('--target', target);
+  run('npx', args, { cwd: DESKTOP });
+  const bundles = join(TARGET, ...(target ? [target] : []), 'release', 'bundle');
+  const dir = join(OUT, 'bundle');
+  // our own output folder, never a link (Unix's rmSync removes a link, not what it names)
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  if (mac) {
+    const app = join(bundles, 'macos', 'OnlyWorlds.app');
+    if (!existsSync(app)) throw new Error('no .app at ' + app);
+    const placed = join(dir, 'OnlyWorlds.app');
+    run('ditto', [JSON.stringify(app), JSON.stringify(placed)]);
+    const zip = join(dir, `OnlyWorlds_${version}_aarch64.app.zip`);
+    run('ditto', ['-c', '-k', '--keepParent', JSON.stringify(placed), JSON.stringify(zip)]);
+    console.log(`built ${placed}\nbuilt ${zip}`);
+    return { app: placed, zip };
+  }
+  const name = `OnlyWorlds_${version}_amd64.AppImage`;
+  const made = join(bundles, 'appimage', name);
+  if (!existsSync(made)) {
+    const found = existsSync(join(bundles, 'appimage')) ? readdirSync(join(bundles, 'appimage')).join(', ') : 'no appimage folder';
+    throw new Error(`no ${name} in ${join(bundles, 'appimage')} (found: ${found})`);
+  }
+  const placed = join(dir, name);
+  copyFileSync(made, placed);
+  chmodSync(placed, 0o755);
+  console.log(`built ${placed}`);
+  return { appimage: placed };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const kind = process.argv[2];
   const installer = process.argv.includes('--installer');
   if (kind !== 'shipped' && kind !== 'test') throw new Error('usage: build.mjs shipped|test [--installer]');
   if (installer && kind !== 'shipped') throw new Error('--installer is for the shipped build only');
+  // the macOS and Linux run files (buildRunFile); Windows's own is the installer
+  const bundle = process.argv.includes('--bundle');
+  if (bundle && process.platform === 'win32') {
+    console.error('--bundle makes the macOS and Linux run files. On Windows, use --installer: node scripts/build.mjs shipped --installer');
+    process.exit(1);
+  }
+  if (bundle && (kind !== 'shipped' || installer || process.argv.includes('--release'))) throw new Error('--bundle is for the shipped build alone (no --installer, no --release)');
   const release = process.argv.includes('--release');
   if (release && !installer) throw new Error('--release is for the shipped installer only');
   // The release line's public half, compiled in only here (update.rs reads it at compile time); every
@@ -155,7 +222,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.env.CARGO_ENCODED_RUSTFLAGS = [process.env.CARGO_ENCODED_RUSTFLAGS, ...remaps].filter(Boolean).join('\x1f');
   }
   buildWeb(kind);
-  if (installer) {
+  if (bundle) {
+    // Atlas's own version, as the installer's; no service off Windows (rung one there is the shell alone)
+    buildRunFile(JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8')).version);
+  } else if (installer) {
     // The NSIS installer, unsigned and with no updater artifacts: for trying the app by hand, or with
     // --release the build the release hand signs. Its version is Atlas's own, and the service it
     // carries is built with it (the bundle job, §2a, §2c).
