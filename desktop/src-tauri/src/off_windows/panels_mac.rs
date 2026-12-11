@@ -41,14 +41,14 @@ fn string_of(s: *mut NSString) -> String {
 }
 
 unsafe extern "C-unwind" fn alert_panel(_this: *mut AnyObject, _cmd: Sel, _webview: *mut AnyObject, message: *mut NSString, _frame: *mut AnyObject, done: *mut Block<dyn Fn()>) {
-    let _ = show(Kind::Alert, &string_of(message), "");
+    let _ = shown(Kind::Alert, &string_of(message), "");
     if let Some(done) = unsafe { done.as_ref() } {
         done.call(());
     }
 }
 
 unsafe extern "C-unwind" fn confirm_panel(_this: *mut AnyObject, _cmd: Sel, _webview: *mut AnyObject, message: *mut NSString, _frame: *mut AnyObject, done: *mut Block<dyn Fn(Bool)>) {
-    let a = show(Kind::Confirm, &string_of(message), "");
+    let a = shown(Kind::Confirm, &string_of(message), "");
     if let Some(done) = unsafe { done.as_ref() } {
         done.call((Bool::new(a.ok),));
     }
@@ -56,14 +56,14 @@ unsafe extern "C-unwind" fn confirm_panel(_this: *mut AnyObject, _cmd: Sel, _web
 
 unsafe extern "C-unwind" fn leave_panel(_this: *mut AnyObject, _cmd: Sel, _webview: *mut AnyObject, _message: *mut NSString, _frame: *mut AnyObject, done: *mut Block<dyn Fn(Bool)>) {
     // the app's own words, never the page's (as on Windows and Linux)
-    let a = show(Kind::Leave, crate::words::LANDING_RELOAD, "");
+    let a = shown(Kind::Leave, crate::words::LANDING_RELOAD, "");
     if let Some(done) = unsafe { done.as_ref() } {
         done.call((Bool::new(a.ok),));
     }
 }
 
 unsafe extern "C-unwind" fn prompt_panel(_this: *mut AnyObject, _cmd: Sel, _webview: *mut AnyObject, prompt: *mut NSString, default: *mut NSString, _frame: *mut AnyObject, done: *mut Block<dyn Fn(*mut NSString)>) {
-    let a = show(Kind::Prompt, &string_of(prompt), &string_of(default));
+    let a = shown(Kind::Prompt, &string_of(prompt), &string_of(default));
     let Some(done) = (unsafe { done.as_ref() }) else { return };
     match a.text.filter(|_| a.ok) {
         Some(t) => {
@@ -129,8 +129,25 @@ pub fn install(_window: &Window, atlas: &Webview) {
     });
 }
 
+/// One panel, with an Objective-C exception out of it (WebKit's or AppKit's, from work its modal
+/// loop ran) caught here, never passed on into WebKit (NIT-C): the page is then answered no, and its
+/// completion handler is still called once.
+fn shown(kind: Kind, message: &str, default: &str) -> Answer {
+    crate::menu_mac::guarded("a script panel", || show(kind, message, default)).unwrap_or_else(Answer::no)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The tests: `show` throws an `NSException` on this thread, as work in its modal loop might.
+    static RAISE_IN_SHOW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// One panel, modal on the main thread. Off the main thread (never, from WebKit) it answers no.
 fn show(kind: Kind, message: &str, default: &str) -> Answer {
+    #[cfg(test)]
+    if RAISE_IN_SHOW.with(|r| r.get()) {
+        crate::menu_mac::throw_exception("OWTestPanelRaises");
+    }
     let Some(mtm) = MainThreadMarker::new() else { return Answer::no() };
     if super::hidden(kind, message) {
         return Answer::no();
@@ -228,5 +245,36 @@ mod tests {
         let done = block2::RcBlock::new(move |ok: Bool| g.lock().unwrap().push(format!("leave {}", ok.as_bool())));
         let _: () = unsafe { msg_send![&*obj, _webView: none, runBeforeUnloadConfirmPanelWithMessage: &*msg, initiatedByFrame: none, completionHandler: &*done] };
         assert_eq!(*got.lock().unwrap(), vec!["alert done".to_string(), "confirm false".into(), "prompt None".into(), "leave false".into()]);
+    }
+
+    /// NIT-C: an Objective-C exception inside a panel (here thrown by `show` itself) is caught in the
+    /// method, never passed on to WebKit: each of the four still calls the page's completion handler
+    /// once, with the web's "no".
+    #[test]
+    fn an_exception_inside_a_panel_answers_the_page_no() {
+        let cls = ClassBuilder::new(c"OWPanelsRaiseDelegate", NSObject::class()).expect("a fresh class").register();
+        assert_eq!(add_panels(cls), [true; 4]);
+        let obj: Retained<AnyObject> = unsafe { msg_send![cls, new] };
+        let msg = NSString::from_str("Delete it?");
+        let none = Option::<&AnyObject>::None;
+        let before = crate::menu_mac::CAUGHT.with(|c| c.get());
+        RAISE_IN_SHOW.with(|r| r.set(true));
+        let got: Arc<Mutex<Vec<String>>> = Arc::default();
+        let g = got.clone();
+        let done = block2::RcBlock::new(move || g.lock().unwrap().push("alert done".into()));
+        let _: () = unsafe { msg_send![&*obj, webView: none, runJavaScriptAlertPanelWithMessage: &*msg, initiatedByFrame: none, completionHandler: &*done] };
+        let g = got.clone();
+        let done = block2::RcBlock::new(move |ok: Bool| g.lock().unwrap().push(format!("confirm {}", ok.as_bool())));
+        let _: () = unsafe { msg_send![&*obj, webView: none, runJavaScriptConfirmPanelWithMessage: &*msg, initiatedByFrame: none, completionHandler: &*done] };
+        let g = got.clone();
+        let done = block2::RcBlock::new(move |t: *mut NSString| g.lock().unwrap().push(format!("prompt {:?}", unsafe { t.as_ref() }.map(|s| s.to_string()))));
+        let dflt = NSString::from_str("Moppetopia");
+        let _: () = unsafe { msg_send![&*obj, webView: none, runJavaScriptTextInputPanelWithPrompt: &*msg, defaultText: &*dflt, initiatedByFrame: none, completionHandler: &*done] };
+        let g = got.clone();
+        let done = block2::RcBlock::new(move |ok: Bool| g.lock().unwrap().push(format!("leave {}", ok.as_bool())));
+        let _: () = unsafe { msg_send![&*obj, _webView: none, runBeforeUnloadConfirmPanelWithMessage: &*msg, initiatedByFrame: none, completionHandler: &*done] };
+        RAISE_IN_SHOW.with(|r| r.set(false));
+        assert_eq!(*got.lock().unwrap(), vec!["alert done".to_string(), "confirm false".into(), "prompt None".into(), "leave false".into()]);
+        assert_eq!(crate::menu_mac::CAUGHT.with(|c| c.get()), before + 4, "each of the four caught its own exception");
     }
 }

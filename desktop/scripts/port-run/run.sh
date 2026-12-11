@@ -16,7 +16,11 @@
 # - macOS, a third start: the same `terminate:` with an unsaved change the test build holds: the
 #   shell's question shows as a sheet inside AppKit's wait, is pressed "Keep the window open", the
 #   reply is no and the app stays (alive 10 s later); a second `terminate:`, the change let go,
-#   then quits through the gate with a yes.
+#   then quits through the gate with a yes;
+# - macOS, a fourth start: the same `terminate:`, with the gate's start throwing an Objective-C
+#   exception once (`OW_DESKTOP_TEST_GATE_RAISES`) after it holds the gate: the exception is caught
+#   in the shell's own run-loop block, the gate's ceiling runs again and asks inside AppKit's wait,
+#   pressed keep, the reply is no and the app stays; the second `terminate:` quits with a yes.
 # Usage: run.sh <the test build's binary>
 set -u
 BIN="$1"
@@ -48,9 +52,12 @@ run_once() {
     kill -0 "$app" 2>/dev/null || break
     sleep 1
   done
-  if [ "$name" = terminate-unsaved ]; then
-    # the first terminate: comes at 20 s and is answered no; at 30 s the app must still run
-    while [ $(($(date +%s) - started)) -lt 30 ]; do sleep 1; done
+  if [ "$name" = terminate-unsaved ] || [ "$name" = terminate-raise ]; then
+    # the first terminate: comes at 20 s and is answered no (unsaved: at once; raise: after the
+    # gate's ceiling, near 32 s); a few seconds after that the app must still run
+    local alive_at=30
+    [ "$name" = terminate-raise ] && alive_at=40
+    while [ $(($(date +%s) - started)) -lt $alive_at ]; do sleep 1; done
     if kill -0 "$app" 2>/dev/null; then echo "alive after the no: yes" >"$data/alive.log"; else echo "alive after the no: no" >"$data/alive.log"; fi
   fi
   if [ "$OS" = Darwin ]; then
@@ -164,10 +171,18 @@ if os_name == "Darwin":
         if "tao: a main-thread task ran (a quit waiting: true)" not in menu:
             bad.append("no main-thread task of tao's ran while AppKit waited")
         replies = [l for l in lines if l.startswith("reply: ")]
-        want_replies = (["reply: no, the app stays"] if name == "terminate-unsaved" else []) + ["reply: yes, the app quits"]
+        want_replies = (["reply: no, the app stays"] if name in ("terminate-unsaved", "terminate-raise") else []) + ["reply: yes, the app quits"]
         if replies != want_replies:
             bad.append(f"the replies were {replies!r}, not {want_replies!r}")
-    if name == "terminate-unsaved":
+    if name == "terminate-raise":
+        # NIT-C: the exception thrown in the gate's start is caught in the run loop's block, the
+        # gate's ceiling starts again, and its question comes inside AppKit's wait
+        for want in ("the gate's start throws an exception (the test build)",
+                     "exception caught in a block of the run loop",
+                     "the gate's ceiling started again after the exception"):
+            if want not in menu:
+                bad.append(f"menu.log lacks {want!r}")
+    if name in ("terminate-unsaved", "terminate-raise"):
         if not any("the shell's question shown as a sheet (a quit waiting: true); pressed: keep" in l for l in menu.splitlines()):
             bad.append("the shell's question was not shown and pressed inside AppKit's wait")
         try:
@@ -190,6 +205,7 @@ if [ "$OS" = Darwin ]; then
   run_once quit-key OW_DESKTOP_TEST_LEAVE_CLICK=1 OW_DESKTOP_TEST_QUIT_KEY_MS=30000
   run_once terminate OW_DESKTOP_TEST_TERMINATE_MS=20000
   run_once terminate-unsaved OW_DESKTOP_TEST_TERMINATE_MS=20000 OW_DESKTOP_TEST_UNSAVED=1 OW_DESKTOP_TEST_TERMINATE_AGAIN_MS=40000
+  run_once terminate-raise OW_DESKTOP_TEST_TERMINATE_MS=20000 OW_DESKTOP_TEST_GATE_RAISES=1 OW_DESKTOP_TEST_TERMINATE_AGAIN_MS=50000
 else
   run_once dialogs
 fi

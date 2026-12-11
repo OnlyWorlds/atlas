@@ -132,7 +132,8 @@ fn on_main_loop<F: FnOnce() + Send + 'static>(work: F) {
     let work = std::sync::Mutex::new(Some(work));
     let block = block2::RcBlock::new(move || {
         if let Some(w) = work.lock().ok().and_then(|mut w| w.take()) {
-            w();
+            // an Objective-C exception out of the work (the gate's start, the reply) stops here
+            let _ = guarded("a block of the run loop", w);
         }
     });
     // SAFETY: the main run loop is valid for the process's life; CFRunLoopPerformBlock copies the
@@ -158,7 +159,23 @@ fn on_main_loop<F: FnOnce() + Send + 'static>(work: F) {
 /// still replies to it. While AppKit waits, the run loop's common modes keep turning: tao's own
 /// main-thread tasks ran in the wait on the runner (`port-run`, `menu.log`), and the page's flush,
 /// the shell's question and the reply are proven there end to end.
+///
+/// An Objective-C exception inside is caught here (NIT-C): the quit is answered Cancel, and a wait
+/// this call opened is closed.
 unsafe extern "C-unwind" fn should_terminate(_this: *mut objc2::runtime::AnyObject, _cmd: objc2::runtime::Sel, _sender: *mut objc2::runtime::AnyObject) -> usize {
+    let opened = std::cell::Cell::new(false);
+    match guarded("applicationShouldTerminate:", || should_terminate_inner(&opened)) {
+        Some(r) => r,
+        None => {
+            if opened.get() {
+                LATER.store(false, std::sync::atomic::Ordering::SeqCst);
+            }
+            TERMINATE_CANCEL
+        }
+    }
+}
+
+fn should_terminate_inner(opened: &std::cell::Cell<bool>) -> usize {
     use std::sync::atomic::Ordering;
     let Some(app) = APP.get() else { return TERMINATE_NOW };
     let gate = app.state::<crate::shell::Gate>();
@@ -180,14 +197,16 @@ unsafe extern "C-unwind" fn should_terminate(_this: *mut objc2::runtime::AnyObje
         test_log("should-terminate: cancel, a quit already waits for the gate");
         return TERMINATE_CANCEL;
     }
+    opened.set(true);
     test_log("should-terminate: later, through the gate");
     #[cfg(feature = "test-build")]
     test_ping_during_wait(app);
     let app = app.clone();
     on_main_loop(move || {
         // a gate (or an install) that started since has the window: this quit is answered no, and
-        // that gate does what it does
-        if !crate::shell::start_gate(&app, "close") {
+        // that gate does what it does (it never replies to this quit: only the gate started here
+        // does, NIT-A)
+        if !crate::shell::start_terminate_gate(&app) {
             test_log("should-terminate: a gate was already running");
             reply_terminate(false);
         }
@@ -200,19 +219,92 @@ unsafe extern "C-unwind" fn should_terminate(_this: *mut objc2::runtime::AnyObje
 /// the app stays. Replied from the run loop (`on_main_loop`), which turns while AppKit waits. False when no
 /// `terminate:` waits (a close of the window's own, or the menu's Quit): the caller ends the app
 /// itself, or keeps it.
+///
+/// The wait is taken (`LATER` cleared) in the block that replies, on the main thread, as
+/// `should_terminate` reads it there (NIT-B): a `terminate:` that comes between the gate's answer
+/// and the reply finds the first still waiting and is answered Cancel, never this gate's no. Only
+/// the gate a `terminate:` started replies (`shell::answer`), so the wait is still open when the
+/// block runs; were it not, a yes still ends the app.
 pub fn reply_terminate(quit: bool) -> bool {
-    if !LATER.swap(false, std::sync::atomic::Ordering::SeqCst) {
+    if !LATER.load(std::sync::atomic::Ordering::SeqCst) {
         return false;
     }
-    test_log(if quit { "reply: yes, the app quits" } else { "reply: no, the app stays" });
     on_main_loop(move || {
         use objc2::MainThreadMarker;
         use objc2_app_kit::NSApplication;
+        if !LATER.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            test_log("reply: no quit waits any more");
+            if quit {
+                if let Some(app) = APP.get() {
+                    app.exit(0);
+                }
+            }
+            return;
+        }
+        test_log(if quit { "reply: yes, the app quits" } else { "reply: no, the app stays" });
         if let Some(mtm) = MainThreadMarker::new() {
             NSApplication::sharedApplication(mtm).replyToApplicationShouldTerminate(quit);
         }
     });
     true
+}
+
+/// `work`, with an Objective-C exception out of it caught here and not passed on into AppKit or
+/// WebKit (NIT-C): the macOS run file unwinds (`build.mjs`), so an exception that escapes wry's own
+/// catches would otherwise unwind through the shell's `C-unwind` methods and run-loop blocks. A
+/// caught exception is written to stderr and counts as the gate failing
+/// (`shell::gate_after_exception`), so `running` is never left held; `None` tells the caller to
+/// give its own safe answer.
+pub fn guarded<R>(what: &str, work: impl FnOnce() -> R) -> Option<R> {
+    match objc2::exception::catch(std::panic::AssertUnwindSafe(work)) {
+        Ok(r) => Some(r),
+        Err(e) => {
+            let reason = e.map(|e| format!("{e:?}")).unwrap_or_else(|| "nil".into());
+            eprintln!("an Objective-C exception in {what} was caught: {reason}");
+            test_log(&format!("exception caught in {what}"));
+            #[cfg(test)]
+            CAUGHT.with(|c| c.set(c.get() + 1));
+            if let Some(app) = APP.get() {
+                if crate::shell::gate_after_exception(app) {
+                    test_log("the gate's ceiling started again after the exception");
+                }
+            }
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The tests: how many exceptions `guarded` caught on this thread.
+    pub static CAUGHT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The test build: `OW_DESKTOP_TEST_GATE_RAISES=1` throws one Objective-C exception from the gate's
+/// start, after it holds `running` and before the page is asked (`shell::start_gate_for`).
+#[cfg(feature = "test-build")]
+pub fn test_raise_once() {
+    static RAISED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if std::env::var("OW_DESKTOP_TEST_GATE_RAISES").ok().as_deref() != Some("1") || RAISED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    test_log("the gate's start throws an exception (the test build)");
+    throw_exception("OWTestGateRaises");
+}
+
+/// An `NSException` thrown (the test build's and the tests' stand-in for WebKit's).
+#[cfg(any(feature = "test-build", test))]
+pub fn throw_exception(name: &str) {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    use objc2_foundation::NSString;
+    let name = NSString::from_str(name);
+    let reason = NSString::from_str("thrown on purpose");
+    let e: Option<Retained<objc2::exception::Exception>> = unsafe { msg_send![class!(NSException), exceptionWithName: &*name, reason: &*reason, userInfo: Option::<&AnyObject>::None] };
+    if let Some(e) = e {
+        objc2::exception::throw(e);
+    }
 }
 
 /// The test build: whether tao's own main-thread tasks (`run_on_main_thread`, as an update's hide
@@ -276,6 +368,8 @@ fn test_terminate(app: &AppHandle) {
     let Some(first) = ms("OW_DESKTOP_TEST_TERMINATE_MS") else { return };
     let again = ms("OW_DESKTOP_TEST_TERMINATE_AGAIN_MS");
     let unsaved = std::env::var("OW_DESKTOP_TEST_UNSAVED").ok().as_deref() == Some("1");
+    // a gate cut short by an exception ends in its ceiling's question, which is pressed keep too
+    let raises = std::env::var("OW_DESKTOP_TEST_GATE_RAISES").ok().as_deref() == Some("1");
     let app = app.clone();
     std::thread::spawn(move || {
         let started = std::time::Instant::now();
@@ -288,6 +382,8 @@ fn test_terminate(app: &AppHandle) {
         if unsaved {
             wait_until(first.saturating_sub(1000));
             test_unsaved(&app, true);
+            test_press_keep(&app);
+        } else if raises {
             test_press_keep(&app);
         }
         wait_until(first);
@@ -412,6 +508,21 @@ fn press_cmd_q() -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// NIT-C: work that ends without an exception gives its value; an `NSException` thrown inside is
+    /// caught by `guarded` (the test binary unwinds, as the macOS run file does), counted, and not
+    /// passed on: the caller gets `None` and goes on.
+    #[test]
+    fn an_objective_c_exception_is_caught_and_not_passed_on() {
+        assert_eq!(super::guarded("a test", || 7), Some(7));
+        let before = super::CAUGHT.with(|c| c.get());
+        let r: Option<u8> = super::guarded("a test", || {
+            super::throw_exception("OWTestGuarded");
+            1
+        });
+        assert_eq!(r, None);
+        assert_eq!(super::CAUGHT.with(|c| c.get()), before + 1);
+    }
+
     /// SHOULD-1: with the hook, a Rust panic on a worker thread ends the whole process by abort
     /// (SIGABRT), as under `panic = "abort"`, though this test binary unwinds. Run in a child of
     /// this test binary, so the abort ends only the child; the child says how far it got.

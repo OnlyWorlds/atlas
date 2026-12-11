@@ -733,6 +733,10 @@ pub struct Gate {
     pub answered: AtomicBool,
     /// Each gate's number: an answer counts only for the gate it was given for (SHOULD-1).
     pub gen: AtomicU32,
+    /// macOS: the number of the gate a `terminate:` started (0 when the running gate is another's).
+    /// Only that gate replies to the `terminate:` that waits (`menu_mac.rs`), so a gate of another
+    /// purpose (an update's) that fails never answers a quit it was not asked for.
+    pub terminate_gen: AtomicU32,
 }
 
 use crate::words;
@@ -740,6 +744,16 @@ use crate::words;
 /// Starts the close gate for `purpose`; false when a gate (or an install) already runs and this call
 /// started nothing (macOS: a `terminate:` answered Later then answers no, `menu_mac.rs`).
 pub fn start_gate(app: &AppHandle, purpose: &'static str) -> bool {
+    start_gate_for(app, purpose, false)
+}
+
+/// macOS: the gate a `terminate:` answered Later starts (`menu_mac.rs`); its outcome is the reply.
+#[cfg(target_os = "macos")]
+pub fn start_terminate_gate(app: &AppHandle) -> bool {
+    start_gate_for(app, "close", true)
+}
+
+fn start_gate_for(app: &AppHandle, purpose: &'static str, for_terminate: bool) -> bool {
     let gate = app.state::<Gate>();
     if gate.running.swap(true, Ordering::SeqCst) {
         return false;
@@ -747,6 +761,12 @@ pub fn start_gate(app: &AppHandle, purpose: &'static str) -> bool {
     *gate.purpose.lock().unwrap() = Some(purpose);
     gate.answered.store(false, Ordering::SeqCst);
     let gen = gate.gen.fetch_add(1, Ordering::SeqCst) + 1;
+    // set before the page is asked: an answer that comes inline (an eval that fails) reads it
+    gate.terminate_gen.store(if for_terminate { gen } else { 0 }, Ordering::SeqCst);
+    // the test build: an Objective-C exception thrown here, once, after `running` is held and
+    // before the page is asked (`OW_DESKTOP_TEST_GATE_RAISES=1`), as one from WebKit's eval would be
+    #[cfg(all(target_os = "macos", feature = "test-build"))]
+    crate::menu_mac::test_raise_once();
     if let Some(w) = app.get_webview(crate::panel::ATLAS) {
         let js = format!("window.__owShell ? window.__owShell.__gate('{purpose}', {gen}) : window.__TAURI_INTERNALS__.invoke('shell_leave', {{ outcome: 'failed', gen: {gen} }})");
         if w.eval(js).is_err() {
@@ -763,7 +783,12 @@ pub fn start_gate(app: &AppHandle, purpose: &'static str) -> bool {
             return true;
         }
     }
-    // the ceiling (§8: 10 s): the page did not answer, so the save did not land
+    ceiling(app, gen);
+    true
+}
+
+/// The ceiling (§8: 10 s): the page did not answer, so the save did not land.
+fn ceiling(app: &AppHandle, gen: u32) {
     let app2 = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(11_500));
@@ -773,6 +798,21 @@ pub fn start_gate(app: &AppHandle, purpose: &'static str) -> bool {
             answer(&app2, "failed", gen);
         }
     });
+}
+
+/// macOS: an Objective-C exception the shell's own code caught (an added method or a block of the
+/// run loop, `menu_mac::guarded`) counts as the gate failing. The exception may have cut a gate short
+/// after it held `running` and before its ceiling began (WebKit's eval throwing), so a gate that runs
+/// with no answer gets its ceiling again: its own answer, or the ceiling's "failed" after 11.5 s,
+/// lets `running` go. A second ceiling for a gate that has one changes nothing (each answers only an
+/// unanswered gate of its own number).
+#[cfg(target_os = "macos")]
+pub fn gate_after_exception(app: &AppHandle) -> bool {
+    let gate = app.state::<Gate>();
+    if !gate.running.load(Ordering::SeqCst) || gate.answered.load(Ordering::SeqCst) {
+        return false;
+    }
+    ceiling(app, gate.gen.load(Ordering::SeqCst));
     true
 }
 
@@ -824,10 +864,14 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
         (_, "landing") => ask(app, words::LANDING_CLOSE, words::LANDING_CLOSE_YES, words::CANCEL),
         _ => ask(app, words::LOST, words::LOST_YES, words::LOST_NO),
     };
-    // macOS: the person kept the work, so a quit the system asked for is answered no, before the
-    // gate lets go of `running`: a `terminate:` after that finds no wait still open
+    // macOS: only a gate a `terminate:` started answers it (NIT-A); a gate of another purpose that
+    // fails leaves the waiting quit to its own gate
     #[cfg(target_os = "macos")]
-    if !close {
+    let for_terminate = gate.terminate_gen.load(Ordering::SeqCst) == gen;
+    // macOS: the person kept the work, so a quit the system asked for is answered no, before the
+    // gate lets go of `running`: a `terminate:` in between is answered Cancel
+    #[cfg(target_os = "macos")]
+    if !close && for_terminate {
         crate::menu_mac::reply_terminate(false);
     }
     // Off Windows a gate that passed stays running into what follows it, the install of an update
@@ -853,7 +897,7 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
         // macOS: a quit the system asked for (`terminate:`, answered Later) is answered yes, and
         // AppKit ends the app
         #[cfg(target_os = "macos")]
-        if crate::menu_mac::reply_terminate(true) {
+        if for_terminate && crate::menu_mac::reply_terminate(true) {
             return;
         }
         app.exit(0);
