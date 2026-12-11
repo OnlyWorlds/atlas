@@ -6,8 +6,16 @@
 # (each file's size and sha256, `file`, the linked libraries, macOS's minimum version, what a first
 # start meets: quarantine, signature, Gatekeeper's answer; the start's log). It never copies the
 # run file itself there: a build anyone can download from a public repository is a release.
+# It reaches only what it started: the processes it reads are the app's own descendants, and a
+# keystroke goes only to the app when it is in front.
 # Usage: start-built.sh <evidence folder>   (Linux: run it under xvfb-run, which sets DISPLAY)
 set -u
+# a CI runner only: it sends keys and quits through System Events, reads processes by gdb as root
+# and writes in the app's real data folder, none of which belongs on a person's machine
+if [ -z "${CI:-}" ]; then
+  echo "start-built.sh runs on a CI runner only (CI is not set): it types keys, quits apps and attaches gdb, which a person's own session should never get from a script" >&2
+  exit 2
+fi
 EVIDENCE="$1"
 mkdir -p "$EVIDENCE"
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -26,6 +34,14 @@ show() {
 }
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi; }
 size() { if [ "$OS" = Darwin ]; then stat -f %z "$1"; else stat -c %s "$1"; fi; }
+# every process started under $1, its children's children included (never a search by name)
+descendants() {
+  local c
+  for c in $(pgrep -P "$1"); do
+    echo "$c"
+    descendants "$c"
+  done
+}
 file_facts() {
   say "$(basename "$1"): $(size "$1") bytes"
   say "sha256 $(sha "$1" | cut -d' ' -f1)"
@@ -85,21 +101,22 @@ if [ "$OS" = Darwin ]; then
   show screencapture -x "$EVIDENCE/first-screen-macos-15s.png"
   sleep 15
   show screencapture -x "$EVIDENCE/first-screen-macos-30s.png"
-  # the quit: Cmd+Q pressed through System Events on the app brought to the front; where the
-  # runner's osascript may not send keys, AppleScript's quit (an Apple event: `terminate:`)
+  # the quit: Cmd+Q pressed through System Events, only once the app (this pid) is the frontmost
+  # process, so the key can reach no other app
   how=""
-  if osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $PID) to true" >>"$M" 2>&1 \
-    && sleep 1 \
-    && osascript -e 'tell application "System Events" to keystroke "q" using command down' >>"$M" 2>&1; then
-    how="Cmd+Q through System Events"
-  fi
-  for _ in $(seq 1 20); do kill -0 "$PID" 2>/dev/null || break; sleep 1; done
-  if kill -0 "$PID" 2>/dev/null; then
-    if osascript -e 'tell application id "com.onlyworlds.desktop" to quit' >>"$M" 2>&1; then
-      how="${how:+$how did not end it; then }AppleScript's quit (an Apple event, terminate:)"
+  osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $PID) to true" >>"$M" 2>&1
+  sleep 1
+  front="$(osascript -e 'tell application "System Events" to unix id of first process whose frontmost is true' 2>>"$M")"
+  say "frontmost process: ${front:-none} (the app: $PID)"
+  if [ "$front" = "$PID" ]; then
+    if osascript -e 'tell application "System Events" to keystroke "q" using command down' >>"$M" 2>&1; then
+      how="Cmd+Q through System Events"
     fi
-    for _ in $(seq 1 30); do kill -0 "$PID" 2>/dev/null || break; sleep 1; done
+  else
+    say "FAIL: the app is not in front; no key sent"
+    fail=1
   fi
+  for _ in $(seq 1 30); do kill -0 "$PID" 2>/dev/null || break; sleep 1; done
   say "quit by: ${how:-nothing took}"
   if kill -0 "$PID" 2>/dev/null; then
     show screencapture -x "$EVIDENCE/not-quit-macos.png"
@@ -157,8 +174,13 @@ else
   PID=$!
   say "started $IMG as pid $PID on $DISPLAY"
   win=""
+  # the app's own window: one whose _NET_WM_PID is this pid (the AppImage's runtime execs the app
+  # in its place) or one of its descendants', never a window found by its title
   for _ in $(seq 1 60); do
-    win="$(xdotool search --onlyvisible --name 'OnlyWorlds' 2>/dev/null | head -1)"
+    for p in "$PID" $(descendants "$PID"); do
+      win="$(xdotool search --onlyvisible --pid "$p" 2>/dev/null | head -1)"
+      [ -n "$win" ] && break
+    done
     [ -n "$win" ] && break
     kill -0 "$PID" 2>/dev/null || break
     sleep 1
@@ -170,11 +192,12 @@ else
   sleep 15
   show import -window root "$EVIDENCE/first-screen-linux-30s.png"
   section "the app's processes at the first screen"
-  ps -eo pid,ppid,rss,args | grep -E 'OnlyWorlds|AppRun|WebKit' | grep -v grep >>"$M"
+  OURS="$PID $(descendants "$PID" | tr '\n' ' ')"
+  ps -o pid,ppid,rss,args -p "$(echo $OURS | tr ' ' ',')" >>"$M" 2>&1
   # where each of the app's threads stands at the first screen (read when the screen or the close
-  # goes wrong; gdb, when the runner has it)
+  # goes wrong; gdb, when the runner has it): the app and its descendants only
   if command -v gdb >/dev/null; then
-    for p in $(pgrep -f 'OnlyWorlds|AppRun|WebKitWebProcess' | grep -v "^$$\$"); do
+    for p in $OURS; do
       echo "== $(tr '\0' ' ' </proc/"$p"/cmdline 2>/dev/null)" >"$EVIDENCE/threads-linux-$p.txt"
       sudo gdb -p "$p" -batch -ex 'thread apply all bt 40' >>"$EVIDENCE/threads-linux-$p.txt" 2>&1
     done

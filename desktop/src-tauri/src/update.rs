@@ -223,8 +223,11 @@ pub fn gate_answered(app: &AppHandle, passed: bool) {
 ///
 /// Returns the hold (NIT-1): dropped before `restart()` is reached (an install that failed, or one
 /// that panicked and unwound), it shows the window again and frees the gate, so the app is never
-/// left hidden with no quit. The shipped build aborts on a panic (`panic = "abort"`), so there the
-/// process ends instead; the hold covers the builds that unwind.
+/// left hidden with no quit. A Rust panic never unwinds in a build that ships: Linux's AppImage
+/// keeps the release profile's `panic = "abort"`, and the macOS run file, built to unwind for wry's
+/// catch of WebKit's exceptions, aborts on a panic by its hook (`menu_mac::abort_on_panic`). There
+/// the process ends instead. The hold covers a failed install everywhere, and a panic only in the
+/// Linux builds that unwind (debug and test builds).
 #[cfg(not(windows))]
 fn hide_for_install(app: &AppHandle) -> InstallHold<impl FnOnce()> {
     use std::sync::atomic::Ordering;

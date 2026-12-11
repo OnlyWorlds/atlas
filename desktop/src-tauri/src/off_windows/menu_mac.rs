@@ -11,8 +11,10 @@
 //! panels are added to wry's): it answers Later and runs the gate, whose outcome replies (SHOULD-2):
 //! yes, and AppKit ends the app; no, when the person keeps unsaved work, and the app stays (a
 //! log-out is then stopped, and macOS says the app interrupted it). The gate's own exit, when no
-//! `terminate:` waits, goes through tao's `stop:`, never `terminate:`, so it does not come back here;
-//! once the gate let the window close, `terminate:` is answered Now.
+//! `terminate:` waits, goes through tao's `stop:`, never `terminate:`, so it does not come back here.
+//! A gate that let the window close holds `running` until the app has ended (an update put off with
+//! Later installs in that time, `install_on_close`), so a `terminate:` then is answered Cancel and
+//! the app ends by itself right after.
 //!
 //! The menu: the app menu (About, Services, Hide, Hide Others, Show All, Quit), Edit (Undo, Redo,
 //! Cut, Copy, Paste, Select All, so the text keys keep working in both views) and Window (Minimize,
@@ -88,6 +90,20 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// macOS: a Rust panic ends the process, as under the release profile's `panic = "abort"`. The
+/// macOS run file is built to unwind (`build.mjs`, `buildRunFile`) only so that wry's catch of an
+/// Objective-C exception (WebKit's, on a request the page dropped) can work; a Rust panic must
+/// still never unwind: not through a thread that dies with the gate's state set, nor out of the
+/// `C-unwind` methods added here and in `panels_mac.rs` into AppKit or WebKit. So the hook prints
+/// the panic as the default hook does, then aborts. Installed first thing at the start.
+pub fn abort_on_panic() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        default(info);
+        std::process::abort();
+    }));
+}
+
 /// The app, for `applicationShouldTerminate:` (a C function, with no state of its own).
 static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
 
@@ -133,8 +149,9 @@ fn on_main_loop<F: FnOnce() + Send + 'static>(work: F) {
 /// run loop in the modal panel mode, until the gate's outcome replies (`reply_terminate`): yes once
 /// the page's writes have landed or the person chose to lose them, and the app ends; no when the
 /// person keeps the work, and the app stays. So a log-out with nothing unsaved goes on without a
-/// word, and one the app had to stop is stopped only for unsaved work. After the gate let the
-/// window close: Now.
+/// word, and one the app had to stop is stopped only for unsaved work. While a gate runs, and from
+/// a gate that let the window close until the app has ended (it holds `running` through
+/// `install_on_close` and the exit, `shell::answer`): Cancel, and nothing starts.
 ///
 /// The gate starts from the run loop (`on_main_loop`), after this returns Later: AppKit's wait is
 /// entered first, and an outcome that comes at once (a gate whose question is answered inline)
@@ -145,12 +162,15 @@ unsafe extern "C-unwind" fn should_terminate(_this: *mut objc2::runtime::AnyObje
     use std::sync::atomic::Ordering;
     let Some(app) = APP.get() else { return TERMINATE_NOW };
     let gate = app.state::<crate::shell::Gate>();
-    // a gate or an update's install is under way (the install holds `running` after the gate let
-    // the window close, so `allowed` alone would end the process mid-install): Cancel, start nothing
+    // a gate runs, or one let the window close and the app is ending (an update put off with Later
+    // may be installing, `install_on_close`): Cancel, start nothing; the app ends by itself after
     if gate.running.load(Ordering::SeqCst) {
         test_log("should-terminate: cancel, a gate or an install is under way");
         return TERMINATE_CANCEL;
     }
+    // not reached off Windows: a gate that sets `allowed` holds `running` from before it until the
+    // app has ended (`shell::answer`, NIT-2). Kept as the right answer should that ever change: the
+    // gate passed and nothing installs, so the app may end at once.
     if gate.allowed.load(Ordering::SeqCst) {
         test_log("should-terminate: now (the gate let the window close)");
         return TERMINATE_NOW;
@@ -387,5 +407,32 @@ fn press_cmd_q() -> bool {
     match event {
         Some(e) => menu.performKeyEquivalent(&e),
         None => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// SHOULD-1: with the hook, a Rust panic on a worker thread ends the whole process by abort
+    /// (SIGABRT), as under `panic = "abort"`, though this test binary unwinds. Run in a child of
+    /// this test binary, so the abort ends only the child; the child says how far it got.
+    #[test]
+    fn a_panic_on_a_worker_thread_ends_the_process() {
+        if std::env::var("OW_PANIC_CHILD").ok().as_deref() == Some("1") {
+            super::abort_on_panic();
+            let worker = std::thread::spawn(|| panic!("a worker's panic (the hook's check)"));
+            let _ = worker.join();
+            // reached only if the panic unwound and the thread died alone
+            std::process::exit(3);
+        }
+        use std::os::unix::process::ExitStatusExt;
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["menu_mac::tests::a_panic_on_a_worker_thread_ends_the_process", "--exact", "--nocapture", "--test-threads=1"])
+            .env("OW_PANIC_CHILD", "1")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.signal(), Some(libc::SIGABRT), "the child ended {:?}; its stderr: {stderr}", out.status);
+        // the default hook still printed the panic first
+        assert!(stderr.contains("a worker's panic (the hook's check)"), "{stderr}");
     }
 }

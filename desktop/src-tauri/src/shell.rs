@@ -817,6 +817,12 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
         (_, "landing") => ask(app, words::LANDING_CLOSE, words::LANDING_CLOSE_YES, words::CANCEL),
         _ => ask(app, words::LOST, words::LOST_YES, words::LOST_NO),
     };
+    // macOS: the person kept the work, so a quit the system asked for is answered no, before the
+    // gate lets go of `running`: a `terminate:` after that finds no wait still open
+    #[cfg(target_os = "macos")]
+    if !close {
+        crate::menu_mac::reply_terminate(false);
+    }
     // Off Windows a gate that passed stays running into what follows it, the install of an update
     // and the app's end (NIT-2): a quit in between starts no second gate whose exit would cut the
     // install short (macOS's `terminate:` reads it, `menu_mac.rs`). `gate_answered` frees it when
@@ -844,11 +850,6 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
             return;
         }
         app.exit(0);
-    }
-    // macOS: the person kept the work, so a quit the system asked for is answered no
-    #[cfg(target_os = "macos")]
-    if !close {
-        crate::menu_mac::reply_terminate(false);
     }
 }
 

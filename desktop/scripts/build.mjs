@@ -158,7 +158,9 @@ export function buildRunFile(version) {
     // relative to src-tauri, as buildShell's
     build: { frontendDist: '../out/web-shipped' },
     version,
-    ...(mac ? { bundle: { icon: [...BASE.bundle.icon, 'icons/icon.icns'] } } : {}),
+    // macOS 11 is the arm64 binary's own floor (Apple silicon shipped with it): the bundle says so
+    // rather than Tauri's default 10.13
+    ...(mac ? { bundle: { icon: [...BASE.bundle.icon, 'icons/icon.icns'], macOS: { minimumSystemVersion: '11.0' } } } : {}),
   };
   mkdirSync(OUT, { recursive: true });
   const overlayFile = join(OUT, 'tauri.bundle.conf.json');
@@ -169,8 +171,9 @@ export function buildRunFile(version) {
   // macOS: the release profile's `panic = "abort"` makes every frame unable to unwind, so an
   // Objective-C exception WebKit raises inside wry's answer to a request the page has already
   // dropped (`WKURLSchemeTask didFinish` on a stopped task) ends the app instead of reaching the
-  // catch wry puts around it (the first run file's start, 2026-12-11: abort on Atlas's first
-  // screen). The run file unwinds; Windows's builds keep the profile as it is.
+  // catch wry puts around it (the first run file's start aborted on Atlas's first screen). The run
+  // file unwinds, and a Rust panic in it still aborts by its hook (menu_mac.rs, abort_on_panic);
+  // Windows's builds keep the profile as it is.
   const env = mac ? { CARGO_PROFILE_RELEASE_PANIC: 'unwind' } : {};
   run('npx', args, { cwd: DESKTOP, env });
   const bundles = join(TARGET, ...(target ? [target] : []), 'release', 'bundle');

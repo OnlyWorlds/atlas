@@ -119,6 +119,7 @@ jobs:
       # gate is never answered (the next leg's walk of WebKitGTK). Its evidence is uploaded all the
       # same; this step turns blocking once that break is fixed.
       - name: the start of the run file
+        id: start
         continue-on-error: ${{ runner.os == 'Linux' }}
         env:
           RUST_BACKTRACE: '1'
@@ -128,6 +129,14 @@ jobs:
           else
             bash desktop/scripts/port-run/start-built.sh "$RUNNER_TEMP/run-file-evidence"
           fi
+      # a start that failed but was not held says so where the run is read: a warning on the run and
+      # a line in its summary
+      - name: the Linux start, not held
+        if: runner.os == 'Linux' && steps.start.outcome == 'failure'
+        run: |
+          msg="The AppImage's start failed and does not fail this check: its known fault is open (the window's two web views stack half and half, and Atlas's view stays blank, so the close's gate is never answered). This step turns blocking once that fault is fixed."
+          echo "::warning title=Linux start not held::$msg"
+          echo "**Linux start not held.** $msg The evidence is in the artifact desktop-run-file-evidence-ubuntu-22.04." >> "$GITHUB_STEP_SUMMARY"
       - name: the evidence (pictures and the manifest, never the run file)
         if: always()
         uses: actions/upload-artifact@v4

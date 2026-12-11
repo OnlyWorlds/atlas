@@ -71,6 +71,9 @@ const ADAPTER_JS: &str = include_str!("../../bridge/adapter.js");
 const TEST_JS: &str = include_str!("../../bridge/test.js");
 
 fn main() {
+    // macOS: a Rust panic aborts, though the run file unwinds for wry's catch of WebKit's exceptions
+    #[cfg(target_os = "macos")]
+    menu_mac::abort_on_panic();
     // A second launch, started by the person, holds the foreground right: it
     // lets the first instance take the foreground before it hands over and
     // exits (Windows refuses the foreground to a background process otherwise).
