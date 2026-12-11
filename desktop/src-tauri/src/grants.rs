@@ -615,7 +615,17 @@ mod tests {
         }
         let mnt = cs.join("Mnt");
         fs::create_dir_all(&mnt).unwrap();
-        let inner = attach(&ci_dmg, &mnt);
+        // a mount inside a volume this user mounted is refused to the user (measured on the runner):
+        // the runner's own passwordless sudo mounts it, and opens its top to this user
+        let mut inner = attach(&ci_dmg, &mnt);
+        let mut by_root = false;
+        if !inner.status.success() {
+            inner = Command::new("sudo").args(["-n", "hdiutil", "attach", "-nobrowse", "-noverify", "-mountpoint"]).arg(&mnt).arg(&ci_dmg).output().unwrap();
+            by_root = inner.status.success();
+            if by_root {
+                let _ = Command::new("sudo").args(["-n", "chmod", "0777"]).arg(&mnt).output();
+            }
+        }
         let check = || {
             assert!(inner.status.success(), "{inner:?}");
             let world = mnt.join("World");
@@ -633,7 +643,11 @@ mod tests {
             assert!(!within(&cs.join("Other"), &cs.join("other").join("x.json")));
         };
         let held = std::panic::catch_unwind(std::panic::AssertUnwindSafe(check));
-        let _ = Command::new("hdiutil").args(["detach", "-force"]).arg(&mnt).output();
+        if by_root {
+            let _ = Command::new("sudo").args(["-n", "hdiutil", "detach", "-force"]).arg(&mnt).output();
+        } else {
+            let _ = Command::new("hdiutil").args(["detach", "-force"]).arg(&mnt).output();
+        }
         let _ = Command::new("hdiutil").args(["detach", "-force"]).arg(&cs).output();
         let _ = fs::remove_dir_all(&d);
         if let Err(e) = held {

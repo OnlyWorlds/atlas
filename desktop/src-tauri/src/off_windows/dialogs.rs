@@ -111,7 +111,7 @@ mod panels;
 /// The `atlas` view's script dialogs answered by the shell's own, parented to the window that holds it.
 pub fn install(window: &Window, atlas: &Webview) {
     panels::install(window, atlas);
-    #[cfg(feature = "test-build")]
+    #[cfg(all(feature = "test-build", target_os = "macos"))]
     test_click(window);
 }
 
@@ -119,8 +119,10 @@ pub fn install(window: &Window, atlas: &Webview) {
 /// address ends in `&ready=click`), one click of the mouse in the middle of the window, as a
 /// person's: WebKit asks before a page unloads only after the person has used the page, so the
 /// runner's page can then reload itself with a `beforeunload` that asks (`port-run/probe.js`).
-/// macOS: a mouse-down and -up handed to the window (`sendEvent:`); Linux: GDK's own test click.
-#[cfg(feature = "test-build")]
+/// macOS: a mouse-down and -up handed to the window (`sendEvent:`). On Linux the runner clicks
+/// through the X server itself (`xdotool`, `port-run/run.sh`): GDK's own test click is sent to the
+/// top window, which never hands it to the web view.
+#[cfg(all(feature = "test-build", target_os = "macos"))]
 fn test_click(window: &Window) {
     use tauri::Manager;
     if std::env::var("OW_DESKTOP_TEST_LEAVE_CLICK").ok().as_deref() != Some("1") {
@@ -169,18 +171,6 @@ fn click_middle(window: &Window) -> bool {
         }
     }
     sent == 2
-}
-
-#[cfg(all(feature = "test-build", target_os = "linux"))]
-fn click_middle(window: &Window) -> bool {
-    use gtk::gdk;
-    use gtk::prelude::*;
-    let Ok(gw) = window.gtk_window() else { return false };
-    let Some(gdkw) = gw.window() else { return false };
-    let (x, y) = (gw.allocated_width() / 2, gw.allocated_height() / 2);
-    let down = gdk::test_simulate_button(&gdkw, x, y, 1, gdk::ModifierType::empty(), gdk::EventType::ButtonPress);
-    let up = gdk::test_simulate_button(&gdkw, x, y, 1, gdk::ModifierType::empty(), gdk::EventType::ButtonRelease);
-    down && up
 }
 
 /// P19's offer off Windows, with the two named buttons. True only on yes.

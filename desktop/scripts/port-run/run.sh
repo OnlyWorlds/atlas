@@ -47,7 +47,25 @@ run_once() {
       sleep 1
     done
   else
-    # the click, the leave dialog and the page loaded again
+    # Linux: the click through the X server, in the middle of the app's window, once the page is
+    # ready for it (macOS: the test build clicks, OW_DESKTOP_TEST_LEAVE_CLICK)
+    for _ in $(seq 1 60); do
+      grep -q 'ready=click' "$data/address" 2>/dev/null && break
+      kill -0 "$app" 2>/dev/null || break
+      sleep 1
+    done
+    sleep 1
+    local win
+    win="$(xdotool search --onlyvisible --name 'OnlyWorlds' 2>/dev/null | head -1)"
+    if [ -n "$win" ]; then
+      local WIDTH=0 HEIGHT=0 X=0 Y=0 SCREEN=0 WINDOW=0
+      eval "$(xdotool getwindowgeometry --shell "$win")"
+      xdotool mousemove --window "$win" $((WIDTH / 2)) $((HEIGHT / 2)) click 1
+      echo "clicked window $win at $((WIDTH / 2)),$((HEIGHT / 2)) of ${WIDTH}x${HEIGHT}" >"$data/click.log"
+    else
+      echo "no window found to click" >"$data/click.log"
+    fi
+    # the leave dialog and the page loaded again
     for _ in $(seq 1 60); do
       grep -q 'left=reload' "$data/address" 2>/dev/null && break
       kill -0 "$app" 2>/dev/null || break
@@ -65,7 +83,7 @@ run_once() {
     code=$?
   fi
   echo "===== $name"
-  for f in address script-dialogs.log dialogs.log menu.log stdout.log; do
+  for f in address script-dialogs.log dialogs.log menu.log click.log stdout.log; do
     echo "--- $f"
     cat "$data/$f" 2>/dev/null || echo "(none)"
     echo
@@ -141,7 +159,7 @@ if [ "$OS" = Darwin ]; then
   run_once quit-key OW_DESKTOP_TEST_LEAVE_CLICK=1 OW_DESKTOP_TEST_QUIT_KEY_MS=30000
   run_once terminate OW_DESKTOP_TEST_TERMINATE_MS=20000
 else
-  run_once dialogs OW_DESKTOP_TEST_LEAVE_CLICK=1
+  run_once dialogs
 fi
 [ -n "$XPID" ] && kill "$XPID" 2>/dev/null
 exit "$fail"
