@@ -14,6 +14,10 @@ mod menu_mac;
 #[cfg(target_os = "linux")]
 #[path = "off_windows/views_gtk.rs"]
 mod views_gtk;
+// Linux: the web's storage API, off in WebKitGTK by default, turned on in Atlas's view
+#[cfg(target_os = "linux")]
+#[path = "off_windows/storage_gtk.rs"]
+mod storage_gtk;
 mod errors;
 mod fsops;
 mod grants;

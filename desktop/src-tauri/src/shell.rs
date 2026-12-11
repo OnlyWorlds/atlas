@@ -538,6 +538,10 @@ pub fn build_window(app: &AppHandle, init_script: String) -> tauri::Result<(taur
         true
     });
     let atlas = window.add_child(wb, PhysicalPosition::new(r.x as i32, r.y as i32), PhysicalSize::new(r.width.max(1) as u32, r.height.max(1) as u32))?;
+    // Linux: WebKitGTK leaves the web's storage API off (on only in Apple's WebKit); turned on in
+    // Atlas's view here, before its first document is made (`storage_gtk.rs`)
+    #[cfg(target_os = "linux")]
+    crate::storage_gtk::storage_on(&atlas);
     // Linux: Tauri stacks the two views in the window's box and never applies their bounds; both
     // go into one overlay, Atlas placed by its margins (`views_gtk.rs`)
     #[cfg(target_os = "linux")]
