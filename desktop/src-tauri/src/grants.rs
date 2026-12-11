@@ -130,8 +130,9 @@ pub fn random_hex(bytes: usize) -> String {
     buf.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Components compared as the disk resolves them: without regard to case where the volume holding
-/// `root` folds case (`folds_case`), exactly elsewhere.
+/// Components compared as the disk resolves them: without regard to case on Windows, exactly on
+/// Linux, and on macOS, where two spellings differ only in case, by asking the disk whether they
+/// name one thing (`same_but_case`).
 pub fn within(root: &Path, p: &Path) -> bool {
     let r: Vec<Component> = root.components().collect();
     let q: Vec<Component> = p.components().collect();
@@ -142,8 +143,73 @@ pub fn within(root: &Path, p: &Path) -> bool {
     if !r.iter().zip(q.iter()).all(|(a, b)| norm_component(*a, true) == norm_component(*b, true)) {
         return false;
     }
-    // the same but for case: one place only on a volume that folds case (always on Windows)
-    r.iter().zip(q.iter()).all(|(a, b)| norm_component(*a, false) == norm_component(*b, false)) || folds_case(root)
+    if r.iter().zip(q.iter()).all(|(a, b)| norm_component(*a, false) == norm_component(*b, false)) {
+        return true;
+    }
+    // the same but for case: one place only where the disk says so (always on Windows)
+    case_only_same(root, &q[..r.len()].iter().collect::<PathBuf>())
+}
+
+/// `root` and `prefix` differ only in case: whether they are one place.
+#[cfg(windows)]
+fn case_only_same(_root: &Path, _prefix: &Path) -> bool {
+    true
+}
+
+/// macOS: asked of the disk (`same_but_case`), never of the root's volume alone: a volume that folds
+/// case can be mounted under one that does not (gate 2a, S1).
+#[cfg(target_os = "macos")]
+fn case_only_same(root: &Path, prefix: &Path) -> bool {
+    same_but_case(root, prefix, &lstat_identity, &|p| volume_folds(p) == Some(true))
+}
+
+/// Linux and the other Unix systems: never (exact names are the strict side; a case-insensitive
+/// mount there is rare, and is taken as the exact names it reports).
+#[cfg(all(not(windows), not(target_os = "macos")))]
+fn case_only_same(_root: &Path, _prefix: &Path) -> bool {
+    false
+}
+
+/// What the disk says of one path, read without following a link at its end.
+#[cfg(any(target_os = "macos", test))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Identity {
+    /// It exists: its volume and file numbers (`dev`, `ino`).
+    Is(u64, u64),
+    /// Nothing is there (`ENOENT`, `ENOTDIR`).
+    Missing,
+    /// The disk would not say (any other error).
+    Unknown,
+}
+
+#[cfg(any(target_os = "macos", all(test, not(windows))))]
+fn lstat_identity(p: &Path) -> Identity {
+    use std::os::unix::fs::MetadataExt;
+    match fs::symlink_metadata(p) {
+        Ok(m) => Identity::Is(m.dev(), m.ino()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound || e.raw_os_error() == Some(libc::ENOTDIR) => Identity::Missing,
+        Err(_) => Identity::Unknown,
+    }
+}
+
+/// Whether two paths that differ only in case name one place, by the disk's own answer:
+/// - both exist: one place only when they are one file (`dev` and `ino` alike);
+/// - neither exists: one place when their parents are, and either the names are equal or the
+///   parent's volume folds case (`folds`, asked of the nearest folder that exists);
+/// - one exists and the other not, or the disk would not say: two places (exact is the strict side).
+#[cfg(any(target_os = "macos", test))]
+fn same_but_case(a: &Path, b: &Path, id: &dyn Fn(&Path) -> Identity, folds: &dyn Fn(&Path) -> bool) -> bool {
+    if a.as_os_str() == b.as_os_str() {
+        return true;
+    }
+    match (id(a), id(b)) {
+        (Identity::Is(da, ia), Identity::Is(db, ib)) => (da, ia) == (db, ib),
+        (Identity::Missing, Identity::Missing) => match (a.parent(), b.parent(), a.file_name(), b.file_name()) {
+            (Some(pa), Some(pb), Some(na), Some(nb)) => same_but_case(pa, pb, id, folds) && (na == nb || folds(pa)),
+            _ => false,
+        },
+        _ => false,
+    }
 }
 
 fn norm_component(c: Component, fold: bool) -> String {
@@ -165,23 +231,36 @@ pub fn folds_case(_p: &Path) -> bool {
     true
 }
 
-/// macOS: the volume is asked (`pathconf`, `_PC_CASE_SENSITIVE`), at `p` or the nearest folder
-/// above it that exists; a volume that cannot say is taken as the system's default, which folds.
+/// macOS: the volume is asked (`pathconf`, `_PC_CASE_SENSITIVE`) at `p`, or, only where `p` is not
+/// there, at the nearest folder above it that is; a volume that cannot say is taken as exact.
 #[cfg(target_os = "macos")]
 pub fn folds_case(p: &Path) -> bool {
+    volume_folds(p) == Some(true)
+}
+
+/// The volume's answer at `p`: climbing to a parent only on "not found" (`ENOENT`, `ENOTDIR`);
+/// None where the disk would not say.
+#[cfg(target_os = "macos")]
+fn volume_folds(p: &Path) -> Option<bool> {
     use std::os::unix::ffi::OsStrExt;
     let mut at = Some(p);
     while let Some(q) = at {
-        if let Ok(c) = std::ffi::CString::new(q.as_os_str().as_bytes()) {
-            // SAFETY: a NUL-terminated path; pathconf only reads it.
-            let r = unsafe { libc::pathconf(c.as_ptr(), libc::_PC_CASE_SENSITIVE) };
-            if r >= 0 {
-                return r == 0;
-            }
+        let c = std::ffi::CString::new(q.as_os_str().as_bytes()).ok()?;
+        // SAFETY: a NUL-terminated path; pathconf only reads it. errno is cleared first: a -1 that
+        // leaves it clear is "no answer", never a stale "not found".
+        let r = unsafe {
+            *libc::__error() = 0;
+            libc::pathconf(c.as_ptr(), libc::_PC_CASE_SENSITIVE)
+        };
+        if r >= 0 {
+            return Some(r == 0);
         }
-        at = q.parent();
+        match std::io::Error::last_os_error().raw_os_error() {
+            Some(libc::ENOENT) | Some(libc::ENOTDIR) => at = q.parent(),
+            _ => return None,
+        }
     }
-    true
+    None
 }
 
 /// Linux and the other Unix systems: never (a case-insensitive mount there is rare, and is taken
@@ -450,6 +529,116 @@ mod tests {
         assert_eq!(within(&upper, &lower), folds_case(&d), "another case is inside only where case folds");
         assert_eq!(same_path(&d.join("A.json"), &d.join("a.json")), folds_case(&d));
         fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// The gate's case, by the rule apart from this machine's disk: a volume that folds case mounted
+    /// at `/Volumes/CS/Mnt` under one that does not. `/Volumes/CS/mnt` is not there, so
+    /// `/Volumes/CS/mnt/World/secret.json` is not inside the grant `/Volumes/CS/Mnt/World`, though the
+    /// grant's own volume folds; the folding volume's own other spelling is.
+    #[test]
+    fn a_case_sibling_on_a_volume_that_does_not_fold_is_refused() {
+        use std::collections::HashMap;
+        let disk: HashMap<&str, (u64, u64)> = [
+            ("/", (1, 2)),
+            ("/Volumes", (1, 3)),
+            ("/Volumes/CS", (2, 2)),
+            ("/Volumes/CS/Mnt", (3, 2)),
+            ("/Volumes/CS/Mnt/World", (3, 10)),
+            ("/Volumes/CS/Mnt/world", (3, 10)), // the folding volume answers either spelling
+            ("/Volumes/CS/Mnt/World/secret.json", (3, 11)),
+            ("/Volumes/CS/Mnt/world/secret.json", (3, 11)),
+            ("/Volumes/CS/worlds", (2, 20)), // two folders on the case-sensitive volume
+            ("/Volumes/CS/Worlds", (2, 21)),
+            ("/Volumes/X", (4, 2)),
+        ]
+        .into_iter()
+        .collect();
+        let id = |p: &Path| match disk.get(p.to_str().unwrap()) {
+            Some((d, i)) => Identity::Is(*d, *i),
+            None if p.to_str().unwrap().starts_with("/Volumes/X") => Identity::Unknown,
+            None => Identity::Missing,
+        };
+        let folds = |p: &Path| p.starts_with("/Volumes/CS/Mnt");
+        let same = |a: &str, b: &str| same_but_case(Path::new(a), Path::new(b), &id, &folds);
+        // the gate's probe: the prefix of the root's length, /Volumes/CS/mnt/World, is not there
+        assert!(!same("/Volumes/CS/Mnt/World", "/Volumes/CS/mnt/World"));
+        // on the folding volume another spelling is the same folder
+        assert!(same("/Volumes/CS/Mnt/World", "/Volumes/CS/Mnt/world"));
+        // two folders on the case-sensitive volume are two
+        assert!(!same("/Volumes/CS/Worlds", "/Volumes/CS/worlds"));
+        // neither there: one place only where the folder above folds
+        assert!(same("/Volumes/CS/Mnt/New", "/Volumes/CS/Mnt/new"));
+        assert!(!same("/Volumes/CS/New", "/Volumes/CS/new"));
+        assert!(!same("/Volumes/CS/mnt/New", "/Volumes/CS/Mnt/New"), "a missing parent is not the folder");
+        // the disk would not say: exact
+        assert!(!same("/Volumes/X/A", "/Volumes/X/a"));
+        assert!(same("/Volumes/X/A", "/Volumes/X/A"));
+    }
+
+    /// Off Windows, the real disk: a folder and its other spelling are one place where the volume
+    /// folds (it answers the other spelling with the same file) and two where it does not; a path
+    /// that is not there is never the folder that is.
+    #[cfg(not(windows))]
+    #[test]
+    fn the_disk_says_whether_two_spellings_are_one_place() {
+        let d = folder("ident");
+        fs::create_dir_all(d.join("Worlds")).unwrap();
+        let folds = volume_folds(&d);
+        let same = same_but_case(&d.join("Worlds"), &d.join("worlds"), &lstat_identity, &|_| false);
+        assert_eq!(same, folds, "the disk's own answer");
+        assert_eq!(lstat_identity(&d.join("nothing").join("here")), Identity::Missing);
+        assert!(!same_but_case(&d.join("Worlds"), &d.join("Nothing"), &lstat_identity, &|_| true), "one there, one not");
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// macOS, the gate's case on real volumes: a case-sensitive disk image with a case-insensitive
+    /// one mounted inside it at `Mnt`. A grant on the inner volume does not reach the outer volume's
+    /// `mnt`, though the grant's volume folds; on the inner volume another spelling is inside.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_folding_volume_mounted_in_a_case_sensitive_one() {
+        use std::process::Command;
+        let d = folder("mounts");
+        let attach = |dmg: &Path, at: &Path| Command::new("hdiutil").args(["attach", "-nobrowse", "-noverify", "-mountpoint"]).arg(at).arg(dmg).output().unwrap();
+        let make = |dmg: &Path, fs_name: &str, name: &str| Command::new("hdiutil").args(["create", "-size", "8m", "-fs", fs_name, "-volname", name]).arg(dmg).output().unwrap();
+        let (cs_dmg, ci_dmg, cs) = (d.join("cs.dmg"), d.join("ci.dmg"), d.join("cs"));
+        let made = make(&cs_dmg, "Case-sensitive APFS", "OWCS");
+        let made2 = make(&ci_dmg, "APFS", "OWCI");
+        fs::create_dir_all(&cs).unwrap();
+        let on = made.status.success() && made2.status.success() && attach(&cs_dmg, &cs).status.success();
+        if !on {
+            let why = format!("{made:?} {made2:?}");
+            let _ = fs::remove_dir_all(&d);
+            assert!(std::env::var_os("CI").is_none(), "the runner could not make the disk images: {why}");
+            eprintln!("no disk images here: {why}");
+            return;
+        }
+        let mnt = cs.join("Mnt");
+        fs::create_dir_all(&mnt).unwrap();
+        let inner = attach(&ci_dmg, &mnt);
+        let check = || {
+            assert!(inner.status.success(), "{inner:?}");
+            let world = mnt.join("World");
+            fs::create_dir_all(&world).unwrap();
+            fs::write(world.join("secret.json"), b"x").unwrap();
+            assert!(!folds_case(&cs), "the outer volume is case-sensitive");
+            assert!(folds_case(&world), "the inner volume folds case");
+            // the gate's probe, refused: /…/cs/mnt is not there on the outer volume
+            assert!(!within(&world, &cs.join("mnt").join("World").join("secret.json")));
+            // the inner volume's own other spelling, inside
+            assert!(within(&world, &mnt.join("world").join("secret.json")));
+            // a folder that is there on the outer volume in the other case is two places
+            fs::create_dir_all(cs.join("Other")).unwrap();
+            fs::create_dir_all(cs.join("other")).unwrap();
+            assert!(!within(&cs.join("Other"), &cs.join("other").join("x.json")));
+        };
+        let held = std::panic::catch_unwind(std::panic::AssertUnwindSafe(check));
+        let _ = Command::new("hdiutil").args(["detach", "-force"]).arg(&mnt).output();
+        let _ = Command::new("hdiutil").args(["detach", "-force"]).arg(&cs).output();
+        let _ = fs::remove_dir_all(&d);
+        if let Err(e) = held {
+            std::panic::resume_unwind(e);
+        }
     }
 
     #[test]

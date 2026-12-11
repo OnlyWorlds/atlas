@@ -41,6 +41,16 @@ fn err(code: &str, message: &str) -> Value {
     json!({"code": code, "message": message})
 }
 
+/// Off Windows there is no service to start: Start is refused and the look stays `no_service`
+/// (else it would move to `starting`, then `missing`, and the page would draw the Windows panel).
+fn service_here() -> Result<(), Value> {
+    if cfg!(windows) {
+        Ok(())
+    } else {
+        Err(err("not_allowed", "Connecting an AI app works only on Windows."))
+    }
+}
+
 // ---- the test build's switch for `drawn` (the owner's run 1, M1) ----
 
 /// 0 drawn no, 1 drawn yes, 2 no switch: the window's own state decides.
@@ -1393,6 +1403,7 @@ pub async fn panel_setup(app: AppHandle, webview: Webview) -> Res {
 #[tauri::command]
 pub async fn panel_start(app: AppHandle, webview: Webview) -> Res {
     chrome_only(&webview)?;
+    service_here()?;
     let p = panel(&app);
     if p.has_door() {
         return p.door_call("ow/start", json!({})).await;
@@ -1481,4 +1492,16 @@ pub fn window_focus_other(app: AppHandle, webview: Webview) -> Result<(), crate:
     crate::fsops::atlas_only(&webview)?;
     crate::shell::focus_view(&app, CHROME);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn start_is_refused_where_there_is_no_service() {
+        let r = super::service_here();
+        #[cfg(windows)]
+        assert!(r.is_ok());
+        #[cfg(not(windows))]
+        assert_eq!(r.unwrap_err()["code"], "not_allowed");
+    }
 }

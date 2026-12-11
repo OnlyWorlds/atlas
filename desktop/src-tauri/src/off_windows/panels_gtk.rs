@@ -100,6 +100,30 @@ fn show(view: &WebView, kind: Kind, message: &str, default: &str) -> Answer {
     answer
 }
 
+/// P19's offer on Linux (`dialogs::choose`): a GTK dialog titled "OnlyWorlds", parented to
+/// `parent`, with the two named buttons and the no as its default (as Windows's task dialog).
+/// Run on the main thread. True only on yes.
+pub fn choose(parent: Option<&gtk::Window>, text: &str, yes: &str, no: &str) -> bool {
+    run_choice(&choice_dialog(parent, text, yes, no))
+}
+
+fn choice_dialog(parent: Option<&gtk::Window>, text: &str, yes: &str, no: &str) -> gtk::MessageDialog {
+    let d = gtk::MessageDialog::new(parent, gtk::DialogFlags::MODAL | gtk::DialogFlags::DESTROY_WITH_PARENT, gtk::MessageType::Info, gtk::ButtonsType::None, text);
+    d.set_title(words::TITLE);
+    d.add_button(no, gtk::ResponseType::Cancel);
+    d.add_button(yes, gtk::ResponseType::Ok);
+    d.set_default_response(gtk::ResponseType::Cancel);
+    d
+}
+
+fn run_choice(d: &gtk::MessageDialog) -> bool {
+    d.show_all();
+    let yes = d.run() == gtk::ResponseType::Ok;
+    // SAFETY: the dialog is ours, made for this question, and nothing holds it after this
+    unsafe { d.destroy() };
+    yes
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -175,6 +199,22 @@ mod tests {
         assert_eq!(asked[0], (Kind::Alert, "Saved.".into(), "".into()));
         assert_eq!(asked[1], (Kind::Confirm, "Delete it?".into(), "".into()));
         assert_eq!(asked[2], (Kind::Prompt, "Name it".into(), "Moppetopia".into()));
+
+        // the update offer (`choose`): parented to the window, titled, its two named buttons, and
+        // each press answered (gate 2b, SHOULD-1: rfd's dialog took no parent)
+        let d = choice_dialog(Some(&win), "OnlyWorlds 2.0 is ready.", "Restart to update", "Later");
+        assert_eq!(d.transient_for().as_ref(), Some(&win), "parented to the window");
+        assert_eq!(d.title().map(|t| t.to_string()).as_deref(), Some("OnlyWorlds"));
+        let label = |r: gtk::ResponseType| d.widget_for_response(r).and_then(|w| w.downcast::<gtk::Button>().ok()).and_then(|b| b.label()).map(|l| l.to_string());
+        assert_eq!(label(gtk::ResponseType::Ok).as_deref(), Some("Restart to update"));
+        assert_eq!(label(gtk::ResponseType::Cancel).as_deref(), Some("Later"));
+        unsafe { d.destroy() };
+        for (press, want) in [(gtk::ResponseType::Ok, true), (gtk::ResponseType::Cancel, false), (gtk::ResponseType::DeleteEvent, false)] {
+            let d = choice_dialog(Some(&win), "OnlyWorlds 2.0 is ready.", "Restart to update", "Later");
+            let (d2, said) = (d.clone(), format!("{press:?}"));
+            glib::timeout_add_local_once(std::time::Duration::from_millis(200), move || d2.response(press));
+            assert_eq!(run_choice(&d), want, "{said}");
+        }
         println!("WEBKIT CHECK HELD");
         use std::io::Write;
         let _ = std::io::stdout().flush();

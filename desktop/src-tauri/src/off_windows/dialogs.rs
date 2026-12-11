@@ -6,7 +6,8 @@
 //! - **macOS**: wry 0.57.4's `WKUIDelegate` class has none of WebKit's three JavaScript panel
 //!   methods, so without them `confirm()` answers false and `prompt()` null with no panel at all.
 //!   They are added to wry's own registered class at run time (`panels_mac.rs`), and each is answered
-//!   with an `NSAlert`, run modally on the main thread.
+//!   with an `NSAlert`, run modally on the main thread; so is WebKit's private `beforeunload` panel,
+//!   asked in the app's words as on Windows.
 //! - **Linux**: WebKitGTK's own dialog is titled by the page's address. Its `script-dialog` signal is
 //!   connected (`panels_gtk.rs`) and answered with a GTK dialog titled "OnlyWorlds", parented to the
 //!   window; WebKitGTK shows none of its own.
@@ -18,14 +19,13 @@ use tauri::{Webview, Window};
 
 use crate::words::TITLE;
 
-/// What the page asked: its three script dialogs, and on Linux a reload while a world lands (its
-/// `beforeunload`; WebKit on macOS asks the delegate nothing for it).
+/// What the page asked: its three script dialogs, and a reload while a world lands (its
+/// `beforeunload`; on macOS through WebKit's private delegate method, `panels_mac.rs`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Alert,
     Confirm,
     Prompt,
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
     Leave,
 }
 
@@ -111,18 +111,90 @@ mod panels;
 /// The `atlas` view's script dialogs answered by the shell's own, parented to the window that holds it.
 pub fn install(window: &Window, atlas: &Webview) {
     panels::install(window, atlas);
+    #[cfg(feature = "test-build")]
+    test_click(window);
 }
 
-/// P19's offer off Windows: `rfd`'s message dialog with the two named buttons, titled "OnlyWorlds"
-/// where the system shows a title (GTK does; an `NSAlert` shows none), parented to the main window.
-/// True only on yes.
+/// The test build (`OW_DESKTOP_TEST_LEAVE_CLICK=1`): once the page has said it is ready for it (its
+/// address ends in `&ready=click`), one click of the mouse in the middle of the window, as a
+/// person's: WebKit asks before a page unloads only after the person has used the page, so the
+/// runner's page can then reload itself with a `beforeunload` that asks (`port-run/probe.js`).
+/// macOS: a mouse-down and -up handed to the window (`sendEvent:`); Linux: GDK's own test click.
+#[cfg(feature = "test-build")]
+fn test_click(window: &Window) {
+    use tauri::Manager;
+    if std::env::var("OW_DESKTOP_TEST_LEAVE_CLICK").ok().as_deref() != Some("1") {
+        return;
+    }
+    let app = window.app_handle().clone();
+    std::thread::spawn(move || {
+        let address = crate::shell::boot().data_dir.join("address");
+        for _ in 0..600 {
+            if std::fs::read_to_string(&address).map(|a| a.contains("&ready=click")).unwrap_or(false) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let app2 = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let clicked = app2.get_window(crate::shell::WINDOW).map(|w| click_middle(&w)).unwrap_or(false);
+            log_installed(serde_json::json!({ "test_click": clicked }));
+        });
+    });
+}
+
+#[cfg(all(feature = "test-build", target_os = "macos"))]
+fn click_middle(window: &Window) -> bool {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSWindow};
+    use objc2_foundation::NSPoint;
+    let Some(mtm) = MainThreadMarker::new() else { return false };
+    let Ok(ns) = window.ns_window() else { return false };
+    // SAFETY: tauri's own NSWindow for this window, alive while the window is
+    let Some(w) = (unsafe { (ns as *const NSWindow).as_ref() }) else { return false };
+    let nsapp = NSApplication::sharedApplication(mtm);
+    #[allow(deprecated)]
+    let _: () = nsapp.activateIgnoringOtherApps(true);
+    w.makeKeyAndOrderFront(None);
+    let Some(view) = w.contentView() else { return false };
+    let f = view.frame();
+    let at = NSPoint::new(f.size.width / 2.0, f.size.height / 2.0);
+    let mut sent = 0;
+    for t in [NSEventType::LeftMouseDown, NSEventType::LeftMouseUp] {
+        let e = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(t, at, NSEventModifierFlags::empty(), 0.0, w.windowNumber(), None, 0, 1, 1.0);
+        if let Some(e) = e {
+            w.sendEvent(&e);
+            sent += 1;
+        }
+    }
+    sent == 2
+}
+
+#[cfg(all(feature = "test-build", target_os = "linux"))]
+fn click_middle(window: &Window) -> bool {
+    use gtk::gdk;
+    use gtk::prelude::*;
+    let Ok(gw) = window.gtk_window() else { return false };
+    let Some(gdkw) = gw.window() else { return false };
+    let (x, y) = (gw.allocated_width() / 2, gw.allocated_height() / 2);
+    let down = gdk::test_simulate_button(&gdkw, x, y, 1, gdk::ModifierType::empty(), gdk::EventType::ButtonPress);
+    let up = gdk::test_simulate_button(&gdkw, x, y, 1, gdk::ModifierType::empty(), gdk::EventType::ButtonRelease);
+    down && up
+}
+
+/// P19's offer off Windows, with the two named buttons. True only on yes.
+/// - **macOS**: `rfd`'s message dialog, an `NSAlert`: "OnlyWorlds" (its title) shows as the alert's
+///   bold heading and the offer as the text under it; the alert shows no title bar. Parented to the
+///   main window.
+/// - **Linux**: a GTK dialog of the shell's own (`panels_gtk::choose`), built and run on the main
+///   thread, titled "OnlyWorlds" and parented to the main window (rfd's GTK dialog takes no parent);
+///   its default is the no, as Windows's task dialog's.
 ///
 /// `press`, the test build's own answer after so many ms (Windows presses its task dialog's button
-/// from a timer): `rfd`'s dialog takes no press from the program, so the test build shows none here,
-/// writes the question and the press to `dialogs.log`, and answers after the same wait. `press` is
-/// None in the shipped build.
+/// from a timer): the test build shows none here, writes the question and the press to
+/// `dialogs.log`, and answers after the same wait. `press` is None in the shipped build.
 pub fn choose(app: &tauri::AppHandle, text: &str, yes: &str, no: &str, press: Option<(bool, u32)>) -> bool {
-    use tauri::Manager;
     if crate::shell::hidden_dialog(TITLE, text, &[yes, no]) {
         return false;
     }
@@ -134,6 +206,12 @@ pub fn choose(app: &tauri::AppHandle, text: &str, yes: &str, no: &str, press: Op
         std::thread::sleep(std::time::Duration::from_millis(ms as u64));
         return answer;
     }
+    choose_shown(app, text, yes, no)
+}
+
+#[cfg(target_os = "macos")]
+fn choose_shown(app: &tauri::AppHandle, text: &str, yes: &str, no: &str) -> bool {
+    use tauri::Manager;
     let mut d = rfd::MessageDialog::new().set_title(TITLE).set_description(text).set_level(rfd::MessageLevel::Info).set_buttons(rfd::MessageButtons::OkCancelCustom(yes.into(), no.into()));
     if let Some(w) = app.get_window(crate::shell::WINDOW) {
         d = d.set_parent(&w);
@@ -143,4 +221,32 @@ pub fn choose(app: &tauri::AppHandle, text: &str, yes: &str, no: &str, press: Op
         rfd::MessageDialogResult::Ok | rfd::MessageDialogResult::Yes => true,
         _ => false,
     }
+}
+
+/// Linux: on the main thread, parented to the main window. Asked from another thread (the offer's),
+/// the dialog runs on the main thread and this waits for its answer.
+#[cfg(target_os = "linux")]
+fn choose_shown(app: &tauri::AppHandle, text: &str, yes: &str, no: &str) -> bool {
+    use tauri::Manager;
+    let show = {
+        let app = app.clone();
+        let (text, yes, no) = (text.to_string(), yes.to_string(), no.to_string());
+        move || {
+            use gtk::prelude::*;
+            let parent = app.get_window(crate::shell::WINDOW).and_then(|w| w.gtk_window().ok());
+            panels::choose(parent.as_ref().map(|w| w.upcast_ref::<gtk::Window>()), &text, &yes, &no)
+        }
+    };
+    if gtk::is_initialized_main_thread() {
+        return show();
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    if app.run_on_main_thread(move || {
+        let _ = tx.send(show());
+    })
+    .is_err()
+    {
+        return false;
+    }
+    rx.recv().unwrap_or(false)
 }

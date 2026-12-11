@@ -741,6 +741,15 @@ pub fn start_gate(app: &AppHandle, purpose: &'static str) {
     if let Some(w) = app.get_webview(crate::panel::ATLAS) {
         let js = format!("window.__owShell ? window.__owShell.__gate('{purpose}', {gen}) : window.__TAURI_INTERNALS__.invoke('shell_leave', {{ outcome: 'failed', gen: {gen} }})");
         if w.eval(js).is_err() {
+            // Linux: the answer may ask (rfd's GTK dialog), and rfd waits for GTK's main loop, which
+            // a gate started on the main thread (a window's close) would hold: so it is asked from
+            // a thread of its own, never the main one
+            #[cfg(target_os = "linux")]
+            {
+                let app2 = app.clone();
+                std::thread::spawn(move || answer(&app2, "failed", gen));
+            }
+            #[cfg(not(target_os = "linux"))]
             answer(app, "failed", gen);
             return;
         }
@@ -814,7 +823,7 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
         gate.allowed.store(true, Ordering::SeqCst);
         app.state::<Fs>().abandon_all();
         // an update put off with Later installs now, and the app stays closed (P19)
-        crate::update::install_on_close();
+        crate::update::install_on_close(app);
         app.exit(0);
     }
 }
@@ -919,8 +928,10 @@ fn recorded_install_folder() -> Option<PathBuf> {
 // each system makes one of the two; the tests make both
 #[cfg_attr(not(test), allow(dead_code))]
 enum UnixInstall {
-    /// macOS: the `.app` the program runs from, fenced whole.
-    Bundle(PathBuf),
+    /// macOS: the `.app` the program runs from, fenced whole; and where the system translocated it
+    /// (a quarantined app run from where it was downloaded runs from a read-only copy), the real
+    /// `.app` it was copied from too.
+    Bundle { running: PathBuf, original: Option<PathBuf> },
     /// Linux: the AppImage's own file (`$APPIMAGE`), never the read-only mount the program runs
     /// from; its folder stays grantable, the file is never written, replaced or removed.
     AppImage(PathBuf),
@@ -930,7 +941,72 @@ enum UnixInstall {
 fn unix_install() -> Option<UnixInstall> {
     let exe = std::env::current_exe().ok()?;
     let exe = fs::canonicalize(&exe).unwrap_or(exe);
-    bundle_of(&exe).map(UnixInstall::Bundle)
+    let running = bundle_of(&exe)?;
+    let original = translocated_from(&running).ok().flatten();
+    Some(UnixInstall::Bundle { running, original })
+}
+
+/// App Translocation (macOS): where the system runs a quarantined app from a read-only copy, the
+/// path of the real `.app` it was copied from, which is what a page must never reach (its folder,
+/// often Downloads, may be granted). Asked of the Security framework
+/// (`SecTranslocateIsTranslocatedURL`, `SecTranslocateCreateOriginalPathForURL`), looked up at run
+/// time so a system without them starts all the same. `Ok(None)`: not translocated; `Err`: the
+/// framework could not be asked, and only the running copy is fenced.
+#[cfg(target_os = "macos")]
+fn translocated_from(bundle: &Path) -> Result<Option<PathBuf>, &'static str> {
+    use std::ffi::{c_void, OsStr};
+    use std::os::unix::ffi::OsStrExt;
+    type Cf = *const c_void;
+    type IsTranslocated = unsafe extern "C" fn(Cf, *mut bool, *mut Cf) -> u8;
+    type OriginalPath = unsafe extern "C" fn(Cf, *mut Cf) -> Cf;
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFURLCreateFromFileSystemRepresentation(alloc: Cf, buffer: *const u8, len: isize, is_dir: u8) -> Cf;
+        fn CFURLGetFileSystemRepresentation(url: Cf, resolve: u8, buffer: *mut u8, max: isize) -> u8;
+        fn CFRelease(cf: Cf);
+    }
+    // SAFETY: the two functions are looked up by name in the system's own framework and called with
+    // the types SecTranslocate.h declares; each CF object made here is released once.
+    unsafe {
+        let lib = libc::dlopen(c"/System/Library/Frameworks/Security.framework/Security".as_ptr(), libc::RTLD_LAZY);
+        if lib.is_null() {
+            return Err("the Security framework did not load");
+        }
+        let (is, orig) = (libc::dlsym(lib, c"SecTranslocateIsTranslocatedURL".as_ptr()), libc::dlsym(lib, c"SecTranslocateCreateOriginalPathForURL".as_ptr()));
+        if is.is_null() || orig.is_null() {
+            return Err("the Security framework has no translocation functions");
+        }
+        let (is, orig) = (std::mem::transmute::<*mut c_void, IsTranslocated>(is), std::mem::transmute::<*mut c_void, OriginalPath>(orig));
+        let bytes = bundle.as_os_str().as_bytes();
+        let url = CFURLCreateFromFileSystemRepresentation(std::ptr::null(), bytes.as_ptr(), bytes.len() as isize, 1);
+        if url.is_null() {
+            return Err("the path could not be made a URL");
+        }
+        let mut translocated = false;
+        let asked = is(url, &mut translocated, std::ptr::null_mut()) != 0;
+        let out = if !asked {
+            Err("the system did not say whether the app is translocated")
+        } else if !translocated {
+            Ok(None)
+        } else {
+            let o = orig(url, std::ptr::null_mut());
+            if o.is_null() {
+                Err("the system gave no original path")
+            } else {
+                let mut buf = vec![0u8; 4096];
+                let got = CFURLGetFileSystemRepresentation(o, 1, buf.as_mut_ptr(), buf.len() as isize) != 0;
+                CFRelease(o);
+                let n = buf.iter().position(|b| *b == 0).unwrap_or(0);
+                if got && n > 0 {
+                    Ok(Some(PathBuf::from(OsStr::from_bytes(&buf[..n]))))
+                } else {
+                    Err("the original path could not be read")
+                }
+            }
+        };
+        CFRelease(url);
+        out
+    }
 }
 
 #[cfg(all(not(windows), not(target_os = "macos")))]
@@ -962,8 +1038,10 @@ fn appimage_file(v: Option<std::ffi::OsString>) -> Option<PathBuf> {
 #[cfg(any(not(windows), test))]
 fn install_guard(mut app: Vec<PathBuf>, exact: Vec<PathBuf>, install: Option<UnixInstall>) -> Option<crate::grants::Guard> {
     match install? {
-        UnixInstall::Bundle(bundle) => {
-            app.push(bundle);
+        UnixInstall::Bundle { running, original } => {
+            // the real `.app` where the system runs a translocated copy, and the copy it runs
+            app.extend(original);
+            app.push(running);
             Some(crate::grants::Guard { app, exact, beside_exe: None })
         }
         UnixInstall::AppImage(file) => {
@@ -1343,6 +1421,19 @@ mod tests {
         }
     }
 
+    /// macOS: the Security framework is asked whether the app is translocated, and a bundle that is
+    /// not (a folder of this test's own) is answered as not, so only that bundle is fenced.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn translocation_is_asked_of_the_system() {
+        let top = std::env::temp_dir().join(format!("ow-transloc-{}", std::process::id()));
+        let d = top.join("OnlyWorlds.app");
+        fs::create_dir_all(d.join("Contents").join("MacOS")).unwrap();
+        let d = fs::canonicalize(&d).unwrap();
+        assert_eq!(translocated_from(&d), Ok(None));
+        let _ = fs::remove_dir_all(&top);
+    }
+
     #[test]
     fn where_the_app_lives_off_windows() {
         let exe = Path::new("/Applications/OnlyWorlds.app/Contents/MacOS/onlyworlds-desktop");
@@ -1364,11 +1455,21 @@ mod tests {
         let apps = root.join("Applications");
         // a bundle: fenced whole, a folder holding it is never granted
         let bundle = apps.join("OnlyWorlds.app");
-        let g = install_guard(vec![data.clone()], vec![], Some(UnixInstall::Bundle(bundle.clone()))).unwrap();
+        let g = install_guard(vec![data.clone()], vec![], Some(UnixInstall::Bundle { running: bundle.clone(), original: None })).unwrap();
         assert!(g.touches_app(&bundle.join("Contents").join("Info.plist")));
         assert!(g.refuses_file(&bundle.join("Contents").join("MacOS").join("onlyworlds-desktop")));
         assert!(g.refuses_folder(&apps), "a folder holding the bundle");
         assert!(!g.refuses_folder(&root.join("Worlds")));
+        // translocated: the real `.app` in Downloads is fenced whole, and so is the read-only copy
+        // the system runs; Downloads' other folders stay grantable
+        let real = root.join("Downloads").join("OnlyWorlds.app");
+        let copy = root.join("AppTranslocation").join("D1").join("d").join("OnlyWorlds.app");
+        let g = install_guard(vec![data.clone()], vec![], Some(UnixInstall::Bundle { running: copy.clone(), original: Some(real.clone()) })).unwrap();
+        assert!(g.refuses_file(&real.join("Contents").join("MacOS").join("onlyworlds-desktop")));
+        assert!(g.touches_app(&real.join("Contents").join("Info.plist")));
+        assert!(g.refuses_folder(&root.join("Downloads")), "a folder holding the real bundle");
+        assert!(g.touches_app(&copy.join("Contents")));
+        assert!(!g.refuses_folder(&root.join("Downloads").join("Worlds")));
         // an AppImage: its file never written, replaced or removed; its folder stays grantable
         let downloads = root.join("Downloads");
         let image = downloads.join("OnlyWorlds.AppImage");
