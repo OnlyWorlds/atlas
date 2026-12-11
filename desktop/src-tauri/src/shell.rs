@@ -730,10 +730,12 @@ pub struct Gate {
 
 use crate::words;
 
-pub fn start_gate(app: &AppHandle, purpose: &'static str) {
+/// Starts the close gate for `purpose`; false when a gate (or an install) already runs and this call
+/// started nothing (macOS: a `terminate:` answered Later then answers no, `menu_mac.rs`).
+pub fn start_gate(app: &AppHandle, purpose: &'static str) -> bool {
     let gate = app.state::<Gate>();
     if gate.running.swap(true, Ordering::SeqCst) {
-        return;
+        return false;
     }
     *gate.purpose.lock().unwrap() = Some(purpose);
     gate.answered.store(false, Ordering::SeqCst);
@@ -751,7 +753,7 @@ pub fn start_gate(app: &AppHandle, purpose: &'static str) {
             }
             #[cfg(not(target_os = "linux"))]
             answer(app, "failed", gen);
-            return;
+            return true;
         }
     }
     // the ceiling (§8: 10 s): the page did not answer, so the save did not land
@@ -764,6 +766,7 @@ pub fn start_gate(app: &AppHandle, purpose: &'static str) {
             answer(&app2, "failed", gen);
         }
     });
+    true
 }
 
 /// The test build's hidden start shows no dialog either (the owner's ruling): it is written to
@@ -814,7 +817,23 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
         (_, "landing") => ask(app, words::LANDING_CLOSE, words::LANDING_CLOSE_YES, words::CANCEL),
         _ => ask(app, words::LOST, words::LOST_YES, words::LOST_NO),
     };
-    gate.running.store(false, Ordering::SeqCst);
+    // macOS: the person kept the work, so a quit the system asked for is answered no, before the
+    // gate lets go of `running`: a `terminate:` after that finds no wait still open
+    #[cfg(target_os = "macos")]
+    if !close {
+        crate::menu_mac::reply_terminate(false);
+    }
+    // Off Windows a gate that passed stays running into what follows it, the install of an update
+    // and the app's end (NIT-2): a quit in between starts no second gate whose exit would cut the
+    // install short (macOS's `terminate:` reads it, `menu_mac.rs`). `gate_answered` frees it when
+    // there is nothing to install; the end follows otherwise.
+    #[cfg(not(windows))]
+    let held = close;
+    #[cfg(windows)]
+    let held = false;
+    if !held {
+        gate.running.store(false, Ordering::SeqCst);
+    }
     if purpose == "update" {
         crate::update::gate_answered(app, close);
         return;
@@ -824,6 +843,12 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
         app.state::<Fs>().abandon_all();
         // an update put off with Later installs now, and the app stays closed (P19)
         crate::update::install_on_close(app);
+        // macOS: a quit the system asked for (`terminate:`, answered Later) is answered yes, and
+        // AppKit ends the app
+        #[cfg(target_os = "macos")]
+        if crate::menu_mac::reply_terminate(true) {
+            return;
+        }
         app.exit(0);
     }
 }

@@ -83,4 +83,9 @@ codegen-units = 4
 lto = "thin"
 opt-level = "s"
 strip = true
+# Windows and Linux builds abort on a panic. The macOS run file overrides this to unwind
+# (scripts/build.mjs, buildRunFile: CARGO_PROFILE_RELEASE_PANIC=unwind): under abort no frame can
+# unwind, so an Objective-C exception WebKit raises in wry's answer to a request the page dropped
+# ends the app instead of reaching wry's catch. A Rust panic there still aborts, by the panic hook
+# (src/off_windows/menu_mac.rs, abort_on_panic).
 panic = "abort"

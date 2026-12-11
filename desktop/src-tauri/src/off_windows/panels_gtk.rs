@@ -90,7 +90,10 @@ fn show(view: &WebView, kind: Kind, message: &str, default: &str) -> Answer {
         let d2 = d.clone();
         glib::timeout_add_local_once(std::time::Duration::from_millis(ms), move || d2.response(gtk::ResponseType::Ok));
     }
+    // up while it runs: an update's install waits for it to end (NIT-5, `update.rs`)
+    let up = super::PageDialog::up();
     let pressed_ok = d.run() == gtk::ResponseType::Ok;
+    drop(up);
     let text = if pressed_ok { entry.map(|e| e.text().to_string()) } else { None };
     let title = d.title().map(|t| t.to_string()).unwrap_or_default();
     // SAFETY: the dialog is ours, made here, and nothing holds it after this

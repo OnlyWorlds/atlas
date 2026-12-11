@@ -10,7 +10,13 @@
 # - macOS: Cmd+Q, handed to the main menu as a key-down, quits through the close gate: the gate's
 #   flush ran (`&gate=ran` in the address) and the app ended by itself with code 0;
 # - macOS, a second start: `terminate:` sent to the application (as the Dock's Quit, a log-out or
-#   AppleScript's `quit` sends it) quits through the close gate the same way.
+#   AppleScript's `quit` sends it) is answered Later, the close gate runs while AppKit waits (tao's
+#   own main-thread tasks still run in that wait), and its outcome replies yes: the app quits with
+#   no Cancel;
+# - macOS, a third start: the same `terminate:` with an unsaved change the test build holds: the
+#   shell's question shows as a sheet inside AppKit's wait, is pressed "Keep the window open", the
+#   reply is no and the app stays (alive 10 s later); a second `terminate:`, the change let go,
+#   then quits through the gate with a yes.
 # Usage: run.sh <the test build's binary>
 set -u
 BIN="$1"
@@ -33,6 +39,8 @@ run_once() {
   # a fresh folder of its own each run (nothing removed: the runner's temp folder goes with the job)
   local data
   data="$(mktemp -d "${RUNNER_TEMP:-/tmp}/ow-port-run-$name.XXXXXX")"
+  local started
+  started="$(date +%s)"
   env OW_DESKTOP_DATA_DIR="$data" "$@" "$BIN" >"$data/stdout.log" 2>&1 &
   local app=$!
   for _ in $(seq 1 90); do
@@ -40,6 +48,11 @@ run_once() {
     kill -0 "$app" 2>/dev/null || break
     sleep 1
   done
+  if [ "$name" = terminate-unsaved ]; then
+    # the first terminate: comes at 20 s and is answered no; at 30 s the app must still run
+    while [ $(($(date +%s) - started)) -lt 30 ]; do sleep 1; done
+    if kill -0 "$app" 2>/dev/null; then echo "alive after the no: yes" >"$data/alive.log"; else echo "alive after the no: no" >"$data/alive.log"; fi
+  fi
   if [ "$OS" = Darwin ]; then
     # the quit comes so many seconds after the start; the gate's flush, then the app ends by itself
     for _ in $(seq 1 90); do
@@ -83,7 +96,7 @@ run_once() {
     code=$?
   fi
   echo "===== $name"
-  for f in address script-dialogs.log dialogs.log menu.log click.log stdout.log; do
+  for f in address script-dialogs.log dialogs.log menu.log alive.log click.log stdout.log; do
     echo "--- $f"
     cat "$data/$f" 2>/dev/null || echo "(none)"
     echo
@@ -140,11 +153,29 @@ if os_name == "Darwin":
         bad.append("applicationShouldTerminate: was not added to the application's delegate")
     if name == "quit-key" and "cmd-q handled=true" not in menu:
         bad.append("the main menu did not take Cmd+Q")
-    if name == "terminate":
+    if name.startswith("terminate"):
+        lines = menu.splitlines()
         if "terminate: sent" not in menu:
             bad.append("terminate: was not sent")
-        if "should-terminate: cancel, through the gate" not in menu:
-            bad.append("terminate: did not go through the gate")
+        if "should-terminate: later, through the gate" not in menu:
+            bad.append("terminate: was not answered Later through the gate")
+        if any(l.startswith("should-terminate: cancel") for l in lines):
+            bad.append("a terminate: was answered Cancel")
+        if "tao: a main-thread task ran (a quit waiting: true)" not in menu:
+            bad.append("no main-thread task of tao's ran while AppKit waited")
+        replies = [l for l in lines if l.startswith("reply: ")]
+        want_replies = (["reply: no, the app stays"] if name == "terminate-unsaved" else []) + ["reply: yes, the app quits"]
+        if replies != want_replies:
+            bad.append(f"the replies were {replies!r}, not {want_replies!r}")
+    if name == "terminate-unsaved":
+        if not any("the shell's question shown as a sheet (a quit waiting: true); pressed: keep" in l for l in menu.splitlines()):
+            bad.append("the shell's question was not shown and pressed inside AppKit's wait")
+        try:
+            alive = open(f"{data}/alive.log", encoding="utf-8").read()
+        except OSError:
+            alive = ""
+        if "alive after the no: yes" not in alive:
+            bad.append("the app did not stay after the reply no")
     if code != "0":
         bad.append(f"the app ended with {code}, not 0")
 for b in bad:
@@ -158,6 +189,7 @@ PY
 if [ "$OS" = Darwin ]; then
   run_once quit-key OW_DESKTOP_TEST_LEAVE_CLICK=1 OW_DESKTOP_TEST_QUIT_KEY_MS=30000
   run_once terminate OW_DESKTOP_TEST_TERMINATE_MS=20000
+  run_once terminate-unsaved OW_DESKTOP_TEST_TERMINATE_MS=20000 OW_DESKTOP_TEST_UNSAVED=1 OW_DESKTOP_TEST_TERMINATE_AGAIN_MS=40000
 else
   run_once dialogs
 fi

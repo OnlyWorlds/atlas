@@ -55,6 +55,31 @@ impl Kind {
     }
 }
 
+/// How many of the page's own dialogs are up (NIT-5: an update's install waits for them to end,
+/// `update.rs`).
+static PAGE_DIALOGS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Whether a page's own dialog is up now.
+pub fn page_dialog_open() -> bool {
+    PAGE_DIALOGS.load(std::sync::atomic::Ordering::SeqCst) > 0
+}
+
+/// Held while a page's dialog is up; its drop counts it down, a panel that unwinds included.
+pub(crate) struct PageDialog;
+
+impl PageDialog {
+    pub(crate) fn up() -> PageDialog {
+        PAGE_DIALOGS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        PageDialog
+    }
+}
+
+impl Drop for PageDialog {
+    fn drop(&mut self) {
+        PAGE_DIALOGS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 /// The hidden start shows no dialog (the owner's ruling): logged to `dialogs.log` and answered no.
 fn hidden(kind: Kind, message: &str) -> bool {
     let buttons: &[&str] = match kind {

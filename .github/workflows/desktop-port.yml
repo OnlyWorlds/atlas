@@ -3,9 +3,10 @@
 # rules, the commit, where the app lives, the script dialogs' hooks; Linux's under a virtual
 # display). Then a small run of the test build (desktop/scripts/port-run): a page's alert(),
 # confirm() and prompt() answered by the shell's own dialogs, a reload asked by its leave dialog
-# after a click, and on macOS Cmd+Q and `terminate:` through the close gate. The parts not yet
-# ported stay stubbed behind `cfg`.
-# It builds nothing to ship, signs nothing and uses no secret.
+# after a click, and on macOS Cmd+Q and `terminate:` through the close gate (Later, then the gate's
+# reply: yes with nothing unsaved, no while the person keeps unsaved work). The parts not yet ported
+# stay stubbed behind `cfg`. The bundle job builds the unsigned run files and starts each once.
+# It ships nothing (no run file leaves the runner), signs nothing and uses no secret.
 # The service is not part of the shell's build off Windows, so its list is not made here.
 name: desktop-port
 
@@ -71,3 +72,79 @@ jobs:
         run: |
           cargo build --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml
           bash desktop/scripts/port-run/run.sh desktop/src-tauri/target/debug/onlyworlds-desktop
+
+  # The run files (`build.mjs shipped --bundle`): the shipped build from Atlas's real build, an arm64
+  # .app zipped on macOS and an AppImage on Ubuntu 22.04, unsigned, with no service and no updater.
+  # Each is started once, its first screen pictured, closed through the gate, its exit read. Only
+  # the pictures and a text manifest are kept, never the run file: a build anyone could download
+  # from a public repository would be a release, and this check releases nothing.
+  bundle:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Linux libraries for the web view, the AppImage and the start
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev build-essential patchelf file libfuse2 xvfb dbus-x11 xdotool imagemagick python3-xlib gdb
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: desktop-bundle-${{ matrix.os }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - run: npm ci
+      - working-directory: desktop
+        run: npm ci
+      - name: the run file
+        working-directory: desktop
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/desktop-target
+        run: node scripts/build.mjs shipped --bundle
+      # Linux's start is read but does not hold the check: the AppImage's first start has a known
+      # break, its two web views stacked half and half and Atlas's view left blank, so the close's
+      # gate is never answered (the next leg's walk of WebKitGTK). Its evidence is uploaded all the
+      # same; this step turns blocking once that break is fixed.
+      - name: the start of the run file
+        id: start
+        continue-on-error: ${{ runner.os == 'Linux' }}
+        env:
+          RUST_BACKTRACE: '1'
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            NO_AT_BRIDGE=1 xvfb-run -a -s "-screen 0 1600x1000x24" bash desktop/scripts/port-run/start-built.sh "$RUNNER_TEMP/run-file-evidence"
+          else
+            bash desktop/scripts/port-run/start-built.sh "$RUNNER_TEMP/run-file-evidence"
+          fi
+      # a start that failed but was not held says so where the run is read: a warning on the run and
+      # a line in its summary
+      - name: the Linux start, not held
+        if: runner.os == 'Linux' && steps.start.outcome == 'failure'
+        run: |
+          msg="The AppImage's start failed and does not fail this check: its known fault is open (the window's two web views stack half and half, and Atlas's view stays blank, so the close's gate is never answered). This step turns blocking once that fault is fixed."
+          echo "::warning title=Linux start not held::$msg"
+          echo "**Linux start not held.** $msg The evidence is in the artifact desktop-run-file-evidence-ubuntu-22.04." >> "$GITHUB_STEP_SUMMARY"
+      - name: the evidence (pictures and the manifest, never the run file)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-run-file-evidence-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/run-file-evidence/*.png
+            ${{ runner.temp }}/run-file-evidence/*.txt
+            ${{ runner.temp }}/run-file-evidence/*.log
+          if-no-files-found: warn
+          retention-days: 7
