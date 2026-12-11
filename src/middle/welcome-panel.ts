@@ -225,7 +225,7 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
       const folderNote = folderMode
         ? ''
         : 'Worlds you make here live in this browser. Folders on your drive need desktop Chrome, Edge or Brave'
-          + (offerDesktop() ? `, or <a class="atlas-settings-link atlas-link-inline" data-link="desktop" href="${DESKTOP_PAGE}" target="_blank" rel="noopener">the OnlyWorlds app for Windows</a>.` : '.');
+          + (offerDesktop() ? `, or <a class="atlas-settings-link atlas-link-inline" data-link="desktop" href="${DESKTOP_PAGE}" target="_blank" rel="noopener">OnlyWorlds for Windows</a>.` : '.');
       // (The example-page door, "see an example page" → #/demo, was removed
       // with the other two example-page links. The #/demo route itself
       // still answers, for old links.)

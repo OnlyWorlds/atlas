@@ -36,7 +36,7 @@ export function onWindows(nav: { userAgent?: string; userAgentData?: { platform?
 
 /** The line that points a Windows visitor at the desktop app. */
 export function desktopLineHtml(): string {
-  return `On Windows, <a class="atlas-settings-link atlas-link-inline" data-link="desktop" href="${DESKTOP_PAGE}" target="_blank" rel="noopener">the OnlyWorlds app</a> (a beta) keeps your worlds as folders on your own disk, with Atlas inside.`;
+  return `On Windows, <a class="atlas-settings-link atlas-link-inline" data-link="desktop" href="${DESKTOP_PAGE}" target="_blank" rel="noopener">OnlyWorlds for Windows</a> (a beta) keeps your worlds as folders on your own disk, with Atlas inside.`;
 }
 
 /** A world's own page on onlyworlds.com, for its members; signed out, the site's sign-in returns there. */

@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.74',
+    date: '2026-12-11',
+    theme: 'One name for the app',
+    entries: [
+      {
+        id: 'desktop-one-name',
+        title: 'The app is called OnlyWorlds for Windows wherever Atlas points to it',
+        body: 'The first screen and Help now use the same name as the download page. On that page, a feed that could not be loaded says so, and the warnings read "may", since Chrome lets the download through.',
+        tags: ['desktop'],
+      },
+    ],
+  },
+  {
     version: '1.125.73',
     date: '2026-12-10',
     theme: 'The app\'s page names Edge\'s warning too',
@@ -76,7 +89,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'played-character-changeable',
         title: 'Change the Character you play, once the world\'s owner lets you',
-        body: 'In a world you joined, a Character someone else made and you play can be given to you to change by the world\'s owner. Atlas now reads that, so Home and a strand offer its changes as OnlyWorlds takes them. Deleting it stays with the owner.',
+        body: 'In a world you joined, the owner can now let you change the Character you play, even one someone else made. Home and a strand then offer to change it, as OnlyWorlds allows. Deleting it stays with the owner.',
         tags: ['sync'],
       },
     ],
