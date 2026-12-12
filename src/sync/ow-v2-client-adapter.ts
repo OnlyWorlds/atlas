@@ -34,7 +34,7 @@
  *     verify the cursor advances (probed 2026-07-12, the silent-replay trap).
  */
 
-import { ATLAS_LOCAL_ONLY_FIELDS, LEFT_OUT_SEAL, SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS } from '../core/constants';
+import { ATLAS_LOCAL_ONLY_FIELDS, LEFT_OUT_SEAL, SERVER_AUTHOR_FIELDS, SERVER_DERIVED_FIELDS, SERVER_MARK_FIELDS } from '../core/constants';
 import { relationFieldsFor } from '../editor/field-schema';
 import type { ElementType } from '../core/types';
 import type { OwApiClient, BulkItem, BulkResult, ChangesPage, WorldMetaWire } from './sync-engine';
@@ -190,7 +190,7 @@ export function isOwV2Error(err: unknown): err is OwV2Error {
  * ignores them on writes; atlas does not rely on that). `SERVER_MARK_FIELDS`
  * (keel's `hidden`) the same on an update; a create sends it (§4.8, below).
  */
-const SERVER_MANAGED_FIELDS = new Set<string>(['type', 'world', 'created_at', 'updated_at', 'change_seq', ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS]);
+const SERVER_MANAGED_FIELDS = new Set<string>(['type', 'world', 'created_at', 'updated_at', 'change_seq', ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, ...SERVER_DERIVED_FIELDS]);
 
 /** Sync metadata + local-only extensions — never on the wire. */
 const STRIP_FIELDS = new Set<string>([

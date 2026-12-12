@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.79',
+    date: '2026-12-12',
+    theme: 'A date\'s words are never sent',
+    entries: [
+      {
+        id: 'date-labels-never-sent',
+        title: 'A world folder holding an AI\'s date words syncs as before',
+        body: 'An AI connected to OnlyWorlds can be handed each date in the world\'s calendar words, under date_labels. Those words are never a field, and OnlyWorlds refuses a write that carries them. When a world folder holds them, Atlas now keeps the file as it is but never sends them, shares them on a published page or puts them in an export.',
+        tags: ['sync'],
+      },
+    ],
+  },
+  {
     version: '1.125.78',
     date: '2026-12-12',
     theme: 'Field hints in the standard\'s words',

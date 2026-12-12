@@ -23,7 +23,7 @@
  */
 
 import { ALL_ELEMENT_TYPES, type Element, type ElementType } from './types';
-import { SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS, SERVER_STAMP_FIELDS, isExtensionField, isProfileField } from './constants';
+import { SERVER_AUTHOR_FIELDS, SERVER_DERIVED_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS, SERVER_STAMP_FIELDS, isExtensionField, isProfileField } from './constants';
 import { FIELD_SCHEMA } from '@onlyworlds/sdk';
 import { relationFieldsFor } from '../editor/field-schema';
 import { isStraySpelling } from '../store/disk-link-names';
@@ -153,7 +153,7 @@ export interface PagePayload {
 const CARD_SKIP_FIELDS = new Set<string>([
   'id', 'type', 'name', 'local_updated_at', 'server_updated_at',
   'image_url',
-  ...SERVER_STAMP_FIELDS, ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, ...SERVER_SENT_BACK_FIELDS,
+  ...SERVER_STAMP_FIELDS, ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, ...SERVER_SENT_BACK_FIELDS, ...SERVER_DERIVED_FIELDS,
   'known_of', '__proto__',
 ]);
 

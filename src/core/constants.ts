@@ -271,6 +271,14 @@ export const SERVER_SENT_BACK_FIELDS = ['left_out_seal'] as const;
 export const LEFT_OUT_SEAL = 'left_out_seal';
 
 /**
+ * Keys a door derives for its reader and that are never a field: keel's MCP answers carry
+ * `date_labels` (each date field said in the world's calendar), never a REST body, and a write
+ * that carries one is refused (the SDK's served-keys list, 4.251.0). A folder written from such
+ * an answer can hold it: Atlas keeps the file as it is, and never sends, shares or exports the key.
+ */
+export const SERVER_DERIVED_FIELDS = ['date_labels'] as const;
+
+/**
  * keel's own record of an element beside who wrote it: the world it is in,
  * when it was made and last changed there, and its commit counter. On disk
  * where a pull wrote them (`created_at` is on a file made here too;

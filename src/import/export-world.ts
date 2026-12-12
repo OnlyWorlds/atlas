@@ -15,7 +15,7 @@
  */
 
 import { ALL_ELEMENT_TYPES, type ElementType } from '../core/types';
-import { ATLAS_LOCAL_ONLY_FIELDS, SERVER_AUTHOR_FIELDS, SERVER_SENT_BACK_FIELDS } from '../core/constants';
+import { ATLAS_LOCAL_ONLY_FIELDS, SERVER_AUTHOR_FIELDS, SERVER_DERIVED_FIELDS, SERVER_SENT_BACK_FIELDS } from '../core/constants';
 import { relationFieldsFor } from '../editor/field-schema';
 import { ONLYWORLDS_VERSION } from '@onlyworlds/sdk';
 import type { FolderStore } from '../store/folder-store';
@@ -33,6 +33,8 @@ const STRIP_EXPORT = new Set<string>([
   ...SERVER_AUTHOR_FIELDS,
   // keel's seal on this member's read: a non-member reader is served none.
   ...SERVER_SENT_BACK_FIELDS,
+  // a door's words for its reader, never a field.
+  ...SERVER_DERIVED_FIELDS,
 ]);
 
 export interface ExportOptions {
