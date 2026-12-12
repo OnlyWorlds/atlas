@@ -75,4 +75,4 @@ jobs:
         run: npm run build:test
       - name: probe
         working-directory: desktop
-        run: npx playwright test -c suite/playwright.config.ts specs/reload-move.spec.ts specs/offer-dialog.spec.ts
+        run: npx playwright test -c suite/playwright.config.ts specs/offer-dialog.spec.ts

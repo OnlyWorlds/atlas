@@ -48,6 +48,16 @@ public static class OwKeys {
     foreach (var t in Tops(want)) if (Cls(t) == "#32770") o.Add(t.ToInt64() + "\\t" + GetWindowLong(t, -16) + "\\t" + (IsWindowVisible(t) ? 1 : 0));
     return o;
   }
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  // a task dialog's button pressed (TDM_CLICK_BUTTON, WM_USER+102), then after ms the close the title bar's X sends to the app's window
+  public static string PressThenClose(uint want, int button, int ms) {
+    var tops = Tops(want);
+    int pressed = 0, closed = 0;
+    foreach (var t in tops) if (Cls(t) == "#32770") { SendMessage(t, 0x0466, (IntPtr)button, IntPtr.Zero); pressed++; }
+    System.Threading.Thread.Sleep(ms);
+    foreach (var t in tops) if (Cls(t) == "Tauri Window") { PostMessage(t, 0x0010, IntPtr.Zero, IntPtr.Zero); closed++; }
+    return pressed + " " + closed;
+  }
   public static uint Press(IntPtr window, ushort vk) {
     SetForegroundWindow(window);
     System.Threading.Thread.Sleep(300);
@@ -92,6 +102,16 @@ export function postMessage(hwnd: number, msg: number, wparam: number, lparam = 
 /** The keyboard's own key, into the app's top-level window brought to the foreground (a visible window only). */
 export function sendInputKey(hwnd: number, key: { vk: number }): number {
   return Number(ps(`[OwKeys]::Press([IntPtr]${hwnd}, ${key.vk})`).trim());
+}
+
+/**
+ * The update offer's Restart (its task dialog's button 1001, `dialogs.rs` ID_YES) pressed, then `ms` later
+ * WM_CLOSE to the app's window, in one PowerShell run so the close lands inside the gate the press starts.
+ * Returns how many dialogs were pressed and windows closed.
+ */
+export function pressRestartThenClose(pid: number, ms = 500): { pressed: number; closed: number } {
+  const [pressed, closed] = ps(`[OwKeys]::PressThenClose(${pid}, 1001, ${ms})`).trim().split(' ').map(Number);
+  return { pressed: pressed || 0, closed: closed || 0 };
 }
 
 export interface DialogWin { hwnd: number; style: number; visible: boolean }

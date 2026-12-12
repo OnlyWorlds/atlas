@@ -285,6 +285,9 @@ pub fn test_offer(app: &tauri::AppHandle) {
         let text = crate::words::update_offer(&version);
         let restart = show_choice(&app, &text, crate::words::UPDATE_RESTART, crate::words::UPDATE_LATER, None);
         crate::update::log(if restart { "test offer: restart" } else { "test offer: later" });
+        if restart {
+            let _ = crate::shell::start_gate(&app, "update");
+        }
     });
 }
 
