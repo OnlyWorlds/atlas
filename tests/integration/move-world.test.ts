@@ -38,7 +38,7 @@ vi.mock('../../src/sync/rekey-run', () => ({
   withIdMoveLock: <T>(work: () => Promise<T>) => work(),
 }));
 
-import { moveBrowserWorldToFolder, recoverBrowserMove, MoveCancelled } from '../../src/setup/browser-world-move';
+import { moveBrowserWorldToFolder, recoverBrowserMove, MoveCancelled, holdLeaveWhileMoving } from '../../src/setup/browser-world-move';
 
 const j = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
 const asDir = (d: FakeDirHandle) => d as unknown as FileSystemDirectoryHandle;
@@ -408,6 +408,106 @@ describe('the crash matrix: a failure before the commit changes nothing (invaria
     expect(browserDir()).toBeUndefined();
     expect(cur().moved_from).toBeUndefined();
   }, BACKOFF_TIMEOUT_MS);
+});
+
+describe('the app: a close waits for a move until its commit', () => {
+  /** What the shell's close gate hears when it asks the page (desktop/bridge/adapter.js, `__gate`). */
+  const gateHears = (): { said: 'moving' | 'landing' | 'saved'; settles?: Promise<void> } => {
+    const ev = new Event('beforeunload', { cancelable: true }) as Event & { owMoving?: Promise<void> };
+    window.dispatchEvent(ev);
+    return { said: ev.owMoving ? 'moving' : ev.defaultPrevented ? 'landing' : 'saved', settles: ev.owMoving };
+  };
+  beforeEach(() => { vi.stubEnv('VITE_ATLAS_SHELL', '1'); });
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+  it('held from the call, before the lock wait, through the copy and the check, let go at the commit', async () => {
+    const heard: string[] = [];
+    let settles: Promise<void> | undefined;
+    const realRemove = home.removeEntry.bind(home);
+    home.removeEntry = async (...a: Parameters<typeof realRemove>) => { heard.push(`removal ${gateHears().said}`); return realRemove(...a); };
+    const p = moveBrowserWorldToFolder(cur(), {
+      home: asDir(drive), homeHint: 'OnlyWorlds',
+      onProgress: () => { const h = gateHears(); settles ??= h.settles; heard.push(`copy ${h.said}`); },
+      onCommitting: () => { heard.push(`committing ${gateHears().said}`); },
+    });
+    heard.push(`called ${gateHears().said}`);
+    const out = await p;
+    expect(out.ok).toBe(true);
+    expect(heard[0]).toBe('called moving');
+    expect(heard.filter(h => h.startsWith('copy')).every(h => h === 'copy moving')).toBe(true);
+    expect(heard).toContain('committing moving');
+    // after the commit (step 7, the browser copy's removal) a close keeps the world: the gate hears saved
+    expect(heard).toContain('removal saved');
+    expect(gateHears().said).toBe('saved');
+    await expect(settles).resolves.toBeUndefined();
+  });
+
+  it('let go on every road that ends before the commit: a throw, a cancel, a refusal', async () => {
+    // a throw at the last step before the commit (5b, the folder's handle stored)
+    vault.failPut = true;
+    let during = '';
+    const failed = await moveBrowserWorldToFolder(cur(), { home: asDir(drive), homeHint: 'OnlyWorlds', onCommitting: () => { during = gateHears().said; } });
+    expect(failed.ok).toBe(false);
+    expect(during).toBe('moving');
+    expect(gateHears().said).toBe('saved');
+    vault.failPut = false;
+    // a cancel after the first file
+    await setup();
+    const stop = new AbortController();
+    const cancelled = await moveBrowserWorldToFolder(cur(), {
+      home: asDir(drive), homeHint: 'OnlyWorlds', signal: stop.signal,
+      onProgress: () => { stop.abort(new MoveCancelled()); },
+    });
+    expect((cancelled as { error: unknown }).error).toBeInstanceOf(MoveCancelled);
+    expect(gateHears().said).toBe('saved');
+    // a refusal inside the lock (an id update that did not finish)
+    await setup();
+    vi.spyOn(source, 'hasRekeyJournal').mockResolvedValue(true);
+    const p = move();
+    expect(gateHears().said).toBe('moving');
+    await expect(p).rejects.toThrow(/id update/);
+    expect(gateHears().said).toBe('saved');
+    // a refusal before anything (the tour world) is never held
+    await setup({ demo: true });
+    await expect(move()).rejects.toThrow(/tour world/);
+    expect(gateHears().said).toBe('saved');
+  });
+
+  it('a reload (a real BeforeUnloadEvent) is left alone while a move runs', async () => {
+    class FakeBeforeUnload extends Event {}
+    vi.stubGlobal('BeforeUnloadEvent', FakeBeforeUnload);
+    let reload: boolean | null = null;
+    const out = await moveBrowserWorldToFolder(cur(), {
+      home: asDir(drive), homeHint: 'OnlyWorlds',
+      onProgress: () => {
+        if (reload !== null) return;
+        const ev = new FakeBeforeUnload('beforeunload', { cancelable: true });
+        window.dispatchEvent(ev);
+        reload = ev.defaultPrevented;
+      },
+    });
+    expect(out.ok).toBe(true);
+    expect(reload).toBe(false);
+  });
+
+  it('two holds: the gate hears moving until both are let go; a second let-go changes nothing', async () => {
+    const a = holdLeaveWhileMoving();
+    const b = holdLeaveWhileMoving();
+    const first = gateHears().settles;
+    a();
+    a();
+    expect(gateHears().said).toBe('moving');
+    b();
+    expect(gateHears().said).toBe('saved');
+    await expect(first).resolves.toBeUndefined();
+  });
+
+  it('the web build holds nothing: a close never hears a move', async () => {
+    vi.unstubAllEnvs();
+    let said = '';
+    await moveBrowserWorldToFolder(cur(), { home: asDir(drive), homeHint: 'OnlyWorlds', onProgress: () => { said ||= gateHears().said; } });
+    expect(said).toBe('saved');
+  });
 });
 
 describe('recovery', () => {

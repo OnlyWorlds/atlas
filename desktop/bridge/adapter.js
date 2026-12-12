@@ -338,6 +338,7 @@
       return { failed: () => [...m.values()].some(v => v === false), stop: () => { watches.delete(m); } };
     },
     async __gate(purpose, gen) {
+      const began = Date.now();
       let ok = true;
       try {
         if (leaveFlush) {
@@ -345,13 +346,30 @@
           ok = r !== false && r !== 'timeout';
         }
       } catch (_) { ok = false; }
-      let said = ok ? 'saved' : 'failed';
-      if (ok) {
-        // Atlas asks "Leave site?" while a world is still landing (land-behind.ts): its own handler says so,
-        // for a close and for an update alike (SHOULD-2: an update's gate is the same gate)
+      // Atlas asks "Leave site?" while a world is still landing (land-behind.ts): its own handler says so,
+      // for a close and for an update alike (SHOULD-2: an update's gate is the same gate). A world moving
+      // into its folder (browser-world-move.ts) also sets the event's `owMoving`: a promise that settles
+      // once no move is left before its commit.
+      let settles = null;
+      const ask = () => {
         const ev = new Event('beforeunload', { cancelable: true });
         window.dispatchEvent(ev);
-        if (ev.defaultPrevented) said = 'landing';
+        settles = ev.owMoving && typeof ev.owMoving.then === 'function' ? ev.owMoving : null;
+        return ev.owMoving ? 'moving' : ev.defaultPrevented ? 'landing' : 'saved';
+      };
+      let said = ok ? ask() : 'failed';
+      // A move often commits within seconds: waited for up to 5 s, and asked again once it settles,
+      // never past 10 s from the gate's start (the shell's ceiling, 11.5 s, asks the lost-changes
+      // question). One timer for the whole wait, not a chain of short ones, which a hidden window's
+      // timer throttling could stretch.
+      const until = Math.min(Date.now() + 5000, began + 10000);
+      while (said === 'moving' && Date.now() < until) {
+        const left = until - Date.now();
+        await Promise.race([
+          settles ? settles.then(() => {}, () => {}) : new Promise(res => setTimeout(res, Math.min(left, 250))),
+          new Promise(res => setTimeout(res, left)),
+        ]);
+        said = ask();
       }
       invokeRaw('shell_leave', { outcome: said, gen: Number(gen) || 0 }).catch(() => {});
       return said;

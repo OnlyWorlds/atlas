@@ -48,7 +48,7 @@ test('the shipped bundle defines no door, no worker and no manifest link', () =>
 
 test('the shipped exe holds none of the test build\'s variables or commands', () => {
   const exe = readFileSync(shippedExe());
-  for (const s of ['OW_DESKTOP_TEST_GRANT', 'OW_DESKTOP_DEBUG_PORT', 'OW_DESKTOP_DATA_DIR', 'OW_DESKTOP_ONE_TRIP', 'OW_DESKTOP_UPDATE_FEED', 'OW_DESKTOP_OPEN_LOG_ONLY', 'OW_DESKTOP_HIDDEN', 'OW_DESKTOP_UPDATE_PRESS', 'OW_DESKTOP_SAVE_TO', 'OW_DESKTOP_TEST_DRAWN', 'OW_DESKTOP_TEST_WORK_AREA', 'OW_DESKTOP_TEST_HOLD_HELLO', 'OW_DESKTOP_TEST_REFUSE_CONNECT', 'OW_DESKTOP_TEST_HOLD_CONNECT', 'OW_DESKTOP_TEST_NO_MONITOR', 'keel-staging', 'remote-debugging-port']) {
+  for (const s of ['OW_DESKTOP_TEST_GRANT', 'OW_DESKTOP_DEBUG_PORT', 'OW_DESKTOP_DATA_DIR', 'OW_DESKTOP_ONE_TRIP', 'OW_DESKTOP_UPDATE_FEED', 'OW_DESKTOP_OPEN_LOG_ONLY', 'OW_DESKTOP_HIDDEN', 'OW_DESKTOP_UPDATE_PRESS', 'OW_DESKTOP_SAVE_TO', 'OW_DESKTOP_TEST_DRAWN', 'OW_DESKTOP_TEST_WORK_AREA', 'OW_DESKTOP_TEST_HOLD_HELLO', 'OW_DESKTOP_TEST_REFUSE_CONNECT', 'OW_DESKTOP_TEST_HOLD_CONNECT', 'OW_DESKTOP_TEST_NO_MONITOR', 'OW_DESKTOP_TEST_HIDDEN_YES', 'keel-staging', 'remote-debugging-port']) {
     expect(exe.includes(Buffer.from(s, 'utf8')), s).toBe(false);
     expect(exe.includes(Buffer.from(s, 'utf16le')), s + ' (utf-16)').toBe(false);
   }

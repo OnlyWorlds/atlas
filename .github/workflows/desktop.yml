@@ -84,6 +84,13 @@ jobs:
       - name: the shell's tests (test build)
         if: steps.shell.outputs.present == 'yes'
         run: cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml
+      # A close while a world moves into its folder, read on the test build started hidden (the
+      # suite's move-close spec: the close waits and asks, an update's restart holds, Close anyway
+      # exits and the next start undoes the move). The suite's other specs run on a maintainer's machine.
+      - name: the close during a move
+        if: steps.shell.outputs.present == 'yes'
+        working-directory: desktop
+        run: npx playwright test -c suite/playwright.config.ts specs/move-close.spec.ts
       # The shipped build as an NSIS installer, unsigned and with no updater, the service's three
       # files carried in it, kept as this run's build file for two weeks: for trying the app by
       # hand. Windows warns before it runs.
