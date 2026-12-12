@@ -18,6 +18,7 @@ public static class OwKeys {
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   static string Cls(IntPtr h) { var c = new StringBuilder(256); GetClassName(h, c, 256); return c.ToString(); }
   public static List<string> Tree(uint want) {
     var tops = new List<IntPtr>();
@@ -55,4 +56,11 @@ export function postKey(hwnd: number, key: { vk: number; scan: number }): void {
   const down = 1 + key.scan * 0x10000;
   const up = down + 0xc0000000;
   ps(`[void][OwKeys]::PostMessage([IntPtr]${hwnd}, 0x0100, [IntPtr]${key.vk}, [IntPtr]${down}); [void][OwKeys]::PostMessage([IntPtr]${hwnd}, 0x0101, [IntPtr]${key.vk}, [IntPtr]([int64]${up}))`);
+}
+
+/** The same key, sent (SendMessage waits for the window to handle it). */
+export function sendKey(hwnd: number, key: { vk: number; scan: number }): void {
+  const down = 1 + key.scan * 0x10000;
+  const up = down + 0xc0000000;
+  ps(`[void][OwKeys]::SendMessage([IntPtr]${hwnd}, 0x0100, [IntPtr]${key.vk}, [IntPtr]${down}); [void][OwKeys]::SendMessage([IntPtr]${hwnd}, 0x0101, [IntPtr]${key.vk}, [IntPtr]([int64]${up}))`);
 }

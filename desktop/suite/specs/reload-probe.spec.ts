@@ -1,78 +1,73 @@
 /**
- * A probe, not a case: which way of pressing F5 from outside reaches the web view's own reload,
- * and whether a page's keydown handler that prevents F5 stops that reload. Logs only.
+ * A probe, not a case: which way of pressing a key from outside reaches the page and the web
+ * view's own reload (F5), and whether a page's keydown handler that prevents F5 stops that reload.
+ * Logs only.
  */
 import { test, type Page } from 'playwright/test';
 import { launchApp, sleep, type App } from '../lib/app';
 import { freshAtlas } from '../lib/world';
-import { KEYS, postKey, windowTreeOf } from '../lib/keys';
+import { postKey, sendKey, windowTreeOf } from '../lib/keys';
 
-test.setTimeout(600_000);
+test.setTimeout(900_000);
 
 let app: App | null = null;
 test.afterEach(async () => { await app?.close().catch(() => app?.kill()); app = null; });
 
+/** Marks the document and counts every keydown the page sees, by key. */
 async function mark(page: Page): Promise<void> {
   await page.waitForFunction(() => Boolean((window as any).__atlasTestApi), null, { timeout: 30000 });
-  await page.evaluate(() => { (window as any).__probeMark = 1; });
+  await page.evaluate(() => {
+    const w = window as any;
+    w.__probeMark = 1;
+    w.__probeKeys = [];
+    if (!w.__probeListening) {
+      w.__probeListening = true;
+      window.addEventListener('keydown', (e) => { w.__probeKeys.push(`${e.key}${e.isTrusted ? '' : '(untrusted)'}`); }, true);
+    }
+  });
 }
-/** True when the page reloaded within `ms` (the mark gone, or the page between documents). */
-async function reloadedWithin(page: Page, ms = 4000): Promise<boolean> {
+/** The page's state after a press: reloaded (the mark gone), and the keys it saw meanwhile. */
+async function after(page: Page, ms = 3500): Promise<string> {
   const until = Date.now() + ms;
+  let keys: string[] = [];
   while (Date.now() < until) {
-    const v = await page.evaluate(() => (window as any).__probeMark).catch(() => 'gone');
-    if (v !== 1) return true;
+    const v = await page.evaluate(() => ({ m: (window as any).__probeMark, k: (window as any).__probeKeys })).catch(() => null);
+    if (!v || v.m !== 1) return `reloaded (keys before: ${JSON.stringify(keys)})`;
+    keys = v.k;
     await sleep(200);
   }
-  return false;
+  return `not reloaded, keys seen ${JSON.stringify(keys)}`;
 }
 
-test('probe: F5 from outside, by each road', async () => {
+const VK = { F5: { vk: 0x74, scan: 0x3f }, A: { vk: 0x41, scan: 0x1e } };
+
+test('probe 2: keys from outside, by each road', async () => {
   app = await launchApp();
   const page = app.page;
   await freshAtlas(page);
-  const state = await page.evaluate(() => ({ focus: document.hasFocus(), vis: document.visibilityState }));
-  console.log(`probe: page focus ${state.focus}, visibility ${state.vis}`);
-  const tree = windowTreeOf(app.pid);
+  const tree = windowTreeOf(app.pid).filter(w => /^Chrome_|WRY_WEBVIEW|Tauri Window/.test(w.cls));
   console.log(`probe: window tree ${JSON.stringify(tree)}`);
 
   await mark(page);
   await page.keyboard.press('F5');
-  console.log(`probe: page.keyboard.press F5 -> reloaded ${await reloadedWithin(page)}`);
+  console.log(`probe: page.keyboard.press F5 -> ${await after(page)}`);
 
-  await mark(page);
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'F5', code: 'F5', windowsVirtualKeyCode: 116, nativeVirtualKeyCode: 116 });
-  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'F5', code: 'F5', windowsVirtualKeyCode: 116, nativeVirtualKeyCode: 116 });
-  console.log(`probe: CDP rawKeyDown F5 -> reloaded ${await reloadedWithin(page)}`);
-
-  const order = [...tree].sort((a, b) => rank(a.cls) - rank(b.cls));
-  const reaching: number[] = [];
-  for (const w of order) {
-    await mark(page);
-    postKey(w.hwnd, KEYS.F5);
-    const r = await reloadedWithin(page);
-    console.log(`probe: posted F5 to ${w.hwnd} ${w.cls} (pid ${w.pid}) -> reloaded ${r}`);
-    if (r) reaching.push(w.hwnd);
+  for (const how of ['post', 'send'] as const) {
+    for (const w of tree) {
+      for (const k of ['A', 'F5'] as const) {
+        await mark(page);
+        (how === 'post' ? postKey : sendKey)(w.hwnd, VK[k]);
+        console.log(`probe: ${how} ${k} to ${w.hwnd} ${w.cls} (pid ${w.pid}) -> ${await after(page, k === 'A' ? 1500 : 3500)}`);
+      }
+    }
   }
-
-  // the fix's shape on this build: a page handler that prevents F5, then the posted key again
-  for (const h of reaching) {
+  // with the page focused by the debugging port first (Page.bringToFront, an element focused)
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Page.bringToFront').catch(e => console.log(`probe: bringToFront failed ${e}`));
+  await page.evaluate(() => (document.querySelector('button, input') as HTMLElement | null)?.focus());
+  for (const w of tree) {
     await mark(page);
-    await page.evaluate(() => {
-      (window as any).__probeSeen = 0;
-      window.addEventListener('keydown', (e) => { if (e.key === 'F5') { e.preventDefault(); (window as any).__probeSeen++; } }, true);
-    });
-    postKey(h, KEYS.F5);
-    const r = await reloadedWithin(page);
-    const seen = await page.evaluate(() => (window as any).__probeSeen).catch(() => 'gone');
-    console.log(`probe: with a page handler preventing F5, posted F5 to ${h} -> reloaded ${r}, handler ran ${seen}`);
+    postKey(w.hwnd, VK.F5);
+    console.log(`probe: after bringToFront, post F5 to ${w.hwnd} ${w.cls} -> ${await after(page)}`);
   }
 });
-
-function rank(cls: string): number {
-  if (cls === 'Chrome_RenderWidgetHostHWND') return 0;
-  if (cls === 'Chrome_WidgetWin_1') return 1;
-  if (cls === 'Chrome_WidgetWin_0') return 2;
-  return 3;
-}
