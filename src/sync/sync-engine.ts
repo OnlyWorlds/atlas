@@ -34,7 +34,7 @@ import {
 import {
   ALL_ELEMENT_TYPES,
 } from '../core/types';
-import { ATLAS_LOCAL_ONLY_FIELDS, LEFT_OUT_SEAL, SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS } from '../core/constants';
+import { ATLAS_LOCAL_ONLY_FIELDS, LEFT_OUT_SEAL, SERVER_AUTHOR_FIELDS, SERVER_DERIVED_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS } from '../core/constants';
 import { keptOnCreate } from '../core/review-mark';
 import { CorruptFileError, damagedFileSentence, isFileBusyError } from '../store/fs-utils';
 import { isBusyFailure } from './sync-failure-copy';
@@ -4878,7 +4878,7 @@ export function diffFieldNames(local: Element, remote: Record<string, unknown>):
   // read-only: a local file that never saw a pull lacks it, and every server
   // write moves the last two, which is not a difference anyone made. keel's
   // hidden mark is said to some readers only: not a difference either.
-  const SKIP = new Set<string>(['id', 'type', 'local_updated_at', 'server_updated_at', 'updated_at', HIDDEN_SHOWN_ONLINE, ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, ...SERVER_SENT_BACK_FIELDS]);
+  const SKIP = new Set<string>(['id', 'type', 'local_updated_at', 'server_updated_at', 'updated_at', HIDDEN_SHOWN_ONLINE, ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, ...SERVER_SENT_BACK_FIELDS, ...SERVER_DERIVED_FIELDS]);
   const keys = new Set<string>([...Object.keys(local), ...Object.keys(remote)]);
   const diff: string[] = [];
   for (const key of keys) {
