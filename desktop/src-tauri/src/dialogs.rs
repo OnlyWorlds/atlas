@@ -277,7 +277,8 @@ fn show_choice(app: &tauri::AppHandle, text: &str, yes: &str, no: &str, press: O
 
 /// The test build: the update's offer shown as it is shown on an install, with no feed and no
 /// update, even in the hidden start (`OW_DESKTOP_TEST_OFFER=<version>`): the suite reads its title
-/// bar and answers it by Escape. Its answer goes to update.log.
+/// bar and answers it by Escape. Its answer goes to update.log, and Restart starts the update's
+/// close gate as the real offer's does (a refused one counts as Later), with nothing to install.
 #[cfg(feature = "test-build")]
 pub fn test_offer(app: &tauri::AppHandle) {
     let Some(version) = crate::shell::test_env("OW_DESKTOP_TEST_OFFER") else { return };
@@ -286,6 +287,9 @@ pub fn test_offer(app: &tauri::AppHandle) {
         let text = crate::words::update_offer(&version);
         let restart = show_choice(&app, &text, crate::words::UPDATE_RESTART, crate::words::UPDATE_LATER, None);
         crate::update::log(if restart { "test offer: restart" } else { "test offer: later" });
+        if restart && !crate::shell::start_gate(&app, "update") {
+            crate::update::later_at_close();
+        }
     });
 }
 
