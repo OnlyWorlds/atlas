@@ -76,6 +76,7 @@ export function openFieldEditPopover(opts: FieldEditOptions): void {
   const header = document.createElement('div');
   header.className = 'atlas-edit-popover-header';
   const labelSpan = document.createElement('span');
+  labelSpan.className = 'atlas-edit-popover-label';
   labelSpan.textContent = opts.label;
   header.appendChild(labelSpan);
   if (opts.description) {

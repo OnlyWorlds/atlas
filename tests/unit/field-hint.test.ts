@@ -14,6 +14,14 @@ describe('a field\'s hover line', () => {
     expect(fieldHint('narrative', 'events')).toBe('Events relevant to the narrative');
   });
 
+  it('adds what Atlas does of its own after the standard\'s sentence, for a Map\'s fields', () => {
+    expect(fieldHint('map', 'background_color')).toBe(`${fieldDescription('map', 'background_color')}. In Atlas it paints a map with no picture, or one whose picture does not load; a map with a picture takes a colour from the picture's border.`);
+    expect(fieldHint('map', 'parent_map')).toMatch(/^Map within which this map is contained\. Left empty, Atlas places it under/);
+    expect(fieldHint('map', 'location')).toMatch(/click the pin, then Open\.$/);
+    expect(fieldHint('map', 'depth')).toBe('In pixels. Atlas does not use it yet.');
+    expect(fieldHint('marker', 'map')).toBe(fieldDescription('marker', 'map'));
+  });
+
   it('is none for a field the standard does not define', () => {
     expect(fieldHint('character', 'x_mood')).toBeUndefined();
     expect(fieldHint('character', 'atlas_aliases')).toBeUndefined();

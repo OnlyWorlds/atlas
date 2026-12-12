@@ -4421,8 +4421,12 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
   gap: 10px;
   min-width: 0;
 }
-/* The field's description, quietly behind the label. One line, fades
-   at overflow — a hint, not a paragraph. */
+/* The field's description, quietly behind the label: up to two lines, cut
+   past that (the element's title holds it whole). The label keeps its own line. */
+.atlas-edit-popover-label {
+  flex: none;
+  white-space: nowrap;
+}
 .atlas-edit-popover-desc {
   font-weight: 400;
   letter-spacing: 0.02em;

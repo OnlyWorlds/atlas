@@ -296,12 +296,6 @@
       "why": "the app's sentence 'lock.heldFolder' (core/app-words.ts, section C) for core/problems.ts:180: Atlas in the person's browser is the other holder"
     },
     {
-      "id": "D.D-edge-color-field",
-      "text": "Fallback canvas color (atlas auto-extracts an edge color from the image when one is set)",
-      "as": "other-sense",
-      "why": "an image's edge colour, src/editor/field-descriptions.ts:263"
-    },
-    {
       "id": "D.D-edge-color-map",
       "text": "Canvas fallback color. Atlas auto-extracts an edge color from the image when one is set.",
       "as": "other-sense",
