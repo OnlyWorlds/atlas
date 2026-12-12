@@ -767,9 +767,12 @@ enum SecondPress {
 }
 
 /// What a press does when a gate already runs, and the line the shell's log keeps for it.
-fn second_press(running: &str, pressed: &str) -> (SecondPress, &'static str) {
+/// `answered`: the running gate has its answer already (off Windows a passed update gate stays
+/// running through its install), so nothing would read a close that waits for it.
+fn second_press(running: &str, pressed: &str, answered: bool) -> (SecondPress, &'static str) {
     match (running, pressed) {
-        ("update", "close") => (SecondPress::CloseAfter, "a close while the update's gate runs: the close is asked when that gate ends, unless the update installs"),
+        ("update", "close") if !answered => (SecondPress::CloseAfter, "a close while the update's gate runs: the close is asked when that gate ends, unless the update installs"),
+        ("update", "close") => (SecondPress::Ignored, "a close after the update's gate has its answer: ignored, the update installs or the gate lets go"),
         (_, "update") => (SecondPress::InstallAtClose, "a Restart while the close's gate runs: it counts as Later, and the update installs when the app closes"),
         _ => (SecondPress::Ignored, "a close while the close's gate runs: ignored, the gate asks once"),
     }
@@ -803,7 +806,7 @@ fn start_gate_for(app: &AppHandle, purpose: &'static str, for_terminate: bool) -
         // S4: the gate's wait for a move lasts up to 5 s, so a second press there is answered or logged
         if !for_terminate {
             let running = (*gate.purpose.lock().unwrap()).unwrap_or("close");
-            let (what, line) = second_press(running, purpose);
+            let (what, line) = second_press(running, purpose, gate.answered.load(Ordering::SeqCst));
             match what {
                 SecondPress::CloseAfter => {
                     if !gate.close_waiting.swap(true, Ordering::SeqCst) {
@@ -979,6 +982,20 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
             // S4: a close pressed during the update's gate is asked now; the Restart counts as Later
             gate_log("the update's gate ended held: the close that waited is asked now, and the update installs when the app closes");
             crate::update::later_at_close();
+            if outcome == "failed" {
+                // the page did not answer the update's gate (its ceiling, or an eval that failed):
+                // the close's own question for that is asked at once, not after a second full gate
+                if gate.running.swap(true, Ordering::SeqCst) {
+                    return;
+                }
+                let Verdict::Ask(text, yes, no) = verdict("close", "failed") else { unreachable!() };
+                if ask(app, text, yes, no) {
+                    close_now(app);
+                } else {
+                    gate.running.store(false, Ordering::SeqCst);
+                }
+                return;
+            }
             start_gate(app, "close");
             return;
         }
@@ -998,6 +1015,15 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
         }
         app.exit(0);
     }
+}
+
+/// A close the person chose, outside a close gate of its own (the waiting close after an update's
+/// gate that failed): as a passing close gate ends, an update put off with Later installed first.
+fn close_now(app: &AppHandle) {
+    app.state::<Gate>().allowed.store(true, Ordering::SeqCst);
+    app.state::<Fs>().abandon_all();
+    crate::update::install_on_close(app);
+    app.exit(0);
 }
 
 #[tauri::command(async)]
@@ -1775,13 +1801,15 @@ mod tests {
     #[test]
     fn a_second_press_during_a_gate_is_answered_or_logged() {
         // an X during an update's gate: asked when it ends
-        assert_eq!(second_press("update", "close").0, SecondPress::CloseAfter);
+        assert_eq!(second_press("update", "close", false).0, SecondPress::CloseAfter);
+        // ... but not once that gate has its answer (a passed update installing off Windows)
+        assert_eq!(second_press("update", "close", true).0, SecondPress::Ignored);
         // a Restart during a close's gate: Later, installed at the close
-        assert_eq!(second_press("close", "update").0, SecondPress::InstallAtClose);
+        assert_eq!(second_press("close", "update", false).0, SecondPress::InstallAtClose);
         // an X during a close's own gate: ignored, as before
-        assert_eq!(second_press("close", "close").0, SecondPress::Ignored);
-        for (r, p) in [("update", "close"), ("close", "update"), ("close", "close")] {
-            let line = second_press(r, p).1;
+        assert_eq!(second_press("close", "close", false).0, SecondPress::Ignored);
+        for (r, p, a) in [("update", "close", false), ("update", "close", true), ("close", "update", false), ("close", "close", false)] {
+            let line = second_press(r, p, a).1;
             assert!(!line.is_empty() && !line.contains('\u{2014}'), "{line}");
         }
     }

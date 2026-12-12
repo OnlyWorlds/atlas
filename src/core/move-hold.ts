@@ -11,12 +11,16 @@
  * - **a reload**: F5, Ctrl+R and Ctrl+Shift+R (Ctrl+F5 and Shift+F5 too) are
  *   caught at keydown, before the web view acts on them, and the page asks in
  *   the move's own words; the page's own reloads (`reloadAfterFlush`, the
- *   forget's Reload) ask the same through `mayReloadNow`.
+ *   forget's Reload) ask the same through `mayReloadNow`. The web view's own
+ *   right-click menu, whose Reload would leave with no question, is not
+ *   opened while a move holds (Atlas's own menus still run).
  *
  * At the next start a move that never committed is undone (P13), as before.
  * The web build holds nothing: every road here is a no-op without
  * `VITE_ATLAS_SHELL`.
  */
+
+import { askReloadWhileMoving } from '../ui/reload-moving-modal';
 
 const leaveHolds = new Set<symbol>();
 let leaveSettled: { promise: Promise<void>; resolve: () => void } | null = null;
@@ -51,6 +55,11 @@ function onReloadKeyWhileMoving(e: KeyboardEvent): void {
   void mayReloadNow().then(go => { if (go) location.reload(); });
 }
 
+/** The web view's own menu (Back, Reload, Print) stays shut while a move holds; Atlas's menus still run. */
+function onMenuWhileMoving(e: Event): void {
+  if (leaveSettled) e.preventDefault();
+}
+
 /** Is a move holding the leave now (the app only)? */
 export function moveHoldsLeave(): boolean {
   return leaveSettled !== null;
@@ -69,12 +78,14 @@ export function holdLeaveWhileMoving(): () => void {
     leaveSettled = { promise, resolve };
     window.addEventListener('beforeunload', onLeaveWhileMoving);
     window.addEventListener('keydown', onReloadKeyWhileMoving, true);
+    window.addEventListener('contextmenu', onMenuWhileMoving, true);
   }
   leaveHolds.add(hold);
   return () => {
     if (!leaveHolds.delete(hold) || leaveHolds.size > 0) return;
     window.removeEventListener('beforeunload', onLeaveWhileMoving);
     window.removeEventListener('keydown', onReloadKeyWhileMoving, true);
+    window.removeEventListener('contextmenu', onMenuWhileMoving, true);
     leaveSettled?.resolve();
     leaveSettled = null;
     // The move reached its commit or ended: the question no longer stands.
@@ -90,10 +101,9 @@ export function setAskReloadForTests(fn: AskReload | null): void {
   askReload = fn;
 }
 
-async function showQuestion(): Promise<{ answer: Promise<boolean>; dismiss: () => void }> {
-  if (askReload) return askReload();
-  const { askReloadWhileMoving } = await import('../ui/reload-moving-modal');
-  return askReloadWhileMoving();
+/** Imported statically: on the road where a lazy file failed to load (the Reload banner), a lazy question would fail too. */
+function showQuestion(): { answer: Promise<boolean>; dismiss: () => void } {
+  return askReload ? askReload() : askReloadWhileMoving();
 }
 
 /**
@@ -111,7 +121,7 @@ export async function mayReloadNow(): Promise<boolean> {
   let gone = false;
   asking = { answer, dismiss: () => { gone = true; shown?.dismiss(); settle(false); } };
   try {
-    shown = await showQuestion();
+    shown = showQuestion();
     if (gone || !leaveSettled) { shown.dismiss(); settle(false); }
     else void shown.answer.then(settle, () => settle(false));
   } catch (err) {

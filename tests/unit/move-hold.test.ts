@@ -69,6 +69,21 @@ describe('the app: a reload while a world moves into its folder', () => {
     expect(asked.n).toBe(1);
   });
 
+  it('the web view\'s own right-click menu stays shut while a hold is live, and opens again after', () => {
+    const menu = () => { const e = new MouseEvent('contextmenu', { cancelable: true, bubbles: true }); document.body.dispatchEvent(e); return e; };
+    expect(menu().defaultPrevented).toBe(false);
+    const letGo = holdLeaveWhileMoving();
+    // Atlas's own menu still hears it
+    let heard = 0;
+    const own = () => { heard++; };
+    document.body.addEventListener('contextmenu', own);
+    expect(menu().defaultPrevented).toBe(true);
+    expect(heard).toBe(1);
+    letGo();
+    expect(menu().defaultPrevented).toBe(false);
+    document.body.removeEventListener('contextmenu', own);
+  });
+
   it('two holds: caught until both are let go', async () => {
     stubQuestion();
     const a = holdLeaveWhileMoving();
@@ -140,6 +155,9 @@ describe('the web build', () => {
     const letGo = holdLeaveWhileMoving();
     expect(moveHoldsLeave()).toBe(false);
     expect(press({ key: 'F5' }).defaultPrevented).toBe(false);
+    const menu = new MouseEvent('contextmenu', { cancelable: true, bubbles: true });
+    document.body.dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(false);
     await expect(mayReloadNow()).resolves.toBe(true);
     expect(asked.n).toBe(0);
     letGo();

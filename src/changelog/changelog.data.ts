@@ -67,6 +67,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['desktop'],
       },
       {
+        id: 'desktop-menu-shut-during-move',
+        title: 'In the app, the right-click menu with Reload stays shut while a world moves into its folder',
+        body: 'The built-in right-click menu could reload Atlas with no question and undo the move. While a world moves, a right-click opens only Atlas\'s own menus.',
+        tags: ['desktop'],
+      },
+      {
         id: 'desktop-close-asks-for-both',
         title: 'In the app, closing while one world moves and another is still being saved says both',
         body: 'When a world was moving into its folder while another was still being saved inside the app, the close question named only the move. It now says that closing undoes the move and may lose changes in the other world.',
@@ -74,8 +80,8 @@ export const CHANGELOG: ChangelogRelease[] = [
       },
       {
         id: 'desktop-update-offer-title-bar',
-        title: 'The update offer shows the OnlyWorlds globe, and Escape answers Later',
-        body: 'The offer to restart for an update now shows the app\'s globe and a close button in its title bar. Escape or the close button answers Later: the update installs the next time you close the app.',
+        title: 'On Windows, the update offer shows the OnlyWorlds globe, and Escape answers Later',
+        body: 'On Windows, the offer to restart for an update now shows the app\'s globe and a close button in its title bar. Escape or the close button answers Later: the update installs the next time you close the app.',
         tags: ['desktop'],
       },
     ],

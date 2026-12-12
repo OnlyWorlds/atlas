@@ -123,7 +123,7 @@ export class ForgetBrowserModal extends BaseModal {
           cancel.disabled = false;
           cancel.textContent = 'Reload';
           // In the app, a world still moving into its folder asks first (core/move-hold.ts).
-          cancel.onclick = () => { void mayReloadNow().then(go => { if (go) location.reload(); }); };
+          cancel.onclick = () => { void mayReloadNow().then(ok => { if (ok) location.reload(); }); };
         } else {
           go.textContent = 'Forget everything';
           unlock();
