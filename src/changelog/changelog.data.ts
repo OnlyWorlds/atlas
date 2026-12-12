@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.78',
+    date: '2026-12-12',
+    theme: 'Field hints in the standard\'s words',
+    entries: [
+      {
+        id: 'field-hints-from-the-standard',
+        title: 'A field\'s hover line now gives the OnlyWorlds standard\'s own sentence for it',
+        body: 'Hovering a field\'s name showed a short hint from a list Atlas kept itself, such as "Where born" for a Character\'s birthplace. It now shows the sentence the OnlyWorlds standard gives that field, such as "Location where the character was born", and the field\'s edit window shows the same, on up to two lines. A custom field still says how it is stored.',
+        tags: ['editor'],
+      },
+    ],
+  },
+  {
     version: '1.125.77',
     date: '2026-12-11',
     theme: 'A close waits for a world on its way to its folder',
