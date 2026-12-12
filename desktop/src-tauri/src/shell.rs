@@ -778,6 +778,16 @@ fn second_press(running: &str, pressed: &str, answered: bool) -> (SecondPress, &
     }
 }
 
+/// The line for a close that waited on an update's gate that ended held: asked now when this
+/// answer took the gate, else answered by the gate another press started in between.
+fn waited_close_line(took_gate: bool) -> &'static str {
+    if took_gate {
+        "the update's gate ended held: the close that waited is asked now, and the update installs when the app closes"
+    } else {
+        "the update's gate ended held: the close that waited is answered by the gate that started meanwhile, and the update installs when the app closes"
+    }
+}
+
 /// The gate's own log in the data folder (`gate.log`): a press that came while a gate ran.
 fn gate_log(line: &str) {
     use std::io::Write;
@@ -980,14 +990,17 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
         let close_waited = gate.close_waiting.swap(false, Ordering::SeqCst);
         if close_waited && !close {
             // S4: a close pressed during the update's gate is asked now; the Restart counts as Later
-            gate_log("the update's gate ended held: the close that waited is asked now, and the update installs when the app closes");
             crate::update::later_at_close();
             if outcome == "failed" {
                 // the page did not answer the update's gate (its ceiling, or an eval that failed):
                 // the close's own question for that is asked at once, not after a second full gate
-                if gate.running.swap(true, Ordering::SeqCst) {
+                let took = !gate.running.swap(true, Ordering::SeqCst);
+                gate_log(waited_close_line(took));
+                if !took {
                     return;
                 }
+                // a second close while it asks is the close gate's own "ignored, the gate asks once"
+                *gate.purpose.lock().unwrap() = Some("close");
                 let Verdict::Ask(text, yes, no) = verdict("close", "failed") else { unreachable!() };
                 if ask(app, text, yes, no) {
                     close_now(app);
@@ -996,7 +1009,8 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
                 }
                 return;
             }
-            start_gate(app, "close");
+            let took = start_gate(app, "close");
+            gate_log(waited_close_line(took));
             return;
         }
         crate::update::gate_answered(app, close, outcome);
@@ -1812,6 +1826,13 @@ mod tests {
             let line = second_press(r, p, a).1;
             assert!(!line.is_empty() && !line.contains('\u{2014}'), "{line}");
         }
+    }
+
+    #[test]
+    fn a_close_that_waited_is_logged_as_what_happened() {
+        assert!(waited_close_line(true).contains("is asked now"));
+        assert!(waited_close_line(false).contains("answered by the gate that started meanwhile"));
+        assert!(!waited_close_line(false).contains("asked now"));
     }
 
     #[test]
