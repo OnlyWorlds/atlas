@@ -211,6 +211,9 @@ fn main() {
             shell::place(&handle);
             // the bundle job (§2d over the window): the update check and offer, where the port ran them
             update::start(&handle);
+            // the test build: the offer's dialog alone, for the suite to read (OW_DESKTOP_TEST_OFFER)
+            #[cfg(all(windows, feature = "test-build"))]
+            dialogs::test_offer(&handle);
             // Atlas is shown first; then the shell looks for the service (§2c)
             the_panel.spawn();
             #[cfg(feature = "test-build")]

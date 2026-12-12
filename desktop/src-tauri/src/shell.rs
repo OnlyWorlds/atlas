@@ -93,7 +93,7 @@ pub fn booted() -> Option<&'static Boot> {
 }
 
 #[cfg(feature = "test-build")]
-fn test_env(name: &str) -> Option<String> {
+pub fn test_env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|s| !s.is_empty())
 }
 
@@ -748,6 +748,52 @@ pub struct Gate {
     /// Only that gate replies to the `terminate:` that waits (`menu_mac.rs`), so a gate of another
     /// purpose (an update's) that fails never answers a quit it was not asked for.
     pub terminate_gen: AtomicU32,
+    /// A close (the title bar's X) pressed while an update's gate runs: asked once that gate ends held.
+    pub close_waiting: AtomicBool,
+    /// The number of the last close gate a second close was logged for (logged once per gate).
+    pub second_close_logged: AtomicU32,
+}
+
+/// A press that starts a gate while another runs (the gate's wait for a move lasts up to 5 s).
+#[derive(Debug, PartialEq)]
+enum SecondPress {
+    /// A close while an update's gate runs: the close is asked once that gate ends, if the update
+    /// does not install.
+    CloseAfter,
+    /// A Restart while a close's gate runs: it counts as Later, so the update installs at the close.
+    InstallAtClose,
+    /// A close while a close's own gate runs: the gate asks once; nothing more.
+    Ignored,
+}
+
+/// What a press does when a gate already runs, and the line the shell's log keeps for it.
+/// `answered`: the running gate has its answer already (off Windows a passed update gate stays
+/// running through its install), so nothing would read a close that waits for it.
+fn second_press(running: &str, pressed: &str, answered: bool) -> (SecondPress, &'static str) {
+    match (running, pressed) {
+        ("update", "close") if !answered => (SecondPress::CloseAfter, "a close while the update's gate runs: the close is asked when that gate ends, unless the update installs"),
+        ("update", "close") => (SecondPress::Ignored, "a close after the update's gate has its answer: ignored, the update installs or the gate lets go"),
+        (_, "update") => (SecondPress::InstallAtClose, "a Restart while the close's gate runs: it counts as Later, and the update installs when the app closes"),
+        _ => (SecondPress::Ignored, "a close while the close's gate runs: ignored, the gate asks once"),
+    }
+}
+
+/// The line for a close that waited on an update's gate that ended held: asked now when this
+/// answer took the gate, else answered by the gate another press started in between.
+fn waited_close_line(took_gate: bool) -> &'static str {
+    if took_gate {
+        "the update's gate ended held: the close that waited is asked now, and the update installs when the app closes"
+    } else {
+        "the update's gate ended held: the close that waited is answered by the gate that started meanwhile, and the update installs when the app closes"
+    }
+}
+
+/// The gate's own log in the data folder (`gate.log`): a press that came while a gate ran.
+fn gate_log(line: &str) {
+    use std::io::Write;
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(boot().data_dir.join("gate.log")) {
+        let _ = writeln!(f, "{line}");
+    }
 }
 
 use crate::words;
@@ -767,8 +813,28 @@ pub fn start_terminate_gate(app: &AppHandle) -> bool {
 fn start_gate_for(app: &AppHandle, purpose: &'static str, for_terminate: bool) -> bool {
     let gate = app.state::<Gate>();
     if gate.running.swap(true, Ordering::SeqCst) {
+        // S4: the gate's wait for a move lasts up to 5 s, so a second press there is answered or logged
+        if !for_terminate {
+            let running = (*gate.purpose.lock().unwrap()).unwrap_or("close");
+            let (what, line) = second_press(running, purpose, gate.answered.load(Ordering::SeqCst));
+            match what {
+                SecondPress::CloseAfter => {
+                    if !gate.close_waiting.swap(true, Ordering::SeqCst) {
+                        gate_log(line);
+                    }
+                }
+                SecondPress::InstallAtClose => gate_log(line),
+                SecondPress::Ignored => {
+                    let gen = gate.gen.load(Ordering::SeqCst);
+                    if gate.second_close_logged.swap(gen, Ordering::SeqCst) != gen {
+                        gate_log(line);
+                    }
+                }
+            }
+        }
         return false;
     }
+    gate.close_waiting.store(false, Ordering::SeqCst);
     *gate.purpose.lock().unwrap() = Some(purpose);
     gate.answered.store(false, Ordering::SeqCst);
     let gen = gate.gen.fetch_add(1, Ordering::SeqCst) + 1;
@@ -921,6 +987,32 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
         gate.running.store(false, Ordering::SeqCst);
     }
     if purpose == "update" {
+        let close_waited = gate.close_waiting.swap(false, Ordering::SeqCst);
+        if close_waited && !close {
+            // S4: a close pressed during the update's gate is asked now; the Restart counts as Later
+            crate::update::later_at_close();
+            if outcome == "failed" {
+                // the page did not answer the update's gate (its ceiling, or an eval that failed):
+                // the close's own question for that is asked at once, not after a second full gate
+                let took = !gate.running.swap(true, Ordering::SeqCst);
+                gate_log(waited_close_line(took));
+                if !took {
+                    return;
+                }
+                // a second close while it asks is the close gate's own "ignored, the gate asks once"
+                *gate.purpose.lock().unwrap() = Some("close");
+                let Verdict::Ask(text, yes, no) = verdict("close", "failed") else { unreachable!() };
+                if ask(app, text, yes, no) {
+                    close_now(app);
+                } else {
+                    gate.running.store(false, Ordering::SeqCst);
+                }
+                return;
+            }
+            let took = start_gate(app, "close");
+            gate_log(waited_close_line(took));
+            return;
+        }
         crate::update::gate_answered(app, close, outcome);
         return;
     }
@@ -939,6 +1031,15 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
     }
 }
 
+/// A close the person chose, outside a close gate of its own (the waiting close after an update's
+/// gate that failed): as a passing close gate ends, an update put off with Later installed first.
+fn close_now(app: &AppHandle) {
+    app.state::<Gate>().allowed.store(true, Ordering::SeqCst);
+    app.state::<Fs>().abandon_all();
+    crate::update::install_on_close(app);
+    app.exit(0);
+}
+
 #[tauri::command(async)]
 pub fn shell_leave(app: AppHandle, webview: Webview, outcome: String, gen: u32) -> FsResult<()> {
     atlas_only(&webview)?;
@@ -952,6 +1053,7 @@ fn leave_outcome(outcome: &str) -> &'static str {
         "saved" => "saved",
         "landing" => "landing",
         "moving" => "moving",
+        "moving-landing" => "moving-landing",
         _ => "failed",
     }
 }
@@ -972,6 +1074,8 @@ fn verdict(purpose: &str, outcome: &str) -> Verdict {
         ("update", _) => Verdict::Hold,
         (_, "landing") => Verdict::Ask(words::LANDING_CLOSE, words::LANDING_CLOSE_YES, words::CANCEL),
         (_, "moving") => Verdict::Ask(words::MOVING_CLOSE, words::MOVING_CLOSE_YES, words::MOVING_WAIT),
+        // a move beside another world still landing: one question for both, Close anyway drops both
+        (_, "moving-landing") => Verdict::Ask(words::MOVING_LANDING_CLOSE, words::MOVING_CLOSE_YES, words::MOVING_WAIT),
         _ => Verdict::Ask(words::LOST, words::LOST_YES, words::LOST_NO),
     }
 }
@@ -1684,7 +1788,7 @@ mod tests {
     #[test]
     fn the_pages_word_on_leaving_and_what_the_gate_does_with_it() {
         // the page's words the gate knows; any other is a save that failed
-        for w in ["saved", "landing", "moving"] {
+        for w in ["saved", "landing", "moving", "moving-landing"] {
             assert_eq!(leave_outcome(w), w);
         }
         assert_eq!(leave_outcome("timeout"), "failed");
@@ -1693,17 +1797,42 @@ mod tests {
         assert_eq!(verdict("close", "saved"), Verdict::Close);
         assert_eq!(verdict("close", "landing"), Verdict::Ask(words::LANDING_CLOSE, words::LANDING_CLOSE_YES, words::CANCEL));
         assert_eq!(verdict("close", "moving"), Verdict::Ask(words::MOVING_CLOSE, words::MOVING_CLOSE_YES, words::MOVING_WAIT));
+        assert_eq!(verdict("close", "moving-landing"), Verdict::Ask(words::MOVING_LANDING_CLOSE, words::MOVING_CLOSE_YES, words::MOVING_WAIT));
         assert_eq!(verdict("close", "failed"), Verdict::Ask(words::LOST, words::LOST_YES, words::LOST_NO));
         // an update's restart closes only on saved: a landing and a move hold it, never ask
         assert_eq!(verdict("update", "saved"), Verdict::Close);
-        for o in ["landing", "moving", "failed"] {
+        for o in ["landing", "moving", "moving-landing", "failed"] {
             assert_eq!(verdict("update", o), Verdict::Hold);
         }
         // the move's words carry no em-dash, and say what closing now does
-        for w in [words::MOVING_CLOSE, words::MOVING_CLOSE_YES, words::MOVING_WAIT] {
+        for w in [words::MOVING_CLOSE, words::MOVING_LANDING_CLOSE, words::MOVING_CLOSE_YES, words::MOVING_WAIT] {
             assert!(!w.contains('\u{2014}'), "{w}");
         }
         assert!(words::MOVING_CLOSE.contains("undone"));
+        assert!(words::MOVING_LANDING_CLOSE.contains("undone") && words::MOVING_LANDING_CLOSE.contains("other world"));
+    }
+
+    #[test]
+    fn a_second_press_during_a_gate_is_answered_or_logged() {
+        // an X during an update's gate: asked when it ends
+        assert_eq!(second_press("update", "close", false).0, SecondPress::CloseAfter);
+        // ... but not once that gate has its answer (a passed update installing off Windows)
+        assert_eq!(second_press("update", "close", true).0, SecondPress::Ignored);
+        // a Restart during a close's gate: Later, installed at the close
+        assert_eq!(second_press("close", "update", false).0, SecondPress::InstallAtClose);
+        // an X during a close's own gate: ignored, as before
+        assert_eq!(second_press("close", "close", false).0, SecondPress::Ignored);
+        for (r, p, a) in [("update", "close", false), ("update", "close", true), ("close", "update", false), ("close", "close", false)] {
+            let line = second_press(r, p, a).1;
+            assert!(!line.is_empty() && !line.contains('\u{2014}'), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_close_that_waited_is_logged_as_what_happened() {
+        assert!(waited_close_line(true).contains("is asked now"));
+        assert!(waited_close_line(false).contains("answered by the gate that started meanwhile"));
+        assert!(!waited_close_line(false).contains("asked now"));
     }
 
     #[test]

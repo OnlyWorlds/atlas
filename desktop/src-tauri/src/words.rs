@@ -20,6 +20,9 @@ pub const CANCEL: &str = "Cancel";
 pub const MOVING_CLOSE: &str = "A world is still moving into its folder. Wait to let it finish, then close again. If you close now, the move is undone the next time the app opens.";
 pub const MOVING_CLOSE_YES: &str = "Close anyway";
 pub const MOVING_WAIT: &str = "Wait";
+/// The same close while another world is also still landing (a world file or a download opened
+/// first, still being saved inside the app): Close anyway drops both, and the question says so.
+pub const MOVING_LANDING_CLOSE: &str = "A world is still moving into its folder, and another world is still being saved inside the app. Wait to let them finish, then close again. If you close now, the move is undone the next time the app opens, and changes that you made to the other world may not be saved.";
 
 /// The close gate's lost-changes question (round A §8's sentence).
 pub const LOST: &str = "Your last changes did not save. Keep the window open, or close and lose them.";

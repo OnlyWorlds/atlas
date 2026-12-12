@@ -11,6 +11,8 @@ import { FakeDirHandle, FakeFileHandle } from '../fixtures/fake-fs';
 import { BROWSER_HOME, setOpfsRootForTests } from '../../src/core/browser-worlds';
 import { ELockHeld, FsFolderStore } from '../../src/store/folder-store-fs';
 import { installFakeLocks, type FakeLocks } from '../fixtures/fake-locks';
+import { memoryDirectory, memoryDirectoryWith } from '../../src/store/memory-dir';
+import { anyLandingLive, startLanding } from '../../src/store/land-behind';
 
 const vault = vi.hoisted(() => ({
   puts: [] as string[],
@@ -412,10 +414,11 @@ describe('the crash matrix: a failure before the commit changes nothing (invaria
 
 describe('the app: a close waits for a move until its commit', () => {
   /** What the shell's close gate hears when it asks the page (desktop/bridge/adapter.js, `__gate`). */
-  const gateHears = (): { said: 'moving' | 'landing' | 'saved'; settles?: Promise<void> } => {
+  const gateHears = (): { said: 'moving' | 'moving-landing' | 'landing' | 'saved'; settles?: Promise<void> } => {
     const ev = new Event('beforeunload', { cancelable: true }) as Event & { owMoving?: Promise<void> };
     window.dispatchEvent(ev);
-    return { said: ev.owMoving ? 'moving' : ev.defaultPrevented ? 'landing' : 'saved', settles: ev.owMoving };
+    const said = ev.owMoving ? (ev.defaultPrevented ? 'moving-landing' : 'moving') : ev.defaultPrevented ? 'landing' : 'saved';
+    return { said, settles: ev.owMoving };
   };
   beforeEach(() => { vi.stubEnv('VITE_ATLAS_SHELL', '1'); });
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
@@ -500,6 +503,48 @@ describe('the app: a close waits for a move until its commit', () => {
     b();
     expect(gateHears().said).toBe('saved');
     await expect(first).resolves.toBeUndefined();
+  });
+
+  it('a landing of another world is still live while this one moves: nothing waits for it, and the gate hears both', async () => {
+    // World X opened from memory (a world file, Explore) and still landing behind: its disk writes wait.
+    let open!: () => void;
+    const opened = new Promise<void>(r => { open = r; });
+    const disk = memoryDirectory('x-disk');
+    const stalled = (d: FileSystemDirectoryHandle): FileSystemDirectoryHandle => new Proxy(d, {
+      get(t, k) {
+        if (k === 'getDirectoryHandle') return async (n: string, o?: object) => stalled(await t.getDirectoryHandle(n, o));
+        if (k === 'getFileHandle') {
+          return async (n: string, o?: object) => {
+            const f = await t.getFileHandle(n, o);
+            return new Proxy(f, { get(ft, fk) {
+              if (fk === 'createWritable') return async () => { const w = await ft.createWritable(); return { write: (x: never) => w.write(x), abort: () => w.abort(), close: async () => { if (n !== 'landing') await opened; await w.close(); } }; };
+              const v = Reflect.get(ft, fk, ft); return typeof v === 'function' ? v.bind(ft) : v;
+            } });
+          };
+        }
+        const v = Reflect.get(t, k, t); return typeof v === 'function' ? v.bind(t) : v;
+      },
+    });
+    const mem = await memoryDirectoryWith([
+      { path: 'world.json', data: new TextEncoder().encode(j({ id: 'x', name: 'X' })) },
+      { path: 'elements/character/a.json', data: new TextEncoder().encode(j({ id: 'a' })) },
+    ]);
+    const landing = await startLanding('x-world-0192', mem, stalled(disk));
+    expect(anyLandingLive()).toBe(true);
+    // World Y (w1) is the open world, and the person moves it: the move does not wait for X.
+    const heard: string[] = [];
+    const out = await moveBrowserWorldToFolder(cur(), {
+      home: asDir(drive), homeHint: 'OnlyWorlds',
+      onProgress: () => { heard.push(`${gateHears().said} ${landing.state}`); },
+    });
+    expect(out.ok).toBe(true);
+    expect(heard.length).toBeGreaterThan(0);
+    expect(heard.every(h => h === 'moving-landing landing')).toBe(true);
+    // after the move's commit the landing alone is heard
+    expect(gateHears().said).toBe('landing');
+    open();
+    await landing.landed;
+    expect(gateHears().said).toBe('saved');
   });
 
   it('the web build holds nothing: a close never hears a move', async () => {
