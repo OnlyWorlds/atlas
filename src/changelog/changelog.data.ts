@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'desktop-reload-asks-during-move',
         title: 'In the app, reloading while a world moves into its folder asks first',
-        body: 'Pressing F5 or Ctrl+R while a world was still moving into its folder reloaded at once, and the move was quietly undone. The app now asks: Wait lets the move finish, and Reload anyway undoes the move. The Reload button Atlas shows when part of it could not load asks the same.',
+        body: 'Pressing F5 or Ctrl+R while a world was still moving into its folder could reload Atlas and quietly undo the move. The app now asks: Wait lets the move finish, and Reload anyway undoes the move. The Reload button Atlas shows when part of it could not load asks the same.',
         tags: ['desktop'],
       },
       {
