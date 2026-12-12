@@ -48,9 +48,6 @@ import { attachSyncEngine, getCurrentSyncEngine, getCurrentSyncWorldId } from '.
 import { isRekeyRunning, withIdMoveLock } from '../sync/rekey-run';
 import type { WorldRegistryEntry, WorldsRegistry } from '../core/types';
 import { appWords } from '../core/app-words';
-import { holdLeaveWhileMoving } from '../core/move-hold';
-
-export { holdLeaveWhileMoving };
 
 /** Said when a move did not reach its commit: the browser copy is still the world. */
 export const MOVE_DID_NOT_FINISH = (name: string) =>
@@ -222,6 +219,43 @@ export async function moveBrowserWorldToFolder(world: WorldRegistryEntry, opts: 
   } finally {
     letLeave();
   }
+}
+
+const leaveHolds = new Set<symbol>();
+let leaveSettled: { promise: Promise<void>; resolve: () => void } | null = null;
+function onLeaveWhileMoving(e: Event): void {
+  if (!leaveSettled) return;
+  if (typeof BeforeUnloadEvent !== 'undefined' && e instanceof BeforeUnloadEvent) return;
+  (e as Event & { owMoving?: Promise<void> }).owMoving = leaveSettled.promise;
+  e.preventDefault();
+}
+
+/**
+ * The app (desktop) only: while a move has not reached its commit, the shell's
+ * close gate hears "moving", waits a little for it, then asks. The gate asks
+ * the page with a `beforeunload` of its own (desktop/bridge/adapter.js); this
+ * handler prevents it and sets its `owMoving` to a promise that settles once no
+ * move is left before its commit. A real navigation's `BeforeUnloadEvent` (a
+ * reload) is left alone, so a reload asks nothing it did not ask before. At the
+ * next start a move that never committed is undone (P13), as before.
+ * Returns the release, safe to call more than once; the web build holds nothing.
+ */
+export function holdLeaveWhileMoving(): () => void {
+  if (!import.meta.env.VITE_ATLAS_SHELL || typeof window === 'undefined') return () => {};
+  const hold = Symbol('move');
+  if (!leaveSettled) {
+    let resolve!: () => void;
+    const promise = new Promise<void>(r => { resolve = r; });
+    leaveSettled = { promise, resolve };
+    window.addEventListener('beforeunload', onLeaveWhileMoving);
+  }
+  leaveHolds.add(hold);
+  return () => {
+    if (!leaveHolds.delete(hold) || leaveHolds.size > 0) return;
+    window.removeEventListener('beforeunload', onLeaveWhileMoving);
+    leaveSettled?.resolve();
+    leaveSettled = null;
+  };
 }
 
 async function runMove(worldId: string, lockedDir: string, opts: MoveOpts, letLeave: () => void): Promise<MoveOutcome> {

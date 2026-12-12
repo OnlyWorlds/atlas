@@ -246,10 +246,6 @@ const WORDS: Record<string, Entry> = {
   'stage.backInFolder': '"{name}" is back, in your OnlyWorlds folder.{more}',
   'copy.openedInMemory': 'Opened {copy}. The app shows it from memory only: it is not kept, and it is gone when the app closes.',
   'where.confirmLine': 'The world comes down into your OnlyWorlds folder, and the app makes a key for it on onlyworlds.com.',
-  // A reload while a world moves into its folder (core/move-hold.ts), in the voice of the shell's close question (MOVING_CLOSE)
-  'reload.moving': 'A world is still moving into its folder. Wait to let it finish, then reload. If you reload now, the move is undone when the app starts again.',
-  'reload.movingYes': 'Reload anyway',
-  'reload.movingWait': 'Wait',
   // ---- end G ----
 };
 

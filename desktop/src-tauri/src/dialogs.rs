@@ -243,8 +243,7 @@ pub fn choose(app: &tauri::AppHandle, text: &str, yes: &str, no: &str, press: Op
 /// program's icon (the globe, set at `TDN_CREATED`) and has an X; Escape, the X and Alt+F4 then end
 /// it with `IDCANCEL`, which `chose_yes` reads as no: the offer's Later, its safe answer.
 const CHOICE_FLAGS: i32 = windows_sys::Win32::UI::Controls::TDF_POSITION_RELATIVE_TO_WINDOW
-    | windows_sys::Win32::UI::Controls::TDF_CALLBACK_TIMER
-    | windows_sys::Win32::UI::Controls::TDF_ALLOW_DIALOG_CANCELLATION;
+    | windows_sys::Win32::UI::Controls::TDF_CALLBACK_TIMER;
 
 /// Yes only for the yes button itself: a cancel (Escape, the X, Alt+F4), the no button and a dialog
 /// that failed to show are all no.
