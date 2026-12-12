@@ -138,7 +138,7 @@ fn test_press() -> Option<&'static str> {
 /// Why a Restart did not restart, said before the offer again: the gate's outcome, in its own words.
 fn not_restarted(outcome: &str) -> &'static str {
     match outcome {
-        "moving" => crate::words::UPDATE_MOVING,
+        "moving" | "moving-landing" => crate::words::UPDATE_MOVING,
         _ => crate::words::UPDATE_NOT_SAVED,
     }
 }
@@ -170,12 +170,24 @@ fn offer(app: &AppHandle, version: &str, held: Option<&str>) {
         };
         if restart {
             log("pressed: restart");
-            start_gate(&app, "update");
+            if !start_gate(&app, "update") {
+                // S4: a close's gate runs (its wait for a move): the shell's log says so
+                later_at_close();
+            }
         } else {
             log("pressed: later");
             *SAID.lock().unwrap() = Some(Said::Later);
         }
     });
+}
+
+/// S4: a Restart that could not start its gate (a close's gate ran), or one whose gate ended held while
+/// a close waited: it counts as Later, so the update installs at the close, after its gate.
+pub fn later_at_close() {
+    if PENDING.lock().unwrap().is_some() {
+        *SAID.lock().unwrap() = Some(Said::Later);
+        log("restart: counts as later, the update installs at the close");
+    }
 }
 
 /// The close gate answered for a Restart: install only when every flush wrote; the app opens again.
@@ -516,6 +528,7 @@ mod sweep_tests {
     #[test]
     fn a_restart_held_by_a_move_says_so() {
         assert_eq!(not_restarted("moving"), crate::words::UPDATE_MOVING);
+        assert_eq!(not_restarted("moving-landing"), crate::words::UPDATE_MOVING);
         for o in ["landing", "failed"] {
             assert_eq!(not_restarted(o), crate::words::UPDATE_NOT_SAVED);
         }

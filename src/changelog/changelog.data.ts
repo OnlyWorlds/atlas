@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.78',
+    date: '2026-12-12',
+    theme: 'A reload waits for a world on its way to its folder',
+    entries: [
+      {
+        id: 'desktop-reload-asks-during-move',
+        title: 'In the app, reloading while a world moves into its folder asks first',
+        body: 'Pressing F5 or Ctrl+R while a world was still moving into its folder reloaded at once, and the move was quietly undone. The app now asks: Wait lets the move finish, and Reload anyway undoes the move. The Reload button Atlas shows when part of it could not load asks the same.',
+        tags: ['desktop'],
+      },
+      {
+        id: 'desktop-close-asks-for-both',
+        title: 'In the app, closing while one world moves and another is still being saved says both',
+        body: 'When a world was moving into its folder while another was still being saved inside the app, the close question named only the move. It now says that closing undoes the move and may lose changes in the other world.',
+        tags: ['desktop'],
+      },
+      {
+        id: 'desktop-update-offer-title-bar',
+        title: 'The update offer shows the OnlyWorlds globe, and Escape answers Later',
+        body: 'The offer to restart for an update now shows the app\'s globe and a close button in its title bar. Escape or the close button answers Later: the update installs the next time you close the app.',
+        tags: ['desktop'],
+      },
+    ],
+  },
+  {
     version: '1.125.77',
     date: '2026-12-11',
     theme: 'A close waits for a world on its way to its folder',

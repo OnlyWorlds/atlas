@@ -232,11 +232,29 @@ unsafe extern "system" fn choose_proc(hwnd: HWND, msg: i32, wparam: WPARAM, _lpa
 /// A question with two named buttons, titled "OnlyWorlds", parented to the main window. `press`:
 /// the test build's own answer (`true` for yes) after so many ms. True only on yes.
 pub fn choose(app: &tauri::AppHandle, text: &str, yes: &str, no: &str, press: Option<(bool, u32)>) -> bool {
-    use tauri::Manager;
-    use windows_sys::Win32::UI::Controls::{TaskDialogIndirect, TASKDIALOGCONFIG, TASKDIALOG_BUTTON, TDF_CALLBACK_TIMER, TDF_POSITION_RELATIVE_TO_WINDOW};
     if crate::shell::hidden_dialog(TITLE, text, &[yes, no]) {
         return false;
     }
+    show_choice(app, text, yes, no, press)
+}
+
+/// The flags of every task dialog `choose` shows (today one: the update's offer). With
+/// `TDF_ALLOW_DIALOG_CANCELLATION` the dialog has its system menu, so its title bar draws the
+/// program's icon (the globe, set at `TDN_CREATED`) and has an X; Escape, the X and Alt+F4 then end
+/// it with `IDCANCEL`, which `chose_yes` reads as no: the offer's Later, its safe answer.
+const CHOICE_FLAGS: i32 = windows_sys::Win32::UI::Controls::TDF_POSITION_RELATIVE_TO_WINDOW
+    | windows_sys::Win32::UI::Controls::TDF_CALLBACK_TIMER
+    | windows_sys::Win32::UI::Controls::TDF_ALLOW_DIALOG_CANCELLATION;
+
+/// Yes only for the yes button itself: a cancel (Escape, the X, Alt+F4), the no button and a dialog
+/// that failed to show are all no.
+fn chose_yes(hr: i32, pressed: i32) -> bool {
+    hr == 0 && pressed == ID_YES
+}
+
+fn show_choice(app: &tauri::AppHandle, text: &str, yes: &str, no: &str, press: Option<(bool, u32)>) -> bool {
+    use tauri::Manager;
+    use windows_sys::Win32::UI::Controls::{TaskDialogIndirect, TASKDIALOGCONFIG, TASKDIALOG_BUTTON};
     let owner = app.get_window(crate::shell::WINDOW).and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0) as HWND;
     let (t, m, y, n) = (wide(TITLE), wide(text), wide(yes), wide(no));
     let buttons = [TASKDIALOG_BUTTON { nButtonID: ID_YES, pszButtonText: y.as_ptr() }, TASKDIALOG_BUTTON { nButtonID: ID_NO, pszButtonText: n.as_ptr() }];
@@ -244,7 +262,7 @@ pub fn choose(app: &tauri::AppHandle, text: &str, yes: &str, no: &str, press: Op
     let mut cfg: TASKDIALOGCONFIG = unsafe { std::mem::zeroed() };
     cfg.cbSize = std::mem::size_of::<TASKDIALOGCONFIG>() as u32;
     cfg.hwndParent = owner;
-    cfg.dwFlags = TDF_POSITION_RELATIVE_TO_WINDOW | TDF_CALLBACK_TIMER;
+    cfg.dwFlags = CHOICE_FLAGS;
     cfg.pszWindowTitle = t.as_ptr();
     cfg.pszContent = m.as_ptr();
     cfg.cButtons = 2;
@@ -254,7 +272,21 @@ pub fn choose(app: &tauri::AppHandle, text: &str, yes: &str, no: &str, press: Op
     let mut pressed = 0i32;
     let hr = unsafe { TaskDialogIndirect(&cfg, &mut pressed, std::ptr::null_mut(), std::ptr::null_mut()) };
     PRESS_AT.with(|p| *p.borrow_mut() = None);
-    hr == 0 && pressed == ID_YES
+    chose_yes(hr, pressed)
+}
+
+/// The test build: the update's offer shown as it is shown on an install, with no feed and no
+/// update, even in the hidden start (`OW_DESKTOP_TEST_OFFER=<version>`): the suite reads its title
+/// bar and answers it by Escape. Its answer goes to update.log.
+#[cfg(feature = "test-build")]
+pub fn test_offer(app: &tauri::AppHandle) {
+    let Some(version) = crate::shell::test_env("OW_DESKTOP_TEST_OFFER") else { return };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let text = crate::words::update_offer(&version);
+        let restart = show_choice(&app, &text, crate::words::UPDATE_RESTART, crate::words::UPDATE_LATER, None);
+        crate::update::log(if restart { "test offer: restart" } else { "test offer: later" });
+    });
 }
 
 /// The program's own icon at the system's small or large size: tauri-build embeds it at
@@ -273,5 +305,19 @@ mod tests {
     #[test]
     fn the_globe_is_in_the_program() {
         assert!(!super::app_icon(true).is_null() && !super::app_icon(false).is_null());
+    }
+
+    #[test]
+    fn the_offer_can_be_cancelled_and_a_cancel_is_later() {
+        use windows_sys::Win32::UI::Controls::TDF_ALLOW_DIALOG_CANCELLATION;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{IDCANCEL, IDOK};
+        assert_ne!(super::CHOICE_FLAGS & TDF_ALLOW_DIALOG_CANCELLATION, 0);
+        assert!(super::chose_yes(0, super::ID_YES));
+        // Escape, the X and Alt+F4 end the dialog with IDCANCEL: Later, as the no button is
+        for pressed in [IDCANCEL, super::ID_NO, IDOK, 0] {
+            assert!(!super::chose_yes(0, pressed), "{pressed}");
+        }
+        // a dialog that did not show is no
+        assert!(!super::chose_yes(-1, super::ID_YES));
     }
 }

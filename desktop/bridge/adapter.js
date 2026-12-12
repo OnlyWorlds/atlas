@@ -348,14 +348,16 @@
       } catch (_) { ok = false; }
       // Atlas asks "Leave site?" while a world is still landing (land-behind.ts): its own handler says so,
       // for a close and for an update alike (SHOULD-2: an update's gate is the same gate). A world moving
-      // into its folder (browser-world-move.ts) also sets the event's `owMoving`: a promise that settles
-      // once no move is left before its commit.
+      // into its folder (core/move-hold.ts) sets the event's `owMoving` instead, a promise that settles
+      // once no move is left before its commit, and prevents nothing: a move beside a landing (another
+      // world still being saved inside the app) is "moving-landing".
       let settles = null;
       const ask = () => {
         const ev = new Event('beforeunload', { cancelable: true });
         window.dispatchEvent(ev);
         settles = ev.owMoving && typeof ev.owMoving.then === 'function' ? ev.owMoving : null;
-        return ev.owMoving ? 'moving' : ev.defaultPrevented ? 'landing' : 'saved';
+        if (ev.owMoving) return ev.defaultPrevented ? 'moving-landing' : 'moving';
+        return ev.defaultPrevented ? 'landing' : 'saved';
       };
       let said = ok ? ask() : 'failed';
       // A move often commits within seconds: waited for up to 5 s, and asked again once it settles,
@@ -363,7 +365,7 @@
       // question). One timer for the whole wait, not a chain of short ones, which a hidden window's
       // timer throttling could stretch.
       const until = Math.min(Date.now() + 5000, began + 10000);
-      while (said === 'moving' && Date.now() < until) {
+      while ((said === 'moving' || said === 'moving-landing') && Date.now() < until) {
         const left = until - Date.now();
         await Promise.race([
           settles ? settles.then(() => {}, () => {}) : new Promise(res => setTimeout(res, Math.min(left, 250))),
