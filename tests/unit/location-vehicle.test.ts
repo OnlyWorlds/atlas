@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { sectionsFor, relationFieldsFor } from '../../src/editor/field-schema';
-import { getFieldDescription } from '../../src/editor/field-descriptions';
+import { fieldDescription } from '@onlyworlds/sdk';
 import { readerEdgesOf } from '../../src/core/world-links';
 import type { Element } from '../../src/core/types';
 
@@ -21,7 +21,7 @@ describe('Location.vehicle', () => {
   it('is a single link to an Object, with its own hint', () => {
     const rel = relationFieldsFor('location').find(r => r.schemaField === 'vehicle');
     expect(rel?.target).toBe('object');
-    expect(getFieldDescription('location', 'vehicle')).toMatch(/inside of/);
+    expect(fieldDescription('location', 'vehicle')).toMatch(/inside of/);
   });
 
   it('is an edge to the Object on every surface the reader feeds', () => {

@@ -36,7 +36,6 @@ import { showProblem } from '../ui/problem-fixes';
 import type { FieldMeta, SectionLayout } from '../editor/field-schema';
 import { isIntegerField } from '../editor/field-schema';
 import { reportGesture } from '../ui/guide-note';
-import { getFieldDescription } from '../editor/field-descriptions';
 import { unitLabelFor } from '../core/world-units';
 import { pickElement } from '../ui/element-picker-modal';
 import { installRowKeydownActivation } from '../core/dom-utils';
@@ -48,7 +47,7 @@ import { getEditorSettings } from '../registry/registry';
 import { suggestionsForField, reservedValueHint } from '../core/taxonomy';
 import { styleValueHint } from '../core/world-styles';
 import { CALENDAR_WORD, resolveCalendarLens, type WorldCalendar } from '../core/calendar-lens';
-import { fieldLabel, formatStep } from '@onlyworlds/sdk';
+import { fieldDescription, fieldLabel, formatStep } from '@onlyworlds/sdk';
 import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
 
 /** Set of `${type}::${section}` keys currently collapsed. Module-level (survives re-render). */
@@ -174,9 +173,9 @@ function renderField(meta: FieldMeta, el: Element): HTMLElement {
 
   const label = document.createElement('div');
   label.className = 'atlas-field-label';
-  // SDK-sourced field description shown as a tooltip on label hover. Falls
-  // back silently when no description exists for this (type, field) pair.
-  const description = getFieldDescription(el.type, meta.name);
+  // The standard's own sentence for the field (the SDK's fieldDescription), shown
+  // as a tooltip on label hover; none for a field the standard does not define.
+  const description = fieldDescription(el.type, meta.name);
   if (description) label.title = description;
   // Custom fields have no SDK description; the tooltip discloses the real
   // stored key (labels hide the x_ prefix — D9).
@@ -372,7 +371,7 @@ function renderField(meta: FieldMeta, el: Element): HTMLElement {
     }
     // mode === 'modal' (default)
     const suggestions = suggestionsForField(el, meta.name);
-    const fieldDesc = getFieldDescription(el.type, meta.name);
+    const fieldDesc = fieldDescription(el.type, meta.name);
     openFieldEditPopover({
       anchor: valueEl,
       label: humanizeFieldName(meta.name) + (unit ? ` (${unit})` : ''),
