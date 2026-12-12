@@ -130,7 +130,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 - `src/demo/hyperion-world.json`: the TOUR bundle, baked from demo key 0000000000 (its ids are the live demo world's). Re-bakes follow DESIGN_TOUR's trap list.
 - `src/demo/demo-page.json`: the example share page (`#/demo`).
 - `src/demo/demo-view.ts`: `mountDemo` / `unmountDemo` / `isDemoMounted`, the view-only example page. A demo origin never earns a guide note.
-- `src/editor/field-schema.ts`: the SDK `FIELD_SCHEMA` + `ELEMENT_SECTIONS` adapter. A field's hover line is the SDK's `fieldDescription`, read in `src/middle/element-detail-fields.ts`.
+- `src/editor/field-schema.ts`: the SDK `FIELD_SCHEMA` + `ELEMENT_SECTIONS` adapter. A field's hover line is the SDK's `fieldDescription` through `src/editor/field-hint.ts` (the standard's `(World …_unit)` pointers left out), read in `src/middle/element-detail-fields.ts`.
 - `src/layout/app-shell.ts`: the three-pane shell with `resetRatios`; sidebar default 20%. `src/layout/narrow-layout.ts`: the drawers (conv. 89).
 
 ## src/sidebar

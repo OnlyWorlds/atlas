@@ -4427,9 +4427,13 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
   font-weight: 400;
   letter-spacing: 0.02em;
   color: var(--atlas-text-muted);
-  white-space: nowrap;
+  /* The standard's sentence, up to two lines; past that it is cut and its title holds it whole. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  line-height: 1.4;
   overflow: hidden;
-  text-overflow: ellipsis;
   flex: 1 1 auto;
   min-width: 0;
 }

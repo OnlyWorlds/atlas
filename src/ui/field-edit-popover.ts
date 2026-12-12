@@ -82,6 +82,8 @@ export function openFieldEditPopover(opts: FieldEditOptions): void {
     const desc = document.createElement('span');
     desc.className = 'atlas-edit-popover-desc';
     desc.textContent = opts.description;
+    // Wrapped to two lines (atlas.css); a longer one is cut there, and its hover holds it whole.
+    desc.title = opts.description;
     header.appendChild(desc);
   }
   panel.appendChild(header);

@@ -47,7 +47,8 @@ import { getEditorSettings } from '../registry/registry';
 import { suggestionsForField, reservedValueHint } from '../core/taxonomy';
 import { styleValueHint } from '../core/world-styles';
 import { CALENDAR_WORD, resolveCalendarLens, type WorldCalendar } from '../core/calendar-lens';
-import { fieldDescription, fieldLabel, formatStep } from '@onlyworlds/sdk';
+import { fieldLabel, formatStep } from '@onlyworlds/sdk';
+import { fieldHint } from '../editor/field-hint';
 import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
 
 /** Set of `${type}::${section}` keys currently collapsed. Module-level (survives re-render). */
@@ -173,9 +174,9 @@ function renderField(meta: FieldMeta, el: Element): HTMLElement {
 
   const label = document.createElement('div');
   label.className = 'atlas-field-label';
-  // The standard's own sentence for the field (the SDK's fieldDescription), shown
+  // The standard's own sentence for the field (fieldHint: the SDK's fieldDescription), shown
   // as a tooltip on label hover; none for a field the standard does not define.
-  const description = fieldDescription(el.type, meta.name);
+  const description = fieldHint(el.type, meta.name);
   if (description) label.title = description;
   // Custom fields have no SDK description; the tooltip discloses the real
   // stored key (labels hide the x_ prefix — D9).
@@ -371,7 +372,7 @@ function renderField(meta: FieldMeta, el: Element): HTMLElement {
     }
     // mode === 'modal' (default)
     const suggestions = suggestionsForField(el, meta.name);
-    const fieldDesc = fieldDescription(el.type, meta.name);
+    const fieldDesc = fieldHint(el.type, meta.name);
     openFieldEditPopover({
       anchor: valueEl,
       label: humanizeFieldName(meta.name) + (unit ? ` (${unit})` : ''),
