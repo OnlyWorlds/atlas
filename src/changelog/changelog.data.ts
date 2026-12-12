@@ -68,8 +68,8 @@ export const CHANGELOG: ChangelogRelease[] = [
       },
       {
         id: 'desktop-menu-shut-during-move',
-        title: 'In the app, the right-click menu with Reload stays shut while a world moves into its folder',
-        body: 'The built-in right-click menu could reload Atlas with no question and undo the move. While a world moves, a right-click opens only Atlas\'s own menus.',
+        title: 'In the app, a right-click while a world moves opens only Atlas\'s own menus',
+        body: 'While a world moves into its folder, the app\'s built-in right-click menu stays shut, so nothing in it can interrupt the move.',
         tags: ['desktop'],
       },
       {
