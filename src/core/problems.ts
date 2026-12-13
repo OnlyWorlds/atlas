@@ -162,7 +162,7 @@ function sentenceFor(kind: ProblemKind, err: unknown, doing: string, opts: Probl
       return opts.folder === 'picked'
         ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('problem.folderRefused', { doing }) : `The browser did not let Atlas use that folder, so it could not finish ${doing}. Try again, and choose Allow when the browser asks.`)
         : inBrowser
-          ? `This window does not let Atlas use browser storage, so it could not finish ${doing}. If it is a private window, open Atlas in a normal one.`
+          ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.noneDoing', { doing }) : `This window does not let Atlas use browser storage, so it could not finish ${doing}. If it is a private window, open Atlas in a normal one.`)
           : `Atlas does not have permission to change this world's folder, so it could not finish ${doing}. Allow access, then try again.`;
     case 'disk-missing':
       return inBrowser
