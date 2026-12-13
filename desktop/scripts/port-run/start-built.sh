@@ -632,7 +632,16 @@ PY
   fi
   section "the tour's data folder: browser storage, and no world folder"
   find "$TOUR_DATA/com.onlyworlds.desktop" -maxdepth 6 -path '*storage*' 2>/dev/null | head -20 >>"$M"
-  say "world.json files on disk outside browser storage: $(find "$HOME" -name world.json -not -path '*storage*' -not -path "$HOME/ow-home/*" 2>/dev/null | wc -l) (want 0)"
+  # the world's own folder inside WebKit's origin private file system (Atlas's browser-worlds), and
+  # no world.json naming it anywhere else in the home folder (the checkout under ~/work aside)
+  INSIDE="$(find "$TOUR_DATA/com.onlyworlds.desktop/storage" -type d -path '*/FileSystem/browser-worlds/hyperion-*' 2>/dev/null | head -1)"
+  OUTSIDE="$(find "$HOME" -path "$HOME/work" -prune -o -name world.json -not -path '*/storage/*' -print 2>/dev/null | xargs -r grep -l '"Hyperion"' 2>/dev/null)"
+  if [ -n "$INSIDE" ] && [ -z "$OUTSIDE" ]; then
+    say "the tour's world is in browser storage, and only there: $INSIDE"
+  else
+    say "FAIL: the tour's world in browser storage: ${INSIDE:-none}; a world.json naming it outside: ${OUTSIDE:-none}"
+    fail=1
+  fi
   START_ENV=""
 fi
 
