@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.80',
+    date: '2026-12-13',
+    theme: 'An update that waits for its file',
+    entries: [
+      {
+        id: 'desktop-update-sets-aside',
+        title: 'In the desktop app, an update no longer stops on “Error opening file for writing”',
+        body: 'Right after the app closed for an update, another program on the computer, such as a virus scanner, could still be reading the app\'s program file, and the update stopped with a question about it until someone pressed Retry. The update now moves the old program aside and writes the new one, waits up to 30 seconds when even that is refused, and puts the old program back if the update cannot finish. What is left aside is removed the next time the app starts.',
+        tags: ['desktop'],
+      },
+    ],
+  },
+  {
     version: '1.125.79',
     date: '2026-12-12',
     theme: 'A date\'s calendar words stay where they came from',
