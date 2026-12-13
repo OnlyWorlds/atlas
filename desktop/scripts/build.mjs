@@ -53,8 +53,19 @@ export function buildWeb(kind) {
   run('npm', ['run', 'changelog'], { cwd: REPO });
   run('npx', ['tsc', '--noEmit'], { cwd: REPO });
   run('npx', ['vite', 'build', '--outDir', JSON.stringify(outDir), '--emptyOutDir'], { cwd: REPO, env });
+  // the logo's still, the app's alone: Atlas's welcome panel rests its sigil on it where the video
+  // cannot play (WebKitGTK on Linux); the web build never asks for it
+  copyFileSync(join(DESKTOP, 'media', LOGO_STILL), join(outDir, LOGO_STILL));
   return outDir;
 }
+
+/**
+ * A still of Atlas's logo video at its settled frame (5 s in: the whole mark, flat), WebP, 420x420,
+ * made from Atlas's `public/ow-logo.mp4` with
+ * `ffmpeg -ss 5 -i public/ow-logo.mp4 -frames:v 1 -c:v libwebp -quality 90 desktop/media/ow-logo-still.webp`.
+ * Its first frame is black, so the still is not the first frame.
+ */
+export const LOGO_STILL = 'ow-logo-still.webp';
 
 const BASE = JSON.parse(readFileSync(join(TAURI_DIR, 'tauri.conf.json'), 'utf8'));
 /** keel's test site (round B §7.2): the test build's only added origin. */
@@ -153,22 +164,20 @@ export function placeExe(kind, built, exeName, serviceDir) {
 export const GSTREAMER_PACKAGES = ['libgstreamer1.0-0', 'gstreamer1.0-plugins-base', 'gstreamer1.0-plugins-good'];
 
 /**
- * Of the allowlist, the plugins the AppImage carries (SHOULD-3, by measure): the ones WebKitGTK's
- * web process loaded on the runner while Atlas's first screen played its logo video (WebKitGTK
- * 2.50.4, GStreamer 1.20; GStreamer's own log, GST_PLUGIN_LOADING): its player and audio sink at
- * the start (playback, app, autodetect and the sinks autodetect tries, coreelements, audioconvert,
- * audioresample, audiofx, volume), then the video's own (typefindfunctions, matroska, vpx,
- * videoconvert, videoscale, videofilter, deinterlace): 19 of the allowlist's 102. The video played
- * as VP9 WebM (a road measured on the runner, not built: the AppImage carries no H.264 decoder),
- * so its demuxer and decoder are carried for it; as the first screen is now (its video refused),
- * it loads only the 12 of the start. ALSA's sink is not on the allowlist (Ubuntu ships it in
+ * Of the allowlist, the plugins the AppImage carries (SHOULD-3, by measure): the 12 WebKitGTK's web
+ * process loads on the runner at Atlas's first screen (WebKitGTK 2.50.4, GStreamer 1.20;
+ * GStreamer's own log, GST_PLUGIN_LOADING), its player and audio sink: playback, app, autodetect and
+ * the sinks autodetect tries (pulseaudio, jack, oss4, ossaudio), coreelements, audioconvert,
+ * audioresample, audiofx, volume. The first screen's video is refused there before any pipeline
+ * (the app's scheme), so nothing of a video's own loads; a video played on the runner (VP9 WebM,
+ * a road measured and not built) loaded seven more: typefindfunctions, matroska, vpx, videoconvert,
+ * videoscale, videofilter, deinterlace. ALSA's sink is not on the allowlist (Ubuntu ships it in
  * gstreamer1.0-alsa): on a system without PulseAudio, autodetect finds no working sink, as on the
  * runner, and the muted logo needs none.
  */
 export const GSTREAMER_PLUGINS = [
-  'app', 'audioconvert', 'audiofx', 'audioresample', 'autodetect', 'coreelements', 'deinterlace',
-  'jack', 'matroska', 'oss4', 'ossaudio', 'playback', 'pulseaudio', 'typefindfunctions', 'videoconvert',
-  'videofilter', 'videoscale', 'volume', 'vpx',
+  'app', 'audioconvert', 'audiofx', 'audioresample', 'autodetect', 'coreelements',
+  'jack', 'oss4', 'ossaudio', 'playback', 'pulseaudio', 'volume',
 ];
 
 /** The one line `--bundle` says on a Linux system without dpkg, which lists the allowlist's packages. */

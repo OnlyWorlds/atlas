@@ -466,6 +466,21 @@ PY
     key_to "$win" Return
   }
 
+  logo_check() {
+    local shot="$1" X=0 Y=0 WIDTH=0 HEIGHT=0 SCREEN=0 WINDOW=0 erow at
+    eval "$(xdotool getwindowgeometry --shell "$win")"
+    erow="$(convert "$shot" -crop "1x${HEIGHT}+$((X + WIDTH / 2))+${Y}" +repage -depth 8 txt:- | python3 "$HERE/find-explore.py")"
+    [ -n "$erow" ] || { say "FAIL: no landing (no Explore) to find the logo above"; fail=1; return 1; }
+    at="$(convert "$shot" -crop "240x240+$((X + WIDTH / 2 - 120))+$((Y + erow - 481))" +repage -depth 8 txt:- | python3 "$HERE/find-tinted.py" box)"
+    convert "$shot" -crop "240x240+$((X + WIDTH / 2 - 120))+$((Y + erow - 481))" +repage "$EVIDENCE/first-screen-logo-linux.png" 2>/dev/null
+    if [ -n "$at" ]; then
+      say "the logo is drawn on the first screen (its still; the mark's middle at $at of the 240-pixel square): first-screen-logo-linux.png"
+    else
+      say "FAIL: no logo on the first screen (the square above Atlas is empty): first-screen-logo-linux.png"
+      fail=1
+    fi
+  }
+
   # one start of the AppImage: found, pictured, `$2` done in it (explore, tour, or nothing), its title read,
   # then closed through the gate and its exit read. Sets TITLE.
   START_LOGS=""
@@ -497,6 +512,10 @@ PY
       show import -window root "$EVIDENCE/first-screen-linux-15s.png"
       sleep 15
       show import -window root "$EVIDENCE/first-screen-linux-30s.png"
+      # the logo: WebKitGTK cannot play Atlas's video from the app's scheme, so the sigil rests on
+      # its still (welcome-panel.ts, the poster set on the video's error): the 240-pixel square above
+      # "Atlas", 361 rows above Explore's middle, holds the mark's cyan
+      logo_check "$EVIDENCE/first-screen-linux-30s.png"
       section "the app's processes at the first screen"
       OURS="$PID $(descendants "$PID" | tr '\n' ' ')"
       ps -o pid,ppid,rss,args -p "$(echo $OURS | tr ' ' ',')" >>"$M" 2>&1
