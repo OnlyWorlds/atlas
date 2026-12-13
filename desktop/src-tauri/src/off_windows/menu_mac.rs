@@ -255,7 +255,12 @@ pub fn reply_terminate(quit: bool) -> bool {
 /// page's answer, the ceiling), the question goes to the run loop (`on_main_loop`, which turns in
 /// AppKit's wait for a `terminate:` too) and the asking thread waits for it. An exception ends the
 /// question as "keep the window open" (false), and `answer` goes on: it lets `running` go and
-/// replies no to a `terminate:` that waits.
+/// replies no to a `terminate:` that waits. An exception thrown inside the question's modal, with
+/// its sheet up (rfd begins the sheet, then runs `runModal`), leaves `runModal` and reaches this
+/// catch, and no sheet is left attached to the window after it: read on the macOS runner (the
+/// small run `terminate-modal-raise`, an `NSException` raised by the run loop in the modal panel's
+/// mode: "exception caught in the gate's question", "sheet after the exception: none attached",
+/// the reply no, and the next quit through the gate with a yes).
 pub fn ask_guarded(app: &AppHandle, text: &str, yes: &str, no: &str) -> bool {
     if objc2::MainThreadMarker::new().is_some() {
         let got = guarded("the gate's question", || crate::shell::ask(app, text, yes, no));

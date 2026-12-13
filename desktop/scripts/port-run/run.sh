@@ -26,10 +26,10 @@
 #   after the gate is answered: caught on the main thread, counted as keeping the work, the reply
 #   is no and the app stays; the second `terminate:`, the change let go, quits with a yes.
 # - macOS, a sixth start: the same, with the exception thrown from inside the question's modal
-#   once it shows (`OW_DESKTOP_TEST_ASK_RAISES_IN_MODAL`): whether it reached the shell's catch,
-#   and whether the sheet stayed attached after it, are written to menu.log (SHOULD-4: read, not
-#   held); a sheet still attached 8 s after the quit is pressed keep. The reply is no, the app
-#   stays, and the second `terminate:` quits with a yes.
+#   once it shows (`OW_DESKTOP_TEST_ASK_RAISES_IN_MODAL`): it leaves `runModal` for the shell's
+#   catch, and no sheet is left attached to the window after it (read first on run 49047356268,
+#   now held); a sheet still attached 8 s after the quit would be pressed keep. The reply is no,
+#   the app stays, and the second `terminate:` quits with a yes.
 # Usage: run.sh <the test build's binary>
 set -u
 BIN="$1"
@@ -201,13 +201,15 @@ if os_name == "Darwin":
         if "the shell's question shown as a sheet" in menu:
             bad.append("the question showed, though it was to throw before it did")
     if name == "terminate-modal-raise":
-        # SHOULD-4: the exception thrown inside the question's modal; what came of it is read in
-        # menu.log (caught by the shell or not, the sheet attached after it or not), and the
-        # question ended either way (caught, or the sheet pressed keep afterwards)
-        if "the gate's question will throw inside its modal (the test build)" not in menu:
-            bad.append("the throw inside the modal was not scheduled")
-        if "exception caught in the gate's question" not in menu and "pressed: keep" not in menu:
-            bad.append("the question neither ended by the exception nor was pressed")
+        # SHOULD-4: the exception thrown inside the question's modal reaches the shell's catch, and
+        # the sheet is gone from the window after it (nothing left to press)
+        for want in ("the gate's question will throw inside its modal (the test build)",
+                     "exception caught in the gate's question",
+                     "sheet after the exception: none attached"):
+            if want not in menu:
+                bad.append(f"menu.log lacks {want!r}")
+        if "pressed: keep" in menu:
+            bad.append("a sheet was still attached after the exception, and was pressed")
         for l in menu.splitlines():
             if l.startswith("sheet ") or "exception caught" in l or "pressed: keep" in l:
                 print(f"READ ({name}): {l}")
