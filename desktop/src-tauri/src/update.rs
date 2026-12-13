@@ -737,16 +737,26 @@ mod install_tests {
             assert_eq!(said.len(), 1, "said once: {said:?}");
         }
 
-        // a dialog that ends and a hide that never answers: the install goes ahead, a step later
+        // a dialog waited for (open past the first step), then ended, and a hide that never
+        // answers: the install goes ahead, a step after the dialog ends, never waiting on for good.
+        // The wait runs on a thread of its own so a wait that never ends fails here, in 5 s
         let open = Arc::new(AtomicBool::new(true));
-        let (_tx, rx) = std::sync::mpsc::channel::<bool>();
         let o = open.clone();
         std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(120));
+            std::thread::sleep(Duration::from_millis(300));
             o.store(false, Ordering::SeqCst);
         });
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
         let o = open.clone();
-        assert_eq!(wait_hidden(&rx, step, move || o.load(Ordering::SeqCst), &mut |_: &str| {}), None);
+        std::thread::spawn(move || {
+            let (_tx, rx) = std::sync::mpsc::channel::<bool>();
+            let mut said = Vec::new();
+            let got = wait_hidden(&rx, step, move || o.load(Ordering::SeqCst), &mut |l: &str| said.push(l.to_string()));
+            let _ = done_tx.send((got, said.len()));
+        });
+        let (got, said) = done_rx.recv_timeout(Duration::from_secs(5)).expect("the wait after the dialog ended came to an end");
+        assert_eq!(got, None);
+        assert_eq!(said, 1, "the dialog was waited for (said once) before it ended");
 
         // the main thread gone (its sender dropped): no answer, at once
         let (tx, rx) = std::sync::mpsc::channel::<bool>();
