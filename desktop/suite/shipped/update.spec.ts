@@ -233,6 +233,52 @@ test('the update lock: the program held 35 s, past the installer\'s 30 s wait: i
   expect(r.version).toBe(`version ${N1}`);
 });
 
+/**
+ * The pair's updater installs quiet (/S); a person's runs passive (/P /UPDATE, the progress window),
+ * where a refused write asks. So N+1's installer is started here as the passive updater starts it, on
+ * N installed and closed, with the program mapped as data (no handle: the Restart Manager does not
+ * list it) for 10 s from before the start; its questions read and, after the holder lets go, Retry.
+ */
+test('the update lock, passive as a person\'s update runs: the program mapped as data for 10 s, the installer writes it with no question', async () => {
+  installN();
+  const hold = holdFile(INSTALLED, 10, { how: 'map' });
+  const questions: Question[] = [];
+  let code: number | null = null;
+  let instPid = 0;
+  try {
+    await hold.held;
+    const t0 = Date.now();
+    const inst = spawn(join(PAIR, `OnlyWorlds_${N1}_x64-setup.exe`), ['/P', '/UPDATE'], { stdio: 'ignore' });
+    instPid = inst.pid!;
+    const exited = new Promise<number | null>(r => inst.on('exit', c => r(c)));
+    let done = false;
+    void exited.then(() => { done = true; });
+    const until = Date.now() + 180_000;
+    while (!done && Date.now() < until) {
+      await sleep(500);
+      const asking = () => dialogsOf(inst.pid!, true).find(d => d.texts.join(' ').includes('Error opening file for writing'));
+      const q = asking();
+      if (!q) continue;
+      const buttons = q.buttons.length ? q.buttons : win32Buttons(inst.pid!);
+      questions.push({ pid: inst.pid!, afterGoneMs: Date.now() - t0, texts: q.texts, buttons });
+      console.log(`the passive installer's question (${Date.now() - t0} ms after its start): ${q.texts.join(' ')} [${buttons.join(', ')}]`);
+      await hold.letGo;
+      expect(pressDialog(inst.pid!, 'Retry'), 'Retry pressed').toBe(true);
+      for (let i = 0; i < 20 && asking(); i++) await sleep(500);
+    }
+    code = await Promise.race([exited, sleep(1000).then(() => null)]);
+    console.log(`the passive installer: exit ${code}, ${Date.now() - t0} ms after its start; held ${hold.times.held}, let go ${hold.times.letGo ?? '(not yet)'}; asked ${questions.length} time(s)`);
+  } finally {
+    await hold.stop();
+    // an installer still asking at the time limit is ended by the pid this check started
+    if (instPid && code === null) spawnSync('taskkill', ['/PID', String(instPid), '/T', '/F']);
+    for (const id of running()) spawnSync('taskkill', ['/PID', String(id), '/T', '/F']);
+  }
+  expect(code, 'the installer finished').toBe(0);
+  expect(versionOfInstalled(), 'N+1 is installed').toBe(`version ${N1}`);
+  expect(questions, 'no question of the installer\'s').toEqual([]);
+});
+
 test('the world list after an update, in the data folder the identifier names (no OW_DESKTOP_DATA_DIR)', async () => {
   installN();
   const def = join(process.env.LOCALAPPDATA!, 'com.onlyworlds.desktop');

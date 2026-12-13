@@ -155,6 +155,8 @@ test('each way to the program\'s write, against each holder, measured, with the 
       truncate: trunc.createfile_truncate, truncate_same: trunc.same,
       file: file.file,
       rename: ren.rename, rename_then_file: ren.file, ow_old_is_original: ren.old === ren.before, original_name_is_new: ren.payload,
+      // the sha256s (first 16 hex): the copy before every run, and after the opens, the same-size end and the truncate
+      sha: { before: opens.before.slice(0, 16), opens: opens.now.slice(0, 16), samesize: same.now.slice(0, 16), truncate: trunc.now.slice(0, 16), ow_old: ren.old.slice(0, 16) },
     };
     rows.push(row);
     console.log(JSON.stringify(row));
@@ -167,6 +169,7 @@ test('each way to the program\'s write, against each holder, measured, with the 
     `    truncating open: ${r.truncate} | sha256 the same after: ${r.truncate_same}`,
     `    File (SetOverwrite try): ${r.file}`,
     `    rename aside: ${r.rename} | then File: ${r.rename_then_file} | .ow-old byte for byte the original: ${r.ow_old_is_original} | the new program at the name: ${r.original_name_is_new}`,
+    `    sha256: before ${r.sha.before} | after the opens ${r.sha.opens} | after the same-size end ${r.sha.samesize} | after the truncate ${r.sha.truncate} | .ow-old ${r.sha.ow_old}`,
   ].join('\n')).join('\n'));
   // the control: nothing holds it, every way goes through, and nothing changes the file but a write
   const c = rows[0];
