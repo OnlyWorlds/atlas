@@ -285,7 +285,6 @@ test('the update lock: the program set aside before its write, removed after it,
   assert.match(macro('OW_ProgramBack'), /Rename "\$\{dir\}\\\$\{name\}\.ow-old" "\$\{dir\}\\\$\{name\}"[\s\S]*\$\{OW_BACK_WAIT\}[\s\S]*StrCpy \$OwProgramLeft "OnlyWorlds was not installed\. Its program was left as \$\{dir\}\\\$\{name\}\.ow-old: rename it to \$\{name\} to put the installed version back\."/);
   assert.match(macro('OW_ProgramBack'), /^\s*\$\{If\} \$OwProgramAside = 1/m, 'only when this install set it aside');
   assert.match(macro('OW_ProgramBack'), /ow_pb_loop_[^\n]*:\s+Delete "\$\{dir\}\\\$\{name\}"\s+ClearErrors\s+Rename/, 'the partial new program removed before each try');
-  assert.match(aside, /IfErrors 0 ow_pa_moved_[^\n]*\s+[^\n]*\s+System::Call 'kernel32::CreateFileW\(w "\$\{dir\}\\\$\{name\}", i 0x40000000, i 1, p 0, i 3,[^\n]*\s+\$\{If\} \$2 P<> -1\s+System::Call 'kernel32::CloseHandle\(p r2\)'\s+DetailPrint[^\n]*\s+Goto ow_pa_done_/, 'a refused rename with the file open for writing: written in place at once');
   assert.match(macro('OW_ProgramWritten'), /\$\{If\} \$\{FileExists\} "\$\{dir\}\\\$\{name\}"\s+StrCpy \$OwProgramAside 0\s+Delete "\$\{dir\}\\\$\{name\}\.ow-old"[\s\S]*\$\{Else\}\s+!insertmacro OW_ProgramBack/);
   for (const m of ['OW_ProgramAside', 'OW_ProgramWritten', 'OW_ProgramBack']) assert.equal(/MessageBox|Abort|FileWrite/.test(macro(m)), false, `${m}: nothing asked, stopped or written`);
 });

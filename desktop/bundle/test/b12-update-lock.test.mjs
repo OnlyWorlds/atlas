@@ -261,18 +261,9 @@ test('OW_ProgramAside: the rename refused past the bound and the write open refu
   assert.equal(r.now, r.before, 'the program as it was');
 });
 
-test('OW_ProgramAside: the rename refused but the file opens for writing (a handle sharing reading and writing, not deleting): written in place at once, no wait', { skip }, async () => {
-  const r = await aside(['share-readwrite'], ['/FILE'], 40);
-  assert.equal(r.aside, '0');
-  assert.ok(Number(r.aside_ms) < 1000, `${r.aside_ms} ms`);
-  assert.equal(r.file, 'written');
-  assert.equal(r.now, PAYLOAD_SHA);
-  assert.equal(r.ow_old, 'absent');
-});
-
-test('OW_ProgramAside: the rename refused (the folder held) and the write refused (mapped as data): the write open goes through, so File meets the refusal at once, as before; the program untouched', { skip }, async () => {
+test('OW_ProgramAside: the rename refused past the bound (the folder held) and the write refused (mapped as data): it gives up at 30 s, and File meets the refusal as before; the program untouched', { skip }, async () => {
   const r = await aside(['dir-share-read', 'map'], ['/FILE'], 45);
-  assert.ok(Number(r.aside_ms) < 1000, `${r.aside_ms} ms`);
+  assert.ok(Number(r.aside_ms) >= 30000 && Number(r.aside_ms) < 34000, `${r.aside_ms} ms`);
   assert.equal(r.aside, '0');
   assert.equal(r.file, 'refused');
   assert.equal(r.ow_old, 'absent');

@@ -221,13 +221,13 @@ async function updateWhileHeld(holdS: number, how = 'map'): Promise<HeldUpdate> 
 // set-aside in the installer, the quiet installer asked nothing, and N+1 came back only after the
 // holder let go (runs 49048683435 and 49053049235). With the program set aside before its write, N+1
 // comes back while the mapping still holds the old one.
-test('the update lock, quiet (the pair\'s updater): the program mapped as data 5 s past N\'s end: no question, N+1 back within 10 s of N\'s end', async () => {
+test('the update lock, quiet (the pair\'s updater): the program mapped as data 5 s past N\'s end: no question, N+1 back within 8 s of N\'s end', async () => {
   const r = await updateWhileHeld(5);
   expect(r.version).toBe(`version ${N1}`);
   expect(r.questions, 'no question of the installer\'s').toEqual([]);
-  // the quiet installer asks nothing either way: the time tells. Set aside: back 5.0 to 6.3 s after N's
+  // the quiet installer asks nothing either way: the time tells. Set aside: back 4.2 to 6.3 s after N's
   // end on the runner; written in place under the mapping (before): 14.8 s and 16.6 s
-  expect(r.backMs, 'N+1 back without waiting for the holder').toBeLessThan(10_000);
+  expect(r.backMs, 'N+1 back without waiting for the holder').toBeLessThan(8_000);
 });
 
 test('the update lock, quiet (the pair\'s updater): the program mapped as data 35 s past N\'s end: no question, N+1 back before the holder lets go', async () => {
@@ -317,15 +317,12 @@ test('the update lock: an .ow-old left beside the program is removed at the app\
   expect(log).toMatch(/removed OnlyWorlds-test\.exe\.ow-old \(the program an update set aside\)/);
 });
 
-test('the update lock, passive: the rename refused (the folder held) and the write refused (mapped as data), for 15 s: the installer\'s own question as before, and Retry finishes it', async () => {
-  // the file still opens for writing (nothing holds a handle to it), so the installer writes in place
-  // at once and File meets the mapping's refusal: the question as before, with its Retry (the 30 s
-  // wait itself, for a handle that refuses both, is b12's: the app check shuts such a holder down)
-  const r = await passiveWhileHeld(['dir-share-read', 'map'], 15);
+test('the update lock, passive: the rename refused past the 30 s bound (the folder held) and the write refused (mapped as data), for 35 s: the installer\'s own question as before, and Retry finishes it', async () => {
+  const r = await passiveWhileHeld(['dir-share-read', 'map'], 35);
   expect(r.questions.length, 'the installer\'s question').toBeGreaterThanOrEqual(1);
   expect(r.questions[0].texts.join(' ')).toMatch(/Error opening file for writing/);
   expect(r.questions[0].buttons).toEqual(expect.arrayContaining(['Abort', 'Retry', 'Ignore']));
-  expect(r.questions[0].afterGoneMs, 'asked without the 30 s wait').toBeLessThan(15_000);
+  expect(r.questions[0].afterGoneMs, 'asked only after the 30 s wait').toBeGreaterThanOrEqual(29_000);
   expect(r.code, 'the installer finished').toBe(0);
   expect(versionOfInstalled(), 'N+1 is installed').toBe(`version ${N1}`);
 });

@@ -275,8 +275,6 @@ Var OwFoundRunning
 ; (a handle without delete sharing) is tried again every 250 ms for up to 30 s; past that, File
 ; writes in place as before, and NSIS's own question, with its Retry, is the fallback. Nothing is
 ; replaced: an .ow-old an earlier update left is removed first, and when it cannot be, no rename.
-; A rename refused while the file still opens for writing without being emptied (a handle that shares
-; reading and writing but not deleting) is no hold on File's write: File writes in place at once.
 ; The three macros take the folder and the program's file name; $OwProgramAside is 1 from the rename
 ; until the new program is written or the old one is back; $OwProgramLeft holds the one sentence a
 ; person must see when the old program could not be put back ("" otherwise): the template shows it.
@@ -304,13 +302,6 @@ Var OwProgramLeft
     ClearErrors
     Rename "${dir}\${name}" "${dir}\${name}.ow-old"
     IfErrors 0 ow_pa_moved_${OW_PA_ID}
-    ; GENERIC_WRITE, sharing read (as File opens), OPEN_EXISTING (nothing emptied, nothing made)
-    System::Call 'kernel32::CreateFileW(w "${dir}\${name}", i 0x40000000, i 1, p 0, i 3, i 0x80, p 0) p .r2'
-    ${If} $2 P<> -1
-      System::Call 'kernel32::CloseHandle(p r2)'
-      DetailPrint "OnlyWorlds's program cannot be set aside but opens for writing, so it is written in place."
-      Goto ow_pa_done_${OW_PA_ID}
-    ${EndIf}
     ${If} $1 = 0
       StrCpy $1 1
       DetailPrint "OnlyWorlds's program is held by another program: waiting for it to be let go."
