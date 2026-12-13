@@ -6,6 +6,10 @@
 ;   createfile_as_file  CreateFileW as the File instruction opens its output (GENERIC_WRITE, sharing
 ;                       read), but OPEN_EXISTING: nothing truncated, nothing created
 ;   createfile_no_share CreateFileW, GENERIC_WRITE, shared with no one (the hooks' OW_Free)
+;   samesize_*          with /SAMESIZE: CreateFileW as File opens, then the end of the file set where
+;                       it is (SetEndOfFile, then FileEndOfFileInfo)
+;   rename              with /RENAME: MoveFileExW to <target>.ow-old, no replace
+;   createfile_truncate with /TRUNCATE: CreateFileW as File opens, TRUNCATE_EXISTING (empties it)
 ;   wait_ms             with /WAIT and the hooks compiled in: how long OW_WaitProgram waited
 ;   file                with /FILE: the File instruction's own write (SetOverwrite try: skipped with
 ;                       the error flag when its open is refused, never a question)
@@ -58,6 +62,72 @@ Section
   ${Else}
     System::Call 'kernel32::CloseHandle(p r1)'
     FileWrite $LogH "createfile_no_share=opened$\r$\n"
+  ${EndIf}
+
+  ; with /SAMESIZE: CreateFileW as File opens (OPEN_EXISTING), then the end of the file set where it
+  ; already is, by SetFilePointerEx and SetEndOfFile, and again by SetFileInformationByHandle
+  ; (FileEndOfFileInfo, 6) with the size GetFileSizeEx read: nothing moves, but the set may be refused
+  ClearErrors
+  ${GetOptions} $R0 "/SAMESIZE" $R1
+  ${IfNot} ${Errors}
+    System::Call 'kernel32::CreateFileW(w "$Target", i 0x40000000, i 1, p 0, i 3, i 0x80, p 0) p .r1 ?e'
+    Pop $2
+    ${If} $1 P= -1
+      FileWrite $LogH "samesize_open=refused $2$\r$\n"
+    ${Else}
+      FileWrite $LogH "samesize_open=opened$\r$\n"
+      System::Call 'kernel32::GetFileSizeEx(p r1, *l .r3) i .r4'
+      FileWrite $LogH "samesize_size=$3$\r$\n"
+      System::Call 'kernel32::SetFilePointerEx(p r1, l 0, p 0, i 2) i .r4 ?e'
+      Pop $5
+      ${If} $4 = 0
+        FileWrite $LogH "samesize_seteof=pointer-refused $5$\r$\n"
+      ${Else}
+        System::Call 'kernel32::SetEndOfFile(p r1) i .r4 ?e'
+        Pop $5
+        ${If} $4 = 0
+          FileWrite $LogH "samesize_seteof=refused $5$\r$\n"
+        ${Else}
+          FileWrite $LogH "samesize_seteof=set$\r$\n"
+        ${EndIf}
+      ${EndIf}
+      System::Call 'kernel32::SetFileInformationByHandle(p r1, i 6, *l r3, i 8) i .r4 ?e'
+      Pop $5
+      ${If} $4 = 0
+        FileWrite $LogH "samesize_eofinfo=refused $5$\r$\n"
+      ${Else}
+        FileWrite $LogH "samesize_eofinfo=set$\r$\n"
+      ${EndIf}
+      System::Call 'kernel32::CloseHandle(p r1)'
+    ${EndIf}
+  ${EndIf}
+
+  ; with /RENAME: MoveFileExW to <target>.ow-old, no replace (then /FILE writes at the original name)
+  ClearErrors
+  ${GetOptions} $R0 "/RENAME" $R1
+  ${IfNot} ${Errors}
+    System::Call 'kernel32::MoveFileExW(w "$Target", w "$Target.ow-old", i 0) i .r4 ?e'
+    Pop $5
+    ${If} $4 = 0
+      FileWrite $LogH "rename=refused $5$\r$\n"
+    ${Else}
+      FileWrite $LogH "rename=renamed$\r$\n"
+    ${EndIf}
+  ${EndIf}
+
+  ; with /TRUNCATE: CreateFileW as File opens, TRUNCATE_EXISTING (File's CREATE_ALWAYS on a file that is
+  ; there, without making one that is not): the file is emptied when it opens, so asked only on a copy
+  ClearErrors
+  ${GetOptions} $R0 "/TRUNCATE" $R1
+  ${IfNot} ${Errors}
+    System::Call 'kernel32::CreateFileW(w "$Target", i 0x40000000, i 1, p 0, i 5, i 0x80, p 0) p .r1 ?e'
+    Pop $2
+    ${If} $1 P= -1
+      FileWrite $LogH "createfile_truncate=refused $2$\r$\n"
+    ${Else}
+      System::Call 'kernel32::CloseHandle(p r1)'
+      FileWrite $LogH "createfile_truncate=opened$\r$\n"
+    ${EndIf}
   ${EndIf}
 
   !ifdef HOOKS

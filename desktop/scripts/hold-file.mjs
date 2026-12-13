@@ -1,11 +1,14 @@
 // The update lock's plant: a file held by another process, as a scanner, an indexer or a process just
 // gone can hold the app's program when the update's installer comes to write it. Windows PowerShell
 // holds it (Node opens every file sharing read, write and delete, so it cannot plant this), in one of
-// five ways:
+// six ways:
 //   share-read       opened for reading, shared for reading only: no write sharing (the default)
 //   share-none       opened for reading, shared with no one
 //   share-readwrite  opened for reading, shared for reading and writing (a holder that lets a writer in)
 //   image            mapped as an image (LoadLibraryEx, LOAD_LIBRARY_AS_IMAGE_RESOURCE), no handle kept
+//   image-view       an image section's view mapped by hand (SEC_IMAGE), no handle kept and no entry in
+//                    the loader's list: as a program's image outlasts its process, the Restart Manager
+//                    (the installer's app check, which shuts down what it lists) does not list it
 //   map              mapped as data (a read-only view), no handle kept
 // It holds for <seconds>; with --after-pid, until that process has ended and then <seconds> more.
 // Each moment is printed as a line: `held <iso>`, `pid gone <iso>`, `let go <iso>`.
@@ -13,7 +16,7 @@
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 
-export const WAYS = ['share-read', 'share-none', 'share-readwrite', 'image', 'map'];
+export const WAYS = ['share-read', 'share-none', 'share-readwrite', 'image', 'image-view', 'map'];
 
 const PS = `
 $ErrorActionPreference = 'Stop'
@@ -22,7 +25,7 @@ $how = $env:OW_HOLD_HOW
 $ms = [int]$env:OW_HOLD_MS
 $after = [int]$env:OW_HOLD_AFTER_PID
 function Now { (Get-Date).ToUniversalTime().ToString('o') }
-if ($how -eq 'image' -or $how -eq 'map') {
+if ($how -eq 'image' -or $how -eq 'image-view' -or $how -eq 'map') {
   Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices;
 public static class OwHold {
@@ -33,11 +36,12 @@ public static class OwHold {
   [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr MapViewOfFile(IntPtr m, uint a, uint hi, uint lo, UIntPtr n);
   [DllImport("kernel32.dll")] public static extern bool UnmapViewOfFile(IntPtr v);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-  // read access, shared with everyone, then the handle closed: only the view holds the file
-  public static IntPtr Map(string f) {
-    IntPtr h = CreateFileW(f, 0x80000000, 7, IntPtr.Zero, 3, 0, IntPtr.Zero);
+  // read access, shared with everyone (image: SEC_IMAGE from a handle with read and execute, shared for
+  // reading and deleting, as the loader maps a program), then every handle closed: only the view holds it
+  public static IntPtr Map(string f, bool image) {
+    IntPtr h = CreateFileW(f, image ? 0xA0000000u : 0x80000000u, image ? 5u : 7u, IntPtr.Zero, 3, 0, IntPtr.Zero);
     if (h == new IntPtr(-1)) return IntPtr.Zero;
-    IntPtr m = CreateFileMappingW(h, IntPtr.Zero, 2, 0, 0, IntPtr.Zero);
+    IntPtr m = CreateFileMappingW(h, IntPtr.Zero, image ? 0x1000002u : 2u, 0, 0, IntPtr.Zero);
     CloseHandle(h);
     if (m == IntPtr.Zero) return IntPtr.Zero;
     IntPtr v = MapViewOfFile(m, 4, 0, 0, UIntPtr.Zero);
@@ -57,8 +61,12 @@ switch ($how) {
     $mod = [OwHold]::LoadLibraryExW($path, [IntPtr]::Zero, 0x20)
     if ($mod -eq [IntPtr]::Zero) { throw "LoadLibraryEx refused: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
   }
+  'image-view' {
+    $view = [OwHold]::Map($path, $true)
+    if ($view -eq [IntPtr]::Zero) { throw "the image mapping was refused: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
+  }
   'map' {
-    $view = [OwHold]::Map($path)
+    $view = [OwHold]::Map($path, $false)
     if ($view -eq [IntPtr]::Zero) { throw "the mapping was refused: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
   }
   default { throw "no such way: $how" }
@@ -79,12 +87,17 @@ if ($view -ne [IntPtr]::Zero) { [void][OwHold]::UnmapViewOfFile($view) }
 /**
  * Holds `file` from a separate Windows PowerShell process. `held` resolves once it holds (rejects when
  * the hold was refused), `letGo` with the time it let go; `stop()` ends the holder by its own pid.
+ * On a console of its own, hidden (windowsHide, so CREATE_NO_WINDOW; measured: the holder alone on
+ * its console): an installer's app check that shuts down what it lists sends a console's close to the
+ * holder alone, never to the run that started it (the runner's first try ended its whole step). Node's
+ * detached (DETACHED_PROCESS) is no use here: Windows PowerShell started so runs nothing at all.
  */
 export function holdFile(file, seconds, { afterPid = 0, how = 'share-read' } = {}) {
   if (!WAYS.includes(how)) throw new Error(`no such way: ${how}`);
   const child = spawn('powershell', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PS, 'utf16le').toString('base64')], {
     env: { ...process.env, OW_HOLD_FILE: resolve(file), OW_HOLD_HOW: how, OW_HOLD_MS: String(Math.round(seconds * 1000)), OW_HOLD_AFTER_PID: String(afterPid) },
     stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
   });
   const times = {};
   let out = '';

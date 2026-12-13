@@ -165,17 +165,19 @@ interface HeldUpdate { version: string; questions: Question[]; held: string; pid
 
 /**
  * N updates to N+1 by Restart while the installed program is held by another process (the plant,
- * scripts/hold-file.mjs: opened for reading, shared for reading only) from before the press until
- * `holdS` seconds after N's process has ended. Every question of the installer's is read by the
- * suite's dialog reader; once the holder has let go, Retry is pressed so the run ends.
+ * scripts/hold-file.mjs) from before the press until `holdS` seconds after N's process has ended. By
+ * default the program is mapped as data with no handle: the one holder measured (b12) that the
+ * installer's app check, the Restart Manager, does not list, so does not shut down, and that still
+ * refuses File's write. Every question of the installer's is read by the suite's dialog reader; once
+ * the holder has let go, Retry is pressed so the run ends.
  */
-async function updateWhileHeld(holdS: number): Promise<HeldUpdate> {
+async function updateWhileHeld(holdS: number, how = 'map'): Promise<HeldUpdate> {
   installN();
   const f = await feed(bin(N1), sig(N1));
   const data = freshDir('pair-data');
   const vfile = join(data, 'version.txt');
   const p = spawn(INSTALLED, [], { env: { ...process.env, ...QUIET, OW_DESKTOP_DATA_DIR: data, OW_DESKTOP_UPDATE_FEED: f.url, OW_DESKTOP_VERSION_FILE: vfile, OW_DESKTOP_TEST_GRANT: freshDir('pair-grant') }, stdio: 'ignore' });
-  const hold = holdFile(INSTALLED, holdS, { afterPid: p.pid });
+  const hold = holdFile(INSTALLED, holdS, { afterPid: p.pid, how });
   const questions: Question[] = [];
   let version = '';
   let backMs: number | null = null;
