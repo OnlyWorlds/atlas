@@ -716,8 +716,10 @@ mod install_tests {
         assert_eq!(wait_hidden(&rx, step, || false, &mut |l: &str| lines.push(l.to_string())), Some(true));
 
         // the dialog ends at 400 ms and its hide answers some time after, under a step: at each
-        // offset against the waiter's 50 ms steps (the gap a loaded machine can stretch)
-        for gap in [0u64, 10, 25, 40] {
+        // offset against the waiter's steps (the gap a loaded machine can stretch). A step of 250 ms
+        // here (the app's is 3 s) leaves a runner's late sleeps room under it
+        let step = Duration::from_millis(250);
+        for gap in [0u64, 30, 90, 150] {
             let open = Arc::new(AtomicBool::new(true));
             let (tx, rx) = std::sync::mpsc::channel::<bool>();
             let o = open.clone();
