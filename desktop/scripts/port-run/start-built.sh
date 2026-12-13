@@ -7,6 +7,10 @@
 # its world made (browser storage first, then moved into that folder, as the app keeps every new
 # world), the window's title naming it, a close made while the world moves (the question that asks
 # answered Wait) and another once it has moved; the second must open with that world there.
+# Then twice more, with a data folder of their own (a first start's landing): in the third the
+# tour's link, its Start and its create icon are found in pictures and clicked and its dialog's
+# Create pressed, so the tour makes its world, which it keeps in browser storage (never in a
+# folder); the fourth must open with that world there, its name in the window's title.
 # Everything it learns goes to the evidence folder: the pictures and one text manifest per system
 # (each file's size and sha256, `file`, the linked libraries, macOS's minimum version, the
 # AppImage's GStreamer plugins against their allowlist and its AppRun's GStreamer hook, GStreamer's
@@ -182,6 +186,14 @@ else
     fi
     say "on the allowlist, not carried: $(comm -13 <(echo "$GST") <(echo "$ALLOW") | tr '\n' ' ')"
   fi
+  # and exactly the plugins build.mjs names (GSTREAMER_PLUGINS: what Atlas's first screen loads, measured)
+  WANT="$(OW_BUILD_MJS="$HERE/../build.mjs" node --input-type=module -e "import { pathToFileURL } from 'node:url'; const m = await import(pathToFileURL(process.env.OW_BUILD_MJS).href); console.log(m.GSTREAMER_PLUGINS.map(n => 'libgst' + n + '.so').sort().join('\\n'))" | sort)"
+  if [ -n "$WANT" ] && [ "$WANT" = "$GST" ]; then
+    say "carried: exactly build.mjs's GSTREAMER_PLUGINS ($(echo "$WANT" | grep -c .))"
+  else
+    say "FAIL: carried plugins differ from build.mjs's GSTREAMER_PLUGINS: carried only $(comm -23 <(echo "$GST") <(echo "$WANT") | tr '\n' ' '); named only $(comm -13 <(echo "$GST") <(echo "$WANT") | tr '\n' ' ')"
+    fail=1
+  fi
   # the AppRun and its hooks, as they set GStreamer up for the app's process and its children
   section "the AppRun and its GStreamer hook"
   show cat "$ROOT/AppRun"
@@ -266,8 +278,45 @@ PY
     # the window under the pointer: the virtual display runs no window manager)
     sleep 4
     show import -window root "$EVIDENCE/explore-where-linux.png"
-    xdotool key Return
+    key_to "$win" Return
     choose_folder "$HOME/ow-home"
+  }
+
+  # A key (or typed text) for one of the app's own windows. xdotool's --window sends a synthetic
+  # event, which WebKitGTK's view ignores (measured: probe run 49046064578, Return sent so to the
+  # tour's dialog did nothing), so keys go through XTEST to the window under the pointer (the
+  # virtual display runs no window manager, so the keyboard follows the pointer), and only when
+  # that top-level window is the one named: the caller puts the pointer there first.
+  under_pointer_is() {
+    python3 - "$1" <<'PY'
+import sys
+from Xlib import display
+d = display.Display()
+p = d.screen().root.query_pointer()
+sys.exit(0 if p.child and p.child.id == int(sys.argv[1]) else 1)
+PY
+  }
+  key_to() {
+    local w="$1"
+    shift
+    if under_pointer_is "$w"; then
+      xdotool key "$@"
+    else
+      say "FAIL: the pointer is not in window $w; the keys $* were not sent"
+      fail=1
+      return 1
+    fi
+  }
+  type_to() {
+    local w="$1"
+    shift
+    if under_pointer_is "$w"; then
+      xdotool type --delay 30 "$@"
+    else
+      say "FAIL: the pointer is not in window $w; nothing typed"
+      fail=1
+      return 1
+    fi
   }
 
   # the system's folder dialog (rfd's GTK chooser): a second window of the app's own process, its
@@ -303,17 +352,17 @@ PY
     # Recent, GTK's first view, a typed location left Open insensitive and Return did nothing); that
     # folder is the AppImage's own `usr` (its AppRun changes into it), so the location is typed:
     # Ctrl+L, the folder's path, Return
-    xdotool key ctrl+l
+    key_to "$dlg" ctrl+l
     sleep 1
-    xdotool type --delay 30 "$dir"
+    type_to "$dlg" "$dir"
     sleep 1
     show import -window root "$EVIDENCE/explore-folder-typed-linux.png"
-    xdotool key Return
+    key_to "$dlg" Return
     for attempt in 1 2 3 4; do
       sleep 2
       app_windows | grep -qx "$dlg" || { say "the folder dialog closed after Return $attempt: $dir chosen"; return 0; }
       [ "$attempt" = 1 ] && show import -window root "$EVIDENCE/explore-folder-dialog-after-return-linux.png"
-      xdotool key Return
+      key_to "$dlg" Return
     done
     show import -window root "$EVIDENCE/explore-dialog-stuck-linux.png"
     say "FAIL: the folder dialog did not close after its location was typed"
@@ -359,7 +408,7 @@ PY
     xdotool mousemove --window "$dlg" 20 20
     sleep 1
     for attempt in 1 2 3; do
-      xdotool key Escape
+      key_to "$dlg" Escape
       sleep 2
       app_windows | grep -qx "$dlg" || break
     done
@@ -376,15 +425,57 @@ PY
     return 0
   }
 
-  # one start of the AppImage: found, pictured, `$2` done in it (explore, or nothing), its title read,
+  # The tour, pressed as a person presses it, each control found in a picture of the window
+  # (find-tinted.py): "Watch how it works" in the band under Explore, left of the middle; its Start,
+  # the first button down the middle column of its opener; the create icon at the top left of the
+  # tour's first step (below the Worlds tab's line); then Return in its dialog, whose name field
+  # holds Hyperion, focused. The tour keeps its world in browser storage ("The tour world is kept
+  # inside the app, not in a folder on your drive"), never in a folder.
+  tour() {
+    local shot="$1" X=0 Y=0 WIDTH=0 HEIGHT=0 SCREEN=0 WINDOW=0 erow at srow lx ly
+    eval "$(xdotool getwindowgeometry --shell "$win")"
+    erow="$(convert "$shot" -crop "1x${HEIGHT}+$((X + WIDTH / 2))+${Y}" +repage -depth 8 txt:- | python3 "$HERE/find-explore.py")"
+    [ -n "$erow" ] || { say "FAIL: no landing (no Explore) to find the tour's link under"; fail=1; return 1; }
+    at="$(convert "$shot" -crop "155x70+$((X + WIDTH / 2 - 160))+$((Y + erow + 40))" +repage -depth 8 txt:- | python3 "$HERE/find-tinted.py" box)"
+    [ -n "$at" ] || { say "FAIL: no tour link under Explore"; fail=1; return 1; }
+    lx=$((WIDTH / 2 - 160 + ${at% *}))
+    ly=$((erow + 40 + ${at#* }))
+    say "the tour's link found at ($lx, $ly) in the window: clicked"
+    xdotool mousemove --window "$win" "$lx" "$ly" click 1
+    sleep 5
+    show import -window root "$EVIDENCE/tour-opener-linux.png"
+    srow="$(convert "$EVIDENCE/tour-opener-linux.png" -crop "1x${HEIGHT}+$((X + WIDTH / 2))+${Y}" +repage -depth 8 txt:- | python3 "$HERE/find-tinted.py" first-button)"
+    [ -n "$srow" ] || { say "FAIL: no Start on the tour's opener"; fail=1; return 1; }
+    say "the tour's Start found at ($((WIDTH / 2)), $srow): clicked"
+    xdotool mousemove --window "$win" $((WIDTH / 2)) "$srow" click 1
+    # the icon pulses: up to three pictures, a second apart, until its frame is tinted in one
+    at=""
+    for i in 1 2 3; do
+      sleep 2
+      show import -window root "$EVIDENCE/tour-step-linux.png"
+      at="$(convert "$EVIDENCE/tour-step-linux.png" -crop "70x48+${X}+$((Y + 112))" +repage -depth 8 txt:- | python3 "$HERE/find-tinted.py" box)"
+      [ -n "$at" ] && break
+    done
+    [ -n "$at" ] || { say "FAIL: no create icon at the top left of the tour's first step"; fail=1; return 1; }
+    lx=${at% *}
+    ly=$((112 + ${at#* }))
+    say "the tour's create icon found at ($lx, $ly): clicked"
+    xdotool mousemove --window "$win" "$lx" "$ly" click 1
+    sleep 4
+    show import -window root "$EVIDENCE/tour-dialog-linux.png"
+    key_to "$win" Return
+  }
+
+  # one start of the AppImage: found, pictured, `$2` done in it (explore, tour, or nothing), its title read,
   # then closed through the gate and its exit read. Sets TITLE.
   START_LOGS=""
+  START_ENV=""
   linux_start() {
     local n="$1" act="$2" log="$EVIDENCE/start-linux-$1.log" t
     START_LOGS="$START_LOGS $log"
     section "start $n ($act)"
-    say "how: $FUSE; GSettings from the runner's keyfile"
-    GSETTINGS_BACKEND=keyfile "$IMG" >"$log" 2>&1 &
+    say "how: $FUSE; GSettings from the runner's keyfile${START_ENV:+; $START_ENV}"
+    env $START_ENV GSETTINGS_BACKEND=keyfile "$IMG" >"$log" 2>&1 &
     PID=$!
     say "started $IMG as pid $PID on $DISPLAY"
     win=""
@@ -417,9 +508,22 @@ PY
           sudo gdb -p "$p" -batch -ex 'thread apply all bt 40' >>"$EVIDENCE/threads-linux-$p.txt" 2>&1
         done
       fi
+    elif [ "$act" = tour ]; then
+      sleep 15
+      show import -window root "$EVIDENCE/tour-first-screen-linux.png"
     else
       sleep 15
-      show import -window root "$EVIDENCE/restart-linux.png"
+      show import -window root "$EVIDENCE/restart-linux$([ "$n" = 2 ] || echo "-$n").png"
+    fi
+    if [ "$act" = tour ] && [ -n "$win" ] && tour "$EVIDENCE/tour-first-screen-linux.png"; then
+      # the tour's world made and opened: the window's title becomes its name
+      for _ in $(seq 1 30); do
+        t="$(xdotool getwindowname "$win" 2>/dev/null)"
+        [ -n "$t" ] && [ "$t" != OnlyWorlds ] && break
+        sleep 1
+      done
+      sleep 3
+      show import -window root "$EVIDENCE/tour-made-linux.png"
     fi
     if [ "$act" = explore ] && [ -n "$win" ] && explore "$EVIDENCE/first-screen-linux-30s.png"; then
       # the world made and opened: the window's title becomes its name
@@ -507,6 +611,29 @@ PY
   else
     say "GStreamer's shared cache untouched; the registry is the app's own: $(ls "$DATA_LINUX"/gstreamer-1.0/ 2>/dev/null | tr '\n' ' ')"
   fi
+
+  # SHOULD-2: a world kept in browser storage itself survives a restart. The tour's road keeps its
+  # world there (Explore's, above, moves into the home folder); its own data folder, so its first
+  # screen is a first start's landing, with no home folder chosen
+  TOUR_DATA="$HOME/ow-tour-data"
+  START_ENV="XDG_DATA_HOME=$TOUR_DATA"
+  linux_start 3 tour
+  TOURED="$TITLE"
+  if [ -z "$TOURED" ] || [ "$TOURED" = OnlyWorlds ] || [ "${TOURED#Hyperion}" = "$TOURED" ]; then
+    say "FAIL: the tour made no world (the window's title was ${TOURED:-empty})"
+    fail=1
+  fi
+  linux_start 4 none
+  if [ -n "$TOURED" ] && [ "$TOURED" != OnlyWorlds ] && [ "$TITLE" = "$TOURED" ]; then
+    say "the tour's world, kept in browser storage, is there after a restart: $TITLE"
+  else
+    say "FAIL: after the restart the window's title is ${TITLE:-empty}, not ${TOURED:-the name of the tour world}"
+    fail=1
+  fi
+  section "the tour's data folder: browser storage, and no world folder"
+  find "$TOUR_DATA/com.onlyworlds.desktop" -maxdepth 6 -path '*storage*' 2>/dev/null | head -20 >>"$M"
+  say "world.json files on disk outside browser storage: $(find "$HOME" -name world.json -not -path '*storage*' -not -path "$HOME/ow-home/*" 2>/dev/null | wc -l) (want 0)"
+  START_ENV=""
 fi
 
 section "the app's data folder after the start"
@@ -520,7 +647,7 @@ if [ "$fail" = 0 ]; then
   if [ "$OS" = Darwin ]; then
     say "PASS: started, first screen pictured, closed through the gate with exit 0"
   else
-    say "PASS: started, first screen pictured, Explore made its world through browser storage into a chosen folder, closed through the gate with exit 0, started again with the world there, closed with exit 0"
+    say "PASS: started, first screen pictured, Explore made its world through browser storage into a chosen folder, closed through the gate with exit 0, started again with the world there, closed with exit 0; the tour's world, kept in browser storage, there after a restart"
   fi
 fi
 exit "$fail"

@@ -23,7 +23,7 @@
 //
 // Exported for build-update-pair.mjs: buildWeb(kind), buildShell(kind, opts).
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { chmodSync, copyFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -142,30 +142,93 @@ export function placeExe(kind, built, exeName, serviceDir) {
 }
 
 /**
- * Linux: the GStreamer plugins the AppImage may carry, copied into desktop/out/gst-plugins: the
- * plugin files (`.../gstreamer-1.0/libgst*.so`) of GStreamer's own core package (its core elements,
- * `queue` and `capsfilter` among them, and its tracers) and of its base and good packages, as dpkg
- * lists them on the build system, nothing else, so no plugin the build system happens to have
- * (libav, the bad and ugly sets, the GL and X sets) is carried. Without the core's elements
- * WebKitGTK's audio sink was built with a hole in it (GStreamer-CRITICAL at Atlas's first screen,
- * measured on the runner). The folder holds files only, each replaced by name.
+ * Linux: the GStreamer plugins the AppImage carries, copied into desktop/out/gst-plugins. The
+ * allowlist bounds them: the plugin files (`.../gstreamer-1.0/libgst*.so`) of GStreamer's own core
+ * package and of its base and good packages, as dpkg lists them on the build system, so no plugin
+ * the build system happens to have (libav, the bad and ugly sets, the GL and X sets) is ever
+ * carried. Without the core's elements WebKitGTK's audio sink was built with a hole in it
+ * (GStreamer-CRITICAL at Atlas's first screen, measured on the runner). The folder holds files
+ * only, each replaced by name.
  */
 export const GSTREAMER_PACKAGES = ['libgstreamer1.0-0', 'gstreamer1.0-plugins-base', 'gstreamer1.0-plugins-good'];
 
+/**
+ * Of the allowlist, the plugins the AppImage carries (SHOULD-3, by measure): the ones WebKitGTK's
+ * web process loaded on the runner while Atlas's first screen played its logo video (WebKitGTK
+ * 2.50.4, GStreamer 1.20; GStreamer's own log, GST_PLUGIN_LOADING): its player and audio sink at
+ * the start (playback, app, autodetect and the sinks autodetect tries, coreelements, audioconvert,
+ * audioresample, audiofx, volume), then the video's own (typefindfunctions, matroska, vpx,
+ * videoconvert, videoscale, videofilter, deinterlace), 19; and alsa beside them, the sink autodetect
+ * takes on a system without PulseAudio (the runner has neither working, so it loaded none). The
+ * video played as VP9 WebM (the WebM road, measured but not built: the AppImage carries no H.264
+ * decoder), so its decoder and demuxer are carried for it; without them the first screen loads
+ * only the 12 of the start. 20 of the allowlist's 102.
+ */
+export const GSTREAMER_PLUGINS = [
+  'alsa', 'app', 'audioconvert', 'audiofx', 'audioresample', 'autodetect', 'coreelements', 'deinterlace',
+  'jack', 'matroska', 'oss4', 'ossaudio', 'playback', 'pulseaudio', 'typefindfunctions', 'videoconvert',
+  'videofilter', 'videoscale', 'volume', 'vpx',
+];
+
+/** The one line `--bundle` says on a Linux system without dpkg, which lists the allowlist's packages. */
+export const NEEDS_DPKG = '--bundle on Linux needs dpkg, which lists the GStreamer packages the AppImage carries plugins from; this system has none (build on Ubuntu 22.04 or Debian).';
+
+/** Is dpkg on this system? */
+export function hasDpkg() {
+  const r = spawnSync('dpkg', ['--version'], { encoding: 'utf8' });
+  return !r.error && r.status === 0;
+}
+
 export function gstreamerAllowlist() {
   const packages = GSTREAMER_PACKAGES;
+  if (!hasDpkg()) throw new Error(NEEDS_DPKG);
   const r = spawnSync('dpkg', ['-L', ...packages], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`dpkg -L ${packages.join(' ')} failed (${r.status}): ${r.stderr || r.error}`);
-  const plugins = r.stdout.split('\n').filter(p => /\/gstreamer-1\.0\/libgst[^/]*\.so$/.test(p) && existsSync(p));
-  if (plugins.length === 0) throw new Error(`dpkg -L ${packages.join(' ')} lists no GStreamer plugin`);
+  const allowed = r.stdout.split('\n').filter(p => /\/gstreamer-1\.0\/libgst[^/]*\.so$/.test(p) && existsSync(p));
+  if (allowed.length === 0) throw new Error(`dpkg -L ${packages.join(' ')} lists no GStreamer plugin`);
+  const plugins = chosenPlugins(allowed);
   const dir = join(OUT, 'gst-plugins');
   mkdirSync(dir, { recursive: true });
-  for (const n of readdirSync(dir)) {
-    if (/^libgst.*\.so$/.test(n)) rmSync(join(dir, n), { force: true });
-  }
+  // linuxdeploy copies every file of this folder into the AppImage: it must be a real folder (never
+  // a link to another), holding the allowlist's plugin files and nothing else
+  checkPluginFolder(dir);
+  for (const n of readdirSync(dir)) rmSync(join(dir, n), { force: true });
   for (const p of plugins) copyFileSync(p, join(dir, p.slice(p.lastIndexOf('/') + 1)));
-  console.log(`GStreamer allowlist: ${plugins.length} plugins of ${packages.join(', ')} in ${dir}`);
+  checkPluginFolder(dir, new Set(plugins.map(p => p.slice(p.lastIndexOf('/') + 1))));
+  console.log(`GStreamer plugins: ${plugins.length} of the allowlist's ${allowed.length} (${packages.join(', ')}) in ${dir}`);
   return dir;
+}
+
+/**
+ * Of the allowlist's plugin files (full paths), the ones `GSTREAMER_PLUGINS` names, each found
+ * once; a name the allowlist lacks fails the build (a plugin carried from outside it is never the
+ * answer).
+ */
+export function chosenPlugins(allowed, names = GSTREAMER_PLUGINS) {
+  const file = (p) => p.slice(p.lastIndexOf('/') + 1);
+  const chosen = names.map(n => {
+    const found = allowed.filter(p => file(p) === `libgst${n}.so`);
+    if (found.length !== 1) throw new Error(`GStreamer plugin ${n}: ${found.length ? 'listed twice' : 'not on the allowlist'} (${GSTREAMER_PACKAGES.join(', ')})`);
+    return found[0];
+  });
+  return chosen;
+}
+
+/**
+ * The plugin folder as linuxdeploy will read it: a folder (by lstat, so a link to a folder is
+ * refused), each entry a plain file named `libgst*.so`, and with `want`, exactly those names.
+ * Anything else (a link, a subfolder, a stray file) is refused, never removed.
+ */
+export function checkPluginFolder(dir, want = null) {
+  const st = lstatSync(dir);
+  if (!st.isDirectory() || st.isSymbolicLink()) throw new Error(`${dir} must be a folder of its own (it is ${st.isSymbolicLink() ? 'a link' : 'not a folder'})`);
+  const names = readdirSync(dir);
+  const extra = names.filter(n => !/^libgst[^/]*\.so$/.test(n) || !lstatSync(join(dir, n)).isFile() || (want && !want.has(n)));
+  if (extra.length) throw new Error(`${dir} holds what the AppImage must not carry: ${extra.join(', ')}`);
+  if (want) {
+    const missing = [...want].filter(n => !names.includes(n));
+    if (missing.length) throw new Error(`${dir} lacks allowlisted plugins: ${missing.join(', ')}`);
+  }
 }
 
 /**
@@ -189,8 +252,9 @@ export function buildRunFile(version) {
     // macOS 11 is the arm64 binary's own floor (Apple silicon shipped with it): the bundle says so
     // rather than Tauri's default 10.13
     ...(mac ? { bundle: { icon: [...BASE.bundle.icon, 'icons/icon.icns'], macOS: { minimumSystemVersion: '11.0' } } } : {}),
-    // Linux: the AppImage carries GStreamer's core, base and good plugins, from an allowlist
-    // (`gstreamerAllowlist`; the start refuses any other plugin, libav among them). Without them its
+    // Linux: the AppImage carries the GStreamer plugins Atlas's first screen loads, from the allowlist of
+    // GStreamer's core, base and good plugins (`GSTREAMER_PLUGINS`, `gstreamerAllowlist`; the start
+    // refuses any other plugin, libav among them). Without any its
     // GStreamer found no plugin at all, so Atlas's first screen (its <video>) found no audio sink and
     // WebKitGTK's web process for Atlas crashed on it, leaving Atlas's view blank (measured on the runner).
     ...(mac ? {} : { bundle: { linux: { appimage: { bundleMediaFramework: true } } } }),
@@ -252,6 +316,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(1);
   }
   if (bundle && (kind !== 'shipped' || installer || process.argv.includes('--release'))) throw new Error('--bundle is for the shipped build alone (no --installer, no --release)');
+  // Linux: the AppImage's plugins come from dpkg's lists; said in one line before any build starts
+  if (bundle && process.platform === 'linux' && !hasDpkg()) {
+    console.error(NEEDS_DPKG);
+    process.exit(1);
+  }
   const release = process.argv.includes('--release');
   if (release && !installer) throw new Error('--release is for the shipped installer only');
   // The release line's public half, compiled in only here (update.rs reads it at compile time); every

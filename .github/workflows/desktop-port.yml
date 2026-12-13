@@ -116,10 +116,12 @@ jobs:
           CARGO_TARGET_DIR: ${{ runner.temp }}/desktop-target
         run: node scripts/build.mjs shipped --bundle
       # Both systems' starts hold the check: Atlas's first screen drawn, the close through the gate,
-      # exit 0 (Linux: the two views in one overlay, the AppImage carrying GStreamer's core, base and good
-      # plugins from their allowlist, GStreamer's registry in the app's own folder; browser storage on,
-      # so Explore is offered: pressed, a home folder chosen in the system's dialog, its world made,
-      # and the world there again after a second start)
+      # exit 0 (Linux: the two views in one overlay, the AppImage carrying the GStreamer plugins its
+      # first screen loads, from the allowlist of the core, base and good sets, GStreamer's registry in
+      # the app's own folder; browser storage on, so Explore is offered: pressed, a home folder chosen
+      # in the system's dialog, its world made, and the world there again after a second start; then,
+      # in a data folder of their own, the tour's world, kept in browser storage, made and there again
+      # after a fourth start)
       - name: the start of the run file
         env:
           RUST_BACKTRACE: '1'
