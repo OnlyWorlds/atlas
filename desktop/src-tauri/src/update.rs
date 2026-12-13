@@ -737,22 +737,28 @@ mod install_tests {
             assert_eq!(said.len(), 1, "said once: {said:?}");
         }
 
-        // a dialog waited for (open past the first step), then ended, and a hide that never
-        // answers: the install goes ahead, a step after the dialog ends, never waiting on for good.
-        // The wait runs on a thread of its own so a wait that never ends fails here, in 5 s
+        // a dialog waited for (still open when a step ended: the wait says so), then ended, and a
+        // hide that never answers: the install goes ahead, a step after the dialog ends, never
+        // waiting on for good. The dialog ends only once the wait has said it waits for it, so the
+        // path runs however late a loaded runner starts either thread; the wait runs on a thread of
+        // its own so a wait that never ends fails here, in 5 s
         let open = Arc::new(AtomicBool::new(true));
+        let (waits_tx, waits_rx) = std::sync::mpsc::channel::<()>();
         let o = open.clone();
         std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(300));
+            let _ = waits_rx.recv_timeout(Duration::from_secs(5));
             o.store(false, Ordering::SeqCst);
         });
         let (done_tx, done_rx) = std::sync::mpsc::channel();
         let o = open.clone();
         std::thread::spawn(move || {
             let (_tx, rx) = std::sync::mpsc::channel::<bool>();
-            let mut said = Vec::new();
-            let got = wait_hidden(&rx, step, move || o.load(Ordering::SeqCst), &mut |l: &str| said.push(l.to_string()));
-            let _ = done_tx.send((got, said.len()));
+            let mut said = 0;
+            let got = wait_hidden(&rx, step, move || o.load(Ordering::SeqCst), &mut |_: &str| {
+                said += 1;
+                let _ = waits_tx.send(());
+            });
+            let _ = done_tx.send((got, said));
         });
         let (got, said) = done_rx.recv_timeout(Duration::from_secs(5)).expect("the wait after the dialog ended came to an end");
         assert_eq!(got, None);
