@@ -158,14 +158,15 @@ export const GSTREAMER_PACKAGES = ['libgstreamer1.0-0', 'gstreamer1.0-plugins-ba
  * 2.50.4, GStreamer 1.20; GStreamer's own log, GST_PLUGIN_LOADING): its player and audio sink at
  * the start (playback, app, autodetect and the sinks autodetect tries, coreelements, audioconvert,
  * audioresample, audiofx, volume), then the video's own (typefindfunctions, matroska, vpx,
- * videoconvert, videoscale, videofilter, deinterlace), 19; and alsa beside them, the sink autodetect
- * takes on a system without PulseAudio (the runner has neither working, so it loaded none). The
- * video played as VP9 WebM (the WebM road, measured but not built: the AppImage carries no H.264
- * decoder), so its decoder and demuxer are carried for it; without them the first screen loads
- * only the 12 of the start. 20 of the allowlist's 102.
+ * videoconvert, videoscale, videofilter, deinterlace): 19 of the allowlist's 102. The video played
+ * as VP9 WebM (a road measured on the runner, not built: the AppImage carries no H.264 decoder),
+ * so its demuxer and decoder are carried for it; as the first screen is now (its video refused),
+ * it loads only the 12 of the start. ALSA's sink is not on the allowlist (Ubuntu ships it in
+ * gstreamer1.0-alsa): on a system without PulseAudio, autodetect finds no working sink, as on the
+ * runner, and the muted logo needs none.
  */
 export const GSTREAMER_PLUGINS = [
-  'alsa', 'app', 'audioconvert', 'audiofx', 'audioresample', 'autodetect', 'coreelements', 'deinterlace',
+  'app', 'audioconvert', 'audiofx', 'audioresample', 'autodetect', 'coreelements', 'deinterlace',
   'jack', 'matroska', 'oss4', 'ossaudio', 'playback', 'pulseaudio', 'typefindfunctions', 'videoconvert',
   'videofilter', 'videoscale', 'volume', 'vpx',
 ];
