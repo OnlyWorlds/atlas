@@ -17,6 +17,8 @@ import { join } from 'node:path';
 import { hostname, tmpdir, userInfo } from 'node:os';
 import { freshDir, pidsOf, sleep } from '../lib/app';
 import { postClose } from '../lib/windows';
+import { dialogsOf, pressDialog, win32Buttons } from '../lib/native-dialog';
+import { holdFile } from '../../scripts/hold-file.mjs';
 import { createElement, freshAtlas, makeFolderWorld } from '../lib/world';
 import { DESKTOP } from '../lib/launch-md';
 import { runnerOnly } from '../../scripts/runner-guard.cjs';
@@ -149,6 +151,84 @@ test('the twin installs: N+1 starts by Tauri\'s relaunch, the request names no o
   expect(ua.includes(hostname())).toBe(false);
   expect(ua.toLowerCase().includes(userInfo().username.toLowerCase())).toBe(false);
   expect(existsSync(join(data, 'EBWebView'))).toBe(true);
+});
+
+// ---- the update lock: the program held by another process when the update's installer writes it ----
+
+/** The update's installer, by its path (%TEMP%\<app>-<N+1>-updater-<6>\...): its pids. */
+const installerPids = (): number[] => spawnSync('powershell', ['-NoProfile', '-Command',
+  `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath -like '*-${N1}-updater-*' } | ForEach-Object { $_.ProcessId }`],
+{ encoding: 'utf8' }).stdout.split(/\s+/).filter(Boolean).map(Number);
+
+interface Question { pid: number; afterGoneMs: number; texts: string[]; buttons: string[] }
+interface HeldUpdate { version: string; questions: Question[]; held: string; pidGone?: string; letGo?: string; backMs: number | null }
+
+/**
+ * N updates to N+1 by Restart while the installed program is held by another process (the plant,
+ * scripts/hold-file.mjs: opened for reading, shared for reading only) from before the press until
+ * `holdS` seconds after N's process has ended. Every question of the installer's is read by the
+ * suite's dialog reader; once the holder has let go, Retry is pressed so the run ends.
+ */
+async function updateWhileHeld(holdS: number): Promise<HeldUpdate> {
+  installN();
+  const f = await feed(bin(N1), sig(N1));
+  const data = freshDir('pair-data');
+  const vfile = join(data, 'version.txt');
+  const p = spawn(INSTALLED, [], { env: { ...process.env, ...QUIET, OW_DESKTOP_DATA_DIR: data, OW_DESKTOP_UPDATE_FEED: f.url, OW_DESKTOP_VERSION_FILE: vfile, OW_DESKTOP_TEST_GRANT: freshDir('pair-grant') }, stdio: 'ignore' });
+  const hold = holdFile(INSTALLED, holdS, { afterPid: p.pid });
+  const questions: Question[] = [];
+  let version = '';
+  let backMs: number | null = null;
+  try {
+    const held = await hold.held;
+    expect(logOf(data), 'the hold in place before the update installs').not.toMatch(/installing/);
+    const until = Date.now() + 300_000;
+    while (Date.now() < until) {
+      await sleep(500);
+      version = existsSync(vfile) ? readFileSync(vfile, 'utf8').trim() : '';
+      if (version === `version ${N1}`) break;
+      for (const pid of installerPids()) {
+        const asking = () => dialogsOf(pid, true).find(d => d.texts.join(' ').includes('Error opening file for writing'));
+        const q = asking();
+        if (!q) continue;
+        const gone = hold.times.pidGone ? Date.parse(hold.times.pidGone) : NaN;
+        // a message box's buttons may be missing from UI Automation's tree: then read by Win32
+        const buttons = q.buttons.length ? q.buttons : win32Buttons(pid);
+        questions.push({ pid, afterGoneMs: Date.now() - gone, texts: q.texts, buttons });
+        console.log(`the installer's question (${Date.now() - gone} ms after N ended): ${q.texts.join(' ')} [${buttons.join(', ')}]`);
+        // Retry only once the holder has let go, as a person would once the file is free
+        await hold.letGo;
+        expect(pressDialog(pid, 'Retry'), 'Retry pressed').toBe(true);
+        for (let i = 0; i < 20 && asking(); i++) await sleep(500);
+      }
+    }
+    if (hold.times.pidGone && version === `version ${N1}`) backMs = Date.now() - Date.parse(hold.times.pidGone);
+    console.log(`held ${held}, N ended ${hold.times.pidGone}, let go ${hold.times.letGo ?? '(not yet)'}; ${version || 'no version'}${backMs !== null ? `, back ${backMs} ms after N ended` : ''}`);
+    return { version, questions, held, pidGone: hold.times.pidGone, letGo: hold.times.letGo, backMs };
+  } finally {
+    f.close();
+    await hold.stop();
+    for (const id of running()) spawnSync('taskkill', ['/PID', String(id), '/T', '/F']);
+    await sleep(1500);
+  }
+}
+
+test('the update lock: the program held 5 s past N\'s end, the installer waits for it and N+1 comes back with no question', async () => {
+  const r = await updateWhileHeld(5);
+  expect(r.version).toBe(`version ${N1}`);
+  expect(r.questions, 'no question of the installer\'s').toEqual([]);
+  // the installer waited: N+1 came back only after the holder let go, 5 s after N ended
+  expect(r.backMs, 'N+1 back after the holder let go').toBeGreaterThanOrEqual(4500);
+});
+
+test('the update lock: the program held 35 s, past the installer\'s 30 s wait: its own question, and Retry finishes the update', async () => {
+  const r = await updateWhileHeld(35);
+  expect(r.questions.length, 'the installer\'s question').toBeGreaterThanOrEqual(1);
+  expect(r.questions[0].texts.join(' ')).toMatch(/Error opening file for writing/);
+  expect(r.questions[0].buttons).toEqual(expect.arrayContaining(['Abort', 'Retry', 'Ignore']));
+  // asked only after the wait's bound
+  expect(r.questions[0].afterGoneMs, 'asked after the 30 s wait').toBeGreaterThanOrEqual(29_000);
+  expect(r.version).toBe(`version ${N1}`);
 });
 
 test('the world list after an update, in the data folder the identifier names (no OW_DESKTOP_DATA_DIR)', async () => {
