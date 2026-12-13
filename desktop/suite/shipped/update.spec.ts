@@ -232,7 +232,7 @@ test('the update lock, quiet (the pair\'s updater): the program mapped as data 3
   expect(r.backMs, 'N+1 back while the mapping still held the old program').toBeLessThan(34_000);
 });
 
-interface PassiveRun { code: number | null; questions: Question[]; owOldAtExit: boolean; ms: number }
+interface PassiveRun { code: number | null; questions: Question[]; owOldAtExit: boolean; heldAtExit: boolean; ms: number }
 
 /**
  * The pair's updater installs quiet (/S); a person's runs passive (/P /UPDATE, the progress window),
@@ -247,6 +247,7 @@ async function passiveWhileHeld(ways: string[], holdS: number): Promise<PassiveR
   let code: number | null = null;
   let instPid = 0;
   let owOldAtExit = false;
+  let heldAtExit = false;
   const t0 = Date.now();
   try {
     for (const h of holds) await h.held;
@@ -254,7 +255,7 @@ async function passiveWhileHeld(ways: string[], holdS: number): Promise<PassiveR
     instPid = inst.pid!;
     const exited = new Promise<number | null>(r => inst.on('exit', c => r(c)));
     let done = false;
-    void exited.then(() => { done = true; owOldAtExit = existsSync(INSTALLED + '.ow-old'); });
+    void exited.then(() => { done = true; owOldAtExit = existsSync(INSTALLED + '.ow-old'); heldAtExit = holds.every(h => !h.times.letGo); });
     const until = Date.now() + 180_000;
     while (!done && Date.now() < until) {
       await sleep(500);
@@ -276,7 +277,7 @@ async function passiveWhileHeld(ways: string[], holdS: number): Promise<PassiveR
     if (instPid && code === null) spawnSync('taskkill', ['/PID', String(instPid), '/T', '/F']);
     for (const id of running()) spawnSync('taskkill', ['/PID', String(id), '/T', '/F']);
   }
-  return { code, questions, owOldAtExit, ms: Date.now() - t0 };
+  return { code, questions, owOldAtExit, heldAtExit, ms: Date.now() - t0 };
 }
 
 /** N+1 started hidden with its start's sweep after 1 s; its update.log after 8 s, then it is closed. */
@@ -289,11 +290,11 @@ async function startSweeping(): Promise<string> {
   return logOf(data);
 }
 
-test('the update lock, passive as a person\'s update runs: the program mapped as data for 10 s: set aside, written with no question; no .ow-old after N+1\'s start', async () => {
-  const r = await passiveWhileHeld(['map'], 10);
+test('the update lock, passive as a person\'s update runs: the program mapped as data for 30 s: set aside, written with no question; no .ow-old after N+1\'s start', async () => {
+  const r = await passiveWhileHeld(['map'], 30);
   expect(r.code, 'the installer finished').toBe(0);
   expect(r.questions, 'no question of the installer\'s').toEqual([]);
-  expect(r.ms, 'written without waiting for the holder').toBeLessThan(10_000);
+  expect(r.heldAtExit, 'finished while the mapping still held the old program').toBe(true);
   expect(versionOfInstalled(), 'N+1 is installed').toBe(`version ${N1}`);
   const log = await startSweeping();
   console.log(`N+1's start: ${log.trim().split(/\r?\n/).filter(l => l.includes('ow-old')).join(' | ') || '(no .ow-old line)'}`);
