@@ -60,9 +60,11 @@ export function buildWeb(kind) {
 }
 
 /**
- * A still of Atlas's logo video at its settled frame (5 s in: the whole mark, flat), WebP, 420x420,
- * made from Atlas's `public/ow-logo.mp4` with
- * `ffmpeg -ss 5 -i public/ow-logo.mp4 -frames:v 1 -c:v libwebp -quality 90 desktop/media/ow-logo-still.webp`.
+ * A still of Atlas's logo video at its settled frame (6.5 s in: the whole mark, flat, as the macOS
+ * picture shows it), WebP, 420x420, its black made transparent (so no dark disc where the page's
+ * blend does not reach a poster). Made from Atlas's `public/ow-logo.mp4` with
+ * `ffmpeg -ss 6.5 -i public/ow-logo.mp4 -frames:v 1 still.png`, then
+ * `magick still.png ( +clone -colorspace gray -level 4%,35% ) -alpha off -compose copy_opacity -composite -quality 90 desktop/media/ow-logo-still.webp`.
  * Its first frame is black, so the still is not the first frame.
  */
 export const LOGO_STILL = 'ow-logo-still.webp';
