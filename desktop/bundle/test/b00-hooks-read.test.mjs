@@ -81,10 +81,17 @@ test('B7: connect release only outside update mode; the release before the quit'
 });
 
 test('B7: the data folder goes only with the box, outside update mode, by its own path; nothing above or beside it', () => {
-  // every removal is inside the one macro that removes the data folder (gate 1, A-S2), on its `dir`
-  const removes = [...code.matchAll(/^\s*(RMDir|Delete)\b[^\n]*/gm)].map((m) => m[0].trim());
+  // every removal of a folder or of what is in it is inside the one macro that removes the data folder
+  // (gate 1, A-S2), on its `dir`; the only others are the program's own file and its .ow-old, by
+  // name, in the macros that set it aside for its write (the update lock, below)
+  const program = ['Delete "${dir}\\${name}.ow-old"', 'Delete "${dir}\\${name}"'];
+  const removes = [...code.matchAll(/^\s*(RMDir|Delete)\b[^\n]*/gm)].map((m) => m[0].trim()).filter((r) => !program.includes(r));
   assert.deepEqual(removes, ['RMDir "${dir}"', 'RMDir "${dir}\\$3"', 'Delete "${dir}\\$3"', 'RMDir /r "${dir}"']);
   for (const r of removes) assert.ok(macro('OW_RemoveDataFolder').includes(r), `${r} outside OW_RemoveDataFolder`);
+  for (const m of ['OW_RemoveDataFolder', 'OW_ProgramAside', 'OW_ProgramBack', 'OW_ProgramWritten']) void macro(m);
+  const outside = code.replace(/!macro (OW_ProgramAside|OW_ProgramBack|OW_ProgramWritten)\b[\s\S]*?!macroend/g, '');
+  for (const p of program) assert.equal(outside.includes(p), false, `${p} outside the program's macros`);
+  assert.equal(macro('OW_ProgramAside').includes(program[1]) || macro('OW_ProgramWritten').includes(program[1]), false, 'the program itself is removed only by OW_ProgramBack');
   // and that macro is inserted once, by POSTUNINSTALL, on the service's folder, with the box, outside update mode
   assert.equal((code.match(/!insertmacro OW_RemoveDataFolder/g) ?? []).length, 1);
   const post = macro('NSIS_HOOK_POSTUNINSTALL');
@@ -241,4 +248,43 @@ test('R7: the uninstaller removes the manufacturer key only when it holds no key
       }
     }
   }
+});
+
+// The update lock (b12-update-lock.test.mjs runs the macros): the program is renamed aside to
+// <name>.ow-old right before its write and the old one removed right after, or put back when the
+// install fails; in the template and in the shipped installer's generated script when one is built.
+test('the update lock: the program set aside before its write, removed after it, put back when the install fails, and removed by the uninstall', () => {
+  const scripts = [['the template', join(DESKTOP, 'src-tauri', 'nsis', 'installer.nsi')]];
+  const generated = join(DESKTOP, 'out', 'installer', 'installer.nsi');
+  if (existsSync(generated)) scripts.push(['the shipped installer\'s generated script', generated]);
+  const exe = '"$INSTDIR" "${MAINBINARYNAME}.exe"';
+  for (const [name, file] of scripts) {
+    const lines = read(file).split(/\r?\n/).map((l) => l.replace(/^\s*;.*$/, '').trim()).filter(Boolean);
+    const start = lines.indexOf('Section Install');
+    const write = lines.findIndex((l, i) => i > start && /^File "\$\{MAINBINARYSRCPATH\}"$/.test(l));
+    assert.ok(start >= 0 && write > start, `${name}: the write of the program`);
+    assert.equal(lines[write - 1], `!insertmacro OW_ProgramAside ${exe}`, `${name}: set aside right before the write`);
+    assert.equal(lines[write - 2], '!insertmacro CheckIfAppIsRunning "$INSTDIR\\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"', `${name}: after the app check`);
+    assert.equal(lines[write + 1], `!insertmacro OW_ProgramWritten ${exe}`, `${name}: removed or put back right after the write`);
+    // a write skipped whose put-back failed stops the install with the sentence (never a start of a program not there)
+    assert.deepEqual(lines.slice(write + 2, write + 5), ['${If} $OwProgramLeft != ""', 'Abort "$OwProgramLeft"', '${EndIf}'], `${name}: a failed put-back stops the install`);
+    const failed = lines.indexOf('Function .onInstFailed');
+    assert.ok(failed >= 0, `${name}: .onInstFailed`);
+    assert.deepEqual(lines.slice(failed + 1, failed + 6), [`!insertmacro OW_ProgramBack ${exe}`, '${If} $OwProgramLeft != ""', 'MessageBox MB_ICONEXCLAMATION|MB_OK "$OwProgramLeft" /SD IDOK', '${EndIf}', 'FunctionEnd'], `${name}: a failed install puts it back, and says so when it cannot`);
+    const un = lines.indexOf('Section Uninstall');
+    const del = lines.findIndex((l, i) => i > un && l === 'Delete "$INSTDIR\\${MAINBINARYNAME}.exe"');
+    assert.ok(un >= 0 && del > un && lines[del + 1] === 'Delete "$INSTDIR\\${MAINBINARYNAME}.exe.ow-old"', `${name}: the uninstall removes an .ow-old left behind`);
+    for (const m of ['OW_ProgramAside', 'OW_ProgramWritten', 'OW_ProgramBack']) assert.equal(lines.filter((l) => l.startsWith(`!insertmacro ${m} `)).length, 1, `${name}: one ${m}`);
+  }
+  const aside = macro('OW_ProgramAside');
+  assert.match(code, /!define OW_PROGRAM_WAIT 30000/, 'bounded at 30 s');
+  assert.match(aside, /Rename "\$\{dir\}\\\$\{name\}" "\$\{dir\}\\\$\{name\}\.ow-old"[\s\S]*IntCmp \$2 \$\{OW_PROGRAM_WAIT\}[\s\S]*Sleep 250[\s\S]*Goto ow_pa_loop_/, 'tried every 250 ms up to the bound');
+  assert.match(aside, /^\s*IfFileExists "\$\{dir\}\\\$\{name\}" 0 ow_pa_done_/m, 'no program there: nothing to set aside');
+  // an earlier .ow-old removed first; if it is still there, no rename (nothing replaced)
+  assert.match(aside, /Delete "\$\{dir\}\\\$\{name\}\.ow-old"\s+IfFileExists "\$\{dir\}\\\$\{name\}\.ow-old" 0 ow_pa_go_[^\n]*\s+DetailPrint[^\n]*\s+Goto ow_pa_done_/);
+  assert.match(macro('OW_ProgramBack'), /Rename "\$\{dir\}\\\$\{name\}\.ow-old" "\$\{dir\}\\\$\{name\}"[\s\S]*\$\{OW_BACK_WAIT\}[\s\S]*StrCpy \$OwProgramLeft "OnlyWorlds was not installed\. Its program was left as \$\{dir\}\\\$\{name\}\.ow-old: rename it to \$\{name\} to put the installed version back\."/);
+  assert.match(macro('OW_ProgramBack'), /^\s*\$\{If\} \$OwProgramAside = 1/m, 'only when this install set it aside');
+  assert.match(macro('OW_ProgramBack'), /ow_pb_loop_[^\n]*:\s+Delete "\$\{dir\}\\\$\{name\}"\s+ClearErrors\s+Rename/, 'the partial new program removed before each try');
+  assert.match(macro('OW_ProgramWritten'), /\$\{If\} \$\{FileExists\} "\$\{dir\}\\\$\{name\}"\s+StrCpy \$OwProgramAside 0\s+Delete "\$\{dir\}\\\$\{name\}\.ow-old"[\s\S]*\$\{Else\}\s+!insertmacro OW_ProgramBack/);
+  for (const m of ['OW_ProgramAside', 'OW_ProgramWritten', 'OW_ProgramBack']) assert.equal(/MessageBox|Abort|FileWrite/.test(macro(m)), false, `${m}: nothing asked, stopped or written`);
 });

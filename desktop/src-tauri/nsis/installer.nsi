@@ -753,8 +753,18 @@ Section Install
 
   !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 
+  ; The program renamed aside to <name>.ow-old before its write (hooks.nsh, OW_ProgramAside)
+  !insertmacro OW_ProgramAside "$INSTDIR" "${MAINBINARYNAME}.exe"
+
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
+
+  ; The old program removed once the new one is written, or put back (hooks.nsh, OW_ProgramWritten);
+  ; a write skipped whose put-back failed stops here, so no program that is not there is started
+  !insertmacro OW_ProgramWritten "$INSTDIR" "${MAINBINARYNAME}.exe"
+  ${If} $OwProgramLeft != ""
+    Abort "$OwProgramLeft"
+  ${EndIf}
 
   ; Copy resources
   {{#each resources_dirs}}
@@ -862,6 +872,16 @@ Function .onInstSuccess
   ${EndIf}
 FunctionEnd
 
+; An install that fails or is aborted after the program was set aside puts it back (hooks.nsh), and
+; says so when it cannot. NSIS calls this when the failed install's window is closed: at once when
+; silent, on the person's press when passive or full (its own wait, not changed here).
+Function .onInstFailed
+  !insertmacro OW_ProgramBack "$INSTDIR" "${MAINBINARYNAME}.exe"
+  ${If} $OwProgramLeft != ""
+    MessageBox MB_ICONEXCLAMATION|MB_OK "$OwProgramLeft" /SD IDOK
+  ${EndIf}
+FunctionEnd
+
 Function un.onInit
   !insertmacro SetContext
 
@@ -893,6 +913,8 @@ Section Uninstall
   ; Delete the app directory and its content from disk
   ; Copy main executable
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+  ; and the old program an update set aside, when it was still held then (hooks.nsh)
+  Delete "$INSTDIR\${MAINBINARYNAME}.exe.ow-old"
 
   ; Delete resources
   {{#each resources}}
