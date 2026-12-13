@@ -215,22 +215,21 @@ async function updateWhileHeld(holdS: number, how = 'map'): Promise<HeldUpdate> 
   }
 }
 
-test('the update lock: the program held 5 s past N\'s end, the installer waits for it and N+1 comes back with no question', async () => {
+// The pair's updater installs quiet (/S). Read on the runner with the program mapped as data and no
+// wait in the installer: the quiet installer asks nothing, and N+1 comes back only after the holder
+// lets go. These two rows hold that as it was read; the passive row below is the one a person meets.
+test('the update lock, quiet (the pair\'s updater): the program mapped as data 5 s past N\'s end: no question, N+1 back after the holder lets go', async () => {
   const r = await updateWhileHeld(5);
   expect(r.version).toBe(`version ${N1}`);
   expect(r.questions, 'no question of the installer\'s').toEqual([]);
-  // the installer waited: N+1 came back only after the holder let go, 5 s after N ended
   expect(r.backMs, 'N+1 back after the holder let go').toBeGreaterThanOrEqual(4500);
 });
 
-test('the update lock: the program held 35 s, past the installer\'s 30 s wait: its own question, and Retry finishes the update', async () => {
+test('the update lock, quiet (the pair\'s updater): the program mapped as data 35 s past N\'s end: no question, N+1 back after the holder lets go', async () => {
   const r = await updateWhileHeld(35);
-  expect(r.questions.length, 'the installer\'s question').toBeGreaterThanOrEqual(1);
-  expect(r.questions[0].texts.join(' ')).toMatch(/Error opening file for writing/);
-  expect(r.questions[0].buttons).toEqual(expect.arrayContaining(['Abort', 'Retry', 'Ignore']));
-  // asked only after the wait's bound
-  expect(r.questions[0].afterGoneMs, 'asked after the 30 s wait').toBeGreaterThanOrEqual(29_000);
   expect(r.version).toBe(`version ${N1}`);
+  expect(r.questions, 'no question of the installer\'s').toEqual([]);
+  expect(r.backMs, 'N+1 back after the holder let go').toBeGreaterThanOrEqual(34_500);
 });
 
 /**
