@@ -314,17 +314,21 @@ fn open_with_system(target: &str) -> Result<(), String> {
 /// An environment with an AppImage's own folders taken out: each entry of a list (`:` between
 /// entries) that lies inside `appdir` goes, a variable left empty goes, and the AppImage's own
 /// variables (`APPDIR`, `APPIMAGE`, `ARGV0`, `OWD`, and `GTK_THEME`, which its GTK hook sets for
-/// the app) go. So do GStreamer's (`GST_*`: the AppImage's hook gives its plugin folders and
-/// scanner, the app its own registry, `main.rs`): a program the app opens that uses GStreamer keeps
-/// its own plugins and registry, and never writes into the app's folder. A person's own `GST_*`
-/// value is not passed on either (the AppImage's hook had already replaced its plugin paths).
-/// Folders shown in the file manager go by D-Bus (`reveal_item_in_dir`), which passes no environment.
+/// the app) go. So do the GStreamer variables the AppImage's hook sets (`APPIMAGE_GST`: its plugin
+/// folders, scanner and helper, which it sets whatever the person had) and the registry path the app
+/// sets for itself (`GST_REGISTRY_1_0` naming the app's own folder, `main.rs`): a program the app
+/// opens that uses GStreamer keeps its own plugins and registry, and never writes into the app's
+/// folder. A person's other `GST_*` settings (`GST_DEBUG`, `GST_PLUGIN_FEATURE_RANK`, a registry of
+/// their own) pass. Folders shown in the file manager go by D-Bus (`reveal_item_in_dir`), which
+/// passes no environment.
 #[cfg(any(target_os = "linux", test))]
 fn outside_appimage(vars: impl Iterator<Item = (std::ffi::OsString, std::ffi::OsString)>, appdir: &Path) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
     let appdir = appdir.to_string_lossy().trim_end_matches('/').to_string();
     let inside = |entry: &str| !appdir.is_empty() && (entry == appdir || entry.starts_with(&format!("{appdir}/")));
+    let apps_registry = |k: &std::ffi::OsString, v: &std::ffi::OsString| k == "GST_REGISTRY_1_0" && v.to_string_lossy().contains(APPS_GST_REGISTRY);
     vars.filter(|(k, _)| !matches!(k.to_str(), Some("APPDIR" | "APPIMAGE" | "ARGV0" | "OWD" | "GTK_THEME")))
-        .filter(|(k, _)| !k.to_string_lossy().starts_with("GST_"))
+        .filter(|(k, _)| !APPIMAGE_GST.iter().any(|n| k == n))
+        .filter(|(k, v)| !apps_registry(k, v))
         .filter_map(|(k, v)| {
             let s = v.to_string_lossy().to_string();
             if !s.contains(&appdir) || appdir.is_empty() {
@@ -335,6 +339,14 @@ fn outside_appimage(vars: impl Iterator<Item = (std::ffi::OsString, std::ffi::Os
         })
         .collect()
 }
+
+/// The GStreamer variables linuxdeploy's GStreamer hook sets for the AppImage's processes (its
+/// `apprun-hooks/linuxdeploy-plugin-gstreamer.sh`, printed in the bundle job's manifest).
+#[cfg(any(target_os = "linux", test))]
+const APPIMAGE_GST: [&str; 5] = ["GST_REGISTRY_REUSE_PLUGIN_SCANNER", "GST_PLUGIN_SYSTEM_PATH_1_0", "GST_PLUGIN_PATH_1_0", "GST_PLUGIN_SCANNER_1_0", "GST_PTP_HELPER_1_0"];
+/// The tail of the registry path the app gives GStreamer (`main.rs`, `gstreamer_registry`).
+#[cfg(any(target_os = "linux", test))]
+const APPS_GST_REGISTRY: &str = "/com.onlyworlds.desktop/gstreamer-1.0/";
 
 fn leaves_for_browser(u: &Url) -> bool {
     matches!(u.scheme(), "http" | "https" | "mailto") && !is_app_origin(u)
@@ -1561,6 +1573,9 @@ mod tests {
             (o("GTK_THEME"), o("Adwaita:light")),
             // a name that only holds GST_ further in is the person's
             (o("MY_GST_NOTE"), o("kept")),
+            // a person's own GStreamer settings pass
+            (o("GST_DEBUG"), o("2")),
+            (o("GST_PLUGIN_FEATURE_RANK"), o("vah264dec:MAX")),
         ];
         let out = outside_appimage(vars.into_iter(), Path::new("/tmp/.mount_OnlyWo"));
         let get = |k: &str| out.iter().find(|(n, _)| n == k).map(|(_, v)| v.to_string_lossy().to_string());
@@ -1569,6 +1584,11 @@ mod tests {
         assert_eq!(get("HOME").as_deref(), Some("/home/ana"));
         assert_eq!(get("NOTES").as_deref(), Some("/tmp/.mount_OnlyWorlds-notes"));
         assert_eq!(get("MY_GST_NOTE").as_deref(), Some("kept"));
+        assert_eq!(get("GST_DEBUG").as_deref(), Some("2"));
+        assert_eq!(get("GST_PLUGIN_FEATURE_RANK").as_deref(), Some("vah264dec:MAX"));
+        // a registry of the person's own (not the app's folder) passes too
+        let own = outside_appimage(vec![(o("GST_REGISTRY_1_0"), o("/home/ana/.cache/my-registry.bin"))].into_iter(), Path::new("/tmp/.mount_OnlyWo"));
+        assert_eq!(own, vec![(o("GST_REGISTRY_1_0"), o("/home/ana/.cache/my-registry.bin"))]);
         for gone in ["LD_LIBRARY_PATH", "GSETTINGS_SCHEMA_DIR", "APPDIR", "APPIMAGE", "GST_REGISTRY_1_0", "GST_REGISTRY_REUSE_PLUGIN_SCANNER", "GST_PLUGIN_SYSTEM_PATH_1_0", "GTK_THEME"] {
             assert_eq!(get(gone), None, "{gone}");
         }

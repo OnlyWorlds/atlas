@@ -23,6 +23,7 @@
 //
 // Exported for build-update-pair.mjs: buildWeb(kind), buildShell(kind, opts).
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
@@ -54,7 +55,9 @@ export function buildWeb(kind) {
   run('npx', ['tsc', '--noEmit'], { cwd: REPO });
   run('npx', ['vite', 'build', '--outDir', JSON.stringify(outDir), '--emptyOutDir'], { cwd: REPO, env });
   // the logo's still, the app's alone: Atlas's welcome panel rests its sigil on it where the video
-  // cannot play (WebKitGTK on Linux); the web build never asks for it
+  // cannot play (WebKitGTK on Linux); the web build never asks for it. Made from the logo video
+  // Atlas carries now, or the build stops.
+  checkLogoStill(join(REPO, 'public', 'ow-logo.mp4'));
   copyFileSync(join(DESKTOP, 'media', LOGO_STILL), join(outDir, LOGO_STILL));
   return outDir;
 }
@@ -68,6 +71,14 @@ export function buildWeb(kind) {
  * Its first frame is black, so the still is not the first frame.
  */
 export const LOGO_STILL = 'ow-logo-still.webp';
+/** The sha256 of the `public/ow-logo.mp4` the still was made from. */
+export const LOGO_STILL_SOURCE_SHA256 = '7513a6dddb5d2d066975fbbbc3aed1974ddabcca435e22d4cbd14def2598e9d3';
+
+/** The still is of the logo video Atlas carries: when the video changes, the build stops and says so. */
+export function checkLogoStill(mp4, want = LOGO_STILL_SOURCE_SHA256) {
+  const got = createHash('sha256').update(readFileSync(mp4)).digest('hex');
+  if (got !== want) throw new Error(`Atlas's logo video changed (${mp4}, sha256 ${got}): the app's still desktop/media/${LOGO_STILL} needs a new frame of it (LOGO_STILL's recipe), then LOGO_STILL_SOURCE_SHA256 set to the new hash`);
+}
 
 const BASE = JSON.parse(readFileSync(join(TAURI_DIR, 'tauri.conf.json'), 'utf8'));
 /** keel's test site (round B §7.2): the test build's only added origin. */

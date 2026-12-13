@@ -4,7 +4,7 @@
 // refused, never removed). Plain functions, so they are read on every system.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DESKTOP, TEMP } from '../lib.mjs';
@@ -49,4 +49,21 @@ test('B12: the plugin folder holds the named plugin files and nothing else', () 
     removeFolder(dir);
   }
   assert.throws(() => checkPluginFolder(join(dir, 'missing')), /ENOENT/);
+});
+
+test('B12: a link to a folder of plugins is refused, never followed', () => {
+  const base = join(TEMP, 'ow-bundle', `gst-link-${process.pid}`);
+  removeFolder(base);
+  const real = join(base, 'real');
+  const link = join(base, 'gst-plugins');
+  mkdirSync(real, { recursive: true });
+  try {
+    writeFileSync(join(real, 'libgstvpx.so'), 'x');
+    // a junction on Windows (no rights needed), a symbolic link elsewhere: lstat sees the link
+    symlinkSync(real, link, 'junction');
+    checkPluginFolder(real, new Set(['libgstvpx.so']));
+    assert.throws(() => checkPluginFolder(link, new Set(['libgstvpx.so'])), /must be a folder of its own \(it is a link\)/);
+  } finally {
+    removeFolder(base);
+  }
 });

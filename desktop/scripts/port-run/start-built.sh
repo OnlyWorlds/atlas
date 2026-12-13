@@ -10,7 +10,9 @@
 # Then twice more, with a data folder of their own (a first start's landing): in the third the
 # tour's link, its Start and its create icon are found in pictures and clicked and its dialog's
 # Create pressed, so the tour makes its world, which it keeps in browser storage (never in a
-# folder); the fourth must open with that world there, its name in the window's title.
+# folder); the fourth must open with that world there, read from browser storage itself (its
+# registry entry not marked cleared, the one world folder it names: read-tour-world.py); then the
+# world's folder is removed and a fifth start must read red.
 # Everything it learns goes to the evidence folder: the pictures and one text manifest per system
 # (each file's size and sha256, `file`, the linked libraries, macOS's minimum version, the
 # AppImage's GStreamer plugins against their allowlist and its AppRun's GStreamer hook, GStreamer's
@@ -226,9 +228,11 @@ else
   DATA_LINUX="${XDG_DATA_HOME:-$HOME/.local/share}/com.onlyworlds.desktop"
   # GStreamer's registry files, the shared one in the user's cache and the app's own: size, time
   # and hash, read before and after each start (is one written at every start?)
+  # REG_DATA: the data folder the starts use now (the tour's own for starts 3 to 5)
+  REG_DATA="$DATA_LINUX"
   registries() {
     local f any=""
-    for f in "${XDG_CACHE_HOME:-$HOME/.cache}"/gstreamer-1.0/registry.*.bin "$DATA_LINUX"/gstreamer-1.0/registry.*.bin; do
+    for f in "${XDG_CACHE_HOME:-$HOME/.cache}"/gstreamer-1.0/registry.*.bin "$REG_DATA"/gstreamer-1.0/registry.*.bin; do
       [ -e "$f" ] || continue
       any=1
       say "  $f: $(stat -c '%s bytes, written %y' "$f"), sha256 $(sha256sum "$f" | cut -c1-16)"
@@ -284,9 +288,12 @@ PY
 
   # A key (or typed text) for one of the app's own windows. xdotool's --window sends a synthetic
   # event, which WebKitGTK's view ignores (measured: probe run 49046064578, Return sent so to the
-  # tour's dialog did nothing), so keys go through XTEST to the window under the pointer (the
-  # virtual display runs no window manager, so the keyboard follows the pointer), and only when
-  # that top-level window is the one named: the caller puts the pointer there first.
+  # tour's dialog did nothing), so keys go through XTEST to whichever window holds X's keyboard
+  # focus. The guard checks one thing: that the top-level window under the pointer is the one
+  # named (the caller puts the pointer there first). On this display that also settles where keys
+  # go: no window manager runs, so focus follows the pointer unless set, and where the script sets
+  # it (`windowfocus` on the folder dialog) it sets it to the window the pointer is in. Under a
+  # reparenting window manager the pointer's top-level window is a frame, so the guard refuses.
   under_pointer_is() {
     python3 - "$1" <<'PY'
 import sys
@@ -636,6 +643,7 @@ PY
   # screen is a first start's landing, with no home folder chosen
   TOUR_DATA="$HOME/ow-tour-data"
   START_ENV="XDG_DATA_HOME=$TOUR_DATA"
+  REG_DATA="$TOUR_DATA/com.onlyworlds.desktop"
   linux_start 3 tour
   TOURED="$TITLE"
   if [ -z "$TOURED" ] || [ "$TOURED" = OnlyWorlds ] || [ "${TOURED#Hyperion}" = "$TOURED" ]; then
@@ -644,24 +652,58 @@ PY
   fi
   linux_start 4 none
   if [ -n "$TOURED" ] && [ "$TOURED" != OnlyWorlds ] && [ "$TITLE" = "$TOURED" ]; then
-    say "the tour's world, kept in browser storage, is there after a restart: $TITLE"
+    say "the window's title after the restart: $TITLE"
   else
     say "FAIL: after the restart the window's title is ${TITLE:-empty}, not ${TOURED:-the name of the tour world}"
     fail=1
   fi
-  section "the tour's data folder: browser storage, and no world folder"
-  find "$TOUR_DATA/com.onlyworlds.desktop" -maxdepth 6 -path '*storage*' 2>/dev/null | head -20 >>"$M"
-  # the world's own folder inside WebKit's origin private file system (Atlas's browser-worlds), and
-  # no world.json naming it anywhere else in the home folder (the checkout under ~/work aside)
-  INSIDE="$(find "$TOUR_DATA/com.onlyworlds.desktop/storage" -type d -path '*/FileSystem/browser-worlds/hyperion-*' 2>/dev/null | head -1)"
-  OUTSIDE="$(find "$HOME" -path "$HOME/work" -prune -o -name world.json -not -path '*/storage/*' -print 2>/dev/null | xargs -r grep -l '"Hyperion"' 2>/dev/null)"
-  if [ -n "$INSIDE" ] && [ -z "$OUTSIDE" ]; then
-    say "the tour's world is in browser storage, and only there: $INSIDE"
+  # the title comes from Atlas's registry in localStorage, which can name a world whose files
+  # browser storage lost: what start 4 read is read from the data folder it left (read-tour-world.py:
+  # the registry entry, not marked cleared, and the one origin and world folder it names)
+  section "the tour's world as start 4 read it"
+  if python3 "$HERE/read-tour-world.py" "$TOUR_DATA/com.onlyworlds.desktop" Hyperion >>"$M" 2>&1; then
+    say "the tour's world, kept in browser storage, is there after a restart, read from it"
   else
-    say "FAIL: the tour's world in browser storage: ${INSIDE:-none}; a world.json naming it outside: ${OUTSIDE:-none}"
+    say "FAIL: the tour's world is not in browser storage as start 4 left it (read-tour-world.py, above)"
     fail=1
   fi
+  # the check's own proof: the world's folder taken out of browser storage, as if WebKit lost it,
+  # then a fifth start; the same read must now say the world is not there (whatever the title says)
+  section "planted: the tour's world folder removed from browser storage, then a fifth start"
+  python3 - "$TOUR_DATA/com.onlyworlds.desktop/storage" <<'PY' >>"$M" 2>&1
+import glob, os, shutil, sys
+for d in glob.glob(os.path.join(sys.argv[1], "*", "*", "FileSystem", "browser-worlds", "hyperion-*")):
+    shutil.rmtree(d)
+    print(f"removed {d}")
+PY
+  linux_start 5 none
+  say "the window's title at the fifth start: ${TITLE:-empty}"
+  if python3 "$HERE/read-tour-world.py" "$TOUR_DATA/com.onlyworlds.desktop" Hyperion >>"$M" 2>&1; then
+    say "FAIL: the read found the tour's world after its folder was removed: it proves nothing"
+    fail=1
+  else
+    say "the read sees the planted loss: red without the world's folder, as it must be"
+  fi
+  section "the tour's data folder after the planted loss"
+  find "$TOUR_DATA/com.onlyworlds.desktop" -maxdepth 6 -path '*storage*' 2>/dev/null | head -20 >>"$M"
+  # and never in a folder: no world.json naming it anywhere else in the home folder (the checkout
+  # under ~/work aside)
+  OUTSIDE="$(find "$HOME" -path "$HOME/work" -prune -o -name world.json -not -path '*/storage/*' -print 2>/dev/null | xargs -r grep -l '"Hyperion"' 2>/dev/null)"
+  if [ -z "$OUTSIDE" ]; then
+    say "the tour's world was never written to a folder"
+  else
+    say "FAIL: a world.json naming the tour's world outside browser storage: $OUTSIDE"
+    fail=1
+  fi
+  # and GStreamer's shared cache still untouched after the tour's starts
+  if ls "${XDG_CACHE_HOME:-$HOME/.cache}"/gstreamer-1.0/registry.*.bin >/dev/null 2>&1; then
+    say "FAIL: the tour's starts wrote GStreamer's registry in the shared cache (~/.cache/gstreamer-1.0)"
+    fail=1
+  else
+    say "GStreamer's shared cache untouched after the tour's starts; their registry is the app's own: $(ls "$REG_DATA"/gstreamer-1.0/ 2>/dev/null | tr '\n' ' ')"
+  fi
   START_ENV=""
+  REG_DATA="$DATA_LINUX"
 fi
 
 section "the app's data folder after the start"

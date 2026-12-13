@@ -316,6 +316,21 @@ pub fn test_raise_in_modal_once() {
     let e: Option<Retained<AnyObject>> = unsafe { msg_send![class!(NSException), exceptionWithName: &*name, reason: &*reason, userInfo: Option::<&AnyObject>::None] };
     let Some(e) = e else { return };
     let modes = NSArray::from_retained_slice(&[NSString::from_str("NSModalPanelRunLoopMode")]);
+    // a look 0.9 s in, in the same mode: the sheet up and the modal running, just before the throw
+    if let Some(app) = APP.get() {
+        let app = app.clone();
+        let look = block2::RcBlock::new(move |_timer: *mut AnyObject| test_log_sheet(&app, "before the throw"));
+        let timer: Option<Retained<AnyObject>> = unsafe { msg_send![class!(NSTimer), timerWithTimeInterval: 0.9f64, repeats: false, block: &*look] };
+        if let Some(timer) = timer {
+            let run_loop: Option<Retained<AnyObject>> = unsafe { msg_send![class!(NSRunLoop), currentRunLoop] };
+            if let Some(run_loop) = run_loop {
+                let mode = NSString::from_str("NSModalPanelRunLoopMode");
+                unsafe {
+                    let _: () = msg_send![&*run_loop, addTimer: &*timer, forMode: &*mode];
+                }
+            }
+        }
+    }
     test_log("the gate's question will throw inside its modal (the test build)");
     // SAFETY: `raise` takes no argument; the run loop keeps the exception until it fires
     unsafe {
@@ -323,11 +338,16 @@ pub fn test_raise_in_modal_once() {
     }
 }
 
-/// The test build: whether the main window still carries a sheet, and whether it shows, written to
-/// `menu.log` with `when` (read after an exception left the gate's question, SHOULD-4).
+/// The test build: whether the main window carries a sheet (and whether it shows), whether AppKit
+/// still runs a modal session (`NSApp.modalWindow`), and how many windows besides the main one
+/// show, written to `menu.log` with `when` (read before and after an exception in the gate's
+/// question, SHOULD-4): a modal session left open after the exception would leave the window deaf
+/// to every real click.
 #[cfg(feature = "test-build")]
 pub fn test_log_sheet(app: &AppHandle, when: &str) {
-    use objc2_app_kit::NSWindow;
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSWindow};
+    let Some(mtm) = MainThreadMarker::new() else { return };
     let Some(w) = app.get_window(crate::shell::WINDOW) else { return };
     let Ok(ns) = w.ns_window() else { return };
     // SAFETY: tauri's own NSWindow for this window, alive while the window is (on the main thread)
@@ -336,6 +356,15 @@ pub fn test_log_sheet(app: &AppHandle, when: &str) {
         Some(s) => test_log(&format!("sheet {when}: attached, visible {}", s.isVisible())),
         None => test_log(&format!("sheet {when}: none attached")),
     }
+    let ns_app = NSApplication::sharedApplication(mtm);
+    // (`unsafe` in case the binding marks either getter so; both only read AppKit's state)
+    #[allow(unused_unsafe)]
+    let modal = unsafe { ns_app.modalWindow() }.is_some();
+    test_log(&format!("modal window {when}: {}", if modal { "running" } else { "none" }));
+    #[allow(unused_unsafe)]
+    let windows = unsafe { ns_app.windows() };
+    let others = windows.iter().filter(|x| x.isVisible() && !std::ptr::eq(objc2::rc::Retained::as_ptr(x), w as *const NSWindow)).count();
+    test_log(&format!("other windows showing {when}: {others}"));
 }
 
 /// `work`, with an Objective-C exception out of it caught here and not passed on into AppKit or

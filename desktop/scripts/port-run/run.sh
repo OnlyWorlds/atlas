@@ -26,10 +26,11 @@
 #   after the gate is answered: caught on the main thread, counted as keeping the work, the reply
 #   is no and the app stays; the second `terminate:`, the change let go, quits with a yes.
 # - macOS, a sixth start: the same, with the exception thrown from inside the question's modal
-#   once it shows (`OW_DESKTOP_TEST_ASK_RAISES_IN_MODAL`): it leaves `runModal` for the shell's
-#   catch, and no sheet is left attached to the window after it (read first on run 49047356268,
-#   now held); a sheet still attached 8 s after the quit would be pressed keep. The reply is no,
-#   the app stays, and the second `terminate:` quits with a yes.
+#   once it shows (`OW_DESKTOP_TEST_ASK_RAISES_IN_MODAL`): read 0.9 s in, the sheet is attached
+#   and AppKit's modal runs; the throw leaves `runModal` for the shell's catch, and after it no
+#   sheet is attached, no modal session runs and no other window shows (first read on run
+#   49047356268, now held); a sheet still attached 8 s after the quit would be pressed keep. The
+#   reply is no, the app stays, and the second `terminate:` quits with a yes.
 # Usage: run.sh <the test build's binary>
 set -u
 BIN="$1"
@@ -204,8 +205,12 @@ if os_name == "Darwin":
         # SHOULD-4: the exception thrown inside the question's modal reaches the shell's catch, and
         # the sheet is gone from the window after it (nothing left to press)
         for want in ("the gate's question will throw inside its modal (the test build)",
+                     "sheet before the throw: attached, visible true",
+                     "modal window before the throw: running",
                      "exception caught in the gate's question",
-                     "sheet after the exception: none attached"):
+                     "sheet after the exception: none attached",
+                     "modal window after the exception: none",
+                     "other windows showing after the exception: 0"):
             if want not in menu:
                 bad.append(f"menu.log lacks {want!r}")
         if "pressed: keep" in menu:
