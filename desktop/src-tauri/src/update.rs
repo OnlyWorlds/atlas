@@ -263,10 +263,16 @@ fn hide_for_install(app: &AppHandle) -> InstallHold<impl FnOnce()> {
 /// (the gate has flushed and let go of every write already), and the app's end waits on that same
 /// main thread anyway. With no page dialog up the wait stays bounded at `step`: a main thread that
 /// does not answer in that time is logged, and the install goes ahead as before.
+///
+/// The dialog's count goes down on the main thread as the dialog ends (`PageDialog`'s drop), and
+/// the hide is answered later, once that thread has returned from the dialog's call and reached the
+/// queued hide. A step that ends in that gap finds no dialog and no answer; so once a dialog was
+/// waited for, the hide gets one whole step more after it ends, as it would have had with no dialog.
 #[cfg(not(windows))]
 fn wait_hidden(rx: &std::sync::mpsc::Receiver<bool>, step: Duration, page_dialog_open: impl Fn() -> bool, log: &mut dyn FnMut(&str)) -> Option<bool> {
     use std::sync::mpsc::RecvTimeoutError;
     let mut said_waiting = false;
+    let mut after_dialog = false;
     loop {
         match rx.recv_timeout(step) {
             Ok(h) => return Some(h),
@@ -276,7 +282,10 @@ fn wait_hidden(rx: &std::sync::mpsc::Receiver<bool>, step: Duration, page_dialog
                     log("the install waits: a page's dialog is up, and the window hides once it ends");
                     said_waiting = true;
                 }
+                after_dialog = false;
             }
+            // the dialog has just ended: its hide, queued behind it, gets a whole step
+            Err(RecvTimeoutError::Timeout) if said_waiting && !after_dialog => after_dialog = true,
             Err(RecvTimeoutError::Timeout) => return None,
         }
     }
@@ -771,7 +780,9 @@ mod install_tests {
 
     /// NIT-5: with no page dialog up, a hide that does not answer in one step lets the install go
     /// ahead (None); while a page's dialog is up the install waits, past the step, for the hide
-    /// that comes once the dialog ends; a hide answered at once is taken at once.
+    /// that comes once the dialog ends; a hide answered at once is taken at once. In the order the
+    /// app has (the dialog's count down first, the hide's answer after), a hide answered within a
+    /// step of the dialog's end is taken, wherever that end falls against the waiter's steps.
     #[test]
     fn the_install_waits_for_a_page_dialog_and_only_for_one() {
         let step = Duration::from_millis(50);
@@ -785,19 +796,54 @@ mod install_tests {
         tx.send(true).unwrap();
         assert_eq!(wait_hidden(&rx, step, || false, &mut |l: &str| lines.push(l.to_string())), Some(true));
 
+        // the dialog ends at 400 ms and its hide answers some time after, under a step: at each
+        // offset against the waiter's steps (the gap a loaded machine can stretch). A step of 250 ms
+        // here (the app's is 3 s) leaves a runner's late sleeps room under it
+        let step = Duration::from_millis(250);
+        for gap in [0u64, 30, 90, 150] {
+            let open = Arc::new(AtomicBool::new(true));
+            let (tx, rx) = std::sync::mpsc::channel::<bool>();
+            let o = open.clone();
+            let started = std::time::Instant::now();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(400));
+                o.store(false, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(gap));
+                let _ = tx.send(true);
+            });
+            let o = open.clone();
+            let mut said = Vec::new();
+            assert_eq!(wait_hidden(&rx, step, move || o.load(Ordering::SeqCst), &mut |l: &str| said.push(l.to_string())), Some(true), "gap {gap} ms");
+            assert!(started.elapsed() >= Duration::from_millis(400));
+            assert_eq!(said.len(), 1, "said once: {said:?}");
+        }
+
+        // a dialog waited for (still open when a step ended: the wait says so), then ended, and a
+        // hide that never answers: the install goes ahead, a step after the dialog ends, never
+        // waiting on for good. The dialog ends only once the wait has said it waits for it, so the
+        // path runs however late a loaded runner starts either thread; the wait runs on a thread of
+        // its own so a wait that never ends fails here, in 5 s
         let open = Arc::new(AtomicBool::new(true));
-        let (tx, rx) = std::sync::mpsc::channel::<bool>();
+        let (waits_tx, waits_rx) = std::sync::mpsc::channel::<()>();
         let o = open.clone();
-        let started = std::time::Instant::now();
         std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(400));
+            let _ = waits_rx.recv_timeout(Duration::from_secs(5));
             o.store(false, Ordering::SeqCst);
-            let _ = tx.send(true);
         });
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
         let o = open.clone();
-        assert_eq!(wait_hidden(&rx, step, move || o.load(Ordering::SeqCst), &mut |l: &str| lines.push(l.to_string())), Some(true));
-        assert!(started.elapsed() >= Duration::from_millis(400));
-        assert_eq!(lines.len(), 1, "said once: {lines:?}");
+        std::thread::spawn(move || {
+            let (_tx, rx) = std::sync::mpsc::channel::<bool>();
+            let mut said = 0;
+            let got = wait_hidden(&rx, step, move || o.load(Ordering::SeqCst), &mut |_: &str| {
+                said += 1;
+                let _ = waits_tx.send(());
+            });
+            let _ = done_tx.send((got, said));
+        });
+        let (got, said) = done_rx.recv_timeout(Duration::from_secs(5)).expect("the wait after the dialog ended came to an end");
+        assert_eq!(got, None);
+        assert_eq!(said, 1, "the dialog was waited for (said once) before it ended");
 
         // the main thread gone (its sender dropped): no answer, at once
         let (tx, rx) = std::sync::mpsc::channel::<bool>();

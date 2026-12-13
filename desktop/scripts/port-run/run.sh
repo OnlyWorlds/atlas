@@ -25,6 +25,12 @@
 #   throwing an Objective-C exception once where its modal runs (`OW_DESKTOP_TEST_ASK_RAISES`),
 #   after the gate is answered: caught on the main thread, counted as keeping the work, the reply
 #   is no and the app stays; the second `terminate:`, the change let go, quits with a yes.
+# - macOS, a sixth start: the same, with the exception thrown from inside the question's modal
+#   once it shows (`OW_DESKTOP_TEST_ASK_RAISES_IN_MODAL`): read 0.9 s in, the sheet is attached
+#   and AppKit's modal runs; the throw leaves `runModal` for the shell's catch, and after it no
+#   sheet is attached, no modal session runs and no other window shows (first read on run
+#   49047356268, now held); a sheet still attached 8 s after the quit would be pressed keep. The
+#   reply is no, the app stays, and the second `terminate:` quits with a yes.
 # Usage: run.sh <the test build's binary>
 set -u
 BIN="$1"
@@ -56,7 +62,7 @@ run_once() {
     kill -0 "$app" 2>/dev/null || break
     sleep 1
   done
-  if [ "$name" = terminate-unsaved ] || [ "$name" = terminate-raise ] || [ "$name" = terminate-ask-raise ]; then
+  if [ "$name" = terminate-unsaved ] || [ "$name" = terminate-raise ] || [ "$name" = terminate-ask-raise ] || [ "$name" = terminate-modal-raise ]; then
     # the first terminate: comes at 20 s and is answered no (unsaved: at once; raise: after the
     # gate's ceiling, near 32 s); a few seconds after that the app must still run
     local alive_at=30
@@ -175,7 +181,7 @@ if os_name == "Darwin":
         if "tao: a main-thread task ran (a quit waiting: true)" not in menu:
             bad.append("no main-thread task of tao's ran while AppKit waited")
         replies = [l for l in lines if l.startswith("reply: ")]
-        want_replies = (["reply: no, the app stays"] if name in ("terminate-unsaved", "terminate-raise", "terminate-ask-raise") else []) + ["reply: yes, the app quits"]
+        want_replies = (["reply: no, the app stays"] if name in ("terminate-unsaved", "terminate-raise", "terminate-ask-raise", "terminate-modal-raise") else []) + ["reply: yes, the app quits"]
         if replies != want_replies:
             bad.append(f"the replies were {replies!r}, not {want_replies!r}")
     if name == "terminate-raise":
@@ -195,10 +201,27 @@ if os_name == "Darwin":
                 bad.append(f"menu.log lacks {want!r}")
         if "the shell's question shown as a sheet" in menu:
             bad.append("the question showed, though it was to throw before it did")
+    if name == "terminate-modal-raise":
+        # SHOULD-4: the exception thrown inside the question's modal reaches the shell's catch, and
+        # the sheet is gone from the window after it (nothing left to press)
+        for want in ("the gate's question will throw inside its modal (the test build)",
+                     "sheet before the throw: attached, visible true",
+                     "modal window before the throw: running",
+                     "exception caught in the gate's question",
+                     "sheet after the exception: none attached",
+                     "modal window after the exception: none",
+                     "other windows showing after the exception: 0"):
+            if want not in menu:
+                bad.append(f"menu.log lacks {want!r}")
+        if "pressed: keep" in menu:
+            bad.append("a sheet was still attached after the exception, and was pressed")
+        for l in menu.splitlines():
+            if l.startswith("sheet ") or "exception caught" in l or "pressed: keep" in l:
+                print(f"READ ({name}): {l}")
     if name in ("terminate-unsaved", "terminate-raise"):
         if not any("the shell's question shown as a sheet (a quit waiting: true); pressed: keep" in l for l in menu.splitlines()):
             bad.append("the shell's question was not shown and pressed inside AppKit's wait")
-    if name in ("terminate-unsaved", "terminate-raise", "terminate-ask-raise"):
+    if name in ("terminate-unsaved", "terminate-raise", "terminate-ask-raise", "terminate-modal-raise"):
         try:
             alive = open(f"{data}/alive.log", encoding="utf-8").read()
         except OSError:
@@ -221,6 +244,7 @@ if [ "$OS" = Darwin ]; then
   run_once terminate-unsaved OW_DESKTOP_TEST_TERMINATE_MS=20000 OW_DESKTOP_TEST_UNSAVED=1 OW_DESKTOP_TEST_TERMINATE_AGAIN_MS=40000
   run_once terminate-raise OW_DESKTOP_TEST_TERMINATE_MS=20000 OW_DESKTOP_TEST_GATE_RAISES=1 OW_DESKTOP_TEST_TERMINATE_AGAIN_MS=50000
   run_once terminate-ask-raise OW_DESKTOP_TEST_TERMINATE_MS=20000 OW_DESKTOP_TEST_UNSAVED=1 OW_DESKTOP_TEST_ASK_RAISES=1 OW_DESKTOP_TEST_TERMINATE_AGAIN_MS=40000
+  run_once terminate-modal-raise OW_DESKTOP_TEST_TERMINATE_MS=20000 OW_DESKTOP_TEST_UNSAVED=1 OW_DESKTOP_TEST_ASK_RAISES_IN_MODAL=1 OW_DESKTOP_TEST_TERMINATE_AGAIN_MS=40000
 else
   run_once dialogs
 fi

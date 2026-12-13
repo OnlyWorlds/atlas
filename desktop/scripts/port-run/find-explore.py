@@ -34,9 +34,11 @@ for y in rows:
         runs.append([y, y])
 
 # the buttons: runs a button tall (a link's underline or a caption is a few rows); "Create a world"
-# the first, Explore the next, starting within 80 rows of its end
+# and Explore under it, starting within 80 rows of its end: the last such pair down the column, so
+# the logo's tinted rows above them (its still, where the video cannot play) are never taken for one
 buttons = [r for r in runs if 20 <= r[1] - r[0] <= 60]
-if len(buttons) < 2 or buttons[1][0] - buttons[0][1] > 80:
+pairs = [(a, b) for a, b in zip(buttons, buttons[1:]) if b[0] - a[1] <= 80]
+if not pairs:
     sys.exit(0)
-top, bottom = buttons[1]
+top, bottom = pairs[-1][1]
 print((top + bottom) // 2)

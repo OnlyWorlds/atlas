@@ -141,6 +141,9 @@ const WORDS: Record<string, Entry> = {
   // Storage full
   'storage.full': "The app's own storage is full, so Atlas cannot keep anything more inside the app now. Free some space on your disk, then close the app and open it again.",
   'storage.fullDoing': "The app's own storage is full, so Atlas could not finish {doing}. Free some space on your disk or move a world to a folder, then try again.",
+  // No storage inside the app at all
+  'storage.none': 'This app cannot keep a world inside itself on this computer. Make or open a world in a folder on your disk instead.',
+  'storage.noneDoing': 'This app cannot keep anything inside itself on this computer, so Atlas could not finish {doing}. Keep the world in a folder on your disk instead.',
   // Problems
   'problem.busyInside': 'The app was still finishing an earlier save to this world, so Atlas could not finish {doing}. Wait a moment, then try again.',
   'problem.folderRefused': 'Atlas could not use that folder, so it could not finish {doing}. Try again.',

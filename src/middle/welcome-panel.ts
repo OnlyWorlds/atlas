@@ -257,6 +257,14 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
         </div>
       `;
       listDrawn();
+      // The app: where its web view cannot play the logo (WebKitGTK on Linux refuses the app's own
+      // scheme), the sigil rests on a still of its settled frame instead of an empty square. Set
+      // only on the video's error, so where it plays nothing changes.
+      if (import.meta.env.VITE_ATLAS_SHELL) {
+        const sigil = root.querySelector<HTMLVideoElement>('video.atlas-landing-sigil');
+        const rest = (): void => { if (sigil) sigil.poster = `${import.meta.env.BASE_URL}ow-logo-still.webp`; };
+        if (sigil?.error) rest(); else sigil?.addEventListener('error', rest, { once: true });
+      }
       const tourBtn = root.querySelector<HTMLButtonElement>('[data-action="start-tour"]')!;
       // A window that refuses browser storage (a Firefox private window), or
       // whose storage is full, says why up front rather than on a click
