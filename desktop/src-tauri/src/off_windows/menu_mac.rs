@@ -258,13 +258,22 @@ pub fn reply_terminate(quit: bool) -> bool {
 /// replies no to a `terminate:` that waits.
 pub fn ask_guarded(app: &AppHandle, text: &str, yes: &str, no: &str) -> bool {
     if objc2::MainThreadMarker::new().is_some() {
-        return guarded("the gate's question", || crate::shell::ask(app, text, yes, no)).unwrap_or(false);
+        let got = guarded("the gate's question", || crate::shell::ask(app, text, yes, no));
+        #[cfg(feature = "test-build")]
+        if got.is_none() {
+            test_log_sheet(app, "after the exception");
+        }
+        return got.unwrap_or(false);
     }
     let (tx, rx) = std::sync::mpsc::channel();
     let (app, text, yes, no) = (app.clone(), text.to_owned(), yes.to_owned(), no.to_owned());
     on_main_loop(move || {
-        let kept = guarded("the gate's question", || crate::shell::ask(&app, &text, &yes, &no)).unwrap_or(false);
-        let _ = tx.send(kept);
+        let got = guarded("the gate's question", || crate::shell::ask(&app, &text, &yes, &no));
+        #[cfg(feature = "test-build")]
+        if got.is_none() {
+            test_log_sheet(&app, "after the exception");
+        }
+        let _ = tx.send(got.unwrap_or(false));
     });
     // a block that never answered (it was dropped) keeps the work too
     rx.recv().unwrap_or(false)
@@ -281,6 +290,47 @@ pub fn test_raise_in_ask_once() {
     }
     test_log("the gate's question throws an exception (the test build)");
     throw_exception("OWTestAskRaises");
+}
+
+/// The test build: `OW_DESKTOP_TEST_ASK_RAISES_IN_MODAL=1` throws one Objective-C exception from
+/// inside the gate's question once it shows: an `NSException` sent `raise` by the run loop in the
+/// modal panel's mode a second after the question starts, so it is thrown inside `runModal`, with
+/// the sheet up (SHOULD-4).
+#[cfg(feature = "test-build")]
+pub fn test_raise_in_modal_once() {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send, sel};
+    use objc2_foundation::{NSArray, NSString};
+    static RAISED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if std::env::var("OW_DESKTOP_TEST_ASK_RAISES_IN_MODAL").ok().as_deref() != Some("1") || RAISED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let name = NSString::from_str("OWTestModalRaises");
+    let reason = NSString::from_str("thrown on purpose inside the modal");
+    let e: Option<Retained<AnyObject>> = unsafe { msg_send![class!(NSException), exceptionWithName: &*name, reason: &*reason, userInfo: Option::<&AnyObject>::None] };
+    let Some(e) = e else { return };
+    let modes = NSArray::from_retained_slice(&[NSString::from_str("NSModalPanelRunLoopMode")]);
+    test_log("the gate's question will throw inside its modal (the test build)");
+    // SAFETY: `raise` takes no argument; the run loop keeps the exception until it fires
+    unsafe {
+        let _: () = msg_send![&*e, performSelector: sel!(raise), withObject: Option::<&AnyObject>::None, afterDelay: 1.0f64, inModes: &*modes];
+    }
+}
+
+/// The test build: whether the main window still carries a sheet, and whether it shows, written to
+/// `menu.log` with `when` (read after an exception left the gate's question, SHOULD-4).
+#[cfg(feature = "test-build")]
+pub fn test_log_sheet(app: &AppHandle, when: &str) {
+    use objc2_app_kit::NSWindow;
+    let Some(w) = app.get_window(crate::shell::WINDOW) else { return };
+    let Ok(ns) = w.ns_window() else { return };
+    // SAFETY: tauri's own NSWindow for this window, alive while the window is (on the main thread)
+    let Some(w) = (unsafe { (ns as *const NSWindow).as_ref() }) else { return };
+    match w.attachedSheet() {
+        Some(s) => test_log(&format!("sheet {when}: attached, visible {}", s.isVisible())),
+        None => test_log(&format!("sheet {when}: none attached")),
+    }
 }
 
 /// `work`, with an Objective-C exception out of it caught here and not passed on into AppKit or
@@ -409,6 +459,9 @@ fn test_terminate(app: &AppHandle) {
     let unsaved = std::env::var("OW_DESKTOP_TEST_UNSAVED").ok().as_deref() == Some("1");
     // the question throws before it shows (S1): there is no sheet to press
     let ask_raises = std::env::var("OW_DESKTOP_TEST_ASK_RAISES").ok().as_deref() == Some("1");
+    // the question throws once it shows (SHOULD-4): nothing is pressed at once; 8 s after the quit,
+    // a sheet still attached is pressed keep (and the press says so)
+    let modal_raises = std::env::var("OW_DESKTOP_TEST_ASK_RAISES_IN_MODAL").ok().as_deref() == Some("1");
     // a gate cut short by an exception ends in its ceiling's question, which is pressed keep too
     let raises = std::env::var("OW_DESKTOP_TEST_GATE_RAISES").ok().as_deref() == Some("1");
     let app = app.clone();
@@ -423,7 +476,13 @@ fn test_terminate(app: &AppHandle) {
         if unsaved {
             wait_until(first.saturating_sub(1000));
             test_unsaved(&app, true);
-            if !ask_raises {
+            if modal_raises {
+                let (app, at) = (app.clone(), first + 8000);
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(at.saturating_sub(started.elapsed().as_millis() as u64)));
+                    test_press_keep(&app);
+                });
+            } else if !ask_raises {
                 test_press_keep(&app);
             }
         } else if raises {

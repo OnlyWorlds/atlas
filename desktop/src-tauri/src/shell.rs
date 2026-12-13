@@ -313,12 +313,18 @@ fn open_with_system(target: &str) -> Result<(), String> {
 
 /// An environment with an AppImage's own folders taken out: each entry of a list (`:` between
 /// entries) that lies inside `appdir` goes, a variable left empty goes, and the AppImage's own
-/// variables (`APPDIR`, `APPIMAGE`, `ARGV0`, `OWD`) go.
+/// variables (`APPDIR`, `APPIMAGE`, `ARGV0`, `OWD`, and `GTK_THEME`, which its GTK hook sets for
+/// the app) go. So do GStreamer's (`GST_*`: the AppImage's hook gives its plugin folders and
+/// scanner, the app its own registry, `main.rs`): a program the app opens that uses GStreamer keeps
+/// its own plugins and registry, and never writes into the app's folder. A person's own `GST_*`
+/// value is not passed on either (the AppImage's hook had already replaced its plugin paths).
+/// Folders shown in the file manager go by D-Bus (`reveal_item_in_dir`), which passes no environment.
 #[cfg(any(target_os = "linux", test))]
 fn outside_appimage(vars: impl Iterator<Item = (std::ffi::OsString, std::ffi::OsString)>, appdir: &Path) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
     let appdir = appdir.to_string_lossy().trim_end_matches('/').to_string();
     let inside = |entry: &str| !appdir.is_empty() && (entry == appdir || entry.starts_with(&format!("{appdir}/")));
-    vars.filter(|(k, _)| !matches!(k.to_str(), Some("APPDIR" | "APPIMAGE" | "ARGV0" | "OWD")))
+    vars.filter(|(k, _)| !matches!(k.to_str(), Some("APPDIR" | "APPIMAGE" | "ARGV0" | "OWD" | "GTK_THEME")))
+        .filter(|(k, _)| !k.to_string_lossy().starts_with("GST_"))
         .filter_map(|(k, v)| {
             let s = v.to_string_lossy().to_string();
             if !s.contains(&appdir) || appdir.is_empty() {
@@ -873,6 +879,9 @@ pub fn ask_in(parent: Option<&tauri::Window>, text: &str, yes: &str, no: &str) -
     // the test build: an Objective-C exception where the modal would run (`OW_DESKTOP_TEST_ASK_RAISES=1`)
     #[cfg(all(target_os = "macos", feature = "test-build"))]
     crate::menu_mac::test_raise_in_ask_once();
+    // the test build: one thrown from inside the modal, once it shows (`OW_DESKTOP_TEST_ASK_RAISES_IN_MODAL=1`)
+    #[cfg(all(target_os = "macos", feature = "test-build"))]
+    crate::menu_mac::test_raise_in_modal_once();
     match d.show() {
         rfd::MessageDialogResult::Custom(s) => s == yes,
         rfd::MessageDialogResult::Ok | rfd::MessageDialogResult::Yes => true,
@@ -1545,6 +1554,13 @@ mod tests {
             (o("HOME"), o("/home/ana")),
             // a folder whose name starts as the mount's does is not inside it
             (o("NOTES"), o("/tmp/.mount_OnlyWorlds-notes")),
+            // GStreamer's from the AppImage's hook and the app, and the hook's theme (not all of them paths inside the mount)
+            (o("GST_REGISTRY_1_0"), o("/home/ana/.local/share/com.onlyworlds.desktop/gstreamer-1.0/registry.x86_64.bin")),
+            (o("GST_REGISTRY_REUSE_PLUGIN_SCANNER"), o("no")),
+            (o("GST_PLUGIN_SYSTEM_PATH_1_0"), o("/tmp/.mount_OnlyWo/usr/lib/gstreamer-1.0")),
+            (o("GTK_THEME"), o("Adwaita:light")),
+            // a name that only holds GST_ further in is the person's
+            (o("MY_GST_NOTE"), o("kept")),
         ];
         let out = outside_appimage(vars.into_iter(), Path::new("/tmp/.mount_OnlyWo"));
         let get = |k: &str| out.iter().find(|(n, _)| n == k).map(|(_, v)| v.to_string_lossy().to_string());
@@ -1552,7 +1568,8 @@ mod tests {
         assert_eq!(get("XDG_DATA_DIRS").as_deref(), Some("/usr/share"));
         assert_eq!(get("HOME").as_deref(), Some("/home/ana"));
         assert_eq!(get("NOTES").as_deref(), Some("/tmp/.mount_OnlyWorlds-notes"));
-        for gone in ["LD_LIBRARY_PATH", "GSETTINGS_SCHEMA_DIR", "APPDIR", "APPIMAGE"] {
+        assert_eq!(get("MY_GST_NOTE").as_deref(), Some("kept"));
+        for gone in ["LD_LIBRARY_PATH", "GSETTINGS_SCHEMA_DIR", "APPDIR", "APPIMAGE", "GST_REGISTRY_1_0", "GST_REGISTRY_REUSE_PLUGIN_SCANNER", "GST_PLUGIN_SYSTEM_PATH_1_0", "GTK_THEME"] {
             assert_eq!(get(gone), None, "{gone}");
         }
     }
