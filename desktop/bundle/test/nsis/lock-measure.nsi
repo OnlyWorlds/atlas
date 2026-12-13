@@ -147,6 +147,27 @@ Section
       IntOp $6 $6 - $5
       FileWrite $LogH "aside_ms=$6$\r$\n"
       FileWrite $LogH "aside=$OwProgramAside$\r$\n"
+      ; with /ABORT: the install fails right after the rename (.onInstFailed below puts it back)
+      ClearErrors
+      ${GetOptions} $R0 "/ABORT" $R1
+      ${IfNot} ${Errors}
+        Abort
+      ${EndIf}
+    ${EndIf}
+    ; with /BACKHELD: the program taken as set aside (a partial new one may stand at its name), then put back
+    ClearErrors
+    ${GetOptions} $R0 "/BACKHELD" $R1
+    ${IfNot} ${Errors}
+      ${GetParent} $Target $R3
+      ${GetFileName} $Target $R4
+      StrCpy $OwProgramAside 1
+      System::Call 'kernel32::GetTickCount() i .r5'
+      !insertmacro OW_ProgramBack "$R3" "$R4"
+      System::Call 'kernel32::GetTickCount() i .r6'
+      IntOp $6 $6 - $5
+      FileWrite $LogH "back_ms=$6$\r$\n"
+      FileWrite $LogH "aside_after=$OwProgramAside$\r$\n"
+      FileWrite $LogH "left=$OwProgramLeft$\r$\n"
     ${EndIf}
   !endif
 
@@ -183,3 +204,14 @@ Section
 
   FileClose $LogH
 SectionEnd
+
+!ifdef HOOKS
+; as the template: a failed install puts the program back (here also logged)
+Function .onInstFailed
+  FileWrite $LogH "oninstfailed=called$\r$\n"
+  !insertmacro OW_ProgramBack "$R3" "$R4"
+  FileWrite $LogH "aside_after=$OwProgramAside$\r$\n"
+  FileWrite $LogH "left=$OwProgramLeft$\r$\n"
+  FileClose $LogH
+FunctionEnd
+!endif

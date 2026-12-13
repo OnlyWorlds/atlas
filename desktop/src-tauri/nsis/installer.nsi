@@ -759,8 +759,12 @@ Section Install
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
 
-  ; The old program removed once the new one is written, or put back (hooks.nsh, OW_ProgramWritten)
+  ; The old program removed once the new one is written, or put back (hooks.nsh, OW_ProgramWritten);
+  ; a write skipped whose put-back failed stops here, so no program that is not there is started
   !insertmacro OW_ProgramWritten "$INSTDIR" "${MAINBINARYNAME}.exe"
+  ${If} $OwProgramLeft != ""
+    Abort "$OwProgramLeft"
+  ${EndIf}
 
   ; Copy resources
   {{#each resources_dirs}}
@@ -868,9 +872,14 @@ Function .onInstSuccess
   ${EndIf}
 FunctionEnd
 
-; An install that fails or is aborted after the program was set aside puts it back (hooks.nsh)
+; An install that fails or is aborted after the program was set aside puts it back (hooks.nsh), and
+; says so when it cannot. NSIS calls this when the failed install's window is closed: at once when
+; silent, on the person's press when passive or full (its own wait, not changed here).
 Function .onInstFailed
   !insertmacro OW_ProgramBack "$INSTDIR" "${MAINBINARYNAME}.exe"
+  ${If} $OwProgramLeft != ""
+    MessageBox MB_ICONEXCLAMATION|MB_OK "$OwProgramLeft" /SD IDOK
+  ${EndIf}
 FunctionEnd
 
 Function un.onInit

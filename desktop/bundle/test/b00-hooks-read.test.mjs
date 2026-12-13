@@ -266,8 +266,11 @@ test('the update lock: the program set aside before its write, removed after it,
     assert.equal(lines[write - 1], `!insertmacro OW_ProgramAside ${exe}`, `${name}: set aside right before the write`);
     assert.equal(lines[write - 2], '!insertmacro CheckIfAppIsRunning "$INSTDIR\\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"', `${name}: after the app check`);
     assert.equal(lines[write + 1], `!insertmacro OW_ProgramWritten ${exe}`, `${name}: removed or put back right after the write`);
+    // a write skipped whose put-back failed stops the install with the sentence (never a start of a program not there)
+    assert.deepEqual(lines.slice(write + 2, write + 5), ['${If} $OwProgramLeft != ""', 'Abort "$OwProgramLeft"', '${EndIf}'], `${name}: a failed put-back stops the install`);
     const failed = lines.indexOf('Function .onInstFailed');
-    assert.ok(failed >= 0 && lines[failed + 1] === `!insertmacro OW_ProgramBack ${exe}` && lines[failed + 2] === 'FunctionEnd', `${name}: a failed install puts it back`);
+    assert.ok(failed >= 0, `${name}: .onInstFailed`);
+    assert.deepEqual(lines.slice(failed + 1, failed + 6), [`!insertmacro OW_ProgramBack ${exe}`, '${If} $OwProgramLeft != ""', 'MessageBox MB_ICONEXCLAMATION|MB_OK "$OwProgramLeft" /SD IDOK', '${EndIf}', 'FunctionEnd'], `${name}: a failed install puts it back, and says so when it cannot`);
     const un = lines.indexOf('Section Uninstall');
     const del = lines.findIndex((l, i) => i > un && l === 'Delete "$INSTDIR\\${MAINBINARYNAME}.exe"');
     assert.ok(un >= 0 && del > un && lines[del + 1] === 'Delete "$INSTDIR\\${MAINBINARYNAME}.exe.ow-old"', `${name}: the uninstall removes an .ow-old left behind`);
@@ -279,8 +282,10 @@ test('the update lock: the program set aside before its write, removed after it,
   assert.match(aside, /^\s*IfFileExists "\$\{dir\}\\\$\{name\}" 0 ow_pa_done_/m, 'no program there: nothing to set aside');
   // an earlier .ow-old removed first; if it is still there, no rename (nothing replaced)
   assert.match(aside, /Delete "\$\{dir\}\\\$\{name\}\.ow-old"\s+IfFileExists "\$\{dir\}\\\$\{name\}\.ow-old" 0 ow_pa_go_[^\n]*\s+DetailPrint[^\n]*\s+Goto ow_pa_done_/);
-  assert.match(macro('OW_ProgramBack'), /Rename "\$\{dir\}\\\$\{name\}\.ow-old" "\$\{dir\}\\\$\{name\}"[\s\S]*\$\{OW_BACK_WAIT\}[\s\S]*DetailPrint "OnlyWorlds was not installed\. Its program was left as \$\{dir\}\\\$\{name\}\.ow-old: rename it to \$\{name\} to put the installed version back\."/);
+  assert.match(macro('OW_ProgramBack'), /Rename "\$\{dir\}\\\$\{name\}\.ow-old" "\$\{dir\}\\\$\{name\}"[\s\S]*\$\{OW_BACK_WAIT\}[\s\S]*StrCpy \$OwProgramLeft "OnlyWorlds was not installed\. Its program was left as \$\{dir\}\\\$\{name\}\.ow-old: rename it to \$\{name\} to put the installed version back\."/);
   assert.match(macro('OW_ProgramBack'), /^\s*\$\{If\} \$OwProgramAside = 1/m, 'only when this install set it aside');
+  assert.match(macro('OW_ProgramBack'), /ow_pb_loop_[^\n]*:\s+Delete "\$\{dir\}\\\$\{name\}"\s+ClearErrors\s+Rename/, 'the partial new program removed before each try');
+  assert.match(aside, /IfErrors 0 ow_pa_moved_[^\n]*\s+[^\n]*\s+System::Call 'kernel32::CreateFileW\(w "\$\{dir\}\\\$\{name\}", i 0x40000000, i 1, p 0, i 3,[^\n]*\s+\$\{If\} \$2 P<> -1\s+System::Call 'kernel32::CloseHandle\(p r2\)'\s+DetailPrint[^\n]*\s+Goto ow_pa_done_/, 'a refused rename with the file open for writing: written in place at once');
   assert.match(macro('OW_ProgramWritten'), /\$\{If\} \$\{FileExists\} "\$\{dir\}\\\$\{name\}"\s+StrCpy \$OwProgramAside 0\s+Delete "\$\{dir\}\\\$\{name\}\.ow-old"[\s\S]*\$\{Else\}\s+!insertmacro OW_ProgramBack/);
   for (const m of ['OW_ProgramAside', 'OW_ProgramWritten', 'OW_ProgramBack']) assert.equal(/MessageBox|Abort|FileWrite/.test(macro(m)), false, `${m}: nothing asked, stopped or written`);
 });

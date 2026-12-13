@@ -252,9 +252,27 @@ test('OW_ProgramAside: a handle without delete sharing for 3 s: it waits, then s
   assert.equal(r.now, PAYLOAD_SHA);
 });
 
-test('OW_ProgramAside: the rename refused past the bound (the folder held) and the write refused (mapped as data): written in place is refused as before, the program untouched', { skip }, async () => {
-  const r = await aside(['dir-share-read', 'map'], ['/FILE'], 45);
+test('OW_ProgramAside: the rename refused past the bound and the write open refused (a handle without write or delete sharing, 45 s): it gives up at 30 s and File meets the refusal as before, the program untouched', { skip }, async () => {
+  const r = await aside(['share-read'], ['/FILE'], 45);
   assert.ok(Number(r.aside_ms) >= 30000 && Number(r.aside_ms) < 34000, `${r.aside_ms} ms`);
+  assert.equal(r.aside, '0');
+  assert.equal(r.file, 'refused');
+  assert.equal(r.ow_old, 'absent');
+  assert.equal(r.now, r.before, 'the program as it was');
+});
+
+test('OW_ProgramAside: the rename refused but the file opens for writing (a handle sharing reading and writing, not deleting): written in place at once, no wait', { skip }, async () => {
+  const r = await aside(['share-readwrite'], ['/FILE'], 40);
+  assert.equal(r.aside, '0');
+  assert.ok(Number(r.aside_ms) < 1000, `${r.aside_ms} ms`);
+  assert.equal(r.file, 'written');
+  assert.equal(r.now, PAYLOAD_SHA);
+  assert.equal(r.ow_old, 'absent');
+});
+
+test('OW_ProgramAside: the rename refused (the folder held) and the write refused (mapped as data): the write open goes through, so File meets the refusal at once, as before; the program untouched', { skip }, async () => {
+  const r = await aside(['dir-share-read', 'map'], ['/FILE'], 45);
+  assert.ok(Number(r.aside_ms) < 1000, `${r.aside_ms} ms`);
   assert.equal(r.aside, '0');
   assert.equal(r.file, 'refused');
   assert.equal(r.ow_old, 'absent');
@@ -267,6 +285,40 @@ test('OW_ProgramBack: an install that fails after the rename puts the old progra
   assert.equal(r.aside_after, '0');
   assert.equal(r.ow_old, 'absent');
   assert.equal(r.now, r.before);
+});
+
+test('OW_ProgramBack: a partial new program at the name, held 1 s (read sharing only): removed and the old one put back once it is let go', { skip }, async () => {
+  const exe = asideInstaller();
+  const target = freshTarget();
+  const original = sha(target);
+  copyFileSync(target, target + '.ow-old');
+  writeFileSync(target, 'a partial new program\n');
+  const h = holdFile(target, 1, { how: 'share-read' });
+  await h.held;
+  let m;
+  try { m = measure(exe, target, ['/BACKHELD']); } finally { await h.stop(); }
+  console.log(`a partial new program held 1 s: ${JSON.stringify(m)}`);
+  assert.equal(m.aside_after, '0');
+  assert.equal(m.left ?? '', '');
+  assert.ok(Number(m.back_ms) < 5000, `${m.back_ms} ms`);
+  assert.equal(sha(target), original, 'the old program back at its name');
+  assert.equal(existsSync(target + '.ow-old'), false);
+});
+
+test('.onInstFailed: an install that fails right after the rename (Abort, silent) exits failed and puts the old program back', { skip }, () => {
+  const exe = asideInstaller();
+  const target = freshTarget();
+  const before = sha(target);
+  const log = target + '.log';
+  const r = spawnSync(exe, [`/TARGET=${target}`, `/LOG=${log}`, '/ASIDE', '/ABORT'], { encoding: 'utf8', timeout: 120000 });
+  const m = Object.fromEntries(readFileSync(log, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => l.split('=')));
+  console.log(`a failed install: exit ${r.status}; ${JSON.stringify(m)}`);
+  assert.equal(r.status, 2, 'NSIS\'s exit for an aborted install');
+  assert.equal(m.aside, '1');
+  assert.equal(m.oninstfailed, 'called');
+  assert.equal(m.aside_after, '0');
+  assert.equal(sha(target), before);
+  assert.equal(existsSync(target + '.ow-old'), false);
 });
 
 test('OW_ProgramAside: an .ow-old an earlier update left is removed first, then the rename', { skip }, async () => {
