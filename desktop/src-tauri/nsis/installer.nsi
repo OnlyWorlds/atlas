@@ -753,8 +753,14 @@ Section Install
 
   !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 
+  ; The program renamed aside to <name>.ow-old before its write (hooks.nsh, OW_ProgramAside)
+  !insertmacro OW_ProgramAside "$INSTDIR" "${MAINBINARYNAME}.exe"
+
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
+
+  ; The old program removed once the new one is written, or put back (hooks.nsh, OW_ProgramWritten)
+  !insertmacro OW_ProgramWritten "$INSTDIR" "${MAINBINARYNAME}.exe"
 
   ; Copy resources
   {{#each resources_dirs}}
@@ -862,6 +868,11 @@ Function .onInstSuccess
   ${EndIf}
 FunctionEnd
 
+; An install that fails or is aborted after the program was set aside puts it back (hooks.nsh)
+Function .onInstFailed
+  !insertmacro OW_ProgramBack "$INSTDIR" "${MAINBINARYNAME}.exe"
+FunctionEnd
+
 Function un.onInit
   !insertmacro SetContext
 
@@ -893,6 +904,8 @@ Section Uninstall
   ; Delete the app directory and its content from disk
   ; Copy main executable
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+  ; and the old program an update set aside, when it was still held then (hooks.nsh)
+  Delete "$INSTDIR\${MAINBINARYNAME}.exe.ow-old"
 
   ; Delete resources
   {{#each resources}}

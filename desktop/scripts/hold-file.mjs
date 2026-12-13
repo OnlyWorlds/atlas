@@ -1,7 +1,7 @@
 // The update lock's plant: a file held by another process, as a scanner, an indexer or a process just
 // gone can hold the app's program when the update's installer comes to write it. Windows PowerShell
 // holds it (Node opens every file sharing read, write and delete, so it cannot plant this), in one of
-// six ways:
+// seven ways:
 //   share-read       opened for reading, shared for reading only: no write sharing (the default)
 //   share-none       opened for reading, shared with no one
 //   share-readwrite  opened for reading, shared for reading and writing (a holder that lets a writer in)
@@ -10,13 +10,16 @@
 //                    the loader's list: as a program's image outlasts its process, the Restart Manager
 //                    (the installer's app check, which shuts down what it lists) does not list it
 //   map              mapped as data (a read-only view), no handle kept
+//   dir-share-read   the file's folder opened for reading, shared for reading only: a rename inside it
+//                    is refused (it opens the folder for writing), while the file itself is not held, so
+//                    the Restart Manager, asked about the file, does not list it
 // It holds for <seconds>; with --after-pid, until that process has ended and then <seconds> more.
 // Each moment is printed as a line: `held <iso>`, `pid gone <iso>`, `let go <iso>`.
 //   node desktop/scripts/hold-file.mjs <file> <seconds> [--after-pid <pid>] [--how <way>]
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 
-export const WAYS = ['share-read', 'share-none', 'share-readwrite', 'image', 'image-view', 'map'];
+export const WAYS = ['share-read', 'share-none', 'share-readwrite', 'image', 'image-view', 'map', 'dir-share-read'];
 
 const PS = `
 $ErrorActionPreference = 'Stop'
@@ -25,7 +28,7 @@ $how = $env:OW_HOLD_HOW
 $ms = [int]$env:OW_HOLD_MS
 $after = [int]$env:OW_HOLD_AFTER_PID
 function Now { (Get-Date).ToUniversalTime().ToString('o') }
-if ($how -eq 'image' -or $how -eq 'image-view' -or $how -eq 'map') {
+if ($how -eq 'image' -or $how -eq 'image-view' -or $how -eq 'map' -or $how -eq 'dir-share-read') {
   Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices;
 public static class OwHold {
@@ -36,6 +39,9 @@ public static class OwHold {
   [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr MapViewOfFile(IntPtr m, uint a, uint hi, uint lo, UIntPtr n);
   [DllImport("kernel32.dll")] public static extern bool UnmapViewOfFile(IntPtr v);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  public static void Close(IntPtr h) { CloseHandle(h); }
+  // a folder: GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS
+  public static IntPtr Dir(string d) { return CreateFileW(d, 0x80000000u, 1u, IntPtr.Zero, 3, 0x02000000u, IntPtr.Zero); }
   // read access, shared with everyone (image: SEC_IMAGE from a handle with read and execute, shared for
   // reading and deleting, as the loader maps a program), then every handle closed: only the view holds it
   public static IntPtr Map(string f, bool image) {
@@ -51,7 +57,7 @@ public static class OwHold {
 }
 '@
 }
-$f = $null; $mod = [IntPtr]::Zero; $view = [IntPtr]::Zero
+$f = $null; $mod = [IntPtr]::Zero; $view = [IntPtr]::Zero; $dirh = [IntPtr]::Zero
 switch ($how) {
   'share-read' { $f = [IO.File]::Open($path, 'Open', 'Read', 'Read') }
   'share-none' { $f = [IO.File]::Open($path, 'Open', 'Read', 'None') }
@@ -64,6 +70,10 @@ switch ($how) {
   'image-view' {
     $view = [OwHold]::Map($path, $true)
     if ($view -eq [IntPtr]::Zero) { throw "the image mapping was refused: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
+  }
+  'dir-share-read' {
+    $dirh = [OwHold]::Dir([IO.Path]::GetDirectoryName($path))
+    if ($dirh -eq [IntPtr](-1)) { throw "the folder was refused: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
   }
   'map' {
     $view = [OwHold]::Map($path, $false)
@@ -81,6 +91,7 @@ Start-Sleep -Milliseconds $ms
 if ($f) { $f.Close() }
 if ($mod -ne [IntPtr]::Zero) { [void][OwHold]::FreeLibrary($mod) }
 if ($view -ne [IntPtr]::Zero) { [void][OwHold]::UnmapViewOfFile($view) }
+if ($dirh -ne [IntPtr]::Zero) { [OwHold]::Close($dirh) }
 "let go $(Now)"
 `;
 

@@ -11,6 +11,8 @@
 //   file: the File instruction's own write (SetOverwrite try: skipped with the error flag if refused);
 //   rename: MoveFileExW to <name>.ow-old, no replace, then File at the original name.
 // The copy's sha256 is read before the holder and after it lets go, every run. Each row is printed.
+// Then hooks.nsh's program set-aside (OW_ProgramAside, OW_ProgramWritten, OW_ProgramBack), compiled into
+// the same installer, is run as the template runs it, timed, under the holders that matter.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -30,11 +32,12 @@ after(() => { if (work) removeFolder(work); });
 const PAYLOAD = 'the update lock, measured\n';
 
 /** The measuring installer, compiled once. */
-function compile(name) {
+function compile(name, hooks = false) {
   const payload = join(work, 'payload.txt');
   writeFileSync(payload, PAYLOAD);
   const out = join(work, name);
-  const r = spawnSync(MAKENSIS, ['-V2', `-DOUTFILE=${out}`, `-DPAYLOAD=${payload}`, NSI], { encoding: 'utf8' });
+  const withHooks = hooks ? [`-DHOOKS=${join(DESKTOP, 'src-tauri', 'nsis', 'hooks.nsh')}`] : [];
+  const r = spawnSync(MAKENSIS, ['-V2', `-DOUTFILE=${out}`, `-DPAYLOAD=${payload}`, ...withHooks, NSI], { encoding: 'utf8' });
   assert.equal(r.status, 0, `makensis: ${r.stdout}\n${r.stderr}`);
   return out;
 }
@@ -113,6 +116,7 @@ const HOLDERS = [
   ['opened for reading, shared with no one', 'share-none'],
   ['opened for reading, shared for reading and writing', 'share-readwrite'],
   ['mapped as data, no handle', 'map'],
+  ['the program\'s folder opened for reading, shared for reading only', 'dir-share-read'],
 ];
 
 /** Plants `how` on `target` for up to `seconds` (or until stopped); returns its stop. */
@@ -182,4 +186,106 @@ test('each way to the program\'s write, against each holder, measured, with the 
   assert.equal(c.rename_then_file, 'written');
   // the opens and the same-size end never change the file, under any holder
   for (const r of rows) assert.equal(r.opens_same && r.samesize_same, true, `${r.holder}: the file changed`);
+});
+
+// ---- the program set aside: hooks.nsh's OW_ProgramAside, OW_ProgramWritten and OW_ProgramBack ----
+// Compiled into the measuring installer and run as the template runs them, on a fresh copy each time.
+
+let asideExe = '';
+/** The measuring installer with the hooks, compiled once and run once on a free copy before any timed case
+ * (a new program's first start can be slowed by the machine's scanner, which would eat a short hold). */
+function asideInstaller() {
+  if (asideExe) return asideExe;
+  asideExe = compile('lock-aside.exe', true);
+  measure(asideExe, freshTarget(), ['/ASIDE', '/FILE']);
+  return asideExe;
+}
+const PAYLOAD_SHA = createHash('sha256').update(PAYLOAD).digest('hex');
+
+/** /ASIDE (and more) on a fresh copy under the holders `ways`, each held `seconds` (or until stopped). */
+async function aside(ways, flags, seconds = 120, prepare = () => {}) {
+  const exe = asideInstaller();
+  const target = freshTarget();
+  const before = sha(target);
+  await prepare(target);
+  const stops = [];
+  for (const how of ways) stops.push(await plant(how, target, seconds));
+  let m;
+  try { m = measure(exe, target, ['/ASIDE', ...flags]); } finally { for (const s of stops) await s(); }
+  const r = { ...m, before, now: sha(target), old: sha(target + '.ow-old') };
+  console.log(`${ways.join(' + ') || 'nothing'} ${flags.join(' ')}: ${JSON.stringify(m)}; the name now ${r.now === before ? 'the original' : r.now === PAYLOAD_SHA ? 'the new program' : r.now.slice(0, 16)}; .ow-old ${r.old === before ? 'the original' : r.old.slice(0, 16)}`);
+  return r;
+}
+
+test('OW_ProgramAside: nothing holds the program: set aside at once, written, and the old one gone', { skip }, async () => {
+  const r = await aside([], ['/FILE']);
+  assert.equal(r.aside, '1');
+  assert.ok(Number(r.aside_ms) < 1000, `${r.aside_ms} ms`);
+  assert.equal(r.file, 'written');
+  assert.equal(r.now, PAYLOAD_SHA);
+  assert.equal(r.aside_after, '0');
+  assert.equal(r.ow_old, 'absent');
+});
+
+test('OW_ProgramAside: mapped as data (the holder the app check does not see): set aside at once and written; the old one, if still held, kept byte for byte', { skip }, async () => {
+  const r = await aside(['map'], ['/FILE']);
+  assert.equal(r.aside, '1');
+  assert.ok(Number(r.aside_ms) < 1000, `${r.aside_ms} ms`);
+  assert.equal(r.file, 'written');
+  assert.equal(r.now, PAYLOAD_SHA);
+  if (r.ow_old === 'there') assert.equal(r.old, r.before, 'the old program as it was, for the next start to remove');
+});
+
+test('OW_ProgramAside: the program running from it: set aside and written; the old one stays while it runs', { skip }, async () => {
+  const r = await aside(['running'], ['/FILE']);
+  assert.equal(r.aside, '1');
+  assert.equal(r.file, 'written');
+  assert.equal(r.now, PAYLOAD_SHA);
+  assert.equal(r.old, r.before);
+});
+
+test('OW_ProgramAside: a handle without delete sharing for 3 s: it waits, then sets aside and writes', { skip }, async () => {
+  const r = await aside(['share-read'], ['/FILE'], 3);
+  assert.equal(r.aside, '1');
+  assert.ok(Number(r.aside_ms) >= 1500 && Number(r.aside_ms) < 15000, `${r.aside_ms} ms`);
+  assert.equal(r.file, 'written');
+  assert.equal(r.now, PAYLOAD_SHA);
+});
+
+test('OW_ProgramAside: the rename refused past the bound (the folder held) and the write refused (mapped as data): written in place is refused as before, the program untouched', { skip }, async () => {
+  const r = await aside(['dir-share-read', 'map'], ['/FILE'], 45);
+  assert.ok(Number(r.aside_ms) >= 30000 && Number(r.aside_ms) < 34000, `${r.aside_ms} ms`);
+  assert.equal(r.aside, '0');
+  assert.equal(r.file, 'refused');
+  assert.equal(r.ow_old, 'absent');
+  assert.equal(r.now, r.before, 'the program as it was');
+});
+
+test('OW_ProgramBack: an install that fails after the rename puts the old program back byte for byte', { skip }, async () => {
+  const r = await aside([], ['/BACK']);
+  assert.equal(r.aside, '1');
+  assert.equal(r.aside_after, '0');
+  assert.equal(r.ow_old, 'absent');
+  assert.equal(r.now, r.before);
+});
+
+test('OW_ProgramAside: an .ow-old an earlier update left is removed first, then the rename', { skip }, async () => {
+  const r = await aside([], ['/FILE'], 120, (t) => writeFileSync(t + '.ow-old', 'an earlier update left this\n'));
+  assert.equal(r.aside, '1');
+  assert.equal(r.file, 'written');
+  assert.equal(r.ow_old, 'absent');
+});
+
+test('OW_ProgramAside: an earlier .ow-old that cannot be removed: no rename, the program written in place as before', { skip }, async () => {
+  const stale = 'an earlier update left this, still held\n';
+  let held;
+  const r = await aside([], ['/FILE'], 120, async (t) => {
+    writeFileSync(t + '.ow-old', stale);
+    held = holdFile(t + '.ow-old', 120, { how: 'share-read' });
+    await held.held;
+  }).finally(() => held?.stop());
+  assert.equal(r.aside, '0');
+  assert.ok(Number(r.aside_ms) < 1000, `${r.aside_ms} ms`);
+  assert.equal(r.file, 'written');
+  assert.equal(r.old, createHash('sha256').update(stale).digest('hex'), 'the held one untouched');
 });

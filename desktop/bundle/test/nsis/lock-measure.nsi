@@ -10,7 +10,8 @@
 ;                       it is (SetEndOfFile, then FileEndOfFileInfo)
 ;   rename              with /RENAME: MoveFileExW to <target>.ow-old, no replace
 ;   createfile_truncate with /TRUNCATE: CreateFileW as File opens, TRUNCATE_EXISTING (empties it)
-;   wait_ms             with /WAIT and the hooks compiled in: how long OW_WaitProgram waited
+;   aside_ms, aside     with /ASIDE and the hooks compiled in: OW_ProgramAside, timed, and its state;
+;   aside_after, ow_old after File, OW_ProgramWritten (or with /BACK, OW_ProgramBack)
 ;   file                with /FILE: the File instruction's own write (SetOverwrite try: skipped with
 ;                       the error flag when its open is refused, never a question)
 ; makensis /DOUTFILE=<exe> /DPAYLOAD=<a small file> [/DHOOKS=<hooks.nsh>] lock-measure.nsi
@@ -130,20 +131,22 @@ Section
     ${EndIf}
   ${EndIf}
 
+  ; with /ASIDE and the hooks compiled in: OW_ProgramAside right before File (as the template does),
+  ; timed; then after File, OW_ProgramWritten, or with /BACK, OW_ProgramBack (a failed install)
+  StrCpy $R2 0
   !ifdef HOOKS
     ClearErrors
-    ${GetOptions} $R0 "/WAIT" $R1
+    ${GetOptions} $R0 "/ASIDE" $R1
     ${IfNot} ${Errors}
+      StrCpy $R2 1
+      ${GetParent} $Target $R3
+      ${GetFileName} $Target $R4
       System::Call 'kernel32::GetTickCount() i .r5'
-      !insertmacro OW_WaitProgram "$Target"
+      !insertmacro OW_ProgramAside "$R3" "$R4"
       System::Call 'kernel32::GetTickCount() i .r6'
       IntOp $6 $6 - $5
-      FileWrite $LogH "wait_ms=$6$\r$\n"
-      ${If} ${FileExists} $Target
-        FileWrite $LogH "after_wait=there$\r$\n"
-      ${Else}
-        FileWrite $LogH "after_wait=absent$\r$\n"
-      ${EndIf}
+      FileWrite $LogH "aside_ms=$6$\r$\n"
+      FileWrite $LogH "aside=$OwProgramAside$\r$\n"
     ${EndIf}
   !endif
 
@@ -159,6 +162,24 @@ Section
       FileWrite $LogH "file=written$\r$\n"
     ${EndIf}
   ${EndIf}
+
+  !ifdef HOOKS
+    ${If} $R2 = 1
+      ClearErrors
+      ${GetOptions} $R0 "/BACK" $R1
+      ${If} ${Errors}
+        !insertmacro OW_ProgramWritten "$R3" "$R4"
+      ${Else}
+        !insertmacro OW_ProgramBack "$R3" "$R4"
+      ${EndIf}
+      FileWrite $LogH "aside_after=$OwProgramAside$\r$\n"
+      ${If} ${FileExists} "$Target.ow-old"
+        FileWrite $LogH "ow_old=there$\r$\n"
+      ${Else}
+        FileWrite $LogH "ow_old=absent$\r$\n"
+      ${EndIf}
+    ${EndIf}
+  !endif
 
   FileClose $LogH
 SectionEnd

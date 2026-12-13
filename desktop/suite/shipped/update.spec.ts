@@ -216,66 +216,107 @@ async function updateWhileHeld(holdS: number, how = 'map'): Promise<HeldUpdate> 
 }
 
 // The pair's updater installs quiet (/S). Read on the runner with the program mapped as data and no
-// wait in the installer: the quiet installer asks nothing, and N+1 comes back only after the holder
-// lets go. These two rows hold that as it was read; the passive row below is the one a person meets.
-test('the update lock, quiet (the pair\'s updater): the program mapped as data 5 s past N\'s end: no question, N+1 back after the holder lets go', async () => {
+// set-aside in the installer, the quiet installer asked nothing, and N+1 came back only after the
+// holder let go (runs 49048683435 and 49053049235). With the program set aside before its write, N+1
+// comes back while the mapping still holds the old one.
+test('the update lock, quiet (the pair\'s updater): the program mapped as data 5 s past N\'s end: no question, N+1 back', async () => {
   const r = await updateWhileHeld(5);
   expect(r.version).toBe(`version ${N1}`);
   expect(r.questions, 'no question of the installer\'s').toEqual([]);
-  expect(r.backMs, 'N+1 back after the holder let go').toBeGreaterThanOrEqual(4500);
 });
 
-test('the update lock, quiet (the pair\'s updater): the program mapped as data 35 s past N\'s end: no question, N+1 back after the holder lets go', async () => {
+test('the update lock, quiet (the pair\'s updater): the program mapped as data 35 s past N\'s end: no question, N+1 back before the holder lets go', async () => {
   const r = await updateWhileHeld(35);
   expect(r.version).toBe(`version ${N1}`);
   expect(r.questions, 'no question of the installer\'s').toEqual([]);
-  expect(r.backMs, 'N+1 back after the holder let go').toBeGreaterThanOrEqual(34_500);
+  expect(r.backMs, 'N+1 back while the mapping still held the old program').toBeLessThan(34_000);
 });
+
+interface PassiveRun { code: number | null; questions: Question[]; owOldAtExit: boolean; ms: number }
 
 /**
  * The pair's updater installs quiet (/S); a person's runs passive (/P /UPDATE, the progress window),
  * where a refused write asks. So N+1's installer is started here as the passive updater starts it, on
- * N installed and closed, with the program mapped as data (no handle: the Restart Manager does not
- * list it) for 10 s from before the start; its questions read and, after the holder lets go, Retry.
+ * N installed and closed, with the program held in `ways` (scripts/hold-file.mjs) for `holdS` seconds
+ * from before its start; its questions read and, once the holders let go, answered Retry.
  */
-test('the update lock, passive as a person\'s update runs: the program mapped as data for 10 s, the installer writes it with no question', async () => {
+async function passiveWhileHeld(ways: string[], holdS: number): Promise<PassiveRun> {
   installN();
-  const hold = holdFile(INSTALLED, 10, { how: 'map' });
+  const holds = ways.map(how => holdFile(INSTALLED, holdS, { how }));
   const questions: Question[] = [];
   let code: number | null = null;
   let instPid = 0;
+  let owOldAtExit = false;
+  const t0 = Date.now();
   try {
-    await hold.held;
-    const t0 = Date.now();
+    for (const h of holds) await h.held;
     const inst = spawn(join(PAIR, `OnlyWorlds_${N1}_x64-setup.exe`), ['/P', '/UPDATE'], { stdio: 'ignore' });
     instPid = inst.pid!;
     const exited = new Promise<number | null>(r => inst.on('exit', c => r(c)));
     let done = false;
-    void exited.then(() => { done = true; });
+    void exited.then(() => { done = true; owOldAtExit = existsSync(INSTALLED + '.ow-old'); });
     const until = Date.now() + 180_000;
     while (!done && Date.now() < until) {
       await sleep(500);
-      const asking = () => dialogsOf(inst.pid!, true).find(d => d.texts.join(' ').includes('Error opening file for writing'));
+      const asking = () => dialogsOf(instPid, true).find(d => d.texts.join(' ').includes('Error opening file for writing'));
       const q = asking();
       if (!q) continue;
-      const buttons = q.buttons.length ? q.buttons : win32Buttons(inst.pid!);
-      questions.push({ pid: inst.pid!, afterGoneMs: Date.now() - t0, texts: q.texts, buttons });
+      const buttons = q.buttons.length ? q.buttons : win32Buttons(instPid);
+      questions.push({ pid: instPid, afterGoneMs: Date.now() - t0, texts: q.texts, buttons });
       console.log(`the passive installer's question (${Date.now() - t0} ms after its start): ${q.texts.join(' ')} [${buttons.join(', ')}]`);
-      await hold.letGo;
-      expect(pressDialog(inst.pid!, 'Retry'), 'Retry pressed').toBe(true);
+      for (const h of holds) await h.letGo;
+      expect(pressDialog(instPid, 'Retry'), 'Retry pressed').toBe(true);
       for (let i = 0; i < 20 && asking(); i++) await sleep(500);
     }
     code = await Promise.race([exited, sleep(1000).then(() => null)]);
-    console.log(`the passive installer: exit ${code}, ${Date.now() - t0} ms after its start; held ${hold.times.held}, let go ${hold.times.letGo ?? '(not yet)'}; asked ${questions.length} time(s)`);
+    console.log(`the passive installer (${ways.join(' + ')}, ${holdS} s): exit ${code}, ${Date.now() - t0} ms after its start; ${holds.map(h => `held ${h.times.held}, let go ${h.times.letGo ?? '(not yet)'}`).join('; ')}; asked ${questions.length} time(s); .ow-old at its exit: ${owOldAtExit ? 'there' : 'absent'}`);
   } finally {
-    await hold.stop();
+    for (const h of holds) await h.stop();
     // an installer still asking at the time limit is ended by the pid this check started
     if (instPid && code === null) spawnSync('taskkill', ['/PID', String(instPid), '/T', '/F']);
     for (const id of running()) spawnSync('taskkill', ['/PID', String(id), '/T', '/F']);
   }
-  expect(code, 'the installer finished').toBe(0);
+  return { code, questions, owOldAtExit, ms: Date.now() - t0 };
+}
+
+/** N+1 started hidden with its start's sweep after 1 s; its update.log after 8 s, then it is closed. */
+async function startSweeping(): Promise<string> {
+  const data = freshDir('pair-data');
+  const p = spawn(INSTALLED, [], { env: { ...process.env, OW_DESKTOP_HIDDEN: '1', OW_DESKTOP_DATA_DIR: data, OW_DESKTOP_SWEEP_AFTER_MS: '1000' }, stdio: 'ignore' });
+  await sleep(8000);
+  spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F']);
+  await sleep(1500);
+  return logOf(data);
+}
+
+test('the update lock, passive as a person\'s update runs: the program mapped as data for 10 s: set aside, written with no question; no .ow-old after N+1\'s start', async () => {
+  const r = await passiveWhileHeld(['map'], 10);
+  expect(r.code, 'the installer finished').toBe(0);
+  expect(r.questions, 'no question of the installer\'s').toEqual([]);
+  expect(r.ms, 'written without waiting for the holder').toBeLessThan(10_000);
   expect(versionOfInstalled(), 'N+1 is installed').toBe(`version ${N1}`);
-  expect(questions, 'no question of the installer\'s').toEqual([]);
+  const log = await startSweeping();
+  console.log(`N+1's start: ${log.trim().split(/\r?\n/).filter(l => l.includes('ow-old')).join(' | ') || '(no .ow-old line)'}`);
+  expect(existsSync(INSTALLED + '.ow-old'), 'no .ow-old after N+1\'s start').toBe(false);
+});
+
+test('the update lock: an .ow-old left beside the program is removed at the app\'s next start, and said in update.log', async () => {
+  // the installed N+1 of the row before; a stand-in for the old program a holder kept through the install
+  expect(existsSync(INSTALLED), 'N+1 installed by the row before').toBe(true);
+  writeFileSync(INSTALLED + '.ow-old', 'the old program, kept by a holder through the install\n');
+  const log = await startSweeping();
+  expect(existsSync(INSTALLED + '.ow-old')).toBe(false);
+  expect(log).toMatch(/removed OnlyWorlds-test\.exe\.ow-old \(the program an update set aside\)/);
+});
+
+test('the update lock, passive: the rename refused past the 30 s bound (the folder held) and the write refused (mapped as data), for 35 s: the installer\'s own question as before, and Retry finishes it', async () => {
+  const r = await passiveWhileHeld(['dir-share-read', 'map'], 35);
+  expect(r.questions.length, 'the installer\'s question').toBeGreaterThanOrEqual(1);
+  expect(r.questions[0].texts.join(' ')).toMatch(/Error opening file for writing/);
+  expect(r.questions[0].buttons).toEqual(expect.arrayContaining(['Abort', 'Retry', 'Ignore']));
+  expect(r.questions[0].afterGoneMs, 'asked only after the 30 s wait').toBeGreaterThanOrEqual(29_000);
+  expect(r.code, 'the installer finished').toBe(0);
+  expect(versionOfInstalled(), 'N+1 is installed').toBe(`version ${N1}`);
 });
 
 test('the world list after an update, in the data folder the identifier names (no OW_DESKTOP_DATA_DIR)', async () => {

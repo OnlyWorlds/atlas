@@ -412,7 +412,30 @@ fn sweep_later(app_name: String) {
         for line in sweep_in(&std::env::temp_dir(), &app_name, started) {
             log(&line);
         }
+        if let Some(line) = std::env::current_exe().ok().and_then(|exe| sweep_old_program(&exe)) {
+            log(&line);
+        }
     });
+}
+
+// ---- the old program an update set aside (the update lock, 2026-12-13) ----
+//
+// The installer renames the program to `<name>.ow-old` right before it writes the new one, and
+// removes it right after (src-tauri/nsis/hooks.nsh, OW_ProgramAside): a file mapped by another
+// program, a scanner's, refuses the write but not the rename. One still held then (the old process
+// not yet gone) stays, and goes here, at the next start: beside this program, by its own name, a
+// plain file only, never through a link (a link or a folder of that name is left as it is).
+fn sweep_old_program(exe: &std::path::Path) -> Option<String> {
+    let name = format!("{}.ow-old", exe.file_name()?.to_string_lossy());
+    let old = exe.with_file_name(&name);
+    let meta = fs::symlink_metadata(&old).ok()?;
+    if is_link(&meta) || !meta.is_file() {
+        return Some(format!("left {name}: not a plain file"));
+    }
+    Some(match fs::remove_file(&old) {
+        Ok(()) => format!("removed {name} (the program an update set aside)"),
+        Err(e) => format!("left {name} for the next start: {e}"),
+    })
 }
 
 /// A version as the plugin writes it (a `semver::Version`): `1.2.3`, then `-pre` and `+build`.
@@ -646,6 +669,64 @@ mod sweep_tests {
         assert!(said.is_empty(), "{said:?}");
         // the junction itself, removed as a link (rmdir on a junction never enters it)
         fs::remove_dir(&link).unwrap();
+        fs::remove_dir_all(&r).unwrap();
+    }
+
+    #[test]
+    fn the_set_aside_program_goes_at_the_next_start() {
+        let r = root("old");
+        let exe = r.join("OnlyWorlds.exe");
+        fs::write(&exe, b"new").unwrap();
+        assert_eq!(sweep_old_program(&exe), None, "nothing set aside: nothing said");
+        fs::write(r.join("OnlyWorlds.exe.ow-old"), b"old").unwrap();
+        let said = sweep_old_program(&exe).unwrap();
+        assert_eq!(said, "removed OnlyWorlds.exe.ow-old (the program an update set aside)");
+        assert!(!r.join("OnlyWorlds.exe.ow-old").exists() && exe.exists());
+        // another name is never touched
+        fs::write(r.join("Other.exe.ow-old"), b"x").unwrap();
+        assert_eq!(sweep_old_program(&exe), None);
+        assert!(r.join("Other.exe.ow-old").exists());
+        // a folder of that name stays
+        fs::create_dir(r.join("OnlyWorlds.exe.ow-old")).unwrap();
+        fs::write(r.join("OnlyWorlds.exe.ow-old").join("keep.txt"), b"keep").unwrap();
+        assert_eq!(sweep_old_program(&exe).unwrap(), "left OnlyWorlds.exe.ow-old: not a plain file");
+        assert!(r.join("OnlyWorlds.exe.ow-old").join("keep.txt").exists());
+        fs::remove_dir_all(&r).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_set_aside_program_never_through_a_link() {
+        let r = root("oldlink");
+        let exe = r.join("OnlyWorlds.exe");
+        let target = r.join("target");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("keep.txt"), b"keep").unwrap();
+        let link = r.join("OnlyWorlds.exe.ow-old");
+        let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&link).arg(&target).output().unwrap();
+        assert!(made.status.success(), "{made:?}");
+        assert_eq!(sweep_old_program(&exe).unwrap(), "left OnlyWorlds.exe.ow-old: not a plain file");
+        assert!(target.join("keep.txt").exists() && link.exists());
+        fs::remove_dir(&link).unwrap();
+        fs::remove_dir_all(&r).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_held_set_aside_program_stays_for_the_next_start() {
+        let r = root("oldheld");
+        let exe = r.join("OnlyWorlds.exe");
+        let old = r.join("OnlyWorlds.exe.ow-old");
+        fs::write(&old, b"old").unwrap();
+        {
+            // held open without delete sharing
+            use std::os::windows::fs::OpenOptionsExt;
+            let _held = fs::OpenOptions::new().read(true).share_mode(0x1).open(&old).unwrap();
+            let said = sweep_old_program(&exe).unwrap();
+            assert!(said.starts_with("left OnlyWorlds.exe.ow-old for the next start"), "{said}");
+            assert!(old.exists());
+        }
+        assert!(sweep_old_program(&exe).unwrap().starts_with("removed"));
         fs::remove_dir_all(&r).unwrap();
     }
 }
