@@ -1,6 +1,6 @@
 """Is the tour's world kept in the app's browser storage, as Atlas reads it at a start?
 
-Usage: read-tour-world.py <the app's data folder> <the world's name>
+Usage: read-tour-world.py <the app's data folder> <the world's name> [<its folder's name>]
 
 Reads two things a start leaves behind, never the window's title (the title comes from Atlas's
 registry, which lives in localStorage, so it can name a world whose files browser storage lost):
@@ -10,7 +10,10 @@ registry, which lives in localStorage, so it can name a world whose files browse
   nothing of the app's is written): exactly one entry with the world's name, kept in this browser,
   with no `cleared_at` (the mark Atlas's start sets on a world whose folder browser storage lost);
 - WebKit's origin private file system under `storage/`: exactly one origin folder, and in it
-  exactly one `FileSystem/browser-worlds/<the entry's folder>` holding files.
+  exactly one `FileSystem/browser-worlds/<the entry's folder>` holding files;
+- with a folder's name given, that the entry's folder is that one: the very world an earlier start
+  made, not one made again. (Atlas's tour, resumed at a start that finds its world's folder gone,
+  makes the world again under the same name and a new folder, and its title reads as before.)
 
 Prints what it read, one fact a line, and exits 0 when all hold, 1 otherwise.
 """
@@ -23,6 +26,7 @@ import sys
 import tempfile
 
 data, name = sys.argv[1], sys.argv[2]
+same = sys.argv[3] if len(sys.argv) > 3 else None
 ok = True
 
 
@@ -66,6 +70,8 @@ else:
                 bad(f"the entry is marked cleared at {entry['cleared_at']}: browser storage lost its folder")
             if entry.get("where") != "browser":
                 bad(f"the entry is kept {entry.get('where')!r}, not in this browser")
+            if same and (entry.get("folder") or {}).get("folder_name") != same:
+                bad(f"the entry's folder is {(entry.get('folder') or {}).get('folder_name')!r}, not {same!r}: the world was made again, not kept")
 
 # the origin private file system
 storage = os.path.join(data, "storage")

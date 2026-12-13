@@ -650,6 +650,13 @@ PY
     say "FAIL: the tour made no world (the window's title was ${TOURED:-empty})"
     fail=1
   fi
+  # the world start 3 made, by its folder's name: the later reads must find that very folder
+  section "the tour's world as start 3 left it"
+  MADE_READ="$(python3 "$HERE/read-tour-world.py" "$TOUR_DATA/com.onlyworlds.desktop" Hyperion 2>&1)"
+  echo "$MADE_READ" >>"$M"
+  MADE_DIR="$(echo "$MADE_READ" | sed -n 's/^entry: .* folder=\([^ ]*\) .*/\1/p')"
+  say "the tour's world folder made at start 3: ${MADE_DIR:-none}"
+  [ -n "$MADE_DIR" ] || { say "FAIL: start 3 left no tour world in browser storage"; fail=1; }
   linux_start 4 none
   if [ -n "$TOURED" ] && [ "$TOURED" != OnlyWorlds ] && [ "$TITLE" = "$TOURED" ]; then
     say "the window's title after the restart: $TITLE"
@@ -661,14 +668,15 @@ PY
   # browser storage lost: what start 4 read is read from the data folder it left (read-tour-world.py:
   # the registry entry, not marked cleared, and the one origin and world folder it names)
   section "the tour's world as start 4 read it"
-  if python3 "$HERE/read-tour-world.py" "$TOUR_DATA/com.onlyworlds.desktop" Hyperion >>"$M" 2>&1; then
-    say "the tour's world, kept in browser storage, is there after a restart, read from it"
+  if [ -n "$MADE_DIR" ] && python3 "$HERE/read-tour-world.py" "$TOUR_DATA/com.onlyworlds.desktop" Hyperion "$MADE_DIR" >>"$M" 2>&1; then
+    say "the tour's world, kept in browser storage, is there after a restart, read from it: $MADE_DIR"
   else
     say "FAIL: the tour's world is not in browser storage as start 4 left it (read-tour-world.py, above)"
     fail=1
   fi
   # the check's own proof: the world's folder taken out of browser storage, as if WebKit lost it,
-  # then a fifth start; the same read must now say the world is not there (whatever the title says)
+  # then a fifth start; the same read must now say that world is not there (whatever the title
+  # says: the tour makes its world again under the same name, in a new folder)
   section "planted: the tour's world folder removed from browser storage, then a fifth start"
   python3 - "$TOUR_DATA/com.onlyworlds.desktop/storage" <<'PY' >>"$M" 2>&1
 import glob, os, shutil, sys
@@ -678,7 +686,7 @@ for d in glob.glob(os.path.join(sys.argv[1], "*", "*", "FileSystem", "browser-wo
 PY
   linux_start 5 none
   say "the window's title at the fifth start: ${TITLE:-empty}"
-  if python3 "$HERE/read-tour-world.py" "$TOUR_DATA/com.onlyworlds.desktop" Hyperion >>"$M" 2>&1; then
+  if python3 "$HERE/read-tour-world.py" "$TOUR_DATA/com.onlyworlds.desktop" Hyperion "$MADE_DIR" >>"$M" 2>&1; then
     say "FAIL: the read found the tour's world after its folder was removed: it proves nothing"
     fail=1
   else
