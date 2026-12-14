@@ -287,15 +287,19 @@ if (mac) {
         for (const p of ours()) { const wins = await windowsOf(p.pid); if (wins.length) { shown = { ...p, wins }; break; } }
         if (!shown) await sleep(500);
       }
-      say(`a start of N+1 by APPIMAGE_EXTRACT_AND_RUN=1 with no update: ${shown ? `its program ${shown.pid}, unpacked copies now ${extracted().filter(p => !before.has(p)).join(', ') || 'none'}` : 'no window within 60 s'}`);
+      // the copy it runs from, read from its program's own file (the same content unpacks to the same
+      // folder name, so a copy the update left is used again)
+      let from = null;
+      try { from = (readlinkSync(`/proc/${shown?.pid}/exe`).match(/^(.*\/appimage_extracted_[0-9a-f]+)\//) || [])[1] ?? null; } catch { /* no program */ }
+      say(`a start of N+1 by APPIMAGE_EXTRACT_AND_RUN=1 with no update: ${shown ? `its program ${shown.pid} runs from ${from ?? 'no unpacked copy'}${from && before.has(from) ? ' (a copy the update left, used again)' : ''}` : 'no window within 60 s'}`);
       if (shown) {
         if (WAYLAND) await closeWindow(shown.pid);
         else spawnSync('python3', [join(DESKTOP, 'walk', 'lib', 'x.py'), 'close', shown.wins[0]]);
       }
       await until(() => nExit !== null, 30000, 'that start\'s runtime to end');
       await sleep(2000);
-      const mine = extracted().filter(p => !before.has(p));
-      say(`after its close: its runtime ended with ${nExit}; its unpacked copy ${mine.length ? 'left: ' + mine.map(described).join('; ') : 'removed'}`);
+      const mine = [...new Set([...extracted().filter(p => !before.has(p)), ...(from && existsSync(from) ? [from] : [])])];
+      say(`after its close: its runtime ended with ${nExit}; the copy it ran from ${from ? (existsSync(from) ? 'still there' : 'removed') : '(none read)'}; unpacked copies of this start left: ${mine.map(described).join('; ') || 'none'}; the temp folder's copies now: ${extracted().join(', ') || 'none'}`);
       for (const p of ours()) { try { process.kill(p.pid, 'SIGKILL'); } catch { /* gone */ } }
       if (nExit === null) { try { again.kill('SIGKILL'); } catch { /* gone */ } }
     }
