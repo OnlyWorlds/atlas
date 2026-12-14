@@ -18,5 +18,5 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           sudo apt-get update
-          sudo apt-get install -y weston libweston-9-dev wayland-utils python3-gi gir1.2-gtk-3.0 dbus-x11
+          sudo apt-get install -y weston libweston-9-dev python3-gi gir1.2-gtk-3.0 dbus-x11
       - run: bash desktop/walk/weston/probe/probe.sh

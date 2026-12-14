@@ -16,7 +16,7 @@ ctl() { python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.connec
 echo "== A: headless weston alone: its globals"
 weston --backend=headless-backend.so --use-pixman --width=1600 --height=1000 --socket=wl-a --idle-time=0 >"$OUT/weston-a.log" 2>&1 &
 WA=$!; sleep 2
-WAYLAND_DISPLAY=wl-a wayland-info 2>&1 | grep -E "interface:|capabilities|name:" | sed 's/^/  /'
+WAYLAND_DISPLAY=wl-a weston-info 2>&1 | grep -E "interface:|capabilities|name:" | sed 's/^/  /'
 kill $WA; wait $WA 2>/dev/null
 
 echo "== B: headless weston with walk-seat.so"
@@ -24,7 +24,7 @@ export OW_WESTON_WALK_SOCKET="$XDG_RUNTIME_DIR/walk-seat.sock"
 weston --backend=headless-backend.so --use-pixman --width=1600 --height=1000 --socket=wl-b --idle-time=0 --debug --modules="$OUT/walk-seat.so" >"$OUT/weston-b.log" 2>&1 &
 WB=$!; sleep 2
 export WAYLAND_DISPLAY=wl-b
-wayland-info 2>&1 | grep -E "wl_seat|capabilities|name:" | sed 's/^/  /'
+weston-info 2>&1 | grep -E "wl_seat|capabilities|name:" | sed 's/^/  /'
 echo "-- the GTK gate"
 : >"$OUT/gate.log"
 GDK_BACKEND=wayland python3 "$(dirname "$0")/gtk_gate.py" "$OUT/gate.log" >"$OUT/gate.out" 2>&1 &
