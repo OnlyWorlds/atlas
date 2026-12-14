@@ -107,7 +107,7 @@ describe('a read-only file met by a sync round', () => {
       .toBe(`OnlyWorlds kept an element this one links to, but ${CAUSE}, so Atlas could not put that link back there. Make it writable, then add the link again to keep it.`);
     // The world's own files: different rounds redo different writes, so no round is promised (gate M1).
     const world = lineOf(ro({ element_id: 'world', type: 'world' }));
-    expect(world.row).toBe("This world's folder, or a file in it, is read-only on your computer, so Atlas could not write this world's own files there. Make it writable.");
+    expect(world.row).toBe("This world's folder, or a file in it, was read-only on your computer, so Atlas could not write this world's own files there. Make it writable.");
     for (const local_step of [undefined, 'note', 'note_edit', 'put_back', 'remove', 'restore_links'] as const) {
       expect(lineOf(ro(local_step ? { local_step } : {})).row).not.toMatch(/another program|by itself/);
     }
