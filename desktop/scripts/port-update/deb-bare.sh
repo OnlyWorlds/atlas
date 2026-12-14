@@ -44,7 +44,11 @@ for p in gstreamer1.0-plugins-base gstreamer1.0-plugins-good; do say "what $p as
 BIN="$(dpkg -L "$PKG" | grep '^/usr/bin/' | head -1)"
 verdict=1
 for v in "$@"; do
-  if [ "$v" != none ]; then
+  if [ "${v#-}" != "$v" ]; then
+    # CONTROL (never merged): the plugins taken away after the install, as if nothing had brought them
+    echo "--- removing ${v#-} ---" >>"$LOG"
+    sudo dpkg --remove --force-depends $(echo "${v#-}" | tr ',' ' ') >>"$LOG" 2>&1
+  elif [ "$v" != none ]; then
     echo "--- adding $v ---" >>"$LOG"
     # shellcheck disable=SC2046
     apt_ install -y --no-install-recommends $(echo "$v" | tr ',' ' ')

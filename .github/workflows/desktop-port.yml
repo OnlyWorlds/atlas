@@ -436,7 +436,7 @@ jobs:
         id: bare
         if: ${{ !cancelled() }}
         continue-on-error: true
-        run: bash desktop/scripts/port-update/deb-bare.sh "$RUNNER_TEMP/deb-evidence/bare" none
+        run: bash desktop/scripts/port-update/deb-bare.sh "$RUNNER_TEMP/deb-evidence/bare" none -gstreamer1.0-plugins-good -gstreamer1.0-plugins-base
       - name: the evidence (text and pictures, never a run file)
         if: always()
         uses: actions/upload-artifact@v4
