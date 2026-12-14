@@ -76,6 +76,15 @@ try {
   if (mode === 'x11-scale2') check(s === 2, `GDK_SCALE=2 reaches the pages (devicePixelRatio ${s})`);
   check(atlas.w === chrome.w, `Atlas's view is the window's width (${atlas.w} = ${chrome.w})`);
   check(atlas.h === chrome.h - TOP - FOOT, `Atlas's view fills below the top bar and above the strip (${atlas.h} = ${chrome.h} - ${TOP} - ${FOOT})`);
+  // the window page's own strip, placed from the shell's rectangle (desktop/window, layout()): its
+  // top must be where Atlas's place ends, inside the page
+  const page = await app.evalChrome(() => {
+    const st = getComputedStyle(document.documentElement);
+    const strip = document.getElementById('strip')?.getBoundingClientRect();
+    return { atlasTop: st.getPropertyValue('--atlas-top').trim(), stripTop: st.getPropertyValue('--strip-top').trim(), strip: strip ? { top: strip.top, height: strip.height } : null, text: document.getElementById('strip')?.innerText.replace(/\s+/g, ' ').trim() ?? null, h: innerHeight };
+  });
+  say('the window page\'s layout:', page);
+  check(Boolean(page.strip) && page.strip.top === chrome.h - FOOT && page.strip.height === FOOT, `the window page's strip sits at ${chrome.h - FOOT}, ${FOOT} high (read ${page.strip ? `${page.strip.top}, ${page.strip.height} high` : 'none'}; --strip-top ${page.stripTop})`);
   picture(`views-${mode}-first-screen.png`);
   await app.viewPicture(`views-${mode}-atlas-view.png`, app.atlasHandle);
   await app.viewPicture(`views-${mode}-window-page.png`, app.chromeHandle);
