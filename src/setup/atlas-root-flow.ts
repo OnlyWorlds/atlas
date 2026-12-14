@@ -638,9 +638,11 @@ export async function releasePriorWorld(): Promise<void> {
 
 export async function scaffoldWorldInRoot(
   name: string,
-  // Sample-world path: scaffold under an explicit parent handle
-  // (OPFS on first launch) instead of the atlas root — no folder pick, no
-  // permission prompt (OPFS needs none).
+  // Scaffold under an explicit parent folder instead of the atlas root: no
+  // folder pick, no permission prompt. The store made here is on the disk
+  // (`onDisk`: a file there that refuses is read-only, never retried), so the
+  // parent is a folder on the disk. No caller in the app passes one today;
+  // tests pass one in memory, where nothing refuses a write.
   parentOverride?: { handle: FileSystemDirectoryHandle; label: string },
   // Import round-trip: adopt the exported world id verbatim instead of minting
   // a fresh one, so a world re-imported into atlas keeps its identity and any
@@ -800,7 +802,7 @@ export async function createWorldFromImportedData(
   opts: {
     name?: string;
     onProgress?: (p: ApplyProgress) => void;
-    /** Scaffold under this handle instead of the atlas root (sample world / OPFS). */
+    /** Scaffold under this folder on the disk instead of the atlas root (`scaffoldWorldInRoot`'s `parentOverride`). */
     parentHandle?: { handle: FileSystemDirectoryHandle; label: string };
     /** ONLY the bundled sample world sets this. */
     demo?: boolean;

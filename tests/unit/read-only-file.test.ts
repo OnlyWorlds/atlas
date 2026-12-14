@@ -61,12 +61,12 @@ beforeEach(() => setBusyRetryDelaysForTests([0, 0, 0, 0]));
 afterEach(() => setBusyRetryDelaysForTests(null));
 
 describe('openWritable: the open of a write', () => {
-  it('on the disk, a refusal at the open is a read-only file, with the refusal kept', async () => {
+  it('on the disk, a refusal at the open is a read-only file, the refusal its cause', async () => {
     const raw = readOnly();
     const err = await openWritable(fileHandle(raw), { onDisk: true }).catch(e => e);
     expect(err).toBeInstanceOf(FileReadOnlyError);
     expect(err.name).toBe('FileReadOnlyError');
-    expect(err.refusal).toBe(raw);
+    expect(err.cause).toBe(raw);
     expect(isFileBusyError(err)).toBe(false);
   });
 

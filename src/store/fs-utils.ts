@@ -227,12 +227,12 @@ export function isFileBusyError(err: unknown): boolean {
  * is read-only. Never busy: no wait makes it writable, so it is never retried.
  */
 export class FileReadOnlyError extends Error {
-  /** The refusal as the disk said it (its name and message, for the details). */
-  readonly refusal: unknown;
-  constructor(refusal: unknown) {
+  /** The refusal as the disk said it (its name and message), as the standard `cause`. */
+  readonly cause: unknown;
+  constructor(cause: unknown) {
     super('A file in this folder is read-only.');
     this.name = 'FileReadOnlyError';
-    this.refusal = refusal;
+    this.cause = cause;
   }
 }
 
@@ -253,13 +253,22 @@ export function isFileHeldOrReadOnly(err: unknown): boolean {
  * Open a file for writing (a fresh writable: the old bytes are never kept).
  *
  * On the disk (`onDisk`: a world in a folder, or a file the person picked),
- * a NoModificationAllowedError at the open is the file or its folder refusing
- * to be written, never a hold: the desktop shell and Chrome both answer a
- * read-only file there (Chrome checks the file's read-only bit or attribute
- * before the write opens), and a file another program holds opens fine and
+ * a NoModificationAllowedError at the open is read as the file or its folder
+ * refusing to be written, and thrown as FileReadOnlyError, never retried.
+ *
+ * Measured: in the desktop shell on Linux and on Windows, a read-only file
+ * answers it at the open, and a file another program holds opens fine and
  * fails at `close()` (InvalidStateError) or at a read (NotReadableError).
- * Measured on the shell on Linux and on Windows, and in Chrome 158 on Windows
- * (desktop/measurements/chrome-busy.json). It is thrown as FileReadOnlyError.
+ * Read, not run, in Chromium's source: Chrome checks the file's read-only bit
+ * or attribute before the write opens and answers the same name; Chrome 158
+ * on Windows measured the read-only file and the holds
+ * (desktop/measurements/chrome-busy.json).
+ *
+ * Not measured, and read as read-only here with no retry: the desktop shell
+ * staging its journal record or its staging file while another program holds
+ * one (desktop/src-tauri/src/errors.rs names a sharing violation while staging
+ * NoModificationAllowedError), and Chrome while its own `removeEntry` or
+ * `move` of the same file holds it.
  *
  * In browser storage the same name stays as it is: there another Atlas tab's
  * write, or a stale writer, refuses an open as well, and it passes.
