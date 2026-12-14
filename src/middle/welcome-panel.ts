@@ -50,21 +50,24 @@ function localStorageFlag(key: string): boolean {
  * paused, the still as its poster (`rest`), and a video that had already played reloaded, which
  * shows the poster again; playback is never started, so the poster stays. Cleared while the
  * landing is open: it plays again, unless it cannot play at all (the app's error, which keeps the
- * still). Followed for as long as the video is in the page: the query's listener goes with it.
+ * still). Followed while the video is in the page: the returned function removes the query's
+ * listener, and the landing calls it whenever it rebuilds or unmounts.
  */
-export function keepSigilStillWhenReduced(video: HTMLVideoElement, rest: () => void): void {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+export function keepSigilStillWhenReduced(video: HTMLVideoElement, rest: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {};
   const query = window.matchMedia('(prefers-reduced-motion: reduce)');
   const still = (): void => {
     video.autoplay = false;
     video.pause();
     rest();
-    if (video.currentTime > 0) video.load();
+    // Played at all (a loop back at 0 included): reloaded, so the poster shows, never frame 0.
+    if ((video.played?.length ?? 0) > 0 || video.currentTime > 0) video.load();
   };
   if (query.matches) still();
+  const stop = (): void => { query.removeEventListener?.('change', changed); };
   const changed = (): void => {
     if (!video.isConnected) {
-      query.removeEventListener?.('change', changed);
+      stop();
       return;
     }
     if (query.matches) still();
@@ -74,6 +77,7 @@ export function keepSigilStillWhenReduced(video: HTMLVideoElement, rest: () => v
     }
   };
   query.addEventListener?.('change', changed);
+  return stop;
 }
 
 export function mountWelcomePanel(target: HTMLElement): () => void {
@@ -85,6 +89,9 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
   // Active listener for the grounded state's sidebar-hover detail zone;
   // re-renders replace it, unmount clears it.
   let hoverCleanup: (() => void) | null = null;
+  // The sigil's reduced-motion listener: removed whenever the landing is rebuilt or left.
+  let sigilCleanup: (() => void) | null = null;
+  const dropSigil = (): void => { sigilCleanup?.(); sigilCleanup = null; };
   // What the landing was last built from: a notify that leaves it the
   // same (the account list loading, a row opening) repaints only the account
   // block, so the sigil does not restart and the storage probe's edits stay.
@@ -131,7 +138,7 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
     const grounded = isAtlasGrounded(state);
     // The tour too: a replay exited before its world exists comes
     // back to a landing whose tour button still says "Starting…".
-    if (grounded || active || (!atlasRoot && atlasRootRecoverable) || isTourFlagActive()) landingKey = null;
+    if (grounded || active || (!atlasRoot && atlasRootRecoverable) || isTourFlagActive()) { landingKey = null; dropSigil(); }
     const bare = !grounded && !active && !isTourFlagActive();
     document.body.classList.toggle('atlas-preroot', bare);
 
@@ -209,6 +216,7 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
       }
       landingKey = key;
       lastAccountBlock = accountBlock;
+      dropSigil();
       // 1.17: a world can live in this browser,
       // so every browser gets "start a world" (the dialog asks where on
       // Chromium) and "other ways in" (the chooser: bring one down, view a
@@ -300,7 +308,7 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
       }
       // With reduced motion set on the person's computer the logo stands still, on its still (the
       // web and the app alike). Read again whenever the setting changes.
-      if (sigil) keepSigilStillWhenReduced(sigil, rest);
+      if (sigil) sigilCleanup = keepSigilStillWhenReduced(sigil, rest);
       const tourBtn = root.querySelector<HTMLButtonElement>('[data-action="start-tour"]')!;
       // A window that refuses browser storage (a Firefox private window), or
       // whose storage is full, says why up front rather than on a click
@@ -521,6 +529,7 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
   return () => {
     hoverCleanup?.();
     hoverCleanup = null;
+    dropSigil();
     document.body.classList.remove('atlas-preroot');
     unsub();
   };

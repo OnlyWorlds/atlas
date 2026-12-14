@@ -13,7 +13,8 @@
 //! An overlay child adds nothing to the window's least size, so the window still shrinks to its own.
 
 use gtk::prelude::*;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::{AppHandle, Webview};
 use webkit2gtk::WebView;
 
@@ -22,17 +23,24 @@ use crate::panel::Rect;
 thread_local! {
     /// The app's page's view, between its `with_webview` and Atlas's (both on the main thread, in order).
     static CHROME: RefCell<Option<WebView>> = const { RefCell::new(None) };
-    /// The overlay's last allocation in logical pixels (main thread only): the window page's own size.
-    static PAGE: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
 }
+
+/// The overlay's last allocation in logical pixels, the window page's own size: width in the high
+/// 32 bits, height in the low, 0 before the first. Written on the main thread (size-allocate), read
+/// from any thread that places the views (the test build's drawn switch calls `place` off it).
+static PAGE: AtomicU64 = AtomicU64::new(0);
 
 /// The window page's own size in device pixels at scale `s`: the overlay's last allocation, which is
 /// the window's content and nothing else. The window's inner size is not: under Wayland GTK draws the
 /// window's title bar and shadow itself, and the inner size counts them (measured under a headless
-/// weston: 949 high for an 860-high page, so the page's strip was placed below it). None off the main
-/// thread, and before GTK has allocated the overlay (`shell::place` then keeps the inner size).
+/// weston: 949 high for an 860-high page, so the page's strip was placed below it). None before GTK
+/// has allocated the overlay (`shell::place` then keeps the inner size).
 pub fn page_size(s: f64) -> Option<(u32, u32)> {
-    let (w, h) = PAGE.with(Cell::get)?;
+    let packed = PAGE.load(Ordering::Acquire);
+    if packed == 0 {
+        return None;
+    }
+    let (w, h) = ((packed >> 32) as i32, (packed & 0xFFFF_FFFF) as i32);
     let s = if s > 0.0 { s } else { 1.0 };
     Some(((w as f64 * s).round() as u32, (h as f64 * s).round() as u32))
 }
@@ -43,7 +51,8 @@ fn note_page(w: i32, h: i32) -> bool {
     if w <= 1 || h <= 1 {
         return false;
     }
-    PAGE.with(|p| p.replace(Some((w, h))) != Some((w, h)))
+    let packed = ((w as u32 as u64) << 32) | (h as u32 as u64);
+    PAGE.swap(packed, Ordering::AcqRel) != packed
 }
 
 /// Atlas's margins in logical pixels, from its rectangle in device pixels (`shell::layout`) in a
@@ -132,8 +141,9 @@ mod tests {
         assert_eq!(page_size(2.0), Some((2560, 1720)));
         assert!(note_page(1000, 700));
         assert_eq!(page_size(1.25), Some((1250, 875)));
-        // another thread has no page: `shell::place` keeps the window's inner size there
-        assert_eq!(std::thread::spawn(|| page_size(1.0)).join().unwrap(), None);
+        // another thread reads the same page: `place` called off the main thread (the test build's
+        // drawn switch) never falls back to the inner size, which counts Wayland's title bar
+        assert_eq!(std::thread::spawn(|| page_size(1.0)).join().unwrap(), Some((1000, 700)));
     }
 
     #[test]

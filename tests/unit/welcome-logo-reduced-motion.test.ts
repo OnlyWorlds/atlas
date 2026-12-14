@@ -43,6 +43,8 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+let unmountLast: (() => void) | null = null;
+
 async function landing(shell: boolean): Promise<HTMLVideoElement> {
   vi.stubEnv('VITE_ATLAS_SHELL', shell ? '1' : '');
   vi.resetModules();
@@ -54,7 +56,7 @@ async function landing(shell: boolean): Promise<HTMLVideoElement> {
   patchSlice('active', null);
   const host = document.createElement('div');
   document.body.appendChild(host);
-  mountWelcomePanel(host);
+  unmountLast = mountWelcomePanel(host);
   const video = host.querySelector<HTMLVideoElement>('video.atlas-landing-sigil');
   expect(video, 'the landing draws its logo video').not.toBeNull();
   return video!;
@@ -124,5 +126,24 @@ describe('the logo under reduced motion', () => {
     setReduce(true);
     expect(listeners.length).toBe(0);
     expect(paused).not.toHaveBeenCalled();
+  });
+
+  it('leaving the landing removes its listener at once, and a landing mounted again holds one', async () => {
+    await landing(false);
+    expect(listeners.length).toBe(1);
+    unmountLast!();
+    expect(listeners.length, 'the unmount removes it with no change of the setting').toBe(0);
+    document.body.innerHTML = '';
+    await landing(false);
+    expect(listeners.length).toBe(1);
+  });
+
+  it('a video that has played but stands at 0 (a loop back at its start) is reloaded, so the still shows, not the black frame', async () => {
+    const video = await landing(false);
+    Object.defineProperty(video, 'played', { configurable: true, value: { length: 1 } });
+    setReduce(true);
+    expect(video.currentTime).toBe(0);
+    expect(loaded).toHaveBeenCalledTimes(1);
+    expect(video.getAttribute('poster')).toBe('/ow-logo-still.webp');
   });
 });
