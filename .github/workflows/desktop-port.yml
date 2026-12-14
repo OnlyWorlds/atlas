@@ -7,9 +7,10 @@
 # reply: yes with nothing unsaved, no while the person keeps unsaved work). The parts not yet ported
 # stay stubbed behind `cfg`. The bundle job builds the unsigned run files and starts each once.
 # The linux-walk job drives Atlas inside the Linux test build through WebDriver (tauri-driver with
-# WebKitWebDriver, desktop/walk): a person's first hour, then the window's two views measured under
-# X11, X11 at GDK_SCALE=2 and Wayland. The update job makes N and N+1 of the test build on macOS and
-# Linux and reads the update from one to the other (desktop/scripts/port-update).
+# WebKitWebDriver, desktop/walk): a person's first hour, its close gate again under Wayland, then
+# the window's two views measured under X11, X11 at GDK_SCALE=2 and Wayland. The update job makes N
+# and N+1 of the test build on macOS and Linux and reads the update from one to the other
+# (desktop/scripts/port-update), on Linux under X11 and Wayland, then without FUSE as a measure.
 # It ships nothing (no run file leaves the runner), signs nothing and uses no secret (the update's
 # key is a throwaway made inside the run).
 # The service is not part of the shell's build off Windows, so its list is not made here.
@@ -162,7 +163,8 @@ jobs:
   # weston) goes on after a failure with a warning. The close gate is walked under Wayland too, on a
   # headless weston given a seat with a keyboard and the compositor's own close by a small module
   # (desktop/walk/weston/walk-seat.c, built here against libweston-9-dev): the close is weston's
-  # xdg_toplevel close, Escape a key on that seat's keyboard to the dialog holding its focus.
+  # xdg_toplevel close, Escape a key on that seat's keyboard to the dialog holding its focus. It
+  # blocks, as the walk does (green twice on one head first).
   linux-walk:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -206,13 +208,7 @@ jobs:
       - name: the close gate under Wayland (a headless weston with the walk's seat)
         id: wayland-close
         if: ${{ !cancelled() }}
-        continue-on-error: true
         run: bash desktop/walk/walk.sh walk wayland
-      - name: the close gate under Wayland's warning (not blocking yet)
-        if: ${{ !cancelled() && steps.wayland-close.outcome == 'failure' }}
-        run: |
-          echo "::warning title=The close gate under Wayland::not green (walk.txt and wayland.tap.txt in the evidence artifact)"
-          echo "### The close gate under Wayland: not green (not blocking yet)" >>"$GITHUB_STEP_SUMMARY"
       - name: the views under X11
         id: x11
         if: ${{ !cancelled() }}
@@ -256,8 +252,8 @@ jobs:
   # ~/Applications, a feed on 127.0.0.1 offering N+1, the offer taken, the app back as N+1 by its
   # own version line, nothing of N's download left. Linux replaces the AppImage in place; macOS
   # unpacks the .app.tar.gz over the .app (ad hoc signed). On Linux the same pair is read again under
-# Wayland (a headless weston with the walk's seat), then, as a measure that never blocks, with FUSE
-# taken away. Only text and pictures are kept.
+# Wayland (a headless weston with the walk's seat; blocking, green twice on one head first), then,
+# as a measure that never blocks, with FUSE taken away. Only text and pictures are kept.
   update:
     strategy:
       fail-fast: false
@@ -305,18 +301,12 @@ jobs:
       - name: the update from N to N+1 under Wayland (a headless weston with the walk's seat)
         id: update-wayland
         if: runner.os == 'Linux' && !cancelled()
-        continue-on-error: true
         working-directory: desktop
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/desktop-target
         run: |
           mkdir -p "$RUNNER_TEMP/update-evidence"
           bash -c '. walk/weston/weston.sh; eval "$(dbus-launch --sh-syntax)"; weston_up "$RUNNER_TEMP/update-evidence/weston-update.log" seat || exit 1; node scripts/port-update/run-pair.mjs "$RUNNER_TEMP/update-evidence" --no-build; c=$?; weston_down; exit $c'
-      - name: the update under Wayland's warning (not blocking yet)
-        if: runner.os == 'Linux' && !cancelled() && steps.update-wayland.outcome == 'failure'
-        run: |
-          echo "::warning title=The update under Wayland::not green (update-linux-wayland.txt in the evidence artifact)"
-          echo "### The update under Wayland: not green (not blocking yet)" >>"$GITHUB_STEP_SUMMARY"
       # A measure, never blocking: the same pair under X11 with FUSE taken away, last, since it removes
       # packages from the runner. (a) libfuse2 removed, as new Ubuntu ships it (fuse3 left); (b) no
       # FUSE at all, fusermount and fusermount3 removed too. N is started plainly first; only if that
