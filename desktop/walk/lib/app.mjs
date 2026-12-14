@@ -186,7 +186,15 @@ export async function launchApp(opts = {}) {
       while (Date.now() < until) {
         for (const el of await s.findAll('css selector', css)) {
           const t = text === undefined ? '' : (await s.text(el).catch(() => '')).trim();
-          if (text === undefined || (exact ? t === text : t.includes(text))) { await s.click(el); return; }
+          if (text === undefined || (exact ? t === text : t.includes(text))) {
+            // a list that renders again between the find and the click leaves the element stale, or
+            // not yet interactable: found again on the next pass (case 2's flake, both kinds measured)
+            try { await s.click(el); return; } catch (e) {
+              if (!/stale element|not interactable/.test(String(e && e.message))) throw e;
+              say(`click on ${css}: ${String(e.message).match(/stale element|not interactable/)[0]}, found again`);
+              break;
+            }
+          }
         }
         await sleep(250);
       }
