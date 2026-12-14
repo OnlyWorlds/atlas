@@ -156,7 +156,7 @@ if (NOFUSE) {
     say('the plain start: N runs (FUSE is not needed for it)');
     nProc = plain;
   } else {
-    say(`the plain start: N does not run (exit ${nExit ?? 'none yet'}); what it printed, the person's terminal and nothing else (a double click shows nothing):\n${plainLog.trim().split('\n').slice(0, 20).join('\n')}`);
+    say(`the plain start: N does not run (exit ${nExit ?? 'none yet'}); what it printed (to a terminal; what a file manager shows of it is not read here):\n${plainLog.trim().split('\n').slice(0, 20).join('\n')}`);
     if (nExit === null) { try { plain.kill('SIGKILL'); } catch { /* gone */ } await until(() => nExit !== null, 5000, 'the plain start to end'); }
     appendFileSync(nLog, '\n--- the start with APPIMAGE_EXTRACT_AND_RUN=1 ---\n');
     nProc = startN({ APPIMAGE_EXTRACT_AND_RUN: '1' });
@@ -275,6 +275,30 @@ if (mac) {
     const unpacked = extracted();
     check(unpacked.length === 0, `no unpacked copy of the app left in the temp folder after N+1's close${unpacked.length ? ': ' + unpacked.map(described).join('; ') : ''}`);
     for (const p of left) { try { process.kill(p.pid, 'SIGKILL'); } catch { /* gone */ } }
+    if (NOFUSE && unpacked.length) {
+      // left by the update's relaunch, or by every start by this road? N+1 started once more the same
+      // way, no update in between, closed as a person closes it, and the temp folder read again
+      const v = spawnSync(bin, ['--appimage-version'], { encoding: 'utf8', timeout: 10000 });
+      say(`the runtime says: ${`${v.stdout || ''}${v.stderr || ''}`.trim() || '(nothing)'}`);
+      const before = new Set(extracted());
+      const again = startN({ APPIMAGE_EXTRACT_AND_RUN: '1' });
+      let shown = null;
+      for (const t = Date.now() + 60000; Date.now() < t && !shown;) {
+        for (const p of ours()) { const wins = await windowsOf(p.pid); if (wins.length) { shown = { ...p, wins }; break; } }
+        if (!shown) await sleep(500);
+      }
+      say(`a start of N+1 by APPIMAGE_EXTRACT_AND_RUN=1 with no update: ${shown ? `its program ${shown.pid}, unpacked copies now ${extracted().filter(p => !before.has(p)).join(', ') || 'none'}` : 'no window within 60 s'}`);
+      if (shown) {
+        if (WAYLAND) await closeWindow(shown.pid);
+        else spawnSync('python3', [join(DESKTOP, 'walk', 'lib', 'x.py'), 'close', shown.wins[0]]);
+      }
+      await until(() => nExit !== null, 30000, 'that start\'s runtime to end');
+      await sleep(2000);
+      const mine = extracted().filter(p => !before.has(p));
+      say(`after its close: its runtime ended with ${nExit}; its unpacked copy ${mine.length ? 'left: ' + mine.map(described).join('; ') : 'removed'}`);
+      for (const p of ours()) { try { process.kill(p.pid, 'SIGKILL'); } catch { /* gone */ } }
+      if (nExit === null) { try { again.kill('SIGKILL'); } catch { /* gone */ } }
+    }
   } else check(false, 'N+1 found');
 }
 server.close();
