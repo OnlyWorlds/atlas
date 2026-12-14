@@ -94,7 +94,13 @@ export class ToastManager {
     // autosave) replaces the one on screen instead of stacking three of it.
     // The newer one wins: its buttons hold the newest retry.
     if (opts.dedupeKey) {
-      for (const t of this.toasts.filter(t => t.opts.dedupeKey === opts.dedupeKey && t.type === type && t.message === message)) this.removeToast(t.id);
+      const same = this.toasts.filter(t => t.opts.dedupeKey === opts.dedupeKey && t.type === type && t.message === message);
+      // With no buttons and no details there is nothing newer to hold: the one
+      // on screen stays as it is, never taken down and shown again (a save
+      // the live folder's pass tried again, refused the same way).
+      const plain = (o: ToastOptions) => !(o.actions?.length) && !o.details;
+      if (same.length > 0 && plain(opts) && same.every(t => plain(t.opts))) return;
+      for (const t of same) this.removeToast(t.id);
     }
     const toast: Toast = {
       id: `toast-${Date.now()}-${Math.random()}`,

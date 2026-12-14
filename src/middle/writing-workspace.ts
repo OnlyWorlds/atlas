@@ -143,8 +143,9 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
   // older text never overwrites a newer one.
   const latestSave = new Map<string, number>();
   let saveSeq = 0;
-  // The desktop shell's build: saves that did not reach the folder, counted for its close gate.
-  let persistFailures = 0;
+  // The desktop shell's build: the saves that did not reach the folder, counted
+  // for its close gate, and the last one's error (already said by its toast).
+  let persistFailure: { n: number; err: unknown } = { n: 0, err: null };
   // Track last-seen elements array reference so we only rebuild the autolink
   // index (and dispatch a tx) when state.data.elements actually swaps.
   let lastSeenElementsRef: Element[] | null = null;
@@ -493,11 +494,17 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
       }
     }
     // The desktop shell's build: the leave flush rejects when its text did
-    // not reach the folder, so the shell's close waits (contract §8).
+    // not reach the folder, so the shell's close waits (contract §8). It
+    // rejects with the save's own error, which its toast already said
+    // (`showProblem` marks it shown), so the flush does not say it again: a
+    // stand-in error here was said a second time, as a problem Atlas "did not
+    // expect". Not left to the adapter's write watch alone: a save refused
+    // before any write (a damaged file, a refusal by the store) writes nothing
+    // the watch could see.
     if (import.meta.env.VITE_ATLAS_SHELL) {
-      const failedBefore = persistFailures;
+      const failedBefore = persistFailure.n;
       return flushPendingSave().then(() => {
-        if (persistFailures !== failedBefore) throw new Error('The scene did not save.');
+        if (persistFailure.n !== failedBefore) throw persistFailure.err;
       });
     }
     return flushPendingSave();
@@ -604,7 +611,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
       // sync dot (sets data-state via local_updated_at vs server_updated_at)
       // is now the single source of truth for save/sync visual feedback.
     } catch (err) {
-      if (import.meta.env.VITE_ATLAS_SHELL) persistFailures++;
+      if (import.meta.env.VITE_ATLAS_SHELL) persistFailure = { n: persistFailure.n + 1, err };
       console.error('[writing-workspace] save failed', err);
       showProblem(err, {
         doing: 'saving this scene',

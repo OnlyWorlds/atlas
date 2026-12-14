@@ -318,7 +318,7 @@ export async function openWorldFolder(
     const lines = meta as Record<string, unknown>;
     if (restore.api && ('source' in lines || 'exported_as' in lines)) {
       const { source: _source, exported_as: _slice, ...rest } = lines;
-      await writeJsonAtomic(picked, 'world.json', rest);
+      await writeJsonAtomic(picked, 'world.json', rest, { onDisk: true });
     }
     await storeHandle(restore.folder.handle_key, picked);
     const adopted = updateWorldEntry(getState().registry, restore.id, {
@@ -402,7 +402,7 @@ async function resolveOrCreateRoot(picked: FileSystemDirectoryHandle): Promise<F
   await writeJsonAtomic(newChild, ATLAS_ROOT_MARKER, {
     version: 1,
     created_at: new Date().toISOString(),
-  });
+  }, { onDisk: true });
   return newChild;
 }
 
@@ -692,7 +692,7 @@ export async function scaffoldWorldInRoot(
   const handleKey = `world-${worldUuid}`;
   await storeHandle(handleKey, worldHandle);
 
-  const store = new FsFolderStore();
+  const store = new FsFolderStore({ onDisk: true });
   await store.open(worldHandle);
 
   return { store, worldUuid, subName, handleKey, rootFolderName: rootLabel };
@@ -1175,7 +1175,7 @@ export async function linkExistingApiWorldInRoot(
 
   // Open FolderStore + write meta with api credentials so reload-after-restart
   // can rebuild the engine from registry+world.json alone.
-  const store = new FsFolderStore();
+  const store = new FsFolderStore({ onDisk: true });
   // Initial download — all elements of all types stamped with
   // `server_updated_at`, fetched over the v2 dialect.
   const adapter = buildV2Adapter(apiKey, apiPin);

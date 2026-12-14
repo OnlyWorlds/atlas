@@ -34,13 +34,20 @@ export async function flushBeforeLeavingWorld(): Promise<void | boolean> {
   for (const r of results) {
     if (r.status !== 'rejected') continue;
     console.warn('[atlas] a pending save failed while leaving the world:', r.reason);
-    // Said, not only logged: the last keystrokes did not reach the
-    // folder. Loaded on demand: core does not import the UI layer statically.
-    const reason = r.reason;
-    void import('../ui/problem-fixes').then(({ showProblem }) => {
-      showProblem(reason, { doing: 'saving your last changes before leaving the world' });
-    }).catch(() => {});
+    sayOnce(r.reason);
   }
+}
+
+/**
+ * Said, not only logged: the last keystrokes did not reach the folder. Once:
+ * a room that already toasted this error (`showProblem` marks it shown) is not
+ * said again here. Loaded on demand: core does not import the UI layer statically.
+ */
+function sayOnce(reason: unknown): void {
+  void Promise.all([import('../ui/problem-fixes'), import('./problems')]).then(([{ showProblem }, { problemWasShown }]) => {
+    if (problemWasShown(reason)) return;
+    showProblem(reason, { doing: 'saving your last changes before leaving the world' });
+  }).catch(() => {});
 }
 
 /**
@@ -61,10 +68,7 @@ async function flushAndSay(): Promise<boolean> {
       if (r.status !== 'rejected') continue;
       wrote = false;
       console.warn('[atlas] a pending save failed while leaving the world:', r.reason);
-      const reason = r.reason;
-      void import('../ui/problem-fixes').then(({ showProblem }) => {
-        showProblem(reason, { doing: 'saving your last changes before leaving the world' });
-      }).catch(() => {});
+      sayOnce(r.reason);
     }
     return wrote && !watch?.failed();
   } finally {
