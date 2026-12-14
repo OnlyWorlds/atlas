@@ -41,7 +41,7 @@ export function isReadOnlyFailure(f: Pick<PerElementFailure, 'error_name'>): boo
   return isFileReadOnlyError({ name: f.error_name });
 }
 
-/** The cause of a read-only failure, as a clause; the same words the editor says, for a folder. */
+/** The cause of a read-only failure, as a clause (the editor says "This file or its folder" of the one file it saves). */
 const READ_ONLY_CAUSE = "this world's folder, or a file in it, is read-only on your computer";
 
 /** An `over_limit` failure that passed the limit on links, by keel's `limit` when it names one, else by its sentence. */
@@ -214,7 +214,10 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
   // timer, and the way out is the person's (make it writable), as the editor says it.
   const readOnly = byKind.get('file_read_only') ?? [];
   const roPull = ids(readOnly.filter(f => f.operation === 'read'));
-  const roUp = readOnly.filter(f => f.operation !== 'read');
+  // The world's own step writes both ways in one failure (a change of the person's, or OnlyWorlds' copy on a
+  // Refresh), and a push round with nothing of the person's skips it: a Refresh is what retries it.
+  const roWorld = readOnly.some(f => f.type === 'world' && f.operation !== 'read');
+  const roUp = readOnly.filter(f => f.operation !== 'read' && f.type !== 'world');
   const roStep = (step: PerElementFailure['local_step']) => roUp.filter(f => f.local_step === step);
   const roUnredone = ids(roUp.filter(f => f.local_step === 'restore_links' || f.local_step === 'remove'));
   const writableThenSave = 'Make it writable, and Atlas tries again with your next save.';
@@ -229,7 +232,7 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
   const roNotedEdits = ids(roStep('note_edit'));
   if (roNotedEdits.length > 0) {
     const n = roNotedEdits.length;
-    parts.push(`OnlyWorlds has ${plural(n, 'edit', 'edits')}, but Atlas could not note ${n === 1 ? 'it' : 'them'} ${place} because ${READ_ONLY_CAUSE}. Make it writable. The next sync may list ${n === 1 ? 'it' : 'them'} as a conflict; both copies hold your change.`);
+    parts.push(`OnlyWorlds has ${plural(n, 'edit', 'edits')}, but Atlas could not note ${n === 1 ? 'it' : 'them'} ${place} because ${READ_ONLY_CAUSE}. Make it writable. The next sync may list ${n === 1 ? 'the edit' : 'the edits'} as a conflict; both copies hold your change.`);
   }
   const roPutBack = ids(roStep('put_back'));
   if (roPutBack.length > 0) {
@@ -243,6 +246,10 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
   const roOther = ids(roStep(undefined));
   if (roOther.length > 0) {
     parts.push(`${plural(roOther.length, 'change', 'changes')} could not sync because ${READ_ONLY_CAUSE}. ${writableThenSave}`);
+  }
+  if (roWorld) {
+    // world.json or the sync record (the meta step, the hide of copies marked hidden): the world's own files.
+    parts.push(`Atlas could not write this world's own files ${place} because ${READ_ONLY_CAUSE}. Make it writable, then refresh to try again.`);
   }
   const hostRefused = byKind.get('host_refused');
   if (hostRefused) {

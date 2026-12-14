@@ -390,7 +390,7 @@ function openIssueOf(worldId: string, elementId: string): SyncIssue | undefined 
 export function notSyncingTitle(issue: SyncIssue, where: 'folder' | 'browser'): string {
   // A change OnlyWorlds has whose note on disk failed is sent, not refused: its line says so alone.
   // Every other disk failure wrote nothing to OnlyWorlds and keeps "Not syncing".
-  // A held file at that step is the same news (its cause told in the line).
+  // A held or read-only file at that step is the same news (its cause told in the line).
   const sent = (issue.kind === 'other' || issue.kind === 'file_busy' || issue.kind === 'file_read_only') && issue.failure.source === 'disk'
     && (issue.failure.local_step === 'note' || issue.failure.local_step === 'note_edit');
   const line = syncIssueLine(issue, where, true);

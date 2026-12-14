@@ -953,6 +953,9 @@ export function syncIssueLine(issue: SyncIssue, where: 'folder' | 'browser' = 'f
       const cause = "this world's folder, or a file in it, is read-only on your computer";
       const writable = 'Make it writable, and Atlas tries again with your next save.';
       if (f.operation === 'read') return `Its newer copy from OnlyWorlds could not be saved: ${cause}. Make it writable, then refresh to try again.`;
+      // The world's own files (world.json, the sync record) are written both ways in one step, which a
+      // push round with nothing of the person's skips: a Refresh retries it.
+      if (issue.type === 'world') return `${cause.charAt(0).toUpperCase()}${cause.slice(1)}, so Atlas could not write this world's own files there. Make it writable, then refresh to try again.`;
       switch (f.local_step) {
         case 'note':
           return `OnlyWorlds has ${f.operation === 'delete' ? 'the delete' : alone ? 'the change' : 'it'}, but ${cause}, so Atlas could not note that there. ${writable}`;
@@ -960,9 +963,11 @@ export function syncIssueLine(issue: SyncIssue, where: 'folder' | 'browser' = 'f
           return `OnlyWorlds has ${alone ? 'the change' : 'it'}, but ${cause}, so Atlas could not note that there, and the next sync may list it as a conflict. Both copies hold your change.`;
         case 'put_back':
           return `OnlyWorlds kept it when it was deleted here, but ${cause}, so Atlas could not put it back there. ${writable}`;
+        // No round redoes these two: the cause first, and the person's own way back after it.
         case 'restore_links':
+          return `OnlyWorlds kept an element this one links to, but ${cause}, so Atlas could not put that link back there. Make it writable, then add the link again to keep it.`;
         case 'remove':
-          return `${diskStepLine(f, inBrowser, alone)} ${cause.charAt(0).toUpperCase()}${cause.slice(1)}.`;
+          return `It is no longer in what OnlyWorlds shows you, but ${cause}, so Atlas could not remove it from there. It stays here as it was, and nothing changed on OnlyWorlds.`;
         default:
           return `${cause.charAt(0).toUpperCase()}${cause.slice(1)}, so Atlas could not write it there. ${writable}`;
       }

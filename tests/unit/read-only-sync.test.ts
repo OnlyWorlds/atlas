@@ -51,7 +51,7 @@ describe('a read-only file met by a sync round', () => {
     expect(describeFailures([ro({ operation: 'create', local_step: 'note' })]))
       .toBe(`OnlyWorlds has 1 change, but Atlas could not note it on your disk because ${CAUSE}. Make it writable, and Atlas tries again with your next save.`);
     const edit = describeFailures([ro({ local_step: 'note_edit' })]);
-    expect(edit).toContain('The next sync may list it as a conflict; both copies hold your change.');
+    expect(edit).toContain('Make it writable. The next sync may list the edit as a conflict; both copies hold your change.');
     expect(edit).not.toMatch(/tr(y|ies) again/);
     expect(describeFailures([ro({ operation: 'delete', local_step: 'put_back' })]))
       .toBe(`OnlyWorlds kept 1 element when it was deleted here, but Atlas could not put it back on your disk because ${CAUSE}. Make it writable, and Atlas tries again with your next save.`);
@@ -59,6 +59,12 @@ describe('a read-only file met by a sync round', () => {
       const t = describeFailures([ro({ local_step })]);
       expect(t).toBe(`Atlas could not finish 1 change from OnlyWorlds on your disk because ${CAUSE}. Settings, under This world, says what happened.`);
     }
+    // The world's own files (world.json on a Refresh, the sync record): no change of the person's is
+    // counted, and a Refresh is what retries them (gate M1).
+    const world = describeFailures([ro({ element_id: 'world', type: 'world' })]);
+    expect(world).toBe(`Atlas could not write this world's own files on your disk because ${CAUSE}. Make it writable, then refresh to try again.`);
+    expect(describeFailures([ro({ element_id: 'world', type: 'world' }), ro()]))
+      .toBe(`1 change could not sync because ${CAUSE}. Make it writable, and Atlas tries again with your next save. Atlas could not write this world's own files on your disk because ${CAUSE}. Make it writable, then refresh to try again.`);
     for (const local_step of [undefined, 'note', 'note_edit', 'put_back', 'remove', 'restore_links'] as const) {
       const t = describeFailures([ro(local_step ? { local_step } : {}), ro({ operation: 'read', element_id: 'p' })]);
       expect(t).not.toMatch(/another program|OneDrive|in a moment|by itself/);
@@ -95,7 +101,13 @@ describe('a read-only file met by a sync round', () => {
     expect(noted.title).toBe(`OnlyWorlds has the change, but ${CAUSE}, so Atlas could not note that there. Make it writable, and Atlas tries again with your next save. See it in Settings.`);
     expect(lineOf(ro({ local_step: 'note_edit' })).row).not.toMatch(/tr(y|ies) again/);
     expect(lineOf(ro({ local_step: 'remove' })).row)
-      .toBe("It is no longer in what OnlyWorlds shows you, but Atlas could not remove it from the folder. It stays here as it was, and nothing changed on OnlyWorlds. This world's folder, or a file in it, is read-only on your computer.");
+      .toBe(`It is no longer in what OnlyWorlds shows you, but ${CAUSE}, so Atlas could not remove it from there. It stays here as it was, and nothing changed on OnlyWorlds.`);
+    // The person's way back comes after the folder is writable, never "add the link again" alone.
+    expect(lineOf(ro({ local_step: 'restore_links' })).row)
+      .toBe(`OnlyWorlds kept an element this one links to, but ${CAUSE}, so Atlas could not put that link back there. Make it writable, then add the link again to keep it.`);
+    // The world's own files: a Refresh retries them, never "your next save" (gate M1).
+    const world = lineOf(ro({ element_id: 'world', type: 'world' }));
+    expect(world.row).toBe("This world's folder, or a file in it, is read-only on your computer, so Atlas could not write this world's own files there. Make it writable, then refresh to try again.");
     for (const local_step of [undefined, 'note', 'note_edit', 'put_back', 'remove', 'restore_links'] as const) {
       expect(lineOf(ro(local_step ? { local_step } : {})).row).not.toMatch(/another program|by itself/);
     }
