@@ -144,13 +144,7 @@ jobs:
       - name: the .deb (its control file; stock Ubuntu 22.04 and 24.04 install it)
         id: deb
         if: runner.os == 'Linux' && !cancelled()
-        continue-on-error: true
         run: bash desktop/scripts/port-run/deb-depends.sh "$RUNNER_TEMP/run-file-evidence"
-      - name: the .deb's warning (not blocking yet)
-        if: runner.os == 'Linux' && !cancelled() && steps.deb.outcome == 'failure'
-        run: |
-          echo "::warning title=The .deb::not green (deb.txt and deb-install-*.log in the evidence artifact)"
-          echo "### The .deb: not green (not blocking yet)" >>"$GITHUB_STEP_SUMMARY"
       - name: the evidence (pictures and the manifest, never the run file)
         if: always()
         uses: actions/upload-artifact@v4
@@ -370,8 +364,8 @@ jobs:
   # `apt-get install ./the.deb` has to pull them; the walk's first screen, Explore and a world in a
   # folder run on the installed program; the installed N takes N+1's .deb from a feed that offers
   # both files, installed by the updater's own road (on a runner, with no password agent: sudo);
-  # then `apt-get remove`, the person's worlds and the app's data read after it. Only text and
-  # pictures are kept.
+  # then `apt-get remove`, the person's worlds and the app's data read after it. Every step blocks
+  # (green twice on one head first). Only text and pictures are kept.
   deb:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -408,13 +402,11 @@ jobs:
         run: node scripts/port-update/run-deb.mjs build "$RUNNER_TEMP/deb-evidence"
       - name: the .deb installed as a person installs it (the web view's libraries removed first)
         id: install
-        continue-on-error: true
         working-directory: desktop
         run: node scripts/port-update/run-deb.mjs install "$RUNNER_TEMP/deb-evidence"
       - name: the walk on the installed program (the first screen, Explore, a world in a folder)
         id: walk
         if: ${{ !cancelled() }}
-        continue-on-error: true
         env:
           OW_WALK_EVIDENCE: ${{ runner.temp }}/deb-evidence
         run: |
@@ -424,20 +416,13 @@ jobs:
       - name: the update of the .deb install
         id: update
         if: ${{ !cancelled() }}
-        continue-on-error: true
         working-directory: desktop
         run: xvfb-run -a -s "-screen 0 1600x1000x24" bash -c 'eval "$(dbus-launch --sh-syntax)"; node scripts/port-update/run-deb.mjs update "$RUNNER_TEMP/deb-evidence"'
       - name: removed (what goes, what stays)
         id: remove
         if: ${{ !cancelled() }}
-        continue-on-error: true
         working-directory: desktop
         run: node scripts/port-update/run-deb.mjs remove "$RUNNER_TEMP/deb-evidence"
-      - name: the .deb's warning (not blocking yet)
-        if: ${{ !cancelled() && (steps.install.outcome == 'failure' || steps.walk.outcome == 'failure' || steps.update.outcome == 'failure' || steps.remove.outcome == 'failure') }}
-        run: |
-          echo "::warning title=The .deb install::not green (install ${{ steps.install.outcome }}, walk ${{ steps.walk.outcome }}, update ${{ steps.update.outcome }}, remove ${{ steps.remove.outcome }}; deb-*.txt in the evidence artifact)"
-          echo "### The .deb install: not green (not blocking yet)" >>"$GITHUB_STEP_SUMMARY"
       - name: the evidence (text and pictures, never a run file)
         if: always()
         uses: actions/upload-artifact@v4
