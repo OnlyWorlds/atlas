@@ -429,13 +429,14 @@ jobs:
         working-directory: desktop
         run: node scripts/port-update/run-deb.mjs remove "$RUNNER_TEMP/deb-evidence"
       # The same .deb with `--no-install-recommends`, the web view's libraries and every GStreamer
-      # package removed first (deb-bare.sh): the walk's first screen with the .deb's Depends alone,
-      # then with GStreamer's base plugins added, then its good plugins too (a measure)
-      - name: the .deb without recommended packages (a measure, GStreamer's plugins one set at a time)
+      # package removed first (deb-bare.sh): the walk's first screen with what the .deb's Depends
+      # brings alone. GStreamer's base and good plugins come in as the web view package's own
+      # Depends (libwebkit2gtk-4.1-0, on Ubuntu 22.04 and 24.04 both), so the .deb names none
+      - name: the .deb without recommended packages (the first screen)
         id: bare
         if: ${{ !cancelled() }}
         continue-on-error: true
-        run: bash desktop/scripts/port-update/deb-bare.sh "$RUNNER_TEMP/deb-evidence/bare" none gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+        run: bash desktop/scripts/port-update/deb-bare.sh "$RUNNER_TEMP/deb-evidence/bare" none
       - name: the evidence (text and pictures, never a run file)
         if: always()
         uses: actions/upload-artifact@v4

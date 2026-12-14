@@ -40,6 +40,9 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "OnlyWorlds",
+    "shortDescription": "Run Atlas as a desktop app, with your worlds saved as plain folders on your computer.",
+    "longDescription": "Run Atlas as a desktop app, with your worlds saved as plain folders on your computer. No account needed.",
     "targets": [
       "nsis"
     ],
