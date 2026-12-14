@@ -20,6 +20,7 @@ import { join, relative, sep } from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
 import { launchApp, sleep, closeWindowOf, type App } from '../lib/app';
 import { DESKTOP } from '../lib/launch-md';
+import { logLines } from '../lib/log-lines';
 import { freshAtlas, makeFolderWorld } from '../lib/world';
 
 // each case stands alone: a red one does not skip the next
@@ -64,10 +65,8 @@ function bigWorldFile(id: string, name: string, n: number): Buffer {
   return Buffer.from(zipSync(files));
 }
 
-const dialogs = (a: App): { title: string; text: string; buttons: string[] }[] => {
-  const f = join(a.dataDir, 'dialogs.log');
-  return existsSync(f) ? readFileSync(f, 'utf8').split(/\r?\n/).filter(Boolean).map(l => JSON.parse(l)) : [];
-};
+const dialogs = (a: App): { title: string; text: string; buttons: string[] }[] =>
+  logLines(join(a.dataDir, 'dialogs.log')).map(l => JSON.parse(l));
 
 /** Every world.json under the grant whose text holds this world id. */
 function worldFoldersOnDisk(grant: string, id: string): string[] {

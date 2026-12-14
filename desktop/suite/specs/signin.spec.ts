@@ -23,6 +23,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchApp, sleep, type App } from '../lib/app';
 import { freshAtlas } from '../lib/world';
+import { logLines } from '../lib/log-lines';
 
 const KEEL = 'https://keel-staging.onrender.com';
 const LOGIN = process.env.OW_SUITE_KEEL_LOGIN ?? '';
@@ -31,7 +32,7 @@ test.skip(process.env.OW_SUITE_KEEL !== '1' || !LOGIN || !PASSWORD, 'OW_SUITE_KE
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(300_000);
 
-const lines = (f: string): string[] => (existsSync(f) ? readFileSync(f, 'utf8').split(/\r?\n/).filter(Boolean) : []);
+const lines = logLines;
 const toasts = (app: App) => app.page.evaluate(() => [...document.querySelectorAll('#toast-container > *')].map(t => (t as HTMLElement).innerText.trim()));
 
 /** The press in Settings, and the address the shell was asked to open in the person's browser. */
