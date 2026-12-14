@@ -3,8 +3,10 @@
 # for each session), then the walk itself or one measure of the window's views. The test build is
 # OW_WALK_BIN; pictures and logs go to OW_WALK_EVIDENCE.
 #   walk.sh walk                         (under xvfb-run: the first hour, walk.test.mjs)
+#   walk.sh walk wayland                 (a headless weston of its own with the walk's seat, no X
+#                                         server: the close gate, wayland.test.mjs)
 #   walk.sh views x11 | views x11-scale2 (under xvfb-run: views.mjs)
-#   walk.sh views wayland                (starts a headless weston of its own, no X server)
+#   walk.sh views wayland                (a headless weston of its own, no X server)
 # It reaches only what it started: tauri-driver by its pid, the app by the pid launch.sh hands over.
 set -u
 if [ -z "${CI:-}" ]; then
@@ -19,18 +21,12 @@ export OW_WALK_ENV_FILE="${RUNNER_TEMP:-/tmp}/walk-env-$$"
 : >"$OW_WALK_ENV_FILE"
 export NO_AT_BRIDGE=1 TAURI_WEBVIEW_AUTOMATION=true
 eval "$(dbus-launch --sh-syntax)"
-WESTON=""
-if [ "$1" = views ] && [ "${2:-}" = wayland ]; then
-  unset DISPLAY
-  export XDG_RUNTIME_DIR="${RUNNER_TEMP:-/tmp}/walk-xdg-$$"
-  mkdir -p "$XDG_RUNTIME_DIR"
-  chmod 700 "$XDG_RUNTIME_DIR"
-  export WAYLAND_DISPLAY=wayland-walk
-  # --debug lets weston-screenshooter take the picture; pixman draws without a GPU
-  weston --backend=headless-backend.so --use-pixman --width=1600 --height=1000 --socket="$WAYLAND_DISPLAY" --idle-time=0 --debug >"$OW_WALK_EVIDENCE/weston.log" 2>&1 &
-  WESTON=$!
-  for _ in $(seq 1 50); do [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && break; sleep 0.2; done
-  echo "weston $(weston --version 2>&1 | head -1), pid $WESTON, socket $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY: $([ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && echo up || echo NOT UP)" | tee -a "$OW_WALK_EVIDENCE/versions.txt"
+. "$HERE/weston/weston.sh"
+if [ "${2:-}" = wayland ]; then
+  # the views' measure on weston as it was; the walk's close gate with the walk's seat
+  # (never in a pipe: its exports and its pid would stay in the pipe's subshell)
+  weston_up "$OW_WALK_EVIDENCE/weston-$1.log" "$([ "$1" = walk ] && echo seat)" >"$OW_WALK_EVIDENCE/weston-up.txt"
+  cat "$OW_WALK_EVIDENCE/weston-up.txt" | tee -a "$OW_WALK_EVIDENCE/versions.txt"
 fi
 {
   echo "WebKitWebDriver: webkit2gtk-driver $(dpkg-query -W -f='${Version}' webkit2gtk-driver 2>&1)"
@@ -42,7 +38,7 @@ TD=$!
 stop() {
   kill "$TD" 2>/dev/null
   wait "$TD" 2>/dev/null
-  [ -n "$WESTON" ] && { kill "$WESTON" 2>/dev/null; wait "$WESTON" 2>/dev/null; }
+  weston_down
   rm -f "$OW_WALK_ENV_FILE"
 }
 trap stop EXIT
@@ -50,14 +46,16 @@ for _ in $(seq 1 50); do curl -s -o /dev/null http://127.0.0.1:4444/status && br
 cd "$HERE/.."
 case "$1" in
   walk)
+    t=walk/walk.test.mjs
+    [ "${2:-}" = wayland ] && t=walk/wayland.test.mjs
     node --test --test-concurrency=1 --test-reporter=spec --test-reporter-destination=stdout \
-      --test-reporter=tap --test-reporter-destination="$OW_WALK_EVIDENCE/walk.tap.txt" walk/walk.test.mjs
+      --test-reporter=tap --test-reporter-destination="$OW_WALK_EVIDENCE/$(basename "$t" .test.mjs).tap.txt" "$t"
     ;;
   views)
     node walk/views.mjs "$2"
     ;;
   *)
-    echo "usage: walk.sh walk | views x11|x11-scale2|wayland" >&2
+    echo "usage: walk.sh walk [wayland] | views x11|x11-scale2|wayland" >&2
     exit 2
     ;;
 esac

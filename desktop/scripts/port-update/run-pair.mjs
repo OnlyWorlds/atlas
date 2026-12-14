@@ -8,6 +8,13 @@
 // file name. Then: nothing of N's download or of the old program left behind, and N+1 closed.
 //   Linux: N is ~/Applications/OnlyWorlds_<N>_amd64.AppImage, replaced in place (its name stays N's).
 //   macOS: N is ~/Applications/OnlyWorlds.app, replaced from N+1's .app.tar.gz.
+//   Linux under Wayland (a headless weston with the walk's seat, walk/weston/weston.sh): the app a
+//   Wayland client, N+1 found by its window at the compositor and closed by the compositor's own
+//   xdg_toplevel close (walk/lib/wl.mjs), the pictures weston's.
+//   Linux without FUSE (OW_PAIR_FUSE=absent, FUSE taken away by the step that runs this; which, in
+//   OW_PAIR_FUSE_CASE): a measure.
+//   N started plainly first; if it does not run, what it printed is kept and it is started again
+//   with APPIMAGE_EXTRACT_AND_RUN=1, the road its runtime names; the mount checks become reports.
 // Everything it reads goes to the evidence folder (text and pictures, never a run file).
 //   node scripts/port-update/run-pair.mjs <evidence folder> [--no-build]
 import { spawn, spawnSync } from 'node:child_process';
@@ -18,6 +25,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeThrowawayKey } from '../throwaway-key.mjs';
+import { SEAT, closeWindow, screenshot, windowsOf as wlWindowsOf } from '../../walk/lib/wl.mjs';
 
 if (process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted') {
   console.log('runner only: run-pair.mjs places and replaces an app in the home folder');
@@ -30,7 +38,10 @@ const N = process.env.OW_PAIR_N || '1.125.51';
 const N1 = process.env.OW_PAIR_N1 || '1.125.52';
 const EVIDENCE = process.argv[2];
 mkdirSync(EVIDENCE, { recursive: true });
-const SYS = mac ? 'macos' : 'linux';
+const WAYLAND = !mac && SEAT;
+const NOFUSE = !mac && process.env.OW_PAIR_FUSE === 'absent';
+// OW_PAIR_FUSE_CASE names which FUSE was taken away, in the evidence's file names
+const SYS = mac ? 'macos' : `linux${WAYLAND ? '-wayland' : ''}${NOFUSE ? `-nofuse${process.env.OW_PAIR_FUSE_CASE ? '-' + process.env.OW_PAIR_FUSE_CASE : ''}` : ''}`;
 const M = join(EVIDENCE, `update-${SYS}.txt`);
 writeFileSync(M, '');
 const say = (...a) => { const l = a.map(x => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '); console.log(l); appendFileSync(M, l + '\n'); };
@@ -40,6 +51,7 @@ const sha = (f) => createHash('sha256').update(readFileSync(f)).digest('hex');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const picture = (name) => {
   const file = join(EVIDENCE, name);
+  if (WAYLAND) { say(`picture ${name}: ${screenshot(file)}`); return; }
   const r = mac ? spawnSync('screencapture', ['-x', file]) : spawnSync('import', ['-window', 'root', file]);
   say(`picture ${name}: ${r.status === 0 ? 'taken' : 'FAILED'}`);
 };
@@ -106,23 +118,56 @@ const data = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), 'port-update-
 const versionFile = join(data, 'version.txt');
 const readVersion = () => (existsSync(versionFile) ? readFileSync(versionFile, 'utf8').trim() : '');
 const updateLog = () => (existsSync(join(data, 'update.log')) ? readFileSync(join(data, 'update.log'), 'utf8') : '');
-const env = { ...process.env, OW_DESKTOP_DATA_DIR: data, OW_DESKTOP_VERSION_FILE: versionFile, OW_DESKTOP_UPDATE_FEED: feed, OW_DESKTOP_UPDATE_PRESS: 'restart', OW_DESKTOP_OPEN_LOG_ONLY: '1', NO_AT_BRIDGE: '1' };
+const env = { ...process.env, OW_DESKTOP_DATA_DIR: data, OW_DESKTOP_VERSION_FILE: versionFile, OW_DESKTOP_UPDATE_FEED: feed, OW_DESKTOP_UPDATE_PRESS: 'restart', OW_DESKTOP_OPEN_LOG_ONLY: '1', NO_AT_BRIDGE: '1', ...(WAYLAND ? { GDK_BACKEND: 'wayland' } : {}) };
 const startedAt = Date.now();
-const nProc = spawn(bin, [], { env, stdio: ['ignore', 'pipe', 'pipe'] });
 const nLog = join(EVIDENCE, `update-${SYS}-n.log`);
-nProc.stdout.on('data', d => appendFileSync(nLog, d));
-nProc.stderr.on('data', d => appendFileSync(nLog, d));
 let nExit = null;
-nProc.on('exit', (c, s) => { nExit = s ? `signal ${s}` : c; });
-say(`N started: pid ${nProc.pid}, the feed ${feed}`);
-
+const startN = (extra = {}) => {
+  nExit = null;
+  const p = spawn(bin, [], { env: { ...env, ...extra }, stdio: ['ignore', 'pipe', 'pipe'] });
+  p.stdout.on('data', d => appendFileSync(nLog, d));
+  p.stderr.on('data', d => appendFileSync(nLog, d));
+  p.on('exit', (c, s) => { nExit = s ? `signal ${s}` : c; });
+  return p;
+};
 const until = async (pred, ms, what) => {
   const t = Date.now() + ms;
   while (Date.now() < t) { if (pred()) return true; await sleep(500); }
   say(`(waited ${ms} ms for ${what})`);
   return false;
 };
+
+let nProc;
+let extractedBefore = new Set();
+if (!mac) { extractedBefore = new Set(extracted()); if (extractedBefore.size) say(`unpacked AppImages in the temp folder before N (not this run's): ${[...extractedBefore].join(', ')}`); }
+if (NOFUSE) {
+  // FUSE taken away by the step before this one (the workflow says how): what is left of it, and
+  // what the AppImage's runtime asks for, then N started as a person starts it (a double click:
+  // no variable set), and only if that fails, by the road the runtime's own message names
+  const sh1 = (c) => spawnSync('bash', ['-c', c], { encoding: 'utf8' }).stdout.trim();
+  say(`FUSE on this system: fusermount ${sh1('command -v fusermount || echo absent')}, fusermount3 ${sh1('command -v fusermount3 || echo absent')}, libfuse.so.2 ${sh1('ldconfig -p | grep -q "libfuse.so.2 " && echo present || echo absent')}, libfuse3 ${sh1('ldconfig -p | grep -q "libfuse3.so" && echo present || echo absent')}, /dev/fuse ${existsSync('/dev/fuse') ? 'present' : 'absent'}`);
+  const head = readFileSync(bin).subarray(0, 4 * 1024 * 1024).toString('latin1');
+  say(`the AppImage's runtime names: ${['libfuse.so.2', 'libfuse3.so', 'fusermount3', 'fusermount', 'APPIMAGE_EXTRACT_AND_RUN'].map(n => `${n} ${head.includes(n) ? 'yes' : 'no'}`).join(', ')}`);
+  const plain = startN();
+  say(`N started plainly: pid ${plain.pid}`);
+  const plainUp = await until(() => readVersion() === `version ${N}` || nExit !== null, 30000, 'N\'s plain start');
+  const plainLog = existsSync(nLog) ? readFileSync(nLog, 'utf8') : '';
+  if (plainUp && readVersion() === `version ${N}`) {
+    say(`the plain start: N runs (${mounts().length ? 'mounted through what FUSE is left: ' + mounts().join(', ') : 'with no FUSE mount'})`);
+    nProc = plain;
+  } else {
+    say(`the plain start: N does not run (exit ${nExit ?? 'none yet'}); what it printed (to a terminal; what a file manager shows of it is not read here):\n${plainLog.trim().split('\n').slice(0, 20).join('\n')}`);
+    if (nExit === null) { try { plain.kill('SIGKILL'); } catch { /* gone */ } await until(() => nExit !== null, 5000, 'the plain start to end'); }
+    appendFileSync(nLog, '\n--- the start with APPIMAGE_EXTRACT_AND_RUN=1 ---\n');
+    nProc = startN({ APPIMAGE_EXTRACT_AND_RUN: '1' });
+    say(`N started again with APPIMAGE_EXTRACT_AND_RUN=1: pid ${nProc.pid}`);
+  }
+} else {
+  nProc = startN();
+}
+say(`N started: pid ${nProc.pid}, the feed ${feed}`);
 check(await until(() => readVersion() === `version ${N}`, 60000, 'N\'s start'), `N started as ${readVersion() || 'nothing'} (read from the app)`);
+if (NOFUSE) say(`while N runs: its programs ${programsOfThisRun()}; unpacked copies ${extracted().map(described).join('; ') || 'none'}`);
 await sleep(4000);
 picture(`update-${SYS}-1-n-running.png`);
 const installed = await until(() => /installed: restarting|install failed|refused/.test(updateLog()), 180000, 'the install');
@@ -189,7 +234,11 @@ if (mac) {
   const ours = () => processesOfThisRun();
   say(`this run's processes after the update: ${ours().map(p => `${p.pid} ${p.argv0}`).join('; ')}`);
   say(`AppImage mounts after the update: ${mounts().join(', ') || 'none'}`);
-  const app = ours().map(p => ({ ...p, wins: windowsOf(p.pid) })).find(p => p.wins.length);
+  let app = null;
+  for (const p of ours()) {
+    const wins = await windowsOf(p.pid);
+    if (wins.length) { app = { ...p, wins }; break; }
+  }
   say(`N+1's process: ${app ? `${app.pid} ${app.argv0}, windows ${app.wins.join(', ')}` : 'not found'}`);
   // what keeps a mount alive: each AppImage runtime of this run (a process running as the placed
   // file) and N+1's program, their open files, and the pipes they share
@@ -206,18 +255,54 @@ if (mac) {
     // the relaunch hands N+1 nothing of N's (update.rs, close_on_exec_all): N's runtime ends with
     // N, so one runtime and one mount are left while N+1 runs
     const left = mounts();
-    check(left.length === 1, `one AppImage mount while N+1 runs (${left.join(', ') || 'none'})`);
-    check(runtimes.length === 1, `one AppImage runtime while N+1 runs (${runtimes.map(r => r.pid).join(', ')})`);
+    if (NOFUSE) {
+      // without FUSE nothing is mounted (the runtime unpacks the app into the temp folder instead)
+      say(`without FUSE, while N+1 runs: AppImage mounts ${left.join(', ') || 'none'}; runtimes ${runtimes.map(r => r.pid).join(', ') || 'none'}; its programs ${programsOfThisRun()}; unpacked copies ${extracted().map(described).join('; ') || 'none'}`);
+    } else {
+      check(left.length === 1, `one AppImage mount while N+1 runs (${left.join(', ') || 'none'})`);
+      check(runtimes.length === 1, `one AppImage runtime while N+1 runs (${runtimes.map(r => r.pid).join(', ')})`);
+    }
   }
   if (app) {
-    spawnSync('python3', [join(DESKTOP, 'walk', 'lib', 'x.py'), 'close', app.wins[0]]);
+    if (WAYLAND) say('the compositor\'s close sent:', await closeWindow(app.pid));
+    else spawnSync('python3', [join(DESKTOP, 'walk', 'lib', 'x.py'), 'close', app.wins[0]]);
     const gone = await until(() => !alive(app.pid), 30000, 'N+1 to end');
-    check(gone, 'N+1 ended at its close (WM_DELETE_WINDOW)');
+    check(gone, `N+1 ended at its close (${WAYLAND ? 'the compositor\'s xdg_toplevel close' : 'WM_DELETE_WINDOW'})`);
     await sleep(3000);
     const left = ours();
     check(left.length === 0, `nothing of this run still running after N+1's close${left.length ? ': ' + left.map(p => `${p.pid} ${p.argv0}`).join('; ') : ''}`);
     say(`AppImage mounts after N+1's close: ${mounts().join(', ') || 'none'}`);
+    const unpacked = extracted();
+    check(unpacked.length === 0, `no unpacked copy of the app left in the temp folder after N+1's close${unpacked.length ? ': ' + unpacked.map(described).join('; ') : ''}`);
     for (const p of left) { try { process.kill(p.pid, 'SIGKILL'); } catch { /* gone */ } }
+    if (NOFUSE && unpacked.length) {
+      // left by the update's relaunch, or by every start by this road? N+1 started once more the same
+      // way, no update in between, closed as a person closes it, and the temp folder read again
+      const v = spawnSync(bin, ['--appimage-version'], { encoding: 'utf8', timeout: 10000 });
+      say(`the runtime says: ${`${v.stdout || ''}${v.stderr || ''}`.trim() || '(nothing)'}`);
+      const before = new Set(extracted());
+      const again = startN({ APPIMAGE_EXTRACT_AND_RUN: '1' });
+      let shown = null;
+      for (const t = Date.now() + 60000; Date.now() < t && !shown;) {
+        for (const p of ours()) { const wins = await windowsOf(p.pid); if (wins.length) { shown = { ...p, wins }; break; } }
+        if (!shown) await sleep(500);
+      }
+      // the copy it runs from, read from its program's own file (the same content unpacks to the same
+      // folder name, so a copy the update left is used again)
+      let from = null;
+      try { from = (readlinkSync(`/proc/${shown?.pid}/exe`).match(/^(.*\/appimage_extracted_[0-9a-f]+)\//) || [])[1] ?? null; } catch { /* no program */ }
+      say(`a start of N+1 by APPIMAGE_EXTRACT_AND_RUN=1 with no update: ${shown ? `its program ${shown.pid} runs from ${from ?? 'no unpacked copy'}${from && before.has(from) ? ' (a copy the update left, used again)' : ''}` : 'no window within 60 s'}`);
+      if (shown) {
+        if (WAYLAND) await closeWindow(shown.pid);
+        else spawnSync('python3', [join(DESKTOP, 'walk', 'lib', 'x.py'), 'close', shown.wins[0]]);
+      }
+      await until(() => nExit !== null, 30000, 'that start\'s runtime to end');
+      await sleep(2000);
+      const mine = [...new Set([...extracted().filter(p => !before.has(p)), ...(from && existsSync(from) ? [from] : [])])];
+      say(`after its close: its runtime ended with ${nExit}; the copy it ran from ${from ? (existsSync(from) ? 'still there' : 'removed') : '(none read)'}; unpacked copies of this start left: ${mine.map(described).join('; ') || 'none'}; the temp folder's copies now: ${extracted().join(', ') || 'none'}`);
+      for (const p of ours()) { try { process.kill(p.pid, 'SIGKILL'); } catch { /* gone */ } }
+      if (nExit === null) { try { again.kill('SIGKILL'); } catch { /* gone */ } }
+    }
   } else check(false, 'N+1 found');
 }
 server.close();
@@ -261,8 +346,31 @@ function fdsOf(pid) {
 function parentOf(pid) { try { return Number(readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' ')[1]); } catch { return 0; } }
 function startOf(pid) { try { return Number(readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' ')[19]); } catch { return 0; } }
 
-function windowsOf(pid) {
+/** A process's windows: X ids from xdotool, or under Wayland its toplevel windows at the compositor. */
+async function windowsOf(pid) {
+  if (WAYLAND) return (await wlWindowsOf(pid)).map(w => `${w.id} (${w.width}x${w.height} "${w.title}")`);
   return spawnSync('xdotool', ['search', '--onlyvisible', '--pid', String(pid)], { encoding: 'utf8' }).stdout.split(/\s+/).filter(Boolean);
+}
+
+/**
+ * Copies of the app its runtime unpacked into the temp folder (APPIMAGE_EXTRACT_AND_RUN) since this
+ * run started N (the build's own tools may leave theirs from before).
+ */
+function extracted() {
+  return [...new Set([tmpdir(), process.env.TMPDIR, '/tmp'].filter(Boolean))].filter(existsSync)
+    .flatMap(d => readdirSync(d).filter(n => /^appimage_extracted_/.test(n)).map(n => join(d, n)))
+    .filter(p => !extractedBefore.has(p));
+}
+
+/** An unpacked copy, read: its files and folders, and the folders its owner cannot write in. */
+function described(dir) {
+  const count = (args) => spawnSync('bash', ['-c', `find "$1" ${args} 2>/dev/null | wc -l`, '_', dir], { encoding: 'utf8' }).stdout.trim();
+  return `${dir} (${count('-type f')} files, ${count('-type d')} folders, ${count('-type d ! -perm -u+w')} folders not writable by their owner)`;
+}
+
+/** Each running program of this run, with where its file is (an unpacked copy, a mount, or elsewhere). */
+function programsOfThisRun() {
+  return processesOfThisRun().map(p => { let exe = '?'; try { exe = readlinkSync(`/proc/${p.pid}/exe`); } catch { /* gone */ } return `${p.pid} ${exe}`; }).join(', ') || 'none';
 }
 
 /** The AppImage mounts of this app (its runtime's FUSE mounts, /tmp/.mount_OnlyWo...). */

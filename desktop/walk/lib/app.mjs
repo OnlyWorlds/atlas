@@ -5,7 +5,9 @@
  * window page (`owwindow://localhost/window/index.html`) and switches to Atlas's view
  * (`tauri://localhost`) by its handle. The app is the child of `launch.sh`, which hands the walk its
  * pid and its exit code; the window is closed, keys pressed and pictures taken through the X server
- * (`x.py`, xdotool, ImageMagick's import), as the bundle job's start scripts do.
+ * (`x.py`, xdotool, ImageMagick's import), as the bundle job's start scripts do; under a headless
+ * weston with the walk's seat (`walk.sh walk wayland`), through the compositor (`wl.mjs`: its own
+ * xdg_toplevel close, a key on the seat's keyboard, weston-screenshooter).
  *
  * Environment (set by walk.sh): OW_WALK_BIN (the test build), OW_WALK_EVIDENCE (pictures and
  * logs), OW_WALK_ENV_FILE (the one file launch.sh reads; tauri-driver was started with it set).
@@ -15,6 +17,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFi
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Session, sleep } from './webdriver.mjs';
+import { SEAT, WAYLAND, closeWindow, key as wlKey, screenshot, windowsOf as wlWindowsOf } from './wl.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const DRIVER = process.env.OW_WALK_DRIVER || 'http://127.0.0.1:4444';
@@ -44,6 +47,7 @@ const q = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
 /** The whole screen, as a person would see it, to the evidence folder. */
 export function picture(name) {
   const file = join(EVIDENCE, name);
+  if (WAYLAND) { say(`picture ${name}: ${screenshot(file)}`); return file; }
   const r = sh('import', ['-window', 'root', file]);
   say(`picture ${name}: ${r.status === 0 ? 'taken' : 'FAILED ' + r.stderr}`);
   return file;
@@ -78,10 +82,26 @@ export function keyTo(win, ...keys) {
   if (r.status !== 0) throw new Error(`xdotool key ${keys.join(' ')}: ${r.stderr}`);
 }
 
+/**
+ * A key to the app's window `win` (X: keyTo; Wayland: the seat's keyboard, refused unless that
+ * window has the keyboard focus).
+ */
+export async function pressKey(app, win, key) {
+  if (app.wayland) return wlKey(key, app.pid, win);
+  return keyTo(win, key);
+}
+
 /** The app's windows other than its main one (a dialog of the shell's, GTK's own), waited for. */
 export async function waitDialog(app, ms = 20000) {
   const until = Date.now() + ms;
   while (Date.now() < until) {
+    if (app.wayland) {
+      const other = (await wlWindowsOf(app.pid)).filter(w => w.id !== app.win);
+      if (other.length) return { win: other[0].id, title: other[0].title, focus: other[0].focus };
+      if (!alive(app.pid)) throw new Error('the app ended while a dialog was awaited');
+      await sleep(250);
+      continue;
+    }
     const other = windowsOf(app.pid).filter(w => w !== app.win);
     if (other.length) return { win: other[0], title: sh('xdotool', ['getwindowname', String(other[0])]).stdout.trim() };
     if (!alive(app.pid)) throw new Error('the app ended while a dialog was awaited');
@@ -134,18 +154,24 @@ export async function launchApp(opts = {}) {
   await s.switchTo(atlas);
   await s.setTimeouts({ script: 180000 });
   if (opts.waitDoor !== false) await waitFor(s, () => Boolean(window.__atlasTestApi), null, 30000, 'Atlas\'s test door');
-  // the main window: the app's largest visible window
-  // (none under Wayland: `x: false`, no X server to read)
+  // the main window: the app's largest visible window, its X id, or under Wayland with the walk's
+  // seat its id at the compositor (none under a Wayland without the seat: `x: false`)
   let win = 0;
-  for (let i = 0; i < 80 && !win && opts.x !== false; i++) {
-    const ws = windowsOf(pid).map(w => ({ w, g: geometry(w) })).sort((a, b) => b.g.width * b.g.height - a.g.width * a.g.height);
-    if (ws.length) win = ws[0].w;
-    else await sleep(250);
+  const find = SEAT || (opts.x !== false && !WAYLAND);
+  for (let i = 0; i < 80 && !win && find; i++) {
+    if (SEAT) {
+      const ws = (await wlWindowsOf(pid)).sort((a, b) => b.width * b.height - a.width * a.height);
+      if (ws.length) win = ws[0].id;
+    } else {
+      const ws = windowsOf(pid).map(w => ({ w, g: geometry(w) })).sort((a, b) => b.g.width * b.g.height - a.g.width * a.g.height);
+      if (ws.length) win = ws[0].w;
+    }
+    if (!win) await sleep(250);
   }
-  if (!win && opts.x !== false) throw new Error('the app shows no window');
-  say(`started: pid ${pid}, window ${win}, session ${s.id}, ${Date.now() - t0} ms; data ${dataDir}; grant ${grant ?? 'none'}`);
+  if (!win && find) throw new Error('the app shows no window');
+  say(`started: pid ${pid}, window ${win}${SEAT ? ' (at the compositor)' : ''}, session ${s.id}, ${Date.now() - t0} ms; data ${dataDir}; grant ${grant ?? 'none'}`);
   const app = {
-    s, pid, win, dataDir, grant, runDir, atlasHandle: atlas, chromeHandle: chrome,
+    s, pid, win, dataDir, grant, runDir, atlasHandle: atlas, chromeHandle: chrome, wayland: SEAT,
     async atlas() { await s.switchTo(atlas); },
     async chrome() { await s.switchTo(chrome); },
     /** `fn(arg)` in Atlas's view. */
@@ -188,13 +214,21 @@ export async function launchApp(opts = {}) {
       }
       return null;
     },
-    /** The close a person makes: the window's close (WM_DELETE_WINDOW). Resolves with the exit code, or null if it still runs after `ms`. */
+    /**
+     * The close a person makes: the window's close (X: WM_DELETE_WINDOW; Wayland: the compositor's
+     * xdg_toplevel close). Resolves with the exit code, or null if it still runs after `ms`.
+     */
     async close(ms = 30000) {
-      if (!win) throw new Error('no X window to close (a Wayland start is ended by kill)');
-      sh('python3', [join(HERE, 'x.py'), 'close', String(win)]);
+      await app.sendClose();
       const code = await app.waitExit(ms);
       if (code !== null) await s.end();
       return code;
+    },
+    /** The window's close sent, nothing waited for (the close gate may ask). */
+    async sendClose() {
+      if (!win) throw new Error('no window to close (a Wayland start without the walk\'s seat is ended by kill)');
+      if (SEAT) say('the compositor\'s close sent:', await closeWindow(pid));
+      else sh('python3', [join(HERE, 'x.py'), 'close', String(win)]);
     },
     async kill() {
       if (alive(pid)) process.kill(pid, 'SIGKILL');
