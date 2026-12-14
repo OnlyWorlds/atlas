@@ -58,13 +58,19 @@ export const CHANGELOG: ChangelogRelease[] = [
   {
     version: '1.125.81',
     date: '2026-12-14',
-    theme: 'A still logo for reduced motion',
+    theme: 'A still logo for reduced motion, and folder format 0.3.32',
     entries: [
       {
         id: 'logo-still-reduced-motion',
         title: 'With reduced motion set on your computer, the OnlyWorlds logo on the first screen stays still',
         body: 'The logo above Atlas on the first screen played its animation whatever your computer\'s motion setting said. With reduced motion set, it now stands still, in the browser and in the desktop app, and it follows the setting if you change it while the first screen is open.',
         tags: ['accessibility'],
+      },
+      {
+        id: 'folder-format-0-3-32',
+        title: 'A world folder Atlas writes says folder format 0.3.32',
+        body: 'The standard\'s newest folder format says that the order of a link list is part of its value: the same elements in another order are another list. Atlas already keeps the order you give and sends a change of order, so nothing it sends or writes changes; a folder it writes now says 0.3.32.',
+        tags: ['folder'],
       },
     ],
   },

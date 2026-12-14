@@ -45,24 +45,21 @@ function localStorageFlag(key: string): boolean {
 
 /**
  * The landing's logo under reduced motion (the person's own setting, `prefers-reduced-motion`):
- * it never plays. Set: no autoplay, paused, and back to its first frame (the web) or to the still
- * (`rest`, the app, which sets the still as the poster; a reload of a video that already played
- * shows the poster again). Cleared while the landing is open: it plays again, unless it cannot
- * play at all (the app's error, which keeps the still). Followed for as long as the video is in
- * the page: the query's listener goes with it.
+ * it never plays, and it shows the logo's still, on the web and in the app alike (the video's
+ * first frame is black, so a video stopped there would show a black disc). Set: no autoplay,
+ * paused, the still as its poster (`rest`), and a video that had already played reloaded, which
+ * shows the poster again; playback is never started, so the poster stays. Cleared while the
+ * landing is open: it plays again, unless it cannot play at all (the app's error, which keeps the
+ * still). Followed for as long as the video is in the page: the query's listener goes with it.
  */
-export function keepSigilStillWhenReduced(video: HTMLVideoElement, rest?: () => void): void {
+export function keepSigilStillWhenReduced(video: HTMLVideoElement, rest: () => void): void {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
   const query = window.matchMedia('(prefers-reduced-motion: reduce)');
   const still = (): void => {
     video.autoplay = false;
     video.pause();
-    if (rest) {
-      rest();
-      if (video.currentTime > 0) video.load();
-    } else if (video.currentTime > 0) {
-      video.currentTime = 0;
-    }
+    rest();
+    if (video.currentTime > 0) video.load();
   };
   if (query.matches) still();
   const changed = (): void => {
@@ -301,9 +298,9 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
       if (import.meta.env.VITE_ATLAS_SHELL) {
         if (sigil?.error) rest(); else sigil?.addEventListener('error', rest, { once: true });
       }
-      // With reduced motion set on the person's computer the logo stands still: on the web paused
-      // at its first frame, in the app on its still. Read again whenever the setting changes.
-      if (sigil) keepSigilStillWhenReduced(sigil, import.meta.env.VITE_ATLAS_SHELL ? rest : undefined);
+      // With reduced motion set on the person's computer the logo stands still, on its still (the
+      // web and the app alike). Read again whenever the setting changes.
+      if (sigil) keepSigilStillWhenReduced(sigil, rest);
       const tourBtn = root.querySelector<HTMLButtonElement>('[data-action="start-tour"]')!;
       // A window that refuses browser storage (a Firefox private window), or
       // whose storage is full, says why up front rather than on a click

@@ -1,8 +1,9 @@
 /**
  * The landing's logo under reduced motion (`prefers-reduced-motion: reduce`, the person's own
- * setting): it never plays. On the web it stands paused at its first frame; in the desktop app on
- * the still the app sets as its poster. The setting is followed while the landing is open: set, the
- * logo stops; cleared, it plays again. Without the setting nothing changes.
+ * setting): it never plays, and it rests on the logo's still (its poster), on the web and in the
+ * desktop app alike: the video's first frame is black. The setting is followed while the landing is
+ * open: set, the logo stops on its still; cleared, it plays again. Without the setting nothing
+ * changes.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -60,13 +61,15 @@ async function landing(shell: boolean): Promise<HTMLVideoElement> {
 }
 
 describe('the logo under reduced motion', () => {
-  it('the web, reduced motion set: no autoplay, paused, no poster (its first frame)', async () => {
+  it('the web, reduced motion set: no autoplay, paused at 0, never started, on the still', async () => {
     reduce = true;
     const video = await landing(false);
     expect(video.autoplay).toBe(false);
     expect(paused).toHaveBeenCalled();
     expect(played).not.toHaveBeenCalled();
-    expect(video.getAttribute('poster')).toBeNull();
+    expect(video.currentTime).toBe(0);
+    expect(video.getAttribute('poster')).toBe('/ow-logo-still.webp');
+    expect(loaded, 'a video that never played needs no reload').not.toHaveBeenCalled();
   });
 
   it('the web, reduced motion not set: it autoplays as before, nothing paused', async () => {
@@ -103,13 +106,15 @@ describe('the logo under reduced motion', () => {
     expect(played).toHaveBeenCalledTimes(1);
   });
 
-  it('the web, set while it plays: paused and back to its first frame', async () => {
+  it('the web, set while it plays: paused, on the still, reloaded so the still shows', async () => {
     const video = await landing(false);
     Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: 3 });
     setReduce(true);
     expect(paused).toHaveBeenCalledTimes(1);
-    expect(video.currentTime).toBe(0);
-    expect(loaded).not.toHaveBeenCalled();
+    expect(video.autoplay).toBe(false);
+    expect(video.getAttribute('poster')).toBe('/ow-logo-still.webp');
+    expect(loaded).toHaveBeenCalledTimes(1);
+    expect(played).not.toHaveBeenCalled();
   });
 
   it('a landing that is gone stops listening at the next change', async () => {
