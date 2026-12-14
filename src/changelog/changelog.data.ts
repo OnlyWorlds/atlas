@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.81',
+    date: '2026-12-14',
+    theme: 'A still logo for reduced motion',
+    entries: [
+      {
+        id: 'logo-still-reduced-motion',
+        title: 'With reduced motion set on your computer, the OnlyWorlds logo on the first screen stays still',
+        body: 'The logo above Atlas on the first screen played its animation whatever your computer\'s motion setting said. With reduced motion set, it now stands still, in the browser and in the desktop app, and it follows the setting if you change it while the first screen is open.',
+        tags: ['accessibility'],
+      },
+    ],
+  },
+  {
     version: '1.125.80',
     date: '2026-12-13',
     theme: 'An update that waits for its file',

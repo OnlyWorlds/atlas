@@ -20,6 +20,8 @@ if (!['x11', 'x11-scale2', 'wayland'].includes(mode)) throw new Error('usage: vi
 const TOP = 70, FOOT = 28;
 const env = mode === 'x11-scale2' ? { GDK_SCALE: '2', GDK_BACKEND: 'x11' } : mode === 'wayland' ? { GDK_BACKEND: 'wayland' } : { GDK_BACKEND: 'x11' };
 let fail = 0;
+// the strip check alone exits 3: the Wayland step blocks on it and goes on after any other failure
+let stripFail = 0;
 const check = (ok, line) => { say(`${ok ? 'ok' : 'FAIL'}: ${line}`); if (!ok) fail = 1; };
 
 const facts = () => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio, href: location.href });
@@ -84,7 +86,9 @@ try {
     return { atlasTop: st.getPropertyValue('--atlas-top').trim(), stripTop: st.getPropertyValue('--strip-top').trim(), strip: strip ? { top: strip.top, height: strip.height } : null, text: document.getElementById('strip')?.innerText.replace(/\s+/g, ' ').trim() ?? null, h: innerHeight };
   });
   say('the window page\'s layout:', page);
-  check(Boolean(page.strip) && page.strip.top === chrome.h - FOOT && page.strip.height === FOOT, `the window page's strip sits at ${chrome.h - FOOT}, ${FOOT} high (read ${page.strip ? `${page.strip.top}, ${page.strip.height} high` : 'none'}; --strip-top ${page.stripTop})`);
+  const stripOk = Boolean(page.strip) && page.strip.top === chrome.h - FOOT && page.strip.height === FOOT;
+  if (!stripOk) stripFail = 1;
+  check(stripOk && page.strip.top === chrome.h - FOOT && page.strip.height === FOOT, `the window page's strip sits at ${chrome.h - FOOT}, ${FOOT} high (read ${page.strip ? `${page.strip.top}, ${page.strip.height} high` : 'none'}; --strip-top ${page.stripTop})`);
   picture(`views-${mode}-first-screen.png`);
   await app.viewPicture(`views-${mode}-atlas-view.png`, app.atlasHandle);
   await app.viewPicture(`views-${mode}-window-page.png`, app.chromeHandle);
@@ -127,4 +131,4 @@ try {
     if (app.alive()) await app.kill();
   }
 }
-process.exit(fail);
+process.exit(stripFail ? 3 : fail);

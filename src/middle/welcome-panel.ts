@@ -43,6 +43,42 @@ function localStorageFlag(key: string): boolean {
   try { return localStorage.getItem(key) === '1'; } catch { return false; }
 }
 
+/**
+ * The landing's logo under reduced motion (the person's own setting, `prefers-reduced-motion`):
+ * it never plays. Set: no autoplay, paused, and back to its first frame (the web) or to the still
+ * (`rest`, the app, which sets the still as the poster; a reload of a video that already played
+ * shows the poster again). Cleared while the landing is open: it plays again, unless it cannot
+ * play at all (the app's error, which keeps the still). Followed for as long as the video is in
+ * the page: the query's listener goes with it.
+ */
+export function keepSigilStillWhenReduced(video: HTMLVideoElement, rest?: () => void): void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+  const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const still = (): void => {
+    video.autoplay = false;
+    video.pause();
+    if (rest) {
+      rest();
+      if (video.currentTime > 0) video.load();
+    } else if (video.currentTime > 0) {
+      video.currentTime = 0;
+    }
+  };
+  if (query.matches) still();
+  const changed = (): void => {
+    if (!video.isConnected) {
+      query.removeEventListener?.('change', changed);
+      return;
+    }
+    if (query.matches) still();
+    else {
+      video.autoplay = true;
+      if (!video.error) void video.play()?.catch(() => {});
+    }
+  };
+  query.addEventListener?.('change', changed);
+}
+
 export function mountWelcomePanel(target: HTMLElement): () => void {
   target.innerHTML = '';
   const root = document.createElement('div');
@@ -260,11 +296,14 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
       // The app: where its web view cannot play the logo (WebKitGTK on Linux refuses the app's own
       // scheme), the sigil rests on a still of its settled frame instead of an empty square. Set
       // only on the video's error, so where it plays nothing changes.
+      const sigil = root.querySelector<HTMLVideoElement>('video.atlas-landing-sigil');
+      const rest = (): void => { if (sigil) sigil.poster = `${import.meta.env.BASE_URL}ow-logo-still.webp`; };
       if (import.meta.env.VITE_ATLAS_SHELL) {
-        const sigil = root.querySelector<HTMLVideoElement>('video.atlas-landing-sigil');
-        const rest = (): void => { if (sigil) sigil.poster = `${import.meta.env.BASE_URL}ow-logo-still.webp`; };
         if (sigil?.error) rest(); else sigil?.addEventListener('error', rest, { once: true });
       }
+      // With reduced motion set on the person's computer the logo stands still: on the web paused
+      // at its first frame, in the app on its still. Read again whenever the setting changes.
+      if (sigil) keepSigilStillWhenReduced(sigil, import.meta.env.VITE_ATLAS_SHELL ? rest : undefined);
       const tourBtn = root.querySelector<HTMLButtonElement>('[data-action="start-tour"]')!;
       // A window that refuses browser storage (a Firefox private window), or
       // whose storage is full, says why up front rather than on a click

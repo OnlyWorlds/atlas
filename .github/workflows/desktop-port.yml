@@ -156,9 +156,10 @@ jobs:
   # a second start, a page's confirm(), the same bytes on both roads, reduced motion's sigil), then
   # the window's two views are measured under X11, X11 at GDK_SCALE=2 and a headless Wayland
   # compositor, each pictured. The walk and both X11 measures block (green twice on one head first,
-  # as ruled); the Wayland measure goes on after a failure with a warning in the job's summary while
-  # its known fault stands: under a headless weston the window page's strip is placed below the
-  # page (the shell's rectangle is made from a window size 89 px taller than the page).
+  # as ruled). Under Wayland only the window page's strip blocks (views.mjs exits 3 for it: the
+  # shell lays the page out from the overlay's own size there, never the window's inner size, which
+  # counts GTK's own title bar and shadow); the rest of that measure (its picture, taken through
+  # weston) goes on after a failure with a warning, and its close and update are not walked.
   linux-walk:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -210,13 +211,21 @@ jobs:
       - name: the views under Wayland (a headless weston)
         id: wayland
         if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: bash desktop/walk/walk.sh views wayland
-      - name: the Wayland measure's warning (not blocking while its fault stands)
-        if: ${{ !cancelled() && steps.wayland.outcome != 'success' }}
         run: |
-          echo "::warning title=The views under Wayland::not green (known: the window page's strip is placed below the page under a headless weston; walk.txt in the evidence artifact has the reads)"
-          echo "### The views under Wayland: not green (known fault, not blocking)" >>"$GITHUB_STEP_SUMMARY"
+          set +e
+          bash desktop/walk/walk.sh views wayland
+          code=$?
+          echo "code=$code" >>"$GITHUB_OUTPUT"
+          if [ "$code" = 3 ]; then
+            echo "::error title=The views under Wayland::the window page's strip is not where Atlas's place ends (walk.txt in the evidence artifact)"
+            exit 1
+          fi
+          exit 0
+      - name: the Wayland measure's warning (the rest of it does not block)
+        if: ${{ !cancelled() && steps.wayland.outputs.code != '0' && steps.wayland.outputs.code != '3' }}
+        run: |
+          echo "::warning title=The views under Wayland::not green apart from the strip (exit ${{ steps.wayland.outputs.code }}; walk.txt in the evidence artifact has the reads)"
+          echo "### The views under Wayland: not green apart from the strip (not blocking)" >>"$GITHUB_STEP_SUMMARY"
       - name: the evidence (pictures and logs)
         if: always()
         uses: actions/upload-artifact@v4

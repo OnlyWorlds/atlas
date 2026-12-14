@@ -12,7 +12,7 @@
 //   node scripts/port-update/run-pair.mjs <evidence folder> [--no-build]
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -191,6 +191,19 @@ if (mac) {
   say(`AppImage mounts after the update: ${mounts().join(', ') || 'none'}`);
   const app = ours().map(p => ({ ...p, wins: windowsOf(p.pid) })).find(p => p.wins.length);
   say(`N+1's process: ${app ? `${app.pid} ${app.argv0}, windows ${app.wins.join(', ')}` : 'not found'}`);
+  // what keeps a mount alive: each AppImage runtime of this run (a process running as the placed
+  // file) and N+1's program, their open files, and the pipes they share
+  if (app) {
+    const runtimes = ours().filter(p => p.argv0 === placed);
+    const shared = new Map();
+    for (const p of [...runtimes, app]) {
+      const open = fdsOf(p.pid);
+      say(`open files of ${p.pid} (${p === app ? 'N+1\'s program' : 'a runtime'}, parent ${parentOf(p.pid)}, started ${startOf(p.pid)}): ${open.map(f => `${f.fd}=${f.to}${f.cloexec ? ' (cloexec)' : ''}`).join(' ')}`);
+      for (const f of open) if (/^pipe:|^anon_inode:|^\/dev\/fuse/.test(f.to)) shared.set(f.to, [...(shared.get(f.to) ?? []), `${p.pid}:${f.fd}${f.cloexec ? 'c' : ''}`]);
+    }
+    const both = [...shared].filter(([, who]) => new Set(who.map(w => w.split(':')[0])).size > 1);
+    say(`pipes and devices held by more than one of them: ${both.map(([to, who]) => `${to} by ${who.join(', ')}`).join('; ') || 'none'}`);
+  }
   if (app) {
     spawnSync('python3', [join(DESKTOP, 'walk', 'lib', 'x.py'), 'close', app.wins[0]]);
     const gone = await until(() => !alive(app.pid), 30000, 'N+1 to end');
@@ -228,6 +241,20 @@ function processesOfThisRun() {
   }
   return out;
 }
+
+/** Linux: a process's open files, each with what it points at and whether it closes on exec. */
+function fdsOf(pid) {
+  let names = [];
+  try { names = readdirSync(`/proc/${pid}/fd`); } catch { return []; }
+  return names.map(Number).sort((a, b) => a - b).map(fd => {
+    let to = '?', cloexec = false;
+    try { to = readlinkSync(`/proc/${pid}/fd/${fd}`); } catch { /* gone */ }
+    try { cloexec = (parseInt((readFileSync(`/proc/${pid}/fdinfo/${fd}`, 'utf8').match(/flags:\s*([0-7]+)/) || [])[1] || '0', 8) & 0o2000000) !== 0; } catch { /* gone */ }
+    return { fd, to, cloexec };
+  });
+}
+function parentOf(pid) { try { return Number(readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' ')[1]); } catch { return 0; } }
+function startOf(pid) { try { return Number(readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' ')[19]); } catch { return 0; } }
 
 function windowsOf(pid) {
   return spawnSync('xdotool', ['search', '--onlyvisible', '--pid', String(pid)], { encoding: 'utf8' }).stdout.split(/\s+/).filter(Boolean);

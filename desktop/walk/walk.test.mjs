@@ -418,5 +418,9 @@ test('8. reduced motion (a measure, for the logo): GTK\'s animations off, the fi
   app = null;
   assert.equal(code, 0);
   assert.equal(first.reduce, true, 'the page reads prefers-reduced-motion: reduce');
+  // the landing's own rule (welcome-panel.ts, keepSigilStillWhenReduced): no autoplay, paused, on the still
+  assert.equal(first.autoplay, false, 'the logo does not autoplay');
+  assert.equal(first.paused, true, 'the logo is paused');
+  assert.equal(first.poster, '/ow-logo-still.webp', 'the logo rests on its still');
   assert.equal(second.currentTime, first.currentTime, 'no moving frame (the video does not advance)');
 });
