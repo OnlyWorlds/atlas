@@ -309,7 +309,7 @@ test('5. a start after that: both worlds listed by name; where it stopped, writa
   say('settled:', await app.eval(() => ({ hash: location.hash, books: document.querySelector('.atlas-sidebar')?.innerText.replace(/\s+/g, ' ').trim().slice(0, 200) ?? null, main: document.querySelector('main, .atlas-middle')?.innerText.replace(/\s+/g, ' ').trim().slice(0, 200) ?? null })));
   say('the window page says:', await app.evalChrome(() => document.body.innerText.replace(/\s+/g, ' ').trim()));
   // the worlds list: the sidebar's Worlds tab, pressed (the room the app reopened in lists its books there)
-  await app.click('button, [role="tab"], a', 'Worlds', { exact: true });
+  await app.click('[data-action="mode-worlds"]');
   await app.waitFor((n) => n.every(x => document.body.innerText.includes(x)), [explore.name, 'Walk World'], 20000, 'both names on the screen');
   await sleep(800);
   picture('walk-5-both-worlds-listed.png');
