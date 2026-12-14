@@ -203,6 +203,11 @@ if (mac) {
     }
     const both = [...shared].filter(([, who]) => new Set(who.map(w => w.split(':')[0])).size > 1);
     say(`pipes and devices held by more than one of them: ${both.map(([to, who]) => `${to} by ${who.join(', ')}`).join('; ') || 'none'}`);
+    // the relaunch hands N+1 nothing of N's (update.rs, close_on_exec_all): N's runtime ends with
+    // N, so one runtime and one mount are left while N+1 runs
+    const left = mounts();
+    check(left.length === 1, `one AppImage mount while N+1 runs (${left.join(', ') || 'none'})`);
+    check(runtimes.length === 1, `one AppImage runtime while N+1 runs (${runtimes.map(r => r.pid).join(', ')})`);
   }
   if (app) {
     spawnSync('python3', [join(DESKTOP, 'walk', 'lib', 'x.py'), 'close', app.wins[0]]);
