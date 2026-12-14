@@ -33,6 +33,8 @@ for image in ubuntu:22.04 ubuntu:24.04; do
     echo "== install exit $code"
     echo "== dpkg: $(dpkg-query -W -f="\${Status} \${Version}" "$PKG" 2>&1)"
     echo "== packages set up: $(grep -c "^Setting up" /root/apt.log)"
+    for p in gstreamer1.0-plugins-base gstreamer1.0-plugins-good; do echo "== $p: $(dpkg-query -W -f="\${Status}" "$p" 2>/dev/null || echo not installed) (not named by the .deb)"; done
+    echo "== the web view package asks: $(apt-cache show libwebkit2gtk-4.1-0 | grep -E "^(Recommends|Suggests):" | head -2 | tr "\n" " ")"
     echo "== libraries not found: $(ldd "$BIN" 2>&1 | grep -c "not found")"
     ldd "$BIN" | grep "not found"
     [ "$code" = 0 ] && [ "$(ldd "$BIN" 2>&1 | grep -c "not found")" = 0 ]

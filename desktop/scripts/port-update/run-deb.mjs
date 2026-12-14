@@ -151,7 +151,7 @@ if (phase === 'update') {
     roads[n] = where || 'absent';
     if (where) symlinkSync(join(road, 'stand-in'), join(road, n));
   }
-  say(`the updater's roads on this system: ${Object.entries(roads).map(([k, v]) => `${k} ${v}`).join(', ')}; a polkit agent: ${bash('pgrep -af "polkit.*agent|polkit-gnome|polkit-kde" || echo none').stdout.trim()}`);
+  say(`the updater's roads on this system: ${Object.entries(roads).map(([k, v]) => `${k} ${v}`).join(', ')}; a polkit authentication agent running: ${bash('ps -eo comm= | grep -E "polkit.*(agent|auth)|lxpolkit|xfce-polkit" | sort -u | tr "\\n" " "').stdout.trim() || 'none'}`);
   const data = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), 'deb-update-data-'));
   const versionFile = join(data, 'version.txt');
   const readVersion = () => (existsSync(versionFile) ? readFileSync(versionFile, 'utf8').trim() : '');
