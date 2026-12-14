@@ -200,6 +200,7 @@ test('3. a world in a folder: made with no where-question, an element made, its 
   await app.click(`[data-element-id="${elementId}"]`).catch(() => {});
   await sleep(1000);
   picture('walk-3-folder-world-element.png');
+  say('the window page says:', await app.evalChrome(() => document.body.innerText.replace(/\s+/g, ' ').trim()));
   made = { ...w, folderPath: folder, elementId };
 });
 
@@ -302,9 +303,13 @@ test('5. a start after that: both worlds listed by name; where it stopped, writa
   const names = st.worlds.map(w => w.name);
   assert.ok(names.includes(explore.name), `Explore's world listed (${explore.name})`);
   assert.ok(names.includes('Walk World'), 'the folder world listed');
-  // the worlds list beside the open world's home (its sidebar column at this width; the writing
-  // room, where the app reopened, shows its own list of books there)
-  await app.eval((id) => { location.hash = `#/w/${id}`; }, made.id);
+  // the room as it settles, and what the window page says (a measure: read, not asserted)
+  await sleep(4000);
+  picture('walk-5-second-start-settled.png');
+  say('settled:', await app.eval(() => ({ hash: location.hash, books: document.querySelector('.atlas-sidebar')?.innerText.replace(/\s+/g, ' ').trim().slice(0, 200) ?? null, main: document.querySelector('main, .atlas-middle')?.innerText.replace(/\s+/g, ' ').trim().slice(0, 200) ?? null })));
+  say('the window page says:', await app.evalChrome(() => document.body.innerText.replace(/\s+/g, ' ').trim()));
+  // the worlds list: the sidebar's Worlds tab, pressed (the room the app reopened in lists its books there)
+  await app.click('button, [role="tab"], a', 'Worlds', { exact: true });
   await app.waitFor((n) => n.every(x => document.body.innerText.includes(x)), [explore.name, 'Walk World'], 20000, 'both names on the screen');
   await sleep(800);
   picture('walk-5-both-worlds-listed.png');

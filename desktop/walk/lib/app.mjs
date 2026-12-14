@@ -154,12 +154,13 @@ export async function launchApp(opts = {}) {
     async evalChrome(fn, arg) { await s.switchTo(chrome); return run(s, fn, arg); },
     waitFor(fn, arg, ms, what) { return s.switchTo(atlas).then(() => waitFor(s, fn, arg, ms, what)); },
     /** Clicks the first element `css` finds whose text holds `text` (when given), in Atlas's view. */
-    async click(css, text) {
+    async click(css, text, { exact = false } = {}) {
       await s.switchTo(atlas);
       const until = Date.now() + 20000;
       while (Date.now() < until) {
         for (const el of await s.findAll('css selector', css)) {
-          if (text === undefined || (await s.text(el).catch(() => '')).includes(text)) { await s.click(el); return; }
+          const t = text === undefined ? '' : (await s.text(el).catch(() => '')).trim();
+          if (text === undefined || (exact ? t === text : t.includes(text))) { await s.click(el); return; }
         }
         await sleep(250);
       }
