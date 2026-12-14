@@ -1,0 +1,242 @@
+// The .deb, read end to end on a CI runner (Ubuntu 22.04): built beside the AppImage, installed as a
+// person installs it, walked, updated and removed. The AppImage's own read is run-pair.mjs.
+//   node scripts/port-update/run-deb.mjs build   <evidence>  N and N+1 of the test build, an AppImage
+//                                                            and a .deb from one build each
+//                                                            (build-pair.mjs), signed for the updater
+//                                                            with a throwaway key made here
+//   node scripts/port-update/run-deb.mjs install <evidence>  the web view's libraries removed from the
+//                                                            runner first (they came with the build's
+//                                                            own packages), then `apt-get install
+//                                                            ./<N>.deb`, so apt pulls what the
+//                                                            control file names; the installed
+//                                                            program's path to $GITHUB_ENV as
+//                                                            OW_WALK_BIN (the walk runs on it next)
+//   node scripts/port-update/run-deb.mjs update  <evidence>  (under a display) the installed N
+//                                                            offered N+1 by a feed that carries both
+//                                                            files (feed.mjs): the .deb's taken, the
+//                                                            updater's install (pkexec, then zenity
+//                                                            or kdialog, then sudo, read by the road
+//                                                            each took), back as N+1
+//   node scripts/port-update/run-deb.mjs remove  <evidence>  `apt-get remove`: what goes, what stays
+// Text and pictures only go to the evidence folder, never a run file.
+import { spawn, spawnSync } from 'node:child_process';
+import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { makeThrowawayKey } from '../throwaway-key.mjs';
+import { serveFeed } from './feed.mjs';
+
+if (process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || process.platform !== 'linux') {
+  console.log('Linux runner only: run-deb.mjs installs and removes a package with sudo');
+  process.exit(1);
+}
+const HERE = dirname(fileURLToPath(import.meta.url));
+const DESKTOP = join(HERE, '..', '..');
+const N = process.env.OW_PAIR_N || '1.125.51';
+const N1 = process.env.OW_PAIR_N1 || '1.125.52';
+const PAIR = join(DESKTOP, 'out', 'port-update');
+const debOf = (v) => join(PAIR, v, `OnlyWorlds_${v}_amd64.deb`);
+const appImageOf = (v) => join(PAIR, v, `OnlyWorlds_${v}_amd64.AppImage`);
+const [phase, EVIDENCE] = process.argv.slice(2);
+if (!['build', 'install', 'update', 'remove'].includes(phase) || !EVIDENCE) {
+  console.log('usage: run-deb.mjs build|install|update|remove <evidence folder>');
+  process.exit(2);
+}
+mkdirSync(EVIDENCE, { recursive: true });
+const M = join(EVIDENCE, `deb-${phase}.txt`);
+writeFileSync(M, '');
+const say = (...a) => { const l = a.map(x => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '); console.log(l); appendFileSync(M, l + '\n'); };
+let fail = 0;
+const check = (ok, line) => { say(`${ok ? 'ok' : 'FAIL'}: ${line}`); if (!ok) fail = 1; };
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const sh = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: 'utf8', ...opts });
+const bash = (script, ...args) => sh('bash', ['-c', script, '_', ...args]);
+const until = async (pred, ms, what) => {
+  const t = Date.now() + ms;
+  while (Date.now() < t) { if (await pred()) return true; await sleep(500); }
+  say(`(waited ${ms} ms for ${what})`);
+  return false;
+};
+const PKG = () => sh('dpkg-deb', ['-f', debOf(N), 'Package']).stdout.trim();
+const installedVersion = (pkg) => sh('dpkg-query', ['-W', '-f=${Status}|${Version}', pkg]).stdout.trim();
+const STATE = join(process.env.RUNNER_TEMP || tmpdir(), 'deb-walk-state.json');
+const state = () => (existsSync(STATE) ? JSON.parse(readFileSync(STATE, 'utf8')) : {});
+const keep = (o) => writeFileSync(STATE, JSON.stringify({ ...state(), ...o }, null, 2));
+
+if (phase === 'build') {
+  const key = makeThrowawayKey();
+  try {
+    const r = spawnSync('node', [join(HERE, 'build-pair.mjs')], { cwd: DESKTOP, stdio: 'inherit', env: { ...process.env, TAURI_SIGNING_PRIVATE_KEY: key.TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: key.TAURI_SIGNING_PRIVATE_KEY_PASSWORD, OW_DESKTOP_UPDATE_PUBKEY: key.OW_DESKTOP_UPDATE_PUBKEY } });
+    if (r.status !== 0) throw new Error('build-pair.mjs exited ' + r.status);
+  } finally {
+    // the key's folder: its files by name, then the folder, never a recursive removal
+    if (/ow-throwaway-key-/.test(key.dir)) {
+      for (const n of readdirSync(key.dir)) if (lstatSync(join(key.dir, n)).isFile()) rmSync(join(key.dir, n));
+      rmdirSync(key.dir);
+    }
+  }
+  for (const v of [N, N1]) {
+    check(existsSync(debOf(v)) && existsSync(debOf(v) + '.sig'), `${v}: the .deb and its updater signature built (${statSync(debOf(v)).size} bytes; the AppImage beside it ${statSync(appImageOf(v)).size} bytes)`);
+  }
+  say(`the test build's .deb (N), its control file:\n${sh('dpkg-deb', ['-I', debOf(N)]).stdout.trim()}`);
+  say(`its files:\n${sh('dpkg-deb', ['-c', debOf(N)]).stdout.trim()}`);
+}
+
+if (phase === 'install') {
+  const pkg = PKG();
+  const debFile = debOf(N);
+  // the web view's libraries leave the runner first, with every package that needs them (the
+  // build's -dev packages among them) and every package only they needed (autoremove)
+  const gone = ['libwebkit2gtk-4.1-0', 'libjavascriptcoregtk-4.1-0', 'gstreamer1.0-plugins-good', 'gstreamer1.0-plugins-base'];
+  const purge = sh('sudo', ['DEBIAN_FRONTEND=noninteractive', 'apt-get', 'purge', '-y', ...gone]);
+  const auto = sh('sudo', ['DEBIAN_FRONTEND=noninteractive', 'apt-get', 'autoremove', '--purge', '-y']);
+  const removed = (out) => [...out.matchAll(/^(?:Purging|Removing) (\S+)/gm)].map(m => m[1].split(':')[0]);
+  writeFileSync(join(EVIDENCE, 'deb-install-apt.log'), purge.stdout + purge.stderr + '\n--- autoremove ---\n' + auto.stdout + auto.stderr);
+  say(`removed from the runner before the install (apt-get purge ${gone.join(' ')}, then autoremove --purge): ${[...new Set([...removed(purge.stdout), ...removed(auto.stdout)])].join(', ')}`);
+  for (const p of gone) check(!/^install ok installed/.test(installedVersion(p)), `${p} is not installed before the .deb`);
+  say(`libwebkit2gtk-4.1 in the linker's cache before: ${bash('ldconfig -p | grep -c "libwebkit2gtk-4.1.so" || true').stdout.trim()}`);
+  // as a person installs a downloaded .deb: apt, from the file, pulling what it names
+  const copy = join(tmpdir(), `OnlyWorlds_${N}_amd64.deb`);
+  writeFileSync(copy, readFileSync(debFile));
+  chmodSync(copy, 0o644);
+  const t0 = Date.now();
+  const inst = sh('sudo', ['DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '-y', copy]);
+  appendFileSync(join(EVIDENCE, 'deb-install-apt.log'), '\n--- apt-get install ./the.deb ---\n' + inst.stdout + inst.stderr);
+  rmSync(copy);
+  const pulled = [...inst.stdout.matchAll(/^Setting up (\S+)/gm)].map(m => m[1].split(':')[0]).filter(p => p !== pkg);
+  say(`apt-get install ./OnlyWorlds_${N}_amd64.deb: exit ${inst.status} in ${Math.round((Date.now() - t0) / 1000)} s; it set up ${pulled.length} other packages: ${pulled.join(', ')}`);
+  check(inst.status === 0, 'apt installed the .deb and what it needs');
+  for (const p of ['libwebkit2gtk-4.1-0', 'libjavascriptcoregtk-4.1-0', 'gstreamer1.0-plugins-good', 'gstreamer1.0-plugins-base']) say(`after: ${p} ${installedVersion(p) || 'not installed'}`);
+  check(installedVersion(pkg) === `install ok installed|${N}`, `dpkg says ${pkg} ${installedVersion(pkg)}`);
+  const files = sh('dpkg', ['-L', pkg]).stdout.split('\n').filter(f => f && existsSync(f) && statSync(f).isFile());
+  const bin = files.find(f => f.startsWith('/usr/bin/'));
+  say(`installed files: ${files.join(', ')}`);
+  check(Boolean(bin), `the program installed at ${bin}`);
+  const desktop = files.find(f => f.endsWith('.desktop'));
+  const exec = desktop ? (readFileSync(desktop, 'utf8').match(/^Exec=(.*)$/m) || [])[1] : null;
+  say(`the menu's entry: ${desktop ?? 'none'}${exec ? `, Exec=${exec}` : ''}`);
+  check(Boolean(exec) && exec.split(/\s+/)[0].split('/').pop() === bin.split('/').pop(), 'the menu entry starts the installed program');
+  check(bash('ldd "$1" | grep -c "not found"', bin).stdout.trim() === '0', 'every library the program links is found');
+  keep({ pkg, bin, files });
+  if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `OW_WALK_BIN=${bin}\n`);
+}
+
+if (phase === 'update') {
+  const { pkg, bin } = state();
+  // one feed, both files: the AppImage under its own key, the .deb under its own
+  const served = await serveFeed(N1, { 'linux-x86_64-appimage': appImageOf(N1), 'linux-x86_64-deb': debOf(N1) });
+  // the road the updater takes (pkexec, then zenity or kdialog, then sudo): each of these that the
+  // system has is reached through a stand-in first on the PATH that writes its call and its exit,
+  // then runs the real one with the same arguments and input
+  const road = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), 'deb-road-'));
+  const roadLog = join(road, 'calls.log');
+  writeFileSync(join(road, 'stand-in'), [
+    '#!/bin/bash',
+    'name="$(basename "$0")"',
+    'real=""',
+    'IFS=: read -ra dirs <<<"$PATH"',
+    `for d in "\${dirs[@]}"; do [ "$d" = "${road}" ] && continue; [ -x "$d/$name" ] && { real="$d/$name"; break; }; done`,
+    `echo "$(date +%T.%N) $name $*" >>"${roadLog}"`,
+    '"$real" "$@"',
+    's=$?',
+    `echo "$(date +%T.%N) $name exited $s" >>"${roadLog}"`,
+    'exit $s',
+    '',
+  ].join('\n'));
+  chmodSync(join(road, 'stand-in'), 0o755);
+  const roads = {};
+  for (const n of ['pkexec', 'zenity', 'kdialog', 'sudo']) {
+    const where = bash('command -v "$1" || true', n).stdout.trim();
+    roads[n] = where || 'absent';
+    if (where) symlinkSync(join(road, 'stand-in'), join(road, n));
+  }
+  say(`the updater's roads on this system: ${Object.entries(roads).map(([k, v]) => `${k} ${v}`).join(', ')}; a polkit agent: ${bash('pgrep -af "polkit.*agent|polkit-gnome|polkit-kde" || echo none').stdout.trim()}`);
+  const data = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), 'deb-update-data-'));
+  const versionFile = join(data, 'version.txt');
+  const readVersion = () => (existsSync(versionFile) ? readFileSync(versionFile, 'utf8').trim() : '');
+  const updateLog = () => (existsSync(join(data, 'update.log')) ? readFileSync(join(data, 'update.log'), 'utf8') : '');
+  const env = { ...process.env, PATH: `${road}:${process.env.PATH}`, OW_DESKTOP_DATA_DIR: data, OW_DESKTOP_VERSION_FILE: versionFile, OW_DESKTOP_UPDATE_FEED: served.url, OW_DESKTOP_UPDATE_PRESS: 'restart', OW_DESKTOP_OPEN_LOG_ONLY: '1', NO_AT_BRIDGE: '1' };
+  keep({ updateData: data });
+  const leftovers = () => [tmpdir(), join(homedir(), '.cache'), dirname(bin)].filter(existsSync).flatMap(d => readdirSync(d).filter(n => /^tauri_deb_update/.test(n)).map(n => join(d, n)));
+  const before = new Set(leftovers());
+  const nLog = join(EVIDENCE, 'deb-update-n.log');
+  const n = spawn(bin, [], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  n.stdout.on('data', d => appendFileSync(nLog, d));
+  n.stderr.on('data', d => appendFileSync(nLog, d));
+  let nExit = null;
+  n.on('exit', (c, s) => { nExit = s ? `signal ${s}` : c; });
+  say(`N started from ${bin}: pid ${n.pid}, the feed ${served.url}`);
+  check(await until(() => readVersion() === `version ${N}`, 60000, 'N\'s start'), `N started as ${readVersion() || 'nothing'} (read from the app)`);
+  await sleep(4000);
+  picture('deb-update-1-n-running.png');
+  const settled = await until(() => /installed: restarting|install failed|refused|no newer build/.test(updateLog()), 180000, 'the install');
+  say('update.log (N):\n' + updateLog().trim());
+  check(settled && /installed: restarting/.test(updateLog()), 'the offer was taken and N+1 installed');
+  check(JSON.stringify(served.taken()) === '["linux-x86_64-deb"]', `the .deb install took the .deb from a feed that offers both (downloaded: ${served.taken().join(', ') || 'nothing'})`);
+  const back = await until(() => readVersion() === `version ${N1}`, 90000, 'N+1\'s start');
+  check(back, `the app came back as ${readVersion() || 'nothing'} (read from the app)`);
+  check(installedVersion(pkg) === `install ok installed|${N1}`, `dpkg says ${pkg} ${installedVersion(pkg)}`);
+  await until(() => nExit !== null, 20000, 'N\'s own process to end');
+  check(nExit === 0, `N's own process ended with ${nExit} after the relaunch`);
+  const calls = existsSync(roadLog) ? readFileSync(roadLog, 'utf8').trim() : '';
+  say(`the road the install took (each call and its exit, in order):\n${calls || '(no call reached a stand-in)'}`);
+  check(/ sudo dpkg -i /.test(calls) && / sudo exited 0/.test(calls), 'the install ran dpkg -i through sudo and it exited 0');
+  await sleep(6000);
+  picture('deb-update-2-n1-running.png');
+  await until(() => (updateLog().match(/checking /g) || []).length >= 2 && /no newer build/.test(updateLog()), 60000, 'N+1\'s own check');
+  check((updateLog().match(/no newer build/g) || []).length >= 1, 'N+1 asked the feed and found nothing newer');
+  const left = leftovers().filter(p => !before.has(p));
+  check(left.length === 0, `nothing of the download left in the system's temp, the cache or beside the program${left.length ? ': ' + left.join(', ') : ''}`);
+  // N+1 closed through the gate, as a person closes it
+  const ours = () => readdirSync('/proc').filter(p => /^\d+$/.test(p) && Number(p) !== process.pid).filter(p => { try { return readFileSync(`/proc/${p}/environ`, 'utf8').split('\0').includes(`OW_DESKTOP_DATA_DIR=${data}`); } catch { return false; } }).map(Number);
+  const withWindow = ours().map(pid => ({ pid, wins: sh('xdotool', ['search', '--onlyvisible', '--pid', String(pid)]).stdout.split(/\s+/).filter(Boolean) })).find(p => p.wins.length);
+  say(`N+1's process: ${withWindow ? `${withWindow.pid}, windows ${withWindow.wins.join(', ')}, its program ${bash('readlink "/proc/$1/exe"', String(withWindow.pid)).stdout.trim()}` : 'not found'}`);
+  if (withWindow) {
+    sh('python3', [join(DESKTOP, 'walk', 'lib', 'x.py'), 'close', withWindow.wins[0]]);
+    const gone = await until(() => { try { process.kill(withWindow.pid, 0); return false; } catch { return true; } }, 30000, 'N+1 to end');
+    check(gone, 'N+1 ended at its close (WM_DELETE_WINDOW)');
+    await sleep(2000);
+    const still = ours();
+    check(still.length === 0, `nothing of this run still running${still.length ? ': ' + still.join(', ') : ''}`);
+    for (const p of still) { try { process.kill(p, 'SIGKILL'); } catch { /* gone */ } }
+  } else check(false, 'N+1 found');
+  say('requests at the feed:', served.seen.map(r => r.url));
+  served.close();
+}
+
+if (phase === 'remove') {
+  const { pkg, files, updateData } = state();
+  // what the person made and what the app keeps for them: the walk's home folders (its worlds),
+  // the data folders the walk and the update used, the app's own folders under the home folder
+  const runs = join(process.env.RUNNER_TEMP || tmpdir(), 'walk-runs');
+  const kept = [
+    ...(existsSync(runs) ? readdirSync(runs).filter(n => /^(home|data)-/.test(n)).map(n => join(runs, n)) : []),
+    ...(updateData ? [updateData] : []),
+    ...['.local/share', '.cache', '.config'].map(d => join(homedir(), d, 'com.onlyworlds.desktop')),
+  ];
+  const count = (p) => (existsSync(p) ? bash('find "$1" -type f | wc -l', p).stdout.trim() : 'absent');
+  const worlds = (p) => (existsSync(join(p, 'onlyworlds-atlas')) ? readdirSync(join(p, 'onlyworlds-atlas')).join(', ') : '');
+  const beforeCounts = Object.fromEntries(kept.map(p => [p, count(p)]));
+  say('before the removal:', kept.map(p => `${p}: ${beforeCounts[p]} files${worlds(p) ? ' (worlds: ' + worlds(p) + ')' : ''}`).join('; '));
+  const r = sh('sudo', ['DEBIAN_FRONTEND=noninteractive', 'apt-get', 'remove', '-y', pkg]);
+  writeFileSync(join(EVIDENCE, 'deb-remove-apt.log'), r.stdout + r.stderr);
+  check(r.status === 0, `apt-get remove ${pkg}: exit ${r.status}`);
+  say(`dpkg now: ${installedVersion(pkg) || 'no record'}`);
+  const stay = files.filter(f => existsSync(f));
+  check(stay.length === 0, `every file the package installed is gone (${files.length} files${stay.length ? '; still there: ' + stay.join(', ') : ''})`);
+  for (const p of kept) {
+    const after = count(p);
+    if (beforeCounts[p] === 'absent') say(`${p}: absent before and after`);
+    else check(after === beforeCounts[p], `${p} stays: ${after} files (${beforeCounts[p]} before)${worlds(p) ? ', worlds ' + worlds(p) : ''}`);
+  }
+  say(`what apt says it left (config files, folders not empty): ${(r.stdout.match(/^dpkg: warning: .*$/gm) || []).join(' | ') || 'nothing'}`);
+}
+
+say(`${phase}: ${fail ? 'FAILED' : 'every check held'}`);
+process.exit(fail);
+
+function picture(name) {
+  const r = sh('import', ['-window', 'root', join(EVIDENCE, name)]);
+  say(`picture ${name}: ${r.status === 0 ? 'taken' : 'FAILED'}`);
+}

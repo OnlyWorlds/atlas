@@ -20,11 +20,11 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeThrowawayKey } from '../throwaway-key.mjs';
+import { serveFeed } from './feed.mjs';
 import { SEAT, closeWindow, screenshot, windowsOf as wlWindowsOf } from '../../walk/lib/wl.mjs';
 
 if (process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted') {
@@ -73,7 +73,6 @@ try {
 }
 const PAIR = join(DESKTOP, 'out', 'port-update');
 const artifact = mac ? join(PAIR, N1, 'OnlyWorlds.app.tar.gz') : join(PAIR, N1, `OnlyWorlds_${N1}_amd64.AppImage`);
-const signature = readFileSync(artifact + '.sig', 'utf8').trim();
 say(`N ${N}, N+1 ${N1}; N+1's artifact ${artifact.split('/').pop()}: ${statSync(artifact).size} bytes, sha256 ${sha(artifact)}`);
 
 // N, where a person puts it
@@ -97,22 +96,11 @@ if (mac) {
 const placedBefore = readdirSync(place);
 const nBinSha = sha(bin);
 
-// the feed: latest.json and N+1's artifact, every request kept
-const seen = [];
-const server = createServer((req, res) => {
-  seen.push({ url: req.url, headers: req.headers });
-  const port = server.address().port;
-  if (req.url.startsWith('/latest.json')) {
-    const platform = mac ? 'darwin-aarch64' : 'linux-x86_64';
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ version: N1, notes: 'trial', pub_date: new Date().toISOString(), platforms: { [platform]: { signature, url: `http://127.0.0.1:${port}/update` } } }));
-  } else if (req.url.startsWith('/update')) {
-    res.writeHead(200, { 'content-type': 'application/octet-stream' });
-    res.end(readFileSync(artifact));
-  } else { res.writeHead(404); res.end(); }
-});
-await new Promise(r => server.listen(0, '127.0.0.1', r));
-const feed = `http://127.0.0.1:${server.address().port}/latest.json`;
+// the feed: latest.json and N+1's files, every request kept; on Linux the AppImage and the .deb in
+// one feed, each under its own key (feed.mjs), so this AppImage must take the AppImage's
+const served = await serveFeed(N1, mac ? { 'darwin-aarch64': artifact } : { 'linux-x86_64-appimage': artifact, 'linux-x86_64-deb': join(PAIR, N1, `OnlyWorlds_${N1}_amd64.deb`) });
+const seen = served.seen;
+const feed = served.url;
 
 const data = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), 'port-update-data-'));
 const versionFile = join(data, 'version.txt');
@@ -212,6 +200,7 @@ say('requests at the feed:', asked);
 const flat = JSON.stringify(asked);
 const user = process.env.USER || '';
 check(!flat.includes(user) || !user, 'no request names the user');
+if (!mac) check(JSON.stringify(served.taken()) === '["linux-x86_64-appimage"]', `the AppImage took its own file from a feed that offers both (downloaded: ${served.taken().join(', ') || 'nothing'})`);
 
 
 // N+1 closed through the gate, as a person closes it
@@ -305,7 +294,7 @@ if (mac) {
     }
   } else check(false, 'N+1 found');
 }
-server.close();
+served.close();
 say(`done in ${Math.round((Date.now() - startedAt) / 1000)} s: ${fail ? 'FAILED' : 'every check held'}`);
 process.exit(fail);
 
