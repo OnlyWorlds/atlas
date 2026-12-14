@@ -953,9 +953,9 @@ export function syncIssueLine(issue: SyncIssue, where: 'folder' | 'browser' = 'f
       const cause = "this world's folder, or a file in it, is read-only on your computer";
       const writable = 'Make it writable, and Atlas tries again with your next save.';
       if (f.operation === 'read') return `Its newer copy from OnlyWorlds could not be saved: ${cause}. Make it writable, then refresh to try again.`;
-      // The world's own files (world.json, the sync record) are written both ways in one step, which a
-      // push round with nothing of the person's skips: a Refresh retries it.
-      if (issue.type === 'world') return `${cause.charAt(0).toUpperCase()}${cause.slice(1)}, so Atlas could not write this world's own files there. Make it writable, then refresh to try again.`;
+      // The world's own files (world.json, the sync record): different rounds redo different writes, so
+      // no round is promised, only the cause and the way out.
+      if (issue.type === 'world') return `${cause.charAt(0).toUpperCase()}${cause.slice(1)}, so Atlas could not write this world's own files there. Make it writable.`;
       switch (f.local_step) {
         case 'note':
           return `OnlyWorlds has ${f.operation === 'delete' ? 'the delete' : alone ? 'the change' : 'it'}, but ${cause}, so Atlas could not note that there. ${writable}`;

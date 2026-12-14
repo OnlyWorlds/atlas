@@ -214,8 +214,8 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
   // timer, and the way out is the person's (make it writable), as the editor says it.
   const readOnly = byKind.get('file_read_only') ?? [];
   const roPull = ids(readOnly.filter(f => f.operation === 'read'));
-  // The world's own step writes both ways in one failure (a change of the person's, or OnlyWorlds' copy on a
-  // Refresh), and a push round with nothing of the person's skips it: a Refresh is what retries it.
+  // The world's own files: one failure can be either way (a change of the person's, or OnlyWorlds' copy
+  // on a Refresh), and different rounds redo different writes, so no change is counted and no round named.
   const roWorld = readOnly.some(f => f.type === 'world' && f.operation !== 'read');
   const roUp = readOnly.filter(f => f.operation !== 'read' && f.type !== 'world');
   const roStep = (step: PerElementFailure['local_step']) => roUp.filter(f => f.local_step === step);
@@ -248,8 +248,10 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
     parts.push(`${plural(roOther.length, 'change', 'changes')} could not sync because ${READ_ONLY_CAUSE}. ${writableThenSave}`);
   }
   if (roWorld) {
-    // world.json or the sync record (the meta step, the hide of copies marked hidden): the world's own files.
-    parts.push(`Atlas could not write this world's own files ${place} because ${READ_ONLY_CAUSE}. Make it writable, then refresh to try again.`);
+    // world.json or the sync record: the meta step (redone by a Refresh, or a push with a change of the
+    // world's waiting) and push-only writes (redone by the next push). No promise of which round: the cause
+    // and the person's way out only.
+    parts.push(`Atlas could not write this world's own files because ${READ_ONLY_CAUSE}. Make it writable.`);
   }
   const hostRefused = byKind.get('host_refused');
   if (hostRefused) {
