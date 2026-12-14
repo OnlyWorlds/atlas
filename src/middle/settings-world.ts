@@ -948,6 +948,25 @@ export function syncIssueLine(issue: SyncIssue, where: 'folder' | 'browser' = 'f
           return `${held.charAt(0).toUpperCase()}${held.slice(1)}. ${again}`;
       }
     }
+    case 'file_read_only': {
+      // Only ever on the disk (`FileReadOnlyError`): the cause, then the step's news, never "by itself".
+      const cause = "this world's folder, or a file in it, is read-only on your computer";
+      const writable = 'Make it writable, and Atlas tries again with your next save.';
+      if (f.operation === 'read') return `Its newer copy from OnlyWorlds could not be saved: ${cause}. Make it writable, then refresh to try again.`;
+      switch (f.local_step) {
+        case 'note':
+          return `OnlyWorlds has ${f.operation === 'delete' ? 'the delete' : alone ? 'the change' : 'it'}, but ${cause}, so Atlas could not note that there. ${writable}`;
+        case 'note_edit':
+          return `OnlyWorlds has ${alone ? 'the change' : 'it'}, but ${cause}, so Atlas could not note that there, and the next sync may list it as a conflict. Both copies hold your change.`;
+        case 'put_back':
+          return `OnlyWorlds kept it when it was deleted here, but ${cause}, so Atlas could not put it back there. ${writable}`;
+        case 'restore_links':
+        case 'remove':
+          return `${diskStepLine(f, inBrowser, alone)} ${cause.charAt(0).toUpperCase()}${cause.slice(1)}.`;
+        default:
+          return `${cause.charAt(0).toUpperCase()}${cause.slice(1)}, so Atlas could not write it there. ${writable}`;
+      }
+    }
     case 'other':
     default: {
       const m = f.message ?? '';
