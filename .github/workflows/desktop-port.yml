@@ -435,7 +435,6 @@ jobs:
       - name: the .deb without recommended packages (the first screen)
         id: bare
         if: ${{ !cancelled() }}
-        continue-on-error: true
         run: bash desktop/scripts/port-update/deb-bare.sh "$RUNNER_TEMP/deb-evidence/bare" none
       - name: the evidence (text and pictures, never a run file)
         if: always()
