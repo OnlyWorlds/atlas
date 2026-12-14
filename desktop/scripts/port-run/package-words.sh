@@ -20,9 +20,9 @@ if [ "$(uname)" = Linux ]; then
   say "== the .deb ($(basename "$DEB")): control fields"
   for f in Package Maintainer Description; do say "$f: $(dpkg-deb -f "$DEB" "$f")"; done
   say "== the .deb's menu entry"
-  dpkg-deb --fsys-tarfile "$DEB" | tar -xO --wildcards './usr/share/applications/*.desktop' | tee -a "$M"
+  dpkg-deb --fsys-tarfile "$DEB" | tar -xO --wildcards '*.desktop' | tee -a "$M"
   say "== the AppImage's menu entry ($(basename "$IMG"))"
-  (cd "$TMP" && "$IMG" --appimage-extract '*.desktop' >/dev/null 2>&1)
+  (cd "$TMP" && "$IMG" --appimage-extract >/dev/null 2>&1)
   for d in "$TMP"/squashfs-root/*.desktop; do [ -f "$d" ] && { say "-- $(basename "$d")"; tee -a "$M" <"$d"; }; done
 else
   ZIP="$(ls "$BUNDLE"/OnlyWorlds_*_aarch64.app.zip)"
