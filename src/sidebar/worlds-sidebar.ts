@@ -1132,10 +1132,10 @@ async function doActivateWorld(
       revived = true;
     } else {
       await parked.close().catch(() => {});
-      store = new FsFolderStore({ onOtherTabCheck: checking.start });
+      store = new FsFolderStore({ onOtherTabCheck: checking.start, onDisk: filesWhereOf(entry) === 'folder' });
     }
   } else {
-    store = new FsFolderStore({ onOtherTabCheck: checking.start });
+    store = new FsFolderStore({ onOtherTabCheck: checking.start, onDisk: filesWhereOf(entry) === 'folder' });
   }
   try {
     if (!revived) {
@@ -1224,7 +1224,7 @@ async function doActivateWorld(
         await giveBack();
         return false;
       }
-      store = new FsFolderStore({ forceTakeLock: true });
+      store = new FsFolderStore({ forceTakeLock: true, onDisk: filesWhereOf(entry) === 'folder' });
       try {
         await store.open(handle);
       } catch (err2) {

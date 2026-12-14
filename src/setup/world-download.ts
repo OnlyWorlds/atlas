@@ -23,6 +23,7 @@ import { liveLanding } from '../store/land-behind';
 import { hasFolderMode } from '../core/capabilities';
 import { saveRegistry, updateWorldEntry } from '../registry/registry';
 import { worldFileName, WORLD_FILE_MAX_BYTES } from '../store/world-tree';
+import { openWritable } from '../store/fs-utils';
 import { getCurrentSyncEngine, getCurrentSyncWorldId } from '../sync/sync-attach';
 import { exportProvenance } from '../sync/export-provenance';
 import type { WorldRegistryEntry } from '../core/types';
@@ -57,7 +58,8 @@ export async function pickSaveTarget(suggestedName: string): Promise<SaveTarget 
   return {
     kind: 'picker',
     async write(_name, bytes) {
-      const w = await handle.createWritable();
+      // The file the person picked is on the disk: a read-only one is said so.
+      const w = await openWritable(handle, { onDisk: true });
       try {
         await w.write(bytes as unknown as BufferSource);
         await w.close();

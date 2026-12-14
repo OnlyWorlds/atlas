@@ -147,6 +147,8 @@ const WORDS: Record<string, Entry> = {
   // Problems
   'problem.busyInside': 'The app was still finishing an earlier save to this world, so Atlas could not finish {doing}. Wait a moment, then try again.',
   'problem.folderRefused': 'Atlas could not use that folder, so it could not finish {doing}. Try again.',
+  'problem.readOnly': 'This file is read-only on your computer, so Atlas could not finish {doing}. Make it writable, then try again.',
+  'problem.folderNoSave': "This world's folder does not let Atlas save in it, so Atlas could not finish {doing}. Change the folder's permissions on your computer, then try again.",
   'problem.missingInside': "Atlas could not find a file it needed while {doing}. The app's own storage may have been cleared to free disk space. Your other worlds are fine.",
   'refused.keptInside': ' It stays saved inside the app.',
   // The lock and the other holder

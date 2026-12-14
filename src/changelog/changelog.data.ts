@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.82',
+    date: '2026-12-14',
+    theme: 'A read-only file says so',
+    entries: [
+      {
+        id: 'read-only-file-says-so',
+        title: 'A read-only file says so',
+        body: 'When a file in a world\'s folder was set read-only on your computer, Atlas said another program was using it, waited about two seconds and offered Retry now, which could not help. It now says at once that the file is read-only, and to make it writable. In the desktop app, a close that could not save shows that one message, no longer a second one about a problem Atlas did not expect.',
+        tags: ['folder'],
+      },
+      {
+        id: 'desktop-folder-permissions-words',
+        title: 'In the desktop app, a folder that will not take new files says so',
+        body: 'When a world\'s folder did not let Atlas save in it, the app asked you to allow access, which it cannot give. It now says that the folder does not let Atlas save in it, and to change the folder\'s permissions on your computer.',
+        tags: ['desktop'],
+      },
+    ],
+  },
+  {
     version: '1.125.81',
     date: '2026-12-14',
     theme: 'A still logo for reduced motion, and folder format 0.3.32',

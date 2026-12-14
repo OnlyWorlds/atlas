@@ -247,6 +247,21 @@ test('4. an unsaved change, then a close: the gate asks, Keep holds the app open
   chmodSync(file, 0o444);
   chmodSync(folder, 0o555);
   const words = `held words ${Date.now()}`;
+  // every toast that appears from here, each element once (a toast taken down and shown again counts
+  // twice), and every refused save the writing room logs
+  await app.eval(() => {
+    const w = window.__walkClose = { toasts: [], refused: [] };
+    const known = new WeakSet();
+    new MutationObserver(() => {
+      for (const t of document.querySelectorAll('.ow-toast')) {
+        if (known.has(t)) continue;
+        known.add(t);
+        w.toasts.push({ at: Date.now(), text: (t.querySelector('.ow-toast-message')?.textContent || '').trim() });
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+    const error = console.error.bind(console);
+    console.error = (...a) => { if (String(a[0]).includes('save failed')) w.refused.push({ at: Date.now(), name: a[1]?.name ?? null }); error(...a); };
+  });
   try {
     await app.type('.atlas-writing-workspace-prose .ProseMirror', words);
     await sleep(200);
@@ -262,10 +277,20 @@ test('4. an unsaved change, then a close: the gate asks, Keep holds the app open
     assert.equal(d.title, 'OnlyWorlds');
     // Keep the window open: the question's no. Escape closes GTK's dialog with no button pressed,
     // which the shell reads as its no (shell.rs, ask_in), the answer that keeps the window
+    const keptAt = Date.now();
     keyTo(d.win, 'Escape');
     await sleep(2000);
     picture('walk-4-kept-open.png');
     assert.ok(app.alive(), 'the app is still running after Keep');
+    // the window back in front runs the live folder's pass, whose flush tries the scene again
+    await sleep(4000);
+    const seen = await app.eval(() => window.__walkClose);
+    say('the close, Keep and the window back: toasts', seen.toasts.map(x => ({ ms: x.at - t0, text: x.text })), 'refused saves', seen.refused.map(x => ({ ms: x.at - t0, name: x.name })));
+    const READ_ONLY = 'This file is read-only on your computer, so Atlas could not finish saving this scene. Make it writable, then try again.';
+    assert.equal(seen.toasts.filter(x => x.text === READ_ONLY).length, 1, 'the read-only sentence, once');
+    assert.deepEqual(seen.toasts.filter(x => /did not expect/.test(x.text)), [], 'nothing Atlas "did not expect"');
+    assert.deepEqual(seen.toasts.filter(x => x.at >= keptAt), [], 'after Keep, no toast again');
+    assert.ok(seen.refused.every(x => x.name === 'FileReadOnlyError'), 'each refused save is a read-only file');
   } finally {
     chmodSync(folder, modes.folder);
     chmodSync(file, modes.file);

@@ -12,7 +12,7 @@
  * toasted once per session, not on every autosave.
  */
 import type { PerElementFailure } from '../core/types';
-import { isFileBusyError } from '../store/fs-utils';
+import { isFileHeldOrReadOnly } from '../store/fs-utils';
 import { KIND_WAITS_MESSAGE, faultFieldWords } from './kind-fault';
 import { appWords } from '../core/app-words';
 
@@ -24,10 +24,12 @@ const HELD_FILE_TEXT = /operation that depends on state cached in an interface o
 /**
  * A held file, by the error's name or, where a wrapper lost the name, by
  * Chromium's text. The engine's timed retry and the words read this one
- * test, so a retry is armed for every failure the words call busy.
+ * test, so a retry is armed for every failure the words call busy. A
+ * read-only file on the disk is counted with them, as it was before it had a
+ * name of its own (sync's words for it are not ruled yet).
  */
 export function isBusyFailure(f: Pick<PerElementFailure, 'error_name' | 'message'>): boolean {
-  return isFileBusyError({ name: f.error_name }) || HELD_FILE_TEXT.test(f.message ?? '');
+  return isFileHeldOrReadOnly({ name: f.error_name }) || HELD_FILE_TEXT.test(f.message ?? '');
 }
 
 /** An `over_limit` failure that passed the limit on links, by keel's `limit` when it names one, else by its sentence. */

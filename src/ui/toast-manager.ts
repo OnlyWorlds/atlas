@@ -72,6 +72,8 @@ export class ToastManager {
   private container: HTMLElement | null = null;
   private toasts: Toast[] = [];
   private maxToasts = 3;
+  /** A plain toast's auto-dismiss, started again from its full time (by id; not while a mouse holds it). */
+  private restarts = new Map<string, () => void>();
 
   init(): void {
     this.container = document.getElementById('toast-container');
@@ -94,7 +96,17 @@ export class ToastManager {
     // autosave) replaces the one on screen instead of stacking three of it.
     // The newer one wins: its buttons hold the newest retry.
     if (opts.dedupeKey) {
-      for (const t of this.toasts.filter(t => t.opts.dedupeKey === opts.dedupeKey && t.type === type && t.message === message)) this.removeToast(t.id);
+      const same = this.toasts.filter(t => t.opts.dedupeKey === opts.dedupeKey && t.type === type && t.message === message);
+      // With no buttons and no details there is nothing newer to hold: the one
+      // on screen stays, never taken down and shown again (a save the live
+      // folder's pass tried again, refused the same way), and its time starts
+      // again, as the repeat's own would have.
+      const plain = (o: ToastOptions) => !(o.actions?.length) && !o.details;
+      if (same.length > 0 && plain(opts) && same.every(t => plain(t.opts))) {
+        for (const t of same) this.restarts.get(t.id)?.();
+        return;
+      }
+      for (const t of same) this.removeToast(t.id);
     }
     const toast: Toast = {
       id: `toast-${Date.now()}-${Math.random()}`,
@@ -218,11 +230,20 @@ export class ToastManager {
     // mouseleave until the next tap elsewhere, so one tap pinned a toast for
     // good (a phone pass). A tap dismisses instead.
     let timer = setTimeout(() => this.removeToast(toast.id), toast.duration);
+    let held = false;
+    this.restarts.set(toast.id, () => {
+      if (held) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => this.removeToast(toast.id), toast.duration);
+    });
     toastEl.addEventListener('pointerenter', (e) => {
-      if (e.pointerType === 'mouse') clearTimeout(timer);
+      if (e.pointerType !== 'mouse') return;
+      held = true;
+      clearTimeout(timer);
     });
     toastEl.addEventListener('pointerleave', (e) => {
       if (e.pointerType !== 'mouse') return;
+      held = false;
       clearTimeout(timer);
       timer = setTimeout(() => this.removeToast(toast.id), 2000);
     });
@@ -315,6 +336,7 @@ export class ToastManager {
     }
 
     this.toasts = this.toasts.filter(t => t.id !== id);
+    this.restarts.delete(id);
   }
 
   /**

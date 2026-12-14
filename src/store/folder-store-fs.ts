@@ -142,6 +142,7 @@ import {
   tryGetDir,
   validElementFilenames,
   writeJsonAtomic,
+  openWritable,
   type FileStamp,
 } from './fs-utils';
 import { parseBounded } from './json-depth';
@@ -208,6 +209,13 @@ export interface FsFolderStoreOptions {
   forceTakeLock?: boolean;
   /** Disable heartbeat timer (tests that don't want the interval). */
   disableHeartbeat?: boolean;
+  /**
+   * The folder is on the disk (a world in a folder), not in browser storage:
+   * a file there that refuses to be written is read-only, said as such and
+   * never retried as busy (`openWritable`). Default false: browser storage's
+   * behaviour.
+   */
+  onDisk?: boolean;
 }
 
 export class ELockHeld extends Error {
@@ -412,9 +420,17 @@ export class FsFolderStore implements FolderStore {
   }
   /** The same rule for the other whole-file `.atlas/` writes (charts, styles, world prefs, the re-key journal), keyed by file name. */
   private atlasFileChain = new PerIdWriteChain();
+  /** On the disk, not in browser storage (`FsFolderStoreOptions.onDisk`). */
+  private readonly onDisk: boolean;
+
+  /** Every JSON write of this store: `writeJsonAtomic`, told where the folder is. */
+  private writeJson(dir: FileSystemDirectoryHandle, name: string, value: unknown): Promise<FileStamp> {
+    return writeJsonAtomic(dir, name, value, { onDisk: this.onDisk });
+  }
 
   constructor(opts: FsFolderStoreOptions = {}) {
     this.opts = opts;
+    this.onDisk = opts.onDisk === true;
     this.clock = opts.clock ?? nowIso;
     this.tabId = opts.tabId ?? getOrCreateTabId();
     this.browserId = opts.browserId ?? null; // resolved at open()
@@ -525,7 +541,7 @@ export class FsFolderStore implements FolderStore {
         const atlasDir = await getDir(this.root, [ATLAS_INTERNAL_DIR]);
         const lock = await readJson<LockPayload>(atlasDir, LOCK_FILE);
         if (this.ownsLock(lock)) {
-          await writeJsonAtomic(atlasDir, LOCK_FILE, { ...lock, last_heartbeat: new Date(0).toISOString() });
+          await this.writeJson(atlasDir, LOCK_FILE, { ...lock, last_heartbeat: new Date(0).toISOString() });
         }
       } catch { /* parked lock staling is best-effort */ }
     }));
@@ -549,7 +565,7 @@ export class FsFolderStore implements FolderStore {
         const atlasDir = await getDir(root, [ATLAS_INTERNAL_DIR]);
         const lock = await readJson<LockPayload>(atlasDir, LOCK_FILE);
         if (!this.ownsLock(lock)) return false;
-        await writeJsonAtomic(atlasDir, LOCK_FILE, { ...lock, last_heartbeat: this.clock() });
+        await this.writeJson(atlasDir, LOCK_FILE, { ...lock, last_heartbeat: this.clock() });
         return true;
       } catch {
         return false;
@@ -590,7 +606,7 @@ export class FsFolderStore implements FolderStore {
         return;
       }
       const { moving: _was, ...rest } = lock;
-      await writeJsonAtomic(atlasDir, LOCK_FILE, on ? { ...rest, moving: true, last_heartbeat: this.clock() } : { ...rest, last_heartbeat: this.clock() });
+      await this.writeJson(atlasDir, LOCK_FILE, on ? { ...rest, moving: true, last_heartbeat: this.clock() } : { ...rest, last_heartbeat: this.clock() });
     }));
   }
 
@@ -649,7 +665,7 @@ export class FsFolderStore implements FolderStore {
             started_at: this.clock(),
             last_heartbeat: this.clock(),
           };
-          await writeJsonAtomic(atlasDir, LOCK_FILE, fresh);
+          await this.writeJson(atlasDir, LOCK_FILE, fresh);
           return null;
         }, { refuseWhenLate: true });
         if (ask === null) return;
@@ -823,7 +839,7 @@ export class FsFolderStore implements FolderStore {
         if (this.heartbeatTimer) { clearInterval(this.heartbeatTimer); this.heartbeatTimer = null; }
         return;
       }
-      await writeJsonAtomic(atlasDir, LOCK_FILE, { ...existing, last_heartbeat: this.clock() });
+      await this.writeJson(atlasDir, LOCK_FILE, { ...existing, last_heartbeat: this.clock() });
     }));
   }
 
@@ -1677,7 +1693,7 @@ export class FsFolderStore implements FolderStore {
    */
   private async writeElementFile(dir: FileSystemDirectoryHandle, filename: string, body: Element): Promise<void> {
     const spelling = this.fileIndex.get(body.id)?.spelling ?? this.writeSpellingFor(body.type);
-    const stamp = await writeJsonAtomic(dir, filename, denormalizeDiskLinks(body, spelling));
+    const stamp = await this.writeJson(dir, filename, denormalizeDiskLinks(body, spelling));
     this.fileStamps.set(body.id, { filename, ...stamp });
   }
 
@@ -1820,7 +1836,7 @@ export class FsFolderStore implements FolderStore {
     const producer = born && offered !== undefined ? { producer: offered } : {};
     // A seat's secret never reaches the folder (#104): the folder travels.
     const next: WorldMeta = withoutSeatSecret({ ...current, ...stamp, ...rest, ...producer });
-    await writeJsonAtomic(this.requireRoot(), WORLD_META_FILE, next);
+    await this.writeJson(this.requireRoot(), WORLD_META_FILE, next);
     return next;
   }
 
@@ -2037,7 +2053,7 @@ export class FsFolderStore implements FolderStore {
       const spelling = inherit ? from!.spelling : this.writeSpellingFor(type);
       const filename = this.createFilename(type, layout, id, elem.name);
       const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(layout, type));
-      const stamp = await writeJsonAtomic(dir, filename, denormalizeDiskLinks(elem, spelling));
+      const stamp = await this.writeJson(dir, filename, denormalizeDiskLinks(elem, spelling));
       this.fileStamps.set(id, { filename, ...stamp });
       this.fileIndex.set(id, { type, layout, filename, spelling });
       this.otherFileStamps.delete(otherFileKey(type, layout, filename));
@@ -2395,7 +2411,7 @@ export class FsFolderStore implements FolderStore {
       filename = `${stem}-${id.slice(0, 8)}${ext}`;
     }
     const fh = await mediaRoot.getFileHandle(filename, { create: true });
-    const writer = await fh.createWritable();
+    const writer = await openWritable(fh, { onDisk: this.onDisk });
     await writer.write(file);
     await writer.close();
 
@@ -2410,7 +2426,7 @@ export class FsFolderStore implements FolderStore {
     };
     // Sidecar metadata so we don't have to re-stat every file to enumerate items.
     const metaName = `${id}.meta.json`;
-    await writeJsonAtomic(mediaRoot, metaName, item);
+    await this.writeJson(mediaRoot, metaName, item);
     return item;
   }
 
@@ -2512,13 +2528,13 @@ export class FsFolderStore implements FolderStore {
           let item: MediaItem | null = null;
           try { item = JSON.parse(await file.text()) as MediaItem; } catch { item = null; }
           if (item && typeof item === 'object') {
-            await writeJsonAtomic(dest, name, { ...item, element_id: toElementId });
+            await this.writeJson(dest, name, { ...item, element_id: toElementId });
             n++;
             continue;
           }
           // A sidecar that will not parse is copied byte for byte, never dropped.
         }
-        const writer = await (await dest.getFileHandle(name, { create: true })).createWritable();
+        const writer = await openWritable(await dest.getFileHandle(name, { create: true }), { onDisk: this.onDisk });
         await writer.write(file);
         await writer.close();
         n++;
@@ -2580,7 +2596,7 @@ export class FsFolderStore implements FolderStore {
   async writeRekeyJournal(journal: RekeyJournal): Promise<void> {
     this.assertWritable();
     const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
-    await this.atlasFileChain.run(REKEY_JOURNAL_FILE, () => writeJsonAtomic(atlasDir, REKEY_JOURNAL_FILE, journal));
+    await this.atlasFileChain.run(REKEY_JOURNAL_FILE, () => this.writeJson(atlasDir, REKEY_JOURNAL_FILE, journal));
     this.rekeyPendingIds = journalIds(journal);
   }
 
@@ -2647,7 +2663,7 @@ export class FsFolderStore implements FolderStore {
       const current = (await readJsonStrict<SyncState>(atlasDirR, SYNC_STATE_FILE)) ?? { ...DEFAULT_SYNC_STATE };
       const next: SyncState = { ...current, ...mutate(current) };
       const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
-      await writeJsonAtomic(atlasDir, SYNC_STATE_FILE, next);
+      await this.writeJson(atlasDir, SYNC_STATE_FILE, next);
       return next;
     });
   }
@@ -2665,7 +2681,7 @@ export class FsFolderStore implements FolderStore {
       // The caller's list came from a tolerant read; a corrupt file read as
       // "no charts" must not be replaced by it.
       await readJsonStrict(atlasDir, CHARTS_FILE);
-      await writeJsonAtomic(atlasDir, CHARTS_FILE, { charts });
+      await this.writeJson(atlasDir, CHARTS_FILE, { charts });
     });
   }
 
@@ -2680,7 +2696,7 @@ export class FsFolderStore implements FolderStore {
     await this.atlasFileChain.run(STYLES_FILE, async () => {
       // Same guard as writeCharts: never replace a file we could not read.
       await readJsonStrict(atlasDir, STYLES_FILE);
-      await writeJsonAtomic(atlasDir, STYLES_FILE, styles);
+      await this.writeJson(atlasDir, STYLES_FILE, styles);
     });
   }
 
@@ -2696,7 +2712,7 @@ export class FsFolderStore implements FolderStore {
     const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
     await this.atlasFileChain.run(WORLD_PREFS_FILE, async () => {
       await readJsonStrict(atlasDir, WORLD_PREFS_FILE); // never replace a file we could not read
-      await writeJsonAtomic(atlasDir, WORLD_PREFS_FILE, prefs);
+      await this.writeJson(atlasDir, WORLD_PREFS_FILE, prefs);
     });
   }
 
@@ -2712,7 +2728,7 @@ export class FsFolderStore implements FolderStore {
     for (let n = 2; await qdir.getFileHandle(name).then(() => true, () => false); n++) {
       name = filename.replace(/\.json$/i, '') + `-${n}.json`;
     }
-    await writeJsonAtomic(qdir, name, body);
+    await this.writeJson(qdir, name, body);
     await removeFile(dir, filename);
   }
 
@@ -2769,7 +2785,7 @@ export class FsFolderStore implements FolderStore {
     //    otherwise overlaps this write (one tmp, two writers).
     await this.runSyncStateOp(async () => {
       const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
-      await writeJsonAtomic(atlasDir, SYNC_STATE_FILE, { ...DEFAULT_SYNC_STATE });
+      await this.writeJson(atlasDir, SYNC_STATE_FILE, { ...DEFAULT_SYNC_STATE });
     });
     // 4. Strip the api block from world.json so a future reload-and-rescan
     //    (e.g., handle re-permission, fresh atlas root setup) doesn't try to
@@ -2782,7 +2798,7 @@ export class FsFolderStore implements FolderStore {
       const meta = await this.readWorldMeta({ strict: true });
       hadApi = !!meta.api;
       const { api: _dropApi, ...metaRest } = meta;
-      await writeJsonAtomic(this.requireRoot(), WORLD_META_FILE, metaRest as WorldMeta);
+      await this.writeJson(this.requireRoot(), WORLD_META_FILE, metaRest as WorldMeta);
     });
     console.info('[atlas:folder] resetSyncBaseline complete', {
       elementsCleared: cleared,
@@ -2937,7 +2953,7 @@ export class FsFolderStore implements FolderStore {
 
   private async writeTombstoneList(deletions: Tombstone[]): Promise<void> {
     const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
-    await writeJsonAtomic(atlasDir, TOMBSTONES_FILE, { deletions });
+    await this.writeJson(atlasDir, TOMBSTONES_FILE, { deletions });
   }
 
   private appendTombstone(t: Tombstone): Promise<void> {

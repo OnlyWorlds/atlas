@@ -109,6 +109,28 @@ describe('toast manager', () => {
     expect(run1).not.toHaveBeenCalled();
   });
 
+  it('the same problem with no buttons and no details stays on screen as it is, never shown again', () => {
+    toasts.show('This file is read-only.', 'error', 8000, { dedupeKey: 'scene:a' });
+    const first = live()[0];
+    toasts.show('This file is read-only.', 'error', 8000, { dedupeKey: 'scene:a' });
+    expect(live()).toEqual([first]);
+    // with a button, the newer one still wins
+    toasts.show('This file is read-only.', 'error', 8000, { actions: [{ label: 'Retry now', run: () => {} }], dedupeKey: 'scene:a' });
+    expect(live()).toHaveLength(1);
+    expect(live()[0]).not.toBe(first);
+  });
+
+  it('a toast kept because the same one was asked again starts its own time again', () => {
+    toasts.show('This file is read-only.', 'error', 8000, { dedupeKey: 'scene:a' });
+    const first = live()[0];
+    vi.advanceTimersByTime(7000);
+    toasts.show('This file is read-only.', 'error', 8000, { dedupeKey: 'scene:a' });
+    vi.advanceTimersByTime(7000); // 14 s
+    expect(live()).toEqual([first]);
+    vi.advanceTimersByTime(1100); // 15.1 s, no further ask
+    expect(live()).toHaveLength(0);
+  });
+
   it('evicts plain toasts before sticky ones at the cap', () => {
     toasts.show('Sticky one.', 'error', 8000, { actions: [{ label: 'Retry now', run: () => {} }] });
     toasts.info('plain a');
