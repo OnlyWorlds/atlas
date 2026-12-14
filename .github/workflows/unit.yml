@@ -33,3 +33,6 @@ jobs:
       - run: npx tsc --noEmit -p .
       # `npx vitest run`, never `npm test` (bare vitest watches and never exits).
       - run: npx vitest run
+      # The desktop suite's copied specs are their originals but for the root call: a copy left
+      # behind keeps testing an old rule in the app (it once pinned folder format 0.3.26 at 0.3.32).
+      - run: node desktop/scripts/check-copies.mjs

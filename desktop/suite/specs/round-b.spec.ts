@@ -19,11 +19,12 @@ import { basename, join } from 'node:path';
 import { createConnection } from 'node:net';
 import { freshDir, launchApp, sleep, testExe, type App } from '../lib/app';
 import { freshAtlas, makeFolderWorld } from '../lib/world';
+import { logLines } from '../lib/log-lines';
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(240_000);
 
-const lines = (f: string): string[] => (existsSync(f) ? readFileSync(f, 'utf8').split(/\r?\n/).filter(Boolean) : []);
+const lines = logLines;
 const dialogs = (app: App): { title: string; text: string; buttons: string[] }[] => lines(join(app.dataDir, 'dialogs.log')).map(l => JSON.parse(l));
 
 test('the browser id: set by the shell before Atlas runs, the same after a restart, kept in the data folder', async () => {
