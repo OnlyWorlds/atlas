@@ -12,7 +12,7 @@
 //   node scripts/port-update/run-pair.mjs <evidence folder> [--no-build]
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -52,8 +52,12 @@ try {
     if (r.status !== 0) throw new Error('build-pair.mjs exited ' + r.status);
   }
 } finally {
-  // the key's folder, made by throwaway-key.mjs in this run (links.mjs's removeFolder reads Windows paths only)
-  if (/ow-throwaway-key-/.test(key.dir)) rmSync(key.dir, { recursive: true, force: true });
+  // the key's folder, made by throwaway-key.mjs in this run (links.mjs's removeFolder reads Windows
+  // paths only): its files by name, each a plain file, then the folder itself, never a recursive removal
+  if (/ow-throwaway-key-/.test(key.dir)) {
+    for (const n of readdirSync(key.dir)) if (lstatSync(join(key.dir, n)).isFile()) rmSync(join(key.dir, n));
+    rmdirSync(key.dir);
+  }
 }
 const PAIR = join(DESKTOP, 'out', 'port-update');
 const artifact = mac ? join(PAIR, N1, 'OnlyWorlds.app.tar.gz') : join(PAIR, N1, `OnlyWorlds_${N1}_amd64.AppImage`);
