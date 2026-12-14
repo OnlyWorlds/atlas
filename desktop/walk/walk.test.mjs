@@ -302,7 +302,9 @@ test('5. a start after that: both worlds listed by name; where it stopped, writa
   const names = st.worlds.map(w => w.name);
   assert.ok(names.includes(explore.name), `Explore's world listed (${explore.name})`);
   assert.ok(names.includes('Walk World'), 'the folder world listed');
-  // the worlds list beside the open world (its sidebar column at this width)
+  // the worlds list beside the open world's home (its sidebar column at this width; the writing
+  // room, where the app reopened, shows its own list of books there)
+  await app.eval((id) => { location.hash = `#/w/${id}`; }, made.id);
   await app.waitFor((n) => n.every(x => document.body.innerText.includes(x)), [explore.name, 'Walk World'], 20000, 'both names on the screen');
   await sleep(800);
   picture('walk-5-both-worlds-listed.png');
