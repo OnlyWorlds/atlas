@@ -6,7 +6,12 @@
 # after a click, and on macOS Cmd+Q and `terminate:` through the close gate (Later, then the gate's
 # reply: yes with nothing unsaved, no while the person keeps unsaved work). The parts not yet ported
 # stay stubbed behind `cfg`. The bundle job builds the unsigned run files and starts each once.
-# It ships nothing (no run file leaves the runner), signs nothing and uses no secret.
+# The linux-walk job drives Atlas inside the Linux test build through WebDriver (tauri-driver with
+# WebKitWebDriver, desktop/walk): a person's first hour, then the window's two views measured under
+# X11, X11 at GDK_SCALE=2 and Wayland. The update job makes N and N+1 of the test build on macOS and
+# Linux and reads the update from one to the other (desktop/scripts/port-update).
+# It ships nothing (no run file leaves the runner), signs nothing and uses no secret (the update's
+# key is a throwaway made inside the run).
 # The service is not part of the shell's build off Windows, so its list is not made here.
 name: desktop-port
 
@@ -140,5 +145,155 @@ jobs:
             ${{ runner.temp }}/run-file-evidence/*.png
             ${{ runner.temp }}/run-file-evidence/*.txt
             ${{ runner.temp }}/run-file-evidence/*.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  # The Linux walk (desktop/walk): the test build (`--features test-build`, walk/build-test.mjs)
+  # driven through WebDriver: tauri-driver hands each session to WebKitWebDriver, whose session
+  # reaches both of the window's views as its windows (the window page first, Atlas's view by its
+  # handle). The walk crosses a person's first hour (the first screen in the app's words, Explore, a
+  # world in a folder and its element's file read from outside, the close gate's question and Keep,
+  # a second start, a page's confirm(), the same bytes on both roads, reduced motion's sigil), then
+  # the window's two views are measured under X11, X11 at GDK_SCALE=2 and a headless Wayland
+  # compositor, each pictured. Ruling: the job blocks only once it has been green twice on the same
+  # head; until then each step goes on after a failure and the job's summary carries a warning.
+  linux-walk:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Linux libraries, the WebKit driver, the displays
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev build-essential xvfb dbus-x11 xdotool imagemagick python3-xlib gstreamer1.0-plugins-base gstreamer1.0-plugins-good webkit2gtk-driver weston
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo/bin/tauri-driver
+          key: desktop-walk-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - name: tauri-driver
+        run: command -v tauri-driver || cargo install tauri-driver --locked
+      - run: npm ci
+      - working-directory: desktop
+        run: npm ci
+      - name: the test build
+        working-directory: desktop
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/desktop-target
+        run: |
+          node walk/build-test.mjs "$RUNNER_TEMP/bin-path"
+          echo "OW_WALK_BIN=$(cat "$RUNNER_TEMP/bin-path")" >>"$GITHUB_ENV"
+          echo "OW_WALK_EVIDENCE=$RUNNER_TEMP/walk-evidence" >>"$GITHUB_ENV"
+      - name: the walk (a person's first hour)
+        id: walk
+        continue-on-error: true
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" bash desktop/walk/walk.sh walk
+      - name: the views under X11
+        id: x11
+        continue-on-error: true
+        run: xvfb-run -a -s "-screen 0 3200x2000x24" bash desktop/walk/walk.sh views x11
+      - name: the views under X11 at GDK_SCALE=2
+        id: scale2
+        continue-on-error: true
+        run: xvfb-run -a -s "-screen 0 3200x2000x24" bash desktop/walk/walk.sh views x11-scale2
+      - name: the views under Wayland (a headless weston)
+        id: wayland
+        continue-on-error: true
+        run: bash desktop/walk/walk.sh views wayland
+      - name: the walk's warning (not yet blocking)
+        if: always()
+        env:
+          OUTCOMES: walk=${{ steps.walk.outcome }} x11=${{ steps.x11.outcome }} scale2=${{ steps.scale2.outcome }} wayland=${{ steps.wayland.outcome }}
+        run: |
+          echo "### The Linux walk: $OUTCOMES" >>"$GITHUB_STEP_SUMMARY"
+          if echo "$OUTCOMES" | grep -qv '=success'; then
+            for o in $OUTCOMES; do
+              case "$o" in *=success) ;; *) echo "::warning title=The Linux walk::$o (not yet blocking: it blocks once green twice on one head; the evidence artifact has its pictures and walk.txt)"; echo "- $o: not green (not yet blocking)" >>"$GITHUB_STEP_SUMMARY";; esac
+            done
+          fi
+      - name: the evidence (pictures and logs)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux-walk-evidence
+          path: |
+            ${{ runner.temp }}/walk-evidence/*.png
+            ${{ runner.temp }}/walk-evidence/*.txt
+            ${{ runner.temp }}/walk-evidence/*.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  # The update off Windows (desktop/scripts/port-update): N and N+1 of the test build as each
+  # system's run file, signed for the updater with a throwaway key made inside the run; N placed in
+  # ~/Applications, a feed on 127.0.0.1 offering N+1, the offer taken, the app back as N+1 by its
+  # own version line, nothing of N's download left. Linux replaces the AppImage in place; macOS
+  # unpacks the .app.tar.gz over the .app (ad hoc signed). Only text and pictures are kept.
+  update:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Linux libraries for the web view, the AppImage and the start
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev build-essential patchelf file libfuse2 xvfb dbus-x11 xdotool imagemagick python3-xlib gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: desktop-bundle-${{ matrix.os }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - run: npm ci
+      - working-directory: desktop
+        run: npm ci
+      - name: the update from N to N+1
+        id: update
+        continue-on-error: true
+        working-directory: desktop
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/desktop-target
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1600x1000x24" bash -c 'eval "$(dbus-launch --sh-syntax)"; node scripts/port-update/run-pair.mjs "$RUNNER_TEMP/update-evidence"'
+          else
+            node scripts/port-update/run-pair.mjs "$RUNNER_TEMP/update-evidence"
+          fi
+      - name: the update's warning (not yet blocking)
+        if: always() && steps.update.outcome != 'success'
+        run: |
+          echo "::warning title=The update off Windows::${{ runner.os }}: the update did not read green (not yet blocking: it blocks once green twice on one head)"
+          echo "### The update off Windows (${{ runner.os }}): not green, not yet blocking" >>"$GITHUB_STEP_SUMMARY"
+      - name: the evidence (text and pictures, never a run file)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-update-evidence-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/update-evidence/*.png
+            ${{ runner.temp }}/update-evidence/*.txt
+            ${{ runner.temp }}/update-evidence/*.log
           if-no-files-found: warn
           retention-days: 7

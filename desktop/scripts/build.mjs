@@ -146,7 +146,8 @@ export function buildShell(kind, { version, bundle = false, updater = false, ide
   if (test) args.push('--features', 'test-build');
   if (bundle) args.push('--bundles', 'nsis'); else args.push('--no-bundle');
   run('npx', args, { cwd: DESKTOP });
-  const exeName = `${overlay.mainBinaryName}.exe`;
+  // off Windows the binary has no extension (the Linux walk's test build, desktop/walk/build-test.mjs)
+  const exeName = process.platform === 'win32' ? `${overlay.mainBinaryName}.exe` : overlay.mainBinaryName;
   const built = join(TARGET, 'release', exeName);
   if (!existsSync(built)) throw new Error('no exe at ' + built);
   return { built, exeName };
