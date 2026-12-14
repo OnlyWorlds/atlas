@@ -125,7 +125,8 @@ if (phase === 'install') {
 if (phase === 'update') {
   const { pkg, bin } = state();
   // one feed, both files: the AppImage under its own key, the .deb under its own
-  const served = await serveFeed(N1, { 'linux-x86_64-appimage': appImageOf(N1), 'linux-x86_64-deb': debOf(N1) });
+  // CONTROL (never merged): N+1 offered only under the AppImage's key
+  const served = await serveFeed(N1, { 'linux-x86_64-appimage': appImageOf(N1) });
   // the road the updater takes (pkexec, then zenity or kdialog, then sudo): each of these that the
   // system has is reached through a stand-in first on the PATH that writes its call and its exit,
   // then runs the real one with the same arguments and input
