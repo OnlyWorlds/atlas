@@ -1,7 +1,8 @@
 // The update pair off Windows (the Windows pair is scripts/build-update-pair.mjs): N and N+1 of the
 // TEST build as the system's own run file, each with the updater's artifact and its signature, under
 // desktop/out/port-update/<version>/:
-//   Linux: OnlyWorlds_<v>_amd64.AppImage and its .sig (the AppImage is what the updater writes in place)
+//   Linux: OnlyWorlds_<v>_amd64.AppImage and its .sig (the AppImage is what the updater writes in place),
+//          and from the same build OnlyWorlds_<v>_amd64.deb and its .sig (what the updater gives dpkg)
 //   macOS: OnlyWorlds.app (N is placed from it) and OnlyWorlds.app.tar.gz with its .sig (what the
 //          updater unpacks over the .app)
 // Unsigned for the system (macOS: the linker's ad hoc signature), signed for the updater with a key
@@ -44,7 +45,7 @@ for (const version of [N, N1]) {
   };
   const overlayFile = join(OUT, `tauri.port-update-${version}.conf.json`);
   writeFileSync(overlayFile, JSON.stringify(overlay, null, 2));
-  const args = ['tauri', 'build', '--config', JSON.stringify(overlayFile), '--features', 'test-build', '--bundles', mac ? 'app' : 'appimage'];
+  const args = ['tauri', 'build', '--config', JSON.stringify(overlayFile), '--features', 'test-build', '--bundles', mac ? 'app' : 'appimage,deb'];
   if (target) args.push('--target', target);
   // as buildRunFile: macOS unwinds (wry's catch of WebKit's exceptions), Linux carries the allowlist's plugins
   const env = mac ? { CARGO_PROFILE_RELEASE_PANIC: 'unwind' } : { GSTREAMER_PLUGINS_DIR: gstreamerAllowlist() };
@@ -60,11 +61,12 @@ for (const version of [N, N1]) {
     }
     cpSync(join(dir, 'OnlyWorlds.app'), join(out, 'OnlyWorlds.app'), { recursive: true, verbatimSymlinks: true });
   } else {
-    const dir = join(bundles, 'appimage');
-    const name = `OnlyWorlds_${version}_amd64.AppImage`;
-    for (const f of [name, name + '.sig']) {
-      if (!existsSync(join(dir, f))) throw new Error(`not built: ${join(dir, f)} (found: ${readdirSync(dir).join(', ')})`);
-      copyFileSync(join(dir, f), join(out, f));
+    for (const [kind, name] of [['appimage', `OnlyWorlds_${version}_amd64.AppImage`], ['deb', `OnlyWorlds_${version}_amd64.deb`]]) {
+      const dir = join(bundles, kind);
+      for (const f of [name, name + '.sig']) {
+        if (!existsSync(join(dir, f))) throw new Error(`not built: ${join(dir, f)} (found: ${existsSync(dir) ? readdirSync(dir).join(', ') : 'no folder'})`);
+        copyFileSync(join(dir, f), join(out, f));
+      }
     }
   }
   console.log(`pair: ${out} (${readdirSync(out).join(', ')})`);

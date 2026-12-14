@@ -15,6 +15,7 @@
 //                                    -> macOS: desktop/out/bundle/OnlyWorlds_<version>_aarch64.app.zip,
 //                                       the arm64 .app zipped by ditto (as Finder makes one)
 //                                    -> Linux: desktop/out/bundle/OnlyWorlds_<version>_amd64.AppImage
+//                                       and OnlyWorlds_<version>_amd64.deb, from the same build
 //                                       Unsigned run files of the shipped build, Atlas's version: no
 //                                       service (it is Windows-only), no updater key, no updater artifacts.
 //
@@ -261,7 +262,8 @@ export function checkPluginFolder(dir, want = null) {
  * buildShell rather than through it, so no Windows build changes. macOS: an arm64 `.app` (the icon
  * list gains icon.icns for this build only), zipped into desktop/out/bundle with ditto. Linux: an
  * AppImage, made on the oldest system it is meant to run on (Ubuntu 22.04 in CI), carrying
- * GStreamer's core, base and good plugins from that system (`gstreamerAllowlist`).
+ * GStreamer's core, base and good plugins from that system (`gstreamerAllowlist`), and from the
+ * same build a .deb, which carries none of them: apt installs what its control file names.
  * Neither carries the service, an updater key or updater artifacts, and neither is signed.
  */
 export function buildRunFile(version) {
@@ -288,7 +290,7 @@ export function buildRunFile(version) {
   const overlayFile = join(OUT, 'tauri.bundle.conf.json');
   writeFileSync(overlayFile, JSON.stringify(overlay, null, 2));
   buildWindow();
-  const args = ['tauri', 'build', '--config', JSON.stringify(overlayFile), '--bundles', mac ? 'app' : 'appimage'];
+  const args = ['tauri', 'build', '--config', JSON.stringify(overlayFile), '--bundles', mac ? 'app' : 'appimage,deb'];
   if (target) args.push('--target', target);
   // macOS: the release profile's `panic = "abort"` makes every frame unable to unwind, so an
   // Objective-C exception WebKit raises inside wry's answer to a request the page has already
@@ -305,7 +307,7 @@ export function buildRunFile(version) {
   const dir = join(OUT, 'bundle');
   mkdirSync(dir, { recursive: true });
   for (const n of readdirSync(dir)) {
-    if (/^OnlyWorlds_.*\.(app\.zip|AppImage)$/.test(n)) rmSync(join(dir, n), { force: true });
+    if (/^OnlyWorlds_.*\.(app\.zip|AppImage|deb)$/.test(n)) rmSync(join(dir, n), { force: true });
   }
   if (mac) {
     const app = join(bundles, 'macos', 'OnlyWorlds.app');
@@ -326,7 +328,16 @@ export function buildRunFile(version) {
   copyFileSync(made, placed);
   chmodSync(placed, 0o755);
   console.log(`built ${placed}`);
-  return { appimage: placed };
+  const debName = `OnlyWorlds_${version}_amd64.deb`;
+  const debMade = join(bundles, 'deb', debName);
+  if (!existsSync(debMade)) {
+    const found = existsSync(join(bundles, 'deb')) ? readdirSync(join(bundles, 'deb')).join(', ') : 'no deb folder';
+    throw new Error(`no ${debName} in ${join(bundles, 'deb')} (found: ${found})`);
+  }
+  const deb = join(dir, debName);
+  copyFileSync(debMade, deb);
+  console.log(`built ${deb}`);
+  return { appimage: placed, deb };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
