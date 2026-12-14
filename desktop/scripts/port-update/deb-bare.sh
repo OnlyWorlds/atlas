@@ -35,9 +35,11 @@ code=$?
 rm -f /tmp/bare.deb
 say "apt-get install --no-install-recommends ./OnlyWorlds_${N}_amd64.deb: exit $code; $PKG $(dpkg-query -W -f='${Status} ${Version}' "$PKG" 2>/dev/null)"
 [ "$code" = 0 ] || exit 1
+say "after the .deb alone: GStreamer packages: $(gst)"
+say "the web view package's own Depends, its GStreamer names: $(apt-cache show libwebkit2gtk-4.1-0 | grep -m1 '^Depends:' | tr ',' '\n' | grep -i gstreamer | sed 's/^ *//' | tr '\n' ',' | sed 's/,$//')"
 echo "--- the WebKit driver ---" >>"$LOG"
 apt_ install -y --no-install-recommends webkit2gtk-driver
-say "after the install: GStreamer packages: $(gst)"
+say "after the WebKit driver too: GStreamer packages: $(gst)"
 for p in gstreamer1.0-plugins-base gstreamer1.0-plugins-good; do say "what $p asks of apt: $(apt-cache show "$p" | grep -E '^(Depends|Recommends):' | head -2 | tr '\n' ' ')"; done
 BIN="$(dpkg -L "$PKG" | grep '^/usr/bin/' | head -1)"
 verdict=1
