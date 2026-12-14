@@ -153,10 +153,10 @@ describe('the file picked in the save dialog is on the disk', () => {
 });
 
 describe('sync goes on past a read-only file as past a held one', () => {
-  it('the engine\'s step test and its failure kind count it', () => {
+  it('the engine\'s step test counts it; its words and the busy timer do not (read-only-sync.test.ts)', () => {
     expect(isFileHeldOrReadOnly(new FileReadOnlyError(readOnly()))).toBe(true);
     expect(isFileHeldOrReadOnly(readOnly())).toBe(true);
     expect(isFileHeldOrReadOnly(new DOMException('x', 'NotAllowedError'))).toBe(false);
-    expect(isBusyFailure({ error_name: 'FileReadOnlyError', message: 'A file in this folder is read-only.' })).toBe(true);
+    expect(isBusyFailure({ error_name: 'FileReadOnlyError', message: 'A file in this folder is read-only.' })).toBe(false);
   });
 });

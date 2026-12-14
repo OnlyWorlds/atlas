@@ -910,8 +910,9 @@ export class SyncEngine {
    * A file another program held past the writer's own retries: the element
    * stays dirty, so try again shortly instead of waiting for the person's
    * next edit (the Discord report: it healed only on the next save). Five
-   * rounds in a row at most: a file that never frees up (read-only, locked
-   * for good) stops costing a round every 30 s. Called by a push or sync
+   * rounds in a row at most: a file that never frees up (locked for good)
+   * stops costing a round every 30 s. A read-only file is not busy
+   * (`isBusyFailure`) and never arms it: its words ask the person. Called by a push or sync
    * round that ran to its end, with every failure of the round; each
    * push-side busy failure it covers is marked `retry_armed`, which is what
    * lets the words say "tries again by itself". A pull-side one waits for

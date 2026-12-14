@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.83',
+    date: '2026-12-14',
+    theme: 'Sync says a read-only file too',
+    entries: [
+      {
+        id: 'read-only-file-sync-words',
+        title: 'Sync says a read-only file too',
+        body: 'When syncing with OnlyWorlds met a read-only file in a world\'s folder, Atlas said another program was using it and tried again by itself, which could not help. It now says that the folder, or a file in it, is read-only on your computer, and to make it writable, as the editor does since 1.125.82. Settings, under This world, and the element\'s sync mark say the same.',
+        tags: ['folder', 'sync'],
+      },
+    ],
+  },
+  {
     version: '1.125.82',
     date: '2026-12-14',
     theme: 'A read-only file says so',
