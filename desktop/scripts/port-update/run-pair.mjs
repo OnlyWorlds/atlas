@@ -167,6 +167,7 @@ if (NOFUSE) {
 }
 say(`N started: pid ${nProc.pid}, the feed ${feed}`);
 check(await until(() => readVersion() === `version ${N}`, 60000, 'N\'s start'), `N started as ${readVersion() || 'nothing'} (read from the app)`);
+if (NOFUSE) say(`while N runs: its programs ${programsOfThisRun()}; unpacked copies ${extracted().map(described).join('; ') || 'none'}`);
 await sleep(4000);
 picture(`update-${SYS}-1-n-running.png`);
 const installed = await until(() => /installed: restarting|install failed|refused/.test(updateLog()), 180000, 'the install');
@@ -256,7 +257,7 @@ if (mac) {
     const left = mounts();
     if (NOFUSE) {
       // without FUSE nothing is mounted (the runtime unpacks the app into the temp folder instead)
-      say(`without FUSE, while N+1 runs: AppImage mounts ${left.join(', ') || 'none'}; runtimes ${runtimes.map(r => r.pid).join(', ') || 'none'}; unpacked copies ${extracted().join(', ') || 'none'}`);
+      say(`without FUSE, while N+1 runs: AppImage mounts ${left.join(', ') || 'none'}; runtimes ${runtimes.map(r => r.pid).join(', ') || 'none'}; its programs ${programsOfThisRun()}; unpacked copies ${extracted().map(described).join('; ') || 'none'}`);
     } else {
       check(left.length === 1, `one AppImage mount while N+1 runs (${left.join(', ') || 'none'})`);
       check(runtimes.length === 1, `one AppImage runtime while N+1 runs (${runtimes.map(r => r.pid).join(', ')})`);
@@ -272,7 +273,7 @@ if (mac) {
     check(left.length === 0, `nothing of this run still running after N+1's close${left.length ? ': ' + left.map(p => `${p.pid} ${p.argv0}`).join('; ') : ''}`);
     say(`AppImage mounts after N+1's close: ${mounts().join(', ') || 'none'}`);
     const unpacked = extracted();
-    check(unpacked.length === 0, `no unpacked copy of the app left in the temp folder after N+1's close${unpacked.length ? ': ' + unpacked.join(', ') : ''}`);
+    check(unpacked.length === 0, `no unpacked copy of the app left in the temp folder after N+1's close${unpacked.length ? ': ' + unpacked.map(described).join('; ') : ''}`);
     for (const p of left) { try { process.kill(p.pid, 'SIGKILL'); } catch { /* gone */ } }
   } else check(false, 'N+1 found');
 }
@@ -331,6 +332,17 @@ function extracted() {
   return [...new Set([tmpdir(), process.env.TMPDIR, '/tmp'].filter(Boolean))].filter(existsSync)
     .flatMap(d => readdirSync(d).filter(n => /^appimage_extracted_/.test(n)).map(n => join(d, n)))
     .filter(p => !extractedBefore.has(p));
+}
+
+/** An unpacked copy, read: its files and folders, and the folders its owner cannot write in. */
+function described(dir) {
+  const count = (args) => spawnSync('bash', ['-c', `find "$1" ${args} 2>/dev/null | wc -l`, '_', dir], { encoding: 'utf8' }).stdout.trim();
+  return `${dir} (${count('-type f')} files, ${count('-type d')} folders, ${count('-type d ! -perm -u+w')} folders not writable by their owner)`;
+}
+
+/** Each running program of this run, with where its file is (an unpacked copy, a mount, or elsewhere). */
+function programsOfThisRun() {
+  return processesOfThisRun().map(p => { let exe = '?'; try { exe = readlinkSync(`/proc/${p.pid}/exe`); } catch { /* gone */ } return `${p.pid} ${exe}`; }).join(', ') || 'none';
 }
 
 /** The AppImage mounts of this app (its runtime's FUSE mounts, /tmp/.mount_OnlyWo...). */

@@ -22,8 +22,8 @@ after(async () => { if (app && app.alive()) await app.kill(); });
 test('4w. under Wayland: an unsaved change, then the compositor\'s close: the gate asks, Escape keeps the app; a close with nothing unsaved exits 0', async () => {
   assert.ok(SEAT, 'a Wayland session with the walk\'s seat (WAYLAND_DISPLAY, no DISPLAY, OW_WESTON_WALK_SOCKET)');
   app = await launchApp({ dataDir: freshDir('wayland-data'), grant: home, env: { GDK_BACKEND: 'wayland' } });
-  const backend = await app.eval(() => navigator.userAgent);
-  say('under Wayland: the app\'s user agent', backend);
+  // a Wayland client: its window is at weston's own list (launchApp found it there; there is no X
+  // server, and no Xwayland is loaded)
   await app.waitFor(() => Boolean(document.querySelector('.atlas-landing [data-action="start-world"]')), null, 30000, 'the first screen');
   picture('wayland-4-first-screen.png');
   await app.click('[data-action="start-world"]');
