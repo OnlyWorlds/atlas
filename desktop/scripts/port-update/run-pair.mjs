@@ -153,7 +153,7 @@ if (NOFUSE) {
   const plainUp = await until(() => readVersion() === `version ${N}` || nExit !== null, 30000, 'N\'s plain start');
   const plainLog = existsSync(nLog) ? readFileSync(nLog, 'utf8') : '';
   if (plainUp && readVersion() === `version ${N}`) {
-    say('the plain start: N runs (FUSE is not needed for it)');
+    say(`the plain start: N runs (${mounts().length ? 'mounted through what FUSE is left: ' + mounts().join(', ') : 'with no FUSE mount'})`);
     nProc = plain;
   } else {
     say(`the plain start: N does not run (exit ${nExit ?? 'none yet'}); what it printed (to a terminal; what a file manager shows of it is not read here):\n${plainLog.trim().split('\n').slice(0, 20).join('\n')}`);
