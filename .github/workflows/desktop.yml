@@ -97,6 +97,23 @@ jobs:
       - if: steps.shell.outputs.present == 'yes'
         working-directory: desktop
         run: npm run build:installer
+      # The words a person sees, read from the builds (no install): each program's and the
+      # installer's version info, and the uninstall entry's values in the installer's own script
+      - name: the package's words
+        if: steps.shell.outputs.present == 'yes'
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $files = @('out/shipped/OnlyWorlds.exe', 'out/test/OnlyWorlds-test.exe') + @(Get-ChildItem out/installer/*-setup.exe | ForEach-Object { $_.FullName })
+          foreach ($f in $files) {
+            if (-not (Test-Path $f)) { "${f}: not built"; continue }
+            $v = (Get-Item $f).VersionInfo
+            "$(Split-Path $f -Leaf): FileDescription=[$($v.FileDescription)] CompanyName=[$($v.CompanyName)] ProductName=[$($v.ProductName)] Comments=[$($v.Comments)] LegalCopyright=[$($v.LegalCopyright)]"
+          }
+          $nsi = @('out/installer/installer.nsi') + @(Get-ChildItem -Recurse -Filter installer.nsi -Path src-tauri/target, $env:CARGO_TARGET_DIR -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          if (-not $nsi) { "the installer's script: not found"; exit 0 }
+          "the installer's script ($nsi):"
+          Select-String -Path $nsi -Pattern '^!define (MANUFACTURER|PRODUCTNAME|MANUKEY|MANUPRODUCTKEY) ', '"(Publisher|DisplayName|Comments|URLInfoAbout)"' | ForEach-Object { "  $($_.LineNumber): $($_.Line.Trim())" }
       - if: steps.shell.outputs.present == 'yes'
         uses: actions/upload-artifact@v4
         with:

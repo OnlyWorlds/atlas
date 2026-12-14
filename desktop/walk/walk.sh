@@ -5,8 +5,8 @@
 #   walk.sh walk                         (under xvfb-run: the first hour, walk.test.mjs)
 #   walk.sh walk wayland                 (a headless weston of its own with the walk's seat, no X
 #                                         server: the close gate, wayland.test.mjs)
-#   walk.sh walk installed               (under xvfb-run: cases 1 to 3 of walk.test.mjs on an
-#                                         installed program, OW_WALK_BIN the .deb's)
+#   walk.sh walk installed [1|2|3]       (under xvfb-run: cases 1 to 3 of walk.test.mjs, or the
+#                                         ones named, on an installed program, OW_WALK_BIN the .deb's)
 #   walk.sh views x11 | views x11-scale2 (under xvfb-run: views.mjs)
 #   walk.sh views wayland                (a headless weston of its own, no X server)
 # It reaches only what it started: tauri-driver by its pid, the app by the pid launch.sh hands over.
@@ -51,8 +51,9 @@ case "$1" in
     t=walk/walk.test.mjs
     only=()
     [ "${2:-}" = wayland ] && t=walk/wayland.test.mjs
-    # an installed program (OW_WALK_BIN, the .deb's): the first screen, Explore and a world in a folder
-    [ "${2:-}" = installed ] && only=(--test-name-pattern='^(1|2|3)\. ')
+    # an installed program (OW_WALK_BIN, the .deb's): the first screen, Explore and a world in a
+    # folder, or the cases named (walk.sh walk installed 1: the first screen alone)
+    [ "${2:-}" = installed ] && only=(--test-name-pattern="^(${3:-1|2|3})\\. ")
     node --test --test-concurrency=1 "${only[@]}" --test-reporter=spec --test-reporter-destination=stdout \
       --test-reporter=tap --test-reporter-destination="$OW_WALK_EVIDENCE/$(basename "$t" .test.mjs)${only:+-installed}.tap.txt" "$t"
     ;;
