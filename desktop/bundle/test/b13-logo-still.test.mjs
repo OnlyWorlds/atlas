@@ -1,4 +1,4 @@
-// The app's logo still (build.mjs, LOGO_STILL) is a frame of the logo video Atlas carries: the
+// The logo's still (build.mjs, LOGO_STILL; public/) is a frame of the logo video Atlas carries: the
 // build checks the video's sha256 against the one the still was made from, and stops, naming the
 // still, when the video has changed.
 import { test } from 'node:test';
@@ -12,7 +12,9 @@ import { removeFolder } from '../../service/test/lib/links.mjs';
 const { LOGO_STILL, checkLogoStill } = await import(pathToFileURL(join(DESKTOP, 'scripts', 'build.mjs')).href);
 
 test('B13: the still is there, and made from the logo video Atlas carries now', () => {
-  assert.ok(existsSync(join(DESKTOP, 'media', LOGO_STILL)));
+  // one copy, in Atlas's public/, which every web build serves (the app's builds included)
+  assert.ok(existsSync(join(REPO, 'public', LOGO_STILL)));
+  assert.ok(!existsSync(join(DESKTOP, 'media', LOGO_STILL)), 'no second copy under desktop/media');
   checkLogoStill(join(REPO, 'public', 'ow-logo.mp4'));
 });
 

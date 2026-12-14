@@ -54,11 +54,11 @@ export function buildWeb(kind) {
   run('npm', ['run', 'changelog'], { cwd: REPO });
   run('npx', ['tsc', '--noEmit'], { cwd: REPO });
   run('npx', ['vite', 'build', '--outDir', JSON.stringify(outDir), '--emptyOutDir'], { cwd: REPO, env });
-  // the logo's still, the app's alone: Atlas's welcome panel rests its sigil on it where the video
-  // cannot play (WebKitGTK on Linux); the web build never asks for it. Made from the logo video
-  // Atlas carries now, or the build stops.
+  // the logo's still (public/, so every build serves it, the app's and the web's alike): Atlas's
+  // welcome panel rests its sigil on it under reduced motion, and in the app where the video cannot
+  // play (WebKitGTK on Linux). Made from the logo video Atlas carries now, or the build stops.
   checkLogoStill(join(REPO, 'public', 'ow-logo.mp4'));
-  copyFileSync(join(DESKTOP, 'media', LOGO_STILL), join(outDir, LOGO_STILL));
+  if (!existsSync(join(outDir, LOGO_STILL))) throw new Error(`the web build in ${outDir} carries no ${LOGO_STILL} (public/${LOGO_STILL})`);
   return outDir;
 }
 
@@ -67,8 +67,9 @@ export function buildWeb(kind) {
  * picture shows it), WebP, 420x420, its black made transparent (so no dark disc where the page's
  * blend does not reach a poster). Made from Atlas's `public/ow-logo.mp4` with
  * `ffmpeg -ss 6.5 -i public/ow-logo.mp4 -frames:v 1 still.png`, then
- * `magick still.png ( +clone -colorspace gray -level 4%,35% ) -alpha off -compose copy_opacity -composite -quality 90 desktop/media/ow-logo-still.webp`.
- * Its first frame is black, so the still is not the first frame.
+ * `magick still.png ( +clone -colorspace gray -level 4%,35% ) -alpha off -compose copy_opacity -composite -quality 90 public/ow-logo-still.webp`.
+ * Its first frame is black, so the still is not the first frame. One copy, in Atlas's `public/`,
+ * which every web build serves; the app's builds carry it from there.
  */
 export const LOGO_STILL = 'ow-logo-still.webp';
 /** The sha256 of the `public/ow-logo.mp4` the still was made from. */
@@ -77,7 +78,7 @@ export const LOGO_STILL_SOURCE_SHA256 = '7513a6dddb5d2d066975fbbbc3aed1974ddabcc
 /** The still is of the logo video Atlas carries: when the video changes, the build stops and says so. */
 export function checkLogoStill(mp4, want = LOGO_STILL_SOURCE_SHA256) {
   const got = createHash('sha256').update(readFileSync(mp4)).digest('hex');
-  if (got !== want) throw new Error(`Atlas's logo video changed (${mp4}, sha256 ${got}): the app's still desktop/media/${LOGO_STILL} needs a new frame of it (LOGO_STILL's recipe), then LOGO_STILL_SOURCE_SHA256 set to the new hash`);
+  if (got !== want) throw new Error(`Atlas's logo video changed (${mp4}, sha256 ${got}): the logo's still public/${LOGO_STILL} needs a new frame of it (LOGO_STILL's recipe), then LOGO_STILL_SOURCE_SHA256 set to the new hash`);
 }
 
 const BASE = JSON.parse(readFileSync(join(TAURI_DIR, 'tauri.conf.json'), 'utf8'));
@@ -146,7 +147,8 @@ export function buildShell(kind, { version, bundle = false, updater = false, ide
   if (test) args.push('--features', 'test-build');
   if (bundle) args.push('--bundles', 'nsis'); else args.push('--no-bundle');
   run('npx', args, { cwd: DESKTOP });
-  const exeName = `${overlay.mainBinaryName}.exe`;
+  // off Windows the binary has no extension (the Linux walk's test build, desktop/walk/build-test.mjs)
+  const exeName = process.platform === 'win32' ? `${overlay.mainBinaryName}.exe` : overlay.mainBinaryName;
   const built = join(TARGET, 'release', exeName);
   if (!existsSync(built)) throw new Error('no exe at ' + built);
   return { built, exeName };

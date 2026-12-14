@@ -563,7 +563,7 @@ pub fn build_window(app: &AppHandle, init_script: String) -> tauri::Result<(taur
     // Linux: Tauri stacks the two views in the window's box and never applies their bounds; both
     // go into one overlay, Atlas placed by its margins (`views_gtk.rs`)
     #[cfg(target_os = "linux")]
-    crate::views_gtk::overlay(&chrome, &atlas, crate::views_gtk::margins(&r, inner.width as i64, inner.height as i64));
+    crate::views_gtk::overlay(app, &chrome, &atlas, crate::views_gtk::margins(&r, inner.width as i64, inner.height as i64));
     let _ = chrome;
     // fitted, now shown (S3), and Atlas focused as it was when the window was made shown
     if !b.hidden {
@@ -614,6 +614,10 @@ pub fn place(app: &AppHandle) {
     use tauri::{PhysicalPosition, PhysicalSize};
     let Some(window) = app.get_window(WINDOW) else { return };
     let (Ok(inner), Ok(scale)) = (window.inner_size(), window.scale_factor()) else { return };
+    // Linux: the window page's own size, the overlay's allocation, never the window's inner size,
+    // which under Wayland counts the title bar and shadow GTK draws itself (`views_gtk::page_size`)
+    #[cfg(target_os = "linux")]
+    let inner = crate::views_gtk::page_size(scale).map(|(w, h)| tauri::PhysicalSize::new(w, h)).unwrap_or(inner);
     let r = layout(inner.width as i64, inner.height as i64, scale);
     if let Some(c) = app.get_webview(crate::panel::CHROME) {
         let _ = c.set_position(PhysicalPosition::new(0, 0));

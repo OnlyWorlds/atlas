@@ -203,6 +203,8 @@ pub fn gate_answered(app: &AppHandle, passed: bool, outcome: &str) {
             if installed.is_ok() {
                 log("installed: restarting");
                 hold.reached();
+                #[cfg(target_os = "linux")]
+                close_on_exec_all();
                 app.restart();
             }
             return;
@@ -539,6 +541,50 @@ fn sweep_in(root: &std::path::Path, app_name: &str, start: std::time::SystemTime
         }
     }
     said
+}
+
+/// Linux: every file this process holds (past stdin, stdout and stderr) closes in the program the
+/// relaunch starts. The AppImage's runtime keeps the old version's mount until the last copy of the
+/// pipe it hands its program is closed, and the relaunch handed that copy on: measured on the runner,
+/// the new program and its own runtime both held the old runtime's pipe (`pipe:[49352]` at fd 3),
+/// so the old mount, and the old AppImage it holds open, lived as long as the new version ran.
+/// Called right before the relaunch, when nothing else of this process starts a program.
+#[cfg(target_os = "linux")]
+fn close_on_exec_all() {
+    let Ok(dir) = fs::read_dir("/proc/self/fd") else { return };
+    let fds: Vec<i32> = dir.filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok()).filter(|&fd| fd > 2).collect();
+    for fd in fds {
+        // SAFETY: F_GETFD and F_SETFD on a descriptor number change only its close-on-exec flag; a
+        // number already closed (read_dir's own) answers -1 and is left alone
+        unsafe {
+            let flags = libc::fcntl(fd, libc::F_GETFD);
+            if flags >= 0 && flags & libc::FD_CLOEXEC == 0 {
+                libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC);
+            }
+        }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod relaunch_tests {
+    /// A pipe made without close-on-exec (as the AppImage runtime's reaches its program) is marked
+    /// close-on-exec; stdin, stdout and stderr are left as they are.
+    #[test]
+    fn every_file_past_the_three_closes_in_the_relaunched_program() {
+        let mut p = [0i32; 2];
+        // SAFETY: a fresh pipe into a two-int array, closed at the end
+        unsafe {
+            assert_eq!(libc::pipe(p.as_mut_ptr()), 0);
+            assert_eq!(libc::fcntl(p[0], libc::F_GETFD) & libc::FD_CLOEXEC, 0);
+            let before = libc::fcntl(2, libc::F_GETFD);
+            super::close_on_exec_all();
+            assert_ne!(libc::fcntl(p[0], libc::F_GETFD) & libc::FD_CLOEXEC, 0);
+            assert_ne!(libc::fcntl(p[1], libc::F_GETFD) & libc::FD_CLOEXEC, 0);
+            assert_eq!(libc::fcntl(2, libc::F_GETFD), before, "stderr untouched");
+            libc::close(p[0]);
+            libc::close(p[1]);
+        }
+    }
 }
 
 #[cfg(test)]
