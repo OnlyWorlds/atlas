@@ -193,6 +193,8 @@ fn main() {
                 }
             }
             let journal = grants::StagingJournal::new(&b.data_dir);
+            // CONTROL, never merged: the sweep switched off outside Windows, to see the walk go red
+            #[cfg(windows)]
             journal.sweep();
             app.manage(fsops::Fs { store: Mutex::new(store), writers: Mutex::new(HashMap::new()), journal });
             let boot_json = serde_json::json!({
