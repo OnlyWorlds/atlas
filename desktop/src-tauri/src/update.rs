@@ -148,7 +148,8 @@ fn not_restarted(outcome: &str) -> &'static str {
 /// The reason an offer is shown again after an install that returned an error (never a gate's word).
 const NOT_INSTALLED: &str = "not-installed";
 
-/// `held`: the outcome of a gate that did not pass (the offer shown again after it), or none.
+/// `held`: why the offer is shown again: the outcome of a gate that did not pass, or
+/// `NOT_INSTALLED` after an install that returned an error; none for the first offer.
 fn offer(app: &AppHandle, version: &str, held: Option<&str>) {
     let app = app.clone();
     let version = version.to_string();
@@ -159,7 +160,10 @@ fn offer(app: &AppHandle, version: &str, held: Option<&str>) {
             text = format!("{why} {text}");
         }
         log(&format!("offer shown: {text}"));
-        let press = test_press();
+        // the test build's own press answers only the first offer: an offer shown again (a gate
+        // that held, an install that failed) waits for a person, so a failure that repeats cannot
+        // loop through press, install and offer again
+        let press = if why.is_none() { test_press() } else { None };
         let restart = if crate::shell::boot().hidden {
             // the hidden start shows no dialog (the owner's ruling): the offer is logged, the test press answers it
             let _ = crate::shell::hidden_dialog(crate::words::TITLE, &text, &[crate::words::UPDATE_RESTART, crate::words::UPDATE_LATER]);
@@ -198,6 +202,11 @@ pub fn gate_answered(app: &AppHandle, passed: bool, outcome: &str) {
             #[cfg(feature = "test-build")]
             carry_variables();
             use tauri::Manager;
+            // the page's open writers let go: on Windows before the install, which ends the app
+            // once its installer starts; off Windows only once the install has succeeded, just
+            // before the restart (below), since an install that fails leaves the app running with
+            // its window back. What a restart leaves, the journal's sweep at the next start removes
+            #[cfg(windows)]
             app.state::<crate::fsops::Fs>().abandon_all();
             #[cfg(not(windows))]
             let hold = hide_for_install(app);
@@ -213,6 +222,7 @@ pub fn gate_answered(app: &AppHandle, passed: bool, outcome: &str) {
             #[cfg(not(windows))]
             if installed.is_ok() {
                 log("installed: restarting");
+                app.state::<crate::fsops::Fs>().abandon_all();
                 hold.reached();
                 #[cfg(target_os = "linux")]
                 close_on_exec_all();
