@@ -12,7 +12,7 @@
  * toasted once per session, not on every autosave.
  */
 import type { PerElementFailure } from '../core/types';
-import { isFileBusyError, isFileReadOnlyError } from '../store/fs-utils';
+import { isFileBusyError, isFileReadOnlyError, isShellRefusal } from '../store/fs-utils';
 import { KIND_WAITS_MESSAGE, faultFieldWords } from './kind-fault';
 import { appWords } from '../core/app-words';
 
@@ -34,11 +34,12 @@ export function isBusyFailure(f: Pick<PerElementFailure, 'error_name' | 'message
 
 /**
  * A write the disk refused because a file in the world's folder, or the
- * folder, is read-only (`FileReadOnlyError`, only ever thrown on the disk).
+ * folder, is read-only (`FileReadOnlyError`, only ever thrown on the disk; in
+ * the desktop app, its own NotAllowedError, `isShellRefusal`).
  * Said as read-only, never retried on the busy timer.
  */
 export function isReadOnlyFailure(f: Pick<PerElementFailure, 'error_name'>): boolean {
-  return isFileReadOnlyError({ name: f.error_name });
+  return isFileReadOnlyError({ name: f.error_name }) || isShellRefusal({ name: f.error_name });
 }
 
 /** The cause of a read-only failure, as a clause (the editor says "This file or its folder" of the one file it saves). */

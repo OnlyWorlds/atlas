@@ -14,10 +14,10 @@
  * InvalidStateError for the refusing folder and for a held file alike, so it
  * stays busy.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mswServer } from '../setup';
 import { statefulV2Handlers } from '../msw-handlers';
-import { FakeDirHandle } from '../fixtures/fake-fs';
+import { FakeDirHandle, FakeFileHandle } from '../fixtures/fake-fs';
 import {
   createdOnDisk, FileReadOnlyError, getDir, isFileBusyError, setBusyRetryDelaysForTests, writeJsonAtomic,
 } from '../../src/store/fs-utils';
@@ -258,5 +258,78 @@ describe('a new folder Atlas makes on the disk outside a world store', () => {
     const calls = [...src.matchAll(/\bgetDir\(([^;]*?)\);/g)].map(m => m[1]);
     expect(calls.length).toBeGreaterThan(20);
     expect(calls.filter(c => !/onDisk: this\.onDisk/.test(c) && !/create: false/.test(c))).toEqual([]);
+  });
+});
+
+// #3035: the desktop app answers every refusal of the disk with its own NotAllowedError
+// (desktop/src-tauri/src/errors.rs), at a create and at a write's open alike.
+describe('in the desktop app, a sync round that meets a folder refusing writes', () => {
+  const shellRefusing = new Set<FakeDirHandle>();
+  const refusedFiles = new WeakSet<object>();
+  const notAllowed = () => new DOMException('The file or folder refused this operation (its attributes or access list).', 'NotAllowedError');
+  const createWritable = FakeFileHandle.prototype.createWritable;
+  beforeEach(() => {
+    const fh = FakeDirHandle.prototype.getFileHandle;
+    const dh = FakeDirHandle.prototype.getDirectoryHandle;
+    FakeDirHandle.prototype.getFileHandle = async function (this: FakeDirHandle, name: string, o: { create?: boolean } = {}) {
+      if (shellRefusing.has(this) && o.create && !this.children.has(name)) throw notAllowed();
+      const h = await fh.call(this, name, o);
+      if (shellRefusing.has(this)) refusedFiles.add(h);
+      return h;
+    } as typeof fh;
+    FakeDirHandle.prototype.getDirectoryHandle = async function (this: FakeDirHandle, name: string, o: { create?: boolean } = {}) {
+      if (shellRefusing.has(this) && o.create && !this.children.has(name)) throw notAllowed();
+      return dh.call(this, name, o);
+    } as typeof dh;
+    FakeFileHandle.prototype.createWritable = async function (this: FakeFileHandle, o?: { keepExistingData?: boolean }) {
+      if (refusedFiles.has(this)) throw notAllowed();
+      return createWritable.call(this, o);
+    } as typeof createWritable;
+  });
+  afterEach(() => {
+    FakeFileHandle.prototype.createWritable = createWritable;
+    shellRefusing.clear();
+    vi.unstubAllEnvs();
+  });
+
+  async function keelHoldsOne(): Promise<string> {
+    const { store, engine } = await world(false, new FakeDirHandle('w0'));
+    const el = await store.createElement('character', { name: 'Mira' });
+    await engine.pushOnce();
+    engine.stop?.();
+    return el.id;
+  }
+
+  it('a pull keeps the refused element as a failure in read-only words, finishes the round, and writes it once the folder takes it', async () => {
+    vi.stubEnv('VITE_ATLAS_SHELL', '1');
+    const id = await keelHoldsOne();
+    const { root, store, engine } = await world(true);
+    shellRefusing.add(dirAt(root, 'elements/character'));
+    const r = await engine.syncNow();
+    const f = r.failures.find(x => x.element_id === id);
+    expect(f?.error_name).toBe('NotAllowedError');
+    expect(classifyFailure(f!)).toBe('file_read_only');
+    shellRefusing.clear();
+    await engine.syncNow();
+    expect((await store.getElement(id))?.name).toBe('Mira');
+  });
+
+  it('a push whose note back to the folder is refused keeps it as that step\'s failure in read-only words', async () => {
+    vi.stubEnv('VITE_ATLAS_SHELL', '1');
+    const { root, store, engine } = await world(true);
+    const el = await store.createElement('character', { name: 'Ana' });
+    shellRefusing.add(dirAt(root, 'elements/character'));
+    const r = await engine.pushOnce();
+    const f = r.failures.find(x => x.element_id === el.id);
+    expect(f?.error_name).toBe('NotAllowedError');
+    expect(classifyFailure(f!)).toBe('file_read_only');
+  });
+
+  it('in a browser the same name is a permission not given, and still ends the round', async () => {
+    vi.stubEnv('VITE_ATLAS_SHELL', '');
+    await keelHoldsOne();
+    const { root, engine } = await world(true);
+    shellRefusing.add(dirAt(root, 'elements/character'));
+    expect((await engine.syncNow().then(() => null, e => e))?.name).toBe('NotAllowedError');
   });
 });
