@@ -3,8 +3,8 @@
 # for each session), then the walk itself or one measure of the window's views. The test build is
 # OW_WALK_BIN; pictures and logs go to OW_WALK_EVIDENCE.
 #   walk.sh walk                         (under xvfb-run: the first hour, walk.test.mjs)
-#   walk.sh walk wayland                 (a headless weston of its own with the walk's seat, no X
-#                                         server: the close gate, wayland.test.mjs)
+#   walk.sh walk wayland [4w|4wb]        (a headless weston of its own with the walk's seat, no X
+#                                         server: the close gate, wayland.test.mjs, or the case named)
 #   walk.sh walk installed [1|2|3]       (under xvfb-run: cases 1 to 3 of walk.test.mjs, or the
 #                                         ones named, on an installed program, OW_WALK_BIN the .deb's)
 #   walk.sh views x11 | views x11-scale2 (under xvfb-run: views.mjs)
@@ -50,12 +50,14 @@ case "$1" in
   walk)
     t=walk/walk.test.mjs
     only=()
-    [ "${2:-}" = wayland ] && t=walk/wayland.test.mjs
+    tap="walk"
+    [ "${2:-}" = wayland ] && t=walk/wayland.test.mjs && tap="wayland${3:+-$3}"
+    [ "${2:-}" = wayland ] && [ -n "${3:-}" ] && only=(--test-name-pattern="^(${3})\\. ")
     # an installed program (OW_WALK_BIN, the .deb's): the first screen, Explore and a world in a
     # folder, or the cases named (walk.sh walk installed 1: the first screen alone)
-    [ "${2:-}" = installed ] && only=(--test-name-pattern="^(${3:-1|2|3})\\. ")
+    [ "${2:-}" = installed ] && only=(--test-name-pattern="^(${3:-1|2|3})\\. ") && tap="walk-installed"
     node --test --test-concurrency=1 "${only[@]}" --test-reporter=spec --test-reporter-destination=stdout \
-      --test-reporter=tap --test-reporter-destination="$OW_WALK_EVIDENCE/$(basename "$t" .test.mjs)${only:+-installed}.tap.txt" "$t"
+      --test-reporter=tap --test-reporter-destination="$OW_WALK_EVIDENCE/$tap.tap.txt" "$t"
     ;;
   views)
     node walk/views.mjs "$2"

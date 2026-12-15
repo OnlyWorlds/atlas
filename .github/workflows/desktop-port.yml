@@ -221,7 +221,13 @@ jobs:
       - name: the close gate under Wayland (a headless weston with the walk's seat)
         id: wayland-close
         if: ${{ !cancelled() }}
-        run: bash desktop/walk/walk.sh walk wayland
+        run: bash desktop/walk/walk.sh walk wayland 4w
+      # GTK draws the title bar itself under Wayland: its close button closes inside GTK, never through
+      # the compositor. Found in a picture of the title bar's strip, pressed by the seat's pointer
+      - name: GTK's own close button under Wayland (the seat's pointer)
+        id: wayland-button
+        if: ${{ !cancelled() }}
+        run: bash desktop/walk/walk.sh walk wayland 4wb
       - name: the views under X11
         id: x11
         if: ${{ !cancelled() }}
@@ -370,7 +376,9 @@ jobs:
   # folder run on the installed program; the installed N takes N+1's .deb from a feed that offers
   # both files, installed by the updater's own road (on a runner, with no password agent: sudo);
   # then `apt-get remove`, the person's worlds and the app's data read after it. Every step blocks
-  # (green twice on one head first). Only text and pictures are kept.
+  # (green twice on one head first). Then the update again as a person meets it on a desktop: a test
+  # user's login session with polkit-gnome's agent, its dialog answered with the password (OK) and
+  # with Escape (Cancel). Only text and pictures are kept.
   deb:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -386,7 +394,7 @@ jobs:
       - name: Linux libraries for the build, the displays, the WebKit driver's needs
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev build-essential patchelf file libfuse2 xvfb dbus-x11 xdotool imagemagick python3-xlib gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev build-essential patchelf file libfuse2 xvfb dbus-x11 xdotool imagemagick python3-xlib gstreamer1.0-plugins-base gstreamer1.0-plugins-good policykit-1-gnome x11-xserver-utils
       - uses: actions/cache@v4
         with:
           path: |
@@ -436,6 +444,36 @@ jobs:
         id: bare
         if: ${{ !cancelled() }}
         run: bash desktop/scripts/port-update/deb-bare.sh "$RUNNER_TEMP/deb-evidence/bare" none
+      # A person's road for the .deb's update: N run by a test user (an administrator in polkit's
+      # sense) in a login session of its own with polkit-gnome's authentication agent; the install
+      # meets the agent's dialog, the password typed into it and Return pressed (XTEST). The password
+      # is made here, masked, and given to the script by environment only
+      - name: the .deb's update through pkexec's dialog (the password and OK)
+        id: pkexec-ok
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+        run: |
+          OW_WALK_PASSWORD="$(openssl rand -hex 12)"
+          echo "::add-mask::$OW_WALK_PASSWORD"
+          export OW_WALK_PASSWORD
+          xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/port-update/run-deb.mjs pkexec "$RUNNER_TEMP/deb-evidence" ok
+      # The same with Escape in the dialog: what the updater does next and what the app does (a
+      # measure, never blocking)
+      - name: the .deb's update through pkexec's dialog (Cancel, a measure)
+        id: pkexec-cancel
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        working-directory: desktop
+        run: |
+          OW_WALK_PASSWORD="$(openssl rand -hex 12)"
+          echo "::add-mask::$OW_WALK_PASSWORD"
+          export OW_WALK_PASSWORD
+          xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/port-update/run-deb.mjs pkexec "$RUNNER_TEMP/deb-evidence" cancel
+      - name: the Cancel road's warning (a measure, never blocking)
+        if: ${{ !cancelled() && steps.pkexec-cancel.outcome == 'failure' }}
+        run: |
+          echo "::warning title=The .deb's update, Cancel in pkexec's dialog::not as measured before (deb-pkexec-cancel.txt in the evidence artifact; a measure, never blocking)"
+          echo "### The .deb's update, Cancel in pkexec's dialog: not as measured before (a measure)" >>"$GITHUB_STEP_SUMMARY"
       - name: the evidence (text and pictures, never a run file)
         if: always()
         uses: actions/upload-artifact@v4
