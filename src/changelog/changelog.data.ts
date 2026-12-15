@@ -56,7 +56,7 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    version: '1.125.86',
+    version: '1.125.89',
     date: '2026-12-15',
     theme: 'A reload waits for a world on its way to its folder',
     entries: [
@@ -83,6 +83,51 @@ export const CHANGELOG: ChangelogRelease[] = [
         title: 'On Windows, the update offer shows the OnlyWorlds globe, and Escape answers Later',
         body: 'On Windows, the offer to restart for an update now shows the app\'s globe and a close button in its title bar. Escape or the close button answers Later: the update installs the next time you close the app.',
         tags: ['desktop'],
+      },
+    ],
+  },
+  {
+    version: '1.125.88',
+    date: '2026-12-15',
+    theme: 'A fault of the app is said as one',
+    entries: [
+      {
+        id: 'desktop-app-fault-not-folder',
+        title: 'In the desktop app, a fault of the app itself no longer blames your folder',
+        body: 'When a part of the desktop app could not reach another part, Atlas said that the world\'s folder did not let it save, and to change the folder\'s permissions, which could not help. It now says it ran into a problem it did not expect, and offers to send the details so it can be fixed. Signing in says the same when the app could not get its sign-in ready, where it used to name the folder too.',
+        tags: ['desktop'],
+      },
+    ],
+  },
+  {
+    version: '1.125.87',
+    date: '2026-12-15',
+    theme: 'A read-only folder says so in more places',
+    entries: [
+      {
+        id: 'read-only-folder-new-folders',
+        title: 'A read-only folder says so when Atlas makes a folder or file in it',
+        body: 'In the browser, when you chose a folder for your worlds, made a new world there, brought a world down from OnlyWorlds into it, or moved a world from the browser into a folder, and that folder on your computer did not let new folders or files be made in it, Atlas said another program was using a file. It now says the folder is read-only, as it already did for a new element.',
+        tags: ['folder'],
+      },
+      {
+        id: 'desktop-sync-read-only-folder',
+        title: 'In the desktop app, sync finishes when a folder does not let a newer copy be saved',
+        body: 'When a world\'s folder on your computer did not let a newer copy from OnlyWorlds be saved in it, sync stopped there and the rest of it waited. It now finishes, says that the newer copy could not be written in the folder, and tries it again when you refresh. Some newer copies after it wait until the folder takes it.',
+        tags: ['desktop', 'sync', 'folder'],
+      },
+    ],
+  },
+  {
+    version: '1.125.86',
+    date: '2026-12-15',
+    theme: 'A world handed over in a link',
+    entries: [
+      {
+        id: 'world-in-a-link',
+        title: 'A page that made a world can open it in Atlas through a link',
+        body: 'A web page that made a world can now hand it to Atlas inside the link it opens, with no file to save and pick. Atlas asks once, naming the world, before it keeps anything, and the world opens as a new world of your own, never mixed with one you already have. The world is carried after the # in the address, which a browser never sends in a request, and Atlas takes it out of the address as soon as the page loads.',
+        tags: ['onboarding', 'world', 'safety'],
       },
     ],
   },

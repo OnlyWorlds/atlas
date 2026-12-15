@@ -35,7 +35,11 @@ export function isBusyFailure(f: Pick<PerElementFailure, 'error_name' | 'message
 /**
  * A write the disk refused because a file in the world's folder, or the
  * folder, is read-only (`FileReadOnlyError`, only ever thrown on the disk).
- * Said as read-only, never retried on the busy timer.
+ * Said as read-only, never retried on the busy timer. The desktop app's own
+ * NotAllowedError is not counted here: the app answers it for a refusing
+ * folder, and also for a path outside the folders it was given and a file beside
+ * its program, so it keeps the general words, its
+ * name in the Details (`isShellRefusal`).
  */
 export function isReadOnlyFailure(f: Pick<PerElementFailure, 'error_name'>): boolean {
   return isFileReadOnlyError({ name: f.error_name });
@@ -293,8 +297,17 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
   const other = byKind.get('other');
   if (other) {
     // The cause stays out of the sentence: it was raw browser or
-    // server text. It rides in the toast's Details instead (sync-attach).
-    parts.push(`${plural(other.length, 'change', 'changes')} could not sync. Atlas tries again with your next save.`);
+    // server text. Its name rides in the toast's Details instead (sync-attach).
+    // A pull's write on the disk is tried again by a pull, never by a save (a save only pushes).
+    const pulled = other.filter(f => f.source === 'disk' && f.operation === 'read');
+    const otherPull = pulled.filter(f => f.type !== 'world');
+    const otherRest = other.length - pulled.length;
+    if (otherPull.length > 0) {
+      parts.push(`${plural(otherPull.length, 'newer copy', 'newer copies')} from OnlyWorlds could not be written ${place}. Refresh to try again.`);
+    }
+    // The world's own record of the round (`.atlas`), not a copy from OnlyWorlds.
+    if (pulled.length > otherPull.length) parts.push(`Atlas could not write this world's own files ${place}. Refresh to try again.`);
+    if (otherRest > 0) parts.push(`${plural(otherRest, 'change', 'changes')} could not sync. Atlas tries again with your next save.`);
   }
   return parts.join(' ');
 }

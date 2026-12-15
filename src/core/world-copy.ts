@@ -78,6 +78,22 @@ export function copyWorldJson(fileMeta: Record<string, unknown>, freshId: string
   };
 }
 
+/**
+ * A world from a take link's world.json (a world handed over in Atlas's own
+ * link): always a new world of the person's own, matched to nothing here. Its
+ * `id` is the fresh id, the one every later read takes (the boot's adoption,
+ * a folder's discovery, the copy mark at each open). The keys that would tie
+ * it to another world go: `snapshot_of`, `snapshot_at` and `writable` (a view-
+ * only copy of some world), `api` (a link), `source` (where a slice was
+ * exported from: unchecked, and sent on as this world's own at Make online),
+ * and `demo`. `exported_as` stays (it only stops a partial slice going online
+ * as a world of its own), and every other key is kept as written.
+ */
+export function freshWorldJson(fileMeta: Record<string, unknown>, freshId: string): Record<string, unknown> {
+  const { snapshot_of: _of, snapshot_at: _at, writable: _w, api: _link, source: _source, demo: _demo, ...rest } = fileMeta;
+  return { ...rest, id: freshId };
+}
+
 /** The copy's day for people: "24 October 2026" (the reader's own calendar day). */
 export function copyDay(at: string | undefined): string | null {
   if (!isTime(at)) return null;

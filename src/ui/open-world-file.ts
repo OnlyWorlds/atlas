@@ -20,6 +20,7 @@ import { isCodeLoadError } from '../core/reload-offer';
 import { showLoadingOverlay, type LoadingOverlayHandle } from './loading-overlay';
 import { progressLine } from './download-progress';
 import { appWords } from '../core/app-words';
+import { takeName, TAKE_TITLE } from '../core/take-capture';
 
 /**
  * The file picker, opened SYNCHRONOUSLY inside the caller's click (a file
@@ -61,8 +62,8 @@ export async function startsLikeWorldFile(file: Pick<Blob, 'slice'>): Promise<bo
   }
 }
 
-/** What a door that opens world-file bytes says (the file door; the demo world, #113). */
-interface OpenWords {
+/** What a door that opens world-file bytes says (the file door; the demo world, #113; a take link). */
+export interface OpenWords {
   /** For `showProblem` and the storage line: "opening the world file". */
   doing: string;
   /** The where-question's title. */
@@ -75,6 +76,8 @@ interface OpenWords {
   restored: (name: string, linked: boolean) => string;
   /** A world already here can open beside itself as a view-only copy (conv. 177): the file door's, never the demo's. */
   offerCopy?: boolean;
+  /** The world's name as this door shows it in every line and the move's dialog (display only); as it is when absent. */
+  shown?: (name: string) => string;
 }
 
 const FILE_WORDS: OpenWords = {
@@ -87,6 +90,37 @@ const FILE_WORDS: OpenWords = {
   restored: (name, linked) => `Restored "${name}" from the file.${linked ? ' Changes that conflict with OnlyWorlds wait for you.' : ''}`,
   offerCopy: true,
 };
+
+/**
+ * A take link's words (a world handed over in Atlas's own link). The world is
+ * always new (`fresh`), so `already` and `restored` are never said and no copy
+ * is offered beside it. The name is the take's shown name (`takeName`): cut,
+ * its quote marks made plain, bidi-isolated. The desktop app says its folder.
+ */
+export const TAKE_WORDS: OpenWords = {
+  doing: 'opening the world from the link',
+  title: TAKE_TITLE,
+  opening: 'Opening the world from the link…',
+  cancelled: 'The world from the link was not opened.',
+  already: 'This world is already in Atlas.',
+  opened: name => import.meta.env.VITE_ATLAS_SHELL ? appWords('take.opened', { name }) : `Opened "${name}" from the link. It lives in this browser, as a new world of your own.`,
+  restored: name => `Opened "${name}" from the link.`,
+  offerCopy: false,
+  shown: takeName,
+};
+
+/** What the bytes door does beyond its words (a take link's open). */
+export interface OpenBytesOpts {
+  /** The reader's limits on every read in the door, the copy beside included; the SDK's when absent. */
+  readLimits?: { maxBytes?: number; maxEntries?: number };
+  /** Always a new world under a fresh id, matched to nothing here (`openWorldFile`'s `fresh`). */
+  fresh?: boolean;
+  /**
+   * Where the world goes, already answered by the caller: the door asks nothing. A folder answer
+   * opens it in this browser, then moves it there (the home folder already writable from that answer's click).
+   */
+  where?: 'browser' | { home: FileSystemDirectoryHandle; hint: string };
+}
 
 /** Open a picked world file: a new world in this browser, a cleared one restored, or the one already here offered. */
 export async function openWorldFileFrom(file: File, toasts: ToastManager): Promise<void> {
@@ -214,12 +248,12 @@ async function storageReady(toasts: ToastManager, words: OpenWords): Promise<boo
  * (conv. 177): always in this browser, never a restore, the world it copies
  * untouched. The same copy already here is opened instead.
  */
-async function openCopyBeside(bytes: Uint8Array, toasts: ToastManager): Promise<void> {
+async function openCopyBeside(bytes: Uint8Array, toasts: ToastManager, readLimits?: OpenBytesOpts['readLimits']): Promise<void> {
   try {
     const { openWorldFile } = await import('../setup/world-file-open');
     const { activateWorld } = await import('../sidebar/worlds-sidebar');
     const { openedCopyLine } = await import('../core/world-copy');
-    const out = await openWorldFile(bytes, { asCopy: true });
+    const out = await openWorldFile(bytes, { asCopy: true, readLimits });
     if (out.kind === 'already') {
       toasts.show('This copy is already in Atlas.', 'info', 8000, {
         actions: [{ label: 'Open it', run: () => { void activateWorld(out.worldId, toasts); } }],
@@ -238,7 +272,11 @@ async function openCopyBeside(bytes: Uint8Array, toasts: ToastManager): Promise<
   }
 }
 
-async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>, toasts: ToastManager, words: OpenWords, overlay?: LoadingOverlayHandle): Promise<void> {
+/**
+ * The bytes door: every door that opens world-file bytes runs through it (the
+ * file door, the demo world, a take link with `opts`).
+ */
+export async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>, toasts: ToastManager, words: OpenWords, overlay?: LoadingOverlayHandle, opts: OpenBytesOpts = {}): Promise<void> {
   // On Chromium with a home folder set, a NEW world asks where (contract §5.2,
   // §1.4, invariant 12): a folder answer opens it in this browser, then moves
   // it there with the home folder made writable inside the answer's click.
@@ -260,7 +298,9 @@ async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>, toasts
       }
     }
   }
-  const chooseWhere = hasFolderMode() && getState().atlasRoot
+  // An answer the caller already has replaces the question: nothing more is asked.
+  if (opts.where && opts.where !== 'browser') moveTo = opts.where;
+  const chooseWhere = !opts.where && hasFolderMode() && getState().atlasRoot
     ? async (): Promise<'browser' | 'folder' | null> => {
         overlay?.close();
         const answer = await askWhereWithHome({ title: words.title, action: 'Open it', purpose: 'Opening a world file puts it in a new folder.', toasts });
@@ -274,7 +314,7 @@ async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>, toasts
     if (!bytes) return;
     const { openWorldFile } = await import('../setup/world-file-open');
     const { activateWorld } = await import('../sidebar/worlds-sidebar');
-    const out = await openWorldFile(bytes, { chooseWhere });
+    const out = await openWorldFile(bytes, { chooseWhere, readLimits: opts.readLimits, fresh: opts.fresh });
     if (out.kind !== 'opened' && out.kind !== 'restored') overlay?.close();
     if (out.kind === 'cancelled') {
       toasts.info(words.cancelled);
@@ -284,7 +324,7 @@ async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>, toasts
       const openIt = { label: 'Open it', run: () => { void activateWorld(out.worldId, toasts); } };
       toasts.show(words.already, 'info', words.offerCopy ? 12_000 : 8000, {
         actions: words.offerCopy
-          ? [openIt, { label: 'Open a copy beside it', run: () => { void openCopyBeside(bytes, toasts); } }]
+          ? [openIt, { label: 'Open a copy beside it', run: () => { void openCopyBeside(bytes, toasts, opts.readLimits); } }]
           : [openIt],
       });
       return;
@@ -292,7 +332,7 @@ async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>, toasts
     const entry = getState().registry.worlds.find(w => w.id === out.worldId);
     const opened = await activateWorld(out.worldId, toasts);
     overlay?.close();
-    const name = entry?.name ?? 'The world';
+    const name = (words.shown ?? (n => n))(entry?.name ?? 'The world');
     // (TypeScript cannot see the closure's assignment, hence the cast.)
     const home = moveTo as { home: FileSystemDirectoryHandle; hint: string } | null;
     if (home && entry) {
@@ -355,7 +395,7 @@ async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>, toasts
           const now = getState().registry.worlds.find(w => w.id === out.worldId) ?? entry;
           const { liveLanding } = await import('../store/land-behind');
           await liveLanding(now?.folder.folder_name ?? '')?.landed.catch(() => {});
-          const moved = await new MoveBrowserWorldModal(now, toasts).start(home, { failed: appWords('stage.moveFailed', { name }), cancelled: appWords('stage.moveCancelled', { name }),
+          const moved = await new MoveBrowserWorldModal(now, toasts).start(home, { shownName: name, failed: appWords('stage.moveFailed', { name }), cancelled: appWords('stage.moveCancelled', { name }),
             // A new world's row goes with the drop, so nothing finishes its folder; a restore's cleared row keeps the journal, and recovery does.
             left: out.kind === 'opened' ? folder => appWords('stage.partLeft', { folder }) : undefined });
           if (moved) unstage(out.worldId);
@@ -373,7 +413,7 @@ async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>, toasts
         // Moved once it has landed in this browser; its home says so meanwhile (#865, gate G7).
         const { liveLanding } = await import('../store/land-behind');
         await liveLanding(now?.folder.folder_name ?? '')?.landed.catch(() => {});
-        await new MoveBrowserWorldModal(now, toasts).start(home);
+        await new MoveBrowserWorldModal(now, toasts).start(home, { shownName: name });
       } else {
         // The world is whole in this browser; the move is one click away (§7.5's wording).
         toasts.info(import.meta.env.VITE_ATLAS_SHELL ? appWords('file.notMoved', { name }) : `"${name}" is in Atlas and lives in this browser; it did not open, so it was not moved to your folder. Settings, This world, can move it.`);

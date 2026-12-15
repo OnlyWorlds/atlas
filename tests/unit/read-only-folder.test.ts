@@ -14,17 +14,24 @@
  * InvalidStateError for the refusing folder and for a held file alike, so it
  * stays busy.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mswServer } from '../setup';
 import { statefulV2Handlers } from '../msw-handlers';
-import { FakeDirHandle } from '../fixtures/fake-fs';
+import { FakeDirHandle, FakeFileHandle } from '../fixtures/fake-fs';
 import {
   createdOnDisk, FileReadOnlyError, getDir, isFileBusyError, setBusyRetryDelaysForTests, writeJsonAtomic,
 } from '../../src/store/fs-utils';
 import { FsFolderStore } from '../../src/store/folder-store-fs';
 import { OwV2ClientAdapter } from '../../src/sync/ow-v2-client-adapter';
 import { SyncEngine } from '../../src/sync/sync-engine';
-import { classifyFailure, __resetFailureToasts } from '../../src/sync/sync-failure-copy';
+import { classifyFailure, describeFailures, __resetFailureToasts } from '../../src/sync/sync-failure-copy';
+import { copyWorldTree } from '../../src/store/world-tree';
+import { noteRoundIssues, issuesFor, __resetSyncIssues } from '../../src/sync/sync-issues';
+import { syncIssueLine } from '../../src/middle/settings-world';
+import { scaffoldWorldInRoot, setupAtlasRootFrom } from '../../src/setup/atlas-root-flow';
+import { readFileSync } from 'node:fs';
+import ts from 'typescript';
+import { resolve } from 'node:path';
 
 const V2 = 'https://test-ow.local/api/v2';
 const j = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
@@ -216,5 +223,171 @@ describe('a sync round that brings a new element into a refusing folder', () => 
     const f = r.failures.find(x => x.element_id === id);
     expect(f?.error_name).toBe('NoModificationAllowedError');
     expect(classifyFailure(f!)).toBe('file_busy');
+  });
+});
+
+// #3034: the creates on the disk outside the store's element writes.
+describe('a new folder Atlas makes on the disk outside a world store', () => {
+  it('the OnlyWorlds folder made in a picked folder that refuses it: FileReadOnlyError', async () => {
+    const picked = new FakeDirHandle('Documents');
+    refusing.add(picked);
+    expect((await setupAtlasRootFrom(asDir(picked)).catch(e => e))?.name).toBe('FileReadOnlyError');
+  });
+
+  it('a new world in a parent that refuses it: FileReadOnlyError, nothing made', async () => {
+    const parent = new FakeDirHandle('OnlyWorlds');
+    refusing.add(parent);
+    const err = await scaffoldWorldInRoot('Hollow Reach', { handle: asDir(parent), label: 'OnlyWorlds' }).catch(e => e);
+    expect(err?.name).toBe('FileReadOnlyError');
+    expect(parent.children.size).toBe(0);
+  });
+
+  it('a world copied into a folder on the disk that refuses its folders: FileReadOnlyError; in browser storage the name as it was', async () => {
+    const src = new FakeDirHandle('src');
+    src.put('world.json', j({ id: 'w1', name: 'W' }));
+    src.put('elements/character/ana.json', j({ id: 'a', name: 'Ana' }));
+    const onDisk = new FakeDirHandle('dst');
+    refusing.add(onDisk);
+    expect((await copyWorldTree(asDir(src), asDir(onDisk), { moveId: 'm', onDisk: true }).catch(e => e))?.name).toBe('FileReadOnlyError');
+    const inBrowser = new FakeDirHandle('dst2');
+    refusing.add(inBrowser);
+    expect((await copyWorldTree(asDir(src), asDir(inBrowser), { moveId: 'm' }).catch(e => e))?.name).toBe('NoModificationAllowedError');
+  });
+
+  // An access list can allow new folders and refuse new files (two rights on Windows), and a file's open
+  // can be refused where its create was not: each is the copy's own first refusal.
+  it('a copy refused only at a new file, or only at a file\'s open, says read-only on the disk', async () => {
+    const src = new FakeDirHandle('src');
+    src.put('world.json', j({ id: 'w1', name: 'W' }));
+    src.put('elements/character/ana.json', j({ id: 'a', name: 'Ana' }));
+    const fh = FakeDirHandle.prototype.getFileHandle;
+    const open = FakeFileHandle.prototype.createWritable;
+    let filesRefused = false;
+    let opensRefused = false;
+    FakeDirHandle.prototype.getFileHandle = async function (this: FakeDirHandle, name: string, o: { create?: boolean } = {}) {
+      if (filesRefused && o.create && !this.children.has(name)) throw refusal();
+      return fh.call(this, name, o);
+    } as typeof fh;
+    FakeFileHandle.prototype.createWritable = async function (this: FakeFileHandle, o?: { keepExistingData?: boolean }) {
+      if (opensRefused) throw refusal();
+      return open.call(this, o);
+    } as typeof open;
+    try {
+      filesRefused = true;
+      expect((await copyWorldTree(asDir(src), asDir(new FakeDirHandle('d1')), { moveId: 'm', onDisk: true }).catch(e => e))?.name).toBe('FileReadOnlyError');
+      filesRefused = false;
+      opensRefused = true;
+      expect((await copyWorldTree(asDir(src), asDir(new FakeDirHandle('d2')), { moveId: 'm', onDisk: true }).catch(e => e))?.name).toBe('FileReadOnlyError');
+    } finally {
+      FakeDirHandle.prototype.getFileHandle = fh;
+      FakeFileHandle.prototype.createWritable = open;
+    }
+  });
+
+  // The store's own folders: every getDir there that may create is told the store is on the disk,
+  // so no folder it makes later (.atlas after a removal, .atlas/quarantine/<type>) says busy for read-only.
+  it('every getDir in the folder store that may create passes onDisk', () => {
+    // Read by TypeScript's own parser: comments, strings and chained calls are never a call's options.
+    const src = readFileSync(resolve(__dirname, '../../src/store/folder-store-fs.ts'), 'utf8');
+    const file = ts.createSourceFile('folder-store-fs.ts', src, ts.ScriptTarget.Latest, true);
+    const calls: ts.CallExpression[] = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'getDir') calls.push(node);
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+    expect(calls.length).toBeGreaterThan(20);
+    // Every occurrence of the name in the code is one of these calls (none read past or missed).
+    expect(calls.length).toBe(src.split(/\bgetDir\(/).length - 1 - (src.match(/\/\/[^\n]*\bgetDir\(|\*[^\n]*\bgetDir\(/g) ?? []).length);
+    const unsaid = calls.filter(c => {
+      const o = c.arguments[2];
+      if (!o || !ts.isObjectLiteralExpression(o)) return true;
+      const prop = (name: string) => o.properties.find(p => ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === name) as ts.PropertyAssignment | undefined;
+      const create = prop('create');
+      if (create && create.initializer.kind === ts.SyntaxKind.FalseKeyword) return false;
+      return prop('onDisk')?.initializer.getText(file) !== 'this.onDisk';
+    });
+    expect(unsaid.map(c => `line ${file.getLineAndCharacterOfPosition(c.getStart(file)).line + 1}`)).toEqual([]);
+  });
+});
+
+// #3035: the desktop app answers every refusal of the disk with its own NotAllowedError
+// (desktop/src-tauri/src/errors.rs), at a create and at a write's open alike.
+describe('in the desktop app, a sync round that meets a folder refusing writes', () => {
+  const shellRefusing = new Set<FakeDirHandle>();
+  const refusedFiles = new WeakSet<object>();
+  const notAllowed = () => new DOMException('The file or folder refused this operation (its attributes or access list).', 'NotAllowedError');
+  const createWritable = FakeFileHandle.prototype.createWritable;
+  beforeEach(() => {
+    const fh = FakeDirHandle.prototype.getFileHandle;
+    const dh = FakeDirHandle.prototype.getDirectoryHandle;
+    FakeDirHandle.prototype.getFileHandle = async function (this: FakeDirHandle, name: string, o: { create?: boolean } = {}) {
+      if (shellRefusing.has(this) && o.create && !this.children.has(name)) throw notAllowed();
+      const h = await fh.call(this, name, o);
+      if (shellRefusing.has(this)) refusedFiles.add(h);
+      return h;
+    } as typeof fh;
+    FakeDirHandle.prototype.getDirectoryHandle = async function (this: FakeDirHandle, name: string, o: { create?: boolean } = {}) {
+      if (shellRefusing.has(this) && o.create && !this.children.has(name)) throw notAllowed();
+      return dh.call(this, name, o);
+    } as typeof dh;
+    FakeFileHandle.prototype.createWritable = async function (this: FakeFileHandle, o?: { keepExistingData?: boolean }) {
+      if (refusedFiles.has(this)) throw notAllowed();
+      return createWritable.call(this, o);
+    } as typeof createWritable;
+  });
+  afterEach(() => {
+    FakeFileHandle.prototype.createWritable = createWritable;
+    shellRefusing.clear();
+    vi.unstubAllEnvs();
+    __resetSyncIssues();
+  });
+
+  async function keelHoldsOne(): Promise<string> {
+    const { store, engine } = await world(false, new FakeDirHandle('w0'));
+    const el = await store.createElement('character', { name: 'Mira' });
+    await engine.pushOnce();
+    engine.stop?.();
+    return el.id;
+  }
+
+  // The words stay the general ones (a newer copy not written, Refresh to try again): the app answers the
+  // same name for a path outside its folders and a file beside its program, where "read-only" would be false.
+  it('a pull keeps the refused element as a failure, finishes the round, and writes it once the folder takes it', async () => {
+    vi.stubEnv('VITE_ATLAS_SHELL', '1');
+    const id = await keelHoldsOne();
+    const { root, store, engine } = await world(true);
+    shellRefusing.add(dirAt(root, 'elements/character'));
+    const r = await engine.syncNow();
+    const f = r.failures.find(x => x.element_id === id);
+    expect(f?.error_name).toBe('NotAllowedError');
+    expect(classifyFailure(f!)).toBe('other');
+    // Tried again by a pull, never by a save: the words send the person to Refresh.
+    const said = describeFailures([f!], 'folder');
+    expect(said).toContain('newer copy from OnlyWorlds could not be written');
+    expect(said).toContain('Refresh to try again');
+    expect(said).not.toContain('next save');
+    noteRoundIssues('w1', 'sync', r);
+    expect(syncIssueLine(issuesFor('w1').find(i => i.element_id === id)!, 'folder'))
+      .toBe('A newer copy from OnlyWorlds could not be written in the folder. Refresh to try again.');
+    shellRefusing.clear();
+    await engine.syncNow();
+    expect((await store.getElement(id))?.name).toBe('Mira');
+  });
+
+  it("the world's own record refused at a pull is said as its own files, not a newer copy", () => {
+    vi.stubEnv('VITE_ATLAS_SHELL', '1');
+    const f = { element_id: 'world', type: 'world', operation: 'read', source: 'disk', error_name: 'NotAllowedError', message: 'refused' } as unknown as Parameters<typeof describeFailures>[0][number];
+    const said = describeFailures([f], 'folder');
+    expect(said).toContain("Atlas could not write this world's own files on your disk. Refresh to try again.");
+    expect(said).not.toContain('newer copy');
+  });
+
+  it('in a browser the same name is a permission not given, and still ends the round', async () => {
+    vi.stubEnv('VITE_ATLAS_SHELL', '');
+    await keelHoldsOne();
+    const { root, engine } = await world(true);
+    shellRefusing.add(dirAt(root, 'elements/character'));
+    expect((await engine.syncNow().then(() => null, e => e))?.name).toBe('NotAllowedError');
   });
 });

@@ -250,7 +250,22 @@ export function isFileReadOnlyError(err: unknown): boolean {
  * failure of the step, as they did before read-only had a name of its own.
  */
 export function isFileHeldOrReadOnly(err: unknown): boolean {
-  return isFileBusyError(err) || isFileReadOnlyError(err);
+  return isFileBusyError(err) || isFileReadOnlyError(err) || isShellRefusal(err);
+}
+
+/**
+ * In the desktop app, a write the app refused: its answer for every refusal by
+ * attributes, access list or permissions is NotAllowedError
+ * (desktop/src-tauri/src/errors.rs), never a busy name, and so is its answer for
+ * a path outside the folders it was given and a file beside its program (a
+ * fault of its bridge is OperationError, desktop/bridge/adapter.js). Sync keeps each as the
+ * step's failure and goes on, and says it in the general words, never as
+ * read-only (`isReadOnlyFailure`), since the name alone does not say which.
+ * In a browser the same name is a permission the browser did not give, and
+ * passes as it was.
+ */
+export function isShellRefusal(err: unknown): boolean {
+  return !!import.meta.env.VITE_ATLAS_SHELL && (err as { name?: unknown } | null)?.name === 'NotAllowedError';
 }
 
 /**
@@ -280,7 +295,7 @@ export function isFileHeldOrReadOnly(err: unknown): boolean {
  * remove included: NotAllowedError (desktop/src-tauri/src/fsops.rs, measured
  * on Windows and Linux), never a busy name, so the editor says the folder's
  * permissions (problems.ts, `disk-permission`) at once and never waits on it.
- * A sync round that meets it there ends at that step, as it did before.
+ * A sync round keeps it as that step's failure and goes on (`isShellRefusal`).
  */
 export async function createdOnDisk<T>(make: () => Promise<T>, onDisk: boolean): Promise<T> {
   const refused = (err: unknown) => onDisk && (err as { name?: unknown } | null)?.name === 'NoModificationAllowedError';

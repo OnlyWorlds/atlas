@@ -32,6 +32,7 @@ import { applyTheme } from './core/theme';
 import { installUnexpectedErrorReporter } from './ui/unexpected-errors';
 import { captureJoinCode } from './core/join-capture';
 import { captureOpenWorld } from './core/open-capture';
+import { captureTake } from './core/take-capture';
 import { flushBeforeLeavingWorld } from './core/leave-flush';
 import { isSignInCallback, startSignInCallback, type SignInOutcome } from './sync/onlyworlds-sign-in';
 import {
@@ -77,6 +78,9 @@ function boot(): void {
   captureJoinCode();
   // A `#/open/<world id>` link (#104) leaves the address bar the same way.
   captureOpenWorld();
+  // A `#/take/<world file>` link (a world handed over by the page that made
+  // it) leaves the address bar the same way, its payload held in memory only.
+  captureTake();
   // Re-assert the theme (index.html's pre-paint script stamped it; this keeps
   // the meta theme-color in sync and covers any embed that skipped the inline
   // script).

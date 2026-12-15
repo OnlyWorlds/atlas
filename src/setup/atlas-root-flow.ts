@@ -38,7 +38,7 @@ import { isSeatSecret, seatFromFile } from '../core/seat';
 import { FsFolderStore } from '../store/folder-store-fs';
 import { refuseMisnamedFolder } from '../store/fixed-names';
 import { newId } from '../store/folder-store';
-import { writeJsonAtomic, readJson, readJsonStrict, tryGetDir, isNotFound, CorruptFileError } from '../store/fs-utils';
+import { writeJsonAtomic, readJson, readJsonStrict, tryGetDir, isNotFound, CorruptFileError, createdOnDisk } from '../store/fs-utils';
 import { FILE_MAX_DEPTH } from '../store/json-depth';
 import { getActiveStore, patchElementsFrom, setActiveStore } from '../core/active-store';
 import { attachSyncEngine, refreshElementsAfterWrite } from '../sync/sync-attach';
@@ -398,7 +398,7 @@ async function resolveOrCreateRoot(picked: FileSystemDirectoryHandle): Promise<F
     }
   }
   // Case 3: create the wrapper with the current name.
-  const newChild = await picked.getDirectoryHandle(ATLAS_ROOT_SUBFOLDER, { create: true });
+  const newChild = await createdOnDisk(() => picked.getDirectoryHandle(ATLAS_ROOT_SUBFOLDER, { create: true }), true);
   await writeJsonAtomic(newChild, ATLAS_ROOT_MARKER, {
     version: 1,
     created_at: new Date().toISOString(),
@@ -689,8 +689,8 @@ export async function scaffoldWorldInRoot(
   const subName = `${slug}-${worldUuid.slice(0, 8)}`;
 
   // Create the subfolder under the root + persist its own handle (so future
-  // opens don't depend on the root).
-  const worldHandle = await rootHandle.getDirectoryHandle(subName, { create: true });
+  // opens don't depend on the root). A root that refuses it says read-only.
+  const worldHandle = await createdOnDisk(() => rootHandle.getDirectoryHandle(subName, { create: true }), true);
   const handleKey = `world-${worldUuid}`;
   await storeHandle(handleKey, worldHandle);
 
@@ -1172,8 +1172,8 @@ export async function linkExistingApiWorldInRoot(
     if (n > 20) throw new Error('Could not find a free handle key for this world');
   }
 
-  // Create the subfolder under the root.
-  const worldHandle = await rootHandle.getDirectoryHandle(subName, { create: true });
+  // Create the subfolder under the root. A root that refuses it says read-only.
+  const worldHandle = await createdOnDisk(() => rootHandle.getDirectoryHandle(subName, { create: true }), true);
 
   // Open FolderStore + write meta with api credentials so reload-after-restart
   // can rebuild the engine from registry+world.json alone.
