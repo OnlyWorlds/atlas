@@ -290,6 +290,10 @@ if (phase === 'pkexec') {
   const unit = `ow-pkexec-${ANSWER}-${process.pid}`;
   const started = sh('sudo', ['systemd-run', `--uid=${USER}`, '-p', 'PAMName=login', `--unit=${unit}`, '--collect', '--', join(shared, 'session.sh')]);
   say(`the session: ${(started.stdout + started.stderr).trim()}`);
+  // the app's visible windows (X reads _NET_WM_PID whoever runs it), the largest first: its main window
+  const appWindows = () => appPids().flatMap(p => sh('xdotool', ['search', '--onlyvisible', '--pid', String(p)]).stdout.split(/\s+/).filter(Boolean))
+    .map(id => { const [, , w, h] = sh('python3', [join(DESKTOP, 'walk', 'lib', 'x.py'), 'geometry', id]).stdout.trim().split(/\s+/).map(Number); return { id, w, h, name: sh('xdotool', ['getwindowname', id]).stdout.trim() }; })
+    .sort((a, b) => b.w * b.h - a.w * a.h);
   const appPids = () => bash('pgrep -u "$1" -x "$2" || true', USER, bin.split('/').pop().slice(0, 15)).stdout.split(/\s+/).filter(Boolean).map(Number);
   check(await until(() => readVersion() === `version ${N}`, 60000, 'N\'s start'), `N started as ${readVersion() || 'nothing'} (read from the app), run by ${USER}`);
   say(readFileSync(join(shared, 'session.txt'), 'utf8').trim());
@@ -345,8 +349,9 @@ if (phase === 'pkexec') {
     check(served.taken().includes('linux-x86_64-deb') && !served.taken().includes('linux-x86_64-appimage'), `the .deb install took the .deb (downloaded: ${served.taken().join(', ')})`);
   } else {
     const running = appPids();
-    const win = running.map(p => sh('xdotool', ['search', '--onlyvisible', '--pid', String(p)]).stdout.trim()).find(Boolean) || '';
-    say(`the Cancel road, read: pkexec ${(calls.match(/ pkexec exited (\d+)/) || [])[1] ?? 'not called'}; zenity ${/ zenity /.test(calls) ? 'called' : roads.zenity === 'absent' ? 'absent' : 'not called'}; kdialog ${/ kdialog /.test(calls) ? 'called' : roads.kdialog === 'absent' ? 'absent' : 'not called'}; sudo ${(calls.match(/ sudo exited (\d+)/) || [])[1] ? 'exited ' + calls.match(/ sudo exited (\d+)/)[1] : 'not called'}; the app's line: ${(updateLog().match(/^(install failed.*|installed: restarting|waiting.*)$/m) || ['none'])[0]}; N's process ${running.join(', ') || 'gone'} (${nPids.every(p => running.includes(p)) ? 'the same as before the dialog' : 'not the same'}), its window ${win || 'none'}; the version ${readVersion()}; dpkg ${installedVersion(pkg)}`);
+    const wins = appWindows();
+    const win = wins[0]?.id ?? '';
+    say(`the Cancel road, read: pkexec ${(calls.match(/ pkexec exited (\d+)/) || [])[1] ?? 'not called'}; zenity ${/ zenity /.test(calls) ? 'called' : roads.zenity === 'absent' ? 'absent' : 'not called'}; kdialog ${/ kdialog /.test(calls) ? 'called' : roads.kdialog === 'absent' ? 'absent' : 'not called'}; sudo ${(calls.match(/ sudo exited (\d+)/) || [])[1] ? 'exited ' + calls.match(/ sudo exited (\d+)/)[1] : 'not called'}; the app's line: ${(updateLog().match(/^(install failed.*|installed: restarting|waiting.*)$/m) || ['none'])[0]}; N's process ${running.join(', ') || 'gone'} (${nPids.every(p => running.includes(p)) ? 'the same as before the dialog' : 'not the same'}), its windows ${wins.map(w => `${w.id} "${w.name}" ${w.w}x${w.h}`).join(', ') || 'none'}; the version ${readVersion()}; dpkg ${installedVersion(pkg)}`);
     check(nPids.length > 0 && nPids.every(p => running.includes(p)) && Boolean(win), 'N keeps running, its window shown');
     check(readVersion() === `version ${N}` && installedVersion(pkg) === `install ok installed|${N}`, 'N is still N, by the app and by dpkg');
     if (win) {
@@ -357,10 +362,8 @@ if (phase === 'pkexec') {
   }
   check(tmpLeft.length === 0 && !cacheLeft, `nothing of the download left in /tmp or the test user's cache${tmpLeft.length || cacheLeft ? ': ' + [...tmpLeft, cacheLeft].filter(Boolean).join(', ') : ''}`);
   // the end: N+1 (or what still runs) closed as a person closes it, then the session's unit stopped
-  for (const p of appPids()) {
-    const win = sh('xdotool', ['search', '--onlyvisible', '--pid', String(p)]).stdout.trim().split(/\s+/)[0];
-    if (win) sh('python3', [join(DESKTOP, 'walk', 'lib', 'x.py'), 'close', win]);
-  }
+  const main = appWindows()[0];
+  if (main) sh('python3', [join(DESKTOP, 'walk', 'lib', 'x.py'), 'close', main.id]);
   if (ANSWER === 'ok') check(await until(() => appPids().length === 0, 30000, 'N+1 to end'), 'N+1 ended at its close (WM_DELETE_WINDOW)');
   sh('sudo', ['systemctl', 'stop', unit]);
   for (const f of ['agent.log', 'app.log', 'session.txt']) if (existsSync(join(shared, f))) writeFileSync(join(EVIDENCE, `deb-pkexec-${ANSWER}-${f.replace('.txt', '.log')}`), readFileSync(join(shared, f)));
