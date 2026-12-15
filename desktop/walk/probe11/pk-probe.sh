@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Probe (never merged): pkexec with a graphical polkit agent in a logind session on a runner.
 set -u
-OUT="$RUNNER_TEMP/pk"; mkdir -p "$OUT"; chmod 777 "$OUT"
+OUT=/tmp/owpk; mkdir -p "$OUT"; chmod 777 "$OUT"; trap "mkdir -p $RUNNER_TEMP/pk; cp -r $OUT/. $RUNNER_TEMP/pk/" EXIT
 say() { echo "$*" | tee -a "$OUT/probe.txt"; }
 say "polkit: $(dpkg-query -W -f='${Version}' policykit-1 2>&1); polkitd: $(systemctl is-active polkit 2>&1); pkexec: $(pkexec --version 2>&1)"
 say "agents installed: $(ls /usr/lib/policykit-1-gnome/ 2>&1 | tr '\n' ' ') lxpolkit: $(command -v lxpolkit || echo absent)"
@@ -47,6 +47,7 @@ run() { # agent tag answer
   say "[$2] pkexec exit: $(cat "$OUT/pk-$2.exit" 2>/dev/null || echo none)"
   cat "$OUT/session-$2.txt" | tee -a "$OUT/probe.txt"
   say "[$2] agent log: $(head -c 600 "$OUT/agent-$2.log" 2>/dev/null)"
+  sudo systemctl status "ow-$2" --no-pager 2>&1 | tail -15 | tee -a "$OUT/probe.txt"
   sudo systemctl stop "ow-$2" 2>/dev/null
 }
 run /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 gnome-ok ok
