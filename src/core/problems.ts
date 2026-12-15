@@ -30,6 +30,8 @@ export { PlainError, isPlainError };
 
 export type ProblemKind =
   | 'disk-busy'
+  /** A file on the disk, or its folder, is read-only (`FileReadOnlyError`): never busy, no wait helps. */
+  | 'disk-read-only'
   | 'disk-permission'
   | 'disk-missing'
   | 'disk-full'
@@ -111,6 +113,8 @@ export function classifyError(err: unknown): ProblemKind {
   if (name === 'AbortError') return 'cancelled';
   if (name === 'CorruptFileError') return 'disk-damaged';
   if (name === 'ELockHeld') return 'tab-lock';
+  // Before the busy test: a read-only file on the disk is said as such, never as another program's hold.
+  if (name === 'FileReadOnlyError') return 'disk-read-only';
   if (isFileBusyError(err) || name === 'InvalidModificationError') return 'disk-busy';
   if (name === 'NotAllowedError' || name === 'SecurityError') return 'disk-permission';
   if (name === 'NotFoundError') return 'disk-missing';
@@ -158,12 +162,20 @@ function sentenceFor(kind: ProblemKind, err: unknown, doing: string, opts: Probl
       return inBrowser
         ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('problem.busyInside', { doing }) : `Another Atlas tab may be saving to this world, so Atlas could not finish ${doing}. Wait a moment, then try again.`)
         : `Another program is using a file in this world's folder, so Atlas could not finish ${doing}. A cloud sync app such as OneDrive or Dropbox often does this. Wait a moment, then try again.`;
+    case 'disk-read-only':
+      // Only a write on the disk is typed so (`openWritable`): browser storage keeps the busy words.
+      return import.meta.env.VITE_ATLAS_SHELL
+        ? appWords('problem.readOnly', { doing })
+        : `This file or its folder is read-only on your computer, so Atlas could not finish ${doing}. Make it writable, then try again.`;
     case 'disk-permission':
       return opts.folder === 'picked'
         ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('problem.folderRefused', { doing }) : `The browser did not let Atlas use that folder, so it could not finish ${doing}. Try again, and choose Allow when the browser asks.`)
         : inBrowser
-          ? `This window does not let Atlas use browser storage, so it could not finish ${doing}. If it is a private window, open Atlas in a normal one.`
-          : `Atlas does not have permission to change this world's folder, so it could not finish ${doing}. Allow access, then try again.`;
+          ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.noneDoing', { doing }) : `This window does not let Atlas use browser storage, so it could not finish ${doing}. If it is a private window, open Atlas in a normal one.`)
+          : import.meta.env.VITE_ATLAS_SHELL
+            // The app holds every folder it was given: a refusal here is the folder's own permissions
+            ? appWords('problem.folderNoSave', { doing })
+            : `Atlas does not have permission to change this world's folder, so it could not finish ${doing}. Allow access, then try again.`;
     case 'disk-missing':
       return inBrowser
         ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('problem.missingInside', { doing }) : `Atlas could not find a file it needed while ${doing}. The browser may have cleared some of its storage. Your other worlds are fine.`)
@@ -253,6 +265,7 @@ function sentenceFor(kind: ProblemKind, err: unknown, doing: string, opts: Probl
 
 const FIXES: Record<ProblemKind, FixId[]> = {
   'disk-busy': ['retry'],
+  'disk-read-only': [],
   'disk-permission': ['allow-access'],
   'disk-missing': [],
   'disk-full': ['retry'],
@@ -353,7 +366,9 @@ export function problemFor(err: unknown, opts: ProblemOpts = {}): Problem {
   const where = opts.where ?? activeWhere();
   // Allow access asks for a folder: never for a picked folder's refusal, and
   // never in this browser, whose storage has no permission to grant.
-  const fixes = FIXES[kind].filter(f => !(f === 'allow-access' && (opts.folder === 'picked' || where === 'browser')));
+  // The desktop app holds every folder it was given: there is no access to
+  // allow, only the folder's own permissions on the computer to change.
+  const fixes = FIXES[kind].filter(f => !(f === 'allow-access' && (opts.folder === 'picked' || where === 'browser' || import.meta.env.VITE_ATLAS_SHELL)));
   return {
     kind,
     sentence: sentenceFor(kind, err, doing, opts, where),

@@ -7,5 +7,7 @@ export interface Release {
   file: string;
   sumsUrl: string;
 }
-export declare function readFeed(feed: unknown): Release | null;
+/** A build the page links: Windows' installer, the Linux AppImage or the Linux .deb. */
+export type Kind = 'windows' | 'appimage' | 'deb';
+export declare function readFeed(feed: unknown, kind?: Kind): Release | null;
 export declare function readSum(text: string, file: string): string | null;

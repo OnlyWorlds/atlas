@@ -286,7 +286,7 @@ async function runMove(worldId: string, lockedDir: string, opts: MoveOpts, letLe
     opts.signal?.throwIfAborted();
     opts.onCommitting?.();
     // 5a. The destination's own store, claiming its lock.
-    destStore = new FsFolderStore();
+    destStore = new FsFolderStore({ onDisk: true });
     await destStore.open(dest);
     // 5b. Its handle, under the world's own key (never a rebuilt key).
     await storeHandle(start.folder.handle_key, dest);

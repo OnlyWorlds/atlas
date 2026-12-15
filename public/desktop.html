@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>OnlyWorlds for Windows</title>
-  <meta name="description" content="Run Atlas as a desktop app, with your worlds saved as plain folders on your computer. An early beta for Windows." />
+  <title>OnlyWorlds for Windows and Linux</title>
+  <meta name="description" content="Run Atlas as a desktop app, with your worlds saved as plain folders on your computer. An early beta for Windows and Linux." />
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="stylesheet" href="/desktop/page.css" />
@@ -13,12 +13,18 @@
 <body>
   <main class="dp-wrap">
     <p class="dp-brand"><a href="/">Atlas</a> · OnlyWorlds</p>
-    <h1>OnlyWorlds for Windows</h1>
-    <p class="dp-lead">Run Atlas as a desktop app, with your worlds saved as plain folders on your computer. No account needed. This is an early beta, for Windows only for now.</p>
+    <h1>OnlyWorlds for Windows and Linux</h1>
+    <p class="dp-lead">Run Atlas as a desktop app, with your worlds saved as plain folders on your computer. No account needed. This is an early beta, for Windows and Linux for now.</p>
 
     <p class="dp-status" data-role="status">Checking for the latest version…</p>
     <p class="dp-get" data-role="get" hidden><a class="dp-download" data-role="download" href="#">Download OnlyWorlds for Windows</a></p>
     <p class="dp-small">For 64-bit Windows. Installs just for your user account, with no admin rights needed.</p>
+    <div data-role="linux" hidden>
+      <p class="dp-get" data-role="get-deb" hidden><a class="dp-download" data-role="download-deb" href="#">Download the .deb for Ubuntu</a></p>
+      <p class="dp-small">For 64-bit Ubuntu 22.04 or newer. In the folder you saved it to, run <code>sudo apt install ./</code> followed by the file's name: it brings what it needs.</p>
+      <p class="dp-get" data-role="get-appimage" hidden><a class="dp-download" data-role="download-appimage" href="#">Download the AppImage</a></p>
+      <p class="dp-small">For most other 64-bit Linux systems, with nothing to install: make the file executable (in its Properties, or with <code>chmod +x</code>), then open it.</p>
+    </div>
 
     <section class="dp-panel">
       <h2>Edge and Windows may warn you the first time</h2>
@@ -28,10 +34,17 @@
       <p class="dp-sum-row" data-role="sum-row" hidden>Optional: to verify the download, compare the SHA-256 from PowerShell's <code>Get-FileHash</code> with this one: <span class="dp-sum" data-role="sum"></span></p>
     </section>
 
+    <section class="dp-panel" data-role="linux-panel" hidden>
+      <h2>On Linux</h2>
+      <p>The AppImage needs FUSE, which most systems have. If it does not start, install the <code>fuse3</code> package, or use the .deb.</p>
+      <p>When the .deb updates, your computer asks for your password, as it does for any program it installs.</p>
+      <p class="dp-sum-row" data-role="sum-deb-row" hidden>Optional: to verify the .deb, compare the SHA-256 from <code>sha256sum</code> with this one: <span class="dp-sum" data-role="sum-deb"></span></p>
+      <p class="dp-sum-row" data-role="sum-appimage-row" hidden>And the AppImage's: <span class="dp-sum" data-role="sum-appimage"></span></p>
+    </section>
     <section class="dp-panel">
       <h2>Updates</h2>
       <p>When the app starts, it checks static.onlyworlds.com for a newer version. The check sends no name, account or id. If a newer version is available, choose “Restart to update” to install it now, or “Later” to install it the next time you close the app.</p>
-      <p>To turn off update checks, put <code>{"updates": false}</code> in <code>settings.json</code> inside <code>%LOCALAPPDATA%\com.onlyworlds.desktop</code>.</p>
+      <p>To turn off update checks, put <code>{"updates": false}</code> in <code>settings.json</code> inside <code>%LOCALAPPDATA%\com.onlyworlds.desktop</code> on Windows, or <code>~/.local/share/com.onlyworlds.desktop</code> on Linux.</p>
     </section>
 
     <section class="dp-panel">

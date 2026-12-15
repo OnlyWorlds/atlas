@@ -23,7 +23,7 @@
  */
 import { FIELD_SCHEMA } from '@onlyworlds/sdk';
 import type { Element, ElementType } from '../core/types';
-import { ATLAS_LOCAL_ONLY_FIELDS, SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS } from '../core/constants';
+import { ATLAS_LOCAL_ONLY_FIELDS, SERVER_AUTHOR_FIELDS, SERVER_DERIVED_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS } from '../core/constants';
 import { PROPOSED_MARK } from '../core/review-mark';
 import { relationFieldsFor } from '../editor/field-schema';
 
@@ -32,7 +32,7 @@ type Kind = 'text' | 'number' | 'link' | 'links' | 'other';
 /** Fields no copy is compared on: stamps, keel's bookkeeping, Atlas's own. */
 const NOT_COMPARED = new Set<string>([
   'id', 'type', 'local_updated_at', 'server_updated_at', 'updated_at', 'created_at', 'change_seq', 'world',
-  ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, ...SERVER_SENT_BACK_FIELDS, ...ATLAS_LOCAL_ONLY_FIELDS,
+  ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, ...SERVER_SENT_BACK_FIELDS, ...SERVER_DERIVED_FIELDS, ...ATLAS_LOCAL_ONLY_FIELDS,
 ]);
 
 const kindsCache = new Map<ElementType, Map<string, Kind>>();

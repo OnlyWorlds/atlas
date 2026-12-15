@@ -263,6 +263,119 @@ Var OwFoundRunning
   !undef OW_D_ID
 !macroend
 
+; ---- the program set aside for its write ---------------------------------------------------------
+
+; An update read on Windows: the old app had left the process list and the template's app check (the
+; Restart Manager, which shuts down what it lists) found nothing, yet the write of the program 0.1 s
+; later was refused, and NSIS asked Abort, Retry or Ignore of a person who was not there. Measured
+; (bundle/test/b12-update-lock.test.mjs): the one holder the Restart Manager does not list that still
+; refuses File's write is a data mapping with no handle (File's CREATE_ALWAYS truncates: error 1224),
+; and a rename goes through under it, as under every image mapping. So right before the write the
+; program is renamed aside to <name>.ow-old and File writes a fresh file at its name. A rename refused
+; (a handle without delete sharing) is tried again every 250 ms for up to 30 s; past that, File
+; writes in place as before, and NSIS's own question, with its Retry, is the fallback. Nothing is
+; replaced: an .ow-old an earlier update left is removed first, and when it cannot be, no rename.
+; The three macros take the folder and the program's file name; $OwProgramAside is 1 from the rename
+; until the new program is written or the old one is back; $OwProgramLeft holds the one sentence a
+; person must see when the old program could not be put back ("" otherwise): the template shows it.
+!define OW_PROGRAM_WAIT 30000
+Var OwProgramAside
+Var OwProgramLeft
+
+; Right before File writes ${dir}\${name}: rename it aside to ${name}.ow-old. Registers kept.
+!macro OW_ProgramAside dir name
+  !define OW_PA_ID ${__LINE__}
+  StrCpy $OwProgramAside 0
+  Push $0
+  Push $1
+  Push $2
+  IfFileExists "${dir}\${name}" 0 ow_pa_done_${OW_PA_ID}
+  IfFileExists "${dir}\${name}.ow-old" 0 ow_pa_go_${OW_PA_ID}
+  Delete "${dir}\${name}.ow-old"
+  IfFileExists "${dir}\${name}.ow-old" 0 ow_pa_go_${OW_PA_ID}
+  DetailPrint "${name}.ow-old, set aside by an earlier update, could not be removed, so OnlyWorlds's program is written in place."
+  Goto ow_pa_done_${OW_PA_ID}
+  ow_pa_go_${OW_PA_ID}:
+  StrCpy $1 0
+  System::Call 'kernel32::GetTickCount() i .r0'
+  ow_pa_loop_${OW_PA_ID}:
+    ClearErrors
+    Rename "${dir}\${name}" "${dir}\${name}.ow-old"
+    IfErrors 0 ow_pa_moved_${OW_PA_ID}
+    ${If} $1 = 0
+      StrCpy $1 1
+      DetailPrint "OnlyWorlds's program is held by another program: waiting for it to be let go."
+    ${EndIf}
+    System::Call 'kernel32::GetTickCount() i .r2'
+    IntOp $2 $2 - $0
+    IntCmp $2 ${OW_PROGRAM_WAIT} ow_pa_late_${OW_PA_ID} 0 ow_pa_late_${OW_PA_ID}
+    Sleep 250
+    Goto ow_pa_loop_${OW_PA_ID}
+  ow_pa_moved_${OW_PA_ID}:
+    StrCpy $OwProgramAside 1
+    DetailPrint "OnlyWorlds's program set aside as ${name}.ow-old while the new one is written."
+    Goto ow_pa_done_${OW_PA_ID}
+  ow_pa_late_${OW_PA_ID}:
+    DetailPrint "OnlyWorlds's program is still held after the wait, so it is written in place."
+  ow_pa_done_${OW_PA_ID}:
+  Pop $2
+  Pop $1
+  Pop $0
+  !undef OW_PA_ID
+!macroend
+
+; The old program back from ${name}.ow-old, when it was set aside and the new one is not written (a
+; failed or aborted install, or a write skipped): whatever stands at ${name} was put there by this
+; install's File after the rename freed the name, so it goes before each try (a scanner may hold the
+; partial new file a moment). Tried again for up to 5 s; if it still fails, $OwProgramLeft says where
+; the program is and how to put it back, for the template to show (a line in the details too).
+!macro OW_ProgramBack dir name
+  !define OW_PB_ID ${__LINE__}
+  StrCpy $OwProgramLeft ""
+  ${If} $OwProgramAside = 1
+    Push $0
+    Push $1
+    System::Call 'kernel32::GetTickCount() i .r0'
+    ow_pb_loop_${OW_PB_ID}:
+      Delete "${dir}\${name}"
+      ClearErrors
+      Rename "${dir}\${name}.ow-old" "${dir}\${name}"
+      IfErrors 0 ow_pb_ok_${OW_PB_ID}
+      System::Call 'kernel32::GetTickCount() i .r1'
+      IntOp $1 $1 - $0
+      IntCmp $1 ${OW_BACK_WAIT} ow_pb_fail_${OW_PB_ID} 0 ow_pb_fail_${OW_PB_ID}
+      Sleep 200
+      Goto ow_pb_loop_${OW_PB_ID}
+    ow_pb_fail_${OW_PB_ID}:
+      StrCpy $OwProgramLeft "OnlyWorlds was not installed. Its program was left as ${dir}\${name}.ow-old: rename it to ${name} to put the installed version back."
+      DetailPrint "$OwProgramLeft"
+      Goto ow_pb_end_${OW_PB_ID}
+    ow_pb_ok_${OW_PB_ID}:
+      StrCpy $OwProgramAside 0
+      DetailPrint "${name}.ow-old renamed back to ${name}."
+    ow_pb_end_${OW_PB_ID}:
+    Pop $1
+    Pop $0
+  ${EndIf}
+  !undef OW_PB_ID
+!macroend
+
+; Right after File: the new program written, the old one goes now; still held (a data mapping), it
+; stays, and the app removes it at its next start. Not written (a write skipped): the old one back.
+!macro OW_ProgramWritten dir name
+  ${If} $OwProgramAside = 1
+    ${If} ${FileExists} "${dir}\${name}"
+      StrCpy $OwProgramAside 0
+      Delete "${dir}\${name}.ow-old"
+      ${If} ${FileExists} "${dir}\${name}.ow-old"
+        DetailPrint "${name}.ow-old is still held by another program; OnlyWorlds removes it at its next start."
+      ${EndIf}
+    ${Else}
+      !insertmacro OW_ProgramBack "${dir}" "${name}"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 ; ---- the four hooks --------------------------------------------------------------------------
 
 !macro NSIS_HOOK_PREINSTALL

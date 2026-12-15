@@ -86,6 +86,13 @@ enum Said {
 
 static SAID: Mutex<Option<Said>> = Mutex::new(None);
 
+/// What a Restart on the offer leaves said, by whether its gate started: a gate already running (a
+/// close under way) starts none, and the press then counts as Later, so the close installs the
+/// update; a gate that started answers for itself (`gate_answered`), and nothing changes here.
+fn said_after_restart(gate_started: bool) -> Option<Said> {
+    if gate_started { None } else { Some(Said::Later) }
+}
+
 pub fn start(app: &AppHandle) {
     sweep_later(app.package_info().name.clone());
     let Some(pubkey) = option_env!("OW_DESKTOP_UPDATE_PUBKEY") else { return };
@@ -135,15 +142,21 @@ fn test_press() -> Option<&'static str> {
 
 /// P19: the offer, a native dialog titled "OnlyWorlds": Restart to update, or Later. It waits for
 /// a press (or the test build's own, 5 s after it shows). Nothing closes the app without it.
-/// Why a Restart did not restart, said before the offer again: the gate's outcome, in its own words.
+/// Why a Restart did not restart, said before the offer again: the gate's outcome, in its own words,
+/// or `NOT_INSTALLED` for an install that returned an error after the gate passed.
 fn not_restarted(outcome: &str) -> &'static str {
     match outcome {
         "moving" | "moving-landing" => crate::words::UPDATE_MOVING,
+        NOT_INSTALLED => crate::words::UPDATE_NOT_INSTALLED,
         _ => crate::words::UPDATE_NOT_SAVED,
     }
 }
 
-/// `held`: the outcome of a gate that did not pass (the offer shown again after it), or none.
+/// The reason an offer is shown again after an install that returned an error (never a gate's word).
+const NOT_INSTALLED: &str = "not-installed";
+
+/// `held`: why the offer is shown again: the outcome of a gate that did not pass, or
+/// `NOT_INSTALLED` after an install that returned an error; none for the first offer.
 fn offer(app: &AppHandle, version: &str, held: Option<&str>) {
     let app = app.clone();
     let version = version.to_string();
@@ -154,7 +167,10 @@ fn offer(app: &AppHandle, version: &str, held: Option<&str>) {
             text = format!("{why} {text}");
         }
         log(&format!("offer shown: {text}"));
-        let press = test_press();
+        // the test build's own press answers only the first offer: an offer shown again (a gate
+        // that held, an install that failed) waits for a person, so a failure that repeats cannot
+        // loop through press, install and offer again
+        let press = if why.is_none() { test_press() } else { None };
         let restart = if crate::shell::boot().hidden {
             // the hidden start shows no dialog (the owner's ruling): the offer is logged, the test press answers it
             let _ = crate::shell::hidden_dialog(crate::words::TITLE, &text, &[crate::words::UPDATE_RESTART, crate::words::UPDATE_LATER]);
@@ -170,9 +186,13 @@ fn offer(app: &AppHandle, version: &str, held: Option<&str>) {
         };
         if restart {
             log("pressed: restart");
-            if !start_gate(&app, "update") {
-                // S4: a close's gate runs (its wait for a move): the shell's log says so
-                later_at_close();
+            let started = start_gate(&app, "update");
+            if let Some(said) = said_after_restart(started) {
+                // a close is under way (its gate already runs): the Restart counts as Later, so
+                // that close installs the update, or the next one if this close is held
+                // said first, then logged: the log is a file append the gate's answer could pass
+                *SAID.lock().unwrap() = Some(said);
+                log("a close is under way: the restart counts as later");
             }
         } else {
             log("pressed: later");
@@ -193,6 +213,10 @@ pub fn later_at_close() {
 /// The close gate answered for a Restart: install only when every flush wrote; the app opens again.
 /// A gate that does not pass keeps the offer and the running version, and nothing tries again by itself.
 /// `outcome`: the page's word at the gate (saved, landing, moving, failed), said with the offer again.
+/// An install that returns an error (a password dialog cancelled, an installer that could not
+/// start) keeps the update pending, the same version and bytes, and shows the offer again with
+/// its reason first, as a gate that did not pass does. On Windows a started install ends the app,
+/// as before; only an install that returns an error comes back here.
 pub fn gate_answered(app: &AppHandle, passed: bool, outcome: &str) {
     if passed {
         let pending = PENDING.lock().unwrap().take();
@@ -201,10 +225,17 @@ pub fn gate_answered(app: &AppHandle, passed: bool, outcome: &str) {
             #[cfg(feature = "test-build")]
             carry_variables();
             use tauri::Manager;
+            // the page's open writers let go: on Windows before the install, which ends the app
+            // once its installer starts; off Windows only once the install has succeeded, just
+            // before the restart (below), since an install that fails leaves the app running with
+            // its window back. What a restart leaves, the journal's sweep at the next start removes
+            #[cfg(windows)]
             app.state::<crate::fsops::Fs>().abandon_all();
             #[cfg(not(windows))]
             let hold = hide_for_install(app);
-            let installed = update.install(bytes);
+            // the bytes are lent, never given: an install that fails leaves them here, so the offer
+            // can stand without downloading again
+            let installed = update.install(&bytes);
             if let Err(e) = &installed {
                 log(&format!("install failed: {e}"));
             }
@@ -214,8 +245,20 @@ pub fn gate_answered(app: &AppHandle, passed: bool, outcome: &str) {
             #[cfg(not(windows))]
             if installed.is_ok() {
                 log("installed: restarting");
+                app.state::<crate::fsops::Fs>().abandon_all();
                 hold.reached();
+                #[cfg(target_os = "linux")]
+                close_on_exec_all();
                 app.restart();
+            }
+            if installed.is_err() {
+                // the window back and the gate free before the offer shows again
+                #[cfg(not(windows))]
+                drop(hold);
+                let version = update.version.clone();
+                *PENDING.lock().unwrap() = Some((update, bytes));
+                log("waiting: the install did not finish; the offer stands");
+                offer(app, &version, Some(NOT_INSTALLED));
             }
             return;
         }
@@ -275,10 +318,16 @@ fn hide_for_install(app: &AppHandle) -> InstallHold<impl FnOnce()> {
 /// (the gate has flushed and let go of every write already), and the app's end waits on that same
 /// main thread anyway. With no page dialog up the wait stays bounded at `step`: a main thread that
 /// does not answer in that time is logged, and the install goes ahead as before.
+///
+/// The dialog's count goes down on the main thread as the dialog ends (`PageDialog`'s drop), and
+/// the hide is answered later, once that thread has returned from the dialog's call and reached the
+/// queued hide. A step that ends in that gap finds no dialog and no answer; so once a dialog was
+/// waited for, the hide gets one whole step more after it ends, as it would have had with no dialog.
 #[cfg(not(windows))]
 fn wait_hidden(rx: &std::sync::mpsc::Receiver<bool>, step: Duration, page_dialog_open: impl Fn() -> bool, log: &mut dyn FnMut(&str)) -> Option<bool> {
     use std::sync::mpsc::RecvTimeoutError;
     let mut said_waiting = false;
+    let mut after_dialog = false;
     loop {
         match rx.recv_timeout(step) {
             Ok(h) => return Some(h),
@@ -288,7 +337,10 @@ fn wait_hidden(rx: &std::sync::mpsc::Receiver<bool>, step: Duration, page_dialog
                     log("the install waits: a page's dialog is up, and the window hides once it ends");
                     said_waiting = true;
                 }
+                after_dialog = false;
             }
+            // the dialog has just ended: its hide, queued behind it, gets a whole step
+            Err(RecvTimeoutError::Timeout) if said_waiting && !after_dialog => after_dialog = true,
             Err(RecvTimeoutError::Timeout) => return None,
         }
     }
@@ -348,6 +400,8 @@ pub fn install_on_close(_app: &AppHandle) {
         #[cfg(not(windows))]
         let hold = hide_for_install(_app);
         let update = update.restart_after_install(false);
+        // deliberately not kept or offered again on failure: the app is closing (the person closed
+        // it), and the next start's check offers the update again
         if let Err(e) = update.install(bytes) {
             log(&format!("install failed: {e}"));
         }
@@ -424,7 +478,30 @@ fn sweep_later(app_name: String) {
         for line in sweep_in(&std::env::temp_dir(), &app_name, started) {
             log(&line);
         }
+        if let Some(line) = std::env::current_exe().ok().and_then(|exe| sweep_old_program(&exe)) {
+            log(&line);
+        }
     });
+}
+
+// ---- the old program an update set aside (the update lock, 2026-12-13) ----
+//
+// The installer renames the program to `<name>.ow-old` right before it writes the new one, and
+// removes it right after (src-tauri/nsis/hooks.nsh, OW_ProgramAside): a file mapped by another
+// program, a scanner's, refuses the write but not the rename. One still held then (the old process
+// not yet gone) stays, and goes here, at the next start: beside this program, by its own name, a
+// plain file only, never through a link (a link or a folder of that name is left as it is).
+fn sweep_old_program(exe: &std::path::Path) -> Option<String> {
+    let name = format!("{}.ow-old", exe.file_name()?.to_string_lossy());
+    let old = exe.with_file_name(&name);
+    let meta = fs::symlink_metadata(&old).ok()?;
+    if is_link(&meta) || !meta.is_file() {
+        return Some(format!("left {name}: not a plain file"));
+    }
+    Some(match fs::remove_file(&old) {
+        Ok(()) => format!("removed {name} (the program an update set aside)"),
+        Err(e) => format!("left {name} for the next start: {e}"),
+    })
 }
 
 /// A version as the plugin writes it (a `semver::Version`): `1.2.3`, then `-pre` and `+build`.
@@ -521,6 +598,50 @@ fn sweep_in(root: &std::path::Path, app_name: &str, start: std::time::SystemTime
     said
 }
 
+/// Linux: every file this process holds (past stdin, stdout and stderr) closes in the program the
+/// relaunch starts. The AppImage's runtime keeps the old version's mount until the last copy of the
+/// pipe it hands its program is closed, and the relaunch handed that copy on: measured on the runner,
+/// the new program and its own runtime both held the old runtime's pipe (`pipe:[49352]` at fd 3),
+/// so the old mount, and the old AppImage it holds open, lived as long as the new version ran.
+/// Called right before the relaunch, when nothing else of this process starts a program.
+#[cfg(target_os = "linux")]
+fn close_on_exec_all() {
+    let Ok(dir) = fs::read_dir("/proc/self/fd") else { return };
+    let fds: Vec<i32> = dir.filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok()).filter(|&fd| fd > 2).collect();
+    for fd in fds {
+        // SAFETY: F_GETFD and F_SETFD on a descriptor number change only its close-on-exec flag; a
+        // number already closed (read_dir's own) answers -1 and is left alone
+        unsafe {
+            let flags = libc::fcntl(fd, libc::F_GETFD);
+            if flags >= 0 && flags & libc::FD_CLOEXEC == 0 {
+                libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC);
+            }
+        }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod relaunch_tests {
+    /// A pipe made without close-on-exec (as the AppImage runtime's reaches its program) is marked
+    /// close-on-exec; stdin, stdout and stderr are left as they are.
+    #[test]
+    fn every_file_past_the_three_closes_in_the_relaunched_program() {
+        let mut p = [0i32; 2];
+        // SAFETY: a fresh pipe into a two-int array, closed at the end
+        unsafe {
+            assert_eq!(libc::pipe(p.as_mut_ptr()), 0);
+            assert_eq!(libc::fcntl(p[0], libc::F_GETFD) & libc::FD_CLOEXEC, 0);
+            let before = libc::fcntl(2, libc::F_GETFD);
+            super::close_on_exec_all();
+            assert_ne!(libc::fcntl(p[0], libc::F_GETFD) & libc::FD_CLOEXEC, 0);
+            assert_ne!(libc::fcntl(p[1], libc::F_GETFD) & libc::FD_CLOEXEC, 0);
+            assert_eq!(libc::fcntl(2, libc::F_GETFD), before, "stderr untouched");
+            libc::close(p[0]);
+            libc::close(p[1]);
+        }
+    }
+}
+
 #[cfg(test)]
 mod sweep_tests {
     use super::*;
@@ -533,6 +654,26 @@ mod sweep_tests {
             assert_eq!(not_restarted(o), crate::words::UPDATE_NOT_SAVED);
         }
         assert!(!crate::words::UPDATE_MOVING.contains('\u{2014}'));
+    }
+
+    /// A Restart that meets a close under way (its gate already running) counts as Later; one whose
+    /// gate started leaves what is said to that gate.
+    #[test]
+    fn a_restart_during_a_close_counts_as_later() {
+        assert_eq!(said_after_restart(false), Some(Said::Later));
+        assert_eq!(said_after_restart(true), None);
+    }
+
+    /// An install that returned an error: the offer again with its own reason first, never a
+    /// gate's, and no word of the error's own.
+    #[test]
+    fn an_install_that_failed_says_so() {
+        assert_eq!(not_restarted(NOT_INSTALLED), crate::words::UPDATE_NOT_INSTALLED);
+        assert_eq!(crate::words::UPDATE_NOT_INSTALLED, "The update did not install, so the app did not restart.");
+        for o in ["saved", "landing", "moving", "failed"] {
+            assert_ne!(o, NOT_INSTALLED, "no gate's outcome reads as an install that failed");
+        }
+        assert!(!crate::words::UPDATE_NOT_INSTALLED.contains('\u{2014}'));
     }
 
     /// A start a moment after the test made its folders.
@@ -661,6 +802,64 @@ mod sweep_tests {
         fs::remove_dir(&link).unwrap();
         fs::remove_dir_all(&r).unwrap();
     }
+
+    #[test]
+    fn the_set_aside_program_goes_at_the_next_start() {
+        let r = root("old");
+        let exe = r.join("OnlyWorlds.exe");
+        fs::write(&exe, b"new").unwrap();
+        assert_eq!(sweep_old_program(&exe), None, "nothing set aside: nothing said");
+        fs::write(r.join("OnlyWorlds.exe.ow-old"), b"old").unwrap();
+        let said = sweep_old_program(&exe).unwrap();
+        assert_eq!(said, "removed OnlyWorlds.exe.ow-old (the program an update set aside)");
+        assert!(!r.join("OnlyWorlds.exe.ow-old").exists() && exe.exists());
+        // another name is never touched
+        fs::write(r.join("Other.exe.ow-old"), b"x").unwrap();
+        assert_eq!(sweep_old_program(&exe), None);
+        assert!(r.join("Other.exe.ow-old").exists());
+        // a folder of that name stays
+        fs::create_dir(r.join("OnlyWorlds.exe.ow-old")).unwrap();
+        fs::write(r.join("OnlyWorlds.exe.ow-old").join("keep.txt"), b"keep").unwrap();
+        assert_eq!(sweep_old_program(&exe).unwrap(), "left OnlyWorlds.exe.ow-old: not a plain file");
+        assert!(r.join("OnlyWorlds.exe.ow-old").join("keep.txt").exists());
+        fs::remove_dir_all(&r).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_set_aside_program_never_through_a_link() {
+        let r = root("oldlink");
+        let exe = r.join("OnlyWorlds.exe");
+        let target = r.join("target");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("keep.txt"), b"keep").unwrap();
+        let link = r.join("OnlyWorlds.exe.ow-old");
+        let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&link).arg(&target).output().unwrap();
+        assert!(made.status.success(), "{made:?}");
+        assert_eq!(sweep_old_program(&exe).unwrap(), "left OnlyWorlds.exe.ow-old: not a plain file");
+        assert!(target.join("keep.txt").exists() && link.exists());
+        fs::remove_dir(&link).unwrap();
+        fs::remove_dir_all(&r).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_held_set_aside_program_stays_for_the_next_start() {
+        let r = root("oldheld");
+        let exe = r.join("OnlyWorlds.exe");
+        let old = r.join("OnlyWorlds.exe.ow-old");
+        fs::write(&old, b"old").unwrap();
+        {
+            // held open without delete sharing
+            use std::os::windows::fs::OpenOptionsExt;
+            let _held = fs::OpenOptions::new().read(true).share_mode(0x1).open(&old).unwrap();
+            let said = sweep_old_program(&exe).unwrap();
+            assert!(said.starts_with("left OnlyWorlds.exe.ow-old for the next start"), "{said}");
+            assert!(old.exists());
+        }
+        assert!(sweep_old_program(&exe).unwrap().starts_with("removed"));
+        fs::remove_dir_all(&r).unwrap();
+    }
 }
 
 /// The install off Windows: its hold (NIT-1) and its wait for the hide (NIT-5).
@@ -703,7 +902,9 @@ mod install_tests {
 
     /// NIT-5: with no page dialog up, a hide that does not answer in one step lets the install go
     /// ahead (None); while a page's dialog is up the install waits, past the step, for the hide
-    /// that comes once the dialog ends; a hide answered at once is taken at once.
+    /// that comes once the dialog ends; a hide answered at once is taken at once. In the order the
+    /// app has (the dialog's count down first, the hide's answer after), a hide answered within a
+    /// step of the dialog's end is taken, wherever that end falls against the waiter's steps.
     #[test]
     fn the_install_waits_for_a_page_dialog_and_only_for_one() {
         let step = Duration::from_millis(50);
@@ -717,19 +918,54 @@ mod install_tests {
         tx.send(true).unwrap();
         assert_eq!(wait_hidden(&rx, step, || false, &mut |l: &str| lines.push(l.to_string())), Some(true));
 
+        // the dialog ends at 400 ms and its hide answers some time after, under a step: at each
+        // offset against the waiter's steps (the gap a loaded machine can stretch). A step of 250 ms
+        // here (the app's is 3 s) leaves a runner's late sleeps room under it
+        let step = Duration::from_millis(250);
+        for gap in [0u64, 30, 90, 150] {
+            let open = Arc::new(AtomicBool::new(true));
+            let (tx, rx) = std::sync::mpsc::channel::<bool>();
+            let o = open.clone();
+            let started = std::time::Instant::now();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(400));
+                o.store(false, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(gap));
+                let _ = tx.send(true);
+            });
+            let o = open.clone();
+            let mut said = Vec::new();
+            assert_eq!(wait_hidden(&rx, step, move || o.load(Ordering::SeqCst), &mut |l: &str| said.push(l.to_string())), Some(true), "gap {gap} ms");
+            assert!(started.elapsed() >= Duration::from_millis(400));
+            assert_eq!(said.len(), 1, "said once: {said:?}");
+        }
+
+        // a dialog waited for (still open when a step ended: the wait says so), then ended, and a
+        // hide that never answers: the install goes ahead, a step after the dialog ends, never
+        // waiting on for good. The dialog ends only once the wait has said it waits for it, so the
+        // path runs however late a loaded runner starts either thread; the wait runs on a thread of
+        // its own so a wait that never ends fails here, in 5 s
         let open = Arc::new(AtomicBool::new(true));
-        let (tx, rx) = std::sync::mpsc::channel::<bool>();
+        let (waits_tx, waits_rx) = std::sync::mpsc::channel::<()>();
         let o = open.clone();
-        let started = std::time::Instant::now();
         std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(400));
+            let _ = waits_rx.recv_timeout(Duration::from_secs(5));
             o.store(false, Ordering::SeqCst);
-            let _ = tx.send(true);
         });
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
         let o = open.clone();
-        assert_eq!(wait_hidden(&rx, step, move || o.load(Ordering::SeqCst), &mut |l: &str| lines.push(l.to_string())), Some(true));
-        assert!(started.elapsed() >= Duration::from_millis(400));
-        assert_eq!(lines.len(), 1, "said once: {lines:?}");
+        std::thread::spawn(move || {
+            let (_tx, rx) = std::sync::mpsc::channel::<bool>();
+            let mut said = 0;
+            let got = wait_hidden(&rx, step, move || o.load(Ordering::SeqCst), &mut |_: &str| {
+                said += 1;
+                let _ = waits_tx.send(());
+            });
+            let _ = done_tx.send((got, said));
+        });
+        let (got, said) = done_rx.recv_timeout(Duration::from_secs(5)).expect("the wait after the dialog ended came to an end");
+        assert_eq!(got, None);
+        assert_eq!(said, 1, "the dialog was waited for (said once) before it ended");
 
         // the main thread gone (its sender dropped): no answer, at once
         let (tx, rx) = std::sync::mpsc::channel::<bool>();

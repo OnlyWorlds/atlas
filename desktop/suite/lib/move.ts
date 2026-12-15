@@ -7,6 +7,7 @@
  */
 import { type Page } from 'playwright/test';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { logLines } from './log-lines';
 import { join, relative, sep } from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
 import { launchApp, sleep, type App } from './app';
@@ -38,8 +39,8 @@ export function bigWorldFile(id: string, name: string, n: number): Buffer {
 
 
 export const dialogs = (a: App): { title: string; text: string; buttons: string[] }[] => {
-  const f = join(a.dataDir, 'dialogs.log');
-  return existsSync(f) ? readFileSync(f, 'utf8').split(/\r?\n/).filter(Boolean).map(l => JSON.parse(l)) : [];
+  // whole lines only: the shell may be writing its last one (log-lines.ts)
+  return logLines(join(a.dataDir, 'dialogs.log')).map(l => JSON.parse(l));
 };
 
 

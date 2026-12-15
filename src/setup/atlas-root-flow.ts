@@ -318,7 +318,7 @@ export async function openWorldFolder(
     const lines = meta as Record<string, unknown>;
     if (restore.api && ('source' in lines || 'exported_as' in lines)) {
       const { source: _source, exported_as: _slice, ...rest } = lines;
-      await writeJsonAtomic(picked, 'world.json', rest);
+      await writeJsonAtomic(picked, 'world.json', rest, { onDisk: true });
     }
     await storeHandle(restore.folder.handle_key, picked);
     const adopted = updateWorldEntry(getState().registry, restore.id, {
@@ -402,7 +402,7 @@ async function resolveOrCreateRoot(picked: FileSystemDirectoryHandle): Promise<F
   await writeJsonAtomic(newChild, ATLAS_ROOT_MARKER, {
     version: 1,
     created_at: new Date().toISOString(),
-  });
+  }, { onDisk: true });
   return newChild;
 }
 
@@ -638,9 +638,11 @@ export async function releasePriorWorld(): Promise<void> {
 
 export async function scaffoldWorldInRoot(
   name: string,
-  // Sample-world path: scaffold under an explicit parent handle
-  // (OPFS on first launch) instead of the atlas root — no folder pick, no
-  // permission prompt (OPFS needs none).
+  // Scaffold under an explicit parent folder instead of the atlas root: no
+  // folder pick, no permission prompt. The store made here is on the disk
+  // (`onDisk`: a file there that refuses is read-only, never retried), so the
+  // parent is a folder on the disk. No caller in the app passes one today;
+  // tests pass one in memory, where nothing refuses a write.
   parentOverride?: { handle: FileSystemDirectoryHandle; label: string },
   // Import round-trip: adopt the exported world id verbatim instead of minting
   // a fresh one, so a world re-imported into atlas keeps its identity and any
@@ -692,7 +694,7 @@ export async function scaffoldWorldInRoot(
   const handleKey = `world-${worldUuid}`;
   await storeHandle(handleKey, worldHandle);
 
-  const store = new FsFolderStore();
+  const store = new FsFolderStore({ onDisk: true });
   await store.open(worldHandle);
 
   return { store, worldUuid, subName, handleKey, rootFolderName: rootLabel };
@@ -800,7 +802,7 @@ export async function createWorldFromImportedData(
   opts: {
     name?: string;
     onProgress?: (p: ApplyProgress) => void;
-    /** Scaffold under this handle instead of the atlas root (sample world / OPFS). */
+    /** Scaffold under this folder on the disk instead of the atlas root (`scaffoldWorldInRoot`'s `parentOverride`). */
     parentHandle?: { handle: FileSystemDirectoryHandle; label: string };
     /** ONLY the bundled sample world sets this. */
     demo?: boolean;
@@ -1175,7 +1177,7 @@ export async function linkExistingApiWorldInRoot(
 
   // Open FolderStore + write meta with api credentials so reload-after-restart
   // can rebuild the engine from registry+world.json alone.
-  const store = new FsFolderStore();
+  const store = new FsFolderStore({ onDisk: true });
   // Initial download — all elements of all types stamped with
   // `server_updated_at`, fetched over the v2 dialect.
   const adapter = buildV2Adapter(apiKey, apiPin);

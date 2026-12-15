@@ -12,11 +12,11 @@
  * toasted once per session, not on every autosave.
  */
 import type { PerElementFailure } from '../core/types';
-import { isFileBusyError } from '../store/fs-utils';
+import { isFileBusyError, isFileReadOnlyError } from '../store/fs-utils';
 import { KIND_WAITS_MESSAGE, faultFieldWords } from './kind-fault';
 import { appWords } from '../core/app-words';
 
-export type FailureKind = 'foreign_id' | 'id_in_use' | 'too_large' | 'over_limit' | 'file_busy' | 'host_refused' | 'not_yours' | 'keeper_only' | 'review_mark' | 'replaced_held' | 'wrong_kind' | 'other';
+export type FailureKind = 'foreign_id' | 'id_in_use' | 'too_large' | 'over_limit' | 'file_busy' | 'file_read_only' | 'host_refused' | 'not_yours' | 'keeper_only' | 'review_mark' | 'replaced_held' | 'wrong_kind' | 'other';
 
 /** Chromium's stock text for a file another program holds; the name is the real signal. */
 const HELD_FILE_TEXT = /operation that depends on state cached in an interface object/i;
@@ -24,11 +24,25 @@ const HELD_FILE_TEXT = /operation that depends on state cached in an interface o
 /**
  * A held file, by the error's name or, where a wrapper lost the name, by
  * Chromium's text. The engine's timed retry and the words read this one
- * test, so a retry is armed for every failure the words call busy.
+ * test, so a retry is armed for every failure the words call busy. A
+ * read-only file on the disk is not busy: no wait makes it writable.
  */
 export function isBusyFailure(f: Pick<PerElementFailure, 'error_name' | 'message'>): boolean {
+  if (isReadOnlyFailure(f)) return false;
   return isFileBusyError({ name: f.error_name }) || HELD_FILE_TEXT.test(f.message ?? '');
 }
+
+/**
+ * A write the disk refused because a file in the world's folder, or the
+ * folder, is read-only (`FileReadOnlyError`, only ever thrown on the disk).
+ * Said as read-only, never retried on the busy timer.
+ */
+export function isReadOnlyFailure(f: Pick<PerElementFailure, 'error_name'>): boolean {
+  return isFileReadOnlyError({ name: f.error_name });
+}
+
+/** The cause of a read-only failure, as a clause (the editor says "This file or its folder" of the one file it saves). */
+const READ_ONLY_CAUSE = "this world's folder, or a file in it, is read-only on your computer";
 
 /** An `over_limit` failure that passed the limit on links, by keel's `limit` when it names one, else by its sentence. */
 export function isLinkLimit(f: Pick<PerElementFailure, 'limit' | 'message'>): boolean {
@@ -37,6 +51,7 @@ export function isLinkLimit(f: Pick<PerElementFailure, 'limit' | 'message'>): bo
 
 export function classifyFailure(f: PerElementFailure): FailureKind {
   const m = f.message ?? '';
+  if (isReadOnlyFailure(f)) return 'file_read_only';
   if (isBusyFailure(f)) return 'file_busy';
   // Held here, never sent: an integer field keel would store cut (2.5) or refuse (a word), or a create
   // that links one held so (`sync/kind-fault.ts`).
@@ -194,6 +209,49 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
   if (busy.length > 0) {
     const n = ids(busy).length;
     parts.push(`${plural(n, 'change', 'changes')} could not sync yet because ${heldBy(n)}. ${n === 1 ? 'It is' : 'They are'} saved ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('kept.inside.frag') : 'in this browser') : 'on your disk'}. ${againFor(busy)}`);
+  }
+  // A read-only file or folder on the disk: the same steps as a held file, said at once, never on the busy
+  // timer, and the way out is the person's (make it writable), as the editor says it.
+  const readOnly = byKind.get('file_read_only') ?? [];
+  const roPull = ids(readOnly.filter(f => f.operation === 'read'));
+  // The world's own files: one failure can be either way (a change of the person's, or OnlyWorlds' copy
+  // on a Refresh), and different rounds redo different writes, so no change is counted and no round named.
+  const roWorld = readOnly.some(f => f.type === 'world' && f.operation !== 'read');
+  const roUp = readOnly.filter(f => f.operation !== 'read' && f.type !== 'world');
+  const roStep = (step: PerElementFailure['local_step']) => roUp.filter(f => f.local_step === step);
+  const roUnredone = ids(roUp.filter(f => f.local_step === 'restore_links' || f.local_step === 'remove'));
+  const writableThenSave = 'Make it writable, and Atlas tries again with your next save.';
+  if (roPull.length > 0) {
+    parts.push(`${plural(roPull.length, 'newer copy', 'newer copies')} from OnlyWorlds could not be saved because ${READ_ONLY_CAUSE}. Make it writable, then refresh to try again.`);
+  }
+  const roNoted = ids(roStep('note'));
+  if (roNoted.length > 0) {
+    const n = roNoted.length;
+    parts.push(`OnlyWorlds has ${plural(n, 'change', 'changes')}, but Atlas could not note ${n === 1 ? 'it' : 'them'} ${place} because ${READ_ONLY_CAUSE}. ${writableThenSave}`);
+  }
+  const roNotedEdits = ids(roStep('note_edit'));
+  if (roNotedEdits.length > 0) {
+    const n = roNotedEdits.length;
+    parts.push(`OnlyWorlds has ${plural(n, 'edit', 'edits')}, but Atlas could not note ${n === 1 ? 'it' : 'them'} ${place} because ${READ_ONLY_CAUSE}. Make it writable. The next sync may list ${n === 1 ? 'the edit' : 'the edits'} as a conflict; both copies hold your change.`);
+  }
+  const roPutBack = ids(roStep('put_back'));
+  if (roPutBack.length > 0) {
+    const n = roPutBack.length;
+    parts.push(`OnlyWorlds kept ${plural(n, 'element', 'elements')} when ${n === 1 ? 'it was' : 'they were'} deleted here, but Atlas could not put ${n === 1 ? 'it' : 'them'} back ${place} because ${READ_ONLY_CAUSE}. ${writableThenSave}`);
+  }
+  if (roUnredone.length > 0) {
+    const n = roUnredone.length;
+    parts.push(`Atlas could not finish ${plural(n, 'change', 'changes')} from OnlyWorlds ${place} because ${READ_ONLY_CAUSE}. Settings, under This world, says what happened.`);
+  }
+  const roOther = ids(roStep(undefined));
+  if (roOther.length > 0) {
+    parts.push(`${plural(roOther.length, 'change', 'changes')} could not sync because ${READ_ONLY_CAUSE}. ${writableThenSave}`);
+  }
+  if (roWorld) {
+    // world.json or the sync record: the meta step (redone by a Refresh, or a push with a change of the
+    // world's waiting) and push-only writes (redone by the next push). No promise of which round: the cause
+    // and the person's way out only.
+    parts.push(`Atlas could not write this world's own files because ${READ_ONLY_CAUSE}. Make it writable.`);
   }
   const hostRefused = byKind.get('host_refused');
   if (hostRefused) {

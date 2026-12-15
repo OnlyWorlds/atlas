@@ -23,7 +23,7 @@
  */
 
 import { ALL_ELEMENT_TYPES, type Element, type ElementType } from './types';
-import { SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS, SERVER_STAMP_FIELDS, isExtensionField, isProfileField } from './constants';
+import { SERVER_AUTHOR_FIELDS, SERVER_DERIVED_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS, SERVER_STAMP_FIELDS, isExtensionField, isProfileField } from './constants';
 import { FIELD_SCHEMA } from '@onlyworlds/sdk';
 import { relationFieldsFor } from '../editor/field-schema';
 import { isStraySpelling } from '../store/disk-link-names';
@@ -138,8 +138,9 @@ export interface PagePayload {
  * identity/meta, sync stamps, the image (rendered as the card image, not a
  * field row), the whole atlas-local extension family, and what the server
  * says about an element (1.125.14: the world it is in, when and by whom and
- * through which door it was written, its marks, and `known_of`, a stub's
- * mark, which says how its reader sees the world). A Full pin sends only a
+ * through which door it was written, its marks, `known_of`, a stub's
+ * mark, which says how its reader sees the world, and `left_out_seal`, the
+ * seal a whole copy carries back to the server). A Full pin sends only a
  * world's fields (`isWorldFieldOf`), so a server key left off this list is
  * still not published; this list keeps back, besides, what passes that test
  * and is still no card row (the name and the image, drawn apart, and the
@@ -152,7 +153,7 @@ export interface PagePayload {
 const CARD_SKIP_FIELDS = new Set<string>([
   'id', 'type', 'name', 'local_updated_at', 'server_updated_at',
   'image_url',
-  ...SERVER_STAMP_FIELDS, ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS,
+  ...SERVER_STAMP_FIELDS, ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, ...SERVER_SENT_BACK_FIELDS, ...SERVER_DERIVED_FIELDS,
   'known_of', '__proto__',
 ]);
 

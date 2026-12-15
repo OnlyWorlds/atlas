@@ -132,7 +132,7 @@ export function __resetOpfsStatusForTests(): void {
 
 /** The one plain line for a window that refuses browser storage. */
 export const NO_BROWSER_STORAGE_LINE =
-  'This window does not allow browser storage, so no world can be kept here. If it is a private window, open Atlas in a normal one.';
+  import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.none') : 'This window does not allow browser storage, so no world can be kept here. If it is a private window, open Atlas in a normal one.';
 
 /** The plain line for a full origin, where no act is under way (the landing, Settings). */
 export const BROWSER_STORAGE_FULL_LINE =

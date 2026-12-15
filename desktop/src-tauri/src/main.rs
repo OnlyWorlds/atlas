@@ -80,10 +80,15 @@ const TEST_JS: &str = include_str!("../../bridge/test.js");
 
 /// Linux, the AppImage: GStreamer's registry kept in the app's own data folder. The AppImage's
 /// GStreamer hook gives its own plugin folders but no registry, so GStreamer kept it in the
-/// person's shared `~/.cache/gstreamer-1.0`, where each start, mounted at a new `/tmp/.mount_*`,
-/// wrote it again with plugin paths no other program has (measured on the runner), and the
-/// person's own GStreamer programs then scan theirs again. Set here, before any thread or web
-/// process starts (WebKitGTK's processes inherit it); a registry path given from outside wins.
+/// person's shared `~/.cache/gstreamer-1.0`, and each start, mounted by FUSE at a new
+/// `/tmp/.mount_*`, writes it again with plugin paths no other program has: measured on two FUSE
+/// starts in a row with the shared file given (the same size, a new hash and time after each), and
+/// the person's own GStreamer programs then scan theirs again. The app's own file is written again
+/// at each start too (measured the same way); here that touches nothing of the person's. Set here,
+/// before any thread or web process starts (WebKitGTK's processes inherit it); a registry path given
+/// from outside wins. Only in the AppImage: a build run from cargo's folder (the test build among
+/// them) loads the system's own plugins at their fixed paths, so GStreamer's shared registry stays
+/// valid between its starts and is left to GStreamer, as every other program on the system uses it.
 #[cfg(target_os = "linux")]
 fn gstreamer_registry() {
     if std::env::var_os("APPIMAGE").is_none() || std::env::var_os("GST_REGISTRY_1_0").is_some() || std::env::var_os("GST_REGISTRY").is_some() {

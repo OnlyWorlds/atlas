@@ -260,18 +260,6 @@
       "why": "console line, sync/auto-pull-scheduler.ts:113"
     },
     {
-      "id": "C.C-no-storage-line",
-      "text": "This window does not allow browser storage, so no world can be kept here. If it is a private window, open Atlas in a normal one.",
-      "as": "unreachable",
-      "why": "census 1.15 OK: core/capabilities.ts:135, shown only when OPFS is refused (a private window); WebView2 keeps OPFS"
-    },
-    {
-      "id": "C.C-no-storage-doing",
-      "text": "This window does not let Atlas use browser storage, so it could not finish ${…}. If it is a private window, open Atlas in a normal one.",
-      "as": "unreachable",
-      "why": "census 1.15 OK: core/problems.ts:165, OPFS refused by a private window; WebView2 keeps OPFS"
-    },
-    {
       "id": "C.C-pin-tab-1",
       "text": "OnlyWorlds did not accept this World PIN. Check it on the OnlyWorlds tab.",
       "as": "other-sense",
@@ -294,12 +282,6 @@
       "text": "Atlas in your browser, or on another computer, may still have this world open. Close it there, then try again.",
       "as": "your-browser",
       "why": "the app's sentence 'lock.heldFolder' (core/app-words.ts, section C) for core/problems.ts:180: Atlas in the person's browser is the other holder"
-    },
-    {
-      "id": "D.D-edge-color-field",
-      "text": "Fallback canvas color (atlas auto-extracts an edge color from the image when one is set)",
-      "as": "other-sense",
-      "why": "an image's edge colour, src/editor/field-descriptions.ts:263"
     },
     {
       "id": "D.D-edge-color-map",

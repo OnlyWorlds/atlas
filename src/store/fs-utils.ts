@@ -222,6 +222,66 @@ export function isFileBusyError(err: unknown): boolean {
   return name === 'InvalidStateError' || name === 'NoModificationAllowedError' || name === 'NotReadableError';
 }
 
+/**
+ * A file on the disk that refuses to be written: it, or the folder it is in,
+ * is read-only. Never busy: no wait makes it writable, so it is never retried.
+ */
+export class FileReadOnlyError extends Error {
+  /** The refusal as the disk said it (its name and message), as the standard `cause`. */
+  readonly cause: unknown;
+  constructor(cause: unknown) {
+    super('A file in this folder is read-only.');
+    this.name = 'FileReadOnlyError';
+    this.cause = cause;
+  }
+}
+
+export function isFileReadOnlyError(err: unknown): boolean {
+  return (err as { name?: unknown } | null)?.name === 'FileReadOnlyError';
+}
+
+/**
+ * A local write the disk refused, for a moment (a held file) or until the
+ * person changes it (a read-only one). Sync's rounds go on past either as one
+ * failure of the step, as they did before read-only had a name of its own.
+ */
+export function isFileHeldOrReadOnly(err: unknown): boolean {
+  return isFileBusyError(err) || isFileReadOnlyError(err);
+}
+
+/**
+ * Open a file for writing (a fresh writable: the old bytes are never kept).
+ *
+ * On the disk (`onDisk`: a world in a folder, or a file the person picked),
+ * a NoModificationAllowedError at the open is read as the file or its folder
+ * refusing to be written, and thrown as FileReadOnlyError, never retried.
+ *
+ * Measured: in the desktop shell on Linux and on Windows, a read-only file
+ * answers it at the open, and a file another program holds opens fine and
+ * fails at `close()` (InvalidStateError) or at a read (NotReadableError).
+ * Read, not run, in Chromium's source: Chrome checks the file's read-only bit
+ * or attribute before the write opens and answers the same name; Chrome 158
+ * on Windows measured the read-only file and the holds
+ * (desktop/measurements/chrome-busy.json).
+ *
+ * Not measured, and read as read-only here with no retry: the desktop shell
+ * staging its journal record or its staging file while another program holds
+ * one (desktop/src-tauri/src/errors.rs names a sharing violation while staging
+ * NoModificationAllowedError), and Chrome while its own `removeEntry` or
+ * `move` of the same file holds it.
+ *
+ * In browser storage the same name stays as it is: there another Atlas tab's
+ * write, or a stale writer, refuses an open as well, and it passes.
+ */
+export async function openWritable(handle: FileSystemFileHandle, opts: { onDisk: boolean }): Promise<FileSystemWritableFileStream> {
+  try {
+    return await handle.createWritable();
+  } catch (err) {
+    if (opts.onDisk && (err as { name?: unknown } | null)?.name === 'NoModificationAllowedError') throw new FileReadOnlyError(err);
+    throw err;
+  }
+}
+
 /** Waits between attempts while a file is busy: about two seconds in all. */
 let busyRetryDelays: readonly number[] = [100, 250, 500, 1000];
 /** Test seam: shorter waits (`null` restores the defaults). */
@@ -232,7 +292,9 @@ export function setBusyRetryDelaysForTests(delays: readonly number[] | null): vo
 /**
  * Write JSON: one writable, then a read-back verify. A write refused because
  * another program holds the file is retried whole (same bytes, so a retry is
- * safe) for about two seconds before the error reaches the caller.
+ * safe) for about two seconds before the error reaches the caller. On the
+ * disk (`opts.onDisk`), a file that refuses at the open is read-only
+ * (`openWritable`): it throws FileReadOnlyError at once, never retried.
  *
  * Returns the final file's stamp, read from the verify pass it already does:
  * a later stat of an untouched file equals it (measured, Chromium OPFS), so
@@ -241,7 +303,8 @@ export function setBusyRetryDelaysForTests(delays: readonly number[] | null): vo
 export async function writeJsonAtomic(
   dir: FileSystemDirectoryHandle,
   name: string,
-  value: unknown
+  value: unknown,
+  opts: { onDisk?: boolean } = {},
 ): Promise<FileStamp> {
   // Trailing newline (the git hop of the migration bout): every other
   // writer of the format ends a file with one, and git shows "no newline at
@@ -264,7 +327,7 @@ export async function writeJsonAtomic(
 
   for (let attempt = 0; ; attempt++) {
     try {
-      return await writeJsonOnce(dir, name, json, before);
+      return await writeJsonOnce(dir, name, json, before, opts.onDisk === true);
     } catch (err) {
       // Only a refused WRITE retries. A NotReadableError at the read-back
       // means the file changed after our close succeeded: someone else wrote
@@ -282,11 +345,12 @@ async function writeJsonOnce(
   name: string,
   json: string,
   before: string | null,
+  onDisk: boolean,
 ): Promise<FileStamp> {
   // Truncate first: a writable opened with keepExistingData would otherwise
   // leave the old tail behind a shorter body (malformed JSON on the next read).
   const handle = await dir.getFileHandle(name, { create: true });
-  const writer = await handle.createWritable();
+  const writer = await openWritable(handle, { onDisk });
   try {
     await writer.truncate(0);
     await writer.write(json);

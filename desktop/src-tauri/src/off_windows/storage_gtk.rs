@@ -79,9 +79,13 @@ pub fn turn_on(view: &webkit2gtk::WebView, names: &[&str]) -> Result<Vec<(String
             return Err("WebKitGTK gave no feature list".into());
         }
         for i in 0..(api.len)(list) {
+            // the feature asked of only once it is known to be there
             let f = (api.get)(list, i);
+            if f.is_null() {
+                continue;
+            }
             let id = (api.id)(f);
-            if f.is_null() || id.is_null() {
+            if id.is_null() {
                 continue;
             }
             let id = CStr::from_ptr(id).to_string_lossy();

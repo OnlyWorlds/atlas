@@ -34,9 +34,9 @@ import {
 import {
   ALL_ELEMENT_TYPES,
 } from '../core/types';
-import { ATLAS_LOCAL_ONLY_FIELDS, LEFT_OUT_SEAL, SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS } from '../core/constants';
+import { ATLAS_LOCAL_ONLY_FIELDS, LEFT_OUT_SEAL, SERVER_AUTHOR_FIELDS, SERVER_DERIVED_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS } from '../core/constants';
 import { keptOnCreate } from '../core/review-mark';
-import { CorruptFileError, damagedFileSentence, isFileBusyError } from '../store/fs-utils';
+import { CorruptFileError, damagedFileSentence, isFileHeldOrReadOnly } from '../store/fs-utils';
 import { isBusyFailure } from './sync-failure-copy';
 import { restoredLinkPatch } from '../store/scrub-links';
 import { mergeForeignIds } from './foreign-ids';
@@ -910,8 +910,9 @@ export class SyncEngine {
    * A file another program held past the writer's own retries: the element
    * stays dirty, so try again shortly instead of waiting for the person's
    * next edit (the Discord report: it healed only on the next save). Five
-   * rounds in a row at most: a file that never frees up (read-only, locked
-   * for good) stops costing a round every 30 s. Called by a push or sync
+   * rounds in a row at most: a file that never frees up (locked for good)
+   * stops costing a round every 30 s. A read-only file is not busy
+   * (`isBusyFailure`) and never arms it: its words ask the person. Called by a push or sync
    * round that ran to its end, with every failure of the round; each
    * push-side busy failure it covers is marked `retry_armed`, which is what
    * lets the words say "tries again by itself". A pull-side one waits for
@@ -1391,7 +1392,7 @@ export class SyncEngine {
     try {
       await this.persistConflicts(conflicts);
     } catch (err) {
-      if (isFileBusyError(err)) {
+      if (isFileHeldOrReadOnly(err)) {
         failures.push({ ...failureOf('world', 'world', 'update', err), source: 'disk' });
         return;
       }
@@ -1524,7 +1525,7 @@ export class SyncEngine {
       await step();
       return true;
     } catch (err) {
-      if (!isFileBusyError(err)) throw err;
+      if (!isFileHeldOrReadOnly(err)) throw err;
       failures.push({ ...failureOf(id, type, 'read', err), source: 'disk' });
       return false;
     }
@@ -1655,7 +1656,7 @@ export class SyncEngine {
       // A held `.atlas/sync-state.json` (or `world.json`) past the writer's
       // retries is a failure of this step, not of the round: the element
       // push still runs and the busy retry still arms.
-      if (isFileBusyError(err)) {
+      if (isFileHeldOrReadOnly(err)) {
         return { meta_pushed: [], meta_pulled: [], failures: [failureOf('world', 'world', 'update', err)], auth_blocked: false };
       }
       this.settleThrownRound(err);
@@ -2716,7 +2717,7 @@ export class SyncEngine {
             () => this.folder.stampServerUpdatedAt(sentId, items[i].type, echo, sentStamps.get(sentId)))) {
             stamped++;
             heldInARow = 0;
-          } else if (isFileBusyError({ name: failures[failures.length - 1]?.error_name })) {
+          } else if (isFileHeldOrReadOnly({ name: failures[failures.length - 1]?.error_name })) {
             heldInARow++;
           }
         } else {
@@ -3252,7 +3253,7 @@ export class SyncEngine {
     // A create whose only failure was a held file WAS accepted by the server
     // (the refusal was the local stamp after it), so it blocks nobody (its
     // referrers once waited under "OnlyWorlds refused" copy).
-    const acceptedButHeld = (f: PerElementFailure) => isFileBusyError({ name: f.error_name });
+    const acceptedButHeld = (f: PerElementFailure) => isFileHeldOrReadOnly({ name: f.error_name });
     const refusedCreates = new Set<string>(
       failures.filter(f => f.operation === 'create' && !acceptedButHeld(f) && !bulkHeldHere.has(f.element_id)).map(f => f.element_id),
     );
@@ -3774,7 +3775,7 @@ export class SyncEngine {
       } catch (err) {
         if (isAuthError(err)) { authBlocked = true; this.noteAuthBail(err); }
         else if (isTransientError(err)) transient = err;
-        else if (isFileBusyError(err)) failures.push({ ...failureOf('world', 'world', 'update', err), source: 'disk' });
+        else if (isFileHeldOrReadOnly(err)) failures.push({ ...failureOf('world', 'world', 'update', err), source: 'disk' });
         else console.warn('[atlas:sync] the hide of a copy marked hidden failed — tried again next round', {
           message: err instanceof Error ? err.message : String(err), // raw-error-ok: inside a console.warn object
         });
@@ -3840,7 +3841,7 @@ export class SyncEngine {
         // failure of the round, toast nothing and arm no retry. What this
         // write records is found again next round (a 404 re-detects a server
         // delete, a refusal re-proves a foreign id), so it waits with the rest.
-        if (!isFileBusyError(err)) throw err;
+        if (!isFileHeldOrReadOnly(err)) throw err;
         failures.push(failureOf('world', 'world', 'update', err));
       }
     }
@@ -3883,7 +3884,7 @@ export class SyncEngine {
         return { proposed: withProposed(s.proposed, entry) };
       });
     } catch (err) {
-      if (!isFileBusyError(err)) throw err;
+      if (!isFileHeldOrReadOnly(err)) throw err;
       this.unwrittenProposals = withProposed(this.unwrittenProposals, entry);
       if (unwrittenBefore) await this.client.withdrawProposal?.(unwrittenBefore.type, unwrittenBefore.element_id, unwrittenBefore.proposal_id).catch(() => undefined);
       return;
@@ -3944,7 +3945,7 @@ export class SyncEngine {
       } catch (err) {
         // A held file keeps the entry; the next settle reads its row gone and
         // reviews it, the link already back here.
-        if (!isFileBusyError(err)) throw err;
+        if (!isFileHeldOrReadOnly(err)) throw err;
         failures.push(failureOf('world', 'world', 'update', err));
       }
     }
@@ -4530,7 +4531,7 @@ export class SyncEngine {
     try {
       await persistRound();
     } catch (err) {
-      if (!isFileBusyError(err)) throw err;
+      if (!isFileHeldOrReadOnly(err)) throw err;
       failures.push({ ...failureOf('world', 'world', 'read', err), source: 'disk' });
     }
     if (keptNow.length > 0) console.info(`[atlas:sync] resync: ${keptNow.length} element(s) left this key's view and are kept here`, { reason: resyncWhy, role: walkedAs ?? null });
@@ -4765,7 +4766,7 @@ export class SyncEngine {
       });
     } catch (err) {
       // A held sync-state file: the next pull derives the same again.
-      if (!isFileBusyError(err)) throw err;
+      if (!isFileHeldOrReadOnly(err)) throw err;
       failures.push({ ...failureOf('world', 'world', 'read', err), source: 'disk' });
     }
 
@@ -4878,7 +4879,7 @@ export function diffFieldNames(local: Element, remote: Record<string, unknown>):
   // read-only: a local file that never saw a pull lacks it, and every server
   // write moves the last two, which is not a difference anyone made. keel's
   // hidden mark is said to some readers only: not a difference either.
-  const SKIP = new Set<string>(['id', 'type', 'local_updated_at', 'server_updated_at', 'updated_at', HIDDEN_SHOWN_ONLINE, ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, ...SERVER_SENT_BACK_FIELDS]);
+  const SKIP = new Set<string>(['id', 'type', 'local_updated_at', 'server_updated_at', 'updated_at', HIDDEN_SHOWN_ONLINE, ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, ...SERVER_SENT_BACK_FIELDS, ...SERVER_DERIVED_FIELDS]);
   const keys = new Set<string>([...Object.keys(local), ...Object.keys(remote)]);
   const diff: string[] = [];
   for (const key of keys) {

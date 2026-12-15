@@ -124,7 +124,7 @@ export const WORLD_META_FILE = 'world.json';
  * reader must not rewrite keys as a side effect, and an edit is not a
  * capture). Absence means pre-0.3.3 or unknown, which every reader tolerates.
  */
-export const FOLDER_FORMAT_VERSION = '0.3.31';
+export const FOLDER_FORMAT_VERSION = '0.3.32';
 export const ELEMENTS_DIR = 'elements' as const;
 export const SPATIAL_DIR = 'spatial' as const;
 export const MEDIA_DIR = 'media';
@@ -269,6 +269,14 @@ export const SERVER_MARK_FIELDS = ['hidden', 'x_served_trimmed'] as const;
  */
 export const SERVER_SENT_BACK_FIELDS = ['left_out_seal'] as const;
 export const LEFT_OUT_SEAL = 'left_out_seal';
+
+/**
+ * Keys a door derives for its reader and that are never a field: keel's MCP answers carry
+ * `date_labels` (each date field said in the world's calendar), never a REST body, and a write
+ * that carries one is refused (the SDK's served-keys list, 4.251.0). A folder written from such
+ * an answer can hold it: Atlas keeps the file as it is, and never sends, shares or exports the key.
+ */
+export const SERVER_DERIVED_FIELDS = ['date_labels'] as const;
 
 /**
  * keel's own record of an element beside who wrote it: the world it is in,

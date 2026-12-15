@@ -15,7 +15,7 @@
  */
 
 import { knownFieldsFor, numberFieldsFor, relationFieldsFor, scalarKindsFor } from '../editor/field-schema';
-import { isExtensionField, SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS, SPATIAL_TYPES } from '../core/constants';
+import { isExtensionField, SERVER_AUTHOR_FIELDS, SERVER_DERIVED_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS, SPATIAL_TYPES } from '../core/constants';
 import type { ElementType } from '../core/types';
 import type { RawRecord } from './types';
 
@@ -58,6 +58,8 @@ const STRIP_ALWAYS = new Set([
                    // being imported into
   ...SERVER_SENT_BACK_FIELDS, // keel's seal on a read of the SOURCE world:
                    // names ids of that world, sent nowhere else
+  ...SERVER_DERIVED_FIELDS, // a door's date words for the SOURCE world's reader,
+                   // never a field
   'local_updated_at',
   'server_updated_at',
   // Published-state mirror — meaningless (and misleading: it claims a slug owned

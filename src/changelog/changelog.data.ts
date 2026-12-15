@@ -56,8 +56,8 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    version: '1.125.78',
-    date: '2026-12-12',
+    version: '1.125.86',
+    date: '2026-12-15',
     theme: 'A reload waits for a world on its way to its folder',
     entries: [
       {
@@ -83,6 +83,115 @@ export const CHANGELOG: ChangelogRelease[] = [
         title: 'On Windows, the update offer shows the OnlyWorlds globe, and Escape answers Later',
         body: 'On Windows, the offer to restart for an update now shows the app\'s globe and a close button in its title bar. Escape or the close button answers Later: the update installs the next time you close the app.',
         tags: ['desktop'],
+      },
+    ],
+  },
+  {
+    version: '1.125.84',
+    date: '2026-12-15',
+    theme: 'An update that did not install says so',
+    entries: [
+      {
+        id: 'desktop-update-not-installed',
+        title: 'In the desktop app, an update that did not install says so, and stays offered',
+        body: 'When you pressed Restart to update and the update could not install, for example because you cancelled the password dialog on Linux, the app came back as it was and said nothing, and the update was not offered again until the next start. It now says that the update did not install, so the app did not restart, and offers it again: restart to update, or later.',
+        tags: ['desktop'],
+      },
+      {
+        id: 'desktop-restart-during-close',
+        title: 'In the desktop app, Restart to update pressed while the app is closing keeps the update',
+        body: 'When you closed the app and pressed Restart to update on the update\'s offer while the app was still saving, the press did nothing and the update was not installed when the app closed. It now counts as Later: the app installs the update as it closes.',
+        tags: ['desktop'],
+      },
+    ],
+  },
+  {
+    version: '1.125.83',
+    date: '2026-12-14',
+    theme: 'Sync says a read-only file too',
+    entries: [
+      {
+        id: 'read-only-file-sync-words',
+        title: 'Sync says a read-only file too',
+        body: 'When syncing with OnlyWorlds met a read-only file in a world\'s folder, Atlas said another program was using it and tried again by itself, which could not help. It now says that the folder, or a file in it, is read-only on your computer, and to make it writable, as the editor does since 1.125.82. Settings, under This world, and the element\'s sync mark say the same.',
+        tags: ['folder', 'sync'],
+      },
+    ],
+  },
+  {
+    version: '1.125.82',
+    date: '2026-12-14',
+    theme: 'A read-only file says so',
+    entries: [
+      {
+        id: 'read-only-file-says-so',
+        title: 'A read-only file says so',
+        body: 'When a file in a world\'s folder was set read-only on your computer, Atlas said another program was using it, waited about two seconds and offered Retry now, which could not help. It now says at once that the file is read-only, and to make it writable. In the desktop app, a close that could not save shows that one message, no longer a second one about a problem Atlas did not expect.',
+        tags: ['folder'],
+      },
+      {
+        id: 'desktop-folder-permissions-words',
+        title: 'In the desktop app, a folder that will not take new files says so',
+        body: 'When a world\'s folder did not let Atlas save in it, the app asked you to allow access, which it cannot give. It now says that the folder does not let Atlas save in it, and to change the folder\'s permissions on your computer.',
+        tags: ['desktop'],
+      },
+    ],
+  },
+  {
+    version: '1.125.81',
+    date: '2026-12-14',
+    theme: 'A still logo for reduced motion, and folder format 0.3.32',
+    entries: [
+      {
+        id: 'logo-still-reduced-motion',
+        title: 'With reduced motion set on your computer, the OnlyWorlds logo on the first screen stays still',
+        body: 'The logo above Atlas on the first screen played its animation whatever your computer\'s motion setting said. With reduced motion set, it now stands still, in the browser and in the desktop app, and it follows the setting if you change it while the first screen is open.',
+        tags: ['accessibility'],
+      },
+      {
+        id: 'folder-format-0-3-32',
+        title: 'A world folder Atlas writes says folder format 0.3.32',
+        body: 'The standard\'s newest folder format says that the order of a link list is part of its value: the same elements in another order are another list. Atlas already keeps the order you give and sends a change of order, so nothing it sends or writes changes; a folder it writes now says 0.3.32.',
+        tags: ['folder'],
+      },
+    ],
+  },
+  {
+    version: '1.125.80',
+    date: '2026-12-13',
+    theme: 'An update that waits for its file',
+    entries: [
+      {
+        id: 'desktop-update-sets-aside',
+        title: 'In the desktop app, an update no longer stops on “Error opening file for writing”',
+        body: 'Right after the app closed for an update, another program on the computer, such as a virus scanner, could still be reading the app\'s program file, and the update stopped with a question about it until someone pressed Retry. The update now moves the old program aside and writes the new one, waits up to 30 seconds when even that is refused, and puts the old program back if the update cannot finish. What is left aside is removed the next time the app starts.',
+        tags: ['desktop'],
+      },
+    ],
+  },
+  {
+    version: '1.125.79',
+    date: '2026-12-12',
+    theme: 'A date\'s calendar words stay where they came from',
+    entries: [
+      {
+        id: 'date-labels-never-sent',
+        title: 'A world folder holding an AI\'s date words syncs as before',
+        body: 'An AI connected to OnlyWorlds can be handed each date in the world\'s calendar words, under date_labels. Those words are never a field, and OnlyWorlds refuses a write that carries them. When a world folder holds them, Atlas now keeps the file as it is but never sends them, shares them on a published page, carries them into a world it imports or puts them in an export of the world\'s elements.',
+        tags: ['sync'],
+      },
+    ],
+  },
+  {
+    version: '1.125.78',
+    date: '2026-12-12',
+    theme: 'Field hints in the standard\'s words',
+    entries: [
+      {
+        id: 'field-hints-from-the-standard',
+        title: 'A field\'s hover line now gives the OnlyWorlds standard\'s own sentence for it',
+        body: 'Hovering a field\'s name showed a short hint from a list Atlas kept itself, such as "Where born" for a Character\'s birthplace. It now shows the sentence the OnlyWorlds standard gives that field, such as "Location where the character was born", and the field\'s edit window shows the same, on up to two lines. A custom field still says how it is stored.',
+        tags: ['editor'],
       },
     ],
   },
