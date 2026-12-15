@@ -485,19 +485,13 @@ jobs:
       # The update's Restart pressed while a close is under way: N closed while its page is busy, so the
       # close gate waits for the page; the offer shows then, and Restart to update is pressed on it;
       # the close that follows must install the update (walk/update-gate.test.mjs, on the installed
-      # program, under the runner's own sudo as in the walk above). Not blocking until green twice
+      # program, under the runner's own sudo as in the walk above). Blocking (green twice on one head first)
       - name: the update's Restart pressed while a close is under way
         id: update-gate
         if: ${{ !cancelled() }}
-        continue-on-error: true
         env:
           OW_WALK_EVIDENCE: ${{ runner.temp }}/deb-evidence
         run: xvfb-run -a -s "-screen 0 1600x1000x24" bash desktop/walk/walk.sh walk update-gate
-      - name: the Restart during a close's warning (not blocking yet)
-        if: ${{ !cancelled() && steps.update-gate.outcome == 'failure' }}
-        run: |
-          echo "::warning title=The update's Restart during a close::not green (walk.txt and update-gate.tap.txt in the evidence artifact; not blocking yet)"
-          echo "### The update's Restart during a close: not green (not blocking yet)" >>"$GITHUB_STEP_SUMMARY"
       - name: the evidence (text and pictures, never a run file)
         if: always()
         uses: actions/upload-artifact@v4
