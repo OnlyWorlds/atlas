@@ -9,6 +9,7 @@
     "build:test": "node scripts/build.mjs test",
     "build:installer": "node scripts/build.mjs shipped --installer",
     "build:release": "node scripts/build.mjs shipped --installer --release",
+    "build:release:linux": "node scripts/build.mjs shipped --bundle --release",
     "start:test": "node scripts/start-test.mjs",
     "build:update-pair": "node scripts/build-update-pair.mjs",
     "suite": "node scripts/link-fixtures.mjs && playwright test -c suite/playwright.config.ts",
