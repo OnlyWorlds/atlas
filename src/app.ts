@@ -49,6 +49,7 @@ import { installLiveFolder } from './core/live-folder';
 import { installWorldPrefsSync } from './core/world-prefs';
 import { captureJoinCode, hasPendingJoin } from './core/join-capture';
 import { captureOpenWorld, takePendingOpen, takePendingOpenElements, takePendingOpenWriting } from './core/open-capture';
+import { captureTake, takePendingTake } from './core/take-capture';
 import { openHashOfAddress, pasteIsForAField } from './core/open-address';
 import { LANDING_MISSING_ONE_LINE, clearOpenLanding, landingStep, peekOpenLanding, setOpenLanding } from './core/open-landing';
 import { writingLandingFor, writingOutsideLine } from './middle/writing-helpers';
@@ -362,6 +363,11 @@ export function startApp(container: HTMLElement): AppHandle {
       void import('./setup/open-door').then(m => m.runOpenLink(openId, toasts)).then(() => applyOpenLanding());
     }
     applyOpenLanding();
+    // #/take/<world file>: a world handed over in the link itself, the same way:
+    // the payload leaves the address first, then the door runs once with it.
+    captureTake();
+    const take = takePendingTake();
+    if (take) void import('./setup/take-door').then(m => m.runTake(take, toasts));
     const linkMode = parseHash(window.location.hash).mode;
     if (linkMode === 'start') {
       history.replaceState(history.state, '', '#/');

@@ -36,8 +36,8 @@ export const NOT_A_WORLD = 'That file is not a world: it has no world.json.';
 export const NOT_OPENABLE = 'That file is not a world Atlas can open.';
 const UNSAFE_PATH = 'That file is not a world Atlas can open: one of its paths cannot be opened safely.';
 const MORE_THAN_ONE = 'That file holds more than one world, or files outside the world\'s folder. Atlas opens one world at a time.';
-const TOO_BIG = import.meta.env.VITE_ATLAS_SHELL ? appWords('file.tooBig') : 'That file is too big to open in this browser.';
-const TOO_MANY = 'That file has too many files to be a world Atlas can open.';
+export const TOO_BIG = import.meta.env.VITE_ATLAS_SHELL ? appWords('file.tooBig') : 'That file is too big to open in this browser.';
+export const TOO_MANY = 'That file has too many files to be a world Atlas can open.';
 // Folder Format §4.7's causes (SDK 4.49).
 const DUPLICATE = 'That file is not a world Atlas can open: it holds the same file twice.';
 const COLLISION = 'That file is not a world Atlas can open: two of its file names differ only in capitals or accents.';
