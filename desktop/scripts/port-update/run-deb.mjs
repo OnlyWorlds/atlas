@@ -339,6 +339,9 @@ if (phase === 'pkexec') {
     const text = (updateLog().match(/^offer shown: (.*)$/gm) || [])[offers - 1]?.slice('offer shown: '.length) ?? '';
     say(`${label}: the shell's dialog: ${found ? `window ${found.id} "${found.name}" ${found.w}x${found.h}` : 'none'}; its text: ${text}`);
     if (!found) say(`${label}: the app's windows: ${appWindows().map(w => `${w.id} "${w.name}" ${w.w}x${w.h}`).join(', ') || 'none'}`);
+    // the virtual display runs no window manager, which would keep a dialog above the window it
+    // belongs to: the main window shown again can cover it there, so it is raised for the picture
+    if (found) sh('xdotool', ['windowraise', found.id]);
     await sleep(800);
     picture(`deb-pkexec-${ANSWER}-${label}.png`);
     return { win: found, text };
