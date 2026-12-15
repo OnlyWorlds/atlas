@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.85',
+    date: '2026-12-15',
+    theme: 'Restart to update during a close keeps the update',
+    entries: [
+      {
+        id: 'desktop-restart-during-close',
+        title: 'In the desktop app, Restart to update pressed while the app is closing keeps the update',
+        body: 'When you closed the app and pressed Restart to update on the update\'s offer while the app was still saving, the press did nothing and the update was not installed when the app closed. It now counts as Later: the app installs the update as it closes.',
+        tags: ['desktop'],
+      },
+    ],
+  },
+  {
     version: '1.125.84',
     date: '2026-12-15',
     theme: 'An update that did not install says so',
