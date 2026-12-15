@@ -4,9 +4,9 @@
  * when OW_DESKTOP_DEBUG_PORT is set (P8c), the disk read by this process.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright/test';
 import { DESKTOP, launchPath, readLaunch } from './launch-md';
 import { postClose } from './windows';
@@ -42,6 +42,94 @@ const RUNS = join(tmpdir(), 'ow-desktop-suite-runs');
 export function freshDir(label: string): string {
   mkdirSync(RUNS, { recursive: true });
   return mkdtempSync(join(RUNS, label + '-'));
+}
+
+/**
+ * The service the app starts (the hub's job 1) outlives the app's close by design, so the suite ends
+ * what its runs started (#3062). Each launch writes its service to this run's ledger (the program,
+ * its data folder, its pipe and its switches); the run's teardown (`suite/global-teardown.ts`) quits
+ * each one with the service's own `quit`, stops by pid what is left of it, then counts every process
+ * still running from the test build's folder, and a count above none fails the run.
+ */
+export interface ServiceEntry { exe: string; data: string; pipe: string; switches: Record<string, string> }
+export function ledgerPath(): string {
+  return join(RUNS, `services-${process.env.OW_SUITE_RUN || 'loose'}.jsonl`);
+}
+function recordService(exe: string, env: Record<string, string>, dataDir: string): void {
+  const switches = Object.fromEntries(Object.entries(env).filter(([k]) => k.startsWith('OW_SERVICE_')));
+  const entry: ServiceEntry = {
+    exe: env.OW_DESKTOP_SERVICE_EXE || join(dirname(exe), 'onlyworlds-service.exe'),
+    // the shell's own defaults for its test build (panel.rs: service_data_dir, pipe_suffix)
+    data: env.OW_SERVICE_DATA_DIR || join(dataDir, 'service'),
+    pipe: env.OW_SERVICE_PIPE || 'desktop-test',
+    switches,
+  };
+  mkdirSync(RUNS, { recursive: true });
+  appendFileSync(ledgerPath(), JSON.stringify(entry) + '\n');
+}
+export function readLedger(): ServiceEntry[] {
+  if (!existsSync(ledgerPath())) return [];
+  const seen = new Set<string>();
+  const out: ServiceEntry[] = [];
+  for (const line of readFileSync(ledgerPath(), 'utf8').split('\n').filter(Boolean)) {
+    const e = JSON.parse(line) as ServiceEntry;
+    const key = `${e.exe}|${e.data}|${e.pipe}`.toLowerCase();
+    if (!seen.has(key)) { seen.add(key); out.push(e); }
+  }
+  return out;
+}
+
+export interface Proc { pid: number; ppid: number; path: string }
+/** Every process running a program file inside one of `dirs` (each its resolved and long name, as pidsOf). */
+export function procsIn(dirs: string[]): Proc[] {
+  const roots = new Set<string>();
+  for (const d of dirs) {
+    const full = resolve(d);
+    roots.add(full);
+    try { roots.add(realpathSync.native(full)); } catch { /* not there */ }
+  }
+  const q = (p: string) => `'${(p.replace(/[\\/]+$/, '') + '\\').replace(/'/g, "''")}'`;
+  const test = [...roots].map(r => `$_.ExecutablePath.StartsWith(${q(r)}, [StringComparison]::OrdinalIgnoreCase)`).join(' -or ');
+  const r = spawnSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and (${test}) } | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$($_.ExecutablePath)" }`], { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error('the process census did not run: ' + (r.stderr || r.error));
+  return r.stdout.split(/\r?\n/).filter(Boolean).map(l => { const [pid, ppid, ...p] = l.split('|'); return { pid: Number(pid), ppid: Number(ppid), path: p.join('|') }; });
+}
+
+/** The pids of every service that started on `data`, by the test build's start line in its log. */
+function startPids(data: string): number[] {
+  const log = join(data, 'service.log');
+  if (!existsSync(log)) return [];
+  return [...readFileSync(log, 'utf8').matchAll(/ start pid (\d+) /g)].map(m => Number(m[1]));
+}
+
+/**
+ * Ends every service this run's ledger names: `quit` on its pipe, then, after a wait, its process
+ * tree by pid; only a process whose pid its own log names and whose program is the ledger's (a pid
+ * the system has given to another program since is never touched). Returns what each step ended.
+ */
+export async function stopRunServices(waitMs = 15000): Promise<{ quit: number[]; killed: number[] }> {
+  const entries = readLedger();
+  if (!entries.length) return { quit: [], killed: [] };
+  const dirs = [...new Set(entries.map(e => dirname(e.exe)))];
+  const before = procsIn(dirs);
+  const ours = new Set<number>();
+  for (const e of entries) {
+    const logged = new Set(startPids(e.data));
+    for (const p of before) if (logged.has(p.pid) && resolve(p.path).toLowerCase() === resolve(e.exe).toLowerCase()) ours.add(p.pid);
+  }
+  // the glue each of them started (node.exe beside it)
+  for (const p of before) if (ours.has(p.ppid)) ours.add(p.pid);
+  const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('OW_SERVICE_'))) as Record<string, string>;
+  for (const e of entries) {
+    if (!existsSync(e.exe)) continue;
+    spawnSync(e.exe, ['quit'], { env: { ...base, ...e.switches, OW_SERVICE_DATA_DIR: e.data, OW_SERVICE_PIPE: e.pipe }, stdio: 'ignore', windowsHide: true, timeout: 10000 });
+  }
+  const aliveOurs = () => { const now = new Set(procsIn(dirs).map(p => p.pid)); return [...ours].filter(pid => now.has(pid)); };
+  const until = Date.now() + waitMs;
+  let left = aliveOurs();
+  while (left.length && Date.now() < until) { await sleep(300); left = aliveOurs(); }
+  for (const pid of left) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+  return { quit: [...ours].filter(pid => !left.includes(pid)), killed: left };
 }
 
 export interface LaunchOpts {
@@ -113,8 +201,9 @@ export async function launchApp(opts: LaunchOpts = {}): Promise<App> {
   await portClosed();
   const dataDir = opts.dataDir ?? freshDir('data');
   const grant = opts.grant === undefined ? freshDir('grant') : opts.grant;
-  const env: Record<string, string> = { ...process.env as Record<string, string>, OW_DESKTOP_DATA_DIR: dataDir, OW_DESKTOP_DEBUG_PORT: String(PORT), OW_DESKTOP_OPEN_LOG_ONLY: '1', ...(VISIBLE ? {} : { OW_DESKTOP_HIDDEN: '1' }), ...opts.env };
+  const env: Record<string, string> = { ...process.env as Record<string, string>, OW_DESKTOP_DATA_DIR: dataDir, OW_DESKTOP_DEBUG_PORT: String(PORT), OW_DESKTOP_OPEN_LOG_ONLY: '1', ...(VISIBLE ? {} : { OW_DESKTOP_HIDDEN: '1', OW_SERVICE_NO_TRAY: '1' }), ...opts.env };
   if (grant) env.OW_DESKTOP_TEST_GRANT = grant; else delete env.OW_DESKTOP_TEST_GRANT;
+  recordService(exe, env, dataDir);
   const proc = spawn(exe, [], { env, stdio: 'ignore', detached: false, windowsHide: !VISIBLE });
   let done = false;
   const exited = new Promise<number | null>(res => proc.on('exit', c => { done = true; res(c); }));
