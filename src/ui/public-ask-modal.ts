@@ -31,6 +31,12 @@ export interface PublicAskOpts {
    * address, the tour's start, another card in its place, or `putDown()`. The take door says a put-down.
    */
   onDismiss?: (how: 'not-now' | 'put-down') => void;
+  /**
+   * A hashchange puts the card down only on a real move: an address other than the one at open, as the
+   * where-question compares it. A link pasted into the running tab is a hashchange whose door has already
+   * put the address back (`#/`): that is no move, and its own door decides what this card's question becomes.
+   */
+  realMovesOnly?: boolean;
 }
 
 /** The card on screen, so a second ask replaces it rather than stacking. */
@@ -76,9 +82,17 @@ export class PublicAskModal extends BaseModal {
       this.opts.onOpen();
     });
     open.focus();
-    window.addEventListener('hashchange', this.putDown);
+    this.at = window.location.hash;
+    window.addEventListener('hashchange', this.moved);
     document.addEventListener(TOUR_STARTED_EVENT, this.putDown);
   }
+
+  /** The address at open (`realMovesOnly`). */
+  private at = '';
+  private readonly moved = (): void => {
+    if (this.opts.realMovesOnly && window.location.hash === this.at) return;
+    this.putDown();
+  };
 
   /** The page moved on, the tour began, another card came, or its caller put it down: down, as Not now, said apart. */
   readonly putDown = (): void => {
@@ -98,7 +112,7 @@ export class PublicAskModal extends BaseModal {
   /** Every way down (a button, Escape, an outside click) passes here. */
   protected override hide(): void {
     if (shown === this) shown = null;
-    window.removeEventListener('hashchange', this.putDown);
+    window.removeEventListener('hashchange', this.moved);
     document.removeEventListener(TOUR_STARTED_EVENT, this.putDown);
     super.hide();
     if (this.down) return;

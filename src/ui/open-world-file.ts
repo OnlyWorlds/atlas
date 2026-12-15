@@ -20,6 +20,7 @@ import { isCodeLoadError } from '../core/reload-offer';
 import { showLoadingOverlay, type LoadingOverlayHandle } from './loading-overlay';
 import { progressLine } from './download-progress';
 import { appWords } from '../core/app-words';
+import { takeName } from '../core/take-capture';
 
 /**
  * The file picker, opened SYNCHRONOUSLY inside the caller's click (a file
@@ -75,6 +76,8 @@ export interface OpenWords {
   restored: (name: string, linked: boolean) => string;
   /** A world already here can open beside itself as a view-only copy (conv. 177): the file door's, never the demo's. */
   offerCopy?: boolean;
+  /** The world's name as this door shows it in every line and the move's dialog (display only); as it is when absent. */
+  shown?: (name: string) => string;
 }
 
 const FILE_WORDS: OpenWords = {
@@ -91,17 +94,19 @@ const FILE_WORDS: OpenWords = {
 /**
  * A take link's words (a world handed over in Atlas's own link). The world is
  * always new (`fresh`), so `already` and `restored` are never said and no copy
- * is offered beside it; the app never receives a take link, so no app words.
+ * is offered beside it. The name is the take's shown name (`takeName`): cut,
+ * its quote marks made plain, bidi-isolated. The desktop app says its folder.
  */
 export const TAKE_WORDS: OpenWords = {
   doing: 'opening the world from the link',
-  title: 'Open the world from the link',
+  title: 'Open a world from a link',
   opening: 'Opening the world from the link…',
   cancelled: 'The world from the link was not opened.',
   already: 'This world is already in Atlas.',
-  opened: name => `Opened "${name}" from the link. It is a new world of your own, in this browser.`,
+  opened: name => import.meta.env.VITE_ATLAS_SHELL ? appWords('take.opened', { name }) : `Opened "${name}" from the link. It lives in this browser, as a new world of your own.`,
   restored: name => `Opened "${name}" from the link.`,
   offerCopy: false,
+  shown: takeName,
 };
 
 /** What the bytes door does beyond its words (a take link's open). */
@@ -327,7 +332,7 @@ export async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>,
     const entry = getState().registry.worlds.find(w => w.id === out.worldId);
     const opened = await activateWorld(out.worldId, toasts);
     overlay?.close();
-    const name = entry?.name ?? 'The world';
+    const name = (words.shown ?? (n => n))(entry?.name ?? 'The world');
     // (TypeScript cannot see the closure's assignment, hence the cast.)
     const home = moveTo as { home: FileSystemDirectoryHandle; hint: string } | null;
     if (home && entry) {
@@ -390,7 +395,7 @@ export async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>,
           const now = getState().registry.worlds.find(w => w.id === out.worldId) ?? entry;
           const { liveLanding } = await import('../store/land-behind');
           await liveLanding(now?.folder.folder_name ?? '')?.landed.catch(() => {});
-          const moved = await new MoveBrowserWorldModal(now, toasts).start(home, { failed: appWords('stage.moveFailed', { name }), cancelled: appWords('stage.moveCancelled', { name }),
+          const moved = await new MoveBrowserWorldModal(now, toasts).start(home, { shownName: name, failed: appWords('stage.moveFailed', { name }), cancelled: appWords('stage.moveCancelled', { name }),
             // A new world's row goes with the drop, so nothing finishes its folder; a restore's cleared row keeps the journal, and recovery does.
             left: out.kind === 'opened' ? folder => appWords('stage.partLeft', { folder }) : undefined });
           if (moved) unstage(out.worldId);
@@ -408,7 +413,7 @@ export async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>,
         // Moved once it has landed in this browser; its home says so meanwhile (#865, gate G7).
         const { liveLanding } = await import('../store/land-behind');
         await liveLanding(now?.folder.folder_name ?? '')?.landed.catch(() => {});
-        await new MoveBrowserWorldModal(now, toasts).start(home);
+        await new MoveBrowserWorldModal(now, toasts).start(home, { shownName: name });
       } else {
         // The world is whole in this browser; the move is one click away (§7.5's wording).
         toasts.info(import.meta.env.VITE_ATLAS_SHELL ? appWords('file.notMoved', { name }) : `"${name}" is in Atlas and lives in this browser; it did not open, so it was not moved to your folder. Settings, This world, can move it.`);

@@ -72,6 +72,9 @@ export interface OpenWorldFileOpts {
 
 const REGISTRY_NOT_SAVED =
   import.meta.env.VITE_ATLAS_SHELL ? appWords('file.listNotSaved') : 'Atlas could not save its list of worlds in this browser, so the world file was not opened. Free some space in this browser, then try again.';
+/** The same, for a world from a take link (`fresh`): the person never had a file. */
+const REGISTRY_NOT_SAVED_TAKE =
+  import.meta.env.VITE_ATLAS_SHELL ? appWords('take.listNotSaved') : 'Atlas could not save its list of worlds in this browser, so the world from the link was not opened. Free some space in this browser, then open the link again from the page that made it.';
 
 /** World ids being opened from a file in this tab. */
 const opening = new Set<string>();
@@ -286,7 +289,7 @@ async function openFresh(read: { worldId: string; worldName: string; files: Worl
         pathHint: `browser storage/${make.dir}`,
       });
       const next = updateWorldEntry(made.next, made.entry.id, { where: 'browser' });
-      if (!saveRegistry(next)) throw new PlainError(REGISTRY_NOT_SAVED);
+      if (!saveRegistry(next)) throw new PlainError(REGISTRY_NOT_SAVED_TAKE);
       patchSlice('registry', next);
       worldId = made.entry.id;
     });

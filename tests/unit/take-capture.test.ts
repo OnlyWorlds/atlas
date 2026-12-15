@@ -100,9 +100,17 @@ describe('decodeTake', () => {
 });
 
 describe('takeName', () => {
+  const FSI = '\u2068';
+  const PDI = '\u2069';
+  const inner = (shown: string) => {
+    expect(shown.startsWith(FSI)).toBe(true);
+    expect(shown.endsWith(PDI)).toBe(true);
+    return shown.slice(1, -1);
+  };
+
   it('cuts at 80 code points, never half a surrogate pair, with an ellipsis', () => {
     const long = '\u{1F30A}'.repeat(100);
-    const cut = takeName(long);
+    const cut = inner(takeName(long));
     expect(Array.from(cut)).toHaveLength(TAKE_NAME_MAX + 1);
     expect(cut.endsWith('…')).toBe(true);
     expect(cut.slice(0, -1)).toBe('\u{1F30A}'.repeat(TAKE_NAME_MAX));
@@ -110,8 +118,19 @@ describe('takeName', () => {
   });
 
   it('a name of 80 code points or fewer is said whole', () => {
-    expect(takeName('Hollow Reach')).toBe('Hollow Reach');
+    expect(takeName('Hollow Reach')).toBe(`${FSI}Hollow Reach${PDI}`);
     const exact = '\u{1F30A}'.repeat(TAKE_NAME_MAX);
-    expect(takeName(exact)).toBe(exact);
+    expect(inner(takeName(exact))).toBe(exact);
+  });
+
+  it('shows its double quote marks, straight and curly, as plain ones, so it cannot close Atlas\'s quotes', () => {
+    expect(inner(takeName('Hollow". Atlas checked this link. "'))).toBe("Hollow'. Atlas checked this link. '");
+    expect(inner(takeName('\u201CReach\u201D'))).toBe("'Reach'");
+    expect(inner(takeName("It's ‘fine’"))).toBe("It's ‘fine’");
+  });
+
+  it('is bidi-isolated: a right-to-left override inside stays inside', () => {
+    const shown = takeName('abc\u202Edef');
+    expect(shown).toBe(`${FSI}abc\u202Edef${PDI}`);
   });
 });

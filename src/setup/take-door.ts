@@ -14,13 +14,17 @@
  *     here", never a restore, never a held seat, never a view-only copy;
  *   - during the tour it opens nothing and keeps nothing;
  *   - every refusal is one sentence of the door's own, about a link (the
- *     person never had a file), saying the world can be sent again.
+ *     person never had a file).
  *
- * The question: with a folder picker, the where-question itself, its title the
- * world's name; without one (Firefox, Safari) and in the desktop app, a card
- * with Open and Not now, whose Open asks the browser to keep worlds inside its
- * own click. A move of the address, the tour's start or a newer take puts the
- * question down, and a put-down is said.
+ * The question: with a folder picker, the where-question itself, under a
+ * fixed title, the world's name only inside its line; without one (Firefox,
+ * Safari) and in the desktop app, a card with Open and Not now, whose Open
+ * asks the browser to keep worlds inside its own click. The name is always the
+ * shown name (`takeName`: cut, its quote marks made plain, bidi-isolated). A
+ * real move of the address, the tour's start or a newer take puts the
+ * question down, and a put-down is said; a link pasted into the running tab
+ * is no move (its door puts the address back first), so a broken second link
+ * never takes down a good question.
  */
 import type { ToastManager } from '../ui/toast-manager';
 import { decodeTake, takeName, type CapturedTake } from '../core/take-capture';
@@ -31,31 +35,38 @@ import { PlainError } from '../core/plain-error';
 import { askWhereWithHome, WHERE_PUT_DOWN } from '../ui/where-choice';
 import { PublicAskModal } from '../ui/public-ask-modal';
 import { requestPersistOnFirstBrowserWorld } from './world-parent';
+import { appWords } from '../core/app-words';
 
 /** The world a take link carries is read with these limits: 16 MiB unpacked, 5,000 files. */
 export const TAKE_MAX_BYTES = 16 * 1024 * 1024;
 export const TAKE_MAX_ENTRIES = 5_000;
 export const TAKE_LIMITS = { maxBytes: TAKE_MAX_BYTES, maxEntries: TAKE_MAX_ENTRIES } as const;
 
-const SEND_AGAIN = 'Send it again from the page that made it.';
-export const TAKE_MALFORMED_LINE = `This link to open a world is not complete, so nothing was opened. ${SEND_AGAIN}`;
-export const TAKE_TOO_BIG_LINE = `The world in this link is too big to open from a link, so nothing was opened. ${SEND_AGAIN}`;
-export const TAKE_UNREADABLE_LINE = `Atlas could not read the world in this link, so nothing was opened. ${SEND_AGAIN}`;
-export const TAKE_TOUR_LINE = `Atlas cannot open the world in this link during the tour, so nothing was kept. Finish the tour, then send it again from the page that made it.`;
+const OPEN_AGAIN = 'Open the link again from the page that made it.';
+export const TAKE_MALFORMED_LINE = `This link to open a world is not complete, so nothing was opened. ${OPEN_AGAIN}`;
+/** No remedy: the same link would be refused the same way. */
+export const TAKE_TOO_BIG_LINE = 'This world is too big to open from a link, so nothing was opened.';
+export const TAKE_UNREADABLE_LINE = `Atlas could not read the world in this link, so nothing was opened. ${OPEN_AGAIN}`;
+export const TAKE_TOUR_LINE = 'Finish the tour first, then open the link again from the page that made it. Nothing was opened.';
+/** The question went down without an answer: the page moved on, the tour began, or another card took its place. */
+export const TAKE_PUT_DOWN_LINE = `Atlas moved on before you answered. ${OPEN_AGAIN}`;
+/** The open's code did not load after the answer (a tab older than a deploy): nothing was kept. */
+export const TAKE_NOT_LOADED_LINE = `Atlas could not finish opening the world from the link. Reload Atlas, then open the link again from the page that made it.`;
 
-/** The line above the choice, and the card's first sentence. */
+/** The where-question's title: fixed, so a world's name never stands in Atlas's own heading. */
+export const TAKE_TITLE = 'Open a world from a link';
+
+/** The line above the where-question's choice. `name` is the shown name (`takeName`). */
 export function takeAskLine(name: string): string {
-  return `A link carries a world named "${name}".`;
+  return `A link carries a world named "${name}". It opens as a new world of your own: choose where it lives.`;
 }
-/** The card (no folder picker, or the desktop app). */
+/** The card (no folder picker, or the desktop app). `name` is the shown name. */
 export function takeCardLine(name: string): string {
-  return `${takeAskLine(name)} It opens as a new world of your own.`;
+  return import.meta.env.VITE_ATLAS_SHELL
+    ? appWords('take.cardLine', { name })
+    : `A link carries a world named "${name}". It opens as a new world of your own, in this browser.`;
 }
-/** The question went down because the page moved on or the tour began. */
-export function takePutDownLine(name: string): string {
-  return `"${name}" from the link was not opened, because the page moved on. ${SEND_AGAIN}`;
-}
-/** The question went down because a newer take link came. */
+/** The question went down because a newer take link came. `name` is the shown name. */
 export function takeReplacedLine(name: string): string {
   return `"${name}" from the earlier link was not opened: a newer link took its place.`;
 }
@@ -117,11 +128,18 @@ export async function runTake(take: CapturedTake, toasts: ToastManager): Promise
   const answer = await ask(name, toasts);
   if (answer === 'cancel') return;
   if (answer === 'put-down') {
-    toasts.info(turn !== turns ? takeReplacedLine(name) : takePutDownLine(name));
+    toasts.info(turn !== turns ? takeReplacedLine(name) : TAKE_PUT_DOWN_LINE);
     return;
   }
-  const { openWorldBytes, TAKE_WORDS } = await import('../ui/open-world-file');
-  await openWorldBytes(async () => bytes, toasts, TAKE_WORDS, undefined, { readLimits: TAKE_LIMITS, fresh: true, where: answer });
+  let door: typeof import('../ui/open-world-file');
+  try {
+    door = await import('../ui/open-world-file');
+  } catch {
+    // Said by the door itself: the person said Open, and the world, held only here, goes.
+    toasts.error(TAKE_NOT_LOADED_LINE);
+    return;
+  }
+  await door.openWorldBytes(async () => bytes, toasts, door.TAKE_WORDS, undefined, { readLimits: TAKE_LIMITS, fresh: true, where: answer });
 }
 
 /** The one question. Nothing is kept before its answer. */
@@ -131,7 +149,7 @@ async function ask(name: string, toasts: ToastManager): Promise<Answer> {
     const mine = { putDown: () => stop.abort() };
     current = mine;
     try {
-      const a = await askWhereWithHome({ title: name, action: 'Open it', purpose: PURPOSE, toasts, line: takeAskLine(name), putDownOnMove: true, signal: stop.signal });
+      const a = await askWhereWithHome({ title: TAKE_TITLE, action: 'Open it', purpose: PURPOSE, toasts, line: takeAskLine(name), putDownOnMove: true, signal: stop.signal });
       if (a === WHERE_PUT_DOWN) return 'put-down';
       if (!a) return 'cancel';
       return a.where === 'folder' ? { home: a.home, hint: a.hint } : 'browser';
@@ -143,7 +161,7 @@ async function ask(name: string, toasts: ToastManager): Promise<Answer> {
   if (card !== 'open') return card === 'put-down' ? 'put-down' : 'cancel';
   if (!import.meta.env.VITE_ATLAS_SHELL) return 'browser';
   // The app (P13): always the home folder, asked for when none is set.
-  const a = await askWhereWithHome({ title: name, action: 'Open it', purpose: PURPOSE, toasts });
+  const a = await askWhereWithHome({ title: TAKE_TITLE, action: 'Open it', purpose: PURPOSE, toasts });
   return a?.where === 'folder' ? { home: a.home, hint: a.hint } : 'cancel';
 }
 
@@ -158,6 +176,8 @@ function askCard(name: string): Promise<'open' | 'not-now' | 'put-down'> {
     const card = new PublicAskModal({
       line: takeCardLine(name),
       dataModal: 'take-ask',
+      // A link pasted into this tab puts the address back before this card hears its hashchange: no move.
+      realMovesOnly: true,
       // Synchronous inside the click, before any await: the request needs the gesture.
       onOpen: () => {
         requestPersistOnFirstBrowserWorld();

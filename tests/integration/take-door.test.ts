@@ -15,7 +15,7 @@ import { defaultRegistry } from '../../src/core/types';
 import { TOUR_STARTED_EVENT } from '../../src/tour/tour-flag';
 import type { ToastManager } from '../../src/ui/toast-manager';
 import type { CapturedTake } from '../../src/core/take-capture';
-import { takeName } from '../../src/core/take-capture';
+import { captureTake, takeName, takePendingTake } from '../../src/core/take-capture';
 
 const openWorldBytes = vi.fn(async (..._a: unknown[]) => {});
 vi.mock('../../src/ui/open-world-file', () => ({
@@ -30,7 +30,7 @@ vi.mock('../../src/core/capabilities', async (orig) => ({
 
 const {
   runTake, TAKE_LIMITS, TAKE_MALFORMED_LINE, TAKE_TOO_BIG_LINE, TAKE_UNREADABLE_LINE, TAKE_TOUR_LINE,
-  takeAskLine, takeCardLine, takePutDownLine, takeReplacedLine,
+  takeAskLine, takeCardLine, takeReplacedLine, TAKE_PUT_DOWN_LINE, TAKE_TITLE,
 } = await import('../../src/setup/take-door');
 
 const j = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
@@ -107,13 +107,18 @@ describe('the take door refuses in its own words, keeping nothing', () => {
     expect(TAKE_LIMITS).toEqual({ maxBytes: 16 * 1024 * 1024, maxEntries: 5000 });
   });
 
-  it('every sentence speaks of a link, never a file, and says it can be sent again', () => {
-    for (const line of [TAKE_MALFORMED_LINE, TAKE_TOO_BIG_LINE, TAKE_UNREADABLE_LINE, TAKE_TOUR_LINE, takePutDownLine('W')]) {
+  it('every sentence speaks of a link, never a file; each with a remedy says to open the link again', () => {
+    for (const line of [TAKE_MALFORMED_LINE, TAKE_TOO_BIG_LINE, TAKE_UNREADABLE_LINE, TAKE_TOUR_LINE, TAKE_PUT_DOWN_LINE]) {
       expect(line).toMatch(/link/);
       expect(line).not.toMatch(/\bfile\b/);
-      expect(line).toMatch(/send it again from the page that made it/i);
+      expect(line).not.toMatch(/send it again/i);
       expect(line).not.toMatch(/\u2014/);
     }
+    for (const line of [TAKE_MALFORMED_LINE, TAKE_UNREADABLE_LINE, TAKE_PUT_DOWN_LINE]) expect(line).toMatch(/Open the link again from the page that made it\.$/);
+    // The same link would be refused the same way: no remedy that cannot work.
+    expect(TAKE_TOO_BIG_LINE).toBe('This world is too big to open from a link, so nothing was opened.');
+    expect(TAKE_TOUR_LINE).toBe('Finish the tour first, then open the link again from the page that made it. Nothing was opened.');
+    expect(TAKE_PUT_DOWN_LINE).toBe('Atlas moved on before you answered. Open the link again from the page that made it.');
   });
 
   it('during the tour it opens nothing and asks nothing', async () => {
@@ -135,15 +140,17 @@ describe('the take door refuses in its own words, keeping nothing', () => {
 });
 
 describe('the one question', () => {
-  it('with a folder picker: the where-question, the name cut by code points and set as text', async () => {
+  it('with a folder picker: the where-question under a fixed title, the shown name only inside its line, as text', async () => {
     pickerOn();
     const name = '\u{1F30A}'.repeat(70) + ' <img src=x onerror="alert(1)">';
     const cut = takeName(name);
-    expect(Array.from(cut)).toHaveLength(81);
+    expect(Array.from(cut)).toHaveLength(83);
     const run = runTake(world(worldZip(name)), T());
     await vi.waitFor(() => expect(whereAsk()).not.toBeNull());
-    expect(whereAsk()!.querySelector('.atlas-modal-title')!.textContent).toBe(cut);
+    expect(whereAsk()!.querySelector('.atlas-modal-title')!.textContent).toBe(TAKE_TITLE);
+    expect(TAKE_TITLE).toBe('Open a world from a link');
     expect(whereAsk()!.querySelector('[data-role="where-line"]')!.textContent).toBe(takeAskLine(cut));
+    expect(takeAskLine(cut)).toBe(`A link carries a world named "${cut}". It opens as a new world of your own: choose where it lives.`);
     expect(whereAsk()!.querySelector('img')).toBeNull();
     expect(openWorldBytes).not.toHaveBeenCalled();
     whereAsk()!.querySelector<HTMLInputElement>('input[name="where"][value="browser"]')!.checked = true;
@@ -170,7 +177,8 @@ describe('the one question', () => {
   it('without a folder picker: a card, and Open asks the browser to keep worlds inside its own click', async () => {
     const run = runTake(world(worldZip()), T());
     await vi.waitFor(() => expect(card()).not.toBeNull());
-    expect(card()!.querySelector('[data-role="line"]')!.textContent).toBe(takeCardLine('Hollow Reach'));
+    expect(card()!.querySelector('[data-role="line"]')!.textContent).toBe(takeCardLine(takeName('Hollow Reach')));
+    expect(takeCardLine('X')).toBe('A link carries a world named "X". It opens as a new world of your own, in this browser.');
     expect(persist).not.toHaveBeenCalled();
     card()!.querySelector<HTMLButtonElement>('[data-action="open"]')!.click();
     // Synchronously, inside the click: before any await of the door's.
@@ -207,7 +215,7 @@ describe('the one question', () => {
     document.dispatchEvent(new CustomEvent(TOUR_STARTED_EVENT));
     await b;
     expect(card()).toBeNull();
-    expect(toasts.info.mock.calls.map(c => c[0])).toEqual([takePutDownLine('Alpha'), takePutDownLine('Beta')]);
+    expect(toasts.info.mock.calls.map(c => c[0])).toEqual([TAKE_PUT_DOWN_LINE, TAKE_PUT_DOWN_LINE]);
     expect(openWorldBytes).not.toHaveBeenCalled();
   });
 
@@ -217,8 +225,8 @@ describe('the one question', () => {
     await vi.waitFor(() => expect(whereAsk()).not.toBeNull());
     const second = runTake(world(worldZip('Beta')), T());
     await first;
-    expect(toasts.info.mock.calls.map(c => c[0])).toEqual([takeReplacedLine('Alpha')]);
-    await vi.waitFor(() => expect(whereAsk()?.querySelector('.atlas-modal-title')?.textContent).toBe('Beta'));
+    expect(toasts.info.mock.calls.map(c => c[0])).toEqual([takeReplacedLine(takeName('Alpha'))]);
+    await vi.waitFor(() => expect(whereAsk()?.querySelector('[data-role="where-line"]')?.textContent).toBe(takeAskLine(takeName('Beta'))));
     expect(document.querySelectorAll('[data-modal="where-ask"]')).toHaveLength(1);
     whereAsk()!.querySelector<HTMLInputElement>('input[name="where"][value="browser"]')!.checked = true;
     whereAsk()!.querySelector<HTMLButtonElement>('[data-action="go"]')!.click();
@@ -232,11 +240,94 @@ describe('the one question', () => {
     await vi.waitFor(() => expect(card()).not.toBeNull());
     const second = runTake(world(worldZip('Beta')), T());
     await first;
-    expect(toasts.info.mock.calls.map(c => c[0])).toEqual([takeReplacedLine('Alpha')]);
-    await vi.waitFor(() => expect(card()?.querySelector('[data-role="line"]')?.textContent).toBe(takeCardLine('Beta')));
+    expect(toasts.info.mock.calls.map(c => c[0])).toEqual([takeReplacedLine(takeName('Alpha'))]);
+    await vi.waitFor(() => expect(card()?.querySelector('[data-role="line"]')?.textContent).toBe(takeCardLine(takeName('Beta'))));
     expect(document.querySelectorAll('[data-modal="take-ask"]')).toHaveLength(1);
     card()!.querySelector<HTMLButtonElement>('[data-action="not-now"]')!.click();
     await second;
     expect(openWorldBytes).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A second take pasted into a running tab arrives by a real hashchange. The
+ * app's render (`onHashChange(renderMiddle)`, registered at start) hears it
+ * first: its capture puts the address back to `#/` and starts the door. Only
+ * then does the open question hear the same event: it is no move, so the
+ * question stays, and the newer take's door decides: a good link replaces it
+ * (said as replaced), a broken one leaves it up.
+ */
+describe('a second take pasted into a running tab', () => {
+  const runs: Promise<void>[] = [];
+  const app = (): void => {
+    captureTake();
+    const t = takePendingTake();
+    if (t) runs.push(runTake(t, T()));
+  };
+  /** A link pasted into the address bar: a new entry, then the browser's hashchange. */
+  const paste = (hash: string): void => {
+    history.pushState(null, '', hash);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  };
+  const lines = () => [...toasts.info.mock.calls, ...toasts.error.mock.calls].map(c => c[0] as string);
+
+  beforeEach(() => {
+    runs.length = 0;
+    history.replaceState(null, '', '#/');
+    window.addEventListener('hashchange', app);
+  });
+  afterEach(() => { window.removeEventListener('hashchange', app); });
+
+  it('the card: a good second link replaces it, said as replaced', async () => {
+    paste('#/take/' + b64u(worldZip('Alpha')));
+    await vi.waitFor(() => expect(card()).not.toBeNull());
+    expect(location.hash).toBe('#/');
+    paste('#/take/' + b64u(worldZip('Beta')));
+    await runs[0];
+    expect(lines()).toEqual([takeReplacedLine(takeName('Alpha'))]);
+    await vi.waitFor(() => expect(card()?.querySelector('[data-role="line"]')?.textContent).toBe(takeCardLine(takeName('Beta'))));
+    expect(document.querySelectorAll('[data-modal="take-ask"]')).toHaveLength(1);
+  });
+
+  it('the card: a broken second link leaves it up, and only the broken link is said', async () => {
+    paste('#/take/' + b64u(worldZip('Alpha')));
+    await vi.waitFor(() => expect(card()).not.toBeNull());
+    paste('#/take/abc!def');
+    await runs[1];
+    expect(card()?.querySelector('[data-role="line"]')?.textContent).toBe(takeCardLine(takeName('Alpha')));
+    expect(lines()).toEqual([TAKE_MALFORMED_LINE]);
+    card()!.querySelector<HTMLButtonElement>('[data-action="open"]')!.click();
+    await runs[0];
+    expect(openWorldBytes).toHaveBeenCalledTimes(1);
+    expect(await (openWorldBytes.mock.calls[0][0] as () => Promise<Uint8Array>)()).toEqual(worldZip('Alpha'));
+  });
+
+  it('the card: a real move of the address still puts it down, said', async () => {
+    paste('#/take/' + b64u(worldZip('Alpha')));
+    await vi.waitFor(() => expect(card()).not.toBeNull());
+    paste('#/settings/general');
+    await runs[0];
+    expect(card()).toBeNull();
+    expect(lines()).toEqual([TAKE_PUT_DOWN_LINE]);
+  });
+
+  it('the where-question: a good second link replaces it, said as replaced', async () => {
+    pickerOn();
+    paste('#/take/' + b64u(worldZip('Alpha')));
+    await vi.waitFor(() => expect(whereAsk()).not.toBeNull());
+    paste('#/take/' + b64u(worldZip('Beta')));
+    await runs[0];
+    expect(lines()).toEqual([takeReplacedLine(takeName('Alpha'))]);
+    await vi.waitFor(() => expect(whereAsk()?.querySelector('[data-role="where-line"]')?.textContent).toBe(takeAskLine(takeName('Beta'))));
+  });
+
+  it('the where-question: a broken second link leaves it up', async () => {
+    pickerOn();
+    paste('#/take/' + b64u(worldZip('Alpha')));
+    await vi.waitFor(() => expect(whereAsk()).not.toBeNull());
+    paste('#/take/abc!def');
+    await runs[1];
+    expect(whereAsk()?.querySelector('[data-role="where-line"]')?.textContent).toBe(takeAskLine(takeName('Alpha')));
+    expect(lines()).toEqual([TAKE_MALFORMED_LINE]);
   });
 });

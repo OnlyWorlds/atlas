@@ -47,7 +47,11 @@ export async function readyHome(toasts: ToastManager): Promise<{ home: FileSyste
  * a caller that drops the world after a `false` cannot let the dialog say
  * it is still kept.
  */
-export type MoveLines = { success?: string } & (
+export type MoveLines = {
+  success?: string;
+  /** The world's name as the caller shows it (a take link's shown name), in the dialog and its own lines; the entry's when absent. */
+  shownName?: string;
+} & (
   | { failed?: undefined; cancelled?: undefined; left?: undefined }
   /** `left`: said after either when the move's own folder could not be removed (a caller that drops the world: no journal finishes it). */
   | { failed: string; cancelled: string; left?: (folder: string) => string }
@@ -109,7 +113,7 @@ export class MoveBrowserWorldModal extends BaseModal {
     // confirm button.
     const { cancel, confirm, progress } = this.shell(
       `<p class="atlas-modal-hint">Atlas copies the world into your OnlyWorlds folder, <code>${escapeText(ready.hint)}</code>, checks the copy, then ${import.meta.env.VITE_ATLAS_SHELL ? appWords('move.removes.frag') : 'removes it from this browser'}.</p>`,
-      `Moving "${this.world.name}" to your folder`);
+      `Moving "${lines.shownName ?? this.world.name}" to your folder`);
     cancel.addEventListener('click', () => this.cancelPressed(cancel, progress));
     confirm.hidden = true;
     this.lock(cancel, confirm, true);
@@ -161,6 +165,7 @@ export class MoveBrowserWorldModal extends BaseModal {
     lines: MoveLines = {},
   ): Promise<boolean> {
     const w = this.world;
+    const said = lines.shownName ?? w.name;
     const { cancel, confirm, progress } = els;
     appRoot()?.setAttribute('inert', '');
     progress.hidden = false;
@@ -194,7 +199,7 @@ export class MoveBrowserWorldModal extends BaseModal {
     if ((outcome && !outcome.ok ? outcome.error : refusal) instanceof MoveCancelled) {
       // The part copy is named only where the world's row survives the move, so its
       // journal can finish it: a caller with its own lines may drop the world after a false.
-      progress.textContent = (lines.cancelled ?? MOVE_CANCELLED(w.name)) + leftFolderLine(lines, outcome && !outcome.ok ? outcome.leftFolder : undefined, 'cancelled');
+      progress.textContent = (lines.cancelled ?? MOVE_CANCELLED(said)) + leftFolderLine(lines, outcome && !outcome.ok ? outcome.leftFolder : undefined, 'cancelled');
       cancel.disabled = false;
       cancel.textContent = 'Close';
       confirm.hidden = true;
@@ -203,14 +208,14 @@ export class MoveBrowserWorldModal extends BaseModal {
     }
     if (outcome?.ok) {
       this.hide();
-      this.toasts.success((lines.success ?? `"${w.name}" now lives in a folder on your drive: ${outcome.pathHint}.`)
+      this.toasts.success((lines.success ?? `"${said}" now lives in a folder on your drive: ${outcome.pathHint}.`)
         + (outcome.leftBrowserCopy ? import.meta.env.VITE_ATLAS_SHELL ? appWords('move.oldCopyLeft') : ' Its old copy in this browser is removed the next time Atlas starts.' : ''));
       return true;
     }
     if (outcome && !outcome.ok) console.warn('[atlas:move] did not finish:', outcome.error);
     const err = refusal ?? (outcome as { error: unknown }).error;
     const why = problemFor(err, { doing: 'moving this world to a folder', where: 'folder', folder: 'picked', inline: true }).sentence;
-    progress.textContent = lines.failed ? `${lines.failed} ${why}${leftFolderLine(lines, outcome && !outcome.ok ? outcome.leftFolder : undefined, 'failed')}` : refusal ? why : `${MOVE_DID_NOT_FINISH(w.name)} ${why}`;
+    progress.textContent = lines.failed ? `${lines.failed} ${why}${leftFolderLine(lines, outcome && !outcome.ok ? outcome.leftFolder : undefined, 'failed')}` : refusal ? why : `${MOVE_DID_NOT_FINISH(said)} ${why}`;
     cancel.disabled = false;
     cancel.textContent = 'Close';
     confirm.hidden = true;

@@ -17,6 +17,8 @@ const FRONT = 'https://front.example.test/create/';
 const FILE_WORLD_ID = '0192a000-aaaa-7bbb-8ccc-0000000000f1';
 const MIRA = '0192a000-aaaa-7bbb-8ccc-0000000000a1';
 const j = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
+/** The world's name as the door shows it: bidi-isolated (FSI, PDI). */
+const SHOWN = '\u2068Front World\u2069';
 
 /** The front's file: a world folder zipped, as the SDK's writer makes it. */
 function worldFile(): Uint8Array {
@@ -68,12 +70,12 @@ test('Chromium: a click on another site opens the world in the link, this browse
   await expect(ask).toBeVisible();
   // The link left the address before anything was asked.
   expect(new URL(atlas.url()).hash).toBe('#/');
-  await expect(ask.locator('.atlas-modal-title')).toHaveText('Front World');
-  await expect(ask.locator('[data-role="where-line"]')).toHaveText('A link carries a world named "Front World".');
+  await expect(ask.locator('.atlas-modal-title')).toHaveText('Open a world from a link');
+  await expect(ask.locator('[data-role="where-line"]')).toHaveText(`A link carries a world named "${SHOWN}". It opens as a new world of your own: choose where it lives.`);
   await ask.locator('input[name="where"][value="browser"]').check();
   await ask.locator('[data-action="go"]').click();
   await expect(atlas.locator('h1', { hasText: 'Front World' })).toBeVisible({ timeout: 15_000 });
-  await expect(atlas.locator('.ow-toast', { hasText: 'Opened "Front World" from the link' })).toBeVisible();
+  await expect(atlas.locator('.ow-toast', { hasText: `Opened "${SHOWN}" from the link. It lives in this browser, as a new world of your own.` })).toBeVisible();
   const got = await after(atlas);
   expect(got).toMatchObject({ n: 1, name: 'Front World', copy: null, active: true, names: ['Mira Salt'] });
   expect(got.hash).not.toContain('take');
@@ -97,7 +99,7 @@ test('Chromium: the folder answer with no home folder set asks for one, then the
   await ask.locator('input[name="where"][value="folder"]').check();
   await ask.locator('[data-action="go"]').click();
   await atlas.locator('[data-modal="home-folder"] [data-action="choose"]').click();
-  await expect(atlas.locator('.ow-toast', { hasText: '"Front World" now lives in a folder on your drive' })).toBeVisible({ timeout: 15_000 });
+  await expect(atlas.locator('.ow-toast', { hasText: `"${SHOWN}" now lives in a folder on your drive` })).toBeVisible({ timeout: 15_000 });
   const placed = await atlas.evaluate(async () => {
     const s = (window as any).__atlasTestApi.getState();
     const e = s.registry.worlds[0];
@@ -114,7 +116,7 @@ test('@firefox Firefox: a click on another site opens the world in the link from
   const card = atlas.locator('[data-modal="take-ask"]');
   await expect(card).toBeVisible();
   expect(new URL(atlas.url()).hash).toBe('#/');
-  await expect(card.locator('[data-role="line"]')).toHaveText('A link carries a world named "Front World". It opens as a new world of your own.');
+  await expect(card.locator('[data-role="line"]')).toHaveText(`A link carries a world named "${SHOWN}". It opens as a new world of your own, in this browser.`);
   await card.locator('[data-action="open"]').click();
   await expect(atlas.locator('h1', { hasText: 'Front World' })).toBeVisible({ timeout: 15_000 });
   const got = await after(atlas);
