@@ -457,9 +457,11 @@ jobs:
           echo "::add-mask::$OW_WALK_PASSWORD"
           export OW_WALK_PASSWORD
           xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/port-update/run-deb.mjs pkexec "$RUNNER_TEMP/deb-evidence" ok
-      # The same with Escape in the dialog: what the updater does next and what the app does (a
-      # measure, never blocking)
-      - name: the .deb's update through pkexec's dialog (Cancel, a measure)
+      # The same with Escape in the dialog: the install fails, and the app says so and keeps the update
+      # offered (its offer again, the reason first); Later pressed there, N still N and whole; then the
+      # person's close installs it through the dialog again (the password and OK), and the next start
+      # is N+1, the .deb downloaded once. Not blocking until green twice
+      - name: the .deb's update through pkexec's dialog (Cancel, then the offer again)
         id: pkexec-cancel
         if: ${{ !cancelled() }}
         continue-on-error: true
@@ -469,11 +471,11 @@ jobs:
           echo "::add-mask::$OW_WALK_PASSWORD"
           export OW_WALK_PASSWORD
           xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/port-update/run-deb.mjs pkexec "$RUNNER_TEMP/deb-evidence" cancel
-      - name: the Cancel road's warning (a measure, never blocking)
+      - name: the Cancel road's warning (not blocking yet)
         if: ${{ !cancelled() && steps.pkexec-cancel.outcome == 'failure' }}
         run: |
-          echo "::warning title=The .deb's update, Cancel in pkexec's dialog::not as measured before (deb-pkexec-cancel.txt in the evidence artifact; a measure, never blocking)"
-          echo "### The .deb's update, Cancel in pkexec's dialog: not as measured before (a measure)" >>"$GITHUB_STEP_SUMMARY"
+          echo "::warning title=The .deb's update, Cancel in pkexec's dialog::not green (deb-pkexec-cancel.txt in the evidence artifact; not blocking yet)"
+          echo "### The .deb's update, Cancel in pkexec's dialog: not green (not blocking yet)" >>"$GITHUB_STEP_SUMMARY"
       - name: the evidence (text and pictures, never a run file)
         if: always()
         uses: actions/upload-artifact@v4
