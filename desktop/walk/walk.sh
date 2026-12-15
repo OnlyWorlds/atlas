@@ -52,6 +52,8 @@ case "$1" in
     only=()
     tap="walk"
     [ "${2:-}" = wayland ] && t=walk/wayland.test.mjs && tap="wayland${3:+-$3}"
+    # the update's Restart pressed while a close is under way (the deb job: OW_WALK_BIN the .deb's)
+    [ "${2:-}" = update-gate ] && t=walk/update-gate.test.mjs && tap="update-gate"
     [ "${2:-}" = wayland ] && [ -n "${3:-}" ] && only=(--test-name-pattern="^(${3})\\. ")
     # an installed program (OW_WALK_BIN, the .deb's): the first screen, Explore and a world in a
     # folder, or the cases named (walk.sh walk installed 1: the first screen alone)
@@ -63,7 +65,7 @@ case "$1" in
     node walk/views.mjs "$2"
     ;;
   *)
-    echo "usage: walk.sh walk [wayland|installed] | views x11|x11-scale2|wayland" >&2
+    echo "usage: walk.sh walk [wayland|installed|update-gate] | views x11|x11-scale2|wayland" >&2
     exit 2
     ;;
 esac
