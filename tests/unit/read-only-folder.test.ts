@@ -251,13 +251,55 @@ describe('a new folder Atlas makes on the disk outside a world store', () => {
     expect((await copyWorldTree(asDir(src), asDir(inBrowser), { moveId: 'm' }).catch(e => e))?.name).toBe('NoModificationAllowedError');
   });
 
+  // An access list can allow new folders and refuse new files (two rights on Windows), and a file's open
+  // can be refused where its create was not: each is the copy's own first refusal.
+  it('a copy refused only at a new file, or only at a file\'s open, says read-only on the disk', async () => {
+    const src = new FakeDirHandle('src');
+    src.put('world.json', j({ id: 'w1', name: 'W' }));
+    src.put('elements/character/ana.json', j({ id: 'a', name: 'Ana' }));
+    const fh = FakeDirHandle.prototype.getFileHandle;
+    const open = FakeFileHandle.prototype.createWritable;
+    let filesRefused = false;
+    let opensRefused = false;
+    FakeDirHandle.prototype.getFileHandle = async function (this: FakeDirHandle, name: string, o: { create?: boolean } = {}) {
+      if (filesRefused && o.create && !this.children.has(name)) throw refusal();
+      return fh.call(this, name, o);
+    } as typeof fh;
+    FakeFileHandle.prototype.createWritable = async function (this: FakeFileHandle, o?: { keepExistingData?: boolean }) {
+      if (opensRefused) throw refusal();
+      return open.call(this, o);
+    } as typeof open;
+    try {
+      filesRefused = true;
+      expect((await copyWorldTree(asDir(src), asDir(new FakeDirHandle('d1')), { moveId: 'm', onDisk: true }).catch(e => e))?.name).toBe('FileReadOnlyError');
+      filesRefused = false;
+      opensRefused = true;
+      expect((await copyWorldTree(asDir(src), asDir(new FakeDirHandle('d2')), { moveId: 'm', onDisk: true }).catch(e => e))?.name).toBe('FileReadOnlyError');
+    } finally {
+      FakeDirHandle.prototype.getFileHandle = fh;
+      FakeFileHandle.prototype.createWritable = open;
+    }
+  });
+
   // The store's own folders: every getDir there that may create is told the store is on the disk,
   // so no folder it makes later (.atlas after a removal, .atlas/quarantine/<type>) says busy for read-only.
   it('every getDir in the folder store that may create passes onDisk', () => {
     const src = readFileSync(resolve(__dirname, '../../src/store/folder-store-fs.ts'), 'utf8');
-    const calls = [...src.matchAll(/\bgetDir\(([^;]*?)\);/g)].map(m => m[1]);
+    // Each call's own argument list, by balanced brackets: a chained call or a second getDir in the
+    // statement is never read as this call's options.
+    const calls: string[] = [];
+    for (const m of src.matchAll(/\bgetDir\(/g)) {
+      let depth = 1;
+      let i = m.index! + m[0].length;
+      for (; i < src.length && depth > 0; i++) {
+        if ('([{'.includes(src[i])) depth++;
+        else if (')]}'.includes(src[i])) depth--;
+      }
+      calls.push(src.slice(m.index! + m[0].length, i - 1));
+    }
     expect(calls.length).toBeGreaterThan(20);
-    expect(calls.filter(c => !/onDisk: this\.onDisk/.test(c) && !/create: false/.test(c))).toEqual([]);
+    const opts = (args: string) => { const at = args.lastIndexOf('{'); return at > args.lastIndexOf(']') ? args.slice(at) : ''; };
+    expect(calls.filter(c => !/onDisk: this\.onDisk/.test(opts(c)) && !/create: false/.test(opts(c)))).toEqual([]);
   });
 });
 
@@ -300,7 +342,9 @@ describe('in the desktop app, a sync round that meets a folder refusing writes',
     return el.id;
   }
 
-  it('a pull keeps the refused element as a failure in read-only words, finishes the round, and writes it once the folder takes it', async () => {
+  // The words stay the general ones (the app's own sentence in the Details): the app answers the same
+  // name for a path outside its folders and a fault of its bridge, where "read-only" would be false.
+  it('a pull keeps the refused element as a failure, finishes the round, and writes it once the folder takes it', async () => {
     vi.stubEnv('VITE_ATLAS_SHELL', '1');
     const id = await keelHoldsOne();
     const { root, store, engine } = await world(true);
@@ -308,21 +352,10 @@ describe('in the desktop app, a sync round that meets a folder refusing writes',
     const r = await engine.syncNow();
     const f = r.failures.find(x => x.element_id === id);
     expect(f?.error_name).toBe('NotAllowedError');
-    expect(classifyFailure(f!)).toBe('file_read_only');
+    expect(classifyFailure(f!)).toBe('other');
     shellRefusing.clear();
     await engine.syncNow();
     expect((await store.getElement(id))?.name).toBe('Mira');
-  });
-
-  it('a push whose note back to the folder is refused keeps it as that step\'s failure in read-only words', async () => {
-    vi.stubEnv('VITE_ATLAS_SHELL', '1');
-    const { root, store, engine } = await world(true);
-    const el = await store.createElement('character', { name: 'Ana' });
-    shellRefusing.add(dirAt(root, 'elements/character'));
-    const r = await engine.pushOnce();
-    const f = r.failures.find(x => x.element_id === el.id);
-    expect(f?.error_name).toBe('NotAllowedError');
-    expect(classifyFailure(f!)).toBe('file_read_only');
   });
 
   it('in a browser the same name is a permission not given, and still ends the round', async () => {

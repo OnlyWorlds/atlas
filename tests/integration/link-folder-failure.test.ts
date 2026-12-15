@@ -101,6 +101,15 @@ describe('a folder link that fails before its commit point', () => {
     expect([...home.children.keys()]).toEqual([]);
   });
 
+  // #3034: a read-only folder refuses a new entry with NoModificationAllowedError (Chrome 158, measured).
+  it('a home folder that refuses the world\'s new folder says read-only, and nothing is made', async () => {
+    vi.spyOn(home, 'getDirectoryHandle').mockImplementation(async () => { throw new DOMException('refused', 'NoModificationAllowedError'); });
+    const err = await link().catch((e: unknown) => e);
+    expect((err as { name?: string }).name).toBe('FileReadOnlyError');
+    expect(opened.length).toBe(0);
+    expect([...home.children.keys()]).toEqual([]);
+  });
+
   it('a world.json that cannot be written closes the store it opened', async () => {
     vi.spyOn(MockFolderStore.prototype, 'writeWorldMeta').mockRejectedValueOnce(new Error('disk full'));
     await expect(link()).rejects.toThrow('disk full');

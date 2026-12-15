@@ -62,14 +62,14 @@ export const CHANGELOG: ChangelogRelease[] = [
     entries: [
       {
         id: 'read-only-folder-new-folders',
-        title: 'A read-only folder says so when Atlas makes a folder in it',
-        body: 'In the browser, when you chose a folder for your worlds, made a new world there, or moved a world from the browser into a folder, and that folder on your computer did not let new folders be made in it, Atlas said another program was using a file. It now says the folder is read-only, as it already did for a new element.',
+        title: 'A read-only folder says so when Atlas makes a folder or file in it',
+        body: 'In the browser, when you chose a folder for your worlds, made a new world there, brought a world down from OnlyWorlds into it, or moved a world from the browser into a folder, and that folder on your computer did not let new folders or files be made in it, Atlas said another program was using a file. It now says the folder is read-only, as it already did for a new element.',
         tags: ['folder'],
       },
       {
         id: 'desktop-sync-read-only-folder',
         title: 'In the desktop app, sync goes on past a folder that does not let a change be saved',
-        body: 'When a world\'s folder on your computer did not let a newer copy from OnlyWorlds be saved in it, sync stopped there and the rest of it waited. Sync now goes on with the rest, and says that the folder, or a file in it, is read-only, so you can make it writable. Changes you sent to OnlyWorlds now say the same when the folder could not note them.',
+        body: 'When a world\'s folder on your computer did not let a newer copy from OnlyWorlds be saved in it, sync stopped there and the rest of it waited. Sync now goes on with the rest, says that a change could not sync, and tries the refused one again next time.',
         tags: ['desktop', 'sync', 'folder'],
       },
     ],
