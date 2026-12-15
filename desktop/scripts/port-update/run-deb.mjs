@@ -18,6 +18,17 @@
 //                                                            or kdialog, then sudo, read by the road
 //                                                            each took), back as N+1
 //   node scripts/port-update/run-deb.mjs remove  <evidence>  `apt-get remove`: what goes, what stays
+//   node scripts/port-update/run-deb.mjs pkexec  <evidence> ok|cancel
+//                                                            (under a display) N installed again,
+//                                                            then run by a test user (an
+//                                                            administrator in polkit's sense, its
+//                                                            password made by the step, in
+//                                                            OW_WALK_PASSWORD, never printed) in a
+//                                                            login session of its own with
+//                                                            polkit-gnome's authentication agent:
+//                                                            the update's install meets the agent's
+//                                                            dialog, the password typed and Return
+//                                                            pressed (ok), or Escape (cancel)
 // Text and pictures only go to the evidence folder, never a run file.
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -39,12 +50,13 @@ const PAIR = join(DESKTOP, 'out', 'port-update');
 const debOf = (v) => join(PAIR, v, `OnlyWorlds_${v}_amd64.deb`);
 const appImageOf = (v) => join(PAIR, v, `OnlyWorlds_${v}_amd64.AppImage`);
 const [phase, EVIDENCE] = process.argv.slice(2);
-if (!['build', 'install', 'update', 'remove'].includes(phase) || !EVIDENCE) {
-  console.log('usage: run-deb.mjs build|install|update|remove <evidence folder>');
+if (!['build', 'install', 'update', 'remove', 'pkexec'].includes(phase) || !EVIDENCE) {
+  console.log('usage: run-deb.mjs build|install|update|remove|pkexec <evidence folder> [ok|cancel]');
   process.exit(2);
 }
 mkdirSync(EVIDENCE, { recursive: true });
-const M = join(EVIDENCE, `deb-${phase}.txt`);
+const ANSWER = phase === 'pkexec' ? (process.argv[4] || 'ok') : '';
+const M = join(EVIDENCE, `deb-${phase}${ANSWER ? '-' + ANSWER : ''}.txt`);
 writeFileSync(M, '');
 const say = (...a) => { const l = a.map(x => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '); console.log(l); appendFileSync(M, l + '\n'); };
 let fail = 0;
@@ -129,28 +141,7 @@ if (phase === 'update') {
   // the road the updater takes (pkexec, then zenity or kdialog, then sudo): each of these that the
   // system has is reached through a stand-in first on the PATH that writes its call and its exit,
   // then runs the real one with the same arguments and input
-  const road = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), 'deb-road-'));
-  const roadLog = join(road, 'calls.log');
-  writeFileSync(join(road, 'stand-in'), [
-    '#!/bin/bash',
-    'name="$(basename "$0")"',
-    'real=""',
-    'IFS=: read -ra dirs <<<"$PATH"',
-    `for d in "\${dirs[@]}"; do [ "$d" = "${road}" ] && continue; [ -x "$d/$name" ] && { real="$d/$name"; break; }; done`,
-    `echo "$(date +%T.%N) $name $*" >>"${roadLog}"`,
-    '"$real" "$@"',
-    's=$?',
-    `echo "$(date +%T.%N) $name exited $s" >>"${roadLog}"`,
-    'exit $s',
-    '',
-  ].join('\n'));
-  chmodSync(join(road, 'stand-in'), 0o755);
-  const roads = {};
-  for (const n of ['pkexec', 'zenity', 'kdialog', 'sudo']) {
-    const where = bash('command -v "$1" || true', n).stdout.trim();
-    roads[n] = where || 'absent';
-    if (where) symlinkSync(join(road, 'stand-in'), join(road, n));
-  }
+  const { road, roadLog, roads } = makeRoad(mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), 'deb-road-')));
   say(`the updater's roads on this system: ${Object.entries(roads).map(([k, v]) => `${k} ${v}`).join(', ')}; a polkit authentication agent running: ${bash('ps -eo comm= | grep -E "polkit.*(agent|auth)|lxpolkit|xfce-polkit" | sort -u | tr "\\n" " "').stdout.trim() || 'none'}`);
   const data = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), 'deb-update-data-'));
   const versionFile = join(data, 'version.txt');
@@ -233,8 +224,176 @@ if (phase === 'remove') {
   say(`what apt says it left (config files, folders not empty): ${(r.stdout.match(/^dpkg: warning: .*$/gm) || []).join(' | ') || 'nothing'}`);
 }
 
-say(`${phase}: ${fail ? 'FAILED' : 'every check held'}`);
+if (phase === 'pkexec') {
+  const USER = 'owwalk';
+  const AGENT = '/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1';
+  const password = process.env.OW_WALK_PASSWORD;
+  if (!password || !existsSync(AGENT)) { say(`refused: ${!password ? 'OW_WALK_PASSWORD is not set' : AGENT + ' is not installed'}`); process.exit(1); }
+  // N installed again, as root (the road starts from N, whatever the steps before left)
+  const copy = join(tmpdir(), `OnlyWorlds_${N}_amd64.deb`);
+  writeFileSync(copy, readFileSync(debOf(N)));
+  chmodSync(copy, 0o644);
+  const back = sh('sudo', ['dpkg', '-i', copy]);
+  rmSync(copy);
+  const pkg = PKG();
+  check(back.status === 0 && installedVersion(pkg) === `install ok installed|${N}`, `N installed for this road: dpkg says ${pkg} ${installedVersion(pkg)}`);
+  const bin = sh('dpkg', ['-L', pkg]).stdout.split('\n').find(f => f.startsWith('/usr/bin/'));
+  // the test user: an administrator in polkit's sense (the sudo group, Ubuntu's AdminIdentities),
+  // its password given to chpasswd on its input, never on a command line or in a log
+  if (sh('id', [USER]).status !== 0) sh('sudo', ['useradd', '-m', '-s', '/bin/bash', '-G', 'sudo', USER]);
+  const pw = sh('sudo', ['chpasswd'], { input: `${USER}:${password}\n` });
+  check(pw.status === 0, `the test user ${USER}: groups ${sh('id', ['-nG', USER]).stdout.trim()}; its password set (${pw.status === 0 ? 'chpasswd exit 0' : 'chpasswd failed'})`);
+  sh('xhost', [`+SI:localuser:${USER}`]);
+  say(`polkit: ${sh('dpkg-query', ['-W', '-f=${Version}', 'policykit-1']).stdout.trim()}, polkitd ${sh('systemctl', ['is-active', 'polkit']).stdout.trim()}; the agent: ${AGENT}; admin identities: ${bash('cat /etc/polkit-1/localauthority.conf.d/*.conf 2>/dev/null | grep -i "^AdminIdentities" | tr "\\n" " "').stdout.trim()}`);
+  // one folder the test user can reach: the stand-ins, the data folder, the session's files
+  const shared = mkdtempSync(join('/tmp', `ow-pkexec-${ANSWER}-`));
+  chmodSync(shared, 0o777);
+  const { road, roadLog, roads } = makeRoad(join(shared, 'road'));
+  chmodSync(road, 0o777);
+  writeFileSync(roadLog, '');
+  chmodSync(roadLog, 0o666);
+  say(`the updater's roads for the test user: ${Object.entries(roads).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+  const data = join(shared, 'data');
+  mkdirSync(data);
+  chmodSync(data, 0o777);
+  const versionFile = join(data, 'version.txt');
+  const readVersion = () => (existsSync(versionFile) ? readFileSync(versionFile, 'utf8').trim() : '');
+  const updateLog = () => (existsSync(join(data, 'update.log')) ? readFileSync(join(data, 'update.log'), 'utf8') : '');
+  const served = await serveFeed(N1, { 'linux-x86_64-appimage': appImageOf(N1), 'linux-x86_64-deb': debOf(N1) });
+  const vars = { PATH: `${road}:/usr/local/bin:/usr/bin:/bin`, DISPLAY: process.env.DISPLAY, OW_DESKTOP_DATA_DIR: data, OW_DESKTOP_VERSION_FILE: versionFile, OW_DESKTOP_UPDATE_FEED: served.url, OW_DESKTOP_UPDATE_PRESS: 'restart', OW_DESKTOP_OPEN_LOG_ONLY: '1', NO_AT_BRIDGE: '1' };
+  writeFileSync(join(shared, 'app.env'), Object.entries(vars).map(([k, v]) => `${k}='${v}'`).join('\n') + '\n');
+  // the session: logind's (systemd-run with PAM's login stack), its own D-Bus, the agent in it, then
+  // the app, run from its installed path; the session stays while any of its programs runs
+  writeFileSync(join(shared, 'session.sh'), [
+    '#!/usr/bin/env bash',
+    `cd "${shared}"`,
+    `{ echo "$(whoami) session ${'$'}{XDG_SESSION_ID:-none} class ${'$'}{XDG_SESSION_CLASS:-none}"; cat /proc/self/cgroup; } >session.txt 2>&1`,
+    'exec dbus-run-session -- bash -c \'',
+    `  "${AGENT}" >agent.log 2>&1 &`,
+    '  sleep 3',
+    '  echo "the agent: pid $! $(ps -o comm= -p $!)" >>session.txt',
+    '  set -a; . ./app.env; set +a',
+    `  "${bin}" >>app.log 2>&1 &`,
+    // by the program's name (pgrep -x), never -f: this script's own text names the program too
+    `  sleep 5; while pgrep -u "$(id -u)" -x "${bin.split('/').pop().slice(0, 15)}" >/dev/null; do sleep 1; done`,
+    '\'',
+    '',
+  ].join('\n'));
+  chmodSync(join(shared, 'session.sh'), 0o755);
+  const unit = `ow-pkexec-${ANSWER}-${process.pid}`;
+  const started = sh('sudo', ['systemd-run', `--uid=${USER}`, '-p', 'PAMName=login', `--unit=${unit}`, '--collect', '--', join(shared, 'session.sh')]);
+  say(`the session: ${(started.stdout + started.stderr).trim()}`);
+  const appPids = () => bash('pgrep -u "$1" -x "$2" || true', USER, bin.split('/').pop().slice(0, 15)).stdout.split(/\s+/).filter(Boolean).map(Number);
+  check(await until(() => readVersion() === `version ${N}`, 60000, 'N\'s start'), `N started as ${readVersion() || 'nothing'} (read from the app), run by ${USER}`);
+  say(readFileSync(join(shared, 'session.txt'), 'utf8').trim());
+  const nPids = appPids();
+  await sleep(3000);
+  picture(`deb-pkexec-${ANSWER}-1-n-running.png`);
+  // the install asks for an administrator: the agent's dialog, found on the screen by its title
+  let dialog = '';
+  await until(() => { dialog = bash('xdotool search --onlyvisible --name "^Authenticate$" 2>/dev/null | head -1').stdout.trim(); return Boolean(dialog) || /install failed|refused|installed: restarting/.test(updateLog()); }, 180000, 'the agent\'s dialog');
+  say(`update.log until the dialog:\n${updateLog().trim()}`);
+  check(Boolean(dialog), `the agent's dialog shows: window ${dialog || 'none'}, titled "${dialog ? sh('xdotool', ['getwindowname', dialog]).stdout.trim() : ''}"`);
+  await sleep(1000);
+  picture(`deb-pkexec-${ANSWER}-2-the-dialog.png`);
+  if (dialog) {
+    // a person's hand: the pointer in the dialog, its keyboard focus, then the keys (XTEST)
+    sh('xdotool', ['mousemove', '--window', dialog, '40', '40']);
+    sh('xdotool', ['windowfocus', dialog]);
+    await sleep(500);
+    if (ANSWER === 'ok') {
+      sh('xdotool', ['type', '--delay', '40', '--file', '-'], { input: password });
+      await sleep(400);
+      picture(`deb-pkexec-${ANSWER}-3-typed.png`);
+      sh('xdotool', ['key', 'Return']);
+      say('the password typed into the dialog and Return pressed');
+    } else {
+      sh('xdotool', ['key', 'Escape']);
+      say('Escape pressed in the dialog');
+    }
+  }
+  if (ANSWER === 'ok') {
+    check(await until(() => /installed: restarting|install failed/.test(updateLog()), 90000, 'the install'), 'the install settled');
+    check(/installed: restarting/.test(updateLog()), 'the offer was taken and N+1 installed');
+    check(await until(() => readVersion() === `version ${N1}`, 90000, 'N+1\'s start'), `the app came back as ${readVersion() || 'nothing'} (read from the app)`);
+    check(installedVersion(pkg) === `install ok installed|${N1}`, `dpkg says ${pkg} ${installedVersion(pkg)}`);
+    check(await until(() => nPids.every(p => !appPids().includes(p)), 20000, 'N to end'), `N's process (${nPids.join(', ')}) ended after the relaunch; N+1's: ${appPids().join(', ')}`);
+    await sleep(6000);
+    picture(`deb-pkexec-${ANSWER}-4-n1-running.png`);
+  } else {
+    // the measure: what the updater does after the dialog is dismissed, and what the app does
+    await until(() => /install failed|installed: restarting/.test(updateLog()), 60000, 'the install to settle');
+    await sleep(5000);
+    picture(`deb-pkexec-${ANSWER}-3-after.png`);
+  }
+  const calls = readFileSync(roadLog, 'utf8').trim();
+  say(`the road the install took (each call and its exit, in order):\n${calls || '(no call reached a stand-in)'}`);
+  say(`update.log:\n${updateLog().trim()}`);
+  const tmpLeft = readdirSync('/tmp').filter(n => /^tauri_deb_update/.test(n));
+  const cacheLeft = bash('sudo ls -1 "$1" 2>/dev/null | grep "^tauri_deb_update" || true', `/home/${USER}/.cache`).stdout.trim();
+  if (ANSWER === 'ok') {
+    check(/ pkexec dpkg -i /.test(calls) && / pkexec exited 0/.test(calls), 'the install ran dpkg -i through pkexec and it exited 0');
+    check(!/ sudo /.test(calls), 'sudo was never called');
+    check(/no newer build/.test(updateLog()) || await until(() => /no newer build/.test(updateLog()), 60000, 'N+1\'s own check'), 'N+1 asked the feed and found nothing newer');
+    check(served.taken().includes('linux-x86_64-deb') && !served.taken().includes('linux-x86_64-appimage'), `the .deb install took the .deb (downloaded: ${served.taken().join(', ')})`);
+  } else {
+    const running = appPids();
+    const win = running.map(p => sh('xdotool', ['search', '--onlyvisible', '--pid', String(p)]).stdout.trim()).find(Boolean) || '';
+    say(`the Cancel road, read: pkexec ${(calls.match(/ pkexec exited (\d+)/) || [])[1] ?? 'not called'}; zenity ${/ zenity /.test(calls) ? 'called' : roads.zenity === 'absent' ? 'absent' : 'not called'}; kdialog ${/ kdialog /.test(calls) ? 'called' : roads.kdialog === 'absent' ? 'absent' : 'not called'}; sudo ${(calls.match(/ sudo exited (\d+)/) || [])[1] ? 'exited ' + calls.match(/ sudo exited (\d+)/)[1] : 'not called'}; the app's line: ${(updateLog().match(/^(install failed.*|installed: restarting|waiting.*)$/m) || ['none'])[0]}; N's process ${running.join(', ') || 'gone'} (${nPids.every(p => running.includes(p)) ? 'the same as before the dialog' : 'not the same'}), its window ${win || 'none'}; the version ${readVersion()}; dpkg ${installedVersion(pkg)}`);
+    check(nPids.length > 0 && nPids.every(p => running.includes(p)) && Boolean(win), 'N keeps running, its window shown');
+    check(readVersion() === `version ${N}` && installedVersion(pkg) === `install ok installed|${N}`, 'N is still N, by the app and by dpkg');
+    if (win) {
+      // whole: it still answers, its window closes through the gate
+      sh('python3', [join(DESKTOP, 'walk', 'lib', 'x.py'), 'close', win]);
+      check(await until(() => appPids().length === 0, 30000, 'N to end at its close'), 'N ended at its close after the Cancel (WM_DELETE_WINDOW)');
+    }
+  }
+  check(tmpLeft.length === 0 && !cacheLeft, `nothing of the download left in /tmp or the test user's cache${tmpLeft.length || cacheLeft ? ': ' + [...tmpLeft, cacheLeft].filter(Boolean).join(', ') : ''}`);
+  // the end: N+1 (or what still runs) closed as a person closes it, then the session's unit stopped
+  for (const p of appPids()) {
+    const win = sh('xdotool', ['search', '--onlyvisible', '--pid', String(p)]).stdout.trim().split(/\s+/)[0];
+    if (win) sh('python3', [join(DESKTOP, 'walk', 'lib', 'x.py'), 'close', win]);
+  }
+  if (ANSWER === 'ok') check(await until(() => appPids().length === 0, 30000, 'N+1 to end'), 'N+1 ended at its close (WM_DELETE_WINDOW)');
+  sh('sudo', ['systemctl', 'stop', unit]);
+  for (const f of ['agent.log', 'app.log', 'session.txt']) if (existsSync(join(shared, f))) writeFileSync(join(EVIDENCE, `deb-pkexec-${ANSWER}-${f.replace('.txt', '.log')}`), readFileSync(join(shared, f)));
+  say('requests at the feed:', served.seen.map(r => r.url));
+  served.close();
+}
+
+say(`${phase}${ANSWER ? ' ' + ANSWER : ''}: ${fail ? 'FAILED' : 'every check held'}`);
 process.exit(fail);
+
+/**
+ * The stand-ins for the updater's roads (pkexec, then zenity or kdialog, then sudo): each one the
+ * system has is reached through a stand-in first on the PATH that writes its call and its exit,
+ * then runs the real one with the same arguments and input.
+ */
+function makeRoad(road) {
+  mkdirSync(road, { recursive: true });
+  const roadLog = join(road, 'calls.log');
+  writeFileSync(join(road, 'stand-in'), [
+    '#!/bin/bash',
+    'name="$(basename "$0")"',
+    'real=""',
+    'IFS=: read -ra dirs <<<"$PATH"',
+    `for d in "\${dirs[@]}"; do [ "$d" = "${road}" ] && continue; [ -x "$d/$name" ] && { real="$d/$name"; break; }; done`,
+    `echo "$(date +%T.%N) $name $*" >>"${roadLog}"`,
+    '"$real" "$@"',
+    's=$?',
+    `echo "$(date +%T.%N) $name exited $s" >>"${roadLog}"`,
+    'exit $s',
+    '',
+  ].join('\n'));
+  chmodSync(join(road, 'stand-in'), 0o755);
+  const roads = {};
+  for (const n of ['pkexec', 'zenity', 'kdialog', 'sudo']) {
+    const where = bash('command -v "$1" || true', n).stdout.trim();
+    roads[n] = where || 'absent';
+    if (where) symlinkSync(join(road, 'stand-in'), join(road, n));
+  }
+  return { road, roadLog, roads };
+}
 
 function picture(name) {
   const r = sh('import', ['-window', 'root', join(EVIDENCE, name)]);
