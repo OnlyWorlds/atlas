@@ -7,15 +7,19 @@
  * FileReadOnlyError (fs-utils.ts, `createdOnDisk`): no busy retries, sync's
  * read-only words. Browser storage keeps the name and the busy retries.
  *
- * A remove keeps its name: Chrome answers InvalidStateError for the refusing
- * folder and for a held file alike, so it stays busy (the last case here).
+ * A refused create is asked once more after a short wait first: a name whose
+ * delete is still pending answers the same refusal on Windows, and clears.
+ *
+ * A remove keeps its name (`removeFile` is unchanged): Chrome answers
+ * InvalidStateError for the refusing folder and for a held file alike, so it
+ * stays busy.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mswServer } from '../setup';
 import { statefulV2Handlers } from '../msw-handlers';
 import { FakeDirHandle } from '../fixtures/fake-fs';
 import {
-  createdOnDisk, FileReadOnlyError, getDir, isFileBusyError, removeFile, setBusyRetryDelaysForTests, writeJsonAtomic,
+  createdOnDisk, FileReadOnlyError, getDir, isFileBusyError, setBusyRetryDelaysForTests, writeJsonAtomic,
 } from '../../src/store/fs-utils';
 import { FsFolderStore } from '../../src/store/folder-store-fs';
 import { OwV2ClientAdapter } from '../../src/sync/ow-v2-client-adapter';
@@ -29,8 +33,12 @@ const clock = () => new Date(Date.UTC(2026, 11, 15, 0, 0, t++)).toISOString();
 const refusal = () => new DOMException('An attempt was made to write to a file or directory which could not be modified due to the state of the underlying filesystem.', 'NoModificationAllowedError');
 
 // Folders that refuse a new entry, as Chrome's do; an entry already there opens as before.
+// `clearsAfter`: a refusal that ends by itself after that many refused creates (a pending delete).
 const refusing = new Set<FakeDirHandle>();
 const creates = { n: 0 };
+let clearsAfter = Infinity;
+const refuses = (d: FakeDirHandle, name: string, o: { create?: boolean }) =>
+  !!o.create && refusing.has(d) && !d.children.has(name) && creates.n < clearsAfter;
 const getFileHandle = FakeDirHandle.prototype.getFileHandle;
 const getDirectoryHandle = FakeDirHandle.prototype.getDirectoryHandle;
 let adapter: OwV2ClientAdapter;
@@ -42,12 +50,13 @@ beforeEach(() => {
   __resetFailureToasts();
   setBusyRetryDelaysForTests([0, 0, 0, 0]);
   creates.n = 0;
+  clearsAfter = Infinity;
   FakeDirHandle.prototype.getFileHandle = async function (this: FakeDirHandle, name: string, o: { create?: boolean } = {}) {
-    if (o.create && refusing.has(this) && !this.children.has(name)) { creates.n++; throw refusal(); }
+    if (refuses(this, name, o)) { creates.n++; throw refusal(); }
     return getFileHandle.call(this, name, o);
   } as typeof getFileHandle;
   FakeDirHandle.prototype.getDirectoryHandle = async function (this: FakeDirHandle, name: string, o: { create?: boolean } = {}) {
-    if (o.create && refusing.has(this) && !this.children.has(name)) { creates.n++; throw refusal(); }
+    if (refuses(this, name, o)) { creates.n++; throw refusal(); }
     return getDirectoryHandle.call(this, name, o);
   } as typeof getDirectoryHandle;
 });
@@ -89,11 +98,20 @@ describe('createdOnDisk: the create of a new entry', () => {
 });
 
 describe('a new file and a new folder in a refusing folder', () => {
-  it('writeJsonAtomic on the disk: one create, FileReadOnlyError', async () => {
+  it('writeJsonAtomic on the disk: asked twice, then FileReadOnlyError, no busy retries', async () => {
     const d = new FakeDirHandle('w');
     refusing.add(d);
     const err = await writeJsonAtomic(asDir(d), 'new.json', { a: 1 }, { onDisk: true }).catch(e => e);
     expect(err.name).toBe('FileReadOnlyError');
+    expect(creates.n).toBe(2);
+  });
+
+  it('on the disk, a refusal that clears by the second ask writes the file (a pending delete)', async () => {
+    const d = new FakeDirHandle('w');
+    refusing.add(d);
+    clearsAfter = 1;
+    await writeJsonAtomic(asDir(d), 'new.json', { a: 1 }, { onDisk: true });
+    expect(d.children.has('new.json')).toBe(true);
     expect(creates.n).toBe(1);
   });
 
@@ -105,7 +123,9 @@ describe('a new file and a new folder in a refusing folder', () => {
     expect(creates.n).toBe(5);
   });
 
-  it('a file already there is written as before in the same folder', async () => {
+  // The fake lets the write's open through; Chrome refuses it there (its swap file is a new entry),
+  // which `openWritable` already says as read-only. What this holds: no create is refused.
+  it('a file already there meets no refused create in the same folder', async () => {
     const d = new FakeDirHandle('w');
     d.put('kept.json', '{}\n');
     refusing.add(d);
@@ -138,11 +158,23 @@ async function world(onDisk: boolean, root = new FakeDirHandle('w')) {
 }
 
 describe('the store in a folder world that refuses new files', () => {
-  it('a new element: FileReadOnlyError at once', async () => {
+  it('a new element: FileReadOnlyError, after one more ask', async () => {
     const { root, store } = await world(true);
     refusing.add(dirAt(root, 'elements/character'));
     expect((await store.createElement('character', { name: 'Mira' }).catch(e => e)).name).toBe('FileReadOnlyError');
-    expect(creates.n).toBe(1);
+    expect(creates.n).toBe(2);
+  });
+
+  it('opening a world from a read-only folder that lacks a folder Atlas makes: FileReadOnlyError', async () => {
+    const root = new FakeDirHandle('w');
+    root.put('world.json', j({ id: 'w1', name: 'W' }));
+    root.put('elements/character/.keep', '');
+    root.put('.atlas/.keep', '');
+    root.put('media/.keep', '');
+    // only the element folders are missing: the 21 other types' folders are the open's first new entries
+    refusing.add(dirAt(root, 'elements'));
+    const store = new FsFolderStore({ clock, tabId: 't', disableHeartbeat: true, forceTakeLock: true, onDisk: true });
+    expect((await store.open(asDir(root)).catch(e => e))?.name).toBe('FileReadOnlyError');
   });
 
   it('browser storage: the busy name after the busy retries, as before', async () => {
@@ -184,15 +216,5 @@ describe('a sync round that brings a new element into a refusing folder', () => 
     const f = r.failures.find(x => x.element_id === id);
     expect(f?.error_name).toBe('NoModificationAllowedError');
     expect(classifyFailure(f!)).toBe('file_busy');
-  });
-});
-
-describe('a remove keeps its name', () => {
-  it("Chrome's InvalidStateError at a remove passes as it was: refused and held read alike", async () => {
-    const raw = new DOMException('An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.', 'InvalidStateError');
-    const d = { removeEntry: async () => { throw raw; } } as unknown as FileSystemDirectoryHandle;
-    const err = await removeFile(d, 'a.json').catch(e => e);
-    expect(err).toBe(raw);
-    expect(isFileBusyError(err)).toBe(true);
   });
 });

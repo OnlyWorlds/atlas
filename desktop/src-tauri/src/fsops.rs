@@ -680,11 +680,21 @@ mod tests {
         let d = folder("refusing");
         let kept = d.join("kept.json");
         fs::write(&kept, b"x").unwrap();
-        refuse_writes(&d, true);
-        let new_file = fs::OpenOptions::new().write(true).create_new(true).open(d.join("new.json")).map(|_| ()).map_err(|e| map_io(Op::Create, &e));
-        let new_dir = fs::create_dir(d.join("newdir")).map_err(|e| map_io(Op::Create, &e));
-        let removed = remove_entry(&kept, &fs::symlink_metadata(&kept).unwrap(), false);
-        refuse_writes(&d, false);
+        // the folder is made writable again however this block ends, a panic included
+        struct Restore<'a>(&'a Path);
+        impl Drop for Restore<'_> {
+            fn drop(&mut self) {
+                refuse_writes(self.0, false);
+            }
+        }
+        let (new_file, new_dir, removed) = {
+            refuse_writes(&d, true);
+            let _restore = Restore(&d);
+            let new_file = fs::OpenOptions::new().write(true).create_new(true).open(d.join("new.json")).map(|_| ()).map_err(|e| map_io(Op::Create, &e));
+            let new_dir = fs::create_dir(d.join("newdir")).map_err(|e| map_io(Op::Create, &e));
+            let removed = remove_entry(&kept, &fs::symlink_metadata(&kept).unwrap(), false);
+            (new_file, new_dir, removed)
+        };
         // the superuser is refused nothing off Windows
         #[cfg(not(windows))]
         let refused = unsafe { libc::geteuid() } != 0;

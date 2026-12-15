@@ -256,8 +256,11 @@ export function isFileHeldOrReadOnly(err: unknown): boolean {
 /**
  * Make a new file or folder (`getFileHandle` or `getDirectoryHandle` with
  * `create`). On the disk, a NoModificationAllowedError here is the folder
- * refusing a new entry, thrown as FileReadOnlyError, never retried; in browser
- * storage it passes as it was.
+ * refusing a new entry: asked once more after a short wait, then thrown as
+ * FileReadOnlyError; in browser storage it passes as it was. The one wait is for
+ * a name whose delete is still pending (Windows answers it as a refusal while
+ * another handle holds the deleted entry, on FAT and exFAT drives and network
+ * shares; measured natively), which clears by itself.
  *
  * Measured in Chrome 158 on Windows (desktop/measurements/chrome-readonly-folder.json,
  * desktop/scripts/chrome-busy/measure-folder.mjs), in a folder read-only by its
@@ -275,14 +278,22 @@ export function isFileHeldOrReadOnly(err: unknown): boolean {
  *
  * The desktop shell answers its own name for every refusal, a new entry and a
  * remove included: NotAllowedError (desktop/src-tauri/src/fsops.rs, measured
- * on Windows and Linux), never a busy name, so Atlas says the folder's
+ * on Windows and Linux), never a busy name, so the editor says the folder's
  * permissions (problems.ts, `disk-permission`) at once and never waits on it.
+ * A sync round that meets it there ends at that step, as it did before.
  */
 export async function createdOnDisk<T>(make: () => Promise<T>, onDisk: boolean): Promise<T> {
+  const refused = (err: unknown) => onDisk && (err as { name?: unknown } | null)?.name === 'NoModificationAllowedError';
   try {
     return await make();
   } catch (err) {
-    if (onDisk && (err as { name?: unknown } | null)?.name === 'NoModificationAllowedError') throw new FileReadOnlyError(err);
+    if (!refused(err)) throw err;
+  }
+  await new Promise(resolve => setTimeout(resolve, busyRetryDelays[1] ?? 250));
+  try {
+    return await make();
+  } catch (err) {
+    if (refused(err)) throw new FileReadOnlyError(err);
     throw err;
   }
 }

@@ -615,14 +615,15 @@ export class FsFolderStore implements FolderStore {
 
   private async ensureLayout(): Promise<void> {
     const root = this.requireRoot();
-    await getDir(root, [ATLAS_INTERNAL_DIR]);
-    await getDir(root, [ELEMENTS_DIR]);
-    await getDir(root, [MEDIA_DIR]);
+    // On the disk a folder that refuses them says read-only (`createdOnDisk`): a world opened from a read-only folder meets it here first.
+    await getDir(root, [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
+    await getDir(root, [ELEMENTS_DIR], { onDisk: this.onDisk });
+    await getDir(root, [MEDIA_DIR], { onDisk: this.onDisk });
     // `elements/<type>/` for all 22, and never `spatial/`: new elements go to
     // `elements/` in every folder, one with legacy `spatial/` files included
     // (folder spec v0.3.8 §4). Those legacy files are still read, and an edit
     // rewrites each where it was found.
-    for (const t of ALL_ELEMENT_TYPES) await getDir(root, [ELEMENTS_DIR, t]);
+    for (const t of ALL_ELEMENT_TYPES) await getDir(root, [ELEMENTS_DIR, t], { onDisk: this.onDisk });
   }
 
   /**

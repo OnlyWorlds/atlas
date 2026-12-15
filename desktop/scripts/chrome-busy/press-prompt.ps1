@@ -11,7 +11,8 @@ function Find-All($root, $scope) { $root.FindAll($scope, [System.Windows.Automat
 $chromePid = $null
 while (-not $chromePid -and (Get-Date) -lt $deadline) {
   foreach ($w in (Find-All $ae::RootElement $tree::Children)) {
-    if ($w.Current.Name -like "$Title*") { $chromePid = $w.Current.ProcessId; break }
+    # Chrome's own window: its class, and the tab's title with Chrome's name after it
+    if ($w.Current.ClassName -like 'Chrome_WidgetWin*' -and $w.Current.Name -like "$Title - Google Chrome*") { $chromePid = $w.Current.ProcessId; break }
   }
   if (-not $chromePid) { Start-Sleep -Milliseconds 300 }
 }
