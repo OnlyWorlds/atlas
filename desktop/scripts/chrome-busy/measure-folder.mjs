@@ -44,7 +44,9 @@ const server = createServer((_q, r) => { r.writeHead(200, { 'content-type': 'tex
 await new Promise(res => server.listen(0, '127.0.0.1', res));
 const url = `http://127.0.0.1:${server.address().port}/`;
 
-const browser = await chromium.launch({ channel: 'chrome', headless: false });
+// Headed (its prompts exist only there), but off screen: the window never sits over the person's
+// own work on a shared computer.
+const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=-32000,-32000'] });
 const context = await browser.newContext();
 const tab = await context.newPage();
 await tab.goto(url);
