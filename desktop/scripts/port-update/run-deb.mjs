@@ -243,7 +243,8 @@ if (phase === 'pkexec') {
   if (sh('id', [USER]).status !== 0) sh('sudo', ['useradd', '-m', '-s', '/bin/bash', '-G', 'sudo', USER]);
   const pw = sh('sudo', ['chpasswd'], { input: `${USER}:${password}\n` });
   check(pw.status === 0, `the test user ${USER}: groups ${sh('id', ['-nG', USER]).stdout.trim()}; its password set (${pw.status === 0 ? 'chpasswd exit 0' : 'chpasswd failed'})`);
-  sh('xhost', [`+SI:localuser:${USER}`]);
+  const xh = sh('xhost', [`+SI:localuser:${USER}`]);
+  say(`the display ${process.env.DISPLAY} opened to ${USER}: xhost exit ${xh.status} ${(xh.stdout + xh.stderr).trim()}`);
   say(`polkit: ${sh('dpkg-query', ['-W', '-f=${Version}', 'policykit-1']).stdout.trim()}, polkitd ${sh('systemctl', ['is-active', 'polkit']).stdout.trim()}; the agent: ${AGENT}; admin identities: ${bash('cat /etc/polkit-1/localauthority.conf.d/*.conf 2>/dev/null | grep -i "^AdminIdentities" | tr "\\n" " "').stdout.trim()}`);
   // one folder the test user can reach: the stand-ins, the data folder, the session's files
   const shared = mkdtempSync(join('/tmp', `ow-pkexec-${ANSWER}-`));
@@ -260,7 +261,12 @@ if (phase === 'pkexec') {
   const readVersion = () => (existsSync(versionFile) ? readFileSync(versionFile, 'utf8').trim() : '');
   const updateLog = () => (existsSync(join(data, 'update.log')) ? readFileSync(join(data, 'update.log'), 'utf8') : '');
   const served = await serveFeed(N1, { 'linux-x86_64-appimage': appImageOf(N1), 'linux-x86_64-deb': debOf(N1) });
-  const vars = { PATH: `${road}:/usr/local/bin:/usr/bin:/bin`, DISPLAY: process.env.DISPLAY, OW_DESKTOP_DATA_DIR: data, OW_DESKTOP_VERSION_FILE: versionFile, OW_DESKTOP_UPDATE_FEED: served.url, OW_DESKTOP_UPDATE_PRESS: 'restart', OW_DESKTOP_OPEN_LOG_ONLY: '1', NO_AT_BRIDGE: '1' };
+  // the display's cookie too, in a file of the run's own (the display is the run's xvfb-run)
+  const cookie = join(shared, 'xauth');
+  const xa = bash('xauth extract "$1" "$DISPLAY"', cookie);
+  if (existsSync(cookie)) chmodSync(cookie, 0o644);
+  say(`the display's cookie for ${USER}: xauth extract exit ${xa.status}${xa.stderr.trim() ? ' ' + xa.stderr.trim() : ''}`);
+  const vars = { PATH: `${road}:/usr/local/bin:/usr/bin:/bin`, DISPLAY: process.env.DISPLAY, XAUTHORITY: cookie, OW_DESKTOP_DATA_DIR: data, OW_DESKTOP_VERSION_FILE: versionFile, OW_DESKTOP_UPDATE_FEED: served.url, OW_DESKTOP_UPDATE_PRESS: 'restart', OW_DESKTOP_OPEN_LOG_ONLY: '1', NO_AT_BRIDGE: '1' };
   writeFileSync(join(shared, 'app.env'), Object.entries(vars).map(([k, v]) => `${k}='${v}'`).join('\n') + '\n');
   // the session: logind's (systemd-run with PAM's login stack), its own D-Bus, the agent in it, then
   // the app, run from its installed path; the session stays while any of its programs runs
@@ -268,11 +274,12 @@ if (phase === 'pkexec') {
     '#!/usr/bin/env bash',
     `cd "${shared}"`,
     `{ echo "$(whoami) session ${'$'}{XDG_SESSION_ID:-none} class ${'$'}{XDG_SESSION_CLASS:-none}"; cat /proc/self/cgroup; } >session.txt 2>&1`,
+    // the session's own variables (the display, its cookie, the app's) before anything in it starts
+    'set -a; . ./app.env; set +a',
     'exec dbus-run-session -- bash -c \'',
     `  "${AGENT}" >agent.log 2>&1 &`,
     '  sleep 3',
     '  echo "the agent: pid $! $(ps -o comm= -p $!)" >>session.txt',
-    '  set -a; . ./app.env; set +a',
     `  "${bin}" >>app.log 2>&1 &`,
     // by the program's name (pgrep -x), never -f: this script's own text names the program too
     `  sleep 5; while pgrep -u "$(id -u)" -x "${bin.split('/').pop().slice(0, 15)}" >/dev/null; do sleep 1; done`,
