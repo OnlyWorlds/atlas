@@ -218,15 +218,8 @@ pub fn gate_answered(app: &AppHandle, passed: bool, outcome: &str) {
                 close_on_exec_all();
                 app.restart();
             }
-            if installed.is_err() {
-                // the window back and the gate free before the offer shows again
-                #[cfg(not(windows))]
-                drop(hold);
-                let version = update.version.clone();
-                *PENDING.lock().unwrap() = Some((update, bytes));
-                log("waiting: the install did not finish; the offer stands");
-                offer(app, &version, Some(NOT_INSTALLED));
-            }
+            // CONTROL (never merged): R1 taken back out: a failed install says nothing and forgets the update
+            let _ = (&bytes, NOT_INSTALLED);
             return;
         }
         // off Windows the gate that passed was held running for the install (NIT-2): with nothing
