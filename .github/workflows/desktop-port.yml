@@ -139,6 +139,11 @@ jobs:
           else
             bash desktop/scripts/port-run/start-built.sh "$RUNNER_TEMP/run-file-evidence"
           fi
+      # The words each run file shows a person (a read, never blocking): the .deb's control file and
+      # menu entry, the AppImage's menu entry, the .app's Info.plist
+      - name: the package's words
+        if: ${{ !cancelled() }}
+        run: bash desktop/scripts/port-run/package-words.sh "$RUNNER_TEMP/run-file-evidence"
       # Linux: the .deb from the same build, its control file read, installed by apt in a fresh
       # container of stock Ubuntu 22.04 and of 24.04, its program's libraries all found
       - name: the .deb (its control file; stock Ubuntu 22.04 and 24.04 install it)
@@ -423,14 +428,23 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: desktop
         run: node scripts/port-update/run-deb.mjs remove "$RUNNER_TEMP/deb-evidence"
+      # The same .deb with `--no-install-recommends`, the web view's libraries and every GStreamer
+      # package removed first (deb-bare.sh): the walk's first screen with what the .deb's Depends
+      # brings alone. GStreamer's base and good plugins come in as the web view package's own
+      # Depends (libwebkit2gtk-4.1-0, on Ubuntu 22.04 and 24.04 both), so the .deb names none
+      - name: the .deb without recommended packages (the first screen)
+        id: bare
+        if: ${{ !cancelled() }}
+        run: bash desktop/scripts/port-update/deb-bare.sh "$RUNNER_TEMP/deb-evidence/bare" none
       - name: the evidence (text and pictures, never a run file)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: desktop-deb-evidence
           path: |
-            ${{ runner.temp }}/deb-evidence/*.png
-            ${{ runner.temp }}/deb-evidence/*.txt
-            ${{ runner.temp }}/deb-evidence/*.log
+            ${{ runner.temp }}/deb-evidence/**/*.png
+            ${{ runner.temp }}/deb-evidence/**/*.txt
+            ${{ runner.temp }}/deb-evidence/**/*.log
+            ${{ runner.temp }}/deb-evidence/**/*.out
           if-no-files-found: warn
           retention-days: 7

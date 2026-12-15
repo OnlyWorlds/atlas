@@ -1,7 +1,7 @@
 [package]
 name = "onlyworlds-desktop"
 version = "1.125.51"
-description = "The OnlyWorlds desktop app, rung one: Atlas at the pin in a Tauri 2 shell"
+description = "Run Atlas as a desktop app, with your worlds saved as plain folders on your computer."
 license = "MIT"
 edition = "2021"
 publish = false
