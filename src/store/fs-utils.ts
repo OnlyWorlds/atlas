@@ -176,11 +176,15 @@ export function parseIdFromFilename(filename: string): string | null {
 export async function getDir(
   root: FileSystemDirectoryHandle,
   segments: string[],
-  opts: { create?: boolean } = { create: true }
+  opts: { create?: boolean; onDisk?: boolean } = { create: true }
 ): Promise<FileSystemDirectoryHandle> {
+  const create = opts.create ?? true;
   let current = root;
   for (const seg of segments) {
-    current = await current.getDirectoryHandle(seg, { create: opts.create ?? true });
+    const parent = current;
+    current = create
+      ? await createdOnDisk(() => parent.getDirectoryHandle(seg, { create: true }), opts.onDisk === true)
+      : await parent.getDirectoryHandle(seg, { create: false });
   }
   return current;
 }
@@ -250,6 +254,40 @@ export function isFileHeldOrReadOnly(err: unknown): boolean {
 }
 
 /**
+ * Make a new file or folder (`getFileHandle` or `getDirectoryHandle` with
+ * `create`). On the disk, a NoModificationAllowedError here is the folder
+ * refusing a new entry, thrown as FileReadOnlyError, never retried; in browser
+ * storage it passes as it was.
+ *
+ * Measured in Chrome 158 on Windows (desktop/measurements/chrome-readonly-folder.json,
+ * desktop/scripts/chrome-busy/measure-folder.mjs), in a folder read-only by its
+ * access list (read and run only, or Deny Write): a new file and a new folder
+ * answer NoModificationAllowedError; a file or folder already there answers
+ * nothing at a create; a file another program holds answers nothing at a create,
+ * in each of three holds. So the name at a create says read-only and only that.
+ * A folder's read-only attribute refuses nothing on Windows. Chrome on Linux
+ * and macOS: not measured; a refusal there that answers another name passes
+ * as it did before.
+ *
+ * A remove (`removeEntry`) and a move are not typed so, and stay busy: there
+ * Chrome answers InvalidStateError both for the refusing folder and for a held
+ * file (the same measure), one name for two causes, and a hold passes.
+ *
+ * The desktop shell answers its own name for every refusal, a new entry and a
+ * remove included: NotAllowedError (desktop/src-tauri/src/fsops.rs, measured
+ * on Windows and Linux), never a busy name, so Atlas says the folder's
+ * permissions (problems.ts, `disk-permission`) at once and never waits on it.
+ */
+export async function createdOnDisk<T>(make: () => Promise<T>, onDisk: boolean): Promise<T> {
+  try {
+    return await make();
+  } catch (err) {
+    if (onDisk && (err as { name?: unknown } | null)?.name === 'NoModificationAllowedError') throw new FileReadOnlyError(err);
+    throw err;
+  }
+}
+
+/**
  * Open a file for writing (a fresh writable: the old bytes are never kept).
  *
  * On the disk (`onDisk`: a world in a folder, or a file the person picked),
@@ -259,10 +297,11 @@ export function isFileHeldOrReadOnly(err: unknown): boolean {
  * Measured: in the desktop shell on Linux and on Windows, a read-only file
  * answers it at the open, and a file another program holds opens fine and
  * fails at `close()` (InvalidStateError) or at a read (NotReadableError).
- * Read, not run, in Chromium's source: Chrome checks the file's read-only bit
- * or attribute before the write opens and answers the same name; Chrome 158
- * on Windows measured the read-only file and the holds
- * (desktop/measurements/chrome-busy.json).
+ * In Chrome 158 on Windows, a read-only file (desktop/measurements/chrome-busy.json)
+ * and a file in a folder read-only by its access list
+ * (desktop/measurements/chrome-readonly-folder.json) answer it at the open; a
+ * held file opens fine there (only an open that copies the existing data, which
+ * this one never asks for, answers the same name under a hold).
  *
  * Not measured, and read as read-only here with no retry: the desktop shell
  * staging its journal record or its staging file while another program holds
@@ -349,7 +388,7 @@ async function writeJsonOnce(
 ): Promise<FileStamp> {
   // Truncate first: a writable opened with keepExistingData would otherwise
   // leave the old tail behind a shorter body (malformed JSON on the next read).
-  const handle = await dir.getFileHandle(name, { create: true });
+  const handle = await createdOnDisk(() => dir.getFileHandle(name, { create: true }), onDisk);
   const writer = await openWritable(handle, { onDisk });
   try {
     await writer.truncate(0);

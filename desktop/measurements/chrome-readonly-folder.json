@@ -1,0 +1,121 @@
+{
+  "chrome": "158.0.8127.108",
+  "measuredAt": "2026-12-15T11:18:10.655Z",
+  "ways": [
+    {
+      "way": "access list: read and run only (as Program Files is to a standard user)",
+      "ops": {
+        "getFileHandle(new, create)": "NoModificationAllowedError: An attempt was made to write to a file or directory which could not be modified due to the state of the underlying filesystem.",
+        "getFileHandle(new, create) in a subfolder": "NoModificationAllowedError: An attempt was made to write to a file or directory which could not be modified due to the state of the underlying filesystem.",
+        "new file: createWritable, write, close": "NoModificationAllowedError: An attempt was made to write to a file or directory which could not be modified due to the state of the underlying filesystem.",
+        "getFileHandle(existing, create)": "ok",
+        "getDirectoryHandle(existing, create)": "ok",
+        "getDirectoryHandle(new, create)": "NoModificationAllowedError: An attempt was made to write to a file or directory which could not be modified due to the state of the underlying filesystem.",
+        "removeEntry(existing file)": "InvalidStateError: An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.",
+        "removeEntry(file in a subfolder)": "InvalidStateError: An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.",
+        "move(existing file, new name)": "InvalidStateError: An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.",
+        "existing file: createWritable": "NoModificationAllowedError: An attempt was made to write to a file or directory which could not be modified due to the state of the underlying filesystem.",
+        "existing file: createWritable, write, close": "NoModificationAllowedError: An attempt was made to write to a file or directory which could not be modified due to the state of the underlying filesystem."
+      },
+      "filesAfter": [
+        "Character",
+        "existing.json",
+        "tomove.json",
+        "towrite.json"
+      ],
+      "characterAfter": [
+        "c.json"
+      ]
+    },
+    {
+      "way": "access list: Deny Write (the Security tab)",
+      "ops": {
+        "getFileHandle(new, create)": "NoModificationAllowedError: An attempt was made to write to a file or directory which could not be modified due to the state of the underlying filesystem.",
+        "getFileHandle(new, create) in a subfolder": "NoModificationAllowedError: An attempt was made to write to a file or directory which could not be modified due to the state of the underlying filesystem.",
+        "new file: createWritable, write, close": "NoModificationAllowedError: An attempt was made to write to a file or directory which could not be modified due to the state of the underlying filesystem.",
+        "getFileHandle(existing, create)": "ok",
+        "getDirectoryHandle(existing, create)": "ok",
+        "getDirectoryHandle(new, create)": "NoModificationAllowedError: An attempt was made to write to a file or directory which could not be modified due to the state of the underlying filesystem.",
+        "removeEntry(existing file)": "ok",
+        "removeEntry(file in a subfolder)": "ok",
+        "move(existing file, new name)": "InvalidStateError: An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.",
+        "existing file: createWritable": "NoModificationAllowedError: An attempt was made to write to a file or directory which could not be modified due to the state of the underlying filesystem.",
+        "existing file: createWritable, write, close": "NoModificationAllowedError: An attempt was made to write to a file or directory which could not be modified due to the state of the underlying filesystem."
+      },
+      "filesAfter": [
+        "Character",
+        "tomove.json",
+        "towrite.json"
+      ],
+      "characterAfter": []
+    },
+    {
+      "way": "attribute: the folder read-only (attrib +R)",
+      "ops": {
+        "getFileHandle(new, create)": "ok",
+        "getFileHandle(new, create) in a subfolder": "ok",
+        "new file: createWritable, write, close": "ok",
+        "getFileHandle(existing, create)": "ok",
+        "getDirectoryHandle(existing, create)": "ok",
+        "getDirectoryHandle(new, create)": "ok",
+        "removeEntry(existing file)": "ok",
+        "removeEntry(file in a subfolder)": "ok",
+        "move(existing file, new name)": "ok",
+        "existing file: createWritable": "ok",
+        "existing file: createWritable, write, close": "ok"
+      },
+      "filesAfter": [
+        "Character",
+        "moved.json",
+        "new.json",
+        "new2.json",
+        "newdir",
+        "towrite.json"
+      ],
+      "characterAfter": [
+        "new.json"
+      ]
+    }
+  ],
+  "holds": [
+    {
+      "hold": "ReadWrite/None",
+      "ops": {
+        "getFileHandle(held, create)": "ok",
+        "removeEntry(held)": "InvalidStateError: An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.",
+        "move(held, new name)": "InvalidStateError: An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk."
+      },
+      "filesAfter": [
+        "a.json",
+        "b.json",
+        "c.json"
+      ]
+    },
+    {
+      "hold": "Read/Read",
+      "ops": {
+        "getFileHandle(held, create)": "ok",
+        "removeEntry(held)": "InvalidStateError: An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.",
+        "move(held, new name)": "InvalidStateError: An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk."
+      },
+      "filesAfter": [
+        "a.json",
+        "b.json",
+        "c.json"
+      ]
+    },
+    {
+      "hold": "Read/ReadWrite",
+      "ops": {
+        "getFileHandle(held, create)": "ok",
+        "removeEntry(held)": "InvalidStateError: An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.",
+        "move(held, new name)": "InvalidStateError: An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk."
+      },
+      "filesAfter": [
+        "a.json",
+        "b.json",
+        "c.json"
+      ]
+    }
+  ]
+}

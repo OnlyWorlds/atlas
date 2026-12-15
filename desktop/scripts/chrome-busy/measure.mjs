@@ -18,7 +18,7 @@ if (!work) throw new Error('usage: measure.mjs <work folder>');
 const folder = join(work, 'held-world');
 mkdirSync(folder, { recursive: true });
 
-const page = `<!doctype html><meta charset=utf-8><button id=pick>pick</button>
+const page = `<!doctype html><meta charset=utf-8><title>held-measure</title><button id=pick>pick</button>
 <script>
 document.getElementById('pick').onclick = async () => {
   try { window.dir = await showDirectoryPicker({ mode: 'readwrite' }); window.pickState = 'ok'; }
@@ -34,7 +34,7 @@ const tab = await (await browser.newContext()).newPage();
 const version = browser.version();
 await tab.goto(url);
 await tab.click('#pick');
-const press = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(here, 'press-dialogs.ps1'), '-Folder', folder], { encoding: 'utf8' });
+const press = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(here, 'press-dialogs.ps1'), '-Folder', folder, '-Title', 'held-measure'], { encoding: 'utf8' });
 console.log(press.stdout.trim());
 await tab.waitForFunction(() => window.pickState, null, { timeout: 30000 });
 const pickState = await tab.evaluate(() => window.pickState);
