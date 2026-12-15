@@ -470,6 +470,24 @@ jobs:
           echo "::add-mask::$OW_WALK_PASSWORD"
           export OW_WALK_PASSWORD
           xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/port-update/run-deb.mjs pkexec "$RUNNER_TEMP/deb-evidence" cancel
+      # Cancel again, then Restart to update on the offer shown again: the kept update installs through
+      # the dialog (the password and OK) and N+1 comes back by its relaunch, the .deb downloaded once.
+      # Not blocking until green twice
+      - name: the .deb's update through pkexec's dialog (Cancel, then Restart to update on the offer again)
+        id: pkexec-retry
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        working-directory: desktop
+        run: |
+          OW_WALK_PASSWORD="$(openssl rand -hex 12)"
+          echo "::add-mask::$OW_WALK_PASSWORD"
+          export OW_WALK_PASSWORD
+          xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/port-update/run-deb.mjs pkexec "$RUNNER_TEMP/deb-evidence" retry
+      - name: the retry road's warning (not blocking yet)
+        if: ${{ !cancelled() && steps.pkexec-retry.outcome == 'failure' }}
+        run: |
+          echo "::warning title=The .deb's update, Restart on the offer again::not green (deb-pkexec-retry.txt in the evidence artifact; not blocking yet)"
+          echo "### The .deb's update, Restart on the offer again: not green (not blocking yet)" >>"$GITHUB_STEP_SUMMARY"
       - name: the evidence (text and pictures, never a run file)
         if: always()
         uses: actions/upload-artifact@v4

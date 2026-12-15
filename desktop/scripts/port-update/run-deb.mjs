@@ -18,7 +18,7 @@
 //                                                            or kdialog, then sudo, read by the road
 //                                                            each took), back as N+1
 //   node scripts/port-update/run-deb.mjs remove  <evidence>  `apt-get remove`: what goes, what stays
-//   node scripts/port-update/run-deb.mjs pkexec  <evidence> ok|cancel
+//   node scripts/port-update/run-deb.mjs pkexec  <evidence> ok|cancel|retry
 //                                                            (under a display) N installed again,
 //                                                            then run by a test user (an
 //                                                            administrator in polkit's sense, its
@@ -51,7 +51,7 @@ const debOf = (v) => join(PAIR, v, `OnlyWorlds_${v}_amd64.deb`);
 const appImageOf = (v) => join(PAIR, v, `OnlyWorlds_${v}_amd64.AppImage`);
 const [phase, EVIDENCE] = process.argv.slice(2);
 if (!['build', 'install', 'update', 'remove', 'pkexec'].includes(phase) || !EVIDENCE) {
-  console.log('usage: run-deb.mjs build|install|update|remove|pkexec <evidence folder> [ok|cancel]');
+  console.log('usage: run-deb.mjs build|install|update|remove|pkexec <evidence folder> [ok|cancel|retry]');
   process.exit(2);
 }
 mkdirSync(EVIDENCE, { recursive: true });
@@ -389,6 +389,28 @@ if (phase === 'pkexec') {
     const want = `The update did not install, so the app did not restart. OnlyWorlds ${N1} is ready.`;
     check(Boolean(again.win) && again.text.startsWith(want), `the offer shows again with its reason first ("${want} …"): ${again.text || 'no second offer'}`);
     check(/waiting: the install did not finish; the offer stands/.test(updateLog()), 'the app logged that the offer stands');
+    if (ANSWER === 'retry') {
+      // 4. Restart to update on the offer shown again: the kept update, installed through the
+      // agent's dialog again (the password and OK), and N+1 back by the app's own relaunch
+      if (again.win) await press(again.win, ['Tab', 'space']);
+      check(await until(() => (updateLog().match(/^pressed: restart$/gm) || []).length >= 2, 20000, 'the second press'), `Restart to update pressed on the offer again (update.log: ${(updateLog().match(/^pressed: .*$/gm) || ['no press']).pop()})`);
+      await agentDialog('5', 'ok');
+      check(await until(() => /installed: restarting/.test(updateLog()), 90000, 'the second install'), 'the second install succeeded: installed: restarting');
+      check(await until(() => readVersion() === `version ${N1}`, 90000, 'N+1\'s start'), `the app came back as ${readVersion() || 'nothing'} (read from the app)`);
+      check(installedVersion(pkg) === `install ok installed|${N1}`, `dpkg says ${pkg} ${installedVersion(pkg)}`);
+      check(await until(() => nPids.every(p => !appPids().includes(p)), 20000, 'N to end'), `N's process (${nPids.join(', ')}) ended after the relaunch; N+1's: ${appPids().join(', ')}`);
+      const calls = readFileSync(roadLog, 'utf8').trim();
+      const second = calls.slice(failed.length).trim();
+      say(`the road of the second install:\n${second}`);
+      check(/ pkexec dpkg -i /.test(second) && / pkexec exited 0/.test(second) && !/ sudo /.test(second), 'the second install ran dpkg -i through pkexec, exit 0, no sudo');
+      await until(() => /no newer build/.test(updateLog()), 60000, 'N+1\'s own check');
+      check(/no newer build/.test(updateLog()), 'N+1 asked the feed and found nothing newer');
+      await sleep(4000);
+      picture(`deb-pkexec-${ANSWER}-6-n1-running.png`);
+      const deb = served.taken().filter(k => k === 'linux-x86_64-deb').length;
+      check(deb === 1 && !served.taken().includes('linux-x86_64-appimage'), `the .deb downloaded once, its bytes kept through the failed install (downloads: ${served.taken().join(', ')})`);
+      say(`update.log:\n${updateLog().trim()}`);
+    } else {
     // 4. Later
     if (again.win) await press(again.win, ['space']);
     check(await until(() => /pressed: later/.test(updateLog()), 20000, 'the press'), `Later pressed (update.log: ${(updateLog().match(/^pressed: .*$/gm) || ['no press']).pop()})`);
@@ -423,6 +445,7 @@ if (phase === 'pkexec') {
     const deb = served.taken().filter(k => k === 'linux-x86_64-deb').length;
     check(deb === 1 && !served.taken().includes('linux-x86_64-appimage'), `the .deb downloaded once, its bytes kept through the failed install (downloads: ${served.taken().join(', ')})`);
     say(`update.log:\n${updateLog().trim()}`);
+    }
   }
   const tmpLeft = readdirSync('/tmp').filter(n => /^tauri_deb_update/.test(n));
   const cacheLeft = bash('sudo ls -1 "$1" 2>/dev/null | grep "^tauri_deb_update" || true', `/home/${USER}/.cache`).stdout.trim();
