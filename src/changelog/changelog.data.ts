@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.87',
+    date: '2026-12-15',
+    theme: 'A read-only folder says so in more places',
+    entries: [
+      {
+        id: 'read-only-folder-new-folders',
+        title: 'A read-only folder says so when Atlas makes a folder in it',
+        body: 'In the browser, when you chose a folder for your worlds, made a new world there, or moved a world from the browser into a folder, and that folder on your computer did not let new folders be made in it, Atlas said another program was using a file. It now says the folder is read-only, as it already did for a new element.',
+        tags: ['folder'],
+      },
+    ],
+  },
+  {
     version: '1.125.86',
     date: '2026-12-15',
     theme: 'A world handed over in a link',

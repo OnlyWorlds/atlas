@@ -39,7 +39,7 @@ import { ATLAS_INTERNAL_DIR, ATLAS_ROOT_HANDLE_KEY, LOCK_STALE_MS } from '../cor
 import { MOVING_IN_ANOTHER_TAB, deriveBrowserWorldHandle, isBrowserWorld, isGoneError, removeBrowserWorldDir } from '../core/browser-worlds';
 import { liveLanding } from '../store/land-behind';
 import { ifWorldLockFree, withWorldLock } from '../core/browser-home';
-import { slugify } from '../store/fs-utils';
+import { createdOnDisk, slugify } from '../store/fs-utils';
 import { FsFolderStore, currentTabId } from '../store/folder-store-fs';
 import { copyWorldTree, verifyWorldTree, MOVE_INCOMING_FILE } from '../store/world-tree';
 import { deleteHandle, loadHandle, queryWritable, storeHandle } from '../store/handle-vault';
@@ -304,14 +304,14 @@ async function runMove(worldId: string, lockedDir: string, opts: MoveOpts, letLe
     // 4. Copy into a folder that was empty, then verify.
     const src = await deriveBrowserWorldHandle(start);
     opts.signal?.throwIfAborted();
-    const made = await home.getDirectoryHandle(toDir, { create: true });
+    const made = await createdOnDisk(() => home.getDirectoryHandle(toDir, { create: true }), true);
     if (!(await holdsOnly(made, ''))) {
       // Someone made a folder of that name since it was found free:
       // never write into it, and never remove it.
       throw new PlainError(`A folder named "${toDir}" appeared in your OnlyWorlds folder while moving. Nothing was moved; try again.`);
     }
     dest = made;
-    await copyWorldTree(src, dest, { moveId: move.move_id, onProgress: opts.onProgress, signal: opts.signal });
+    await copyWorldTree(src, dest, { moveId: move.move_id, onProgress: opts.onProgress, signal: opts.signal, onDisk: true });
     const check = await verifyWorldTree(src, dest);
     if (!check.ok) throw new PlainError(`The copy in the folder did not match the world. Try again.`);
     if (!(await tokenIs(dest, move.move_id))) throw new PlainError('The copy in the folder changed while moving. Try again.');

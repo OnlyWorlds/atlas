@@ -25,6 +25,10 @@ import { FsFolderStore } from '../../src/store/folder-store-fs';
 import { OwV2ClientAdapter } from '../../src/sync/ow-v2-client-adapter';
 import { SyncEngine } from '../../src/sync/sync-engine';
 import { classifyFailure, __resetFailureToasts } from '../../src/sync/sync-failure-copy';
+import { copyWorldTree } from '../../src/store/world-tree';
+import { scaffoldWorldInRoot, setupAtlasRootFrom } from '../../src/setup/atlas-root-flow';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const V2 = 'https://test-ow.local/api/v2';
 const j = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
@@ -216,5 +220,43 @@ describe('a sync round that brings a new element into a refusing folder', () => 
     const f = r.failures.find(x => x.element_id === id);
     expect(f?.error_name).toBe('NoModificationAllowedError');
     expect(classifyFailure(f!)).toBe('file_busy');
+  });
+});
+
+// #3034: the creates on the disk outside the store's element writes.
+describe('a new folder Atlas makes on the disk outside a world store', () => {
+  it('the OnlyWorlds folder made in a picked folder that refuses it: FileReadOnlyError', async () => {
+    const picked = new FakeDirHandle('Documents');
+    refusing.add(picked);
+    expect((await setupAtlasRootFrom(asDir(picked)).catch(e => e))?.name).toBe('FileReadOnlyError');
+  });
+
+  it('a new world in a parent that refuses it: FileReadOnlyError, nothing made', async () => {
+    const parent = new FakeDirHandle('OnlyWorlds');
+    refusing.add(parent);
+    const err = await scaffoldWorldInRoot('Hollow Reach', { handle: asDir(parent), label: 'OnlyWorlds' }).catch(e => e);
+    expect(err?.name).toBe('FileReadOnlyError');
+    expect(parent.children.size).toBe(0);
+  });
+
+  it('a world copied into a folder on the disk that refuses its folders: FileReadOnlyError; in browser storage the name as it was', async () => {
+    const src = new FakeDirHandle('src');
+    src.put('world.json', j({ id: 'w1', name: 'W' }));
+    src.put('elements/character/ana.json', j({ id: 'a', name: 'Ana' }));
+    const onDisk = new FakeDirHandle('dst');
+    refusing.add(onDisk);
+    expect((await copyWorldTree(asDir(src), asDir(onDisk), { moveId: 'm', onDisk: true }).catch(e => e))?.name).toBe('FileReadOnlyError');
+    const inBrowser = new FakeDirHandle('dst2');
+    refusing.add(inBrowser);
+    expect((await copyWorldTree(asDir(src), asDir(inBrowser), { moveId: 'm' }).catch(e => e))?.name).toBe('NoModificationAllowedError');
+  });
+
+  // The store's own folders: every getDir there that may create is told the store is on the disk,
+  // so no folder it makes later (.atlas after a removal, .atlas/quarantine/<type>) says busy for read-only.
+  it('every getDir in the folder store that may create passes onDisk', () => {
+    const src = readFileSync(resolve(__dirname, '../../src/store/folder-store-fs.ts'), 'utf8');
+    const calls = [...src.matchAll(/\bgetDir\(([^;]*?)\);/g)].map(m => m[1]);
+    expect(calls.length).toBeGreaterThan(20);
+    expect(calls.filter(c => !/onDisk: this\.onDisk/.test(c) && !/create: false/.test(c))).toEqual([]);
   });
 });

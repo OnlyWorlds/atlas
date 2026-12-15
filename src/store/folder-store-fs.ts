@@ -539,7 +539,7 @@ export class FsFolderStore implements FolderStore {
     void this.runLockOp(() => this.inLockSection(async () => {
       try {
         if (!this.root) return;
-        const atlasDir = await getDir(this.root, [ATLAS_INTERNAL_DIR]);
+        const atlasDir = await getDir(this.root, [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
         const lock = await readJson<LockPayload>(atlasDir, LOCK_FILE);
         if (this.ownsLock(lock)) {
           await this.writeJson(atlasDir, LOCK_FILE, { ...lock, last_heartbeat: new Date(0).toISOString() });
@@ -563,7 +563,7 @@ export class FsFolderStore implements FolderStore {
     const root = this.root;
     const ours = await this.runLockOp(() => this.inLockSection(async () => {
       try {
-        const atlasDir = await getDir(root, [ATLAS_INTERNAL_DIR]);
+        const atlasDir = await getDir(root, [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
         const lock = await readJson<LockPayload>(atlasDir, LOCK_FILE);
         if (!this.ownsLock(lock)) return false;
         await this.writeJson(atlasDir, LOCK_FILE, { ...lock, last_heartbeat: this.clock() });
@@ -600,7 +600,7 @@ export class FsFolderStore implements FolderStore {
 
   private setMovingMark(on: boolean): Promise<void> {
     return this.runLockOp(() => this.inLockSection(async () => {
-      const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
+      const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
       const lock = await readJsonStrict<LockPayload>(atlasDir, LOCK_FILE);
       if (!this.ownsLock(lock)) {
         if (on) throw new PlainError(import.meta.env.VITE_ATLAS_SHELL ? appWords('lock.moveHeld') : 'Another Atlas tab has this world open, so it cannot be moved from here.');
@@ -646,7 +646,7 @@ export class FsFolderStore implements FolderStore {
    *   mover's lock.
    */
   private async claimLock(): Promise<void> {
-    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
+    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
     let dead: { name: string; release: () => void } | null = null;
     let refused: string | null = null;
     let asked = false;
@@ -823,7 +823,7 @@ export class FsFolderStore implements FolderStore {
   private refreshHeartbeat(): Promise<void> {
     return this.runLockOp(() => this.inLockSection(async () => {
       if (!this.root) return;
-      const atlasDir = await getDir(this.root, [ATLAS_INTERNAL_DIR]);
+      const atlasDir = await getDir(this.root, [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
       // A lock another program holds for a moment (OneDrive, antivirus) is
       // not a lock another TAB took: skip this beat and try the next one
       // (a plain readJson read the held file as absent and
@@ -2589,7 +2589,7 @@ export class FsFolderStore implements FolderStore {
   }
 
   async readRekeyJournal(): Promise<RekeyJournal | null> {
-    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
+    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
     const journal = await readJsonStrict<RekeyJournal>(atlasDir, REKEY_JOURNAL_FILE);
     this.rekeyPendingIds = journalIds(journal);
     return journal;
@@ -2597,13 +2597,13 @@ export class FsFolderStore implements FolderStore {
 
   async writeRekeyJournal(journal: RekeyJournal): Promise<void> {
     this.assertWritable();
-    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
+    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
     await this.atlasFileChain.run(REKEY_JOURNAL_FILE, () => this.writeJson(atlasDir, REKEY_JOURNAL_FILE, journal));
     this.rekeyPendingIds = journalIds(journal);
   }
 
   async clearRekeyJournal(): Promise<void> {
-    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
+    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
     await this.atlasFileChain.run(REKEY_JOURNAL_FILE, () => removeFile(atlasDir, REKEY_JOURNAL_FILE));
     this.rekeyPendingIds = new Set();
   }
@@ -2648,7 +2648,7 @@ export class FsFolderStore implements FolderStore {
   }
 
   async readSyncState(): Promise<SyncState> {
-    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
+    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
     const state = await readJson<SyncState>(atlasDir, SYNC_STATE_FILE);
     return state ?? { ...DEFAULT_SYNC_STATE };
   }
@@ -2661,24 +2661,24 @@ export class FsFolderStore implements FolderStore {
     return this.runSyncStateOp(async () => {
       // Strict on the write path: merging into a corrupt file's null
       // would reset the cursor, conflicts and pending server deletes.
-      const atlasDirR = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
+      const atlasDirR = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
       const current = (await readJsonStrict<SyncState>(atlasDirR, SYNC_STATE_FILE)) ?? { ...DEFAULT_SYNC_STATE };
       const next: SyncState = { ...current, ...mutate(current) };
-      const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
+      const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
       await this.writeJson(atlasDir, SYNC_STATE_FILE, next);
       return next;
     });
   }
 
   async readCharts(): Promise<ChartConfig[]> {
-    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
+    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
     const payload = await readJson<{ charts: ChartConfig[] }>(atlasDir, CHARTS_FILE);
     return payload?.charts ?? [];
   }
 
   async writeCharts(charts: ChartConfig[]): Promise<void> {
     this.assertWritable();
-    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
+    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
     await this.atlasFileChain.run(CHARTS_FILE, async () => {
       // The caller's list came from a tolerant read; a corrupt file read as
       // "no charts" must not be replaced by it.
@@ -2688,13 +2688,13 @@ export class FsFolderStore implements FolderStore {
   }
 
   async readStyles(): Promise<WorldStyles> {
-    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
+    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
     return parseWorldStyles(await readJson<unknown>(atlasDir, STYLES_FILE));
   }
 
   async writeStyles(styles: WorldStyles): Promise<void> {
     this.assertWritable();
-    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
+    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
     await this.atlasFileChain.run(STYLES_FILE, async () => {
       // Same guard as writeCharts: never replace a file we could not read.
       await readJsonStrict(atlasDir, STYLES_FILE);
@@ -2711,7 +2711,7 @@ export class FsFolderStore implements FolderStore {
 
   async writeWorldPrefs(prefs: Record<string, unknown>): Promise<void> {
     this.assertWritable();
-    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
+    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
     await this.atlasFileChain.run(WORLD_PREFS_FILE, async () => {
       await readJsonStrict(atlasDir, WORLD_PREFS_FILE); // never replace a file we could not read
       await this.writeJson(atlasDir, WORLD_PREFS_FILE, prefs);
@@ -2725,7 +2725,7 @@ export class FsFolderStore implements FolderStore {
    */
   private async quarantineFile(dir: FileSystemDirectoryHandle, filename: string, body: Element, type: ElementType): Promise<void> {
     if (!this.root) return;
-    const qdir = await getDir(this.root, [ATLAS_INTERNAL_DIR, 'quarantine', type]);
+    const qdir = await getDir(this.root, [ATLAS_INTERNAL_DIR, 'quarantine', type], { onDisk: this.onDisk });
     let name = filename;
     for (let n = 2; await qdir.getFileHandle(name).then(() => true, () => false); n++) {
       name = filename.replace(/\.json$/i, '') + `-${n}.json`;
@@ -2786,7 +2786,7 @@ export class FsFolderStore implements FolderStore {
     //    On the sync-state chain: a round recording state right now
     //    otherwise overlaps this write (one tmp, two writers).
     await this.runSyncStateOp(async () => {
-      const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
+      const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
       await this.writeJson(atlasDir, SYNC_STATE_FILE, { ...DEFAULT_SYNC_STATE });
     });
     // 4. Strip the api block from world.json so a future reload-and-rescan
@@ -2946,7 +2946,7 @@ export class FsFolderStore implements FolderStore {
   // ---- Internals ----
 
   private async readTombstoneList(): Promise<Tombstone[]> {
-    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
+    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
     // Strict: every append/clear writes this list back whole, so a
     // corrupt file read as empty would silently drop every pending delete.
     const payload = await readJsonStrict<{ deletions: Tombstone[] }>(atlasDir, TOMBSTONES_FILE);
@@ -2954,7 +2954,7 @@ export class FsFolderStore implements FolderStore {
   }
 
   private async writeTombstoneList(deletions: Tombstone[]): Promise<void> {
-    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR]);
+    const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
     await this.writeJson(atlasDir, TOMBSTONES_FILE, { deletions });
   }
 

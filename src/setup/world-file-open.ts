@@ -102,6 +102,9 @@ export const WRITE_CONCURRENCY = 8;
  * each file: once it says yes no file starts, the ones in flight finish, and
  * the landing throws `DownloadCancelledError` without writing `world.json`
  * (the caller removes the half-made world, as on any failure).
+ *
+ * Browser storage only (a browser world's landing, `land-behind.ts`): its creates
+ * keep their own names, as browser storage's do everywhere (`createdOnDisk`).
  */
 export async function writeAll(dir: FileSystemDirectoryHandle, files: WorldFileEntry[], worldJson: Uint8Array, onWritten?: (done: number, total: number) => void, stopped?: () => boolean): Promise<void> {
   // Each folder is looked up (and made) once, however many files land in it.
