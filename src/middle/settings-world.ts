@@ -1023,7 +1023,7 @@ function diskStepLine(f: SyncIssue['failure'], inBrowser: boolean, alone: boolea
     default:
       // A pull's write is tried again by a pull, never by a save (a save only pushes).
       return f.operation === 'read'
-        ? `A newer copy from OnlyWorlds could not be written ${place}. Refresh to try again.`
+        ? `${f.type === 'world' ? 'Atlas could not write this world\'s own files' : 'A newer copy from OnlyWorlds could not be written'} ${place}. Refresh to try again.`
         : `Atlas could not write it ${place}. Atlas tries again with your next save.`;
   }
 }

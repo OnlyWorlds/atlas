@@ -30,6 +30,7 @@ import { noteRoundIssues, issuesFor, __resetSyncIssues } from '../../src/sync/sy
 import { syncIssueLine } from '../../src/middle/settings-world';
 import { scaffoldWorldInRoot, setupAtlasRootFrom } from '../../src/setup/atlas-root-flow';
 import { readFileSync } from 'node:fs';
+import ts from 'typescript';
 import { resolve } from 'node:path';
 
 const V2 = 'https://test-ow.local/api/v2';
@@ -286,24 +287,27 @@ describe('a new folder Atlas makes on the disk outside a world store', () => {
   // The store's own folders: every getDir there that may create is told the store is on the disk,
   // so no folder it makes later (.atlas after a removal, .atlas/quarantine/<type>) says busy for read-only.
   it('every getDir in the folder store that may create passes onDisk', () => {
-    // Comments out first: a comment that names getDir( is no call.
-    const src = readFileSync(resolve(__dirname, '../../src/store/folder-store-fs.ts'), 'utf8')
-      .replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
-    // Each call's own argument list, by balanced brackets: a chained call or a second getDir in the
-    // statement is never read as this call's options.
-    const calls: string[] = [];
-    for (const m of src.matchAll(/\bgetDir\(/g)) {
-      let depth = 1;
-      let i = m.index! + m[0].length;
-      for (; i < src.length && depth > 0; i++) {
-        if ('([{'.includes(src[i])) depth++;
-        else if (')]}'.includes(src[i])) depth--;
-      }
-      calls.push(src.slice(m.index! + m[0].length, i - 1));
-    }
+    // Read by TypeScript's own parser: comments, strings and chained calls are never a call's options.
+    const src = readFileSync(resolve(__dirname, '../../src/store/folder-store-fs.ts'), 'utf8');
+    const file = ts.createSourceFile('folder-store-fs.ts', src, ts.ScriptTarget.Latest, true);
+    const calls: ts.CallExpression[] = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'getDir') calls.push(node);
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
     expect(calls.length).toBeGreaterThan(20);
-    const opts = (args: string) => { const at = args.lastIndexOf('{'); return at > args.lastIndexOf(']') ? args.slice(at) : ''; };
-    expect(calls.filter(c => !/onDisk: this\.onDisk/.test(opts(c)) && !/create: false/.test(opts(c)))).toEqual([]);
+    // Every occurrence of the name in the code is one of these calls (none read past or missed).
+    expect(calls.length).toBe(src.split(/\bgetDir\(/).length - 1 - (src.match(/\/\/[^\n]*\bgetDir\(|\*[^\n]*\bgetDir\(/g) ?? []).length);
+    const unsaid = calls.filter(c => {
+      const o = c.arguments[2];
+      if (!o || !ts.isObjectLiteralExpression(o)) return true;
+      const prop = (name: string) => o.properties.find(p => ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === name) as ts.PropertyAssignment | undefined;
+      const create = prop('create');
+      if (create && create.initializer.kind === ts.SyntaxKind.FalseKeyword) return false;
+      return prop('onDisk')?.initializer.getText(file) !== 'this.onDisk';
+    });
+    expect(unsaid.map(c => `line ${file.getLineAndCharacterOfPosition(c.getStart(file)).line + 1}`)).toEqual([]);
   });
 });
 
@@ -369,6 +373,14 @@ describe('in the desktop app, a sync round that meets a folder refusing writes',
     shellRefusing.clear();
     await engine.syncNow();
     expect((await store.getElement(id))?.name).toBe('Mira');
+  });
+
+  it("the world's own record refused at a pull is said as its own files, not a newer copy", () => {
+    vi.stubEnv('VITE_ATLAS_SHELL', '1');
+    const f = { element_id: 'world', type: 'world', operation: 'read', source: 'disk', error_name: 'NotAllowedError', message: 'refused' } as unknown as Parameters<typeof describeFailures>[0][number];
+    const said = describeFailures([f], 'folder');
+    expect(said).toContain("Atlas could not write this world's own files on your disk. Refresh to try again.");
+    expect(said).not.toContain('newer copy');
   });
 
   it('in a browser the same name is a permission not given, and still ends the round', async () => {
