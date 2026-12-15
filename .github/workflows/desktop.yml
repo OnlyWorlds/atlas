@@ -12,6 +12,8 @@
 # run, as the port's script does) and runs every install, upgrade, update and uninstall row. Node's
 # node.exe comes from a cache keyed by its version and is trusted twice each run: the hash kept in
 # desktop/service/scripts/fetch-node.mjs and the release's SHASUMS256.txt, fetched each run.
+# A dispatch with release: true also builds the release: the Windows installer at the end of the
+# windows job, and the Linux AppImage and .deb in the linux-release job after it.
 name: desktop
 
 on:
@@ -152,6 +154,70 @@ jobs:
             desktop/out/installer/*-setup.exe
             desktop/out/installer/SHA256SUMS.txt
           if-no-files-found: error
+          retention-days: 30
+
+  # The Linux release, only on a dispatch that asks for it (release: true), once the windows job's
+  # checks have passed, as the Windows release installer is built after them. On Ubuntu 22.04, the
+  # oldest system it is meant to run on: the shipped AppImage and .deb from one build
+  # (`build.mjs shipped --bundle --release`), the release line's public half compiled in, unsigned,
+  # with SHA256SUMS.txt; read back from its own files (the key and the real feed in the program
+  # inside each, nothing of a test build or of the runner, the .deb's fields), the .deb installed in
+  # stock 22.04 and 24.04 containers, then handed over as one artifact. No private key here: the
+  # release hand signs both files, writes the feed and puts them on the host.
+  linux-release:
+    if: github.event_name == 'workflow_dispatch' && inputs.release
+    needs: [windows]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # GStreamer's base and good plugins: the AppImage carries them (build.mjs, GSTREAMER_PACKAGES)
+      - name: Linux libraries for the web view and the AppImage
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev build-essential patchelf file libfuse2 gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: desktop-release-linux-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - run: npm ci
+      - working-directory: desktop
+        run: npm ci
+      - name: the Linux release (the AppImage and the .deb, the release key compiled in, unsigned)
+        working-directory: desktop
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/desktop-target
+        run: node scripts/build.mjs shipped --bundle --release
+      - name: the release read back from its own files
+        run: bash desktop/scripts/release-linux-check.sh "$RUNNER_TEMP/release-evidence"
+      - name: the release's .deb on stock Ubuntu 22.04 and 24.04 (containers)
+        run: bash desktop/scripts/port-run/deb-depends.sh "$RUNNER_TEMP/release-evidence"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: onlyworlds-desktop-release-linux
+          path: |
+            desktop/out/bundle/OnlyWorlds_*_amd64.AppImage
+            desktop/out/bundle/OnlyWorlds_*_amd64.deb
+            desktop/out/bundle/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+      - name: the release's reads (text only)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: onlyworlds-desktop-release-linux-reads
+          path: ${{ runner.temp }}/release-evidence/*
+          if-no-files-found: warn
           retention-days: 30
 
   install-rows:

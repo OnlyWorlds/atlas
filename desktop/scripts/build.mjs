@@ -18,6 +18,11 @@
 //                                       and OnlyWorlds_<version>_amd64.deb, from the same build
 //                                       Unsigned run files of the shipped build, Atlas's version: no
 //                                       service (it is Windows-only), no updater key, no updater artifacts.
+//   node scripts/build.mjs shipped --bundle --release   (Linux only)
+//                                    -> the same AppImage and .deb with release/update.pub compiled in,
+//                                       so they ask the release line's feed (src-tauri/src/update.rs),
+//                                       and SHA256SUMS.txt beside them. The release hand signs them
+//                                       after; no build here holds a private key.
 //
 // Every build gives the service the version it gives the app (the bundle job, §2c, §8.4):
 // OW_SERVICE_VERSION, read by the service's program at compile time.
@@ -264,7 +269,8 @@ export function checkPluginFolder(dir, want = null) {
  * AppImage, made on the oldest system it is meant to run on (Ubuntu 22.04 in CI), carrying
  * GStreamer's core, base and good plugins from that system (`gstreamerAllowlist`), and from the
  * same build a .deb, which carries none of them: apt installs what its control file names.
- * Neither carries the service, an updater key or updater artifacts, and neither is signed.
+ * Neither carries the service or updater artifacts, and neither is signed; an updater key only in
+ * the Linux release (`--bundle --release`), whose key the caller sets before.
  */
 export function buildRunFile(version) {
   const mac = process.platform === 'darwin';
@@ -351,14 +357,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error('--bundle makes the macOS and Linux run files. On Windows, use --installer: node scripts/build.mjs shipped --installer');
     process.exit(1);
   }
-  if (bundle && (kind !== 'shipped' || installer || process.argv.includes('--release'))) throw new Error('--bundle is for the shipped build alone (no --installer, no --release)');
+  if (bundle && (kind !== 'shipped' || installer)) throw new Error('--bundle is for the shipped build alone (no --installer)');
+  if (bundle && process.argv.includes('--release') && process.platform !== 'linux') throw new Error('--bundle --release is the Linux release (the AppImage and the .deb); there is no macOS release yet');
   // Linux: the AppImage's plugins come from dpkg's lists; said in one line before any build starts
   if (bundle && process.platform === 'linux' && !hasDpkg()) {
     console.error(NEEDS_DPKG);
     process.exit(1);
   }
   const release = process.argv.includes('--release');
-  if (release && !installer) throw new Error('--release is for the shipped installer only');
+  if (release && !installer && !bundle) throw new Error('--release is for the shipped installer, or on Linux the shipped run files (--bundle)');
   // The release line's public half, compiled in only here (update.rs reads it at compile time); every
   // other shipped build carries no key and checks for nothing.
   if (release) process.env.OW_DESKTOP_UPDATE_PUBKEY = readFileSync(join(DESKTOP, 'release', 'update.pub'), 'utf8').trim();
@@ -374,7 +381,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   buildWeb(kind);
   if (bundle) {
     // Atlas's own version, as the installer's; no service off Windows (rung one there is the shell alone)
-    buildRunFile(JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8')).version);
+    const made = buildRunFile(JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8')).version);
+    // the Linux release: both files' sums beside them, for the release hand to check before it signs
+    if (release) {
+      const files = [made.appimage, made.deb];
+      const sums = files.map((f) => `${createHash('sha256').update(readFileSync(f)).digest('hex')}  ${f.split(/[\\/]/).pop()}`).join('\n') + '\n';
+      writeFileSync(join(OUT, 'bundle', 'SHA256SUMS.txt'), sums);
+      console.log(`release: ${files.join(', ')}\n${sums}`);
+    }
   } else if (installer) {
     // The NSIS installer, unsigned and with no updater artifacts: for trying the app by hand, or with
     // --release the build the release hand signs. Its version is Atlas's own, and the service it
