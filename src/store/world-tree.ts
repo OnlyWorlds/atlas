@@ -17,7 +17,7 @@
 
 import { PlainError } from '../core/plain-error';
 import { ATLAS_INTERNAL_DIR } from '../core/constants';
-import { slugify } from './fs-utils';
+import { createdOnDisk, openWritable, slugify } from './fs-utils';
 import { fileNameFault, foldName } from '@onlyworlds/sdk/folder';
 
 export const MOVE_INCOMING_FILE = 'move-incoming.json';
@@ -93,16 +93,20 @@ export function unportableName(paths: string[]): { kind: 'case'; a: string; b: s
   return null;
 }
 
-async function dirFor(root: FileSystemDirectoryHandle, path: string): Promise<FileSystemDirectoryHandle> {
+// On the disk a folder that refuses a new entry says read-only (`createdOnDisk`), never busy.
+async function dirFor(root: FileSystemDirectoryHandle, path: string, onDisk: boolean): Promise<FileSystemDirectoryHandle> {
   let d = root;
-  for (const seg of path.split('/').slice(0, -1)) d = await d.getDirectoryHandle(seg, { create: true });
+  for (const seg of path.split('/').slice(0, -1)) {
+    const parent = d;
+    d = await createdOnDisk(() => parent.getDirectoryHandle(seg, { create: true }), onDisk);
+  }
   return d;
 }
 
-async function writeFile(root: FileSystemDirectoryHandle, path: string, data: Blob | string): Promise<void> {
-  const dir = await dirFor(root, path);
+async function writeFile(root: FileSystemDirectoryHandle, path: string, data: Blob | string, onDisk: boolean): Promise<void> {
+  const dir = await dirFor(root, path, onDisk);
   const name = path.split('/').pop()!;
-  const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+  const w = await openWritable(await createdOnDisk(() => dir.getFileHandle(name, { create: true }), onDisk), { onDisk });
   try {
     await w.write(data);
     await w.close();
@@ -121,8 +125,9 @@ async function writeFile(root: FileSystemDirectoryHandle, path: string, data: Bl
 export async function copyWorldTree(
   src: FileSystemDirectoryHandle,
   dst: FileSystemDirectoryHandle,
-  opts: { moveId: string; onProgress?: (done: number, total: number) => void; signal?: AbortSignal },
+  opts: { moveId: string; onProgress?: (done: number, total: number) => void; signal?: AbortSignal; onDisk?: boolean },
 ): Promise<void> {
+  const onDisk = opts.onDisk === true;
   const files = await walkWorld(src);
   const bad = unportableName(files.map(f => f.path));
   if (bad) {
@@ -130,13 +135,13 @@ export async function copyWorldTree(
       ? `Two files in this world, "${bad.a}" and "${bad.b}", are one name on some drives: their letters differ only in case, in how an accent is written, or in a letter's form, such as the Greek final sigma. Nothing was moved.`
       : `A file in this world, "${bad.path}", has a name a folder on your drive cannot hold. Nothing was moved.`);
   }
-  await writeFile(dst, `${ATLAS_INTERNAL_DIR}/${MOVE_INCOMING_FILE}`, JSON.stringify({ move_id: opts.moveId }));
+  await writeFile(dst, `${ATLAS_INTERNAL_DIR}/${MOVE_INCOMING_FILE}`, JSON.stringify({ move_id: opts.moveId }), onDisk);
   const ordered = [...files.filter(f => f.path !== WORLD_FILE), ...files.filter(f => f.path === WORLD_FILE)];
   let done = 0;
   for (const f of ordered) {
     // Cancel stops between two files: the caller removes what was written (it carries the move's token).
     opts.signal?.throwIfAborted();
-    await writeFile(dst, f.path, await f.handle.getFile());
+    await writeFile(dst, f.path, await f.handle.getFile(), onDisk);
     opts.onProgress?.(++done, ordered.length);
   }
 }

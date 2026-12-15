@@ -211,6 +211,44 @@ describe('moving a browser world to a folder', () => {
     expect(cur().where).toBe('browser');
   });
 
+  // #3034: a read-only folder refuses a new entry with NoModificationAllowedError (Chrome 158, measured).
+  it('a folder on the drive that refuses the new world folder says read-only; the world stays in the browser', async () => {
+    const before = snapshot(browserDir());
+    const refusal = () => new DOMException('refused', 'NoModificationAllowedError');
+    const realGet = drive.getDirectoryHandle.bind(drive);
+    drive.getDirectoryHandle = async (name: string, opts?: { create?: boolean }) => {
+      if (opts?.create && !drive.children.has(name)) throw refusal();
+      return realGet(name, opts);
+    };
+    const out = await move();
+    expect(out.ok).toBe(false);
+    expect((out as { error: { name?: string } }).error.name).toBe('FileReadOnlyError');
+    expect(drive.list()).toEqual([]);
+    expect(cur().where).toBe('browser');
+    expect(cur().move).toBeUndefined();
+    expect(snapshot(browserDir())).toEqual(before);
+  });
+
+  it('a new world folder whose folders inside are refused says read-only too, and is removed', async () => {
+    const refusal = () => new DOMException('refused', 'NoModificationAllowedError');
+    const realGet = drive.getDirectoryHandle.bind(drive);
+    drive.getDirectoryHandle = async (name: string, opts?: { create?: boolean }) => {
+      const made = await realGet(name, opts);
+      if (name === TO) {
+        const inner = made.getDirectoryHandle.bind(made);
+        made.getDirectoryHandle = async (n: string, o?: { create?: boolean }) => {
+          if (o?.create && !made.children.has(n)) throw refusal();
+          return inner(n, o);
+        };
+      }
+      return made;
+    };
+    const out = await move();
+    expect((out as { error: { name?: string } }).error.name).toBe('FileReadOnlyError');
+    expect(drive.children.has(TO)).toBe(false);
+    expect(cur().where).toBe('browser');
+  });
+
   it('another tab cannot open the browser copy while it is copied (invariant 7)', async () => {
     let tabB: unknown = 'not tried';
     const realCreate = FakeFileHandle.prototype.createWritable;
