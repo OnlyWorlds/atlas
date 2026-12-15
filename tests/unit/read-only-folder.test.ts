@@ -352,7 +352,7 @@ describe('in the desktop app, a sync round that meets a folder refusing writes',
   }
 
   // The words stay the general ones (a newer copy not written, Refresh to try again): the app answers the
-  // same name for a path outside its folders and a fault of its bridge, where "read-only" would be false.
+  // same name for a path outside its folders and a file beside its program, where "read-only" would be false.
   it('a pull keeps the refused element as a failure, finishes the round, and writes it once the folder takes it', async () => {
     vi.stubEnv('VITE_ATLAS_SHELL', '1');
     const id = await keelHoldsOne();

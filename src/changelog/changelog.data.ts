@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.88',
+    date: '2026-12-15',
+    theme: 'A fault of the app is said as one',
+    entries: [
+      {
+        id: 'desktop-app-fault-not-folder',
+        title: 'In the desktop app, a fault of the app itself no longer blames your folder',
+        body: 'When a part of the desktop app could not reach another part, Atlas said that the world\'s folder did not let it save, and to change the folder\'s permissions, which could not help. It now says it ran into a problem it did not expect, and offers to send the details so it can be fixed.',
+        tags: ['desktop'],
+      },
+    ],
+  },
+  {
     version: '1.125.87',
     date: '2026-12-15',
     theme: 'A read-only folder says so in more places',

@@ -37,8 +37,8 @@ export function isBusyFailure(f: Pick<PerElementFailure, 'error_name' | 'message
  * folder, is read-only (`FileReadOnlyError`, only ever thrown on the disk).
  * Said as read-only, never retried on the busy timer. The desktop app's own
  * NotAllowedError is not counted here: the app answers it for a refusing
- * folder, and also for a path outside the folders it was given, a file beside
- * its program and a fault of its bridge, so it keeps the general words, its
+ * folder, and also for a path outside the folders it was given and a file beside
+ * its program, so it keeps the general words, its
  * name in the Details (`isShellRefusal`).
  */
 export function isReadOnlyFailure(f: Pick<PerElementFailure, 'error_name'>): boolean {
