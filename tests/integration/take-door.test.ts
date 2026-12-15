@@ -118,7 +118,7 @@ describe('the take door refuses in its own words, keeping nothing', () => {
     // The same link would be refused the same way: no remedy that cannot work.
     expect(TAKE_TOO_BIG_LINE).toBe('This world is too big to open from a link, so nothing was opened.');
     expect(TAKE_TOUR_LINE).toBe('Finish the tour first, then open the link again from the page that made it. Nothing was opened.');
-    expect(TAKE_PUT_DOWN_LINE).toBe('Atlas moved on before you answered. Open the link again from the page that made it.');
+    expect(TAKE_PUT_DOWN_LINE).toBe('The question went away before you answered, so nothing was opened. Open the link again from the page that made it.');
   });
 
   it('during the tour it opens nothing and asks nothing', async () => {

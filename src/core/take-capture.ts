@@ -66,21 +66,28 @@ export function takePendingTake(): CapturedTake | null {
   return t;
 }
 
+/** The bidi controls a shown name leaves out: ALM, LRM, RLM, the embeddings and overrides, the isolates. */
+const BIDI_CONTROLS = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+
+/** The where-question's title for a take: fixed, so a world's name never stands in Atlas's own heading. */
+export const TAKE_TITLE = 'Open a world from a link';
+
 /** The most of a world's name a take's question and its lines show, in code points. */
 export const TAKE_NAME_MAX = 80;
 
 /**
  * A world's name as the take door shows it (display only: the world keeps its
  * name). Cut at `TAKE_NAME_MAX` code points (never half a surrogate pair),
- * with an ellipsis; its double quote marks (`"`, `“`, `”`) shown as `'`, so it
- * cannot close the quotes Atlas puts around it; and wrapped in FSI and PDI
- * (U+2068, U+2069), so a right-to-left mark inside it cannot turn Atlas's own
- * words around it.
+ * with an ellipsis; its double quote marks (`"`, `“`, `”`, `＂`) shown as `'`,
+ * so it cannot close the quotes Atlas puts around it; its own bidi controls
+ * left out (an isolate's closing mark inside it would end the wrapper early);
+ * and wrapped in FSI and PDI (U+2068, U+2069), so nothing inside it can turn
+ * Atlas's own words around it.
  */
 export function takeName(name: string): string {
   const points = Array.from(name);
   const cut = points.length > TAKE_NAME_MAX ? `${points.slice(0, TAKE_NAME_MAX).join('')}…` : name;
-  return `\u2068${cut.replace(/["\u201C\u201D]/g, "'")}\u2069`;
+  return `\u2068${cut.replace(BIDI_CONTROLS, '').replace(/["\u201C\u201D\uFF02]/g, "'")}\u2069`;
 }
 
 /**

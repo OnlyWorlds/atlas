@@ -20,7 +20,7 @@ import { isCodeLoadError } from '../core/reload-offer';
 import { showLoadingOverlay, type LoadingOverlayHandle } from './loading-overlay';
 import { progressLine } from './download-progress';
 import { appWords } from '../core/app-words';
-import { takeName } from '../core/take-capture';
+import { takeName, TAKE_TITLE } from '../core/take-capture';
 
 /**
  * The file picker, opened SYNCHRONOUSLY inside the caller's click (a file
@@ -99,7 +99,7 @@ const FILE_WORDS: OpenWords = {
  */
 export const TAKE_WORDS: OpenWords = {
   doing: 'opening the world from the link',
-  title: 'Open a world from a link',
+  title: TAKE_TITLE,
   opening: 'Opening the world from the link…',
   cancelled: 'The world from the link was not opened.',
   already: 'This world is already in Atlas.',

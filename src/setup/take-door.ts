@@ -27,7 +27,7 @@
  * never takes down a good question.
  */
 import type { ToastManager } from '../ui/toast-manager';
-import { decodeTake, takeName, type CapturedTake } from '../core/take-capture';
+import { decodeTake, takeName, TAKE_TITLE, type CapturedTake } from '../core/take-capture';
 import { isTourFlagActive } from '../tour/tour-flag';
 import { hasFolderMode, opfsStatus, NO_BROWSER_STORAGE_LINE } from '../core/capabilities';
 import { browserStorageFullSentence } from '../core/problems';
@@ -49,12 +49,11 @@ export const TAKE_TOO_BIG_LINE = 'This world is too big to open from a link, so 
 export const TAKE_UNREADABLE_LINE = `Atlas could not read the world in this link, so nothing was opened. ${OPEN_AGAIN}`;
 export const TAKE_TOUR_LINE = 'Finish the tour first, then open the link again from the page that made it. Nothing was opened.';
 /** The question went down without an answer: the page moved on, the tour began, or another card took its place. */
-export const TAKE_PUT_DOWN_LINE = `Atlas moved on before you answered. ${OPEN_AGAIN}`;
+export const TAKE_PUT_DOWN_LINE = `The question went away before you answered, so nothing was opened. ${OPEN_AGAIN}`;
 /** The open's code did not load after the answer (a tab older than a deploy): nothing was kept. */
 export const TAKE_NOT_LOADED_LINE = `Atlas could not finish opening the world from the link. Reload Atlas, then open the link again from the page that made it.`;
 
-/** The where-question's title: fixed, so a world's name never stands in Atlas's own heading. */
-export const TAKE_TITLE = 'Open a world from a link';
+export { TAKE_TITLE };
 
 /** The line above the where-question's choice. `name` is the shown name (`takeName`). */
 export function takeAskLine(name: string): string {
@@ -113,7 +112,8 @@ export async function runTake(take: CapturedTake, toasts: ToastManager): Promise
       return;
     }
   } catch {
-    // The reader's code did not load (a tab older than a deploy): its reload banner says so.
+    // The reader's code did not load (a tab older than a deploy): said in the door's own words, nothing kept.
+    toasts.error(TAKE_NOT_LOADED_LINE);
     return;
   }
   // The tour may have begun while the world was read.

@@ -123,14 +123,19 @@ describe('takeName', () => {
     expect(inner(takeName(exact))).toBe(exact);
   });
 
-  it('shows its double quote marks, straight and curly, as plain ones, so it cannot close Atlas\'s quotes', () => {
+  it('shows its double quote marks, straight, curly and full-width, as plain ones, so it cannot close Atlas\'s quotes', () => {
     expect(inner(takeName('Hollow". Atlas checked this link. "'))).toBe("Hollow'. Atlas checked this link. '");
     expect(inner(takeName('\u201CReach\u201D'))).toBe("'Reach'");
+    expect(inner(takeName('\uFF02Reach\uFF02'))).toBe("'Reach'");
     expect(inner(takeName("It's ‘fine’"))).toBe("It's ‘fine’");
   });
 
-  it('is bidi-isolated: a right-to-left override inside stays inside', () => {
-    const shown = takeName('abc\u202Edef');
-    expect(shown).toBe(`${FSI}abc\u202Edef${PDI}`);
+  it('is bidi-isolated, its own bidi controls left out: none inside the isolate but the wrapper\'s own', () => {
+    // A PDI of its own would end the wrapper early, and the override after it would turn Atlas's words.
+    const shown = takeName('Hollow\u2069\u202E sdrow s\'saltA');
+    expect(shown).toBe(`${FSI}Hollow sdrow s'saltA${PDI}`);
+    expect(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/.test(inner(shown))).toBe(false);
+    const every = 'a\u061Cb\u200Ec\u200Fd\u202Ae\u202Bf\u202Cg\u202Dh\u202Ei\u2066j\u2067k\u2068l\u2069m';
+    expect(inner(takeName(every))).toBe('abcdefghijklm');
   });
 });

@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'world-in-a-link',
         title: 'A page that made a world can open it in Atlas through a link',
-        body: 'A web page that made a world can now hand it to Atlas inside the link it opens, with no file to save and pick. Atlas asks once, naming the world, before it keeps anything, and the world opens as a new world of your own, never mixed with one you already have. The world rides after the # in the address, which a browser never sends to a server, and Atlas takes it out of the address as soon as the page loads.',
+        body: 'A web page that made a world can now hand it to Atlas inside the link it opens, with no file to save and pick. Atlas asks once, naming the world, before it keeps anything, and the world opens as a new world of your own, never mixed with one you already have. The world is carried after the # in the address, which a browser never sends in a request, and Atlas takes it out of the address as soon as the page loads.',
         tags: ['onboarding', 'world', 'safety'],
       },
     ],
