@@ -39,7 +39,7 @@ export function isBusyFailure(f: Pick<PerElementFailure, 'error_name' | 'message
  * NotAllowedError is not counted here: the app answers it for a refusing
  * folder, and also for a path outside the folders it was given, a file beside
  * its program and a fault of its bridge, so it keeps the general words, its
- * own sentence in the Details (`isShellRefusal`).
+ * name in the Details (`isShellRefusal`).
  */
 export function isReadOnlyFailure(f: Pick<PerElementFailure, 'error_name'>): boolean {
   return isFileReadOnlyError({ name: f.error_name });
@@ -297,8 +297,14 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
   const other = byKind.get('other');
   if (other) {
     // The cause stays out of the sentence: it was raw browser or
-    // server text. It rides in the toast's Details instead (sync-attach).
-    parts.push(`${plural(other.length, 'change', 'changes')} could not sync. Atlas tries again with your next save.`);
+    // server text. Its name rides in the toast's Details instead (sync-attach).
+    // A pull's write on the disk is tried again by a pull, never by a save (a save only pushes).
+    const otherPull = other.filter(f => f.source === 'disk' && f.operation === 'read');
+    const otherRest = other.length - otherPull.length;
+    if (otherPull.length > 0) {
+      parts.push(`${plural(otherPull.length, 'newer copy', 'newer copies')} from OnlyWorlds could not be written ${place}. Refresh to try again.`);
+    }
+    if (otherRest > 0) parts.push(`${plural(otherRest, 'change', 'changes')} could not sync. Atlas tries again with your next save.`);
   }
   return parts.join(' ');
 }

@@ -1021,7 +1021,10 @@ function diskStepLine(f: SyncIssue['failure'], inBrowser: boolean, alone: boolea
     case 'remove':
       return `It is no longer in what OnlyWorlds shows you, but Atlas could not remove it ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('where.fromInside.frag') : 'from this browser') : 'from the folder'}. It stays here as it was, and nothing changed on OnlyWorlds.`;
     default:
-      return `Atlas could not write it ${place}. Atlas tries again with your next save.`;
+      // A pull's write is tried again by a pull, never by a save (a save only pushes).
+      return f.operation === 'read'
+        ? `A newer copy from OnlyWorlds could not be written ${place}. Refresh to try again.`
+        : `Atlas could not write it ${place}. Atlas tries again with your next save.`;
   }
 }
 

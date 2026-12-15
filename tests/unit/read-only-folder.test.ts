@@ -24,8 +24,10 @@ import {
 import { FsFolderStore } from '../../src/store/folder-store-fs';
 import { OwV2ClientAdapter } from '../../src/sync/ow-v2-client-adapter';
 import { SyncEngine } from '../../src/sync/sync-engine';
-import { classifyFailure, __resetFailureToasts } from '../../src/sync/sync-failure-copy';
+import { classifyFailure, describeFailures, __resetFailureToasts } from '../../src/sync/sync-failure-copy';
 import { copyWorldTree } from '../../src/store/world-tree';
+import { noteRoundIssues, issuesFor, __resetSyncIssues } from '../../src/sync/sync-issues';
+import { syncIssueLine } from '../../src/middle/settings-world';
 import { scaffoldWorldInRoot, setupAtlasRootFrom } from '../../src/setup/atlas-root-flow';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -284,7 +286,9 @@ describe('a new folder Atlas makes on the disk outside a world store', () => {
   // The store's own folders: every getDir there that may create is told the store is on the disk,
   // so no folder it makes later (.atlas after a removal, .atlas/quarantine/<type>) says busy for read-only.
   it('every getDir in the folder store that may create passes onDisk', () => {
-    const src = readFileSync(resolve(__dirname, '../../src/store/folder-store-fs.ts'), 'utf8');
+    // Comments out first: a comment that names getDir( is no call.
+    const src = readFileSync(resolve(__dirname, '../../src/store/folder-store-fs.ts'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
     // Each call's own argument list, by balanced brackets: a chained call or a second getDir in the
     // statement is never read as this call's options.
     const calls: string[] = [];
@@ -332,6 +336,7 @@ describe('in the desktop app, a sync round that meets a folder refusing writes',
     FakeFileHandle.prototype.createWritable = createWritable;
     shellRefusing.clear();
     vi.unstubAllEnvs();
+    __resetSyncIssues();
   });
 
   async function keelHoldsOne(): Promise<string> {
@@ -342,8 +347,8 @@ describe('in the desktop app, a sync round that meets a folder refusing writes',
     return el.id;
   }
 
-  // The words stay the general ones (the app's own sentence in the Details): the app answers the same
-  // name for a path outside its folders and a fault of its bridge, where "read-only" would be false.
+  // The words stay the general ones (a newer copy not written, Refresh to try again): the app answers the
+  // same name for a path outside its folders and a fault of its bridge, where "read-only" would be false.
   it('a pull keeps the refused element as a failure, finishes the round, and writes it once the folder takes it', async () => {
     vi.stubEnv('VITE_ATLAS_SHELL', '1');
     const id = await keelHoldsOne();
@@ -353,6 +358,14 @@ describe('in the desktop app, a sync round that meets a folder refusing writes',
     const f = r.failures.find(x => x.element_id === id);
     expect(f?.error_name).toBe('NotAllowedError');
     expect(classifyFailure(f!)).toBe('other');
+    // Tried again by a pull, never by a save: the words send the person to Refresh.
+    const said = describeFailures([f!], 'folder');
+    expect(said).toContain('newer copy from OnlyWorlds could not be written');
+    expect(said).toContain('Refresh to try again');
+    expect(said).not.toContain('next save');
+    noteRoundIssues('w1', 'sync', r);
+    expect(syncIssueLine(issuesFor('w1').find(i => i.element_id === id)!, 'folder'))
+      .toBe('A newer copy from OnlyWorlds could not be written in the folder. Refresh to try again.');
     shellRefusing.clear();
     await engine.syncNow();
     expect((await store.getElement(id))?.name).toBe('Mira');

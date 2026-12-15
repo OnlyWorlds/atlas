@@ -68,8 +68,8 @@ export const CHANGELOG: ChangelogRelease[] = [
       },
       {
         id: 'desktop-sync-read-only-folder',
-        title: 'In the desktop app, sync goes on past a folder that does not let a change be saved',
-        body: 'When a world\'s folder on your computer did not let a newer copy from OnlyWorlds be saved in it, sync stopped there and the rest of it waited. Sync now goes on with the rest, says that a change could not sync, and tries the refused one again next time.',
+        title: 'In the desktop app, sync finishes when a folder does not let a newer copy be saved',
+        body: 'When a world\'s folder on your computer did not let a newer copy from OnlyWorlds be saved in it, sync stopped there and the rest of it waited. It now finishes, says that the newer copy could not be written in the folder, and tries it again when you refresh. Copies after it wait until the folder takes it.',
         tags: ['desktop', 'sync', 'folder'],
       },
     ],
