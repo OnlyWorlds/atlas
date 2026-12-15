@@ -29,7 +29,10 @@
     if (e && typeof e === 'object' && typeof e.name === 'string') {
       return e.name === 'TypeError' ? new TypeError(e.message) : new DOMException(String(e.message || ''), e.name);
     }
-    return new DOMException(String(e), 'NotAllowedError');
+    // Only Tauri's own string rejections land here (a refused or unknown command, an argument it could
+    // not read, a closing view): a fault of the app, never a folder's refusal, which the shell answers
+    // as NotAllowedError by name. The page reads this name as an unexpected problem and offers the report.
+    return new DOMException(String(e), 'OperationError');
   };
   const call = async (cmd, args, opts) => {
     try { return await invokeRaw(cmd, args, opts); } catch (e) { throw toError(e); }
