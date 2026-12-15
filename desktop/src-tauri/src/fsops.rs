@@ -649,6 +649,66 @@ mod tests {
         fs::remove_dir_all(&d).unwrap();
     }
 
+    /// The folder refuses writes: on Windows by its access list (read and run only, as Program
+    /// Files is to a standard user), elsewhere by its mode (r-x).
+    fn refuse_writes(d: &Path, on: bool) {
+        #[cfg(windows)]
+        {
+            let user = std::env::var("USERNAME").unwrap();
+            let run = |args: &[&str]| assert!(std::process::Command::new("icacls").arg(d).args(args).output().unwrap().status.success(), "icacls {args:?}");
+            if on {
+                run(&["/inheritance:r", "/grant:r", &format!("{user}:(OI)(CI)RX")]);
+            } else {
+                run(&["/grant:r", &format!("{user}:(OI)(CI)F")]);
+                run(&["/inheritance:e"]);
+                run(&["/reset", "/T"]);
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(d, fs::Permissions::from_mode(if on { 0o555 } else { 0o755 })).unwrap();
+        }
+    }
+
+    /// Measured on each system: in a folder that refuses writes, a new file, a new folder and a
+    /// remove each answer the shell's refusal, never a busy name, so Atlas says the folder's own
+    /// permissions at once (problem.folderNoSave) and never waits on it. Chrome names the same
+    /// refusals otherwise (src/store/fs-utils.ts, `createdOnDisk`).
+    #[test]
+    fn a_folder_that_refuses_writes_answers_the_refusal_never_a_busy_name() {
+        let d = folder("refusing");
+        let kept = d.join("kept.json");
+        fs::write(&kept, b"x").unwrap();
+        // the folder is made writable again however this block ends, a panic included
+        struct Restore<'a>(&'a Path);
+        impl Drop for Restore<'_> {
+            fn drop(&mut self) {
+                refuse_writes(self.0, false);
+            }
+        }
+        let (refused, new_file, new_dir, removed) = {
+            refuse_writes(&d, true);
+            let _restore = Restore(&d);
+            // whether this account is refused at all: an administrator's token on a CI runner, or the
+            // superuser, writes through the folder's rights, and then there is nothing to measure
+            let refused = fs::write(d.join("probe.txt"), b"").is_err();
+            let new_file = fs::OpenOptions::new().write(true).create_new(true).open(d.join("new.json")).map(|_| ()).map_err(|e| map_io(Op::Create, &e));
+            let new_dir = fs::create_dir(d.join("newdir")).map_err(|e| map_io(Op::Create, &e));
+            let removed = remove_entry(&kept, &fs::symlink_metadata(&kept).unwrap(), false);
+            (refused, new_file, new_dir, removed)
+        };
+        if !refused {
+            eprintln!("this account writes through the folder's rights: the refusal is not measured here");
+        } else {
+            for (what, r) in [("a new file", new_file), ("a new folder", new_dir), ("a remove", removed)] {
+                assert_eq!(r.map_err(|e| e.name), Err("NotAllowedError"), "{what}");
+            }
+            assert!(kept.exists());
+        }
+        fs::remove_dir_all(&d).unwrap();
+    }
+
     #[test]
     fn a_link_is_read_and_removed_as_a_link_never_followed() {
         let d = folder("link");

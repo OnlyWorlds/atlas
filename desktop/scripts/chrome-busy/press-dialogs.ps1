@@ -1,7 +1,10 @@
 # Presses the native folder dialog Chrome opens for showDirectoryPicker, then
 # Chrome's own permission prompt, by UI Automation. Used once to measure what
 # Chrome answers on a held file (contract §9.5); never part of the shell.
-param([Parameter(Mandatory)][string]$Folder, [int]$TimeoutSec = 40)
+# Only the windows of the measured Chrome are read or pressed: the browser process
+# that owns the tab titled $Title. Other programs (an Electron app is
+# Chrome_WidgetWin too) are never touched.
+param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$Title, [int]$TimeoutSec = 40)
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
 $ae = [System.Windows.Automation.AutomationElement]
 $tree = [System.Windows.Automation.TreeScope]
@@ -9,10 +12,22 @@ $deadline = (Get-Date).AddSeconds($TimeoutSec)
 
 function Find-All($root, $scope) { $root.FindAll($scope, [System.Windows.Automation.Condition]::TrueCondition) }
 
+# The measured Chrome's browser process, by its tab's title.
+$chromePid = $null
+while (-not $chromePid -and (Get-Date) -lt $deadline) {
+  foreach ($w in (Find-All $ae::RootElement $tree::Children)) {
+    # Chrome's own window: its class, and the tab's title with Chrome's name after it
+    if ($w.Current.ClassName -like 'Chrome_WidgetWin*' -and $w.Current.Name -like "$Title - Google Chrome*") { $chromePid = $w.Current.ProcessId; break }
+  }
+  if (-not $chromePid) { Start-Sleep -Milliseconds 300 }
+}
+if (-not $chromePid) { Write-Output 'no-chrome'; exit 3 }
+function Chrome-Windows { Find-All $ae::RootElement $tree::Children | Where-Object { $_.Current.ProcessId -eq $chromePid } }
+
 # 1. The folder dialog: a top-level window with a "Select Folder" button.
 $dialog = $null
 while (-not $dialog -and (Get-Date) -lt $deadline) {
-  foreach ($w in (Find-All $ae::RootElement $tree::Children)) {
+  foreach ($w in (Chrome-Windows)) {
     $chrome = $w.Current.ClassName -like 'Chrome_WidgetWin*'
     $cands = @($w)
     if ($chrome) { $cands = @(Find-All $w $tree::Children) }
@@ -70,7 +85,7 @@ $seen = @{}
 $quietUntil = (Get-Date).AddSeconds(12)
 while ((Get-Date) -lt $quietUntil) {
   $hit = $false
-  foreach ($w in (Find-All $ae::RootElement $tree::Children)) {
+  foreach ($w in (Chrome-Windows)) {
     if ($w.Current.ClassName -notlike 'Chrome_WidgetWin*') { continue }
     $btns = @($w.FindAll($tree::Descendants, (New-Object System.Windows.Automation.PropertyCondition($ae::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button))))
     foreach ($b in $btns) {

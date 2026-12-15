@@ -18,7 +18,7 @@ if (!work) throw new Error('usage: measure.mjs <work folder>');
 const folder = join(work, 'held-world');
 mkdirSync(folder, { recursive: true });
 
-const page = `<!doctype html><meta charset=utf-8><button id=pick>pick</button>
+const page = `<!doctype html><meta charset=utf-8><title>held-measure</title><button id=pick>pick</button>
 <script>
 document.getElementById('pick').onclick = async () => {
   try { window.dir = await showDirectoryPicker({ mode: 'readwrite' }); window.pickState = 'ok'; }
@@ -29,12 +29,14 @@ const server = createServer((_q, r) => { r.writeHead(200, { 'content-type': 'tex
 await new Promise(res => server.listen(0, '127.0.0.1', res));
 const url = `http://127.0.0.1:${server.address().port}/`;
 
-const browser = await chromium.launch({ channel: 'chrome', headless: false });
+// Headed (its prompts exist only there), but off screen: the window never sits over the person's
+// own work on a shared computer.
+const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=-32000,-32000'] });
 const tab = await (await browser.newContext()).newPage();
 const version = browser.version();
 await tab.goto(url);
 await tab.click('#pick');
-const press = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(here, 'press-dialogs.ps1'), '-Folder', folder], { encoding: 'utf8' });
+const press = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(here, 'press-dialogs.ps1'), '-Folder', folder, '-Title', 'held-measure'], { encoding: 'utf8' });
 console.log(press.stdout.trim());
 await tab.waitForFunction(() => window.pickState, null, { timeout: 30000 });
 const pickState = await tab.evaluate(() => window.pickState);

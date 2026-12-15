@@ -126,6 +126,7 @@ import { withoutSeatSecret } from '../core/seat';
 import { HIDDEN_SHOWN_ONLINE } from '../core/hidden-mark';
 import { BASELINE_UNKNOWN, isBaselineUnknown } from '../core/baseline-unknown';
 import {
+  createdOnDisk,
   elementDirSegmentsIn,
   elementFilename,
   elementFilenameFullId,
@@ -614,14 +615,15 @@ export class FsFolderStore implements FolderStore {
 
   private async ensureLayout(): Promise<void> {
     const root = this.requireRoot();
-    await getDir(root, [ATLAS_INTERNAL_DIR]);
-    await getDir(root, [ELEMENTS_DIR]);
-    await getDir(root, [MEDIA_DIR]);
+    // On the disk a folder that refuses them says read-only (`createdOnDisk`): a world opened from a read-only folder meets it here first.
+    await getDir(root, [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
+    await getDir(root, [ELEMENTS_DIR], { onDisk: this.onDisk });
+    await getDir(root, [MEDIA_DIR], { onDisk: this.onDisk });
     // `elements/<type>/` for all 22, and never `spatial/`: new elements go to
     // `elements/` in every folder, one with legacy `spatial/` files included
     // (folder spec v0.3.8 §4). Those legacy files are still read, and an edit
     // rewrites each where it was found.
-    for (const t of ALL_ELEMENT_TYPES) await getDir(root, [ELEMENTS_DIR, t]);
+    for (const t of ALL_ELEMENT_TYPES) await getDir(root, [ELEMENTS_DIR, t], { onDisk: this.onDisk });
   }
 
   /**
@@ -1721,7 +1723,7 @@ export class FsFolderStore implements FolderStore {
   private async dirForElement(id: string, type: ElementType): Promise<FileSystemDirectoryHandle> {
     // An indexed element's folder is the one its file was found in, never its body's type (conv. 201).
     const dirType = this.fileIndex.get(id)?.type ?? type;
-    return getDir(this.requireRoot(), elementDirSegmentsIn(this.layoutOf(id, dirType), dirType));
+    return getDir(this.requireRoot(), elementDirSegmentsIn(this.layoutOf(id, dirType), dirType), { onDisk: this.onDisk });
   }
 
   /**
@@ -2013,7 +2015,7 @@ export class FsFolderStore implements FolderStore {
     return this.writeChain.run(id, async () => {
       const layout = ELEMENTS_DIR;
       const filename = this.createFilename(type, layout, id, elem.name);
-      const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(layout, type));
+      const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(layout, type), { onDisk: this.onDisk });
       await this.writeElementFile(dir, filename, elem);
       this.setIndex(id, type, layout, filename);
       this.cacheSet(elem);
@@ -2052,7 +2054,7 @@ export class FsFolderStore implements FolderStore {
       const layout = inherit ? from!.layout : ELEMENTS_DIR;
       const spelling = inherit ? from!.spelling : this.writeSpellingFor(type);
       const filename = this.createFilename(type, layout, id, elem.name);
-      const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(layout, type));
+      const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(layout, type), { onDisk: this.onDisk });
       const stamp = await this.writeJson(dir, filename, denormalizeDiskLinks(elem, spelling));
       this.fileStamps.set(id, { filename, ...stamp });
       this.fileIndex.set(id, { type, layout, filename, spelling });
@@ -2139,7 +2141,7 @@ export class FsFolderStore implements FolderStore {
     // copy in the world (shadowed): renamed, its served file could sort after the copy, and the
     // next open would serve the copy, not the edit just saved.
     if (entry && (isPinnedId(id) || this.shadowedIds.has(id))) {
-      const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(entry.layout, entry.type));
+      const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(entry.layout, entry.type), { onDisk: this.onDisk });
       await this.writeElementFile(dir, entry.filename, next);
       this.setIndex(id, entry.type, entry.layout, entry.filename);
       this.cacheSet(next);
@@ -2150,7 +2152,7 @@ export class FsFolderStore implements FolderStore {
     // wrote a made-up `<id>.json` first and then removed it, over a file of that name.
     if (!entry) {
       const filename = this.createFilename(type, ELEMENTS_DIR, id, next.name);
-      const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(ELEMENTS_DIR, type));
+      const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(ELEMENTS_DIR, type), { onDisk: this.onDisk });
       await this.writeElementFile(dir, filename, next);
       this.setIndex(id, type, ELEMENTS_DIR, filename);
       this.cacheSet(next);
@@ -2160,7 +2162,7 @@ export class FsFolderStore implements FolderStore {
     // a body saying "location" inside elements/character/ is written and renamed there).
     const layout = entry.layout;
     const dirType = entry.type;
-    const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(layout, dirType));
+    const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(layout, dirType), { onDisk: this.onDisk });
     const currentFilename = entry.filename;
     if (validElementFilenames(id, next.name).some(f => sameFsName(f, currentFilename))) {
       await this.writeElementFile(dir, currentFilename, next);
@@ -2398,7 +2400,7 @@ export class FsFolderStore implements FolderStore {
     // The id is a folder name here: refused up front, before any handle (conv. 201).
     const why = elementIdFault(elementId);
     if (why !== null) throw new PlainError(`Atlas cannot keep files for the element whose id is ${quoteId(elementId)}: ${why}.`);
-    const mediaRoot = await getDir(this.requireRoot(), [MEDIA_DIR, elementId, folder]);
+    const mediaRoot = await getDir(this.requireRoot(), [MEDIA_DIR, elementId, folder], { onDisk: this.onDisk });
     const id = newId();
     // Use the original filename to keep the folder browsable; collisions get suffixed.
     let filename = file.name;
@@ -2410,7 +2412,7 @@ export class FsFolderStore implements FolderStore {
       const ext = dot >= 0 ? filename.slice(dot) : '';
       filename = `${stem}-${id.slice(0, 8)}${ext}`;
     }
-    const fh = await mediaRoot.getFileHandle(filename, { create: true });
+    const fh = await createdOnDisk(() => mediaRoot.getFileHandle(filename, { create: true }), this.onDisk);
     const writer = await openWritable(fh, { onDisk: this.onDisk });
     await writer.write(file);
     await writer.close();
@@ -2508,7 +2510,7 @@ export class FsFolderStore implements FolderStore {
     // to <from> shares the folder, its sidecars name it, and its files are
     // neither copied nor removed (`removeMediaDir`; 1.125.55, conv. 201).
     const copyTree = async (src: FileSystemDirectoryHandle, destPath: string[]): Promise<number> => {
-      const dest = await getDir(this.requireRoot(), destPath);
+      const dest = await getDir(this.requireRoot(), destPath, { onDisk: this.onDisk });
       const files: string[] = [];
       const dirs: FileSystemDirectoryHandle[] = [];
       // @ts-expect-error — values() is FS Access API, not in lib.dom
@@ -2534,7 +2536,7 @@ export class FsFolderStore implements FolderStore {
           }
           // A sidecar that will not parse is copied byte for byte, never dropped.
         }
-        const writer = await openWritable(await dest.getFileHandle(name, { create: true }), { onDisk: this.onDisk });
+        const writer = await openWritable(await createdOnDisk(() => dest.getFileHandle(name, { create: true }), this.onDisk), { onDisk: this.onDisk });
         await writer.write(file);
         await writer.close();
         n++;
