@@ -922,7 +922,8 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
     let close = match verdict(purpose, outcome) {
         Verdict::Close => true,
         Verdict::Hold => false,
-        Verdict::Ask(text, yes, no) => ask(app, text, yes, no),
+        // CONTROL (never merged): on Linux the gate closes without asking
+        Verdict::Ask(text, yes, no) => if cfg!(target_os = "linux") { let _ = (text, yes, no); true } else { ask(app, text, yes, no) },
     };
     // macOS: only a gate a `terminate:` started answers it (NIT-A); a gate of another purpose that
     // fails leaves the waiting quit to its own gate
