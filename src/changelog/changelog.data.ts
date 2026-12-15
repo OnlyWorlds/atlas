@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.85',
+    date: '2026-12-15',
+    theme: 'A read-only folder says so',
+    entries: [
+      {
+        id: 'read-only-folder-says-so',
+        title: 'A read-only folder says so when something new is saved in it',
+        body: 'In the browser, when a world\'s folder did not let new files be made in it on your computer, a new element, or one coming in from OnlyWorlds, met it as if another program were using a file: Atlas waited and said to try again, which could not help. It now says at once that the folder is read-only, and to make it writable, as it already did for a file that was read-only.',
+        tags: ['folder', 'sync'],
+      },
+    ],
+  },
+  {
     version: '1.125.84',
     date: '2026-12-15',
     theme: 'An update that did not install says so',

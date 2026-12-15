@@ -154,8 +154,13 @@ pub fn map_io(op: Op, e: &io::Error) -> FsError {
             Op::Stage => FsError::new("NoModificationAllowedError", "An attempt was made to write to a file or directory which could not be modified due to the state of the underlying filesystem."),
             // Chrome: the commit (the swap-in at close) answers InvalidStateError
             Op::Commit => FsError::invalid_state("An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk."),
-            // Not measured in Chrome: a remove of a held file
-            Op::Remove | Op::Create => FsError::new("NoModificationAllowedError", "An attempt was made to write to a file or directory which could not be modified due to the state of the underlying filesystem."),
+            // Chrome 158 answers a remove of a held file InvalidStateError (measured,
+            // desktop/measurements/chrome-readonly-folder.json); here it stays a busy name of its own,
+            // read as busy all the same
+            Op::Remove => FsError::new("NoModificationAllowedError", "An attempt was made to write to a file or directory which could not be modified due to the state of the underlying filesystem."),
+            // A create meets no hold in practice (a new name cannot be held); if one comes, it is
+            // never the name the page reads as a read-only folder at a create (fs-utils `createdOnDisk`)
+            Op::Create => FsError::invalid_state("An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk."),
             Op::List => FsError::new("NotReadableError", "The requested file could not be read, typically due to permission problems that have occurred after a reference to a file was acquired."),
         };
     }
