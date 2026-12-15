@@ -338,6 +338,7 @@ if (phase === 'pkexec') {
     }, 60000, `the shell's dialog (${label})`);
     const text = (updateLog().match(/^offer shown: (.*)$/gm) || [])[offers - 1]?.slice('offer shown: '.length) ?? '';
     say(`${label}: the shell's dialog: ${found ? `window ${found.id} "${found.name}" ${found.w}x${found.h}` : 'none'}; its text: ${text}`);
+    if (!found) say(`${label}: the app's windows: ${appWindows().map(w => `${w.id} "${w.name}" ${w.w}x${w.h}`).join(', ') || 'none'}`);
     await sleep(800);
     picture(`deb-pkexec-${ANSWER}-${label}.png`);
     return { win: found, text };
@@ -369,7 +370,8 @@ if (phase === 'pkexec') {
     check(served.taken().includes('linux-x86_64-deb') && !served.taken().includes('linux-x86_64-appimage'), `the .deb install took the .deb (downloaded: ${served.taken().join(', ')})`);
   } else {
     // 1. the offer, pressed by hand: Restart to update
-    const first = await shellDialog('2-the-offer', appWindows().map(w => w.id), 1);
+    // (no windows set aside: the offer may already show by now, a few seconds after the start)
+    const first = await shellDialog('2-the-offer', [], 1);
     check(Boolean(first.win), 'the offer shows as the shell\'s dialog');
     if (first.win) await press(first.win, ['Tab', 'space']);
     check(await until(() => /pressed: restart/.test(updateLog()), 20000, 'the press'), `Restart to update pressed (update.log: ${(updateLog().match(/^pressed: .*$/m) || ['no press'])[0]})`);
