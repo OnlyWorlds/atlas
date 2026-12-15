@@ -15,6 +15,7 @@ import { detachSyncEngine } from '../sync/sync-attach';
 import { isPlainError } from '../core/plain-error';
 import { forgetEverything, forgetInventory, otherAtlasTabs } from '../setup/forget-browser';
 import { appWords } from '../core/app-words';
+import { mayReloadNow } from '../core/move-hold';
 
 const names = (list: string[]): string => list.length <= 1 ? (list[0] ?? '')
   : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
@@ -121,7 +122,8 @@ export class ForgetBrowserModal extends BaseModal {
           go.hidden = true;
           cancel.disabled = false;
           cancel.textContent = 'Reload';
-          cancel.onclick = () => location.reload();
+          // In the app, a world still moving into its folder asks first (core/move-hold.ts).
+          cancel.onclick = () => { void mayReloadNow().then(ok => { if (ok) location.reload(); }); };
         } else {
           go.textContent = 'Forget everything';
           unlock();

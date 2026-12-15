@@ -5,6 +5,7 @@
 
 import { flushBeforeLeavingWorld } from './leave-flush';
 import { appWords } from './app-words';
+import { mayReloadNow } from './move-hold';
 
 /**
  * How long a reload waits for the rooms' saves. A save that
@@ -18,8 +19,13 @@ export async function flushBeforeUnloading(limitMs = RELOAD_FLUSH_LIMIT_MS): Pro
   await Promise.race([flushBeforeLeavingWorld(), new Promise<void>(r => setTimeout(r, limitMs))]);
 }
 
-/** Save the rooms' pending text, then reload (never the other way round). */
+/**
+ * Save the rooms' pending text, then reload (never the other way round). In
+ * the app, a world still moving into its folder asks first (`mayReloadNow`):
+ * Wait reloads nothing.
+ */
 export async function reloadAfterFlush(limitMs = RELOAD_FLUSH_LIMIT_MS): Promise<void> {
+  if (!(await mayReloadNow())) return;
   try {
     await flushBeforeUnloading(limitMs);
   } finally {
