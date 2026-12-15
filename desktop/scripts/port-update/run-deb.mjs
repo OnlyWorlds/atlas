@@ -18,7 +18,7 @@
 //                                                            or kdialog, then sudo, read by the road
 //                                                            each took), back as N+1
 //   node scripts/port-update/run-deb.mjs remove  <evidence>  `apt-get remove`: what goes, what stays
-//   node scripts/port-update/run-deb.mjs pkexec  <evidence> ok|cancel
+//   node scripts/port-update/run-deb.mjs pkexec  <evidence> ok|cancel|retry
 //                                                            (under a display) N installed again,
 //                                                            then run by a test user (an
 //                                                            administrator in polkit's sense, its
@@ -51,7 +51,7 @@ const debOf = (v) => join(PAIR, v, `OnlyWorlds_${v}_amd64.deb`);
 const appImageOf = (v) => join(PAIR, v, `OnlyWorlds_${v}_amd64.AppImage`);
 const [phase, EVIDENCE] = process.argv.slice(2);
 if (!['build', 'install', 'update', 'remove', 'pkexec'].includes(phase) || !EVIDENCE) {
-  console.log('usage: run-deb.mjs build|install|update|remove|pkexec <evidence folder> [ok|cancel]');
+  console.log('usage: run-deb.mjs build|install|update|remove|pkexec <evidence folder> [ok|cancel|retry]');
   process.exit(2);
 }
 mkdirSync(EVIDENCE, { recursive: true });
@@ -266,7 +266,9 @@ if (phase === 'pkexec') {
   const xa = bash('xauth extract "$1" "$DISPLAY"', cookie);
   if (existsSync(cookie)) chmodSync(cookie, 0o644);
   say(`the display's cookie for ${USER}: xauth extract exit ${xa.status}${xa.stderr.trim() ? ' ' + xa.stderr.trim() : ''}`);
-  const vars = { PATH: `${road}:/usr/local/bin:/usr/bin:/bin`, DISPLAY: process.env.DISPLAY, XAUTHORITY: cookie, OW_DESKTOP_DATA_DIR: data, OW_DESKTOP_VERSION_FILE: versionFile, OW_DESKTOP_UPDATE_FEED: served.url, OW_DESKTOP_UPDATE_PRESS: 'restart', OW_DESKTOP_OPEN_LOG_ONLY: '1', NO_AT_BRIDGE: '1' };
+  const vars = { PATH: `${road}:/usr/local/bin:/usr/bin:/bin`, DISPLAY: process.env.DISPLAY, XAUTHORITY: cookie, OW_DESKTOP_DATA_DIR: data, OW_DESKTOP_VERSION_FILE: versionFile, OW_DESKTOP_UPDATE_FEED: served.url, OW_DESKTOP_OPEN_LOG_ONLY: '1', NO_AT_BRIDGE: '1' };
+  // OK: the test build's own press answers the offer; Cancel: the offer's own dialog, pressed by keys
+  if (ANSWER === 'ok') vars.OW_DESKTOP_UPDATE_PRESS = 'restart';
   writeFileSync(join(shared, 'app.env'), Object.entries(vars).map(([k, v]) => `${k}='${v}'`).join('\n') + '\n');
   // the session: logind's (systemd-run with PAM's login stack), its own D-Bus, the agent in it, then
   // the app, run from its installed path; the session stays while any of its programs runs
@@ -300,30 +302,62 @@ if (phase === 'pkexec') {
   const nPids = appPids();
   await sleep(3000);
   picture(`deb-pkexec-${ANSWER}-1-n-running.png`);
-  // the install asks for an administrator: the agent's dialog, found on the screen by its title
-  let dialog = '';
-  await until(() => { dialog = bash('xdotool search --onlyvisible --name "^Authenticate$" 2>/dev/null | head -1').stdout.trim(); return Boolean(dialog) || /install failed|refused|installed: restarting/.test(updateLog()); }, 180000, 'the agent\'s dialog');
-  say(`update.log until the dialog:\n${updateLog().trim()}`);
-  check(Boolean(dialog), `the agent's dialog shows: window ${dialog || 'none'}, titled "${dialog ? sh('xdotool', ['getwindowname', dialog]).stdout.trim() : ''}"`);
-  await sleep(1000);
-  picture(`deb-pkexec-${ANSWER}-2-the-dialog.png`);
-  if (dialog) {
-    // a person's hand: the pointer in the dialog, its keyboard focus, then the keys (XTEST)
+  // the install asks for an administrator: the agent's dialog, found on the screen by its title, and
+  // answered by a person's hand (the pointer in it, its keyboard focus, then keys by XTEST)
+  const agentDialog = async (label, answer) => {
+    let dialog = '';
+    await until(() => { dialog = bash('xdotool search --onlyvisible --name "^Authenticate$" 2>/dev/null | head -1').stdout.trim(); return Boolean(dialog) || /install failed|refused|installed: restarting/.test(updateLog().split('installing ').pop()); }, 180000, 'the agent\'s dialog');
+    check(Boolean(dialog), `${label}: the agent's dialog shows: window ${dialog || 'none'}, titled "${dialog ? sh('xdotool', ['getwindowname', dialog]).stdout.trim() : ''}"`);
+    await sleep(1000);
+    picture(`deb-pkexec-${ANSWER}-${label}-the-dialog.png`);
+    if (!dialog) return;
     sh('xdotool', ['mousemove', '--window', dialog, '40', '40']);
     sh('xdotool', ['windowfocus', dialog]);
     await sleep(500);
-    if (ANSWER === 'ok') {
+    if (answer === 'ok') {
       sh('xdotool', ['type', '--delay', '40', '--file', '-'], { input: password });
       await sleep(400);
-      picture(`deb-pkexec-${ANSWER}-3-typed.png`);
+      picture(`deb-pkexec-${ANSWER}-${label}-typed.png`);
       sh('xdotool', ['key', 'Return']);
-      say('the password typed into the dialog and Return pressed');
+      say(`${label}: the password typed into the dialog and Return pressed`);
     } else {
       sh('xdotool', ['key', 'Escape']);
-      say('Escape pressed in the dialog');
+      say(`${label}: Escape pressed in the dialog`);
     }
-  }
+  };
+  // the shell's own offer: a window of the app's titled "OnlyWorlds" beside its main window (the
+  // largest, shown) and not there before, with its text as the app logged it when it showed it
+  // ("offer shown: …" in update.log)
+  const shellDialog = async (label, before, offers) => {
+    let found = null;
+    await until(() => {
+      if ((updateLog().match(/^offer shown: /gm) || []).length < offers) return false;
+      const ws = appWindows();
+      found = ws[0] && ws[0].w > 600 ? ws.slice(1).find(w => !before.includes(w.id) && w.name === 'OnlyWorlds') ?? null : null;
+      return Boolean(found);
+    }, 60000, `the shell's dialog (${label})`);
+    const text = (updateLog().match(/^offer shown: (.*)$/gm) || [])[offers - 1]?.slice('offer shown: '.length) ?? '';
+    say(`${label}: the shell's dialog: ${found ? `window ${found.id} "${found.name}" ${found.w}x${found.h}` : 'none'}; its text: ${text}`);
+    if (!found) say(`${label}: the app's windows: ${appWindows().map(w => `${w.id} "${w.name}" ${w.w}x${w.h}`).join(', ') || 'none'}`);
+    // the virtual display runs no window manager, which would keep a dialog above the window it
+    // belongs to: the main window shown again can cover it there, so it is raised for the picture
+    if (found) sh('xdotool', ['windowraise', found.id]);
+    await sleep(800);
+    picture(`deb-pkexec-${ANSWER}-${label}.png`);
+    return { win: found, text };
+  };
+  // a button of the shell's dialog pressed by keys: its default is Later (the no), focused when it
+  // shows; Tab moves the focus to Restart to update; space presses the focused button
+  const press = async (win, keys) => {
+    sh('xdotool', ['mousemove', '--window', win.id, '20', '20']);
+    sh('xdotool', ['windowfocus', win.id]);
+    await sleep(400);
+    for (const k of keys) { sh('xdotool', ['key', k]); await sleep(300); }
+  };
   if (ANSWER === 'ok') {
+    await until(() => /pressed: restart/.test(updateLog()), 60000, 'the press');
+    await agentDialog('2', 'ok');
+    say(`update.log until the dialog's answer:\n${updateLog().trim()}`);
     check(await until(() => /installed: restarting|install failed/.test(updateLog()), 90000, 'the install'), 'the install settled');
     check(/installed: restarting/.test(updateLog()), 'the offer was taken and N+1 installed');
     check(await until(() => readVersion() === `version ${N1}`, 90000, 'N+1\'s start'), `the app came back as ${readVersion() || 'nothing'} (read from the app)`);
@@ -331,40 +365,96 @@ if (phase === 'pkexec') {
     check(await until(() => nPids.every(p => !appPids().includes(p)), 20000, 'N to end'), `N's process (${nPids.join(', ')}) ended after the relaunch; N+1's: ${appPids().join(', ')}`);
     await sleep(6000);
     picture(`deb-pkexec-${ANSWER}-4-n1-running.png`);
-  } else {
-    // the measure: what the updater does after the dialog is dismissed, and what the app does
-    await until(() => /install failed|installed: restarting/.test(updateLog()), 60000, 'the install to settle');
-    await sleep(5000);
-    picture(`deb-pkexec-${ANSWER}-3-after.png`);
-  }
-  const calls = readFileSync(roadLog, 'utf8').trim();
-  say(`the road the install took (each call and its exit, in order):\n${calls || '(no call reached a stand-in)'}`);
-  say(`update.log:\n${updateLog().trim()}`);
-  const tmpLeft = readdirSync('/tmp').filter(n => /^tauri_deb_update/.test(n));
-  const cacheLeft = bash('sudo ls -1 "$1" 2>/dev/null | grep "^tauri_deb_update" || true', `/home/${USER}/.cache`).stdout.trim();
-  if (ANSWER === 'ok') {
+    const calls = readFileSync(roadLog, 'utf8').trim();
+    say(`the road the install took (each call and its exit, in order):\n${calls || '(no call reached a stand-in)'}`);
     check(/ pkexec dpkg -i /.test(calls) && / pkexec exited 0/.test(calls), 'the install ran dpkg -i through pkexec and it exited 0');
     check(!/ sudo /.test(calls), 'sudo was never called');
     check(/no newer build/.test(updateLog()) || await until(() => /no newer build/.test(updateLog()), 60000, 'N+1\'s own check'), 'N+1 asked the feed and found nothing newer');
     check(served.taken().includes('linux-x86_64-deb') && !served.taken().includes('linux-x86_64-appimage'), `the .deb install took the .deb (downloaded: ${served.taken().join(', ')})`);
   } else {
+    // 1. the offer, pressed by hand: Restart to update
+    // (no windows set aside: the offer may already show by now, a few seconds after the start)
+    const first = await shellDialog('2-the-offer', [], 1);
+    check(Boolean(first.win), 'the offer shows as the shell\'s dialog');
+    if (first.win) await press(first.win, ['Tab', 'space']);
+    check(await until(() => /pressed: restart/.test(updateLog()), 20000, 'the press'), `Restart to update pressed (update.log: ${(updateLog().match(/^pressed: .*$/m) || ['no press'])[0]})`);
+    // 2. the agent's dialog, cancelled
+    await agentDialog('3', 'cancel');
+    await until(() => /install failed/.test(updateLog()), 60000, 'the install to fail');
+    const failed = readFileSync(roadLog, 'utf8').trim();
+    say(`the road the install took (each call and its exit, in order):\n${failed}`);
+    say(`the Cancel road, read: pkexec ${(failed.match(/ pkexec exited (\d+)/) || [])[1] ?? 'not called'}; zenity ${/ zenity /.test(failed) ? 'called' : roads.zenity === 'absent' ? 'absent' : 'not called'}; kdialog ${/ kdialog /.test(failed) ? 'called' : roads.kdialog === 'absent' ? 'absent' : 'not called'}; sudo ${(failed.match(/ sudo exited (\d+)/) || [])[1] ? 'exited ' + failed.match(/ sudo exited (\d+)/)[1] : 'not called'}; the app's line: ${(updateLog().match(/^install failed.*$/m) || ['none'])[0]}`);
+    // 3. the offer again, its reason first (R1): the shell's dialog, read by its text
+    const again = await shellDialog('4-the-offer-again', [], 2);
+    const want = `The update did not install, so the app did not restart. OnlyWorlds ${N1} is ready.`;
+    check(Boolean(again.win) && again.text.startsWith(want), `the offer shows again with its reason first ("${want} …"): ${again.text || 'no second offer'}`);
+    check(/waiting: the install did not finish; the offer stands/.test(updateLog()), 'the app logged that the offer stands');
+    if (ANSWER === 'retry') {
+      // 4. Restart to update on the offer shown again: the kept update, installed through the
+      // agent's dialog again (the password and OK), and N+1 back by the app's own relaunch
+      if (again.win) await press(again.win, ['Tab', 'space']);
+      check(await until(() => (updateLog().match(/^pressed: restart$/gm) || []).length >= 2, 20000, 'the second press'), `Restart to update pressed on the offer again (update.log: ${(updateLog().match(/^pressed: .*$/gm) || ['no press']).pop()})`);
+      await agentDialog('5', 'ok');
+      check(await until(() => /installed: restarting/.test(updateLog()), 90000, 'the second install'), 'the second install succeeded: installed: restarting');
+      check(await until(() => readVersion() === `version ${N1}`, 90000, 'N+1\'s start'), `the app came back as ${readVersion() || 'nothing'} (read from the app)`);
+      check(installedVersion(pkg) === `install ok installed|${N1}`, `dpkg says ${pkg} ${installedVersion(pkg)}`);
+      check(await until(() => nPids.every(p => !appPids().includes(p)), 20000, 'N to end'), `N's process (${nPids.join(', ')}) ended after the relaunch; N+1's: ${appPids().join(', ')}`);
+      const calls = readFileSync(roadLog, 'utf8').trim();
+      const second = calls.slice(failed.length).trim();
+      say(`the road of the second install:\n${second}`);
+      check(/ pkexec dpkg -i /.test(second) && / pkexec exited 0/.test(second) && !/ sudo /.test(second), 'the second install ran dpkg -i through pkexec, exit 0, no sudo');
+      await until(() => /no newer build/.test(updateLog()), 60000, 'N+1\'s own check');
+      check(/no newer build/.test(updateLog()), 'N+1 asked the feed and found nothing newer');
+      await sleep(4000);
+      picture(`deb-pkexec-${ANSWER}-6-n1-running.png`);
+      const deb = served.taken().filter(k => k === 'linux-x86_64-deb').length;
+      check(deb === 1 && !served.taken().includes('linux-x86_64-appimage'), `the .deb downloaded once, its bytes kept through the failed install (downloads: ${served.taken().join(', ')})`);
+      say(`update.log:\n${updateLog().trim()}`);
+    } else {
+    // 4. Later
+    if (again.win) await press(again.win, ['space']);
+    check(await until(() => /pressed: later/.test(updateLog()), 20000, 'the press'), `Later pressed (update.log: ${(updateLog().match(/^pressed: .*$/gm) || ['no press']).pop()})`);
+    await sleep(3000);
+    picture(`deb-pkexec-${ANSWER}-5-after-later.png`);
+    // 5. N still N, and whole
     const running = appPids();
-    const wins = appWindows();
-    const win = wins[0]?.id ?? '';
-    say(`the Cancel road, read: pkexec ${(calls.match(/ pkexec exited (\d+)/) || [])[1] ?? 'not called'}; zenity ${/ zenity /.test(calls) ? 'called' : roads.zenity === 'absent' ? 'absent' : 'not called'}; kdialog ${/ kdialog /.test(calls) ? 'called' : roads.kdialog === 'absent' ? 'absent' : 'not called'}; sudo ${(calls.match(/ sudo exited (\d+)/) || [])[1] ? 'exited ' + calls.match(/ sudo exited (\d+)/)[1] : 'not called'}; the app's line: ${(updateLog().match(/^(install failed.*|installed: restarting|waiting.*)$/m) || ['none'])[0]}; N's process ${running.join(', ') || 'gone'} (${nPids.every(p => running.includes(p)) ? 'the same as before the dialog' : 'not the same'}), its windows ${wins.map(w => `${w.id} "${w.name}" ${w.w}x${w.h}`).join(', ') || 'none'}; the version ${readVersion()}; dpkg ${installedVersion(pkg)}`);
-    check(nPids.length > 0 && nPids.every(p => running.includes(p)) && Boolean(win), 'N keeps running, its window shown');
-    check(readVersion() === `version ${N}` && installedVersion(pkg) === `install ok installed|${N}`, 'N is still N, by the app and by dpkg');
-    if (win) {
-      // whole: it still answers, its window closes through the gate
-      sh('python3', [join(DESKTOP, 'walk', 'lib', 'x.py'), 'close', win]);
-      check(await until(() => appPids().length === 0, 30000, 'N to end at its close'), 'N ended at its close after the Cancel (WM_DELETE_WINDOW)');
+    const main = appWindows()[0];
+    check(nPids.length > 0 && nPids.every(p => running.includes(p)) && Boolean(main) && main.w > 600, `N keeps running, the same process (${running.join(', ')}), its window shown (${main ? `"${main.name}" ${main.w}x${main.h}` : 'none'})`);
+    check(readVersion() === `version ${N}` && installedVersion(pkg) === `install ok installed|${N}`, `N is still N: ${readVersion()}, dpkg ${installedVersion(pkg)}`);
+    check(readdirSync('/tmp').filter(n => /^tauri_deb_update/.test(n)).length === 0, 'nothing of the failed install left in /tmp');
+    // 6. the person's own close: the update put off with Later installs now (install_on_close), the
+    // agent's dialog again, the password and OK; the app stays closed, as built
+    if (main) sh('python3', [join(DESKTOP, 'walk', 'lib', 'x.py'), 'close', main.id]);
+    say('the person\'s close (WM_DELETE_WINDOW on the main window)');
+    await agentDialog('6', 'ok');
+    check(await until(() => /installing .* at the close/.test(updateLog()), 30000, 'the install at the close'), 'the install at the close started');
+    check(await until(() => appPids().length === 0, 90000, 'the app to end'), 'the app ended after the install at its close');
+    const calls = readFileSync(roadLog, 'utf8').trim();
+    const second = calls.slice(failed.length).trim();
+    say(`the road of the install at the close:\n${second}`);
+    check(/ pkexec dpkg -i /.test(second) && / pkexec exited 0/.test(second) && !/ sudo /.test(second), 'the install at the close ran dpkg -i through pkexec, exit 0, no sudo');
+    check(installedVersion(pkg) === `install ok installed|${N1}`, `dpkg says ${pkg} ${installedVersion(pkg)}`);
+    // 7. the next start, N+1, from its installed path, in a session of its own
+    const again2 = sh('sudo', ['systemd-run', `--uid=${USER}`, '-p', 'PAMName=login', `--unit=${unit}-2`, '--collect', '--', join(shared, 'session.sh')]);
+    say(`the next start: ${(again2.stdout + again2.stderr).trim()}`);
+    check(await until(() => readVersion() === `version ${N1}`, 60000, 'N+1\'s start'), `the next start is ${readVersion() || 'nothing'} (read from the app)`);
+    await until(() => /no newer build/.test(updateLog()), 60000, 'N+1\'s own check');
+    check(/no newer build/.test(updateLog()), 'N+1 asked the feed and found nothing newer');
+    await sleep(4000);
+    picture(`deb-pkexec-${ANSWER}-7-n1-running.png`);
+    const deb = served.taken().filter(k => k === 'linux-x86_64-deb').length;
+    check(deb === 1 && !served.taken().includes('linux-x86_64-appimage'), `the .deb downloaded once, its bytes kept through the failed install (downloads: ${served.taken().join(', ')})`);
+    say(`update.log:\n${updateLog().trim()}`);
     }
   }
+  const tmpLeft = readdirSync('/tmp').filter(n => /^tauri_deb_update/.test(n));
+  const cacheLeft = bash('sudo ls -1 "$1" 2>/dev/null | grep "^tauri_deb_update" || true', `/home/${USER}/.cache`).stdout.trim();
   check(tmpLeft.length === 0 && !cacheLeft, `nothing of the download left in /tmp or the test user's cache${tmpLeft.length || cacheLeft ? ': ' + [...tmpLeft, cacheLeft].filter(Boolean).join(', ') : ''}`);
-  // the end: N+1 (or what still runs) closed as a person closes it, then the session's unit stopped
-  const main = appWindows()[0];
-  if (main) sh('python3', [join(DESKTOP, 'walk', 'lib', 'x.py'), 'close', main.id]);
-  if (ANSWER === 'ok') check(await until(() => appPids().length === 0, 30000, 'N+1 to end'), 'N+1 ended at its close (WM_DELETE_WINDOW)');
+  // the end: N+1 closed as a person closes it, then the session's units stopped
+  const last = appWindows()[0];
+  if (last) sh('python3', [join(DESKTOP, 'walk', 'lib', 'x.py'), 'close', last.id]);
+  check(await until(() => appPids().length === 0, 30000, 'N+1 to end'), 'N+1 ended at its close (WM_DELETE_WINDOW)');
+  sh('sudo', ['systemctl', 'stop', `${unit}-2`]);
   sh('sudo', ['systemctl', 'stop', unit]);
   for (const f of ['agent.log', 'app.log', 'session.txt']) if (existsSync(join(shared, f))) writeFileSync(join(EVIDENCE, `deb-pkexec-${ANSWER}-${f.replace('.txt', '.log')}`), readFileSync(join(shared, f)));
   say('requests at the feed:', served.seen.map(r => r.url));
