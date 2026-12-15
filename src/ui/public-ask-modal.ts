@@ -26,6 +26,11 @@ export interface PublicAskOpts {
    * no folder picker, no world open) is the same card with its own name, 'open-account'.
    */
   dataModal?: string;
+  /**
+   * Every way down but Open: `not-now` for Not now, Escape and an outside click; `put-down` for a move of the
+   * address, the tour's start, another card in its place, or `putDown()`. The take door says a put-down.
+   */
+  onDismiss?: (how: 'not-now' | 'put-down') => void;
 }
 
 /** The card on screen, so a second ask replaces it rather than stacking. */
@@ -38,8 +43,12 @@ export class PublicAskModal extends BaseModal {
     super();
   }
 
+  /** How it went down: Open, a dismissal, or a put-down (`onDismiss`). */
+  private how: 'open' | 'not-now' | 'put-down' = 'not-now';
+  private down = false;
+
   open(): void {
-    shown?.close();
+    shown?.putDown();
     shown = this;
     const { overlay, panel, body } = this.buildModalShell({ panelClass: 'atlas-public-ask-panel', dataModal: this.opts.dataModal ?? 'public-ask' });
     const lineId = `atlas-public-ask-line-${++lineSeq}`;
@@ -62,6 +71,7 @@ export class PublicAskModal extends BaseModal {
       this.opts.onSignIn?.();
     });
     open.addEventListener('click', () => {
+      this.how = 'open';
       this.close();
       this.opts.onOpen();
     });
@@ -70,8 +80,11 @@ export class PublicAskModal extends BaseModal {
     document.addEventListener(TOUR_STARTED_EVENT, this.putDown);
   }
 
-  /** The page moved on, or the tour began: down, as Not now. */
-  private readonly putDown = (): void => { this.close(); };
+  /** The page moved on, the tour began, another card came, or its caller put it down: down, as Not now, said apart. */
+  readonly putDown = (): void => {
+    if (this.how !== 'open') this.how = 'put-down';
+    this.close();
+  };
 
   close(): void {
     this.hide();
@@ -88,5 +101,8 @@ export class PublicAskModal extends BaseModal {
     window.removeEventListener('hashchange', this.putDown);
     document.removeEventListener(TOUR_STARTED_EVENT, this.putDown);
     super.hide();
+    if (this.down) return;
+    this.down = true;
+    if (this.how !== 'open') this.opts.onDismiss?.(this.how);
   }
 }

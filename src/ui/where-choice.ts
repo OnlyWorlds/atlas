@@ -202,6 +202,21 @@ export type WhereWithHome =
   | { where: 'browser' }
   | { where: 'folder'; home: FileSystemDirectoryHandle; hint: string };
 
+/** The where-question went down without an answer because the page moved on, the tour began or its caller put it down: not a Cancel. */
+export const WHERE_PUT_DOWN = 'put-down' as const;
+
+export interface AskWhereWithHomeOpts {
+  title: string; action: string; purpose: string; toasts: ToastManager;
+  /** A line above the choice, set as text (it may carry a world's name, conv. 93). */
+  line?: string;
+  /**
+   * The question from a link: it goes down on the tour's start and on a real move of the address (as
+   * `askWhere`'s), and when `signal` aborts; each resolves `WHERE_PUT_DOWN`, apart from a Cancel's null.
+   */
+  putDownOnMove?: boolean;
+  signal?: AbortSignal;
+}
+
 /**
  * The question for a world that lands in this browser first and then moves to
  * the home folder (opening a world file, contract §5.2: the unpack, then the
@@ -209,7 +224,9 @@ export type WhereWithHome =
  * click, the gesture the permission prompt needs, so the move can run later
  * without one. For a browser with the folder picker; null when cancelled.
  */
-export async function askWhereWithHome(opts: { title: string; action: string; purpose: string; toasts: ToastManager }): Promise<WhereWithHome | null> {
+export function askWhereWithHome(opts: AskWhereWithHomeOpts & { putDownOnMove: true }): Promise<WhereWithHome | typeof WHERE_PUT_DOWN | null>;
+export function askWhereWithHome(opts: AskWhereWithHomeOpts): Promise<WhereWithHome | null>;
+export async function askWhereWithHome(opts: AskWhereWithHomeOpts): Promise<WhereWithHome | typeof WHERE_PUT_DOWN | null> {
   if (import.meta.env.VITE_ATLAS_SHELL) {
     // The app (P13): no question; the home folder asked for when none is set,
     // then handed over writable (the app's folders need no prompt).
@@ -224,8 +241,9 @@ export async function askWhereWithHome(opts: { title: string; action: string; pu
     }
     return { where: 'folder', ...home };
   }
-  const answer = await new WhereAskModal().ask({ ...opts, withHome: true });
-  if (!answer) return null;
+  const modal = new WhereAskModal();
+  const answer = await modal.ask({ ...opts, withHome: true });
+  if (!answer) return modal.wasPutDown && opts.putDownOnMove ? WHERE_PUT_DOWN : null;
   return answer.where === 'folder' && answer.home
     ? { where: 'folder', home: answer.home, hint: answer.hint ?? answer.home.name }
     : { where: 'browser' };
@@ -248,23 +266,30 @@ interface WhereAnswer { where: WorldWhere; home?: FileSystemDirectoryHandle; hin
 class WhereAskModal extends BaseModal {
   private resolve: ((answer: WhereAnswer | null) => void) | null = null;
 
-  ask(opts: { title: string; action: string; purpose: string; toasts: ToastManager; withHome?: boolean; putDownOnMove?: boolean }): Promise<WhereAnswer | null> {
+  /** True once the question went down by `putDownOnMove` (a move, the tour, the caller's signal), not by a Cancel. */
+  wasPutDown = false;
+
+  ask(opts: { title: string; action: string; purpose: string; toasts: ToastManager; withHome?: boolean; putDownOnMove?: boolean; line?: string; signal?: AbortSignal }): Promise<WhereAnswer | null> {
     return new Promise((resolve) => {
       this.resolve = resolve;
       if (opts.putDownOnMove) {
         const at = window.location.hash;
-        const moved = (): void => { if (window.location.hash !== at) this.hide(); };
-        const started = (): void => { this.hide(); };
+        const putDown = (): void => { this.wasPutDown = true; this.hide(); };
+        const moved = (): void => { if (window.location.hash !== at) putDown(); };
         window.addEventListener('hashchange', moved);
-        document.addEventListener(TOUR_STARTED_EVENT, started);
+        document.addEventListener(TOUR_STARTED_EVENT, putDown);
+        opts.signal?.addEventListener('abort', putDown);
         this.unwatch = () => {
           window.removeEventListener('hashchange', moved);
-          document.removeEventListener(TOUR_STARTED_EVENT, started);
+          document.removeEventListener(TOUR_STARTED_EVENT, putDown);
+          opts.signal?.removeEventListener('abort', putDown);
         };
+        if (opts.signal?.aborted) queueMicrotask(putDown);
       }
       const { overlay, body } = this.buildModalShell({ title: opts.title, dataModal: 'where-ask' });
       body.innerHTML = `
         <form data-form="where-ask">
+          ${opts.line !== undefined ? '<p class="atlas-modal-hint" data-role="where-line"></p>' : ''}
           ${whereChoiceHtml()}
           <div class="atlas-modal-error" data-role="error" hidden></div>
           <div class="atlas-modal-actions">
@@ -273,6 +298,8 @@ class WhereAskModal extends BaseModal {
           </div>
         </form>`;
       const form = body.querySelector<HTMLFormElement>('form')!;
+      const lineEl = body.querySelector<HTMLElement>('[data-role="where-line"]');
+      if (lineEl) lineEl.textContent = opts.line ?? '';
       const errorBox = body.querySelector<HTMLElement>('[data-role="error"]')!;
       body.querySelector('[data-action="cancel"]')?.addEventListener('click', () => this.settle(null));
       form.addEventListener('submit', async (e) => {
