@@ -687,20 +687,20 @@ mod tests {
                 refuse_writes(self.0, false);
             }
         }
-        let (new_file, new_dir, removed) = {
+        let (refused, new_file, new_dir, removed) = {
             refuse_writes(&d, true);
             let _restore = Restore(&d);
+            // whether this account is refused at all: an administrator's token on a CI runner, or the
+            // superuser, writes through the folder's rights, and then there is nothing to measure
+            let refused = fs::write(d.join("probe.txt"), b"").is_err();
             let new_file = fs::OpenOptions::new().write(true).create_new(true).open(d.join("new.json")).map(|_| ()).map_err(|e| map_io(Op::Create, &e));
             let new_dir = fs::create_dir(d.join("newdir")).map_err(|e| map_io(Op::Create, &e));
             let removed = remove_entry(&kept, &fs::symlink_metadata(&kept).unwrap(), false);
-            (new_file, new_dir, removed)
+            (refused, new_file, new_dir, removed)
         };
-        // the superuser is refused nothing off Windows
-        #[cfg(not(windows))]
-        let refused = unsafe { libc::geteuid() } != 0;
-        #[cfg(windows)]
-        let refused = true;
-        if refused {
+        if !refused {
+            eprintln!("this account writes through the folder's rights: the refusal is not measured here");
+        } else {
             for (what, r) in [("a new file", new_file), ("a new folder", new_dir), ("a remove", removed)] {
                 assert_eq!(r.map_err(|e| e.name), Err("NotAllowedError"), "{what}");
             }
