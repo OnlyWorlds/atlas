@@ -87,7 +87,9 @@ test('9. a Restart pressed while a close is under way: the close that follows in
   const pressedAt = Date.now() - t0;
   say(`Restart to update pressed ${pressedAt} ms after the close (inside the page's 9 s)`);
   assert.ok(/pressed: restart/.test(updateLog()), 'Restart to update pressed');
-  assert.ok(pressedAt < 9000, 'pressed while the gate still waited for the page');
+  // the press met the close's gate still running: the shell says so in its own line
+  for (const until = Date.now() + 5000; Date.now() < until && !/^a close is under way: the restart counts as later$/m.test(updateLog());) await sleep(200);
+  assert.ok(/^a close is under way: the restart counts as later$/m.test(updateLog()), `the Restart met the close under way (pressed ${pressedAt} ms after the close)`);
   // the gate answers once the page is free: nothing unsaved, so the app closes; an update put off
   // as Later installs at that close (the app stays closed)
   const code = await app.waitExit(120000);

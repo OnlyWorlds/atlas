@@ -190,8 +190,9 @@ fn offer(app: &AppHandle, version: &str, held: Option<&str>) {
             if let Some(said) = said_after_restart(started) {
                 // a close is under way (its gate already runs): the Restart counts as Later, so
                 // that close installs the update, or the next one if this close is held
-                log("a close is under way: the restart counts as later");
+                // said first, then logged: the log is a file append the gate's answer could pass
                 *SAID.lock().unwrap() = Some(said);
+                log("a close is under way: the restart counts as later");
             }
         } else {
             log("pressed: later");
