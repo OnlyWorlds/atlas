@@ -227,13 +227,7 @@ jobs:
       - name: GTK's own close button under Wayland (the seat's pointer)
         id: wayland-button
         if: ${{ !cancelled() }}
-        continue-on-error: true
         run: bash desktop/walk/walk.sh walk wayland 4wb
-      - name: GTK's close button's warning (not blocking yet)
-        if: ${{ !cancelled() && steps.wayland-button.outcome == 'failure' }}
-        run: |
-          echo "::warning title=GTK's close button under Wayland::not green (walk.txt and wayland-4wb.tap.txt in the evidence artifact)"
-          echo "### GTK's close button under Wayland: not green (not blocking yet)" >>"$GITHUB_STEP_SUMMARY"
       - name: the views under X11
         id: x11
         if: ${{ !cancelled() }}
@@ -457,7 +451,6 @@ jobs:
       - name: the .deb's update through pkexec's dialog (the password and OK)
         id: pkexec-ok
         if: ${{ !cancelled() }}
-        continue-on-error: true
         working-directory: desktop
         run: |
           OW_WALK_PASSWORD="$(openssl rand -hex 12)"
@@ -476,11 +469,11 @@ jobs:
           echo "::add-mask::$OW_WALK_PASSWORD"
           export OW_WALK_PASSWORD
           xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/port-update/run-deb.mjs pkexec "$RUNNER_TEMP/deb-evidence" cancel
-      - name: the pkexec roads' warning
-        if: ${{ !cancelled() && (steps.pkexec-ok.outcome == 'failure' || steps.pkexec-cancel.outcome == 'failure') }}
+      - name: the Cancel road's warning (a measure, never blocking)
+        if: ${{ !cancelled() && steps.pkexec-cancel.outcome == 'failure' }}
         run: |
-          echo "::warning title=The .deb's update through pkexec's dialog::OK ${{ steps.pkexec-ok.outcome }}, Cancel ${{ steps.pkexec-cancel.outcome }} (deb-pkexec-*.txt in the evidence artifact; OK not blocking yet, Cancel a measure)"
-          echo "### The .deb's update through pkexec's dialog: OK ${{ steps.pkexec-ok.outcome }}, Cancel ${{ steps.pkexec-cancel.outcome }}" >>"$GITHUB_STEP_SUMMARY"
+          echo "::warning title=The .deb's update, Cancel in pkexec's dialog::not as measured before (deb-pkexec-cancel.txt in the evidence artifact; a measure, never blocking)"
+          echo "### The .deb's update, Cancel in pkexec's dialog: not as measured before (a measure)" >>"$GITHUB_STEP_SUMMARY"
       - name: the evidence (text and pictures, never a run file)
         if: always()
         uses: actions/upload-artifact@v4
