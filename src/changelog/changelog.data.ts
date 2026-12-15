@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.87',
+    date: '2026-12-15',
+    theme: 'A world handed over in a link',
+    entries: [
+      {
+        id: 'world-in-a-link',
+        title: 'A page that made a world can open it in Atlas through a link',
+        body: 'A web page that made a small world can now hand it to Atlas inside the link it opens, with no file to save and pick. Atlas asks once, naming the world, before it keeps anything, and the world opens as a new world of your own, never mixed with one you already have. The link carries the world after the # in the address, which is never sent to any server, and Atlas takes it out of the address as soon as it opens.',
+        tags: ['onboarding', 'world', 'safety'],
+      },
+    ],
+  },
+  {
     version: '1.125.85',
     date: '2026-12-15',
     theme: 'A read-only folder says so',

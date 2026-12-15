@@ -59,6 +59,15 @@ export interface OpenWorldFileOpts {
    * Never a restore, never the where-question.
    */
   asCopy?: boolean;
+  /** The reader's limits for this open (a take link's are smaller than a picked file's); the SDK's when absent. */
+  readLimits?: { maxBytes?: number; maxEntries?: number };
+  /**
+   * Always a new world of the person's own (a take link): a fresh world id, in
+   * `world.json` and in its entry, matched to nothing here (no "already", no
+   * restore, no held seat, no copy mark). Never the where-question: the
+   * caller asked before.
+   */
+  fresh?: boolean;
 }
 
 const REGISTRY_NOT_SAVED =
@@ -159,13 +168,15 @@ async function landFiles(make: { dir: string; handle: FileSystemDirectoryHandle 
 /** Open a world file's bytes. Refusals throw a `PlainError`, having written nothing. */
 export async function openWorldFile(bytes: Uint8Array, opts: OpenWorldFileOpts = {}): Promise<OpenWorldFileOutcome> {
   const { readWorldZip } = await import('../store/world-file');
-  const read = readWorldZip(bytes);
-  if (opening.has(read.worldId)) throw new PlainError('This world file is already opening.');
-  opening.add(read.worldId);
+  const read = readWorldZip(bytes, opts.readLimits);
+  // A fresh world is keyed by its fresh id from here on: its directory, its handle, this tab's set and the lock.
+  const key = opts.fresh ? crypto.randomUUID() : read.worldId;
+  if (opening.has(key)) throw new PlainError('This world file is already opening.');
+  opening.add(key);
   try {
-    return await withWorldLock(`open-${read.worldId}`, () => openRead(read, opts));
+    return await withWorldLock(`open-${key}`, () => openRead(read, opts, key));
   } finally {
-    opening.delete(read.worldId);
+    opening.delete(key);
   }
 }
 
@@ -244,7 +255,62 @@ async function openCopy(read: { worldId: string; worldName: string; files: World
   return { kind: 'copied', worldId: made.entry.id };
 }
 
-async function openRead(read: { worldId: string; worldName: string; files: WorldFileEntry[] }, opts: OpenWorldFileOpts): Promise<OpenWorldFileOutcome> {
+/**
+ * A new world of the person's own from a take link: the file's files under
+ * `freshId`, its world.json by `freshWorldJson`. The copy's road
+ * (`openCopy`) without a copy mark and without "the same copy here"; in the
+ * app, staged as a new world on its way to the home folder, never held in
+ * memory only. Nothing here is read or touched.
+ */
+async function openFresh(read: { worldId: string; worldName: string; files: WorldFileEntry[] }, freshId: string): Promise<OpenWorldFileOutcome> {
+  const { freshWorldJson } = await import('../core/world-copy');
+  const json = new TextEncoder().encode(JSON.stringify(freshWorldJson(fileMetaOf(read), freshId), null, 2) + '\n');
+  const make = await openBrowserMake(read.worldName, freshId);
+  let landing: Landing;
+  try {
+    landing = await landFiles(make, read.files, json);
+  } catch (err) {
+    await make.abort().catch(e => console.warn('[world-file] could not remove the half-made world', e)); // raw-error-ok: a console record
+    if (isQuotaError(err)) throw new PlainError(browserStorageFullSentence('opening the world from the link'));
+    throw err;
+  }
+  // The entry is made from the registry as it is at the commit: a fresh id holds no lock another open
+  // waits on, so two takes at once (or a take beside any other open) each add their row to the other's.
+  let worldId = '';
+  try {
+    await make.finish(() => {
+      const made = createLocalWorld(getState().registry, {
+        name: read.worldName,
+        folderName: make.dir,
+        handleKey: `world-${freshId}`,
+        pathHint: `browser storage/${make.dir}`,
+      });
+      const next = updateWorldEntry(made.next, made.entry.id, { where: 'browser' });
+      if (!saveRegistry(next)) throw new PlainError(REGISTRY_NOT_SAVED);
+      patchSlice('registry', next);
+      worldId = made.entry.id;
+    });
+  } catch (err) {
+    // A lost save is no commit: the directory it would have named goes.
+    await abandonLanding(landing);
+    await removeBrowserWorldDir({ where: 'browser', folder: { handle_key: '', folder_name: make.dir } }).catch(() => {});
+    throw err;
+  }
+  void settleIfLandingFailed(landing); // failed between its open and the commit (contract G6)
+  if (import.meta.env.VITE_ATLAS_SHELL) {
+    // The app (P13): staged on its way to the home folder, as a new world from a file is.
+    try {
+      const k = 'atlas_shell_staged_v1';
+      const l = JSON.parse(localStorage.getItem(k) ?? '[]') as Array<{ id: string }>;
+      localStorage.setItem(k, JSON.stringify([...(Array.isArray(l) ? l : []).filter(x => x.id !== worldId), { id: worldId, dir: make.dir, kind: 'new' }]));
+    } catch { /* a full localStorage: the row stays as it is */ }
+  }
+  return { kind: 'opened', worldId };
+}
+
+async function openRead(read: { worldId: string; worldName: string; files: WorldFileEntry[] }, opts: OpenWorldFileOpts, freshId: string): Promise<OpenWorldFileOutcome> {
+  // A take link's world is always new: before the copy, the restore and the app's restore branch.
+  if (opts.fresh) return openFresh(read, freshId);
   if (opts.asCopy) return openCopy(read, opts);
   const first = placeOf(getState().registry, read.worldId);
   if (first.already) return { kind: 'already', worldId: first.already.id };
