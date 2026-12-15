@@ -17,7 +17,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFi
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Session, sleep } from './webdriver.mjs';
-import { SEAT, WAYLAND, closeWindow, key as wlKey, screenshot, windowsOf as wlWindowsOf } from './wl.mjs';
+import { SEAT, WAYLAND, click as wlClick, closeButtonOf, closeWindow, key as wlKey, screenshot, windowsOf as wlWindowsOf } from './wl.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const DRIVER = process.env.OW_WALK_DRIVER || 'http://127.0.0.1:4444';
@@ -170,6 +170,7 @@ export async function launchApp(opts = {}) {
   }
   if (!win && find) throw new Error('the app shows no window');
   say(`started: pid ${pid}, window ${win}${SEAT ? ' (at the compositor)' : ''}, session ${s.id}, ${Date.now() - t0} ms; data ${dataDir}; grant ${grant ?? 'none'}`);
+  let closes = 0;
   const app = {
     s, pid, win, dataDir, grant, runDir, atlasHandle: atlas, chromeHandle: chrome, wayland: SEAT,
     async atlas() { await s.switchTo(atlas); },
@@ -235,7 +236,12 @@ export async function launchApp(opts = {}) {
     /** The window's close sent, nothing waited for (the close gate may ask). */
     async sendClose() {
       if (!win) throw new Error('no window to close (a Wayland start without the walk\'s seat is ended by kill)');
-      if (SEAT) say('the compositor\'s close sent:', await closeWindow(pid));
+      if (SEAT && opts.close === 'button') {
+        // GTK's own close button in the window's title bar (its client-side decoration), pressed by
+        // the seat's pointer: found in a picture of the output, then clicked where it is
+        const b = await closeButtonOf(pid, win, join(EVIDENCE, `${opts.closePicture ?? 'close-button'}-${++closes}.png`));
+        say(`GTK's close button: ${b.read}; ${await wlClick(b.x, b.y, pid, win)}`);
+      } else if (SEAT) say('the compositor\'s close sent:', await closeWindow(pid));
       else sh('python3', [join(HERE, 'x.py'), 'close', String(win)]);
     },
     async kill() {

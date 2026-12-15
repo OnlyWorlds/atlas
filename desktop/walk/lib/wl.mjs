@@ -7,7 +7,7 @@
  */
 import { createConnection } from 'node:net';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, renameSync, rmdirSync } from 'node:fs';
+import { mkdtempSync, readdirSync, renameSync, rmdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -35,8 +35,41 @@ export function ask(command) {
 }
 
 function parse(line) {
-  const [pid, id, activated, focus, width, height, appId, ...title] = line.split('\t');
-  return { pid: Number(pid), id: Number(id), activated: activated === '1', focus: focus === '1', width: Number(width), height: Number(height), appId, title: title.join('\t') };
+  const [pid, id, activated, focus, width, height, x, y, appId, ...title] = line.split('\t');
+  return { pid: Number(pid), id: Number(id), activated: activated === '1', focus: focus === '1', width: Number(width), height: Number(height), x: Number(x), y: Number(y), appId, title: title.join('\t') };
+}
+
+/** The seat's pointer to x, y and its left button pressed there; refused unless window `win` of `pid` is under it. */
+export async function click(x, y, pid, win) {
+  const a = (await ask(`click ${Math.round(x)} ${Math.round(y)} ${pid} ${win}`)).trim();
+  if (!a.startsWith('clicked ')) throw new Error(`the click was not sent: ${a}`);
+  return a;
+}
+
+/**
+ * The close button GTK draws in the window's own title bar (its client-side decoration), found in a
+ * picture of the output: the right end of the title bar's strip, the dark marks on it as ImageMagick's
+ * connected components, the rightmost mark of an icon's size. `crop` names a picture of the strip to
+ * keep. Returns { x, y } on the output, and what was read.
+ */
+export async function closeButtonOf(pid, win, crop) {
+  const w = (await windowsOf(pid)).find(t => t.id === win);
+  if (!w) throw new Error(`no window ${win} of pid ${pid}`);
+  const dir = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), 'button-'));
+  const shot = join(dir, 'output.png');
+  const line = screenshot(shot);
+  if (!/taken/.test(line)) throw new Error('no picture of the output: ' + line);
+  const strip = { x: w.x + w.width - 160, y: w.y, width: 160, height: 60 };
+  const geo = `${strip.width}x${strip.height}+${strip.x}+${strip.y}`;
+  spawnSync('convert', [shot, '-crop', geo, '+repage', crop]);
+  const r = spawnSync('convert', [crop, '-colorspace', 'gray', '-threshold', '45%', '-negate', '-define', 'connected-components:verbose=true', '-define', 'connected-components:area-threshold=6', '-connected-components', '8', 'null:'], { encoding: 'utf8' });
+  const marks = r.stdout.split('\n').map(l => l.match(/^\s*\d+: (\d+)x(\d+)\+(\d+)\+(\d+) ([\d.]+),([\d.]+) (\d+) (\S+)/)).filter(Boolean)
+    .map(m => ({ w: +m[1], h: +m[2], x: +m[3], y: +m[4], cx: +m[5], cy: +m[6], area: +m[7], color: m[8] }))
+    .filter(m => /255|white/.test(m.color) && m.w >= 5 && m.w <= 24 && m.h >= 5 && m.h <= 24);
+  try { for (const n of readdirSync(dir)) rmSync(join(dir, n)); rmdirSync(dir); } catch { /* left in the runner's temp */ }
+  const mark = marks.sort((a, b) => b.cx - a.cx)[0];
+  if (!mark) throw new Error(`no close button found in the title bar's strip ${geo} (${r.stdout.trim().split('\n').length} components, ${r.stderr.trim().slice(0, 200)})`);
+  return { x: strip.x + mark.cx, y: strip.y + mark.cy, read: `strip ${geo}: ${marks.length} marks of an icon's size, the rightmost ${mark.w}x${mark.h} at ${mark.x},${mark.y}` };
 }
 
 /** Every toplevel window weston shows, with its client's pid. */

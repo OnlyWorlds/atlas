@@ -1,12 +1,13 @@
 /*
  * walk-seat.so: a weston module (weston 9, Ubuntu 22.04) that gives the Linux walk's headless
- * weston what a person's desktop has and the headless backend lacks: a seat with a keyboard, and
- * the compositor's own close of a window. Loaded with `weston --modules=<path>/walk-seat.so`; it
+ * weston what a person's desktop has and the headless backend lacks: a seat with a keyboard and a
+ * pointer, and the compositor's own close of a window. Loaded with `weston --modules=<path>/walk-seat.so`; it
  * listens on the Unix socket named by OW_WESTON_WALK_SOCKET (in weston's environment), one command
  * per connection, one answer, then the connection is closed:
  *
  *   list         one line per toplevel window: pid, window id (its surface's id in that client),
- *                activated, keyboard focus, width, height, app id, title (tab-separated)
+ *                activated, keyboard focus, width, height, x, y (the window's top-left on the
+ *                output, its shadow left out), app id, title (tab-separated)
  *   close <pid>  the compositor's close of that client's one toplevel window: xdg_toplevel.close,
  *                what a window menu, a server-side close button or a desktop's close key sends.
  *                Refused unless the client shows exactly one toplevel window.
@@ -15,6 +16,10 @@
  *                1), delivered by weston to the window with the keyboard focus, as a real
  *                keyboard's key is. Refused unless that window is the one named (the walk's
  *                check, as x.py's under-pointer is under X); the answer names it.
+ *   click <x> <y> <pid> <id>
+ *                the seat's pointer moved to x, y on the output and its left button pressed and
+ *                released there, as a mouse's are: weston delivers them to the window under the
+ *                pointer. Refused, with no press, unless that window is the one named.
  *
  * The seat is weston's own (weston_seat_init, the calls weston's own test plugin makes): the
  * desktop shell activates each newly mapped window on it, so a dialog that appears has the
@@ -42,6 +47,12 @@ void weston_seat_init_pointer(struct weston_seat *seat);
 int weston_seat_init_keyboard(struct weston_seat *seat, struct xkb_keymap *keymap);
 void notify_key(struct weston_seat *seat, const struct timespec *time, uint32_t key,
 		enum wl_keyboard_key_state state, enum weston_key_state_update update_state);
+void notify_motion_absolute(struct weston_seat *seat, const struct timespec *time, double x, double y);
+void notify_button(struct weston_seat *seat, const struct timespec *time, int32_t button,
+		   enum wl_pointer_button_state state);
+void notify_pointer_frame(struct weston_seat *seat);
+
+#define WALK_BTN_LEFT 0x110 /* linux/input-event-codes.h BTN_LEFT */
 
 struct walk {
 	struct weston_compositor *ec;
@@ -53,6 +64,7 @@ struct walk {
 struct found {
 	struct weston_desktop_surface *ds;
 	struct weston_surface *surface;
+	struct weston_view *view;
 };
 
 /* the toplevel windows, each once (a surface may have more than one view) */
@@ -75,6 +87,7 @@ toplevels(struct walk *w, struct found *out, int max)
 			if (seen || n >= max)
 				continue;
 			out[n].surface = s;
+			out[n].view = view;
 			out[n].ds = weston_surface_get_desktop_surface(s);
 			n++;
 		}
@@ -119,12 +132,13 @@ describe(int c, struct walk *w, struct found *f)
 {
 	char a[256], t[512];
 	struct weston_geometry g = weston_desktop_surface_get_geometry(f->ds);
-	answer(c, "%d\t%u\t%d\t%d\t%d\t%d\t%s\t%s\n",
+	answer(c, "%d\t%u\t%d\t%d\t%d\t%d\t%d\t%d\t%s\t%s\n",
 	       (int)weston_desktop_surface_get_pid(f->ds),
 	       f->surface->resource ? wl_resource_get_id(f->surface->resource) : 0,
 	       weston_desktop_surface_get_activated(f->ds) ? 1 : 0,
 	       focus_of(w) == f->surface ? 1 : 0,
 	       g.width, g.height,
+	       (int)f->view->geometry.x + g.x, (int)f->view->geometry.y + g.y,
 	       clean(weston_desktop_surface_get_app_id(f->ds), a, sizeof a),
 	       clean(weston_desktop_surface_get_title(f->ds), t, sizeof t));
 }
@@ -188,6 +202,50 @@ command(struct walk *w, int c, char *line)
 			time.tv_nsec -= 1000000000;
 		}
 		notify_key(&w->seat, &time, key, WL_KEYBOARD_KEY_STATE_RELEASED, STATE_UPDATE_AUTOMATIC);
+		return;
+	}
+	if (strncmp(line, "click ", 6) == 0) {
+		double x = 0, y = 0;
+		int pid = 0, under = -1;
+		unsigned id = 0;
+		struct weston_pointer *p = weston_seat_get_pointer(&w->seat);
+		struct timespec time;
+		if (sscanf(line + 6, "%lf %lf %d %u", &x, &y, &pid, &id) != 4 || !p) {
+			answer(c, "refused: click <x> <y> <pid> <window id>\n");
+			return;
+		}
+		weston_compositor_get_time(&time);
+		notify_motion_absolute(&w->seat, &time, x, y);
+		notify_pointer_frame(&w->seat);
+		for (int i = 0; i < n; i++)
+			if (p->focus && p->focus->surface == f[i].surface)
+				under = i;
+		if (under < 0 || (int)weston_desktop_surface_get_pid(f[under].ds) != pid ||
+		    !f[under].surface->resource || wl_resource_get_id(f[under].surface->resource) != id) {
+			answer(c, "refused: the pointer at %.0f %.0f is not over window %u of pid %d: ", x, y, id, pid);
+			if (under >= 0)
+				describe(c, w, &f[under]);
+			else
+				answer(c, "%s\n", p->focus ? "a surface that is not a toplevel window" : "nothing");
+			return;
+		}
+		answer(c, "clicked %.0f %.0f (in the window at %d %d) on: ", x, y,
+		       wl_fixed_to_int(p->sx), wl_fixed_to_int(p->sy));
+		describe(c, w, &f[under]);
+		time.tv_nsec += 20 * 1000 * 1000;
+		if (time.tv_nsec >= 1000000000) {
+			time.tv_sec += 1;
+			time.tv_nsec -= 1000000000;
+		}
+		notify_button(&w->seat, &time, WALK_BTN_LEFT, WL_POINTER_BUTTON_STATE_PRESSED);
+		notify_pointer_frame(&w->seat);
+		time.tv_nsec += 60 * 1000 * 1000;
+		if (time.tv_nsec >= 1000000000) {
+			time.tv_sec += 1;
+			time.tv_nsec -= 1000000000;
+		}
+		notify_button(&w->seat, &time, WALK_BTN_LEFT, WL_POINTER_BUTTON_STATE_RELEASED);
+		notify_pointer_frame(&w->seat);
 		return;
 	}
 	answer(c, "unknown command: %s\n", line);
