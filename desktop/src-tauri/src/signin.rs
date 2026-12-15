@@ -277,8 +277,8 @@ fn end_if(id: &str) -> bool {
 pub fn signin_listen(webview: Webview) -> FsResult<Listening> {
     atlas_only(&webview)?;
     end_current();
-    let listener = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).map_err(|e| FsError::new("NotAllowedError", e.to_string()))?;
-    let port = listener.local_addr().map_err(|e| FsError::new("NotAllowedError", e.to_string()))?.port();
+    let listener = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).map_err(|e| app_fault(e.to_string()))?;
+    let port = listener.local_addr().map_err(|e| app_fault(e.to_string()))?.port();
     let stop = Arc::new(AtomicBool::new(false));
     let (tx, rx) = channel();
     let stop2 = stop.clone();
@@ -309,7 +309,7 @@ pub fn signin_open(webview: Webview, session: String, url: String) -> FsResult<(
         && q("state").is_some_and(|v| !v.is_empty())
         && q("code_challenge").is_some_and(|v| !v.is_empty());
     if !ok || s.opened {
-        return Err(FsError::new("NotAllowedError", "not this sign-in's page"));
+        return Err(app_fault("not this sign-in's page"));
     }
     s.opened = true;
     drop(guard);
@@ -390,4 +390,23 @@ pub fn signin_cancel(webview: Webview, session: String) -> FsResult<()> {
 /// A session that is not the sign-in under way: refused, whatever the page names.
 fn no_session() -> FsError {
     FsError::new("InvalidStateError", "no sign-in is under way")
+}
+
+/// A sign-in the app could not set up (its port would not open) or a page the app would not open:
+/// the app's own trouble, never a folder's refusal (NotAllowedError, which the page words as the
+/// folder's permissions). OperationError is read as an unexpected problem, with the report offered.
+fn app_fault(msg: impl Into<String>) -> FsError {
+    FsError::new("OperationError", msg)
+}
+
+#[cfg(test)]
+mod fault_tests {
+    use super::*;
+
+    #[test]
+    fn a_sign_in_the_app_could_not_set_up_is_never_named_as_a_folders_refusal() {
+        assert_eq!(app_fault("not this sign-in's page").name, "OperationError");
+        // No answer of the sign-in carries the folder's name (spelled in two halves, so this line is no hit).
+        assert!(!include_str!("signin.rs").contains(concat!("\"NotAllowed", "Error\"")));
+    }
 }

@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'desktop-app-fault-not-folder',
         title: 'In the desktop app, a fault of the app itself no longer blames your folder',
-        body: 'When a part of the desktop app could not reach another part, Atlas said that the world\'s folder did not let it save, and to change the folder\'s permissions, which could not help. It now says it ran into a problem it did not expect, and offers to send the details so it can be fixed.',
+        body: 'When a part of the desktop app could not reach another part, Atlas said that the world\'s folder did not let it save, and to change the folder\'s permissions, which could not help. It now says it ran into a problem it did not expect, and offers to send the details so it can be fixed. Signing in says the same when the app could not get its sign-in ready, where it used to name the folder too.',
         tags: ['desktop'],
       },
     ],
