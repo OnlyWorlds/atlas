@@ -313,7 +313,8 @@ if (phase === 'pkexec') {
     sh('xdotool', ['windowfocus', dialog]);
     await sleep(500);
     if (ANSWER === 'ok') {
-      sh('xdotool', ['type', '--delay', '40', '--file', '-'], { input: password });
+      // CONTROL (never merged): a wrong password typed
+      sh('xdotool', ['type', '--delay', '40', '--file', '-'], { input: password + 'wrong' });
       await sleep(400);
       picture(`deb-pkexec-${ANSWER}-3-typed.png`);
       sh('xdotool', ['key', 'Return']);
