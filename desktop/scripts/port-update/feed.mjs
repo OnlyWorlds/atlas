@@ -7,13 +7,18 @@
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 
-/** `files`: { [platform key]: path of the artifact, its signature beside it as <path>.sig }. */
-export async function serveFeed(version, files) {
+/**
+ * `files`: { [platform key]: path of the artifact, its signature beside it as <path>.sig }.
+ * `hold`: a promise the answer to latest.json waits for (the walk's own timing: the app asks once,
+ * a few seconds after its start), or none.
+ */
+export async function serveFeed(version, files, { hold } = {}) {
   const seen = [];
-  const server = createServer((req, res) => {
+  const server = createServer(async (req, res) => {
     seen.push({ url: req.url, headers: req.headers });
     const port = server.address().port;
     if (req.url.startsWith('/latest.json')) {
+      if (hold) await hold;
       const platforms = Object.fromEntries(Object.entries(files).map(([key, file]) => [key, { signature: readFileSync(file + '.sig', 'utf8').trim(), url: `http://127.0.0.1:${port}/file/${key}` }]));
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ version, notes: 'trial', pub_date: new Date().toISOString(), platforms }));

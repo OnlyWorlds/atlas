@@ -482,6 +482,16 @@ jobs:
           echo "::add-mask::$OW_WALK_PASSWORD"
           export OW_WALK_PASSWORD
           xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/port-update/run-deb.mjs pkexec "$RUNNER_TEMP/deb-evidence" retry
+      # The update's Restart pressed while a close is under way: N closed while its page is busy, so the
+      # close gate waits for the page; the offer shows then, and Restart to update is pressed on it;
+      # the close that follows must install the update (walk/update-gate.test.mjs, on the installed
+      # program, under the runner's own sudo as in the walk above). Blocking (green twice on one head first)
+      - name: the update's Restart pressed while a close is under way
+        id: update-gate
+        if: ${{ !cancelled() }}
+        env:
+          OW_WALK_EVIDENCE: ${{ runner.temp }}/deb-evidence
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" bash desktop/walk/walk.sh walk update-gate
       - name: the evidence (text and pictures, never a run file)
         if: always()
         uses: actions/upload-artifact@v4

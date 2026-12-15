@@ -66,6 +66,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'When you pressed Restart to update and the update could not install, for example because you cancelled the password dialog on Linux, the app came back as it was and said nothing, and the update was not offered again until the next start. It now says that the update did not install, so the app did not restart, and offers it again: restart to update, or later.',
         tags: ['desktop'],
       },
+      {
+        id: 'desktop-restart-during-close',
+        title: 'In the desktop app, Restart to update pressed while the app is closing keeps the update',
+        body: 'When you closed the app and pressed Restart to update on the update\'s offer while the app was still saving, the press did nothing and the update was not installed when the app closed. It now counts as Later: the app installs the update as it closes.',
+        tags: ['desktop'],
+      },
     ],
   },
   {

@@ -86,6 +86,13 @@ enum Said {
 
 static SAID: Mutex<Option<Said>> = Mutex::new(None);
 
+/// What a Restart on the offer leaves said, by whether its gate started: a gate already running (a
+/// close under way) starts none, and the press then counts as Later, so the close installs the
+/// update; a gate that started answers for itself (`gate_answered`), and nothing changes here.
+fn said_after_restart(gate_started: bool) -> Option<Said> {
+    if gate_started { None } else { Some(Said::Later) }
+}
+
 pub fn start(app: &AppHandle) {
     sweep_later(app.package_info().name.clone());
     let Some(pubkey) = option_env!("OW_DESKTOP_UPDATE_PUBKEY") else { return };
@@ -179,7 +186,14 @@ fn offer(app: &AppHandle, version: &str, held: Option<&str>) {
         };
         if restart {
             log("pressed: restart");
-            start_gate(&app, "update");
+            let started = start_gate(&app, "update");
+            if let Some(said) = said_after_restart(started) {
+                // a close is under way (its gate already runs): the Restart counts as Later, so
+                // that close installs the update, or the next one if this close is held
+                // said first, then logged: the log is a file append the gate's answer could pass
+                *SAID.lock().unwrap() = Some(said);
+                log("a close is under way: the restart counts as later");
+            }
         } else {
             log("pressed: later");
             *SAID.lock().unwrap() = Some(Said::Later);
@@ -630,6 +644,14 @@ mod sweep_tests {
             assert_eq!(not_restarted(o), crate::words::UPDATE_NOT_SAVED);
         }
         assert!(!crate::words::UPDATE_MOVING.contains('\u{2014}'));
+    }
+
+    /// A Restart that meets a close under way (its gate already running) counts as Later; one whose
+    /// gate started leaves what is said to that gate.
+    #[test]
+    fn a_restart_during_a_close_counts_as_later() {
+        assert_eq!(said_after_restart(false), Some(Said::Later));
+        assert_eq!(said_after_restart(true), None);
     }
 
     /// An install that returned an error: the offer again with its own reason first, never a
