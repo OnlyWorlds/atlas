@@ -26,6 +26,7 @@ public static class OwKeys {
   [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [StructLayout(LayoutKind.Sequential)] public struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
   [StructLayout(LayoutKind.Explicit)] public struct INPUT { [FieldOffset(0)] public uint type; [FieldOffset(8)] public KEYBDINPUT ki; [FieldOffset(8)] public long pad0; [FieldOffset(16)] public long pad1; [FieldOffset(24)] public long pad2; [FieldOffset(32)] public long pad3; }
   [DllImport("user32.dll", SetLastError=true)] public static extern uint SendInput(uint n, INPUT[] inputs, int size);
@@ -61,6 +62,8 @@ public static class OwKeys {
   public static uint Press(IntPtr window, ushort vk) {
     SetForegroundWindow(window);
     System.Threading.Thread.Sleep(300);
+    // the key goes only to the app's own window: never sent when another window has the keyboard
+    if (GetForegroundWindow() != window) return 0;
     var i = new INPUT[2];
     i[0].type = 1; i[0].ki.wVk = vk;
     i[1].type = 1; i[1].ki.wVk = vk; i[1].ki.dwFlags = 2;
@@ -99,7 +102,10 @@ export function postMessage(hwnd: number, msg: number, wparam: number, lparam = 
   ps(`[void][OwKeys]::PostMessage([IntPtr]${hwnd}, ${msg}, [IntPtr]${wparam}, [IntPtr]${lparam})`);
 }
 
-/** The keyboard's own key, into the app's top-level window brought to the foreground (a visible window only). */
+/**
+ * The keyboard's own key, into the app's top-level window brought to the foreground (a visible window only).
+ * Sends nothing, and returns 0, when the window did not take the foreground: a real key never reaches another program.
+ */
 export function sendInputKey(hwnd: number, key: { vk: number }): number {
   return Number(ps(`[OwKeys]::Press([IntPtr]${hwnd}, ${key.vk})`).trim());
 }

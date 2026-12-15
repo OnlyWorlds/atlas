@@ -222,6 +222,8 @@ test('the keyboard\'s own F5 mid-move: the web view does not reload, and the pag
   await mark(app.page);
   const top = appWindowsOf(app.pid)[0];
   const sent = sendInputKey(top.hwnd, KEYS.F5);
+  // 0: the window never took the keyboard, so nothing was sent (to it or to anything else)
+  expect(sent, 'the app window had the keyboard when F5 was sent').toBe(2);
   const q = await readQuestion(app.page);
   console.log(`reload-move: SendInput F5 (${sent} events) into the window: question ${q.asked ? 'shown' : 'none'}; the page ${q.reloaded ? 'reloaded' : 'did not reload'}`);
   await expectQuestion(app.page, q, 'the keyboard\'s F5 mid-move');
