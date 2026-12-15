@@ -40,3 +40,6 @@ pub const UPDATE_NOT_SAVED: &str = "Your last changes did not save yet, so the a
 /// P19: a Restart held by a world still moving into its folder: the offer stands, and nothing restarts
 /// by itself, so the person restarts once the move is done.
 pub const UPDATE_MOVING: &str = "A world is still moving into its folder, so the app did not restart. Once it has moved, restart to update.";
+/// P19: a Restart whose install returned an error (a password dialog cancelled, an installer that
+/// could not start): the offer stands. No cause is read from the error's own text.
+pub const UPDATE_NOT_INSTALLED: &str = "The update did not install, so the app did not restart.";

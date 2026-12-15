@@ -135,13 +135,18 @@ fn test_press() -> Option<&'static str> {
 
 /// P19: the offer, a native dialog titled "OnlyWorlds": Restart to update, or Later. It waits for
 /// a press (or the test build's own, 5 s after it shows). Nothing closes the app without it.
-/// Why a Restart did not restart, said before the offer again: the gate's outcome, in its own words.
+/// Why a Restart did not restart, said before the offer again: the gate's outcome, in its own words,
+/// or `NOT_INSTALLED` for an install that returned an error after the gate passed.
 fn not_restarted(outcome: &str) -> &'static str {
     match outcome {
         "moving" => crate::words::UPDATE_MOVING,
+        NOT_INSTALLED => crate::words::UPDATE_NOT_INSTALLED,
         _ => crate::words::UPDATE_NOT_SAVED,
     }
 }
+
+/// The reason an offer is shown again after an install that returned an error (never a gate's word).
+const NOT_INSTALLED: &str = "not-installed";
 
 /// `held`: the outcome of a gate that did not pass (the offer shown again after it), or none.
 fn offer(app: &AppHandle, version: &str, held: Option<&str>) {
@@ -181,6 +186,10 @@ fn offer(app: &AppHandle, version: &str, held: Option<&str>) {
 /// The close gate answered for a Restart: install only when every flush wrote; the app opens again.
 /// A gate that does not pass keeps the offer and the running version, and nothing tries again by itself.
 /// `outcome`: the page's word at the gate (saved, landing, moving, failed), said with the offer again.
+/// An install that returns an error (a password dialog cancelled, an installer that could not
+/// start) keeps the update pending, the same version and bytes, and shows the offer again with
+/// its reason first, as a gate that did not pass does. On Windows a started install ends the app,
+/// as before; only an install that returns an error comes back here.
 pub fn gate_answered(app: &AppHandle, passed: bool, outcome: &str) {
     if passed {
         let pending = PENDING.lock().unwrap().take();
@@ -192,7 +201,9 @@ pub fn gate_answered(app: &AppHandle, passed: bool, outcome: &str) {
             app.state::<crate::fsops::Fs>().abandon_all();
             #[cfg(not(windows))]
             let hold = hide_for_install(app);
-            let installed = update.install(bytes);
+            // the bytes are lent, never given: an install that fails leaves them here, so the offer
+            // can stand without downloading again
+            let installed = update.install(&bytes);
             if let Err(e) = &installed {
                 log(&format!("install failed: {e}"));
             }
@@ -206,6 +217,15 @@ pub fn gate_answered(app: &AppHandle, passed: bool, outcome: &str) {
                 #[cfg(target_os = "linux")]
                 close_on_exec_all();
                 app.restart();
+            }
+            if installed.is_err() {
+                // the window back and the gate free before the offer shows again
+                #[cfg(not(windows))]
+                drop(hold);
+                let version = update.version.clone();
+                *PENDING.lock().unwrap() = Some((update, bytes));
+                log("waiting: the install did not finish; the offer stands");
+                offer(app, &version, Some(NOT_INSTALLED));
             }
             return;
         }
@@ -347,6 +367,8 @@ pub fn install_on_close(_app: &AppHandle) {
         #[cfg(not(windows))]
         let hold = hide_for_install(_app);
         let update = update.restart_after_install(false);
+        // deliberately not kept or offered again on failure: the app is closing (the person closed
+        // it), and the next start's check offers the update again
         if let Err(e) = update.install(bytes) {
             log(&format!("install failed: {e}"));
         }
@@ -598,6 +620,18 @@ mod sweep_tests {
             assert_eq!(not_restarted(o), crate::words::UPDATE_NOT_SAVED);
         }
         assert!(!crate::words::UPDATE_MOVING.contains('\u{2014}'));
+    }
+
+    /// An install that returned an error: the offer again with its own reason first, never a
+    /// gate's, and no word of the error's own.
+    #[test]
+    fn an_install_that_failed_says_so() {
+        assert_eq!(not_restarted(NOT_INSTALLED), crate::words::UPDATE_NOT_INSTALLED);
+        assert_eq!(crate::words::UPDATE_NOT_INSTALLED, "The update did not install, so the app did not restart.");
+        for o in ["saved", "landing", "moving", "failed"] {
+            assert_ne!(o, NOT_INSTALLED, "no gate's outcome reads as an install that failed");
+        }
+        assert!(!crate::words::UPDATE_NOT_INSTALLED.contains('\u{2014}'));
     }
 
     /// A start a moment after the test made its folders.

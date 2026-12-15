@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.84',
+    date: '2026-12-15',
+    theme: 'An update that did not install says so',
+    entries: [
+      {
+        id: 'desktop-update-not-installed',
+        title: 'In the desktop app, an update that did not install says so, and stays offered',
+        body: 'When you pressed Restart to update and the update could not install, for example because you cancelled the password dialog on Linux, the app came back as it was and said nothing, and the update was not offered again until the next start. It now says that the update did not install, so the app did not restart, and offers it again: restart to update, or later.',
+        tags: ['desktop'],
+      },
+    ],
+  },
+  {
     version: '1.125.83',
     date: '2026-12-14',
     theme: 'Sync says a read-only file too',
