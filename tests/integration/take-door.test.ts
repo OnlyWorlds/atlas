@@ -40,13 +40,31 @@ function b64u(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
+/** A fixed time for every entry: fflate stamps an entry with the clock otherwise, and two zips of one world differ. */
+const ZIP_MTIME = new Date('2026-01-01T00:00:00Z');
 function worldZip(name = 'Hollow Reach'): Uint8Array {
   return zipSync({
     'w/world.json': strToU8(j({ id: WID, name })),
     'w/elements/character/ana--000000a1.json': strToU8(j({ id: '0192a000-aaaa-7bbb-8ccc-0000000000a1', name: 'Ana' })),
-  });
+  }, { mtime: ZIP_MTIME });
 }
 const world = (bytes: Uint8Array): CapturedTake => ({ kind: 'world', payload: b64u(bytes) });
+
+// A test's zip is the same bytes whenever it is made: rows compare a zip made at paste time with one made at
+// assert time, and a zip stamped with the clock differs when a 2-second boundary falls between them.
+describe('the test zips', () => {
+  it('are the same bytes on either side of a 2-second boundary', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-16T12:00:01.900Z'));
+      const before = worldZip('Alpha');
+      vi.setSystemTime(new Date('2026-12-16T12:00:02.100Z'));
+      expect(worldZip('Alpha')).toEqual(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 function fakeToasts() {
   return { info: vi.fn(), error: vi.fn(), success: vi.fn(), show: vi.fn() };
