@@ -35,7 +35,6 @@ import { toastManager } from '../ui/toast-manager';
 import { showProblem } from '../ui/problem-fixes';
 import type { FieldMeta, SectionLayout } from '../editor/field-schema';
 import { isIntegerField, isDrawnTextField } from '../editor/field-schema';
-import { markdownToHtml } from '../core/prose-markdown';
 import { lookupHeldId, readOwHref } from '../core/ow-links';
 import { elementIndex } from '../core/strand';
 import { reportGesture } from '../ui/guide-note';
@@ -50,7 +49,7 @@ import { getEditorSettings } from '../registry/registry';
 import { suggestionsForField, reservedValueHint } from '../core/taxonomy';
 import { styleValueHint } from '../core/world-styles';
 import { CALENDAR_WORD, resolveCalendarLens, type WorldCalendar } from '../core/calendar-lens';
-import { fieldLabel, formatStep } from '@onlyworlds/sdk';
+import { fieldLabel, formatStep, markdownToHtml } from '@onlyworlds/sdk';
 import { fieldHint } from '../editor/field-hint';
 import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
 

@@ -160,6 +160,18 @@ describe('a drawn field', () => {
     expect(v.textContent).toBe('See gone.');
   });
 
+  it('an address that is not ow:// draws its label as text, even one naming an element of this world', async () => {
+    const { el, others } = await world({}, [{ type: 'character' as never, name: 'Kira' }]);
+    const kira = others[0];
+    const description = `[a](#/w/w-drawn/element/${kira.id}) [b](/w/w-drawn/character/${kira.id}) [c](./${kira.id}) [d](javascript:alert(1)) [e](data:text/html,x)`;
+    const v = section({ ...el, description } as Element).querySelector<HTMLElement>('.atlas-field-value')!;
+    expect(v.querySelector('a')).toBeNull();
+    expect(v.textContent).toBe('a b c d e');
+    // the same text with the ow:// address draws the chip: the row above refuses the address, not the element
+    const ow = section({ ...el, description: `[a](ow://character/${kira.id})` } as Element).querySelector<HTMLElement>('.atlas-field-value')!;
+    expect(ow.querySelector('a.atlas-element-chip')?.textContent).toBe('a');
+  });
+
   it('a stranger\'s HTML is text', async () => {
     const { el } = await world({ description: '<img src=x onerror="alert(1)"><script>alert(1)</script>[x](javascript:alert(1))' });
     const v = section(el).querySelector<HTMLElement>('.atlas-field-value')!;
