@@ -69,6 +69,19 @@ export const CHANGELOG: ChangelogRelease[] = [
     ],
   },
   {
+    version: '1.125.91',
+    date: '2026-12-16',
+    theme: 'A very wide table in a description stays quick to show',
+    entries: [
+      {
+        id: 'markdown-table-padding-bound',
+        title: 'A description with a very wide table no longer slows the page',
+        body: 'A table with many columns over many short rows could make a description take minutes to show and hold the page while it did. The empty cells a short row is filled out with now have a limit across the whole text; past it, the table ends and the rest of the text reads as written, so nothing is lost.',
+        tags: ['editor'],
+      },
+    ],
+  },
+  {
     version: '1.125.90',
     date: '2026-12-16',
     theme: 'Descriptions written in Markdown read as written',
