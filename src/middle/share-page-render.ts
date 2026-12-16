@@ -28,7 +28,8 @@ import {
   type PayloadCircleBlock, type PayloadMapBlock,
 } from '../core/share-payload';
 import type { ProseRenderOptions } from './writing-compiled';
-import { renderProseFragment } from './writing-compiled';
+import { proseFragmentHtml, renderProseFragment } from './writing-compiled';
+import { isMarkdownField } from '@onlyworlds/sdk';
 import { storyForReaders } from './writing-workspace-markdown';
 import { ELEMENT_ICONS, ELEMENT_LABELS } from '../core/constants';
 import { humanizeFieldName } from './element-detail-fields';
@@ -153,11 +154,19 @@ export function renderElementCard(block: ElementCardBlock, elements: Map<string,
   }
 
   if (block.variant === 'full' && block.fields.length > 0) {
-    const usable = block.fields.filter(f => isCardFieldOf(el, f) && isPopulated((el as Record<string, unknown>)[f]));
+    const rec = el as Record<string, unknown>;
+    const usable = block.fields.filter(f => isCardFieldOf(el, f) && isPopulated(rec[f]));
+    // The builder's card is the author's view of their own world: a drawn
+    // field draws with its links to elements as chips (chip mode, as the
+    // builder's prose blocks), where the preview and the page show a link's
+    // label (the payload ships every card link as its label). A scene's story
+    // reads as every story reader reads it (`storyForReaders`).
     const fieldsWrap = buildCardFields(
+      el.type,
       usable,
-      f => (el as Record<string, unknown>)[f],
+      f => (f === 'story' && typeof rec[f] === 'string' ? storyForReaders(rec[f] as string, rec.atlas_richtext_json) : rec[f]),
       v => renderFieldValue(v, elements),
+      text => proseFragmentHtml(text, elements),
       v => typeof v === 'string' && elements.has(v), // relation id → chip path
     );
     if (fieldsWrap) card.appendChild(fieldsWrap);
@@ -172,15 +181,87 @@ export function renderElementCard(block: ElementCardBlock, elements: Map<string,
 // inline meta line ("Settled · Polis"; the field name lives in the tooltip),
 // the description renders as unlabeled prose, and everything else (long text,
 // relation chips) keeps a quiet label row for ownership. Show carries a COPY
-// of this shape — re-lift on change.
+// of this shape — re-lift on change. A drawn field's text (the SDK's
+// `isMarkdownField`) draws its Markdown, placed by `cardFieldPlace`, which
+// show holds word for word in its `src/prose.ts`; the parity fixture holds
+// the two to one answer for every card and modal field.
 // ---------------------------------------------------------------------------
 
 const INLINE_SCALAR_MAX = 48;
 
-function isInlineScalarValue(v: unknown): boolean {
+/** Today's rule for a value shown as written: a number, a boolean, or one line of 48 characters or fewer joins the meta line. */
+export function isInlineScalarValue(v: unknown): boolean {
   if (typeof v === 'number' || typeof v === 'boolean') return true;
   return typeof v === 'string' && v.trim().length > 0
     && v.trim().length <= INLINE_SCALAR_MAX && !v.includes('\n');
+}
+
+/** Where a value sits on a card: the meta line, the unlabelled description row, or a labelled row. */
+export type CardPlace = 'meta' | 'plain' | 'row';
+
+/**
+ * A drawn field's value, placed. `meta`: `html` is a paragraph's children, for the meta item. `plain` and `row`:
+ * `html` is the drawing, for a block child of the value. `text`: the drawing holds no text (`-`, `---`,
+ * `[](https://x)`), so the value shows as written, in `textPlace`, the place today's rule gives it; `html` is ''.
+ */
+export interface CardFieldPlacement {
+  place: CardPlace | 'text';
+  html: string;
+  textPlace?: CardPlace;
+}
+
+/** Today's place for a value shown as written. */
+function placeAsWritten(field: string, value: string): CardPlace {
+  if (field === 'description') return 'plain';
+  return isInlineScalarValue(value) ? 'meta' : 'row';
+}
+
+/** The character references the renderer writes, read as their characters. */
+function decodeReferences(s: string): string {
+  return s.replace(/&(amp|lt|gt|quot|#39|#x[0-9a-fA-F]+|#[0-9]+);/g, (m, r: string) => {
+    if (r === 'amp') return '&';
+    if (r === 'lt') return '<';
+    if (r === 'gt') return '>';
+    if (r === 'quot') return '"';
+    const code = r[1] === 'x' || r[1] === 'X' ? parseInt(r.slice(2), 16) : parseInt(r.slice(1), 10);
+    return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+  });
+}
+
+/** A drawing's text: its tags removed, its references decoded, trimmed. */
+function drawnText(html: string): string {
+  return decodeReferences(html.replace(/<[^>]*>/g, '')).trim();
+}
+
+/** Is this drawing one paragraph and no more, with no line in it? One pass of `indexOf`s, no pattern that backtracks. */
+function isOneLineParagraph(html: string): boolean {
+  if (!html.startsWith('<p>') || !html.endsWith('</p>')) return false;
+  const inner = html.slice(3, -4);
+  return inner.indexOf('<p') === -1 && inner.indexOf('</p>') === -1 && inner.indexOf('<br') === -1 && inner.indexOf('\n') === -1;
+}
+
+/**
+ * Where a card's or a modal's field value sits, and its drawing, drawn once. Answers only for a non-blank string
+ * of a field the SDK's `isMarkdownField` names; anything else (a token list, a number, an undrawn field's text, an
+ * element's id on the builder's card) is null, and today's code places and shows it as written. The meta line
+ * takes a drawing that is one paragraph with no line in it and 48 characters of text or fewer (counted on the
+ * drawn text, so marks cost nothing); a description is always the unlabelled row; any other drawing is a labelled
+ * row. Show's `cardFieldPlace` (its `src/prose.ts`) is this, word for word.
+ */
+export function cardFieldPlace(
+  type: string,
+  field: string,
+  value: unknown,
+  drawHtml: (text: string) => string,
+): CardFieldPlacement | null {
+  if (typeof value !== 'string' || value.trim().length === 0) return null;
+  if (!isMarkdownField(type, field)) return null;
+  const html = drawHtml(value);
+  const text = drawnText(html);
+  if (text.length === 0) return { place: 'text', html: '', textPlace: placeAsWritten(field, value) };
+  if (field === 'description') return { place: 'plain', html };
+  if (isOneLineParagraph(html) && text.length <= INLINE_SCALAR_MAX) return { place: 'meta', html: html.slice(3, -4) };
+  return { place: 'row', html };
 }
 
 /**
@@ -189,9 +270,12 @@ function isInlineScalarValue(v: unknown): boolean {
  * populated, non-skipped names. Returns null when nothing renders.
  */
 function buildCardFields(
+  type: string,
   fields: string[],
   get: (field: string) => unknown,
   renderValue: (value: unknown) => HTMLElement,
+  /** The drawing of a drawn field's text, as a string (`proseFragmentHtml`). */
+  drawHtml: (text: string) => string,
   /** True when a value must take the chip/labeled path even though it LOOKS
    * like a short string — the world-backed card's relation ids (a bare uuid
    * that resolves to an element renders as a chip, never inline text). */
@@ -201,16 +285,33 @@ function buildCardFields(
   const wrap = document.createElement('div');
   wrap.className = 'atlas-share-card-fields';
 
-  const inlineable = (f: string): boolean =>
-    f !== 'description' && isInlineScalarValue(get(f)) && !(excludeFromInline?.(get(f)) ?? false);
-  const inline = fields.filter(inlineable);
-  const prose = fields.filter(f => f === 'description');
-  const labeled = fields.filter(f => f !== 'description' && !inlineable(f));
+  const slots = fields.map(f => {
+    const value = get(f);
+    const excluded = excludeFromInline?.(value) ?? false;
+    const drawn = excluded ? null : cardFieldPlace(type, f, value, drawHtml);
+    const place: CardPlace = drawn
+      ? (drawn.place === 'text' ? drawn.textPlace ?? 'row' : drawn.place)
+      : (f === 'description' ? 'plain' : isInlineScalarValue(value) && !excluded ? 'meta' : 'row');
+    return { f, value, place, html: drawn && drawn.place !== 'text' ? drawn.html : null };
+  });
+  // A drawn value mounts into a block child of its own, so its paragraphs
+  // never sit side by side in the value's wrapping flex row (made for chips).
+  const valueOf = (s: typeof slots[number]): HTMLElement => {
+    if (s.html === null) return renderValue(s.value);
+    const value = document.createElement('div');
+    value.className = 'atlas-share-card-field-value';
+    const drawing = document.createElement('div');
+    drawing.className = 'atlas-writing-compiled-prose';
+    drawing.innerHTML = s.html;
+    value.appendChild(drawing);
+    return value;
+  };
 
+  const inline = slots.filter(s => s.place === 'meta');
   if (inline.length > 0) {
     const meta = document.createElement('div');
     meta.className = 'atlas-share-card-meta';
-    inline.forEach((f, i) => {
+    inline.forEach((s, i) => {
       if (i > 0) {
         const dot = document.createElement('span');
         dot.className = 'atlas-share-card-meta-sep';
@@ -219,29 +320,52 @@ function buildCardFields(
       }
       const item = document.createElement('span');
       item.className = 'atlas-share-card-meta-item';
-      item.textContent = String(get(f));
-      item.title = humanizeFieldName(f);
+      if (s.html === null) item.textContent = String(s.value);
+      else item.innerHTML = s.html;
+      item.title = humanizeFieldName(s.f);
       meta.appendChild(item);
     });
     wrap.appendChild(meta);
   }
-  for (const f of prose) {
+  for (const s of slots.filter(x => x.place === 'plain')) {
     const row = document.createElement('div');
     row.className = 'atlas-share-card-field atlas-share-card-field-plain';
-    row.appendChild(renderValue(get(f)));
+    row.appendChild(valueOf(s));
     wrap.appendChild(row);
   }
-  for (const f of labeled) {
+  for (const s of slots.filter(x => x.place === 'row')) {
     const row = document.createElement('div');
     row.className = 'atlas-share-card-field';
     const label = document.createElement('div');
     label.className = 'atlas-share-card-field-label';
-    label.textContent = humanizeFieldName(f);
+    label.textContent = humanizeFieldName(s.f);
     row.appendChild(label);
-    row.appendChild(renderValue(get(f)));
+    row.appendChild(valueOf(s));
     wrap.appendChild(row);
   }
   return wrap;
+}
+
+/**
+ * The page's elements as the prose renderer's map (`proseFragmentHtml`'s
+ * `elements`): membership is exactly the payload's included set. One map per
+ * entries object, kept while the object lives, so a page's cards and every
+ * modal it opens share it rather than build one each.
+ */
+const PROSE_MAPS = new WeakMap<Record<string, PayloadElementEntry>, Map<string, Element>>();
+function proseMapOf(entries: Record<string, PayloadElementEntry>): Map<string, Element> {
+  let map = PROSE_MAPS.get(entries);
+  if (!map) {
+    map = new Map<string, Element>();
+    for (const [id, entry] of Object.entries(entries)) map.set(id, { id, type: entry.type, name: entry.name } as Element);
+    PROSE_MAPS.set(entries, map);
+  }
+  return map;
+}
+
+/** A payload card's or modal's drawn text: links by the page's included set, an undisclosed one as its label. */
+function payloadDrawHtml(entries: Record<string, PayloadElementEntry>): (text: string) => string {
+  return text => proseFragmentHtml(text, proseMapOf(entries), { unresolved: 'text' });
 }
 
 /**
@@ -369,19 +493,30 @@ export function openPinModal(
   `;
   modal.appendChild(head);
 
+  // The description draws as a card's does, its drawing the element's
+  // content; one that draws no text (`-`, `---`) shows as written. The
+  // modal sits on `body`, outside the page: its prose tokens are restated by
+  // the dark-island re-pin (atlas.css).
+  const drawHtml = payloadDrawHtml(entries);
   const description = entry.fields.description;
   if (typeof description === 'string' && description.trim().length > 0) {
-    const desc = document.createElement('p');
-    desc.className = 'atlas-share-pin-modal-desc';
-    desc.textContent = description;
+    const desc = document.createElement('div');
+    desc.className = 'atlas-share-pin-modal-desc atlas-writing-compiled-prose';
+    const drawn = cardFieldPlace(entry.type, 'description', description, drawHtml);
+    if (drawn && drawn.place !== 'text') desc.innerHTML = drawn.html;
+    else desc.textContent = description;
     modal.appendChild(desc);
   }
 
-  const rest = Object.keys(entry.fields).filter(f => f !== 'description');
+  // A field shows by the card's rule (`isPopulatedValue`): white space only (the scrub can leave one), null,
+  // an empty list and an object are no field, as on the card and on the served page.
+  const rest = Object.keys(entry.fields).filter(f => f !== 'description' && isPopulated(entry.fields[f]));
   const fieldsWrap = buildCardFields(
+    entry.type,
     rest,
     f => entry.fields[f],
     v => renderPayloadFieldValue(v, entries),
+    drawHtml,
   );
   if (fieldsWrap) modal.appendChild(fieldsWrap);
 
@@ -676,7 +811,10 @@ export function renderBlockView(block: PageBlock, elements: Map<string, Element>
       // the real disclosure rule). Modal entries: identity map for chip
       // resolution + a PAYLOAD-TRUE projection for the clicked pin's element
       // — identity + description by default, full profile only for pins
-      // opted in via fullPinIds (B6), so the preview matches the served page.
+      // opted in via fullPinIds (B6), its text scrubbed as the payload's is
+      // (every link to an element as its label), so the modal matches the
+      // served page. The builder's own cards are the author's view instead:
+      // their drawn text chips every link of the world (`renderElementCard`).
       const allIds = new Set(elements.keys());
       const identityEntries: Record<string, PayloadElementEntry> = {};
       for (const el of elements.values()) {
@@ -840,7 +978,8 @@ function renderPayloadFieldValue(
     return wrap;
   }
   if (typeof value === 'string') {
-    // A field's text as written: a plain field is not Markdown, so a typed `\\` or `\[` stays (1.125.34's code gate S1).
+    // A field's text as written: an undrawn field (a custom one, `supertype`) is not Markdown, so a typed `\\` or
+    // `\[` stays (1.125.34's code gate S1). A drawn field's text draws in `buildCardFields`, by `cardFieldPlace`.
     wrap.textContent = value;
     return wrap;
   }
@@ -902,9 +1041,11 @@ export function renderPayloadCard(
   if (block.variant === 'full') {
     const fieldNames = block.fields.filter(f => isPopulated(entry.fields[f]) || isTokenArray(entry.fields[f]));
     const fieldsWrap = buildCardFields(
+      entry.type,
       fieldNames,
       f => entry.fields[f],
       v => renderPayloadFieldValue(v, entries),
+      payloadDrawHtml(entries),
     );
     if (fieldsWrap) card.appendChild(fieldsWrap);
   }
@@ -950,10 +1091,8 @@ export function renderPayloadPage(payload: PagePayload): HTMLElement {
   // Minimal pseudo-elements for prose ow:// name resolution — membership in
   // this map is exactly the payload's included set, so the prose renderer's
   // 'text' mode implements the §5.1 rule (included → chip, else plain text).
-  const proseMap = new Map<string, Element>();
-  for (const [id, entry] of Object.entries(payload.elements)) {
-    proseMap.set(id, { id, type: entry.type, name: entry.name } as Element);
-  }
+  // The page's cards and modals read the same map (`proseMapOf`).
+  const proseMap = proseMapOf(payload.elements);
 
   const view = document.createElement('article');
   view.className = 'atlas-share-page-view';

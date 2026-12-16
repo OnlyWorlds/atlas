@@ -77,6 +77,17 @@ describe('markdownToPlainText', () => {
     // The naive count (split the raw markdown) would read 4 here.
     expect(countMarkdownWords('**a** *b*')).toBe(2);
   });
+
+  // A link may hold an image (the grammar's mend, SDK 4.260.1): its label is read as the renderer draws it, the
+  // image as its alt text, never its title or its address. The renderer draws "big map Kira".
+  it('a link holding a titled image counts the alt text and the label, as drawn', () => {
+    const md = '[![big map](https://p.test/m.png "a long title") Kira](https://y.test)';
+    expect(markdownToPlainText(md)).toBe('big map Kira');
+    expect(countMarkdownWords(md)).toBe(3);
+  });
+  it('a label reads every ASCII punctuation escape as its mark, as the renderer does', () => {
+    expect(markdownToPlainText('[a\\*b \\_c\\_](https://y.test)')).toBe('a*b _c_');
+  });
 });
 
 describe('compiledWordCount', () => {

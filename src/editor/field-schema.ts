@@ -54,23 +54,6 @@ export function isIntegerField(type: ElementType, fieldName: string): boolean {
   return fields?.[fieldName]?.type === 'integer';
 }
 
-/** The standard's text fields that keep their one-line meaning. */
-const UNDRAWN_TEXT_FIELDS = new Set(['name', 'supertype', 'subtype', 'image_url']);
-/** Text fields a program reads, not prose: a map's colour, a pin's type word, a zone's shape. */
-const MACHINE_TEXT_FIELDS = new Set(['map.background_color', 'pin.element_type', 'zone.shape']);
-
-/**
- * A field whose value the element view draws as Markdown (the standard: a
- * text field MAY hold CommonMark): one the schema types `text`, but for the
- * four one-line fields; `story` too, read as every story reader reads it
- * (`storyForReaders`). Custom fields never, whatever their length.
- */
-export function isDrawnTextField(type: ElementType, fieldName: string): boolean {
-  if (UNDRAWN_TEXT_FIELDS.has(fieldName) || MACHINE_TEXT_FIELDS.has(`${type}.${fieldName}`)) return false;
-  const fields = (FIELD_SCHEMA as Record<string, Record<string, { type?: string } | undefined> | undefined>)[type];
-  return fields?.[fieldName]?.type === 'text';
-}
-
 function resolveWidget(fieldName: string, rawType: string | undefined): WidgetKind {
   if (rawType === 'single_link') return 'single-link';
   if (rawType === 'multi_link') return 'multi-link';

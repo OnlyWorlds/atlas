@@ -726,6 +726,9 @@ test('a dark page previews dark even while the app is in light mode', async ({ p
   const read = async () => await article.evaluate((el) => {
     const cs = getComputedStyle(el);
     const value = el.querySelector('.atlas-share-card-field-value');
+    // A card's description draws its Markdown (1.125.93) into a child of the value: the colour a reader sees
+    // is the drawn paragraph's, not only the wrapper's.
+    const drawn = el.querySelector('.atlas-share-card-field-value > .atlas-writing-compiled-prose p');
     const lum = (c: string) => {
       const m = c.match(/\d+(\.\d+)?/g);
       if (!m) return -1;
@@ -735,6 +738,7 @@ test('a dark page previews dark even while the app is in light mode', async ({ p
       bgLum: lum(cs.backgroundColor),
       textLum: lum(cs.color),
       fieldLum: value ? lum(getComputedStyle(value).color) : -1,
+      drawnLum: drawn ? lum(getComputedStyle(drawn).color) : -1,
     };
   });
 
@@ -743,6 +747,7 @@ test('a dark page previews dark even while the app is in light mode', async ({ p
   expect(inDark.bgLum).toBeLessThan(40);
   expect(inDark.textLum).toBeGreaterThan(150);
   expect(inDark.fieldLum).toBeGreaterThan(150);
+  expect(inDark.drawnLum).toBeGreaterThan(150);
 
   // Flip the APP to light. The page is still a dark page.
   await page.evaluate(() => {
@@ -757,6 +762,7 @@ test('a dark page previews dark even while the app is in light mode', async ({ p
   // The token-driven card field is the one the triplet re-pin alone missed:
   // the light block defines --atlas-text as a flat literal.
   expect(inLight.fieldLum).toBeGreaterThan(150);
+  expect(inLight.drawnLum).toBeGreaterThan(150);
 });
 
 // A charts refresh (the id-swap / re-key signal, or the first

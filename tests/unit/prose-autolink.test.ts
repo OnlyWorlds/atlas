@@ -191,6 +191,28 @@ describe('unlinkMarkdown', () => {
   it('an id in capitals is a chip: it unlinks', () => {
     expect(unlinkMarkdown(`[A](ow://character/${ARALIA.toUpperCase()}).`)).toEqual({ story: 'A.', unlinked: 1 });
   });
+
+  // A link may hold an image (the grammar's mend, SDK 4.260.1): the link is read whole, as the renderer draws it.
+  it('a chip whose label holds an image unlinks whole, the label\'s bytes kept', () => {
+    expect(unlinkMarkdown(`[![a](https://p.test/x.png) Aralia](ow://character/${ARALIA}).`))
+      .toEqual({ story: '![a](https://p.test/x.png) Aralia.', unlinked: 1 });
+  });
+  it('an image of an element inside a web link is part of that link\'s label, no chip: it stays', () => {
+    // The old walk read the image as a chip of its own and wrote `[!a b](https://x.test)`. The richtext half has
+    // no chip there either (the editor holds no image node, so no text carries an ow:// link mark), so the two
+    // halves agree (conv. 116).
+    const story = `[![a](ow://character/${ARALIA}) b](https://x.test)`;
+    expect(unlinkMarkdown(story)).toEqual({ story, unlinked: 0 });
+  });
+});
+
+describe('autolinkMarkdown passes over a link holding an image (the grammar\'s mend, SDK 4.260.1)', () => {
+  it('a name inside the label of a link that holds an image is never linked: no link inside a link', () => {
+    const index = buildAutolinkIndex(WORLD);
+    const story = '[![a](https://p.test/x.png) Bram](https://x.test) left.';
+    // On the old walk the image closed the outer link's openers, so "Bram" read as prose and was linked inside it.
+    expect(autolinkMarkdown(story, index)).toEqual({ story, linked: [] });
+  });
 });
 
 describe('autolinkMarkdown reads already-linked ids as the SDK does (1.124.2)', () => {

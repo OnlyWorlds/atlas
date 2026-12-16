@@ -12,7 +12,9 @@
  * run of backslashes (none counts as even). Its label is backslash escapes,
  * any other character but a blank line, and balanced `[...]` runs that are
  * not themselves a link: a link holds no link (as CommonMark says), so in
- * `[a [b](x) c](y)` the link is `[b](x)` and the outer brackets are prose.
+ * `[a [b](x) c](y)` the link is `[b](x)` and the outer brackets are prose. A
+ * link may hold an image (`![alt](src)`, a `[` after an unescaped `!`): in
+ * `[![a](p) b](y)` the link is the whole, and the image is part of its label.
  * Then `](` and a target up to its `)`: a destination (in angle brackets, or
  * a run with no white space and balanced parentheses) and a title in `"…"`,
  * `'…'` or `(…)` after white space. A reader that draws a link draws its
@@ -22,8 +24,11 @@
  * The walk is the bracket stack CommonMark describes, one pass over the text:
  * an opener is pushed, a `]` pops the nearest, and a pop followed by a target
  * is a link, which leaves every opener before it inactive (an inactive opener
- * still pairs with a `]`, and that pair is prose). A blank line clears the
- * stack. Code spans are not read here: a story's links are taken before its
+ * still pairs with a `]`, and that pair is prose); an image leaves them
+ * active. A blank line clears the stack. The walk is the SDK's (4.260.1 on),
+ * held to its exported `markdownLinkSpans` by a fuzz row
+ * (`sdk-lockstep.test.ts`), so the scrub, autolink, unlink and the word
+ * count read a link as the renderer draws it (conv. 198). Code spans are not read here: a story's links are taken before its
  * code, as the readers always have.
  *
  * Reads no address: what a target names is `core/ow-links.ts`'s question.
@@ -212,13 +217,21 @@ function readTarget(text: string, from: number): { destStart: number; destEnd: n
 
 interface Walk {
   links: MarkdownLink[];
+  /** For a link whose label holds images (`![alt](src)`), those images, in order: they are part of its label, not links of their own. */
+  images: Map<MarkdownLink, MarkdownLink[]>;
   /** For each `]` that closed a label: its active opener, or -1 when the opener it paired with was inactive. */
   openers: Map<number, number>;
 }
 
-/** The one pass: every link, and the opener each `]` paired with. */
+/**
+ * The one pass: every link, and the opener each `]` paired with. The SDK's
+ * walk (4.260.1), byte for byte in its steps: a link may hold an image (a `[`
+ * after an unescaped `!`), so `[![a](p) b](y)` is one link whose label holds
+ * the image, and an image leaves the openers below it active.
+ */
 function walk(text: string): Walk {
   const links: MarkdownLink[] = [];
+  const images = new Map<MarkdownLink, MarkdownLink[]>();
   const openers = new Map<number, number>();
   const stack: number[] = [];
   /** Every opener below this depth of the stack is inactive (a link closed after it). */
@@ -245,21 +258,32 @@ function walk(text: string): Walk {
     if (active && text[i + 1] === '(') {
       const target = readTarget(text, i + 2);
       if (target) {
-        links.push({ start: open, end: target.end, labelStart: open + 1, labelEnd: i, destStart: target.destStart, destEnd: target.destEnd });
-        inactiveBelow = stack.length;
+        const link: MarkdownLink = { start: open, end: target.end, labelStart: open + 1, labelEnd: i, destStart: target.destStart, destEnd: target.destEnd };
+        let k = links.length;
+        while (k > 0 && links[k - 1].start > open) k--;
+        if (k < links.length) images.set(link, links.splice(k));
+        links.push(link);
+        if (!(open > 0 && text[open - 1] === '!' && !escapedAt(text, open - 1))) inactiveBelow = stack.length;
         i = target.end;
         continue;
       }
     }
     i++;
   }
-  return { links, openers };
+  return { links, images, openers };
 }
 
-/** Every link in a story by the grammar, in order, none overlapping. */
+/** Every link in a story by the grammar, in order, none overlapping (a link's images are inside it, not here). */
 export function markdownLinkSpans(text: string): MarkdownLink[] {
   if (!text || text.indexOf('](') === -1) return [];
   return walk(text).links;
+}
+
+/** Every link, and for a link whose label holds images, those images (as the SDK's renderer reads them). */
+export function markdownLinkSpansHeld(text: string): { links: MarkdownLink[]; images: Map<MarkdownLink, MarkdownLink[]> } {
+  if (!text || text.indexOf('](') === -1) return { links: [], images: new Map() };
+  const { links, images } = walk(text);
+  return { links, images };
 }
 
 /**
