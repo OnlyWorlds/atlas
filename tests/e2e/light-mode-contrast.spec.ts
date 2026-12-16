@@ -80,6 +80,20 @@ const PROBES: Probe[] = [
   // The family census: the map's placement hint paints the canvas floor; its Cancel read themed ink.
   { name: 'map placement hint', chain: ['atlas-map-placement-hint'] },
   { name: 'map placement hint cancel', chain: ['atlas-map-placement-hint', 'atlas-map-placement-hint-cancel'] },
+  // The share preview draws a story on the page's own canvas, dark or light whatever the app's theme
+  // (conv. 90): its prose, its marks and its links read on that canvas. Body text, the 4.5:1 floor.
+  ...(['dark', 'light'] as const).flatMap((mode): Probe[] => {
+    const page = [`atlas-share-page-view@data-mode=${mode}`, 'atlas-writing-compiled-prose'];
+    return [
+      { name: `preview story text (${mode} page)`, chain: [...page, 'p:'], min: 4.5 },
+      { name: `preview story heading (${mode} page)`, chain: [...page, 'h3:'], min: 4.5 },
+      { name: `preview story strike (${mode} page)`, chain: [...page, 'p:', 'del:'], min: 4.5 },
+      { name: `preview story quote (${mode} page)`, chain: [...page, 'blockquote:', 'p:'], min: 4.5 },
+      { name: `preview story table cell (${mode} page)`, chain: [...page, 'atlas-md-table', 'table:', 'tbody:', 'tr:', 'td:'], min: 4.5 },
+      { name: `preview story chip (${mode} page)`, chain: [...page, 'p:', 'span:atlas-element-chip'], min: 4.5 },
+      { name: `preview story web link (${mode} page)`, chain: [...page, 'p:', 'a:@href=https://a.test'], min: 4.5 },
+    ];
+  }),
 ];
 
 /**
@@ -93,9 +107,12 @@ async function contrastOf(page: Page, probe: Probe): Promise<number> {
     let host: HTMLElement = document.body;
     const built: HTMLElement[] = [];
     for (const step of chain) {
-      const isTag = step.startsWith('h1:');
-      const el = document.createElement(isTag ? 'h1' : 'div');
-      el.className = isTag ? step.slice(3) : step;
+      // `tag:class` makes that element (`h1:` always did); `class@name=value` sets one attribute.
+      const tagged = /^(h1|h3|p|del|blockquote|table|tbody|tr|td|span|a):(.*)$/.exec(step);
+      const [cls, attr] = (tagged ? tagged[2] : step).split('@');
+      const el = document.createElement(tagged ? tagged[1] : 'div');
+      if (cls) el.className = cls;
+      if (attr) el.setAttribute(attr.slice(0, attr.indexOf('=')), attr.slice(attr.indexOf('=') + 1));
       el.textContent = 'Probe text';
       host.appendChild(el);
       built.push(el);

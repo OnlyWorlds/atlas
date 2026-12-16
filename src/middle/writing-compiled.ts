@@ -301,7 +301,7 @@ export function renderProseFragment(
     // Not in the map: on a shared page, not disclosed (nothing of the address
     // is drawn); in the compiled view, deleted but still referenced.
     if (unresolved === 'text') return null;
-    return `<span class="atlas-element-chip" data-id="${link.id}" data-type="${link.type}">${labelHtml}</span>`;
+    return `<span class="atlas-element-chip" data-id="${escapeText(link.id)}" data-type="${escapeText(link.type)}">${labelHtml}</span>`;
   };
   wrap.innerHTML = markdownToHtml(markdown, { breaks: true, owLink });
   return wrap;

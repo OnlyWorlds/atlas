@@ -5,15 +5,28 @@
  * release. This names it here; the viewer's `scripts/check-prose.mjs` names
  * it there, and the release brief carries both lockfile lines. A bump moves
  * all three together, and the parity fixture is drawn again on it.
+ *
+ * The viewer checks its own copy of the parity fixture, so both checks also
+ * name the fixture's sha256: a change to Atlas's side that rewrites the file
+ * (the wrapper's `owLink`, `buildPagePayload`, `renderPayloadPage`) goes red
+ * here until the hash moves, and the viewer's goes red until its copy and its
+ * hash move with it. The hash reads the text with LF line endings, so a
+ * checkout that writes CRLF reads the same.
  */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 
 const SDK_VERSION = '4.259.1';
+const FIXTURE_SHA256 = '7af516a6426b82d49230ab50470c4cbcc8fb77841b86bc9ce404e4e54412e4f1';
 const read = (rel: string): Record<string, any> => JSON.parse(readFileSync(resolve(__dirname, '../..', rel), 'utf8'));
 
 describe(`@onlyworlds/sdk is pinned at exactly ${SDK_VERSION}, as the page viewer pins it`, () => {
+  it('the parity fixture is the one the viewer checks (its sha256)', () => {
+    const text = readFileSync(resolve(__dirname, '../fixtures/prose-parity.fixture.json'), 'utf8').replace(/\r\n/g, '\n');
+    expect(createHash('sha256').update(text, 'utf8').digest('hex')).toBe(FIXTURE_SHA256);
+  });
   it('package.json pins it exactly, no range', () => {
     expect(read('package.json').dependencies['@onlyworlds/sdk']).toBe(SDK_VERSION);
   });

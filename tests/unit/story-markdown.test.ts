@@ -16,6 +16,11 @@ vi.mock('@onlyworlds/sdk', async (importOriginal) => {
     ...sdk,
     readOwHref: ((href: unknown, has?: (id: string) => boolean) => {
       seen.addresses.push(String(href));
+      // A reading no real address gives (the SDK admits only a type word and a UUID): the fallback chip must
+      // still write it into its attributes as text.
+      if (href === 'ow://character/forged') {
+        return { type: 'character" onmouseover="x', id: '"><img src=x onerror=alert(1)>', idAsWritten: 'forged', moment: null, lens: null, lensAsWritten: null, heldId: null };
+      }
       return has ? sdk.readOwHref(href, has) : sdk.readOwHref(href);
     }) as typeof sdk.readOwHref,
   };
@@ -65,6 +70,15 @@ describe('a chip: the element by the one address rule, the writer\'s label', () 
     const chip = renderProseFragment(`# Then [gone](ow://character/${GONE.toUpperCase()})`, map).querySelector<HTMLElement>('h3 > .atlas-element-chip')!;
     expect(chip.dataset.id).toBe(GONE);
     expect(chip.dataset.type).toBe('character');
+    expect(chip.textContent).toBe('gone');
+  });
+
+  it("'chip' mode: the fallback writes the reading into its attributes as text, whatever it holds", () => {
+    const drawn = renderProseFragment('[gone](ow://character/forged)', map);
+    expect(drawn.querySelector('img, [onmouseover]')).toBeNull();
+    const chip = drawn.querySelector<HTMLElement>('.atlas-element-chip')!;
+    expect(chip.dataset.id).toBe('"><img src=x onerror=alert(1)>');
+    expect(chip.dataset.type).toBe('character" onmouseover="x');
     expect(chip.textContent).toBe('gone');
   });
 

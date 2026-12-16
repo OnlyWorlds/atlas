@@ -3,8 +3,10 @@
  * (SHARING_CONTRACT: author preview ≡ served page). Payloads built here by
  * `buildPagePayload` hold every form of an element address a story can carry
  * to the wire (an id in capitals, a moment, a lens, the scheme or the type
- * word in capitals, a wrong type word, angle brackets, a title, a hand id),
- * an undisclosed link and every mark. Each prose block and circle entry is
+ * word in capitals, a wrong type word, angle brackets, a title, a hand id,
+ * an element held under an id in capitals, linked as written and in
+ * lowercase), a link the scrub took off the page and every mark. Each prose
+ * block and circle entry is
  * drawn by `renderPayloadPage` (the preview) and compared, in a canonical
  * form, with `tests/fixtures/prose-parity.fixture.json`. The page viewer
  * (OnlyWorlds/show-tool) keeps a copy of that file and draws the same
@@ -14,8 +16,16 @@
  * The canonical form: a chip is `<chip id="…" icon="…">label</chip>` (the
  * preview's `<span class="atlas-element-chip">` and the viewer's
  * `<a class="show-chip">` differ in tag, never in what they say), and a text's
- * `&#39;`, `&quot;` and marker references are read as their characters (the
- * viewer's string, before its browser parses it).
+ * `&#39;`, `&quot;`, `&nbsp;` and marker references are read as their
+ * characters, and `&lt;` and `&gt;` inside an attribute's value too (the
+ * viewer's string, before its browser parses it; a `<` in text stays `&lt;`,
+ * so drawn HTML and text never read alike).
+ *
+ * The undisclosed rule (a link to an element the page does not hold is its
+ * label, and nothing of its address) is not held here: `buildPagePayload`
+ * scrubs such a link before the wire, so neither reader meets one in these
+ * payloads. It is held by the viewer's own row in `scripts/check-prose.mjs`
+ * and by `tests/unit/story-markdown.test.ts` (`'text'` mode and its fuzz).
  *
  * A change to the cases: run with ATLAS_WRITE_PROSE_PARITY=1 to write the
  * file, read its diff, and copy it into the viewer's `scripts/`.
@@ -37,6 +47,8 @@ const HARBOUR = 'b1000000-0000-4000-8000-000000000001';
 const CIRCLE = 'c1000000-0000-4000-8000-000000000001';
 const ENTRY = 'e1000000-0000-4000-8000-000000000001';
 const ADA_UP = ADA.toUpperCase();
+/** An element held under an id in capitals, as a folder written by another tool may hold one. */
+const QUILL_HELD = 'A3000000-0000-4000-8000-00000000000C';
 
 const el = (id: string, name: string, type = 'character', extra: Record<string, unknown> = {}): Element =>
   ({ id, type, name, ...extra }) as unknown as Element;
@@ -101,12 +113,17 @@ const ADDRESS_FORMS: Array<[string, string]> = [
   ['a title', `[Ada](ow://character/${ADA} "her") came.`],
   ['a trailing slash', `[Ada](ow://character/${ADA}/) came.`],
   ['an undisclosed link', `[Wren](ow://character/${WREN}) met [Ada](ow://character/${ADA}).`],
+  ['an element held in capitals, linked as written', `[Quill](ow://character/${QUILL_HELD}) came.`],
+  ['an element held in capitals, linked in lowercase', `[Quill](ow://character/${QUILL_HELD.toLowerCase()}) came.`],
+  ['a no-break space', 'a\u00A0b and [Ada](ow://character/' + ADA + ')\u00A0came.'],
+  ['angle brackets in a web address', '[q](https://a.test/?x=<y>) came.'],
 ];
 
 function uuidWorld(): { page: Element; elements: Element[] } {
   const elements = [
     el(ADA, 'Ada'),
     el(WREN, 'Wren'),
+    el(QUILL_HELD, 'Quill'),
     el(HARBOUR, 'Harbour', 'location'),
     el(CIRCLE, 'the party', 'collective', { subtype: 'circle', characters: [] }),
     el(ENTRY, 'what they know', 'narrative', {
@@ -120,8 +137,9 @@ function uuidWorld(): { page: Element; elements: Element[] } {
     { id: 'circle', kind: 'circle', knowerId: CIRCLE },
     { id: 'card-ada', kind: 'element-card', elementId: ADA, variant: 'compact', fields: [] },
     { id: 'card-harbour', kind: 'element-card', elementId: HARBOUR, variant: 'compact', fields: [] },
+    { id: 'card-quill', kind: 'element-card', elementId: QUILL_HELD, variant: 'compact', fields: [] },
   ];
-  return { page: page('f1000000-0000-4000-8000-000000000001', blocks, [CIRCLE, ADA, HARBOUR]), elements };
+  return { page: page('f1000000-0000-4000-8000-000000000001', blocks, [CIRCLE, ADA, HARBOUR, QUILL_HELD]), elements };
 }
 
 /** A hand-made folder's world: ids that are no id form, which no address names. */
@@ -146,6 +164,8 @@ function canonical(html: string): string {
   return html
     .replace(/<span class="atlas-element-chip" data-id="([^"]*)" data-type="([^"]*)">([^<]*)<\/span>/g,
       (_, id: string, type: string, label: string) => `<chip id="${id}" icon="${ICONS[type] ?? 'category'}">${label}</chip>`)
+    .replace(/="([^"]*)"/g, (_, v: string) => `="${v.replace(/&lt;/g, '<').replace(/&gt;/g, '>')}"`)
+    .replace(/&nbsp;/g, '\u00A0')
     .replace(/&#39;/g, '\'')
     .replace(/&quot;/g, '"')
     .replace(/&#x(e000|e001);/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
@@ -213,8 +233,17 @@ describe('the preview and the served page draw a story the same (one address rul
     // a wrong type word: the element's own type, not the address's
     expect(p[6]).toContain(`<chip id="${ADA}" icon="${ICONS.character}">Ada</chip>`);
     expect(p[10]).toBe(`<p>Wren met <chip id="${ADA}" icon="${ICONS.character}">Ada</chip>.</p>`);
+    // an element held in capitals: a link written so chips it under the id as held (heldId, not the lowercase
+    // reading); a link in lowercase names no element (as written, then lowercase: neither is held), so the
+    // scrub takes it off the page and both readers draw its label
+    const n = ADDRESS_FORMS.length;
+    expect(p[11]).toBe(`<p><chip id="${QUILL_HELD}" icon="${ICONS.character}">Quill</chip> came.</p>`);
+    expect(p[12]).toBe('<p>Quill came.</p>');
+    // a no-break space stays one; a web address keeps its angle brackets as written
+    expect(p[13]).toBe(`<p>a\u00A0b and <chip id="${ADA}" icon="${ICONS.character}">Ada</chip>\u00A0came.</p>`);
+    expect(p[14]).toBe('<p><a href="https://a.test/?x=<y>" target="_blank" rel="noopener noreferrer">q</a> came.</p>');
     // every mark: headings two down, a kept line, both hard breaks, the table's chips, the picture a link
-    const marks = p[11];
+    const marks = p[n];
     for (const needle of ['<h3>The coast</h3>', '<h4>Its people</h4>', '<h6>Deep heading</h6>', '<em>under</em>',
       '<strong>init</strong>', '<del>struck</del>', 'Roses are red\nViolets are blue', '<br>', '<ol start="1990">',
       '<div class="atlas-md-table"><table>', `<chip id="${HARBOUR}" icon="${ICONS.location}">the harbour</chip>`,
@@ -225,9 +254,9 @@ describe('the preview and the served page draw a story the same (one address rul
     expect(marks.match(/<br>/g)).toHaveLength(2);
     expect(marks).not.toMatch(/<img|<script|javascript:|data:text|href="mailto|href="#/);
     // the circle's entry
-    expect(p[12]).toContain('said\nthis');
-    expect(p[12]).toContain('<table>');
-    expect(p).toHaveLength(13);
+    expect(p[n + 1]).toContain('said\nthis');
+    expect(p[n + 1]).toContain('<table>');
+    expect(p).toHaveLength(n + 2);
     // a hand id is no address: text on both sides
     expect(hand.prose).toEqual(['<p>Kira met Wren.</p>']);
   });

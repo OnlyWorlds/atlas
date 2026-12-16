@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'stories-draw-markdown',
         title: 'A story now reads as headings, lists and tables, and no line of it is lost',
-        body: 'Stories show their Markdown drawn in the compiled view, the knowledge room, the element view and the share preview, and a published page draws them the same way: headings, bold and italic, strikethrough, lists, quotes, code, rules and tables. A list item\'s second line and other text that used to drop out now shows, and a line you break with Shift+Enter keeps its own line. Headings keep their sizes. A mailto or # link shows as its text, and a picture shows as a link to it and is never loaded. Open with can now offer Windrose beside the worlds it opens.',
+        body: 'Stories show their Markdown drawn in the compiled view, the knowledge room, the element view and the share preview, and a published page draws them the same way: headings, bold and italic, strikethrough, lists, quotes, code, rules and tables. A list item\'s second line and other text that used to drop out now shows, and a line you break with Shift+Enter keeps its own line. Headings keep their sizes in Atlas, and a published page now gives them the sizes the preview shows. A numbered list that starts at its own number, such as a year, shows that number inside the line. A mailto or # link shows as its text, and a picture shows as a link to it and is never loaded. In the share preview, a story now reads on a light page while Atlas is dark, and on a dark page while Atlas is light. Open with can now offer Windrose beside the worlds it opens.',
         tags: ['writing', 'sharing'],
       },
     ],
