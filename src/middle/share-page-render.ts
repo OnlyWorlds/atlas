@@ -196,11 +196,6 @@ export function isInlineScalarValue(v: unknown): boolean {
     && v.trim().length <= INLINE_SCALAR_MAX && !v.includes('\n');
 }
 
-/** A value of white space only is no field: a card and a modal skip it (the scrub can leave one on the wire). */
-export function isBlankValue(v: unknown): boolean {
-  return v === undefined || v === null || (typeof v === 'string' && v.trim().length === 0);
-}
-
 /** Where a value sits on a card: the meta line, the unlabelled description row, or a labelled row. */
 export type CardPlace = 'meta' | 'plain' | 'row';
 
@@ -513,8 +508,9 @@ export function openPinModal(
     modal.appendChild(desc);
   }
 
-  // A value of white space only is no field (the scrub can leave one).
-  const rest = Object.keys(entry.fields).filter(f => f !== 'description' && !isBlankValue(entry.fields[f]));
+  // A field shows by the card's rule (`isPopulatedValue`): white space only (the scrub can leave one), null,
+  // an empty list and an object are no field, as on the card and on the served page.
+  const rest = Object.keys(entry.fields).filter(f => f !== 'description' && isPopulated(entry.fields[f]));
   const fieldsWrap = buildCardFields(
     entry.type,
     rest,

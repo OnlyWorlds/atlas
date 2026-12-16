@@ -34,9 +34,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { ELEMENT_ICONS } from '@onlyworlds/sdk';
-import { buildPagePayload, type PagePayload, type PayloadElementEntry } from '../../src/core/share-payload';
+import { buildPagePayload, isPopulatedValue, type PagePayload, type PayloadElementEntry } from '../../src/core/share-payload';
 import {
-  renderPayloadPage, renderPayloadCard, openPinModal, cardFieldPlace, isBlankValue, isInlineScalarValue,
+  renderPayloadPage, renderPayloadCard, openPinModal, cardFieldPlace, isInlineScalarValue,
 } from '../../src/middle/share-page-render';
 import { proseFragmentHtml } from '../../src/middle/writing-compiled';
 import { humanizeFieldName } from '../../src/middle/element-detail-fields';
@@ -281,7 +281,7 @@ function previewProse(payload: PagePayload): string[] {
 interface FieldRow { element: string; field: string; place: string; textPlace?: string; html?: string }
 
 function placeOf(type: string, field: string, value: unknown, elements: Record<string, PayloadElementEntry>): Omit<FieldRow, 'element' | 'field'> {
-  if (isBlankValue(value)) return { place: 'blank' };
+  if (!isPopulatedValue(value)) return { place: 'blank' };
   const map = new Map<string, Element>();
   for (const [id, entry] of Object.entries(elements)) map.set(id, { id, type: entry.type, name: entry.name } as Element);
   const drawn = cardFieldPlace(type, field, value, text => proseFragmentHtml(text, map, { unresolved: 'text' }));
@@ -518,5 +518,16 @@ describe('the preview and the served page place and draw a card\'s and a modal\'
     }
     // the blank field is on the wire, and neither the card nor the modal draws a row for it
     expect(cards.payload.elements[LONE_C].fields.physicality).toBe(' ');
+  });
+
+  // A hand-made payload can hold an empty list or an object, which the wire never ships: the modal skips them
+  // by the card's rule (`isPopulatedValue`), as the served page does, so the preview equals the page there too.
+  it('openPinModal skips an empty list and an object, as the card and the served page do', () => {
+    const entry = { name: 'Hand', type: 'character', fields: { x_notes: [], x_more: {}, x_none: null, physicality: 'Tall' } } as unknown as PayloadElementEntry;
+    openPinModal(entry, { h: entry });
+    const modal = document.querySelector<HTMLElement>('.atlas-share-pin-modal')!;
+    expect([...modal.querySelectorAll('.atlas-share-card-field-label')].map(n => n.textContent)).toEqual([]);
+    expect([...modal.querySelectorAll('.atlas-share-card-meta-item')].map(n => n.textContent)).toEqual(['Tall']);
+    document.querySelector('.atlas-share-pin-modal-overlay')!.remove();
   });
 });
