@@ -142,7 +142,9 @@ test('F5 mid-move asks in the move\'s words; Wait keeps the move, and the world 
     console.log(`reload-move: a second F5 while it asks: ${n} question(s), the page ${(await reloaded(app.page)) ? 'reloaded' : 'did not reload'}`);
     expect.soft(n, 'one question').toBe(1);
   }
-  app = await waitThenFolder(app, WID, NAME, q.asked && !q.reloaded);
+  // a reload ended the move: no moved toast can come, and the read above has already failed the case
+  if (q.reloaded) return;
+  app = await waitThenFolder(app, WID, NAME, q.asked);
 });
 
 test('Reload anyway mid-move reloads, and the start after it undoes the move (P13)', async () => {
@@ -165,9 +167,13 @@ test('Reload anyway mid-move reloads, and the start after it undoes the move (P1
   if (didReload) {
     await door(app.page);
     await app.page.waitForSelector('.atlas-shell');
-    // the boot's pass (the staged sweep, move recovery) runs first in the activation chain
-    await app.page.waitForTimeout(3000);
-    const now = await readInside(app.page);
+    // the boot's pass (the staged sweep, move recovery) runs first in the activation chain; read until
+    // it has undone the move, up to 15 s, and say how long it took (a fixed 3 s read raced it: 2 of 3
+    // red on 12-16, each listing the world as a browser row that the pass then removed)
+    const t0 = Date.now();
+    let now = await readInside(app.page);
+    while (now.rows.some(r => r.name === NAME) && Date.now() - t0 < 15_000) { await sleep(250); now = await readInside(app.page); }
+    console.log(`reload-move: the move undone ${now.rows.some(r => r.name === NAME) ? 'not within 15 s' : `${Date.now() - t0} ms after the shell`}`);
     console.log(`reload-move: after the reload: rows ${JSON.stringify(now.rows)}, inside the app ${JSON.stringify(now.browserWorlds)}, folders on disk ${JSON.stringify(worldFoldersOnDisk(app.grant!, WID))}`);
     expect.soft(now.rows.map(r => r.name), 'the move undone: no row for the world').toEqual(['Home For Moves']);
     expect.soft(worldFoldersOnDisk(app.grant!, WID), 'no folder of it on disk').toEqual([]);
@@ -227,5 +233,8 @@ test('the keyboard\'s own F5 mid-move: the web view does not reload, and the pag
   const q = await readQuestion(app.page);
   console.log(`reload-move: SendInput F5 (${sent} events) into the window: question ${q.asked ? 'shown' : 'none'}; the page ${q.reloaded ? 'reloaded' : 'did not reload'}`);
   await expectQuestion(app.page, q, 'the keyboard\'s F5 mid-move');
-  app = await waitThenFolder(app, WID, NAME, q.asked && !q.reloaded);
+  // a reload ended the move: no moved toast can come, and the read above has already failed the case
+  // (S707's control on the old build logged "question none; the page reloaded", then waited out 300 s)
+  if (q.reloaded) return;
+  app = await waitThenFolder(app, WID, NAME, q.asked);
 });
