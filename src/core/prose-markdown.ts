@@ -272,7 +272,8 @@ export function markdownToHtml(text: string, opts: MarkdownDrawOptions = {}): st
     }
 
     const item = listItem(line);
-    if (item && (para.length === 0 || !item.ordered || item.start === 1)) {
+    // An item interrupts a paragraph only with text, and an ordered one only from 1 (a lone `-` is a line of the paragraph).
+    if (item && (para.length === 0 || (item.text !== '' && (!item.ordered || item.start === 1)))) {
       flushPara();
       const items: string[][] = [[item.text]];
       i++;

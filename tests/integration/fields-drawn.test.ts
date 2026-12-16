@@ -117,6 +117,42 @@ describe('a drawn field', () => {
     document.querySelector<HTMLElement>('.atlas-edit-popover-backdrop')?.remove();
   });
 
+  it('a modified press on an element link is the browser\'s: the page stays, no editor', async () => {
+    const { el, others } = await world({}, [{ type: 'character' as never, name: 'Kira' }]);
+    const withLink = { ...el, description: `See [her](ow://character/${others[0].id}).` } as Element;
+    const chip = section(withLink).querySelector<HTMLAnchorElement>('a.atlas-element-chip')!;
+    const before = getState().ui.selectedElementId;
+    const hashBefore = location.hash;
+    let prevented: boolean | null = null;
+    document.addEventListener('click', e => { prevented = e.defaultPrevented; e.preventDefault(); }, { once: true });
+    chip.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, ctrlKey: true }));
+    expect(prevented).toBe(false);
+    expect(getState().ui.selectedElementId).toBe(before);
+    expect(location.hash).toBe(hashBefore);
+    expect(document.querySelector('.atlas-edit-popover')).toBeNull();
+  });
+
+  it('the inline editor\'s Escape puts the drawn value back as it was, focus on the door', async () => {
+    const { el, others } = await world({}, [{ type: 'character' as never, name: 'Kira' }]);
+    const reg = getState().registry;
+    patchSlice('registry', { ...reg, editor_settings: { ...(reg.editor_settings ?? {}), field_edit_mode: 'inline-multi' } } as never);
+    const withMarks = { ...el, description: `Born **north**, friend of [her](ow://character/${others[0].id}).` } as Element;
+    const s = section(withMarks);
+    const label = s.querySelector<HTMLElement>('.atlas-field-label')!;
+    const v = s.querySelector<HTMLElement>('.atlas-field-value')!;
+    label.focus();
+    label.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await new Promise(r => setTimeout(r, 10));
+    const ta = v.querySelector<HTMLTextAreaElement>('.atlas-field-inline-textarea')!;
+    expect(ta).not.toBeNull();
+    ta.focus();
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(v.querySelector('.atlas-field-inline-textarea')).toBeNull();
+    expect(v.querySelector('strong')?.textContent).toBe('north');
+    expect(v.querySelector('a.atlas-element-chip')?.textContent).toBe('her');
+    expect(document.activeElement).toBe(label);
+  });
+
   it('an element address not in this world draws its label as text', async () => {
     const { el } = await world({ description: 'See [gone](ow://character/0192a000-0000-7000-8000-00000000dead).' });
     const v = section(el).querySelector<HTMLElement>('.atlas-field-value')!;

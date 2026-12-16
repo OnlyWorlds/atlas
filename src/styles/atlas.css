@@ -2042,6 +2042,8 @@ button.atlas-map-tree-name {
 .atlas-field-value-drawn p,
 .atlas-field-value-drawn li,
 .atlas-field-value-drawn blockquote p { white-space: pre-wrap; margin: 0 0 6px; }
+/* Paragraphs sit one line apart, as a blank line always read in the plain value. */
+.atlas-field-value-drawn p { margin-bottom: 1.5em; }
 .atlas-field-value-drawn :is(h3, h4, h5, h6) {
   font-size: 13px;
   line-height: 1.4;

@@ -62,6 +62,8 @@ describe('blocks', () => {
     expect(draw('1990. The war began.')).toBe('<ol start="1990"><li>The war began.</li></ol>');
     expect(draw('In the year\n1990. The war began.')).toBe('<p>In the year\n1990. The war began.</p>');
     expect(draw('3) third')).toBe('<ol start="3"><li>third</li></ol>');
+    expect(draw('Price: 5\n-\nWeight: 2')).toBe('<p>Price: 5\n-\nWeight: 2</p>');
+    expect(draw('Steps\n1.\nmore')).toBe('<p>Steps\n1.\nmore</p>');
   });
   it('a table: header, rows cut or padded, escaped and code pipes kept (N4)', () => {
     const t = draw('| A | B |\n|---|:-:|\n| 1 | 2 | 3 |\n| x \\| y | `a|b` |\n| only |');
@@ -184,7 +186,7 @@ describe('cost: a long or hostile text costs its length', () => {
   });
   it('backtick runs of every length 1 to k with no closer (code-span pairing)', () => {
     let t = '';
-    for (let k = 1; t.length < 300_000; k++) t += `${'`'.repeat(k)}x`;
+    for (let k = 1; t.length < 1_000_000; k++) t += `${'`'.repeat(k)}x`;
     expect(timed(t)).toBeLessThan(800);
   });
   it.each(['*', '_', '~', '`', '[', '|', '#', '>', '-', '\\', ' ', '\r', '!', '](', '**a', '_a', '`a', '[a](', '# ', ' \n'])('100,000 of %j', unit => {
