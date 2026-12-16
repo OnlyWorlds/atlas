@@ -46,7 +46,7 @@ export function freshDir(label: string): string {
 
 /**
  * The service the app starts (the hub's job 1) outlives the app's close by design, so the suite ends
- * what its runs started (#3062). Each launch writes its service to this run's ledger (the program,
+ * what its runs started. Each launch writes its service to this run's ledger (the program,
  * its data folder, its pipe and its switches); the run's teardown (`suite/global-teardown.ts`) quits
  * each one with the service's own `quit`, stops by pid what is left of it, then counts every process
  * still running from the test build's folder, and a count above none fails the run.

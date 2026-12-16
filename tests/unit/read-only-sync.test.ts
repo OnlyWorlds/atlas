@@ -1,5 +1,5 @@
 /**
- * Sync's words for a read-only file on the disk (#2969, after #2951's
+ * Sync's words for a read-only file on the disk (after the file store's
  * `FileReadOnlyError`): a round that meets one says read-only, at once,
  * never "another program was using" it, and never arms the busy timer.
  * Browser storage keeps its words: there NoModificationAllowedError is

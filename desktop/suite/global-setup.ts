@@ -1,9 +1,9 @@
 /**
- * A suite run starts with nothing running from the test build's folder (#3062): the census at the
+ * A suite run starts with nothing running from the test build's folder: the census at the
  * run's end (global-teardown.ts) then counts only what this run left. The run's id names its
  * ledger of the services its launches start; the workers inherit it.
  *
- * And the test build is the tree's (#3067): a run on an older `out/test` reads as the tree's reds
+ * And the test build is the tree's: a run on an older `out/test` reads as the tree's reds
  * (12-15: six dialog and F5 cases red on a control build left there). `built-from.json`, written by
  * the build, names the commit; a change since then outside the suite and the docs, committed or
  * not, stops the run before it starts. A run on purpose against another build sets

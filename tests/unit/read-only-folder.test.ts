@@ -1,5 +1,5 @@
 /**
- * A folder that refuses new entries says read-only (#2989). Measured in Chrome
+ * A folder that refuses new entries says read-only. Measured in Chrome
  * 158 on Windows (desktop/measurements/chrome-readonly-folder.json): in a folder
  * read-only by its access list, a new file or folder answers
  * NoModificationAllowedError at its create, and nothing else does (an entry
@@ -226,7 +226,7 @@ describe('a sync round that brings a new element into a refusing folder', () => 
   });
 });
 
-// #3034: the creates on the disk outside the store's element writes.
+// The creates on the disk outside the store's element writes.
 describe('a new folder Atlas makes on the disk outside a world store', () => {
   it('the OnlyWorlds folder made in a picked folder that refuses it: FileReadOnlyError', async () => {
     const picked = new FakeDirHandle('Documents');
@@ -311,7 +311,7 @@ describe('a new folder Atlas makes on the disk outside a world store', () => {
   });
 });
 
-// #3035: the desktop app answers every refusal of the disk with its own NotAllowedError
+// The desktop app answers every refusal of the disk with its own NotAllowedError
 // (desktop/src-tauri/src/errors.rs), at a create and at a write's open alike.
 describe('in the desktop app, a sync round that meets a folder refusing writes', () => {
   const shellRefusing = new Set<FakeDirHandle>();

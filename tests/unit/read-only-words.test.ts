@@ -1,6 +1,6 @@
 /**
  * The words for a read-only file on the disk and for a folder world's folder
- * that refuses (#2951), on the web and in the desktop app, and the close's
+ * that refuses, on the web and in the desktop app, and the close's
  * one toast: a save the writing room already said is not said again by the
  * leave flush.
  */

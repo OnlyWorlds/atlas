@@ -1,5 +1,5 @@
 /**
- * A read-only file met by a real sync round (#2969): the real folder store on
+ * A read-only file met by a real sync round: the real folder store on
  * the disk (`onDisk: true`), the real engine, keel on MSW. The failure keeps
  * its name, the busy timer never arms for it, the element stays waiting and
  * goes up once the file is writable again. Browser storage (`onDisk: false`)

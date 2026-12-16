@@ -11,7 +11,7 @@ process.env.OW_TEST_EXE = process.env.OW_TEST_EXE || join(__dirname, '..', 'out'
 
 export default defineConfig({
   testDir: './window',
-  // #3062: a clean start, and no process from the test build alive at the run's end
+  // A clean start, and no process from the test build alive at the run's end
   globalSetup: './global-setup.ts',
   globalTeardown: './global-teardown.ts',
   testMatch: ['*.spec.ts'],

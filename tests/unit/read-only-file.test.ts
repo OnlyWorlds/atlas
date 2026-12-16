@@ -1,5 +1,5 @@
 /**
- * A read-only file on the disk says so (#2951): a NoModificationAllowedError at
+ * A read-only file on the disk says so: a NoModificationAllowedError at
  * a write's open is the file or its folder refusing, never another program's
  * hold (measured in the desktop shell on Linux and Windows, and in Chrome:
  * fs-utils.ts, `openWritable`). Typed as FileReadOnlyError only where the

@@ -169,7 +169,7 @@ export function placeExe(kind, built, exeName, serviceDir) {
   if (serviceDir) {
     for (const f of SERVICE_FILES) copyFileSync(join(serviceDir, f), join(dir, f));
   }
-  // what the build was made from, for the suite's check that out/<kind> is the tree's (#3067)
+  // what the build was made from, for the suite's check that out/<kind> is the tree's
   const git = (...a) => spawnSync('git', a, { cwd: DESKTOP, encoding: 'utf8' }).stdout ?? '';
   // a porcelain line is two status letters, a space, the path: never trimmed before the cut
   const dirty = git('status', '--porcelain').split(/\r?\n/).filter(Boolean).map(l => l.slice(3));
