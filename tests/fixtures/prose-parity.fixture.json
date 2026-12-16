@@ -273,6 +273,17 @@
             ]
           },
           {
+            "id": "card-d",
+            "kind": "element-card",
+            "elementId": "d2000000-0000-4000-8000-000000000004",
+            "variant": "full",
+            "fields": [
+              "physicality",
+              "mentality",
+              "background"
+            ]
+          },
+          {
             "id": "card-ada",
             "kind": "element-card",
             "elementId": "a1000000-0000-4000-8000-000000000001",
@@ -286,7 +297,8 @@
               "d1000000-0000-4000-8000-000000000001",
               "d2000000-0000-4000-8000-000000000001",
               "d2000000-0000-4000-8000-000000000002",
-              "d2000000-0000-4000-8000-000000000003"
+              "d2000000-0000-4000-8000-000000000003",
+              "d2000000-0000-4000-8000-000000000004"
             ]
           }
         ],
@@ -349,6 +361,15 @@
               "background": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
               "motivations": "# Heading",
               "reputation": "> quoted"
+            }
+          },
+          "d2000000-0000-4000-8000-000000000004": {
+            "name": "Lone D",
+            "type": "character",
+            "fields": {
+              "physicality": "a  \nb",
+              "mentality": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&&",
+              "background": "` `"
             }
           },
           "a1000000-0000-4000-8000-000000000001": {
@@ -526,6 +547,24 @@
           "field": "reputation",
           "place": "row",
           "html": "<blockquote><p>quoted</p></blockquote>"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000004",
+          "field": "physicality",
+          "place": "row",
+          "html": "<p>a<br>b</p>"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000004",
+          "field": "mentality",
+          "place": "meta",
+          "html": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&amp;&amp;"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000004",
+          "field": "background",
+          "place": "text",
+          "textPlace": "meta"
         }
       ]
     }

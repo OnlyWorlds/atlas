@@ -162,6 +162,7 @@ const KIRA = 'd1000000-0000-4000-8000-000000000001';
 const LONE_A = 'd2000000-0000-4000-8000-000000000001';
 const LONE_B = 'd2000000-0000-4000-8000-000000000002';
 const LONE_C = 'd2000000-0000-4000-8000-000000000003';
+const LONE_D = 'd2000000-0000-4000-8000-000000000004';
 
 /** A card's description holding every mark, links to an element on the page and to one left off, a picture, and what never draws. */
 const CARD_MARKS = [
@@ -218,6 +219,14 @@ function cardWorld(): { page: Element; elements: Element[] } {
       motivations: '# Heading',
       reputation: '> quoted',
     }),
+    // Each guards one piece of the meta rule: a hard break draws `<br>` and no newline (the `<br` test); 46 letters
+    // and `&&` draw 56 characters as written in HTML, 48 read (the reference decoding); a code span of one space
+    // draws white space only (the trim).
+    el(LONE_D, 'Lone D', 'character', {
+      physicality: 'a  \nb',
+      mentality: 'x'.repeat(46) + '&&',
+      background: '` `',
+    }),
   ];
   const all = ['description', 'physicality', 'mentality', 'background', 'motivations', 'reputation'];
   const blocks = [
@@ -226,11 +235,12 @@ function cardWorld(): { page: Element; elements: Element[] } {
     { id: 'card-a', kind: 'element-card', elementId: LONE_A, variant: 'full', fields: all },
     { id: 'card-b', kind: 'element-card', elementId: LONE_B, variant: 'full', fields: all },
     { id: 'card-c', kind: 'element-card', elementId: LONE_C, variant: 'full', fields: all },
+    { id: 'card-d', kind: 'element-card', elementId: LONE_D, variant: 'full', fields: ['physicality', 'mentality', 'background'] },
     { id: 'card-ada', kind: 'element-card', elementId: ADA, variant: 'compact', fields: [] },
-    { id: 'all', kind: 'collection', elementIds: [KIRA, LONE_A, LONE_B, LONE_C] },
+    { id: 'all', kind: 'collection', elementIds: [KIRA, LONE_A, LONE_B, LONE_C, LONE_D] },
   ];
   // The refs mirror the blocks' element ids in block order (`blocksOf`).
-  const refs = [KIRA, LONE_A, LONE_B, LONE_C, ADA, KIRA, LONE_A, LONE_B, LONE_C];
+  const refs = [KIRA, LONE_A, LONE_B, LONE_C, LONE_D, ADA, KIRA, LONE_A, LONE_B, LONE_C, LONE_D];
   return { page: page('f3000000-0000-4000-8000-000000000003', blocks, refs), elements };
 }
 
@@ -410,6 +420,9 @@ describe('the preview and the served page place and draw a card\'s and a modal\'
       [LONE_C, 'mentality', 'text', 'row'], // no text, and more than one line: its row, as typed
       [LONE_C, 'background', 'row'], // 49 drawn
       [LONE_C, 'motivations', 'row'], [LONE_C, 'reputation', 'row'], // a heading, a quote
+      [LONE_D, 'physicality', 'row'], // a hard break: `<p>a<br>b</p>`, one paragraph with a line in it
+      [LONE_D, 'mentality', 'meta'], // 48 drawn once `&amp;` reads as `&` (56 as written in HTML)
+      [LONE_D, 'background', 'text', 'meta'], // `<code> </code>`: white space only, no text once trimmed
     ];
     for (const [element, field, place, textPlace] of want) {
       const r = rowOf(element, field);
@@ -490,14 +503,17 @@ describe('the preview and the served page place and draw a card\'s and a modal\'
   });
 
   it('openPinModal mounts what cardFieldPlace returns: the description and every field, a blank one skipped', () => {
-    for (const id of [KIRA, LONE_A, LONE_B, LONE_C]) {
+    for (const id of [KIRA, LONE_A, LONE_B, LONE_C, LONE_D]) {
       const entry = cards.payload.elements[id];
       openPinModal(entry, cards.payload.elements);
       const modal = document.querySelector<HTMLElement>('.atlas-share-pin-modal')!;
       for (const [field, value] of Object.entries(entry.fields)) expectMounted(modal, id, field, value, field === 'description');
-      const desc = modal.querySelector('.atlas-share-pin-modal-desc')!;
-      expect(desc.tagName).toBe('DIV');
-      expect(desc.className).toBe('atlas-share-pin-modal-desc atlas-writing-compiled-prose');
+      const desc = modal.querySelector('.atlas-share-pin-modal-desc');
+      if (entry.fields.description === undefined) expect(desc).toBeNull();
+      else {
+        expect(desc!.tagName).toBe('DIV');
+        expect(desc!.className).toBe('atlas-share-pin-modal-desc atlas-writing-compiled-prose');
+      }
       document.querySelector('.atlas-share-pin-modal-overlay')!.remove();
     }
     // the blank field is on the wire, and neither the card nor the modal draws a row for it
