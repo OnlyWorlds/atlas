@@ -29,7 +29,7 @@ export function countWords(text: string): number {
  * Reduce stored prose markdown to reader-visible text.
  *
  * Reads the main marks a drawn story uses (`renderProseFragment`, the SDK's
- * renderer since 1.125.91) — links, inline code, bold, italic, headings,
+ * renderer since 1.125.92) — links, inline code, bold, italic, headings,
  * lists, blockquotes, horizontal rules — reduced as before: a table's pipes
  * count as words, and only a label's escapes are read. Link and chip labels
  * SURVIVE (they are read as words); the surrounding syntax does not.

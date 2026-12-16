@@ -157,7 +157,7 @@ describe('writing-compiled / renderProseFragment', () => {
     expect(html).toContain('<p>second paragraph</p>');
   });
 
-  // Changed by design (1.125.91, the standard's set by the SDK's renderer): a story's headings sit two
+  // Changed by design (1.125.92, the standard's set by the SDK's renderer): a story's headings sit two
   // levels down (`#` draws h3, `####` and deeper h6); the sheet keeps each `#` count's look. Not a bug to fix back.
   it('renders headings of multiple depths', () => {
     const html = renderProseFragment('# H1\n\n## H2\n\n### H3\n\n#### H4\n\n###### H6', elementsMap).outerHTML;
@@ -202,7 +202,7 @@ describe('writing-compiled / renderProseFragment', () => {
     expect(html.match(/<li>/g)).toHaveLength(2);
   });
 
-  // Changed by design (1.125.91): a quote holds paragraphs, as CommonMark draws it. Not a bug to fix back.
+  // Changed by design (1.125.92): a quote holds paragraphs, as CommonMark draws it. Not a bug to fix back.
   it('renders blockquotes', () => {
     const html = renderProseFragment('> a quoted line', elementsMap).outerHTML;
     expect(html).toContain('<blockquote><p>a quoted line</p></blockquote>');

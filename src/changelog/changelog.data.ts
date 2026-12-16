@@ -56,7 +56,7 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    version: '1.125.91',
+    version: '1.125.92',
     date: '2026-12-16',
     theme: 'Stories read as written, here and on published pages',
     entries: [

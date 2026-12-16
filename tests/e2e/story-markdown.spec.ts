@@ -1,5 +1,5 @@
 /**
- * A story drawn by the standard's set (1.125.91), as a reader sees it: the
+ * A story drawn by the standard's set (1.125.92), as a reader sees it: the
  * compiled view and the share preview draw a story with every mark, a line
  * written with Shift+Enter (stored as a bare newline), a table, a link to
  * another element and a picture. Read by `innerText`, which follows layout:
