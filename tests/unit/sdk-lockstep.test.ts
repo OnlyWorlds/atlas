@@ -6,11 +6,14 @@
  * it there, and the release brief carries both lockfile lines. A bump moves
  * all three together, and the parity fixture is drawn again on it.
  *
- * The viewer checks its own copy of the parity fixture, so both checks also
- * name the fixture's sha256: a change to Atlas's side that rewrites the file
- * (the wrapper's `owLink`, `buildPagePayload`, `renderPayloadPage`) goes red
- * here until the hash moves, and the viewer's goes red until its copy and its
- * hash move with it. The hash reads the text with LF line endings, so a
+ * The viewer checks its own copy of the parity fixture, so each repo also
+ * holds its copy to a sha256 constant of its own: here `FIXTURE_SHA256`,
+ * there the same name in `scripts/check-prose.mjs`. Neither check can see the
+ * other repo. A rewrite of this file (the wrapper's `owLink`,
+ * `buildPagePayload`, `renderPayloadPage`) goes red here until this constant
+ * moves; the viewer's check stays green on its old copy and old constant. The
+ * tie is the release brief, which compares the two constants before a flight:
+ * they must be equal. The hash reads the text with LF line endings, so a
  * checkout that writes CRLF reads the same.
  */
 import { createHash } from 'node:crypto';

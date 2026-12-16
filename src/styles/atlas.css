@@ -13174,10 +13174,13 @@ a.atlas-share-map-pin { cursor: pointer; }
 /* A story in the preview is drawn on the page's own canvas (conv. 90: a
    canvas does not follow the app's theme), so its prose family is restated
    for the page's mode, whatever the app's: the prose reads
-   `--atlas-prose-text*` and its marks the ink, text and divider tokens,
-   none of which the page modes above restate. Before, a dark app over a
-   light page drew prose at 1.24:1, and a light app over a dark page at
-   1.22:1 (measured). Values in step with :root and its light block. */
+   `--atlas-prose-text*`, its marks the ink, text and divider tokens, and a
+   hovered chip the accent (`--atlas-cyan`, `--atlas-accent-text`,
+   `--atlas-accent-rgb`), none of which the page modes above restate.
+   Before, a dark app over a light page drew prose at 1.24:1 and a hovered
+   chip at 1.57:1, and a light app over a dark page prose at 1.22:1 and a
+   hovered chip at 2.58:1 (measured). Values in step with :root and its
+   light block. */
 .atlas-share-page-view[data-mode='dark'] .atlas-writing-compiled-prose {
   --atlas-ink-rgb: 255, 255, 255;
   --atlas-text: #e8e8e8;
@@ -13187,6 +13190,9 @@ a.atlas-share-map-pin { cursor: pointer; }
   --atlas-prose-text-soft: rgba(224, 221, 214, 0.78);
   --atlas-prose-link: #22d3ee;
   --atlas-prose-link-underline: rgba(34, 211, 238, 0.55);
+  --atlas-accent-rgb: 34, 211, 238;
+  --atlas-cyan: #22d3ee;
+  --atlas-accent-text: #22d3ee;
 }
 .atlas-share-page-view[data-mode='light'] .atlas-writing-compiled-prose {
   --atlas-ink-rgb: 28, 27, 24;
@@ -13197,6 +13203,9 @@ a.atlas-share-map-pin { cursor: pointer; }
   --atlas-prose-text-soft: rgba(35, 32, 25, 0.78);
   --atlas-prose-link: #0e7490;
   --atlas-prose-link-underline: rgba(14, 116, 144, 0.5);
+  --atlas-accent-rgb: 14, 116, 144;
+  --atlas-cyan: #0e7490;
+  --atlas-accent-text: #155e75;
 }
 /* A web link in the preview's story takes the page mode's link colour, not
    the browser's, which follows the app's colour scheme. */
