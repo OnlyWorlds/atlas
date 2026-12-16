@@ -8,7 +8,7 @@ import { defineConfig } from 'playwright/test';
 export default defineConfig({
   testDir: '.',
   testMatch: ['copied/**/*.spec.ts', 'specs/**/*.spec.ts'],
-  // #3062: a clean start, and no process from the test build alive at the run's end
+  // A clean start, and no process from the test build alive at the run's end
   globalSetup: './global-setup.ts',
   globalTeardown: './global-teardown.ts',
   fullyParallel: false,

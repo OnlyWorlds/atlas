@@ -213,7 +213,7 @@ describe('moving a browser world to a folder', () => {
     expect(cur().where).toBe('browser');
   });
 
-  // #3034: a read-only folder refuses a new entry with NoModificationAllowedError (Chrome 158, measured).
+  // A read-only folder refuses a new entry with NoModificationAllowedError (Chrome 158, measured).
   it('a folder on the drive that refuses the new world folder says read-only; the world stays in the browser', async () => {
     const before = snapshot(browserDir());
     const refusal = () => new DOMException('refused', 'NoModificationAllowedError');
