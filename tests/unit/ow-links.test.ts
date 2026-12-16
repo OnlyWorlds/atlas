@@ -6,9 +6,10 @@
 // fixture also gives `index_utf16`, the index a JavaScript string reads, so every loop reads that.
 import { describe, expect, it } from 'vitest';
 import addressFixture from '../fixtures/address.fixture.json';
+import { readOwHref } from '@onlyworlds/sdk';
 import {
-  findAddresses, findOwLinks, readOwHref, rewriteOwLinks, isChipLink, linkNamesId, proseNamesId,
-  lookupHeldId, pastedAddressIn,
+  findAddresses, findOwLinks, rewriteOwLinks, isChipLink, linkNamesId, proseNamesId,
+  lookupHeldId, namedId, pastedAddressIn,
 } from '../../src/core/ow-links';
 
 interface Reading {
@@ -74,7 +75,8 @@ describe('findOwLinks keeps the element addresses inside this world, and only th
   }
 });
 
-describe('readOwHref reads a whole href, in-world only', () => {
+// Every reader of a link mark's href takes the SDK's `readOwHref` (4.259.0): the profile's cases hold it.
+describe("the SDK's readOwHref reads a whole href, in-world only", () => {
   for (const c of prose.filter(c => c.expect.address !== null)) {
     it(c.name, () => {
       const r = c.expect.reading!;
@@ -92,6 +94,17 @@ describe('readOwHref reads a whole href, in-world only', () => {
     expect(isChipLink(readOwHref('ow://object/01a1d4ef-0000-7000-8000-000000000084')!)).toBe(true);
     expect(isChipLink(readOwHref('ow://object/01a1d4ef-0000-7000-8000-000000000084@3')!)).toBe(false);
     expect(isChipLink(readOwHref(`ow://object/01a1d4ef-0000-7000-8000-000000000084?lens=${NEW_LENS}`)!)).toBe(false);
+  });
+  it('its heldId is the one namedId gives: as written, then lowercase, else null', () => {
+    const lower = '01a1d4ef-0000-7000-8000-000000000084';
+    const upper = lower.toUpperCase();
+    for (const held of [[lower], [upper], [lower, upper], []]) {
+      const has = (id: string): boolean => held.includes(id);
+      for (const written of [lower, upper]) {
+        const link = readOwHref(`ow://object/${written}`, has)!;
+        expect(link.heldId, `${written} among ${held.join(',')}`).toBe(namedId({ idAsWritten: written, id: lower }, has));
+      }
+    }
   });
 });
 

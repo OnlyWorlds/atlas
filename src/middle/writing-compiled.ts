@@ -13,10 +13,9 @@
  * where edits route back to the right source narrative based on character
  * range tracking — significant lift, deferred.
  *
- * Markdown rendering is intentionally minimal: paragraphs, bold/italic,
- * headings, lists, blockquotes, code, and `ow://` chip links. Anything more
- * exotic (tables, embedded images beyond `![]()`) shows as escaped source
- * text in v1.
+ * Markdown is drawn by the standard's set (`renderProseFragment`, the SDK's
+ * renderer): headings, emphasis, strike, lists, quotes, code, rules, tables
+ * and links, `ow://` ones as chips; raw HTML stays text and no image loads.
  */
 
 import type { Element } from '../core/types';
@@ -24,8 +23,7 @@ import { ELEMENT_ICONS } from '../core/constants';
 import { getState } from '../core/state';
 import { navigate, writingHash } from '../core/router';
 import { escapeText } from '../core/dom-utils';
-import { lookupHeldId, readOwHref } from '../core/ow-links';
-import { markdownLinkSpans, unescapeLinkLabel } from '../core/markdown-link-label';
+import { markdownToHtml, readOwHref } from '@onlyworlds/sdk';
 import { buildNarrativeIndex, getTierForNarrative, getWritingLabels, iconForTier, tierWord, type NarrativeNode } from './writing-helpers';
 import { countMarkdownWords } from './writing-word-count';
 import { storyForReaders } from './writing-workspace-markdown';
@@ -256,18 +254,23 @@ function buildSectionMarker(
 }
 
 /**
- * Minimal markdown → HTML renderer focused on narrative prose. Handles:
- *   - Paragraphs (blank-line-separated)
- *   - Headings (#, ##, ###, ####)
- *   - Unordered lists (- / *)
- *   - Ordered lists (1.)
- *   - Blockquotes (>)
- *   - Inline bold (**), italic (*), code (`)
- *   - Links: standard [text](url) AND ow:// chip rendering
- *   - Hard rules (---)
+ * A story's Markdown, drawn by the standard's set: the SDK's `markdownToHtml`
+ * (headings two levels down, emphasis and strong, strike, lists, quotes,
+ * code, rules, tables, and links on http, https and ow://; never raw HTML,
+ * never an image fetched, its alt text a link to it), with a line break
+ * inside a paragraph kept (`breaks`, drawn by the sheet's `white-space`).
+ * The compiled view, the knowledge room's story text and the share preview's
+ * prose, circle entries and block prose all draw here; the page viewer draws
+ * the same text by the same renderer and the same address rule.
+ *
+ * An `ow://` link is read by the SDK's `readOwHref`, an element address of
+ * this world read whole, its element the one `elements` holds by the id as
+ * written, then lowercase (`heldId`). Such an element is a chip
+ * (`atlas-element-chip`, its id and its own type) with THE WRITER'S LABEL
+ * (the label law: a link is never shown as the element's name). Any other
+ * address is the label as text.
  *
  * Returns a single wrapping <div class="atlas-writing-compiled-prose">.
- * Anything not recognized falls through as escaped text — safe but visible.
  */
 export interface ProseRenderOptions {
   /**
@@ -290,172 +293,16 @@ export function renderProseFragment(
   const wrap = document.createElement('div');
   wrap.className = 'atlas-writing-compiled-prose';
   if (markdown.trim().length === 0) return wrap;
-
-  // Split into blocks on blank lines (one or more empty lines).
-  const blocks = markdown.split(/\r?\n\r?\n+/);
-  for (const rawBlock of blocks) {
-    const block = rawBlock.replace(/^[\r\n]+|[\r\n]+$/g, '');
-    if (block.length === 0) continue;
-
-    // Heading
-    const heading = /^(#{1,4})\s+(.+)$/.exec(block);
-    if (heading) {
-      const level = heading[1].length;
-      const hTag = `h${level}`;
-      const el = document.createElement(hTag);
-      el.innerHTML = renderInline(heading[2], elements, unresolved);
-      wrap.appendChild(el);
-      continue;
-    }
-
-    // Horizontal rule
-    if (/^-{3,}\s*$/.test(block)) {
-      wrap.appendChild(document.createElement('hr'));
-      continue;
-    }
-
-    // Blockquote — one or more `> ` lines (only handle contiguous lines).
-    if (block.startsWith('>')) {
-      const bq = document.createElement('blockquote');
-      const lines = block.split(/\r?\n/).map(l => l.replace(/^>\s?/, ''));
-      bq.innerHTML = renderInline(lines.join(' '), elements, unresolved);
-      wrap.appendChild(bq);
-      continue;
-    }
-
-    // Unordered list
-    if (/^([-*+])\s+/.test(block)) {
-      const ul = document.createElement('ul');
-      const items = block.split(/\r?\n/).filter(l => /^([-*+])\s+/.test(l));
-      for (const line of items) {
-        const li = document.createElement('li');
-        li.innerHTML = renderInline(line.replace(/^([-*+])\s+/, ''), elements, unresolved);
-        ul.appendChild(li);
-      }
-      wrap.appendChild(ul);
-      continue;
-    }
-
-    // Ordered list
-    if (/^\d+\.\s+/.test(block)) {
-      const ol = document.createElement('ol');
-      const items = block.split(/\r?\n/).filter(l => /^\d+\.\s+/.test(l));
-      for (const line of items) {
-        const li = document.createElement('li');
-        li.innerHTML = renderInline(line.replace(/^\d+\.\s+/, ''), elements, unresolved);
-        ol.appendChild(li);
-      }
-      wrap.appendChild(ol);
-      continue;
-    }
-
-    // Paragraph — collapse internal newlines into spaces for prose flow.
-    const p = document.createElement('p');
-    p.innerHTML = renderInline(block.replace(/\r?\n/g, ' '), elements, unresolved);
-    wrap.appendChild(p);
-  }
-
+  const owLink = (address: string, labelHtml: string): string | null => {
+    const link = readOwHref(address, id => elements.has(id));
+    if (!link) return null;
+    const el = link.heldId === null ? undefined : elements.get(link.heldId);
+    if (el) return `<span class="atlas-element-chip" data-id="${escapeText(el.id)}" data-type="${escapeText(el.type)}">${labelHtml}</span>`;
+    // Not in the map: on a shared page, not disclosed (nothing of the address
+    // is drawn); in the compiled view, deleted but still referenced.
+    if (unresolved === 'text') return null;
+    return `<span class="atlas-element-chip" data-id="${link.id}" data-type="${link.type}">${labelHtml}</span>`;
+  };
+  wrap.innerHTML = markdownToHtml(markdown, { breaks: true, owLink });
   return wrap;
 }
-
-/** Marks a piece already drawn: what lies between them is never read again by a later pass. */
-const HELD_OPEN = '\uE000';
-const HELD_CLOSE = '\uE001';
-const HELD_RE = /\uE000(\d+)\uE001/g;
-
-/** `escapeText`, with the two private characters the renderer marks its pieces with written as references. */
-function escapeProse(text: string): string {
-  return escapeText(text).replace(/[\uE000\uE001]/g, c => `&#x${c.charCodeAt(0).toString(16)};`);
-}
-
-/**
- * Inline renderer — handles bold/italic/code/links inside a block's text.
- * Order matters, and is the one it always was: links first, then code, then
- * bold and italic.
- *
- * LINKS (1.125.34) are taken by the grammar (`markdownLinkSpans`, in
- * `core/markdown-link-label.ts`): an escaped `[` opens none, a label may hold
- * escaped and balanced brackets, a link holds no link. Each is drawn whole
- * and held, its label unescaped (`\[`, `\]`, `\\` read as `[`, `]`, `\`) and
- * drawn as text: no later pass reads it, so a chip named `*Star*` draws no
- * italic and one named `[x](https://x.test)` no link. In prose outside a
- * link, the same three escapes are drawn as their characters after the code
- * pass (inside a code span nothing is unescaped), and held as text too; every
- * other escape (`\*`, `\_`) is drawn as before.
- */
-function renderInline(
-  raw: string,
-  elements: Map<string, Element>,
-  unresolved: 'chip' | 'text' = 'chip',
-): string {
-  const held: string[] = [];
-  const hold = (html: string): string => `${HELD_OPEN}${held.push(html) - 1}${HELD_CLOSE}`;
-
-  // ow:// chip links: [Label](ow://type/uuid). Unresolved targets render per
-  // the caller's mode: 'chip' keeps a label-fallback chip (writing compiled
-  // view — missing = deleted-but-referenced); 'text' renders plain text with
-  // no styling and no data-id (sharing — missing = NOT DISCLOSED, contract
-  // §5.1: non-disclosure must leak nothing).
-  // The href is read by the SDK (core/ow-links): an element address inside
-  // this world, its id looked up as written and then lowercase. An address
-  // character is never one escapeText changes, so reading the escaped href is
-  // reading the writer's.
-  //
-  // Standard links: [text](url). Scheme allowlist: markdown reaches public
-  // visitors via published payloads, so a javascript:/data: href would be
-  // click-to-execute XSS. Unsafe scheme (an `ow://` href that is no element
-  // address in this world included) → plain text. Every piece is escaped
-  // once, from the raw text (escapeText covers quotes, so the href is
-  // attribute-safe; escaping twice turned `?a=1&b=2` into `&amp;amp;`).
-  const drawLink = (url: string, text: string): string => {
-    const link = readOwHref(url);
-    if (link) {
-      const el = lookupHeldId(link.idAsWritten, id => elements.get(id));
-      if (!el && unresolved === 'text') return text;
-      // THE LABEL LAW reaches the read-only view (Titus: a link must
-      // NEVER be shown as the element's name). The writer's label is the text;
-      // the chip resolves by id. The id and type are the reading's (hex and a
-      // type word).
-      return `<span class="atlas-element-chip" data-id="${el?.id ?? link.id}" data-type="${link.type}">${text}</span>`;
-    }
-    if (!SAFE_LINK_HREF_RE.test(url)) return text;
-    return `<a href="${escapeProse(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
-  };
-  let s = '';
-  let last = 0;
-  for (const l of markdownLinkSpans(raw)) {
-    const text = escapeProse(unescapeLinkLabel(raw.slice(l.labelStart, l.labelEnd)));
-    s += escapeProse(raw.slice(last, l.start)) + hold(drawLink(raw.slice(l.destStart, l.destEnd), text));
-    last = l.end;
-  }
-  s += escapeProse(raw.slice(last));
-
-  // Inline code (backticks) — done before bold/italic so backticks don't
-  // collide with surrounding emphasis, and before the prose's escapes, so
-  // nothing in a code span is unescaped. `code` is already escaped
-  // (re-escaping would double-escape: `<` would render as the text "&lt;").
-  // A link held inside the span is put back here, once, so the last step
-  // below never has to read a held piece again.
-  s = s.replace(/`([^`\n]+?)`/g, (_, code: string) => hold(`<code>${code.replace(HELD_RE, (_m, i: string) => held[Number(i)])}</code>`));
-
-  // `\[`, `\]`, `\(`, `\)`, `\<` and `\\` in prose outside a link: their characters, as text (the
-  // prose is already HTML-escaped here, so `\<` reads `\&lt;`).
-  s = s.replace(/\\([\\[\]()]|&lt;)/g, (_, c: string) => hold(c));
-
-  // Bold: **text**
-  s = s.replace(/\*\*([^*]+?)\*\*/g, '<strong>$1</strong>');
-
-  // Italic: *text* (avoid swallowing list bullets — we've already split lines
-  // when handling lists). Standalone `*` followed by space is harmless here
-  // because we work line-by-line at the block boundary.
-  s = s.replace(/(?<!\*)\*([^*\n]+?)\*(?!\*)/g, '<em>$1</em>');
-
-  // The held pieces back in, in one pass that never reads what it puts in:
-  // an author's text that spells a marker inside a piece (a link's address)
-  // stays inert there, and cannot paste a piece into an attribute.
-  return s.replace(HELD_RE, (_, i: string) => held[Number(i)] ?? '');
-}
-
-/** Renderable link schemes — anything else renders as plain text. */
-const SAFE_LINK_HREF_RE = /^(https?:\/\/|mailto:|#)/i;
-

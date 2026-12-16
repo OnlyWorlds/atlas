@@ -21,9 +21,9 @@
  * writer's own text as the label.
  */
 
-import { nameFinder, trimAndFold, type OwNameFinder } from '@onlyworlds/sdk';
+import { nameFinder, readOwHref, trimAndFold, type OwNameFinder } from '@onlyworlds/sdk';
 import type { Element } from './types';
-import { findOwLinks, isChipLink, namedId, owLinkHref, readOwHref } from './ow-links';
+import { findOwLinks, isChipLink, namedId, owLinkHref } from './ow-links';
 import { escapeLinkLabel, labelFromSpan, markdownLinkSpans, readingOf, splitsEscape } from './markdown-link-label';
 
 /**
