@@ -25,7 +25,9 @@ test.afterAll(async () => { await app?.close().catch(() => app.kill()); });
 
 test('LAUNCH.md lists every command generate_handler! registers, each argument with a kind', () => {
   const { commands } = readLaunch();
-  const src = readdirSync(join(DESKTOP, 'src-tauri', 'src')).map(f => readFileSync(join(DESKTOP, 'src-tauri', 'src', f), 'utf8')).join('\n');
+  // every .rs file under src, its subfolders included (off_windows since the port)
+  const root = join(DESKTOP, 'src-tauri', 'src');
+  const src = (readdirSync(root, { recursive: true }) as string[]).filter(f => f.endsWith('.rs')).map(f => readFileSync(join(root, f), 'utf8')).join('\n');
   const m = /generate_handler!\[([\s\S]*?)\]/.exec(src);
   expect(m, 'generate_handler! in the shell source').toBeTruthy();
   const registered = m![1].split(',').map(s => s.trim().split('::').pop()!).filter(Boolean).sort();

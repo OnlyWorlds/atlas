@@ -51,9 +51,9 @@
     },
     {
       "id": "A.A-1.3",
-      "text": "Worlds you make here live in this browser. Folders on your drive need desktop Chrome, Edge or Brave.",
+      "match": "^Worlds you make here live in this browser\\. Folders on your drive need desktop Chrome, Edge or Brave\\.?$",
       "as": "unreachable",
-      "why": "census 1.3 OK: said only without folder mode, and the app always has folder mode (middle/welcome-panel.ts:220)"
+      "why": "census 1.3 OK: said only without folder mode, and the app always has folder mode (middle/welcome-panel.ts, folderNote; since the desktop link its sentence ends in its own literal, so the match takes it with or without the period)"
     },
     {
       "id": "A.A-worlds-tab-1",
@@ -516,6 +516,12 @@
       "match": "^(site|chrome|safari|leaflet-safari)$",
       "as": "ua-test",
       "why": "user-agent and CSS-class values (Leaflet, problems.ts describeBrowser), never shown"
+    },
+    {
+      "id": "L.ua-names",
+      "match": "^(Edge|Firefox|Chrome|Safari|unknown browser)$",
+      "as": "ua-test",
+      "why": "core/problems.ts describeBrowser's names read from the user agent, for a problem report's environment line, never a sentence to the person: on Windows WebView2's brands answer first, so these are the fallback where a web view gives none (WebKit on Linux and macOS)"
     },
     {
       "id": "L.package-desc",
