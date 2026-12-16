@@ -24,6 +24,8 @@ import { WHOLE_NUMBER_KEPT } from './field-edit-popover';
 export interface FieldEditInlineOptions {
   /** The .atlas-field-value cell. Replaced in place. */
   anchor: HTMLElement;
+  /** Where focus goes back when the editor closes: the field's door (the anchor when not given). */
+  focusBack?: HTMLElement;
   /** Initial value (stringified). */
   value: string;
   /** Widget controls input type + parsing. */
@@ -45,8 +47,10 @@ export function openFieldEditInline(opts: FieldEditInlineOptions): void {
 
   // Capture original content so cancel can restore it without waiting for a
   // re-render (gives instant feedback on Escape even if state hasn't churned).
-  const originalText = anchor.textContent ?? '';
+  // Its own nodes, not its text: a drawn value (a field's Markdown) comes back drawn.
+  const originalNodes = Array.from(anchor.childNodes);
   const originalClass = anchor.className;
+  const back = opts.focusBack ?? anchor;
 
   // Build the editor element.
   const isMulti = mode === 'multi';
@@ -66,8 +70,7 @@ export function openFieldEditInline(opts: FieldEditInlineOptions): void {
 
   // Mark the anchor so CSS can drop padding / borders while editing.
   anchor.classList.add('atlas-field-value-editing');
-  anchor.textContent = '';
-  anchor.appendChild(editor);
+  anchor.replaceChildren(editor);
 
   // Focus + select after layout settles.
   setTimeout(() => {
@@ -78,12 +81,12 @@ export function openFieldEditInline(opts: FieldEditInlineOptions): void {
 
   let resolved = false;
   // Putting the text back removes the editor: when it held focus, focus goes
-  // to the anchor (a field's value is a button), never the page.
+  // to the field's door (its value, or a drawn field's label), never the page.
   function restoreAnchor(): void {
     const hadFocus = document.activeElement === editor;
     anchor.className = originalClass;
-    anchor.textContent = originalText;
-    if (hadFocus) anchor.focus({ preventScroll: true });
+    anchor.replaceChildren(...originalNodes);
+    if (hadFocus) back.focus({ preventScroll: true });
   }
 
   function cancel(): void {
@@ -124,7 +127,7 @@ export function openFieldEditInline(opts: FieldEditInlineOptions): void {
     // page holds its redraw while focus is in an input, and the save's redraw
     // then gives focus to the field's new value. Disabled while saving, so
     // the user can't double-trigger.
-    if (document.activeElement === editor) anchor.focus({ preventScroll: true });
+    if (document.activeElement === editor) back.focus({ preventScroll: true });
     editor.setAttribute('disabled', 'true');
     try {
       await onSave(nextValue);

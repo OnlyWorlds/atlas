@@ -43,17 +43,17 @@ const section = (el: Element, fields: unknown[]): HTMLElement => {
 
 describe('a field\'s value by keyboard', () => {
   it('is a button in the tab order, named by its field and value', async () => {
-    const { el } = await world({ description: 'A hobbit of the Shire' });
-    const v = section(el, [{ name: 'description', widget: 'text-long' }]).querySelector<HTMLElement>('.atlas-field-value')!;
+    const { el } = await world({ supertype: 'A hobbit of the Shire' });
+    const v = section(el, [{ name: 'supertype', widget: 'text-long' }]).querySelector<HTMLElement>('.atlas-field-value')!;
     expect(v.getAttribute('role')).toBe('button');
     expect(v.tabIndex).toBe(0);
-    expect(v.getAttribute('aria-label')).toBe('Description: A hobbit of the Shire. Press to edit');
+    expect(v.getAttribute('aria-label')).toBe('Supertype: A hobbit of the Shire. Press to edit');
     expect(v.textContent).toBe('A hobbit of the Shire');
   });
 
   it('Enter opens the editor; Space does too and does not scroll', async () => {
-    const { el } = await world({ description: 'A hobbit' });
-    const s = section(el, [{ name: 'description', widget: 'text-long' }]);
+    const { el } = await world({ supertype: 'A hobbit' });
+    const s = section(el, [{ name: 'supertype', widget: 'text-long' }]);
     const v = s.querySelector<HTMLElement>('.atlas-field-value')!;
     v.focus();
     key(v, 'Enter');
@@ -91,24 +91,24 @@ describe('a field\'s value by keyboard', () => {
 
   it('a long value\'s name is cut short', async () => {
     const long = 'The reef runs north for a day and a night, and the shoals beyond it hold the wrecks of three fleets.';
-    const { el } = await world({ description: long });
-    const v = section(el, [{ name: 'description', widget: 'text-long' }]).querySelector<HTMLElement>('.atlas-field-value')!;
+    const { el } = await world({ supertype: long });
+    const v = section(el, [{ name: 'supertype', widget: 'text-long' }]).querySelector<HTMLElement>('.atlas-field-value')!;
     const name = v.getAttribute('aria-label')!;
-    expect(name.startsWith('Description: The reef runs north')).toBe(true);
+    expect(name.startsWith('Supertype: The reef runs north')).toBe(true);
     // A cut value ends on its ellipsis, never "….".
     expect(name.endsWith('… Press to edit')).toBe(true);
     expect(name).not.toContain('three fleets');
   });
 
   it('a value that ends its own sentence gets no second stop, and line breaks read as spaces', async () => {
-    const { el } = await world({ description: 'Salt.\nMore salt.' });
-    const v = section(el, [{ name: 'description', widget: 'text-long' }]).querySelector<HTMLElement>('.atlas-field-value')!;
-    expect(v.getAttribute('aria-label')).toBe('Description: Salt. More salt. Press to edit');
+    const { el } = await world({ supertype: 'Salt.\nMore salt.' });
+    const v = section(el, [{ name: 'supertype', widget: 'text-long' }]).querySelector<HTMLElement>('.atlas-field-value')!;
+    expect(v.getAttribute('aria-label')).toBe('Supertype: Salt. More salt. Press to edit');
   });
 
   it('a held Enter presses once: its repeats open nothing', async () => {
-    const { el } = await world({ description: 'Salt' });
-    const v = section(el, [{ name: 'description', widget: 'text-long' }]).querySelector<HTMLElement>('.atlas-field-value')!;
+    const { el } = await world({ supertype: 'Salt' });
+    const v = section(el, [{ name: 'supertype', widget: 'text-long' }]).querySelector<HTMLElement>('.atlas-field-value')!;
     let opened = 0;
     v.addEventListener('click', () => { opened++; });
     v.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, repeat: true }));
@@ -119,8 +119,8 @@ describe('a field\'s value by keyboard', () => {
   });
 
   it('a key press opens the editor even with text selected in the value', async () => {
-    const { el } = await world({ description: 'The reef runs north.' });
-    const host = section(el, [{ name: 'description', widget: 'text-long' }]);
+    const { el } = await world({ supertype: 'The reef runs north.' });
+    const host = section(el, [{ name: 'supertype', widget: 'text-long' }]);
     document.body.appendChild(host);
     const v = host.querySelector<HTMLElement>('.atlas-field-value')!;
     // Focus first (jsdom's focus can move the selection), then select inside the value.
@@ -143,8 +143,8 @@ describe('a field\'s value by keyboard', () => {
 
   it('an empty value says so in its name', async () => {
     const { el } = await world({});
-    const v = section(el, [{ name: 'description', widget: 'text-long' }]).querySelector<HTMLElement>('.atlas-field-value')!;
-    expect(v.getAttribute('aria-label')).toBe('Description: empty. Press to edit');
+    const v = section(el, [{ name: 'supertype', widget: 'text-long' }]).querySelector<HTMLElement>('.atlas-field-value')!;
+    expect(v.getAttribute('aria-label')).toBe('Supertype: empty. Press to edit');
   });
 });
 

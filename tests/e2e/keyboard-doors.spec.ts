@@ -149,16 +149,19 @@ for (const tag of ['', ' @firefox']) {
       const worldId = (window as any).__atlasTestApi.getState().active.worldId;
       window.location.hash = `#/w/${worldId}/element/${id}`;
     }, annId);
-    const desc = page.locator('[data-field="description"] .atlas-field-value[role="button"]');
+    // The description draws its Markdown: its value is content, its label the door (a button).
+    const desc = page.locator('[data-field="description"] .atlas-field-value');
+    const door = page.locator('[data-field="description"] .atlas-field-label[role="button"]');
     await expect(desc).toHaveText('Salt');
+    await expect(desc).not.toHaveAttribute('role', 'button');
 
-    // A selection inside the value, then Enter: the editor opens (the popover, the default mode).
-    await desc.focus();
+    // A selection inside the value, then Enter on the door: the editor opens (the popover, the default mode).
     await desc.evaluate((v) => { const r = document.createRange(); r.selectNodeContents(v); const s = getSelection()!; s.removeAllRanges(); s.addRange(r); });
+    await door.focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('.atlas-edit-popover')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(desc).toBeFocused();
+    await expect(door).toBeFocused();
 
     // Two link removes in a row from the keyboard: focus stays in the field.
     const removes = page.locator('[data-field="friends"] .atlas-link-chip-remove');
@@ -171,25 +174,25 @@ for (const tag of ['', ' @firefox']) {
     await expect(removes).toHaveCount(0);
     await expect(page.locator('[data-field="friends"] .atlas-link-pick')).toBeFocused();
 
-    // The inline mode: a save and an Escape both give focus back to the value.
+    // The inline mode: a save and an Escape both give focus back to the door.
     await page.evaluate(() => {
       const api = (window as any).__atlasTestApi;
       const reg = api.getState().registry;
       api.patchSlice('registry', { ...reg, editor_settings: { ...(reg.editor_settings ?? {}), field_edit_mode: 'inline-single' } });
     });
-    await desc.focus();
+    await door.focus();
     await page.keyboard.press('Enter');
     const input = page.locator('[data-field="description"] .atlas-field-inline-input');
     await expect(input).toBeFocused();
     await input.fill('Salt and pepper');
     await page.keyboard.press('Enter');
     await expect(desc).toHaveText('Salt and pepper');
-    await expect(desc).toBeFocused();
+    await expect(door).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(input).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(input).toHaveCount(0);
-    await expect(desc).toBeFocused();
+    await expect(door).toBeFocused();
   });
 
   test(`a suggestion's Link is a button a keyboard reaches, and focus stays in the list after it${tag}`, async ({ page }) => {
