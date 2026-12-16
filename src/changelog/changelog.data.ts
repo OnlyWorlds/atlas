@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.90',
+    date: '2026-12-16',
+    theme: 'Descriptions written in Markdown read as written',
+    entries: [
+      {
+        id: 'text-fields-draw-markdown',
+        title: 'A description written in Markdown now reads as headings, lists and tables',
+        body: 'A description and the other long text fields of an element show their Markdown drawn: headings, bold and italic, strikethrough, lists, quotes, code, rules, tables and links. A link to another element in your world opens it. A picture is shown as its link and never loaded. To edit, press the field or its name, as before; the editor still shows the text as you wrote it.',
+        tags: ['editor'],
+      },
+    ],
+  },
+  {
     version: '1.125.89',
     date: '2026-12-15',
     theme: 'A reload waits for a world on its way to its folder',

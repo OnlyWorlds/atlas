@@ -1,0 +1,143 @@
+/**
+ * A standard text field's Markdown, drawn in the element view (the standard:
+ * a text field MAY hold CommonMark). The value is content, never a button;
+ * the field's label is the door to its editor, by mouse and by keyboard; a
+ * press on a drawn link does what the link does; the editor takes the text
+ * as written; a plain multi-line value keeps its lines.
+ */
+import { describe, it, expect, afterEach } from 'vitest';
+import { renderSection } from '../../src/middle/element-detail-fields';
+import { MockFolderStore } from '../fixtures/mock-folder-store';
+import { setActiveStore } from '../../src/core/active-store';
+import { getState, patchSlice } from '../../src/core/state';
+import { defaultRegistry } from '../../src/core/types';
+import type { Element } from '../../src/core/types';
+import type { FsFolderStore } from '../../src/store/folder-store-fs';
+import { isDrawnTextField } from '../../src/editor/field-schema';
+
+afterEach(() => {
+  document.body.innerHTML = '';
+  patchSlice('active', null);
+  patchSlice('registry', defaultRegistry());
+  location.hash = '';
+});
+
+async function world(fields: Record<string, unknown>, extra: Array<Partial<Element>> = []): Promise<{ el: Element; others: Element[] }> {
+  const store = new MockFolderStore();
+  await store.open(null as never);
+  setActiveStore(store as unknown as FsFolderStore);
+  patchSlice('registry', defaultRegistry());
+  patchSlice('active', { ...(getState().active ?? {}), worldId: 'w-drawn' } as never);
+  const others: Element[] = [];
+  for (const x of extra) others.push(await store.createElement(x.type as never, x));
+  const el = await store.createElement('character' as never, { name: 'Ann', ...fields } as Partial<Element>);
+  patchSlice('data', { elements: await store.listElements() });
+  return { el: (await store.getElement(el.id)) as Element, others };
+}
+
+const section = (el: Element, name = 'description'): HTMLElement => {
+  const s = renderSection({ name: 'S', order: 1, fields: [{ name, widget: 'text-long' }] as never }, el, true)!;
+  document.body.appendChild(s);
+  return s;
+};
+
+describe('which fields draw', () => {
+  it('the standard text fields, not the one-line ones, not story, not a machine field, not a custom field', () => {
+    expect(isDrawnTextField('character', 'description')).toBe(true);
+    expect(isDrawnTextField('character', 'background')).toBe(true);
+    for (const f of ['name', 'supertype', 'subtype', 'image_url']) expect(isDrawnTextField('character', f)).toBe(false);
+    expect(isDrawnTextField('narrative', 'story')).toBe(false);
+    expect(isDrawnTextField('map', 'background_color')).toBe(false);
+    expect(isDrawnTextField('pin', 'element_type')).toBe(false);
+    expect(isDrawnTextField('zone', 'shape')).toBe(false);
+    expect(isDrawnTextField('character', 'x_notes')).toBe(false);
+    expect(isDrawnTextField('character', 'birth_date')).toBe(false);
+  });
+});
+
+describe('a drawn field', () => {
+  it('draws its Markdown, and its value is content, not a button', async () => {
+    const { el } = await world({ description: '## Origins\n\nBorn **north**.\n\n- brave\n- loyal' });
+    const v = section(el).querySelector<HTMLElement>('.atlas-field-value')!;
+    expect(v.classList.contains('atlas-field-value-drawn')).toBe(true);
+    expect(v.querySelector('h4')?.textContent).toBe('Origins');
+    expect(v.querySelector('strong')?.textContent).toBe('north');
+    expect(v.querySelectorAll('li').length).toBe(2);
+    expect(v.getAttribute('role')).toBeNull();
+    expect(v.hasAttribute('tabindex')).toBe(false);
+    expect(v.hasAttribute('aria-label')).toBe(false);
+  });
+
+  it('a plain multi-line value keeps its lines and spaces', async () => {
+    const { el } = await world({ description: 'Line one\nLine two\n  indented' });
+    const v = section(el).querySelector<HTMLElement>('.atlas-field-value')!;
+    expect(v.querySelector('p')?.textContent).toBe('Line one\nLine two\n  indented');
+  });
+
+  it('its label is the door: a button named for the press, Enter opens the editor with the text as written', async () => {
+    const text = 'Born **north**.';
+    const { el } = await world({ description: text });
+    const s = section(el);
+    const label = s.querySelector<HTMLElement>('.atlas-field-label')!;
+    expect(label.getAttribute('role')).toBe('button');
+    expect(label.tabIndex).toBe(0);
+    expect(label.getAttribute('aria-label')).toBe('Edit Description');
+    label.focus();
+    label.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    const editor = document.querySelector<HTMLTextAreaElement>('.atlas-edit-popover textarea');
+    expect(editor).not.toBeNull();
+    expect(editor!.value).toBe(text);
+    document.querySelector<HTMLElement>('.atlas-edit-popover-backdrop')?.remove();
+  });
+
+  it('an empty drawn field has the same door', async () => {
+    const { el } = await world({});
+    const s = section(el);
+    expect(s.querySelector('.atlas-field-label')!.getAttribute('role')).toBe('button');
+    expect(s.querySelector('.atlas-field-value')!.getAttribute('role')).toBeNull();
+  });
+
+  it('a press on a drawn link never opens the editor; a press beside it does', async () => {
+    const { el, others } = await world({}, [{ type: 'character' as never, name: 'Kira' }]);
+    const kira = others[0];
+    const withLinks = { ...el, description: `See [her](ow://character/${kira.id}) and [the site](https://a.test).` } as Element;
+    const v = section(withLinks).querySelector<HTMLElement>('.atlas-field-value')!;
+    const web = v.querySelector<HTMLAnchorElement>('a[href^="https:"]')!;
+    const chip = v.querySelector<HTMLAnchorElement>('a.atlas-element-chip')!;
+    expect(chip.textContent).toBe('her');
+    expect(chip.getAttribute('href')).toBe(`#/w/w-drawn/element/${kira.id}`);
+    web.addEventListener('click', e => e.preventDefault()); // jsdom: no navigation
+    web.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    expect(document.querySelector('.atlas-edit-popover')).toBeNull();
+    chip.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    expect(document.querySelector('.atlas-edit-popover')).toBeNull();
+    expect(getState().ui.selectedElementId).toBe(kira.id);
+    v.querySelector('p')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    expect(document.querySelector('.atlas-edit-popover')).not.toBeNull();
+    document.querySelector<HTMLElement>('.atlas-edit-popover-backdrop')?.remove();
+  });
+
+  it('an element address not in this world draws its label as text', async () => {
+    const { el } = await world({ description: 'See [gone](ow://character/0192a000-0000-7000-8000-00000000dead).' });
+    const v = section(el).querySelector<HTMLElement>('.atlas-field-value')!;
+    expect(v.querySelector('a')).toBeNull();
+    expect(v.textContent).toBe('See gone.');
+  });
+
+  it('a stranger\'s HTML is text', async () => {
+    const { el } = await world({ description: '<img src=x onerror="alert(1)"><script>alert(1)</script>[x](javascript:alert(1))' });
+    const v = section(el).querySelector<HTMLElement>('.atlas-field-value')!;
+    expect(v.querySelector('img, script, [onerror]')).toBeNull();
+    expect(v.querySelector('a')).toBeNull();
+    expect(v.textContent).toContain('<img src=x onerror="alert(1)">');
+  });
+
+  it('a field that does not draw keeps its value as the door', async () => {
+    const { el } = await world({ supertype: '**Hero**' });
+    const s = section(el, 'supertype');
+    const v = s.querySelector<HTMLElement>('.atlas-field-value')!;
+    expect(v.getAttribute('role')).toBe('button');
+    expect(v.textContent).toBe('**Hero**');
+    expect(s.querySelector('.atlas-field-label')!.getAttribute('role')).toBeNull();
+  });
+});

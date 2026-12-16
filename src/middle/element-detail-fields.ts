@@ -34,11 +34,14 @@ import { AliasesEditModal } from '../ui/aliases-edit-modal';
 import { toastManager } from '../ui/toast-manager';
 import { showProblem } from '../ui/problem-fixes';
 import type { FieldMeta, SectionLayout } from '../editor/field-schema';
-import { isIntegerField } from '../editor/field-schema';
+import { isIntegerField, isDrawnTextField } from '../editor/field-schema';
+import { markdownToHtml } from '../core/prose-markdown';
+import { lookupHeldId, readOwHref } from '../core/ow-links';
+import { elementIndex } from '../core/strand';
 import { reportGesture } from '../ui/guide-note';
 import { unitLabelFor } from '../core/world-units';
 import { pickElement } from '../ui/element-picker-modal';
-import { installRowKeydownActivation } from '../core/dom-utils';
+import { escapeText, installRowKeydownActivation } from '../core/dom-utils';
 import { focusArrival, elementPageHeading } from '../ui/focus-arrival';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../sync/sync-attach';
 import { readImageDimsFromUrl, smallMapImageHint, IMAGELESS_MAP_SIZE } from '../ui/image-dims';
@@ -270,7 +273,16 @@ function renderField(meta: FieldMeta, el: Element): HTMLElement {
     // glyph in textContent so copy/select doesn't pick up sentinel chars.
     valueEl.dataset.widget = meta.widget;
   }
-  valueEl.textContent = valueText;
+  // The standard's text fields draw their Markdown (a text field MAY hold
+  // CommonMark): the value is content, not a button, and the field's label
+  // is the door to its editor. The editor still takes the text as written.
+  const drawn = isDrawnTextField(el.type, meta.name) && (raw === undefined || raw === null || typeof raw === 'string');
+  if (drawn && !isEmpty && typeof raw === 'string') {
+    valueEl.classList.add('atlas-field-value-drawn');
+    valueEl.innerHTML = markdownToHtml(raw, { breaks: true, owLink: drawElementLink });
+  } else {
+    valueEl.textContent = valueText;
+  }
   // World units (#149): the label rides a data attribute and CSS prints it,
   // so the value's text stays the bare number the editor and copy use.
   const unit = meta.widget === 'number' ? unitLabelFor(el.type, meta.name, getState().active?.meta) : '';
@@ -283,17 +295,30 @@ function renderField(meta: FieldMeta, el: Element): HTMLElement {
   // (especially left→right) opened the modal instead of leaving the user
   // with their highlight.
   if (readOnly) return withCalendarDate(wrap, valueEl, meta, raw, isEmpty);
-  // A keyboard opens the editor too: Tab reaches the value, Enter or Space
-  // presses it (the click below, where a keyboard leaves no selection).
-  valueEl.setAttribute('role', 'button');
-  valueEl.tabIndex = 0;
-  // The name says the field, the value (a long one cut short) with its unit, and the press.
-  // Line breaks read as spaces; a value that ends its own sentence gets no second stop.
-  const trimmed = valueText.replace(/\s+/g, ' ').trim();
-  const spoken = trimmed.length > 80 ? `${trimmed.slice(0, 80).trimEnd()}…` : trimmed;
-  const said = spoken ? `${spoken}${unit ? ` ${unit}` : ''}` : 'empty';
-  valueEl.setAttribute('aria-label', `${humanizeFieldName(meta.name)}: ${said}${/[.…!?]$/.test(said) ? '' : '.'} Press to edit`);
-  installRowKeydownActivation(valueEl);
+  if (drawn) {
+    // The door is the label: a button named for the press, reached by Tab,
+    // pressed once per key press; its press opens the editor through the
+    // value (the label's forward, below). The value's links are tab stops
+    // of their own, and its content reads as content.
+    label.setAttribute('role', 'button');
+    label.tabIndex = 0;
+    label.setAttribute('aria-label', `Edit ${humanizeFieldName(meta.name)}`);
+    installRowKeydownActivation(label);
+  } else {
+    // A keyboard opens the editor too: Tab reaches the value, Enter or Space
+    // presses it (the click below, where a keyboard leaves no selection).
+    valueEl.setAttribute('role', 'button');
+    valueEl.tabIndex = 0;
+    // The name says the field, the value (a long one cut short) with its unit, and the press.
+    // Line breaks read as spaces; a value that ends its own sentence gets no second stop.
+    const trimmed = valueText.replace(/\s+/g, ' ').trim();
+    const spoken = trimmed.length > 80 ? `${trimmed.slice(0, 80).trimEnd()}…` : trimmed;
+    const said = spoken ? `${spoken}${unit ? ` ${unit}` : ''}` : 'empty';
+    valueEl.setAttribute('aria-label', `${humanizeFieldName(meta.name)}: ${said}${/[.…!?]$/.test(said) ? '' : '.'} Press to edit`);
+    installRowKeydownActivation(valueEl);
+  }
+  // The field's door, where focus goes back after an edit.
+  const door = drawn ? label : valueEl;
   let mouseDownAt: { x: number; y: number } | null = null;
   let suppressNextClick = false;
   valueEl.addEventListener('mousedown', (e) => {
@@ -317,6 +342,18 @@ function renderField(meta: FieldMeta, el: Element): HTMLElement {
     }
   });
   valueEl.addEventListener('click', (e) => {
+    // A press on a drawn link does what the link does, never the editor: an
+    // element's link opens that element here (a modified press is the
+    // browser's, a new tab of the same address); a web link opens its page.
+    const link = (e.target as HTMLElement).closest?.('a');
+    if (link && valueEl.contains(link)) {
+      suppressNextClick = false;
+      if (link.classList.contains('atlas-element-chip') && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
+        e.preventDefault();
+        openDrawnElementLink(link, e.detail === 0);
+      }
+      return;
+    }
     // A key press (or the label's forwarded press) is no drag: it opens the
     // editor whatever text is selected; the guards below are for a mouse's own
     // click after a selection. Such a click has detail 0, a mouse's 1 or more.
@@ -347,12 +384,13 @@ function renderField(meta: FieldMeta, el: Element): HTMLElement {
     if (mode === 'inline-single') {
       openFieldEditInline({
         anchor: valueEl,
+        focusBack: door,
         value: initialValue,
         widget: editWidget,
         whole,
         mode: 'single',
         onSave: async (nextValue) => {
-          await saveKeepingFocus(valueEl, meta.name, () => persistFieldPatch(el, meta.name, nextValue));
+          await saveKeepingFocus(wrap, meta.name, () => persistFieldPatch(el, meta.name, nextValue));
         },
       });
       return;
@@ -360,12 +398,13 @@ function renderField(meta: FieldMeta, el: Element): HTMLElement {
     if (mode === 'inline-multi') {
       openFieldEditInline({
         anchor: valueEl,
+        focusBack: door,
         value: initialValue,
         widget: editWidget,
         whole,
         mode: 'multi',
         onSave: async (nextValue) => {
-          await saveKeepingFocus(valueEl, meta.name, () => persistFieldPatch(el, meta.name, nextValue));
+          await saveKeepingFocus(wrap, meta.name, () => persistFieldPatch(el, meta.name, nextValue));
         },
       });
       return;
@@ -375,6 +414,7 @@ function renderField(meta: FieldMeta, el: Element): HTMLElement {
     const fieldDesc = fieldHint(el.type, meta.name);
     openFieldEditPopover({
       anchor: valueEl,
+      focusBack: door,
       label: humanizeFieldName(meta.name) + (unit ? ` (${unit})` : ''),
       ...(fieldDesc ? { description: fieldDesc } : {}),
       value: initialValue,
@@ -382,7 +422,7 @@ function renderField(meta: FieldMeta, el: Element): HTMLElement {
       whole,
       ...(suggestions ? { suggestions } : {}),
       onSave: async (nextValue) => {
-        await saveKeepingFocus(valueEl, meta.name, () => persistFieldPatch(el, meta.name, nextValue));
+        await saveKeepingFocus(wrap, meta.name, () => persistFieldPatch(el, meta.name, nextValue));
       },
     });
   });
@@ -739,13 +779,34 @@ let fieldSaveSeq = 0;
  * the field's new value, so a keyboard user keeps their place. Only when focus
  * was on the old value and nothing else took it meanwhile.
  */
-async function saveKeepingFocus(anchor: HTMLElement, fieldName: string, save: () => Promise<void>): Promise<void> {
-  // On the value, or inside it (an inline editor lives in the value).
-  const had = !!document.activeElement && anchor.contains(document.activeElement);
+async function saveKeepingFocus(row: HTMLElement, fieldName: string, save: () => Promise<void>): Promise<void> {
+  // In the field's row: its door (the value, or the label of a drawn field) or an inline editor in the value.
+  const had = !!document.activeElement && row.contains(document.activeElement);
   await save();
-  if (!had || anchor.isConnected || !/^[\w-]+$/.test(fieldName)) return;
+  if (!had || row.isConnected || !/^[\w-]+$/.test(fieldName)) return;
   if (document.activeElement && document.activeElement !== document.body) return;
-  document.querySelector<HTMLElement>(`[data-field="${fieldName}"] .atlas-field-value[role="button"]`)?.focus({ preventScroll: true });
+  const field = `[data-field="${fieldName}"]`;
+  document.querySelector<HTMLElement>(`${field} .atlas-field-value[role="button"], ${field} .atlas-field-label[role="button"]`)?.focus({ preventScroll: true });
+}
+
+/** An element's link drawn in a field's text: the element by id in this world, the writer's label (the label law), else the label as text. */
+function drawElementLink(address: string, labelHtml: string): string | null {
+  const link = readOwHref(address);
+  const worldId = getState().active?.worldId;
+  if (!link || !worldId) return null;
+  const target = lookupHeldId(link.idAsWritten, id => elementIndex(getState().data.elements).get(id));
+  if (!target) return null;
+  return `<a class="atlas-element-chip" href="${escapeText(elementHash(worldId, target.id))}" data-id="${escapeText(target.id)}" data-type="${escapeText(target.type)}">${labelHtml}</a>`;
+}
+
+/** A press on an element's link in a field's text: that element, here (a key press puts focus on its page's name). */
+function openDrawnElementLink(link: HTMLElement, fromKey: boolean): void {
+  const id = link.dataset.id;
+  const worldId = getState().active?.worldId;
+  if (!id || !worldId) return;
+  patchSlice('ui', { ...getState().ui, selectedElementId: id });
+  navigate(elementHash(worldId, id));
+  if (fromKey) focusArrival(elementPageHeading(id));
 }
 
 export async function persistFieldPatch(el: Element, fieldName: string, nextValue: unknown): Promise<void> {

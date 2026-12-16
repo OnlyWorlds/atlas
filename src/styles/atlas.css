@@ -2033,6 +2033,71 @@ button.atlas-map-tree-name {
   font-style: normal;
 }
 
+/* A text field's Markdown, drawn (the standard's set): the blocks at the
+   field's own small scale; a paragraph and an item keep the lines and
+   spaces they were written with, as the plain value always did. */
+.atlas-field-value-drawn { white-space: normal; }
+.atlas-field-value-drawn > :first-child { margin-top: 0; }
+.atlas-field-value-drawn > :last-child { margin-bottom: 0; }
+.atlas-field-value-drawn p,
+.atlas-field-value-drawn li,
+.atlas-field-value-drawn blockquote p { white-space: pre-wrap; margin: 0 0 6px; }
+.atlas-field-value-drawn :is(h3, h4, h5, h6) {
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 700;
+  margin: 8px 0 4px;
+  color: var(--atlas-text);
+}
+.atlas-field-value-drawn h3 { font-size: 14px; }
+.atlas-field-value-drawn :is(ul, ol) { margin: 0 0 6px; padding-left: 20px; }
+/* A list's number can be a year (1990.): drawn inside the line, so no width of number is cut. */
+.atlas-field-value-drawn ol { padding-left: 2px; list-style-position: inside; }
+.atlas-field-value-drawn li { margin-bottom: 2px; }
+.atlas-field-value-drawn blockquote {
+  margin: 0 0 6px;
+  padding-left: 10px;
+  border-left: 2px solid rgba(var(--atlas-ink-rgb), 0.15);
+  color: var(--atlas-text-muted);
+}
+.atlas-field-value-drawn hr {
+  border: none;
+  border-top: 1px solid rgba(var(--atlas-ink-rgb), 0.12);
+  margin: 8px 0;
+}
+.atlas-field-value-drawn code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  background: rgba(var(--atlas-ink-rgb), 0.06);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+.atlas-field-value-drawn pre {
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  background: rgba(var(--atlas-ink-rgb), 0.05);
+  border-radius: 4px;
+  overflow-x: auto;
+  white-space: pre;
+}
+.atlas-field-value-drawn pre code { background: none; padding: 0; }
+.atlas-field-value-drawn .atlas-md-table { overflow-x: auto; margin: 0 0 6px; }
+.atlas-field-value-drawn table { border-collapse: collapse; font-size: 12px; }
+.atlas-field-value-drawn :is(th, td) {
+  border: 1px solid rgba(var(--atlas-ink-rgb), 0.12);
+  padding: 2px 6px;
+  text-align: left;
+  vertical-align: top;
+  white-space: pre-wrap;
+}
+.atlas-field-value-drawn th { font-weight: 700; }
+.atlas-field-value-drawn a:not(.atlas-element-chip) {
+  color: var(--atlas-prose-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.atlas-field-value-drawn a { cursor: pointer; }
+
 /* Default empty placeholder: thin line. Widget-aware overrides below. */
 .atlas-field-value.empty::before {
   content: '—';
@@ -3142,8 +3207,9 @@ button.atlas-link-chip-remove:focus-visible {
   outline-offset: 1px;
 }
 
-/* A field's value and the aliases row take keyboard focus (they open their editor). */
+/* A field's value and the aliases row take keyboard focus (they open their editor); a drawn field's label is its door. */
 .atlas-field-value[role="button"]:focus-visible,
+.atlas-field-label[role="button"]:focus-visible,
 .atlas-aliases-display[role="button"]:focus-visible {
   outline: 2px solid var(--atlas-accent-text);
   outline-offset: 2px;

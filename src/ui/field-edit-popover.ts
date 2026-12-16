@@ -36,6 +36,8 @@ export const WHOLE_NUMBER_KEPT = 'This field takes a whole number, such as 12. T
 export interface FieldEditOptions {
   /** Element whose bounding rect anchors the popover. */
   anchor: HTMLElement;
+  /** Where focus goes back when the editor closes: the field's door (the anchor when not given). */
+  focusBack?: HTMLElement;
   /** Field display label (shown as popover title). */
   label: string;
   /** Optional field description, rendered quietly behind the label in the
@@ -203,7 +205,8 @@ export function openFieldEditPopover(opts: FieldEditOptions): void {
     overlay.remove();
     // Focus goes back to what opened the editor (a keyboard user keeps their
     // place), only when it was inside the editor and the opener is still there.
-    if (hadFocus && opts.anchor.isConnected) opts.anchor.focus({ preventScroll: true });
+    const back = opts.focusBack ?? opts.anchor;
+    if (hadFocus && back.isConnected) back.focus({ preventScroll: true });
   }
 
   const saveRequestHandler = () => { save(); };
