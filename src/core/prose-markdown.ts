@@ -218,6 +218,8 @@ export function markdownToHtml(text: string, opts: MarkdownDrawOptions = {}): st
   const n = lines.length;
   const out: string[] = [];
   let para: string[] = [];
+  // Cells padded into short table rows, across every table of the text (MAX_PADDED_CELLS).
+  let padded = 0;
   const inline = (t: string, keepBreaks = breaks): string => renderInline(t, opts, keepBreaks);
   const flushPara = (): void => {
     if (para.length) out.push(`<p>${inline(para.join('\n'))}</p>`);
@@ -304,7 +306,18 @@ export function markdownToHtml(text: string, opts: MarkdownDrawOptions = {}): st
         flushPara();
         const rows: string[][] = [];
         i += 2;
-        while (i < n && !isBlank(lines[i]) && hasPipe(lines[i])) { rows.push(tableCells(lines[i])); i++; }
+        // The cells short rows are padded with are bounded across the whole text (markdown-it bounds each table
+        // at 65,536): a short row that would pass the bound ends its table, and the lines from it on are read as
+        // text, so short rows under a header of many cells, in one table or many, cannot draw output that grows as
+        // rows times columns. A row wider than the header earns no padding back.
+        while (i < n && !isBlank(lines[i]) && hasPipe(lines[i])) {
+          const cells = tableCells(lines[i]);
+          const pad = Math.max(0, cols - cells.length);
+          if (pad > 0 && padded + pad > MAX_PADDED_CELLS) break;
+          padded += pad;
+          rows.push(cells);
+          i++;
+        }
         const cellsOf = (cells: string[], tag: 'th' | 'td'): string => {
           // A row with more cells than the header keeps them, in its last cell: no text is dropped.
           const fit = cells.length > cols ? [...cells.slice(0, cols - 1), cells.slice(cols - 1).join(' | ')] : cells.slice();
@@ -325,6 +338,9 @@ export function markdownToHtml(text: string, opts: MarkdownDrawOptions = {}): st
 }
 
 interface CodeSpan { start: number; end: number; contentStart: number; contentEnd: number }
+
+/** The most cells short table rows are padded with in one text, every table together (markdown-it's MAX_AUTOCOMPLETED_CELLS, there per table). */
+const MAX_PADDED_CELLS = 65536;
 
 /** Is the character at `at` escaped (an odd run of backslashes before it)? */
 function isEscaped(text: string, at: number): boolean {
