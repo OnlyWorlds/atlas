@@ -278,6 +278,7 @@
             "elementId": "d2000000-0000-4000-8000-000000000004",
             "variant": "full",
             "fields": [
+              "description",
               "physicality",
               "mentality",
               "background"
@@ -367,6 +368,7 @@
             "name": "Lone D",
             "type": "character",
             "fields": {
+              "description": 42,
               "physicality": "a  \nb",
               "mentality": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&&",
               "background": "` `"
@@ -547,6 +549,12 @@
           "field": "reputation",
           "place": "row",
           "html": "<blockquote><p>quoted</p></blockquote>"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000004",
+          "field": "description",
+          "place": "undrawn",
+          "textPlace": "plain"
         },
         {
           "element": "d2000000-0000-4000-8000-000000000004",

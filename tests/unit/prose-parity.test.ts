@@ -221,8 +221,10 @@ function cardWorld(): { page: Element; elements: Element[] } {
     }),
     // Each guards one piece of the meta rule: a hard break draws `<br>` and no newline (the `<br` test); 46 letters
     // and `&&` draw 56 characters as written in HTML, 48 read (the reference decoding); a code span of one space
-    // draws white space only (the trim).
+    // draws white space only (the trim). A hand-made folder's number as a description is undrawn and still the
+    // description's row, never the meta line.
     el(LONE_D, 'Lone D', 'character', {
+      description: 42,
       physicality: 'a  \nb',
       mentality: 'x'.repeat(46) + '&&',
       background: '` `',
@@ -235,7 +237,7 @@ function cardWorld(): { page: Element; elements: Element[] } {
     { id: 'card-a', kind: 'element-card', elementId: LONE_A, variant: 'full', fields: all },
     { id: 'card-b', kind: 'element-card', elementId: LONE_B, variant: 'full', fields: all },
     { id: 'card-c', kind: 'element-card', elementId: LONE_C, variant: 'full', fields: all },
-    { id: 'card-d', kind: 'element-card', elementId: LONE_D, variant: 'full', fields: ['physicality', 'mentality', 'background'] },
+    { id: 'card-d', kind: 'element-card', elementId: LONE_D, variant: 'full', fields: ['description', 'physicality', 'mentality', 'background'] },
     { id: 'card-ada', kind: 'element-card', elementId: ADA, variant: 'compact', fields: [] },
     { id: 'all', kind: 'collection', elementIds: [KIRA, LONE_A, LONE_B, LONE_C, LONE_D] },
   ];
@@ -420,6 +422,7 @@ describe('the preview and the served page place and draw a card\'s and a modal\'
       [LONE_C, 'mentality', 'text', 'row'], // no text, and more than one line: its row, as typed
       [LONE_C, 'background', 'row'], // 49 drawn
       [LONE_C, 'motivations', 'row'], [LONE_C, 'reputation', 'row'], // a heading, a quote
+      [LONE_D, 'description', 'undrawn', 'plain'], // a number: as written, the description's row
       [LONE_D, 'physicality', 'row'], // a hard break: `<p>a<br>b</p>`, one paragraph with a line in it
       [LONE_D, 'mentality', 'meta'], // 48 drawn once `&amp;` reads as `&` (56 as written in HTML)
       [LONE_D, 'background', 'text', 'meta'], // `<code> </code>`: white space only, no text once trimmed
@@ -507,9 +510,13 @@ describe('the preview and the served page place and draw a card\'s and a modal\'
       const entry = cards.payload.elements[id];
       openPinModal(entry, cards.payload.elements);
       const modal = document.querySelector<HTMLElement>('.atlas-share-pin-modal')!;
-      for (const [field, value] of Object.entries(entry.fields)) expectMounted(modal, id, field, value, field === 'description');
+      for (const [field, value] of Object.entries(entry.fields)) {
+        // A pop-up draws only a text description (both repos); a hand-made number there is left out.
+        if (field === 'description' && typeof value !== 'string') continue;
+        expectMounted(modal, id, field, value, field === 'description');
+      }
       const desc = modal.querySelector('.atlas-share-pin-modal-desc');
-      if (entry.fields.description === undefined) expect(desc).toBeNull();
+      if (typeof entry.fields.description !== 'string') expect(desc).toBeNull();
       else {
         expect(desc!.tagName).toBe('DIV');
         expect(desc!.className).toBe('atlas-share-pin-modal-desc atlas-writing-compiled-prose');
