@@ -12,7 +12,11 @@
  * combining mark, an underscore) is prose, so `elbow://…` and `_ow://…_` are
  * no address; a hyphen, a digit or any other mark before it does not glue.
  * The SDK's `findOwLinks` reads the whole text, so it sees that character;
- * Atlas keeps no finder, prefilter or start test of its own.
+ * Atlas keeps no finder, prefilter or start test of its own. A link mark's
+ * href is read whole by the SDK's `readOwHref` (since 4.259.0), its `has`
+ * answering the id the address names (`heldId`, as {@link namedId} does):
+ * every reader of an href takes it there, the share preview and the page
+ * viewer alike; this module keeps what needs a place in a text.
  *
  * Lives in core/ (not middle/) so TipTap-free consumers (the relation derive,
  * the knowledge room) can import without pulling the editor bundle in.
@@ -136,19 +140,11 @@ export function findOwLinks(text: string): OwLink[] {
 }
 
 /**
- * A link mark's href read whole: an element address inside this world that
- * ends exactly where the href ends, else null.
+ * An address that is a chip: no moment and no lens (one with either stays a
+ * link). Takes what the SDK's `readOwHref` answers for a link mark's href
+ * read whole, or a link {@link findOwLinks} found.
  */
-export function readOwHref(href: unknown): OwLink | null {
-  if (typeof href !== 'string' || !href.startsWith(OW_TEXT_PREFIX)) return null;
-  const at = readOwLinkAt(href, 0);
-  if (!at || at.end !== href.length) return null;
-  const found = locate(href, 0, at.end, at.reading);
-  return found ? asLink(found) : null;
-}
-
-/** An address that is a chip: no moment and no lens (one with either stays a link). */
-export function isChipLink(link: OwLink): boolean {
+export function isChipLink(link: Pick<OwLink, 'moment' | 'lens'>): boolean {
   return link.moment === null && link.lens === null;
 }
 

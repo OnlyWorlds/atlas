@@ -38,6 +38,8 @@ type Probe = {
   chain: string[];
   /** Minimum acceptable contrast ratio. 3:1 is the large/UI-chrome floor. */
   min?: number;
+  /** Measure the target under the pointer (its `:hover` rule), after its transition. */
+  hover?: boolean;
 };
 
 const PROBES: Probe[] = [
@@ -80,6 +82,21 @@ const PROBES: Probe[] = [
   // The family census: the map's placement hint paints the canvas floor; its Cancel read themed ink.
   { name: 'map placement hint', chain: ['atlas-map-placement-hint'] },
   { name: 'map placement hint cancel', chain: ['atlas-map-placement-hint', 'atlas-map-placement-hint-cancel'] },
+  // The share preview draws a story on the page's own canvas, dark or light whatever the app's theme
+  // (conv. 90): its prose, its marks and its links read on that canvas. Body text, the 4.5:1 floor.
+  ...(['dark', 'light'] as const).flatMap((mode): Probe[] => {
+    const page = [`atlas-share-page-view@data-mode=${mode}`, 'atlas-writing-compiled-prose'];
+    return [
+      { name: `preview story text (${mode} page)`, chain: [...page, 'p:'], min: 4.5 },
+      { name: `preview story heading (${mode} page)`, chain: [...page, 'h3:'], min: 4.5 },
+      { name: `preview story strike (${mode} page)`, chain: [...page, 'p:', 'del:'], min: 4.5 },
+      { name: `preview story quote (${mode} page)`, chain: [...page, 'blockquote:', 'p:'], min: 4.5 },
+      { name: `preview story table cell (${mode} page)`, chain: [...page, 'atlas-md-table', 'table:', 'tbody:', 'tr:', 'td:'], min: 4.5 },
+      { name: `preview story chip (${mode} page)`, chain: [...page, 'p:', 'span:atlas-element-chip'], min: 4.5 },
+      { name: `preview story chip, hovered (${mode} page)`, chain: [...page, 'p:', 'span:atlas-element-chip'], min: 4.5, hover: true },
+      { name: `preview story web link (${mode} page)`, chain: [...page, 'p:', 'a:@href=https://a.test'], min: 4.5 },
+    ];
+  }),
 ];
 
 /**
@@ -88,20 +105,43 @@ const PROBES: Probe[] = [
  * skipped exactly the way the eye does.
  */
 async function contrastOf(page: Page, probe: Probe): Promise<number> {
-  return await page.evaluate(({ chain, lumSrc }) => {
+  if (probe.hover) {
+    // Build the chain, put the pointer on its target, let the transition end, then measure the same nodes.
+    await measure(page, probe, 'build');
+    await page.hover('[data-contrast-target]');
+    await page.waitForTimeout(300);
+    const ratio = await measure(page, probe, 'measure');
+    await page.mouse.move(0, 0);
+    return ratio;
+  }
+  return measure(page, probe, 'both');
+}
+
+async function measure(page: Page, probe: Probe, phase: 'build' | 'measure' | 'both'): Promise<number> {
+  return await page.evaluate(({ chain, lumSrc, phase }) => {
     const luminance = eval(lumSrc) as (c: string) => number | null;
     let host: HTMLElement = document.body;
     const built: HTMLElement[] = [];
-    for (const step of chain) {
-      const isTag = step.startsWith('h1:');
-      const el = document.createElement(isTag ? 'h1' : 'div');
-      el.className = isTag ? step.slice(3) : step;
+    if (phase === 'measure') {
+      built.push(document.querySelector<HTMLElement>('[data-contrast-root]')!, document.querySelector<HTMLElement>('[data-contrast-target]')!);
+    } else for (const step of chain) {
+      // `tag:class` makes that element (`h1:` always did); `class@name=value` sets one attribute.
+      const tagged = /^(h1|h3|p|del|blockquote|table|tbody|tr|td|span|a):(.*)$/.exec(step);
+      const [cls, attr] = (tagged ? tagged[2] : step).split('@');
+      const el = document.createElement(tagged ? tagged[1] : 'div');
+      if (cls) el.className = cls;
+      if (attr) el.setAttribute(attr.slice(0, attr.indexOf('=')), attr.slice(attr.indexOf('=') + 1));
       el.textContent = 'Probe text';
       host.appendChild(el);
       built.push(el);
       host = el;
     }
     const target = built[built.length - 1];
+    if (phase === 'build') {
+      built[0].setAttribute('data-contrast-root', '');
+      target.setAttribute('data-contrast-target', '');
+      return 0;
+    }
     const fg = getComputedStyle(target).color;
 
     // Composite the background stack. A translucent layer must be blended
@@ -149,7 +189,7 @@ async function contrastOf(page: Page, probe: Probe): Promise<number> {
     const hi = Math.max(lf, lb);
     const lo = Math.min(lf, lb);
     return (hi + 0.05) / (lo + 0.05);
-  }, { chain: probe.chain, lumSrc: LUMINANCE_FN });
+  }, { chain: probe.chain, lumSrc: LUMINANCE_FN, phase });
 }
 
 test('floating chrome stays readable in light mode', async ({ page }) => {

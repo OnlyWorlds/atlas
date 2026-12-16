@@ -91,4 +91,15 @@ describe('compiled prose links', () => {
     const a = el.querySelector('a');
     expect(a?.getAttribute('onmouseover') ?? null).toBeNull();
   });
+
+  // A story drawn by the standard's set (1.125.92): a stranger's HTML, a script link and the renderer's own
+  // marker characters are text, in both modes, as the compiled view and a shared page draw them.
+  it('a story holding <img onerror>, <script>, a javascript: link and the marker characters draws them as text', () => {
+    const story = '<img src=x onerror="alert(1)"> <script>alert(1)</script> [x](javascript:alert(1))  0  0';
+    for (const mode of ['chip', 'text'] as const) {
+      const el = renderProseFragment(story, new Map(), { unresolved: mode });
+      expect(el.querySelector('img, script, a, [onerror]')).toBeNull();
+      expect(el.textContent).toBe('<img src=x onerror="alert(1)"> <script>alert(1)</script> x  0  0');
+    }
+  });
 });

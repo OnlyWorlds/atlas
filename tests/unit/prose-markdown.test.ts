@@ -1,13 +1,13 @@
 /**
- * A text field's Markdown, drawn by the standard's set (`src/core/prose-markdown.ts`):
- * each mark drawn, every character but the marks kept, only allowed tags and
- * attributes for any input, no image ever, and a stranger's long or hostile
- * text costing its length.
+ * A text field's Markdown, drawn by the standard's set (the SDK's `markdownToHtml`, which the
+ * element view draws through): what Atlas needs from it. Each mark drawn, every character but
+ * the marks kept, only allowed tags and attributes for any input, no image ever, only an ow://
+ * address handed to the caller, and a stranger's long or hostile text costing its length.
  */
 import { describe, expect, it } from 'vitest';
-import { markdownToHtml, type MarkdownDrawOptions } from '../../src/core/prose-markdown';
+import { markdownToHtml, type OwMarkdownDrawOptions } from '@onlyworlds/sdk';
 
-const chip: MarkdownDrawOptions['owLink'] = (address, label) =>
+const chip: OwMarkdownDrawOptions['owLink'] = (address, label) =>
   address === 'ow://character/0192a000-0000-7000-8000-000000000001'
     ? `<a class="atlas-element-chip" href="#/w/w1/element/0192a000-0000-7000-8000-000000000001" data-id="0192a000-0000-7000-8000-000000000001" data-type="character">${label}</a>`
     : null;
@@ -118,6 +118,13 @@ describe('inline', () => {
     expect(draw('[x](javascript:alert(1))')).toBe('<p>x</p>');
     expect(draw('[x](#anchor)')).toBe('<p>x</p>');
     expect(draw('[*not em*](https://a.test)')).toContain('>*not em*</a>');
+  });
+  it('only an ow:// address reaches the caller: any other is its label, whatever the caller would draw', () => {
+    const asked: string[] = [];
+    const anything: OwMarkdownDrawOptions['owLink'] = (address, label) => { asked.push(address); return `<a href="${address}">${label}</a>`; };
+    const text = '[a](javascript:alert(1)) [b](data:text/html,x) [c](#/w/w1/element/x) [d](/w/x) [e](./x) [f](ftp://a.test) [g](OW://character/x)';
+    expect(markdownToHtml(text, { breaks: true, owLink: anything })).toBe('<p>a b c d e f <a href="OW://character/x">g</a></p>');
+    expect(asked).toEqual(['OW://character/x']);
   });
   it('an image is its alt text with its link, never <img> (nothing fetched)', () => {
     expect(draw('![a map](https://img.test/m.png)')).toBe('<p><a href="https://img.test/m.png" target="_blank" rel="noopener noreferrer">a map</a></p>');

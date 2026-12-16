@@ -35,9 +35,8 @@ import { toastManager } from '../ui/toast-manager';
 import { showProblem } from '../ui/problem-fixes';
 import type { FieldMeta, SectionLayout } from '../editor/field-schema';
 import { isIntegerField, isDrawnTextField } from '../editor/field-schema';
-import { markdownToHtml } from '../core/prose-markdown';
-import { lookupHeldId, readOwHref } from '../core/ow-links';
 import { elementIndex } from '../core/strand';
+import { storyForReaders } from './writing-workspace-markdown';
 import { reportGesture } from '../ui/guide-note';
 import { unitLabelFor } from '../core/world-units';
 import { pickElement } from '../ui/element-picker-modal';
@@ -50,7 +49,7 @@ import { getEditorSettings } from '../registry/registry';
 import { suggestionsForField, reservedValueHint } from '../core/taxonomy';
 import { styleValueHint } from '../core/world-styles';
 import { CALENDAR_WORD, resolveCalendarLens, type WorldCalendar } from '../core/calendar-lens';
-import { fieldLabel, formatStep } from '@onlyworlds/sdk';
+import { fieldLabel, formatStep, markdownToHtml, readOwHref } from '@onlyworlds/sdk';
 import { fieldHint } from '../editor/field-hint';
 import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
 
@@ -279,7 +278,10 @@ function renderField(meta: FieldMeta, el: Element): HTMLElement {
   const drawn = isDrawnTextField(el.type, meta.name) && (raw === undefined || raw === null || typeof raw === 'string');
   if (drawn && !isEmpty && typeof raw === 'string') {
     valueEl.classList.add('atlas-field-value-drawn');
-    valueEl.innerHTML = markdownToHtml(raw, { breaks: true, owLink: drawElementLink });
+    // A story is drawn as every story reader reads it (conv. 198): a scene saved
+    // before 1.125.34 reads as its sidecar written now. The editor still opens on `raw`.
+    const shown = meta.name === 'story' ? storyForReaders(raw, (el as Record<string, unknown>).atlas_richtext_json) : raw;
+    valueEl.innerHTML = markdownToHtml(shown, { breaks: true, owLink: drawElementLink });
   } else {
     valueEl.textContent = valueText;
   }
@@ -791,10 +793,11 @@ async function saveKeepingFocus(row: HTMLElement, fieldName: string, save: () =>
 
 /** An element's link drawn in a field's text: the element by id in this world, the writer's label (the label law), else the label as text. */
 function drawElementLink(address: string, labelHtml: string): string | null {
-  const link = readOwHref(address);
+  const index = elementIndex(getState().data.elements);
+  const link = readOwHref(address, id => index.has(id));
   const worldId = getState().active?.worldId;
-  if (!link || !worldId) return null;
-  const target = lookupHeldId(link.idAsWritten, id => elementIndex(getState().data.elements).get(id));
+  if (!link || link.heldId === null || !worldId) return null;
+  const target = index.get(link.heldId);
   if (!target) return null;
   return `<a class="atlas-element-chip" href="${escapeText(elementHash(worldId, target.id))}" data-id="${escapeText(target.id)}" data-type="${escapeText(target.type)}">${labelHtml}</a>`;
 }

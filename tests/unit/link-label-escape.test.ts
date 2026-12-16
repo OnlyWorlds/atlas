@@ -145,7 +145,14 @@ describe('done when 2: a scene saved before 1.125.34 opens and publishes from it
 
   it('an escaped parenthesis or < in prose is drawn as the character (a label a page left off)', () => {
     const prose = 'Then \\[x\\]\\(https://x.test) and \\<b\\> came.';
-    expect(renderProseFragment(prose, new Map()).textContent).toBe('Then [x](https://x.test) and <b\\> came.');
+    // The drawn story reads every ASCII punctuation escape (1.125.92, the SDK's renderer), `\>` too.
+    expect(renderProseFragment(prose, new Map()).textContent).toBe('Then [x](https://x.test) and <b> came.');
+  });
+
+  // The excerpt difference (by design, 1.125.92): an excerpt shows the source, reading only the escapes a
+  // label is written with, so a `\>` stays; the drawn story above reads every one.
+  it('an excerpt reads the label escapes alone: an escaped > stays', () => {
+    const prose = 'Then \\[x\\]\\(https://x.test) and \\<b\\> came.';
     expect(markdownToPlainText(prose)).toBe('Then [x](https://x.test) and <b\\> came.');
   });
 

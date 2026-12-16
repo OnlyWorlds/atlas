@@ -10,7 +10,8 @@
  */
 
 import type { JSONContent } from '@tiptap/core';
-import { isChipLink, readOwHref, type OwLink } from '../core/ow-links';
+import { readOwHref, type OwHrefLink } from '@onlyworlds/sdk';
+import { isChipLink } from '../core/ow-links';
 
 export function convertLinkMarksToChips(doc: JSONContent): JSONContent {
   return walk(doc);
@@ -51,7 +52,7 @@ function walk(node: JSONContent): JSONContent {
   return node;
 }
 
-function chipLinkOf(href: unknown): OwLink | null {
+function chipLinkOf(href: unknown): OwHrefLink | null {
   const link = readOwHref(href);
   return link && isChipLink(link) ? link : null;
 }

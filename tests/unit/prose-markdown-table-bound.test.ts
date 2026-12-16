@@ -1,13 +1,16 @@
 /**
- * A table's padding is bounded (`src/core/prose-markdown.ts`, MAX_PADDED_CELLS): the cells
+ * A table's padding is bounded (the SDK's `markdownToHtml`, 4.259.1, MAX_PADDED_CELLS): the cells
  * short rows are padded with, across every table of one text, stop at 65,536 (markdown-it's
  * bound, there per table). A short row that would pass it ends its table and the lines from it
  * on are read as text, so a header of many cells over many short rows cannot draw output that
- * grows as rows times columns and hang the page of whoever opens the element. The same six
- * cases as the SDK's own `markdownToHtml` (4.259.1), which this module's copy must match.
+ * grows as rows times columns and hang the page of whoever opens the element. Atlas draws every
+ * story and text field by the package since 1.125.92 (its own `src/core/prose-markdown.ts` is
+ * gone), so these rows read the package, the six cases Atlas 1.125.91 held its own copy to, and
+ * a seventh reads a story through Atlas's wrapper.
  */
 import { describe, expect, it } from 'vitest';
-import { markdownToHtml } from '../../src/core/prose-markdown';
+import { markdownToHtml } from '@onlyworlds/sdk';
+import { renderProseFragment } from '../../src/middle/writing-compiled';
 
 const BOUND = 65536;
 const header = (cols: number): string => '|a'.repeat(cols) + '\n' + '|-'.repeat(cols) + '\n';
@@ -57,5 +60,12 @@ describe("a table's padding is bounded across the whole text", () => {
   it('a row wider than the header earns no padding back', () => {
     const wide = header(257) + '|w'.repeat(100000) + '\n' + '|x\n'.repeat(300);
     expect(rowsIn(markdownToHtml(wide))).toBe(1 + 1 + 256);
+  });
+
+  it('a story drawn by Atlas (the compiled view, the knowledge room, the share preview) holds the bound', () => {
+    const drawn = renderProseFragment(header(200) + '|\n'.repeat(4000), new Map());
+    expect(drawn.innerHTML.length).toBeLessThan(1_000_000);
+    expect(drawn.querySelectorAll('table')).toHaveLength(1);
+    expect(drawn.querySelectorAll('tr').length).toBe(1 + Math.floor(BOUND / 199));
   });
 });

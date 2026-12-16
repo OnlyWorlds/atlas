@@ -28,10 +28,11 @@ export function countWords(text: string): number {
 /**
  * Reduce stored prose markdown to reader-visible text.
  *
- * Mirrors the token set `renderProseFragment` / `renderInline` understand
- * (writing-compiled.ts) — links, inline code, bold, italic, headings, lists,
- * blockquotes, horizontal rules. Link and chip labels SURVIVE (they are read
- * as words); the surrounding syntax does not.
+ * Reads the main marks a drawn story uses (`renderProseFragment`, the SDK's
+ * renderer since 1.125.92) — links, inline code, bold, italic, headings,
+ * lists, blockquotes, horizontal rules — reduced as before: a table's pipes
+ * count as words, and only a label's escapes are read. Link and chip labels
+ * SURVIVE (they are read as words); the surrounding syntax does not.
  */
 export function markdownToPlainText(markdown: string): string {
   if (!markdown) return '';
@@ -43,7 +44,7 @@ export function markdownToPlainText(markdown: string): string {
   let s = markdown.replace(/[\uE000\uE001]/g, '\uFFFD');
 
   // Links, ow:// chips included — keep the label, drop the target. Taken by
-  // the grammar before anything else, as renderInline takes them (1.125.34): a
+  // the grammar before anything else, as the renderer takes them (1.125.34): a
   // target can contain characters the emphasis rules would otherwise chew,
   // and the label is read unescaped.
   let linked = '';

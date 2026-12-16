@@ -1,0 +1,200 @@
+{
+  "about": "Published payloads (built by Atlas's buildPagePayload) and what each prose block and circle entry draws, in a canonical form: a chip is <chip id icon>label</chip>. Atlas's preview (tests/unit/prose-parity.test.ts) and the page viewer (OnlyWorlds/show-tool, scripts/check-prose.mjs) both read this one file; written by the first with ATLAS_WRITE_PROSE_PARITY=1.",
+  "sdk": "4.259.1",
+  "cases": [
+    {
+      "name": "a world of UUIDs: every address form, an undisclosed link, every mark, a circle",
+      "payload": {
+        "schema_version": 1,
+        "title": "page",
+        "intent": "show",
+        "theme": {},
+        "blocks": [
+          {
+            "id": "p0",
+            "kind": "prose",
+            "markdown": "[Ada](ow://character/a1000000-0000-4000-8000-000000000001) came."
+          },
+          {
+            "id": "p1",
+            "kind": "prose",
+            "markdown": "[Ada](ow://character/A1000000-0000-4000-8000-000000000001) came."
+          },
+          {
+            "id": "p2",
+            "kind": "prose",
+            "markdown": "[Ada then](ow://character/a1000000-0000-4000-8000-000000000001@12) came."
+          },
+          {
+            "id": "p3",
+            "kind": "prose",
+            "markdown": "[Ada seen](ow://character/a1000000-0000-4000-8000-000000000001?lens=a1000000-0000-4000-8000-000000000001) came."
+          },
+          {
+            "id": "p4",
+            "kind": "prose",
+            "markdown": "[Ada](OW://character/a1000000-0000-4000-8000-000000000001) came."
+          },
+          {
+            "id": "p5",
+            "kind": "prose",
+            "markdown": "[Ada](ow://Character/a1000000-0000-4000-8000-000000000001) came."
+          },
+          {
+            "id": "p6",
+            "kind": "prose",
+            "markdown": "[Ada](ow://location/a1000000-0000-4000-8000-000000000001) came."
+          },
+          {
+            "id": "p7",
+            "kind": "prose",
+            "markdown": "[Ada](<ow://character/a1000000-0000-4000-8000-000000000001>) came."
+          },
+          {
+            "id": "p8",
+            "kind": "prose",
+            "markdown": "[Ada](ow://character/a1000000-0000-4000-8000-000000000001 \"her\") came."
+          },
+          {
+            "id": "p9",
+            "kind": "prose",
+            "markdown": "[Ada](ow://character/a1000000-0000-4000-8000-000000000001/) came."
+          },
+          {
+            "id": "p10",
+            "kind": "prose",
+            "markdown": "Wren met [Ada](ow://character/a1000000-0000-4000-8000-000000000001)."
+          },
+          {
+            "id": "p11",
+            "kind": "prose",
+            "markdown": "[Quill](ow://character/A3000000-0000-4000-8000-00000000000C) came."
+          },
+          {
+            "id": "p12",
+            "kind": "prose",
+            "markdown": "Quill came."
+          },
+          {
+            "id": "p13",
+            "kind": "prose",
+            "markdown": "a b and [Ada](ow://character/a1000000-0000-4000-8000-000000000001) came."
+          },
+          {
+            "id": "p14",
+            "kind": "prose",
+            "markdown": "[q](https://a.test/?x=<y>) came."
+          },
+          {
+            "id": "marks",
+            "kind": "prose",
+            "markdown": "# The coast\n\n## Its people\n\n#### Deep heading\n\n**Bold**, *italic*, _under_, __init__, ~~struck~~, `code <b>` and [Ada](ow://character/a1000000-0000-4000-8000-000000000001).\nRoses are red\nViolets are blue\nA hard break  \nand a backslash one\\\nend.\n\n- one item\n  its second line\n- two\nlazy line\n\n1990. The siege\n1991. The peace\n\n| who | where |\n|---|:-:|\n| [Ada](ow://character/a1000000-0000-4000-8000-000000000001) | [the harbour](ow://location/b1000000-0000-4000-8000-000000000001) |\n| Wren | far |\n\n> quoted\nlazy quote line\n\n***\n\n```js\nconst a = \"<b>\";\n```\n\n![the map](https://example.com/p.png) and ![her](ow://character/a1000000-0000-4000-8000-000000000001)\n\n[mail](mailto:a@b.c), [a@b.c](mailto:a@b.c), [top](#top), [x](javascript:alert(1)), [d](data:text/html,x).\n\n<img src=x onerror=\"alert(1)\"><script>alert(1)</script>  0  & ' \""
+          },
+          {
+            "id": "circle",
+            "kind": "circle",
+            "knowerId": "",
+            "title": "the party",
+            "knowerType": "collective",
+            "entries": [
+              {
+                "title": "what they know",
+                "markdown": "[Ada](ow://character/a1000000-0000-4000-8000-000000000001) said\nthis, and Wren heard.\n\n| a | b |\n|---|---|\n| 1 | 2 |"
+              }
+            ]
+          },
+          {
+            "id": "card-ada",
+            "kind": "element-card",
+            "elementId": "a1000000-0000-4000-8000-000000000001",
+            "variant": "compact",
+            "fields": []
+          },
+          {
+            "id": "card-harbour",
+            "kind": "element-card",
+            "elementId": "b1000000-0000-4000-8000-000000000001",
+            "variant": "compact",
+            "fields": []
+          },
+          {
+            "id": "card-quill",
+            "kind": "element-card",
+            "elementId": "A3000000-0000-4000-8000-00000000000C",
+            "variant": "compact",
+            "fields": []
+          }
+        ],
+        "elements": {
+          "a1000000-0000-4000-8000-000000000001": {
+            "name": "Ada",
+            "type": "character",
+            "fields": {}
+          },
+          "b1000000-0000-4000-8000-000000000001": {
+            "name": "Harbour",
+            "type": "location",
+            "fields": {}
+          },
+          "A3000000-0000-4000-8000-00000000000C": {
+            "name": "Quill",
+            "type": "character",
+            "fields": {}
+          }
+        }
+      },
+      "prose": [
+        "<p><chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada</chip> came.</p>",
+        "<p><chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada</chip> came.</p>",
+        "<p><chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada then</chip> came.</p>",
+        "<p><chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada seen</chip> came.</p>",
+        "<p>Ada came.</p>",
+        "<p>Ada came.</p>",
+        "<p><chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada</chip> came.</p>",
+        "<p><chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada</chip> came.</p>",
+        "<p><chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada</chip> came.</p>",
+        "<p>Ada came.</p>",
+        "<p>Wren met <chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada</chip>.</p>",
+        "<p><chip id=\"A3000000-0000-4000-8000-00000000000C\" icon=\"person\">Quill</chip> came.</p>",
+        "<p>Quill came.</p>",
+        "<p>a b and <chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada</chip> came.</p>",
+        "<p><a href=\"https://a.test/?x=<y>\" target=\"_blank\" rel=\"noopener noreferrer\">q</a> came.</p>",
+        "<h3>The coast</h3><h4>Its people</h4><h6>Deep heading</h6><p><strong>Bold</strong>, <em>italic</em>, <em>under</em>, <strong>init</strong>, <del>struck</del>, <code>code &lt;b&gt;</code> and <chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada</chip>.\nRoses are red\nViolets are blue\nA hard break<br>and a backslash one<br>end.</p><ul><li>one item\nits second line</li><li>two\nlazy line</li></ul><ol start=\"1990\"><li>The siege</li><li>The peace</li></ol><div class=\"atlas-md-table\"><table><thead><tr><th>who</th><th>where</th></tr></thead><tbody><tr><td><chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada</chip></td><td><chip id=\"b1000000-0000-4000-8000-000000000001\" icon=\"castle\">the harbour</chip></td></tr><tr><td>Wren</td><td>far</td></tr></tbody></table></div><blockquote><p>quoted</p></blockquote><p>lazy quote line</p><hr><pre><code>const a = \"&lt;b&gt;\";</code></pre><p><a href=\"https://example.com/p.png\" target=\"_blank\" rel=\"noopener noreferrer\">the map</a> and her</p><p>mail (a@b.c), a@b.c, top, x, d.</p><p>&lt;img src=x onerror=\"alert(1)\"&gt;&lt;script&gt;alert(1)&lt;/script&gt;  0  &amp; ' \"</p>",
+        "<p><chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada</chip> said\nthis, and Wren heard.</p><div class=\"atlas-md-table\"><table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table></div>"
+      ]
+    },
+    {
+      "name": "a world of hand ids",
+      "payload": {
+        "schema_version": 1,
+        "title": "page",
+        "intent": "show",
+        "theme": {},
+        "blocks": [
+          {
+            "id": "p0",
+            "kind": "prose",
+            "markdown": "[Kira](ow://character/kira) met Wren."
+          },
+          {
+            "id": "card-kira",
+            "kind": "element-card",
+            "elementId": "kira",
+            "variant": "compact",
+            "fields": []
+          }
+        ],
+        "elements": {
+          "kira": {
+            "name": "Kira",
+            "type": "character",
+            "fields": {}
+          }
+        }
+      },
+      "prose": [
+        "<p>Kira met Wren.</p>"
+      ]
+    }
+  ]
+}

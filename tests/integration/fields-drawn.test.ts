@@ -14,6 +14,7 @@ import { defaultRegistry } from '../../src/core/types';
 import type { Element } from '../../src/core/types';
 import type { FsFolderStore } from '../../src/store/folder-store-fs';
 import { isDrawnTextField } from '../../src/editor/field-schema';
+import { buildCompiledTree, renderProseFragment } from '../../src/middle/writing-compiled';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -42,11 +43,11 @@ const section = (el: Element, name = 'description'): HTMLElement => {
 };
 
 describe('which fields draw', () => {
-  it('the standard text fields, not the one-line ones, not story, not a machine field, not a custom field', () => {
+  it('the standard text fields and story, not the one-line ones, not a machine field, not a custom field', () => {
     expect(isDrawnTextField('character', 'description')).toBe(true);
     expect(isDrawnTextField('character', 'background')).toBe(true);
     for (const f of ['name', 'supertype', 'subtype', 'image_url']) expect(isDrawnTextField('character', f)).toBe(false);
-    expect(isDrawnTextField('narrative', 'story')).toBe(false);
+    expect(isDrawnTextField('narrative', 'story')).toBe(true);
     expect(isDrawnTextField('map', 'background_color')).toBe(false);
     expect(isDrawnTextField('pin', 'element_type')).toBe(false);
     expect(isDrawnTextField('zone', 'shape')).toBe(false);
@@ -160,12 +161,58 @@ describe('a drawn field', () => {
     expect(v.textContent).toBe('See gone.');
   });
 
+  it('an address that is not ow:// draws its label as text, even one naming an element of this world', async () => {
+    const { el, others } = await world({}, [{ type: 'character' as never, name: 'Kira' }]);
+    const kira = others[0];
+    const description = `[a](#/w/w-drawn/element/${kira.id}) [b](/w/w-drawn/character/${kira.id}) [c](./${kira.id}) [d](javascript:alert(1)) [e](data:text/html,x)`;
+    const v = section({ ...el, description } as Element).querySelector<HTMLElement>('.atlas-field-value')!;
+    expect(v.querySelector('a')).toBeNull();
+    expect(v.textContent).toBe('a b c d e');
+    // the same text with the ow:// address draws the chip: the row above refuses the address, not the element
+    const ow = section({ ...el, description: `[a](ow://character/${kira.id})` } as Element).querySelector<HTMLElement>('.atlas-field-value')!;
+    expect(ow.querySelector('a.atlas-element-chip')?.textContent).toBe('a');
+  });
+
   it('a stranger\'s HTML is text', async () => {
     const { el } = await world({ description: '<img src=x onerror="alert(1)"><script>alert(1)</script>[x](javascript:alert(1))' });
     const v = section(el).querySelector<HTMLElement>('.atlas-field-value')!;
     expect(v.querySelector('img, script, [onerror]')).toBeNull();
     expect(v.querySelector('a')).toBeNull();
     expect(v.textContent).toContain('<img src=x onerror="alert(1)">');
+  });
+
+  it('a story draws as every story reader reads it: a scene saved before 1.125.34 the same here and in the compiled view', async () => {
+    const { others } = await world({}, [{ type: 'character' as never, name: 'Kira' }]);
+    const L = `ow://character/${others[0].id}`;
+    const chip = (label: string) => ({ type: 'elementChip', attrs: { id: others[0].id, type: 'character', label } });
+    const t = (text: string, marks?: unknown[]) => ({ type: 'text', text, ...(marks ? { marks } : {}) });
+    const sidecar = { type: 'doc', content: [{ type: 'paragraph', content: [
+      chip('Kira [the elder]'), t(' met '), t('Ki]ra', [{ type: 'link', attrs: { href: `${L}@5` } }]), t(' and '), chip('Kira\\'), t(' left.'),
+    ] }] };
+    // The story as 1.125.33 and before wrote it: a chip's `]` escaped, its `\` not.
+    const OLD = `[Kira [the elder\\]](${L}) met [Ki]ra](${L}@5) and [Kira\\](${L}) left.`;
+    const scene = { id: '0193a1c2-7d3e-7f00-8a11-0000000005ce', type: 'narrative', name: 'the meeting', story: OLD, atlas_richtext_json: sidecar } as unknown as Element;
+    const elements = [...getState().data.elements, scene];
+    patchSlice('data', { elements });
+    const s = section(scene, 'story');
+    const v = s.querySelector<HTMLElement>('.atlas-field-value')!;
+    expect(v.classList.contains('atlas-field-value-drawn')).toBe(true);
+    const compiled = renderProseFragment(buildCompiledTree(scene, elements, 'w-drawn').prose, new Map(elements.map(e => [e.id, e])));
+    // Read as text, each chip as its id and label (the two views' chips differ in tag: an anchor here, a span there).
+    const read = (node: Node): string => {
+      if (node instanceof HTMLElement && node.classList.contains('atlas-element-chip')) return `[CHIP ${node.dataset.id}:${node.textContent}]`;
+      if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
+      return [...node.childNodes].map(read).join('');
+    };
+    // Each chip whole (the moment link's text is written raw, conv. 198, so it stays its source).
+    expect(read(v)).toBe(`[CHIP ${others[0].id}:Kira [the elder]] met [Ki]ra](${L}@5) and [CHIP ${others[0].id}:Kira\\] left.`);
+    expect(read(v)).toBe(read(compiled));
+    // The editor still opens on the story as stored.
+    const label = s.querySelector<HTMLElement>('.atlas-field-label')!;
+    label.focus();
+    label.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(document.querySelector<HTMLTextAreaElement>('.atlas-edit-popover textarea')?.value).toBe(OLD);
+    document.querySelector<HTMLElement>('.atlas-edit-popover-backdrop')?.remove();
   });
 
   it('a field that does not draw keeps its value as the door', async () => {
