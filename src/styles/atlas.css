@@ -13144,6 +13144,20 @@ a.atlas-share-map-pin { cursor: pointer; }
      dark case stays exactly what it inherited before. */
   color: var(--atlas-text);
 }
+/* The pin modal sits on body, outside the page and its mode, and draws a
+   description's Markdown and a meta line's marks: the prose and accent
+   families are restated for it too, dark (the re-pin above restates only the
+   text family), so its prose, a chip and a hovered chip read on its dark
+   floor whatever the app's theme. Values in step with :root. */
+.atlas-share-pin-modal {
+  --atlas-prose-text: #e0ddd6;
+  --atlas-prose-text-soft: rgba(224, 221, 214, 0.78);
+  --atlas-prose-link: #22d3ee;
+  --atlas-prose-link-underline: rgba(34, 211, 238, 0.55);
+  --atlas-accent-rgb: 34, 211, 238;
+  --atlas-cyan: #22d3ee;
+  --atlas-accent-text: #22d3ee;
+}
 
 .atlas-share-page-view[data-mode='dark'] {
   background: #0a0a0a; /* = the dark app --atlas-bg, so dark mode is unchanged */
@@ -13180,8 +13194,9 @@ a.atlas-share-map-pin { cursor: pointer; }
    Before, a dark app over a light page drew prose at 1.24:1 and a hovered
    chip at 1.57:1, and a light app over a dark page prose at 1.22:1 and a
    hovered chip at 2.58:1 (measured). Values in step with :root and its
-   light block. */
-.atlas-share-page-view[data-mode='dark'] .atlas-writing-compiled-prose {
+   light block. A card's meta line draws a short value's marks (a link, a
+   `code`) outside the prose wrapper, so it takes the same restatement. */
+.atlas-share-page-view[data-mode='dark'] :is(.atlas-writing-compiled-prose, .atlas-share-card-meta) {
   --atlas-ink-rgb: 255, 255, 255;
   --atlas-text: #e8e8e8;
   --atlas-text-soft: rgba(255, 255, 255, 0.72);
@@ -13194,7 +13209,7 @@ a.atlas-share-map-pin { cursor: pointer; }
   --atlas-cyan: #22d3ee;
   --atlas-accent-text: #22d3ee;
 }
-.atlas-share-page-view[data-mode='light'] .atlas-writing-compiled-prose {
+.atlas-share-page-view[data-mode='light'] :is(.atlas-writing-compiled-prose, .atlas-share-card-meta) {
   --atlas-ink-rgb: 28, 27, 24;
   --atlas-text: #1c1b18;
   --atlas-text-soft: rgba(28, 27, 24, 0.78);
@@ -13207,9 +13222,11 @@ a.atlas-share-map-pin { cursor: pointer; }
   --atlas-cyan: #0e7490;
   --atlas-accent-text: #155e75;
 }
-/* A web link in the preview's story takes the page mode's link colour, not
-   the browser's, which follows the app's colour scheme. */
-.atlas-share-page-view .atlas-writing-compiled-prose a:not(.atlas-element-chip) {
+/* A web link in the preview's story, a card's drawn text, its meta line and
+   the pin modal takes the page mode's link colour (the modal's own, dark),
+   not the browser's, which follows the app's colour scheme. */
+.atlas-share-page-view :is(.atlas-writing-compiled-prose, .atlas-share-card-meta) a:not(.atlas-element-chip),
+.atlas-share-pin-modal :is(.atlas-writing-compiled-prose, .atlas-share-card-meta) a:not(.atlas-element-chip) {
   color: var(--atlas-prose-link);
 }
 
@@ -15750,6 +15767,47 @@ a.atlas-share-map-pin { cursor: pointer; }
   white-space: pre-wrap;
 }
 .atlas-writing-compiled-prose th { font-weight: 700; }
+
+/* A card's and a modal's drawn text (a field's Markdown, in the share
+   preview, the builder's card and the pin modal): the value's own size and
+   ink, not a story's 15px. On a card 12px / 1.5 in the text ink, the drawing
+   a block child of the value's flex row (made for chips) so its paragraphs
+   never sit side by side; a modal's description 12.5px / 1.55 in the soft
+   ink, its look before it drew (one element holds both classes, which tie in
+   specificity: this compound rule states it). Headings at that scale, bold:
+   `#` 1px over the body (13px on a card, 13.5px in a modal), `##` and deeper
+   the body's size. First and last block margins zero, paragraphs a line
+   apart, blocks 6px apart. The page viewer's sheet holds the same, at its
+   14px (show `styles.css`, "A card's and a modal's drawn text"). */
+.atlas-share-card-field-value > .atlas-writing-compiled-prose {
+  flex: 1 1 100%;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--atlas-text);
+  font-family: inherit;
+  letter-spacing: inherit;
+}
+.atlas-share-pin-modal-desc.atlas-writing-compiled-prose {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--atlas-text-soft, rgba(var(--atlas-ink-rgb), 0.72));
+  font-family: inherit;
+  letter-spacing: inherit;
+}
+:is(.atlas-share-card-field-value > .atlas-writing-compiled-prose, .atlas-share-pin-modal-desc.atlas-writing-compiled-prose) > :first-child { margin-top: 0; }
+:is(.atlas-share-card-field-value > .atlas-writing-compiled-prose, .atlas-share-pin-modal-desc.atlas-writing-compiled-prose) > :last-child { margin-bottom: 0; }
+:is(.atlas-share-card-field-value > .atlas-writing-compiled-prose, .atlas-share-pin-modal-desc.atlas-writing-compiled-prose) p { margin: 0 0 1.5em; }
+:is(.atlas-share-card-field-value > .atlas-writing-compiled-prose, .atlas-share-pin-modal-desc.atlas-writing-compiled-prose) :is(h3, h4, h5, h6) {
+  font-size: 1em;
+  line-height: 1.4;
+  margin: 8px 0 4px;
+}
+:is(.atlas-share-card-field-value > .atlas-writing-compiled-prose, .atlas-share-pin-modal-desc.atlas-writing-compiled-prose) h3 { font-size: calc(1em + 1px); }
+:is(.atlas-share-card-field-value > .atlas-writing-compiled-prose, .atlas-share-pin-modal-desc.atlas-writing-compiled-prose) :is(ul, ol, blockquote, pre, .atlas-md-table) { margin: 0 0 6px; }
+:is(.atlas-share-card-field-value > .atlas-writing-compiled-prose, .atlas-share-pin-modal-desc.atlas-writing-compiled-prose) :is(ul, ol) { padding-left: 18px; }
+:is(.atlas-share-card-field-value > .atlas-writing-compiled-prose, .atlas-share-pin-modal-desc.atlas-writing-compiled-prose) ol[start] { padding-left: 2px; }
+:is(.atlas-share-card-field-value > .atlas-writing-compiled-prose, .atlas-share-pin-modal-desc.atlas-writing-compiled-prose) hr { margin: 8px 0; }
 
 .atlas-writing-compiled-empty {
   font-size: 12.5px;

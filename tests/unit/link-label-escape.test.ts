@@ -192,9 +192,11 @@ describe('done when 2: a scene saved before 1.125.34 opens and publishes from it
     expect(drawn.textContent).toBe('Kira [the elder] met [Ki]ra]() and Kira\\ left.');
   });
 
-  // A card draws a field's text as written, Markdown marks and all (the code gate's S1: a plain field is not
-  // Markdown, so nothing in it is unescaped); the story it holds is the sidecar written now.
-  it('a full card of the scene: its story field reads the sidecar as written now, drawn as text', () => {
+  // A CHANGED ROW (1.125.93): a card draws a drawn field's Markdown as stories do, so the escapes the sidecar
+  // wrote read as their characters; until 1.125.93 a card showed the field as written, `\[` and all. The story
+  // it holds is still the sidecar written now, and one line of 48 drawn characters or fewer sits in the meta line.
+  // Do not set this back to the text as written: an undrawn field (a custom one) is the field that keeps it.
+  it('a full card of the scene: its story field reads the sidecar as written now, drawn as Markdown', () => {
     const SCENE = 'd1000000-0000-0000-0000-000000000001';
     const elements = [
       el(ID, 'The elder'),
@@ -206,9 +208,11 @@ describe('done when 2: a scene saved before 1.125.34 opens and publishes from it
       atlas_page_blocks: [card], atlas_page_refs: [SCENE],
     } as unknown as Element, elements);
     expect(JSON.stringify(payload)).not.toContain(ID);
+    expect(payload.elements[SCENE].fields.story).toBe('Kira \\[the elder\\] met [Ki]ra]() and Kira\\\\ left.');
     const drawn = renderPayloadCard(payload.blocks[0] as ElementCardBlock, payload.elements);
-    expect(drawn.querySelector('.atlas-share-card-field-value')?.textContent)
-      .toBe('Kira \\[the elder\\] met [Ki]ra]() and Kira\\\\ left.');
+    const item = drawn.querySelector<HTMLElement>('.atlas-share-card-meta-item');
+    expect(item?.title).toBe('Story');
+    expect(item?.textContent).toBe('Kira [the elder] met [Ki]ra]() and Kira\\ left.');
   });
 
   it('the compiled view and its word count read the sidecar as written now', () => {

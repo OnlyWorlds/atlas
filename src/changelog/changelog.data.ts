@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.93',
+    date: '2026-12-16',
+    theme: 'Cards and pop-ups on a published page read as written',
+    entries: [
+      {
+        id: 'cards-draw-markdown',
+        title: 'A published page\'s cards and pop-ups now draw the Markdown their text holds, as stories do',
+        body: 'On a published page and in the share preview, a card\'s description and other text fields, a short value beside the card\'s name, and the description in the pop-up a map pin or a collection opens now show their Markdown drawn: bold, a list, a table and a web link read as they do in a story, and an escaped character shows as itself. A link to another element still shows as its words. A short value that draws as a list, a heading or a quote moves to its own labelled row, and one that draws nothing, such as a lone - or ---, stays as you typed it. A blank field no longer shows an empty row. The description on an element you only know of draws as an element\'s description does. A line\'s leading spaces are no longer drawn, and a link wrapped around a picture reads as one link. A picture shows as a link to it and is never loaded.',
+        tags: ['sharing'],
+      },
+    ],
+  },
+  {
     version: '1.125.92',
     date: '2026-12-16',
     theme: 'Stories read as written, here and on published pages',

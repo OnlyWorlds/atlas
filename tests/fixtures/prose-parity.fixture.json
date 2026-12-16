@@ -1,6 +1,6 @@
 {
-  "about": "Published payloads (built by Atlas's buildPagePayload) and what each prose block and circle entry draws, in a canonical form: a chip is <chip id icon>label</chip>. Atlas's preview (tests/unit/prose-parity.test.ts) and the page viewer (OnlyWorlds/show-tool, scripts/check-prose.mjs) both read this one file; written by the first with ATLAS_WRITE_PROSE_PARITY=1.",
-  "sdk": "4.259.1",
+  "about": "Published payloads (built by Atlas's buildPagePayload), what each prose block and circle entry draws, and where each card and modal field sits and what it draws (cardFieldPlace), in a canonical form: a chip is <chip id icon>label</chip>. Atlas's preview (tests/unit/prose-parity.test.ts) and the page viewer (OnlyWorlds/show-tool, scripts/check-prose.mjs) both read this one file; written by the first with ATLAS_WRITE_PROSE_PARITY=1.",
+  "sdk": "4.261.0",
   "cases": [
     {
       "name": "a world of UUIDs: every address form, an undisclosed link, every mark, a circle",
@@ -86,6 +86,11 @@
             "markdown": "[q](https://a.test/?x=<y>) came."
           },
           {
+            "id": "p15",
+            "kind": "prose",
+            "markdown": "[![the map](https://example.com/p.png) Ada](ow://character/a1000000-0000-4000-8000-000000000001) came."
+          },
+          {
             "id": "marks",
             "kind": "prose",
             "markdown": "# The coast\n\n## Its people\n\n#### Deep heading\n\n**Bold**, *italic*, _under_, __init__, ~~struck~~, `code <b>` and [Ada](ow://character/a1000000-0000-4000-8000-000000000001).\nRoses are red\nViolets are blue\nA hard break  \nand a backslash one\\\nend.\n\n- one item\n  its second line\n- two\nlazy line\n\n1990. The siege\n1991. The peace\n\n| who | where |\n|---|:-:|\n| [Ada](ow://character/a1000000-0000-4000-8000-000000000001) | [the harbour](ow://location/b1000000-0000-4000-8000-000000000001) |\n| Wren | far |\n\n> quoted\nlazy quote line\n\n***\n\n```js\nconst a = \"<b>\";\n```\n\n![the map](https://example.com/p.png) and ![her](ow://character/a1000000-0000-4000-8000-000000000001)\n\n[mail](mailto:a@b.c), [a@b.c](mailto:a@b.c), [top](#top), [x](javascript:alert(1)), [d](data:text/html,x).\n\n<img src=x onerror=\"alert(1)\"><script>alert(1)</script>  0  & ' \""
@@ -159,9 +164,11 @@
         "<p>Quill came.</p>",
         "<p>a b and <chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada</chip> came.</p>",
         "<p><a href=\"https://a.test/?x=<y>\" target=\"_blank\" rel=\"noopener noreferrer\">q</a> came.</p>",
+        "<p><chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">the map Ada</chip> came.</p>",
         "<h3>The coast</h3><h4>Its people</h4><h6>Deep heading</h6><p><strong>Bold</strong>, <em>italic</em>, <em>under</em>, <strong>init</strong>, <del>struck</del>, <code>code &lt;b&gt;</code> and <chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada</chip>.\nRoses are red\nViolets are blue\nA hard break<br>and a backslash one<br>end.</p><ul><li>one item\nits second line</li><li>two\nlazy line</li></ul><ol start=\"1990\"><li>The siege</li><li>The peace</li></ol><div class=\"atlas-md-table\"><table><thead><tr><th>who</th><th>where</th></tr></thead><tbody><tr><td><chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada</chip></td><td><chip id=\"b1000000-0000-4000-8000-000000000001\" icon=\"castle\">the harbour</chip></td></tr><tr><td>Wren</td><td>far</td></tr></tbody></table></div><blockquote><p>quoted</p></blockquote><p>lazy quote line</p><hr><pre><code>const a = \"&lt;b&gt;\";</code></pre><p><a href=\"https://example.com/p.png\" target=\"_blank\" rel=\"noopener noreferrer\">the map</a> and her</p><p>mail (a@b.c), a@b.c, top, x, d.</p><p>&lt;img src=x onerror=\"alert(1)\"&gt;&lt;script&gt;alert(1)&lt;/script&gt;  0  &amp; ' \"</p>",
         "<p><chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada</chip> said\nthis, and Wren heard.</p><div class=\"atlas-md-table\"><table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table></div>"
-      ]
+      ],
+      "fields": []
     },
     {
       "name": "a world of hand ids",
@@ -194,6 +201,332 @@
       },
       "prose": [
         "<p>Kira met Wren.</p>"
+      ],
+      "fields": []
+    },
+    {
+      "name": "cards and modals: every mark, each short kind, a blank field, undrawn text, a number, tokens",
+      "payload": {
+        "schema_version": 1,
+        "title": "page",
+        "intent": "show",
+        "theme": {},
+        "blocks": [
+          {
+            "id": "card-kira",
+            "kind": "element-card",
+            "elementId": "d1000000-0000-4000-8000-000000000001",
+            "variant": "full",
+            "fields": [
+              "description",
+              "physicality",
+              "mentality",
+              "background",
+              "motivations",
+              "reputation",
+              "height",
+              "friends",
+              "supertype",
+              "x_notes"
+            ]
+          },
+          {
+            "id": "card-a",
+            "kind": "element-card",
+            "elementId": "d2000000-0000-4000-8000-000000000001",
+            "variant": "full",
+            "fields": [
+              "description",
+              "physicality",
+              "mentality",
+              "background",
+              "motivations",
+              "reputation"
+            ]
+          },
+          {
+            "id": "card-b",
+            "kind": "element-card",
+            "elementId": "d2000000-0000-4000-8000-000000000002",
+            "variant": "full",
+            "fields": [
+              "description",
+              "physicality",
+              "mentality",
+              "background",
+              "motivations",
+              "reputation"
+            ]
+          },
+          {
+            "id": "card-c",
+            "kind": "element-card",
+            "elementId": "d2000000-0000-4000-8000-000000000003",
+            "variant": "full",
+            "fields": [
+              "description",
+              "physicality",
+              "mentality",
+              "background",
+              "motivations",
+              "reputation"
+            ]
+          },
+          {
+            "id": "card-ada",
+            "kind": "element-card",
+            "elementId": "a1000000-0000-4000-8000-000000000001",
+            "variant": "compact",
+            "fields": []
+          },
+          {
+            "id": "all",
+            "kind": "collection",
+            "elementIds": [
+              "d1000000-0000-4000-8000-000000000001",
+              "d2000000-0000-4000-8000-000000000001",
+              "d2000000-0000-4000-8000-000000000002",
+              "d2000000-0000-4000-8000-000000000003"
+            ]
+          }
+        ],
+        "elements": {
+          "d1000000-0000-4000-8000-000000000001": {
+            "name": "Kira",
+            "type": "character",
+            "fields": {
+              "description": "# Kira of the coast\n\n**Bold**, *italic*, ~~struck~~ and `code <b>`.\n\n- one\n- two\n\n| who | where |\n|---|---|\n| Ada | the harbour |\n\nA [web link](https://example.com/about), Ada and Wren.\n\n![the map](https://example.com/p.png) Wren\n\n<img src=x onerror=\"alert(1)\"><script>alert(1)</script> [x](javascript:alert(1)) \\[kept\\]",
+              "physicality": "Tall, *scarred*",
+              "mentality": "-",
+              "background": "1984. Founded",
+              "motivations": "**Calm, patient, and slow to anger with strangers**",
+              "reputation": "**Calm**",
+              "height": 180,
+              "friends": [
+                {
+                  "text": "Ada",
+                  "ref": "a1000000-0000-4000-8000-000000000001"
+                },
+                {
+                  "text": "Wren"
+                }
+              ],
+              "supertype": "**not** drawn",
+              "x_notes": "# raw, *as typed*"
+            }
+          },
+          "d2000000-0000-4000-8000-000000000001": {
+            "name": "Lone A",
+            "type": "character",
+            "fields": {
+              "description": "-",
+              "physicality": "*",
+              "mentality": "1.",
+              "background": "#",
+              "motivations": ">",
+              "reputation": "---"
+            }
+          },
+          "d2000000-0000-4000-8000-000000000002": {
+            "name": "Lone B",
+            "type": "character",
+            "fields": {
+              "description": "---",
+              "physicality": "***",
+              "mentality": "```",
+              "background": "[](https://x.test)",
+              "motivations": "a\nb",
+              "reputation": "R&D"
+            }
+          },
+          "d2000000-0000-4000-8000-000000000003": {
+            "name": "Lone C",
+            "type": "character",
+            "fields": {
+              "description": "Line one\n  line two",
+              "physicality": " ",
+              "mentality": "-\n-\n-",
+              "background": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "motivations": "# Heading",
+              "reputation": "> quoted"
+            }
+          },
+          "a1000000-0000-4000-8000-000000000001": {
+            "name": "Ada",
+            "type": "character",
+            "fields": {}
+          }
+        }
+      },
+      "prose": [],
+      "fields": [
+        {
+          "element": "d1000000-0000-4000-8000-000000000001",
+          "field": "description",
+          "place": "plain",
+          "html": "<h3>Kira of the coast</h3><p><strong>Bold</strong>, <em>italic</em>, <del>struck</del> and <code>code &lt;b&gt;</code>.</p><ul><li>one</li><li>two</li></ul><div class=\"atlas-md-table\"><table><thead><tr><th>who</th><th>where</th></tr></thead><tbody><tr><td>Ada</td><td>the harbour</td></tr></tbody></table></div><p>A <a href=\"https://example.com/about\" target=\"_blank\" rel=\"noopener noreferrer\">web link</a>, Ada and Wren.</p><p><a href=\"https://example.com/p.png\" target=\"_blank\" rel=\"noopener noreferrer\">the map</a> Wren</p><p>&lt;img src=x onerror=\"alert(1)\"&gt;&lt;script&gt;alert(1)&lt;/script&gt; x [kept]</p>"
+        },
+        {
+          "element": "d1000000-0000-4000-8000-000000000001",
+          "field": "physicality",
+          "place": "meta",
+          "html": "Tall, <em>scarred</em>"
+        },
+        {
+          "element": "d1000000-0000-4000-8000-000000000001",
+          "field": "mentality",
+          "place": "text",
+          "textPlace": "meta"
+        },
+        {
+          "element": "d1000000-0000-4000-8000-000000000001",
+          "field": "background",
+          "place": "row",
+          "html": "<ol start=\"1984\"><li>Founded</li></ol>"
+        },
+        {
+          "element": "d1000000-0000-4000-8000-000000000001",
+          "field": "motivations",
+          "place": "meta",
+          "html": "<strong>Calm, patient, and slow to anger with strangers</strong>"
+        },
+        {
+          "element": "d1000000-0000-4000-8000-000000000001",
+          "field": "reputation",
+          "place": "meta",
+          "html": "<strong>Calm</strong>"
+        },
+        {
+          "element": "d1000000-0000-4000-8000-000000000001",
+          "field": "height",
+          "place": "undrawn",
+          "textPlace": "meta"
+        },
+        {
+          "element": "d1000000-0000-4000-8000-000000000001",
+          "field": "friends",
+          "place": "undrawn",
+          "textPlace": "row"
+        },
+        {
+          "element": "d1000000-0000-4000-8000-000000000001",
+          "field": "supertype",
+          "place": "undrawn",
+          "textPlace": "meta"
+        },
+        {
+          "element": "d1000000-0000-4000-8000-000000000001",
+          "field": "x_notes",
+          "place": "undrawn",
+          "textPlace": "meta"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000001",
+          "field": "description",
+          "place": "text",
+          "textPlace": "plain"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000001",
+          "field": "physicality",
+          "place": "text",
+          "textPlace": "meta"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000001",
+          "field": "mentality",
+          "place": "text",
+          "textPlace": "meta"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000001",
+          "field": "background",
+          "place": "text",
+          "textPlace": "meta"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000001",
+          "field": "motivations",
+          "place": "text",
+          "textPlace": "meta"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000001",
+          "field": "reputation",
+          "place": "text",
+          "textPlace": "meta"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000002",
+          "field": "description",
+          "place": "text",
+          "textPlace": "plain"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000002",
+          "field": "physicality",
+          "place": "text",
+          "textPlace": "meta"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000002",
+          "field": "mentality",
+          "place": "text",
+          "textPlace": "meta"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000002",
+          "field": "background",
+          "place": "text",
+          "textPlace": "meta"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000002",
+          "field": "motivations",
+          "place": "row",
+          "html": "<p>a\nb</p>"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000002",
+          "field": "reputation",
+          "place": "meta",
+          "html": "R&amp;D"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000003",
+          "field": "description",
+          "place": "plain",
+          "html": "<p>Line one\nline two</p>"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000003",
+          "field": "physicality",
+          "place": "blank"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000003",
+          "field": "mentality",
+          "place": "text",
+          "textPlace": "row"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000003",
+          "field": "background",
+          "place": "row",
+          "html": "<p>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</p>"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000003",
+          "field": "motivations",
+          "place": "row",
+          "html": "<h3>Heading</h3>"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000003",
+          "field": "reputation",
+          "place": "row",
+          "html": "<blockquote><p>quoted</p></blockquote>"
+        }
       ]
     }
   ]

@@ -6,6 +6,8 @@ import { describe, it, expect } from 'vitest';
 import { escapeText, escapeAttr, isHexColour, hexColourOr, finiteOr } from '../../src/core/dom-utils';
 import { parseWorldStyles } from '../../src/core/world-styles';
 import { renderProseFragment } from '../../src/middle/writing-compiled';
+import { renderPayloadCard, openPinModal } from '../../src/middle/share-page-render';
+import type { PayloadElementEntry } from '../../src/core/share-payload';
 
 describe('escapeText is safe in attribute values and total', () => {
   it('escapes quotes, so a value cannot break out of attr="…"', () => {
@@ -101,5 +103,27 @@ describe('compiled prose links', () => {
       expect(el.querySelector('img, script, a, [onerror]')).toBeNull();
       expect(el.textContent).toBe('<img src=x onerror="alert(1)"> <script>alert(1)</script> x  0  0');
     }
+  });
+
+  // A published card and its modal draw a drawn field's Markdown (1.125.93): the same text in a card's row, a
+  // meta value and a modal's description is text, in each place, never an element or a link of its own.
+  it('a card field, a meta value and a modal description holding <img onerror>, <script>, a javascript: link and the marker characters draw them as text', () => {
+    const hostile = '<img src=x onerror="alert(1)"> <script>alert(1)</script> [x](javascript:alert(1))  0 ';
+    const short = '<b onclick=x>[x](javascript:1)';
+    const ID = 'a1000000-0000-4000-8000-000000000001';
+    const entry: PayloadElementEntry = { name: 'Ann', type: 'character', fields: { description: hostile, background: hostile, physicality: short } };
+    const elements = { [ID]: entry };
+    const card = renderPayloadCard({ id: 'b', kind: 'element-card', elementId: ID, variant: 'full', fields: ['description', 'background', 'physicality'] }, elements);
+    openPinModal(entry, elements);
+    const modal = document.querySelector<HTMLElement>('.atlas-share-pin-modal')!;
+    for (const host of [card, modal]) {
+      expect(host.querySelector('img, script, a, b, [onerror], [onclick]')).toBeNull();
+      const meta = host.querySelector<HTMLElement>('.atlas-share-card-meta-item')!;
+      expect(meta.textContent).toBe('<b onclick=x>x');
+      const drawn = [...host.querySelectorAll<HTMLElement>('.atlas-writing-compiled-prose')];
+      expect(drawn).toHaveLength(2);
+      for (const d of drawn) expect(d.textContent).toBe('<img src=x onerror="alert(1)"> <script>alert(1)</script> x  0 ');
+    }
+    document.querySelector('.atlas-share-pin-modal-overlay')!.remove();
   });
 });

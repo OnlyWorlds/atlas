@@ -13,7 +13,7 @@ import { getState, patchSlice } from '../../src/core/state';
 import { defaultRegistry } from '../../src/core/types';
 import type { Element } from '../../src/core/types';
 import type { FsFolderStore } from '../../src/store/folder-store-fs';
-import { isDrawnTextField } from '../../src/editor/field-schema';
+import { isMarkdownField } from '@onlyworlds/sdk';
 import { buildCompiledTree, renderProseFragment } from '../../src/middle/writing-compiled';
 
 afterEach(() => {
@@ -42,17 +42,22 @@ const section = (el: Element, name = 'description'): HTMLElement => {
   return s;
 };
 
-describe('which fields draw', () => {
+describe('which fields draw (the SDK\'s isMarkdownField, read by every reader that draws a field)', () => {
   it('the standard text fields and story, not the one-line ones, not a machine field, not a custom field', () => {
-    expect(isDrawnTextField('character', 'description')).toBe(true);
-    expect(isDrawnTextField('character', 'background')).toBe(true);
-    for (const f of ['name', 'supertype', 'subtype', 'image_url']) expect(isDrawnTextField('character', f)).toBe(false);
-    expect(isDrawnTextField('narrative', 'story')).toBe(true);
-    expect(isDrawnTextField('map', 'background_color')).toBe(false);
-    expect(isDrawnTextField('pin', 'element_type')).toBe(false);
-    expect(isDrawnTextField('zone', 'shape')).toBe(false);
-    expect(isDrawnTextField('character', 'x_notes')).toBe(false);
-    expect(isDrawnTextField('character', 'birth_date')).toBe(false);
+    expect(isMarkdownField('character', 'description')).toBe(true);
+    expect(isMarkdownField('character', 'background')).toBe(true);
+    for (const f of ['name', 'supertype', 'subtype', 'image_url']) expect(isMarkdownField('character', f)).toBe(false);
+    expect(isMarkdownField('narrative', 'story')).toBe(true);
+    expect(isMarkdownField('map', 'background_color')).toBe(false);
+    expect(isMarkdownField('pin', 'element_type')).toBe(false);
+    expect(isMarkdownField('zone', 'shape')).toBe(false);
+    expect(isMarkdownField('character', 'x_notes')).toBe(false);
+    expect(isMarkdownField('character', 'birth_date')).toBe(false);
+    // An own-key read: a name every object answers to is no type and no field (a page's payload is untrusted).
+    for (const name of ['__proto__', 'constructor', 'toString']) {
+      expect(isMarkdownField(name, 'description')).toBe(false);
+      expect(isMarkdownField('character', name)).toBe(false);
+    }
   });
 });
 
@@ -69,10 +74,12 @@ describe('a drawn field', () => {
     expect(v.hasAttribute('aria-label')).toBe(false);
   });
 
-  it('a plain multi-line value keeps its lines and spaces', async () => {
-    const { el } = await world({ description: 'Line one\nLine two\n  indented' });
+  // A CHANGED ROW (SDK 4.260.1, pinned in 1.125.93): a paragraph line's leading spaces and tabs are not drawn,
+  // as CommonMark reads them; the spaces inside a line stay. Until 1.125.93 the renderer kept them.
+  it('a plain multi-line value keeps its lines and the spaces inside them; a line\'s leading spaces are not drawn', async () => {
+    const { el } = await world({ description: 'Line one\nLine  two\n  indented' });
     const v = section(el).querySelector<HTMLElement>('.atlas-field-value')!;
-    expect(v.querySelector('p')?.textContent).toBe('Line one\nLine two\n  indented');
+    expect(v.querySelector('p')?.textContent).toBe('Line one\nLine  two\nindented');
   });
 
   it('its label is the door: a button named for the press, Enter opens the editor with the text as written', async () => {

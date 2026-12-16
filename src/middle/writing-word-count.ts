@@ -14,7 +14,39 @@
  * in, because a linked name is a word on the page.
  */
 
-import { markdownLinkSpans, unescapeLinkLabel } from '../core/markdown-link-label';
+import { markdownLinkSpansHeld, type MarkdownLink } from '../core/markdown-link-label';
+
+/** Every ASCII punctuation mark, the characters a backslash escapes in CommonMark (the SDK renderer's set). */
+const ASCII_PUNCT = new Set('!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~');
+
+/** A backslash before an ASCII punctuation mark read as the mark, as the renderer reads a label. */
+function unescapePunct(text: string): string {
+  let out = '';
+  for (let k = 0; k < text.length; k++) {
+    const c = text[k];
+    if (c === '\\' && k + 1 < text.length && ASCII_PUNCT.has(text[k + 1])) {
+      out += text[k + 1];
+      k++;
+    } else out += c;
+  }
+  return out;
+}
+
+/**
+ * A link's label as the renderer draws it (the SDK's `labelSource`, which it
+ * does not export): an image the label holds reads as its own label, its alt
+ * text, so a titled image inside a link counts its alt text and never its
+ * title or its address.
+ */
+function labelSource(text: string, l: MarkdownLink, images: Map<MarkdownLink, MarkdownLink[]>): string {
+  let out = '';
+  let at = l.labelStart;
+  for (const img of images.get(l) ?? []) {
+    out += unescapePunct(text.slice(at, img.start - 1)) + labelSource(text, img, images);
+    at = img.end;
+  }
+  return out + unescapePunct(text.slice(at, l.labelEnd));
+}
 
 /**
  * Count words in already-plain text. Whitespace-delimited, empty is zero.
@@ -46,11 +78,13 @@ export function markdownToPlainText(markdown: string): string {
   // Links, ow:// chips included — keep the label, drop the target. Taken by
   // the grammar before anything else, as the renderer takes them (1.125.34): a
   // target can contain characters the emphasis rules would otherwise chew,
-  // and the label is read unescaped.
+  // and the label is read as the renderer reads it (`labelSource`: an image
+  // inside it as its alt text, every ASCII punctuation escape as its mark).
   let linked = '';
   let last = 0;
-  for (const l of markdownLinkSpans(s)) {
-    linked += s.slice(last, l.start) + hold(unescapeLinkLabel(s.slice(l.labelStart, l.labelEnd)));
+  const read = markdownLinkSpansHeld(s);
+  for (const l of read.links) {
+    linked += s.slice(last, l.start) + hold(labelSource(s, l, read.images));
     last = l.end;
   }
   s = linked + s.slice(last);

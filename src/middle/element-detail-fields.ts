@@ -34,7 +34,7 @@ import { AliasesEditModal } from '../ui/aliases-edit-modal';
 import { toastManager } from '../ui/toast-manager';
 import { showProblem } from '../ui/problem-fixes';
 import type { FieldMeta, SectionLayout } from '../editor/field-schema';
-import { isIntegerField, isDrawnTextField } from '../editor/field-schema';
+import { isIntegerField } from '../editor/field-schema';
 import { elementIndex } from '../core/strand';
 import { storyForReaders } from './writing-workspace-markdown';
 import { reportGesture } from '../ui/guide-note';
@@ -49,7 +49,7 @@ import { getEditorSettings } from '../registry/registry';
 import { suggestionsForField, reservedValueHint } from '../core/taxonomy';
 import { styleValueHint } from '../core/world-styles';
 import { CALENDAR_WORD, resolveCalendarLens, type WorldCalendar } from '../core/calendar-lens';
-import { fieldLabel, formatStep, markdownToHtml, readOwHref } from '@onlyworlds/sdk';
+import { fieldLabel, formatStep, isMarkdownField, markdownToHtml, readOwHref } from '@onlyworlds/sdk';
 import { fieldHint } from '../editor/field-hint';
 import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
 
@@ -275,7 +275,7 @@ function renderField(meta: FieldMeta, el: Element): HTMLElement {
   // The standard's text fields draw their Markdown (a text field MAY hold
   // CommonMark): the value is content, not a button, and the field's label
   // is the door to its editor. The editor still takes the text as written.
-  const drawn = isDrawnTextField(el.type, meta.name) && (raw === undefined || raw === null || typeof raw === 'string');
+  const drawn = isMarkdownField(el.type, meta.name) && (raw === undefined || raw === null || typeof raw === 'string');
   if (drawn && !isEmpty && typeof raw === 'string') {
     valueEl.classList.add('atlas-field-value-drawn');
     // A story is drawn as every story reader reads it (conv. 198): a scene saved
@@ -792,7 +792,7 @@ async function saveKeepingFocus(row: HTMLElement, fieldName: string, save: () =>
 }
 
 /** An element's link drawn in a field's text: the element by id in this world, the writer's label (the label law), else the label as text. */
-function drawElementLink(address: string, labelHtml: string): string | null {
+export function drawElementLink(address: string, labelHtml: string): string | null {
   const index = elementIndex(getState().data.elements);
   const link = readOwHref(address, id => index.has(id));
   const worldId = getState().active?.worldId;
@@ -803,7 +803,7 @@ function drawElementLink(address: string, labelHtml: string): string | null {
 }
 
 /** A press on an element's link in a field's text: that element, here (a key press puts focus on its page's name). */
-function openDrawnElementLink(link: HTMLElement, fromKey: boolean): void {
+export function openDrawnElementLink(link: HTMLElement, fromKey: boolean): void {
   const id = link.dataset.id;
   const worldId = getState().active?.worldId;
   if (!id || !worldId) return;

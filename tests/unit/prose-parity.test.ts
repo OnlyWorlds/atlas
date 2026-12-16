@@ -34,12 +34,17 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { ELEMENT_ICONS } from '@onlyworlds/sdk';
-import { buildPagePayload, type PagePayload } from '../../src/core/share-payload';
-import { renderPayloadPage } from '../../src/middle/share-page-render';
+import { buildPagePayload, type PagePayload, type PayloadElementEntry } from '../../src/core/share-payload';
+import {
+  renderPayloadPage, renderPayloadCard, openPinModal, cardFieldPlace, isBlankValue, isInlineScalarValue,
+} from '../../src/middle/share-page-render';
+import { proseFragmentHtml } from '../../src/middle/writing-compiled';
+import { humanizeFieldName } from '../../src/middle/element-detail-fields';
+import type { ElementCardBlock } from '../../src/core/sharing';
 import type { Element } from '../../src/core/types';
 
 const FIXTURE = resolve(__dirname, '../fixtures/prose-parity.fixture.json');
-const SDK_VERSION = '4.259.1';
+const SDK_VERSION = '4.261.0';
 
 const ADA = 'a1000000-0000-4000-8000-000000000001';
 const WREN = 'a2000000-0000-4000-8000-000000000002';
@@ -117,6 +122,7 @@ const ADDRESS_FORMS: Array<[string, string]> = [
   ['an element held in capitals, linked in lowercase', `[Quill](ow://character/${QUILL_HELD.toLowerCase()}) came.`],
   ['a no-break space', 'a\u00A0b and [Ada](ow://character/' + ADA + ')\u00A0came.'],
   ['angle brackets in a web address', '[q](https://a.test/?x=<y>) came.'],
+  ['a link holding an image', `[![the map](https://example.com/p.png) Ada](ow://character/${ADA}) came.`],
 ];
 
 function uuidWorld(): { page: Element; elements: Element[] } {
@@ -152,9 +158,86 @@ function handIdWorld(): { page: Element; elements: Element[] } {
   return { page: page('f2000000-0000-4000-8000-000000000002', blocks, ['kira']), elements };
 }
 
+const KIRA = 'd1000000-0000-4000-8000-000000000001';
+const LONE_A = 'd2000000-0000-4000-8000-000000000001';
+const LONE_B = 'd2000000-0000-4000-8000-000000000002';
+const LONE_C = 'd2000000-0000-4000-8000-000000000003';
+
+/** A card's description holding every mark, links to an element on the page and to one left off, a picture, and what never draws. */
+const CARD_MARKS = [
+  '# Kira of the coast',
+  '',
+  '**Bold**, *italic*, ~~struck~~ and `code <b>`.',
+  '',
+  '- one',
+  '- two',
+  '',
+  '| who | where |',
+  '|---|---|',
+  '| Ada | the harbour |',
+  '',
+  `A [web link](https://example.com/about), [Ada](ow://character/${ADA}) and [Wren](ow://character/${WREN}).`,
+  '',
+  `[![the map](https://example.com/p.png) Wren](ow://character/${WREN})`,
+  '',
+  '<img src=x onerror="alert(1)"><script>alert(1)</script> [x](javascript:alert(1)) \\[kept\\]',
+].join('\n');
+
+/**
+ * Cards and modals (1.125.93): a full card of each element and a collection of them (each cell opens its modal),
+ * the fields holding every short kind the meta line decides on, a blank field after
+ * the scrub, an undrawn field holding marks, a number and a token list.
+ */
+function cardWorld(): { page: Element; elements: Element[] } {
+  const elements = [
+    el(ADA, 'Ada'),
+    el(WREN, 'Wren'),
+    el(KIRA, 'Kira', 'character', {
+      description: CARD_MARKS,
+      physicality: 'Tall, *scarred*',
+      mentality: '-',
+      background: '1984. Founded',
+      motivations: '**Calm, patient, and slow to anger with strangers**',
+      reputation: '**Calm**',
+      height: 180,
+      friends: [ADA, WREN],
+      supertype: '**not** drawn',
+      x_notes: '# raw, *as typed*',
+    }),
+    el(LONE_A, 'Lone A', 'character', {
+      description: '-', physicality: '*', mentality: '1.', background: '#', motivations: '>', reputation: '---',
+    }),
+    el(LONE_B, 'Lone B', 'character', {
+      description: '---', physicality: '***', mentality: '```', background: '[](https://x.test)', motivations: 'a\nb', reputation: 'R&D',
+    }),
+    el(LONE_C, 'Lone C', 'character', {
+      description: 'Line one\n  line two',
+      physicality: ` ow://character/${WREN}`,
+      mentality: '-\n-\n-',
+      background: 'x'.repeat(49),
+      motivations: '# Heading',
+      reputation: '> quoted',
+    }),
+  ];
+  const all = ['description', 'physicality', 'mentality', 'background', 'motivations', 'reputation'];
+  const blocks = [
+    { id: 'card-kira', kind: 'element-card', elementId: KIRA, variant: 'full',
+      fields: [...all, 'height', 'friends', 'supertype', 'x_notes'] },
+    { id: 'card-a', kind: 'element-card', elementId: LONE_A, variant: 'full', fields: all },
+    { id: 'card-b', kind: 'element-card', elementId: LONE_B, variant: 'full', fields: all },
+    { id: 'card-c', kind: 'element-card', elementId: LONE_C, variant: 'full', fields: all },
+    { id: 'card-ada', kind: 'element-card', elementId: ADA, variant: 'compact', fields: [] },
+    { id: 'all', kind: 'collection', elementIds: [KIRA, LONE_A, LONE_B, LONE_C] },
+  ];
+  // The refs mirror the blocks' element ids in block order (`blocksOf`).
+  const refs = [KIRA, LONE_A, LONE_B, LONE_C, ADA, KIRA, LONE_A, LONE_B, LONE_C];
+  return { page: page('f3000000-0000-4000-8000-000000000003', blocks, refs), elements };
+}
+
 const CASES: Array<[string, () => { page: Element; elements: Element[] }]> = [
   ['a world of UUIDs: every address form, an undisclosed link, every mark, a circle', uuidWorld],
   ['a world of hand ids', handIdWorld],
+  ['cards and modals: every mark, each short kind, a blank field, undrawn text, a number, tokens', cardWorld],
 ];
 
 const ICONS = ELEMENT_ICONS as Record<string, string>;
@@ -174,24 +257,55 @@ function canonical(html: string): string {
 /** What the preview draws for each prose block and circle entry, in page order. */
 function previewProse(payload: PagePayload): string[] {
   const view = renderPayloadPage(payload);
-  return [...view.querySelectorAll('.atlas-writing-compiled-prose')].map(n => canonical(n.innerHTML));
+  // A prose block, or a circle's entry (a card's drawn field wears the same class: its rows are `fields`).
+  return [...view.querySelectorAll(':scope > .atlas-writing-compiled-prose, .atlas-share-circle-entry > .atlas-writing-compiled-prose')]
+    .map(n => canonical(n.innerHTML));
+}
+
+/**
+ * Where a card's or a modal's field value sits and what it draws, for one value of the page: `blank` (white space
+ * only: no field), `undrawn` (not `cardFieldPlace`'s to answer: today's rule places it, as written, in
+ * `textPlace`), `text` (a drawing with no text: as written, in `textPlace`), or `meta`, `plain` or `row` with
+ * the drawing in the canonical form. The viewer's `check:prose` computes the same through its own exports.
+ */
+interface FieldRow { element: string; field: string; place: string; textPlace?: string; html?: string }
+
+function placeOf(type: string, field: string, value: unknown, elements: Record<string, PayloadElementEntry>): Omit<FieldRow, 'element' | 'field'> {
+  if (isBlankValue(value)) return { place: 'blank' };
+  const map = new Map<string, Element>();
+  for (const [id, entry] of Object.entries(elements)) map.set(id, { id, type: entry.type, name: entry.name } as Element);
+  const drawn = cardFieldPlace(type, field, value, text => proseFragmentHtml(text, map, { unresolved: 'text' }));
+  if (drawn === null) return { place: 'undrawn', textPlace: field === 'description' ? 'plain' : isInlineScalarValue(value) ? 'meta' : 'row' };
+  if (drawn.place === 'text') return { place: 'text', textPlace: drawn.textPlace };
+  return { place: drawn.place, html: canonical(drawn.html) };
+}
+
+/** Every field of every element of the page, placed: a card shows those its block names, a modal all of them. */
+function fieldRows(payload: PagePayload): FieldRow[] {
+  const rows: FieldRow[] = [];
+  for (const [id, entry] of Object.entries(payload.elements)) {
+    for (const [field, value] of Object.entries(entry.fields)) {
+      rows.push({ element: id, field, ...placeOf(entry.type, field, value, payload.elements) });
+    }
+  }
+  return rows;
 }
 
 interface ParityFixture {
   about: string;
   sdk: string;
-  cases: Array<{ name: string; payload: PagePayload; prose: string[] }>;
+  cases: Array<{ name: string; payload: PagePayload; prose: string[]; fields: FieldRow[] }>;
 }
 
 const built = CASES.map(([name, make]) => {
   const w = make();
   const payload = JSON.parse(JSON.stringify(buildPagePayload(w.page, w.elements))) as PagePayload;
-  return { name, payload, prose: previewProse(payload) };
+  return { name, payload, prose: previewProse(payload), fields: fieldRows(payload) };
 });
 
 if (process.env.ATLAS_WRITE_PROSE_PARITY === '1') {
   const out: ParityFixture = {
-    about: 'Published payloads (built by Atlas\'s buildPagePayload) and what each prose block and circle entry draws, in a canonical form: a chip is <chip id icon>label</chip>. Atlas\'s preview (tests/unit/prose-parity.test.ts) and the page viewer (OnlyWorlds/show-tool, scripts/check-prose.mjs) both read this one file; written by the first with ATLAS_WRITE_PROSE_PARITY=1.',
+    about: 'Published payloads (built by Atlas\'s buildPagePayload), what each prose block and circle entry draws, and where each card and modal field sits and what it draws (cardFieldPlace), in a canonical form: a chip is <chip id icon>label</chip>. Atlas\'s preview (tests/unit/prose-parity.test.ts) and the page viewer (OnlyWorlds/show-tool, scripts/check-prose.mjs) both read this one file; written by the first with ATLAS_WRITE_PROSE_PARITY=1.',
     sdk: SDK_VERSION,
     cases: built,
   };
@@ -259,5 +373,134 @@ describe('the preview and the served page draw a story the same (one address rul
     expect(p).toHaveLength(n + 2);
     // a hand id is no address: text on both sides
     expect(hand.prose).toEqual(['<p>Kira met Wren.</p>']);
+    // a link holding an image is one link, labelled by the image's alt text (SDK 4.260.1)
+    expect(p[15]).toBe(`<p><chip id="${ADA}" icon="${ICONS.character}">the map Ada</chip> came.</p>`);
+  });
+});
+
+describe('the preview and the served page place and draw a card\'s and a modal\'s fields the same (cardFieldPlace)', () => {
+  it('every field of every element is placed and drawn as the fixture holds it', () => {
+    built.forEach((b, i) => expect(b.fields, b.name).toEqual(fixture.cases[i].fields));
+  });
+
+  const cards = built[2];
+  const rowOf = (element: string, field: string): FieldRow => cards.fields.find(r => r.element === element && r.field === field)!;
+
+  it('the rows hold what they are for (the meta line\'s rule, a drawing with no text, a blank field)', () => {
+    const want: Array<[string, string, string, string?]> = [
+      [KIRA, 'description', 'plain'],
+      [KIRA, 'physicality', 'meta'], // one paragraph with a mark
+      [KIRA, 'mentality', 'text', 'meta'], // `-` draws no text: as typed, in the meta line
+      [KIRA, 'background', 'row'], // `1984. Founded` is a list
+      [KIRA, 'motivations', 'meta'], // 51 typed, 47 drawn
+      [KIRA, 'reputation', 'meta'], // `**Calm**`
+      [KIRA, 'height', 'undrawn', 'meta'], // a number
+      [KIRA, 'friends', 'undrawn', 'row'], // a token list
+      [KIRA, 'supertype', 'undrawn', 'meta'], // undrawn, its marks as written
+      [KIRA, 'x_notes', 'undrawn', 'meta'], // a custom field, as written
+      [LONE_A, 'description', 'text', 'plain'], [LONE_A, 'physicality', 'text', 'meta'],
+      [LONE_A, 'mentality', 'text', 'meta'], [LONE_A, 'background', 'text', 'meta'],
+      [LONE_A, 'motivations', 'text', 'meta'], [LONE_A, 'reputation', 'text', 'meta'],
+      [LONE_B, 'description', 'text', 'plain'], [LONE_B, 'physicality', 'text', 'meta'],
+      [LONE_B, 'mentality', 'text', 'meta'], [LONE_B, 'background', 'text', 'meta'],
+      [LONE_B, 'motivations', 'row'], // a line in it
+      [LONE_B, 'reputation', 'meta'], // `R&D` is 3
+      [LONE_C, 'description', 'plain'],
+      [LONE_C, 'physicality', 'blank'], // white space after the scrub
+      [LONE_C, 'mentality', 'text', 'row'], // no text, and more than one line: its row, as typed
+      [LONE_C, 'background', 'row'], // 49 drawn
+      [LONE_C, 'motivations', 'row'], [LONE_C, 'reputation', 'row'], // a heading, a quote
+    ];
+    for (const [element, field, place, textPlace] of want) {
+      const r = rowOf(element, field);
+      expect(r?.place, `${element} ${field}`).toBe(place);
+      if (textPlace) expect(r.textPlace, `${element} ${field}`).toBe(textPlace);
+    }
+    expect(rowOf(KIRA, 'physicality').html).toBe('Tall, <em>scarred</em>');
+    expect(rowOf(KIRA, 'reputation').html).toBe('<strong>Calm</strong>');
+    expect(rowOf(LONE_B, 'reputation').html).toBe('R&amp;D');
+    expect(rowOf(KIRA, 'background').html).toBe('<ol start="1984"><li>Founded</li></ol>');
+    const desc = rowOf(KIRA, 'description').html!;
+    for (const needle of ['<h3>Kira of the coast</h3>', '<strong>Bold</strong>', '<em>italic</em>', '<del>struck</del>',
+      '<code>code &lt;b&gt;</code>', '<ul><li>one</li>', '<div class="atlas-md-table"><table>',
+      '<a href="https://example.com/about" target="_blank" rel="noopener noreferrer">web link</a>',
+      // on today's wire a card's link to an element ships as its label (on the page or not): text, never a chip
+      ', Ada and Wren.',
+      // the scrub's one change in 1.125.93: the picture's link survives as the label law leaves it, drawn as a link
+      '<a href="https://example.com/p.png" target="_blank" rel="noopener noreferrer">the map</a> Wren',
+      '&lt;img src=x onerror="alert(1)"&gt;&lt;script&gt;', '[kept]']) {
+      expect(desc, needle).toContain(needle);
+    }
+    expect(desc).not.toMatch(/<chip|<img|<script|javascript:|ow:\/\//);
+    expect(JSON.stringify(cards.payload)).not.toContain(WREN);
+  });
+
+  /**
+   * Where one card or modal shows a field: its place, the node holding the drawing (the meta item, the modal's
+   * description, or a value's `.atlas-writing-compiled-prose` child; null when it holds none) and the node
+   * holding the value.
+   */
+  function shown(host: HTMLElement, field: string, isModalDesc: boolean): { place: string; drawing: HTMLElement | null; value: HTMLElement } | null {
+    if (isModalDesc) {
+      const d = host.querySelector<HTMLElement>('.atlas-share-pin-modal-desc');
+      return d ? { place: 'plain', drawing: d, value: d } : null;
+    }
+    const title = humanizeFieldName(field);
+    const item = [...host.querySelectorAll<HTMLElement>('.atlas-share-card-meta-item')].find(n => n.title === title);
+    if (item) return { place: 'meta', drawing: item, value: item };
+    const rows = [...host.querySelectorAll<HTMLElement>('.atlas-share-card-field')];
+    const row = field === 'description'
+      ? rows.find(r => r.classList.contains('atlas-share-card-field-plain'))
+      : rows.find(r => r.querySelector('.atlas-share-card-field-label')?.textContent === title);
+    if (!row) return null;
+    const value = row.querySelector<HTMLElement>('.atlas-share-card-field-value')!;
+    return { place: field === 'description' ? 'plain' : 'row', drawing: value.querySelector<HTMLElement>(':scope > .atlas-writing-compiled-prose'), value };
+  }
+
+  function expectMounted(host: HTMLElement, element: string, field: string, value: unknown, isModalDesc = false): void {
+    const r = rowOf(element, field);
+    const got = shown(host, field, isModalDesc);
+    const at = `${element} ${field}${isModalDesc ? ' (modal)' : ''}`;
+    if (r.place === 'blank') { expect(got, at).toBeNull(); return; }
+    expect(got, at).not.toBeNull();
+    if (r.place === 'meta' || r.place === 'plain' || r.place === 'row') {
+      // drawn: the drawing mounted as cardFieldPlace returned it (the canonical form reads a browser's
+      // serialization of quotes and references as the string's)
+      expect(got!.place, at).toBe(r.place);
+      expect(got!.drawing, at).not.toBeNull();
+      expect(canonical(got!.drawing!.innerHTML), at).toBe(r.html);
+      return;
+    }
+    // as written, in today's place: no drawing, the text itself
+    expect(got!.place, at).toBe(r.textPlace);
+    if (!isModalDesc && r.textPlace !== 'meta') expect(got!.drawing, at).toBeNull();
+    if (typeof value === 'string' || typeof value === 'number') {
+      expect(got!.value.textContent, at).toBe(String(value));
+      expect(got!.value.children.length, at).toBe(0);
+    }
+  }
+
+  it('renderPayloadCard mounts what cardFieldPlace returns, in its place', () => {
+    for (const block of cards.payload.blocks) {
+      if (block.kind !== 'element-card' || block.variant !== 'full') continue;
+      const card = renderPayloadCard(block as ElementCardBlock, cards.payload.elements);
+      const entry = cards.payload.elements[block.elementId];
+      for (const field of block.fields) expectMounted(card, block.elementId, field, entry.fields[field]);
+    }
+  });
+
+  it('openPinModal mounts what cardFieldPlace returns: the description and every field, a blank one skipped', () => {
+    for (const id of [KIRA, LONE_A, LONE_B, LONE_C]) {
+      const entry = cards.payload.elements[id];
+      openPinModal(entry, cards.payload.elements);
+      const modal = document.querySelector<HTMLElement>('.atlas-share-pin-modal')!;
+      for (const [field, value] of Object.entries(entry.fields)) expectMounted(modal, id, field, value, field === 'description');
+      const desc = modal.querySelector('.atlas-share-pin-modal-desc')!;
+      expect(desc.tagName).toBe('DIV');
+      expect(desc.className).toBe('atlas-share-pin-modal-desc atlas-writing-compiled-prose');
+      document.querySelector('.atlas-share-pin-modal-overlay')!.remove();
+    }
+    // the blank field is on the wire, and neither the card nor the modal draws a row for it
+    expect(cards.payload.elements[LONE_C].fields.physicality).toBe(' ');
   });
 });

@@ -289,10 +289,26 @@ export function renderProseFragment(
   elements: Map<string, Element>,
   opts: ProseRenderOptions = {},
 ): HTMLElement {
-  const unresolved = opts.unresolved ?? 'chip';
   const wrap = document.createElement('div');
   wrap.className = 'atlas-writing-compiled-prose';
   if (markdown.trim().length === 0) return wrap;
+  wrap.innerHTML = proseFragmentHtml(markdown, elements, opts);
+  return wrap;
+}
+
+/**
+ * The string half of `renderProseFragment`: the drawing as HTML, '' for a
+ * blank text. A published card's and modal's field values are placed on this
+ * string (`cardFieldPlace`, share-page-render.ts), drawn once, never read
+ * back from a mounted node.
+ */
+export function proseFragmentHtml(
+  markdown: string,
+  elements: Map<string, Element>,
+  opts: ProseRenderOptions = {},
+): string {
+  const unresolved = opts.unresolved ?? 'chip';
+  if (markdown.trim().length === 0) return '';
   const owLink = (address: string, labelHtml: string): string | null => {
     const link = readOwHref(address, id => elements.has(id));
     if (!link) return null;
@@ -303,6 +319,5 @@ export function renderProseFragment(
     if (unresolved === 'text') return null;
     return `<span class="atlas-element-chip" data-id="${escapeText(link.id)}" data-type="${escapeText(link.type)}">${labelHtml}</span>`;
   };
-  wrap.innerHTML = markdownToHtml(markdown, { breaks: true, owLink });
-  return wrap;
+  return markdownToHtml(markdown, { breaks: true, owLink });
 }

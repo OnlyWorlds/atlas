@@ -53,6 +53,19 @@ const PROBES: Probe[] = [
   { name: 'share pin modal', chain: ['atlas-share-pin-modal'] },
   { name: 'share pin modal close', chain: ['atlas-share-pin-modal', 'atlas-share-pin-modal-close'] },
   { name: 'share pin modal desc', chain: ['atlas-share-pin-modal', 'atlas-share-pin-modal-desc'] },
+  // The modal draws its description's Markdown (1.125.93) into one element holding both classes, on the dark
+  // floor whatever the app's theme: its prose, a chip, a hovered chip and a web link read there (the re-pin
+  // restates the prose and accent families, and the link rule reaches the modal). Body text, the 4.5:1 floor.
+  ...((): Probe[] => {
+    const desc = ['atlas-share-pin-modal', 'atlas-share-pin-modal-desc atlas-writing-compiled-prose'];
+    return [
+      { name: 'share pin modal drawn desc', chain: [...desc, 'p:'], min: 4.5 },
+      { name: 'share pin modal drawn desc chip', chain: [...desc, 'p:', 'span:atlas-element-chip'], min: 4.5 },
+      { name: 'share pin modal drawn desc chip, hovered', chain: [...desc, 'p:', 'span:atlas-element-chip'], min: 4.5, hover: true },
+      { name: 'share pin modal drawn desc web link', chain: [...desc, 'p:', 'a:@href=https://a.test'], min: 4.5 },
+      { name: 'share pin modal meta web link', chain: ['atlas-share-pin-modal', 'atlas-share-card-fields', 'atlas-share-card-meta', 'span:atlas-share-card-meta-item', 'a:@href=https://a.test'], min: 4.5 },
+    ];
+  })(),
   // Ordinary light-page chrome that carried literal white foregrounds.
   { name: 'unsupported heading', chain: ['atlas-unsupported', 'h1:atlas-unsupported-h1'] },
   { name: 'demo intro heading', chain: ['atlas-demo-overlay', 'atlas-demo-intro', 'h1:demo-h1'] },
@@ -95,6 +108,9 @@ const PROBES: Probe[] = [
       { name: `preview story chip (${mode} page)`, chain: [...page, 'p:', 'span:atlas-element-chip'], min: 4.5 },
       { name: `preview story chip, hovered (${mode} page)`, chain: [...page, 'p:', 'span:atlas-element-chip'], min: 4.5, hover: true },
       { name: `preview story web link (${mode} page)`, chain: [...page, 'p:', 'a:@href=https://a.test'], min: 4.5 },
+      // A card's meta line draws a short value's marks outside the prose wrapper (1.125.93): a web link there
+      // reads on the page's canvas too.
+      { name: `preview card meta web link (${mode} page)`, chain: [`atlas-share-page-view@data-mode=${mode}`, 'atlas-share-card', 'atlas-share-card-fields', 'atlas-share-card-meta', 'span:atlas-share-card-meta-item', 'a:@href=https://a.test'], min: 4.5 },
     ];
   }),
 ];

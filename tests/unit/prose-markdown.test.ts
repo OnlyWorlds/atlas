@@ -72,11 +72,13 @@ describe('blocks', () => {
     expect(draw('Stats\nA | B\n--|--\n1 | 2')).toBe('<p>Stats</p><div class="atlas-md-table"><table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table></div>');
     expect(draw('a | b\nnot a delimiter')).toBe('<p>a | b\nnot a delimiter</p>');
   });
-  it('a plain multi-line text keeps its lines and spaces with breaks on, folds them with breaks off', () => {
-    expect(draw('Line one\nLine two\n  indented')).toBe('<p>Line one\nLine two\n  indented</p>');
+  // A CHANGED ROW (SDK 4.260.1, pinned in 1.125.93): a paragraph line's leading spaces and tabs are not drawn,
+  // as CommonMark reads them (four spaces open no code block here either); the spaces inside a line stay.
+  it('a plain multi-line text keeps its lines and the spaces inside them with breaks on, folds them with breaks off; a line\'s leading spaces are not drawn', () => {
+    expect(draw('Line one\nLine  two\n  indented')).toBe('<p>Line one\nLine  two\nindented</p>');
     expect(markdownToHtml('Line one\nLine two', { breaks: false })).toBe('<p>Line one Line two</p>');
     expect(draw('One.\n\n\n\nTwo.')).toBe('<p>One.</p><p>Two.</p>');
-    expect(draw('    four spaces stay text')).toBe('<p>    four spaces stay text</p>');
+    expect(draw('    four spaces stay text')).toBe('<p>four spaces stay text</p>');
   });
   it('a hard break is a <br> either way (S5)', () => {
     expect(markdownToHtml('a  \nb', { breaks: false })).toBe('<p>a<br>b</p>');

@@ -36,7 +36,8 @@ import { renderReferencedBy } from './element-detail-refs';
 import { buildMessageParties } from './element-detail-message';
 import { buildWorkPacket } from './element-detail-packet';
 import { buildRecordsSection } from './element-detail-records';
-import { renderSection } from './element-detail-fields';
+import { drawElementLink, openDrawnElementLink, renderSection } from './element-detail-fields';
+import { markdownToHtml } from '@onlyworlds/sdk';
 import { filledSections, isFieldFilled } from './filled-fields';
 import { renderHeader, isEditingIn, pendingInlineNameEdit, imagesFocusBack } from './element-detail-header';
 import { focusWaymark, waymarkHasFocus, waymarkOpenIn, waymarkSlot, type WaymarkSlot } from './waymark-slot';
@@ -333,11 +334,22 @@ export function mountElementDetail(target: HTMLElement): () => void {
       note.dataset.role = 'known-of';
       note.textContent = `Known of: you know only what anyone could see of ${nameOrUnnamed(el)}.`;
       detail.appendChild(note);
-      const description = typeof el.description === 'string' ? el.description.trim() : '';
-      if (description) {
-        const text = document.createElement('p');
-        text.className = 'atlas-known-of-description';
-        text.textContent = description;
+      // The description draws as the element view draws a description: its
+      // Markdown by the standard's set, the value as written (trimmed only to
+      // ask whether it is empty), in the drawn field's look; a link to an
+      // element opens it here, as a field's does.
+      const description = typeof el.description === 'string' ? el.description : '';
+      if (description.trim()) {
+        const text = document.createElement('div');
+        text.className = 'atlas-known-of-description atlas-field-value-drawn';
+        text.innerHTML = markdownToHtml(description, { breaks: true, owLink: drawElementLink });
+        text.addEventListener('click', (e) => {
+          const link = (e.target as HTMLElement).closest?.('a');
+          if (!link || !text.contains(link) || !link.classList.contains('atlas-element-chip')) return;
+          if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          openDrawnElementLink(link, e.detail === 0);
+        });
         detail.appendChild(text);
       }
       // Only filled rows, never filledSections' fallback of a whole first section.

@@ -403,6 +403,31 @@ describe('buildPagePayload', () => {
     expect(JSON.stringify(p)).not.toContain(VALLAKI);
   });
 
+  // 1.125.93's one payload change (the grammar's mend, SDK 4.260.1): a link holding an image is one link, so the scrub
+  // leaves the label law's leftover, the picture's link and the label, where it left `[![alt](pic) Wren]()`.
+  // Disclosure is the same either way: an address is found by its prefix, never through the grammar.
+  it('a link holding an image to an element left off the page ships its label, the picture kept, in prose, a circle and a card', () => {
+    const SCENE = 'd1000000-0000-0000-0000-000000000002';
+    const CIRCLE = 'c1000000-0000-0000-0000-000000000002';
+    const ENTRY = 'e1000000-0000-0000-0000-000000000002';
+    const link = `[![alt](https://pic.example/p.png) Ismark](ow://character/${ISMARK})`;
+    const elements: Element[] = [
+      ...world(),
+      { id: SCENE, type: 'narrative', name: 'Chapter 4', story: `Met ${link}.`, local_updated_at: 't' } as unknown as Element,
+      { id: CIRCLE, type: 'collective', name: 'the party', subtype: 'circle', characters: [] } as unknown as Element,
+      { id: ENTRY, type: 'narrative', name: 'what they know', subtype: 'knowledge', collectives: [CIRCLE], story: `Saw ${link}.` } as unknown as Element,
+    ];
+    const p = buildPagePayload(makePage([
+      { id: 'b0', kind: 'prose', markdown: `Then ${link} left.` },
+      { id: 'b1', kind: 'element-card', elementId: SCENE, variant: 'full', fields: ['story'] },
+      { id: 'b2', kind: 'circle', knowerId: CIRCLE },
+    ], { atlas_page_refs: [SCENE, CIRCLE] }), elements);
+    expect((p.blocks[0] as { markdown: string }).markdown).toBe('Then ![alt](https://pic.example/p.png) Ismark left.');
+    expect(p.elements[SCENE].fields.story).toBe('Met ![alt](https://pic.example/p.png) Ismark.');
+    expect((p.blocks[2] as PayloadCircleBlock).entries[0].markdown).toBe('Saw ![alt](https://pic.example/p.png) Ismark.');
+    expect(JSON.stringify(p)).not.toContain(ISMARK);
+  });
+
   it('card field text ships no ow:// link (full-card story and pinned description)', () => {
     const SCENE = 'd1000000-0000-0000-0000-000000000001';
     const elements: Element[] = [

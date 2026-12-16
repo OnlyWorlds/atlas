@@ -82,3 +82,33 @@ test('a stub with nothing shared shows no rows at all (never a first section of 
   await expect(body.locator('[data-role="known-of"]')).toBeVisible();
   await expect(body.locator('[data-field]')).toHaveCount(0);
 });
+
+// The stub's description draws as the element view draws one (1.125.93): its Markdown by the standard's set, in
+// the drawn field's look, a link to an element as that element here; before, it was the text as written.
+test('a stub\'s description draws its Markdown, a link to an element opens it', async ({ page }) => {
+  await setupWorld(page);
+  const worldId = await page.evaluate(async ({ ANA, KID }) => {
+    const api = (window as any).__atlasTestApi;
+    const store = api.getActiveStore();
+    const at = '2026-10-20T11:54:07.533243+00:00';
+    await store.applyServerRecord('character', {
+      id: ANA, type: 'character', name: 'Ana',
+      description: `## Trader\n\nSells **mules** to [The Kid](ow://character/${KID}).\n\n- cheap\n- honest`,
+      created_at: at, updated_at: at, known_of: true,
+    }, at);
+    await store.applyServerRecord('character', { id: KID, type: 'character', name: 'The Kid', description: 'Rides west.', updated_at: at }, at);
+    api.patchData(await store.listElements());
+    return api.getState().active.worldId as string;
+  }, { ANA, KID });
+  await page.evaluate(([w, id]) => { location.hash = `#/w/${w}/element/${id}`; }, [worldId, ANA]);
+  const desc = page.locator(`.atlas-middle-body[data-element-id="${ANA}"] .atlas-known-of-description`);
+  await expect(desc).toHaveClass(/atlas-field-value-drawn/);
+  await expect(desc.locator('h4')).toHaveText('Trader');
+  await expect(desc.locator('strong')).toHaveText('mules');
+  await expect(desc.locator('li')).toHaveText(['cheap', 'honest']);
+  await expect(desc).not.toContainText('**');
+  const chip = desc.locator('a.atlas-element-chip');
+  await expect(chip).toHaveText('The Kid');
+  await chip.click();
+  await expect(page.locator(`.atlas-middle-body[data-element-id="${KID}"]`)).toBeVisible();
+});
