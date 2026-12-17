@@ -15,7 +15,8 @@ if cmd == "close":
     protocols = d.intern_atom("WM_PROTOCOLS")
     delete = d.intern_atom("WM_DELETE_WINDOW")
     w.send_event(protocol.event.ClientMessage(window=w, client_type=protocols, data=(32, [delete, X.CurrentTime, 0, 0, 0])), event_mask=0)
-    d.flush()
+    # a round trip, not flush(): a busy X server drops what it has not read from a client that is gone
+    d.sync()
     print(f"WM_DELETE_WINDOW sent to window {wid}")
 elif cmd == "under-pointer":
     p = d.screen().root.query_pointer()
