@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.94',
+    date: '2026-12-17',
+    theme: 'A published page\'s headings hold only what they say',
+    entries: [
+      {
+        id: 'headings-no-addresses',
+        title: 'A link to an element in a page\'s heading is published as its words alone',
+        body: 'A heading on a published page shows its text as typed, so a link to an element pasted into one was published with the element\'s address, also when the element is hidden or not on the page. The words of the link now stay and the address goes, as in a card. A page you published with such a heading changes when you publish it again.',
+        tags: ['sharing'],
+      },
+    ],
+  },
+  {
     version: '1.125.93',
     date: '2026-12-16',
     theme: 'Cards and pop-ups on a published page read as written',
