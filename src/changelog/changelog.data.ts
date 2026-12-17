@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.97',
+    date: '2026-12-17',
+    theme: 'Folder format 0.3.33',
+    entries: [
+      {
+        id: 'folder-format-0-3-33',
+        title: 'A world folder Atlas writes says folder format 0.3.33',
+        body: 'The standard\'s newest folder format says that a text field may hold Markdown. Atlas already draws it, so nothing in a world changes but the version its folder names.',
+        tags: ['folder'],
+      },
+    ],
+  },
+  {
     version: '1.125.96',
     date: '2026-12-17',
     theme: 'What you type in the writing room reads as you typed it',

@@ -17,7 +17,7 @@
 
 import type { JSONContent } from '@tiptap/core';
 import { owLinkHref } from '../core/ow-links';
-import { escapeLinkLabel } from '../core/markdown-link-label';
+import { escapeLinkLabel } from '@onlyworlds/sdk';
 
 /** How a chip's label is escaped in its link. */
 type ChipEscape = (label: string) => string;

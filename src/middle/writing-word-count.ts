@@ -14,7 +14,8 @@
  * in, because a linked name is a word on the page.
  */
 
-import { markdownLinkSpansHeld, unescapePunct, type MarkdownLink } from '../core/markdown-link-label';
+import { markdownLinkReading, type OwMarkdownLink } from '@onlyworlds/sdk';
+import { unescapePunct } from '../core/markdown-link-label';
 
 /**
  * A link's label as the renderer draws it (the SDK's `labelSource`, which it
@@ -22,7 +23,7 @@ import { markdownLinkSpansHeld, unescapePunct, type MarkdownLink } from '../core
  * text, so a titled image inside a link counts its alt text and never its
  * title or its address.
  */
-function labelSource(text: string, l: MarkdownLink, images: Map<MarkdownLink, MarkdownLink[]>): string {
+function labelSource(text: string, l: OwMarkdownLink, images: ReadonlyMap<OwMarkdownLink, readonly OwMarkdownLink[]>): string {
   let out = '';
   let at = l.labelStart;
   for (const img of images.get(l) ?? []) {
@@ -98,7 +99,7 @@ export function markdownToPlainText(markdown: string): string {
   // inside it as its alt text, every ASCII punctuation escape as its mark).
   let linked = '';
   let last = 0;
-  const read = markdownLinkSpansHeld(s);
+  const read = markdownLinkReading(s);
   for (const l of read.links) {
     linked += s.slice(last, l.start) + hold(labelSource(s, l, read.images));
     last = l.end;
