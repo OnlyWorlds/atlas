@@ -155,17 +155,60 @@ export interface App {
   detach(): Promise<void>;
 }
 
-async function waitPort(ms: number, exited: () => boolean): Promise<void> {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
-    if (exited()) throw new Error('the app exited before its debugging port opened');
-    try {
-      const r = await fetch(`http://127.0.0.1:${PORT}/json/version`);
-      if (r.ok) return;
-    } catch { /* not yet */ }
-    await new Promise(r => setTimeout(r, 200));
+/** A first start on a cold machine: the port usually answers in a few seconds, and past PORT_SLOW_MS the launch says what it left. */
+export const PORT_SLOW_MS = 30_000;
+export const PORT_MAX_MS = 90_000;
+
+async function portAnswers(): Promise<boolean> {
+  try { return (await fetch(`http://127.0.0.1:${PORT}/json/version`)).ok; } catch { return false; }
+}
+
+/**
+ * Waits for the launch's debugging port. At PORT_SLOW_MS it prints the launch's state once and keeps
+ * waiting, so a cold web view (measured on the Windows runner: 5 to 7 s as a rule, 31 s at the most
+ * in a green run) is told from an app that never comes up; at PORT_MAX_MS it fails with that state.
+ */
+async function waitPort(proc: ChildProcess, dataDir: string, exited: () => boolean): Promise<void> {
+  const t0 = Date.now();
+  let said = false;
+  while (Date.now() - t0 < PORT_MAX_MS) {
+    if (exited()) throw new Error(`the app exited (code ${proc.exitCode}) before its debugging port opened\n${launchState(proc, dataDir)}`);
+    if (await portAnswers()) {
+      if (said) console.log(`launch: the port answered ${Date.now() - t0} ms after the start: a slow start, not a lost one`);
+      return;
+    }
+    if (!said && Date.now() - t0 >= PORT_SLOW_MS) {
+      said = true;
+      console.log(`launch: no debugging port on ${PORT} after ${PORT_SLOW_MS} ms, still waiting\n${launchState(proc, dataDir)}`);
+    }
+    await sleep(200);
   }
-  throw new Error(`no debugging port on ${PORT} within ${ms} ms`);
+  throw new Error(`no debugging port on ${PORT} within ${PORT_MAX_MS} ms\n${launchState(proc, dataDir)}`);
+}
+
+/** What a launch with no port left behind: the app, its process tree, who holds the port, its data folder and logs, the machine's busiest processes. */
+export function launchState(proc: ChildProcess, dataDir: string): string {
+  const out = [`  the app: pid ${proc.pid}, ${proc.exitCode === null && proc.signalCode === null ? 'running' : `exited (code ${proc.exitCode}, signal ${proc.signalCode})`}`];
+  const ps = [
+    '$all = @(Get-CimInstance Win32_Process)',
+    `$ids = @(${Number(proc.pid)})`,
+    'do { $n = $ids.Count; $ids = @($ids + @($all | Where-Object { $ids -contains $_.ParentProcessId } | ForEach-Object { $_.ProcessId }) | Select-Object -Unique) } while ($ids.Count -gt $n)',
+    '$now = Get-Date',
+    "foreach ($p in $all | Where-Object { $ids -contains $_.ProcessId }) { $kind = if ($p.CommandLine -match '--type=([a-z-]+)') { $Matches[1] } else { 'main' }; \"tree: $($p.ProcessId) (parent $($p.ParentProcessId)) $($p.Name) $kind, $([int]($now - $p.CreationDate).TotalSeconds) s old, $([math]::Round(($p.KernelModeTime + $p.UserModeTime) / 1e7, 1)) s of CPU\" }",
+    `foreach ($c in Get-NetTCPConnection -LocalPort ${PORT} -State Listen -ErrorAction SilentlyContinue) { "port ${PORT}: listened on by pid $($c.OwningProcess)" }`,
+    "foreach ($p in $all | Where-Object { $_.ProcessId -ne 0 } | Sort-Object { $_.KernelModeTime + $_.UserModeTime } -Descending | Select-Object -First 6) { \"busiest: $($p.Name) $($p.ProcessId), $([math]::Round(($p.KernelModeTime + $p.UserModeTime) / 1e7, 1)) s of CPU, $([math]::Round($p.ReadTransferCount / 1MB)) MB read\" }",
+  ].join('; ');
+  const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', timeout: 30_000, windowsHide: true });
+  const lines = (r.stdout ?? '').split(/\r?\n/).filter(Boolean);
+  out.push(...(lines.length ? lines : [`the process list did not run: ${r.stderr || r.error}`]).map(l => `  ${l}`));
+  try {
+    const names = readdirSync(dataDir);
+    out.push(`  the data folder: ${names.join(', ') || 'empty'}`);
+    for (const n of names.filter(f => f.endsWith('.log'))) out.push(`  ${n}: ${JSON.stringify(readFileSync(join(dataDir, n), 'utf8').slice(-600))}`);
+    const service = join(dataDir, 'service', 'service.log');
+    if (existsSync(service)) out.push(`  service.log: ${JSON.stringify(readFileSync(service, 'utf8').slice(-600))}`);
+  } catch (e) { out.push(`  the data folder could not be read: ${(e as Error).message}`); }
+  return out.join('\n');
 }
 
 export async function mainPage(browser: Browser, ms = 20000): Promise<Page> {
@@ -207,7 +250,11 @@ export async function launchApp(opts: LaunchOpts = {}): Promise<App> {
   const proc = spawn(exe, [], { env, stdio: 'ignore', detached: false, windowsHide: !VISIBLE });
   let done = false;
   const exited = new Promise<number | null>(res => proc.on('exit', c => { done = true; res(c); }));
-  await waitPort(30000, () => done);
+  try { await waitPort(proc, dataDir, () => done); } catch (e) {
+    // the caller has no App to kill yet, so a launch that failed ends what it started
+    if (!done) spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' });
+    throw e;
+  }
   let browser!: Browser;
   for (let attempt = 1; ; attempt++) {
     try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`, { timeout: 15000 }); break; } catch (e) {
