@@ -226,7 +226,7 @@ export function populatedFieldNames(el: Element): string[] {
 // Disclosure scrub — the wire artifact must not carry undisclosed ids.
 // ---------------------------------------------------------------------------
 
-/** Scrub target for text that never chips (card field values): drop every link. */
+/** Scrub target for text a reader shows as written (an undrawn card field, a list's entries, a heading): drop every link. */
 const NO_IDS: ReadonlySet<string> = new Set<string>();
 
 /** The rest of a link's href after the scrubbed span, to its `)` (sticky: read in place, never a copy). */
@@ -291,7 +291,7 @@ function labelStartBefore(openerOf: (close: number) => number, open: number, flo
  *      `/w/` prefix in any case, to the next space or `)`) holding an id-form
  *      not on the page: one that names a held element (`namedId`, as written,
  *      then lowercase) is on the page only when that element is; one that
- *      names none is compared lowercase. A link in capitals, an unknown type
+ *      names none is on no page. A link in capitals, an unknown type
  *      word, another query key, a glued address or a world's id is still seen,
  *      and an id in capitals is never read as its lowercase twin on the page.
  * A world holding hand ids (an id that is no id-form: a folder made by hand)
@@ -907,8 +907,11 @@ export function projectElementEntry(
       // A scene's story saved before 1.125.34 reads as its sidecar written now (`storyForReaders`).
       const text = typeof raw === 'string' && field === 'story' ? storyForReaders(raw, rec.atlas_richtext_json) : raw;
       const keep = isMarkdownField(el.type, field) ? includedIds : NO_IDS;
-      const clean = (s: string, ids: ReadonlySet<string>): string =>
-        (isIdOffPage(s, includedIds, held) ? '' : scrubMarkdownForPayload(s, ids, held));
+      // The id test reads what the scrub leaves: a dropped link whose label is the id leaves the id alone.
+      const clean = (s: string, ids: ReadonlySet<string>): string => {
+        const left = scrubMarkdownForPayload(s, ids, held);
+        return isIdOffPage(left, includedIds, held) ? '' : left;
+      };
       // An array ships its strings, all that a reader shows of one.
       const value = typeof text === 'string' ? clean(text, keep)
         : Array.isArray(text) ? text.filter((v): v is string => typeof v === 'string').map(v => clean(v, NO_IDS)).filter(isPopulatedValue)

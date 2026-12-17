@@ -158,8 +158,8 @@ export function renderElementCard(block: ElementCardBlock, elements: Map<string,
     const usable = block.fields.filter(f => isCardFieldOf(el, f) && isPopulated(rec[f]));
     // The builder's card is the author's view of their own world: a drawn
     // field draws with its links to elements as chips (chip mode, as the
-    // builder's prose blocks), where the preview and the page show a link's
-    // label (the payload ships every card link as its label). A scene's story
+    // builder's prose blocks), where the preview and the page keep a link only
+    // to an element the page holds (its label otherwise). A scene's story
     // reads as every story reader reads it (`storyForReaders`).
     const fieldsWrap = buildCardFields(
       el.type,

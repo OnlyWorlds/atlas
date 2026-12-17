@@ -127,7 +127,11 @@ describe('buildPagePayload', () => {
     });
 
     it('a value that is only the id of an element off the page is no field, drawn or custom, in any case', () => {
-      const p = published({ background: GHOST, x_rival: ` ${GHOST.toUpperCase()} `, x_draft: DRAFT, x_off: ISMARK });
+      const p = published({
+        background: GHOST, x_rival: ` ${GHOST.toUpperCase()} `, x_draft: DRAFT, x_off: ISMARK,
+        // A link whose label is the id: the scrub takes the address and leaves the id alone.
+        description: link(GHOST, GHOST), x_linked: link(GHOST, GHOST), x_listed: [link(GHOST, GHOST)],
+      });
       expect(p.fields).toEqual({});
       expect(p.wire.toLowerCase()).not.toContain(GHOST);
       // As typed: an id on the page, one nobody holds, and words.
