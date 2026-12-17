@@ -66,6 +66,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'If you clicked into a scene and pressed Enter while Atlas was busy for a moment, the new line could open at the start of the scene instead of where you clicked, and the next words went there too. It was seen in Chrome and Edge. Enter now acts where you clicked.',
         tags: ['writing'],
       },
+      {
+        id: 'double-click-word-only',
+        title: 'A double click selects the word alone',
+        body: 'A double click on a word in a text editor selects the word without the space after it, so what you type or link in its place keeps the space.',
+        tags: ['writing'],
+      },
     ],
   },
   {
