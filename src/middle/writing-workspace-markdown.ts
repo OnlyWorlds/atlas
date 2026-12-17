@@ -17,7 +17,7 @@
 
 import type { JSONContent } from '@tiptap/core';
 import { owLinkHref } from '../core/ow-links';
-import { escapeLinkLabel } from '../core/markdown-link-label';
+import { escapeLinkLabel } from '@onlyworlds/sdk';
 
 /** How a chip's label is escaped in its link. */
 type ChipEscape = (label: string) => string;
@@ -28,12 +28,30 @@ const OLD_CHIP_ESCAPE: ChipEscape = label => label.replace(/\]/g, '\\]');
 /** The chip escape of 1.125.34 and 1.125.35: `\`, `[` and `]`, so a label holding `](` or `<` was misread on reopen. */
 const ESCAPE_1125_34: ChipEscape = label => label.replace(/[\\[\]]/g, '\\$&');
 
+/** One form of the story Atlas has written: what it escapes. */
+interface StoryForm {
+  chipEscape: ChipEscape;
+  /**
+   * Typed text reads back as typed: a line that would read as a block's start ({@link escapeLineStarts}) and
+   * a run of tildes are escaped, and code is written with no escape, which a code span would show.
+   */
+  textKept: boolean;
+}
+
+/** The story as Atlas writes it now. */
+const FORM: StoryForm = { chipEscape: escapeLinkLabel, textKept: true };
+
 /**
- * Every chip escape Atlas shipped before today's, newest first. A scene saved by any of them and not since
- * holds that story byte for byte, and it is still Atlas's own save: add the old one here whenever
- * `escapeLinkLabel` changes.
+ * Every form Atlas shipped before today's, newest first. A scene saved in any of them and not since
+ * holds that story byte for byte, and it is still Atlas's own save: add the old form here whenever
+ * the serializer's bytes change.
  */
-const PAST_CHIP_ESCAPES: readonly ChipEscape[] = [ESCAPE_1125_34, OLD_CHIP_ESCAPE];
+const PAST_FORMS: readonly StoryForm[] = [
+  // 1.125.36 to 1.125.95: a line starting "- ", "# ", "> " or "1. ", and "~~", were written as typed, and code was escaped
+  { chipEscape: escapeLinkLabel, textKept: false },
+  { chipEscape: ESCAPE_1125_34, textKept: false },
+  { chipEscape: OLD_CHIP_ESCAPE, textKept: false },
+];
 
 interface SerializeContext {
   /** Track nested list depth for indentation. */
@@ -42,62 +60,50 @@ interface SerializeContext {
   orderedCounters: number[];
   /** Buffer for the final markdown string. */
   out: string[];
-  /** A chip label's escape: `escapeLinkLabel`, or one Atlas shipped before. */
-  chipEscape: ChipEscape;
+  /** The form written: today's, or one Atlas shipped before. */
+  form: StoryForm;
 }
 
 /**
  * A chip's label is written escaped (`escapeLinkLabel`), so the editor reads
- * "Kira [the elder]", "Kira\" or "[x](https://x.test)" back whole. Only the
- * label's escape has changed since 1.125.33: the serializers before are this
- * one with an escape from {@link PAST_CHIP_ESCAPES}.
+ * "Kira [the elder]", "Kira\" or "[x](https://x.test)" back whole, and so is
+ * the start of a paragraph's line that would read as a list, a heading, a
+ * quote, a rule or a table ({@link escapeLineStarts}), and a run of tildes;
+ * code is written as typed ({@link codeSpan}). Only these have changed since 1.125.33: the serializers before are this one
+ * in a form from {@link PAST_FORMS}.
  */
 export function serializeDocToMarkdown(doc: JSONContent): string {
-  return serializeWith(doc, escapeLinkLabel);
-}
-
-/**
- * The story Atlas wrote for this sidecar before 1.125.34, whose chip escaped
- * `]` alone. A scene saved then and not since holds it byte for byte, and it
- * is still Atlas's own save (`storyOutranksSidecar`, {@link storyForReaders}).
- */
-export function serializeDocWithOldChipEscape(doc: JSONContent): string {
-  return serializeWith(doc, OLD_CHIP_ESCAPE);
-}
-
-/** Does the doc hold a chip whose label `escape` wrote differently from today's escape? */
-function holdsChipEscapedOtherwise(node: unknown, escape: ChipEscape): boolean {
-  if (!node || typeof node !== 'object') return false;
-  const n = node as JSONContent;
-  if ((n.type === 'elementChip' || n.type === 'mention') && n.attrs?.id) {
-    const label = String(n.attrs.label ?? n.attrs.id);
-    if (escapeLinkLabel(label) !== escape(label)) return true;
-  }
-  return Array.isArray(n.content) && n.content.some(c => holdsChipEscapedOtherwise(c, escape));
+  return serializeWith(doc, FORM);
 }
 
 /**
  * The story a reader draws or publishes, for a story kept beside its sidecar
  * (a scene, a knowledge entry, a page's prose block). When the story is the
- * sidecar as an earlier Atlas wrote it (a chip label escaped by one of
- * {@link PAST_CHIP_ESCAPES}, differently from today), it is read as the
- * sidecar written now, so the compiled view, the knowledge room, the word
- * count and a published page draw the chip whole before the scene is saved
- * again, and `storyOutranksSidecar` keeps the sidecar. Any other story is
- * read as it is.
+ * sidecar as an earlier Atlas wrote it (one of {@link PAST_FORMS}), it is
+ * read as the sidecar written now, so the compiled view, the knowledge room,
+ * the word count and a published page draw its chips whole and its lines as
+ * lines before the scene is saved again, and `storyOutranksSidecar` keeps the
+ * sidecar. Any other story is read as it is, and so is one beside a sidecar
+ * this serializer cannot read (another tool's, or a damaged one).
  */
 export function storyForReaders(story: string, sidecar: unknown): string {
   if (typeof story !== 'string' || story === '') return story;
-  for (const escape of PAST_CHIP_ESCAPES) {
-    if (holdsChipEscapedOtherwise(sidecar, escape) && serializeWith(sidecar as JSONContent, escape) === story) {
-      return serializeDocToMarkdown(sidecar as JSONContent);
-    }
+  if (!sidecar || typeof sidecar !== 'object') return story;
+  try {
+    const now = serializeDocToMarkdown(sidecar as JSONContent);
+    return now !== story && pastStoriesOf(sidecar as JSONContent).includes(story) ? now : story;
+  } catch {
+    return story;
   }
-  return story;
 }
 
-function serializeWith(doc: JSONContent, chipEscape: ChipEscape): string {
-  const ctx: SerializeContext = { listDepth: 0, orderedCounters: [], out: [], chipEscape };
+/** The stories earlier Atlas versions wrote for this sidecar, each once, newest form first. */
+export function pastStoriesOf(sidecar: JSONContent): string[] {
+  return [...new Set(PAST_FORMS.map(form => serializeWith(sidecar, form)))];
+}
+
+function serializeWith(doc: JSONContent, form: StoryForm): string {
+  const ctx: SerializeContext = { listDepth: 0, orderedCounters: [], out: [], form };
   if (doc.type === 'doc' && Array.isArray(doc.content)) {
     for (let i = 0; i < doc.content.length; i++) {
       serializeBlock(doc.content[i], ctx);
@@ -113,13 +119,13 @@ function serializeWith(doc: JSONContent, chipEscape: ChipEscape): string {
 function serializeBlock(node: JSONContent, ctx: SerializeContext): void {
   switch (node.type) {
     case 'paragraph': {
-      serializeInline(node.content, ctx);
+      ctx.out.push(linesOf(node.content, ctx));
       break;
     }
     case 'heading': {
       const level = Math.max(1, Math.min(6, node.attrs?.level ?? 1));
-      ctx.out.push('#'.repeat(level) + ' ');
-      serializeInline(node.content, ctx);
+      // the mark holds the first line; a line after a hard break starts one of its own
+      ctx.out.push('#'.repeat(level) + ' ' + linesOf(node.content, ctx, 1));
       break;
     }
     case 'blockquote': {
@@ -198,7 +204,7 @@ function serializeList(node: JSONContent, ctx: SerializeContext, ordered: boolea
         listDepth: ctx.listDepth + 1,
         orderedCounters: ctx.orderedCounters,
         out: [],
-        chipEscape: ctx.chipEscape,
+        form: ctx.form,
       };
       item.content.forEach((child, ci) => {
         serializeBlock(child, innerCtx);
@@ -222,14 +228,15 @@ function serializeInline(nodes: JSONContent[] | undefined, ctx: SerializeContext
   for (const node of nodes) {
     if (node.type === 'text') {
       const text = node.text ?? '';
-      ctx.out.push(applyMarks(escapeInline(text), node.marks));
+      const code = ctx.form.textKept && (node.marks ?? []).some(m => m.type === 'code');
+      ctx.out.push(code ? applyMarks(codeSpan(text), node.marks!.filter(m => m.type !== 'code')) : applyMarks(escapeInline(text, ctx.form), node.marks));
     } else if (node.type === 'elementChip' || node.type === 'mention') {
       const attrs = node.attrs ?? {};
       const id = attrs.id ?? '';
       const type = attrs.type ?? 'character';
       const label = (attrs.label ?? id) as string;
       if (id) {
-        const safeLabel = ctx.chipEscape(String(label));
+        const safeLabel = ctx.form.chipEscape(String(label));
         ctx.out.push(applyMarks(`[${safeLabel}](${owLinkHref(type, id)})`, node.marks));
       } else {
         ctx.out.push(applyMarks(String(label), node.marks));
@@ -276,11 +283,54 @@ function applyMarks(text: string, marks: any[] | undefined): string {
   return out;
 }
 
-function escapeInline(text: string): string {
+/**
+ * Text as a code span, which holds no escape: fenced by one backtick more than its longest run, a space inside where
+ * its edge is a backtick. A line break in it is a space, as a reader draws one, so no line of code starts a line.
+ */
+function codeSpan(typed: string): string {
+  const text = typed.replace(/\r\n?|\n/g, ' ');
+  const fence = '`'.repeat(Math.max(0, ...(text.match(/`+/g) ?? []).map(run => run.length)) + 1);
+  const pad = /^`|`$/.test(text) ? ' ' : '';
+  return fence + pad + text + pad + fence;
+}
+
+/** A text block's inline content, each line from `from` on escaped where its start would read as a block. */
+function linesOf(nodes: JSONContent[] | undefined, ctx: SerializeContext, from = 0): string {
+  const sub = withFreshSub(ctx);
+  serializeInline(nodes, sub);
+  const text = sub.out.join('');
+  return ctx.form.textKept ? escapeLineStarts(text, from) : text;
+}
+
+/**
+ * A line the editor holds as text stays text to a Markdown reader: its first mark is escaped where the
+ * line would read as a list item, a heading, a quote, a rule, an underlined heading or a table's
+ * second row. `*`, `_`, a backtick and a run of tildes are escaped already (`escapeInline`); one here is a
+ * mark's own.
+ */
+function escapeLineStarts(text: string, from: number): string {
+  return text.split('\n').map((line, i) => (i < from ? line : escapeLineStart(line))).join('\n');
+}
+
+function escapeLineStart(line: string): string {
+  const at = line.search(/\S/);
+  if (at < 0) return line;
+  const rest = line.slice(at);
+  const numbered = /^(\d{1,9})[.)](?=\s|$)/.exec(rest);
+  if (numbered) return line.slice(0, at) + numbered[1] + '\\' + rest.slice(numbered[1].length);
+  const block = /^(?:[-+](?:\s|$)|#{1,6}(?:\s|$)|>)/.test(rest)
+    || /^=+\s*$/.test(rest)
+    || (rest.includes('-') && /^[-:|\s]+$/.test(rest));
+  return block ? line.slice(0, at) + '\\' + rest : line;
+}
+
+function escapeInline(text: string, form: StoryForm): string {
   // Conservative escaping: only characters that would otherwise start
   // markdown syntax mid-paragraph. Avoid over-escaping which makes round-
   // trips visually noisy.
-  return text.replace(/([\\`*_])/g, '\\$1');
+  const marks = text.replace(/([\\`*_])/g, '\\$1');
+  // two tildes open a struck-out run; one alone ("~5 km") is written as typed
+  return form.textKept ? marks.replace(/~{2,}/g, run => '\\~'.repeat(run.length)) : marks;
 }
 
 function withFreshSub(ctx: SerializeContext): SerializeContext {
@@ -288,6 +338,6 @@ function withFreshSub(ctx: SerializeContext): SerializeContext {
     listDepth: ctx.listDepth,
     orderedCounters: ctx.orderedCounters,
     out: [],
-    chipEscape: ctx.chipEscape,
+    form: ctx.form,
   };
 }

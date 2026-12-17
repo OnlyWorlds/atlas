@@ -21,10 +21,10 @@
  * writer's own text as the label.
  */
 
-import { nameFinder, readOwHref, trimAndFold, type OwNameFinder } from '@onlyworlds/sdk';
+import { escapeLinkLabel, markdownLinkSpans, nameFinder, readOwHref, trimAndFold, type OwNameFinder } from '@onlyworlds/sdk';
 import type { Element } from './types';
 import { findOwLinks, isChipLink, namedId, owLinkHref } from './ow-links';
-import { escapeLinkLabel, labelFromSpan, markdownLinkSpans, readingOf, splitsEscape } from './markdown-link-label';
+import { labelFromSpan, readingOf, splitsEscape } from './markdown-link-label';
 
 /**
  * The shortest name or alias `mentionTermsFor` lists (the `terms` of an

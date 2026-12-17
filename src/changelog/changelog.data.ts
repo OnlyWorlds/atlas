@@ -56,6 +56,38 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.97',
+    date: '2026-12-17',
+    theme: 'Folder format 0.3.33',
+    entries: [
+      {
+        id: 'folder-format-0-3-33',
+        title: 'A world folder Atlas writes says folder format 0.3.33',
+        body: 'The standard\'s newest folder format says that a text field may hold Markdown. Atlas already draws it, so nothing in a world changes but the version its folder names.',
+        tags: ['folder'],
+      },
+    ],
+  },
+  {
+    version: '1.125.96',
+    date: '2026-12-17',
+    theme: 'What you type in the writing room reads as you typed it',
+    entries: [
+      {
+        id: 'typed-lines-kept',
+        title: 'A line that starts with a dash or a number stays a line',
+        body: 'In the writing room, a line of a paragraph starting with a dash, a number and a dot, a # or a > could show as a list, a heading or a quote in the compiled view and on a published page. A scene you write in the writing room now reads there as the lines you wrote, so dialogue that opens with a dash stays dialogue. Lists, headings and quotes you make yourself are as before. Publish a page again to mend it there.',
+        tags: ['writing', 'sharing'],
+      },
+      {
+        id: 'code-as-typed',
+        title: 'Text marked as code shows with no extra backslashes',
+        body: 'A name such as snake_case, marked as code in the writing room, showed a backslash before its underscore in the compiled view and on a published page. It now shows as typed. Publish a page again to mend it there.',
+        tags: ['writing', 'sharing'],
+      },
+    ],
+  },
+  {
     version: '1.125.95',
     date: '2026-12-17',
     theme: 'Links inside a published card lead somewhere',

@@ -24,7 +24,7 @@
 
 import { ALL_ELEMENT_TYPES, type Element, type ElementType } from './types';
 import { SERVER_AUTHOR_FIELDS, SERVER_DERIVED_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS, SERVER_STAMP_FIELDS, isExtensionField, isProfileField } from './constants';
-import { FIELD_SCHEMA, isMarkdownField } from '@onlyworlds/sdk';
+import { FIELD_SCHEMA, isMarkdownField, markdownLinkReading } from '@onlyworlds/sdk';
 import { relationFieldsFor } from '../editor/field-schema';
 import { isStraySpelling } from '../store/disk-link-names';
 import {
@@ -36,7 +36,6 @@ import { knowledgeHeldBy } from './knowledge';
 import { handsOnAsProposed } from './review-mark';
 import { isHiddenMark } from './hidden-mark';
 import { findAddresses, findLooseAddressRuns, isPrefixAlone, namedId, plainRunId } from './ow-links';
-import { labelOpeners } from './markdown-link-label';
 import { storyForReaders } from '../middle/writing-workspace-markdown';
 // Pure shape/geometry helpers (no DOM) — one resolver for zone shape across
 // canvas, builder, and payload; the tabs/right location is historical.
@@ -262,7 +261,7 @@ function handIdsOf(held: Map<string, Element>): HandIds {
 
 /**
  * Where a link's label opens, for the `](` at `open`: the `[` the link
- * grammar pairs with its `]` (`labelOpeners`, 1.125.34: an escaped `[` opens no
+ * grammar pairs with its `]` (the SDK's `markdownLinkReading`, 1.125.34: an escaped `[` opens no
  * label, nested brackets are counted, a label never crosses a blank line and
  * holds no link), or -1 when it pairs with none, so no prose before it is
  * eaten. Never before `floor` (text already written out). The pairing does not
@@ -376,7 +375,7 @@ export function scrubMarkdownForPayload(
     return nextClose + 1 - from;
   };
 
-  const openerOf = labelOpeners(markdown);
+  const { openerOf } = markdownLinkReading(markdown);
   let out = '';
   let last = 0;
   for (const sp of merged) {

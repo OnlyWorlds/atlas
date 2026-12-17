@@ -1,11 +1,10 @@
 /**
  * The link grammar every reader of `[label](target)` takes, and the label's
- * escape (`src/core/markdown-link-label.ts`, 1.125.34).
+ * escape: the SDK's, held to what Atlas asks of them (1.125.34), and Atlas's own helpers beside them.
  */
 import { describe, it, expect } from 'vitest';
-import {
-  escapeLinkLabel, unescapeLinkLabel, labelFromSpan, splitsEscape, markdownLinkSpans, labelOpeners,
-} from '../../src/core/markdown-link-label';
+import { escapeLinkLabel, markdownLinkReading, markdownLinkSpans, unescapeLinkLabel } from '@onlyworlds/sdk';
+import { labelFromSpan, splitsEscape } from '../../src/core/markdown-link-label';
 
 /** Each link as [label, destination]. */
 const read = (text: string): Array<[string, string]> =>
@@ -85,7 +84,7 @@ describe('the grammar', () => {
 
   it('pairs a label with its opener whatever its target', () => {
     const text = 'x [Ada Wren](ow://character/ada wren) [a]b](y) \\[c](z)';
-    const openerOf = labelOpeners(text);
+    const { openerOf } = markdownLinkReading(text);
     expect(openerOf(text.indexOf('](ow'))).toBe(2);
     expect(openerOf(text.indexOf(']b]'))).toBe(text.indexOf('[a]'));
     expect(openerOf(text.indexOf('](y'))).toBe(-1);
@@ -97,7 +96,7 @@ describe('the grammar', () => {
     for (const text of shapes) {
       const t0 = performance.now();
       markdownLinkSpans(text);
-      labelOpeners(text)(text.length - 1);
+      markdownLinkReading(text).openerOf(text.length - 1);
       expect(performance.now() - t0).toBeLessThan(1500);
     }
   });
