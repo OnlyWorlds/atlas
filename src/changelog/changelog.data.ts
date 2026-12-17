@@ -63,13 +63,13 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'typed-lines-kept',
         title: 'A line that starts with a dash or a number stays a line',
-        body: 'In the writing room, a line of a paragraph starting with a dash, a number and a dot, a # or a > could show as a list, a heading or a quote in the compiled view and on a published page. It now reads there as the line you wrote, so dialogue that opens with a dash stays dialogue. Lists, headings and quotes you make yourself are as before. Publish a page again to mend it there.',
+        body: 'In the writing room, a line of a paragraph starting with a dash, a number and a dot, a # or a > could show as a list, a heading or a quote in the compiled view and on a published page. A scene you write in the writing room now reads there as the lines you wrote, so dialogue that opens with a dash stays dialogue. Lists, headings and quotes you make yourself are as before. Publish a page again to mend it there.',
         tags: ['writing', 'sharing'],
       },
       {
         id: 'code-as-typed',
         title: 'Text marked as code shows with no extra backslashes',
-        body: 'A name such as snake_case, marked as code in the writing room, showed a backslash before its underscore in the compiled view and on a published page. It now shows as typed.',
+        body: 'A name such as snake_case, marked as code in the writing room, showed a backslash before its underscore in the compiled view and on a published page. It now shows as typed. Publish a page again to mend it there.',
         tags: ['writing', 'sharing'],
       },
     ],

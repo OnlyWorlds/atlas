@@ -14,23 +14,7 @@
  * in, because a linked name is a word on the page.
  */
 
-import { markdownLinkSpansHeld, type MarkdownLink } from '../core/markdown-link-label';
-
-/** Every ASCII punctuation mark, the characters a backslash escapes in CommonMark (the SDK renderer's set). */
-const ASCII_PUNCT = new Set('!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~');
-
-/** A backslash before an ASCII punctuation mark read as the mark, as the renderer reads a label. */
-function unescapePunct(text: string): string {
-  let out = '';
-  for (let k = 0; k < text.length; k++) {
-    const c = text[k];
-    if (c === '\\' && k + 1 < text.length && ASCII_PUNCT.has(text[k + 1])) {
-      out += text[k + 1];
-      k++;
-    } else out += c;
-  }
-  return out;
-}
+import { markdownLinkSpansHeld, unescapePunct, type MarkdownLink } from '../core/markdown-link-label';
 
 /**
  * A link's label as the renderer draws it (the SDK's `labelSource`, which it
@@ -55,6 +39,34 @@ export function countWords(text: string): number {
   const trimmed = text.trim();
   if (!trimmed) return 0;
   return trimmed.split(/\s+/).length;
+}
+
+/**
+ * Each code span read as its text: a run of backticks, closed by the next run as long on the same line. One pass:
+ * the closing run of every length is looked up, never searched for again.
+ */
+function readCodeSpans(text: string, hold: (code: string) => string): string {
+  return text.split('\n').map(line => {
+    const runs = [...line.matchAll(/`+/g)].map(m => ({ at: m.index, end: m.index + m[0].length }));
+    const next = new Array<number>(runs.length).fill(-1);
+    const lastOf = new Map<number, number>();
+    for (let i = runs.length - 1; i >= 0; i--) {
+      const size = runs[i].end - runs[i].at;
+      next[i] = lastOf.get(size) ?? -1;
+      lastOf.set(size, i);
+    }
+    let out = '';
+    let last = 0;
+    for (let i = 0; i < runs.length; i++) {
+      const close = next[i];
+      if (close === -1 || (runs[i].at > 0 && line[runs[i].at - 1] === '\\')) continue;
+      const code = line.slice(runs[i].end, runs[close].at);
+      out += line.slice(last, runs[i].at) + hold(/^ .*[^ ].* $/.test(code) ? code.slice(1, -1) : code);
+      last = runs[close].end;
+      i = close;
+    }
+    return out + line.slice(last);
+  }).join('\n');
 }
 
 /**
@@ -90,7 +102,7 @@ export function markdownToPlainText(markdown: string): string {
   s = linked + s.slice(last);
 
   // Inline code — keep the code text, drop the backticks.
-  s = s.replace(/`([^`\n]+?)`/g, (_, code: string) => hold(code));
+  s = readCodeSpans(s, hold);
 
   // `\[`, `\]`, `\(`, `\)`, `\<` and `\\` outside a link and a code span: their characters.
   s = s.replace(/\\([\\[\]()<])/g, (_, c: string) => hold(c));

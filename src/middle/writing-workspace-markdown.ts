@@ -83,14 +83,23 @@ export function serializeDocToMarkdown(doc: JSONContent): string {
  * read as the sidecar written now, so the compiled view, the knowledge room,
  * the word count and a published page draw its chips whole and its lines as
  * lines before the scene is saved again, and `storyOutranksSidecar` keeps the
- * sidecar. Any other story is read as it is.
+ * sidecar. Any other story is read as it is, and so is one beside a sidecar
+ * this serializer cannot read (another tool's, or a damaged one).
  */
 export function storyForReaders(story: string, sidecar: unknown): string {
   if (typeof story !== 'string' || story === '') return story;
   if (!sidecar || typeof sidecar !== 'object') return story;
-  const now = serializeDocToMarkdown(sidecar as JSONContent);
-  if (now === story) return story;
-  return PAST_FORMS.some(form => serializeWith(sidecar as JSONContent, form) === story) ? now : story;
+  try {
+    const now = serializeDocToMarkdown(sidecar as JSONContent);
+    return now !== story && pastStoriesOf(sidecar as JSONContent).includes(story) ? now : story;
+  } catch {
+    return story;
+  }
+}
+
+/** The stories earlier Atlas versions wrote for this sidecar, each once, newest form first. */
+export function pastStoriesOf(sidecar: JSONContent): string[] {
+  return [...new Set(PAST_FORMS.map(form => serializeWith(sidecar, form)))];
 }
 
 function serializeWith(doc: JSONContent, form: StoryForm): string {
@@ -274,8 +283,12 @@ function applyMarks(text: string, marks: any[] | undefined): string {
   return out;
 }
 
-/** Text as a code span, which holds no escape: fenced by one backtick more than its longest run, a space inside where its edge is a backtick. */
-function codeSpan(text: string): string {
+/**
+ * Text as a code span, which holds no escape: fenced by one backtick more than its longest run, a space inside where
+ * its edge is a backtick. A line break in it is a space, as a reader draws one, so no line of code starts a line.
+ */
+function codeSpan(typed: string): string {
+  const text = typed.replace(/\r\n?|\n/g, ' ');
   const fence = '`'.repeat(Math.max(0, ...(text.match(/`+/g) ?? []).map(run => run.length)) + 1);
   const pad = /^`|`$/.test(text) ? ' ' : '';
   return fence + pad + text + pad + fence;

@@ -31,7 +31,7 @@ import { Editor, type JSONContent } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { ElementChip } from './writing-workspace-element-chip';
-import { serializeDocToMarkdown, storyForReaders } from './writing-workspace-markdown';
+import { pastStoriesOf, serializeDocToMarkdown, storyForReaders } from './writing-workspace-markdown';
 import { convertLinkMarksToChips } from './writing-workspace-load';
 
 /** `story` as the editor itself would write it back: parse, chips, serialize. */
@@ -57,7 +57,10 @@ export function storyOutranksSidecar(sidecar: JSONContent | null | undefined, st
   // Atlas's own save by an earlier chip escape (`storyForReaders`): still the sidecar's text.
   if (storyForReaders(story, sidecar) !== story) return false;
   try {
-    return normalizeStoryMarkdown(story) !== fromSidecar;
+    const read = normalizeStoryMarkdown(story);
+    if (read === fromSidecar) return false;
+    // An earlier Atlas's save whose white space alone another tool touched: it parses as that save does.
+    return !pastStoriesOf(sidecar).some(past => past === read || normalizeStoryMarkdown(past) === read);
   } catch {
     // A story the parser cannot read is not grounds to drop the sidecar.
     return false;

@@ -9,6 +9,10 @@ import { renderProseFragment } from '../../src/middle/writing-compiled';
 import { serializeDocToMarkdown, storyForReaders } from '../../src/middle/writing-workspace-markdown';
 import { normalizeStoryMarkdown, storyOutranksSidecar } from '../../src/middle/story-sidecar';
 import { authoritativeHalf } from '../../src/middle/writing-bulk-link';
+import { countMarkdownWords } from '../../src/middle/writing-word-count';
+import { scoreElementMatch } from '../../src/core/element-search';
+import { boxTextOf } from '../../src/core/strand-journey';
+import type { Element } from '../../src/core/types';
 
 const t = (text: string, marks?: JSONContent['marks']): JSONContent => (marks ? { type: 'text', text, marks } : { type: 'text', text });
 const br: JSONContent = { type: 'hardBreak' };
@@ -98,6 +102,7 @@ describe('a line that starts as a block would is written so it reads as a line',
       expect(html(story)).toBe(`<p><code>${text}</code></p>`);
       expect(html(normalizeStoryMarkdown(story))).toBe(`<p><code>${text}</code></p>`);
     }
+    expect(code('it was\n1912. It rained')).toBe('`it was 1912. It rained`');
     const before = doc(block('paragraph', t('say '), t('snake_case', [{ type: 'code' }])));
     expect(storyForReaders('say `snake\\_case`', before)).toBe('say `snake_case`');
     expect(storyOutranksSidecar(before, 'say `snake\\_case`')).toBe(false);
@@ -131,6 +136,34 @@ describe('a line that starts as a block would is written so it reads as a line',
   });
 });
 
+describe('a reader of the raw story reads past its escapes', () => {
+  const side = doc(lines('It was', '1912. It rained'));
+  const scene = { id: 'n1', type: 'narrative', name: 'Rain', story: serializeDocToMarkdown(side), atlas_richtext_json: side } as unknown as Element;
+
+  it('the search finds it as typed and shows it as typed', () => {
+    expect(scoreElementMatch(scene, '1912. it')).toEqual({ score: 30, snippet: 'It was\n1912. It rained' });
+  });
+
+  it('Home\'s strand box shows it as typed; a story typed in a card keeps its backslash', () => {
+    expect(boxTextOf(scene)).toBe('It was\n1912. It rained');
+    expect(boxTextOf({ id: 'n2', type: 'narrative', story: 'a \\- b' } as unknown as Element)).toBe('a \\- b');
+  });
+
+  it('the word count agrees with the editor on code and escaped starts', () => {
+    const count = (d: JSONContent): number => countMarkdownWords(serializeDocToMarkdown(d));
+    const coded = (text: string): JSONContent => doc(block('paragraph', t('x '), t(text, [{ type: 'code' }]), t(' y')));
+    expect(count(coded('`a b`'))).toBe(4);
+    expect(count(coded('a ` b'))).toBe(5);
+    expect(count(coded('snake_case'))).toBe(3);
+    expect(count(side)).toBe(5);
+    // many runs of many lengths, none closed: one pass
+    const hostile = Array.from({ length: 3000 }, (_, i) => '`'.repeat(1 + (i % 700))).join(' ');
+    const t0 = performance.now();
+    countMarkdownWords(hostile);
+    expect(performance.now() - t0).toBeLessThan(2000);
+  });
+});
+
 describe('a story saved before the escape', () => {
   const sidecar = doc(lines('- Where to?', '- The harbour.'), lines('1912. It rained.'));
   const BEFORE = '- Where to?\n- The harbour.\n\n1912. It rained.';
@@ -142,6 +175,25 @@ describe('a story saved before the escape', () => {
     expect(storyOutranksSidecar(sidecar, BEFORE)).toBe(false);
     expect(await authoritativeHalf(BEFORE, sidecar)).toBe('sidecar');
     expect(html(storyForReaders(BEFORE, sidecar))).toBe('<p>- Where to?\n- The harbour.</p><p>1912. It rained.</p>');
+  });
+
+  it('is still Atlas\'s own with its white space touched by another tool', async () => {
+    const saves: [JSONContent, string][] = [
+      [sidecar, BEFORE], [doc(lines('1912. It rained')), '1912. It rained'], [doc(lines('# x')), '# x'], [doc(lines('> x')), '> x'],
+      [doc(lines('one', '- two')), 'one\n- two'], [doc(lines('a ~~b~~')), 'a ~~b~~'],
+    ];
+    for (const [side, story] of saves) {
+      for (const touched of [`${story}\n`, `\n${story}`, story.replace(/\n/g, '\r\n')]) {
+        expect(storyOutranksSidecar(side, touched), JSON.stringify(touched)).toBe(false);
+        expect(await authoritativeHalf(touched, side)).toBe('sidecar');
+      }
+    }
+  });
+
+  it('beside a sidecar that cannot be read, the story is drawn as it is', () => {
+    const damaged: unknown[] = [{ type: 'doc', content: [null] }, { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 5 }] }] },
+      { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'a', marks: [null] }] }] }, [], {}, 'x', 5];
+    for (const side of damaged) expect(storyForReaders('- a', side), JSON.stringify(side)).toBe('- a');
   });
 
   it('an outside edit of it still wins, and a story with no sidecar is read as it is', () => {

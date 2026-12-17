@@ -65,6 +65,14 @@ export function unescapeLinkLabel(label: string): string {
   return label.replace(/\\([\\[\]()<])/g, '$1');
 }
 
+/** Every ASCII punctuation mark after a backslash: what CommonMark, and the SDK's renderer, read as the mark. */
+const PUNCT_ESCAPE = /\\([!-/:-@[-`{-~])/g;
+
+/** Prose as a reader reads its escapes: a backslash before an ASCII punctuation mark is the mark. */
+export function unescapePunct(text: string): string {
+  return text.includes('\\') ? text.replace(PUNCT_ESCAPE, '$1') : text;
+}
+
 /**
  * A span of a story's own text, made into a label: what the span reads as
  * (`unescapeLinkLabel`), escaped again. A span that splits no escape (see

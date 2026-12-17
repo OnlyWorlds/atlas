@@ -25,6 +25,7 @@
  */
 
 import type { Element } from './types';
+import { unescapePunct } from './markdown-link-label';
 
 const SNIPPET_RADIUS = 44;
 
@@ -54,7 +55,8 @@ export function scoreElementMatch(el: Element, q: string): ElementMatch | null {
     return { score: 40, snippet: snippetAround(desc, at, q.length) };
   }
   // Prose body, last: see the tier note in the module header.
-  const story = String((el as Record<string, unknown>).story ?? '');
+  // Read past its escapes: "1912. It rained" is stored as `1912\. It rained`.
+  const story = unescapePunct(String((el as Record<string, unknown>).story ?? ''));
   const storyAt = story.toLowerCase().indexOf(q);
   if (story && storyAt >= 0) {
     return { score: 30, snippet: snippetAround(story, storyAt, q.length) };

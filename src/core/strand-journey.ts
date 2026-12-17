@@ -8,6 +8,7 @@
  * whose event the story does not list reads as no event here too.
  */
 import { DATE_FIELD } from '@onlyworlds/sdk';
+import { unescapePunct } from './markdown-link-label';
 import type { Element } from './types';
 import { SLOT_TYPE, STRAND_SLOTS, type OwStrand, type StrandSlot } from './strand';
 import { nameOrUnnamed } from './type-words';
@@ -199,11 +200,17 @@ export function textFieldOf(type: string): 'story' | 'description' {
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-/** The text a box shows: a Narrative's `story`, else its `description` (another tool's Narrative may have only that). */
+/**
+ * The text a box shows: a Narrative's `story`, else its `description` (another tool's Narrative may have only that).
+ * A story from the writing room (it carries the room's rich text) is shown past its escapes; one typed in a card is as typed.
+ */
 export function boxTextOf(el: Element | undefined): string {
   if (!el) return '';
   const rec = el as unknown as Record<string, unknown>;
-  if (el.type === 'narrative') return str(rec.story).trim() || str(rec.description).trim();
+  if (el.type === 'narrative') {
+    const story = str(rec.story).trim();
+    return (rec.atlas_richtext_json ? unescapePunct(story) : story) || str(rec.description).trim();
+  }
   return str(rec.description).trim();
 }
 
