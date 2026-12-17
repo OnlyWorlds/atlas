@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.98',
+    date: '2026-12-18',
+    theme: 'A key you press right after a click acts where you clicked',
+    entries: [
+      {
+        id: 'key-after-click',
+        title: 'Enter after a click no longer goes to the top of a scene',
+        body: 'If you clicked into a scene and pressed Enter while Atlas was busy for a moment, the new line could open at the start of the scene instead of where you clicked, and the next words went there too. It was seen in Chrome and Edge. Enter now acts where you clicked.',
+        tags: ['writing'],
+      },
+    ],
+  },
+  {
     version: '1.125.97',
     date: '2026-12-17',
     theme: 'Folder format 0.3.33',

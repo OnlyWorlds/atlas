@@ -145,6 +145,40 @@ test('typed prose persists as markdown + richtext JSON', async ({ page }) => {
   expect(typeof narr.atlas_richtext_json).toBe('object');
 });
 
+test('a click and an Enter made while the page is busy act where the click was, not at the scene start', async ({ page }) => {
+  // A person clicks the end of a scene and presses Enter while the page is busy: the browser gets both at
+  // once, and the key arrives before the browser has said the selection moved. The editor once handled the
+  // Enter at its old selection, the scene's start, and the next words went there (Chromium; raw input, so
+  // nothing waits between the click and the key, as nothing does when the page is frozen).
+  await freshBoot(page);
+  await setupAtlasRoot(page);
+  await createWorld(page, 'busy world');
+  const para = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+  const id = await createElement(page, 'narrative', {
+    name: 'busy scene',
+    supertype: 'Book',
+    story: 'One.\n\nTwo.\n\nThree.',
+    atlas_richtext_json: { type: 'doc', content: [para('One.'), para('Two.'), para('Three.')] },
+  });
+  await gotoWriting(page, id);
+  const prose = page.locator('.atlas-writing-workspace-prose .ProseMirror');
+  await expect(prose.locator('p')).toHaveCount(3);
+  const box = (await prose.locator('p').last().boundingBox())!;
+  const [x, y] = [box.x + box.width - 20, box.y + box.height / 2];
+  const cdp = await page.context().newCDPSession(page);
+  // the page is busy for 400 ms from 30 ms on; the click and the Enter are sent while it is
+  await page.evaluate(() => setTimeout(() => { const end = performance.now() + 400; while (performance.now() < end); }, 30));
+  await page.waitForTimeout(100);
+  await Promise.all([
+    cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }),
+    cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }),
+    cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }),
+    cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }),
+  ]);
+  await page.keyboard.type('Then it rained.');
+  await expect.poll(() => prose.locator('p').allInnerTexts()).toEqual(['One.', 'Two.', 'Three.', 'Then it rained.']);
+});
+
 test('@ picker inserts a chip and auto-derives the relation field', async ({ page }) => {
   await freshBoot(page);
   await setupAtlasRoot(page);
