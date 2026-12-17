@@ -59,8 +59,10 @@ export function storyOutranksSidecar(sidecar: JSONContent | null | undefined, st
   try {
     const read = normalizeStoryMarkdown(story);
     if (read === fromSidecar) return false;
-    // An earlier Atlas's save whose white space alone another tool touched: it parses as that save does.
-    return !pastStoriesOf(sidecar).some(past => past === read || normalizeStoryMarkdown(past) === read);
+    // An earlier Atlas's save whose white space alone another tool touched: the same marks and words, and it
+    // parses as that save does. The words are compared too, since the parser drops some text (a table, a comment).
+    const bare = (text: string): string => text.replace(/\s+/g, '');
+    return !pastStoriesOf(sidecar).some(past => bare(past) === bare(story) && normalizeStoryMarkdown(past) === read);
   } catch {
     // A story the parser cannot read is not grounds to drop the sidecar.
     return false;

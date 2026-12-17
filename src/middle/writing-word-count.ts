@@ -59,9 +59,13 @@ function readCodeSpans(text: string, hold: (code: string) => string): string {
     let last = 0;
     for (let i = 0; i < runs.length; i++) {
       const close = next[i];
-      if (close === -1 || (runs[i].at > 0 && line[runs[i].at - 1] === '\\')) continue;
+      if (close === -1) continue;
+      // after an odd run of backslashes the backtick is text
+      let slashes = 0;
+      while (line[runs[i].at - 1 - slashes] === '\\') slashes++;
+      if (slashes % 2) continue;
       const code = line.slice(runs[i].end, runs[close].at);
-      out += line.slice(last, runs[i].at) + hold(/^ .*[^ ].* $/.test(code) ? code.slice(1, -1) : code);
+      out += line.slice(last, runs[i].at) + hold(code.startsWith(' ') && code.endsWith(' ') && code.trim() ? code.slice(1, -1) : code);
       last = runs[close].end;
       i = close;
     }

@@ -144,6 +144,13 @@ describe('a reader of the raw story reads past its escapes', () => {
     expect(scoreElementMatch(scene, '1912. it')).toEqual({ score: 30, snippet: 'It was\n1912. It rained' });
   });
 
+  it('the search finds a backslash the writer typed, in code or in another tool\'s text', () => {
+    const share = doc(block('paragraph', t('at '), t('\\\\srv', [{ type: 'code' }])));
+    const el = (story: string): Element => ({ id: 'n', type: 'narrative', name: 'x', story }) as unknown as Element;
+    expect(scoreElementMatch(el(serializeDocToMarkdown(share)), '\\\\srv')?.score).toBe(30);
+    expect(scoreElementMatch(el('see C:\\.ssh'), 'c:\\.ssh')?.score).toBe(30);
+  });
+
   it('Home\'s strand box shows it as typed; a story typed in a card keeps its backslash', () => {
     expect(boxTextOf(scene)).toBe('It was\n1912. It rained');
     expect(boxTextOf({ id: 'n2', type: 'narrative', story: 'a \\- b' } as unknown as Element)).toBe('a \\- b');
@@ -156,10 +163,12 @@ describe('a reader of the raw story reads past its escapes', () => {
     expect(count(coded('a ` b'))).toBe(5);
     expect(count(coded('snake_case'))).toBe(3);
     expect(count(side)).toBe(5);
-    // many runs of many lengths, none closed: one pass
-    const hostile = Array.from({ length: 3000 }, (_, i) => '`'.repeat(1 + (i % 700))).join(' ');
+    expect(countMarkdownWords('C:\\\\`a b` and `c d`')).toBe(5);
+    expect(countMarkdownWords('C:\\`a b` and')).toBe(3);
+    // many runs of many lengths, and a long span with a space at one edge: one pass each
     const t0 = performance.now();
-    countMarkdownWords(hostile);
+    countMarkdownWords(Array.from({ length: 3000 }, (_, i) => '`'.repeat(1 + (i % 700))).join(' '));
+    countMarkdownWords(`\` ${'a '.repeat(100_000)}b\``);
     expect(performance.now() - t0).toBeLessThan(2000);
   });
 });
@@ -188,6 +197,14 @@ describe('a story saved before the escape', () => {
         expect(await authoritativeHalf(touched, side)).toBe('sidecar');
       }
     }
+  });
+
+  it('an outside edit is seen where the editor\'s parser drops the text it is in', () => {
+    const table = doc(lines('One.'), lines('Name | Age', '--- | ---', 'Kira | 30'));
+    const saved = 'One.\n\nName | Age\n--- | ---\nKira | 30';
+    expect(storyOutranksSidecar(table, `${saved}\n`)).toBe(false);
+    expect(storyOutranksSidecar(table, saved.replace('30', '31'))).toBe(true);
+    expect(storyOutranksSidecar(doc(lines('- a <!-- todo -->')), '- a <!-- done -->')).toBe(true);
   });
 
   it('beside a sidecar that cannot be read, the story is drawn as it is', () => {
