@@ -809,12 +809,12 @@ export function renderBlockView(block: PageBlock, elements: Map<string, Element>
       // Builder context: freeze live (every world element counts as
       // "included" so pins open in the builder; the PAYLOAD freeze applies
       // the real disclosure rule). Modal entries: identity map for chip
-      // resolution + a PAYLOAD-TRUE projection for the clicked pin's element
+      // resolution + the payload's projection for the clicked pin's element
       // — identity + description by default, full profile only for pins
-      // opted in via fullPinIds (B6), its text scrubbed as the payload's is
-      // (every link to an element as its label), so the modal matches the
-      // served page. The builder's own cards are the author's view instead:
-      // their drawn text chips every link of the world (`renderElementCard`).
+      // opted in via fullPinIds (B6). Every id of the world counts as on the
+      // page here, so its drawn text chips every link, as the builder's own
+      // cards do (`renderElementCard`): the author's view of their world. The
+      // preview and the served page keep a link only to what the page holds.
       const allIds = new Set(elements.keys());
       const identityEntries: Record<string, PayloadElementEntry> = {};
       for (const el of elements.values()) {

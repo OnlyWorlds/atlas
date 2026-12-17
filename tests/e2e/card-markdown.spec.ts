@@ -81,8 +81,8 @@ async function readsDrawn(host: ReturnType<Page['locator']>) {
   await expect(host.locator('.atlas-md-table td').first()).toHaveText('Ada');
   await expect(host.locator('a[href="https://example.com/about"]')).toHaveText('the site');
   await expect(host.locator('img')).toHaveCount(0);
-  // On today's wire a card's link to an element is its label: text, no chip.
-  await expect(host.locator('.atlas-element-chip')).toHaveCount(0);
+  // Ada is on the page, so the link to her is a chip.
+  await expect(host.locator('.atlas-element-chip')).toHaveText('Ada');
 }
 
 async function cardsDraw(page: Page) {

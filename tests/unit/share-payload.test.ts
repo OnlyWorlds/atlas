@@ -84,6 +84,76 @@ describe('buildPagePayload', () => {
     ]);
   });
 
+  describe('a card field\'s text (its links, its arrays, an id left alone)', () => {
+    const GHOST = 'd9000000-0000-4000-8000-000000000001';
+    const DRAFT = 'd9000000-0000-4000-8000-000000000002';
+    const NOBODY = 'd9000000-0000-4000-8000-0000000000ff';
+    const NOBLE = 'noble';
+    const link = (label: string, id: string): string => `[${label}](ow://character/${id})`;
+    /** Ireena's entry with these fields, on a page that cards her and pins nothing; Ismark carded when `two`. */
+    const published = (extra: Record<string, unknown>, opts: { two?: boolean; hand?: boolean } = {}): { fields: Record<string, unknown>; wire: string } => {
+      const elements = [
+        ...world().map(e => (e.id === IREENA ? { ...e, ...extra } as unknown as Element : e)),
+        { id: GHOST, type: 'character', name: 'Ghost', hidden: true } as unknown as Element,
+        { id: DRAFT, type: 'character', name: 'Draft', x_review_proposed: { by: 'm', evidence: 'x', expires: '2099-12-31' } } as unknown as Element,
+        ...(opts.hand ? [{ id: NOBLE, type: 'title', name: 'A noble' } as unknown as Element] : []),
+      ];
+      const p = buildPagePayload(makePage([
+        { id: 'b1', kind: 'element-card', elementId: IREENA, variant: 'full', fields: Object.keys(extra) },
+        ...(opts.two ? [{ id: 'b2', kind: 'element-card', elementId: ISMARK, variant: 'compact', fields: [] }] : []),
+      ] as never), elements);
+      return { fields: p.elements[IREENA].fields, wire: JSON.stringify(p) };
+    };
+
+    it('a drawn field keeps its link to an element on the page; off it, hidden or proposed, the link is its label', () => {
+      const text = `${link('Brother', ISMARK)}, ${link('shade', GHOST)}, ${link('sketch', DRAFT)}`;
+      const on = published({ description: text }, { two: true });
+      expect(on.fields.description).toBe(`${link('Brother', ISMARK)}, shade, sketch`);
+      const off = published({ description: text });
+      expect(off.fields.description).toBe('Brother, shade, sketch');
+      for (const id of [GHOST, DRAFT]) for (const p of [on, off]) expect(p.wire).not.toContain(id);
+      expect(off.wire).not.toContain(ISMARK);
+    });
+
+    it('a field no reader draws ships every link as its label, on the page or not', () => {
+      expect(published({ x_notes: link('Brother', ISMARK), supertype: link('kin', ISMARK) }, { two: true }).fields)
+        .toEqual({ x_notes: 'Brother', supertype: 'kin' });
+    });
+
+    it('an array ships its strings, each scrubbed; with none left there is no field', () => {
+      const p = published({ x_list: [`see ${link('shade', GHOST)}`, GHOST, { ref: GHOST }, 3, true, null, ' ', 'plain'], x_gone: [GHOST, { ref: GHOST }] });
+      expect(p.fields).toEqual({ x_list: ['see shade', 'plain'] });
+      expect(p.wire).not.toContain(GHOST);
+    });
+
+    it('a value that is only the id of an element off the page is no field, drawn or custom, in any case', () => {
+      const p = published({ background: GHOST, x_rival: ` ${GHOST.toUpperCase()} `, x_draft: DRAFT, x_off: ISMARK });
+      expect(p.fields).toEqual({});
+      expect(p.wire.toLowerCase()).not.toContain(GHOST);
+      // As typed: an id on the page, one nobody holds, and words.
+      expect(published({ x_kin: ISMARK, x_other: NOBODY }, { two: true }).fields).toEqual({ x_kin: ISMARK, x_other: NOBODY });
+    });
+
+    it('a hand-made id that is a word never takes the word off a page', () => {
+      expect(published({ supertype: 'noble', x_tags: ['noble', 'red'] }, { hand: true }).fields).toEqual({ supertype: 'noble', x_tags: ['noble', 'red'] });
+    });
+
+    it('a text that held only an address off the page is no field', () => {
+      expect(published({ description: ` ow://character/${GHOST}`, x_notes: `ow://character/${GHOST}` }).fields).toEqual({});
+    });
+
+    it('costs nothing for the size of the page', () => {
+      const many = new Map(Array.from({ length: 5000 }, (_, i) => `d8000000-0000-4000-8000-${String(i).padStart(12, '0')}`)
+        .map(id => [id, { id, type: 'character', name: 'x' } as unknown as Element]));
+      const ids = new Set(many.keys());
+      for (const text of ['The mists never lift.', `x ow://character/${NOBODY}xx and on`]) {
+        const t0 = performance.now();
+        for (let i = 0; i < 1000; i++) scrubMarkdownForPayload(text, ids, many);
+        expect(performance.now() - t0).toBeLessThan(150);
+      }
+    });
+  });
+
   // A heading is drawn as text, never as Markdown: a link in it would show its address and, for an element left off
   // the page, ship that element's id.
   it('a heading ships no element address: a link is its label, and a heading of nothing else is gone', () => {
@@ -444,7 +514,7 @@ describe('buildPagePayload', () => {
     expect(JSON.stringify(p)).not.toContain(ISMARK);
   });
 
-  it('card field text ships no ow:// link (full-card story and pinned description)', () => {
+  it('a drawn card field keeps a link to an element on the page; off it, a link is its label (full-card story and pinned description)', () => {
     const SCENE = 'd1000000-0000-0000-0000-000000000001';
     const elements: Element[] = [
       ...world(),
@@ -452,13 +522,12 @@ describe('buildPagePayload', () => {
         story: `The courier met [Ireena](ow://character/${IREENA}) near ow://location/${VALLAKI}.`,
         local_updated_at: 't' } as unknown as Element,
     ];
-    // Ireena is carded too: even an included target's link goes (fields never chip).
+    // Ireena is carded too, so her link stays; Vallaki is not, so its address goes.
     const p = buildPagePayload(makePage([
       { id: 'b1', kind: 'element-card', elementId: SCENE, variant: 'full', fields: ['story'] },
       { id: 'b2', kind: 'element-card', elementId: IREENA, variant: 'compact', fields: [] },
     ]), elements);
-    expect(p.elements[SCENE].fields.story).toBe('The courier met Ireena near .');
-    expect(JSON.stringify(p)).not.toContain('ow://');
+    expect(p.elements[SCENE].fields.story).toBe(`The courier met [Ireena](ow://character/${IREENA}) near .`);
     expect(JSON.stringify(p)).not.toContain(VALLAKI);
 
     // A pinned element's default description goes through the same scrub.

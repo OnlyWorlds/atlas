@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.95',
+    date: '2026-12-17',
+    theme: 'Links inside a published card lead somewhere',
+    entries: [
+      {
+        id: 'card-links-kept',
+        title: 'A link to an element in a card\'s text is now a link on the published page too',
+        body: 'On a published page, a link to another element in a card\'s description, in its other text fields or in a pop-up was plain words. When that element is on the page too, it is now a link, as it is in a story: it jumps to the element\'s card, or opens its pop-up when it has none. An element that is hidden or not on the page still shows as its words alone. Publish a page again to give its cards their links.',
+        tags: ['sharing'],
+      },
+    ],
+  },
+  {
     version: '1.125.94',
     date: '2026-12-17',
     theme: 'A published page\'s headings hold only what they say',
