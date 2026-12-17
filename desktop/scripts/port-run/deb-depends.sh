@@ -22,9 +22,30 @@ dpkg-deb -c "$DEB" | tee -a "$M"
 PKG="$(dpkg-deb -f "$DEB" Package)"
 BIN="$(dpkg-deb -c "$DEB" | awk '{print $6}' | grep '^\./usr/bin/' | head -1 | sed 's/^\.//')"
 fail=0
+# The official images, from Docker Hub or, where it refuses the runner, from Amazon's public mirror
+# of the same images. An image neither gives is a package not tested, never one that fails to install.
+HUB="docker.io/library"
+MIRROR="public.ecr.aws/docker/library"
+fetch() {
+  local from
+  for from in "$HUB" "$MIRROR"; do
+    if docker pull -q "$from/$1" >>"$2" 2>&1; then
+      ref="$from/$1"
+      say "$1: from $from, $(docker image inspect -f '{{index .RepoDigests 0}}' "$ref" | sed 's/.*@//')"
+      return 0
+    fi
+    say "$1: $from did not give it ($(tail -1 "$2"))"
+  done
+  return 1
+}
 for image in ubuntu:22.04 ubuntu:24.04; do
   log="$OUT/deb-install-${image/:/-}.log"
-  docker run --rm -v "$DEB:/tmp/the.deb:ro" -e PKG="$PKG" -e BIN="$BIN" "$image" bash -c '
+  if ! fetch "$image" "$OUT/deb-pull-${image/:/-}.log"; then
+    say "$image: verdict: NOT TESTED, the image could not be pulled"
+    fail=1
+    continue
+  fi
+  docker run --rm --pull=never -v "$DEB:/tmp/the.deb:ro" -e PKG="$PKG" -e BIN="$BIN" "$ref" bash -c '
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq >/dev/null
     cp /tmp/the.deb /root/the.deb
