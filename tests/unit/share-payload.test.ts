@@ -84,6 +84,22 @@ describe('buildPagePayload', () => {
     ]);
   });
 
+  // A heading is drawn as text, never as Markdown: a link in it would show its address and, for an element left off
+  // the page, ship that element's id.
+  it('a heading ships no element address: a link is its label, and a heading of nothing else is gone', () => {
+    const heading = (text: string): unknown[] => buildPagePayload(makePage([
+      { id: 'b1', kind: 'heading', text, level: 2 },
+      { id: 'b2', kind: 'element-card', elementId: IREENA, variant: 'compact', fields: [] },
+    ]), world()).blocks.filter(b => b.kind === 'heading');
+    const said = (text: string): unknown[] => [{ id: 'b1', kind: 'heading', text, level: 2 }];
+    expect(heading(`The [Spy](ow://character/${ISMARK}) of Barovia`)).toEqual(said('The Spy of Barovia')); // off the page
+    expect(heading(`The [Maiden](ow://character/${IREENA})`)).toEqual(said('The Maiden')); // on it: still text
+    expect(heading(`ow://character/${ISMARK}`)).toEqual([]);
+    // As typed otherwise: a web link, marks, and the empty heading an author left.
+    expect(heading('*Barovia* [map](https://example.org)')).toEqual(said('*Barovia* [map](https://example.org)'));
+    expect(heading('')).toEqual(said(''));
+  });
+
   it('includes ONLY card-bound elements, with ONLY their chosen, populated fields', () => {
     const p = buildPagePayload(makePage([
       { id: 'b1', kind: 'element-card', elementId: IREENA, variant: 'full', fields: ['description', 'physicality'] },

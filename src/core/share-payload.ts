@@ -843,7 +843,10 @@ function buildPayloadFrom(page: Element, elements: Element[], charts: ChartConfi
       if (!entry) return null;
       return { ...b, fields: b.variant === 'full' ? [...new Set(b.fields)].filter(f => holdsKey(entry.fields, f)) : [] };
     }
-    return { ...b };
+    // A heading is drawn as text, so no link in it survives, disclosed or not: each is its label. One that held
+    // nothing else is gone.
+    const text = scrubMarkdownForPayload(b.text, NO_IDS, held);
+    return text.trim() === '' && b.text.trim() !== '' ? null : { ...b, text };
   }).filter((b): b is PayloadBlock => b !== null);
 
   return {
