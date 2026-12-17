@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.95',
+    date: '2026-12-17',
+    theme: 'Links inside a published card lead somewhere',
+    entries: [
+      {
+        id: 'card-links-kept',
+        title: 'A link to an element in a card\'s text is now a link on the published page too',
+        body: 'On a published page, a link to another element in a card\'s description, in its other standard text fields or in a pop-up was plain words. When that element is on the page too, it is now a link, as it is in a story: it jumps to the element\'s card, or opens its pop-up when it has none. An element that is hidden or not on the page still shows as its words alone, and so does a link in a field you made yourself. Publish a page again to give its cards their links.',
+        tags: ['sharing'],
+      },
+    ],
+  },
+  {
     version: '1.125.94',
     date: '2026-12-17',
     theme: 'A published page\'s headings hold only what they say',
@@ -63,7 +76,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'headings-no-addresses',
         title: 'A link to an element in a page\'s heading is published as its words alone',
-        body: 'A heading on a published page shows its text as typed, so a link to an element pasted into one was published with the element\'s address, also when the element is hidden or not on the page. The words of the link now stay and the address goes, as in a card. A page you published with such a heading changes when you publish it again.',
+        body: 'A heading on a published page shows its text as typed, so a link to an element pasted into one was published with the element\'s address, also when the element is hidden or not on the page. The words of the link now stay and the address goes. A page you published with such a heading changes when you publish it again.',
         tags: ['sharing'],
       },
     ],

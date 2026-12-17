@@ -26,7 +26,7 @@ import { markdownLinkSpans as sdkLinkSpans } from '@onlyworlds/sdk';
 import { markdownLinkSpans } from '../../src/core/markdown-link-label';
 
 const SDK_VERSION = '4.261.0';
-const FIXTURE_SHA256 = '2c87de416ac16dbd36f7a82cd925b7d68301c4db2ad3a89c0cc30d235372d1f8';
+const FIXTURE_SHA256 = '887ffaeb148e061c6d6d9c7e8583a672430e13cda5d50a8cfb8b31c94046142f';
 const read = (rel: string): Record<string, any> => JSON.parse(readFileSync(resolve(__dirname, '../..', rel), 'utf8'));
 
 describe(`@onlyworlds/sdk is pinned at exactly ${SDK_VERSION}, as the page viewer pins it`, () => {

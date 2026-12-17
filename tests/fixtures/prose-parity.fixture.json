@@ -265,7 +265,6 @@
             "variant": "full",
             "fields": [
               "description",
-              "physicality",
               "mentality",
               "background",
               "motivations",
@@ -281,7 +280,9 @@
               "description",
               "physicality",
               "mentality",
-              "background"
+              "background",
+              "motivations",
+              "reputation"
             ]
           },
           {
@@ -308,7 +309,7 @@
             "name": "Kira",
             "type": "character",
             "fields": {
-              "description": "# Kira of the coast\n\n**Bold**, *italic*, ~~struck~~ and `code <b>`.\n\n- one\n- two\n\n| who | where |\n|---|---|\n| Ada | the harbour |\n\nA [web link](https://example.com/about), Ada and Wren.\n\n![the map](https://example.com/p.png) Wren\n\n<img src=x onerror=\"alert(1)\"><script>alert(1)</script> [x](javascript:alert(1)) \\[kept\\]",
+              "description": "# Kira of the coast\n\n**Bold**, *italic*, ~~struck~~ and `code <b>`.\n\n- one\n- two\n\n| who | where |\n|---|---|\n| Ada | the harbour |\n\nA [web link](https://example.com/about), [Ada](ow://character/a1000000-0000-4000-8000-000000000001) and Wren.\n\n![the map](https://example.com/p.png) Wren\n\n<img src=x onerror=\"alert(1)\"><script>alert(1)</script> [x](javascript:alert(1)) \\[kept\\]",
               "physicality": "Tall, *scarred*",
               "mentality": "-",
               "background": "1984. Founded",
@@ -357,11 +358,11 @@
             "type": "character",
             "fields": {
               "description": "Line one\n  line two",
-              "physicality": " ",
               "mentality": "-\n-\n-",
               "background": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
               "motivations": "# Heading",
-              "reputation": "> quoted"
+              "reputation": "> quoted",
+              "physicality": " "
             }
           },
           "d2000000-0000-4000-8000-000000000004": {
@@ -371,7 +372,9 @@
               "description": 42,
               "physicality": "a  \nb",
               "mentality": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&&",
-              "background": "` `"
+              "background": "` `",
+              "motivations": "Kin of [Ada](ow://character/a1000000-0000-4000-8000-000000000001)",
+              "reputation": "Known to [Ada, **the elder**](ow://character/a1000000-0000-4000-8000-000000000001) and to Wren, who is on no page"
             }
           },
           "a1000000-0000-4000-8000-000000000001": {
@@ -387,7 +390,7 @@
           "element": "d1000000-0000-4000-8000-000000000001",
           "field": "description",
           "place": "plain",
-          "html": "<h3>Kira of the coast</h3><p><strong>Bold</strong>, <em>italic</em>, <del>struck</del> and <code>code &lt;b&gt;</code>.</p><ul><li>one</li><li>two</li></ul><div class=\"atlas-md-table\"><table><thead><tr><th>who</th><th>where</th></tr></thead><tbody><tr><td>Ada</td><td>the harbour</td></tr></tbody></table></div><p>A <a href=\"https://example.com/about\" target=\"_blank\" rel=\"noopener noreferrer\">web link</a>, Ada and Wren.</p><p><a href=\"https://example.com/p.png\" target=\"_blank\" rel=\"noopener noreferrer\">the map</a> Wren</p><p>&lt;img src=x onerror=\"alert(1)\"&gt;&lt;script&gt;alert(1)&lt;/script&gt; x [kept]</p>"
+          "html": "<h3>Kira of the coast</h3><p><strong>Bold</strong>, <em>italic</em>, <del>struck</del> and <code>code &lt;b&gt;</code>.</p><ul><li>one</li><li>two</li></ul><div class=\"atlas-md-table\"><table><thead><tr><th>who</th><th>where</th></tr></thead><tbody><tr><td>Ada</td><td>the harbour</td></tr></tbody></table></div><p>A <a href=\"https://example.com/about\" target=\"_blank\" rel=\"noopener noreferrer\">web link</a>, <chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada</chip> and Wren.</p><p><a href=\"https://example.com/p.png\" target=\"_blank\" rel=\"noopener noreferrer\">the map</a> Wren</p><p>&lt;img src=x onerror=\"alert(1)\"&gt;&lt;script&gt;alert(1)&lt;/script&gt; x [kept]</p>"
         },
         {
           "element": "d1000000-0000-4000-8000-000000000001",
@@ -523,11 +526,6 @@
         },
         {
           "element": "d2000000-0000-4000-8000-000000000003",
-          "field": "physicality",
-          "place": "blank"
-        },
-        {
-          "element": "d2000000-0000-4000-8000-000000000003",
           "field": "mentality",
           "place": "text",
           "textPlace": "row"
@@ -549,6 +547,11 @@
           "field": "reputation",
           "place": "row",
           "html": "<blockquote><p>quoted</p></blockquote>"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000003",
+          "field": "physicality",
+          "place": "blank"
         },
         {
           "element": "d2000000-0000-4000-8000-000000000004",
@@ -573,6 +576,18 @@
           "field": "background",
           "place": "text",
           "textPlace": "meta"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000004",
+          "field": "motivations",
+          "place": "meta",
+          "html": "Kin of <chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada</chip>"
+        },
+        {
+          "element": "d2000000-0000-4000-8000-000000000004",
+          "field": "reputation",
+          "place": "row",
+          "html": "<p>Known to <chip id=\"a1000000-0000-4000-8000-000000000001\" icon=\"person\">Ada, **the elder**</chip> and to Wren, who is on no page</p>"
         }
       ]
     }

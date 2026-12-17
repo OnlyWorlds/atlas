@@ -24,7 +24,7 @@
 
 import { ALL_ELEMENT_TYPES, type Element, type ElementType } from './types';
 import { SERVER_AUTHOR_FIELDS, SERVER_DERIVED_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS, SERVER_STAMP_FIELDS, isExtensionField, isProfileField } from './constants';
-import { FIELD_SCHEMA } from '@onlyworlds/sdk';
+import { FIELD_SCHEMA, isMarkdownField } from '@onlyworlds/sdk';
 import { relationFieldsFor } from '../editor/field-schema';
 import { isStraySpelling } from '../store/disk-link-names';
 import {
@@ -226,7 +226,7 @@ export function populatedFieldNames(el: Element): string[] {
 // Disclosure scrub — the wire artifact must not carry undisclosed ids.
 // ---------------------------------------------------------------------------
 
-/** Scrub target for text that never chips (card field values): drop every link. */
+/** Scrub target for text a reader shows as written (an undrawn card field, a list's entries, a heading): drop every link. */
 const NO_IDS: ReadonlySet<string> = new Set<string>();
 
 /** The rest of a link's href after the scrubbed span, to its `)` (sticky: read in place, never a copy). */
@@ -291,7 +291,7 @@ function labelStartBefore(openerOf: (close: number) => number, open: number, flo
  *      `/w/` prefix in any case, to the next space or `)`) holding an id-form
  *      not on the page: one that names a held element (`namedId`, as written,
  *      then lowercase) is on the page only when that element is; one that
- *      names none is compared lowercase. A link in capitals, an unknown type
+ *      names none is on no page. A link in capitals, an unknown type
  *      word, another query key, a glued address or a world's id is still seen,
  *      and an id in capitals is never read as its lowercase twin on the page.
  * A world holding hand ids (an id that is no id-form: a folder made by hand)
@@ -317,9 +317,6 @@ export function scrubMarkdownForPayload(
     const named = namedId({ idAsWritten: asWritten, id: reading }, has);
     return named !== null && includedIds.has(named);
   };
-  const includedLower = new Set<string>();
-  for (const id of includedIds) includedLower.add(id.toLowerCase());
-
   const handIds = handIdsOf(held);
   const spans: Array<{ start: number; end: number }> = [];
   /** The addresses kept that sit inside this world (`ow://<type>/<id>`, a moment and a lens at most), by where each starts. */
@@ -333,7 +330,7 @@ export function scrubMarkdownForPayload(
   }
   const looseOnPage = (asWritten: string): boolean => {
     const named = namedId({ idAsWritten: asWritten, id: asWritten.toLowerCase() }, has);
-    return named !== null ? includedIds.has(named) : includedLower.has(asWritten.toLowerCase());
+    return named !== null && includedIds.has(named);
   };
   // A world holding hand ids: a run is kept only when it is plain. Either the
   // address rules read it whole as an address inside this world, or it is
@@ -861,6 +858,18 @@ function buildPayloadFrom(page: Element, elements: Element[], charts: ChartConfi
 }
 
 /**
+ * A value that is nothing but the id of an element the world holds and the
+ * page leaves out: a custom field an author pastes an id into. A hand-made id
+ * is never read as one here, since it can be an ordinary word (`noble`).
+ */
+function isIdOffPage(value: string, includedIds: ReadonlySet<string>, held: Map<string, Element>): boolean {
+  const id = value.trim();
+  if (!ID_FORM.test(id)) return false;
+  const named = namedId({ idAsWritten: id, id: id.toLowerCase() }, x => held.has(x));
+  return named !== null && !includedIds.has(named);
+}
+
+/**
  * Project one element into its payload entry form: identity + (optionally)
  * image + the given fields, populated-only, relations tokenized per the
  * disclosure rule (`ref` only when the target is itself included). Used by
@@ -892,12 +901,22 @@ export function projectElementEntry(
     if (!isPopulatedValue(raw)) continue;
     const kind = relationKindOf(el.type, field);
     if (kind === null) {
-      // Field text is public wire too. Scrub every ow:// link
-      // to its label (empty included set: cards render fields as plain text,
-      // so no link survives, disclosed or not).
+      // Field text is public wire too, scrubbed as a prose block is. A field
+      // the readers draw keeps its links to elements on the page; any other is
+      // shown as written, so every link in it becomes its label.
       // A scene's story saved before 1.125.34 reads as its sidecar written now (`storyForReaders`).
       const text = typeof raw === 'string' && field === 'story' ? storyForReaders(raw, rec.atlas_richtext_json) : raw;
-      entry.fields[field] = typeof text === 'string' ? scrubMarkdownForPayload(text, NO_IDS, held) : text;
+      const keep = isMarkdownField(el.type, field) ? includedIds : NO_IDS;
+      // The id test reads what the scrub leaves: a dropped link whose label is the id leaves the id alone.
+      const clean = (s: string, ids: ReadonlySet<string>): string => {
+        const left = scrubMarkdownForPayload(s, ids, held);
+        return isIdOffPage(left, includedIds, held) ? '' : left;
+      };
+      // An array ships its strings, all that a reader shows of one.
+      const value = typeof text === 'string' ? clean(text, keep)
+        : Array.isArray(text) ? text.filter((v): v is string => typeof v === 'string').map(v => clean(v, NO_IDS)).filter(isPopulatedValue)
+        : text;
+      if (isPopulatedValue(value)) entry.fields[field] = value;
       continue;
     }
     const rawIds = kind === 'single' ? [raw] : (Array.isArray(raw) ? raw : []);

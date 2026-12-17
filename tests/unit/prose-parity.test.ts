@@ -186,8 +186,8 @@ const CARD_MARKS = [
 
 /**
  * Cards and modals (1.125.93): a full card of each element and a collection of them (each cell opens its modal),
- * the fields holding every short kind the meta line decides on, a blank field after
- * the scrub, an undrawn field holding marks, a number and a token list.
+ * the fields holding every short kind the meta line decides on, an undrawn field holding marks, a number, a token
+ * list, and links to an element on the page (a chip in the meta line, in a row and in the description).
  */
 function cardWorld(): { page: Element; elements: Element[] } {
   const elements = [
@@ -213,7 +213,6 @@ function cardWorld(): { page: Element; elements: Element[] } {
     }),
     el(LONE_C, 'Lone C', 'character', {
       description: 'Line one\n  line two',
-      physicality: ` ow://character/${WREN}`,
       mentality: '-\n-\n-',
       background: 'x'.repeat(49),
       motivations: '# Heading',
@@ -228,6 +227,8 @@ function cardWorld(): { page: Element; elements: Element[] } {
       physicality: 'a  \nb',
       mentality: 'x'.repeat(46) + '&&',
       background: '` `',
+      motivations: `Kin of [Ada](ow://character/${ADA})`,
+      reputation: `Known to [Ada, **the elder**](ow://character/${ADA}) and to [Wren](ow://character/${WREN}), who is on no page`,
     }),
   ];
   const all = ['description', 'physicality', 'mentality', 'background', 'motivations', 'reputation'];
@@ -237,7 +238,7 @@ function cardWorld(): { page: Element; elements: Element[] } {
     { id: 'card-a', kind: 'element-card', elementId: LONE_A, variant: 'full', fields: all },
     { id: 'card-b', kind: 'element-card', elementId: LONE_B, variant: 'full', fields: all },
     { id: 'card-c', kind: 'element-card', elementId: LONE_C, variant: 'full', fields: all },
-    { id: 'card-d', kind: 'element-card', elementId: LONE_D, variant: 'full', fields: ['description', 'physicality', 'mentality', 'background'] },
+    { id: 'card-d', kind: 'element-card', elementId: LONE_D, variant: 'full', fields: all },
     { id: 'card-ada', kind: 'element-card', elementId: ADA, variant: 'compact', fields: [] },
     { id: 'all', kind: 'collection', elementIds: [KIRA, LONE_A, LONE_B, LONE_C, LONE_D] },
   ];
@@ -312,6 +313,8 @@ interface ParityFixture {
 const built = CASES.map(([name, make]) => {
   const w = make();
   const payload = JSON.parse(JSON.stringify(buildPagePayload(w.page, w.elements))) as PagePayload;
+  // A page published before a blank field was left out (what the scrub made of a lone address) still holds one.
+  if (make === cardWorld) payload.elements[LONE_C].fields.physicality = ' ';
   return { name, payload, prose: previewProse(payload), fields: fieldRows(payload) };
 });
 
@@ -426,6 +429,8 @@ describe('the preview and the served page place and draw a card\'s and a modal\'
       [LONE_D, 'physicality', 'row'], // a hard break: `<p>a<br>b</p>`, one paragraph with a line in it
       [LONE_D, 'mentality', 'meta'], // 48 drawn once `&amp;` reads as `&` (56 as written in HTML)
       [LONE_D, 'background', 'text', 'meta'], // `<code> </code>`: white space only, no text once trimmed
+      [LONE_D, 'motivations', 'meta'], // a link: 61 typed, 10 drawn
+      [LONE_D, 'reputation', 'row'],
     ];
     for (const [element, field, place, textPlace] of want) {
       const r = rowOf(element, field);
@@ -436,18 +441,21 @@ describe('the preview and the served page place and draw a card\'s and a modal\'
     expect(rowOf(KIRA, 'reputation').html).toBe('<strong>Calm</strong>');
     expect(rowOf(LONE_B, 'reputation').html).toBe('R&amp;D');
     expect(rowOf(KIRA, 'background').html).toBe('<ol start="1984"><li>Founded</li></ol>');
+    // A link to an element on the page is a chip, its label as written; off the page it is its label.
+    expect(rowOf(LONE_D, 'motivations').html).toBe(`Kin of <chip id="${ADA}" icon="person">Ada</chip>`);
+    expect(rowOf(LONE_D, 'reputation').html).toMatch(/^<p>Known to <chip [^>]*>.*<\/chip> and to Wren, who is on no page<\/p>$/);
     const desc = rowOf(KIRA, 'description').html!;
     for (const needle of ['<h3>Kira of the coast</h3>', '<strong>Bold</strong>', '<em>italic</em>', '<del>struck</del>',
       '<code>code &lt;b&gt;</code>', '<ul><li>one</li>', '<div class="atlas-md-table"><table>',
       '<a href="https://example.com/about" target="_blank" rel="noopener noreferrer">web link</a>',
-      // on today's wire a card's link to an element ships as its label (on the page or not): text, never a chip
-      ', Ada and Wren.',
+      // a link to an element on the page is a chip, one off it its label
+      `, <chip id="${ADA}" icon="person">Ada</chip> and Wren.`,
       // the scrub's one change in 1.125.93: the picture's link survives as the label law leaves it, drawn as a link
       '<a href="https://example.com/p.png" target="_blank" rel="noopener noreferrer">the map</a> Wren',
       '&lt;img src=x onerror="alert(1)"&gt;&lt;script&gt;', '[kept]']) {
       expect(desc, needle).toContain(needle);
     }
-    expect(desc).not.toMatch(/<chip|<img|<script|javascript:|ow:\/\//);
+    expect(desc).not.toMatch(/<img|<script|javascript:|ow:\/\//);
     expect(JSON.stringify(cards.payload)).not.toContain(WREN);
   });
 
