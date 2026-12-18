@@ -14,6 +14,8 @@ import { buildStrandPanel, holdStrandRows, openHeadLatch, resetStrandTabForTests
 import { memory } from '../../src/middle/home-strand-model';
 import { GRID_CLOSED } from '../../src/middle/home-grid-kinds';
 import { linesOf } from '../../src/core/strand-lines';
+import { setActiveStore } from '../../src/core/active-store';
+import { MockFolderStore } from '../fixtures/mock-folder-store';
 
 const dialogs = vi.hoisted(() => [] as unknown[][]);
 /** What the next New map dialog answers: null (Cancel), or a map made. */
@@ -551,6 +553,145 @@ describe('the box\'s ⋯ (W6, G6; the amendment\'s A2)', () => {
     // Its title still opens the writing room (which asks its setup first), so its page is a door of its own.
     expect(menuLabels('narrative')).toEqual(['Edit here', 'Open its page', 'Use another story']);
     expect(line('narrative')).toBeNull();
+  });
+
+  describe('a story made outside Atlas, with no supertype (the front\'s Open in Atlas, a world file)', () => {
+    const loose = (extra: Record<string, unknown> = {}): Element[] =>
+      whole().map(e => (e.id === N ? el('narrative', N, { name: 'The Salt Road', events: [E], protagonist: C, story: '', ...extra }) : e));
+    const stored = async (els: Element[]): Promise<MockFolderStore> => {
+      const store = new MockFolderStore();
+      await store.open(null);
+      for (const e of els) await store.createElement(e.type, e as never);
+      setActiveStore(store as never);
+      world(await store.listElements());
+      return store;
+    };
+    const settled = async (): Promise<void> => { for (let i = 0; i < 20; i++) await new Promise(r => setTimeout(r, 0)); };
+    afterEach(() => { setActiveStore(null); window.location.hash = ''; });
+
+    it('its line and its ⋯ offer to write it; the press files it as a Book and opens the writing room on it', async () => {
+      for (const from of ['line', 'menu'] as const) {
+        const store = await stored(loose());
+        draw();
+        expect(lineText('narrative')).toBe('Write it in the writing room, as one of your books.');
+        expect(menuLabels('narrative')).toEqual(['Edit here', 'Write it in the writing room', 'Use another story']);
+        const before = await store.getElement(N) as unknown as Record<string, unknown>;
+        if (from === 'line') line('narrative')!.querySelector<HTMLButtonElement>('[data-line-link="write"]')!.click();
+        else menuItem('narrative', 'Write it in the writing room').click();
+        await settled();
+        const after = await store.getElement(N) as unknown as Record<string, unknown>;
+        expect(after.supertype).toBe('Book');
+        const rest = (r: Record<string, unknown>) => { const { supertype: _s, local_updated_at: _l, ...o } = r; return o; };
+        expect(rest(after)).toEqual(rest(before));
+        expect(window.location.hash).toBe(`#/w/${W}/writing/${N}`);
+        expect(memory.inFlight.size).toBe(0);
+        // Filed, its line is the writing room's own and its title opens that room.
+        draw();
+        expect(lineText('narrative')).toBe('In the writing room you can shape it into chapters and scenes.');
+        window.location.hash = '';
+      }
+    });
+
+    it('takes the world\'s own first label', async () => {
+      const store = await stored(loose({ supertype: null }));
+      world(await store.listElements(), { writing_labels: { l1: 'Saga', l2: 'Act', l3: 'Scene', l4: 'Draft' } });
+      draw();
+      expect(lineText('narrative')).toBe('Write it in the writing room, as one of your sagas.');
+      line('narrative')!.querySelector<HTMLButtonElement>('[data-line-link="write"]')!.click();
+      await settled();
+      expect((await store.getElement(N) as unknown as Record<string, unknown>).supertype).toBe('Saga');
+    });
+
+    it('a supertype given meanwhile is kept: nothing written, nothing opened, the panel says so', async () => {
+      const store = await stored(loose());
+      draw();
+      await store.updateElement(N, { supertype: 'Legend' } as never);
+      line('narrative')!.querySelector<HTMLButtonElement>('[data-line-link="write"]')!.click();
+      await settled();
+      expect((await store.getElement(N) as unknown as Record<string, unknown>).supertype).toBe('Legend');
+      expect(window.location.hash).toBe('');
+      expect(memory.said).toEqual({ worldId: W, text: 'The Salt Road changed meanwhile. It was not put in the writing room.' });
+    });
+
+    it('a story that became an entry meanwhile is left as it is, and the offer goes with the reading', async () => {
+      const store = await stored(loose());
+      draw();
+      await store.updateElement(N, { subtype: 'knowledge' } as never);
+      line('narrative')!.querySelector<HTMLButtonElement>('[data-line-link="write"]')!.click();
+      await settled();
+      expect((await store.getElement(N) as unknown as Record<string, unknown>).supertype).toBeUndefined();
+      expect(window.location.hash).toBe('');
+      expect(line('narrative')).toBeNull();
+    });
+
+    it('someone who moved on while it was written is not pulled into the writing room', async () => {
+      const store = await stored(loose());
+      draw();
+      line('narrative')!.querySelector<HTMLButtonElement>('[data-line-link="write"]')!.click();
+      window.location.hash = `#/w/${W}/element/${C}`;
+      await settled();
+      expect((await store.getElement(N) as unknown as Record<string, unknown>).supertype).toBe('Book');
+      expect(window.location.hash).toBe(`#/w/${W}/element/${C}`);
+    });
+
+    it('Edit here on a long story: its Write it in the writing room files it and opens the room', async () => {
+      const store = await stored(loose({ story: 'A\nB\nC\nD\nE\nF\nG' }));
+      draw();
+      menuItem('narrative', 'Edit here').click();
+      cellOf('narrative').querySelector<HTMLButtonElement>('[data-strand-key="edit:narrative:writing"]')!.click();
+      await settled();
+      expect((await store.getElement(N) as unknown as Record<string, unknown>).supertype).toBe('Book');
+      expect(window.location.hash).toBe(`#/w/${W}/writing/${N}`);
+    });
+
+    it('Edit here with a name typed: someone who moved on, or opened another world, while it was saved is left there', async () => {
+      for (const went of ['place', 'world'] as const) {
+        const store = await stored(loose({ story: 'A\nB\nC\nD\nE\nF\nG' }));
+        draw();
+        menuItem('narrative', 'Edit here').click();
+        const name = cellOf('narrative').querySelector<HTMLInputElement>('[data-strand-key="edit:narrative:name"]')!;
+        name.value = 'The Salt Way';
+        name.dispatchEvent(new Event('input', { bubbles: true }));
+        const go = cellOf('narrative').querySelector<HTMLButtonElement>('[data-strand-key="edit:narrative:writing"]')!;
+        expect(go.getAttribute('role')).toBeNull();
+        go.click();
+        if (went === 'place') window.location.hash = `#/w/${W}/element/${C}`;
+        else patchSlice('active', { worldId: 'another', meta: { id: 'another', name: 'Another' } } as never);
+        const at = window.location.hash;
+        await settled();
+        const now = await store.getElement(N) as unknown as Record<string, unknown>;
+        expect(now.name).toBe('The Salt Way');
+        expect(now.supertype).toBeUndefined();
+        expect(window.location.hash).toBe(at);
+        expect(memory.inFlight.size).toBe(0);
+        resetStrandTabForTests();
+        window.location.hash = '';
+      }
+    });
+
+    it('a long story with a supertype of its own: Edit here offers its page, not the writing room', () => {
+      world(loose({ supertype: 'Legend', story: 'A\nB\nC\nD\nE\nF\nG' }));
+      draw();
+      menuItem('narrative', 'Edit here').click();
+      const go = cellOf('narrative').querySelector<HTMLButtonElement>('[data-strand-key="edit:narrative:writing"]')!;
+      expect([go.textContent, go.getAttribute('role')]).toEqual(['Open its page', 'link']);
+    });
+
+    it('not offered: a supertype of its own, a game\'s run, a world whose writing asks its setup, a reader who may not change it', () => {
+      const offered = (): boolean => { draw(); return !!line('narrative') || (menuLabels('narrative') ?? []).includes('Write it in the writing room'); };
+      world(loose());
+      expect(offered()).toBe(true);
+      world(loose({ supertype: 'Legend' }));
+      expect(offered()).toBe(false);
+      world(loose().map(e => (e.id === E ? { ...e, x_record: { tool: 'tangle', played_at: '2026-11-01T12:00:00Z' } } as unknown as Element : e)));
+      expect(offered()).toBe(false);
+      world([...loose(), el('narrative', 'x-saga', { supertype: 'Saga' }), el('narrative', 'x-part', { supertype: 'Part', parent_narrative: 'x-saga' })]);
+      expect(offered()).toBe(false);
+      world(loose(), { copy_of: { world_id: 'x' } } as never);
+      expect(offered()).toBe(false);
+      world(loose(), { demo: true } as never);
+      expect(offered()).toBe(false);
+    });
   });
 
   it('an undated event\'s Edit in Charts opens the timeline, where a date is given', () => {

@@ -10,6 +10,8 @@
 import type { FolderStore } from '../store/folder-store';
 import type { CanvasDims } from '../core/map-spatial-scale';
 import { scaleSpatialPatches, spatialElementsOnMap } from '../core/map-spatial-scale';
+import { withoutLayoutOrigin } from '../core/layout-recipe';
+import type { Element } from '../core/types';
 // view-only-ok: reached only from an image_url edit, which a view-only world's page does not offer (conv. 149).
 
 /** Count of pins + markers on the map — for confirm/toast copy. */
@@ -43,6 +45,8 @@ export async function rescaleSketchOntoImage(
 ): Promise<number> {
   const elements = await store.listElements();
   const patches = scaleSpatialPatches(elements, mapId, from, to);
+  // A scale is no shift: a layout recipe's way back goes before the first pin moves.
+  if (patches.length > 0) await store.updateElementWith(mapId, ex => withoutLayoutOrigin(ex) as Partial<Element> | null);
   for (const p of patches) {
     if (p.type === 'pin') await store.updatePin(p.id, { x: p.x, y: p.y });
     else await store.updateMarker(p.id, { x: p.x, y: p.y });

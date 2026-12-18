@@ -15,6 +15,8 @@
 
 import type { FolderStore } from '../store/folder-store';
 import { PlainError } from './plain-error';
+import { withoutLayoutOrigin } from './layout-recipe';
+import type { Element } from './types';
 
 /**
  * Rounded: y is an integer field, and a fractional height or y (another tool's file) would otherwise
@@ -43,6 +45,8 @@ export async function flipMapVertically(store: FolderStore, mapId: string): Prom
     for (const el of items) {
       const rec = el as unknown as { id: string; map_id?: unknown; y?: unknown };
       if (rec.map_id !== mapId || typeof rec.y !== 'number' || !Number.isFinite(rec.y)) continue;
+      // A mirror is no shift: the recipe's way back goes before the first pin moves (a map with none keeps it).
+      if (type === 'pin' && result.pins === 0) await store.updateElementWith(mapId, ex => withoutLayoutOrigin(ex) as Partial<Element> | null);
       // A whole y always comes back whole on a second flip, whatever the height; one that was not never does.
       if (!Number.isInteger(rec.y)) result.rounded++;
       await store.updateElement(rec.id, { y: flippedY(rec.y, height) } as never);

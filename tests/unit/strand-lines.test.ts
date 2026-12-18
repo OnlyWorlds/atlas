@@ -41,6 +41,15 @@ describe('strandLine: each slot\'s line, and when it goes', () => {
     expect(words(f('narrative', { writing: { tier: 'l3', labels: DEFAULT_WRITING_LABELS } }))).toBeNull();
     // Not in the writing room (a Knowledge entry, a Page, writing not set up): no line.
     expect(words(f('narrative', { writing: null }))).toBeNull();
+    // A story no room keeps and with no supertype: the line files it, in the world's own word, said before the press.
+    expect(strandLine(f('narrative', { writing: null, fileUnder: 'Book' }), NO_LINES)).toEqual([
+      { link: 'write', text: 'Write it' }, { text: ' in the writing room, as one of your books.' },
+    ]);
+    expect(words(f('narrative', { writing: null, fileUnder: 'Story' }))).toBe('Write it in the writing room, as one of your stories.');
+    expect(words(f('narrative', { writing: null, fileUnder: 'Book', writer: false }))).toBeNull();
+    expect(words(f('narrative', { writing: null, fileUnder: 'Book' }), hidden('narrative'))).toBeNull();
+    // Once opened and its supertype cleared since, the way back in stays.
+    expect(words(f('narrative', { writing: null, fileUnder: 'Book' }), opened('narrative'))).not.toBeNull();
     expect(words(f('narrative', { writing }), opened('narrative'))).toBeNull();
     expect(words(f('narrative', { writing }), hidden('narrative'))).toBeNull();
   });

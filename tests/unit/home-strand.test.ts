@@ -461,7 +461,7 @@ describe('R5, R7, R8: the boxes', () => {
     expect(document.activeElement).toBe(more);
     more.click();
     story.querySelector<HTMLButtonElement>('.atlas-home-strand-menu button[data-act="another"]')!.click();
-    expect([...cellOf('narrative').querySelectorAll('[data-act]')].map(b => b.textContent)).toEqual(['Create one', 'Pick from the world', 'Cancel']);
+    expect([...cellOf('narrative').querySelectorAll('[data-act]')].map(b => b.textContent)).toEqual(['Write it', 'Create one', 'Pick from the world', 'Cancel']);
   });
 
   it('Edit opens the card in place with the box\'s values; a story for the writing room gets no text field', () => {

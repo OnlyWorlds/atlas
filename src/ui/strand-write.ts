@@ -90,12 +90,12 @@ function stillHere(store: Store, worldId: string): boolean {
   return getState().active?.worldId === worldId && getActiveStore() === store;
 }
 
-/** The list read back into state, and a push asked, only while the world is still the one written (S3). */
-async function refreshIn(store: Store, worldId: string): Promise<void> {
+/** The list read back into state, and a push asked (`push`: something was written), only while the world is still the one written (S3). */
+async function refreshIn(store: Store, worldId: string, push = true): Promise<void> {
   const elements = await store.listElements();
   if (!stillHere(store, worldId)) return;
   patchSlice('data', { elements });
-  requestPushIfLinked();
+  if (push) requestPushIfLinked();
 }
 
 /**
@@ -194,9 +194,9 @@ export async function clearStrand(drawn: StrandDrawn): Promise<StrandWriteResult
  * The list read back after a write landed (D3): a failure there is said, never a rejection that leaves
  * the box held unsaid; what was written stays written.
  */
-async function refreshSaid(store: Store, worldId: string): Promise<void> {
+async function refreshSaid(store: Store, worldId: string, push = true): Promise<void> {
   try {
-    await refreshIn(store, worldId);
+    await refreshIn(store, worldId, push);
   } catch (err) {
     showProblem(err, { doing: 'reading the world back after saving the strand', toasts: toastManager });
   }
@@ -269,6 +269,28 @@ async function linkThenMark(store: Store, slot: StrandSlot, drawn: StrandDrawn, 
   await refreshSaid(store, drawn.worldId);
   requestPushIfLinked();
   return 'wrote';
+}
+
+/**
+ * File a story under `label`, the world's first writing label, so the writing room keeps it. `stillLoose` reads the
+ * whole record inside the element's lock: a supertype given meanwhile, or a story that became an entry, a page or a
+ * proposal, writes nothing. The list is read back either way, so the box never offers on an old reading.
+ */
+export async function fileStoryToWrite(worldId: string, id: string, label: string, stillLoose: (now: Element) => boolean): Promise<EditResult> {
+  const store = storeFor(worldId);
+  if (!store) return 'nothing';
+  let filed = false;
+  try {
+    await store.updateElementWith(id, now => {
+      filed = stillLoose(now);
+      return filed ? ({ supertype: label } as Partial<Element>) : null;
+    });
+  } catch (err) {
+    showProblem(err, { doing: 'filing the story for the writing room', toasts: toastManager });
+    return 'failed';
+  }
+  await refreshSaid(store, worldId, filed);
+  return filed ? 'wrote' : 'moved';
 }
 
 /** What an Edit's Save came to: written, refused for a change meanwhile, nothing to write, or failed. */

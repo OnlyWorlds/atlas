@@ -11,6 +11,10 @@
  *     Story: "In [the writing room] you can shape it into <l2s> and <l3s>." (the world's tiers), while
  *       the story is in the writing room and writing is set up; the link opens the writing room on it.
  *       Gone once the writing room was opened on it.
+ *       A story no room keeps, with no supertype (made on onlyworlds.com, or in a world file): "[Write it]
+ *       in the writing room, as one of your <l1s>."; the one link that writes: the story takes the world's
+ *       first writing label, as a story made here does, and the writing room opens on it. A story with a
+ *       supertype of its own gets none.
  *     Character: "[Their page] holds everything about them."; the link opens their page, as the box's
  *       title does. Gone once that page was opened.
  *     Event: undated, "Give it a date to place it on the timeline in [Charts]." (the timeline, where a
@@ -35,7 +39,8 @@
  *   stays once the line has gone. The box's title opens the element's page, except a story that lives in a
  *   room (the writing room, Knowledge, Pages), whose title opens that room: that story's ⋯ also holds
  *   Open its page, for every reader. A reader who may not change it gets the reading words: Open in the
- *   writing room, See it in Charts (a dated event). Every door only
+ *   writing room, See it in Charts (a dated event). A story with no supertype holds Write it in the writing
+ *   room, its line's own act. Every other door only
  *   navigates; a press keeps its focus key, so Back puts the focus (and the scroll) on the ⋯ that holds
  *   it.
  */
@@ -57,8 +62,10 @@ import { gridActsIn } from './home-grow';
 import { isNarrow, openDrawer } from '../layout/narrow-layout';
 import { createMapDialog } from '../ui/map-create-modal';
 import { toastManager } from '../ui/toast-manager';
-import { memory, type StrandContext } from './home-strand-model';
-import { act } from './home-strand-acts';
+import { flightKey, memory, type StrandContext } from './home-strand-model';
+import { act, quietPanel } from './home-strand-acts';
+import { fileStoryToWrite } from '../ui/strand-write';
+import { playNarrativeIds } from '../core/records';
 import { nameOrUnnamed } from '../core/type-words';
 
 const byName = (a: Element, b: Element): number =>
@@ -121,12 +128,63 @@ function writingRoomOf(el: Element, c: StrandContext): boolean {
   return roomOf(el, c.worldId).label === 'writing' && isWritingInitialized(c.entry, getState().data.elements);
 }
 
+/**
+ * The label a story no room keeps would take to be written here, or null: it carries no supertype (one of its
+ * own is the person's word, never replaced), it is no proposal and no game's run, the world's writing is set up,
+ * and the world is one Home acts in (never the demo, Moppetopia or a view-only world).
+ */
+export function fileUnderOf(el: Element, c: StrandContext): string | null {
+  if (el.type !== 'narrative' || roomOf(el, c.worldId).label !== '' || isProposed(el) || !gridActsIn(c.worldId)) return null;
+  const own = (el as Element & { supertype?: unknown }).supertype;
+  if (own !== undefined && own !== null && !(typeof own === 'string' && own.trim() === '')) return null;
+  const elements = getState().data.elements;
+  if (!isWritingInitialized(c.entry, elements) || playNarrativeIds(elements).has(el.id)) return null;
+  const label = getWritingLabels(c.worldId).l1;
+  return label.trim() ? label : null;
+}
+
+/**
+ * File the story and open the writing room on it, for the line, the ⋯ and Edit here's own Write it. One write,
+ * the story read whole again inside its lock; changed meanwhile, the panel says so and nothing opens. The room
+ * opens only while the person is still where they pressed, and only once the list holds the story as filed.
+ */
+export async function writeHere(el: Element, c: StrandContext, focusKey: string, redraw: () => void): Promise<void> {
+  // Another world open by now: its panel is not this press's to hold.
+  if (getState().active?.worldId !== c.worldId) return;
+  const label = fileUnderOf(el, c);
+  const key = flightKey(c.worldId, 'narrative');
+  if (!label || memory.inFlight.has(key)) return;
+  memory.inFlight.add(key);
+  quietPanel();
+  const at = window.location.hash;
+  let out: Awaited<ReturnType<typeof fileStoryToWrite>>;
+  try {
+    out = await fileStoryToWrite(c.worldId, el.id, label, now => writerOf(now, c) && fileUnderOf(now, c) === label);
+  } finally {
+    memory.inFlight.delete(key);
+  }
+  if (getState().active?.worldId !== c.worldId) return;
+  const stayed = window.location.hash === at;
+  if (stayed) memory.askFocus = { worldId: c.worldId, key: focusKey };
+  const now = getState().data.elements.find(e => e.id === el.id);
+  if (out === 'moved') memory.said = { worldId: c.worldId, text: `${nameOrUnnamed(now ?? el, { start: true })} changed meanwhile. It was not put in the writing room.` };
+  else if (out === 'wrote') {
+    memory.said = null;
+    if (stayed && now && writingRoomOf(now, c)) {
+      navigate(writingHash(c.worldId, el.id));
+      return;
+    }
+  }
+  redraw();
+}
+
 /** What a filled box knows for its line, read from this draw's world. */
 export function lineFacts(slot: StrandSlot, el: Element, c: StrandContext): LineFacts {
   const f: LineFacts = { slot, id: el.id, writer: writerOf(el, c) };
   if (slot === 'narrative') {
     const tier = getTierForNarrative(el, c.worldId);
     f.writing = writingRoomOf(el, c) && tier ? { tier, labels: getWritingLabels(c.worldId) } : null;
+    if (!f.writing) f.fileUnder = fileUnderOf(el, c);
   } else if (slot === 'event') {
     f.dated = datedOnTimeline(el);
   } else if (slot === 'location') {
@@ -281,7 +339,7 @@ let readied: AbortController | null = null;
 /**
  * A link inside a line: navigation (the element's page as its box's title opens it, the writing room
  * on the story, the timeline: an undated event's rail, a dated one's place), or the Maps panel's own
- * New map dialog; never a write of its own. Back asks the focus for the link; once the line went (the
+ * New map dialog; never a write of its own but Write it (`writeHere`). Back asks the focus for the link; once the line went (the
  * page or the room opened), `settleStrandFocus` falls back to the box.
  */
 function lineLink(kind: LineLink, label: string, slot: StrandSlot, el: Element, c: StrandContext, redraw: () => void): HTMLElement {
@@ -290,12 +348,13 @@ function lineLink(kind: LineLink, label: string, slot: StrandSlot, el: Element, 
     memory.askFocus = { worldId: c.worldId, key: focusKey };
     if (kind === 'page') openElementTarget(el, c.worldId);
     else if (kind === 'writing') navigate(writingHash(c.worldId, el.id));
+    else if (kind === 'write') void writeHere(el, c, focusKey, redraw);
     else if (kind === 'charts') navigate(datedOnTimeline(el) ? timelineHash(c.worldId, el.id) : timelineHash(c.worldId));
     else mapAct(kind, el, c, `line:${slot}:pin-map`, redraw);
   }, 'atlas-btn-link atlas-home-strand-line-link');
   b.setAttribute('data-line-link', kind);
-  // Every line link but Create a map takes the person somewhere: a screen reader hears a link.
-  if (kind !== 'create-map') b.setAttribute('role', 'link');
+  // Every line link but Create a map and Write it only takes the person somewhere: a screen reader hears a link.
+  if (kind !== 'create-map' && kind !== 'write') b.setAttribute('role', 'link');
   return b;
 }
 
@@ -307,6 +366,8 @@ export interface BoxDoor {
   /** Where it navigates; a map act instead for the location's third door. */
   hash?: string;
   map?: 'create-map' | 'pin-map';
+  /** The story's Write it: files it under the world's first writing label, then opens the writing room. */
+  write?: true;
 }
 
 /**
@@ -325,6 +386,7 @@ export function boxDoors(slot: StrandSlot, el: Element, c: StrandContext): BoxDo
       doors.push({ label: writer ? 'Edit in the writing room' : 'Open in the writing room', key: `${slot}:room`, hash: writingHash(c.worldId, el.id) });
     } else if (room.label === 'knowledge') doors.push({ label: 'Open in Knowledge', key: `${slot}:room`, hash: room.hash });
     else if (room.label === 'share') doors.push({ label: 'Open in Pages', key: `${slot}:room`, hash: room.hash });
+    else if (writer && fileUnderOf(el, c)) doors.push({ label: 'Write it in the writing room', key: `${slot}:room`, write: true });
     // The title opens the room, not the page: the page is a door of its own (the amendment's code gate, M1).
     if (room.label !== '') doors.push({ label: 'Open its page', key: `${slot}:page`, hash: elementHash(c.worldId, el.id) });
   } else if (slot === 'event') {
@@ -357,6 +419,7 @@ export function buildBoxDoors(slot: StrandSlot, el: Element, c: StrandContext, r
     run: () => {
       memory.askFocus = { worldId: c.worldId, key: d.key };
       if (d.map) mapAct(d.map, el, c, d.key, redraw);
+      else if (d.write) void writeHere(el, c, d.key, redraw);
       else if (d.hash) navigate(d.hash);
     },
   }));

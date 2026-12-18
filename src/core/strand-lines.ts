@@ -53,6 +53,8 @@ export interface LineFacts {
   writer: boolean;
   /** Story: the world's writing tier and labels when the story is in the writing room and writing is set up; else null. */
   writing?: { tier: WritingTier; labels: WritingLabels } | null;
+  /** Story: no room keeps it and it has no supertype, so the writing room can take it: the world's first writing label. */
+  fileUnder?: string | null;
   /** Event: the timeline places it (its own parse of `start_date`). */
   dated?: boolean;
   /** Location: the grid acts in this world (`gridActsIn`: never the demo, Moppetopia or a view-only world). */
@@ -66,10 +68,12 @@ export interface LineFacts {
 /**
  * Where a line's link goes: the element's page, the writing room on the story, the timeline in Charts,
  * or the location's map acts. Each navigates or opens a dialog; Pin it on a map also readies the pin.
+ * `write` alone writes the world, and its line says so: it files the story under the first writing label,
+ * then opens the writing room on it.
  */
-export type LineLink = 'page' | 'writing' | 'charts' | 'create-map' | 'pin-map';
+export type LineLink = 'page' | 'writing' | 'write' | 'charts' | 'create-map' | 'pin-map';
 
-/** A run of words, or a link the box draws as a button that navigates or opens a dialog, writing nothing. */
+/** A run of words, or a link the box draws as a button that navigates or opens a dialog, writing nothing but `write`. */
 export type LinePiece = { text: string } | { link: LineLink; text: string };
 
 const lower = (label: string | undefined, fallback: string): string => pluralize((label ?? '').trim().toLowerCase() || fallback);
@@ -85,6 +89,8 @@ export function strandLine(f: LineFacts, rec: StrandLines): LinePiece[] | null {
   if (rec.hidden.includes(key)) return null;
   switch (f.slot) {
     case 'narrative': {
+      // A story made outside Atlas (the front's, a world file's) carries no supertype, so no room keeps it.
+      if (!f.writing && f.fileUnder) return [{ link: 'write', text: 'Write it' }, { text: ` in the writing room, as one of your ${lower(f.fileUnder, 'book')}.` }];
       if (!f.writing || rec.opened.includes(key)) return null;
       const l = f.writing.labels;
       const into = f.writing.tier === 'l1' ? `${lower(l.l2, 'chapter')} and ${lower(l.l3, 'scene')}`
