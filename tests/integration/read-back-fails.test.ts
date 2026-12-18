@@ -220,6 +220,32 @@ describe('a world whose files will not read back once they have landed', () => {
     expect(getState().active?.worldId).toBe(other);
   });
 
+  it('a world picked while an import\'s list was read, its open already running, keeps the screen', async () => {
+    const other = await imported();
+    await imported();
+    let pick: Promise<boolean> | null = null;
+    const real = FsFolderStore.prototype.listElements;
+    vi.spyOn(FsFolderStore.prototype, 'listElements').mockImplementation(async function (this: FsFolderStore, ...a: Parameters<typeof real>) {
+      if (!pick && getActiveStore() === this && getState().active) {
+        pick = activateWorld(other, toastManager); // an import is off the chain, so this open starts at once
+        await vi.waitFor(() => expect(opening).toBe(true), { interval: 1 });
+        throw new DOMException('a directory would not list', 'InvalidStateError');
+      }
+      return real.apply(this, a);
+    });
+    const open = FsFolderStore.prototype.open;
+    let opening = false;
+    vi.spyOn(FsFolderStore.prototype, 'open').mockImplementation(async function (this: FsFolderStore, ...a: Parameters<typeof open>) {
+      if (pick) { opening = true; await new Promise((r) => setTimeout(r, 40)); } // the picked world's, still under way as the import gives up
+      return open.apply(this, a);
+    });
+    await imported();
+    expect(getState().active).toBeNull();
+    expect(await pick).toBe(true);
+    await settled();
+    expect(getState().active?.worldId).toBe(other);
+  });
+
   it('a world closed on purpose while its list was read is not opened again', async () => {
     let shut = false;
     const real = FsFolderStore.prototype.listElements;

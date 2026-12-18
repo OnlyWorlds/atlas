@@ -6,7 +6,7 @@
  */
 import { getState, patchSlice } from '../core/state';
 import { getActiveStore, setActiveStore } from '../core/active-store';
-import { pickWaiting } from '../core/activation-chain';
+import { pickPending } from '../core/activation-chain';
 import { detachSyncEngine } from '../sync/sync-attach';
 import { toastManager } from '../ui/toast-manager';
 import type { FsFolderStore } from '../store/folder-store-fs';
@@ -21,7 +21,7 @@ export async function openAgainAfterFailedRead(worldId: string, store: FsFolderS
   patchSlice('data', { elements: [] });
   patchSlice('ui', { ...getState().ui, selectedElementId: null });
   await store.close().catch(() => {});
-  // A world picked meanwhile is the person's word, and opens instead. Never awaited: the downloads run on the
+  // A world picked meanwhile is the person's word, and opens instead: this one stays closed on the list. Never awaited: the downloads run on the
   // chain this open waits for.
-  if (getActiveStore() === null && !pickWaiting()) void activateWorld(worldId, toastManager);
+  if (getActiveStore() === null && !pickPending()) void activateWorld(worldId, toastManager);
 }
