@@ -11,9 +11,9 @@ import { http, HttpResponse } from 'msw';
 import { mswServer } from '../setup';
 import { statefulV2Handlers } from '../msw-handlers';
 import { MonotonicClock } from '../fixtures/monotonic-clock';
-import { patchSlice } from '../../src/core/state';
+import { getState, patchSlice } from '../../src/core/state';
 import { defaultRegistry } from '../../src/core/types';
-import { setActiveStore } from '../../src/core/active-store';
+import { getActiveStore, setActiveStore } from '../../src/core/active-store';
 import { FakeDirHandle } from '../fixtures/fake-fs';
 import { OwV2ClientAdapter } from '../../src/sync/ow-v2-client-adapter';
 
@@ -58,6 +58,7 @@ import { DownloadCancelledError } from '../../src/sync/initial-download';
 import { downloadNoPin, leftSomethingBehind } from '../../src/core/problems';
 import { deleteHandle } from '../../src/store/handle-vault';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
+import { toastManager } from '../../src/ui/toast-manager';
 
 const SERVER_WORLD = '068e5012-d77c-799d-8000-95548fbae700';
 let opened: MockFolderStore[] = [];
@@ -171,5 +172,24 @@ describe('a folder link that fails before its commit point', () => {
     await link();
     expect(opened.length).toBe(1);
     expect(opened[0].__debug_isOpen()).toBe(true);
+  });
+});
+
+describe('a world downloaded into a folder whose files will not read back (conv. 205)', () => {
+  it('is kept in the list, its store closed, and not left open on an empty one', async () => {
+    const real = MockFolderStore.prototype.listElements;
+    vi.spyOn(MockFolderStore.prototype, 'listElements').mockImplementation(async function (this: MockFolderStore, ...a: Parameters<typeof real>) {
+      if (getState().active) throw new DOMException('a directory would not list', 'InvalidStateError');
+      return real.apply(this, a);
+    });
+    const said = vi.spyOn(toastManager, 'problem').mockImplementation(() => undefined as never);
+    await link();
+    expect(opened[0].__debug_isOpen()).toBe(false);
+    expect(getState().registry.worlds).toHaveLength(1);
+    expect(getState().registry.active_world_id).toBeUndefined();
+    expect(getState().active).toBeNull();
+    expect(getActiveStore()).toBeNull();
+    expect(said.mock.calls.map(c => c[0].sentence).join(' ')).toContain('opening this world');
+    expect(said.mock.calls[0][1]!.fixes!.map(f => f.label)).toContain('Retry now');
   });
 });

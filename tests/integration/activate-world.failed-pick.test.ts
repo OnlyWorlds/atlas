@@ -18,6 +18,7 @@ const failOpen = new Set<string>();
 const lockHeld = new Set<string>();
 const slow = new Set<string>();
 const failMeta = new Set<string>();
+const failRead = new Set<string>();
 const flags = { throwAttach: false, unparkRefused: false };
 const opened: Array<{ handleName: string; closed: boolean }> = [];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -52,6 +53,10 @@ vi.mock('../../src/store/folder-store-fs', async (importActual) => {
     async readWorldMeta(opts?: { strict?: boolean }) {
       if (failMeta.has(this.handleName)) throw new Error('a read nothing expected to fail');
       return super.readWorldMeta(opts);
+    }
+    async listElements(...a: Parameters<InstanceType<typeof MockFolderStore>['listElements']>) {
+      if (failRead.has(this.handleName)) throw new DOMException('a directory would not list', 'InvalidStateError');
+      return super.listElements(...a);
     }
     park(): void { this.parked = true; }
     async unpark(): Promise<boolean> {
@@ -119,7 +124,7 @@ function expectW1AsItWas(store: Parking, adaId: string): void {
 }
 
 beforeEach(() => {
-  for (const s of [refuse, failOpen, lockHeld, slow, failMeta]) s.clear();
+  for (const s of [refuse, failOpen, lockHeld, slow, failMeta, failRead]) s.clear();
   flags.throwAttach = false;
   flags.unparkRefused = false;
   opened.length = 0;
@@ -261,5 +266,75 @@ describe('a failed pick leaves the prior world as it was', () => {
     expect(getState().active?.worldId).toBe('w2');
     expect(getState().data.elements).toEqual([]);
     expect(getState().ui.selectedElementId).toBeNull();
+  });
+});
+
+/**
+ * A world whose files fail to be read is not open (conv. 205). It used to stay open with an empty list and no
+ * word: its element's address said "This element is not in this world.", its Home that it held nothing.
+ */
+describe('a world whose files could not be read is not open', () => {
+  type Said = { sentence: string; fixes: Array<{ label: string; run: () => unknown }> };
+  function listening(): { toasts: never; said: Said[] } {
+    const said: Said[] = [];
+    const problem = (p: { sentence: string }, o: { fixes: Said['fixes'] }) => { said.push({ sentence: p.sentence, fixes: o.fixes }); };
+    return { toasts: { ...(toastStub as object), problem } as never, said };
+  }
+
+  it('a pick: the prior world comes back, the person is told, and the retry opens the picked one', async () => {
+    const { store, adaId } = await openW1();
+    failRead.add('k-w2');
+    const { toasts, said } = listening();
+    expect(await activateWorld('w2', toasts)).toBe(false);
+    expectW1AsItWas(store, adaId);
+    expect(getState().registry.active_world_id).toBe('w1');
+    expect(getState().data.loading).toBeFalsy();
+    expect(opened.find((s) => s.handleName === 'k-w2')?.closed).toBe(true);
+    expect(said).toHaveLength(1);
+    expect(said[0].sentence).toContain('opening this world');
+    failRead.clear();
+    expect(said[0].fixes[0].label).toBe('Retry now');
+    said[0].fixes[0].run();
+    await vi.waitFor(() => expect(getState().active?.worldId).toBe('w2'));
+  });
+
+  it('at startup: no world stands open, the address stays, and the person is told though the open is silent', async () => {
+    window.location.hash = '#/w/w2/element/e-1';
+    failRead.add('k-w2');
+    const { toasts, said } = listening();
+    const boot = { silent: true, preserveSelection: true, permissionMode: 'query', sayLockHeld: true } as const;
+    expect(await activateWorld('w2', toasts, boot)).toBe(false);
+    expect(getState().active).toBeNull();
+    expect(getActiveStore()).toBeNull();
+    expect(getState().data.loading).toBeFalsy();
+    expect(window.location.hash).toBe('#/w/w2/element/e-1');
+    expect(said).toHaveLength(1);
+    failRead.clear();
+    said[0].fixes[0].run();
+    await vi.waitFor(() => expect(getState().active?.worldId).toBe('w2'));
+    expect(window.location.hash).toBe('#/w/w2/element/e-1');
+  });
+
+  it('the prior world fails its read too: it is closed, never left open on an empty list', async () => {
+    const { store } = await openW1();
+    failRead.add('k-w1');
+    failRead.add('k-w2');
+    const { toasts, said } = listening();
+    expect(await activateWorld('w2', toasts)).toBe(false);
+    expect(getState().active).toBeNull();
+    expect(getActiveStore()).toBeNull();
+    expect(store.closed).toBe(true);
+    expect(window.location.hash).toBe('#/');
+    expect(said.map((s) => s.sentence).join(' ')).toContain('going back to the world you were in');
+    expect(said).toHaveLength(2);
+  });
+
+  it('a kind with no retry of its own offers one all the same', async () => {
+    const { showProblem } = await import('../../src/ui/problem-fixes');
+    const { toasts, said } = listening();
+    const gone = () => new DOMException('gone', 'NotFoundError');
+    showProblem(gone(), { doing: 'opening this world', toasts, retry: () => {} });
+    showProblem(gone(), { doing: 'opening this world', toasts, retry: () => {}, alwaysRetry: true });
+    expect(said.map((s) => s.fixes.map((f) => f.label))).toEqual([[], ['Retry now']]);
   });
 });

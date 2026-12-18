@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.102',
+    date: '2026-12-18',
+    theme: 'A world that could not be read says so',
+    entries: [
+      {
+        id: 'world-not-read-says-so',
+        title: 'A world whose files could not be read no longer opens empty',
+        body: 'If the browser or your disk refused to list a world\'s files while it opened, the world stood empty, as if it held nothing. Atlas now leaves it closed, says what went wrong with a button to try again, and takes you back to the world you were in. Your files were not touched before and are not now.',
+        tags: ['worlds'],
+      },
+    ],
+  },
+  {
     version: '1.125.101',
     date: '2026-12-18',
     theme: 'A large world says it is opening',

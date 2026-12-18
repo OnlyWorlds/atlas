@@ -931,10 +931,21 @@ async function doActivateWorld(
   const { selectedElementId, knowledgeLens, mutedTypes, madeBy, hideRoom, proposedOnly } = getState().ui;
   const priorUi = { selectedElementId, knowledgeLens, mutedTypes, madeBy, hideRoom, proposedOnly };
   const priorStore = getActiveStore();
-  const giveBack = async (): Promise<void> => {
+  const priorActive = getState().active;
+  // The prior world cannot be given back: it is closed here, its sync detached and its address left.
+  const leavePrior = async (): Promise<void> => {
+    if (getCurrentSyncWorldId() === priorWorldId) detachSyncEngine();
+    await priorStore?.close().catch(() => {});
+    setActiveStore(null);
+    patchSlice('active', null);
+    if (window.location.hash !== '#/') navigate('#/');
+  };
+  // `unread`: the picked world's files could not be read once its store had taken the place, so there is
+  // something to give back on the startup path too.
+  const giveBack = async (unread = false): Promise<void> => {
     // Only while nothing has taken the prior world's place: its store (or none) still the active one. Once
     // the picked world's store is, a throw after it leaves the person in the picked world, address and all.
-    if (preserveSelection || getActiveStore() !== priorStore) return;
+    if ((preserveSelection && !unread) || getActiveStore() !== priorStore) return;
     if (priorWorldId && priorWorldId !== worldId && getState().active?.worldId === priorWorldId && priorStore) {
       const parked = takeParkedStore(priorWorldId);
       if (parked && parked !== priorStore) parkStore(priorWorldId, parked);
@@ -943,13 +954,9 @@ async function doActivateWorld(
       // edit made here reaches the other tab's files (close removes only a lock that is its own); a click on
       // it opens it the ordinary way, take-over question and all.
       else if (parked && !(await priorStore.unpark())) {
-        if (getCurrentSyncWorldId() === priorWorldId) detachSyncEngine();
-        await priorStore.close().catch(() => {});
-        setActiveStore(null);
-        patchSlice('active', null);
+        await leavePrior();
         const name = getState().registry.worlds.find(w => w.id === priorWorldId)?.name;
         toasts.show(openElsewhereNow(name), 'info', 8000);
-        if (window.location.hash !== '#/') navigate('#/');
         return;
       }
       patchSlice('ui', { ...getState().ui, ...priorUi });
@@ -957,7 +964,11 @@ async function doActivateWorld(
         patchElementsFrom(priorStore, await priorStore.listElements());
         await loadWorldStyles(priorStore);
       } catch (err) {
+        // Never left open on an empty list, which every room reads as a world that holds nothing.
         console.warn('[worlds-sidebar] the prior world could not be read again', err); // raw-error-ok: a console record
+        await leavePrior();
+        showProblem(err, { doing: 'going back to the world you were in', worldId: priorWorldId, toasts, alwaysRetry: true, retry: () => { void activateWorld(priorWorldId, toasts); } });
+        return;
       }
     }
     if (window.location.hash !== priorHash) navigate(priorHash);
@@ -1365,7 +1376,24 @@ async function doActivateWorld(
     await loadWorldStyles(store);
   } catch (err) {
     console.warn('[worlds-sidebar] failed to prime elements:', err);
-    if (stillActive()) patchSlice('data', { elements: [], loading: false, loadingProgress: null });
+    if (stillActive()) {
+      // A world whose files could not be read is not open (conv. 205): left open it stands empty, and every
+      // room says it holds nothing. Its store is closed, the prior world given back as any failed pick gives
+      // it, and the person told, at startup too.
+      await flushBeforeLeavingWorld().catch(() => {});
+      await store.close().catch(() => {});
+      const hadPrior = !!priorStore && !!priorActive;
+      setActiveStore(hadPrior ? priorStore : null);
+      const listed = { ...getState().registry, active_world_id: hadPrior ? priorActive.worldId : undefined };
+      saveRegistry(listed);
+      patchSlice('registry', listed);
+      patchSlice('data', { elements: [], loading: false, loadingProgress: null });
+      patchSlice('active', hadPrior ? priorActive : null);
+      // At startup with nothing open before, the address stays: a retry lands where the person was going.
+      if (hadPrior || !preserveSelection) await giveBack(true);
+      if (!silent || opts.sayLockHeld) showProblem(err, { doing: 'opening this world', worldId, toasts, alwaysRetry: true, retry: () => { void activateWorld(worldId, toasts); } });
+      return false;
+    }
   }
   if (!stillActive()) return true; // superseded — the newer activation owns state now
   // Orphan-snapshot recovery (found in Titus's smoke test): if the user

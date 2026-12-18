@@ -9,7 +9,7 @@ import { patchSlice, getState } from '../../src/core/state';
 import { defaultRegistry } from '../../src/core/types';
 import { parsePayload } from '../../src/import/parse';
 import { reconcile } from '../../src/import/reconcile';
-import { setActiveStore } from '../../src/core/active-store';
+import { getActiveStore, setActiveStore } from '../../src/core/active-store';
 import { FakeDirHandle } from '../fixtures/fake-fs';
 import { BROWSER_HOME, setOpfsRootForTests } from '../../src/core/browser-worlds';
 
@@ -27,6 +27,7 @@ vi.mock('../../src/store/folder-store-fs', async () => {
 
 import { createWorldInRoot, createWorldFromImportedData, BROWSER_STORAGE_FULL } from '../../src/setup/atlas-root-flow';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
+import { toastManager } from '../../src/ui/toast-manager';
 
 let root: FakeDirHandle;
 const home = () => root.children.get(BROWSER_HOME) as FakeDirHandle | undefined;
@@ -94,5 +95,24 @@ describe('createWorldFromImportedData into the browser', () => {
     expect(entry.where).toBe('browser');
     expect(applied.created).toBe(3);
     expect(applied.failures).toEqual([]);
+  });
+});
+
+describe('an imported world whose files will not read back (conv. 205)', () => {
+  it('is kept in the list and not left open on an empty one', async () => {
+    const real = MockFolderStore.prototype.listElements;
+    vi.spyOn(MockFolderStore.prototype, 'listElements').mockImplementation(async function (this: MockFolderStore, ...a: Parameters<typeof real>) {
+      if (getState().active) throw new DOMException('a directory would not list', 'InvalidStateError');
+      return real.apply(this, a);
+    });
+    const said = vi.spyOn(toastManager, 'problem').mockImplementation(() => undefined as never);
+    const { applied } = await createWorldFromImportedData(plan(3), { where: 'browser' });
+    expect(applied.created).toBe(3);
+    expect(getState().registry.worlds).toHaveLength(1);
+    expect(getState().registry.active_world_id).toBeUndefined();
+    expect(getState().active).toBeNull();
+    expect(getActiveStore()).toBeNull();
+    expect(said.mock.calls.map(c => c[0].sentence).join(' ')).toContain('opening this world');
+    expect(said.mock.calls[0][1]!.fixes!.map(f => f.label)).toContain('Retry now');
   });
 });
