@@ -382,8 +382,60 @@ describe('a world whose files could not be read is not open', () => {
     expect(getActiveStore()).toBeNull();
     expect(window.location.hash).toBe('#/');
     expect(said).toHaveLength(1);
-    expect(store).toBeDefined();
+    // Nor left running behind the screen: its store closed, its lock with it.
+    expect(store.closed).toBe(true);
+    expect(takeParkedStore('w1')).toBeNull();
   });
+
+  /** A world made in this browser while a pick runs: that door is not on the activation chain. */
+  async function madeMeanwhile(): Promise<string> {
+    const { FakeDirHandle } = await import('../fixtures/fake-fs');
+    const { setOpfsRootForTests } = await import('../../src/core/browser-worlds');
+    const { createWorldInRoot } = await import('../../src/setup/atlas-root-flow');
+    const root = new FakeDirHandle('opfs');
+    setOpfsRootForTests(async () => root as unknown as FileSystemDirectoryHandle);
+    const { entry } = await createWorldInRoot('Made Meanwhile', { where: 'browser' });
+    expect(getState().active?.worldId).toBe(entry.id);
+    return entry.id;
+  }
+  afterEach(async () => { (await import('../../src/core/browser-worlds')).setOpfsRootForTests(null); });
+
+  it('a world made while the pick opened is never shown over the closed store of the one before', async () => {
+    const { store } = await openW1();
+    failRead.add('k-w2');
+    slow.add('k-w2');
+    const p = activateWorld('w2', listening().toasts);
+    await sleep(3);
+    const made = await madeMeanwhile();
+    expect(await p).toBe(false);
+    expect(getState().active).toBeNull();
+    expect(getActiveStore()).toBeNull();
+    expect(window.location.hash).toBe('#/');
+    expect(store.closed).toBe(true);
+    // Whole, and opens from its row.
+    expect(getState().registry.worlds.some((w) => w.id === made)).toBe(true);
+  });
+
+  for (const fails of [true, false]) {
+    it(`a world made while the prior one is read back keeps the screen (that read ${fails ? 'failing' : 'succeeding'})`, async () => {
+      await openW1();
+      failRead.add('k-w2');
+      slowRead.add('k-w1');
+      const { toasts, said } = listening();
+      const p = activateWorld('w2', toasts);
+      await vi.waitFor(() => expect(opened.find((s) => s.handleName === 'k-w2')?.closed).toBe(true), { interval: 1 });
+      await sleep(5);
+      if (fails) failRead.add('k-w1');
+      const made = await madeMeanwhile();
+      const there = `#/w/${made}`;
+      window.location.hash = there;
+      expect(await p).toBe(false);
+      expect(getState().active?.worldId).toBe(made);
+      expect(getActiveStore()).not.toBeNull();
+      expect(window.location.hash).toBe(there);
+      expect(said.map((s) => s.sentence).join(' ')).not.toContain('going back');
+    });
+  }
 
   it('what was saved to the prior world during the pick stands when it comes back', async () => {
     await openW1();

@@ -62,8 +62,8 @@ export const CHANGELOG: ChangelogRelease[] = [
     entries: [
       {
         id: 'world-not-listed-says-so',
-        title: 'A world whose files could not be listed no longer opens empty',
-        body: 'If the browser or your disk refused to list a world\'s files while it opened, the world stood empty, as if it held nothing. Atlas now closes it again and says so, with a button to try once more. If another world was open, you are back in it.',
+        title: 'A world in your list whose files could not be listed no longer opens empty',
+        body: 'If the browser or your disk refused to list a world\'s files while it opened, the world stood empty, as if it held nothing. Atlas now closes it again and says so, with a button to try once more, and goes back to the world you were in when it can.',
         tags: ['worlds'],
       },
       {
