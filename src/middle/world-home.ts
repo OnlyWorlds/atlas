@@ -26,6 +26,7 @@ import {
 import { ElementCreateModal } from '../ui/element-create-modal';
 import { openMapTab } from '../tabs/right/map-index-tab';
 import { openFieldEditPopover } from '../ui/field-edit-popover';
+import { afterPress, pressHeld } from '../ui/press';
 import { getActiveStore } from '../core/active-store';
 import { requestPushIfLinked } from '../sync/sync-attach';
 import { ELEMENT_ICONS } from '../core/constants';
@@ -182,6 +183,11 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
   const keepScroll = homeScrollKeeper(root, () => getState().active?.worldId ?? null);
   function render(): void { keepScroll(drawHome); }
   const switchTab = (): void => { lastInputs = null; render(); };
+  // A redraw that comes while a press is down would replace the pressed control, and its click would land on
+  // nothing (conv. 146): it waits until the press has landed. Where the press went somewhere, this Home is gone by
+  // then and draws nothing: a draw would spend the focus that press asked for (`settleStrandFocus`) on a Home left.
+  let gone = false;
+  const drawHeld = (): void => { if (!gone) render(); };
 
   function drawHome(): HomeDraw {
     const s = getState();
@@ -195,6 +201,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
       savedCharts, isTourFlagActive(), s.active ? doorOf(s.active.worldId) : undefined, s.active ? keptSetOf(s.active.worldId) : undefined];
     if (lastInputs && inputs.every((v, i) => v === lastInputs![i])) return { drew: false };
     if (root.querySelector(`[${GRID_OPEN_ATTR}]`) || waymarkOpenIn(root)) { owed = true; return { drew: false }; }
+    if (root.hasChildNodes() && pressHeld()) { afterPress(drawHeld); return { drew: false }; }
     lastInputs = inputs;
     // The strand's control that held the focus, by its key: put back after the draw (S6).
     const strandKept = strandFocusKey(root);
@@ -407,6 +414,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
   const unsubDoor = onDoorChange(render);
   render();
   return () => {
+    gone = true;
     root.removeEventListener(GRID_CLOSED, onGridClosed);
     dropMarks(true);
     window.removeEventListener('atlas:charts-changed', onChartsChanged);

@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.105',
+    date: '2026-12-18',
+    theme: 'A press on Home always lands',
+    entries: [
+      {
+        id: 'home-press-lands',
+        title: 'A press on Home is no longer lost when a change arrives at the same moment',
+        body: 'Home draws itself again when something in the world changes, also when a sync brings it. If that happened while your button or finger was down, the press did nothing. Home now waits until the press has landed.',
+        tags: ['fix', 'home', 'sync'],
+      },
+    ],
+  },
+  {
     version: '1.125.104',
     date: '2026-12-18',
     theme: 'A text with thousands of nested images is drawn',

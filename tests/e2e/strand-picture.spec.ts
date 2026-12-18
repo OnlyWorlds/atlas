@@ -338,6 +338,48 @@ for (const tag of ['', ' @firefox']) {
     })).toBe(2);
   });
 
+  // A change arriving while the button is down used to rebuild Home under the press, and the click landed on nothing.
+  test(`a press on Home lands while an element arrives, Back has its focus, and the arrival is drawn${tag}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const wid = await wholeStrand(page, { map: true });
+    const home = page.locator('.atlas-world-home');
+    const link = page.locator('[data-role="home-strand"] [data-strand-key="line:location:pin-map"]');
+    const id = (n: number) => `0192a000-0000-7000-8000-0000009507${n}`;
+    /** Mouse down on it, one more element in the list, a moment, then up (`off`: let go beside it, no click). */
+    const pressWhile = async (on: typeof link, n: number, off = false) => {
+      await expect(on).toBeInViewport();
+      await page.waitForTimeout(150); // Home draws twice as it opens: the press is on the second
+      const b = (await on.boundingBox())!;
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      await page.mouse.down();
+      await put(page, 'object', id(n), `Arrival ${n}`);
+      await page.waitForTimeout(60);
+      if (off) await page.mouse.move(5, 5);
+      await page.mouse.up();
+    };
+    /** The cover's count line says as many objects as the world holds. */
+    const drawn = (n: number) => expect.poll(async () => {
+      const held = await page.evaluate(() => (window as any).__atlasTestApi.getState().data.elements.filter((e: any) => e.type === 'object').length);
+      const said = Number(/(\d+)\s*objects?/i.exec(await home.locator('.atlas-home-statline').first().innerText())?.[1] ?? 0);
+      return [held >= n - 10, said === held];
+    }, { message: `Arrival ${n} is drawn` }).toEqual([true, true]);
+
+    await pressWhile(link, 11);
+    await expect.poll(() => page.evaluate(() => window.location.hash)).toBe(`#/w/${wid}/map/${MAP}/element/${L}`);
+    await page.goBack();
+    await expect(home).toBeVisible();
+    await expect(link, 'Back after a press a redraw waited on').toBeFocused();
+
+    // A press that stays on Home lands too, and what arrived is drawn once it has.
+    await pressWhile(tab(page, 'picture'), 12);
+    await expect(tab(page, 'picture')).toHaveAttribute('aria-selected', 'true');
+    await drawn(12);
+    // A press let go beside it makes no click: the redraw it held still comes.
+    await pressWhile(tab(page, 'strand'), 13, true);
+    await expect(tab(page, 'picture')).toHaveAttribute('aria-selected', 'true');
+    await drawn(13);
+  });
+
   test(`the strand's links that go somewhere are heard as links, Enter opens one, and Create a map stays a button${tag}`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const wid = await wholeStrand(page, { map: true });
