@@ -16,7 +16,7 @@
  * (scan all array fields whose items have `id` + all scalar id-like fields).
  */
 
-import { getState, subscribe, patchSlice } from '../core/state';
+import { getState, openingLine, subscribe, patchSlice } from '../core/state';
 import { worldIsViewOnly } from '../core/view-only';
 import { isKnownOf } from '../sync/known-of';
 import { onHashChange, parseHash, worldHash } from '../core/router';
@@ -189,6 +189,11 @@ export function mountElementDetail(target: HTMLElement): () => void {
 
     if (!state.active) {
       target.innerHTML = `<div class="atlas-pane-empty">No world open. Pick one from the sidebar.</div>`;
+      return;
+    }
+    if (!el && state.data.loading && state.data.elements.length === 0) {
+      // Still opening: nothing can be said yet of what this world holds (a large one takes many seconds).
+      target.innerHTML = `<div class="atlas-pane-empty">${openingLine(state.data.loadingProgress)}</div>`;
       return;
     }
     if (!el) {

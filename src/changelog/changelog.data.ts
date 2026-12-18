@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.101',
+    date: '2026-12-18',
+    theme: 'A large world says it is opening',
+    entries: [
+      {
+        id: 'element-address-while-opening',
+        title: 'A link into a large world no longer says the element is missing',
+        body: 'Opening a large world at an element\'s address said "This element is not in this world." until every file was read, many seconds in a world of thousands. It now says the world is opening, with its count, and then shows the element.',
+        tags: ['editor'],
+      },
+    ],
+  },
+  {
     version: '1.125.100',
     date: '2026-12-18',
     theme: 'A story you began elsewhere can be written here',

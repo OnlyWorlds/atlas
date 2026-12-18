@@ -101,6 +101,13 @@ export interface DataState {
   loadingProgress?: { done: number; total: number } | null;
 }
 
+/** The line every pane says while a world's files are read: the count once there is one. */
+export function openingLine(progress: { done: number; total: number } | null | undefined): string {
+  return progress
+    ? `Opening world… ${progress.done.toLocaleString()} / ${progress.total.toLocaleString()}`
+    : 'Opening world…';
+}
+
 /**
  * SyncEngine state surfaced to the UI. One entry per api-linked world that has
  * been activated this session. `activeSync` is a convenience pointer to the
