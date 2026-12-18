@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.104',
+    date: '2026-12-18',
+    theme: 'A text with thousands of nested images is drawn',
+    entries: [
+      {
+        id: 'nested-images-drawn',
+        title: 'An element whose text nests images thousands deep opens',
+        body: 'A text with one image inside the next, thousands deep, could stop the page that drew it: the element did not open, and a published page that held it stayed blank. It is now drawn like any other text.',
+        tags: ['fix', 'editor', 'sharing'],
+      },
+    ],
+  },
+  {
     version: '1.125.103',
     date: '2026-12-18',
     theme: 'A new world shows its own elements from the start',

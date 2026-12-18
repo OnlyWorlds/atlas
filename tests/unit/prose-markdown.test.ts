@@ -43,6 +43,12 @@ describe('blocks', () => {
     expect(links).toEqual(['https://e.com/x|https://e.com/x', 'https://e.com/y|https://e.com/y', 'site|https://e.com/z']);
   });
 
+  it('images nested thousands deep are drawn, never a throw (SDK 4.269.0)', () => {
+    const deep = 12000;
+    const html = draw(`${'!['.repeat(deep)}far down${'](https://e.com/n)'.repeat(deep)}`);
+    expect(readText(html)).toBe('far down');
+  });
+
   it('a heading draws two levels down, a # with no space is text', () => {
     expect(draw('# Title')).toBe('<h3>Title</h3>');
     expect(draw('#### Deep ####')).toBe('<h6>Deep</h6>');
