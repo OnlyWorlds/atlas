@@ -14,6 +14,7 @@ import { clearParkedStores, getActiveStore, setActiveStore } from '../../src/cor
 import { setOpfsRootForTests } from '../../src/core/browser-worlds';
 import { enqueueActivationTask } from '../../src/core/activation-chain';
 import { OwV2ClientAdapter } from '../../src/sync/ow-v2-client-adapter';
+import { installWorldPrefsSync, __resetWorldPrefsForTests } from '../../src/core/world-prefs';
 import { parsePayload } from '../../src/import/parse';
 import { reconcile } from '../../src/import/reconcile';
 
@@ -198,5 +199,78 @@ describe('a world whose files will not read back once they have landed', () => {
     await settled();
     expect(getState().active?.worldId).toBe(other);
     expect(other).not.toBe(third);
+  });
+
+  it('a world picked while the download waited its turn is the one that opens', async () => {
+    const other = await imported();
+    const third = await imported();
+    refuse(1);
+    let go = () => {};
+    const gate = new Promise<void>((r) => { go = r; });
+    const busy = enqueueActivationTask(() => gate);
+    const changedMind = activateWorld(third, toastManager); // a pick before it, dropped for the later one
+    const task = enqueueActivationTask(link('browser'));
+    const pick = activateWorld(other, toastManager);
+    go();
+    await Promise.all([busy, task]);
+    expect(await changedMind).toBe(false);
+    expect(refused).toHaveLength(1);
+    expect(await pick).toBe(true);
+    await settled();
+    expect(getState().active?.worldId).toBe(other);
+  });
+
+  it('a world closed on purpose while its list was read is not opened again', async () => {
+    let shut = false;
+    const real = FsFolderStore.prototype.listElements;
+    vi.spyOn(FsFolderStore.prototype, 'listElements').mockImplementation(async function (this: FsFolderStore, ...a: Parameters<typeof real>) {
+      if (!shut && getActiveStore() === this && getState().active) { shut = true; setActiveStore(null); patchSlice('active', null); throw new Error('FsFolderStore not open'); }
+      return real.apply(this, a);
+    });
+    await imported();
+    await settled();
+    expect(shut).toBe(true);
+    expect(getState().active).toBeNull();
+    expect(said).toEqual([]);
+  });
+
+  for (const [what, make] of WAYS) {
+    if (what === 'brought down again') continue; // its set-up replaces the list, the world before it included
+    it(`${what}: a note of the last world, changed as this one takes its place, stays out of its folder`, async () => {
+      __resetWorldPrefsForTests();
+      const first = await imported();
+      const off = installWorldPrefsSync();
+      const write = vi.spyOn(FsFolderStore.prototype, 'writeWorldPrefs');
+      const meta = FsFolderStore.prototype.readWorldMeta;
+      let noted = false;
+      vi.spyOn(FsFolderStore.prototype, 'readWorldMeta').mockImplementation(async function (this: FsFolderStore, ...a: Parameters<typeof meta>) {
+        // The last read before the new world takes the screen: the last one has been released by now.
+        if (!noted && getActiveStore() === null) {
+          noted = true;
+          const r = getState().registry;
+          patchSlice('registry', { ...r, worlds: r.worlds.map((w) => (w.id === first ? { ...w, notes: 'NOTES OF FIRST' } : w)) } as never);
+        }
+        return meta.apply(this, a);
+      });
+      await make();
+      await new Promise((r) => setTimeout(r, 400));
+      off();
+      expect(noted).toBe(true);
+      expect(JSON.stringify(write.mock.calls)).not.toContain('NOTES OF FIRST');
+    });
+  }
+
+  it('the Data room says a world is opening, then what it holds', async () => {
+    const id = await imported();
+    const { mountImportRoom } = await import('../../src/middle/import-room');
+    const host = document.createElement('div');
+    patchSlice('data', { elements: [], loading: true, loadingProgress: null });
+    const off = mountImportRoom(host, toastManager);
+    expect(host.textContent).toContain('Opening world…');
+    expect(host.textContent).not.toContain('has no elements yet');
+    patchSlice('data', { ...getState().data, loading: false });
+    expect(host.textContent).toContain('This world has no elements yet');
+    off();
+    expect(id).toBe(getState().active?.worldId);
   });
 });

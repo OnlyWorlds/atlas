@@ -19,7 +19,7 @@ import { getActiveStore } from '../core/active-store';
 import { ELEMENT_ICONS, SPATIAL_TYPES } from '../core/constants';
 import { typeName } from '../core/type-words';
 import { escapeText } from '../core/dom-utils';
-import { getState, patchSlice, subscribe } from '../core/state';
+import { getState, openingLine, patchSlice, subscribe } from '../core/state';
 import { hasFolderMode } from '../core/capabilities';
 import { requestPersistOnFirstBrowserWorld } from '../setup/world-parent';
 import { homeHash, importHash, navigate, parseHash } from '../core/router';
@@ -714,7 +714,9 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const populated = ALL_ELEMENT_TYPES.filter(t => (counts.get(t) ?? 0) > 0);
 
     if (populated.length === 0) {
-      exportMount.innerHTML = `<p class="atlas-room-hint">This world has no elements yet; nothing to export.</p>`;
+      // Still opening: nothing can be said yet of what this world holds.
+      const hint = getState().data.loading ? openingLine(getState().data.loadingProgress) : 'This world has no elements yet; nothing to export.';
+      exportMount.innerHTML = `<p class="atlas-room-hint">${hint}</p>`;
       return;
     }
 
@@ -926,11 +928,14 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   // ---- react to element changes (a world switch remounts the room, conv. 109; the payload is carried) ----
   let lastWorldId = activeWorld()?.worldId ?? null;
   let lastElementsRef: readonly Element[] | null = activeElements();
+  let lastLoading = !!getState().data.loading;
   const unsub = subscribe(() => {
     const wid = activeWorld()?.worldId ?? null;
     const elsRef = activeElements();
     const worldChanged = wid !== lastWorldId;
-    const elsChanged = elsRef !== lastElementsRef;
+    const loading = !!getState().data.loading;
+    const elsChanged = elsRef !== lastElementsRef || loading !== lastLoading;
+    lastLoading = loading;
     if (worldChanged) { lastWorldId = wid; renderExport(); if (parsed) renderReview(); }
     else if (elsChanged) {
       lastElementsRef = elsRef;

@@ -22,7 +22,7 @@
 import { getState, patchSlice } from '../core/state';
 import { diskApiBlock, isSeatWorld, SEAT_SECRET_MISSING_LINE, worldPin } from '../core/seat';
 import { setActiveStore, evictParkedStore, awaitEviction, patchElementsFrom } from '../core/active-store';
-import { currentActivationGen, enqueueActivationTask } from '../core/activation-chain';
+import { enqueueActivationTask } from '../core/activation-chain';
 import { withWorldLock } from '../core/browser-home';
 import { PlainError } from '../core/plain-error';
 import { isBrowserWorld, removeBrowserWorldDir } from '../core/browser-worlds';
@@ -92,7 +92,6 @@ export function bringDownAgain(
 }
 
 async function run(worldId: string, opts: BringDownAgainOpts): Promise<BringDownAgainResult> {
-  const askedAt = currentActivationGen();
   const entry = entryNow(worldId);
   if (!entry || !isBrowserWorld(entry) || entry.demo === true) {
     throw new PlainError(import.meta.env.VITE_ATLAS_SHELL ? appWords('back.onlyCleared') : 'Only a world this browser cleared can be downloaded again.');
@@ -173,8 +172,10 @@ async function run(worldId: string, opts: BringDownAgainOpts): Promise<BringDown
   const restored = activated.worlds.find(w => w.id === worldId)!;
   if (readOnly) store.setViewOnly(true);
   const meta = await store.readWorldMeta().catch(() => ({ id: ownId, name: entry.name }));
+  // Emptied while no store is the active one: never the last world's list under this one's name, and nothing
+  // patched between the store and `active`, which world-prefs.ts pairs.
+  patchSlice('data', { elements: [], loading: true, loadingProgress: null });
   setActiveStore(store);
-  patchSlice('data', { elements: [], loading: true, loadingProgress: null }); // never the last world's list under this one's name
   patchSlice('active', { worldId, meta, opened: true });
   let here: boolean;
   try {
@@ -183,7 +184,7 @@ async function run(worldId: string, opts: BringDownAgainOpts): Promise<BringDown
     here = patchElementsFrom(store, await store.listElements(undefined, { onProgress }));
   } catch (err) {
     console.warn('[bring-down-again] could not prime the elements:', err);
-    await openAgainAfterFailedRead(worldId, store, askedAt);
+    await openAgainAfterFailedRead(worldId, store);
     here = false;
   }
   // A newer open took the screen meanwhile: it owns the selection and the engine now.

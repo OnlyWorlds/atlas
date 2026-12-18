@@ -6,22 +6,22 @@
  */
 import { getState, patchSlice } from '../core/state';
 import { getActiveStore, setActiveStore } from '../core/active-store';
-import { currentActivationGen } from '../core/activation-chain';
+import { pickWaiting } from '../core/activation-chain';
 import { detachSyncEngine } from '../sync/sync-attach';
 import { toastManager } from '../ui/toast-manager';
 import type { FsFolderStore } from '../store/folder-store-fs';
 
-/** `askedAt`: `currentActivationGen()` as the flow began. A world picked since then is the person's word, and is left to open. */
-export async function openAgainAfterFailedRead(worldId: string, store: FsFolderStore, askedAt: number): Promise<void> {
+export async function openAgainAfterFailedRead(worldId: string, store: FsFolderStore): Promise<void> {
   const { activateWorld } = await import('../sidebar/worlds-sidebar');
-  if (getActiveStore() === store) {
-    detachSyncEngine();
-    setActiveStore(null);
-    patchSlice('active', null);
-    patchSlice('data', { elements: [] });
-    patchSlice('ui', { ...getState().ui, selectedElementId: null });
-    await store.close().catch(() => {});
-  }
-  // Never awaited: these flows run on the chain this open waits for.
-  if (getActiveStore() === null && currentActivationGen() === askedAt) void activateWorld(worldId, toastManager);
+  // Another world took the screen, or this one was closed on purpose (forgotten, the tour): not this flow's to open.
+  if (getActiveStore() !== store) return;
+  detachSyncEngine();
+  setActiveStore(null);
+  patchSlice('active', null);
+  patchSlice('data', { elements: [] });
+  patchSlice('ui', { ...getState().ui, selectedElementId: null });
+  await store.close().catch(() => {});
+  // A world picked meanwhile is the person's word, and opens instead. Never awaited: the downloads run on the
+  // chain this open waits for.
+  if (getActiveStore() === null && !pickWaiting()) void activateWorld(worldId, toastManager);
 }
