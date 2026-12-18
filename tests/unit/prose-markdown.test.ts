@@ -37,6 +37,12 @@ function readText(html: string): string {
 }
 
 describe('blocks', () => {
+  it('a web link with no words shows its address, never an empty link (SDK 4.264.0)', () => {
+    const html = draw('a [](https://e.com/x) b [ ](https://e.com/y) c [site](https://e.com/z)');
+    const links = [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('a')].map((a) => `${a.textContent}|${a.getAttribute('href')}`);
+    expect(links).toEqual(['https://e.com/x|https://e.com/x', 'https://e.com/y|https://e.com/y', 'site|https://e.com/z']);
+  });
+
   it('a heading draws two levels down, a # with no space is text', () => {
     expect(draw('# Title')).toBe('<h3>Title</h3>');
     expect(draw('#### Deep ####')).toBe('<h6>Deep</h6>');

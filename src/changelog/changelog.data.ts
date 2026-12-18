@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.99',
+    date: '2026-12-18',
+    theme: 'A link with no words shows where it goes',
+    entries: [
+      {
+        id: 'wordless-link-address',
+        title: 'A link written with no words shows its address',
+        body: 'A web link written in Markdown with nothing between the brackets, such as [](https://example.com), used to draw as an empty link you could not see. It now shows its address, in a description and on a published page alike.',
+        tags: ['editor'],
+      },
+    ],
+  },
+  {
     version: '1.125.98',
     date: '2026-12-18',
     theme: 'A key you press right after a click acts where you clicked',
