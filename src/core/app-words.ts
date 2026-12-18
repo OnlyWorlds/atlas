@@ -184,7 +184,7 @@ const WORDS: Record<string, Entry> = {
   'tour.keptNoHome': '{name} is yours, kept inside the app: no OnlyWorlds folder is set yet. Settings, This world, can move it to a folder.',
   'tour.keptNotMoved': '{name} is yours and is kept inside the app; moving it to your folder did not finish. Settings, This world, can move it.',
   // Help
-  'help.strandLine': "a short line above the story, the event, where it happened and the main character takes you where it can grow, its link in the words: the writing room, the timeline in Charts, a map, the main character's page; it goes once you have opened that room or page, or pinned the place, or on its ×, in the app only",
+  'help.strandLine': "a short line above the story, the event, where it happened and the main character takes you where it can grow, its link in the words: the writing room, the timeline in Charts, a map, the main character's page; it goes once you have opened that room or page, or pinned the place, or on its ×, in the app only; for a story made outside Atlas it is Write it, which gives the story your first writing label and opens it in the writing room",
   // Doors and pickers
   'join.waitsSignIn': 'Sign in under Account with your OnlyWorlds account. The invitation opens again after that; if you close the app before then, open the link again.',
   'picker.cancelled': 'No folder chosen. If the picker refused one, choose a subfolder: the app does not open the top of Desktop, Documents or Downloads.',

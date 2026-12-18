@@ -64,7 +64,7 @@ import { createMapDialog } from '../ui/map-create-modal';
 import { toastManager } from '../ui/toast-manager';
 import { flightKey, memory, type StrandContext } from './home-strand-model';
 import { act, quietPanel } from './home-strand-acts';
-import { editStrandElement } from '../ui/strand-write';
+import { fileStoryToWrite } from '../ui/strand-write';
 import { playNarrativeIds } from '../core/records';
 import { nameOrUnnamed } from '../core/type-words';
 
@@ -130,10 +130,11 @@ function writingRoomOf(el: Element, c: StrandContext): boolean {
 
 /**
  * The label a story no room keeps would take to be written here, or null: it carries no supertype (one of its
- * own is the person's word, never replaced), it is no game's run, and the world's writing is set up.
+ * own is the person's word, never replaced), it is no proposal and no game's run, the world's writing is set up,
+ * and the world is one Home acts in (never the demo, Moppetopia or a view-only world).
  */
 export function fileUnderOf(el: Element, c: StrandContext): string | null {
-  if (el.type !== 'narrative' || roomOf(el, c.worldId).label !== '') return null;
+  if (el.type !== 'narrative' || roomOf(el, c.worldId).label !== '' || isProposed(el) || !gridActsIn(c.worldId)) return null;
   const own = (el as Element & { supertype?: unknown }).supertype;
   if (own !== undefined && own !== null && !(typeof own === 'string' && own.trim() === '')) return null;
   const elements = getState().data.elements;
@@ -143,29 +144,35 @@ export function fileUnderOf(el: Element, c: StrandContext): string | null {
 }
 
 /**
- * File the story and open the writing room on it. One write, through Edit's own compare: a supertype given
- * meanwhile (another tab, a sync) is never replaced; then the line says so and nothing opens.
+ * File the story and open the writing room on it, for the line, the ⋯ and Edit here's own Write it. One write,
+ * the story read whole again inside its lock; changed meanwhile, the panel says so and nothing opens. The room
+ * opens only while the person is still where they pressed, and only once the list holds the story as filed.
  */
-async function writeHere(el: Element, c: StrandContext, focusKey: string, redraw: () => void): Promise<void> {
+export async function writeHere(el: Element, c: StrandContext, focusKey: string, redraw: () => void): Promise<void> {
   const label = fileUnderOf(el, c);
   const key = flightKey(c.worldId, 'narrative');
   if (!label || memory.inFlight.has(key)) return;
   memory.inFlight.add(key);
   quietPanel();
-  let out: Awaited<ReturnType<typeof editStrandElement>>;
+  const at = window.location.hash;
+  let out: Awaited<ReturnType<typeof fileStoryToWrite>>;
   try {
-    out = await editStrandElement(c.worldId, el.id, { supertype: label }, { supertype: (el as Element & { supertype?: unknown }).supertype });
+    out = await fileStoryToWrite(c.worldId, el.id, label, now => writerOf(now, c) && fileUnderOf(now, c) === label);
   } finally {
     memory.inFlight.delete(key);
   }
   if (getState().active?.worldId !== c.worldId) return;
-  memory.askFocus = { worldId: c.worldId, key: focusKey };
-  if (out === 'wrote') {
-    memory.said = null;
-    navigate(writingHash(c.worldId, el.id));
-    return;
-  }
+  const stayed = window.location.hash === at;
+  if (stayed) memory.askFocus = { worldId: c.worldId, key: focusKey };
   if (out === 'moved') memory.said = { worldId: c.worldId, text: `${nameOrUnnamed(el, { start: true })} changed meanwhile. Nothing was written.` };
+  else if (out === 'wrote') {
+    memory.said = null;
+    const filed = getState().data.elements.find(e => e.id === el.id);
+    if (stayed && filed && writingRoomOf(filed, c)) {
+      navigate(writingHash(c.worldId, el.id));
+      return;
+    }
+  }
   redraw();
 }
 

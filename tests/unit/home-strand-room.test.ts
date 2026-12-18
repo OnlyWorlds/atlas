@@ -613,6 +613,37 @@ describe('the box\'s ⋯ (W6, G6; the amendment\'s A2)', () => {
       expect(memory.said).toEqual({ worldId: W, text: 'The Salt Road changed meanwhile. Nothing was written.' });
     });
 
+    it('a story that became an entry meanwhile is left as it is, and the offer goes with the reading', async () => {
+      const store = await stored(loose());
+      draw();
+      await store.updateElement(N, { subtype: 'knowledge' } as never);
+      line('narrative')!.querySelector<HTMLButtonElement>('[data-line-link="write"]')!.click();
+      await settled();
+      expect((await store.getElement(N) as unknown as Record<string, unknown>).supertype).toBeUndefined();
+      expect(window.location.hash).toBe('');
+      expect(line('narrative')).toBeNull();
+    });
+
+    it('someone who moved on while it was written is not pulled into the writing room', async () => {
+      const store = await stored(loose());
+      draw();
+      line('narrative')!.querySelector<HTMLButtonElement>('[data-line-link="write"]')!.click();
+      window.location.hash = `#/w/${W}/element/${C}`;
+      await settled();
+      expect((await store.getElement(N) as unknown as Record<string, unknown>).supertype).toBe('Book');
+      expect(window.location.hash).toBe(`#/w/${W}/element/${C}`);
+    });
+
+    it('Edit here on a long story: its Write it in the writing room files it and opens the room', async () => {
+      const store = await stored(loose({ story: 'A\nB\nC\nD\nE\nF\nG' }));
+      draw();
+      menuItem('narrative', 'Edit here').click();
+      cellOf('narrative').querySelector<HTMLButtonElement>('[data-strand-key="edit:narrative:writing"]')!.click();
+      await settled();
+      expect((await store.getElement(N) as unknown as Record<string, unknown>).supertype).toBe('Book');
+      expect(window.location.hash).toBe(`#/w/${W}/writing/${N}`);
+    });
+
     it('not offered: a supertype of its own, a game\'s run, a world whose writing asks its setup, a reader who may not change it', () => {
       const offered = (): boolean => { draw(); return !!line('narrative') || (menuLabels('narrative') ?? []).includes('Write it in the writing room'); };
       world(loose());
@@ -624,6 +655,8 @@ describe('the box\'s ⋯ (W6, G6; the amendment\'s A2)', () => {
       world([...loose(), el('narrative', 'x-saga', { supertype: 'Saga' }), el('narrative', 'x-part', { supertype: 'Part', parent_narrative: 'x-saga' })]);
       expect(offered()).toBe(false);
       world(loose(), { copy_of: { world_id: 'x' } } as never);
+      expect(offered()).toBe(false);
+      world(loose(), { demo: true } as never);
       expect(offered()).toBe(false);
     });
   });

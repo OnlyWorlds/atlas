@@ -34,6 +34,7 @@ import { nameOrUnnamed } from '../core/type-words';
 import { getActiveStore } from '../core/active-store';
 import { GRID_OPEN_ATTR, afterPress, gridClosed, watchLeave } from './home-grid-kinds';
 import { editStrandElement } from '../ui/strand-write';
+import { fileUnderOf, writeHere } from './home-strand-room';
 import {
   clearDraft, clearEditDraft, draftOf, editDraftOf, flightKey, flying, keepDraft, memory, skip, typeInEdit, type StrandContext,
 } from './home-strand-model';
@@ -389,7 +390,9 @@ export function buildEditCard(slot: StrandSlot, c: StrandContext, el: Element, o
     go.addEventListener('click', () => save(true, () => {
       letGo();
       close();
-      openElementTarget(el, c.worldId);
+      // A story no room keeps yet is filed first, as its line's Write it does; the words promise the writing room.
+      if (fileUnderOf(el, c)) void writeHere(el, c, `${slot}:more`, opts.redraw);
+      else openElementTarget(el, c.worldId);
     }));
     p.appendChild(go);
     form.appendChild(p);

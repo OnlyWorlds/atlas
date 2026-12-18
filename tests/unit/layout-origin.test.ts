@@ -61,6 +61,16 @@ describe.each(Object.keys(ACTS) as Array<keyof typeof ACTS>)('%s', name => {
   });
 });
 
+it('a Map with no Pins keeps its recipe whole: nothing moved', async () => {
+  for (const act of Object.values(ACTS)) {
+    const store = new MockFolderStore();
+    await store.open(null);
+    const map = await store.createElement('map', { name: 'Bare', width: 100, height: 100, x_layout: RECIPE } as never);
+    await act(store, map.id);
+    expect(await recipeOf(store, map.id)).toEqual(RECIPE);
+  }
+});
+
 describe('withoutLayoutOrigin', () => {
   it('reads any value under origin, a malformed one too, and leaves the Map it was given alone', () => {
     const map = { x_layout: { method: 'by-links-3d', settings: { origin: 'far' } } };

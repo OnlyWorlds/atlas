@@ -142,6 +142,6 @@ describe('in-line link buttons: a link where it goes somewhere, a button where i
 
   it('the strand line link for Create a map opens a dialog, so it alone stays a button', () => {
     const text = readFileSync(join(ROOT, 'src/middle/home-strand-room.ts'), 'utf8');
-    expect(text).toMatch(/if \(kind !== 'create-map'\) b\.setAttribute\('role', 'link'\)/);
+    expect(text).toMatch(/if \(kind !== 'create-map' && kind !== 'write'\) b\.setAttribute\('role', 'link'\)/);
   });
 });

@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'strand-story-from-elsewhere',
         title: 'Write a story that began outside Atlas',
-        body: 'A world begun on onlyworlds.com, or opened from a file, can bring a story with no supertype, and the Strand on Home gave it no way into the writing room. Its line now says "Write it in the writing room, as one of your books." A press gives the story your first writing label, Book unless you renamed it, and opens it there. A story with a supertype of its own is left as it is.',
+        body: 'A world begun on onlyworlds.com, or opened from a file, can bring a story with no supertype, and the Strand on Home gave it no way into the writing room. When the story stands on its own, its line now says "Write it in the writing room, as one of your books." A press gives the story your first writing label, Book unless you renamed it, and opens it there. A story with a supertype of its own is left as it is.',
         tags: ['writing'],
       },
     ],

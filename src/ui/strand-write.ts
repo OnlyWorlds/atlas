@@ -271,6 +271,28 @@ async function linkThenMark(store: Store, slot: StrandSlot, drawn: StrandDrawn, 
   return 'wrote';
 }
 
+/**
+ * File a story under `label`, the world's first writing label, so the writing room keeps it. `stillLoose` reads the
+ * whole record inside the element's lock: a supertype given meanwhile, or a story that became an entry, a page or a
+ * proposal, writes nothing. The list is read back either way, so the box never offers on an old reading.
+ */
+export async function fileStoryToWrite(worldId: string, id: string, label: string, stillLoose: (now: Element) => boolean): Promise<EditResult> {
+  const store = storeFor(worldId);
+  if (!store) return 'nothing';
+  let filed = false;
+  try {
+    await store.updateElementWith(id, now => {
+      filed = stillLoose(now);
+      return filed ? ({ supertype: label } as Partial<Element>) : null;
+    });
+  } catch (err) {
+    showProblem(err, { doing: 'filing the story for the writing room', toasts: toastManager });
+    return 'failed';
+  }
+  await refreshSaid(store, worldId);
+  return filed ? 'wrote' : 'moved';
+}
+
 /** What an Edit's Save came to: written, refused for a change meanwhile, nothing to write, or failed. */
 export type EditResult = 'wrote' | 'moved' | 'nothing' | 'failed';
 
