@@ -149,6 +149,8 @@ export function fileUnderOf(el: Element, c: StrandContext): string | null {
  * opens only while the person is still where they pressed, and only once the list holds the story as filed.
  */
 export async function writeHere(el: Element, c: StrandContext, focusKey: string, redraw: () => void): Promise<void> {
+  // Another world open by now: its panel is not this press's to hold.
+  if (getState().active?.worldId !== c.worldId) return;
   const label = fileUnderOf(el, c);
   const key = flightKey(c.worldId, 'narrative');
   if (!label || memory.inFlight.has(key)) return;
@@ -164,11 +166,11 @@ export async function writeHere(el: Element, c: StrandContext, focusKey: string,
   if (getState().active?.worldId !== c.worldId) return;
   const stayed = window.location.hash === at;
   if (stayed) memory.askFocus = { worldId: c.worldId, key: focusKey };
-  if (out === 'moved') memory.said = { worldId: c.worldId, text: `${nameOrUnnamed(el, { start: true })} changed meanwhile. Nothing was written.` };
+  const now = getState().data.elements.find(e => e.id === el.id);
+  if (out === 'moved') memory.said = { worldId: c.worldId, text: `${nameOrUnnamed(now ?? el, { start: true })} changed meanwhile. It was not put in the writing room.` };
   else if (out === 'wrote') {
     memory.said = null;
-    const filed = getState().data.elements.find(e => e.id === el.id);
-    if (stayed && filed && writingRoomOf(filed, c)) {
+    if (stayed && now && writingRoomOf(now, c)) {
       navigate(writingHash(c.worldId, el.id));
       return;
     }

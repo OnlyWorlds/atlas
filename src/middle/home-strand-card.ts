@@ -23,7 +23,7 @@ import type { Element } from '../core/types';
 import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../core/constants';
 import { escapeText } from '../core/dom-utils';
 import { escapeOwned, markEscapeOwned } from '../core/escape-mark';
-import { openElementTarget } from '../core/element-room';
+import { openElementTarget, roomOf } from '../core/element-room';
 import { resolveCalendarLens } from '../core/calendar-lens';
 import { calendarDateText } from './element-detail-fields';
 import { SLOT_TYPE, type StrandSlot } from '../core/strand';
@@ -32,6 +32,7 @@ import {
 } from '../core/strand-journey';
 import { nameOrUnnamed } from '../core/type-words';
 import { getActiveStore } from '../core/active-store';
+import { getState } from '../core/state';
 import { GRID_OPEN_ATTR, afterPress, gridClosed, watchLeave } from './home-grid-kinds';
 import { editStrandElement } from '../ui/strand-write';
 import { fileUnderOf, writeHere } from './home-strand-room';
@@ -382,18 +383,25 @@ export function buildEditCard(slot: StrandSlot, c: StrandContext, el: Element, o
     go.type = 'button';
     go.className = 'atlas-btn-link atlas-home-strand-act';
     go.setAttribute('data-act', 'writing');
-    go.setAttribute('role', 'link');
+    // A story no room keeps yet is filed first, as its line's Write it does (a button, for it writes); one with a
+    // supertype of its own has only its page.
+    const files = fileUnderOf(el, c) !== null;
+    if (!files) go.setAttribute('role', 'link');
     go.setAttribute('data-strand-key', `edit:${slot}:writing`);
-    go.textContent = 'Write it in the writing room';
+    go.textContent = files || roomOf(el, c.worldId).label !== '' ? 'Write it in the writing room' : 'Open its page';
     // The writing room takes the story's text: a name typed here is saved first, through the same
     // compare; refused, the card stays and says why (the code gate's C7).
-    go.addEventListener('click', () => save(true, () => {
-      letGo();
-      close();
-      // A story no room keeps yet is filed first, as its line's Write it does; the words promise the writing room.
-      if (fileUnderOf(el, c)) void writeHere(el, c, `${slot}:more`, opts.redraw);
-      else openElementTarget(el, c.worldId);
-    }));
+    go.addEventListener('click', () => {
+      const at = window.location.hash;
+      save(true, () => {
+        letGo();
+        close();
+        // Moved on while the name was saved: nothing opens over where they went.
+        if (window.location.hash !== at || getState().active?.worldId !== c.worldId) { opts.redraw(); return; }
+        if (files) void writeHere(el, c, `${slot}:more`, opts.redraw);
+        else openElementTarget(el, c.worldId);
+      });
+    });
     p.appendChild(go);
     form.appendChild(p);
   } else {

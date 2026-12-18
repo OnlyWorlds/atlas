@@ -610,7 +610,7 @@ describe('the box\'s ⋯ (W6, G6; the amendment\'s A2)', () => {
       await settled();
       expect((await store.getElement(N) as unknown as Record<string, unknown>).supertype).toBe('Legend');
       expect(window.location.hash).toBe('');
-      expect(memory.said).toEqual({ worldId: W, text: 'The Salt Road changed meanwhile. Nothing was written.' });
+      expect(memory.said).toEqual({ worldId: W, text: 'The Salt Road changed meanwhile. It was not put in the writing room.' });
     });
 
     it('a story that became an entry meanwhile is left as it is, and the offer goes with the reading', async () => {
@@ -642,6 +642,39 @@ describe('the box\'s ⋯ (W6, G6; the amendment\'s A2)', () => {
       await settled();
       expect((await store.getElement(N) as unknown as Record<string, unknown>).supertype).toBe('Book');
       expect(window.location.hash).toBe(`#/w/${W}/writing/${N}`);
+    });
+
+    it('Edit here with a name typed: someone who moved on, or opened another world, while it was saved is left there', async () => {
+      for (const went of ['place', 'world'] as const) {
+        const store = await stored(loose({ story: 'A\nB\nC\nD\nE\nF\nG' }));
+        draw();
+        menuItem('narrative', 'Edit here').click();
+        const name = cellOf('narrative').querySelector<HTMLInputElement>('[data-strand-key="edit:narrative:name"]')!;
+        name.value = 'The Salt Way';
+        name.dispatchEvent(new Event('input', { bubbles: true }));
+        const go = cellOf('narrative').querySelector<HTMLButtonElement>('[data-strand-key="edit:narrative:writing"]')!;
+        expect(go.getAttribute('role')).toBeNull();
+        go.click();
+        if (went === 'place') window.location.hash = `#/w/${W}/element/${C}`;
+        else patchSlice('active', { worldId: 'another', meta: { id: 'another', name: 'Another' } } as never);
+        const at = window.location.hash;
+        await settled();
+        const now = await store.getElement(N) as unknown as Record<string, unknown>;
+        expect(now.name).toBe('The Salt Way');
+        expect(now.supertype).toBeUndefined();
+        expect(window.location.hash).toBe(at);
+        expect(memory.inFlight.size).toBe(0);
+        resetStrandTabForTests();
+        window.location.hash = '';
+      }
+    });
+
+    it('a long story with a supertype of its own: Edit here offers its page, not the writing room', () => {
+      world(loose({ supertype: 'Legend', story: 'A\nB\nC\nD\nE\nF\nG' }));
+      draw();
+      menuItem('narrative', 'Edit here').click();
+      const go = cellOf('narrative').querySelector<HTMLButtonElement>('[data-strand-key="edit:narrative:writing"]')!;
+      expect([go.textContent, go.getAttribute('role')]).toEqual(['Open its page', 'link']);
     });
 
     it('not offered: a supertype of its own, a game\'s run, a world whose writing asks its setup, a reader who may not change it', () => {
