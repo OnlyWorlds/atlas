@@ -47,6 +47,8 @@ import { initialDownloadAll, seedLinkedWorldMeta, type InitialDownloadProgress, 
 import { abandonLanding, downloadIntoMemory, landAndOpen } from './browser-first-download';
 import type { Landing } from '../store/land-behind';
 import { settleIfLandingFailed } from './landing-failed';
+import { openAgainAfterFailedRead } from './read-back';
+import { currentActivationGen } from '../core/activation-chain';
 import { applyImportPlan, type ApplyProgress, type ApplyResult } from '../import/apply-import-plan';
 import type { ImportPlan } from '../import/types';
 import type { WorldRegistryEntry, PerElementFailure, WorldMeta } from '../core/types';
@@ -814,6 +816,7 @@ export async function createWorldFromImportedData(
     adoptWorldId?: string;
   } = {},
 ): Promise<{ entry: WorldRegistryEntry; applied: ApplyResult }> {
+  const askedAt = currentActivationGen();
   const name = (plan.worldMeta?.name ?? opts.name ?? '').trim() || 'Imported world';
   const inBrowser = opts.where === 'browser';
   let store: FsFolderStore; let worldUuid: string; let subName: string; let handleKey: string;
@@ -858,10 +861,17 @@ export async function createWorldFromImportedData(
   // The store first: a room mounts on the `active` patch
   // (DESIGN conv. 109) and must find its world's store already there.
   setActiveStore(store);
+  patchSlice('data', { elements: [], loading: true, loadingProgress: null }); // never the last world's list under this one's name
   patchSlice('active', { worldId: entry.id, meta, opened: true });
-  const elements = await store.listElements();
-  // A newer open took the screen while the list was read: it owns the selection and the engine now.
-  const here = patchElementsFrom(store, elements);
+  let here: boolean;
+  try {
+    // False when a newer open took the screen while the list was read: it owns the selection and the engine now.
+    here = patchElementsFrom(store, await store.listElements());
+  } catch (err) {
+    console.warn('[import] the imported world did not read back:', err); // raw-error-ok: a console record
+    await openAgainAfterFailedRead(entry.id, store, askedAt);
+    here = false;
+  }
   if (here) patchSlice('ui', { ...getState().ui, selectedElementId: null });
 
   if (here) attachSyncEngine(entry, store); // local-only → no-op/detach
@@ -1029,6 +1039,7 @@ export async function removeMadeFolder(root: FileSystemDirectoryHandle, name: st
 export async function linkExistingApiWorldInRoot(
   opts: LinkExistingApiWorldOpts
 ): Promise<LinkExistingApiWorldResult> {
+  const askedAt = currentActivationGen();
   const reg = getState().registry;
   // Into this browser's storage (1.17, conv. 129), or into the home folder.
   const inBrowser = opts.where === 'browser';
@@ -1125,7 +1136,7 @@ export async function linkExistingApiWorldInRoot(
     );
   }
 
-  if (inBrowser) return linkIntoBrowser(opts, { apiKey, apiPin, pinProved, readOnly, world, serverWorldId, displayName, seat });
+  if (inBrowser) return linkIntoBrowser(opts, { apiKey, apiPin, pinProved, readOnly, world, serverWorldId, displayName, seat, askedAt });
 
   const rootHandle = await loadHandle(reg.atlas_root!.handle_key);
   if (!rootHandle) {
@@ -1245,6 +1256,7 @@ export async function linkExistingApiWorldInRoot(
   // (DESIGN conv. 109) and must find its world's store already there.
   const meta = await store.readWorldMeta().catch(() => ({ id: localWorldUuid, name: displayName }));
   setActiveStore(store);
+  patchSlice('data', { elements: [], loading: true, loadingProgress: null }); // never the last world's list under this one's name
   patchSlice('active', { worldId: entry.id, meta, opened: true });
 
   // Prime the elements cache from the newly-downloaded folder.
@@ -1254,7 +1266,8 @@ export async function linkExistingApiWorldInRoot(
     here = patchElementsFrom(store, elements);
   } catch (err) {
     console.warn('[link-api] failed to prime elements after download:', err);
-    here = patchElementsFrom(store, []);
+    await openAgainAfterFailedRead(entry.id, store, askedAt);
+    here = false;
   }
   // A newer open took the screen meanwhile: it owns the selection and the engine now.
   if (here) patchSlice('ui', { ...getState().ui, selectedElementId: null });
@@ -1279,9 +1292,9 @@ export async function linkExistingApiWorldInRoot(
  */
 async function linkIntoBrowser(
   opts: LinkExistingApiWorldOpts,
-  v: { apiKey: string; apiPin: string; pinProved: boolean; readOnly: boolean; world: { id?: string; name?: string }; serverWorldId: string; displayName: string; seat?: { role?: string } },
+  v: { apiKey: string; apiPin: string; pinProved: boolean; readOnly: boolean; world: { id?: string; name?: string }; serverWorldId: string; displayName: string; seat?: { role?: string }; askedAt: number },
 ): Promise<LinkExistingApiWorldResult> {
-  const { apiKey, apiPin, pinProved, readOnly, world, serverWorldId, displayName, seat } = v;
+  const { apiKey, apiPin, pinProved, readOnly, world, serverWorldId, displayName, seat, askedAt } = v;
   const { store, subName, make } = await scaffoldBrowserWorld(displayName, serverWorldId, { open: false });
   // Identity stays `world-<id>`; a key some entry already holds gets a suffix,
   // as the folder path's vault loop does.
@@ -1321,6 +1334,7 @@ async function linkIntoBrowser(
   if (readOnly) store.setViewOnly(true);
   const meta = await store.readWorldMeta().catch(() => ({ id: serverWorldId, name: displayName }));
   setActiveStore(store);
+  patchSlice('data', { elements: [], loading: true, loadingProgress: null }); // never the last world's list under this one's name
   patchSlice('active', { worldId: entry.id, meta, opened: true });
   let here: boolean;
   try {
@@ -1329,7 +1343,8 @@ async function linkIntoBrowser(
     here = patchElementsFrom(store, await store.listElements(undefined, { onProgress }));
   } catch (err) {
     console.warn('[link-api] failed to prime elements after download:', err);
-    here = patchElementsFrom(store, []);
+    await openAgainAfterFailedRead(entry.id, store, askedAt);
+    here = false;
   }
   // A newer open took the screen meanwhile: it owns the selection and the engine now.
   if (here) {

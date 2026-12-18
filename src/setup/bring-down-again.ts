@@ -22,7 +22,7 @@
 import { getState, patchSlice } from '../core/state';
 import { diskApiBlock, isSeatWorld, SEAT_SECRET_MISSING_LINE, worldPin } from '../core/seat';
 import { setActiveStore, evictParkedStore, awaitEviction, patchElementsFrom } from '../core/active-store';
-import { enqueueActivationTask } from '../core/activation-chain';
+import { currentActivationGen, enqueueActivationTask } from '../core/activation-chain';
 import { withWorldLock } from '../core/browser-home';
 import { PlainError } from '../core/plain-error';
 import { isBrowserWorld, removeBrowserWorldDir } from '../core/browser-worlds';
@@ -31,6 +31,7 @@ import type { InitialDownloadProgress } from '../sync/initial-download';
 import { abandonLanding, downloadIntoMemory, landAndOpen } from './browser-first-download';
 import type { Landing } from '../store/land-behind';
 import { settleIfLandingFailed } from './landing-failed';
+import { openAgainAfterFailedRead } from './read-back';
 import { buildV2Adapter } from '../sync/make-online';
 import { attachSyncEngine, diagnoseSyncUnavailable } from '../sync/sync-attach';
 import { abandonBrowserMake, releasePriorWorld, scaffoldBrowserWorld } from './atlas-root-flow';
@@ -91,6 +92,7 @@ export function bringDownAgain(
 }
 
 async function run(worldId: string, opts: BringDownAgainOpts): Promise<BringDownAgainResult> {
+  const askedAt = currentActivationGen();
   const entry = entryNow(worldId);
   if (!entry || !isBrowserWorld(entry) || entry.demo === true) {
     throw new PlainError(import.meta.env.VITE_ATLAS_SHELL ? appWords('back.onlyCleared') : 'Only a world this browser cleared can be downloaded again.');
@@ -172,6 +174,7 @@ async function run(worldId: string, opts: BringDownAgainOpts): Promise<BringDown
   if (readOnly) store.setViewOnly(true);
   const meta = await store.readWorldMeta().catch(() => ({ id: ownId, name: entry.name }));
   setActiveStore(store);
+  patchSlice('data', { elements: [], loading: true, loadingProgress: null }); // never the last world's list under this one's name
   patchSlice('active', { worldId, meta, opened: true });
   let here: boolean;
   try {
@@ -180,7 +183,8 @@ async function run(worldId: string, opts: BringDownAgainOpts): Promise<BringDown
     here = patchElementsFrom(store, await store.listElements(undefined, { onProgress }));
   } catch (err) {
     console.warn('[bring-down-again] could not prime the elements:', err);
-    here = patchElementsFrom(store, []);
+    await openAgainAfterFailedRead(worldId, store, askedAt);
+    here = false;
   }
   // A newer open took the screen meanwhile: it owns the selection and the engine now.
   if (here) {
