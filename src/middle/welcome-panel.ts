@@ -505,7 +505,9 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
         }
       } catch (err) {
         console.warn('[welcome] listElements failed:', err);
+        return; // the open says it; "0 elements" of a world that was not read would be false
       }
+      if (getState().active !== active) return; // closed or switched while the list was read
     }
     root.innerHTML = `
       <header class="atlas-room-header">

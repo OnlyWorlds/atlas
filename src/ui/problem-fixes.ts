@@ -23,6 +23,8 @@ import { appWords } from '../core/app-words';
 export interface FixContext {
   /** Run the failed action again. Offered only when given. */
   retry?: () => void | Promise<void>;
+  /** Offer the retry whatever the kind: the step is safe to ask again and nothing else on screen says so. */
+  alwaysRetry?: boolean;
   /** The world the problem belongs to; the active world when omitted. */
   worldId?: string | null;
   toasts?: ToastManager;
@@ -128,6 +130,9 @@ export function showProblem(err: unknown, opts: FixContext & ProblemOpts & { doi
   markProblemShown(err);
   if (problem.quiet) return problem;
   const details = problem.report ? buildDetails(problem, detailsContext()) : undefined;
-  (opts.toasts ?? toastManager).problem(problem, { details, fixes: resolveFixes(problem.fixes, opts), dedupeKey: opts.dedupeKey });
+  // Allow access runs the retry itself once the folder is given.
+  const again = opts.alwaysRetry && !problem.fixes.includes('retry') && !problem.fixes.includes('allow-access');
+  const fixes: FixId[] = again ? ['retry', ...problem.fixes] : problem.fixes;
+  (opts.toasts ?? toastManager).problem(problem, { details, fixes: resolveFixes(fixes, opts), dedupeKey: opts.dedupeKey });
   return problem;
 }

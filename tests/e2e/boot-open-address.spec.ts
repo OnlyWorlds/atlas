@@ -109,3 +109,55 @@ test('Settings pressed while the world in the address opens stays Settings', asy
 test('@firefox Settings pressed while the world in the address opens stays Settings', async ({ page }) => {
   await settingsPressedWhileItOpens(page);
 });
+
+/**
+ * The world in the address cannot be read at startup (one of its directories will not list): it is not left
+ * open and empty, which said its element was "not in this world"; the problem is said, and its Retry opens the
+ * element the address names (1.125.102).
+ */
+async function unreadAtStartup(page: Page) {
+  await boot(page);
+  const id = await seedAndOpen(page);
+  const ada = '0192c000-0000-7000-8000-00000000ada0';
+  await page.evaluate(async ([eid]) => {
+    const home = await (await navigator.storage.getDirectory()).getDirectoryHandle('browser-worlds');
+    const dir = await (await (await home.getDirectoryHandle('lands-0192c000-5e6f')).getDirectoryHandle('elements', { create: true })).getDirectoryHandle('character', { create: true });
+    const w = await (await dir.getFileHandle('ada--00000000ada0.json', { create: true })).createWritable();
+    await w.write(JSON.stringify({ id: eid, type: 'character', name: 'Ada of the Harbour' }, null, 2));
+    await w.close();
+  }, [ada]);
+  await page.evaluate((h) => { window.location.hash = h; }, `#/w/${id}/element/${ada}`);
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.__refuse = true;
+    w.__missing = 0;
+    const proto = FileSystemDirectoryHandle.prototype as any;
+    const real = proto.values;
+    proto.values = function () {
+      if (w.__refuse && this.name === 'character') throw new DOMException('would not list', 'InvalidStateError');
+      return real.call(this);
+    };
+    // Said for one frame counts.
+    new MutationObserver(() => {
+      if (document.body?.textContent?.includes('This element is not in this world.')) w.__missing++;
+    }).observe(document, { childList: true, subtree: true, characterData: true });
+  });
+  await page.reload();
+  const retry = page.getByRole('button', { name: 'Retry now' });
+  await expect(retry).toBeVisible();
+  await expect(page.getByText('could not finish opening this world')).toBeVisible();
+  expect(await activeWorld(page)).toBeNull();
+  expect(new URL(page.url()).hash).toBe(`#/w/${id}/element/${ada}`);
+
+  await page.evaluate(() => { (window as any).__refuse = false; });
+  await retry.click();
+  await expect(page.locator('.atlas-middle').getByText('Ada of the Harbour').first()).toBeVisible();
+  expect(new URL(page.url()).hash).toBe(`#/w/${id}/element/${ada}`);
+  expect(await page.evaluate(() => (window as any).__missing)).toBe(0);
+}
+
+for (const tag of ['', '@firefox ']) {
+  test(`${tag}a world that cannot be read at startup says so, and its retry opens the address`, async ({ page }) => {
+    await unreadAtStartup(page);
+  });
+}
