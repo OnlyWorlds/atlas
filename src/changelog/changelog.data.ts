@@ -58,12 +58,18 @@ export const CHANGELOG: ChangelogRelease[] = [
   {
     version: '1.125.102',
     date: '2026-12-18',
-    theme: 'A world that could not be read says so',
+    theme: 'A world that would not open says so',
     entries: [
       {
-        id: 'world-not-read-says-so',
-        title: 'A world whose files could not be read no longer opens empty',
-        body: 'If the browser or your disk refused to list a world\'s files while it opened, the world stood empty, as if it held nothing. Atlas now leaves it closed, says what went wrong with a button to try again, and takes you back to the world you were in. Your files were not touched before and are not now.',
+        id: 'world-not-listed-says-so',
+        title: 'A world whose files could not be listed no longer opens empty',
+        body: 'If the browser or your disk refused to list a world\'s files while it opened, the world stood empty, as if it held nothing. Atlas now closes it again and says so, with a button to try once more. If another world was open, you are back in it.',
+        tags: ['worlds'],
+      },
+      {
+        id: 'notes-stay-with-their-world',
+        title: 'A note changed while another world opens stays with its own world',
+        body: 'Changing a world\'s notes in the moment another world was opening could save them into that other world\'s folder. They now go only to the world they belong to.',
         tags: ['worlds'],
       },
     ],

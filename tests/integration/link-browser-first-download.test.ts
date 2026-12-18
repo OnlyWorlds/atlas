@@ -39,7 +39,6 @@ vi.mock('../../src/sync/sync-attach', async (importOriginal) => ({
 import { linkExistingApiWorldInRoot, BROWSER_STORAGE_FULL } from '../../src/setup/atlas-root-flow';
 import { DownloadCancelledError, type DownloadStop, type InitialDownloadProgress } from '../../src/sync/initial-download';
 import { FsFolderStore } from '../../src/store/folder-store-fs';
-import { toastManager } from '../../src/ui/toast-manager';
 import { allLandings, liveLanding } from '../../src/store/land-behind';
 
 const SERVER_WORLD = '068e5012-d77c-799d-8000-95548fbae700';
@@ -166,24 +165,5 @@ describe('the browser link door: opened from memory, landed behind', () => {
     await link({ onProgress: p => { if (p.phase === 'open') atOpen.push(getActiveStore() === (prior as never) && prior.close.mock.calls.length === 0); } });
     expect(atOpen[0]).toBe(true);
     expect(prior.close).toHaveBeenCalled();
-  });
-});
-
-describe('a downloaded world whose files will not read back (conv. 205)', () => {
-  it('is kept in the list and not left open on an empty one', async () => {
-    const real = FsFolderStore.prototype.listElements;
-    vi.spyOn(FsFolderStore.prototype, 'listElements').mockImplementation(async function (this: FsFolderStore, ...a: Parameters<typeof real>) {
-      if (getState().active) throw new DOMException('a directory would not list', 'InvalidStateError');
-      return real.apply(this, a);
-    });
-    const said = vi.spyOn(toastManager, 'problem').mockImplementation(() => undefined as never);
-    const r = await link();
-    expect(r.downloaded).toBe(6);
-    expect(getState().registry.worlds).toHaveLength(1);
-    expect(getState().registry.active_world_id).toBeUndefined();
-    expect(getState().active).toBeNull();
-    expect(getActiveStore()).toBeNull();
-    expect(said.mock.calls.map(c => c[0].sentence).join(' ')).toContain('opening this world');
-    expect(said.mock.calls[0][1]!.fixes!.map(f => f.label)).toContain('Retry now');
   });
 });

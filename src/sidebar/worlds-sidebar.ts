@@ -719,6 +719,13 @@ export interface ActivateWorldOpts {
    * otherwise leave "No world open." with no word).
    */
   sayLockHeld?: boolean;
+  /** Called when the world's files could not be listed, so it was closed again: it may open on the next try. */
+  onUnread?: () => void;
+}
+
+/** A read the browser broke off is a failure here, never the person's own cancel, which is said to no one. */
+function readProblem(err: unknown): unknown {
+  return (err as { name?: unknown } | null)?.name === 'AbortError' ? new DOMException('the read was broken off', 'InvalidStateError') : err;
 }
 
 /** Said at startup when the world's own make-and-move lock is busy: another page has it, or moves it, and a move cannot be taken over. */
@@ -931,13 +938,14 @@ async function doActivateWorld(
   const { selectedElementId, knowledgeLens, mutedTypes, madeBy, hideRoom, proposedOnly } = getState().ui;
   const priorUi = { selectedElementId, knowledgeLens, mutedTypes, madeBy, hideRoom, proposedOnly };
   const priorStore = getActiveStore();
-  const priorActive = getState().active;
+  let priorActive = getState().active;
   // The prior world cannot be given back: it is closed here, its sync detached and its address left.
   const leavePrior = async (): Promise<void> => {
     if (getCurrentSyncWorldId() === priorWorldId) detachSyncEngine();
     await priorStore?.close().catch(() => {});
     setActiveStore(null);
     patchSlice('active', null);
+    patchSlice('ui', { ...getState().ui, selectedElementId: null });
     if (window.location.hash !== '#/') navigate('#/');
   };
   // `unread`: the picked world's files could not be read once its store had taken the place, so there is
@@ -967,7 +975,7 @@ async function doActivateWorld(
         // Never left open on an empty list, which every room reads as a world that holds nothing.
         console.warn('[worlds-sidebar] the prior world could not be read again', err); // raw-error-ok: a console record
         await leavePrior();
-        showProblem(err, { doing: 'going back to the world you were in', worldId: priorWorldId, toasts, alwaysRetry: true, retry: () => { void activateWorld(priorWorldId, toasts); } });
+        showProblem(readProblem(err), { doing: 'going back to the world you were in', worldId: priorWorldId, toasts, alwaysRetry: true, retry: () => { void activateWorld(priorWorldId, toasts); } });
         return;
       }
     }
@@ -1331,13 +1339,16 @@ async function doActivateWorld(
         : `An id update in ${entry.name} could not finish, so it is not syncing. Settings, under This world, can finish or undo it.`);
     }
   }
+  priorActive = getState().active; // as it stands now, with what was saved to it since the pick
   setActiveStore(store);
   exits.opened = undefined;
 
+  // `active` beside the store, before any other patch: a subscriber pairs the two, and a note of the prior
+  // world changed while this one opened would otherwise be saved into this one's folder (world-prefs.ts).
+  patchSlice('active', { worldId, meta, opened: true });
   const nextRegistry = setActiveWorld(getState().registry, worldId);
   saveRegistry(nextRegistry);
   patchSlice('registry', nextRegistry);
-  patchSlice('active', { worldId, meta, opened: true });
 
   // Prime the elements cache for this world. Cold opens report progress —
   // throttled: every patchSlice re-renders subscribers, so per-file patches
@@ -1376,22 +1387,28 @@ async function doActivateWorld(
     await loadWorldStyles(store);
   } catch (err) {
     console.warn('[worlds-sidebar] failed to prime elements:', err);
+    // Once, after what the rooms hold for it is saved; a newer open that took the screen meanwhile keeps it.
+    if (stillActive()) await flushBeforeLeavingWorld().catch(() => {});
     if (stillActive()) {
-      // A world whose files could not be read is not open (conv. 205): left open it stands empty, and every
-      // room says it holds nothing. Its store is closed, the prior world given back as any failed pick gives
-      // it, and the person told, at startup too.
-      await flushBeforeLeavingWorld().catch(() => {});
-      await store.close().catch(() => {});
-      const hadPrior = !!priorStore && !!priorActive;
-      setActiveStore(hadPrior ? priorStore : null);
-      const listed = { ...getState().registry, active_world_id: hadPrior ? priorActive.worldId : undefined };
+      // A world whose files could not be listed is not open (conv. 205): left open it stands empty, and every
+      // room says it holds nothing. The prior world is given back as any failed pick gives it, and the person
+      // told, at startup too.
+      const back = priorStore && priorActive && getState().registry.worlds.some(w => w.id === priorActive.worldId) ? priorActive : null;
+      // The store and `active` in one breath: a subscriber that pairs the two (the world's notes, saved by
+      // world-prefs.ts) must never see one world's id beside the other's folder.
+      setActiveStore(back ? priorStore : null);
+      patchSlice('active', back);
+      const listed = { ...getState().registry, active_world_id: back?.worldId };
       saveRegistry(listed);
       patchSlice('registry', listed);
-      patchSlice('data', { elements: [], loading: false, loadingProgress: null });
-      patchSlice('active', hadPrior ? priorActive : null);
+      // Still loading while the prior world is read back: its empty list is not yet a world that holds nothing.
+      patchSlice('data', { elements: [], loading: back !== null, loadingProgress: null });
+      await store.close().catch(() => {});
       // At startup with nothing open before, the address stays: a retry lands where the person was going.
-      if (hadPrior || !preserveSelection) await giveBack(true);
-      if (!silent || opts.sayLockHeld) showProblem(err, { doing: 'opening this world', worldId, toasts, alwaysRetry: true, retry: () => { void activateWorld(worldId, toasts); } });
+      if (back || (!preserveSelection && !priorStore)) await giveBack(true);
+      else if (!preserveSelection) navigate('#/'); // the world that was open is off the list now
+      opts.onUnread?.();
+      if (!silent || opts.sayLockHeld) showProblem(readProblem(err), { doing: 'opening this world', worldId, toasts, alwaysRetry: true, retry: () => { void activateWorld(worldId, toasts); } });
       return false;
     }
   }

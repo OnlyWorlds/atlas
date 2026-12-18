@@ -55,8 +55,10 @@ export async function openPickedWorld(picked: FileSystemDirectoryHandle, toasts:
   else if (already) toasts.info(`"${name}" is already in Atlas. Opening it`);
   else toasts.success(`Opened "${name}" in place. Its folder stays where it is`);
   const { activateWorld } = await import('../sidebar/worlds-sidebar');
-  const ok = await activateWorld(worldId, toasts as ToastManager);
-  if (!ok && !already && getState().active?.worldId !== worldId) {
+  // Its files would not list this time: said with a retry, which needs the row.
+  let unread = false;
+  const ok = await activateWorld(worldId, toasts as ToastManager, { onUnread: () => { unread = true; } });
+  if (!ok && !already && !unread && getState().active?.worldId !== worldId) {
     const entry = getState().registry.worlds.find(w => w.id === worldId);
     if (entry) {
       await deleteHandle(entry.folder.handle_key).catch(() => {});
