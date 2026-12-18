@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.103',
+    date: '2026-12-18',
+    theme: 'A new world shows its own elements from the start',
+    entries: [
+      {
+        id: 'new-world-own-list',
+        title: 'A downloaded or imported world no longer shows the last world\'s elements while it opens',
+        body: 'A world you had just downloaded, brought down again or imported could stand under its own name with the elements of the world you were in before, until its own were read. It now says it is opening until then.',
+        tags: ['worlds'],
+      },
+      {
+        id: 'read-back-tries-again',
+        title: 'A download or an import whose files will not list is opened once more',
+        body: 'When the files of a world you had just downloaded or imported could not be listed, it stood open and empty, or showed the elements of the world before it. Atlas now tries to open it once more, and if that fails too it leaves the world closed in your list and says so, with a button to try again.',
+        tags: ['worlds'],
+      },
+    ],
+  },
+  {
     version: '1.125.102',
     date: '2026-12-18',
     theme: 'A world that would not open says so',

@@ -12,6 +12,7 @@ import type { WorldRegistryEntry } from '../core/types';
 import { problemFor } from '../core/problems';
 import { sendsPin } from '../sync/ow-v2-client-adapter';
 import { bringDownAgain } from '../setup/bring-down-again';
+import { enqueueActivationTask } from '../core/activation-chain';
 import { homeHash, navigate } from '../core/router';
 import { SEAT_SECRET_MISSING_LINE } from '../core/seat';
 import { appWords } from '../core/app-words';
@@ -127,6 +128,8 @@ export class BringDownAgainModal extends BaseModal {
           const waits = out.syncWaits === 'pin' ? ' Its changes stay here until you add your World PIN: press Add PIN at the bottom.'
             : out.syncWaits === 'seat' ? ` ${SEAT_SECRET_MISSING_LINE}` : '';
           await liveLanding(out.entry.folder.folder_name)?.landed.catch(() => {});
+          // A world whose files would not read back at first is opened once more behind this (conv. 205): the move needs it open.
+          await enqueueActivationTask(async () => {});
           const moved = await new MoveBrowserWorldModal(out.entry, this.toasts).start(home, {
             success: appWords('stage.backInFolder', { name: w.name, more: `${missing}${waits}` }),
             failed: appWords('stage.moveFailed', { name: w.name }),

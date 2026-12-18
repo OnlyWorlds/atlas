@@ -47,6 +47,7 @@ import { initialDownloadAll, seedLinkedWorldMeta, type InitialDownloadProgress, 
 import { abandonLanding, downloadIntoMemory, landAndOpen } from './browser-first-download';
 import type { Landing } from '../store/land-behind';
 import { settleIfLandingFailed } from './landing-failed';
+import { openAgainAfterFailedRead } from './read-back';
 import { applyImportPlan, type ApplyProgress, type ApplyResult } from '../import/apply-import-plan';
 import type { ImportPlan } from '../import/types';
 import type { WorldRegistryEntry, PerElementFailure, WorldMeta } from '../core/types';
@@ -857,11 +858,20 @@ export async function createWorldFromImportedData(
   const meta = await store.readWorldMeta();
   // The store first: a room mounts on the `active` patch
   // (DESIGN conv. 109) and must find its world's store already there.
+  // Emptied while no store is the active one: never the last world's list under this one's name, and nothing
+  // patched between the store and `active`, which world-prefs.ts pairs.
+  patchSlice('data', { elements: [], loading: true, loadingProgress: null });
   setActiveStore(store);
   patchSlice('active', { worldId: entry.id, meta, opened: true });
-  const elements = await store.listElements();
-  // A newer open took the screen while the list was read: it owns the selection and the engine now.
-  const here = patchElementsFrom(store, elements);
+  let here: boolean;
+  try {
+    // False when a newer open took the screen while the list was read: it owns the selection and the engine now.
+    here = patchElementsFrom(store, await store.listElements());
+  } catch (err) {
+    console.warn('[import] the imported world did not read back:', err); // raw-error-ok: a console record
+    await openAgainAfterFailedRead(entry.id, store);
+    here = false;
+  }
   if (here) patchSlice('ui', { ...getState().ui, selectedElementId: null });
 
   if (here) attachSyncEngine(entry, store); // local-only → no-op/detach
@@ -1244,6 +1254,9 @@ export async function linkExistingApiWorldInRoot(
   // The store first: a room mounts on the `active` patch
   // (DESIGN conv. 109) and must find its world's store already there.
   const meta = await store.readWorldMeta().catch(() => ({ id: localWorldUuid, name: displayName }));
+  // Emptied while no store is the active one: never the last world's list under this one's name, and nothing
+  // patched between the store and `active`, which world-prefs.ts pairs.
+  patchSlice('data', { elements: [], loading: true, loadingProgress: null });
   setActiveStore(store);
   patchSlice('active', { worldId: entry.id, meta, opened: true });
 
@@ -1254,7 +1267,8 @@ export async function linkExistingApiWorldInRoot(
     here = patchElementsFrom(store, elements);
   } catch (err) {
     console.warn('[link-api] failed to prime elements after download:', err);
-    here = patchElementsFrom(store, []);
+    await openAgainAfterFailedRead(entry.id, store);
+    here = false;
   }
   // A newer open took the screen meanwhile: it owns the selection and the engine now.
   if (here) patchSlice('ui', { ...getState().ui, selectedElementId: null });
@@ -1320,6 +1334,9 @@ async function linkIntoBrowser(
   }
   if (readOnly) store.setViewOnly(true);
   const meta = await store.readWorldMeta().catch(() => ({ id: serverWorldId, name: displayName }));
+  // Emptied while no store is the active one: never the last world's list under this one's name, and nothing
+  // patched between the store and `active`, which world-prefs.ts pairs.
+  patchSlice('data', { elements: [], loading: true, loadingProgress: null });
   setActiveStore(store);
   patchSlice('active', { worldId: entry.id, meta, opened: true });
   let here: boolean;
@@ -1329,7 +1346,8 @@ async function linkIntoBrowser(
     here = patchElementsFrom(store, await store.listElements(undefined, { onProgress }));
   } catch (err) {
     console.warn('[link-api] failed to prime elements after download:', err);
-    here = patchElementsFrom(store, []);
+    await openAgainAfterFailedRead(entry.id, store);
+    here = false;
   }
   // A newer open took the screen meanwhile: it owns the selection and the engine now.
   if (here) {

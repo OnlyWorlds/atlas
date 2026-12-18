@@ -20,6 +20,8 @@
  */
 
 let activationSeq = 0;
+/** The last activation that has ended (one skipped as superseded counts). */
+let activationEnded = 0;
 let chain: Promise<unknown> = Promise.resolve();
 
 /** Current activation sequence number (bumped by enqueueActivation). */
@@ -31,13 +33,18 @@ export function currentActivationGen(): number {
   return activationSeq;
 }
 
+/** A world has been picked and its open has not ended: it waits its turn on the chain, or runs (an import is off the chain, so one can run beside it). */
+export function pickPending(): boolean {
+  return activationEnded < activationSeq;
+}
+
 /**
  * Queue an activation. `fn` receives its generation; it should early-return
  * when superseded (`gen !== currentActivationGen()`).
  */
 export function enqueueActivation<T>(fn: (gen: number) => Promise<T>): Promise<T> {
   const gen = nextActivationGen();
-  const run = chain.then(() => fn(gen));
+  const run = chain.then(() => fn(gen)).finally(() => { activationEnded = gen; });
   chain = run.then(() => undefined, () => undefined);
   return run;
 }

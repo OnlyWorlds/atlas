@@ -31,6 +31,7 @@ import type { InitialDownloadProgress } from '../sync/initial-download';
 import { abandonLanding, downloadIntoMemory, landAndOpen } from './browser-first-download';
 import type { Landing } from '../store/land-behind';
 import { settleIfLandingFailed } from './landing-failed';
+import { openAgainAfterFailedRead } from './read-back';
 import { buildV2Adapter } from '../sync/make-online';
 import { attachSyncEngine, diagnoseSyncUnavailable } from '../sync/sync-attach';
 import { abandonBrowserMake, releasePriorWorld, scaffoldBrowserWorld } from './atlas-root-flow';
@@ -171,6 +172,9 @@ async function run(worldId: string, opts: BringDownAgainOpts): Promise<BringDown
   const restored = activated.worlds.find(w => w.id === worldId)!;
   if (readOnly) store.setViewOnly(true);
   const meta = await store.readWorldMeta().catch(() => ({ id: ownId, name: entry.name }));
+  // Emptied while no store is the active one: never the last world's list under this one's name, and nothing
+  // patched between the store and `active`, which world-prefs.ts pairs.
+  patchSlice('data', { elements: [], loading: true, loadingProgress: null });
   setActiveStore(store);
   patchSlice('active', { worldId, meta, opened: true });
   let here: boolean;
@@ -180,7 +184,8 @@ async function run(worldId: string, opts: BringDownAgainOpts): Promise<BringDown
     here = patchElementsFrom(store, await store.listElements(undefined, { onProgress }));
   } catch (err) {
     console.warn('[bring-down-again] could not prime the elements:', err);
-    here = patchElementsFrom(store, []);
+    await openAgainAfterFailedRead(worldId, store);
+    here = false;
   }
   // A newer open took the screen meanwhile: it owns the selection and the engine now.
   if (here) {
