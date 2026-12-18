@@ -1,6 +1,6 @@
 {
   "name": "atlas",
-  "version": "1.125.104",
+  "version": "1.125.105",
   "private": true,
   "license": "MIT",
   "description": "Atlas: folder-first OnlyWorlds world browser and editor with optional API sync",
