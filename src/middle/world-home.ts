@@ -14,7 +14,7 @@
  * boxed quick-action buttons.
  */
 
-import { getState, patchSlice, subscribe } from '../core/state';
+import { getState, openingLine, patchSlice, subscribe } from '../core/state';
 import { worldIsViewOnly } from '../core/view-only';
 import { buildLooseThreads } from './home-loose-threads';
 import { setSidebarModePref } from '../core/ui-prefs';
@@ -247,10 +247,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
       // Empty and still-loading are different truths: during activation the
       // cache is primed async from disk, and showing onboarding meanwhile
       // reads as "your world is empty" (misleading-empty, 2026-07-10).
-      const progress = getState().data.loadingProgress;
-      const copy = progress
-        ? `Opening world… ${progress.done.toLocaleString()} / ${progress.total.toLocaleString()}`
-        : 'Opening world…';
+      const copy = openingLine(getState().data.loadingProgress);
       const loadingEl = document.createElement('section');
       loadingEl.className = 'atlas-home-loading';
       loadingEl.innerHTML = `<p class="atlas-home-loading-copy">${copy}</p>`;

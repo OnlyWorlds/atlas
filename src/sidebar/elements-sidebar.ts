@@ -10,7 +10,7 @@
  */
 
 import { isAtlasGrounded } from '../core/grounded';
-import { getState, subscribe, patchSlice } from '../core/state';
+import { getState, openingLine, subscribe, patchSlice } from '../core/state';
 import { worldIsViewOnly } from '../core/view-only';
 import { onHashChange, navigate, elementHash } from '../core/router';
 import { getEditorSettings } from '../registry/registry';
@@ -925,11 +925,8 @@ export function mountElementsBody(mount: ElementsBodyMount): () => void {
       // Empty ≠ loading: during activation the cache is priming from disk.
       // Empty world says nothing here — the pulsing + button and the home
       // onboarding tiles carry it.
-      const progress = state.data.loadingProgress;
       const msg = state.data.loading
-        ? (progress
-            ? `Opening world… ${progress.done.toLocaleString()} / ${progress.total.toLocaleString()}`
-            : 'Opening world…')
+        ? openingLine(state.data.loadingProgress)
         : elements.length === 0
           ? ''
           // A world that holds only its reading aids, hidden by their switch (the code gate's C9).
