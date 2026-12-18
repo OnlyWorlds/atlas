@@ -44,7 +44,7 @@ import type { ElementCardBlock } from '../../src/core/sharing';
 import type { Element } from '../../src/core/types';
 
 const FIXTURE = resolve(__dirname, '../fixtures/prose-parity.fixture.json');
-const SDK_VERSION = '4.263.0';
+const SDK_VERSION = '4.264.0';
 
 const ADA = 'a1000000-0000-4000-8000-000000000001';
 const WREN = 'a2000000-0000-4000-8000-000000000002';
@@ -417,7 +417,8 @@ describe('the preview and the served page place and draw a card\'s and a modal\'
       [LONE_A, 'mentality', 'text', 'meta'], [LONE_A, 'background', 'text', 'meta'],
       [LONE_A, 'motivations', 'text', 'meta'], [LONE_A, 'reputation', 'text', 'meta'],
       [LONE_B, 'description', 'text', 'plain'], [LONE_B, 'physicality', 'text', 'meta'],
-      [LONE_B, 'mentality', 'text', 'meta'], [LONE_B, 'background', 'text', 'meta'],
+      [LONE_B, 'mentality', 'text', 'meta'],
+      [LONE_B, 'background', 'meta'], // a link with no words draws its address (SDK 4.264.0), so it is drawn text
       [LONE_B, 'motivations', 'row'], // a line in it
       [LONE_B, 'reputation', 'meta'], // `R&D` is 3
       [LONE_C, 'description', 'plain'],
