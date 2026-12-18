@@ -15,6 +15,8 @@
 
 import type { FolderStore } from '../store/folder-store';
 import { PlainError } from './plain-error';
+import { withoutLayoutOrigin } from './layout-recipe';
+import type { Element } from './types';
 
 /**
  * Rounded: y is an integer field, and a fractional height or y (another tool's file) would otherwise
@@ -38,6 +40,8 @@ export async function flipMapVertically(store: FolderStore, mapId: string): Prom
     throw new PlainError('This map has no height above 0, so it cannot be flipped. Give it a height on its page first.');
   }
   const result: MapFlipResult = { pins: 0, points: 0, rounded: 0 };
+  // A mirror is no shift: the recipe's way back goes before the first pin moves.
+  await store.updateElementWith(mapId, ex => withoutLayoutOrigin(ex) as Partial<Element> | null);
   for (const type of ['pin', 'marker'] as const) {
     const items = await store.listElements(type);
     for (const el of items) {

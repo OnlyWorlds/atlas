@@ -47,6 +47,22 @@ export function handMarkFor(map: { id?: unknown; x_layout?: unknown } | undefine
   return map && layoutOf({ ...map, type: 'map' }, [], []).layout !== null ? { x_hand: true } : {};
 }
 
+/**
+ * The patch that takes `settings.origin` off a Map's recipe, or null when it carries none. `origin` says where the
+ * method's 0 lies on the Map, so a Pin less `origin` is the method's own point; an act that changes every Pin's
+ * numbers by anything but one whole shift (a flip, a scale) makes that false, and the Pins then read as a drawing.
+ * Run before the first Pin moves, so a stop part way never leaves a Map whose `origin` is wrong. Everything else
+ * in the recipe stays as written.
+ */
+export function withoutLayoutOrigin(map: object): { x_layout: Record<string, unknown> } | null {
+  const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  const recipe = (map as { x_layout?: unknown }).x_layout;
+  if (!isObject(recipe) || !isObject(recipe.settings) || !('origin' in recipe.settings)) return null;
+  const settings = { ...recipe.settings };
+  delete settings.origin;
+  return { x_layout: { ...recipe, settings } };
+}
+
 /** The Pin fields a person types on its page that move it: its point. (The page's Map row writes `map`, which never
  *  moves a Pin to another Map, so it places nothing.) */
 export const PIN_PLACE_FIELDS = ['x', 'y', 'z'] as const;
