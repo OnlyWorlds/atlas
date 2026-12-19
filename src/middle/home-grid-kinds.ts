@@ -65,24 +65,50 @@ export function afterPress(fn: () => void): void {
 /**
  * Watch an open box or list: `leave` runs once a pointer press lands outside it (`inside` says
  * what counts as in), or the focus leaves it while the page keeps the focus (another window
- * taking it is not leaving). Returns the unwatch.
+ * taking it is not leaving). A focus lost during a press inside is judged once the press has
+ * landed, not before: in Safari (measured in WebKit on macOS) a mouse press on a button takes
+ * the focus off the focused item and gives it to nothing, and a box closed then took the click
+ * with it. Once the press lands with the focus on the page, a control pressed inside gets the
+ * focus a press gives it elsewhere; a press on something that takes no focus leaves, as before.
+ * Returns the unwatch.
  */
 export function watchLeave(el: HTMLElement, inside: (t: Node) => boolean, leave: (how: 'press' | 'blur', target: Node | null) => void): () => void {
+  let alive = true;
+  let pressInside = false;
+  let lostDuringPress = false;
+  const judge = (pressed: HTMLElement | null): void => {
+    if (!alive || !el.isConnected || !document.hasFocus()) return;
+    const now = document.activeElement;
+    if (now && now !== document.body && inside(now)) return;
+    if (pressed && (!now || now === document.body) && pressed.isConnected && inside(pressed)) {
+      pressed.focus({ preventScroll: true });
+      if (document.activeElement === pressed) return;
+    }
+    leave('blur', now);
+  };
   const onDown = (e: Event): void => {
     const t = e.target as Node;
-    if (!inside(t)) leave('press', t);
+    if (!inside(t)) { leave('press', t); return; }
+    const pressed = (t instanceof Element ? t : t.parentElement)
+      ?.closest<HTMLElement>('button, input, select, textarea, a[href], [tabindex]') ?? null;
+    pressInside = true;
+    lostDuringPress = false;
+    afterPress(() => {
+      pressInside = false;
+      if (lostDuringPress) judge(pressed);
+    });
   };
   const onOut = (): void => {
+    if (pressInside) { lostDuringPress = true; return; }
     setTimeout(() => {
-      if (!el.isConnected || !document.hasFocus()) return;
-      const now = document.activeElement;
-      if (now && now !== document.body && inside(now)) return;
-      leave('blur', now);
+      if (pressInside) { lostDuringPress = true; return; }
+      judge(null);
     }, 0);
   };
   document.addEventListener('pointerdown', onDown, true);
   el.addEventListener('focusout', onOut);
   return () => {
+    alive = false;
     document.removeEventListener('pointerdown', onDown, true);
     el.removeEventListener('focusout', onOut);
   };

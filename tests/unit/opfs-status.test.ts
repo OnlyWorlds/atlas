@@ -44,6 +44,28 @@ describe('opfsStatus', () => {
     expect(getDirectory).toHaveBeenCalledTimes(1);
   });
 
+  it("a Safari private window: getDirectory itself failing twice is refused, and asked again next time", async () => {
+    // WebKit's private context answers every getDirectory() with this (measured on macOS).
+    const transient = () => new DOMException('The operation failed for an unknown transient reason (e.g. out of memory).', 'UnknownError');
+    getDirectory.mockRejectedValueOnce(transient()).mockRejectedValueOnce(transient());
+    expect(await opfsStatus()).toBe('refused');
+    // Not cached: the next ask probes again, and here the window can store.
+    expect(await opfsStatus()).toBe('ok');
+    expect(getDirectory).toHaveBeenCalledTimes(3);
+  });
+
+  it('getDirectory failing once, then answering, is ok', async () => {
+    getDirectory.mockRejectedValueOnce(new DOMException('busy', 'UnknownError'));
+    expect(await opfsStatus()).toBe('ok');
+    expect(getDirectory).toHaveBeenCalledTimes(2);
+  });
+
+  it('a failed write after a root is still unsure, never refused', async () => {
+    createWritable.mockRejectedValue(new DOMException('held', 'NoModificationAllowedError'));
+    expect(await opfsStatus()).toBe('ok');
+    expect(getDirectory).toHaveBeenCalledTimes(2);
+  });
+
   it('full is its own answer, and is asked again next time', async () => {
     createWritable.mockRejectedValueOnce(new DOMException('quota', 'QuotaExceededError'));
     expect(await opfsStatus()).toBe('full');
