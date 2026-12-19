@@ -485,8 +485,19 @@ async function lateOwnLockAtStartup(page: Page, context: BrowserContext): Promis
     };
   });
   const dialogs = countDialogs(second);
+  const said: string[] = [];
+  second.on('console', m => said.push(`${m.type()}: ${m.text()}`));
   await shell(second, `/#/w/${id}`);
-  await expect(second.locator('.ow-toast', { hasText: TRY_AGAIN })).toBeVisible();
+  try {
+    await expect(second.locator('.ow-toast', { hasText: TRY_AGAIN })).toBeVisible();
+  } catch (err) {
+    // The failure screenshot is the first page's: keep what the second one showed and said.
+    const info = test.info();
+    await info.attach('second-page.png', { body: await second.screenshot(), contentType: 'image/png' });
+    const state = await second.evaluate(() => ({ text: document.body.innerText.slice(0, 600), hash: location.hash })).catch(() => null);
+    await info.attach('second-page.json', { body: JSON.stringify({ state, active: await activeWorld(second).catch(() => 'unread'), said }, null, 2), contentType: 'application/json' });
+    throw err;
+  }
   expect(dialogs.at).toHaveLength(0);
   expect(await activeWorld(second)).toBeNull();
   expect(await readLock(second, SALTMERE.dir)).toBeNull();
