@@ -9,7 +9,7 @@
  * startup, say why the world stayed closed. Each row runs in Chromium and,
  * tagged @firefox, in Firefox.
  */
-import { test, expect, type BrowserContext, type Page } from './engine';
+import { test, expect, logListLines, type BrowserContext, type Page } from './engine';
 import { rmSync } from 'node:fs';
 
 const SALTMERE = { name: 'Saltmere', worldId: '0192c000-0000-7000-8000-00000000cccc', dir: 'saltmere-0192c000-5e6f' };
@@ -144,6 +144,7 @@ async function realTabClose(page: Page, context: BrowserContext): Promise<void> 
 
 async function launch(playwright: any, browserName: string, dir: string, baseURL: string): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx: BrowserContext = await playwright[browserName].launchPersistentContext(dir, { baseURL, headless: true });
+  logListLines(ctx, `${browserName} relaunch`);
   const page = ctx.pages()[0] ?? await ctx.newPage();
   return { ctx, page };
 }

@@ -12,9 +12,21 @@
  * macOS WebKit's Tab skips buttons and links unless the person turned on keyboard navigation;
  * Option+Tab is the key that reaches each item there, so a spec's Tab is pressed as Option+Tab.
  */
-import { test as base } from '@playwright/test';
+import { test as base, type BrowserContext } from '@playwright/test';
 
 export * from '@playwright/test';
+
+/**
+ * The page's lines about the list of worlds (the registry's copy, the boot's reconciliation)
+ * printed into the run's output, under the test's title. In macOS WebKit a seeded world has
+ * come back under a new registry id about once in four lane runs, and its retry passes: these
+ * lines are what the failed try leaves to read it by.
+ */
+export function logListLines(ctx: BrowserContext, title: string): void {
+  ctx.on('console', m => {
+    if (/\[(registry-copy|browser-home)\]/.test(m.text())) console.log(`[list lines] ${title}: ${m.text()}`);
+  });
+}
 
 export const test = base.extend({
   context: async (
@@ -37,6 +49,7 @@ export const test = base.extend({
       deviceScaleFactor,
       permissions,
     });
+    logListLines(own, testInfo.title);
     // On macOS the profiles share the origin's storage whatever their folder (a world an earlier
     // spec made was listed in a fresh one), so each test starts by emptying it: files, databases,
     // local storage. On a static page of the origin, so Atlas itself does not boot for it.
