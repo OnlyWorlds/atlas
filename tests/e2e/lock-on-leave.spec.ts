@@ -474,14 +474,17 @@ async function lateOwnLockAtStartup(page: Page, context: BrowserContext): Promis
   await boot(page);
   const [id] = await seed(page, [SALTMERE]);
   const second = await context.newPage();
+  // The stub sits on the prototype: in WebKit on macOS a stub on the navigator.locks
+  // instance, set by an init script, never reaches the page (measured: the page asked
+  // the browser's own request and opened the world).
   await second.addInitScript(() => {
-    const L = navigator.locks as any;
-    const orig = L.request.bind(L);
-    L.request = (name: string, opts: any, cb: any) => {
+    const P = LockManager.prototype as any;
+    const orig = P.request;
+    P.request = function (this: LockManager, name: string, opts: any, cb: any) {
       if (typeof name === 'string' && name.startsWith('atlas-writer:')) {
         return new Promise((_r, rej) => { opts?.signal?.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError'))); });
       }
-      return orig(name, opts, cb);
+      return orig.call(this, name, opts, cb);
     };
   });
   const dialogs = countDialogs(second);
@@ -564,11 +567,7 @@ for (const tag of ['', ' @firefox']) {
       await updateReload(page);
     });
 
-    test(`the start on the address when this page's own Web Lock is late: says try again, never nothing${tag}`, async ({ page, context, browserName }) => {
-      // In WebKit on macOS the try-again line never shows (three of three). Not yet read: whether
-      // the stubbed writer lock reaches the page there (an instance stub of navigator.locks holds
-      // in WebKit on Windows) or the page runs without Web Locks.
-      test.fixme(browserName === 'webkit', 'the late writer lock in WebKit: unread');
+    test(`the start on the address when this page's own Web Lock is late: says try again, never nothing${tag}`, async ({ page, context }) => {
       await lateOwnLockAtStartup(page, context);
     });
   });
