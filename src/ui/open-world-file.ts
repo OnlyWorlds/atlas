@@ -97,6 +97,9 @@ const FILE_WORDS: OpenWords = {
  * is offered beside it. The name is the take's shown name (`takeName`): cut,
  * its quote marks made plain, bidi-isolated. The desktop app says its folder.
  */
+/** The opening line's key: taken down when the open it speaks of ends. */
+const OPENING_KEY = 'world-open-opening';
+
 export const TAKE_WORDS: OpenWords = {
   doing: 'opening the world from the link',
   title: TAKE_TITLE,
@@ -308,7 +311,9 @@ export async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>,
         return answer?.where ?? null;
       }
     : undefined;
-  if (words.opening) toasts.info(words.opening);
+  // The opening line goes once the open has its outcome: left to its own time,
+  // it stood under "Opened …" saying the open was still under way.
+  if (words.opening) toasts.show(words.opening, 'info', 4000, { dedupeKey: OPENING_KEY });
   try {
     const bytes = await getBytes();
     if (!bytes) return;
@@ -431,5 +436,7 @@ export async function openWorldBytes(getBytes: () => Promise<Uint8Array | null>,
     if (isCodeLoadError(err)) return;
     // A world file makes no request, and the demo comes down by its read key, with no PIN, into memory.
     showProblem(err, { doing: words.doing, where: 'browser', toasts, noPin: true });
+  } finally {
+    toasts.dismiss(OPENING_KEY);
   }
 }

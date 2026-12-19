@@ -40,7 +40,7 @@ const zip = (name: string) => zipSync({
   'w/world.json': strToU8(JSON.stringify({ id: '0192a000-aaaa-7bbb-8ccc-000000000001', name })),
   'w/elements/character/ana--000000a1.json': strToU8(JSON.stringify({ id: '0192a000-aaaa-7bbb-8ccc-0000000000a1', name: 'Ana' })),
 });
-const fakeToasts = () => ({ info: vi.fn(), error: vi.fn(), success: vi.fn(), show: vi.fn(), problem: vi.fn() });
+const fakeToasts = () => ({ info: vi.fn(), error: vi.fn(), success: vi.fn(), show: vi.fn(), problem: vi.fn(), dismiss: vi.fn() });
 const all = (t: ReturnType<typeof fakeToasts>) => [...t.info.mock.calls, ...t.error.mock.calls, ...t.success.mock.calls, ...t.show.mock.calls]
   .map(c => c[0] as string).concat(t.problem.mock.calls.map(c => (c[0] as { sentence: string }).sentence));
 
@@ -90,5 +90,15 @@ describe('the bytes door in the take\'s words', () => {
     const plain = { ...TAKE_WORDS, shown: undefined, opened: (n: string) => n };
     await openWorldBytes(async () => zip(LONG), t as unknown as ToastManager, plain, undefined, { fresh: true, where: 'browser' });
     expect(t.success.mock.calls.map(c => c[0])).toEqual([LONG]);
+  });
+
+  it('the opening line is taken down once the open has its outcome, never left under it', async () => {
+    const t = fakeToasts();
+    await openWorldBytes(async () => zip(LONG), t as unknown as ToastManager, TAKE_WORDS, undefined, { readLimits: TAKE_LIMITS, fresh: true, where: 'browser' });
+    const opening = t.show.mock.calls.find(c => c[0] === TAKE_WORDS.opening);
+    expect(opening?.[3]).toEqual({ dedupeKey: expect.any(String) });
+    const key = (opening![3] as { dedupeKey: string }).dedupeKey;
+    expect(t.dismiss.mock.calls).toEqual([[key]]);
+    expect(t.dismiss.mock.invocationCallOrder[0]).toBeGreaterThan(t.success.mock.invocationCallOrder[0]);
   });
 });
