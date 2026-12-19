@@ -37,6 +37,26 @@ export const test = base.extend({
       deviceScaleFactor,
       permissions,
     });
+    // On macOS the profiles share the origin's storage whatever their folder (a world an earlier
+    // spec made was listed in a fresh one), so each test starts by emptying it: files, databases,
+    // local storage. On a static page of the origin, so Atlas itself does not boot for it.
+    const wipe = own.pages()[0] ?? (await own.newPage());
+    await wipe.goto(new URL('/robots.txt', baseURL).href);
+    await wipe.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      // @ts-expect-error keys() is the File System Access API, not in lib.dom yet
+      for await (const name of root.keys()) await root.removeEntry(name, { recursive: true }).catch(() => {});
+      for (const db of await indexedDB.databases()) {
+        if (!db.name) continue;
+        await new Promise<void>(done => {
+          const req = indexedDB.deleteDatabase(db.name!);
+          req.onsuccess = req.onerror = req.onblocked = () => done();
+        });
+      }
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+    await wipe.goto('about:blank');
     await use(own);
     await own.close();
   },

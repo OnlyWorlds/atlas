@@ -851,7 +851,10 @@ test('Full page draws a card\'s icon as an icon, not the first letters of its wo
   await fullPageIconIsAnIcon(page, context);
 });
 
-test('@firefox Full page draws a card\'s icon as an icon, not the first letters of its word', async ({ page, context }) => {
+test('@firefox Full page draws a card\'s icon as an icon, not the first letters of its word', async ({ page, context, browserName }) => {
+  // Playwright's WebKit closes the whole context at Full page's blob window opened with noopener;
+  // real Safari opens it (measured through safaridriver, at once and 1.5 s after the click).
+  test.skip(browserName === 'webkit', "Playwright's WebKit closes the context at a noopener blob window");
   await fullPageIconIsAnIcon(page, context);
 });
 
