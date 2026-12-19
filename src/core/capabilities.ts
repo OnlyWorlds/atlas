@@ -47,8 +47,9 @@ export function hasOpfsMode(): boolean {
  * origin is never cached: freeing space must be able to change the answer,
  * and it must never read as a private window.
  *
- * `refused` is ONE error, `SecurityError` (the measured private-window
- * answer). Any other error (two tabs probing at once, a
+ * `refused` is `SecurityError` (Firefox's measured private-window answer),
+ * or `getDirectory()` itself failing twice in a row (Safari's, `no-root`
+ * below). Any other error (two tabs probing at once, a
  * file the browser holds) is retried once and then reads as usable without
  * being cached: the door stays and the act itself says what went wrong, and
  * the next ask probes again. Each probe writes its own file name, so two
@@ -56,11 +57,26 @@ export function hasOpfsMode(): boolean {
  */
 export type OpfsStatus = 'ok' | 'refused' | 'full' | 'absent';
 
-type ProbeAnswer = OpfsStatus | 'unsure';
+/**
+ * `no-root`: `getDirectory()` itself failed with something other than the two
+ * named answers. A Safari private window does that on every call
+ * (`UnknownError`, "an unknown transient reason", measured in WebKit's private
+ * context on macOS), so twice in a row reads as refused. It is never cached:
+ * a truly passing fault in an ordinary window is asked again next time.
+ */
+type ProbeAnswer = OpfsStatus | 'unsure' | 'no-root';
 
 async function probeOnce(): Promise<ProbeAnswer> {
+  let root: FileSystemDirectoryHandle;
   try {
-    const root = await navigator.storage.getDirectory();
+    root = await navigator.storage.getDirectory();
+  } catch (err) {
+    const name = (err as { name?: unknown } | null)?.name;
+    if (name === 'QuotaExceededError') return 'full';
+    if (name === 'SecurityError') return 'refused';
+    return 'no-root';
+  }
+  try {
     // A real file write (the tour's first act is one), under a reserved
     // name no world folder can take (`.atlas-` prefix; browser worlds live
     // under their own directory), unique to this probe.
@@ -85,18 +101,21 @@ let opfsStatusKnown: OpfsStatus | null = null;
 export function opfsStatus(): Promise<OpfsStatus> {
   if (!opfsStatusCache) {
     let unsure = false;
+    let noRoot = false;
     const probe = (async (): Promise<OpfsStatus> => {
       if (!hasOpfsMode()) return 'absent';
-      let answer = await probeOnce();
-      if (answer === 'unsure') answer = await probeOnce();
-      if (answer !== 'unsure') return answer;
+      const first = await probeOnce();
+      if (first !== 'unsure' && first !== 'no-root') return first;
+      const answer = await probeOnce();
+      if (first === 'no-root' && answer === 'no-root') { noRoot = true; return 'refused'; }
+      if (answer !== 'unsure' && answer !== 'no-root') return answer;
       unsure = true;
       return 'ok';
     })();
     opfsStatusCache = probe;
     void probe.then(s => {
       opfsStatusKnown = s;
-      if ((s === 'full' || unsure) && opfsStatusCache === probe) opfsStatusCache = null;
+      if ((s === 'full' || unsure || noRoot) && opfsStatusCache === probe) opfsStatusCache = null;
     });
   }
   return opfsStatusCache;

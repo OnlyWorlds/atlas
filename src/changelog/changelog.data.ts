@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.106',
+    date: '2026-12-19',
+    theme: 'A Safari private window says why no world can be kept',
+    entries: [
+      {
+        id: 'safari-private-window',
+        title: 'In a Safari private window, Atlas says that no world can be kept here',
+        body: 'Safari keeps no browser storage in a private window. Atlas still offered to create a world there, and that world could not be made. Now the start page says why, as it already did in a Firefox private window.',
+        tags: ['fix', 'worlds'],
+      },
+    ],
+  },
+  {
     version: '1.125.105',
     date: '2026-12-18',
     theme: 'A press on Home always lands',
