@@ -65,16 +65,23 @@ export function afterPress(fn: () => void): void {
 /**
  * Watch an open box or list: `leave` runs once a pointer press lands outside it (`inside` says
  * what counts as in), or the focus leaves it while the page keeps the focus (another window
- * taking it is not leaving). Returns the unwatch.
+ * taking it is not leaving). A press inside is never a leave: in Safari (measured in WebKit on
+ * macOS) a mouse press on a button takes the focus off the focused item and gives it to nothing, so
+ * the focus going to the page during a press inside is that press, not a leaving. Returns the
+ * unwatch.
  */
 export function watchLeave(el: HTMLElement, inside: (t: Node) => boolean, leave: (how: 'press' | 'blur', target: Node | null) => void): () => void {
+  let pressInside = false;
   const onDown = (e: Event): void => {
     const t = e.target as Node;
-    if (!inside(t)) leave('press', t);
+    if (!inside(t)) { leave('press', t); return; }
+    pressInside = true;
+    afterPress(() => { pressInside = false; });
   };
   const onOut = (): void => {
+    if (pressInside) return;
     setTimeout(() => {
-      if (!el.isConnected || !document.hasFocus()) return;
+      if (pressInside || !el.isConnected || !document.hasFocus()) return;
       const now = document.activeElement;
       if (now && now !== document.body && inside(now)) return;
       leave('blur', now);

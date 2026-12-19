@@ -58,8 +58,14 @@ export const CHANGELOG: ChangelogRelease[] = [
   {
     version: '1.125.106',
     date: '2026-12-19',
-    theme: 'A Safari private window says why no world can be kept',
+    theme: 'Two fixes for Safari',
     entries: [
+      {
+        id: 'safari-strand-menus',
+        title: 'In Safari, a choice in a ⋯ menu on the Strand is no longer lost on the click',
+        body: 'The ⋯ menus beside the boxes on Home\'s Strand closed as soon as the mouse button went down in Safari, so Edit here, Open its page and the rest did nothing. A click inside such a menu now keeps it open until its choice has run.',
+        tags: ['fix', 'home'],
+      },
       {
         id: 'safari-private-window',
         title: 'In a Safari private window, Atlas says that no world can be kept here',
