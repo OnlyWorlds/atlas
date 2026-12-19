@@ -40,7 +40,8 @@ export function hasOpfsMode(): boolean {
  * window where the call is refused: a Firefox private window throws
  * `SecurityError` from `getDirectory()` (measured, Firefox 150), and the tour
  * then stalled at its first create with that raw message. This probe makes
- * the call and a throwaway write, once per page, and caches the answer.
+ * the call and a throwaway write, and caches a settled answer for the page
+ * (a full origin and Safari's refusal stay unsettled, below).
  *
  * The answer is a reason (1.17, contract §1.2): `absent` (no API),
  * `refused` (a private window), `full` (the origin's quota), or `ok`. A full
@@ -48,7 +49,7 @@ export function hasOpfsMode(): boolean {
  * and it must never read as a private window.
  *
  * `refused` is `SecurityError` (Firefox's measured private-window answer),
- * or `getDirectory()` itself failing twice in a row (Safari's, `no-root`
+ * or `getDirectory()` itself failing twice, a pause apart (Safari's, `no-root`
  * below). Any other error (two tabs probing at once, a
  * file the browser holds) is retried once and then reads as usable without
  * being cached: the door stays and the act itself says what went wrong, and
@@ -65,6 +66,9 @@ export type OpfsStatus = 'ok' | 'refused' | 'full' | 'absent';
  * a truly passing fault in an ordinary window is asked again next time.
  */
 type ProbeAnswer = OpfsStatus | 'unsure' | 'no-root';
+
+/** How long a first `no-root` waits before the second ask. */
+const NO_ROOT_PAUSE_MS = 200;
 
 async function probeOnce(): Promise<ProbeAnswer> {
   let root: FileSystemDirectoryHandle;
@@ -106,6 +110,8 @@ export function opfsStatus(): Promise<OpfsStatus> {
       if (!hasOpfsMode()) return 'absent';
       const first = await probeOnce();
       if (first !== 'unsure' && first !== 'no-root') return first;
+      // A pause before a refusal is named: a fault that passes in the moment is not a private window.
+      if (first === 'no-root') await new Promise(r => setTimeout(r, NO_ROOT_PAUSE_MS));
       const answer = await probeOnce();
       if (first === 'no-root' && answer === 'no-root') { noRoot = true; return 'refused'; }
       if (answer !== 'unsure' && answer !== 'no-root') return answer;

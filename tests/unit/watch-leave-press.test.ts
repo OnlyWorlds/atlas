@@ -38,7 +38,7 @@ function safariPressDown(on: HTMLElement): void {
 }
 
 describe('watchLeave', () => {
-  it('a press inside that takes the focus to the page does not leave', async () => {
+  it('a press inside that takes the focus to the page does not leave, and the pressed control gets the focus', async () => {
     const leave = vi.fn();
     const unwatch = watchLeave(box, t => box.contains(t), leave);
     safariPressDown(second);
@@ -48,7 +48,45 @@ describe('watchLeave', () => {
     window.dispatchEvent(new Event('pointerup'));
     await tick(5);
     expect(leave).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(second);
     unwatch();
+  });
+
+  it('a press inside on something that takes no focus leaves once it has landed', async () => {
+    const leave = vi.fn();
+    const words = document.createElement('p');
+    box.append(words);
+    const unwatch = watchLeave(box, t => box.contains(t), leave);
+    words.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    first.blur();
+    await tick(5);
+    expect(leave).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event('pointerup'));
+    await tick(5);
+    expect(leave).toHaveBeenCalledWith('blur', document.body);
+    unwatch();
+  });
+
+  it('a press inside that loses no focus changes nothing once it lands', async () => {
+    const leave = vi.fn();
+    const unwatch = watchLeave(box, t => box.contains(t), leave);
+    second.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    window.dispatchEvent(new Event('pointerup'));
+    await tick(5);
+    expect(leave).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(first);
+    unwatch();
+  });
+
+  it('a watch ended during the press judges nothing when it lands', async () => {
+    const leave = vi.fn();
+    const unwatch = watchLeave(box, t => box.contains(t), leave);
+    safariPressDown(second);
+    unwatch();
+    window.dispatchEvent(new Event('pointerup'));
+    await tick(5);
+    expect(leave).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('the focus leaving with no press is still a leave', async () => {

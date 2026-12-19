@@ -63,13 +63,13 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'safari-strand-menus',
         title: 'In Safari, a choice in a ⋯ menu on the Strand is no longer lost on the click',
-        body: 'The ⋯ menus beside the boxes on Home\'s Strand closed as soon as the mouse button went down in Safari, so Edit here, Open its page and the rest did nothing. A click inside such a menu now keeps it open until its choice has run.',
+        body: 'The ⋯ menus on the boxes of Home\'s Strand closed as soon as the mouse button went down in Safari, so Edit here, Open its page and the rest did nothing. A click on a choice in such a menu now runs it.',
         tags: ['fix', 'home'],
       },
       {
         id: 'safari-private-window',
         title: 'In a Safari private window, Atlas says that no world can be kept here',
-        body: 'Safari keeps no browser storage in a private window. Atlas still offered to create a world there, and that world could not be made. Now the start page says why, as it already did in a Firefox private window.',
+        body: 'A Safari private window does not keep the storage Atlas keeps worlds in. Atlas still offered to create a world there, and that world could not be made. Now the start page says why, as it already did in a Firefox private window.',
         tags: ['fix', 'worlds'],
       },
     ],
