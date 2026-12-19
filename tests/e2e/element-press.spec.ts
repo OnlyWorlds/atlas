@@ -8,7 +8,7 @@
  * on the held picture reads the element as it is now, never as the held picture drew it.
  */
 
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './engine';
 
 async function freshBoot(page: Page) {
   await page.goto('/');

@@ -58,6 +58,15 @@ export default defineConfig({
       },
       grep: /@private/,
     },
+    // WebKit, Safari's engine: the same tagged specs, through `tests/e2e/engine.ts`. Only on
+    // macOS, the one place Playwright's WebKit holds the origin private file system (Windows
+    // and Linux builds have no `navigator.storage`). `webkit-private` is its private window.
+    ...(process.platform === 'darwin'
+      ? [
+          { name: 'webkit', use: { ...devices['Desktop Safari'] }, grep: /@firefox/ },
+          { name: 'webkit-private', use: { ...devices['Desktop Safari'] }, grep: /@private/ },
+        ]
+      : []),
   ],
   webServer: {
     command: 'npm run dev',

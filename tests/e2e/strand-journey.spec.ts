@@ -7,7 +7,7 @@
  * the story, its main character, what happens to them, where, and where they are now; the Event card puts
  * the main character into its Event, and the whole strand draws as before on the Strand tab and Picture.
  */
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './engine';
 
 const AT = '2026-10-31T00:00:00.000Z';
 const N1 = '0192a000-0000-7000-8000-000000900001';

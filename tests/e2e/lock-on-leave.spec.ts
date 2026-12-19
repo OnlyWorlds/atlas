@@ -9,7 +9,7 @@
  * startup, say why the world stayed closed. Each row runs in Chromium and,
  * tagged @firefox, in Firefox.
  */
-import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { test, expect, type BrowserContext, type Page } from './engine';
 import { rmSync } from 'node:fs';
 
 const SALTMERE = { name: 'Saltmere', worldId: '0192c000-0000-7000-8000-00000000cccc', dir: 'saltmere-0192c000-5e6f' };

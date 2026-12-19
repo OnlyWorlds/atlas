@@ -8,7 +8,7 @@
  * folder is asked for when the user first makes a NEW world.
  */
 
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './engine';
 
 const WORLD_ID = '00000000-0000-4000-8000-00000000f00d';
 

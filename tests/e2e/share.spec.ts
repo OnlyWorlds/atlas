@@ -8,7 +8,7 @@
  * mirror, and the no-derive rule — page mentions never write element fields).
  */
 
-import { test, expect, Page, BrowserContext } from '@playwright/test';
+import { test, expect, Page, BrowserContext } from './engine';
 
 async function freshBoot(page: Page) {
   await page.goto('/');

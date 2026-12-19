@@ -18,7 +18,7 @@
  *
  * Screenshots for a look: ATLAS_SNAPS=<dir> writes each Picture there.
  */
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './engine';
 import moppetopiaKeel from '../fixtures/moppetopia-keel.json';
 
 const AT = '2026-11-02T00:00:00.000Z';

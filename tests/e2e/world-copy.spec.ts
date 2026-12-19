@@ -5,7 +5,7 @@
  * name and the copy's says so with its day, Home and the pill say what it is,
  * nothing offers to edit it or take it online, and a reload keeps it a copy.
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './engine';
 import { zipSync, strToU8 } from 'fflate';
 
 const WID = '0192a000-0000-7000-8000-00000000cccc';

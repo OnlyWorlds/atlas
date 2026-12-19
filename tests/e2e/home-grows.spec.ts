@@ -19,7 +19,7 @@
  * acts, §9's e2e line), and its addendum for release (b).
  */
 
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './engine';
 
 async function freshBoot(page: Page) {
   await page.goto('/');

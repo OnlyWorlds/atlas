@@ -7,7 +7,7 @@
  * page.route; the online world comes in through the #/join/ door, as a seat
  * whose membership added one of the two files.
  */
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Page, type Route } from './engine';
 
 const V2 = 'https://www.onlyworlds.com/api/v2';
 const WORLD_ID = '22222222-3333-4444-8555-777777777777';

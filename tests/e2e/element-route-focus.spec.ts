@@ -8,7 +8,7 @@
  * blurred first so its own commit runs (Firefox fires no blur or change for a removed input).
  */
 
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './engine';
 
 async function freshBoot(page: Page) {
   await page.goto('/');

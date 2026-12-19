@@ -6,7 +6,7 @@
  * Escape and Atlas's own row stay on the page, and the pop stays inside the pane. Keel is routed:
  * reads answer, writes are refused, nothing reaches a real server.
  */
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './engine';
 
 const V2 = 'https://www.onlyworlds.com/api/v2';
 const SERVER_WORLD = '44444444-5555-4666-8777-888888888755';

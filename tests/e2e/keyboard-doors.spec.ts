@@ -8,7 +8,7 @@
  * or Space (or the arrows for a divider), and focus comes back where the
  * person was, or lands on the page the press opened.
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './engine';
 
 // A 1x1 PNG, for a picture the page can draw without a network.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');

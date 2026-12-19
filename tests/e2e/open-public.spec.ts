@@ -12,7 +12,7 @@
  * read, 401 on a keyless /changes. The narratives are Blood Meridian's
  * shape as keel serves it.
  */
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Page, type Route } from './engine';
 
 const V2 = 'https://www.onlyworlds.com/api/v2';
 const PUB = '721d154b-43f3-4cc1-b7b4-7ea2b83c401e';

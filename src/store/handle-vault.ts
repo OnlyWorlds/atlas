@@ -38,6 +38,31 @@ function shellVault(): ShellVault | undefined {
 }
 
 /**
+ * The test door's stand-in for a picked folder is a folder in the origin private file system,
+ * and WebKit clones no file system handle into IndexedDB (DataCloneError). In a dev or test-door
+ * build only, such a handle is kept as its path there and walked back on load, so the specs run
+ * in Safari's engine. A person's build never takes this road: Safari has no folder picker, and
+ * a browser world's handle is derived, never stored.
+ */
+const TEST_DOOR_PREFIX = 'opfs-path:';
+async function testDoorToken(err: unknown, handle: FileSystemDirectoryHandle): Promise<string | undefined> {
+  if (!(import.meta.env.DEV || import.meta.env.VITE_ATLAS_TEST_DOOR)) return undefined;
+  if ((err as { name?: unknown } | null)?.name !== 'DataCloneError') return undefined;
+  const path = await (await navigator.storage.getDirectory()).resolve(handle).catch(() => null);
+  return path ? TEST_DOOR_PREFIX + JSON.stringify(path) : undefined;
+}
+async function fromTestDoorToken(token: string): Promise<FileSystemDirectoryHandle | undefined> {
+  if (!(import.meta.env.DEV || import.meta.env.VITE_ATLAS_TEST_DOOR) || !token.startsWith(TEST_DOOR_PREFIX)) return undefined;
+  try {
+    let dir = await navigator.storage.getDirectory();
+    for (const name of JSON.parse(token.slice(TEST_DOOR_PREFIX.length)) as string[]) dir = await dir.getDirectoryHandle(name);
+    return dir;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Store a handle under the given key. Overwrites any existing handle for that key.
  */
 export async function storeHandle(handleKey: string, handle: FileSystemDirectoryHandle): Promise<void> {
@@ -58,7 +83,13 @@ export async function storeHandle(handleKey: string, handle: FileSystemDirectory
   }
   const conn = await db();
   try {
-    await idbPut(conn, HANDLE_VAULT_STORE, handle, handleKey);
+    try {
+      await idbPut(conn, HANDLE_VAULT_STORE, handle, handleKey);
+    } catch (err) {
+      const token = await testDoorToken(err, handle);
+      if (!token) throw err;
+      await idbPut(conn, HANDLE_VAULT_STORE, token, handleKey);
+    }
   } finally {
     conn.close();
   }
@@ -86,7 +117,9 @@ export async function loadHandle(handleKey: string): Promise<FileSystemDirectory
   }
   const conn = await db();
   try {
-    return await idbGet<FileSystemDirectoryHandle>(conn, HANDLE_VAULT_STORE, handleKey);
+    const stored = await idbGet<unknown>(conn, HANDLE_VAULT_STORE, handleKey);
+    if (typeof stored === 'string') return fromTestDoorToken(stored);
+    return stored as FileSystemDirectoryHandle | undefined;
   } finally {
     conn.close();
   }

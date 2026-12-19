@@ -8,7 +8,7 @@
  * the drawn sizes read computed. No request goes to the picture's host; a
  * control picture on the same host is counted. Chromium and Firefox.
  */
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './engine';
 
 const PICTURE_HOST = 'example.com';
 
