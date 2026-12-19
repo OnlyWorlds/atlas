@@ -6,7 +6,7 @@
  * (expands) it → toggling back restores the canvas.
  */
 
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './engine';
 
 async function freshBoot(page: Page) {
   await page.goto('/');

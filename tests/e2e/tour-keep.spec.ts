@@ -7,7 +7,7 @@
  * reload: boot's resume must land in a kept world with fresh ids, no twins,
  * no tour bar, or (when the world cannot be opened) change nothing.
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './engine';
 
 async function freshBoot(page: Page) {
   await page.goto('/');

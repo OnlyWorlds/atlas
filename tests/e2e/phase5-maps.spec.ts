@@ -9,7 +9,7 @@
  * the test harness rather than DOM click events on the canvas.
  */
 
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './engine';
 
 async function freshBoot(page: Page) {
   await page.goto('/');

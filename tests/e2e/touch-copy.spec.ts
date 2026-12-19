@@ -6,7 +6,7 @@
  * keyboard reference. The unit guard `tests/unit/touch-copy.test.ts` covers
  * every help room and tour phase; this proves the pointer query reaches them.
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './engine';
 
 const MOUSE_OR_KEY = /right-?click|\bdrag|\bdrop\b|\bctrl\b|⌘|shift\s*\+|\bhover\b|\benter\b|\besc\b|double-click|\bscroll to\b/i;
 

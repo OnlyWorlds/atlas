@@ -10,7 +10,7 @@
  * card. The control, run by hand against the build before this door: Atlas
  * shows the welcome and the link stays in the address.
  */
-import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { test, expect, type BrowserContext, type Page } from './engine';
 import { zipSync, strToU8 } from 'fflate';
 
 const FRONT = 'https://front.example.test/create/';
@@ -119,6 +119,8 @@ test('@firefox Firefox: a click on another site opens the world in the link from
   await expect(card.locator('[data-role="line"]')).toHaveText(`A link carries a world named "${SHOWN}". It opens as a new world of your own, in this browser.`);
   await card.locator('[data-action="open"]').click();
   await expect(atlas.locator('h1', { hasText: 'Front World' })).toBeVisible({ timeout: 15_000 });
+  // The name shows before the world's list is read in (a slower engine reads it first).
+  await expect.poll(async () => (await after(atlas)).names).toEqual(['Mira Salt']);
   const got = await after(atlas);
   expect(got).toMatchObject({ n: 1, name: 'Front World', copy: null, active: true, names: ['Mira Salt'] });
   expect(got.metaId).not.toBe(FILE_WORLD_ID);

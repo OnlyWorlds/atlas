@@ -6,7 +6,7 @@
  * right one saving what waited. keel is played as it answers today: a keyless 404 for a private world,
  * `/me` proving a PIN with write scope, a 401 naming `API-Pin` for a wrong one.
  */
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Page, type Route } from './engine';
 
 const V2 = 'https://www.onlyworlds.com/api/v2';
 const TOKEN = 'ow_a_e2e0pinlater0token00000000000000000000';

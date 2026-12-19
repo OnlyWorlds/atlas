@@ -4,7 +4,7 @@
  * about 100 ms) must still open the room. Before: the clean pass replaced the button under the
  * press, or the collapse slid it away, and the click was lost (Chromium lost 5 of 8 such presses).
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './engine';
 
 async function freshWorld(page: Page, dir: string): Promise<void> {
   await page.goto('/');

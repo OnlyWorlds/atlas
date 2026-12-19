@@ -4,7 +4,7 @@
  * request ever writes to OnlyWorlds. Keel is mocked; every request to it is
  * recorded, so the claim "nothing goes back" is an assertion, not a hope.
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './engine';
 
 const V2 = 'https://www.onlyworlds.com/api/v2';
 const WORLD_ID = '0695db52-5433-7332-8000-db7fe10da375';

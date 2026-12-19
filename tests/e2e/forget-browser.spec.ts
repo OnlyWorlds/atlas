@@ -5,7 +5,7 @@
  * that tab closed the forget leaves nothing: the reload is the first-visit
  * landing, browser storage and both storages empty.
  */
-import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { test, expect, type BrowserContext, type Page } from './engine';
 
 // As browser-worlds.spec.ts boots and opens the create dialog.
 async function freshBoot(page: Page) {

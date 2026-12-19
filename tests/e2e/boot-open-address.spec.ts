@@ -6,7 +6,7 @@
  * press lands inside it every run. Runs in Chromium and, tagged @firefox, in
  * real Firefox.
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './engine';
 
 async function boot(page: Page) {
   await page.goto('/');

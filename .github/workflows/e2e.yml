@@ -52,3 +52,29 @@ jobs:
             playwright-report/
             results.xml
           retention-days: 3
+
+  # Safari's engine: the specs a browser without the folder picker runs, in Playwright's WebKit
+  # on macOS, the one place it holds the origin private file system (tests/e2e/engine.ts).
+  webkit:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install webkit
+      - run: npx playwright test --project=webkit --project=webkit-private --workers=1 --reporter=list,html,junit --trace retain-on-first-failure
+        env:
+          CI: '1'
+          PLAYWRIGHT_JUNIT_OUTPUT_NAME: results.xml
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-webkit-report
+          path: |
+            playwright-report/
+            results.xml
+          retention-days: 3

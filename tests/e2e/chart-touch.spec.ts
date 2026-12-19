@@ -9,7 +9,7 @@
  * Firefox, and a synthetic PointerEvent would test the handler, not the
  * browser's touch-action. The handlers are one path for both engines.
  */
-import { test, expect, Page, CDPSession } from '@playwright/test';
+import { test, expect, Page, CDPSession } from './engine';
 
 // The firefox project runs only the @firefox test (the tap). isMobile, which
 // lets a pinch zoom the page as a phone's does, is Chromium's alone.

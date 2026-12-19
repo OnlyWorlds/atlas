@@ -12,7 +12,7 @@
  *             offers no door that would stall. Before that fix the tour started
  *             and stopped at its first create with the raw error.
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './engine';
 
 async function boot(page: Page) {
   await page.goto('/');

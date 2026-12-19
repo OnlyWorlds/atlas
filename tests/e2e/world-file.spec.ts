@@ -5,7 +5,7 @@
  * saves through the save picker (stubbed to an OPFS file: the native dialog
  * cannot be driven); Firefox hands a Blob to its own downloads.
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './engine';
 
 async function boot(page: Page) {
   await page.goto('/');

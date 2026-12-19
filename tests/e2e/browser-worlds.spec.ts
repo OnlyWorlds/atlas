@@ -6,7 +6,7 @@
  * @firefox, in real Firefox.
  * Design note: browser worlds, §1.3 and §3.3.
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './engine';
 
 async function boot(page: Page) {
   await page.goto('/');
