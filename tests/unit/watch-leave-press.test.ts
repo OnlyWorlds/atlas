@@ -78,6 +78,41 @@ describe('watchLeave', () => {
     unwatch();
   });
 
+  it("Chromium's press: the focus moves to the pressed control inside, and nothing leaves", async () => {
+    const leave = vi.fn();
+    const unwatch = watchLeave(box, t => box.contains(t), leave);
+    second.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    second.focus();
+    await tick(5);
+    window.dispatchEvent(new Event('pointerup'));
+    await tick(5);
+    expect(leave).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(second);
+    unwatch();
+  });
+
+  it("a click that removes the box judges nothing when the press lands", async () => {
+    const leave = vi.fn();
+    const unwatch = watchLeave(box, t => box.contains(t), leave);
+    safariPressDown(second);
+    box.remove();
+    window.dispatchEvent(new Event('pointerup'));
+    await tick(5);
+    expect(leave).not.toHaveBeenCalled();
+    unwatch();
+  });
+
+  it('a press on a disabled button inside leaves once it lands, as a press on nothing', async () => {
+    const leave = vi.fn();
+    second.disabled = true;
+    const unwatch = watchLeave(box, t => box.contains(t), leave);
+    safariPressDown(second);
+    window.dispatchEvent(new Event('pointerup'));
+    await tick(5);
+    expect(leave).toHaveBeenCalledWith('blur', document.body);
+    unwatch();
+  });
+
   it('a watch ended during the press judges nothing when it lands', async () => {
     const leave = vi.fn();
     const unwatch = watchLeave(box, t => box.contains(t), leave);

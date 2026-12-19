@@ -80,7 +80,7 @@ export function watchLeave(el: HTMLElement, inside: (t: Node) => boolean, leave:
     if (!alive || !el.isConnected || !document.hasFocus()) return;
     const now = document.activeElement;
     if (now && now !== document.body && inside(now)) return;
-    if (pressed && (!now || now === document.body) && pressed.isConnected && el.contains(pressed)) {
+    if (pressed && (!now || now === document.body) && pressed.isConnected && inside(pressed)) {
       pressed.focus({ preventScroll: true });
       if (document.activeElement === pressed) return;
     }

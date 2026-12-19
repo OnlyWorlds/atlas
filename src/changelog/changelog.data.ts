@@ -69,7 +69,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'safari-private-window',
         title: 'In a Safari private window, Atlas says that no world can be kept here',
-        body: 'A Safari private window does not keep the storage Atlas keeps worlds in. Atlas still offered to create a world there, and that world could not be made. Now the start page says why, as it already did in a Firefox private window.',
+        body: 'A Safari private window refuses the storage Atlas keeps worlds in. Atlas still offered to create a world there, and that world could not be made. Now the start page says why, as it already did in a Firefox private window.',
         tags: ['fix', 'worlds'],
       },
     ],
