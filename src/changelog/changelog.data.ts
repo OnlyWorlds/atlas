@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.108',
+    date: '2026-12-20',
+    theme: 'Who is at a place, in help',
+    entries: [
+      {
+        id: 'help-who-is-here',
+        title: 'Help on a map says how to see who is at a place',
+        body: "A right-click on a place's pin shows, beside it, each character, creature and object whose Location is that place and that has no pin of its own on the map. Help on a map now says so, and the list of keys and gestures calls it who else is at its place.",
+        tags: ['help', 'maps'],
+      },
+    ],
+  },
+  {
     version: '1.125.107',
     date: '2026-12-20',
     theme: 'An opening line that goes when the world opens',
