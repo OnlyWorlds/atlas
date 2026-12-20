@@ -198,9 +198,15 @@ test('@firefox the create dialog says the world lives in this browser, and makes
   await expect(page.locator('[data-modal="create-world"] .atlas-where-row')).toHaveCount(0);
   await expect(page.locator('[data-modal="create-world"] [data-role="where-browser"]')).toHaveText('It lives in this browser.');
   await page.fill('[data-modal="create-world"] input[name="world-name"]', 'Hollow Reach');
+  // The ask is gated on no browser world in the registry (keepsABrowserWorld): its worlds just
+  // before the click go into the failure's words, for a first-try red in WebKit (1 of 12 runs).
+  const before = await page.evaluate(async () => {
+    const { getState } = await import('/src/core/state.ts');
+    return getState().registry.worlds.map((w: any) => ({ name: w.name, key: w.folder?.handle_key ?? null, cleared: w.cleared_at ?? null, demo: w.demo ?? null }));
+  });
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect.poll(() => createdWorld(page, 'Hollow Reach')).toMatchObject({ where: 'browser', marker: false, active: true });
-  expect(await page.evaluate(() => (window as any).__persistCalls)).toBe(1);
+  expect(await page.evaluate(() => (window as any).__persistCalls), `the registry's worlds at the click: ${JSON.stringify(before)}`).toBe(1);
 });
 
 // ---------------------------------------------------------------------------
