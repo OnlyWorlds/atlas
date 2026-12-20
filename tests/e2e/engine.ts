@@ -20,11 +20,17 @@ export * from '@playwright/test';
  * The page's lines about the list of worlds (the registry's copy, the boot's reconciliation)
  * printed into the run's output, under the test's title. In macOS WebKit a seeded world has
  * come back under a new registry id about once in four lane runs, and its retry passes: these
- * lines are what the failed try leaves to read it by.
+ * lines are what the failed try leaves to read it by. Each argument is printed as JSON: WebKit's
+ * console text gives an array inside an object as `undefined`, which hid what a pass adopted.
  */
 export function logListLines(ctx: BrowserContext, title: string): void {
-  ctx.on('console', m => {
-    if (/\[(registry-copy|browser-home)\]/.test(m.text())) console.log(`[list lines] ${title}: ${m.text()}`);
+  ctx.on('console', async m => {
+    if (!/\[(registry-copy|browser-home)\]/.test(m.text())) return;
+    const parts = await Promise.all(m.args().map(a => a.jsonValue().then(
+      v => (typeof v === 'string' ? v : JSON.stringify(v)),
+      () => '(unreadable)',
+    )));
+    console.log(`[list lines] ${title}: ${parts.length ? parts.join(' ') : m.text()}`);
   });
 }
 
