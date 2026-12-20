@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.110',
+    date: '2026-12-20',
+    theme: 'Who shares a Location, from any pin',
+    entries: [
+      {
+        id: 'help-ring-any-pin',
+        title: 'Help names both ways to see who is at a Location',
+        body: "A right-click on a Location's pin shows who is there, and on any other pin who shares its Location. Help on a map now says both, and the list of keys says the same Location.",
+        tags: ['help', 'maps'],
+      },
+    ],
+  },
+  {
     version: '1.125.109',
     date: '2026-12-20',
     theme: 'A Location called a Location',

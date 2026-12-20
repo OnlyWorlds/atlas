@@ -182,7 +182,7 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
         mouse: 'place an element with the + pin button on its header, then click the map (drag a pin to move it, and click one any time to travel back to the element)',
         touch: 'place an element with the + pin button on its header, then tap the map (slide a pin with your finger to move it, and tap one any time to travel back to the element)',
       },
-      { mouse: "right-click a Location's pin to see who is there: each character, creature and object whose Location is that one, and that has no pin of its own on this map, stands beside it as a faint pin until you right-click its pin again", touch: null },
+      { mouse: "right-click a Location's pin to see who is there, or another pin to see who shares its Location: each character, creature and object at that Location with no pin of its own on this map stands beside it as a faint pin until you right-click the pin again", touch: null },
       { mouse: 'draw a zone with the polygon or line tool, then double-click it to reshape it by its handles', touch: null },
       { mouse: 'trace a coast or a river while drawing: turn on Trace and drag, and Atlas keeps the few points that carry its shape', touch: null },
       'give a map a style from its page (Ink on parchment, Modern atlas, Hatched): a zone whose subtype names its kind, such as Landmass, Range, Forest or River, is drawn as one, and Plain brings back the usual look; the zones themselves never change',

@@ -70,7 +70,7 @@ function gestureSections(): Section[] {
     {
       label: 'Mouse',
       rows: [
-        { combo: 'Right-click pin', description: 'Show or hide who else is at this Location', comboAsKbd: false },
+        { combo: 'Right-click pin', description: 'Show or hide who else is at the same Location', comboAsKbd: false },
         { combo: 'Right-click on map', description: 'Create element + drop pin (TAB-autocomplete to place existing)', comboAsKbd: false },
         { combo: 'Right-click vertex in edit', description: 'Delete that marker', comboAsKbd: false },
         { combo: 'Drag pin → trash', description: 'Delete pin (top-right of map canvas)', comboAsKbd: false },
