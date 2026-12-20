@@ -166,6 +166,20 @@ describe('the reader refuses before anything is written', () => {
     expect(back.files.some(f => f.path.includes('stray') || f.path.includes('MACOSX'))).toBe(false);
   });
 
+  it('a world file Atlas makes holds none of the three operating-system names, at any depth (§4.7 OW-4, v0.3.34; SDK 4.269.3)', async () => {
+    const d = new FakeDirHandle('w');
+    d.put('world.json', j({ id: WID, name: 'W' }));
+    d.put('elements/character/ana--00000001.json', j({ id: '1', name: 'Ana' }));
+    d.put('records/someone/notes.txt', 'kept');
+    d.put('media/map.png', 'PNGBYTES');
+    for (const junk of ['Thumbs.db', '.DS_Store', '__MACOSX/x']) {
+      for (const at of ['', 'elements/character/', 'records/someone/', 'media/']) d.put(at + junk, 'os');
+    }
+    const names = Object.keys(unzipSync(zipWorld(await collectWorldFiles(as(d)), 'w')));
+    expect(names.filter(n => /(^|\/)(Thumbs\.db|\.DS_Store|__MACOSX)(\/|$)/.test(n))).toEqual([]);
+    for (const kept of ['w/world.json', 'w/elements/character/ana--00000001.json', 'w/records/someone/notes.txt', 'w/media/map.png']) expect(names).toContain(kept);
+  });
+
   it('the six refusals §4.7 adds each say why in Atlas\'s words (SDK 4.49)', () => {
     // A marker naming another type, a duplicate path, a name §4.7 forbids: three of the six the reader can be handed by fflate.
     refuses({ mimetype: strToU8('application/zip'), ...world }, /something other than an OnlyWorlds world/);

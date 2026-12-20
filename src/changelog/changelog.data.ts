@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.111',
+    date: '2026-12-20',
+    theme: 'Folder format 0.3.34',
+    entries: [
+      {
+        id: 'folder-format-0-3-34',
+        title: 'A world file Atlas makes holds no files your computer added',
+        body: 'Windows and macOS put files of their own into folders you open or zip: Thumbs.db, .DS_Store and __MACOSX. A world file Atlas makes now leaves them out wherever they sit, records and media included, as the standard\'s folder format 0.3.34 says, and a world folder Atlas writes names that version.',
+        tags: ['folder'],
+      },
+    ],
+  },
+  {
     version: '1.125.110',
     date: '2026-12-20',
     theme: 'Who shares a Location, from any pin',
