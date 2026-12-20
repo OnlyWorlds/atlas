@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.107',
+    date: '2026-12-20',
+    theme: 'An opening line that goes when the world opens',
+    entries: [
+      {
+        id: 'opening-line-goes',
+        title: 'Once a world has opened, the line saying it is opening goes',
+        body: 'Opening a world file or a world handed over in a link showed "Opening…" and then "Opened", and the first line stayed on screen under the second for a few seconds, as if the open were still under way. It now goes as soon as the open has its outcome.',
+        tags: ['fix', 'worlds'],
+      },
+    ],
+  },
+  {
     version: '1.125.106',
     date: '2026-12-19',
     theme: 'Two fixes for Safari',
