@@ -44,7 +44,7 @@ import type { ElementCardBlock } from '../../src/core/sharing';
 import type { Element } from '../../src/core/types';
 
 const FIXTURE = resolve(__dirname, '../fixtures/prose-parity.fixture.json');
-const SDK_VERSION = '4.269.0';
+const SDK_VERSION = '4.269.3';
 
 const ADA = 'a1000000-0000-4000-8000-000000000001';
 const WREN = 'a2000000-0000-4000-8000-000000000002';
