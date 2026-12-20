@@ -75,7 +75,8 @@ export class SharingApiError extends Error {
   constructor(
     public code: SharingErrorCode,
     public status: number,
-    detail?: string,
+    /** keel's `detail`, as sent: read for figures (page-weight.ts), never shown as it stands. */
+    public readonly detail?: string,
     /** keel's `param`, when its envelope named one (`API-Pin` on its PIN wall's 429). */
     public param?: string,
   ) {

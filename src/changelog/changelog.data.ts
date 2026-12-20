@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.115',
+    date: '2026-12-20',
+    theme: 'A page too heavy to publish',
+    entries: [
+      {
+        id: 'publish-too-heavy-names-block',
+        title: 'A page too large to publish says which block to lighten',
+        body: 'OnlyWorlds publishes a page of up to 256 KB. A page over it used to be told only to remove some blocks; it now says how large it is, which block weighs most, and what to drop there: zones or pins on a map, fields on a card, elements in a collection. A map of a whole island with its zones can be most of a page on its own.',
+        tags: ['fix', 'sharing'],
+      },
+    ],
+  },
+  {
     version: '1.125.114',
     date: '2026-12-20',
     theme: 'A name that ends in s',

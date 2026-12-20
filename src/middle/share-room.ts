@@ -45,8 +45,9 @@ import { mountAgentMarkSlot } from './element-agent-mark';
 import type { ChartConfig } from '../visualization/timeline/types';
 import {
   buildPagePayload, leftOutPageLine, pageNotPublishedLine, pageSharesOf,
-  type PageShares, type ShareRow, type SharePart, type ShareClauses,
+  type PageShares, type ShareRow, type SharePart, type ShareClauses, type PagePayload,
 } from '../core/share-payload';
+import { pageWeightLine } from '../core/page-weight';
 import {
   SharingClient, SharingApiError, sharingErrorMessage,
   isValidSlug, suggestSlug, publicUrlFor, type SharedPageRow,
@@ -1606,12 +1607,13 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     const page = elOf(pageId);
     if (!page) return;
     if (refuseProposedPage(page)) return;
+    const payload = buildPagePayload(page, getState().data.elements, pageCharts);
     try {
       const res = await client.publish({
         slug,
         title: nameOrUnnamed(page, { start: true, word: 'page' }),
         intent: pageIntentOf(page),
-        payload: buildPagePayload(page, getState().data.elements, pageCharts),
+        payload,
       });
       const stamp = new Date().toISOString();
       const mirrored = await patchPage(pageId, {
@@ -1629,6 +1631,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       }
       if (mountedView === pageId) rebuildPreservingScroll(() => buildDetail(pageId));
     } catch (err) {
+      if (tooHeavy(err, payload)) return;
       surfaceSharingError(err, 'publishing this page');
     }
   }
@@ -1643,13 +1646,14 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     const pub = page ? pagePubOf(page) : null;
     if (!page || !pub) return;
     if (refuseProposedPage(page)) return;
+    const payload = buildPagePayload(page, getState().data.elements, pageCharts);
     try {
       // Mutations are slug-addressed (as-built) — pub.id stays in the mirror
       // for display/debugging but the slug is the wire address.
       const row = await client.republish(pub.slug, {
         title: nameOrUnnamed(page, { start: true, word: 'page' }),
         intent: pageIntentOf(page),
-        payload: buildPagePayload(page, getState().data.elements, pageCharts),
+        payload,
       });
       const mirrored = await patchPage(pageId, {
         atlas_page_pub: {
@@ -1676,8 +1680,16 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
         if (mountedView === pageId) rebuildPreservingScroll(() => buildDetail(pageId));
         return;
       }
+      if (tooHeavy(err, payload)) return;
       surfaceSharingError(err, 'republishing this page');
     }
+  }
+
+  /** keel refused the page as too large: say which block weighs most and how to lighten it (#3251). */
+  function tooHeavy(err: unknown, payload: PagePayload): boolean {
+    if (!(err instanceof SharingApiError) || err.code !== 'payload_too_large') return false;
+    toasts.error(pageWeightLine(payload, err.detail));
+    return true;
   }
 
   /** Revoke — tombstone on the server; the mirror keeps the slug for revival. */
