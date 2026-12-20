@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.112',
+    date: '2026-12-20',
+    theme: 'Folder format 0.3.34',
+    entries: [
+      {
+        id: 'folder-format-0-3-34',
+        title: 'A world folder Atlas writes says folder format 0.3.34',
+        body: 'The standard\'s newest folder format says that Thumbs.db, .DS_Store and __MACOSX are never part of a world. Atlas already leaves them out of a world file it makes, so nothing in a world changes but the version its folder names.',
+        tags: ['folder'],
+      },
+    ],
+  },
+  {
     version: '1.125.111',
     date: '2026-12-20',
     theme: 'Files your computer added stay out of a world file',
