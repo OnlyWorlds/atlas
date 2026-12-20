@@ -31,6 +31,7 @@ import { isMoppetopiaOpen } from './moppetopia';
 import { isTourFlagActive } from '../tour/tour-flag';
 import { isKeptHere } from '../sync/sync-attach';
 import { PlainError } from './plain-error';
+import { possessive } from './possessive';
 
 /** The Web draws at most this many of a lens's kept elements, the first in the reading's order. */
 export const LENS_DRAW_MAX = 60;
@@ -306,7 +307,7 @@ export async function keepLensOn(
       throw new PlainError('This element is kept only in this copy, outside what OnlyWorlds shows you, so a lens on it cannot go online with it.');
     }
     // Named for its subject; a nameless one by its unnamed form, as every room says it ("The unnamed character's world").
-    const name = `${nameOrUnnamed(subject, { start: true })}'s world`;
+    const name = `${possessive(nameOrUnnamed(subject, { start: true }))} world`;
     const created = await store.createElement('construct', {
       name, supertype: 'Lens', [field]: [subject.id],
     } as Partial<Element>);

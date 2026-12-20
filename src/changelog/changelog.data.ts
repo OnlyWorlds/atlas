@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.114',
+    date: '2026-12-20',
+    theme: 'A name that ends in s',
+    entries: [
+      {
+        id: 'possessive-ending-s',
+        title: 'See The Sikels\' world, not The Sikels\'s',
+        body: 'Where Atlas names an element\'s world (the link above the picture on a world\'s home, the note that offers it, a new lens on the Web), a name that ends in s now takes the apostrophe alone. A lens made before keeps the name it was given.',
+        tags: ['fix'],
+      },
+    ],
+  },
+  {
     version: '1.125.113',
     date: '2026-12-20',
     theme: 'An older iPhone is told what helps',
