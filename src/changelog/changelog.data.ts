@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.109',
+    date: '2026-12-20',
+    theme: 'A Location called a Location',
+    entries: [
+      {
+        id: 'help-location-pin',
+        title: "Help says a Location's pin, not a place's",
+        body: "Help on a map and the list of keys name the kind by its own name: a right-click on a Location's pin shows who else is at that Location.",
+        tags: ['help', 'maps'],
+      },
+    ],
+  },
+  {
     version: '1.125.108',
     date: '2026-12-20',
     theme: 'Who is at a place, in help',
