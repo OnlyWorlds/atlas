@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.113',
+    date: '2026-12-20',
+    theme: 'An older iPhone is told what helps',
+    entries: [
+      {
+        id: 'iphone-newer-browser',
+        title: 'On an older iPhone or iPad, Atlas says to update rather than to change browsers',
+        body: 'Atlas keeps a world in Safari\'s own storage from iOS 26 and iPadOS 26. On an older iPhone or iPad the page that says Atlas needs a newer browser offered Chrome and Brave, which run on Safari\'s engine there and cannot help. It now says to update the system.',
+        tags: ['fix', 'onboarding'],
+      },
+    ],
+  },
+  {
     version: '1.125.112',
     date: '2026-12-20',
     theme: 'Folder format 0.3.34',

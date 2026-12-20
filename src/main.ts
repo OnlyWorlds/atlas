@@ -60,6 +60,10 @@ function renderUnsupportedPage(root: HTMLElement): void {
         storage in a recent <b>Firefox</b> or <b>Safari</b>. This browser can
         do neither.
       </p>
+      <p>
+        On an iPhone or iPad every browser runs on Safari's engine, so another
+        browser will not help there: update to <b>iOS 26</b> (on an iPad, iPadOS 26) or later.
+      </p>
       <div class="atlas-unsupported-actions">
         <a href="https://www.google.com/chrome/" target="_blank" rel="noopener">Download Chrome →</a>
         <a href="https://brave.com/" target="_blank" rel="noopener">Download Brave →</a>
