@@ -51,6 +51,11 @@ for (const engine of ['chromium', 'firefox'] as const) {
     await dropInData(page, firstId);
     const toast = page.locator('.ow-toast', { hasText: 'This world is already in Atlas.' });
     await expect(toast).toBeVisible();
+    // The question stays where it showed: the opening line that went just before it once kept an invisible
+    // place for 300 ms, then the question dropped under a press already on its way (a lost click, 2 of 6 runs).
+    const shownAt = (await toast.boundingBox())!.y;
+    await page.waitForTimeout(450);
+    expect((await toast.boundingBox())!.y).toBe(shownAt);
     await toast.getByRole('button', { name: 'Open a copy beside it' }).click();
     await expect(page.locator('.ow-toast', { hasText: /Opened a view-only copy of "Hollow Reach" from .*2026\./ })).toBeVisible();
     await expect.poll(() => activeId(page)).not.toBe(firstId);

@@ -326,14 +326,12 @@ export class ToastManager {
    * Remove toast from DOM
    */
   private removeToast(id: string): void {
-    const toastEl = document.getElementById(id);
-    if (toastEl) {
-      toastEl.style.opacity = '0';
-      toastEl.style.transform = 'translateY(100%)';
-      setTimeout(() => {
-        toastEl.remove();
-      }, 300);
-    }
+    // Gone at once. It used to turn invisible and keep its place for 300 ms
+    // (an exit animation no stylesheet ever drew), so the stack moved later:
+    // the toasts above it dropped under a press already on its way, and the
+    // press missed (the opening line leaving 12 ms before "This world is
+    // already in Atlas" shows; the stack is column-reverse, newest on top).
+    document.getElementById(id)?.remove();
 
     this.toasts = this.toasts.filter(t => t.id !== id);
     this.restarts.delete(id);

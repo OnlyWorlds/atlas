@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.117',
+    date: '2026-12-20',
+    theme: 'A message that stays where it showed',
+    entries: [
+      {
+        id: 'toast-stays-put',
+        title: 'A message stays where it showed',
+        body: 'When a message in the corner went, the ones above it dropped into its place a moment later, so a press on a button that had just appeared could land where the button no longer was. Opening a world file that is already in Atlas showed this most: its question moved just as you reached for Open a copy beside it. A message now goes at once, and the rest settle with it.',
+        tags: ['fix'],
+      },
+    ],
+  },
+  {
     version: '1.125.116',
     date: '2026-12-20',
     theme: 'A custom field nested too deep',

@@ -178,4 +178,22 @@ describe('toast manager', () => {
     pointer(live()[0], 'pointerup', 'touch');
     expect(live()).toHaveLength(0);
   });
+
+  it('a toast that goes leaves the stack at once, so the one above never drops later under a press', () => {
+    // The opening line, then the question 12 ms later, the order a world file already here makes;
+    // then the opening line goes (here by a tap; in the app, when the open has its outcome).
+    toasts.info('Opening the world file…', 4000);
+    vi.advanceTimersByTime(12);
+    toasts.show('This world is already in Atlas.', 'info', 12_000, { actions: [{ label: 'Open a copy beside it', run: () => {} }] });
+    const all = () => Array.from(container.querySelectorAll<HTMLElement>('.ow-toast'));
+    expect(all()).toHaveLength(2);
+    pointer(all().find(t => t.textContent!.includes('Opening'))!, 'pointerup', 'touch');
+    // No invisible place kept for a removal 300 ms later: the stack has its final shape now.
+    expect(all()).toHaveLength(1);
+    expect(all()[0].textContent).toContain('This world is already in Atlas.');
+    // And the same for a toast whose time runs out.
+    toasts.info('A plain line.', 1000);
+    vi.advanceTimersByTime(1000);
+    expect(all()).toHaveLength(1);
+  });
 });
