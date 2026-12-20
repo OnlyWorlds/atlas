@@ -47,6 +47,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 - `src/core/narrative-kind.ts`: `narrativeKindOf`: story | knowledge | page, the three-kind seam.
 - `src/core/newcomer.ts`: which worlds came from a Start-page link (`#/start`, `#/bring-in`), so their empty home does not ask "What do you have?" again (in memory only).
 - `src/core/narrative-fields.ts`: `NARRATIVE_RELATION_FIELDS`, the canonical Involves map (writing derive + knowledge).
+- `src/core/field-name.ts`: `humanizeFieldName`, a field's name as a person reads it ("x_mood" → "Mood"), for the editor and the sync words that name a field.
 - `src/core/narrative-delete.ts`: a count shown to the user mirrors the cascade, never the tree; its test asserts the two walks agree.
 - `src/core/taxonomy.ts`: `suggestionsForField` (derive-from-world autocomplete) + `reservedValueHint`/`reservedRowHint` (writing tier CASE-SENSITIVE; knowledge/page/circle case-insensitive, mirroring the semantic sites).
 - `src/core/hotkeys.ts`: the declarative binding dispatcher (Ctrl+E/S/K; `?` opens the room-aware help overlay).

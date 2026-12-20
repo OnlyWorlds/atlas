@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.116',
+    date: '2026-12-20',
+    theme: 'A custom field nested too deep',
+    entries: [
+      {
+        id: 'sync-field-nested-too-deep',
+        title: 'A custom field nested too deep to sync is named',
+        body: 'OnlyWorlds keeps data in a custom field up to a set number of levels deep. An element with a field past it used to be told only that a change could not sync, and that Atlas would try again; it now names the field and the limit, and says to remove the field or have the tool that wrote it nest it less deeply. The same words are in Settings, under This world.',
+        tags: ['fix', 'sync'],
+      },
+    ],
+  },
+  {
     version: '1.125.115',
     date: '2026-12-20',
     theme: 'A page too heavy to publish',

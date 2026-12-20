@@ -455,7 +455,7 @@ export async function mergeLocalIntoApi(
       await folder.stampServerUpdatedAt(c.local.id, c.type, response.updated_at, s.sent, stampWordOf(response));
       counts.creates++;
     } catch (err) {
-      failures.push({ element_id: c.local.id, type: c.type, operation: 'create', message: errText(err), ...serverOf(err), ...kindFaultFrom(err) });
+      failures.push({ element_id: c.local.id, type: c.type, operation: 'create', message: errText(err), ...serverOf(err), ...namedOf(err), ...kindFaultFrom(err) });
     } finally {
       tick();
     }
@@ -609,6 +609,9 @@ export async function mergeLocalIntoApi(
         message: it.error?.message || 'bulk item failed',
         status: it.status,
         ...(typeof it.error?.code === 'string' ? { code: it.error.code } : {}),
+        // The field and the limit keel named for this item, so its words say which (a depth refusal names the key).
+        ...(typeof it.error?.param === 'string' ? { param: it.error.param } : {}),
+        ...(typeof it.error?.limit === 'string' ? { limit: it.error.limit } : {}),
       });
       tick();
     });
@@ -757,6 +760,19 @@ function serverOf(err: unknown): { status?: number; code?: string; host_blocked?
   if (isHostRefusal(err)) return { status: 403, ...(isHostBlocked(err) ? { host_blocked: true } : {}) };
   const e = err as { status?: unknown; code?: unknown } | null;
   return e && typeof e.status === 'number' && typeof e.code === 'string' ? { status: e.status, code: e.code } : {};
+}
+
+/**
+ * The field and the limit keel named on one element's refusal. Only where the error is that element's: an
+ * atomic batch's one refusal would name its key on every element of the batch.
+ */
+function namedOf(err: unknown): { param?: string; limit?: string } {
+  if (isHostRefusal(err)) return {};
+  const e = err as { param?: unknown; limit?: unknown } | null;
+  return {
+    ...(e && typeof e.param === 'string' ? { param: e.param } : {}),
+    ...(e && typeof e.limit === 'string' ? { limit: e.limit } : {}),
+  };
 }
 
 function errText(err: unknown): string {

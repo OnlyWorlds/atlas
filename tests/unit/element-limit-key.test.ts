@@ -10,6 +10,8 @@ import { OwV2ClientAdapter } from '../../src/sync/ow-v2-client-adapter';
 import { SyncEngine } from '../../src/sync/sync-engine';
 import { classifyFailure } from '../../src/sync/sync-failure-copy';
 import type { PerElementFailure } from '../../src/core/types';
+import { mergeLocalIntoApi } from '../../src/sync/make-online';
+import { MockFolderStore } from '../fixtures/mock-folder-store';
 
 const SENTENCE = 'This location was not saved: an element holds at most 1 MB of text and links. Shorten a text, or split it over more than one element.';
 
@@ -70,5 +72,52 @@ describe('the engine keeps the limit on the failure record', () => {
     expect(failures).toHaveLength(1);
     expect(failures[0]).toMatchObject({ status: 422, code: 'invalid_request', limit: 'element_link_ids' });
     expect(classifyFailure(failures[0])).toBe('over_limit');
+  });
+});
+
+// Make online's own sends: an element's refusal keeps the field and the limit keel named (#3253: a depth
+// refusal names the key, in `param` alone), one element at a time and in a /bulk's slot.
+describe('Make online keeps the named field and limit on the failure record', () => {
+  const DEEP = 'x_lore is nested more than 200 levels deep (objects and arrays, the element itself as the first). Nothing was changed.';
+  async function storeWith(n: number): Promise<MockFolderStore> {
+    const store = new MockFolderStore();
+    await store.open(null);
+    for (let i = 0; i < n; i++) await store.createElement('character', { id: `c${i}`, name: `Ana ${i}`, x_lore: { a: 1 } } as never);
+    return store;
+  }
+  const lists = { listElements: async () => [] };
+
+  it('one element at a time: the refusal\'s param, read by the words', async () => {
+    const store = await storeWith(1);
+    const refusal = Object.assign(new Error(`API Error 422: ${DEEP}`), { status: 422, code: 'invalid_request', param: 'x_lore', limit: null });
+    const adapter = { ...lists, createElement: async () => { throw refusal; } };
+    const { failures } = await mergeLocalIntoApi(store as never, adapter as never, 'keep-both' as never);
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toMatchObject({ element_id: 'c0', status: 422, code: 'invalid_request', param: 'x_lore' });
+    expect('limit' in failures[0]).toBe(false);
+    expect(classifyFailure(failures[0])).toBe('too_deep');
+  });
+
+  it('in a /bulk: each slot\'s param and limit on its own element only', async () => {
+    const store = await storeWith(3);
+    const adapter = {
+      ...lists,
+      bulkCreate: async () => ({
+        errors: true,
+        items: [
+          { status: 422, id: 'c0', error: { code: 'invalid_request', message: DEEP, param: 'x_lore' } },
+          { status: 422, id: 'c1', error: { code: 'invalid_request', message: SENTENCE, param: null, limit: 'element_bytes' } },
+          { status: 409, id: 'c2', error: { code: 'rolled_back', message: 'rolled back with the batch', param: null } },
+        ],
+      }),
+    };
+    const { failures } = await mergeLocalIntoApi(store as never, adapter as never, 'keep-both' as never);
+    const of = (id: string) => failures.find(f => f.element_id === id)!;
+    expect(of('c0')).toMatchObject({ param: 'x_lore' });
+    expect(classifyFailure(of('c0'))).toBe('too_deep');
+    expect(of('c1')).toMatchObject({ limit: 'element_bytes' });
+    expect('param' in of('c1')).toBe(false);
+    expect(classifyFailure(of('c1'))).toBe('over_limit');
+    expect('param' in of('c2') || 'limit' in of('c2')).toBe(false);
   });
 });

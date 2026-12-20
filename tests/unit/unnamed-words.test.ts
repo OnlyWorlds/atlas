@@ -73,6 +73,10 @@ const LEFT: Record<string, { count: number; why: string }> = {
     count: 1,
     why: 'a field with no label ("Remove the unnamed field"): a field, not an element',
   },
+  'src/sync/sync-failure-copy.ts': {
+    count: 2,
+    why: 'a custom field with no label in a refusal that names the field ("its unnamed custom field"): a field, not an element',
+  },
   'src/tour/tour-data.ts': {
     count: 3,
     why: 'the tour world\'s own names (its "Unnamed Planet" and the map of it)',
