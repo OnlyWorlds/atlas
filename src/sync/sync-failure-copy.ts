@@ -15,8 +15,9 @@ import type { PerElementFailure } from '../core/types';
 import { isFileBusyError, isFileReadOnlyError } from '../store/fs-utils';
 import { KIND_WAITS_MESSAGE, faultFieldWords } from './kind-fault';
 import { appWords } from '../core/app-words';
+import { humanizeFieldName } from '../core/field-name';
 
-export type FailureKind = 'foreign_id' | 'id_in_use' | 'too_large' | 'over_limit' | 'file_busy' | 'file_read_only' | 'host_refused' | 'not_yours' | 'keeper_only' | 'review_mark' | 'replaced_held' | 'wrong_kind' | 'other';
+export type FailureKind = 'foreign_id' | 'id_in_use' | 'too_large' | 'over_limit' | 'too_deep' | 'file_busy' | 'file_read_only' | 'host_refused' | 'not_yours' | 'keeper_only' | 'review_mark' | 'replaced_held' | 'wrong_kind' | 'other';
 
 /** Chromium's stock text for a file another program holds; the name is the real signal. */
 const HELD_FILE_TEXT = /operation that depends on state cached in an interface object/i;
@@ -53,6 +54,25 @@ export function isLinkLimit(f: Pick<PerElementFailure, 'limit' | 'message'>): bo
   return f.limit ? f.limit === 'element_link_ids' : /links across all its lists/i.test(f.message ?? '');
 }
 
+/**
+ * keel's refusal of a value stored under a key past its depth bound (objects and arrays): a 422
+ * `invalid_request` with `param` the key and no `limit`, its sentence naming the key and the bound
+ * ("x_lore is nested more than 200 levels deep (...). Nothing was changed."). The bound is read from that
+ * sentence, since keel can move it.
+ */
+const TOO_DEEP_TEXT = /\bis nested more than ([\d,]+) levels deep\b/i;
+
+/** The bound a `too_deep` refusal names, as keel wrote it ("200"); null when its sentence names none. */
+export function tooDeepBound(f: Pick<PerElementFailure, 'message'>): string | null {
+  return TOO_DEEP_TEXT.exec(f.message ?? '')?.[1] ?? null;
+}
+
+/** The refused key as the custom fields list names it: "custom field Lore", or "unnamed custom field". */
+export function tooDeepFieldWords(key: string | undefined): string {
+  const label = humanizeFieldName(key ?? '').trim();
+  return label ? `custom field ${label}` : 'unnamed custom field';
+}
+
 export function classifyFailure(f: PerElementFailure): FailureKind {
   const m = f.message ?? '';
   if (isReadOnlyFailure(f)) return 'file_read_only';
@@ -78,6 +98,9 @@ export function classifyFailure(f: PerElementFailure): FailureKind {
   // keel's limit on one element (1 MB of text and links, 5,000 links): a 422 with no param, so by its
   // sentence ("This location was not saved: an element holds at most ..."), the way the 64 KB rule is read.
   if (f.status === 422 && /an element holds at most/i.test(m)) return 'over_limit';
+  // keel's depth bound names no `limit`, only the key (`param`) and its sentence: both are read, so a
+  // reworded sentence falls to the general line, never to another kind's.
+  if (f.status === 422 && f.param && TOO_DEEP_TEXT.test(m)) return 'too_deep';
   // A member seat's refusals (#104): by keel's code, never its text.
   if (f.status === 403 && (f.code === 'not_author' || f.code === 'owner_only')) return 'not_yours';
   // keel's keeper rule: a world's Charter Laws, every Object a Law's text names, and the charter mark
@@ -164,6 +187,23 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
     const which = links && bytes ? '1 MB of text and links, or 5,000 links' : links ? '5,000 links' : '1 MB of text and links';
     const fix = links && bytes ? 'Shorten a text or remove some links' : links ? 'Remove some links' : 'Shorten a text';
     parts.push(`${plural(n, 'element holds', 'elements hold')} more than OnlyWorlds takes in one element: ${which}. ${fix}, or split ${n === 1 ? 'it' : 'them'} over more than one element, to let ${n === 1 ? 'it' : 'them'} sync. ${n === 1 ? 'It stays' : 'They stay'} ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('kept.inside.frag') : 'in this browser') : 'on your disk'}.`);
+  }
+  const tooDeep = byKind.get('too_deep');
+  if (tooDeep) {
+    const stays = inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('kept.inside.frag') : 'in this browser') : 'on your disk';
+    const bound = tooDeepBound(tooDeep[0]);
+    const deep = `nested more than ${bound} levels deep, more than OnlyWorlds takes`;
+    const els = tooDeep.filter(f => f.type !== 'world');
+    const n = new Set(els.map(f => f.element_id)).size;
+    if (n > 0) {
+      // The fields by the names the custom fields list shows, the first two, so the person can find them.
+      const names = [...new Set(els.map(f => humanizeFieldName(f.param ?? '').trim() || 'unnamed'))];
+      const shown = names.length === 1 ? tooDeepFieldWords(els[0].param) : `custom fields ${names.slice(0, 2).join(', ')}${names.length > 2 ? `, and ${names.length - 2} more` : ''}`;
+      const one = names.length === 1;
+      parts.push(`${plural(n, 'element', 'elements')} could not sync because ${n === 1 ? 'its' : 'their'} ${shown} ${one ? 'holds' : 'hold'} data ${deep}. Remove ${one ? 'that field' : 'those fields'}, or have the tool that wrote ${one ? 'it' : 'them'} nest ${one ? 'it' : 'them'} less deeply, to let ${n === 1 ? 'it' : 'them'} sync. ${n === 1 ? 'It stays' : 'They stay'} ${stays}.`);
+    }
+    const world = tooDeep.find(f => f.type === 'world');
+    if (world) parts.push(`This world's details could not sync because its ${tooDeepFieldWords(world.param)} holds data ${deep}. The change stays ${stays}.`);
   }
   // Counted by element: the world's own sync record can report twice in one
   // round (the world step and the round's end), and it is one change.

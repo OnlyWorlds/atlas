@@ -82,6 +82,34 @@ describe('sync failure copy', () => {
     expect(isLinkLimit({ message: BYTES })).toBe(false);
   });
 
+  // keel's depth bound (elements/serialize.py check_depth): a 422 invalid_request, `param` the key, no `limit`,
+  // its sentence naming the key and the bound, as the adapter writes it.
+  const deepText = (key: string, bound = '200') => `API Error 422: ${key} is nested more than ${bound} levels deep (objects and arrays, the element itself as the first). Nothing was changed.`;
+  const deep = (id: string, key: string, bound?: string): PerElementFailure => ({ ...f(id, deepText(key, bound)), operation: 'update', status: 422, code: 'invalid_request', param: key });
+
+  it('names keel\'s depth refusal by the field it names and the bound it says, never the general line', () => {
+    expect(classifyFailure(deep('a', 'x_lore'))).toBe('too_deep');
+    // Both the key and the sentence: either alone is another refusal, said by the general line.
+    expect(classifyFailure({ ...deep('a', 'x_lore'), param: undefined })).toBe('other');
+    expect(classifyFailure({ ...deep('a', 'x_lore'), message: 'API Error 422: x_lore contains invalid Unicode.' })).toBe('other');
+    expect(classifyFailure({ ...deep('a', 'x_lore'), status: 500 })).toBe('other');
+    expect(describeFailures([deep('a', 'x_lore')])).toBe('1 element could not sync because its custom field Lore holds data nested more than 200 levels deep, more than OnlyWorlds takes. Remove that field, or have the tool that wrote it nest it less deeply, to let it sync. It stays on your disk.');
+    // The bound is keel's, read from its sentence: a moved bound is said as keel says it.
+    expect(describeFailures([deep('a', 'x_lore', '16')], 'browser')).toBe('1 element could not sync because its custom field Lore holds data nested more than 16 levels deep, more than OnlyWorlds takes. Remove that field, or have the tool that wrote it nest it less deeply, to let it sync. It stays in this browser.');
+    expect(describeFailures([deep('a', 'x_lore'), deep('b', 'x_lore')])).toBe('2 elements could not sync because their custom field Lore holds data nested more than 200 levels deep, more than OnlyWorlds takes. Remove that field, or have the tool that wrote it nest it less deeply, to let them sync. They stay on your disk.');
+    expect(describeFailures([deep('a', 'x_lore'), deep('b', 'x_family_tree'), deep('c', 'x_moods')])).toContain('3 elements could not sync because their custom fields Lore, Family tree, and 1 more hold data nested more than 200 levels deep');
+    const world: PerElementFailure = { ...deep('world', 'x_calendar'), type: 'world', message: deepText('x_calendar').replace('the element itself', 'the World record') };
+    expect(describeFailures([world])).toBe('This world\'s details could not sync because its custom field Calendar holds data nested more than 200 levels deep, more than OnlyWorlds takes. The change stays on your disk.');
+    const row = (failure: PerElementFailure) => syncIssueLine({ kind: 'too_deep', element_id: failure.element_id, type: failure.type, failure } as never, 'folder');
+    expect(row(deep('a', 'x_lore'))).toBe('Its custom field Lore holds data nested more than 200 levels deep, more than OnlyWorlds takes. Remove that field, or have the tool that wrote it nest it less deeply, to let it sync.');
+    expect(row(world)).toBe('Its custom field Calendar holds data nested more than 200 levels deep, more than OnlyWorlds takes. Your change stays in the folder.');
+    for (const line of [describeFailures([deep('a', 'x_lore')]), row(deep('a', 'x_lore')), row(world)]) {
+      expect(line).not.toContain('tries again');
+      expect(line).not.toContain('x_lore');
+      expect(line).not.toContain('—');
+    }
+  });
+
   // From the Discord report: Chromium's stock text for a held file reached the toast verbatim.
   const HELD = 'An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.';
   const busy = (id: string): PerElementFailure => ({ ...f(id, HELD), error_name: 'InvalidStateError' });

@@ -31,7 +31,7 @@ import { surfaceSyncUnavailable, upToDate } from '../ui/sync-toasts';
 import { showProblem } from '../ui/problem-fixes';
 import { elementHash, navigate } from '../core/router';
 import { issuesFor, clearSyncIssues, type SyncIssue } from '../sync/sync-issues';
-import { HOST_REFUSAL_CAUSE, isLinkLimit } from '../sync/sync-failure-copy';
+import { HOST_REFUSAL_CAUSE, isLinkLimit, tooDeepBound, tooDeepFieldWords } from '../sync/sync-failure-copy';
 import { faultFieldWords, faultFix, faultTakes } from '../sync/kind-fault';
 import { buildFailureDetails } from '../core/problems';
 import { detailsContext } from '../ui/problem-fixes';
@@ -909,6 +909,12 @@ export function syncIssueLine(issue: SyncIssue, where: 'folder' | 'browser' = 'f
       return isLinkLimit(f)
         ? 'It holds more than 5,000 links, more than OnlyWorlds takes in one element. Remove some links, or split it over more than one element, to let it sync.'
         : 'It holds more than 1 MB of text and links, more than OnlyWorlds takes in one element. Shorten a text, or split it over more than one element, to let it sync.';
+    case 'too_deep': {
+      const deep = `Its ${tooDeepFieldWords(f.param)} holds data nested more than ${tooDeepBound(f)} levels deep, more than OnlyWorlds takes.`;
+      return issue.type === 'world'
+        ? `${deep} Your change stays ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('where.inside.frag') : 'in this browser') : 'in the folder'}.`
+        : `${deep} Remove that field, or have the tool that wrote it nest it less deeply, to let it sync.`;
+    }
     case 'wrong_kind':
       return f.kind_fault
         ? `Its ${faultFieldWords(f.kind_fault)} field holds ${f.kind_fault.value}, and OnlyWorlds takes ${faultTakes(f.kind_fault)}, so it was not sent. ${faultFix(f.kind_fault)} to let it sync. It stays ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('where.inside.frag') : 'in this browser') : 'in the folder'}.`
