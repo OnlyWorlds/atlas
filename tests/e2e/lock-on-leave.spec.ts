@@ -21,17 +21,26 @@ const BUSY = 'stayed closed here. Another Atlas tab may still have it open, or b
 const EITHER = /stayed closed here\. Another Atlas tab may still have it open/;
 const TRY_AGAIN = 'Atlas could not open this world just now. Try again in a moment.';
 
-async function boot(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.waitForFunction(() => Boolean((window as any).__atlasTestApi));
-  await page.evaluate(async () => { await (window as any).__atlasTestApi.resetAll().catch(() => {}); });
-  await page.goto('/');
-  await page.waitForSelector('.atlas-shell');
-  // The boot reconciliation runs first on the activation chain: wait it out.
+/** The boot reconciliation runs first on the activation chain: wait it out. */
+async function reconciled(page: Page): Promise<void> {
   await page.evaluate(async () => {
     const { enqueueActivationTask } = await import('/src/core/activation-chain.ts');
     await enqueueActivationTask(async () => {});
   });
+}
+
+async function boot(page: Page): Promise<void> {
+  await page.goto('/');
+  await page.waitForFunction(() => Boolean((window as any).__atlasTestApi));
+  // Before the reset, too: on macOS WebKit the profiles share the origin's storage, so this
+  // first load can adopt a world an earlier test left there (the lane's list lines show it), and
+  // a reset made while that adoption is still being saved can leave its row behind: the failed
+  // quit rows opened the seeded world under another row's id.
+  await reconciled(page);
+  await page.evaluate(async () => { await (window as any).__atlasTestApi.resetAll().catch(() => {}); });
+  await page.goto('/');
+  await page.waitForSelector('.atlas-shell');
+  await reconciled(page);
 }
 
 /** Browser worlds, registered as the app registers them; their registry ids. */
