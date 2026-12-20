@@ -52,6 +52,7 @@ import {
 } from '../core/guide';
 import { pathShowing } from '../core/guide-path';
 import { appWords } from '../core/app-words';
+import { possessive } from '../core/possessive';
 
 interface Showing {
   note: EarnedNote;
@@ -525,7 +526,7 @@ function fill(): void {
       showing.riderDrawn = true;
       markNoteSeen('reading');
     }
-    act('see-world', `See ${nameOf(rider.anchor, 'character')}'s world`, () => {
+    act('see-world', `See ${possessive(nameOf(rider.anchor, 'character'))} world`, () => {
       leave();
       openWebOn(worldId, rider.anchor);
     });

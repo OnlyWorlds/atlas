@@ -26,6 +26,7 @@ import { buildWebLinks, mountContextGraph, ringOneOf, type GraphHandle } from '.
 import { openWebOn } from '../ui/open-web';
 import { nameOrUnnamed } from '../core/type-words';
 import { strandWord } from '../core/strand-journey';
+import { possessive } from '../core/possessive';
 
 /** How many of the best-linked are tried, and how many the Web must draw around one. */
 const AROUND = 3;
@@ -115,7 +116,7 @@ export function buildHomePicture(worldId: string, said: string): HomePicture | n
   see.className = 'atlas-btn-link atlas-home-picture-see';
   see.setAttribute('data-action', 'home-picture-see');
   see.setAttribute('role', 'link');
-  see.textContent = `See ${name}'s world`;
+  see.textContent = `See ${possessive(name)} world`;
   see.addEventListener('click', () => openWebOn(worldId, centre.id));
   head.append(title, see);
   const host = document.createElement('div');
