@@ -13,6 +13,8 @@
  * the writing room, on one narrative or at its start. The world opens by the
  * same door; the landing waits for it (`core/open-landing.ts`). A writing
  * ending whose narrative is not an id is the malformed link: nothing opens.
+ * An ending Atlas does not know (`/writing.`, a link that took the full stop
+ * after it) opens the world alone.
  *
  * A link to one element may say what it is, `/element/<id>?type=location`: a
  * public world's element is then read by itself and shown while the rest comes
@@ -56,11 +58,6 @@ export function captureOpenWorld(
     if (raw === '') pendingWriting = { narrativeId: null };
     else if (UUID_RE.test(raw)) pendingWriting = { narrativeId: raw };
     else pending = '';
-    return true;
-  }
-  // A writing ending that does not end where `writing` does (`/writingfoo`) is the malformed link too.
-  if (pending && /^\/writing/.test(hash.slice(m[0].length))) {
-    pending = '';
     return true;
   }
   if (pending && m[3]) {

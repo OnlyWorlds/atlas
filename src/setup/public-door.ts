@@ -101,7 +101,7 @@ export interface PublicDoorCtx {
   readerOpts?: PublicReaderOpts;
 }
 
-/** The one element the waiting link names in this world, with its type where the link gives it; null for a packet, a writing link or a link to the world alone. */
+/** The one element the waiting link names in this world, with its type where the link gives it; null for a packet of several, a writing link or a link to the world alone. */
 function earlyElement(serverWorldId: string): { id: string; type?: ElementType } | null {
   const l = peekOpenLanding();
   return l && l.serverWorldId === serverWorldId && !l.writing && l.elementIds.length === 1 ? { id: l.elementIds[0], type: l.elementType } : null;
@@ -155,6 +155,7 @@ export async function runPublicDoor(id: string, toasts: ToastManager, ctx: Publi
   }
   // The link names one element and what it is: read by itself while the person reads the ask, so it is in
   // hand at Open. Asked beside the lists it waited behind them. A read only, and a refused one costs nothing.
+  if (!askInPlace(where)) return;
   const named = earlyElement(id);
   const ahead = named?.type ? reader.getElement(named.type, named.id).catch(() => null) : undefined;
   askForCopy(id, world.meta.name?.trim() || 'this world', toasts, ctx, where, ahead);
@@ -169,8 +170,9 @@ export async function runPublicDoor(id: string, toasts: ToastManager, ctx: Publi
  * world), and the card itself goes down on the next move or the tour's
  * start, as Not now does.
  */
+const askInPlace = (where: string): boolean => !isTourFlagActive() && window.location.hash === where;
+
 function askForCopy(id: string, name: string, toasts: ToastManager, ctx: PublicDoorCtx, where: string, ahead?: EarlyRead): void {
-  if (isTourFlagActive() || window.location.hash !== where) return;
   const line = ctx.token
     ? publicAskSignedInLine(name, getState().registry.account_username)
     : publicAskLine(name);
@@ -218,7 +220,6 @@ async function buildAndOpen(id: string, name: string, toasts: ToastManager, ctx:
   }
   const { showLoadingOverlay } = await import('../ui/loading-overlay');
   const { progressLine } = await import('../ui/download-progress');
-  const { earlyElementCard } = await import('../ui/early-element');
   const overlay = showLoadingOverlay(`Downloading ${name}`);
   let line = 'Asking OnlyWorlds for it…';
   overlay.update(line);
@@ -226,13 +227,16 @@ async function buildAndOpen(id: string, name: string, toasts: ToastManager, ctx:
   let world: PublicWorld | null = null;
   let got = 0;
   let early = earlyElement(id);
-  const showEarly = (records: ReadonlyArray<{ id: string }>): void => {
+  let shown: string | null = null;
+  const showEarly = async (records: ReadonlyArray<{ id: string }>): Promise<void> => {
     const el = early === null ? undefined : records.find(r => r.id === early!.id);
     if (!el) return;
     early = null;
-    // The rest of the open never hangs on it: a card that cannot be drawn is left out.
+    // The rest of the open never hangs on it: a card whose code does not load, or that cannot be drawn, is left out.
     try {
+      const { earlyElementCard } = await import('../ui/early-element');
       overlay.showBelow(earlyElementCard(el as unknown as Element, name, world?.meta ?? null));
+      shown = el.id;
     } catch (err) {
       console.warn('[public-door] the element the link names was not shown early:', err);
     }
@@ -240,23 +244,23 @@ async function buildAndOpen(id: string, name: string, toasts: ToastManager, ctx:
   const onRecords = (records: ReadonlyArray<{ id: string } & Record<string, unknown>>): void => {
     got += records.length;
     const total = world?.counts?.total ?? 0;
-    if (total > 0) overlay.update(line = progressLine({ phase: 'list', done: Math.min(got, total), total }));
-    showEarly(records);
+    if (total > 0) line = progressLine({ phase: 'list', done: Math.min(got, total), total });
+    // Lists already on their way land during a pause: the line goes on saying why nothing new is asked.
+    if (!waiting) overlay.update(line);
+    void showEarly(records);
   };
+  let waiting = false;
+  const onWait = (s: number): void => { waiting = true; overlay.update(publicWaitLine(s)); };
+  const onResume = (): void => { waiting = false; overlay.update(line); };
   try {
     const reader = import.meta.env.VITE_ATLAS_SHELL ? new PublicWorldReader(id, {
       // the desktop app's test build reads keel's test site through dev-api-base's switch (round B, P12)
       baseUrl: (await import('../sync/dev-api-base')).devV2Base() ?? undefined,
       ...ctx.readerOpts,
-      onRecords,
-      onWait: s => overlay.update(publicWaitLine(s)),
-      onResume: () => overlay.update(line),
+      onRecords, onWait, onResume,
     }) : new PublicWorldReader(id, {
       ...ctx.readerOpts,
-      onRecords,
-      onWait: s => overlay.update(publicWaitLine(s)),
-      // The wait is over: the line no longer says to wait.
-      onResume: () => overlay.update(line),
+      onRecords, onWait, onResume,
     });
     const built = await buildWorldFiles({
       worldId: id,
@@ -265,7 +269,7 @@ async function buildAndOpen(id: string, name: string, toasts: ToastManager, ctx:
       read: async () => {
         world = await reader.readWorld();
         // Read ahead, the named element shows now; else as its own list lands.
-        void ahead?.then(el => { if (el) showEarly([el]); });
+        void ahead?.then(el => { if (el) void showEarly([el]); });
         return world;
       },
       exportedAs: { ...PUBLIC_EXPORTED_AS },
@@ -280,6 +284,11 @@ async function buildAndOpen(id: string, name: string, toasts: ToastManager, ctx:
     if (out.kind !== 'copied' && out.kind !== 'already') return;
     const entry = getState().registry.worlds.find(w => w.id === out.worldId);
     const opened = await activateWorld(out.worldId, toasts);
+    // The person was reading the element on the overlay: the focus goes on to its name on its page.
+    if (opened && shown) {
+      const { elementPageHeading, focusArrival } = await import('../ui/focus-arrival');
+      focusArrival(elementPageHeading(shown));
+    }
     if (opened && out.kind === 'copied' && entry?.copy_of) {
       toasts.success(openedCopyLine(entry.name, entry.copy_of));
     }

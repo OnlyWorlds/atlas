@@ -5,7 +5,7 @@
  * rest is not here; it takes the focus and gives it back.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { earlyElementCard, earlyElementRestLine, earlyTextFields } from '../../src/ui/early-element';
+import { EARLY_TEXT_MAX, earlyElementCard, earlyElementRestLine, earlyTextFields } from '../../src/ui/early-element';
 import { showLoadingOverlay } from '../../src/ui/loading-overlay';
 import type { Element } from '../../src/core/types';
 
@@ -57,8 +57,21 @@ describe('the element shown early', () => {
     expect(document.querySelector('.atlas-loading-panel')!.contains(card)).toBe(true);
     overlay.close();
     expect(document.activeElement).toBe(button);
-    // Nothing is shown on an overlay already closed.
+  });
+
+  it('nothing is shown on an overlay already closed', () => {
+    const overlay = showLoadingOverlay('Downloading Sikelia');
+    overlay.close();
     overlay.showBelow(earlyElementCard(noai(), 'Sikelia', null));
-    expect(document.querySelectorAll('[data-role="early-element"]').length).toBe(1);
+    expect(document.querySelector('[data-role="early-element"]')).toBeNull();
+  });
+
+  it('an unnamed element takes its world\'s word, its icon is not read out, and a very long text is cut', () => {
+    const card = earlyElementCard(noai({ name: ' ', supertype: null, defensibility: 'a '.repeat(EARLY_TEXT_MAX) }), 'Sikelia', { x_names: { version: 1, types: { location: { one: 'Place' } } } });
+    expect(card.querySelector('h2')!.textContent).toBe('The unnamed Place');
+    expect(card.querySelector('.material-symbols-outlined')!.getAttribute('aria-hidden')).toBe('true');
+    const drawn = card.querySelector('[data-field="defensibility"]')!.textContent!;
+    expect(drawn.endsWith('…')).toBe(true);
+    expect(drawn.length).toBeLessThanOrEqual(EARLY_TEXT_MAX + 1);
   });
 });

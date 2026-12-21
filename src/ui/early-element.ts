@@ -6,20 +6,23 @@
  * Read only, and never taken for the whole: it holds the element's own words
  * (its name, kind and text fields, drawn as the element page draws them), none
  * of its links, since what they point at is not here yet, and its last line
- * says the rest is still coming down. The world opens on the element's page
+ * says the rest is on its way. The world opens on the element's page
  * after it, as before; a download that fails takes this down with the overlay.
  */
 import { isMarkdownField, markdownToHtml } from '@onlyworlds/sdk';
 import { ELEMENT_ICONS } from '../core/constants';
 import { humanizeFieldName } from '../core/field-name';
-import { nameOrUnnamed, supertypeWord, typeName } from '../core/type-words';
+import { capitalise, supertypeWord, theUnnamed, typeName } from '../core/type-words';
 import type { Element } from '../core/types';
 import { sectionsFor } from '../editor/field-schema';
 
-/** Said under the element: the world itself is not here yet. */
+/** Said under the element: the world itself is not here yet. True while it downloads and while it opens. */
 export function earlyElementRestLine(worldName: string): string {
-  return `The rest of "${worldName}" is still coming down.`;
+  return `The rest of "${worldName}" is on its way.`;
 }
+
+/** The most of one text drawn here: it is drawn in the middle of a download, and the element's page shows the whole soon after. */
+export const EARLY_TEXT_MAX = 20_000;
 
 /** Shown in the header, or no text of the element's own. */
 const NOT_TEXT = new Set(['name', 'supertype', 'subtype', 'image_url']);
@@ -60,11 +63,13 @@ export function earlyElementCard(el: Element, worldName: string, world: object |
   head.className = 'atlas-early-element-head';
   const icon = document.createElement('span');
   icon.className = 'material-symbols-outlined';
+  icon.setAttribute('aria-hidden', 'true');
   icon.textContent = ELEMENT_ICONS[el.type] ?? 'category';
   const title = document.createElement('h2');
   title.className = 'atlas-early-element-name';
   title.id = `atlas-early-element-${++seq}`;
-  title.textContent = nameOrUnnamed(el, { start: true });
+  // Unnamed, it takes the word of the world it comes from, not of a world open behind the overlay.
+  title.textContent = (typeof el.name === 'string' && el.name.trim()) || capitalise(theUnnamed(el.type, { world, supertype: el.supertype }));
   card.setAttribute('aria-labelledby', title.id);
   head.append(icon, title);
 
@@ -84,7 +89,7 @@ export function earlyElementCard(el: Element, worldName: string, world: object |
     text.className = 'atlas-field-value-drawn atlas-early-element-text';
     text.dataset.field = f.name;
     // A link to another element prints its label: what it names is not here yet.
-    text.innerHTML = markdownToHtml(f.text, { breaks: true, owLink: () => null });
+    text.innerHTML = markdownToHtml(f.text.length > EARLY_TEXT_MAX ? `${f.text.slice(0, EARLY_TEXT_MAX)}…` : f.text, { breaks: true, owLink: () => null });
     card.append(text);
   }
 

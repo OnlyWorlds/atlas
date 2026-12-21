@@ -66,7 +66,5 @@ describe('captureOpenWorld', () => {
     // A packet has no one type, and a type never outlives its link.
     expect(typed(`#/open/${ID}/elements/${EL}?type=location`).type).toBeNull();
     expect(typed(`#/open/${ID}`).type).toBeNull();
-    // The malformed writing link is refused from a live address bar too.
-    expect(typed(`#/open/${ID}/writing%20x`).world).toBe('');
   });
 });

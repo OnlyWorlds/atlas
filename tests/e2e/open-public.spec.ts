@@ -378,12 +378,14 @@ for (const tag of ['', ' @firefox']) {
     // No list has answered: the element was read by itself.
     await expect(card.locator('h2')).toHaveText('The kid');
     await expect(card).toContainText('He can neither read nor write.');
-    await expect(card).toContainText('The rest of "Blood Meridian" is still coming down.');
+    await expect(card).toContainText('The rest of "Blood Meridian" is on its way.');
     await expect(page.locator('[data-role="loading-status"]')).toHaveText('Asking OnlyWorlds for it…');
     letGo();
     await expect(page.locator('[data-role="loading-overlay"]')).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`/element/${KID}$`));
     await expect(page.locator('.atlas-middle-header')).toContainText('The kid');
+    // The one who was reading it by keyboard goes on from its name on its page.
+    await expect(page.locator('[data-role="element-name"]')).toBeFocused();
     expect(keel.keyed).toBe(0);
   });
 }
@@ -407,4 +409,35 @@ test('a link that does not say what its element is shows it as its own list land
   letGo();
   await expect(page).toHaveURL(new RegExp(`/element/${KID}$`));
   expect(alone).toEqual([]);
+});
+
+test('the overlay goes on saying it waits while lists already asked for land', async ({ page }) => {
+  await playKeel(page);
+  let turnedAway = false;
+  await page.route(`${V2}/**`, async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (/\/narrative\//.test(path) && !turnedAway) {
+      turnedAway = true;
+      return route.fulfill({ status: 429, headers: { 'Retry-After': '3', 'Access-Control-Expose-Headers': 'Retry-After' }, json: { error: { type: 'rate_limit_error', code: 'rate_limited', message: 'Slow down.', param: null } } });
+    }
+    if (/\/character\//.test(path)) await new Promise(r => setTimeout(r, 600));
+    await route.fallback();
+  });
+  await page.goto(`/#/open/${PUB}/element/${KID}`);
+  await page.locator('[data-modal="public-ask"] [data-action="open"]').click();
+  const status = page.locator('[data-role="loading-status"]');
+  await expect(status).toContainText('asked Atlas to wait');
+  // The character's list lands inside the wait: its element shows, and the line stays.
+  await expect(page.locator('[data-role="early-element"] h2')).toHaveText('The kid');
+  await expect(status).toContainText('asked Atlas to wait');
+  await expect(page).toHaveURL(new RegExp(`/element/${KID}$`), { timeout: 15_000 });
+});
+
+test('a card whose code does not load leaves the open as it was', async ({ page }) => {
+  await playKeel(page);
+  await page.route(/early-element/, route => route.abort());
+  await page.goto(`/#/open/${PUB}/element/${KID}?type=character`);
+  await page.locator('[data-modal="public-ask"] [data-action="open"]').click();
+  await expect(page).toHaveURL(new RegExp(`/element/${KID}$`));
+  await expect(page.locator('.atlas-middle-header')).toContainText('The kid');
 });

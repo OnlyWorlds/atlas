@@ -62,8 +62,8 @@ export const CHANGELOG: ChangelogRelease[] = [
     entries: [
       {
         id: 'large-public-world-sooner',
-        title: 'A large public world opens in about a third of the time',
-        body: 'Opening a view-only copy of a public world from its link is much quicker when the world is large. A world of about 22,000 elements that took over 30 seconds now opens in about 11 on the same computer.',
+        title: 'A large public world opens much sooner',
+        body: 'Opening a view-only copy of a public world from its link is much quicker when the world is large. A world of about 22,000 elements that took 25 to 33 seconds now opens in about 10 on the same computer.',
         tags: ['performance'],
       },
       {
