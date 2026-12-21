@@ -4,8 +4,8 @@
  * as text from a stranger, its links as their labels, and a line that says the
  * rest is not here; it takes the focus and gives it back.
  */
-import { afterEach, describe, expect, it } from 'vitest';
-import { EARLY_TEXT_MAX, earlyElementCard, earlyElementRestLine, earlyTextFields } from '../../src/ui/early-element';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EARLY_TEXT_MAX, earlyElementCard, earlyElementRestLine, earlyTextFields, handOnFromEarlyElement } from '../../src/ui/early-element';
 import { showLoadingOverlay } from '../../src/ui/loading-overlay';
 import type { Element } from '../../src/core/types';
 
@@ -16,6 +16,8 @@ const noai = (extra: Record<string, unknown> = {}): Element => ({
   image_url: 'https://example.com/a.png', elevation: 203, primary_power: '50b4e7cb-9e57-4f8f-9cd3-2d21e4d99ce1', x_note: 'kept out', ...extra,
 } as unknown as Element);
 
+// jsdom has no CSS.escape (the id is a UUID). For the whole file: the focus is watched for a second after its test.
+vi.stubGlobal('CSS', { escape: (v: string) => v });
 afterEach(() => { document.body.innerHTML = ''; });
 
 describe('the element shown early', () => {
@@ -57,6 +59,22 @@ describe('the element shown early', () => {
     expect(document.querySelector('.atlas-loading-panel')!.contains(card)).toBe(true);
     overlay.close();
     expect(document.activeElement).toBe(button);
+  });
+
+  it('the focus goes on from the card to the element\'s name, never from a place the person went to', async () => {
+    const drawn = () => new Promise(r => setTimeout(r, 60));
+    document.body.innerHTML = `<input id="search"><div class="atlas-middle"><div><h1 data-role="element-name">Noai</h1><div class="atlas-middle-body" data-element-id="${EL}"></div></div></div>`;
+    const search = document.querySelector<HTMLInputElement>('#search')!;
+    const card = earlyElementCard(noai(), 'Sikelia', null);
+    document.body.append(card);
+    search.focus();
+    handOnFromEarlyElement(EL);
+    await drawn();
+    expect(document.activeElement).toBe(search);
+    card.focus();
+    handOnFromEarlyElement(EL);
+    await drawn();
+    expect(document.activeElement).toBe(document.querySelector('[data-role="element-name"]'));
   });
 
   it('nothing is shown on an overlay already closed', () => {

@@ -284,11 +284,7 @@ async function buildAndOpen(id: string, name: string, toasts: ToastManager, ctx:
     if (out.kind !== 'copied' && out.kind !== 'already') return;
     const entry = getState().registry.worlds.find(w => w.id === out.worldId);
     const opened = await activateWorld(out.worldId, toasts);
-    // The person was reading the element on the overlay: the focus goes on to its name on its page.
-    if (opened && shown) {
-      const { elementPageHeading, focusArrival } = await import('../ui/focus-arrival');
-      focusArrival(elementPageHeading(shown));
-    }
+    if (opened && shown) (await import('../ui/early-element').catch(() => null))?.handOnFromEarlyElement(shown);
     if (opened && out.kind === 'copied' && entry?.copy_of) {
       toasts.success(openedCopyLine(entry.name, entry.copy_of));
     }

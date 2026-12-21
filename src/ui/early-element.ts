@@ -15,6 +15,7 @@ import { humanizeFieldName } from '../core/field-name';
 import { capitalise, supertypeWord, theUnnamed, typeName } from '../core/type-words';
 import type { Element } from '../core/types';
 import { sectionsFor } from '../editor/field-schema';
+import { elementPageHeading, focusArrival } from './focus-arrival';
 
 /** Said under the element: the world itself is not here yet. True while it downloads and while it opens. */
 export function earlyElementRestLine(worldName: string): string {
@@ -98,4 +99,19 @@ export function earlyElementCard(el: Element, worldName: string, world: object |
   rest.textContent = earlyElementRestLine(worldName);
   card.append(rest);
   return card;
+}
+
+/**
+ * The world is open and the overlay about to go: who was reading the card goes
+ * on from the element's name on its page. A person who has moved the focus out
+ * of the card keeps their place. The open is done, so a fault here is only logged.
+ */
+export function handOnFromEarlyElement(id: string): void {
+  const at = document.activeElement;
+  if (at && at !== document.body && !at.closest('[data-role="early-element"]')) return;
+  try {
+    focusArrival(elementPageHeading(id));
+  } catch (err) {
+    console.warn('[early-element] the focus was not handed on:', err); // raw-error-ok: a console record
+  }
 }
