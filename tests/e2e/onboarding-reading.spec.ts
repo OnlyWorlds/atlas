@@ -328,13 +328,26 @@ test('a world brought in whole: Home\'s picture, no note; its centre opens the W
   expect(await liveGraphs(page)).toBe(1);
 
   // Three rebuilds of Home (what the world says moved each time): one live graph after them.
+  // The write and the redraw are two calls, each answering with a plain value: this
+  // step once failed as "Execution context was destroyed, most likely because of a
+  // navigation", which is the runner's wording for any protocol error, on a page that
+  // never navigated. If it fails again, the half that failed and these lines name it.
+  page.on('crash', () => console.log('[onboarding-reading] the page crashed'));
+  page.on('framenavigated', f => { if (f === page.mainFrame()) console.log(`[onboarding-reading] the main frame navigated: ${f.url()}`); });
   for (const d of ['one', 'two', 'three']) {
-    await page.evaluate(async ({ id, d }) => {
-      const api = (window as any).__atlasTestApi;
-      const store = api.getActiveStore();
+    const wrote = await page.evaluate(async ({ id, d }) => {
+      const store = (window as any).__atlasTestApi.getActiveStore();
       await store.updateElement(id, { description: d });
-      api.patchData(await store.listElements());
+      return d;
     }, { id: keep, d });
+    expect(wrote).toBe(d);
+    const listed = await page.evaluate(async () => {
+      const api = (window as any).__atlasTestApi;
+      const all = await api.getActiveStore().listElements();
+      api.patchData(all);
+      return all.length;
+    });
+    expect(listed).toBeGreaterThan(0);
     await expect(picture).toBeVisible();
   }
   expect(await liveGraphs(page)).toBe(1);
