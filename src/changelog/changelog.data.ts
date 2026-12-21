@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.120',
+    date: '2026-12-21',
+    theme: 'A download a screen reader can follow',
+    entries: [
+      {
+        id: 'download-said-aloud',
+        title: 'A screen reader hears a world come down',
+        body: 'While a world downloads or opens, a screen reader now hears what is happening: which world, that it is downloading, any wait and how long, and when it opens. A count that moves is said once.',
+        tags: ['accessibility'],
+      },
+      {
+        id: 'account-tokens-link',
+        title: 'The account tokens link opens on account tokens',
+        body: 'In Settings, under "I have an account token", the link to onlyworlds.com now opens the part of your account settings where tokens are made.',
+        tags: ['account', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.125.119',
     date: '2026-12-21',
     theme: 'Sooner into a large public world',

@@ -7,6 +7,10 @@
  * already serialize on the activation chain — the overlay makes the "don't
  * click other worlds right now" contract visible instead of mysterious.
  *
+ * A screen reader hears it too (`data-role="loading-said"`): the title with the
+ * first line, then each new kind of line once. A count that moves, or a type
+ * named in turn, is the same line as before and is not said again.
+ *
  * Usage:
  *   const overlay = showLoadingOverlay('Opening Emberwatch');
  *   overlay.update('Downloading 47 of 412 elements…');
@@ -24,6 +28,12 @@ export interface LoadingOverlayHandle {
   close(): void;
 }
 
+/** Let the page take the empty live region in before the first words go into it, or they are not read out. */
+export const SAY_FIRST_AFTER_MS = 150;
+
+/** A line without what only ticks on in it: its numbers, and a part after a middle dot. */
+const kindOfLine = (status: string): string => status.replace(/ · [^…]*/, '').replace(/[\d.,]+/g, '#');
+
 export function showLoadingOverlay(title: string): LoadingOverlayHandle {
   const overlay = document.createElement('div');
   overlay.className = 'atlas-loading-overlay';
@@ -33,6 +43,7 @@ export function showLoadingOverlay(title: string): LoadingOverlayHandle {
       <span class="atlas-loading-spinner"></span>
       <div class="atlas-loading-title"></div>
       <div class="atlas-loading-status" data-role="loading-status"></div>
+      <div class="atlas-loading-said" data-role="loading-said" role="status"></div>
     </div>
   `;
   overlay.querySelector('.atlas-loading-title')!.textContent = title;
@@ -42,13 +53,20 @@ export function showLoadingOverlay(title: string): LoadingOverlayHandle {
   overlay.classList.add('visible');
 
   const statusEl = overlay.querySelector<HTMLElement>('[data-role="loading-status"]')!;
+  const saidEl = overlay.querySelector<HTMLElement>('[data-role="loading-said"]')!;
   let closed = false;
+  /** The kind of line said last; null until the first words are in. */
+  let said: string | null = null;
+  const say = (words: string): void => { said = kindOfLine(statusEl.textContent ?? ''); saidEl.textContent = words; };
+  const first = setTimeout(() => say([title, statusEl.textContent].filter(Boolean).join('. ')), SAY_FIRST_AFTER_MS);
   let below: HTMLElement | null = null;
   /** Where the focus was, under the overlay, before what is shown below took it. */
   let before: Element | null = null;
   return {
     update(status: string): void {
-      if (!closed) statusEl.textContent = status;
+      if (closed) return;
+      statusEl.textContent = status;
+      if (said !== null && kindOfLine(status) !== said) say(status);
     },
     showBelow(node: HTMLElement): void {
       if (closed) return;
@@ -71,6 +89,7 @@ export function showLoadingOverlay(title: string): LoadingOverlayHandle {
     close(): void {
       if (closed) return;
       closed = true;
+      clearTimeout(first);
       // The focus goes back where it was, unless something took it meanwhile or that place is gone.
       if (below?.contains(document.activeElement) && before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
       overlay.classList.remove('visible');
