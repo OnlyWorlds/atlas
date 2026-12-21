@@ -115,7 +115,8 @@ test('the finale offers Keep, Save it to a folder and Start fresh; Keep makes th
   // await (contract §2.3, invariant 10): the spy records the call's moment.
   await page.evaluate(() => {
     (window as any).__persistCalls = [];
-    navigator.storage.persist = () => {
+    // On the prototype: WebKit drops one set on navigator.storage at a garbage collection.
+    Object.getPrototypeOf(navigator.storage).persist = () => {
       (window as any).__persistCalls.push(document.querySelector('[data-modal="keep-tour-world"]') ? 'late' : 'in-click');
       return new Promise(() => {}); // Firefox: may never settle
     };
