@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.119',
+    date: '2026-12-21',
+    theme: 'A large public world opens sooner',
+    entries: [
+      {
+        id: 'large-public-world-sooner',
+        title: 'A large public world opens in about a third of the time',
+        body: 'Opening a view-only copy of a public world from its link is much quicker when the world is large. A world of about 22,000 elements that took over 30 seconds now opens in about 11 on the same computer.',
+        tags: ['performance'],
+      },
+    ],
+  },
+  {
     version: '1.125.118',
     date: '2026-12-21',
     theme: 'Back to Home keeps your place',

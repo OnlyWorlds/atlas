@@ -86,7 +86,8 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 - `src/store/fs-utils.ts`: `writeJsonAtomic` (ONE writable + read-back verify, busy files retried about 2 s; conv. 123), slugify / elementFilename / validElementFilenames / `sameFsName` (the File-naming contract, the names and the fold from the SDK, conv. 201).
 - `src/store/scrub-links.ts`: a delete removes the dead ids from every link (conv. 101).
 - `src/store/world-tree.ts`: a world as a tree of files: `isTransientPath` (the ONE skip predicate), `walkWorld`, `copyWorldTree` (byte copy, the move token first, `world.json` last), `verifyWorldTree`, `unportableName`, `worldFileName` (1.17, conv. 129).
-- `src/store/memory-dir.ts`: a directory in memory shaped like the File System Access handles; the demo copy's scratch (Firefox pays about 47 ms per OPFS write).
+- `src/store/file-index.ts`: the FolderStore's id-to-file index with the names it holds kept beside it, so a new file's "who holds this name" (conv. 201) is one lookup, not a walk of the world. Unit `tests/unit/file-index.test.ts`.
+- `src/store/memory-dir.ts`: a directory in memory shaped like the File System Access handles; the demo copy's scratch (Firefox pays about 47 ms per OPFS write). `peekFile` reads a file's text without a landing world making a `File` for it.
 - `src/store/world-file.ts`: the world file: `collectWorldFiles` (the portable copy: no `api`, no sync files, no transient file), `zipWorld`, `portableStamps`/`sameStamps` (the two-walk torn check), `readWorldZip` (the reader that refuses before anything is written). fflate, a lazy chunk.
 - `src/store/rekey.ts`: THE RE-KEY KERNEL: journaled new ids, recovery, `rollbackRekey` (conv. 105).
 - `src/store/rekey-body.ts`: `rekeyBody`, the reference id transform (chips, `ow://`, page blocks; conv. 106).

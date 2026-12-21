@@ -6,7 +6,7 @@
  * landing without turning it.
  */
 import { describe, expect, it } from 'vitest';
-import { memoryDirectory } from '../../src/store/memory-dir';
+import { memoryDirectory, peekFile } from '../../src/store/memory-dir';
 import { forgetLanding, hasLandingMarker, landingLockHeld, liveLanding, onLandingFailed, startLanding } from '../../src/store/land-behind';
 import { FsFolderStore } from '../../src/store/folder-store-fs';
 import { DownloadCancelledError } from '../../src/sync/initial-download';
@@ -316,6 +316,24 @@ describe('the contract gate\'s probes', () => {
     expect(f instanceof Blob).toBe(true);
     expect(f.type).toBe('image/png');
     expect(await f.text()).toBe('PNG');
+  });
+
+  it('a peek reads the same text, size and stamp with no Blob made, and disk\'s own after the turn', async () => {
+    const mem = memoryDirectory('mem');
+    for (const name of ['a.json', 'world.json']) {
+      const w = await (await mem.getFileHandle(name, { create: true })).createWritable();
+      await w.write('{"name":"Zo\u00eb"}');
+      await w.close();
+    }
+    const landing = await startLanding('peek-world', mem, memoryDirectory('disk'));
+    const handle = await landing.root.getFileHandle('a.json');
+    const whole = await handle.getFile();
+    const peeked = await peekFile(handle);
+    expect(whole).toBeInstanceOf(Blob);
+    expect(peeked).not.toBeInstanceOf(Blob);
+    expect([await peeked.text(), peeked.size, peeked.lastModified]).toEqual([await whole.text(), whole.size, whole.lastModified]);
+    await landing.landed;
+    expect(await (await peekFile(handle)).text()).toBe(await whole.text());
   });
 
   it('G10: opening the store alone is no unsaved change; an element is', async () => {

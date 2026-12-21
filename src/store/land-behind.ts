@@ -391,6 +391,11 @@ class LandingFileHandle {
     return (await this.l.dirAt(this.path.slice(0, -1), phase)).getFileHandle(this.name);
   }
 
+  /** The file for a read of its text only (`peekFile`): memory's own, no Blob made. */
+  async peek(): Promise<File | MemoryFile> {
+    return (await this.fileIn(this.l.phase)).getFile() as Promise<File | MemoryFile>;
+  }
+
   async getFile(): Promise<File> {
     const f: File | MemoryFile = await (await this.fileIn(this.l.phase)).getFile() as File | MemoryFile;
     // Memory's file is no Blob; a map's picture makes an object URL of what this answers (gate G4).

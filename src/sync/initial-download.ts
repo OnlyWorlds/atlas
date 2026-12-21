@@ -124,11 +124,10 @@ export async function initialDownloadAll(
    * Into browser storage a full origin is fatal (contract §2.2):
    * rethrow the first `QuotaExceededError` instead of recording it and
    * writing on over 0-byte files.
-   * `listConcurrency`: type lists at once (6 by default). The public reader
-   * walks one at a time, so the first failed type stops the walk and no
-   * other list is in flight behind a 429.
+   * `listOrder`: the order the type lists are asked in (every type, once);
+   * what is written keeps the canonical order.
    */
-  opts: { stopOnQuota?: boolean; listConcurrency?: number } = {},
+  opts: { stopOnQuota?: boolean; listOrder?: readonly ElementType[] } = {},
 ): Promise<InitialDownloadResult> {
   // ---- List phase: gather all records per type so we know the total ----
   // Type walks run concurrently in a bounded pool (2026-07-19):
@@ -140,16 +139,19 @@ export async function initialDownloadAll(
   // behavior.
   const recordsByType = new Map<ElementType, Array<{ id: string; updated_at: string } & Record<string, unknown>>>();
   let total = 0;
-  const LIST_CONCURRENCY = Math.max(1, opts.listConcurrency ?? 6);
+  const LIST_CONCURRENCY = 6;
+  const listOrder = opts.listOrder ?? ALL_ELEMENT_TYPES;
   let nextType = 0;
+  let listFailed = false;
   const listWorker = async () => {
-    while (nextType < ALL_ELEMENT_TYPES.length) {
+    while (nextType < listOrder.length) {
       // A stop during listing ends the listing; `finish` still writes every
-      // type already listed below.
-      if (shouldStop()) return;
-      const type = ALL_ELEMENT_TYPES[nextType++];
+      // type already listed below. A failed type ends it too: no list starts
+      // for a download that is already lost.
+      if (listFailed || shouldStop()) return;
+      const type = listOrder[nextType++];
       onProgress?.({ done: 0, total: 0, currentType: type, phase: 'list' });
-      const records = await adapter.listElements(type);
+      const records = await adapter.listElements(type).catch(err => { listFailed = true; throw err; });
       recordsByType.set(type, records);
       total += records.length;
     }
@@ -164,7 +166,7 @@ export async function initialDownloadAll(
   let done = 0;
   const failures: PerElementFailure[] = [];
 
-  let stoppedEarly = nextType < ALL_ELEMENT_TYPES.length;
+  let stoppedEarly = nextType < listOrder.length;
   outer: for (const type of orderedTypes) {
     const records = recordsByType.get(type)!;
     for (const record of records) {

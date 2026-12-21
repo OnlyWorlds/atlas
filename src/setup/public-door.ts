@@ -15,10 +15,10 @@
  *   3  The ask's Open checks again (the tour, the sign-in it was asked
  *      under, a copy made meanwhile), then builds under a Web Lock per world
  *      across tabs, looking for a copy once more inside it: the whole world
- *      through the keyless reader, one type at a time and paced on keel's
- *      429, whole by keel's own counts, as a world file in memory
- *      (`buildWorldFile`), opened as a view-only copy beside nothing
- *      (`openWorldFile(bytes, { asCopy: true })`, conv. 177): a fresh world
+ *      through the keyless reader, paced on keel's 429, whole by keel's own
+ *      counts, as a world file's files in memory (`buildWorldFiles`),
+ *      opened as a view-only copy beside nothing
+ *      (`openWorldFiles(files, { asCopy: true })`, conv. 177): a fresh world
  *      id, `snapshot_of`, `writable: false`, never online.
  *
  * Nothing is written before Open, and nothing goes up, ever
@@ -32,7 +32,7 @@ import type { WorldRegistryEntry, WorldsRegistry } from '../core/types';
 import type { ToastManager } from '../ui/toast-manager';
 import { PublicWaitsSpent, PublicWorldReader, isPublicClosed, isPublicNotFound, type PublicReaderOpts, type PublicWorld } from '../sync/public-reader';
 import { adoptStoredRegistry } from '../registry/registry';
-import { buildWorldFile, notWholeLine } from './demo-copy';
+import { buildWorldFiles, notWholeLine } from './demo-copy';
 import { requestPersistOnFirstBrowserWorld } from './world-parent';
 import { copyDay, openedCopyLine } from '../core/world-copy';
 import { PublicAskModal } from '../ui/public-ask-modal';
@@ -220,21 +220,20 @@ async function buildAndOpen(id: string, name: string, toasts: ToastManager, ctx:
       // The wait is over: the line no longer says to wait.
       onResume: () => overlay.update('Asking OnlyWorlds for it…'),
     });
-    const built = await buildWorldFile({
+    const built = await buildWorldFiles({
       worldId: id,
       client: reader,
       fallbackName: name,
       read: () => reader.readWorld(),
       exportedAs: { ...PUBLIC_EXPORTED_AS },
       requireCounts: true,
-      listConcurrency: 1,
       onProgress: p => { if (p.phase === 'write') overlay.update(progressLine(p)); },
     });
-    if (built.kind !== 'file') return;
-    overlay.update(`Opening ${built.name}…`);
-    const { openWorldFile } = await import('./world-file-open');
+    if (built.kind !== 'files') return;
+    overlay.update(`Opening ${built.world.worldName}…`);
+    const { openWorldFiles } = await import('./world-file-open');
     const { activateWorld } = await import('../sidebar/worlds-sidebar');
-    const out = await openWorldFile(built.bytes, { asCopy: true });
+    const out = await openWorldFiles(built.world, { asCopy: true });
     if (out.kind !== 'copied' && out.kind !== 'already') return;
     const entry = getState().registry.worlds.find(w => w.id === out.worldId);
     const opened = await activateWorld(out.worldId, toasts);

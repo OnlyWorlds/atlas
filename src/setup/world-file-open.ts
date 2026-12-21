@@ -27,7 +27,7 @@ import { isBrowserWorld, removeBrowserWorldDir } from '../core/browser-worlds';
 import { clearedOwnTwin, isQuotaError, openBrowserMake, withWorldLock, worldAlreadyHere } from '../core/browser-home';
 import { createLocalWorld, saveRegistry, updateWorldEntry } from '../registry/registry';
 import type { WorldRegistryEntry, WorldsRegistry } from '../core/types';
-import type { WorldFileEntry } from '../store/world-file';
+import type { ReadWorld, WorldFileEntry } from '../store/world-file';
 import { diskApiBlock } from '../core/seat';
 import { DownloadCancelledError } from '../sync/initial-download';
 import { memoryDirectoryWith } from '../store/memory-dir';
@@ -174,7 +174,15 @@ async function landFiles(make: { dir: string; handle: FileSystemDirectoryHandle 
 /** Open a world file's bytes. Refusals throw a `PlainError`, having written nothing. */
 export async function openWorldFile(bytes: Uint8Array, opts: OpenWorldFileOpts = {}): Promise<OpenWorldFileOutcome> {
   const { readWorldZip } = await import('../store/world-file');
-  const read = readWorldZip(bytes, opts.readLimits);
+  return openWorldFiles(readWorldZip(bytes, opts.readLimits), opts);
+}
+
+/**
+ * Open a world's files as the reader hands them over, when Atlas made them
+ * itself in this call (a public world's copy): the same road, with no zip
+ * written and read back in between.
+ */
+export async function openWorldFiles(read: ReadWorld, opts: OpenWorldFileOpts = {}): Promise<OpenWorldFileOutcome> {
   // A fresh world is keyed by its fresh id from here on: its directory, its handle, this tab's set and the lock.
   const key = opts.fresh ? crypto.randomUUID() : read.worldId;
   if (opening.has(key)) throw new PlainError('This world file is already opening.');

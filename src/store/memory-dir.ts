@@ -93,6 +93,18 @@ export class MemoryFileHandle {
   async isSameEntry(other: unknown): Promise<boolean> { return other === this; }
 }
 
+/**
+ * A file's text, size and stamp, for a read that hands the file to nobody. A
+ * browser world still landing (`land-behind.ts`) answers `getFile()` with a
+ * real `File`, a Blob made per call; made for each element of a large world
+ * only to read its text, those cost seconds. Its handles answer this with the
+ * memory's own file; every other handle answers with `getFile()`.
+ */
+export function peekFile(handle: FileSystemFileHandle): Promise<Pick<File, 'text' | 'size' | 'lastModified'>> {
+  const h = handle as FileSystemFileHandle & { peek?: () => Promise<Pick<File, 'text' | 'size' | 'lastModified'>> };
+  return typeof h.peek === 'function' ? h.peek() : h.getFile();
+}
+
 export class MemoryDirHandle {
   readonly kind = 'directory';
   private readonly children = new Map<string, MemoryDirHandle | MemoryFileHandle>();
