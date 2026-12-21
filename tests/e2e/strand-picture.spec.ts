@@ -380,6 +380,38 @@ for (const tag of ['', ' @firefox']) {
     await drawn(13);
   });
 
+  test(`Back has the focus when Home's charts read answers after Home is left${tag}`, async ({ page }) => {
+    // Home reads its saved charts as it opens and draws again on the answer. An answer that came once Home was
+    // left drew that Home once more and spent the focus the press had asked for: Back focused nothing (a press
+    // soon after a Back, Firefox on CI, twice). Here the read is held until the map has landed.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const wid = await wholeStrand(page, { map: true });
+    const link = page.locator('[data-role="home-strand"] [data-strand-key="line:location:pin-map"]');
+    await page.evaluate(async () => {
+      const { getActiveStore } = await import('/src/core/active-store.ts');
+      const store = getActiveStore() as any;
+      const read = store.readCharts.bind(store);
+      const w = window as any;
+      w.__chartsAsked = 0;
+      store.readCharts = async () => {
+        w.__chartsAsked++;
+        await new Promise<void>(res => { w.__answerCharts = res; });
+        delete store.readCharts; // the next Home reads as ever
+        return read();
+      };
+    });
+    await reopenHome(page, wid);
+    await expect.poll(() => page.evaluate(() => (window as any).__chartsAsked)).toBe(1);
+    await link.click();
+    await expect.poll(() => page.evaluate(() => window.location.hash)).toBe(`#/w/${wid}/map/${MAP}/element/${L}`);
+    await expect(page.locator('.atlas-world-home')).toHaveCount(0);
+    await page.evaluate(() => (window as any).__answerCharts());
+    await page.waitForTimeout(200); // the late answer has had its turn
+    await page.goBack();
+    await expect(page.locator('.atlas-world-home')).toBeVisible();
+    await expect(link, 'Back after a late charts read').toBeFocused();
+  });
+
   test(`the strand's links that go somewhere are heard as links, Enter opens one, and Create a map stays a button${tag}`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const wid = await wholeStrand(page, { map: true });
