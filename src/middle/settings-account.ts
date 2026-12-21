@@ -21,7 +21,7 @@ import { AccountClient, accountErrorMessage } from '../sync/account-client';
 import { OwV2Error } from '../sync/ow-v2-client-adapter';
 import { classifyError, problemFor } from '../core/problems';
 import { CANNOT_REACH_LINE } from '../setup/key-check-errors';
-import { OW_SETTINGS_URL, noAccountYetHtml } from '../core/ow-site';
+import { OW_ACCOUNT_TOKENS_URL, OW_SETTINGS_URL, noAccountYetHtml } from '../core/ow-site';
 import { signInWithPassword, passwordSignInLine } from '../sync/password-sign-in';
 import { keepSignIn } from '../sync/after-sign-in';
 import { revokeAtlasToken } from '../sync/token-revoke';
@@ -154,7 +154,7 @@ function renderAccountTokenBlock(reg: WorldsRegistry): string {
                  autocomplete="off" spellcheck="false" aria-label="Account token" />
           <button type="button" class="atlas-btn-primary" data-action="account-sign-in"${signingIn === 'token' ? ' disabled' : ''}>${signingIn === 'token' ? 'Checking…' : 'Sign in'}</button>
         </div>
-        <p class="atlas-settings-hint">Made on onlyworlds.com, in <a class="atlas-settings-link atlas-link-inline" data-link="account-tokens" href="${OW_SETTINGS_URL}" target="_blank" rel="noopener">Account settings</a> under Account tokens.</p>
+        <p class="atlas-settings-hint">Made on onlyworlds.com, in <a class="atlas-settings-link atlas-link-inline" data-link="account-tokens" href="${OW_ACCOUNT_TOKENS_URL}" target="_blank" rel="noopener">Account settings</a> under Account tokens.</p>
       </details>
     </div>
   `;

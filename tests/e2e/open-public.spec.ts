@@ -430,6 +430,8 @@ test('the overlay goes on saying it waits while lists already asked for land', a
   // The character's list lands inside the wait: its element shows, and the line stays.
   await expect(page.locator('[data-role="early-element"] h2')).toHaveText('The kid');
   await expect(status).toContainText('asked Atlas to wait');
+  // A screen reader hears the wait and its length.
+  await expect(page.getByRole('status').filter({ hasText: 'asked Atlas to wait 3 seconds' })).toHaveCount(1);
   await expect(page).toHaveURL(new RegExp(`/element/${KID}$`), { timeout: 15_000 });
 });
 

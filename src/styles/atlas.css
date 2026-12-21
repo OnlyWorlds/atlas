@@ -3737,6 +3737,16 @@ button.atlas-element-sync-dot {
   min-height: 16px;
 }
 
+/* The same lines for a screen reader, each kind once; out of the panel's flow and its gaps. */
+.atlas-loading-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* Something to read under the status line (`showBelow`): the element an open
    link names, while the rest of its world comes down. It scrolls inside the
    panel, so the title and the count stay in view. */

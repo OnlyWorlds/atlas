@@ -11,6 +11,8 @@ export const OW_SIGNUP_URL = 'https://www.onlyworlds.com/accounts/signup/';
 export const OW_PIN_URL = 'https://www.onlyworlds.com/account/settings/pin';
 /** The website's Account settings page: World PIN and Account tokens live there (keel portal/urls.py). */
 export const OW_SETTINGS_URL = 'https://www.onlyworlds.com/account/settings';
+/** Its part for account tokens: the page shows one part at a time. */
+export const OW_ACCOUNT_TOKENS_URL = `${OW_SETTINGS_URL}#account-tokens`;
 /** The OnlyWorlds app made for a phone (#279): a phone visitor hears of it from the first screen and help. */
 export const LANTERN_URL = 'https://lantern.onlyworlds.com';
 
