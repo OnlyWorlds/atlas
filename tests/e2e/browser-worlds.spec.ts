@@ -192,14 +192,16 @@ test('@firefox the create dialog says the world lives in this browser, and makes
   // must not wait on it. Pinned here as a promise that never settles.
   await page.evaluate(() => {
     (window as any).__persistCalls = 0;
-    (navigator.storage as any).persist = () => { (window as any).__persistCalls++; return new Promise(() => {}); };
+    // On the prototype: WebKit gives navigator.storage a new object after a garbage collection, and a
+    // stand-in set on the old one goes with it, the real persist() then uncounted (1 run in 12).
+    Object.getPrototypeOf(navigator.storage).persist = () => { (window as any).__persistCalls++; return new Promise(() => {}); };
   });
   await openCreate(page);
   await expect(page.locator('[data-modal="create-world"] .atlas-where-row')).toHaveCount(0);
   await expect(page.locator('[data-modal="create-world"] [data-role="where-browser"]')).toHaveText('It lives in this browser.');
   await page.fill('[data-modal="create-world"] input[name="world-name"]', 'Hollow Reach');
   // The ask is gated on no browser world in the registry (keepsABrowserWorld): its worlds just
-  // before the click go into the failure's words, for a first-try red in WebKit (1 of 12 runs).
+  // before the click go into the failure's words.
   const before = await page.evaluate(async () => {
     const { getState } = await import('/src/core/state.ts');
     return getState().registry.worlds.map((w: any) => ({ name: w.name, key: w.folder?.handle_key ?? null, cleared: w.cleared_at ?? null, demo: w.demo ?? null }));
