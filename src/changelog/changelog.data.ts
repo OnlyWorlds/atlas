@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.118',
+    date: '2026-12-21',
+    theme: 'Back to Home keeps your place',
+    entries: [
+      {
+        id: 'back-to-home-focus',
+        title: 'Back to Home puts the focus on the link you pressed',
+        body: 'Going from a link on Home to a map or a page and back, the keyboard focus returns to that link. When the link was pressed right after Home opened, the focus was sometimes lost, and a keyboard or a screen reader started again from the top of the page.',
+        tags: ['fix'],
+      },
+    ],
+  },
+  {
     version: '1.125.117',
     date: '2026-12-20',
     theme: 'A message that stays where it showed',
