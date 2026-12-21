@@ -48,7 +48,7 @@ export function openHashOfAddress(text: string): { hash: string } | { refused: s
   if (r.worldIsSlug) return { refused: /^[0-9a-f]{8}-/i.test(r.world ?? '') ? ADDRESS_BROKEN_LINE : ADDRESS_SLUG_LINE };
   if (!r.world) return { refused: ADDRESS_NO_WORLD_LINE };
   if (!UUID_RE.test(r.world) || (r.id && !UUID_RE.test(r.id))) return { refused: ADDRESS_BROKEN_LINE };
-  return { hash: r.id ? `#/open/${r.world}/element/${r.id}` : `#/open/${r.world}` };
+  return { hash: r.id ? `#/open/${r.world}/element/${r.id}${r.type ? `?type=${encodeURIComponent(r.type)}` : ''}` : `#/open/${r.world}` };
 }
 
 /** A paste lands in a field the person is typing in: the field takes it, never the door. */

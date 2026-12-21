@@ -38,11 +38,12 @@ const NARRATIVES = [
   ...[3, 0, 5, 1, 4, 2].map(i => narr(SCENE_IDS[i], SCENES[i], 'Scene', CH1, i + 1)),
   narr('01a1b17c-f4a2-722c-bce6-c9aa9d92ca06', "The father's telling", 'Telling', SCENE_IDS[1], 1),
 ];
-const CHARACTERS = [{ id: '01a1b17c-0000-7000-8000-000000000001', type: 'character', name: 'The kid', updated_at: T, created_at: T }];
+const KID = '01a1b17c-0000-7000-8000-000000000001';
+const CHARACTERS = [{ id: KID, type: 'character', name: 'The kid', supertype: 'Runaway', description: 'He can neither read nor write.', updated_at: T, created_at: T }];
 
 interface Keel { worldReads: number; lists: number; keyed: number; requests: Array<{ method: string; url: string; key: boolean }> }
 
-async function playKeel(page: Page, opts: { ownerRows?: boolean; readerOff?: boolean } = {}): Promise<Keel> {
+async function playKeel(page: Page, opts: { ownerRows?: boolean; readerOff?: boolean; holdLists?: Promise<void> } = {}): Promise<Keel> {
   const keel: Keel = { worldReads: 0, lists: 0, keyed: 0, requests: [] };
   const noStore = { 'Cache-Control': 'no-store' };
   const notFound = (route: Route) => route.fulfill({ status: 404, headers: noStore, json: { error: { type: 'not_found', code: 'not_found', message: 'World not found.', param: null } } });
@@ -70,9 +71,14 @@ async function playKeel(page: Page, opts: { ownerRows?: boolean; readerOff?: boo
           counts: { total: NARRATIVES.length + CHARACTERS.length, types: { narrative: NARRATIVES.length, character: CHARACTERS.length } },
         } });
       }
-      keel.lists++;
-      const type = path.split('/').filter(Boolean)[0];
+      const [type, one] = path.split('/').filter(Boolean);
       const data = type === 'narrative' ? NARRATIVES : type === 'character' ? CHARACTERS : [];
+      if (one) {
+        const el = data.find(e => e.id === one);
+        return el ? route.fulfill({ headers: noStore, json: el }) : notFound(route);
+      }
+      keel.lists++;
+      await opts.holdLists;
       return route.fulfill({ headers: noStore, json: { data, has_more: false, next_cursor: null } });
     }
     keel.keyed++;
@@ -359,4 +365,46 @@ test('the public ask\'s Sign in opens the sign-in card, named, with nothing made
   await expect(page.locator('input[name="account-login"]')).toHaveCount(0);
   expect(keel.lists).toBe(0);
   expect((await copies(page)).worlds).toBe(0);
+});
+
+for (const tag of ['', ' @firefox']) {
+  test(`a link to one element shows it while the rest of the world comes down, then opens on its page${tag}`, async ({ page }) => {
+    let letGo = (): void => {};
+    const keel = await playKeel(page, { holdLists: new Promise<void>(r => { letGo = r; }) });
+    await page.goto(`/#/open/${PUB}/element/${KID}?type=character`);
+    await page.locator('[data-modal="public-ask"] [data-action="open"]').click();
+    const card = page.locator('[data-role="loading-overlay"] [data-role="early-element"]');
+    await expect(card).toBeVisible();
+    // No list has answered: the element was read by itself.
+    await expect(card.locator('h2')).toHaveText('The kid');
+    await expect(card).toContainText('He can neither read nor write.');
+    await expect(card).toContainText('The rest of "Blood Meridian" is still coming down.');
+    await expect(page.locator('[data-role="loading-status"]')).toHaveText('Asking OnlyWorlds for it…');
+    letGo();
+    await expect(page.locator('[data-role="loading-overlay"]')).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/element/${KID}$`));
+    await expect(page.locator('.atlas-middle-header')).toContainText('The kid');
+    expect(keel.keyed).toBe(0);
+  });
+}
+
+test('a link that does not say what its element is shows it as its own list lands', async ({ page }) => {
+  await playKeel(page);
+  // Every list but the character's waits; without a type nothing is read by itself.
+  let letGo = (): void => {};
+  const held = new Promise<void>(r => { letGo = r; });
+  const alone: string[] = [];
+  await page.route(`${V2}/**`, async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.includes(KID)) alone.push(path);
+    if (!/\/(world|character)\//.test(path)) await held;
+    await route.fallback();
+  });
+  await page.goto(`/#/open/${PUB}/element/${KID}`);
+  await page.locator('[data-modal="public-ask"] [data-action="open"]').click();
+  await expect(page.locator('[data-role="early-element"] h2')).toHaveText('The kid');
+  await expect(page.locator('[data-role="loading-status"]')).toHaveText(`Downloading 1 of ${NARRATIVES.length + 1} elements…`);
+  letGo();
+  await expect(page).toHaveURL(new RegExp(`/element/${KID}$`));
+  expect(alone).toEqual([]);
 });

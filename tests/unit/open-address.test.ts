@@ -19,10 +19,10 @@ const SITE = 'https://www.onlyworlds.com/w/';
 describe('a pasted OnlyWorlds address', () => {
   it('the site link to a world, and to an element, is the door\'s hash', () => {
     expect(openHashOfAddress(`${SITE}${WORLD}`)).toEqual({ hash: `#/open/${WORLD}` });
-    expect(openHashOfAddress(`${SITE}${WORLD}/character/${EL}`)).toEqual({ hash: `#/open/${WORLD}/element/${EL}` });
+    expect(openHashOfAddress(`${SITE}${WORLD}/character/${EL}`)).toEqual({ hash: `#/open/${WORLD}/element/${EL}?type=character` });
   });
   it('the ow:// text form with its world reads the same', () => {
-    expect(openHashOfAddress(`ow://${WORLD}/location/${EL}`)).toEqual({ hash: `#/open/${WORLD}/element/${EL}` });
+    expect(openHashOfAddress(`ow://${WORLD}/location/${EL}`)).toEqual({ hash: `#/open/${WORLD}/element/${EL}?type=location` });
     expect(openHashOfAddress(`ow://${WORLD}`)).toEqual({ hash: `#/open/${WORLD}` });
   });
   it('the hash is one the door takes, at the element', () => {
@@ -32,14 +32,14 @@ describe('a pasted OnlyWorlds address', () => {
     expect(takePendingOpenElements()).toEqual([EL]);
   });
   it('found inside a message, without the punctuation after it', () => {
-    expect(openHashOfAddress(`Look at her (${SITE}${WORLD}/character/${EL}).`)).toEqual({ hash: `#/open/${WORLD}/element/${EL}` });
+    expect(openHashOfAddress(`Look at her (${SITE}${WORLD}/character/${EL}).`)).toEqual({ hash: `#/open/${WORLD}/element/${EL}?type=character` });
     expect(addressIn(`see ${SITE}${WORLD}, then`)).toBe(`${SITE}${WORLD}`);
   });
   it('a moment and a lens are set aside: the element opens', () => {
-    expect(openHashOfAddress(`${SITE}${WORLD}/character/${EL}@12?lens=${EL}`)).toEqual({ hash: `#/open/${WORLD}/element/${EL}` });
+    expect(openHashOfAddress(`${SITE}${WORLD}/character/${EL}@12?lens=${EL}`)).toEqual({ hash: `#/open/${WORLD}/element/${EL}?type=character` });
   });
   it('hex in capitals reads lower case, as keel writes it', () => {
-    expect(openHashOfAddress(`${SITE}${WORLD.toUpperCase()}/character/${EL.toUpperCase()}`)).toEqual({ hash: `#/open/${WORLD}/element/${EL}` });
+    expect(openHashOfAddress(`${SITE}${WORLD.toUpperCase()}/character/${EL.toUpperCase()}`)).toEqual({ hash: `#/open/${WORLD}/element/${EL}?type=character` });
   });
   it('a world named by its page name is refused in words, never guessed', () => {
     expect(openHashOfAddress(`${SITE}hyperion/character/${EL}`)).toEqual({ refused: ADDRESS_SLUG_LINE });
@@ -53,8 +53,8 @@ describe('a pasted OnlyWorlds address', () => {
     }
   });
   it('read as prose reads it: words glued after the address are prose (1.124.2)', () => {
-    expect(openHashOfAddress(`${SITE}${WORLD}/character/${EL},then`)).toEqual({ hash: `#/open/${WORLD}/element/${EL}` });
-    expect(openHashOfAddress(`ow://${WORLD}/character/${EL}x`)).toEqual({ hash: `#/open/${WORLD}/element/${EL}` });
+    expect(openHashOfAddress(`${SITE}${WORLD}/character/${EL},then`)).toEqual({ hash: `#/open/${WORLD}/element/${EL}?type=character` });
+    expect(openHashOfAddress(`ow://${WORLD}/character/${EL}x`)).toEqual({ hash: `#/open/${WORLD}/element/${EL}?type=character` });
   });
   it('the text form with its prefix in capitals is refused, never missed', () => {
     expect(openHashOfAddress(`OW://${WORLD}/character/${EL}`)).toEqual({ refused: ADDRESS_BROKEN_LINE });
@@ -70,7 +70,7 @@ describe('the palette', () => {
   it('an address is one row, Open this link, carrying the door\'s hash', () => {
     const rows = paletteRows(`${SITE}${WORLD}/character/${EL}`, []);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ kind: 'action', id: 'open-link', name: 'Open this link', link: { hash: `#/open/${WORLD}/element/${EL}` } });
+    expect(rows[0]).toMatchObject({ kind: 'action', id: 'open-link', name: 'Open this link', link: { hash: `#/open/${WORLD}/element/${EL}?type=character` } });
   });
   it('a refused address says why on its row', () => {
     const rows = paletteRows(`${SITE}hyperion`, []);

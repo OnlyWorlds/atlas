@@ -48,10 +48,10 @@ import type { WorldMap } from './core/types';
 import { installLiveFolder } from './core/live-folder';
 import { installWorldPrefsSync } from './core/world-prefs';
 import { captureJoinCode, hasPendingJoin } from './core/join-capture';
-import { captureOpenWorld, takePendingOpen, takePendingOpenElements, takePendingOpenWriting } from './core/open-capture';
+import { captureOpenWorld, takePendingOpen, takePendingOpenElements, takePendingOpenType, takePendingOpenWriting } from './core/open-capture';
 import { captureTake, takePendingTake } from './core/take-capture';
 import { openHashOfAddress, pasteIsForAField } from './core/open-address';
-import { LANDING_MISSING_ONE_LINE, clearOpenLanding, landingStep, peekOpenLanding, setOpenLanding } from './core/open-landing';
+import { LANDING_MISSING_ONE_LINE, clearOpenLanding, hintOpenLandingType, landingStep, peekOpenLanding, setOpenLanding } from './core/open-landing';
 import { writingLandingFor, writingOutsideLine } from './middle/writing-helpers';
 import { openPacketBar } from './ui/open-packet-bar';
 import { installForgetPresence } from './setup/forget-browser';
@@ -359,7 +359,9 @@ export function startApp(container: HTMLElement): AppHandle {
       // Where the link lands (#487): a new link replaces any landing still waiting.
       const landOn = takePendingOpenElements();
       const writingOn = takePendingOpenWriting();
+      const landType = takePendingOpenType();
       if (openId) setOpenLanding(openId, writingOn ? { kind: 'writing', narrativeId: writingOn.narrativeId } : landOn); else clearOpenLanding();
+      hintOpenLandingType(landType);
       void import('./setup/open-door').then(m => m.runOpenLink(openId, toasts)).then(() => applyOpenLanding());
     }
     applyOpenLanding();

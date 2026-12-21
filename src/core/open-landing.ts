@@ -16,7 +16,7 @@
  * landing for another world is dropped the moment a different world's link
  * is captured. Nothing here opens a world or writes anything.
  */
-import type { Element, WorldRegistryEntry } from './types';
+import type { Element, ElementType, WorldRegistryEntry } from './types';
 
 /** The writing room's landing: one narrative, or the room's start. */
 export interface WritingLanding { kind: 'writing'; narrativeId: string | null }
@@ -28,6 +28,8 @@ export interface OpenLanding {
   elementIds: string[];
   /** Set for a writing landing. */
   writing?: WritingLanding;
+  /** What the link says its one element is, when it says so: a hint, never relied on. */
+  elementType?: ElementType;
   /** When the link was captured (ms): a landing never fires long after, unasked. */
   at: number;
 }
@@ -48,6 +50,11 @@ export function setOpenLanding(serverWorldId: string, target: readonly string[] 
   }
   const elementIds = target as readonly string[];
   landing = elementIds.length > 0 ? { serverWorldId, elementIds: [...elementIds], at: now } : null;
+}
+
+/** The link said what its one element is (`?type=`). */
+export function hintOpenLandingType(type: ElementType | null): void {
+  if (landing && type && landing.elementIds.length === 1) landing = { ...landing, elementType: type };
 }
 
 /**

@@ -31,7 +31,7 @@
   "src/sidebar/elements-sidebar.ts": 27,
   "src/sidebar/worlds-sidebar.ts": 20,
   "src/store/fixed-names.ts": 2,
-  "src/store/folder-store-fs.ts": 25,
+  "src/store/folder-store-fs.ts": 22,
   "src/store/fs-utils.ts": 3,
   "src/store/world-file.ts": 6,
   "src/store/world-tree.ts": 2,

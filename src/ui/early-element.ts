@@ -1,0 +1,96 @@
+/**
+ * The element an open link names, shown on the download's overlay as soon as
+ * its own list has come down: a person sent to one town of a large world reads
+ * that town while the rest arrives.
+ *
+ * Read only, and never taken for the whole: it holds the element's own words
+ * (its name, kind and text fields, drawn as the element page draws them), none
+ * of its links, since what they point at is not here yet, and its last line
+ * says the rest is still coming down. The world opens on the element's page
+ * after it, as before; a download that fails takes this down with the overlay.
+ */
+import { isMarkdownField, markdownToHtml } from '@onlyworlds/sdk';
+import { ELEMENT_ICONS } from '../core/constants';
+import { humanizeFieldName } from '../core/field-name';
+import { nameOrUnnamed, supertypeWord, typeName } from '../core/type-words';
+import type { Element } from '../core/types';
+import { sectionsFor } from '../editor/field-schema';
+
+/** Said under the element: the world itself is not here yet. */
+export function earlyElementRestLine(worldName: string): string {
+  return `The rest of "${worldName}" is still coming down.`;
+}
+
+/** Shown in the header, or no text of the element's own. */
+const NOT_TEXT = new Set(['name', 'supertype', 'subtype', 'image_url']);
+
+/** The element's filled text fields, in the element page's order, the description first. */
+export function earlyTextFields(el: Element): Array<{ name: string; text: string }> {
+  const out: Array<{ name: string; text: string }> = [];
+  for (const section of sectionsFor(el.type)) {
+    for (const f of section.fields) {
+      if (NOT_TEXT.has(f.name) || !isMarkdownField(el.type, f.name)) continue;
+      const value = (el as Record<string, unknown>)[f.name];
+      if (typeof value === 'string' && value.trim()) out.push({ name: f.name, text: value });
+    }
+  }
+  return out;
+}
+
+/** Location · Settlement · Stronghold, in the world's own words where it has them. */
+function kindLine(el: Element, world: object | null): string {
+  const own = supertypeWord(el.type, el.supertype, { world });
+  const type = own ?? typeName(el.type, { world, start: true });
+  const rest = [own === null ? el.supertype : null, (el as Record<string, unknown>).subtype];
+  return [type, ...rest.filter((v): v is string => typeof v === 'string' && v.trim() !== '')].join(' · ');
+}
+
+let seq = 0;
+
+/** The card. `world` is the world as read (its `x_names` give a type its word). */
+export function earlyElementCard(el: Element, worldName: string, world: object | null): HTMLElement {
+  const card = document.createElement('section');
+  card.className = 'atlas-early-element';
+  card.dataset.role = 'early-element';
+  card.tabIndex = 0; // a long text scrolls by keyboard
+  // The overlay puts the focus here by itself: its ring shows once a key is used.
+  card.addEventListener('keydown', () => card.classList.add('by-key'), { once: true });
+
+  const head = document.createElement('div');
+  head.className = 'atlas-early-element-head';
+  const icon = document.createElement('span');
+  icon.className = 'material-symbols-outlined';
+  icon.textContent = ELEMENT_ICONS[el.type] ?? 'category';
+  const title = document.createElement('h2');
+  title.className = 'atlas-early-element-name';
+  title.id = `atlas-early-element-${++seq}`;
+  title.textContent = nameOrUnnamed(el, { start: true });
+  card.setAttribute('aria-labelledby', title.id);
+  head.append(icon, title);
+
+  const kind = document.createElement('div');
+  kind.className = 'atlas-early-element-kind';
+  kind.textContent = kindLine(el, world);
+  card.append(head, kind);
+
+  for (const f of earlyTextFields(el)) {
+    if (f.name !== 'description') {
+      const label = document.createElement('h3');
+      label.className = 'atlas-early-element-label';
+      label.textContent = humanizeFieldName(f.name);
+      card.append(label);
+    }
+    const text = document.createElement('div');
+    text.className = 'atlas-field-value-drawn atlas-early-element-text';
+    text.dataset.field = f.name;
+    // A link to another element prints its label: what it names is not here yet.
+    text.innerHTML = markdownToHtml(f.text, { breaks: true, owLink: () => null });
+    card.append(text);
+  }
+
+  const rest = document.createElement('p');
+  rest.className = 'atlas-early-element-rest';
+  rest.textContent = earlyElementRestLine(worldName);
+  card.append(rest);
+  return card;
+}

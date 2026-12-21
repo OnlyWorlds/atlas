@@ -31,7 +31,7 @@ function keel(o: KeelOpts = {}) {
       { id: BOOK, type: 'narrative', name: 'Blood Meridian (the novel)', supertype: 'Book', parent_narrative: null, updated_at: T },
       { id: CH1, type: 'narrative', name: 'Chapter I', supertype: 'Chapter', parent_narrative: BOOK, order: 1, updated_at: T },
     ],
-    character: [{ id: 'c0000000-0000-4000-8000-000000000001', type: 'character', name: 'The kid', created_by: 'someone', changed_via: 'atlas', updated_at: T }],
+    character: [{ id: 'c0000000-0000-4000-8000-000000000001', type: 'character', name: 'The kid', created_by: 'someone', changed_by: 'someone', changed_via: 'atlas', changed_client: 'someone', doors: ['someone'], updated_at: T }],
   };
   const counts = o.counts ?? { narrative: 2, character: 1 };
   const json = (status: number, body: unknown, extra: Record<string, string> = {}) =>
@@ -89,7 +89,7 @@ describe('a public world comes down whole, or not at all', () => {
     expect(text(built.world.files)).toEqual(text(there.files));
     expect(built.world.worldName).toBe(there.worldName);
     // Who wrote an element is in keel's answer and in neither.
-    expect(JSON.stringify(text(built.world.files))).not.toContain('someone');
+    expect(JSON.stringify(text(built.world.files))).not.toMatch(/someone|created_by|changed_|doors/);
   });
 
   it('a type short by one against keel\'s counts opens nothing, in the not-whole words', async () => {
@@ -152,6 +152,59 @@ describe('a public world comes down whole, or not at all', () => {
     expect(reader.waitsTaken).toBe(1);
     expect(duringPause).toBe(0);
     expect(asked).toBe(ALL_ELEMENT_TYPES.length + 6);
+  });
+
+  /** A reader on a played keel whose list answers are the test's own (null: keel's). */
+  function playedReader(answer: (type: string, nth: number, cursor: string | null) => Promise<Response | null> | Response | null, sleep: () => Promise<void> = async () => {}) {
+    const k = keel();
+    const asked: string[] = [];
+    const reader = new PublicWorldReader(W, {
+      sleep,
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input));
+        const type = url.pathname.replace('/api/v2/', '').replace(/\/$/, '');
+        if (type === 'world') return k.fetch(input, init);
+        asked.push(type);
+        return await answer(type, asked.filter(t => t === type).length, url.searchParams.get('cursor')) ?? k.fetch(input, init);
+      }) as typeof globalThis.fetch,
+    });
+    return { reader, asked, source: { ...sourceFor(k), client: reader, read: () => reader.readWorld() } };
+  }
+  const refusal = (status: number, headers: Record<string, string> = {}) =>
+    new Response(JSON.stringify({ error: { type: 'api_error', code: 'x', message: 'No.' } }), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+
+  it('a failed list ends the others at the page they are on', async () => {
+    const page = (n: number) => new Response(JSON.stringify({ data: [], has_more: true, next_cursor: `c${n}` }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const { asked, source } = playedReader(async (type, nth) => {
+      if (type === 'narrative') { await new Promise(r => setTimeout(r, 15)); return refusal(500); }
+      await new Promise(r => setTimeout(r, 2));
+      return page(nth);
+    });
+    await expect(buildWorldFiles(source)).rejects.toBeTruthy();
+    const then = asked.length;
+    expect(then).toBeGreaterThan(6);
+    await new Promise(r => setTimeout(r, 40));
+    expect(asked.length).toBe(then);
+  });
+
+  it('a 429 sent before a pause and answered after it takes no second pause', async () => {
+    let paused = false;
+    const { reader, source } = playedReader(async (type, nth) => {
+      if (nth > 1 || !['narrative', 'character'].includes(type)) return null;
+      if (type === 'narrative') { while (!paused) await new Promise(r => setTimeout(r, 1)); await new Promise(r => setTimeout(r, 10)); }
+      return refusal(429, { 'Retry-After': '1' });
+    }, async () => { paused = true; });
+    expect((await buildWorldFiles(source)).kind).toBe('files');
+    expect(reader.waitsTaken).toBe(1);
+  });
+
+  it('a 503 that names a wait is waited out; one that names none is a failure', async () => {
+    const waits = playedReader((type, nth) => type === 'character' && nth === 1 ? refusal(503, { 'Retry-After': '1' }) : null);
+    expect((await buildWorldFiles(waits.source)).kind).toBe('files');
+    expect(waits.reader.waitsTaken).toBe(1);
+    const fails = playedReader(type => type === 'character' ? refusal(503) : null);
+    await expect(buildWorldFiles(fails.source)).rejects.toBeTruthy();
+    expect(fails.reader.waitsTaken).toBe(0);
   });
 
   it('the answer must name the world asked for', async () => {

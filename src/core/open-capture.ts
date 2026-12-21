@@ -13,7 +13,13 @@
  * the writing room, on one narrative or at its start. The world opens by the
  * same door; the landing waits for it (`core/open-landing.ts`). A writing
  * ending whose narrative is not an id is the malformed link: nothing opens.
+ *
+ * A link to one element may say what it is, `/element/<id>?type=location`: a
+ * public world's element is then read by itself and shown while the rest comes
+ * down (`setup/public-door.ts`). Only a hint: without it, or with a wrong one,
+ * the link opens the same, and the element shows when its own list arrives.
  */
+import { ALL_ELEMENT_TYPES, type ElementType } from './types';
 
 /** keel's world ids and element ids are UUIDs. */
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -24,6 +30,8 @@ export const OPEN_PACKET_MAX = 200;
 /** '' = an open link whose id did not look like one (a truncated paste). */
 let pending: string | null = null;
 let pendingElements: string[] = [];
+/** The type the link gives its one element; null when it gives none. */
+let pendingType: ElementType | null = null;
 /** The writing room's landing: a narrative id, or null for the room's start. */
 let pendingWriting: { narrativeId: string | null } | null = null;
 
@@ -32,12 +40,15 @@ export function captureOpenWorld(
   loc: Pick<Location, 'hash'> = window.location,
   hist: Pick<History, 'replaceState' | 'state'> = history,
 ): boolean {
-  const m = /^#\/?open(?:$|\/([^/?#]*)(?:\/(element|elements)\/([^/?#]*)|\/(writing)(?=$|[/?#])(?:\/([^/?#]*))?)?)/.exec(loc.hash);
+  // Read once: the address bar's own `hash` is `#/` as soon as the link is taken out of it.
+  const hash = loc.hash;
+  const m = /^#\/?open(?:$|\/([^/?#]*)(?:\/(element|elements)\/([^/?#]*)|\/(writing)(?=$|[/?#])(?:\/([^/?#]*))?)?)/.exec(hash);
   if (!m) return false;
   hist.replaceState(hist.state, '', '#/');
   const id = (m[1] ?? '').toLowerCase();
   pending = UUID_RE.test(id) ? id : '';
   pendingElements = [];
+  pendingType = null;
   pendingWriting = null;
   if (pending && m[4]) {
     let raw: string;
@@ -48,7 +59,7 @@ export function captureOpenWorld(
     return true;
   }
   // A writing ending that does not end where `writing` does (`/writingfoo`) is the malformed link too.
-  if (pending && /^\/writing/.test(loc.hash.slice(m[0].length))) {
+  if (pending && /^\/writing/.test(hash.slice(m[0].length))) {
     pending = '';
     return true;
   }
@@ -58,6 +69,10 @@ export function captureOpenWorld(
     for (const e of ids) {
       if (UUID_RE.test(e) && !pendingElements.includes(e)) pendingElements.push(e);
       if (pendingElements.length >= OPEN_PACKET_MAX) break;
+    }
+    if (m[2] === 'element' && pendingElements.length === 1) {
+      const said = new URLSearchParams(hash.slice(m[0].length).replace(/^[^?]*\??/, '')).get('type')?.trim().toLowerCase();
+      pendingType = ALL_ELEMENT_TYPES.find(t => t === said) ?? null;
     }
   }
   return true;
@@ -80,6 +95,13 @@ export function takePendingOpenElements(): string[] {
   const ids = pendingElements;
   pendingElements = [];
   return ids;
+}
+
+/** The type the captured link gave its one element, handed over once; null when it gave none. */
+export function takePendingOpenType(): ElementType | null {
+  const t = pendingType;
+  pendingType = null;
+  return t;
 }
 
 /** The writing landing the captured link named, handed over once; null when it named none. */
