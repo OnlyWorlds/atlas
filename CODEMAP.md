@@ -86,7 +86,8 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 - `src/store/fs-utils.ts`: `writeJsonAtomic` (ONE writable + read-back verify, busy files retried about 2 s; conv. 123), slugify / elementFilename / validElementFilenames / `sameFsName` (the File-naming contract, the names and the fold from the SDK, conv. 201).
 - `src/store/scrub-links.ts`: a delete removes the dead ids from every link (conv. 101).
 - `src/store/world-tree.ts`: a world as a tree of files: `isTransientPath` (the ONE skip predicate), `walkWorld`, `copyWorldTree` (byte copy, the move token first, `world.json` last), `verifyWorldTree`, `unportableName`, `worldFileName` (1.17, conv. 129).
-- `src/store/memory-dir.ts`: a directory in memory shaped like the File System Access handles; the demo copy's scratch (Firefox pays about 47 ms per OPFS write).
+- `src/store/file-index.ts`: the FolderStore's id-to-file index with the names it holds kept beside it, so a new file's "who holds this name" (conv. 201) is one lookup, not a walk of the world. Unit `tests/unit/file-index.test.ts`.
+- `src/store/memory-dir.ts`: a directory in memory shaped like the File System Access handles; the demo copy's scratch (Firefox pays about 47 ms per OPFS write). `peekFile` reads a file's text without a landing world making a `File` for it.
 - `src/store/world-file.ts`: the world file: `collectWorldFiles` (the portable copy: no `api`, no sync files, no transient file), `zipWorld`, `portableStamps`/`sameStamps` (the two-walk torn check), `readWorldZip` (the reader that refuses before anything is written). fflate, a lazy chunk.
 - `src/store/rekey.ts`: THE RE-KEY KERNEL: journaled new ids, recovery, `rollbackRekey` (conv. 105).
 - `src/store/rekey-body.ts`: `rekeyBody`, the reference id transform (chips, `ow://`, page blocks; conv. 106).
@@ -183,6 +184,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 - `src/ui/download-progress.ts`: the one progress line for a world coming down (link, view, account open, Bring it down again); a big world into this browser says it takes a while.
 - `src/ui/move-browser-world-modal.ts`: Move to a folder: step 1 inside the click (the home folder, writable), then a locked run with progress; `start(ready)` runs it at once with a home folder readied in an earlier click (a world file opened into a folder).
 - `src/ui/bring-down-again-modal.ts`: the Cleared row's "Bring it down again": what comes back and what does not, then the restore with progress.
+- `src/ui/early-element.ts`: the one element an open link names, shown on the loading overlay (`src/ui/loading-overlay.ts` `showBelow`) while its public world comes down: its own text fields, no links, a line that the rest is on its way (conv. 188). Unit `tests/unit/early-element.test.ts`; walked in `tests/e2e/open-public.spec.ts`.
 - `src/ui/public-ask-modal.ts`: the public door's ask (1.123.1): a card in the middle of the page on `BaseModal`, its sentence, Open, Sign in when signed out, Not now; a second ask replaces it.
 - `src/ui/download-world.ts`: Download the whole world from a click (the save picker inside the gesture), one path for Settings, the keep-safe card and Delete's "Download it first".
 - `src/ui/open-world-file.ts`: the Open a world file door: the file input inside the click, `isWorldFile`, `openWorldFileFrom` (on Chromium with a home folder, a new world asks where through `askWhereWithHome`; a folder answer is the move after it opens).

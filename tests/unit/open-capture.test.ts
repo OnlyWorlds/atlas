@@ -4,7 +4,7 @@
  * any other route is left alone.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { captureOpenWorld, hasPendingOpen, takePendingOpen } from '../../src/core/open-capture';
+import { captureOpenWorld, hasPendingOpen, takePendingOpen, takePendingOpenElements, takePendingOpenType } from '../../src/core/open-capture';
 
 const ID = '33333333-4444-4555-8666-777777777777';
 
@@ -47,5 +47,24 @@ describe('captureOpenWorld', () => {
       expect(calls).toEqual([]);
       expect(hasPendingOpen()).toBe(false);
     }
+  });
+
+  it('one element\'s type is read from the link, only when it is one, from an address bar emptied as it is taken', () => {
+    const EL = '69d67eae-6d2e-45b0-96f5-bed416fc4254';
+    // As the browser's: `replaceState` changes the very `hash` being read.
+    const typed = (hash: string) => {
+      const loc = { hash };
+      captureOpenWorld(loc, { state: null, replaceState: (_s: unknown, _t: string, url?: string | URL | null) => { loc.hash = String(url); } } as Pick<History, 'replaceState' | 'state'>);
+      const got = { world: takePendingOpen(), ids: takePendingOpenElements(), type: takePendingOpenType() };
+      return got;
+    };
+    expect(typed(`#/open/${ID}/element/${EL}?type=location`)).toEqual({ world: ID, ids: [EL], type: 'location' });
+    expect(typed(`#/open/${ID}/element/${EL}?from=x&type=Character`).type).toBe('character');
+    for (const rest of ['', '?type=', '?type=planet', '?type=../world', '?type=location,pin']) {
+      expect(typed(`#/open/${ID}/element/${EL}${rest}`)).toEqual({ world: ID, ids: [EL], type: null });
+    }
+    // A packet has no one type, and a type never outlives its link.
+    expect(typed(`#/open/${ID}/elements/${EL}?type=location`).type).toBeNull();
+    expect(typed(`#/open/${ID}`).type).toBeNull();
   });
 });

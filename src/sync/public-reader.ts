@@ -11,12 +11,13 @@
  * decoder (`adaptWorldMetaBody`).
  *
  * The budget (keel: 60 keyless requests a minute per address): pages of
- * 1000, and a 429 pauses on its `Retry-After` (seconds; 30 when absent, 120 at most) and
+ * 1000, and a 429 (or a 503 that names a wait: keel's queue is full) pauses on its `Retry-After` (seconds; 30 when absent, 120 at most) and
  * sends the same request again, at most `PUBLIC_MAX_WAITS` times in one
  * reader's life (one open). The next 429 is `PublicWaitsSpent`.
  */
 import { OwApiError, OwV2Client } from '@onlyworlds/sdk';
 import type { ElementType } from '../core/types';
+import { SERVER_AUTHOR_FIELDS } from '../core/constants';
 import type { OwApiClient, WorldMetaWire } from './sync-engine';
 import { ATLAS_CLIENT_NAME, DEFAULT_V2_BASE, adaptV2Record, adaptWorldMetaBody } from './ow-v2-client-adapter';
 
@@ -67,6 +68,8 @@ export interface PublicReaderOpts {
   onWait?: (seconds: number) => void;
   /** Told when a pause has ended and the request goes again. */
   onResume?: () => void;
+  /** Told of each page's records as it lands, before the whole list is in. */
+  onRecords?: (records: readonly ServerRecord[]) => void;
   /** Test seam: the pause itself. */
   sleep?: (ms: number) => Promise<void>;
   /** Pauses this reader may take (`PUBLIC_MAX_WAITS` by default; 0: a 429 is `PublicWaitsSpent` at once). */
@@ -103,13 +106,23 @@ export function isPublicClosed(err: unknown): boolean {
   return isPublicNotFound(err) || isPublicReaderOff(err);
 }
 
+/** keel's budget spent (429), or its queue full for now (503 with a `Retry-After`): the same request goes again after a wait. */
+function asksToWait(err: unknown): err is OwApiError {
+  return err instanceof OwApiError && (err.status === 429 || (err.status === 503 && typeof err.retryAfter === 'number'));
+}
+
 export class PublicWorldReader implements OwApiClient {
   readonly worldId: string;
   private readonly client: OwV2Client;
   private readonly onWait?: (seconds: number) => void;
   private readonly onResume?: () => void;
+  private readonly onRecords?: (records: readonly ServerRecord[]) => void;
   private readonly sleep: (ms: number) => Promise<void>;
   private waits = 0;
+  /** The pause every request waits out while keel's budget refills; null when none is on. */
+  private pause: Promise<void> | null = null;
+  /** The first list that failed, held in an object (a failure can be any value): the copy is lost, so no other list asks for another page. */
+  private lost: { by: unknown } | null = null;
   private readonly maxWaits: number;
 
   constructor(worldId: string, opts: PublicReaderOpts = {}) {
@@ -124,6 +137,7 @@ export class PublicWorldReader implements OwApiClient {
     });
     this.onWait = opts.onWait;
     this.onResume = opts.onResume;
+    this.onRecords = opts.onRecords;
     this.sleep = opts.sleep ?? sleepFor;
     this.maxWaits = opts.maxWaits ?? PUBLIC_MAX_WAITS;
   }
@@ -131,20 +145,28 @@ export class PublicWorldReader implements OwApiClient {
   /** Pauses taken so far. */
   get waitsTaken(): number { return this.waits; }
 
-  /** One request, sent again after each 429's wait while the open's pauses last. */
+  /**
+   * One request, sent again after each 429's wait while the open's pauses last.
+   * Several lists run at once: the ones turned away together share one pause
+   * (keel's budget is the address's, not a request's), and none starts during it.
+   */
   private async paced<T>(send: () => Promise<T>): Promise<T> {
     for (;;) {
+      while (this.pause) await this.pause;
+      if (this.lost) throw this.lost.by;
+      const before = this.waits;
       try {
         return await send();
       } catch (err) {
-        if (!(err instanceof OwApiError) || err.status !== 429) throw err;
+        if (!asksToWait(err)) throw err;
+        // A pause taken since this request left answers this one too.
+        if (this.waits !== before) continue;
         if (this.waits >= this.maxWaits) throw new PublicWaitsSpent();
         this.waits++;
         // keel's budget is per minute; a longer ask is capped (the overlay has no Cancel).
         const secs = Math.min(PUBLIC_MAX_WAIT_S, Math.max(1, Math.ceil(err.retryAfter ?? PUBLIC_DEFAULT_WAIT_S)));
         this.onWait?.(secs);
-        await this.sleep(secs * 1000);
-        this.onResume?.();
+        this.pause = this.sleep(secs * 1000).finally(() => { this.pause = null; this.onResume?.(); });
       }
     }
   }
@@ -166,13 +188,29 @@ export class PublicWorldReader implements OwApiClient {
   }
 
   async listElements(type: ElementType): Promise<ServerRecord[]> {
+    try {
+      return await this.walk(type);
+    } catch (err) {
+      this.lost ??= { by: err };
+      throw err;
+    }
+  }
+
+  private async walk(type: ElementType): Promise<ServerRecord[]> {
     const out: ServerRecord[] = [];
     let cursor: string | undefined;
     for (let page = 0; page < MAX_PAGES; page++) {
       const at = cursor;
       const res = await this.paced(() => this.client.list(type, { limit: PUBLIC_PAGE_SIZE, ...(at ? { cursor: at } : {}) }));
       // Whole or nothing: an item that does not decode is no partial success here.
-      for (const r of res.data ?? []) out.push(adaptV2Record(r, type));
+      const from = out.length;
+      for (const r of res.data ?? []) {
+        const rec = adaptV2Record(r, type);
+        // Who wrote an element is no part of a copy (the world file's writer leaves it out too).
+        for (const k of SERVER_AUTHOR_FIELDS) delete rec[k];
+        out.push(rec);
+      }
+      this.onRecords?.(out.slice(from));
       if (!res.has_more) return out;
       if (!res.next_cursor || res.next_cursor === cursor) throw new PublicWalkBroken(type);
       cursor = res.next_cursor;

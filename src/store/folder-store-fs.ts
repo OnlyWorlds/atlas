@@ -67,6 +67,8 @@ import { parseWorldStyles, type WorldStyles } from '../core/world-styles';
 import { ALL_ELEMENT_TYPES } from '../core/types';
 import { findDuplicatePin, DuplicatePinError } from '../core/pin-uniqueness';
 import { codePointCompare } from './code-point-order';
+import { FileIndex } from './file-index';
+import { peekFile } from './memory-dir';
 import type {
   Element,
   ElementType,
@@ -282,7 +284,7 @@ export class FsFolderStore implements FolderStore {
    * Built lazily per type on first read/write that needs it. Updated in-place
    * on create/update/delete. Cleared in close().
    */
-  private fileIndex: Map<string, IndexEntry> = new Map();
+  private readonly fileIndex = new FileIndex<IndexEntry>();
   /**
    * Types whose files in THIS folder all use the bare (schema) link spelling.
    * A NEW file of such a type is written bare too, so a folder another
@@ -1007,7 +1009,7 @@ export class FsFolderStore implements FolderStore {
       while (cursor < files.length) {
         const i = cursor++;
         try {
-          const file = await files[i].handle.getFile();
+          const file = await peekFile(files[i].handle);
           stamps[i] = { lastModified: file.lastModified, size: file.size };
           bodies[i] = parseBounded<Element>(await file.text()); // too deep is unreadable too (law 176)
         } catch {
@@ -1270,8 +1272,8 @@ export class FsFolderStore implements FolderStore {
     const key = this.fold(name);
     const own = this.fileIndex.get(forId);
     const ownKey = own && own.type === type && own.layout === layout ? this.fold(own.filename) : null;
-    for (const [otherId, entry] of this.fileIndex) {
-      if (otherId !== forId && entry.type === type && entry.layout === layout && this.fold(entry.filename) === key) return { id: otherId };
+    for (const otherId of this.fileIndex.holding(type, layout, name)) {
+      if (otherId !== forId) return { id: otherId };
     }
     for (const filename of this.heldOtherNames(type, layout)) {
       const k = this.fold(filename);
@@ -2907,38 +2909,6 @@ export class FsFolderStore implements FolderStore {
     // the slug-prefix filename. writeElementAndRename handles the rename +
     // dedupe path; a record not yet here is a create (conv. 201).
     await this.writeElementAndRename(type, id, elem);
-
-    // Diagnostic: read the file back immediately and confirm content matches.
-    // Catches "write reports success but disk content didn't change" Chromium
-    // quirks that the in-flight write-buffer can mask.
-    try {
-      const entry = this.indexEntry(id);
-      // No entry and an id that names no file: nothing to read back, and no handle asked (conv. 201).
-      const filename = entry?.filename ?? (elementIdFault(id) === null ? elementFilename(id, elem.name) : null);
-      const dir = filename === null ? null : await this.dirForElement(id, type);
-      const readback = dir && filename !== null ? await readJson<Element>(dir, filename) : null;
-      const writtenDesc = typeof elem.description === 'string' ? (elem.description as string).slice(0, 60) : undefined;
-      const readDesc = typeof readback?.description === 'string' ? (readback.description as string).slice(0, 60) : undefined;
-      if (writtenDesc !== readDesc) {
-        console.warn('[fs-folder-store] applyServerRecord: post-write readback DIFFERS', {
-          id,
-          type,
-          intendedDescription: writtenDesc,
-          diskDescription: readDesc,
-        });
-      } else {
-        // Successful readback fires per element on every pull — log at debug
-        // so dev tools default-filter excludes it. The DIFFERS branch above
-        // stays at warn since it indicates an actual data-integrity event.
-        console.debug('[fs-folder-store] applyServerRecord: post-write readback ok', {
-          id,
-          type,
-          descriptionPreview: readDesc,
-        });
-      }
-    } catch (err) {
-      console.warn('[fs-folder-store] applyServerRecord: post-write readback failed:', err);
-    }
 
     return elem;
   }

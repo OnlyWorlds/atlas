@@ -25,14 +25,16 @@
  * the foreign-id step every world file meets. Demo keys are read scope on the
  * server, so this path cannot write there.
  *
- * The same builder (`buildWorldFile`) makes a public world's file for the
+ * The same builder (`buildWorldFiles`) makes a public world's files for the
  * open door's view-only copy (`setup/public-door.ts`): its own world id, the
  * keyless reader, the public slice's mark, and keel's counts as the measure
- * of whole. That file opens as a copy (conv. 177), never under the world's id.
+ * of whole. They open as a copy (conv. 177), never under the world's id.
  */
 import { PlainError } from '../core/plain-error';
 import { opfsRoot } from '../core/browser-worlds';
 import { memoryDirectory } from '../store/memory-dir';
+import { codePointCompare } from '../store/code-point-order';
+import type { ReadWorld } from '../store/world-file';
 import { initialDownloadAll, type InitialDownloadProgress, type DownloadStop } from '../sync/initial-download';
 import { pickSyncedMeta, isMetaEmpty } from '../sync/world-meta-sync';
 import { keyCheckError } from './key-check-errors';
@@ -87,7 +89,7 @@ export async function buildDemoWorldFile(opts: DemoCopyOpts = {}): Promise<DemoW
 
 async function build(opts: DemoCopyOpts): Promise<DemoWorldFile> {
   const client = opts.client ?? (await import('../sync/make-online')).buildV2Adapter(DEMO_WORLD_KEY, '', undefined, { readTimeoutMs: DEMO_READ_TIMEOUT_MS });
-  return buildWorldFile({
+  const built = await buildWorldFiles({
     worldId: DEMO_WORLD_ID,
     client,
     fallbackName: DEMO_WORLD_NAME,
@@ -104,7 +106,17 @@ async function build(opts: DemoCopyOpts): Promise<DemoWorldFile> {
     onProgress: opts.onProgress,
     shouldStop: opts.shouldStop,
   });
+  if (built.kind === 'here') return built;
+  const { worldId, worldName, files } = built.world;
+  const ws = await import('../store/world-file');
+  return { kind: 'file', bytes: ws.zipWorld(files, ws.worldFileName(worldName, worldId).dir), worldId, name: worldName };
 }
+
+/** A world's files made from a server read, as the world-file reader would hand them over. */
+export type BuiltWorldFiles =
+  | { kind: 'files'; world: ReadWorld }
+  /** `isHere` said yes once the server named the world: nothing was downloaded. */
+  | { kind: 'here'; worldId: string };
 
 /** keel's count of what a reader may read: `{total, types: {type: n}}` (GET /world's `counts`). */
 export interface ReadCounts { total: number; types: Record<string, number> }
@@ -124,8 +136,6 @@ export interface WorldFileSource {
   exportedAs?: Record<string, unknown>;
   /** Whole means keel's counts match, type by type; with no counts sent, nothing opens. */
   requireCounts?: boolean;
-  /** Type lists at once (the public reader's is 1; every other door keeps the walker's 6). */
-  listConcurrency?: number;
   isHere?: (worldId: string) => boolean;
   onProgress?: (p: InitialDownloadProgress) => void;
   shouldStop?: () => DownloadStop;
@@ -152,13 +162,14 @@ export function matchesCounts(listed: Partial<Record<ElementType, number>>, coun
 }
 
 /**
- * A world as a world file's bytes, made in memory: world.json (the world's
+ * A world as its portable copy's files, made in memory: world.json (the world's
  * id and name, its own fields as the server holds them, where it came from),
- * every element through the link door's download, the portable copy zipped.
+ * every element through the link door's download. A caller that needs the one
+ * file zips them (the demo); the public door opens them as they are.
  * Throws a `PlainError` when it did not come down whole; nothing is written
  * outside memory.
  */
-export async function buildWorldFile(src: WorldFileSource): Promise<DemoWorldFile> {
+export async function buildWorldFiles(src: WorldFileSource): Promise<BuiltWorldFiles> {
   const { client } = src;
   const { meta, counts } = await src.read();
   if (!meta?.id || (!src.anyId && meta.id !== src.worldId)) throw new PlainError(`OnlyWorlds did not send ${src.fallbackName} as expected. Try again later.`);
@@ -191,7 +202,8 @@ export async function buildWorldFile(src: WorldFileSource): Promise<DemoWorldFil
       await store.writeWorldMeta({ id: meta.id, name, ...own, source, ...(src.exportedAs ? { exported_as: src.exportedAs } : {}), producer: atlasProducer('server') } as Partial<WorldMeta>);
       const result = await initialDownloadAll(store, client, src.onProgress, src.shouldStop, {
         stopOnQuota: true,
-        ...(src.listConcurrency ? { listConcurrency: src.listConcurrency } : {}),
+        // The types with the most pages first: one type's pages follow each other, so the longest walk sets the time.
+        ...(counts ? { listOrder: [...ALL_ELEMENT_TYPES].sort((a, b) => (counts.types[b] ?? 0) - (counts.types[a] ?? 0)) } : {}),
       });
       failed = result.failures.length;
       stopped = !!result.stoppedEarly;
@@ -205,7 +217,7 @@ export async function buildWorldFile(src: WorldFileSource): Promise<DemoWorldFil
     }
     const ws = await import('../store/world-file');
     const collected = await ws.collectWorldFiles(dir);
-    const bytes = ws.zipWorld(collected, ws.worldFileName(name, meta.id).dir);
-    return { kind: 'file', bytes, worldId: meta.id, name };
+    const files = collected.map(({ path, data }) => ({ path, data })).sort((a, b) => codePointCompare(a.path, b.path));
+    return { kind: 'files', world: { worldId: meta.id, worldName: name, files } };
   }
 }

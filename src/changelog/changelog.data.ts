@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.119',
+    date: '2026-12-21',
+    theme: 'Sooner into a large public world',
+    entries: [
+      {
+        id: 'large-public-world-sooner',
+        title: 'A large public world opens much sooner',
+        body: 'Opening a view-only copy of a public world from its link is much quicker when the world is large. A world of about 22,000 elements that took 25 to 33 seconds now opens in about 10 on the same computer.',
+        tags: ['performance'],
+      },
+      {
+        id: 'read-it-while-the-rest-arrives',
+        title: 'Read what the link names while the rest arrives',
+        body: 'A link to one element of a public world, a town or a person, now shows that element while its world downloads: its name and its texts, under a count of what has arrived. The world then opens on its page, with its links and maps.',
+        tags: ['world'],
+      },
+    ],
+  },
+  {
     version: '1.125.118',
     date: '2026-12-21',
     theme: 'Back to Home keeps your place',

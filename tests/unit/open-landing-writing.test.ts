@@ -46,11 +46,12 @@ describe('captureOpenWorld with a writing ending', () => {
     }
   });
 
-  it('refuses an ending that only starts with writing (/writingfoo)', () => {
-    for (const bad of ['writingfoo', `writings/${N}`]) {
-      expect(captureOpenWorld({ hash: `#/open/${W}/${bad}` }, hist)).toBe(true);
-      expect(takePendingOpen()).toBe('');
+  it('an ending that only starts with writing opens the world alone, as a link that took the full stop after it does', () => {
+    for (const other of ['writingfoo', 'writing.', 'writing)', `writings/${N}`]) {
+      captureOpenWorld({ hash: `#/open/${W}/${other}` }, hist);
+      expect(takePendingOpen()).toBe(W);
       expect(takePendingOpenWriting()).toBeNull();
+      expect(takePendingOpenElements()).toEqual([]);
     }
   });
 
