@@ -379,17 +379,24 @@ test('two tabs: B reloads during A\'s slow link into this browser, and both end 
   // held, so B skips it (never adopts it); A's commit then reaches B through
   // the registry's storage event (contract §3.2 rule 1, invariant 17).
   await boot(page);
-  await mockKeel(page, 600);
+  // The link is slow only while keel is listed: the download comes down into
+  // memory in a moment (#865), so "Downloading" lasts a tenth of a second and
+  // no poll is sure to see it. The listing is held instead, one slowed type at
+  // a time (22 types, six at once: about six seconds), and the make's
+  // directory is there before the listing begins.
+  await mockKeel(page, 600, { listDelayMs: 1500 });
   const tabB = await page.context().newPage();
   await tabB.goto('/');
   await tabB.waitForSelector('.atlas-shell');
   await openLink(page);
   const modal = page.locator('[data-modal="link-world"]');
   await modal.locator('[data-action="link"]').click();
-  await expect(modal.locator('[data-role="progress"]')).toContainText('Downloading');
+  await expect(modal.locator('[data-role="progress"]')).toContainText('Discovering');
   expect((await browserHomeDirs(page)).length).toBe(1); // the make's directory exists, half-made
   await tabB.reload();
   await tabB.waitForSelector('.atlas-shell');
+  // A's link was still running when B booted: the reload met the half-made directory.
+  await expect(modal.locator('[data-role="progress"]')).toContainText('Discovering');
   await expect(modal).toHaveCount(0, { timeout: 60_000 });
   const rows = (p: Page) => p.evaluate(async (serverId) => {
     const { getState } = await import('/src/core/state.ts');
