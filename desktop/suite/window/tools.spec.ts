@@ -487,7 +487,16 @@ test('T6: a large world opens (OW_TOOLS_LARGE names its folder), its time and it
   test.skip(!large || !existsSync(large), 'OW_TOOLS_LARGE names no world folder');
   test.setTimeout(900_000);
   const at = await start('t6', { large: (f) => cpSync(large, f, { recursive: true, filter: (p) => !/[\\/]\.git$/.test(p) }) });
+  const asked = Date.now();
   await at.open('large');
+  // Atlas's own reading of so many files holds the whole window for a while: pressed once every page answers again
+  for (let quick = 0; quick < 5;) {
+    const t = Date.now();
+    await Promise.all([at.w.chrome.evaluate(() => 1), at.w.atlas.evaluate(() => 1), panelState(at.w.chrome)]);
+    quick = Date.now() - t < 200 ? quick + 1 : 0;
+    await sleep(300);
+  }
+  const atlas = Date.now() - asked;
   const from = Date.now();
   await at.press('little-lens');
   const lens = await at.lens();
@@ -501,7 +510,7 @@ test('T6: a large world opens (OW_TOOLS_LARGE names its folder), its time and it
   const stamp = await lens.evaluate(async () => { const t = performance.now(); await (window as any).__TAURI_INTERNALS__.invoke('tool_stamp'); return Math.round(performance.now() - t); });
   const answer = await lens.evaluate(async () => { const t = performance.now(); const a = await (window as any).owHost.world(); return { ms: Math.round(performance.now() - t), files: a.files.length, mb: Math.round(a.files.reduce((n: number, f: any) => n + f.bytes.length, 0) / 1e5) / 10 }; });
   const settled = Date.now();
-  const line = `T6: ${elementFiles(join(at.home, 'large')).length} element files that are not map space: the view ${frame} ms after the press, the world's page ${page} ms, ${c.all} drawn; the stamp ${stamp} ms, one whole answer ${JSON.stringify(answer)}; workers at the page: ${JSON.stringify(workers)}`;
+  const line = `T6: ${elementFiles(join(at.home, 'large')).length} element files that are not map space, in Atlas after ${atlas} ms: the view ${frame} ms after the press, the world's page ${page} ms, ${c.all} drawn; the stamp ${stamp} ms, one whole answer ${JSON.stringify(answer)}; workers at the page: ${JSON.stringify(workers)}`;
   console.log(line);
   if (process.env.OW_TOOLS_TIMES) appendFileSync(process.env.OW_TOOLS_TIMES, `${new Date(settled).toISOString()} ${line}\n`);
   expect(c.all).toBeGreaterThan(0);
@@ -674,10 +683,10 @@ test('the tool\'s view is laid on Atlas\'s rectangle at every size, on or off, a
   await at.open('salt');
   const hwnd = windowHandle(at.w.app.pid);
   // Atlas pressed before the tool has drawn, and again and again: the last press holds
-  // (each a moment after the one before: commands sent in one turn of the page reach the shell in no order)
+  // (all in one turn of the page: the shell numbers each as it comes)
   const quick = (ids: string[]) => at.w.chrome.evaluate(async (ids) => {
     const all: Array<Promise<unknown>> = [];
-    for (const id of ids) { all.push((window as any).__TAURI_INTERNALS__.invoke('panel_tab', { id })); await new Promise((r) => setTimeout(r, 20)); }
+    for (const id of ids) { all.push((window as any).__TAURI_INTERNALS__.invoke('panel_tab', { id })); }
     return Promise.race([Promise.all(all).then(() => 'each answered'), new Promise((r) => setTimeout(() => r('one never answered'), 20000))]);
   }, ids);
   expect(await quick(['little-lens', 'atlas', 'little-lens', 'atlas'])).toBe('each answered');

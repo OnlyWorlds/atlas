@@ -146,7 +146,7 @@ fn main() {
         .manage(tools::Tabs::default());
     // each tool in a tab at an origin of its own
     let app = tools::serve(builder)
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(tools::in_order(tauri::generate_handler![
             fsops::fs_child,
             fsops::fs_list,
             fsops::fs_stat,
@@ -194,7 +194,7 @@ fn main() {
             tools::tool_world,
             tools::tool_stamp,
             tools::tool_focus_out
-        ])
+        ]))
         .setup(|app| {
             let handle = app.handle().clone();
             let b = shell::read_boot(&handle);

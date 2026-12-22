@@ -14,7 +14,7 @@ use crate::panel::{chrome_only, Panel, ATLAS, CHROME};
 use crate::shell::{self, boot, served_origin, WINDOW};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::webview::NewWindowResponse;
@@ -125,8 +125,11 @@ struct Save {
 struct Core {
     /// The tool whose tab is on; none: Atlas's is.
     on: Option<&'static Tool>,
-    /// Each press's number: what an earlier press still has to do is dropped when a later one came.
+    /// The newest press's number: what an earlier press still has to do is dropped.
     press: u64,
+    /// The last number given, and the presses that have one and are not begun yet, each with its tab.
+    given: u64,
+    waiting: VecDeque<(String, u64)>,
     /// The tool that is on has drawn nothing yet: the rectangle is the app's page's, for its own line,
     /// and Atlas stands outside the window, not hidden.
     opening: bool,
@@ -278,6 +281,46 @@ pub fn look_again(app: &AppHandle) {
 
 // ---- the press ----
 
+/// Each press is numbered as it reaches the shell, on the one thread that takes the page's commands in
+/// the order it sent them: the async commands themselves begin in any order when several come at once
+/// (they do while the first press makes a view), and the last press is the one that holds.
+pub fn in_order(all: impl Fn(tauri::ipc::Invoke<Wry>) -> bool + Send + Sync + 'static) -> impl Fn(tauri::ipc::Invoke<Wry>) -> bool + Send + Sync + 'static {
+    move |invoke| {
+        let m = &invoke.message;
+        if let ("panel_tab", tauri::ipc::InvokeBody::Json(v)) = (m.command(), m.payload()) {
+            if let Some(id) = v.get("id").and_then(Value::as_str) {
+                core(m.webview_ref().app_handle()).number(id);
+            }
+        }
+        all(invoke)
+    }
+}
+
+impl Core {
+    fn number(&mut self, id: &str) {
+        self.given += 1;
+        self.waiting.push_back((id.into(), self.given));
+    }
+    /// The number of the oldest press on this tab that is not begun; two on one tab are the same press.
+    fn begin(&mut self, id: &str) -> u64 {
+        match self.waiting.iter().position(|(i, _)| i == id).and_then(|at| self.waiting.remove(at)) {
+            Some((_, n)) => n,
+            None => {
+                self.given += 1;
+                self.given
+            }
+        }
+    }
+    /// False when a later press has begun already: this one does nothing.
+    fn newest(&mut self, press: u64) -> bool {
+        if press < self.press {
+            return false;
+        }
+        self.press = press;
+        true
+    }
+}
+
 fn no(code: &str, message: &str) -> Value {
     json!({ "code": code, "message": message })
 }
@@ -286,28 +329,31 @@ fn no(code: &str, message: &str) -> Value {
 /// or a later press came. Async, since a view made from a plain command deadlocks on Windows.
 #[tauri::command]
 pub async fn panel_tab(app: AppHandle, webview: Webview, id: String) -> Result<Value, Value> {
+    let press = core(&app).begin(&id);
     chrome_only(&webview)?;
     if id == ATLAS {
-        to_atlas(&app).await;
+        to_atlas(&app, press).await;
     } else {
         let t = tools().iter().find(|t| t.id == id).ok_or_else(|| no("unknown_tool", "This app has no such tool."))?;
         if !panel(&app).folder_world_open() {
             return Err(no("no_folder", "No folder is open."));
         }
-        to_tool(&app, t).await?;
+        to_tool(&app, t, press).await?;
     }
     Ok(json!({}))
 }
 
-async fn to_tool(app: &AppHandle, t: &'static Tool) -> Result<(), Value> {
+async fn to_tool(app: &AppHandle, t: &'static Tool, press: u64) -> Result<(), Value> {
     let until = Instant::now() + SAVE_WAIT;
-    let (press, first) = {
+    let first = {
         let mut c = core(app);
-        c.press += 1;
+        if !c.newest(press) {
+            return Ok(());
+        }
         c.on = Some(t);
         c.opening = !c.drawn.contains(t.id.as_str());
-        c.save = Some(Save { press: c.press, until, done: false });
-        (c.press, c.opening)
+        c.save = Some(Save { press, until, done: false });
+        c.opening
     };
     panel(app).set_tab(press, &t.id, first);
     tauri::async_runtime::spawn(save(app.clone(), t, press, until));
@@ -316,7 +362,7 @@ async fn to_tool(app: &AppHandle, t: &'static Tool) -> Result<(), Value> {
         on_main(app, press, |_| {});
         if !made(app, t).await {
             if still(app, press) {
-                to_atlas(app).await;
+                to_atlas(app, press).await;
             }
             return Err(no("not_made", "The tool could not be opened."));
         }
@@ -361,15 +407,16 @@ async fn to_tool(app: &AppHandle, t: &'static Tool) -> Result<(), Value> {
     Ok(())
 }
 
-async fn to_atlas(app: &AppHandle) {
-    let press = {
+async fn to_atlas(app: &AppHandle, press: u64) {
+    {
         let mut c = core(app);
-        c.press += 1;
+        if !c.newest(press) {
+            return;
+        }
         c.on = None;
         c.opening = false;
         c.save = None;
-        c.press
-    };
+    }
     panel(app).set_tab(press, ATLAS, false);
     on_main(app, press, |a| {
         if let Some(v) = a.get_webview(ATLAS) {
@@ -576,6 +623,21 @@ mod tests {
             assert!(js.contains(TOOL_ORIGIN_MARK));
             assert!(!js.replace(TOOL_ORIGIN_MARK, &t.origin()).contains(TOOL_ORIGIN_MARK));
         }
+    }
+
+    #[test]
+    fn the_last_press_holds_in_whatever_order_they_begin() {
+        let mut c = Core::default();
+        for id in ["a", ATLAS, "a", ATLAS] {
+            c.number(id);
+        }
+        // begun out of order: Atlas's two, then the tool's two
+        let begun: Vec<(u64, bool)> = [ATLAS, ATLAS, "a", "a"].iter().map(|id| { let n = c.begin(id); (n, c.newest(n)) }).collect();
+        assert_eq!(begun, [(2, true), (4, true), (1, false), (3, false)]);
+        assert_eq!((c.press, c.waiting.len()), (4, 0));
+        // one that was not numbered on its way is the newest
+        let n = c.begin("a");
+        assert!(n == 5 && c.newest(n));
     }
 
     #[test]
