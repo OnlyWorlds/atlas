@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "tools",
+  "description": "A tool's web view (one label per tool, `tool-<id>`) reaches three commands, none of which takes an argument: the open folder world's files, their stamp, and focus back to the app's page. None of the port's commands, none of the panel's, no plugin's.",
+  "webviews": [
+    "tool-*"
+  ],
+  "permissions": [
+    "allow-tool-world",
+    "allow-tool-stamp",
+    "allow-tool-focus-out"
+  ]
+}

@@ -10,14 +10,29 @@ const COMMANDS: &[&str] = &[
     "panel_state", "panel_record", "panel_problems", "panel_disconnect", "panel_answer", "panel_allow_reset",
     "panel_reread", "panel_stop", "panel_start", "panel_connect", "panel_unconnect", "panel_connect_status",
     "panel_setup", "panel_show_file", "panel_focus_atlas",
+    // the tools in tabs: the press, for the `chrome` view alone, and a tool's own three
+    "panel_tab", "tool_world", "tool_stamp", "tool_focus_out",
 ];
 
 /// The app's page (desktop/window), built into desktop/out/window by scripts/build.mjs, carried in
 /// the program: every file of that folder, by its path under it. With no build there, none.
 fn window_assets() {
+    carried("OW_WINDOW_DIST", "../out/window", "WINDOW_ASSETS", "window_assets.rs", true);
+}
+
+/// The tools' built pages, unpacked into desktop/out/tools/<id>/ by scripts/tools.mjs (each archive's
+/// hash checked there), carried the same way: every file as `<id>/<its path>`. Windows alone has the
+/// tabs; a build with no tool there carries none, and the row then draws no tab for it.
+fn tool_assets() {
+    let windows = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
+    println!("cargo:rerun-if-changed=../tools.json");
+    carried("OW_TOOLS_DIST", "../out/tools", "TOOL_ASSETS", "tool_assets.rs", windows);
+}
+
+fn carried(var: &str, default: &str, table: &str, file: &str, here: bool) {
     use std::path::{Path, PathBuf};
-    let dist = std::env::var("OW_WINDOW_DIST").map(PathBuf::from).unwrap_or_else(|_| Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../out/window"));
-    println!("cargo:rerun-if-env-changed=OW_WINDOW_DIST");
+    let dist = std::env::var(var).map(PathBuf::from).unwrap_or_else(|_| Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join(default));
+    println!("cargo:rerun-if-env-changed={var}");
     println!("cargo:rerun-if-changed={}", dist.display());
     let mut files = vec![];
     fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
@@ -32,16 +47,18 @@ fn window_assets() {
             }
         }
     }
-    walk(&dist, &dist, &mut files);
+    if here {
+        walk(&dist, &dist, &mut files);
+    }
     files.sort();
-    let mut code = String::from("pub static WINDOW_ASSETS: &[(&str, &[u8])] = &[\n");
+    let mut code = format!("pub static {table}: &[(&str, &[u8])] = &[\n");
     for (rel, p) in &files {
         println!("cargo:rerun-if-changed={}", p.display());
         let abs = std::fs::canonicalize(p).unwrap();
         code.push_str(&format!("    ({:?}, include_bytes!({:?})),\n", rel, abs.to_string_lossy().trim_start_matches(r"\\?\")));
     }
     code.push_str("];\n");
-    std::fs::write(Path::new(&std::env::var("OUT_DIR").unwrap()).join("window_assets.rs"), code).unwrap();
+    std::fs::write(Path::new(&std::env::var("OUT_DIR").unwrap()).join(file), code).unwrap();
 }
 
 fn main() {
@@ -50,7 +67,9 @@ fn main() {
     println!("cargo:rerun-if-changed=../bridge/test.js");
     println!("cargo:rerun-if-changed=../bridge/strip.js");
     println!("cargo:rerun-if-changed=../bridge/observe.js");
+    println!("cargo:rerun-if-changed=../bridge/tool.js");
     window_assets();
+    tool_assets();
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)))
         .expect("tauri-build");
 }

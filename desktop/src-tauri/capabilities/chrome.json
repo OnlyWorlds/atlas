@@ -21,6 +21,7 @@
     "allow-panel-setup",
     "allow-panel-show-file",
     "allow-panel-focus-atlas",
+    "allow-panel-tab",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

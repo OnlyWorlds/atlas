@@ -7,8 +7,8 @@
  * - one road to the disk: showDirectoryPicker and showSaveFilePicker are the
  *   shell's, returning objects in the handle's shape; showOpenFilePicker and a
  *   dropped item's getAsFileSystemHandle are taken off the window;
- * - window.__owShell: the vault (S1), the leave flush handed over (S4), the
- *   write watch the close gate reads (§8), the gate itself.
+ * - window.__owShell: the vault (S1), the leave flush handed over (S4) and asked
+ *   for alone when a tool's tab is pressed, the write watch the close gate reads (§8), the gate itself.
  * A handle's token is kept in a WeakMap, out of the page's reach.
  */
 (() => {
@@ -297,6 +297,7 @@
 
   // ---- window.__owShell ----
   let leaveFlush = null;
+  let saving = { n: 0, state: 'done' };
   const shell = {
     isAdapterHandle: (h) => tokens.has(h),
     vault: {
@@ -339,6 +340,19 @@
       const m = new Map();
       watches.add(m);
       return { failed: () => [...m.values()].some(v => v === false), stop: () => { watches.delete(m); } };
+    },
+    /**
+     * A press on a tool's tab: what waits is saved now, by the same flush, and nothing else of the
+     * gate: the app is not leaving. Asked again and again with the press's number `n`: the first
+     * asking starts the flush, each says how it stands (`waiting`, then `done` or `failed`).
+     */
+    __saveWaiting(n) {
+      if (saving.n !== n) {
+        const mine = { n, state: leaveFlush ? 'waiting' : 'done' };
+        saving = mine;
+        if (leaveFlush) Promise.resolve().then(() => leaveFlush()).then((r) => { mine.state = r === false ? 'failed' : 'done'; }, () => { mine.state = 'failed'; });
+      }
+      return saving.state;
     },
     async __gate(purpose, gen) {
       const began = Date.now();

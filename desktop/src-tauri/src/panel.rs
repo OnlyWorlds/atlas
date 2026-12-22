@@ -284,6 +284,11 @@ struct Core {
     /// Each new subscription's mark, growing (gate 2, B2-M1): on a new mark the page reads the
     /// record and the problems again, so what came while the subscription was down is not lost.
     sub: u64,
+    /// The tab that is on (`atlas`, or a tool's id); whether that tool has drawn nothing yet; and how
+    /// often a tool read the open world again, growing (each runs the thin line under the row once).
+    tab: String,
+    opening: bool,
+    reads: u64,
 }
 
 /// How a connection's serving ended: it ended (or failed), or it was handed over (M1).
@@ -362,7 +367,7 @@ impl Panel {
     pub fn new(app: AppHandle) -> Arc<Panel> {
         Arc::new(Panel {
             app,
-            core: Mutex::new(Core { rev: 1, look: FIRST_LOOK, reason: None, open: None, rect: Rect::default(), door: None, waiting: HashMap::new(), sender: None, conn: 0, handing: false, draining: HashSet::new(), asks: true, holding: None, retry_hold: false, retry_gen: 0, resolving: None, resolve_gen: 0, sub: 0 }),
+            core: Mutex::new(Core { rev: 1, look: FIRST_LOOK, reason: None, open: None, rect: Rect::default(), door: None, waiting: HashMap::new(), sender: None, conn: 0, handing: false, draining: HashSet::new(), asks: true, holding: None, retry_hold: false, retry_gen: 0, resolving: None, resolve_gen: 0, sub: 0, tab: ATLAS.into(), opening: false, reads: 0 }),
             next_id: AtomicU64::new(10),
             wake: Notify::new(),
             resub: Notify::new(),
@@ -389,6 +394,10 @@ impl Panel {
             "rect": {"x": c.rect.x, "y": c.rect.y, "width": c.rect.width, "height": c.rect.height, "panel_width": c.rect.panel_width, "scale": c.rect.scale},
             "door": c.door,
             "sub": c.sub,
+            "tab": c.tab,
+            "opening": c.opening,
+            "reads": c.reads,
+            "tools": crate::tools::tools().iter().map(|t| json!({"id": t.id, "title": t.title, "line": t.line})).collect::<Vec<_>>(),
         })
     }
 
@@ -450,6 +459,42 @@ impl Panel {
             self.changed(&mut c);
         }
         self.after();
+    }
+
+    pub fn rect(&self) -> Rect {
+        self.core.lock().unwrap().rect
+    }
+
+    /// Which tab is on, for the row above Atlas (`tools.rs` turns them).
+    pub fn set_tab(&self, tab: &str, opening: bool) {
+        {
+            let mut c = self.core.lock().unwrap();
+            c.tab = tab.into();
+            c.opening = opening;
+            self.changed(&mut c);
+        }
+        self.after();
+    }
+
+    /// The tool that is on reads the open world again.
+    pub fn read_again(&self) {
+        {
+            let mut c = self.core.lock().unwrap();
+            c.reads += 1;
+            self.changed(&mut c);
+        }
+        self.after();
+    }
+
+    /// The folder world Atlas has open, as it was last observed: its entry, its name and the value of the
+    /// shell's vault that names its folder. None for no world, or one kept inside the app.
+    pub fn folder_world(&self) -> Option<(String, String, Option<String>)> {
+        let c = self.core.lock().unwrap();
+        let o = c.open.as_ref().filter(|o| !o.browser)?;
+        Some((o.entry.clone()?, o.name.clone().unwrap_or_default(), o.vault.clone()))
+    }
+    pub fn folder_world_open(&self) -> bool {
+        self.folder_world().is_some()
     }
 
     /// Whether the window is drawn; a change makes the subscription again with `asks` to match (§2c).
@@ -1430,11 +1475,13 @@ pub fn panel_show_file(app: AppHandle, webview: Webview, path: String) -> Res {
     Ok(json!({}))
 }
 
-/// `F6` from the `chrome` view: focus to the `atlas` view, where it last was.
+/// `F6` from the `chrome` view: focus to the view whose tab is on, Atlas's or a tool's, where it last was.
 #[tauri::command(async)]
 pub fn panel_focus_atlas(app: AppHandle, webview: Webview) -> Res {
     chrome_only(&webview)?;
-    crate::shell::focus_view(&app, ATLAS);
+    if let Some(on) = crate::tools::view_on(&app) {
+        crate::shell::focus_view(&app, &on);
+    }
     Ok(json!({}))
 }
 
@@ -1469,10 +1516,13 @@ pub fn window_observed(app: AppHandle, webview: Webview, request: tauri::ipc::Re
     let p = panel(&app);
     let Some(entry) = entry.filter(|e| !e.is_empty()) else {
         p.observed(None);
+        crate::tools::look_again(&app);
         return Ok(());
     };
     let folder = if browser { None } else { vault.as_deref().and_then(|t| resolve_vault(&app, t)) };
     p.observed(Some(Open { entry: Some(entry), name, browser, folder, world: None, hold_error: None, vault }));
+    // a tool that is on follows the open world
+    crate::tools::look_again(&app);
     Ok(())
 }
 

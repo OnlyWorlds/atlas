@@ -1,6 +1,7 @@
 # Starting the OnlyWorlds desktop app (rung one, and job 2's window)
 
 Paths are relative to `desktop/`. Build first: `npm run build:shipped` and `npm run build:test` (in `desktop/`). Each build's folder also holds the service's matching build (`onlyworlds-service.exe`, `node.exe`, `onlyworlds-service.mjs`, from `desktop/service/out/<kind>/`).
+The tools in tabs: `desktop/tools.json` names each tool the app carries, with the address and the SHA-256 of its built page's archive, a release of the tool's own repository. Both builds fetch it on Windows and stop when it is not there or is another one (`scripts/tools.mjs`). To build with a local copy instead, name it in `OW_TOOL_ARCHIVE_LITTLE_LENS=<path>`: its hash is still checked. No other build variable changes what is carried.
 
 shipped exe: out/shipped/OnlyWorlds.exe
 test exe: out/test/OnlyWorlds-test.exe
@@ -23,8 +24,9 @@ On this machine, WebView2 does not read the attach variable from the environment
 
 Job 2: one window with two web views. `atlas` is Atlas, at the same address as before (`http://tauri.localhost/index.html`), laid over the world side; `chrome` is the app's page, at
 `http://owwindow.localhost/window/index.html` (title `OnlyWorlds`), filling the window. A check tells the two pages apart by address.
+A tool in a tab (Windows only) is a third view, `tool-<id>`, made at the first press of its tab at an origin of its own (`http://owtool-little-lens.localhost/`) and laid on Atlas's rectangle. The view that is not on is hidden; until a tool has drawn its first frame it stands outside the window, and so does Atlas.
 
-Every native command a page can call, with the kind of each argument; after each, the one view that may call it (`view: <command> atlas` or `view: <command> chrome`); the port's second windows call none.
+Every native command a page can call, with the kind of each argument; after each, the one view that may call it (`view: <command> atlas`, `view: <command> chrome`, or `view: <command> tool` for each tool's own view); the port's second windows call none.
 `token` is an opaque token the shell minted from a handle it made. `name` is one child name under a token's folder.
 JSON arguments are named as the Rust parameters are (Tauri also accepts camelCase). The writer of a staged write is an id the shell gave out.
 
@@ -90,7 +92,9 @@ The test build also reads `OW_DESKTOP_SAVE_TO` (an absolute path: the save picke
 Job 2's commands. `window_observed` takes one JSON body, `{"entry", "name", "browser", "vault"}`: the open world as the shell's script in the `atlas` view reads it (Atlas's registry entry id,
 its name, whether it has no folder, and the value Atlas keeps under its handle key, which is the shell's own vault token); none of it is a path. `window_focus_other` is `F6` in Atlas.
 The panel's commands each take and answer JSON (§8.3 of job 2's spec): the door's methods one for one, with the run's `started` beside the answer; `panel_show_file`'s `path` is allowed only inside a held world's folder.
-The shell sends `chrome` alone the events `panel:state` and `panel:event`. Every state carries `sub`, which grows with each new subscription to the door.
+The shell sends `chrome` alone the events `panel:state` and `panel:event`. Every state carries `sub`, which grows with each new subscription to the door; `tools`, the tools this build carries; `tab`, the one that is on (`atlas` or a tool's id); `opening`, while that tool has drawn nothing yet; and `reads`, which grows each time a tool reads the open world again.
+`panel_tab` turns to a tab: Atlas is asked to save what waits, and the tool reads once that is done, or after 1 s. `panel_focus_atlas` is `F6` in the app's page: it goes to the view that is on.
+A tool's three commands take no argument. `tool_world` answers the folder world Atlas has open: `world.json` without its `api` block and the `.json` files under `elements/`, framed as `fs_tree` frames its answer (`src-tauri/src/folder_world.rs`), or one of the states `none`, `gone`, `unreadable`. `tool_stamp` answers the same without the files. `tool_focus_out` is `F6` in a tool.
 
 command: window_observed(observed: bytes @body)
 view: window_observed atlas
@@ -126,3 +130,11 @@ command: panel_show_file(path: path)
 view: panel_show_file chrome
 command: panel_focus_atlas()
 view: panel_focus_atlas chrome
+command: panel_tab(id: string(atlas|little-lens))
+view: panel_tab chrome
+command: tool_world()
+view: tool_world tool
+command: tool_stamp()
+view: tool_stamp tool
+command: tool_focus_out()
+view: tool_focus_out tool

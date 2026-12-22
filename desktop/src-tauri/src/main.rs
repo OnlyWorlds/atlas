@@ -19,12 +19,14 @@ mod views_gtk;
 #[path = "off_windows/storage_gtk.rs"]
 mod storage_gtk;
 mod errors;
+mod folder_world;
 mod fsops;
 mod grants;
 mod names;
 mod panel;
 mod shell;
 mod signin;
+mod tools;
 mod update;
 #[cfg(windows)]
 mod winfs;
@@ -47,6 +49,20 @@ include!(concat!(env!("OUT_DIR"), "/window_assets.rs"));
 /// The policy of the app's page (§2k, W10): its own origin and the shell's own channel, nothing else.
 const WINDOW_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
 
+/// A carried file's type, by its name.
+fn mime_of(p: &str) -> &'static str {
+    match p.rsplit('.').next().unwrap_or("") {
+        "html" => "text/html; charset=utf-8",
+        "js" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "woff2" => "font/woff2",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "ico" => "image/x-icon",
+        _ => "application/octet-stream",
+    }
+}
+
 /// The page's own scheme: `/window/<file>` from the carried files, with its policy; nothing else.
 fn window_asset(path: &str) -> tauri::http::Response<Vec<u8>> {
     let rel = path.strip_prefix("/window/").unwrap_or("");
@@ -54,17 +70,9 @@ fn window_asset(path: &str) -> tauri::http::Response<Vec<u8>> {
     let Some((p, bytes)) = found else {
         return tauri::http::Response::builder().status(404).header("Content-Security-Policy", WINDOW_CSP).body(Vec::new()).unwrap();
     };
-    let mime = match p.rsplit('.').next().unwrap_or("") {
-        "html" => "text/html; charset=utf-8",
-        "js" => "text/javascript; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "woff2" => "font/woff2",
-        "svg" => "image/svg+xml",
-        _ => "application/octet-stream",
-    };
     tauri::http::Response::builder()
         .status(200)
-        .header("Content-Type", mime)
+        .header("Content-Type", mime_of(p))
         .header("Content-Security-Policy", WINDOW_CSP)
         .header("X-Content-Type-Options", "nosniff")
         .header("Cache-Control", "no-store")
@@ -118,7 +126,7 @@ fn main() {
     }
     #[cfg(feature = "test-build")]
     update::take_carried_variables();
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             // a second launch brings the first window forward (§2b)
             if shell::boot().hidden {
@@ -135,6 +143,9 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol(shell::WINDOW_SCHEME, |_ctx, req| window_asset(req.uri().path()))
         .manage(shell::Gate::default())
+        .manage(tools::Tabs::default());
+    // each tool in a tab at an origin of its own
+    let app = tools::serve(builder)
         .invoke_handler(tauri::generate_handler![
             fsops::fs_child,
             fsops::fs_list,
@@ -178,7 +189,11 @@ fn main() {
             panel::panel_connect_status,
             panel::panel_setup,
             panel::panel_show_file,
-            panel::panel_focus_atlas
+            panel::panel_focus_atlas,
+            tools::panel_tab,
+            tools::tool_world,
+            tools::tool_stamp,
+            tools::tool_focus_out
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -240,6 +255,10 @@ fn main() {
                 }
                 WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } | WindowEvent::Moved(_) | WindowEvent::Focused(_) => {
                     shell::place(window.app_handle());
+                    // the window came to the front: a tool that is on looks at the open world again
+                    if let WindowEvent::Focused(true) = event {
+                        tools::look_again(window.app_handle());
+                    }
                 }
                 _ => {}
             }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tool-focus-out"
+description = "Enables the tool_focus_out command without any pre-configured scope."
+commands.allow = ["tool_focus_out"]
+
+[[permission]]
+identifier = "deny-tool-focus-out"
+description = "Denies the tool_focus_out command without any pre-configured scope."
+commands.deny = ["tool_focus_out"]

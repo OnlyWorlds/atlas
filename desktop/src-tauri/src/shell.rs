@@ -20,7 +20,7 @@ const ACTION_ROUTES: [&str; 5] = ["#/open", "#/join", "#/try-demo", "#/start", "
 
 /// Where Tauri serves a scheme of its own (tauri 2.12.7, `protocol::origin`, over http):
 /// `http://<scheme>.localhost` on Windows, `<scheme>://localhost` everywhere else.
-fn served_origin(scheme: &str, windows: bool) -> String {
+pub fn served_origin(scheme: &str, windows: bool) -> String {
     if windows {
         format!("http://{scheme}.localhost")
     } else {
@@ -425,9 +425,9 @@ pub fn is_window_origin(u: &Url) -> bool {
     of_origin(u, window_origin())
 }
 
-/// The browser arguments both views share, so they share one web view environment and its one
+/// The browser arguments every view of the window shares, so they share one web view environment and its one
 /// debugging port (§2b): Tauri's own defaults, the test build's port added (P8c).
-fn browser_args() -> String {
+pub fn browser_args() -> String {
     #[allow(unused_mut)]
     let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
     #[cfg(feature = "test-build")]
@@ -574,7 +574,7 @@ pub fn build_window(app: &AppHandle, init_script: String) -> tauri::Result<(taur
     Ok((window, atlas))
 }
 
-fn log_navigation(_view: &str, _u: &Url) {
+pub fn log_navigation(_view: &str, _u: &Url) {
     #[cfg(feature = "test-build")]
     {
         use std::io::Write;
@@ -624,11 +624,18 @@ pub fn place(app: &AppHandle) {
         let _ = c.set_size(PhysicalSize::new(inner.width, inner.height));
     }
     if let Some(a) = app.get_webview(crate::panel::ATLAS) {
-        let _ = a.set_position(PhysicalPosition::new(r.x as i32, r.y as i32));
+        // outside the window, not hidden, while a tool that is on has drawn nothing yet (`tools.rs`)
+        let x = if crate::tools::atlas_out(app) { crate::tools::outside(r.width) } else { r.x as i32 };
+        let _ = a.set_position(PhysicalPosition::new(x, r.y as i32));
         let _ = a.set_size(PhysicalSize::new(r.width.max(1) as u32, r.height.max(1) as u32));
         // Linux: the two calls above change nothing there (a view in a box); its margins place it
         #[cfg(target_os = "linux")]
         crate::views_gtk::place(&a, crate::views_gtk::margins(&r, inner.width as i64, inner.height as i64));
+    }
+    // the tools in tabs: Atlas's rectangle, whichever is shown
+    for (v, out) in crate::tools::views(app) {
+        let _ = v.set_position(PhysicalPosition::new(if out { crate::tools::outside(r.width) } else { r.x as i32 }, r.y as i32));
+        let _ = v.set_size(PhysicalSize::new(r.width.max(1) as u32, r.height.max(1) as u32));
     }
     if let Some(p) = app.try_state::<std::sync::Arc<crate::panel::Panel>>() {
         p.set_rect(r);

@@ -1,0 +1,597 @@
+//! The tools in tabs: another OnlyWorlds tool beside Atlas, on the folder world Atlas has open. Each
+//! is a web view of its own (`tool-<id>`), at an origin of its own, its built page carried in the
+//! program (`tools.json`, scripts/tools.mjs), laid on Atlas's rectangle. It is made at the first press
+//! of its tab, hidden while another tab is on, and kept until the app closes. It reaches three
+//! commands, none with an argument, and its policy lets no request out.
+//!
+//! Windows only: Linux's overlay holds exactly two views, and a link's "did the person press it" is
+//! WebView2's. Elsewhere `tools()` is empty: no scheme, no view, and the row is drawn as it was.
+#![cfg_attr(not(windows), allow(dead_code))]
+
+use crate::errors::{FsError, FsResult};
+use crate::folder_world::{answer, stamp_of, Place, World};
+use crate::panel::{chrome_only, Panel, ATLAS, CHROME};
+use crate::shell::{self, boot, served_origin, WINDOW};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+use tauri::webview::NewWindowResponse;
+use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Url, Webview, WebviewUrl, Wry};
+use tokio::sync::oneshot;
+
+include!(concat!(env!("OUT_DIR"), "/tool_assets.rs"));
+
+/// One of `tools.json`'s rows, as the app draws and serves it.
+#[derive(Deserialize)]
+pub struct Tool {
+    pub id: String,
+    pub title: String,
+    /// The hover's line.
+    pub line: String,
+}
+
+/// The tools this build carries, in the order of their tabs: a row of `tools.json` whose page is not in
+/// the program is no tool here, so no tab ever opens on nothing.
+pub fn tools() -> &'static [Tool] {
+    static T: OnceLock<Vec<Tool>> = OnceLock::new();
+    T.get_or_init(|| {
+        let all: Vec<Tool> = serde_json::from_str(include_str!("../../tools.json")).expect("tools.json");
+        all.into_iter().filter(|t| cfg!(windows) && t.file("/").is_some()).collect()
+    })
+}
+
+/// A tool's page's policy, whole: its own files and the shell's own channel, and no other address.
+const TOOL_CSP: &str = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+
+/// The shell's script in a tool's view: `window.owHost`, and `F6`.
+const TOOL_JS: &str = include_str!("../../bridge/tool.js");
+const TOOL_ORIGIN_MARK: &str = "__OW_TOOL_ORIGIN__";
+
+impl Tool {
+    pub fn label(&self) -> String {
+        format!("tool-{}", self.id)
+    }
+    fn scheme(&self) -> String {
+        format!("owtool-{}", self.id)
+    }
+    /// `http://owtool-<id>.localhost` on Windows.
+    fn origin(&self) -> String {
+        served_origin(&self.scheme(), cfg!(windows))
+    }
+    fn page(&self) -> Url {
+        Url::parse(&format!("{}/", self.origin())).expect("a tool's address")
+    }
+    /// The tool's own page: its one document, whatever follows a `#`.
+    fn is_page(&self, u: &Url) -> bool {
+        u.origin() == self.page().origin() && matches!(u.path(), "/" | "/index.html")
+    }
+    fn file(&self, path: &str) -> Option<(&'static str, &'static [u8])> {
+        let rel = if path == "/" { "index.html" } else { path.strip_prefix('/')? };
+        TOOL_ASSETS.iter().find(|(p, _)| p.strip_prefix(self.id.as_str()).and_then(|p| p.strip_prefix('/')) == Some(rel)).copied()
+    }
+    /// One of the tool's carried files with its policy; any other path is not found.
+    fn asset(&self, path: &str) -> tauri::http::Response<Vec<u8>> {
+        let found = self.file(path);
+        let mut r = tauri::http::Response::builder()
+            .status(if found.is_some() { 200 } else { 404 })
+            .header("Content-Security-Policy", TOOL_CSP)
+            .header("X-Content-Type-Options", "nosniff")
+            .header("Cache-Control", "no-store")
+            // no look-up of a link's host before it is pressed
+            .header("X-DNS-Prefetch-Control", "off");
+        if let Some((p, _)) = found {
+            r = r.header("Content-Type", crate::mime_of(p));
+        }
+        r.body(found.map(|(_, b)| b.to_vec()).unwrap_or_default()).unwrap()
+    }
+}
+
+/// Each tool's own scheme, registered before the app is built.
+pub fn serve(mut b: tauri::Builder<Wry>) -> tauri::Builder<Wry> {
+    for t in tools() {
+        b = b.register_uri_scheme_protocol(t.scheme(), move |_ctx, req| t.asset(req.uri().path()));
+    }
+    b
+}
+
+// ---- which tab is on ----
+
+/// How long a press waits for Atlas's save before the tool is told to read.
+const SAVE_WAIT: Duration = Duration::from_secs(1);
+/// How long Atlas, shown again, is waited for before the tool over it goes.
+const ATLAS_FRAME_WAIT: Duration = Duration::from_millis(60);
+
+struct Save {
+    press: u64,
+    until: Instant,
+    done: bool,
+}
+
+#[derive(Default)]
+struct Core {
+    /// The tool whose tab is on; none: Atlas's is.
+    on: Option<&'static Tool>,
+    /// Each press's number: what an earlier press still has to do is dropped when a later one came.
+    press: u64,
+    /// The tool that is on has drawn nothing yet: the rectangle is the app's page's, for its own line,
+    /// and Atlas stands outside the window, not hidden.
+    opening: bool,
+    /// The tools' views, by id: false while one is being made.
+    made: HashMap<&'static str, bool>,
+    /// The tools that have drawn a frame. One that has not stands outside the window.
+    drawn: HashSet<&'static str>,
+    save: Option<Save>,
+    /// The shell's own name for each of Atlas's entries that was open.
+    worlds: HashMap<String, String>,
+    /// The tools that have been handed a world: the next is a reading again.
+    handed: HashSet<&'static str>,
+}
+
+/// Nothing that waits on the main thread is ever called while this is locked.
+#[derive(Default)]
+pub struct Tabs(Mutex<Core>);
+
+fn core(app: &AppHandle) -> std::sync::MutexGuard<'_, Core> {
+    app.state::<Tabs>().inner().0.lock().unwrap()
+}
+fn panel(app: &AppHandle) -> Arc<Panel> {
+    app.state::<Arc<Panel>>().inner().clone()
+}
+fn on(app: &AppHandle) -> Option<&'static Tool> {
+    core(app).on
+}
+fn still(app: &AppHandle, press: u64) -> bool {
+    core(app).press == press
+}
+
+/// The view `F6` goes to from the app's page: the one that is on; none while it has nothing to show.
+pub fn view_on(app: &AppHandle) -> Option<String> {
+    let c = core(app);
+    (!c.opening).then(|| c.on.map(Tool::label).unwrap_or_else(|| ATLAS.into()))
+}
+
+/// Whether Atlas stands outside the window now.
+pub fn atlas_out(app: &AppHandle) -> bool {
+    core(app).opening
+}
+/// The tools' views, each with whether it stands outside the window, for the shell to place.
+pub fn views(app: &AppHandle) -> Vec<(Webview, bool)> {
+    let out: Vec<(String, bool)> = {
+        let c = core(app);
+        tools().iter().filter(|t| c.made.contains_key(t.id.as_str())).map(|t| (t.label(), !c.drawn.contains(t.id.as_str()))).collect()
+    };
+    out.into_iter().filter_map(|(l, o)| app.get_webview(&l).map(|v| (v, o))).collect()
+}
+
+/// Runs on the main thread, in one turn with the placing, and only if `press` is still the newest.
+fn on_main(app: &AppHandle, press: u64, f: impl FnOnce(&AppHandle) + Send + 'static) {
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if still(&a, press) {
+            shell::place(&a);
+            f(&a);
+        }
+    });
+}
+
+fn hide_tools(app: &AppHandle, but: Option<&'static Tool>) {
+    for (v, out) in views(app) {
+        if !out && but.map(Tool::label).as_deref() != Some(v.label()) {
+            let _ = v.hide();
+        }
+    }
+}
+
+/// A script asked of a view, its answer as JSON; none when the view does not answer.
+async fn ask(app: &AppHandle, label: &str, js: String) -> Option<String> {
+    let (tx, rx) = oneshot::channel();
+    let tx = Mutex::new(Some(tx));
+    let sent = app.get_webview(label)?.eval_with_callback(js, move |s| {
+        if let Some(tx) = tx.lock().unwrap().take() {
+            let _ = tx.send(s);
+        }
+    });
+    sent.ok()?;
+    tokio::time::timeout(Duration::from_millis(500), rx).await.ok()?.ok()
+}
+
+/// Waits until the view has drawn a frame since `press` (its document read, then two animation
+/// frames), up to `wait` when one is given. False: a later press came first.
+async fn drawn(app: &AppHandle, label: &str, press: u64, wait: Option<Duration>) -> bool {
+    let from = Instant::now();
+    loop {
+        let js = format!(
+            "(() => {{ const w = window; if (!w.__owFrame) Object.defineProperty(w, '__owFrame', {{ value: {{ asked: 0, drawn: 0 }} }}); const f = w.__owFrame; \
+             if (f.asked !== {press}) {{ f.asked = {press}; const go = () => requestAnimationFrame(() => requestAnimationFrame(() => {{ f.drawn = {press}; }})); \
+             if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go, {{ once: true }}); else go(); }} return f.drawn === {press} && location.protocol !== 'about:'; }})()"
+        );
+        let seen = ask(app, label, js).await.as_deref() == Some("true");
+        if !still(app, press) {
+            return false;
+        }
+        if seen || wait.is_some_and(|w| from.elapsed() >= w) {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(if from.elapsed() < Duration::from_secs(2) { 8 } else { 100 })).await;
+    }
+}
+
+// ---- Atlas's save before a tool reads ----
+
+/// Asks Atlas to save what waits, and follows it to its end; one that ends after the wait is followed
+/// by a second look.
+async fn save(app: AppHandle, t: &'static Tool, press: u64, until: Instant) {
+    let js = format!("window.__owShell && window.__owShell.__saveWaiting ? window.__owShell.__saveWaiting({press}) : 'done'");
+    loop {
+        let said = ask(&app, ATLAS, js.clone()).await;
+        if !still(&app, press) {
+            return;
+        }
+        if matches!(said.as_deref(), Some("\"done\"" | "\"failed\"")) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(if Instant::now() < until { 8 } else { 200 })).await;
+    }
+    let late = Instant::now() > until;
+    if let Some(s) = core(&app).save.as_mut().filter(|s| s.press == press) {
+        s.done = true;
+    }
+    if late {
+        look(&app, t);
+    }
+}
+
+/// Until the save the last press asked for has ended, or its wait has.
+async fn saved(app: &AppHandle) {
+    while core(app).save.as_ref().is_some_and(|s| !s.done && Instant::now() < s.until) {
+        tokio::time::sleep(Duration::from_millis(8)).await;
+    }
+}
+
+/// The tool looks whether the open world is still the one it was given. A script sent, never waited on.
+fn look(app: &AppHandle, t: &Tool) {
+    if let Some(v) = app.get_webview(&t.label()) {
+        let _ = v.eval("window.__owToolLook && window.__owToolLook()");
+    }
+}
+/// The open world the shell knows changed, or the window came to the front: a tool that is on looks.
+pub fn look_again(app: &AppHandle) {
+    if let Some(t) = on(app) {
+        look(app, t);
+    }
+}
+
+// ---- the press ----
+
+fn no(code: &str, message: &str) -> Value {
+    json!({ "code": code, "message": message })
+}
+
+/// A press on a tab: `atlas`, or a tool this build carries. Answered once the view is there to be used,
+/// or a later press came. Async, since a view made from a plain command deadlocks on Windows.
+#[tauri::command]
+pub async fn panel_tab(app: AppHandle, webview: Webview, id: String) -> Result<Value, Value> {
+    chrome_only(&webview)?;
+    if id == ATLAS {
+        to_atlas(&app).await;
+    } else {
+        let t = tools().iter().find(|t| t.id == id).ok_or_else(|| no("unknown_tool", "This app has no such tool."))?;
+        if !panel(&app).folder_world_open() {
+            return Err(no("no_folder", "No folder is open."));
+        }
+        to_tool(&app, t).await?;
+    }
+    Ok(json!({}))
+}
+
+async fn to_tool(app: &AppHandle, t: &'static Tool) -> Result<(), Value> {
+    let until = Instant::now() + SAVE_WAIT;
+    let (press, first) = {
+        let mut c = core(app);
+        c.press += 1;
+        c.on = Some(t);
+        c.opening = !c.drawn.contains(t.id.as_str());
+        c.save = Some(Save { press: c.press, until, done: false });
+        (c.press, c.opening)
+    };
+    panel(app).set_tab(&t.id, first);
+    tauri::async_runtime::spawn(save(app.clone(), t, press, until));
+    if first {
+        // Atlas out of the rectangle, where the app's page shows its line until the tool has drawn
+        on_main(app, press, |_| {});
+        if !made(app, t).await {
+            if still(app, press) {
+                to_atlas(app).await;
+            }
+            return Err(no("not_made", "The tool could not be opened."));
+        }
+        on_main(app, press, |_| {});
+    } else {
+        // over Atlas at once: made after it, so it lies on top
+        on_main(app, press, move |a| {
+            if let Some(v) = a.get_webview(&t.label()) {
+                let _ = v.show();
+            }
+        });
+    }
+    if !drawn(app, &t.label(), press, None).await {
+        return Ok(());
+    }
+    {
+        let mut c = core(app);
+        if c.press != press {
+            return Ok(());
+        }
+        c.opening = false;
+        c.drawn.insert(&t.id);
+    }
+    if first {
+        on_main(app, press, |_| {});
+        panel(app).set_tab(&t.id, false);
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        // Atlas goes on at its full pace until its save has ended or the wait has, then is hidden
+        saved(&app).await;
+        if !first && still(&app, press) {
+            look(&app, t);
+        }
+        on_main(&app, press, move |a| {
+            hide_tools(a, Some(t));
+            if let Some(v) = a.get_webview(ATLAS) {
+                let _ = v.hide();
+            }
+        });
+    });
+    Ok(())
+}
+
+async fn to_atlas(app: &AppHandle) {
+    let press = {
+        let mut c = core(app);
+        c.press += 1;
+        c.on = None;
+        c.opening = false;
+        c.save = None;
+        c.press
+    };
+    panel(app).set_tab(ATLAS, false);
+    on_main(app, press, |a| {
+        if let Some(v) = a.get_webview(ATLAS) {
+            let _ = v.show();
+        }
+    });
+    // Atlas has drawn under the tool before the tool goes
+    if drawn(app, ATLAS, press, Some(ATLAS_FRAME_WAIT)).await {
+        on_main(app, press, |a| hide_tools(a, None));
+    }
+}
+
+/// The tool's view, made if there is none yet; false when it could not be made.
+async fn made(app: &AppHandle, t: &'static Tool) -> bool {
+    loop {
+        let have = core(app).made.get(t.id.as_str()).copied();
+        match have {
+            Some(true) => return true,
+            // an earlier press is making it
+            Some(false) => tokio::time::sleep(Duration::from_millis(20)).await,
+            None => {
+                core(app).made.insert(&t.id, false);
+                let a = app.clone();
+                let ok = tauri::async_runtime::spawn_blocking(move || make(&a, t).is_ok()).await.unwrap_or(false);
+                let mut c = core(app);
+                if ok { c.made.insert(&t.id, true) } else { c.made.remove(t.id.as_str()) };
+                return ok;
+            }
+        }
+    }
+}
+
+/// Outside the window, to its left: a view there is drawn, and seen by no one.
+pub fn outside(width: i64) -> i32 {
+    -(width as i32) - 100
+}
+
+fn make(app: &AppHandle, t: &'static Tool) -> tauri::Result<()> {
+    let window = app.get_window(WINDOW).ok_or(tauri::Error::WindowNotFound)?;
+    let r = panel(app).rect();
+    let view = tauri::webview::WebviewBuilder::new(t.label(), WebviewUrl::CustomProtocol(t.page()))
+        .initialization_script_for_all_frames(shell::STRIP_JS)
+        .initialization_script(TOOL_JS.replace(TOOL_ORIGIN_MARK, &t.origin()))
+        .disable_drag_drop_handler()
+        // the other two views' web view environment
+        .data_directory(boot().data_dir.clone())
+        .additional_browser_args(&shell::browser_args())
+        // the app's own ground until the page has drawn, never white
+        .background_color(tauri::webview::Color(4, 6, 10, 255))
+        .focused(false)
+        .on_navigation(move |u| {
+            shell::log_navigation("tool", u);
+            t.is_page(u)
+        })
+        // no new window is ever made; a link the person presses goes out by `own_rules`
+        .on_new_window(|u, _| {
+            shell::log_navigation("tool-new", &u);
+            NewWindowResponse::Deny
+        })
+        .on_download(|_, _| false);
+    let view = window.add_child(view, PhysicalPosition::new(outside(r.width), r.y as i32), PhysicalSize::new(r.width.max(1) as u32, r.height.max(1) as u32))?;
+    #[cfg(windows)]
+    own_rules(&view);
+    let _ = view;
+    Ok(())
+}
+
+/// Where a link out of a tool goes: an `http` or `https` address the person pressed, and never this
+/// computer's own.
+fn link_out(address: &str, pressed: bool) -> Option<Url> {
+    let u = Url::parse(address).ok().filter(|u| pressed && matches!(u.scheme(), "http" | "https"))?;
+    let host = u.host_str()?.trim_end_matches('.').to_ascii_lowercase();
+    (host != "localhost" && !host.ends_with(".localhost")).then_some(u)
+}
+
+/// WebView2's own word on a new window, which Tauri's handler does not pass on: whether the person
+/// started it. This one only reads it; Tauri's own refuses every new window. And nothing dropped on
+/// the view from outside reaches the page.
+#[cfg(windows)]
+fn own_rules(view: &Webview) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller4;
+    use webview2_com::NewWindowRequestedEventHandler;
+    use windows_core::Interface;
+    let _ = view.with_webview(|pv| unsafe {
+        if let Ok(c) = pv.controller().cast::<ICoreWebView2Controller4>() {
+            let _ = c.SetAllowExternalDrop(false);
+        }
+        let Ok(web) = pv.controller().CoreWebView2() else { return };
+        let mut token = 0i64;
+        let handler = NewWindowRequestedEventHandler::create(Box::new(|_, args| {
+            let Some(args) = args else { return Ok(()) };
+            let mut pressed = windows_core::BOOL::default();
+            args.IsUserInitiated(&mut pressed)?;
+            let mut uri = windows_core::PWSTR::null();
+            args.Uri(&mut uri)?;
+            if let Some(u) = link_out(&webview2_com::take_pwstr(uri), pressed.as_bool()) {
+                shell::open_in_browser(&u);
+            }
+            Ok(())
+        }));
+        let _ = web.add_NewWindowRequested(&handler, &mut token);
+    });
+}
+
+// ---- a tool's three commands: none takes an argument ----
+
+/// Only a tool's own view, on its own page, reaches these.
+fn tool_only(w: &Webview) -> FsResult<&'static Tool> {
+    let refused = || FsError::not_allowed("This view has no access to a tool's commands.");
+    let t = tools().iter().find(|t| t.label() == w.label()).ok_or_else(refused)?;
+    match w.url() {
+        Ok(u) if t.is_page(&u) => Ok(t),
+        _ => Err(refused()),
+    }
+}
+
+/// The folder world Atlas has open now: its folder resolved from Atlas's own vault entry at each
+/// asking, under the store's lock; its files are read outside it.
+fn place(app: &AppHandle) -> Place {
+    let Some((entry, name, vault)) = panel(app).folder_world() else { return Place::None };
+    let world = core(app).worlds.entry(entry).or_insert_with(|| format!("w-{}", crate::grants::random_hex(8))).clone();
+    let fsx = app.state::<crate::fsops::Fs>();
+    let store = fsx.store.lock().unwrap();
+    let folder = vault.and_then(|v| store.load(&v)).and_then(|e| store.path_of(&e).ok());
+    match folder {
+        Some((folder, _, _)) => Place::At(World { world, name, folder, guard: store.guard().clone() }),
+        None => Place::Gone,
+    }
+}
+
+#[tauri::command]
+pub async fn tool_world(app: AppHandle, webview: Webview) -> FsResult<tauri::ipc::Response> {
+    let t = tool_only(&webview)?;
+    saved(&app).await;
+    let again = {
+        let mut c = core(&app);
+        !c.handed.insert(&t.id) && c.on.is_some_and(|o| o.id == t.id)
+    };
+    if again {
+        panel(&app).read_again();
+    }
+    let bytes = tauri::async_runtime::spawn_blocking(move || answer(&place(&app))).await;
+    bytes.map(tauri::ipc::Response::new).map_err(|e| FsError::new("UnknownError", e.to_string()))
+}
+
+#[tauri::command]
+pub async fn tool_stamp(app: AppHandle, webview: Webview) -> FsResult<Value> {
+    tool_only(&webview)?;
+    saved(&app).await;
+    tauri::async_runtime::spawn_blocking(move || stamp_of(&place(&app))).await.map_err(|e| FsError::new("UnknownError", e.to_string()))
+}
+
+/// `F6` in a tool: focus to the app's page, where it last was.
+#[tauri::command(async)]
+pub fn tool_focus_out(app: AppHandle, webview: Webview) -> FsResult<()> {
+    tool_only(&webview)?;
+    shell::focus_view(&app, CHROME);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lens() -> Tool {
+        serde_json::from_str::<Vec<Tool>>(include_str!("../../tools.json")).unwrap().into_iter().next().unwrap()
+    }
+
+    #[test]
+    fn a_tools_names() {
+        let t = lens();
+        assert_eq!((t.label().as_str(), t.title.as_str(), t.line.as_str()), ("tool-little-lens", "Little Lens", "Follow connections in this folder"));
+        assert_eq!(t.origin(), if cfg!(windows) { "http://owtool-little-lens.localhost" } else { "owtool-little-lens://localhost" });
+        assert!(TOOL_JS.contains(TOOL_ORIGIN_MARK));
+        assert!(!TOOL_JS.replace(TOOL_ORIGIN_MARK, &t.origin()).contains(TOOL_ORIGIN_MARK));
+    }
+
+    #[test]
+    fn a_tool_stays_on_its_own_page() {
+        let t = lens();
+        let o = t.origin();
+        for own in ["/", "/index.html", "/#/file", "/#/file/e/1?x"] {
+            assert!(t.is_page(&Url::parse(&format!("{o}{own}")).unwrap()), "{own}");
+        }
+        for other in ["https://onlyworlds.com/", "http://tauri.localhost/", "http://owwindow.localhost/window/index.html", "about:blank", "data:text/html,x", "file:///C:/x.html", "http://owtool-little-lens.localhost.example.com/"] {
+            assert!(!t.is_page(&Url::parse(other).unwrap()), "{other}");
+        }
+        assert!(!t.is_page(&Url::parse(&format!("{o}/assets/x.js")).unwrap()));
+    }
+
+    #[test]
+    fn a_link_out_is_pressed_and_never_this_computer() {
+        for ok in ["https://onlyworlds.com/a?b#c", "http://example.com/", "https://localhost.example.com/"] {
+            assert_eq!(link_out(ok, true).unwrap().as_str(), ok);
+            assert!(link_out(ok, false).is_none(), "{ok}, not pressed");
+        }
+        for no in ["http://localhost/", "http://localhost:5557/x", "http://LOCALHOST./", "https://tauri.localhost/", "http://a.b.localhost:1/", "mailto:a@b.c", "file:///C:/Windows/win.ini", "javascript:alert(1)", "ms-settings:", "about:blank", "", "x"] {
+            assert!(link_out(no, true).is_none(), "{no}");
+        }
+    }
+
+    #[test]
+    fn the_policy_names_no_address_but_its_own() {
+        for part in TOOL_CSP.split("; ") {
+            let mut words = part.split(' ');
+            let name = words.next().unwrap();
+            for w in words {
+                assert!(["'self'", "'none'"].contains(&w) || (name == "connect-src" && ["ipc:", "http://ipc.localhost"].contains(&w)), "{name} {w}");
+            }
+        }
+        // the four that do not fall back to default-src are named
+        for p in ["base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", "object-src 'none'"] {
+            assert!(TOOL_CSP.contains(p));
+        }
+    }
+
+    #[test]
+    fn a_carried_tool_is_served_with_its_policy_and_nothing_else_is() {
+        let t = lens();
+        for missing in ["/_headers", "/_redirects", "/../tools.json", "/window/index.html", "", "/assets/"] {
+            let r = t.asset(missing);
+            assert_eq!((r.status().as_u16(), r.body().len()), (404, 0), "{missing}");
+            assert_eq!(r.headers()["Content-Security-Policy"], TOOL_CSP);
+        }
+        // only where the build had the tool's page: a tool with none is no tool of this build
+        assert_eq!(tools().iter().any(|x| x.id == t.id), t.file("/").is_some());
+        if t.file("/").is_none() {
+            eprintln!("this build carries no tool: desktop/out/tools is empty");
+            return;
+        }
+        let r = t.asset("/");
+        assert_eq!((r.status().as_u16(), r.headers()["Content-Type"].to_str().unwrap()), (200, "text/html; charset=utf-8"));
+        assert_eq!((r.headers()["Cache-Control"].to_str().unwrap(), r.headers()["X-Content-Type-Options"].to_str().unwrap(), r.headers()["X-DNS-Prefetch-Control"].to_str().unwrap()), ("no-store", "nosniff", "off"));
+        for (p, _) in TOOL_ASSETS {
+            assert_ne!(crate::mime_of(p), "application/octet-stream", "{p} has a type");
+        }
+    }
+}

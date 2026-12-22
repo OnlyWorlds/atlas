@@ -29,11 +29,11 @@ const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 /// A link of any kind, read without following it: on Windows a reparse point (junction, link,
 /// mount point), elsewhere a symbolic link. A link is followed only to see where it leads.
 #[cfg(windows)]
-fn is_link(lm: &fs::Metadata) -> bool {
+pub(crate) fn is_link(lm: &fs::Metadata) -> bool {
     lm.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
 }
 #[cfg(not(windows))]
-fn is_link(lm: &fs::Metadata) -> bool {
+pub(crate) fn is_link(lm: &fs::Metadata) -> bool {
     lm.file_type().is_symlink()
 }
 
@@ -340,7 +340,7 @@ pub fn fs_read(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<
     Ok(Response::new(frame(&serde_json::to_vec(&stat).unwrap(), &bytes)))
 }
 
-fn frame(head: &[u8], body: &[u8]) -> Vec<u8> {
+pub(crate) fn frame(head: &[u8], body: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(4 + head.len() + body.len());
     out.extend_from_slice(&(head.len() as u32).to_le_bytes());
     out.extend_from_slice(head);
