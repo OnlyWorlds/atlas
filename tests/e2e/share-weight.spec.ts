@@ -1,5 +1,5 @@
 /**
- * #3251: a page keel refuses as too large says which block weighs most and how to
+ * 2026-12-20: a page keel refuses as too large says which block weighs most and how to
  * lighten it, with keel's own figures. Keel is routed: every read answers empty,
  * every element write is refused, and the sharing POST answers keel's own 400 for
  * a payload over its limit, so nothing here reaches a real server.
@@ -61,7 +61,7 @@ async function setupOnlineWorld(page: Page) {
   await page.waitForSelector('.atlas-shell');
 }
 
-test('a page over the publish limit names its heaviest block and what to drop (#3251)', async ({ page }) => {
+test('a page over the publish limit names its heaviest block and what to drop (2026-12-20)', async ({ page }) => {
   await setupOnlineWorld(page);
   await page.click('.atlas-room-nav-btn[data-room="share"]');
   await page.click('button.atlas-share-new');

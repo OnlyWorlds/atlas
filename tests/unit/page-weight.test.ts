@@ -23,7 +23,7 @@ function sikeliaLike(zones: number, pins: number): PagePayload {
   };
 }
 
-describe('page weight (#3251)', () => {
+describe('page weight (2026-12-20)', () => {
   it('names the map and its zones when they carry the page', () => {
     const line = pageWeightLine(sikeliaLike(30, 225));
     expect(line).toMatch(/^This page is \d+ KB, and a published page can be up to 256 KB\./);

@@ -75,7 +75,7 @@ describe('the engine keeps the limit on the failure record', () => {
   });
 });
 
-// Make online's own sends: an element's refusal keeps the field and the limit keel named (#3253: a depth
+// Make online's own sends: an element's refusal keeps the field and the limit keel named (2026-12-20: a depth
 // refusal names the key, in `param` alone), one element at a time and in a /bulk's slot.
 describe('Make online keeps the named field and limit on the failure record', () => {
   const DEEP = 'x_lore is nested more than 200 levels deep (objects and arrays, the element itself as the first). Nothing was changed.';

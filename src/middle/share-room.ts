@@ -1685,7 +1685,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     }
   }
 
-  /** keel refused the page as too large: say which block weighs most and how to lighten it (#3251). */
+  /** keel refused the page as too large: say which block weighs most and how to lighten it (2026-12-20). */
   function tooHeavy(err: unknown, payload: PagePayload): boolean {
     if (!(err instanceof SharingApiError) || err.code !== 'payload_too_large') return false;
     toasts.error(pageWeightLine(payload, err.detail));
