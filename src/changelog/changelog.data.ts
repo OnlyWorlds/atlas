@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.121',
+    date: '2026-12-22',
+    theme: 'Maps within reach on a phone',
+    entries: [
+      {
+        id: 'phone-map-press',
+        title: 'On a phone, a press on a pin or a map shows the map',
+        body: "The maps and pins at the top of an element's page opened the map in a side pane that stayed closed on a narrow screen, so a press seemed to do nothing. The pane now opens with it.",
+        tags: ['maps', 'phone', 'fix'],
+      },
+      {
+        id: 'phone-element-name',
+        title: "An element's name has its own row on a phone",
+        body: 'The name is no longer cut short by the buttons beside it, and each map the element is on is listed under it by name.',
+        tags: ['phone', 'fix'],
+      },
+      {
+        id: 'phone-hold-keeps',
+        title: 'Holding a finger on a pin or a zone point never deletes it',
+        body: "On a touch screen, a held finger on a pin at the top of an element's page, or on a zone's point while you edit it, removed it at once. Now only the bin on the map does, by a drag. A finger held on a map's own pin shows who is at that Location.",
+        tags: ['maps', 'phone', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.125.120',
     date: '2026-12-21',
     theme: 'A download a screen reader can follow',

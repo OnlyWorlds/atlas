@@ -18,7 +18,7 @@ import { worldIsViewOnly } from '../core/view-only';
 import { getActiveStore, patchElementsFrom } from '../core/active-store';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../sync/sync-attach';
 import type { Zone, Marker, WorldMap, Element } from '../core/types';
-import { openMapTab } from '../tabs/right/map-index-tab';
+import { showMapTab } from '../tabs/right/map-index-tab';
 import { panMapTabTo } from '../tabs/right/map-tab';
 import { enterEditMode, isEditing, getEditingZoneId, doneEdit, cancelEdit } from '../tabs/right/zone-edit-mode';
 import type { ToastManager } from '../ui/toast-manager';
@@ -265,7 +265,7 @@ function buildZoneMarkersSection(zone: Zone, toasts: ToastManager): HTMLElement 
     const mapId = markers[0].map_id;
     // Open the map if not already open.
     const map = elements.find((e): e is WorldMap => e.type === 'map' && e.id === mapId);
-    if (map) openMapTab(map);
+    if (map) showMapTab(map);
     enterEditMode(zone.id, mapId, toasts);
   });
 
@@ -369,7 +369,7 @@ function buildZoneMarkersSection(zone: Zone, toasts: ToastManager): HTMLElement 
       const map = now.find((el): el is WorldMap => el.type === 'map' && el.id === mapId);
       const list = now.filter((m): m is Marker => m.type === 'marker' && (m as Marker).zone_id === zone.id && (m as Marker).map_id === mapId);
       if (!map || list.length === 0) return;
-      openMapTab(map);
+      showMapTab(map);
       panMapTabTo(map.id, list.reduce((s, m) => s + m.x, 0) / list.length, list.reduce((s, m) => s + m.y, 0) / list.length);
       return;
     }
@@ -387,7 +387,7 @@ function buildZoneMarkersSection(zone: Zone, toasts: ToastManager): HTMLElement 
         toasts.error('The map this marker belongs to is not in this world any more.');
         return;
       }
-      openMapTab(map);
+      showMapTab(map);
       panMapTabTo(map.id, marker.x, marker.y);
       return;
     }

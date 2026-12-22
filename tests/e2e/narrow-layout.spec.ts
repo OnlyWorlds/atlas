@@ -222,6 +222,66 @@ test.describe('narrow windows', () => {
     expect(m.upClipped).toBe(false);
   });
 
+  test("at 369 an element's name is whole, its maps are named, and a press on one shows the map", async ({ page }) => {
+    // On a phone the two pins of a place took its name's room, and a press on either opened the map in a
+    // closed drawer: nothing moved on the screen (2026-12-22).
+    await bootThenNarrow(page, 'narrow-pinpress-root', 369, 665);
+    const ids = await page.evaluate(async () => {
+      const api = (window as any).__atlasTestApi;
+      const store = api.getActiveStore();
+      const place = await store.createElement('location', { name: 'Feltropolis Harbour' });
+      const one = await store.createElement('map', { name: 'The space map' });
+      const two = await store.createElement('map', { name: 'The layout' });
+      for (const m of [one, two]) await store.createPin({ map_id: m.id, element_id: place.id, element_type: 'location', x: 100, y: 100 });
+      api.patchData(await store.listElements());
+      const w = api.getState().active.worldId;
+      window.location.hash = `#/w/${w}/element/${place.id}`;
+      return { place: place.id, one: one.id };
+    });
+    const name = page.locator('.atlas-element-header [data-role="element-name"]');
+    await expect(name).toHaveText('Feltropolis Harbour');
+    expect(await name.evaluate((n) => n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight)).toBe(true);
+    const pins = page.locator('.atlas-element-header [data-action="goto-pin"]');
+    await expect(pins).toHaveCount(2);
+    await expect(pins.filter({ hasText: 'The space map' }).locator('.atlas-header-map-label')).toBeVisible();
+
+    await pins.filter({ hasText: 'The space map' }).click();
+    await expect(page.locator('body')).toHaveClass(/atlas-drawer-right-open/);
+    const pane = await settledBox(page, '.atlas-right');
+    expect(pane.x + pane.width).toBeLessThanOrEqual(369.5);
+    // The address changed under the press; the drawer is still open once that has landed.
+    await expect.poll(() => page.evaluate(() => window.location.hash)).toContain(`/map/${ids.one}/element/${ids.place}`);
+    await page.waitForTimeout(300);
+    await expect(page.locator('body')).toHaveClass(/atlas-drawer-right-open/);
+    const tab = page.locator(`.atlas-tab.active[data-tab-map-id="${ids.one}"]`);
+    const t = await tab.boundingBox();
+    expect(t!.x + t!.width).toBeLessThanOrEqual(369.5);
+    // Going elsewhere still closes it.
+    await page.evaluate((p) => { window.location.hash = window.location.hash.replace(/\/map\/.*/, `/element/${p}`); }, ids.place);
+    await expect(page.locator('body')).not.toHaveClass(/atlas-drawer-right-open/);
+  });
+
+  test('a finger held on a header pin deletes nothing; a right click still does', async ({ page }) => {
+    await bootThenNarrow(page, 'narrow-hold-root', 369, 665);
+    await page.evaluate(async () => {
+      const api = (window as any).__atlasTestApi;
+      const store = api.getActiveStore();
+      const place = await store.createElement('location', { name: 'Vell' });
+      const m = await store.createElement('map', { name: 'The coast' });
+      await store.createPin({ map_id: m.id, element_id: place.id, element_type: 'location', x: 100, y: 100 });
+      api.patchData(await store.listElements());
+      window.location.hash = `#/w/${api.getState().active.worldId}/element/${place.id}`;
+    });
+    const pin = page.locator('.atlas-element-header [data-action="goto-pin"]');
+    await expect(pin).toHaveCount(1);
+    // As Chromium sends it on a phone: a PointerEvent (Playwright's own dispatchEvent makes a MouseEvent, no pointerType).
+    await pin.evaluate((n) => { n.dispatchEvent(new PointerEvent('contextmenu', { bubbles: true, cancelable: true, pointerType: 'touch' })); });
+    await page.waitForTimeout(400);
+    await expect(pin).toHaveCount(1);
+    await pin.click({ button: 'right' });
+    await expect(pin).toHaveCount(0);
+  });
+
   test("at 390 the aliases dialog's remove is finger-sized", async ({ page }) => {
     // The dialog is a modal outside .atlas-middle, so the phone tier's 40px missed it (22px, #526's gap).
     await bootThenNarrow(page, 'narrow-aliases-root', 390, 780);

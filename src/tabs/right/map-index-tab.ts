@@ -28,6 +28,7 @@ import { clearCameraState } from '../../core/map-camera-persist';
 import { escapeText, installRowKeydownActivation, pressOncePerKey } from '../../core/dom-utils';
 import { renderGate, keepingFocus, keepingFocusOn } from '../../ui/render-gate';
 import { focusArrival } from '../../ui/focus-arrival';
+import { showRightPane } from '../../layout/narrow-layout';
 import { capitalise, nameOrUnnamed, ownName, quotedName, theUnnamed, typeName } from '../../core/type-words';
 
 // ---- Collapsed tree-node state ----
@@ -763,6 +764,15 @@ export function openMapTab(m: WorldMap, preserveElementId?: string): void {
   if (preserveElementId && activeWorldId) {
     navigate(mapHash(activeWorldId, m.id, preserveElementId));
   }
+}
+
+/**
+ * `openMapTab` for a press that asks to SEE the map: on a narrow window its drawer opens too. The address's own
+ * render (app.ts) and the map list, already in that pane, keep `openMapTab`.
+ */
+export function showMapTab(m: WorldMap, preserveElementId?: string): void {
+  openMapTab(m, preserveElementId);
+  showRightPane();
 }
 
 

@@ -1788,6 +1788,11 @@ button.atlas-map-tree-name {
   text-overflow: ellipsis;
 }
 
+/* The name kept for a phone (see the phone tier): elsewhere the button's title says it. */
+.atlas-header-map-affordance-phone-label .atlas-header-map-label {
+  display: none;
+}
+
 /* Map detail header — strip of category icons, one per element pinned on
  * this map. Click any → navigate to that element via chained URL. First 12
  * shown inline; the `+N` chip opens an element picker filtered to the rest.
@@ -18058,6 +18063,74 @@ body.atlas-narrow-sidebar .atlas-room-nav-search-kbd {
   }
   /* In the 36 px header band they stay the band's height (its clip once did this; it now clips sideways only). */
   .atlas-middle .atlas-middle-header .atlas-icon-btn-sm { min-height: 36px; }
+
+  /* An element's header in two rows: its name with what is done to it, then the maps it is on, each by
+     name. In one row two pins and a new map left the name 62 of its 80px at 369 (a phone,
+     2026-12-22), and the two pins were the same glyph twice. The name takes a second line before it is cut. */
+  .atlas-middle-header.atlas-element-header {
+    flex: 0 0 auto !important;
+    height: auto !important;
+    max-height: none !important;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    padding: 2px 8px 2px 12px;
+  }
+
+  .atlas-element-header > * { order: 1; }
+  .atlas-element-header > .atlas-middle-spacer { display: none; }
+
+  .atlas-element-header > .atlas-element-name {
+    flex: 1 1 0;
+    max-height: none;
+    padding: 6px 4px;
+    line-height: 1.3;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .atlas-element-header::after {
+    content: '';
+    order: 2;
+    flex: 0 0 100%;
+    height: 0;
+  }
+
+  .atlas-element-header > .atlas-header-cluster,
+  .atlas-element-header > .atlas-header-read-lens {
+    order: 3;
+    max-height: none;
+    margin-right: 0;
+  }
+
+  .atlas-element-header > .atlas-header-create { order: 1; }
+
+  /* An element on many maps: three rows of them, the rest by a scroll. */
+  .atlas-element-header > .atlas-header-existing,
+  .atlas-element-header > .atlas-header-map-pinned-strip {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-height: 124px;
+    overflow-y: auto;
+    flex-wrap: wrap;
+  }
+
+  .atlas-element-header .atlas-header-map-affordance-phone-label,
+  .atlas-element-header .atlas-header-map-affordance-labeled {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    gap: 4px;
+    padding: 2px 8px 2px 6px;
+  }
+
+  .atlas-element-header .atlas-header-map-label {
+    display: inline;
+    max-width: 240px;
+    font-size: 13px;
+  }
 
   /* The aliases dialog sits outside the middle pane, so its remove stayed 22px (#526's gap). */
   .atlas-aliases-row .atlas-icon-btn-sm {

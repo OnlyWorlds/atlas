@@ -33,6 +33,7 @@ import { revealPinsOnMap } from '../tabs/right/map-tab-pins';
 import { locateTargetFor } from './pin-locate';
 import { answerHeldBatch, dismissDiskNotice, getDiskNotice, keptInOwnFileLabel, keptInOwnFileTip, notSyncedNow, onDiskNotice, pinnedShown, setDiskShowOnly } from '../core/live-folder';
 import { isCoarsePointer } from '../core/pointer';
+import { showRightPane } from '../layout/narrow-layout';
 import { renderGate } from '../ui/render-gate';
 import { madeByOf, rosterHasAgent, rosterKinds, type MadeBy } from '../core/made-by';
 import { aidsHidden, currentLore, isRoomElement, toggleAids } from '../core/parlor-room';
@@ -1043,6 +1044,7 @@ function locateOnActiveMap(id: string): boolean {
   // A located pin shows, whatever the map's date.
   revealPinsOnMap(activeMapId, id);
   panMapTabTo(activeMapId, target.x, target.y);
+  showRightPane(); // a phone's map is behind this list
   return true;
 }
 

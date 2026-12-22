@@ -102,6 +102,21 @@ function notify(): void {
   }
 }
 
+/** The address the map was asked for at: the change of address still on its way does not close it. */
+let shownAt: string | null = null;
+
+/**
+ * Bring the right pane (the Web, the maps) into view for a press that asked for something in it. Beside the
+ * page it is already there; on a narrow window it is a closed drawer, and a map opened in a closed drawer
+ * looks like a press that did nothing. Called after the press's own `navigate`, whose hashchange lands a tick
+ * later. The tour opens its panes itself (tour-pane.ts).
+ */
+export function showRightPane(): void {
+  if (!isNarrow() || document.body.classList.contains('atlas-touring')) return;
+  openDrawer('right');
+  shownAt = window.location.hash;
+}
+
 let installed = false;
 
 /**
@@ -180,8 +195,13 @@ export function installNarrowLayout(): void {
   // drawers: each step navigates and then opens the pane it
   // points at (tour-pane.ts), and this close, landing a tick after the
   // navigation, shut the drawer the step had just opened.
-  window.addEventListener('hashchange', () => {
+  window.addEventListener('hashchange', (e) => {
     if (document.body.classList.contains('atlas-touring')) return;
+    // The address `showRightPane` was called at has landed. A repeat press on the same address carries no
+    // newURL (router.ts `navigate`) and closes the drawer as any other does.
+    const landed = shownAt !== null && !!e.newURL && window.location.hash === shownAt;
+    shownAt = null;
+    if (landed) return;
     if (isDrawerOpen('right') || isDrawerOpen('sidebar')) closeDrawers();
   });
 }
