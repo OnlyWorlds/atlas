@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.126.1',
+    date: '2026-12-22',
+    theme: 'A copy says when it holds hidden elements',
+    entries: [
+      {
+        id: 'copy-says-hidden',
+        title: 'Before a copy with hidden elements is made, Atlas says so',
+        body: 'A downloaded world, a saved JSON file and copied JSON keep every element, and a hidden one is only marked: whoever opens the copy can read it. Atlas now tells you how many there are before the copy is made. A published page leaves them out, as before.',
+        tags: ['worlds', 'sharing'],
+      },
+    ],
+  },
+  {
     version: '1.126.0',
     date: '2026-12-22',
     theme: 'A family tree for every character',
