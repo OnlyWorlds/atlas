@@ -181,6 +181,8 @@ export const SAY = {
   app: 'OnlyWorlds',
   atlas: 'Atlas',
   folder: 'Folder',
+  tools: 'Tools',
+  openingTool: 'Opening <tool>',
 } as const;
 
 /** The 22 element types, in the SDK's order: singular → plural (§8.5). */
