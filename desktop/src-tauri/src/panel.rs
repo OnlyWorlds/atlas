@@ -287,6 +287,8 @@ struct Core {
     /// The tab that is on (`atlas`, or a tool's id); whether that tool has drawn nothing yet; and how
     /// often a tool read the open world again, growing (each runs the thin line under the row once).
     tab: String,
+    /// The press that word is of.
+    tab_press: u64,
     opening: bool,
     reads: u64,
 }
@@ -367,7 +369,7 @@ impl Panel {
     pub fn new(app: AppHandle) -> Arc<Panel> {
         Arc::new(Panel {
             app,
-            core: Mutex::new(Core { rev: 1, look: FIRST_LOOK, reason: None, open: None, rect: Rect::default(), door: None, waiting: HashMap::new(), sender: None, conn: 0, handing: false, draining: HashSet::new(), asks: true, holding: None, retry_hold: false, retry_gen: 0, resolving: None, resolve_gen: 0, sub: 0, tab: ATLAS.into(), opening: false, reads: 0 }),
+            core: Mutex::new(Core { rev: 1, look: FIRST_LOOK, reason: None, open: None, rect: Rect::default(), door: None, waiting: HashMap::new(), sender: None, conn: 0, handing: false, draining: HashSet::new(), asks: true, holding: None, retry_hold: false, retry_gen: 0, resolving: None, resolve_gen: 0, sub: 0, tab: ATLAS.into(), tab_press: 0, opening: false, reads: 0 }),
             next_id: AtomicU64::new(10),
             wake: Notify::new(),
             resub: Notify::new(),
@@ -465,10 +467,15 @@ impl Panel {
         self.core.lock().unwrap().rect
     }
 
-    /// Which tab is on, for the row above Atlas (`tools.rs` turns them).
-    pub fn set_tab(&self, tab: &str, opening: bool) {
+    /// Which tab is on, for the row above Atlas (`tools.rs` turns them), as `press` left it: the word of
+    /// an earlier press that comes late changes nothing.
+    pub fn set_tab(&self, press: u64, tab: &str, opening: bool) {
         {
             let mut c = self.core.lock().unwrap();
+            if press < c.tab_press {
+                return;
+            }
+            c.tab_press = press;
             c.tab = tab.into();
             c.opening = opening;
             self.changed(&mut c);

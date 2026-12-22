@@ -111,8 +111,9 @@ pub fn serve(mut b: tauri::Builder<Wry>) -> tauri::Builder<Wry> {
 
 /// How long a press waits for Atlas's save before the tool is told to read.
 const SAVE_WAIT: Duration = Duration::from_secs(1);
-/// How long Atlas, shown again, is waited for before the tool over it goes.
-const ATLAS_FRAME_WAIT: Duration = Duration::from_millis(60);
+/// How long Atlas, shown again, is waited for before the tool over it goes: two frames or so, since the
+/// whole turn has 100 ms.
+const ATLAS_FRAME_WAIT: Duration = Duration::from_millis(32);
 
 struct Save {
     press: u64,
@@ -209,14 +210,15 @@ async fn ask(app: &AppHandle, label: &str, js: String) -> Option<String> {
 }
 
 /// Waits until the view has drawn a frame since `press` (its document read, then two animation
-/// frames), up to `wait` when one is given. False: a later press came first.
-async fn drawn(app: &AppHandle, label: &str, press: u64, wait: Option<Duration>) -> bool {
+/// frames), up to `wait` when one is given; with `ever`, a frame an earlier press waited for is enough
+/// (a view that stands outside the window need not draw again). False: a later press came first.
+async fn drawn(app: &AppHandle, label: &str, press: u64, ever: bool, wait: Option<Duration>) -> bool {
     let from = Instant::now();
     loop {
         let js = format!(
             "(() => {{ const w = window; if (!w.__owFrame) Object.defineProperty(w, '__owFrame', {{ value: {{ asked: 0, drawn: 0 }} }}); const f = w.__owFrame; \
              if (f.asked !== {press}) {{ f.asked = {press}; const go = () => requestAnimationFrame(() => requestAnimationFrame(() => {{ f.drawn = {press}; }})); \
-             if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go, {{ once: true }}); else go(); }} return f.drawn === {press} && location.protocol !== 'about:'; }})()"
+             if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go, {{ once: true }}); else go(); }} return ({ever} ? f.drawn > 0 : f.drawn === {press}) && location.protocol !== 'about:'; }})()"
         );
         let seen = ask(app, label, js).await.as_deref() == Some("true");
         if !still(app, press) {
@@ -307,7 +309,7 @@ async fn to_tool(app: &AppHandle, t: &'static Tool) -> Result<(), Value> {
         c.save = Some(Save { press: c.press, until, done: false });
         (c.press, c.opening)
     };
-    panel(app).set_tab(&t.id, first);
+    panel(app).set_tab(press, &t.id, first);
     tauri::async_runtime::spawn(save(app.clone(), t, press, until));
     if first {
         // Atlas out of the rectangle, where the app's page shows its line until the tool has drawn
@@ -327,7 +329,7 @@ async fn to_tool(app: &AppHandle, t: &'static Tool) -> Result<(), Value> {
             }
         });
     }
-    if !drawn(app, &t.label(), press, None).await {
+    if !drawn(app, &t.label(), press, first, None).await {
         return Ok(());
     }
     {
@@ -340,7 +342,7 @@ async fn to_tool(app: &AppHandle, t: &'static Tool) -> Result<(), Value> {
     }
     if first {
         on_main(app, press, |_| {});
-        panel(app).set_tab(&t.id, false);
+        panel(app).set_tab(press, &t.id, false);
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -368,14 +370,14 @@ async fn to_atlas(app: &AppHandle) {
         c.save = None;
         c.press
     };
-    panel(app).set_tab(ATLAS, false);
+    panel(app).set_tab(press, ATLAS, false);
     on_main(app, press, |a| {
         if let Some(v) = a.get_webview(ATLAS) {
             let _ = v.show();
         }
     });
     // Atlas has drawn under the tool before the tool goes
-    if drawn(app, ATLAS, press, Some(ATLAS_FRAME_WAIT)).await {
+    if drawn(app, ATLAS, press, false, Some(ATLAS_FRAME_WAIT)).await {
         on_main(app, press, |a| hide_tools(a, None));
     }
 }

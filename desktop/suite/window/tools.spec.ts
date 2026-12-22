@@ -14,8 +14,8 @@ import { extname, join } from 'node:path';
 import { closeWindowOf, sleep } from '../lib/app';
 import { DESKTOP, readLaunch } from '../lib/launch-md';
 import { logLines } from '../lib/log-lines';
-import { freshAtlas, gotoWriting, waitWorld } from '../lib/world';
-import { cleanupAll, homeFolder, openWindow, panelState, ready, sandbox, setClientSize, toFront, viewRects, windowHandle, type Win } from './lib';
+import { freshAtlas, gotoWriting } from '../lib/world';
+import { cleanupAll, homeFolder, openWindow, panelState, ready, sandbox, setClientSize, toFront, viewRects, watchTurns, windowHandle, type Win } from './lib';
 
 test.beforeAll(ready);
 test.afterEach(cleanupAll);
@@ -69,7 +69,8 @@ async function start(name: string, worlds: Record<string, (folder: string) => vo
         for (let n = 0; n < 100 && !row(); n++) await new Promise((r) => setTimeout(r, 50));
         row()!.click();
       }, e.id);
-      await waitWorld(w.atlas, e.id, 60000);
+      // asked from outside, not by the page's frames (`waitWorld`): a view a tool hides makes none
+      await expect.poll(() => w.atlas.evaluate(() => { const a = (window as any).__atlasTestApi; return a?.getActiveStore() ? a.getState().active?.worldId : null; }), { timeout: 60000 }).toBe(e.id);
       await expect.poll(async () => { const o = (await panelState(w.chrome)).open; return o?.entry === e.id && o.kind === 'folder' && Boolean(o.folder); }, { timeout: 30000, message: 'the shell knows the open folder' }).toBe(true);
       return e.id;
     },
@@ -378,12 +379,14 @@ test('a link the person presses in a tool opens in their browser, and one to thi
 test('T4: a key, a .env and the folders that are not the world\'s are in no answer, searched as bytes', async () => {
   const at = await start('t4', { salt: (f) => {
     writeWorld(f, 'w-salt', 'Saltmere Isles', ELEMENTS, { api: { key: 'PLANTED-key', pin: 'PLANTED-pin' } });
-    for (const p of ['.env', '.atlas/own.json', 'records/r.json', 'media/m.json', 'spatial/x/s.json', 'elements/character/.dot.json']) {
+    for (const p of ['.env', '.atlas/own.json', 'records/r.json', 'media/m.json', 'spatial/x/s.json']) {
       mkdirSync(join(f, p, '..'), { recursive: true });
       writeFileSync(join(f, p), '{"id":"PLANTED"}');
     }
   } });
   await at.open('salt');
+  // once Atlas has the world open: one it finds at the opening it takes in, as an element under its own name
+  writeFileSync(join(at.home, 'salt', 'elements', 'character', '.dot.json'), '{"id":"PLANTED"}');
   await at.press('little-lens');
   const lens = await at.lens();
   await expect(worldName(lens)).toHaveText('Saltmere Isles');
@@ -399,22 +402,35 @@ test('T4: a key, a .env and the folders that are not the world\'s are in no answ
   expect(r.paths).toHaveLength(ELEMENTS.length + 1);
 });
 
-/** A press, timed inside the pages on the machine's one clock: the tab marked, and the view drawn under it. */
+/**
+ * A press, timed on the machine's one clock: the tab marked, and the view drawn under it. The tool's view
+ * lies over Atlas's, so a turn is the moment it is shown or hidden, read from outside: over the debugging
+ * port a hidden page goes on making frames, so a frame counts as seen only from that moment on.
+ */
 async function timed(at: At, tab: string, view: Page): Promise<{ marked: number; drawn: number }> {
-  // asked of a hidden view, a frame comes only once it is shown
-  const seen = view.evaluate(() => new Promise<number>((res) => requestAnimationFrame(() => requestAnimationFrame(() => res(performance.timeOrigin + performance.now())))));
+  const { rect } = await panelState(at.w.chrome);
+  const { turns } = await watchTurns(windowHandle(at.w.app.pid), rect, 1500);
+  const frames = view.evaluate(() => new Promise<number[]>((res) => {
+    const all: number[] = [];
+    const end = Date.now() + 1500;
+    const go = () => { all.push(Date.now()); if (Date.now() < end) requestAnimationFrame(go); else res(all); };
+    requestAnimationFrame(go);
+    setTimeout(() => res(all), 2500);
+  }));
   const marked = at.w.chrome.evaluate((t) => new Promise<{ from: number; at: number }>((res) => {
     const el = document.querySelector<HTMLElement>(`#row [data-v="${t}"]`)!;
-    const now = () => performance.timeOrigin + performance.now();
     let from = 0;
-    el.addEventListener('click', () => { from = now(); }, { capture: true, once: true });
-    const o = new MutationObserver(() => { if (el.getAttribute('aria-selected') === 'true') { o.disconnect(); requestAnimationFrame(() => res({ from, at: now() })); } });
+    el.addEventListener('click', () => { from = Date.now(); }, { capture: true, once: true });
+    const o = new MutationObserver(() => { if (el.getAttribute('aria-selected') === 'true') { o.disconnect(); requestAnimationFrame(() => res({ from, at: Date.now() })); } });
     o.observe(el, { attributes: true });
   }), tab);
-  await sleep(50);
   await at.press(tab);
   const m = await marked;
-  return { marked: Math.round(m.at - m.from), drawn: Math.round((await seen) - m.from) };
+  const turn = (await turns).filter((t) => t.shown === (tab !== 'atlas'));
+  expect(turn, 'the tool\'s view turned once').toHaveLength(1);
+  // the second frame begun once it is there: the first is then on the screen
+  const seen = (await frames).filter((f) => f >= turn[0].at)[1];
+  return { marked: m.at - m.from, drawn: seen - m.from };
 }
 
 test('T5: a tab is marked and its view drawn within 100 ms, and Atlas comes back as it was', async () => {
@@ -593,7 +609,7 @@ test('T11: another world is the one shown at the next press; a renamed one is th
   await at.press('atlas');
   await at.open('twin');
   await at.press('little-lens');
-  await expect.poll(async () => (await counted(lens)).all).toBe(other.length);
+  await expect(lens.locator('.pill').first(), 'the twin at its first page').toHaveText(new RegExp(`^all\\s*${other.length}$`));
   await expect(worldName(lens)).toHaveText('Saltmere Isles');
   expect(await lens.evaluate(() => location.hash)).toBe('#/file');
   // and with the tool on, a world opened in Atlas is followed
@@ -604,13 +620,16 @@ test('T11: another world is the one shown at the next press; a renamed one is th
 test('while a tool is on it looks again only at a change: the same stamp reads nothing, the window\'s front asks', async () => {
   const at = await start('looks', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
   await at.open('salt');
-  await at.press('little-lens');
+  // turned as the keyboard turns it: a pointer's press gives the view the focus, and to the window's
+  // library a view that has it is at the front already, so its coming there would be no news
+  const turn = (tab: string) => at.w.chrome.evaluate((t) => document.querySelector<HTMLElement>(`#row [data-v="${t}"]`)!.click(), tab);
+  await turn('little-lens');
   const lens = await at.lens();
   await expect(worldName(lens)).toHaveText('Saltmere Isles');
   const reads = async () => (await panelState(at.w.chrome)).reads as number;
   const looked = async () => { await lens.evaluate(() => (window as any).__owToolLook()); await lens.waitForTimeout(400); };
   expect(await reads()).toBe(0);
-  for (let i = 0; i < 2; i++) { await at.press('atlas'); await at.press('little-lens'); await lens.waitForTimeout(500); }
+  for (let i = 0; i < 2; i++) { await turn('atlas'); await turn('little-lens'); await lens.waitForTimeout(500); }
   await looked();
   expect(await reads(), 'nothing changed, nothing read').toBe(0);
   // a file changed by another program, then the window comes to the front (its own message, posted from outside)
@@ -655,7 +674,13 @@ test('the tool\'s view is laid on Atlas\'s rectangle at every size, on or off, a
   await at.open('salt');
   const hwnd = windowHandle(at.w.app.pid);
   // Atlas pressed before the tool has drawn, and again and again: the last press holds
-  await at.w.chrome.evaluate(async () => { const i = (window as any).__TAURI_INTERNALS__.invoke; const all = ['little-lens', 'atlas', 'little-lens', 'atlas'].map((id) => i('panel_tab', { id })); await Promise.all(all); });
+  // (each a moment after the one before: commands sent in one turn of the page reach the shell in no order)
+  const quick = (ids: string[]) => at.w.chrome.evaluate(async (ids) => {
+    const all: Array<Promise<unknown>> = [];
+    for (const id of ids) { all.push((window as any).__TAURI_INTERNALS__.invoke('panel_tab', { id })); await new Promise((r) => setTimeout(r, 20)); }
+    return Promise.race([Promise.all(all).then(() => 'each answered'), new Promise((r) => setTimeout(() => r('one never answered'), 20000))]);
+  }, ids);
+  expect(await quick(['little-lens', 'atlas', 'little-lens', 'atlas'])).toBe('each answered');
   expect(await tabOf(at)).toBe('atlas');
   await at.press('little-lens');
   const lens = await at.lens();
@@ -672,7 +697,7 @@ test('the tool\'s view is laid on Atlas\'s rectangle at every size, on or off, a
   await at.press('atlas');
   setClientSize(hwnd, 1700, 1000);
   await same();
-  for (const tab of ['little-lens', 'atlas', 'little-lens', 'atlas', 'little-lens']) void at.w.chrome.evaluate((id) => { void (window as any).__TAURI_INTERNALS__.invoke('panel_tab', { id }); }, tab);
+  expect(await quick(['little-lens', 'atlas', 'little-lens', 'atlas', 'little-lens'])).toBe('each answered');
   await expect.poll(() => tabOf(at)).toBe('little-lens');
   await sleep(1500);
   expect([await shown(at), await tabOf(at)]).toEqual(['tool', 'little-lens']);

@@ -30,6 +30,23 @@ test('a tablist: its tabs by name, the one that is on selected, the tool\'s line
   expect(await lefts()).toEqual(before);
 });
 
+test('the line under the tab that is on lies whole on the row\'s own, and focus on a tab moves nothing', async ({ page }) => {
+  await open(page, withTools());
+  const stands = () => page.evaluate(() => {
+    const row = document.getElementById('row')!;
+    const on = row.querySelector('[aria-selected="true"]')!;
+    const r = row.getBoundingClientRect(), t = on.getBoundingClientRect();
+    // the lowest pixel of its line is the tab's own, not the row's
+    return { row: r.bottom, tab: Math.round(t.bottom), hit: document.elementFromPoint(t.left + 20, t.bottom - 0.4) === on, scrolled: row.scrollTop };
+  });
+  const before = await stands();
+  expect(before).toEqual({ row: 70, tab: 70, hit: true, scrolled: 0 });
+  for (const id of ['little-lens', 'other', 'atlas']) {
+    await tab(page, id).focus();
+    expect(await stands(), id).toEqual(before);
+  }
+});
+
 test('a tool is dim while no folder world is open, and only then', async ({ page }) => {
   for (const [what, o, dim] of [
     ['no world', null, true],

@@ -5,7 +5,7 @@
  * or dialog ever shows, the person's own service pipe is never taken and the real AI apps' files are
  * never touched. Every process a run starts is stopped by its pid at the end.
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Browser, type Page, expect } from 'playwright/test';
@@ -174,6 +174,21 @@ public static class OwWin {
       return true; }, IntPtr.Zero);
     return o;
   }
+  // the topmost view laid exactly on this rectangle, watched for a while: each turn of its shown mark, with
+  // the machine's own clock in ms; the word ready once it is being watched
+  public static void Turns(IntPtr top, int x, int y, int w, int h, int ms) {
+    IntPtr view = IntPtr.Zero; var origin = new POINT(); ClientToScreen(top, ref origin);
+    EnumChildWindows(top, (c, l) => { RECT r; GetWindowRect(c, out r);
+      if (view == IntPtr.Zero && GetParent(c) == top && r.L - origin.X == x && r.T - origin.Y == y && r.R - r.L == w && r.B - r.T == h) view = c; return true; }, IntPtr.Zero);
+    bool was = (GetWindowLong(view, -16) & 0x10000000) != 0;
+    Console.WriteLine("ready"); Console.Out.Flush();
+    var t = System.Diagnostics.Stopwatch.StartNew();
+    while (t.ElapsedMilliseconds < ms) {
+      bool now = (GetWindowLong(view, -16) & 0x10000000) != 0;
+      if (now != was) { was = now; Console.WriteLine((now ? "shown " : "hidden ") + (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds); Console.Out.Flush(); }
+      System.Threading.Thread.Sleep(1);
+    }
+  }
   // resizes the window so its client area is w by h device pixels (no activation, no showing)
   public static void Client(IntPtr top, int w, int h) {
     int style = GetWindowLong(top, -16), ex = GetWindowLong(top, -20);
@@ -188,6 +203,18 @@ export function ps(body: string): string {
   // per-monitor aware (v2), so every size read or set is in the window's own device pixels
   const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', PS + '[void][OwWin]::SetProcessDpiAwarenessContext([IntPtr]-4); ' + body], { encoding: 'utf8', windowsHide: true });
   return r.stdout ?? '';
+}
+
+/** Watches the topmost view on a rectangle from outside for `ms`: `turns` answers each time it was shown or hidden. */
+export async function watchTurns(hwnd: number, r: { x: number; y: number; width: number; height: number }, ms: number): Promise<{ turns: Promise<Array<{ shown: boolean; at: number }>> }> {
+  const p = spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', PS + `[void][OwWin]::SetProcessDpiAwarenessContext([IntPtr]-4); [OwWin]::Turns([IntPtr]${hwnd}, ${r.x}, ${r.y}, ${r.width}, ${r.height}, ${ms})`], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  let out = '';
+  let ready = () => {};
+  const started = new Promise<void>((res) => { ready = res; });
+  p.stdout.on('data', (d) => { out += d; if (out.includes('ready')) ready(); });
+  const turns = new Promise<Array<{ shown: boolean; at: number }>>((res) => p.on('close', () => { ready(); res([...out.matchAll(/(shown|hidden) (\d+)/g)].map((m) => ({ shown: m[1] === 'shown', at: Number(m[2]) }))); }));
+  await started;
+  return { turns };
 }
 
 /** The messages a window gets when it comes to the front (activated, then focused), posted from outside, so a hidden one is told as a shown one is. */

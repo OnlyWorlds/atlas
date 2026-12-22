@@ -55,8 +55,10 @@ svg.i { width: 14px; height: 14px; flex: 0 0 auto; fill: none; stroke: currentCo
 
 /* ---------- the row above Atlas ---------- */
 .tab { display: inline-flex; align-items: center; min-height: 30px; padding: 0 12px; color: var(--hi); border-bottom: 2px solid var(--cy); margin-bottom: -1px; white-space: nowrap; flex: 0 0 auto }
-/* the tools in tabs: the drawing's row. Each tab is as wide as its bold form, so turning to one moves no other */
-.tabs { display: flex; align-self: flex-end; flex: 0 0 auto }
+/* the tools in tabs: the drawing's row. Each tab is as wide as its bold form, so turning to one moves no other.
+   The tabs' line lies on the row's own, so the row is cut at its sides alone, and never scrolled to one */
+#row:has(.tabs) { background: var(--bar); overflow-x: clip; overflow-y: visible }
+.tabs { display: flex; gap: 2px; align-self: flex-end; flex: 0 0 auto }
 .tabs .tab { flex-direction: column; justify-content: center; font-size: 13px; min-height: 33px; padding: 0 13px; color: var(--ink); border-bottom: 2px solid transparent; transition: color .15s }
 .tabs .tab::after { content: attr(data-t); height: 0; overflow: hidden; visibility: hidden; font-weight: 700 }
 .tabs .tab:hover { color: var(--hi) }
