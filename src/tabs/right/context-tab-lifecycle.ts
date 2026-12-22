@@ -1,49 +1,40 @@
 /**
- * Context tab lifecycle.
+ * The two tabs that are always there: the Web (`context`) at index 0 of the
+ * right pane's tab list and the family tree (`family`) at index 1. Never
+ * auto-activated and never removed by a person (neither has a close). The
+ * family tab is drawn only while a Character's page is open; the list keeps
+ * its place all the same, so no index moves as pages change.
  *
- * The context tab is **permanent** — exactly one always exists at index 0 of
- * the right-pane tab list. Anchored leftmost; never auto-activated; never
- * removed by user action (no close button on it).
+ * On install the two are put in their places, and `rightActiveIndex` is moved
+ * with the tab that was active. A state subscriber puts them back when some
+ * other path writes a list without them (the tour's reset, a restored list
+ * from an older version): a cheap check, and a write only when it is broken.
  *
- * Responsibilities:
- *   - On install, ensure exactly one `context` tab exists at index 0,
- *     prepending it if missing. Shift `rightActiveIndex` accordingly so the
- *     previously-active tab stays visually selected.
- *   - Subscribe to state for defensive re-application: if some other code
- *     path produces a rightTabs array without a context entry, prepend one.
- *     Cheap idempotent check — no thrash since prepending only happens when
- *     the invariant is broken.
- *
- * Behavior changes vs. v1 (writing-context-lifecycle):
- *   - NO auto-open. Right pane preserves whatever tab the user last had.
- *   - NO writing-mode dependency. Tab exists regardless of route.
- *   - NO narrativeId tracking. Subject is derived from the URL by the
- *     orchestrator (context-tab.ts) at render time.
+ * What each shows is derived from the URL at render time
+ * (`context-tab.ts`, `family-tab.ts`), never from the tab.
  */
 
-import { getState, patchSlice, subscribe } from '../../core/state';
+import { getState, patchSlice, subscribe, type RightTabRef } from '../../core/state';
 
-/** Ensure context is at index 0 in the current rightTabs. Idempotent. */
-function ensureContextAtIndexZero(): void {
+const FIXED = ['context', 'family'] as const;
+
+const inPlace = (tabs: readonly RightTabRef[]): boolean => FIXED.every((kind, i) => tabs[i]?.kind === kind);
+
+/** The list with the fixed tabs first and the active index following its tab; null when nothing is out of place. */
+export function withFixedTabs(tabs: readonly RightTabRef[], active: number): { tabs: RightTabRef[]; active: number } | null {
+  if (inPlace(tabs)) return null;
+  const fixed = FIXED.map(kind => tabs.find(t => t.kind === kind) ?? { kind });
+  const rest = tabs.filter(t => !(FIXED as readonly string[]).includes(t.kind));
+  const next = [...fixed, ...rest];
+  const was = tabs[active];
+  const at = was ? next.indexOf(was) : -1;
+  return { tabs: next, active: at >= 0 ? at : Math.min(Math.max(active, 0), next.length - 1) };
+}
+
+function ensureFixedTabs(): void {
   const ui = getState().ui;
-  const tabs = ui.rightTabs;
-  const idx = tabs.findIndex(t => t.kind === 'context');
-  if (idx === 0) return; // already correct
-  if (idx > 0) {
-    // Context exists but not at index 0 — rare (defensive). Move it.
-    const next = [...tabs];
-    const [ctx] = next.splice(idx, 1);
-    next.unshift(ctx);
-    let active = ui.rightActiveIndex;
-    if (active === idx) active = 0;
-    else if (active < idx) active += 1;
-    patchSlice('ui', { ...getState().ui, rightTabs: next, rightActiveIndex: active });
-    return;
-  }
-  // Not present — prepend.
-  const next = [{ kind: 'context' as const }, ...tabs];
-  const active = ui.rightActiveIndex + 1; // everything shifted right by 1
-  patchSlice('ui', { ...getState().ui, rightTabs: next, rightActiveIndex: active });
+  const next = withFixedTabs(ui.rightTabs, ui.rightActiveIndex);
+  if (next) patchSlice('ui', { ...ui, rightTabs: next.tabs, rightActiveIndex: next.active });
 }
 
 /**
@@ -51,11 +42,6 @@ function ensureContextAtIndexZero(): void {
  * to state for defensive re-application. Returns a teardown.
  */
 export function installContextTabLifecycle(): () => void {
-  ensureContextAtIndexZero();
-  const unsub = subscribe(() => {
-    const tabs = getState().ui.rightTabs;
-    // Cheap pre-check: only run the maintenance if the invariant is broken.
-    if (tabs[0]?.kind !== 'context') ensureContextAtIndexZero();
-  });
-  return unsub;
+  ensureFixedTabs();
+  return subscribe(ensureFixedTabs);
 }

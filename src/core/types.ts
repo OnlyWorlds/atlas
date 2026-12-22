@@ -629,6 +629,13 @@ export type RightTabRef =
    * — subject is always read from the URL.
    */
   | { kind: 'context' }
+  /**
+   * The family tree: always in the list at index 1, after the Web, and drawn
+   * only while a Character's page is open (`familySubject`). Left as the active
+   * tab, it gives way to the Web on every other page and is back on the next
+   * Character's. Kept by `context-tab-lifecycle.ts`.
+   */
+  | { kind: 'family' }
   | { kind: 'map-index' }
   | { kind: 'map'; mapId: string; label: string; worldId?: string };
 

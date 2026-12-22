@@ -89,7 +89,7 @@ interface UiState {
   madeBy: 'people' | 'agents' | null;                    // the list's Made by filter; per world, cleared on a switch
   hideRoom: boolean;                                      // the list hides the parlor's room; per world, cleared on a switch
   search: string;
-  rightTabs: RightTabRef[];                               // context | map-index | map; context kept at index 0 by the lifecycle
+  rightTabs: RightTabRef[];                               // context | family | map-index | map; context at 0 and family at 1, kept by the lifecycle
   rightActiveIndex: number;
   pinPlacement: { elementId: string } | null;
   zoneEditing: { zoneId: string; mapId: string } | null;
@@ -98,7 +98,7 @@ interface UiState {
 }
 ```
 
-`data.loading` must be read by every empty state: "empty" and "still loading" are different truths. The initial `rightTabs` is `[{ kind: 'map-index' }]`; `context-tab-lifecycle.ts` prepends the Context tab once a world is active.
+`data.loading` must be read by every empty state: "empty" and "still loading" are different truths. The initial `rightTabs` is `[{ kind: 'map-index' }]`; `context-tab-lifecycle.ts` puts the Context and Family tabs before it.
 
 **Where preferences live** (conv. 7): app-level UI prefs (`sidebarMode`, `defaultCreateType`) in `localStorage.atlas_ui_prefs` (`src/core/ui-prefs.ts`, load-merge-save); navigation (active world, selection, open map, room) in the URL hash; per-world choices on the registry entry (and the four in `.atlas/world-prefs.json`, conv. 112). The full list is in `ATLAS_FIELDS.md`.
 
@@ -135,7 +135,7 @@ Deep-link helpers: `worldHash(worldId)` and its alias `homeHash`, `elementHash(w
 
 The right pane's Context tab is a tool-global surface: a graph plus a details area, derived from the URL.
 
-**Tabs**: index 0 is `context` (permanent, never closed), then `map-index` (maps overview), then one `map` tab per open map. `src/tabs/right/context-tab-lifecycle.ts` keeps the invariant on boot and on every tick (conv. 58).
+**Tabs**: index 0 is `context` (permanent, never closed), index 1 is `family` (always in the list, drawn only on a Character's page: "The family tree" below), then `map-index` (maps overview), then one `map` tab per open map. `src/tabs/right/context-tab-lifecycle.ts` keeps the invariant on boot and on every tick (conv. 58).
 
 **Subject per route** (`resolveSubject` in `src/tabs/right/context-tab.ts`):
 
@@ -166,3 +166,17 @@ A subject change through the URL re-mounts the graph; in-pane clicks (recenter, 
 - Colours: `ELEMENT_TYPE_COLORS` in `src/core/constants.ts` is derived from `elementColor()` in `src/core/element-colors.ts` (the family carries the hue, the icon carries the type).
 
 **Modules** (`src/tabs/right/`): `context-tab.ts` (orchestrator: route to subject, one `onSelect`, `syncPrefsToGraph`), `context-tab-lifecycle.ts` (the index-0 invariant), `context-pane-graph.ts`, `graph-labels.ts` (the label pass, pure), `context-pane-toolbar.ts` (type chips, lock, hop pill), `context-pane-lists.ts` (writing Cast and Potentials), `context-pane-preview.ts` (the preview card: "Linked from" counts the story's links only, then a Pins line and a Markers line, one entry per zone, from `src/core/spatial-backlinks.ts`, conv. 136).
+
+## The family tree
+
+A tab beside the Web, on a Character's page (1.126.0): one person, and everyone one step away. Parents above, brothers and sisters on the line between, the person in the middle, then each marriage with its own children and its years.
+
+- **Where it stands**: `familySubject` (`src/tabs/right/family-tab.ts`) reads the address: a Character's page, a map open beside it included; never in the tour. On any other page the tab is not drawn, and a family tab left active gives way to the Web until the next Character's page. A Creature and a Family have none: the standard's kinship names Characters only.
+- **Who is whose** is the SDK's `familyTree` alone: Relations with supertype Kinship, subtype Parent (`actor` the parent, `characters` the children) or Marriage (the two in `characters`). A Blood tie names no parent and draws nothing. `src/core/family.ts` turns its answer into words, pure, one reading per elements array.
+- **What it says when the world says little**: "Half, by Aldric" only when both have another parent who is named; else "Also by Osmund". A parent recorded with no `actor` is a dashed place nobody can press; one parent written is one place. Someone the world does not hold is "Someone not shown here". A person who is their own ancestor is said in a line on top and marked in the tree.
+- **Hidden and proposed** people and ties are drawn with their word, as in the Web (conv. 184); a tie is marked only when every Relation that says it is.
+- **Presses**: anyone but the middle moves the tree and leaves the page alone, with one way back; the middle opens their page. The place in the house is kept while the same page stays open (a look at the Web or a map), never stored.
+- **Adding**: a parent, a marriage or a child for the person in the middle, quiet under the tree, or in its place where nobody is written down yet; once the tree has moved, the line and the presses name whom they add to. A parent is offered only while fewer than two are written, a place nobody is named for included (`kinToAdd`). The element picker leaves out whoever holds the tie already, a child with two parents, and anyone it would make their own ancestor (`kinLeftOut`); with no Character left to pick, New element opens. One Relation is written (`kinRelation`). A view-only world offers nothing, and with nobody written down says so (conv. 149).
+- **Side by side** from 600 px, while each marriage keeps a column of 160 px; else under each other, beginning at most 200 px left of the middle person (`standSideBySide` in `family-lines.ts`, which also says where every line runs, pure).
+- **Heard**: every person is a button named by what the card shows, then the tie; the focus follows a move to the middle, and a move is said once (`.atlas-family-said`). No glide under reduced motion.
+- **Dates** speak through the world's calendar. The standard has no date of death for a Character: a field of the world's own named `death_date` or `x_death_date` is read when it is there.

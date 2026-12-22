@@ -38,7 +38,7 @@ export function loadPersistedRightTabs(): PersistedRightTabs | null {
     // ref is no longer meaningful.
     const tabs = parsed.tabs.filter((t): t is RightTabRef => {
       if (!t || typeof t !== 'object') return false;
-      if (t.kind === 'context') return true;
+      if (t.kind === 'context' || t.kind === 'family') return true;
       if (t.kind === 'map-index') return true;
       return (
         t.kind === 'map' &&
@@ -52,7 +52,7 @@ export function loadPersistedRightTabs(): PersistedRightTabs | null {
     for (let i = 0; i <= parsed.activeIndex && i < parsed.tabs.length; i++) {
       const t = parsed.tabs[i];
       if (!t || typeof t !== 'object') { droppedBeforeActive++; continue; }
-      if (t.kind === 'context' || t.kind === 'map-index') continue;
+      if (t.kind === 'context' || t.kind === 'family' || t.kind === 'map-index') continue;
       if (t.kind === 'map' && typeof (t as { mapId?: unknown }).mapId === 'string') continue;
       droppedBeforeActive++;
     }
