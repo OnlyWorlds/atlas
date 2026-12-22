@@ -241,6 +241,10 @@ test.describe('narrow windows', () => {
     const name = page.locator('.atlas-element-header [data-role="element-name"]');
     await expect(name).toHaveText('Feltropolis Harbour');
     expect(await name.evaluate((n) => n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight)).toBe(true);
+    // Two lines at most, and nothing of a third: the box ends where its second line does.
+    const box = await name.evaluate((n) => { const c = getComputedStyle(n); return { room: parseFloat(c.paddingBottom), lines: Math.round(n.clientHeight / parseFloat(c.lineHeight)) }; });
+    expect(box.room).toBe(0);
+    expect(box.lines).toBeLessThanOrEqual(2);
     const pins = page.locator('.atlas-element-header [data-action="goto-pin"]');
     await expect(pins).toHaveCount(2);
     await expect(pins.filter({ hasText: 'The space map' }).locator('.atlas-header-map-label')).toBeVisible();

@@ -18082,7 +18082,8 @@ body.atlas-narrow-sidebar .atlas-room-nav-search-kbd {
   .atlas-element-header > .atlas-element-name {
     flex: 1 1 0;
     max-height: none;
-    padding: 6px 4px;
+    margin: 6px 0; /* a margin, not padding: the third line of a long name would show in it */
+    padding: 0 4px;
     line-height: 1.3;
     white-space: normal;
     overflow-wrap: anywhere;
