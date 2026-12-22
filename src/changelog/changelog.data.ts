@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.125.122',
+    date: '2026-12-22',
+    theme: 'Parents and outlines',
+    entries: [
+      {
+        id: 'dates-relation-actor',
+        title: 'Dates to check now read who a Relation is about',
+        body: "A Relation whose actor was born after it began, such as a parent in a Kinship, is listed on Home with both dates.",
+        tags: ['timeline', 'fix'],
+      },
+      {
+        id: 'zone-points-keep-numbers',
+        title: "Adding a point to a zone leaves the other points' numbers alone",
+        body: "Where there is room between two points' numbers, the new point takes one from the middle. Each point is shown by its place along the outline.",
+        tags: ['maps', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.125.121',
     date: '2026-12-22',
     theme: 'Maps within reach on a phone',

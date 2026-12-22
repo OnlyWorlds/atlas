@@ -7,7 +7,7 @@
  * smoke.
  */
 import { describe, it, expect } from 'vitest';
-import { computeInsertion, commitVertexPosition } from '../../src/tabs/right/zone-edit-kernels';
+import { ascends, computeInsertion, commitVertexPosition } from '../../src/tabs/right/zone-edit-kernels';
 import { scaleSpatialPatches } from '../../src/core/map-spatial-scale';
 import type { Marker } from '../../src/core/types';
 
@@ -29,7 +29,7 @@ describe('computeInsertion', () => {
     // vertex ended up on segment 0 and the polygon self-intersected.
     const markers = [mk('a', 0), mk('b', 5), mk('c', 9)];
     const plan = computeInsertion(markers, 1)!;
-    expect(plan.newOrder).toBe(2);
+    expect(plan).toEqual({ newOrder: 7, updates: [] });
     // Resolve the final ring and assert POSITION, which is what the renderer
     // actually draws — asserting raw numbers would restate the implementation.
     const byId = new Map(plan.updates.map(u => [u.id, u.order]));
@@ -64,6 +64,20 @@ describe('computeInsertion', () => {
     const markers = [mk('a', 0), mk('b', 1), mk('c', 2), mk('d', 3)];
     const plan = computeInsertion(markers, 3)!;
     expect(plan.updates).toEqual([]);
+  });
+
+  it('keeps another tool\'s steps of 100: halfway between two, one step more at the end, nothing else written', () => {
+    const markers = [mk('a', 0), mk('b', 100), mk('c', 200)];
+    expect(computeInsertion(markers, 0)).toEqual({ newOrder: 50, updates: [] });
+    expect(computeInsertion(markers, 2)).toEqual({ newOrder: 300, updates: [] });
+    // No whole number left between two: the outline is numbered afresh.
+    expect(computeInsertion([mk('a', 0), mk('b', 100), mk('c', 101)], 1)).toEqual({ newOrder: 2, updates: [{ id: 'b', order: 1 }, { id: 'c', order: 3 }] });
+  });
+
+  it('knows numbers that ascend from ones that repeat, go back, are missing or are no whole number', () => {
+    expect(ascends([mk('a', 0), mk('b', 2), mk('c', 100)])).toBe(true);
+    for (const bad of [[0, 0, 1], [0, 2, 1], [0, undefined, 2], [0, 1.5, 2]]) expect(ascends(bad.map((o, i) => mk(String(i), o)))).toBe(false);
+    expect(ascends(['0', '1'].map((o, i) => mk(String(i), o as unknown as number)))).toBe(false);
   });
 
   it('refuses a segment index outside the ring', () => {

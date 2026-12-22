@@ -40,6 +40,11 @@ export function commitVertexPosition(pt: { x: number; y: number }, dims: CanvasD
   };
 }
 
+/** Every marker has a whole number of its own, each higher than the one before. */
+export function ascends(zoneMarkers: readonly Marker[]): boolean {
+  return zoneMarkers.every((m, i) => Number.isSafeInteger(m.order) && (i === 0 || (m.order as number) > (zoneMarkers[i - 1].order as number)));
+}
+
 export interface InsertionPlan {
   /** `order` for the newly inserted marker. */
   newOrder: number;
@@ -73,6 +78,10 @@ export interface InsertionPlan {
  * already does to close gaps, and evidence the codebase knew orders drift.
  * Only markers whose order actually changes appear in `updates`, so a
  * well-numbered ring still writes the minimum.
+ *
+ * A ring in ascending order with room between its numbers (another tool
+ * counts in steps of 100) keeps them: the new vertex takes the whole number
+ * halfway, or one more step at the end, and nothing else is written.
  */
 export function computeInsertion(zoneMarkers: Marker[], segmentIndex: number): InsertionPlan | null {
   const len = zoneMarkers.length;
@@ -82,6 +91,17 @@ export function computeInsertion(zoneMarkers: Marker[], segmentIndex: number): I
   // The new vertex sits at array position segmentIndex + 1. For the closing
   // segment of a polygon (last → first) that is the end of the ring.
   const insertAt = segmentIndex + 1;
+
+  if (ascends(zoneMarkers)) {
+    const before = zoneMarkers[segmentIndex].order as number;
+    const after = zoneMarkers[insertAt]?.order;
+    if (after === undefined) {
+      const step = len > 1 ? before - (zoneMarkers[len - 2].order as number) : 1;
+      if (Number.isSafeInteger(before + step)) return { newOrder: before + step, updates: [] };
+    } else if (after - before >= 2) {
+      return { newOrder: before + Math.floor((after - before) / 2), updates: [] };
+    }
+  }
 
   const updates: Array<{ id: string; order: number }> = [];
   for (let i = 0; i < len; i++) {

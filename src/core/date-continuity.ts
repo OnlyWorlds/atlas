@@ -24,7 +24,9 @@
  *    or after its `start_date` when it has no end (a moment). An end that is
  *    there but is not a number (felt text) is unknown: no check.
  *  - born-after-relation (to check): the same for a Relation's `characters`
- *    and `creatures`, once it has an `end_date` (with none it still runs).
+ *    and `creatures`, once it has an `end_date` (with none it still runs);
+ *    and its `actor`, the character who defines it (a Kinship / Parent's
+ *    parent), born after its `start_date`, whether it has ended or not.
  *  - holder-born-after-revoke (to check): a Title's `holders` born at or
  *    after the title was revoked.
  *
@@ -135,12 +137,25 @@ export function findDateConflicts(elements: readonly Element[]): DateConflict[] 
       continue; // a reversed span's other rules would only echo it
     }
 
+    // Once each: who defines a relation is held to its start, so its end says nothing more of them.
+    const said = new Set<string>();
+    if (el.type === 'relation') {
+      const began = dated(el, 'start_date');
+      for (const id of linkIdsOf(raw(el, 'actor'))) {
+        const b = born(id);
+        if (!began || !b || b.date <= began.date) continue;
+        out.push({ kind: 'born-after-relation', a: b, b: began });
+        said.add(id);
+      }
+    }
+
     if (el.type === 'event' || el.type === 'relation') {
       const over = overAt(el);
       if (over) {
         const kind: DateConflictKind = el.type === 'event' ? 'born-after-event' : 'born-after-relation';
         const ids = new Set([...linkIdsOf(raw(el, 'characters')), ...linkIdsOf(raw(el, 'creatures'))]);
         for (const id of ids) {
+          if (said.has(id)) continue;
           const b = born(id);
           if (b && (over.inclusive ? b.date >= over.ref.date : b.date > over.ref.date)) {
             out.push({ kind, a: b, b: over.ref });
