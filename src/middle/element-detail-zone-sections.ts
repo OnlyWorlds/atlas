@@ -23,7 +23,7 @@ import { panMapTabTo } from '../tabs/right/map-tab';
 import { enterEditMode, isEditing, getEditingZoneId, doneEdit, cancelEdit } from '../tabs/right/zone-edit-mode';
 import type { ToastManager } from '../ui/toast-manager';
 import { showProblem } from '../ui/problem-fixes';
-import { escapeText, hexColourOr, finiteOr } from '../core/dom-utils';
+import { escapeText, hexColourOr } from '../core/dom-utils';
 import { decideDeleteConfirm } from '../core/delete-confirm';
 import { getEditorSettings } from '../registry/registry';
 import { getWritingLabels } from './writing-helpers';
@@ -336,12 +336,12 @@ function buildZoneMarkersSection(zone: Zone, toasts: ToastManager): HTMLElement 
     const ul = document.createElement('ul');
     ul.className = 'atlas-zone-markers-list';
 
-    for (const m of list) {
+    for (const [i, m] of list.entries()) {
       const li = document.createElement('li');
       li.className = 'atlas-zone-markers-row';
       li.setAttribute('data-marker-id', m.id);
       li.innerHTML = `
-        <span class="atlas-zone-markers-order">${finiteOr(m.order, 0) + 1}</span>
+        <span class="atlas-zone-markers-order">${i + 1}</span>
         <span class="atlas-zone-markers-coords">(${escapeText(m.x)}, ${escapeText(m.y)})</span>
         <button type="button" class="atlas-zone-markers-pan" data-action="pan" title="Pan to marker">
           <span class="material-symbols-outlined">my_location</span>
