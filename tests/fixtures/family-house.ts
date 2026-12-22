@@ -40,20 +40,25 @@ export const house = (): Row[] => [
   parent('rowan', ['hugh', 'alys']), parent('joan', ['hugh', 'alys']), marriage('rowan', 'joan', 1226),
 ];
 
-/** Twelve children by five marriages, with brothers and sisters on both sides. */
+/** Twelve children by five marriages, one after another, with brothers and sisters on both sides. */
 export const greatHouse = (): Row[] => {
-  const wives = ['Isolde Vane', 'Marguerite of Ashdown', 'Bertrada Holt', 'Philippa Greywater', 'Anselma Roe'];
-  const kids = ['Edric', 'Maud', 'Osric', 'Aveline', 'Godfrey', 'Rohese', 'Thurstan', 'Emmeline', 'Ranulf', 'Sibylla', 'Wymarc', 'Hawise'];
+  const wives: { name: string; life: [number, number]; married: [number, number]; children: [string, number][] }[] = [
+    { name: 'Isolde Vane', life: [1102, 1127], married: [1120, 1127], children: [['Edric', 1121], ['Maud', 1123], ['Osric', 1126]] },
+    { name: 'Marguerite of Ashdown', life: [1108, 1136], married: [1129, 1136], children: [['Aveline', 1130], ['Godfrey', 1132], ['Rohese', 1135]] },
+    { name: 'Bertrada Holt', life: [1114, 1144], married: [1138, 1144], children: [['Thurstan', 1139], ['Emmeline', 1142]] },
+    { name: 'Philippa Greywater', life: [1120, 1153], married: [1146, 1153], children: [['Ranulf', 1147], ['Sibylla', 1150]] },
+    { name: 'Anselma Roe', life: [1130, 1180], married: [1155, 1171], children: [['Wymarc', 1156], ['Hawise', 1159]] },
+  ];
   const sibs = ['Baldwin', 'Cecily', 'Drogo', 'Eluned', 'Fulk'];
-  const wife = (i: number) => `wife${i}`, kid = (i: number) => `kid${i}`, sib = (i: number) => `sib${i}`;
+  const wife = (i: number) => `wife${i}`, sib = (i: number) => `sib${i}`;
   return [
     person('harald', 'Harald Brackenmoor', 1100, 1171), person('sire', 'Wulfstan Brackenmoor', 1071, 1129), person('dam', 'Gytha Thorne', 1078, 1140), person('second', 'Orla Fenwick', 1085, 1150),
-    ...wives.map((w, i) => person(wife(i), w, 1102 + i * 6, 1125 + i * 9)),
-    ...kids.map((k, i) => person(kid(i), `${k} Brackenmoor`, 1121 + i * 3)),
+    ...wives.map((w, i) => person(wife(i), w.name, ...w.life)),
+    ...wives.flatMap(w => w.children.map(([k, born]) => person(k, `${k} Brackenmoor`, born))),
     ...sibs.map((s, i) => person(sib(i), `${s} Brackenmoor`, 1102 + i * 2)),
     parent('sire', ['harald', ...sibs.map((_, i) => sib(i))]), parent('dam', ['harald', sib(0), sib(1), sib(2)]), parent('second', [sib(3), sib(4)]),
-    parent('harald', kids.map((_, i) => kid(i))),
-    ...wives.map((_, w) => parent(wife(w), kids.map((__, i) => i).filter(i => i % 5 === w).map(kid))),
-    ...wives.map((_, w) => marriage('harald', wife(w), 1120 + w * 9, 1125 + w * 9)),
+    parent('harald', wives.flatMap(w => w.children.map(([k]) => k))),
+    ...wives.map((w, i) => parent(wife(i), w.children.map(([k]) => k))),
+    ...wives.map((w, i) => marriage('harald', wife(i), ...w.married)),
   ];
 };

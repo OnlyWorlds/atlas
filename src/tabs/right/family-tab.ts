@@ -6,8 +6,9 @@
  *   - Pressing anyone but the person in the middle moves the tree to them and
  *     leaves the page alone; one way back stands at the top.
  *   - Pressing the person in the middle opens their page.
- *   - A person with no family written down is offered a parent, a marriage or
- *     a child; in a world that is only read, the tab says so and offers nothing.
+ *   - A parent, a marriage or a child is added to the person in the middle,
+ *     from under the tree or where nobody is written down yet; a world that is
+ *     only read offers nothing.
  *
  * Every person is a button whose name says the tie. The focus follows a move
  * to the middle, and the move is said once in a live region.
@@ -17,7 +18,7 @@ import type { Element } from '../../core/types';
 import { CONTENT_ELEMENT_TYPES } from '../../core/types';
 import { elementHash, navigate, onHashChange, parseHash, type Route } from '../../core/router';
 import { currentLore } from '../../core/parlor-room';
-import { familyView, kinRelation, type FamilyCard, type FamilyView, type KinKind } from '../../core/family';
+import { familyView, kinLeftOut, kinRelation, kinToAdd, type FamilyCard, type FamilyView, type KinKind } from '../../core/family';
 import { nameOrUnnamed } from '../../core/type-words';
 import { worldDateFormatter } from '../../core/world-date-text';
 import { worldIsViewOnly } from '../../core/view-only';
@@ -232,7 +233,7 @@ export function mountFamilyTab(opts: { pane: HTMLElement; toasts: ToastManager }
       el.dataset.key = me ? 'me' : key;
       if (me) {
         const open = c.id === pageId;
-        el.setAttribute('aria-label', `${c.say}, ${open ? 'their page is open' : 'open their page'}`);
+        el.setAttribute('aria-label', `${c.shown}, ${open ? 'their page is open' : 'Open page'}${c.odd ? ', part of a loop' : ''}`);
         if (!open) el.title = 'Open their page';
         el.addEventListener('click', () => {
           const worldId = getState().active?.worldId;
@@ -256,7 +257,9 @@ export function mountFamilyTab(opts: { pane: HTMLElement; toasts: ToastManager }
     if (c.kids) line.append(more(DOWN, `${c.kids} ${c.kids === 1 ? 'child' : 'children'}`));
     if (c.marks.length) line.append(node('span', 'atlas-family-mark', c.marks.join(', ')));
     if (me && c.id !== pageId) line.append(node('span', 'atlas-family-open', 'Open page'));
-    if (line.childNodes.length) el.append(line);
+    // A space between the parts: not drawn in a flex row, but the card's text is words, not "Ferrow1150".
+    [...line.children].slice(1).forEach(part => part.before(' '));
+    if (line.childNodes.length) el.append(' ', line);
     return el;
   }
 
@@ -298,7 +301,7 @@ export function mountFamilyTab(opts: { pane: HTMLElement; toasts: ToastManager }
     const middle = node('div', 'atlas-family-middle');
     middle.append(card(view.me, 'me', true));
     out.push(middle);
-    if (view.empty) out.push(...nobody(mayAdd));
+    if (view.empty) out.push(nobody(view, mayAdd));
     if (view.unions.length) {
       const g = node('div', 'atlas-family-unions');
       view.unions.forEach((u, i) => {
@@ -322,6 +325,11 @@ export function mountFamilyTab(opts: { pane: HTMLElement; toasts: ToastManager }
         g.append(b);
       });
       out.push(g);
+    }
+    if (!view.empty && mayAdd) {
+      const w = node('div', 'atlas-family-extend');
+      w.append(...addPresses(view, 'atlas-btn-ghost'));
+      out.push(w);
     }
     return out;
   }
@@ -371,38 +379,45 @@ export function mountFamilyTab(opts: { pane: HTMLElement; toasts: ToastManager }
     relayout();
   }
 
-  // ---- Nobody yet ------------------------------------------------------------
+  // ---- Adding ----------------------------------------------------------------
 
-  function nobody(mayAdd: boolean): Node[] {
+  function nobody(view: FamilyView, mayAdd: boolean): HTMLElement {
     const w = node('div', 'atlas-family-nobody');
-    if (!mayAdd) {
-      w.append(node('p', '', "Nobody's family is written down here."));
-      return [w];
-    }
-    w.append(node('p', '', 'Add a parent, a marriage or a child'));
+    if (mayAdd) w.append(...addPresses(view, 'atlas-btn-primary'));
+    else w.append(node('p', '', "Nobody's family is written down here."));
+    return w;
+  }
+
+  /** What can be added, in a line and a press each. Once the tree has moved off the page's person, the line names whom it adds to. */
+  function addPresses(view: FamilyView, rung: string): Node[] {
+    const kinds = kinToAdd(view);
+    const whom = view.me.id === pageId ? '' : ` for ${view.me.name}`;
+    const list = kinds.map(k => `a ${k}`);
+    const line = node('p', '', `Add ${list.slice(0, -1).join(', ')} or ${list[list.length - 1]}${whom}`);
     const row = node('div', 'atlas-family-add');
-    for (const [kind, word] of [['parent', 'Parent'], ['marriage', 'Marriage'], ['child', 'Child']] as const) {
-      const b = node('button', 'atlas-btn-primary', word);
+    const words: Record<KinKind, string> = { parent: 'Parent', marriage: 'Marriage', child: 'Child' };
+    for (const kind of kinds) {
+      const b = node('button', rung, words[kind]);
       b.type = 'button';
       b.dataset.add = kind;
       b.dataset.key = `add:${kind}`;
       b.disabled = adding;
-      b.setAttribute('aria-label', `Add a ${kind}`);
+      b.setAttribute('aria-label', `Add a ${kind}${whom}`);
       b.addEventListener('click', () => { void add(kind); });
       row.append(b);
     }
-    w.append(row);
-    return [w];
+    return [line, row];
   }
 
-  /** Pick the other person (or make one, in a world with no other Character), then write the Relation. */
+  /** Pick the other person (or make one, where no Character is left to pick), then write the Relation. */
   async function add(kind: KinKind): Promise<void> {
     if (adding || worldIsViewOnly()) return;
     const worldId = getState().active?.worldId;
     const me = getState().data.elements.find(e => e.id === at);
     if (!worldId || !me) return;
     const title = kind === 'marriage' ? `Who is ${nameOrUnnamed(me)} married to?` : `Pick a ${kind} of ${nameOrUnnamed(me)}`;
-    if (!currentLore().some(e => e.type === 'character' && e.id !== me.id)) {
+    const leftOut = kinLeftOut(getState().data.elements, me.id, kind);
+    if (!currentLore().some(e => e.type === 'character' && !leftOut.has(e.id))) {
       new ElementCreateModal(toasts, {
         initialType: 'character',
         excludeTypes: [...CONTENT_ELEMENT_TYPES, 'map' as const].filter(t => t !== 'character'),
@@ -413,7 +428,7 @@ export function mountFamilyTab(opts: { pane: HTMLElement; toasts: ToastManager }
       }).open();
       return;
     }
-    const other = await pickElement({ restrictToType: 'character', excludeIds: [me.id], title });
+    const other = await pickElement({ restrictToType: 'character', excludeIds: [...leftOut], title });
     if (other) await write(kind, worldId, me.id, other.id);
   }
 
@@ -435,7 +450,7 @@ export function mountFamilyTab(opts: { pane: HTMLElement; toasts: ToastManager }
       showProblem(err, { doing: 'saving this family tie', worldId, toasts, retry: () => write(kind, worldId, meId, otherId) });
     }
     adding = false;
-    // The three presses are gone with the first tie: the focus goes to the person they were about.
+    // The presses are drawn anew with the tie: the focus goes to the person they were about.
     if (done && alive && at === meId) moved();
     else update();
   }

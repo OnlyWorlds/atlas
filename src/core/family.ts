@@ -34,7 +34,9 @@ export interface FamilyCard {
   up: boolean;
   /** How many children to move down to. */
   kids: number;
-  /** The whole of it in words, the tie included: the button's name. */
+  /** What the card shows, in its order. */
+  shown: string;
+  /** What it shows, then the tie: the button's name, so a person who speaks what they see reaches it. */
   say: string;
 }
 
@@ -136,14 +138,12 @@ const DEATH_FIELDS = ['death_date', 'x_death_date'];
 
 type DateWords = (n: number) => string;
 
-function lifeOf(el: Element, date: DateWords): { shown: string; said: string } {
+function lifeOf(el: Element, date: DateWords): string {
   const rec = el as unknown as Record<string, unknown>;
   const b = parseTemporalValue(rec.birth_date);
   const d = DEATH_FIELDS.map(f => parseTemporalValue(rec[f])).find(v => v !== null) ?? null;
-  if (b === null && d === null) return { shown: '', said: '' };
-  if (b === null) return { shown: `died ${date(d!)}`, said: `died ${date(d!)}` };
-  if (d === null) return { shown: `born ${date(b)}`, said: `born ${date(b)}` };
-  return { shown: `${date(b)} – ${date(d)}`, said: `${date(b)} to ${date(d)}` };
+  if (b === null) return d === null ? '' : `died ${date(d)}`;
+  return d === null ? `born ${date(b)}` : `${date(b)} – ${date(d)}`;
 }
 
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
@@ -176,23 +176,19 @@ export function familyView(elements: readonly Element[], id: string, date: DateW
     const el = pid === null ? undefined : r.byId.get(pid);
     const known = !!el && el.type === 'character';
     const name = known ? nameOrUnnamed(el, { start: true }) : pid === null ? (o.none ?? 'Not named') : 'Someone not shown here';
-    const life = known ? lifeOf(el, date) : { shown: '', said: '' };
+    const life = known ? lifeOf(el, date) : '';
     const own = known ? familyOfPerson(r, pid!) : null;
     const up = !!o.up && !!own && own.parents.length > 0;
     const kids = o.down && own ? new Set(own.unions.flatMap(u => u.children.map(c => c.id))).size : 0;
     const marks = unique([...(known ? marksOf(el) : []), ...(o.marks ?? [])]);
     const odd = pid !== null && loop.has(pid);
-    const say = [
-      name, tie, life.said,
-      up ? 'parents named' : '',
-      kids ? count(kids, 'child', 'children') : '',
-      ...marks.map(m => m.toLowerCase()),
-      odd ? 'part of a loop' : '',
-    ].filter(Boolean).join(', ');
-    return { id: pid, known, name, life: life.shown, marks, odd, up, kids, say };
+    const shown = [name, life, up ? 'parents' : '', kids ? count(kids, 'child', 'children') : '', ...marks].filter(Boolean).join(', ');
+    const say = [shown, tie, odd ? 'part of a loop' : ''].filter(Boolean).join(', ');
+    return { id: pid, known, name, life, marks, odd, up, kids, shown, say };
   };
 
-  const parents = f.parents.map(p => card(p.id, 'parent', { up: true, marks: tieMarks(r, p.relations) }));
+  const me = card(id, '');
+  const parents = f.parents.map(p => card(p.id, `parent of ${me.name}`, { up: true, marks: tieMarks(r, p.relations) }));
 
   // A brother or sister is a tie read through a parent: marked when, for every parent the two share, theirs is.
   const siblingMarks = (sib: string, shared: readonly (string | null)[]): string[] => {
@@ -228,7 +224,6 @@ export function familyView(elements: readonly Element[], id: string, date: DateW
     return { partner, married, tie, tieMarks: tieMarks(r, u.marriages), children };
   });
 
-  const me = card(id, '');
   const kids = new Set(unions.flatMap(u => u.children.map(c => c.id))).size;
   const partners = unions.filter(u => u.partner.id !== null).length;
   const counts = [
@@ -257,6 +252,36 @@ function marriageSpan(rel: Element | undefined, date: DateWords): string {
 }
 
 export type KinKind = 'parent' | 'marriage' | 'child';
+
+/** The ties that can be added to someone: a parent only while fewer than two are written, a place nobody is named for included. */
+export function kinToAdd(view: FamilyView): KinKind[] {
+  return view.parents.length < 2 ? ['parent', 'marriage', 'child'] : ['marriage', 'child'];
+}
+
+/**
+ * Who is not offered for a tie: the person, whoever holds it already, a child
+ * with two parents written, and anyone it would make their own ancestor.
+ */
+export function kinLeftOut(elements: readonly Element[], id: string, kind: KinKind): Set<string> {
+  const r = readOf(elements);
+  const f = familyOfPerson(r, id);
+  const out = new Set([id]);
+  if (kind === 'marriage') {
+    for (const u of f.unions) if (u.partner !== null && u.marriages.length) out.add(u.partner);
+    return out;
+  }
+  const children = (of: OwFamily): string[] => of.unions.flatMap(u => u.children.map(c => c.id));
+  const parents = (of: OwFamily): string[] => of.parents.flatMap(p => (p.id === null ? [] : [p.id]));
+  // A new parent from among the descendants, or a new child from among the ancestors, would close a ring.
+  const step = kind === 'parent' ? children : parents;
+  const walk = [id];
+  for (let i = 0; i < walk.length; i++) {
+    for (const next of step(familyOfPerson(r, walk[i]))) if (!out.has(next)) { out.add(next); walk.push(next); }
+  }
+  for (const held of kind === 'parent' ? parents(f) : children(f)) out.add(held);
+  if (kind === 'child') for (const el of r.byId.values()) if (el.type === 'character' && familyOfPerson(r, el.id).parents.length > 1) out.add(el.id);
+  return out;
+}
 
 /**
  * The Relation that says a tie, as the standard's convention writes it: a

@@ -75,9 +75,9 @@ describe('the presses', () => {
   it('the middle person opens their page, and says which it does', () => {
     world(house());
     const pane = openOn('osmund');
-    expect(pane.querySelector('.is-me')!.getAttribute('aria-label')).toBe('Osmund Ferrow, 1180 to 1239, their page is open');
+    expect(pane.querySelector('.is-me')!.getAttribute('aria-label')).toBe('Osmund Ferrow, 1180 – 1239, their page is open');
     press(pane, 'Rowan Ferrow');
-    expect(pane.querySelector('.is-me')!.getAttribute('aria-label')).toBe('Rowan Ferrow, born 1204, open their page');
+    expect(pane.querySelector('.is-me')!.getAttribute('aria-label')).toBe('Rowan Ferrow, born 1204, Open page');
     pane.querySelector<HTMLButtonElement>('.is-me')!.click();
     expect(window.location.hash).toBe(`#/w/w/element/${idOf('rowan')}`);
   });
@@ -85,7 +85,7 @@ describe('the presses', () => {
   it('every person is a button that says the tie, and a place nobody is named for is none', () => {
     world(house());
     const pane = openOn('wat');
-    for (const b of pane.querySelectorAll('button.atlas-family-card:not(.is-me)')) expect(b.getAttribute('aria-label')).toMatch(/, (parent|brother or sister|child|married)/);
+    for (const b of pane.querySelectorAll('button.atlas-family-card:not(.is-me)')) expect(b.getAttribute('aria-label')).toMatch(/, (parent of|brother or sister|child with|married)/);
     const nobody = pane.querySelector('.is-nobody')!;
     expect([nobody.tagName, nobody.textContent]).toEqual(['DIV', 'Not named']);
     expect([...pane.querySelectorAll('[role="group"]')].map(g => g.getAttribute('aria-label'))).toEqual(['Parents', 'Brothers and sisters']);
@@ -138,6 +138,33 @@ describe('nobody written down yet', () => {
     pane = openOn('a');
     expect(pane.querySelectorAll('[data-add]')).toHaveLength(0);
     expect(pane.textContent).toContain("Nobody's family is written down here.");
+  });
+});
+
+describe('under the tree', () => {
+  const offers = (pane: HTMLElement) => [pane.querySelector('.atlas-family-extend p')?.textContent, ...[...pane.querySelectorAll('.atlas-family-extend [data-add]')].map(b => b.getAttribute('aria-label'))];
+  it('what can be added to the person in the middle, by name once the tree has moved', () => {
+    world(house());
+    const pane = openOn('osmund');
+    expect(offers(pane)).toEqual(['Add a marriage or a child', 'Add a marriage', 'Add a child']);
+    press(pane, 'Elin Harrow');
+    expect(offers(pane)).toEqual(['Add a parent, a marriage or a child for Elin Harrow', 'Add a parent for Elin Harrow', 'Add a marriage for Elin Harrow', 'Add a child for Elin Harrow']);
+  });
+  it('nothing in a world that is only read', () => {
+    world(house(), { state: 'api-linked', api: { read_only: true } as never });
+    expect(offers(openOn('osmund'))).toEqual([undefined]);
+  });
+  it('every card\'s name holds the text it shows', () => {
+    world([...house(), parent('rowan', ['osmund'])].map(r => (r.name === 'Brida Voss' ? { ...r, hidden: true } : r)));
+    const pane = openOn('osmund');
+    const check = () => {
+      for (const b of pane.querySelectorAll('button.atlas-family-card')) {
+        expect(b.getAttribute('aria-label')!.replace(/,/g, '').startsWith(b.textContent!.replace(/,/g, ''))).toBe(true);
+      }
+    };
+    check();
+    press(pane, 'Rowan Ferrow');
+    check();
   });
 });
 

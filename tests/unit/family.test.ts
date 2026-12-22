@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { familyTree } from '@onlyworlds/sdk';
-import { familyView, kinRelation, shortName, type FamilyView } from '../../src/core/family';
+import { familyView, kinLeftOut, kinRelation, kinToAdd, shortName, type FamilyView } from '../../src/core/family';
 import { familyLines, standSideBySide, type Box } from '../../src/tabs/right/family-lines';
 import type { Element } from '../../src/core/types';
 import { greatHouse, house, idOf, marriage, parent, person, type Row } from '../fixtures/family-house';
@@ -21,13 +21,13 @@ describe('one person and everyone one step away', () => {
     expect(names(v.parents)).toEqual(['Aldric Ferrow', 'Edda Marl']);
     expect(v.parents.map(p => p.up)).toEqual([true, false]);
     expect(v.parents[0].life).toBe('1150 – 1201');
-    expect(v.parents[0].say).toBe('Aldric Ferrow, parent, 1150 to 1201, parents named');
+    expect(v.parents[0].say).toBe('Aldric Ferrow, 1150 – 1201, parents, parent of Osmund Ferrow');
   });
 
   it('a full sister, and a half-brother named by the parent they share', () => {
     expect(names(v.full)).toEqual(['Ysolde Ferrow']);
     expect(v.rest.map(r => [r.label, names(r.cards)])).toEqual([['Half, by Aldric', ['Corwin Tarn']]]);
-    expect(v.rest[0].cards[0].say).toBe('Corwin Tarn, half brother or sister, by Aldric, born 1172');
+    expect(v.rest[0].cards[0].say).toBe('Corwin Tarn, born 1172, half brother or sister, by Aldric');
   });
 
   it('each marriage with its years and its own children; the unnamed other parent last', () => {
@@ -37,7 +37,7 @@ describe('one person and everyone one step away', () => {
       ['Other parent not named', '', ['Wat of the Mill']],
     ]);
     expect(v.unions[2].partner.known).toBe(false);
-    expect(v.unions[0].children[0].say).toBe('Rowan Ferrow, child with Elin Harrow, born 1204, 2 children');
+    expect(v.unions[0].children[0].say).toBe('Rowan Ferrow, born 1204, 2 children, child with Elin Harrow');
   });
 
   it('what a screen reader hears of the move', () => {
@@ -118,7 +118,7 @@ describe('a world that cannot be true, or is broken', () => {
     const v = view(rows, 'b');
     expect(v.parents.map(p => [p.name, p.marks])).toEqual(expect.arrayContaining([['Ada', ['Hidden']], ['Cy', ['Hidden']]]));
     expect(v.rest[0].cards[0].marks).toEqual(['Proposed']);
-    expect(v.parents.find(p => p.name === 'Ada')!.say).toMatch(/, hidden$/);
+    expect(v.parents.find(p => p.name === 'Ada')!.say).toBe('Ada, Hidden, parent of Bo');
     expect(view(rows, 'a').unions.find(u => u.partner.name === 'Cy')!.tieMarks).toEqual(['Hidden']);
   });
 
@@ -170,6 +170,33 @@ describe('the Relation a tie is written as', () => {
   });
 });
 
+describe('what can be added, and who is offered', () => {
+  const words = (rows: Row[], word: string, kind: 'parent' | 'marriage' | 'child') => {
+    const out = kinLeftOut(rows as unknown as Element[], idOf(word), kind);
+    return rows.filter(r => r.type === 'character' && !out.has(r.id)).map(r => r.name!.split(' ')[0]);
+  };
+  it('a parent only while fewer than two are written, an unnamed one counted', () => {
+    expect(kinToAdd(view(house(), 'osmund'))).toEqual(['marriage', 'child']);
+    expect(kinToAdd(view(house(), 'wat'))).toEqual(['marriage', 'child']);
+    expect(kinToAdd(view(house(), 'elin'))).toEqual(['parent', 'marriage', 'child']);
+    expect(kinToAdd(view([person('a', 'Ada'), person('b', 'Bo'), parent('a', ['b'])], 'b'))).toEqual(['parent', 'marriage', 'child']);
+  });
+  it('never whoever holds the tie, nor anyone it would make their own ancestor', () => {
+    const rows = [person('a', 'Ada'), person('b', 'Bo'), person('c', 'Cy'), person('d', 'Dee'), parent('a', ['b']), parent('b', ['c']), marriage('b', 'd')];
+    expect(words(rows, 'b', 'parent')).toEqual(['Dee']);
+    expect(words(rows, 'b', 'child')).toEqual(['Dee']);
+    expect(words(rows, 'b', 'marriage')).toEqual(['Ada', 'Cy']);
+    expect(words(rows, 'a', 'parent')).toEqual(['Dee']);
+    expect(words(rows, 'd', 'child')).toEqual(['Ada', 'Bo', 'Cy']);
+  });
+  it('a child with two parents is no one\'s third; a ring already there ends the walk', () => {
+    expect(words(house(), 'brida', 'child')).not.toContain('Rowan');
+    expect(words(house(), 'brida', 'child')).toContain('Joan');
+    const ring = [person('a', 'Ada'), person('b', 'Bo'), person('c', 'Cy'), parent('a', ['b']), parent('b', ['a'])];
+    expect(words(ring, 'a', 'parent')).toEqual(['Cy']);
+  });
+});
+
 describe('where the lines run', () => {
   const box = (l: number, t: number, w = 100, h = 40): Box => ({ l, t, r: l + w, b: t + h });
   const base = { me: box(150, 200), parents: [], full: [], rest: [], unions: [], side: false };
@@ -188,6 +215,8 @@ describe('where the lines run', () => {
     const unions = [{ partner: box(26, 280), children: [box(56, 330), { ...box(56, 380), odd: true }] }];
     expect(familyLines({ ...base, unions })).toEqual([
       { d: 'M200 240V253H9V300H26', kind: '' }, { d: 'M39 320V350H56', kind: '' }, { d: 'M39 320V400H56', kind: 'odd' }]);
+    // The column moved right in a wide pane: its line goes with it.
+    expect(familyLines({ ...base, unions: [{ partner: box(190, 280), children: [] }] })[0].d).toBe('M200 240V253H173V300H190');
     expect(familyLines({ ...base, unions, side: true })[0].d).toBe('M200 240V253H76V280');
   });
 
@@ -205,5 +234,12 @@ describe('where the lines run', () => {
     expect(v.unions.flatMap(u => u.children)).toHaveLength(12);
     expect(v.full).toHaveLength(3);
     expect(v.rest[0].cards).toHaveLength(2);
+    // The made-up dates can be true: each child is born in the marriage, and both live through it.
+    const years = (s: string): number[] => (s.match(/\d+/g) ?? []).map(Number);
+    for (const u of v.unions) {
+      const [from, to] = years(u.tie), [born, died] = years(u.partner.life);
+      expect(born + 15 < from && to <= died && to <= years(v.me.life)[1]).toBe(true);
+      for (const c of u.children) expect(years(c.life)[0] > from && years(c.life)[0] <= to).toBe(true);
+    }
   });
 });

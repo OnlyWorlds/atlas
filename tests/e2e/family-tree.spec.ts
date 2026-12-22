@@ -4,7 +4,7 @@
  * world that is only read, a phone's width, and the keyboard alone.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { house, greatHouse, idOf, person, type Row } from '../fixtures/family-house';
+import { house, greatHouse, idOf, parent, person, type Row } from '../fixtures/family-house';
 
 async function openWorld(page: Page, rows: Row[]) {
   await page.goto('/');
@@ -90,11 +90,31 @@ test('a person with no family: add a child, and the Relation is the one the stan
   const picker = page.locator('[data-modal="pick-element"]');
   await expect(picker.locator('.atlas-picker-row')).toHaveCount(1);
   await picker.locator('.atlas-picker-row', { hasText: 'Rowan Ferrow' }).click();
-  await expect(card(page, 'Rowan Ferrow')).toHaveAttribute('aria-label', /child, other parent not named/);
+  await expect(card(page, 'Rowan Ferrow')).toHaveAttribute('aria-label', 'Rowan Ferrow, born 1204, child, other parent not named');
   await expect(page.locator('.atlas-family-card.is-me')).toBeFocused();
   const rows = await relations(page);
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({ supertype: 'Kinship', subtype: 'Parent', actor: idOf('osmund'), characters: [idOf('rowan')] });
+});
+
+test('under a family: add to whoever stands in the middle, named; a second parent, and then no third', async ({ page }) => {
+  await openWorld(page, [person('osmund', 'Osmund Ferrow', 1180), person('rowan', 'Rowan Ferrow', 1204), person('elin', 'Elin Harrow', 1184), parent('osmund', ['rowan'])]);
+  await openPage(page, idOf('osmund'));
+  await tab(page).click();
+  await expect(page.locator('.atlas-family-extend p')).toHaveText('Add a parent, a marriage or a child');
+  await card(page, 'Rowan Ferrow').click();
+  await expect(page.locator('.atlas-family-extend p')).toHaveText('Add a parent, a marriage or a child for Rowan Ferrow');
+  await page.getByRole('button', { name: 'Add a parent for Rowan Ferrow' }).click();
+  // Osmund holds the tie already, so only Elin is offered.
+  const picker = page.locator('[data-modal="pick-element"]');
+  await expect(picker.locator('.atlas-picker-row')).toHaveCount(1);
+  await picker.locator('.atlas-picker-row', { hasText: 'Elin Harrow' }).click();
+  await expect(page.locator('.atlas-family-parents .atlas-family-card')).toHaveCount(2);
+  await expect(me(page)).toHaveText('Rowan Ferrow');
+  await expect(heading(page)).toHaveText('Osmund Ferrow');
+  await expect(page.locator('.atlas-family-extend p')).toHaveText('Add a marriage or a child for Rowan Ferrow');
+  const added = (await relations(page)).find((r: any) => r.actor === idOf('elin'));
+  expect(added).toMatchObject({ supertype: 'Kinship', subtype: 'Parent', characters: [idOf('rowan')] });
 });
 
 test('a marriage from the tab names both and no actor; with no other character, one is made', async ({ page }) => {
@@ -180,6 +200,26 @@ test('side by side in a wide pane, with every line on its card, and nothing glid
   expect(await page.evaluate(() => document.querySelector('.atlas-family')!.getAnimations({ subtree: true }).filter(a => !(a instanceof CSSTransition)).length)).toBe(0);
 });
 
+test('in a pane too narrow for five in a row, the marriages begin near the middle person, not at the far edge', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await openWorld(page, greatHouse());
+  await openPage(page, idOf('harald'));
+  await tab(page).click();
+  const reach = () => page.evaluate(() => {
+    const m = document.querySelector('.atlas-family-card.is-me')!.getBoundingClientRect();
+    const edge = document.querySelector('.atlas-family-tree')!.getBoundingClientRect().left;
+    const p = document.querySelector('.atlas-family-partner > .atlas-family-card')!.getBoundingClientRect().left;
+    return { fromMiddle: Math.round(m.left + m.width / 2 - p), fromEdge: Math.round(p - edge) };
+  });
+  expect((await reach()).fromEdge).toBe(26);
+  await page.evaluate(() => {
+    document.querySelector<HTMLElement>('.atlas-middle')!.style.flex = '1 1 0';
+    document.querySelector<HTMLElement>('.atlas-right')!.style.flex = '0 0 780px';
+  });
+  await expect.poll(async () => (await reach()).fromMiddle).toBe(200);
+  await expect(page.locator('.atlas-family-unions')).not.toHaveClass(/is-side/);
+});
+
 test('the keyboard alone: through the family in order, Enter moves, and the way back', async ({ page }) => {
   await openWorld(page, house());
   await openPage(page, idOf('osmund'));
@@ -189,10 +229,14 @@ test('the keyboard alone: through the family in order, Enter moves, and the way 
   await page.locator(`[data-p="${idOf('aldric')}"]`).focus();
   const order: string[] = [];
   for (let i = 0; i < 6; i++) {
-    order.push(await page.evaluate(() => document.activeElement!.getAttribute('aria-label')!.split(',').slice(0, 2).join(',')));
+    order.push(await page.evaluate(() => document.activeElement!.getAttribute('aria-label')!));
     await page.keyboard.press('Tab');
   }
-  expect(order).toEqual(['Aldric Ferrow, parent', 'Edda Marl, parent', 'Ysolde Ferrow, brother or sister', 'Corwin Tarn, half brother or sister', 'Osmund Ferrow, 1180 to 1239', 'Elin Harrow, married 1203 to 1214']);
+  expect(order).toEqual([
+    'Aldric Ferrow, 1150 – 1201, parents, parent of Osmund Ferrow', 'Edda Marl, 1156 – 1209, parent of Osmund Ferrow',
+    'Ysolde Ferrow, 1183 – 1240, brother or sister, same parents', 'Corwin Tarn, born 1172, half brother or sister, by Aldric',
+    'Osmund Ferrow, 1180 – 1239, their page is open', 'Elin Harrow, 1184 – 1214, married 1203 to 1214',
+  ]);
   await page.keyboard.press('Enter');
   await expect(me(page)).toHaveText('Rowan Ferrow');
   await expect(page.locator('.atlas-family-card.is-me')).toBeFocused();

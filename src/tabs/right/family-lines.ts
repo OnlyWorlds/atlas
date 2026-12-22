@@ -38,6 +38,9 @@ export function standSideBySide(paneWidth: number, marriages: number): boolean {
   return (paneWidth - TREE_PADDING - COLUMN_GAP * (marriages - 1)) / marriages >= COLUMN_MIN;
 }
 
+/** How far left of its marriages the line they hang from runs, when they stand under each other. */
+const GUTTER = 17;
+
 const midX = (b: Box): number => (b.l + b.r) / 2;
 const midY = (b: Box): number => (b.t + b.b) / 2;
 
@@ -60,7 +63,7 @@ export function familyLines(x: FamilyBoxes): FamilyLine[] {
   for (const u of x.unions) {
     const p = u.partner;
     if (x.side) line(`M${spine} ${me.b}V${y}H${midX(p)}V${p.t}`);
-    else line(`M${spine} ${me.b}V${y}H9V${midY(p)}H${p.l}`);
+    else line(`M${spine} ${me.b}V${y}H${p.l - GUTTER}V${midY(p)}H${p.l}`);
     for (const c of u.children) line(`M${p.l + 13} ${p.b}V${midY(c)}H${c.l}`, c.odd ? 'odd' : '');
   }
   return out;
