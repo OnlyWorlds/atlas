@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.126.0',
+    date: '2026-12-22',
+    theme: 'Two kinds change colour with the standard',
+    entries: [
+      {
+        id: 'institution-trait-colours',
+        title: 'Institutions are pink and Traits blue, as the standard now draws them',
+        body: 'The OnlyWorlds standard moved Institution into the pink group and Trait into the blue one, and Atlas reads every type\'s colour from the standard. The icons are the same.',
+        tags: ['elements', 'design'],
+      },
+    ],
+  },
+  {
     version: '1.125.121',
     date: '2026-12-22',
     theme: 'Maps within reach on a phone',
