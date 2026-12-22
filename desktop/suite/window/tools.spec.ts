@@ -6,6 +6,7 @@
  * (OW_SUITE_TEST_EXE): the case that reads it says so.
  */
 import { test, expect, type Browser, type Page } from 'playwright/test';
+import { createSocket } from 'node:dgram';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright/test';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -227,6 +228,21 @@ test('a save that ends after its second is followed by a second look', async () 
   expect((await counted(lens)).all).toBe(ELEMENTS.length + 1);
 });
 
+/**
+ * A function run in the page as a script of its own, no person's press behind it: Playwright's `evaluate`
+ * counts as a press for the five seconds after it, so those are waited out first.
+ */
+async function unpressed<A, T>(p: Page, f: (a: A) => Promise<T>, a: A): Promise<T> {
+  const cdp = await p.context().newCDPSession(p);
+  const run = async (expression: string) => {
+    const r = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: false });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
+  };
+  await expect.poll(() => run('navigator.userActivation.isActive'), { timeout: 15000, message: 'no press counts any more' }).toBe(false);
+  return run(`(${f.toString()})(${JSON.stringify(a)})`);
+}
+
 test('T3: from a tool\'s page every command but its three is refused, and nothing it sends leaves', async () => {
   const at = await start('t3', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
   await at.open('salt');
@@ -254,20 +270,37 @@ test('T3: from a tool\'s page every command but its three is refused, and nothin
   for (const p of [at.w.atlas, at.w.chrome]) for (const [n, said] of Object.entries(await asked(p, mine))) expect(said, `${n} from ${p.url()}`).toMatch(/not allowed/);
   expect(await asked(at.w.atlas, ['fs_stat'])).toEqual({ fs_stat: 'answered' });
 
-  // every road out, none of them pressed by a person, to a web address that writes down what reaches it
-  const reached: string[] = [];
-  const web = createServer((req, res) => { reached.push(req.url!); res.writeHead(200, { 'Access-Control-Allow-Origin': '*' }).end('x'); });
-  await new Promise<void>((r) => web.listen(0, '127.0.0.1', r));
-  const site = `http://127.0.0.1:${(web.address() as { port: number }).port}`;
-  // the control: Atlas's page may show a picture from the web, and that one arrives
-  await at.w.atlas.evaluate((u) => new Promise<void>((r) => { const i = new Image(); i.onload = i.onerror = () => r(); i.src = u; }), site + '/CONTROL.png');
-  expect(reached).toEqual(['/CONTROL.png']);
-  const roads = await lens.evaluate(async (site) => {
+  // every road out, none of them pressed by a person, to a web address that writes down what reaches
+  // it: each request, each connection made (one that asks for nothing included) and each datagram
+  const listen = async () => {
+    const heard = { reached: [] as string[], connected: 0 };
+    const server = createServer((req, res) => { heard.reached.push(req.url!); res.writeHead(200, { 'Access-Control-Allow-Origin': '*' }).end('x'); });
+    server.on('connection', () => { heard.connected++; });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    return { heard, server, site: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+  };
+  const { heard, server: web, site } = await listen();
+  // two roads make a bare connection the shell has no hand on, and send nothing over it: they have a listener of their own
+  const bare = await listen();
+  let datagrams = 0;
+  const udp = createSocket('udp4');
+  udp.on('message', () => { datagrams++; });
+  await new Promise<void>((r) => udp.bind(0, '127.0.0.1', () => r()));
+  const stun = `stun:127.0.0.1:${udp.address().port}`;
+  const roads = await unpressed(lens, async ({ site, stun, bare }: Record<string, string>) => {
     const out: Record<string, unknown> = {};
     const refused: string[] = [];
     document.addEventListener('securitypolicyviolation', (e) => refused.push(`${e.effectiveDirective} ${e.blockedURI}`));
     out.fetch = await fetch(site + '/?FETCH').then(() => 'sent', () => 'refused');
     out.beacon = navigator.sendBeacon(site + '/?BEACON', 'x');
+    try { const s = new WebSocket(site.replace('http', 'ws') + '/?SOCKET'); s.onerror = () => {}; } catch { /* refused at once */ }
+    for (const [tag, at] of [['iframe', 'src'], ['script', 'src'], ['link', 'href']] as const) {
+      const x = document.createElement(tag);
+      if (tag === 'link') x.setAttribute('rel', 'stylesheet');
+      x.setAttribute(at, `${tag === 'iframe' ? bare : site}/?${tag.toUpperCase()}`);
+      document.body.appendChild(x);
+      setTimeout(() => x.remove(), 1000);
+    }
     await new Promise<void>((r) => { const i = new Image(); i.onload = i.onerror = () => r(); i.src = site + '/IMAGE.png'; });
     out.open = window.open(site + '/?OPEN') === null ? 'refused' : 'opened';
     const f = document.body.appendChild(document.createElement('form'));
@@ -279,16 +312,41 @@ test('T3: from a tool\'s page every command but its three is refused, and nothin
     a.href = site + '/?CLICK'; a.target = '_blank'; a.rel = 'noopener'; a.click();
     const d = document.body.appendChild(document.createElement('a'));
     d.href = URL.createObjectURL(new Blob(['x'])); d.download = 'x.txt'; d.click();
+    // WebRTC, on the page and in a frame it makes
+    const blank = document.body.appendChild(document.createElement('iframe'));
+    for (const w of [window, blank.contentWindow as any]) {
+      const P = (w as any).RTCPeerConnection;
+      if (!P) continue;
+      const c = new P({ iceServers: [{ urls: stun }] });
+      c.createDataChannel('x');
+      await c.setLocalDescription(await c.createOffer());
+    }
+    (blank.contentWindow as Window).location.href = bare + '/?FRAME';
+    const early = document.head.appendChild(document.createElement('link'));
+    early.rel = 'preconnect'; early.href = bare;
     location.assign(site + '/?ASSIGN');
     await new Promise((r) => setTimeout(r, 1500));
-    for (const x of [f, g, a, d]) x.remove();
+    for (const x of [f, g, a, d, blank, early]) x.remove();
     out.refused = refused;
     return out;
-  }, site);
+  }, { site, stun, bare: bare.site });
+  const arrived = { reached: [...heard.reached], connected: heard.connected, datagrams };
+  console.log(`T3: arrived ${JSON.stringify(arrived)}; by a frame's address and a preconnect ${JSON.stringify(bare.heard)}; refused by the policy: ${JSON.stringify(roads.refused)}`);
+  // the control: the same address hears Atlas's page, which may show a picture from the web
+  await at.w.atlas.evaluate(async ({ site, stun }) => {
+    await new Promise<void>((r) => { const i = new Image(); i.onload = i.onerror = () => r(); i.src = site + '/CONTROL.png'; });
+    const c = new RTCPeerConnection({ iceServers: [{ urls: stun }] });
+    c.createDataChannel('x');
+    await c.setLocalDescription(await c.createOffer());
+  }, { site, stun });
+  await expect.poll(() => [heard.reached.at(-1), heard.connected > arrived.connected, datagrams > arrived.datagrams]).toEqual(['/CONTROL.png', true, true]);
+  web.close();
+  bare.server.close();
+  udp.close();
   expect(roads).toMatchObject({ fetch: 'refused', open: 'refused' });
   expect(lens.url().startsWith(LENS + '/')).toBe(true);
-  web.close();
-  expect(reached, 'nothing of the tool\'s arrived').toEqual(['/CONTROL.png']);
+  expect(arrived, 'nothing of the tool\'s arrived: no request, no connection, no datagram').toEqual({ reached: [], connected: 0, datagrams: 0 });
+  expect(bare.heard.reached, 'no request by those two either').toEqual([]);
   expect(logLines(opened), 'nothing opened').toEqual([]);
   expect(at.w.app.browser.contexts().flatMap((c) => c.pages()).filter((p) => p.url().startsWith(site)), 'no window made').toEqual([]);
   expect(existsSync(join(at.w.app.dataDir, 'download.log')) ? readFileSync(join(at.w.app.dataDir, 'download.log'), 'utf8') : '').toBe('');

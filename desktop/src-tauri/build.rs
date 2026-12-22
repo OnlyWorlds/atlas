@@ -68,6 +68,7 @@ fn main() {
     println!("cargo:rerun-if-changed=../bridge/strip.js");
     println!("cargo:rerun-if-changed=../bridge/observe.js");
     println!("cargo:rerun-if-changed=../bridge/tool.js");
+    println!("cargo:rerun-if-changed=../bridge/shut.js");
     window_assets();
     tool_assets();
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)))

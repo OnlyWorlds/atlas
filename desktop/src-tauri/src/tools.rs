@@ -47,6 +47,8 @@ const TOOL_CSP: &str = "default-src 'none'; script-src 'self'; worker-src 'self'
 
 /// The shell's script in a tool's view: `window.owHost`, and `F6`.
 const TOOL_JS: &str = include_str!("../../bridge/tool.js");
+/// And in every frame of it: no WebRTC, no navigation off the tool's page.
+const SHUT_JS: &str = include_str!("../../bridge/shut.js");
 const TOOL_ORIGIN_MARK: &str = "__OW_TOOL_ORIGIN__";
 
 impl Tool {
@@ -66,6 +68,15 @@ impl Tool {
     /// The tool's own page: its one document, whatever follows a `#`.
     fn is_page(&self, u: &Url) -> bool {
         u.origin() == self.page().origin() && matches!(u.path(), "/" | "/index.html")
+    }
+    /// A request the tool's view may make: its own files, the shell's channel, or bytes the page holds
+    /// itself. Every other is answered by the shell and never leaves (`own_rules`).
+    fn may_ask(&self, address: &str) -> bool {
+        let Ok(u) = Url::parse(address) else { return false };
+        match u.scheme() {
+            "data" | "blob" | "about" => true,
+            _ => u.origin() == self.page().origin() || (u.scheme() == "http" && u.host_str() == Some("ipc.localhost") && u.port().is_none()),
+        }
     }
     fn file(&self, path: &str) -> Option<(&'static str, &'static [u8])> {
         let rel = if path == "/" { "index.html" } else { path.strip_prefix('/')? };
@@ -399,6 +410,7 @@ fn make(app: &AppHandle, t: &'static Tool) -> tauri::Result<()> {
     let r = panel(app).rect();
     let view = tauri::webview::WebviewBuilder::new(t.label(), WebviewUrl::CustomProtocol(t.page()))
         .initialization_script_for_all_frames(shell::STRIP_JS)
+        .initialization_script_for_all_frames(SHUT_JS.replace(TOOL_ORIGIN_MARK, &t.origin()))
         .initialization_script(TOOL_JS.replace(TOOL_ORIGIN_MARK, &t.origin()))
         .disable_drag_drop_handler()
         // the other two views' web view environment
@@ -419,7 +431,11 @@ fn make(app: &AppHandle, t: &'static Tool) -> tauri::Result<()> {
         .on_download(|_, _| false);
     let view = window.add_child(view, PhysicalPosition::new(outside(r.width), r.y as i32), PhysicalSize::new(r.width.max(1) as u32, r.height.max(1) as u32))?;
     #[cfg(windows)]
-    own_rules(&view);
+    if !own_rules(&view, t) {
+        // a tool whose requests cannot be held is not opened
+        let _ = view.close();
+        return Err(tauri::Error::WebviewNotFound);
+    }
     let _ = view;
     Ok(())
 }
@@ -433,14 +449,20 @@ fn link_out(address: &str, pressed: bool) -> Option<Url> {
 }
 
 /// WebView2's own word on a new window, which Tauri's handler does not pass on: whether the person
-/// started it. This one only reads it; Tauri's own refuses every new window. And nothing dropped on
-/// the view from outside reaches the page.
+/// started it. This one only reads it; Tauri's own refuses every new window. Nothing dropped on the
+/// view from outside reaches the page. And every request but the tool's own is answered here: a
+/// navigation the shell refuses is still asked of its address while WebView2 waits for the refusal
+/// ("GET HTTP requests may happen, while the host is responding"), which no policy of the page's stops.
+/// False when that hold could not be set. Never called on the main thread, which it waits on.
 #[cfg(windows)]
-fn own_rules(view: &Webview) {
-    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller4;
-    use webview2_com::NewWindowRequestedEventHandler;
-    use windows_core::Interface;
-    let _ = view.with_webview(|pv| unsafe {
+fn own_rules(view: &Webview, t: &'static Tool) -> bool {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2Controller4, ICoreWebView2_22, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+    };
+    use webview2_com::{NewWindowRequestedEventHandler, WebResourceRequestedEventHandler};
+    use windows_core::{w, Interface};
+    let (tx, held) = std::sync::mpsc::channel();
+    let _ = view.with_webview(move |pv| unsafe {
         if let Ok(c) = pv.controller().cast::<ICoreWebView2Controller4>() {
             let _ = c.SetAllowExternalDrop(false);
         }
@@ -458,7 +480,25 @@ fn own_rules(view: &Webview) {
             Ok(())
         }));
         let _ = web.add_NewWindowRequested(&handler, &mut token);
+
+        // of the view, its frames and its workers; an older WebView2 has the first form alone
+        let all_asked = match web.cast::<ICoreWebView2_22>() {
+            Ok(all) => all.AddWebResourceRequestedFilterWithRequestSourceKinds(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL),
+            Err(_) => web.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL),
+        };
+        let env = pv.environment();
+        let refuse = WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
+            let Some(args) = args else { return Ok(()) };
+            let mut uri = windows_core::PWSTR::null();
+            args.Request()?.Uri(&mut uri)?;
+            if !t.may_ask(&webview2_com::take_pwstr(uri)) {
+                args.SetResponse(&env.CreateWebResourceResponse(None, 403, w!("Refused"), w!(""))?)?;
+            }
+            Ok(())
+        }));
+        let _ = tx.send(all_asked.and_then(|()| web.add_WebResourceRequested(&refuse, &mut token)).is_ok());
     });
+    held.recv_timeout(Duration::from_secs(10)).unwrap_or(false)
 }
 
 // ---- a tool's three commands: none takes an argument ----
@@ -530,8 +570,10 @@ mod tests {
         let t = lens();
         assert_eq!((t.label().as_str(), t.title.as_str(), t.line.as_str()), ("tool-little-lens", "Little Lens", "Follow connections in this folder"));
         assert_eq!(t.origin(), if cfg!(windows) { "http://owtool-little-lens.localhost" } else { "owtool-little-lens://localhost" });
-        assert!(TOOL_JS.contains(TOOL_ORIGIN_MARK));
-        assert!(!TOOL_JS.replace(TOOL_ORIGIN_MARK, &t.origin()).contains(TOOL_ORIGIN_MARK));
+        for js in [TOOL_JS, SHUT_JS] {
+            assert!(js.contains(TOOL_ORIGIN_MARK));
+            assert!(!js.replace(TOOL_ORIGIN_MARK, &t.origin()).contains(TOOL_ORIGIN_MARK));
+        }
     }
 
     #[test]
@@ -545,6 +587,21 @@ mod tests {
             assert!(!t.is_page(&Url::parse(other).unwrap()), "{other}");
         }
         assert!(!t.is_page(&Url::parse(&format!("{o}/assets/x.js")).unwrap()));
+    }
+
+    #[test]
+    fn a_tool_asks_for_its_own_files_and_the_shells_channel_alone() {
+        let t = lens();
+        let o = t.origin();
+        for own in ["/", "/index.html", "/assets/x.js", "/x?y"] {
+            assert!(t.may_ask(&format!("{o}{own}")), "{own}");
+        }
+        for own in ["http://ipc.localhost/tool_world", "data:image/png;base64,AA", "blob:http://owtool-little-lens.localhost/1"] {
+            assert!(t.may_ask(own), "{own}");
+        }
+        for other in ["https://onlyworlds.com/", "http://onlyworlds.com/?x", "ws://onlyworlds.com/", "http://127.0.0.1:5557/", "http://tauri.localhost/index.html", "http://owwindow.localhost/window/index.html", "http://owtool-little-lens.localhost.example.com/", "http://owtool-little-lens.localhost:8080/", "http://ipc.localhost.example.com/", "http://ipc.localhost:81/", "https://ipc.localhost/", "file:///C:/x", "", "x"] {
+            assert!(!t.may_ask(other), "{other}");
+        }
     }
 
     #[test]
