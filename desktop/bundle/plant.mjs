@@ -96,6 +96,11 @@ const PLANTS = [
     find: "  if (got !== kept) throw new Error(`${what}: SHA-256 ${got} is not the kept NODE_SHA256 ${kept}; refused`);\n",
     put: '  // PLANTED: the kept value not checked\n',
     build: 'none', check: { node: ['b10-node-hash', 'planted wrong kept hash'] } },
+  { id: 'B14-tool-unchecked', row: 'B14: the hash check of a tool\'s archive taken out', file: 'scripts/tools.mjs',
+    find: "    if (got !== tool.sha256) throw stop(",
+    put: "    if (false) throw stop(",
+    // each road an archive comes by reads red of its own
+    build: 'none', check: { node: ['b14-tools', 'in a local copy|the address answers|in the kept copy|is another one'], each: true } },
   { id: 'B11-case-exact', row: 'B11: a changed-path test that stays case-exact', file: 'service/src/service/worlds.rs',
     find: '    matches!(folded.as_str(), "elements" | "spatial" | "world.json") && first != folded',
     put: '    false && matches!(folded.as_str(), "elements" | "spatial" | "world.json") && first != folded // PLANTED',
