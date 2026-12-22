@@ -14,6 +14,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { pickElement } from '../../src/ui/element-picker-modal';
 import { createMapDialog } from '../../src/ui/map-create-modal';
 import { PinPromptModal } from '../../src/ui/pin-prompt-modal';
+import { HiddenCopyModal, mayCopy } from '../../src/ui/hidden-copy-modal';
 import { patchSlice } from '../../src/core/state';
 import { setActiveStore } from '../../src/core/active-store';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
@@ -49,6 +50,27 @@ beforeEach(async () => {
 });
 
 describe('a modal promise settles however the modal closes', () => {
+  it('a copy with hidden elements: no copy on Escape, an outside click or Cancel; the press goes on', async () => {
+    const press = (what: string) => document.querySelector<HTMLButtonElement>(`[data-modal="hidden-copy"] [data-action="${what}"]`)!.click();
+    for (const [close, goesOn] of [[pressEscape, false], [clickOverlay, false], [() => press('cancel'), false], [() => press('go-on'), true]] as const) {
+      const p = new HiddenCopyModal().ask(2);
+      expect(document.querySelector('[data-modal="hidden-copy"]')!.textContent).toContain('This copy holds 2 hidden elements');
+      close();
+      expect(await settled(p)).toBe(goesOn);
+      expect(document.querySelector('.atlas-modal-overlay')).toBeNull();
+    }
+  });
+
+  it('a copy with nothing hidden asks nothing; a doubtful mark counts as hidden, false and null do not', async () => {
+    expect(await settled(mayCopy([{ name: 'Ada' }, { hidden: false }, { hidden: null }]))).toBe(true);
+    const p = mayCopy([{ name: 'Ada' }, { hidden: 'true' }]);
+    const said = document.querySelector('[data-modal="hidden-copy"]')!.textContent!;
+    expect(said).toContain('This copy holds 1 hidden element');
+    expect(said).toContain('It is marked hidden in the copy, but whoever opens it can read it.');
+    pressEscape();
+    expect(await settled(p)).toBe(false);
+  });
+
   it('pickElement resolves null on Escape', async () => {
     const p = pickElement();
     expect(document.querySelector('.atlas-modal-overlay')).not.toBeNull();
