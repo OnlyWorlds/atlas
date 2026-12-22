@@ -154,6 +154,7 @@ public static class OwWin {
   [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr v);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   public static string Top(uint want) {
     string found = "";
     EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == want) {
@@ -169,7 +170,7 @@ public static class OwWin {
     EnumChildWindows(top, (h, l) => {
       if (GetParent(h) != top) return true;
       var c = new StringBuilder(256); GetClassName(h, c, 256); RECT r; GetWindowRect(h, out r);
-      o.Add(c + "\\t" + (r.L - origin.X) + "\\t" + (r.T - origin.Y) + "\\t" + (r.R - r.L) + "\\t" + (r.B - r.T) + "\\t" + (IsWindowVisible(h) ? 1 : 0));
+      o.Add(c + "\\t" + (r.L - origin.X) + "\\t" + (r.T - origin.Y) + "\\t" + (r.R - r.L) + "\\t" + (r.B - r.T) + "\\t" + (IsWindowVisible(h) ? 1 : 0) + "\\t" + ((GetWindowLong(h, -16) & 0x10000000) != 0 ? 1 : 0));
       return true; }, IntPtr.Zero);
     return o;
   }
@@ -189,12 +190,18 @@ export function ps(body: string): string {
   return r.stdout ?? '';
 }
 
-export interface ViewRect { cls: string; x: number; y: number; w: number; h: number; visible: boolean }
+/** The messages a window gets when it comes to the front (activated, then focused), posted from outside, so a hidden one is told as a shown one is. */
+export function toFront(hwnd: number) {
+  ps(`[void][OwWin]::PostMessage([IntPtr]${hwnd}, 0x0086, [IntPtr]1, [IntPtr]::Zero); [void][OwWin]::PostMessage([IntPtr]${hwnd}, 0x0007, [IntPtr]::Zero, [IntPtr]::Zero)`);
+}
+
+/** `shown`: the view's own mark, whether or not the window that holds it is shown. Topmost first. */
+export interface ViewRect { cls: string; x: number; y: number; w: number; h: number; visible: boolean; shown: boolean }
 /** The window's client size and the rectangles of its child web view hosts, read from outside. */
 export function viewRects(hwnd: number): { client: { w: number; h: number; dpi: number }; views: ViewRect[] } {
   const lines = ps(`[OwWin]::Views([IntPtr]${hwnd}) | ForEach-Object { $_ }`).split(/\r?\n/).filter(Boolean);
   const [, cw, ch, dpi] = lines[0].split('\t');
-  const views = lines.slice(1).map((l) => { const [cls, x, y, w, h, v] = l.split('\t'); return { cls, x: +x, y: +y, w: +w, h: +h, visible: v === '1' }; });
+  const views = lines.slice(1).map((l) => { const [cls, x, y, w, h, v, s] = l.split('\t'); return { cls, x: +x, y: +y, w: +w, h: +h, visible: v === '1', shown: s === '1' }; });
   return { client: { w: +cw, h: +ch, dpi: +dpi }, views };
 }
 export function setClientSize(hwnd: number, w: number, h: number) {
