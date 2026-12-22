@@ -60,6 +60,20 @@ describe('date continuity (#281)', () => {
     expect(findDateConflicts(clean).map(brief)).toEqual([]);
   });
 
+  it('a relation\'s actor born after it began is said once, ended or not, named in its characters or not', () => {
+    const parent = (over: Record<string, unknown>) => [
+      el('character', 'p', 'Hippocrates', { birth_date: 40 }),
+      el('relation', 'r', 'Father of Cleander', { start_date: 30, actor: 'p', ...over }),
+    ];
+    const said = ['born-after-relation: Hippocrates.birth_date=40 / Father of Cleander.start_date=30'];
+    expect(findDateConflicts(parent({})).map(brief)).toEqual(said);
+    expect(findDateConflicts(parent({ characters: ['p'] })).map(brief)).toEqual(said);
+    expect(findDateConflicts(parent({ characters: ['p'], end_date: 35 })).map(brief)).toEqual(said);
+    // Born the year it began, or a relation with no date: nothing to say.
+    expect(findDateConflicts(parent({ start_date: 40 }))).toEqual([]);
+    expect(findDateConflicts(parent({ start_date: undefined }))).toEqual([]);
+  });
+
   it('an end that is there but not a number is unknown, never a moment', () => {
     const w = [
       el('character', 'c', 'Ireena', { birth_date: 101 }),

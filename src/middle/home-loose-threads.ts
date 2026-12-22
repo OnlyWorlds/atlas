@@ -169,7 +169,7 @@ export function buildLooseThreads(elements: readonly Element[], worldId: string)
  */
 function conflictParts(c: DateConflict, date: (n: number) => string): Array<string | DatedRef> {
   const d = (r: DatedRef) => date(r.date);
-  const over = (r: DatedRef) => (r.field === 'start_date' ? `took place ${d(r)}` : `ended ${d(r)}`);
+  const over = (r: DatedRef) => (r.field === 'start_date' ? `${r.type === 'relation' ? 'began' : 'took place'} ${d(r)}` : `ended ${d(r)}`);
   switch (c.kind) {
     case 'reversed':
       return c.a.field === 'grant_date'

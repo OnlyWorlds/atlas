@@ -39,11 +39,10 @@ import { polygonCentroid, polylineLabelAnchor, type Point } from '../../visualiz
 import { getZoneSvgRendererForMap } from '../../visualization/leaflet-2d/ZoneOverlay';
 import { mapTabCache, type MapTabCacheEntry } from './map-tab-cache';
 import { markersForZoneOnMap, partitionZonesAndMarkers, getZoneShape } from './zone-derived';
-import { computeInsertion, commitVertexPosition } from './zone-edit-kernels';
+import { ascends, computeInsertion, commitVertexPosition } from './zone-edit-kernels';
 import type { Marker, Zone } from '../../core/types';
 import type { ToastManager } from '../../ui/toast-manager';
 import { showProblem } from '../../ui/problem-fixes';
-import { finiteOr } from '../../core/dom-utils';
 import { isHeldFinger } from '../../core/pointer';
 
 interface MarkerSnapshot {
@@ -430,8 +429,8 @@ function rebuildHandles(): void {
   const zoneMarkers = markersForZoneOnMap(active.zoneId, active.mapId, markers);
 
   // Vertex handles — draggable Leaflet markers with cyan-dot DivIcon.
-  for (const m of zoneMarkers) {
-    const handle = buildVertexHandle(m, height);
+  for (const [i, m] of zoneMarkers.entries()) {
+    const handle = buildVertexHandle(m, i + 1, height);
     handle.addTo(active.layerGroup);
     active.vertexMarkers.set(m.id, handle);
   }
@@ -486,19 +485,18 @@ function collectLivePointsFromHandles(canvasHeight: number): Point[] {
   return out;
 }
 
-function buildVertexHandle(marker: Marker, canvasHeight: number): L.Marker {
+function buildVertexHandle(marker: Marker, place: number, canvasHeight: number): L.Marker {
   const latlng = storageToLeaflet({ x: marker.x, y: marker.y }, canvasHeight);
   // 1-indexed display; matches zoner muscle memory ("marker 1, 2, 3...").
-  // `order` comes from a world file: a string here was concatenated into the
-  // handle's HTML below. Numbers only.
-  const displayOrder = finiteOr(marker.order, 0) + 1;
+  // Its place along the outline, never the file's `order`: that may count in
+  // steps of 100, or hold a string.
   // Tooltip via native title — surfaces the two affordances (drag-to-move /
   // drag-to-trash / right-click-delete) on hover. No layout cost, no
   // dependency on a popover lib.
   const tooltip = 'Drag to move · drop on trash to delete · right-click to delete';
   const icon = L.divIcon({
     className: 'atlas-zone-edit-handle',
-    html: `<span class="atlas-zone-edit-handle-num" title="${tooltip}">${displayOrder}</span>`,
+    html: `<span class="atlas-zone-edit-handle-num" title="${tooltip}">${place}</span>`,
     iconSize: [16, 16],
     iconAnchor: [8, 8],
   });
@@ -957,9 +955,9 @@ async function deleteMarkerInEdit(markerId: string): Promise<void> {
   }
   try {
     await store.deleteMarker(markerId);
-    // Renumber remaining markers to close the gap.
+    // A gap in ascending numbers is no fault; numbers that do not ascend are put right.
     const remaining = zoneMarkers.filter(m => m.id !== markerId);
-    for (let i = 0; i < remaining.length; i++) {
+    for (let i = 0; !ascends(remaining) && i < remaining.length; i++) {
       if ((remaining[i].order ?? 0) !== i) {
         await store.updateMarker(remaining[i].id, { order: i });
       }

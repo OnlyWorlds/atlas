@@ -67,9 +67,9 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['elements', 'layout'],
       },
       {
-        id: 'family-tree-first-tie',
-        title: 'Write the first family tie from the tab',
-        body: 'Where nobody is written down yet, the Family tab adds a parent, a marriage or a child: pick the other person and the Relation is made for you. The tree reads Relations with supertype Kinship and subtype Parent or Marriage, so ties you already wrote that way show at once.',
+        id: 'family-tree-add',
+        title: 'Write a family from the tab',
+        body: 'Under the tree, add a parent, a marriage or a child to the person in the middle: pick the other person and the Relation is made for you. The tree reads Relations with supertype Kinship and subtype Parent or Marriage, so ties you already wrote that way show at once.',
         tags: ['elements'],
       },
       {
@@ -77,6 +77,25 @@ export const CHANGELOG: ChangelogRelease[] = [
         title: 'Institutions are pink and Traits blue, as the standard now draws them',
         body: 'The OnlyWorlds standard moved Institution into the pink group and Trait into the blue one, and Atlas reads every type\'s colour from the standard. The icons are the same.',
         tags: ['elements', 'design'],
+      },
+    ],
+  },
+  {
+    version: '1.125.122',
+    date: '2026-12-22',
+    theme: 'Parents and outlines',
+    entries: [
+      {
+        id: 'dates-relation-actor',
+        title: 'Dates to check now read who a Relation is about',
+        body: "A Relation whose actor was born after it began, such as a parent in a Kinship, is listed on Home with both dates.",
+        tags: ['timeline', 'fix'],
+      },
+      {
+        id: 'zone-points-keep-numbers',
+        title: "Adding a point to a zone leaves the other points' numbers alone",
+        body: "Where there is room between two points' numbers, the new point takes one from the middle. Each point is shown by its place along the outline.",
+        tags: ['maps', 'fix'],
       },
     ],
   },
