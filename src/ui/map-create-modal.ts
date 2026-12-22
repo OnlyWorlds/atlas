@@ -23,7 +23,7 @@ import { getState, patchSlice } from '../core/state';
 import { getActiveStore } from '../core/active-store';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../sync/sync-attach';
 import { readImageDimsFromFile, readImageDimsFromUrl, IMAGELESS_MAP_SIZE, smallMapImageHint } from './image-dims';
-import { openMapTab } from '../tabs/right/map-index-tab';
+import { showMapTab } from '../tabs/right/map-index-tab';
 import type { WorldMap } from '../core/types';
 import { escapeText, escapeAttr } from '../core/dom-utils';
 import { missingLabel, missingWords, nameOrUnnamed, ownName } from '../core/type-words';
@@ -56,7 +56,7 @@ export function createMapDialog(
       // Auto-open the new map's tab — the create flow is "name (+ image) →
       // see it." Imageless maps open too: their flat canvas is a
       // real working surface (place pins now, add art later).
-      if (result?.map) openMapTab(result.map);
+      if (result?.map) showMapTab(result.map);
       resolve(result);
     }, {
       initialName: opts.initialName,

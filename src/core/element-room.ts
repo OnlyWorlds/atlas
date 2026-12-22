@@ -26,6 +26,7 @@ import { navigate, elementHash, knowledgeHash, shareHash, writingHash, mapHash }
 import { narrativeKindOf } from './narrative-kind';
 import { isWritingNarrative } from '../middle/writing-helpers';
 import { openMapTab } from '../tabs/right/map-index-tab';
+import { showRightPane } from '../layout/narrow-layout';
 import type { Element, WorldMap } from './types';
 
 /**
@@ -87,6 +88,8 @@ export function openElementTarget(
     //   a route change the jump is invisible — verified by a real run, not a
     //   source read.
     if (opts?.routeToMap) navigate(mapHash(worldId, el.id));
+    // "Beside the right pane" is a wide window's truth: on a narrow one the pane is a closed drawer.
+    showRightPane();
     return;
   }
   navigate(roomOf(el, worldId).hash);

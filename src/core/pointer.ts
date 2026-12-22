@@ -12,6 +12,16 @@ export function isCoarsePointer(): boolean {
     && window.matchMedia('(pointer: coarse)').matches;
 }
 
+/**
+ * A context menu asked for by a finger held still, not by a mouse's right button. A hold is also how a
+ * finger rests, starts a drag or looks for a tooltip, so nothing is deleted on one.
+ */
+export function isHeldFinger(e: Event | undefined): boolean {
+  const kind = (e as Partial<PointerEvent> | undefined)?.pointerType;
+  if (kind) return kind !== 'mouse';
+  return isCoarsePointer();
+}
+
 /** The mouse line, or the touch line on a touch screen. */
 export function forPointer<T>(mouse: T, touch: T): T {
   return isCoarsePointer() ? touch : mouse;

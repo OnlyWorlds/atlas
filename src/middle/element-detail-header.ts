@@ -43,7 +43,7 @@ import { pickElement } from '../ui/element-picker-modal';
 import { isKeptHere, isProposedHere, refreshElementsAfterWrite, requestPushIfLinked } from '../sync/sync-attach';
 import { PROPOSAL_PENDING_TITLE } from '../sync/proposal-lines';
 import { getAssociatedMaps } from '../tabs/right/auto-open-map';
-import { openMapTab } from '../tabs/right/map-index-tab';
+import { showMapTab } from '../tabs/right/map-index-tab';
 import { panMapTabTo } from '../tabs/right/map-tab';
 import { revealPinsOnMap } from '../tabs/right/map-tab-pins';
 import { createMapDialog } from '../ui/map-create-modal';
@@ -57,6 +57,7 @@ import { openWebOn } from '../ui/open-web';
 import { waitsOnPin, waitsOnWorldPin } from '../core/saves-online';
 import { SEAT_SECRET_MISSING_LINE } from '../core/seat';
 import { appWords } from '../core/app-words';
+import { isCoarsePointer, isHeldFinger } from '../core/pointer';
 
 /**
  * Pending "auto-edit on next render" signal. When set to an element id, the
@@ -124,7 +125,7 @@ export function imagesFocusBack(selector: string): void {
  */
 export function renderHeader(el: Element, opts: { hiddenNote?: boolean } = {}): HTMLElement {
   const header = document.createElement('div');
-  header.className = 'atlas-middle-header';
+  header.className = 'atlas-middle-header atlas-element-header';
 
   // Type icon — or, when element images are hidden AND this element has one,
   // a mini-thumbnail of the image. Clicking the thumbnail re-enables element
@@ -918,9 +919,21 @@ function buildSelfOpenMapAffordance(m: WorldMap): HTMLElement {
   if (hasImage) btn.classList.add('atlas-map-tree-icon-has-image');
   btn.title = 'Open this map in the right pane';
   btn.innerHTML = '<span class="material-symbols-outlined">map</span>';
-  btn.addEventListener('click', () => openMapTab(m));
+  btn.addEventListener('click', () => showMapTab(m));
   cluster.appendChild(btn);
   return cluster;
+}
+
+/**
+ * The map's name on its button. On a phone it always shows, whatever the Maps setting says: two pins there
+ * are two equal glyphs, and no hover tells them apart. Elsewhere the setting decides (atlas.css).
+ */
+function labelMapButton(btn: HTMLButtonElement, name: string, shown: boolean): void {
+  const label = document.createElement('span');
+  label.className = 'atlas-header-map-label';
+  label.textContent = name;
+  btn.appendChild(label);
+  btn.classList.add(shown ? 'atlas-header-map-affordance-labeled' : 'atlas-header-map-affordance-phone-label');
 }
 
 function buildMapAffordance(
@@ -939,17 +952,13 @@ function buildMapAffordance(
   const titleSuffix = panToZoneId ? ' (will pan to zone)' : '';
   btn.title = `Open map: ${nameOrUnnamed(m)}${titleSuffix}`;
   const iconHtml = '<span class="material-symbols-outlined">map</span>';
-  if (showName) {
-    btn.innerHTML = `${iconHtml}<span class="atlas-header-map-label">${escapeText(nameOrUnnamed(m, { start: true }))}</span>`;
-    btn.classList.add('atlas-header-map-affordance-labeled');
-  } else {
-    btn.innerHTML = iconHtml;
-  }
+  btn.innerHTML = iconHtml;
+  labelMapButton(btn, nameOrUnnamed(m, { start: true }), showName);
   // Preserve the current element selection in the URL so the middle pane
   // doesn't drop into the welcome-stat panel when the map opens. The
   // chained `/map/<mid>/element/<eid>` route keeps element-detail mounted.
   btn.addEventListener('click', () => {
-    openMapTab(m, sourceElementId);
+    showMapTab(m, sourceElementId);
     // Zone case: pan to the zone's centroid (average of its markers on
     // this map). Titus's request: clicking a zone's map
     // icon should center-view the zone.
@@ -997,7 +1006,7 @@ function buildOpenMapButton(
     '<span class="material-symbols-outlined">map</span>'
     + `<span class="atlas-header-map-label">${escapeText(nameOrUnnamed(m, { start: true }))}</span>`;
   btn.addEventListener('click', () => {
-    openMapTab(m, sourceElementId);
+    showMapTab(m, sourceElementId);
     if (typeof x === 'number' && typeof y === 'number') panMapTabTo(m.id, x, y);
   });
   return btn;
@@ -1020,16 +1029,12 @@ function buildPinAffordance(
   btn.setAttribute('data-pin-id', pin.id);
   // Surface the right-click affordance in the tooltip — symmetric with
   // the drag-to-trash on the map canvas and the right-click-ghost prune.
-  btn.title = worldIsViewOnly()
+  btn.title = worldIsViewOnly() || isCoarsePointer()
     ? `Pin on ${mapName} · click to open and center`
     : `Pin on ${mapName} · click to open and center, right-click to delete pin`;
   const iconHtml = '<span class="material-symbols-outlined">push_pin</span>';
-  if (showMapName) {
-    btn.innerHTML = `${iconHtml}<span class="atlas-header-map-label">${escapeText(m ? nameOrUnnamed(m, { start: true }) : missingLabel('map'))}</span>`;
-    btn.classList.add('atlas-header-map-affordance-labeled');
-  } else {
-    btn.innerHTML = iconHtml;
-  }
+  btn.innerHTML = iconHtml;
+  labelMapButton(btn, m ? nameOrUnnamed(m, { start: true }) : missingLabel('map'), showMapName);
   btn.addEventListener('click', () => {
     if (!m) return;
     // Open the map tab in the right pane. In writing mode, don't navigate
@@ -1038,9 +1043,9 @@ function buildPinAffordance(
     const currentRoute = parseHash(window.location.hash);
     const inWriting = currentRoute.mode === 'writing';
     if (inWriting) {
-      openMapTab(m);
+      showMapTab(m);
     } else {
-      openMapTab(m, sourceElementId);
+      showMapTab(m, sourceElementId);
     }
     // panMapTabTo waits on entry.ready, so a freshly opened tab settles
     // before the camera moves. The pin shows whatever the map's date.
@@ -1049,6 +1054,8 @@ function buildPinAffordance(
   });
   if (!worldIsViewOnly()) btn.addEventListener('contextmenu', (e) => {
     e.preventDefault();
+    // A finger held on the pin asks what it is; it deletes nothing (the map's own bin does, by a drag).
+    if (isHeldFinger(e)) return;
     // The chip can be a held picture's (conv. 146): the pin is read again, and deleted only while it
     // still places the element it was drawn for.
     const now = getState().data.elements.find(e => e.id === pin.id) as Pin | undefined;

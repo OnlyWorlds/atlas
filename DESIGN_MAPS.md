@@ -384,7 +384,7 @@ Current behavior: right-click → opens element-create modal → new element + d
 
 **Concept**: a real pin marks "this element is here." A **ghost pin** is a translucent, computed-display marker showing "this OTHER element is also at this location." Ghosts are ephemeral — visual scaffolding for exploration, not stored data.
 
-**Trigger**: right-click on a real (non-ghost) pin.
+**Trigger**: right-click on a real (non-ghost) pin; on a touch screen, a finger held on it (read on an Android phone, 2026-12-22; Leaflet makes the same event on an iPhone).
 - The pin's referenced element must itself have a `location` field set. If absent, toast: *"this pin's element has no location set — nothing to ghost."*
 - Atlas looks up the pin's element's `location` → finds all elements (across the world) whose `location` field points at the same location, AND who don't already have a real pin on this map.
 - For each candidate, spawn a ghost pin in a circle around the source pin (radius ~70px, angles evenly spaced).

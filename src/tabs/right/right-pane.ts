@@ -310,6 +310,13 @@ export function mountRightPane(mount: RightPaneMount): () => void {
       }
       tabBar.appendChild(btn);
     });
+    // The bar scrolls: the tab just opened is brought whole into it (the third tab on a phone began at its edge).
+    const active = tabBar.querySelector<HTMLElement>('.atlas-tab.active');
+    if (!active) return;
+    const bar = tabBar.getBoundingClientRect();
+    const tab = active.getBoundingClientRect();
+    if (tab.right > bar.right) tabBar.scrollLeft += tab.right - bar.right;
+    else if (tab.left < bar.left) tabBar.scrollLeft -= bar.left - tab.left;
   }
 
   const unsubState = subscribe(render);

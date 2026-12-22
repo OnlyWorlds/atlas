@@ -44,6 +44,7 @@ import type { Marker, Zone } from '../../core/types';
 import type { ToastManager } from '../../ui/toast-manager';
 import { showProblem } from '../../ui/problem-fixes';
 import { finiteOr } from '../../core/dom-utils';
+import { isHeldFinger } from '../../core/pointer';
 
 interface MarkerSnapshot {
   id: string;
@@ -622,6 +623,8 @@ function buildVertexHandle(marker: Marker, canvasHeight: number): L.Marker {
   handle.on('contextmenu', async (e) => {
     L.DomEvent.stop(e);
     if (suppressClick) return;
+    // A finger held on a point is about to drag it; the bin deletes on a touch screen.
+    if (isHeldFinger(e.originalEvent)) return;
     await deleteMarkerInEdit(marker.id);
   });
 
