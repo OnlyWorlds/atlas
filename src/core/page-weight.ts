@@ -1,5 +1,5 @@
 /**
- * What makes a page too heavy to publish (#3251). keel refuses a page whose
+ * What makes a page too heavy to publish (2026-12-20). keel refuses a page whose
  * payload is over 256 KB; the refusal names only the total. A person needs to
  * know which block to change, and how: Sikelia's island map with its zones made
  * a page of two blocks 300 KB, and "Remove some blocks" pointed at nothing.
