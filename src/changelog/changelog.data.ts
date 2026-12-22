@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.126.0',
+    date: '2026-12-22',
+    theme: 'A family tree for every character',
+    entries: [
+      {
+        id: 'family-tree',
+        title: 'A family tree beside the Web',
+        body: "A character's page has a Family tab in the right pane: parents above, brothers and sisters beside, and each marriage with its own children and years. Press anyone to walk through the house while your page stays open, and press the person in the middle to open theirs.",
+        tags: ['elements', 'layout'],
+      },
+      {
+        id: 'family-tree-add',
+        title: 'Write a family from the tab',
+        body: 'Under the tree, add a parent, a marriage or a child to the person in the middle: pick the other person and the Relation is made for you. The tree reads Relations with supertype Kinship and subtype Parent or Marriage, so ties you already wrote that way show at once.',
+        tags: ['elements'],
+      },
+      {
+        id: 'institution-trait-colours',
+        title: 'Institutions are pink and Traits blue, as the standard now draws them',
+        body: 'The OnlyWorlds standard moved Institution into the pink group and Trait into the blue one, and Atlas reads every type\'s colour from the standard. The icons are the same.',
+        tags: ['elements', 'design'],
+      },
+    ],
+  },
+  {
     version: '1.125.122',
     date: '2026-12-22',
     theme: 'Parents and outlines',

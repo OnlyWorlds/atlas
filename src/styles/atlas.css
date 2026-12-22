@@ -18974,3 +18974,67 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-context-strand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .atlas-context-strand-empty { color: var(--atlas-text-soft); font-size: 12px; }
 @media (pointer: coarse) { .atlas-context-strand-chip, .atlas-context-strand-pick { min-height: 44px; } }
+
+/* ============================================================
+   The family tree (tabs/right/family-tab.ts): one person, and everyone one step away
+   ============================================================ */
+/* The lines are opaque: several run over one another, and a see-through grey would add up where they do. */
+.atlas-family { --family-line: color-mix(in srgb, var(--atlas-text) 38%, var(--atlas-bg)); --family-edge: rgba(var(--atlas-ink-rgb), 0.16); position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+:where(:root[data-theme='light']) .atlas-family { --family-line: color-mix(in srgb, var(--atlas-text) 52%, var(--atlas-bg)); --family-edge: rgba(var(--atlas-ink-rgb), 0.26); }
+.atlas-family-bar { flex: 0 0 auto; display: flex; align-items: center; min-height: 36px; padding: 0 12px; border-bottom: 1px solid var(--atlas-divider); font-size: 12px; color: var(--atlas-text-muted); }
+.atlas-family-back { min-width: 0; min-height: 34px; padding: 0; border: 0; background: none; font: inherit; color: var(--atlas-accent-text); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atlas-family-back:hover { text-decoration: underline; }
+.atlas-family-bar[hidden], .atlas-family-back[hidden], .atlas-family-hint[hidden] { display: none; }
+.atlas-family-scroll { flex: 1 1 auto; min-height: 0; overflow: hidden auto; padding: 16px 12px 24px; }
+.atlas-family-tree { position: relative; isolation: isolate; }
+.atlas-family-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; z-index: -1; fill: none; stroke: var(--family-line); stroke-width: 1.2; pointer-events: none; }
+.atlas-family-lines .is-half { stroke-dasharray: 3 4; }
+.atlas-family-lines .is-odd { stroke: var(--atlas-warn-soft); }
+.atlas-family-card { box-sizing: border-box; display: inline-flex; flex-direction: column; justify-content: center; gap: 1px; min-width: 0; max-width: 100%; min-height: 44px; padding: 7px 11px; border: 1px solid var(--family-edge); border-radius: 7px; background: var(--atlas-bg-raised); color: var(--atlas-text); font: inherit; font-size: 13px; line-height: 1.3; text-align: left; }
+button.atlas-family-card { cursor: pointer; }
+button.atlas-family-card:hover { border-color: var(--atlas-divider-hover); background: linear-gradient(var(--atlas-row-hover), var(--atlas-row-hover)) var(--atlas-bg-raised); }
+.atlas-family-card:focus-visible, .atlas-family-back:focus-visible { outline: 2px solid var(--atlas-cyan); outline-offset: 2px; }
+.atlas-family-name { font-weight: 700; overflow-wrap: anywhere; }
+.atlas-family-name svg { width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; fill: none; stroke: var(--atlas-warn-soft); stroke-width: 1.5; }
+.atlas-family-line { display: flex; flex-wrap: wrap; gap: 0 9px; font-size: 11.5px; color: var(--atlas-text-muted); }
+.atlas-family-years { white-space: nowrap; }
+.atlas-family-more { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.atlas-family-more svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.atlas-family-mark { font-weight: 700; color: var(--atlas-warn); }
+.atlas-family-open { color: var(--atlas-accent-text); }
+.atlas-family-card.is-nobody { border-style: dashed; background: var(--atlas-bg); color: var(--atlas-text-muted); }
+.atlas-family-card.is-nobody .atlas-family-name { font-weight: 400; font-style: italic; }
+.atlas-family-card.is-me, button.atlas-family-card.is-me:hover { align-items: center; padding: 10px 18px; border-color: var(--atlas-cyan); background: linear-gradient(var(--atlas-row-selected), var(--atlas-row-selected)) var(--atlas-bg); box-shadow: 0 0 22px rgba(var(--atlas-accent-rgb), 0.14); font-size: 16px; text-align: center; }
+.atlas-family-card.is-me .atlas-family-line { justify-content: center; }
+.atlas-family-card.is-odd, button.atlas-family-card.is-odd:hover { border-color: var(--atlas-warn-soft); }
+.atlas-family-word { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; font-size: 11.5px; color: var(--atlas-text-muted); overflow-wrap: anywhere; }
+.atlas-family-word svg { flex: 0 0 auto; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.2; }
+.atlas-family-parents { display: flex; justify-content: center; gap: 14px; margin-bottom: 26px; }
+.atlas-family-parents .atlas-family-card { flex: 0 1 auto; min-width: min-content; }
+.atlas-family-parents.is-many { gap: 7px; }
+.atlas-family-parents.is-crowd { flex-wrap: wrap; }
+.atlas-family-parents.is-many .atlas-family-card { padding: 7px 8px; }
+.atlas-family-siblings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 40px; margin-bottom: 18px; }
+.atlas-family-full, .atlas-family-rest { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; min-width: 0; }
+.atlas-family-rest { align-items: flex-start; }
+.atlas-family-middle { display: flex; justify-content: center; }
+.atlas-family-unions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin: 28px 0 0 max(0px, calc(50% - 226px)); padding-left: 26px; }
+/* Under each other in a wide pane, the marriages begin 200 px left of the middle person, never at the far edge. */
+/* Measured the moment it is set side by side: under reduced motion every property has a 0.01 ms transition, and the measure would read the padding before it moved. */
+.atlas-family-unions, .atlas-family-unions * { transition-property: none; }
+.atlas-family-partner { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
+.atlas-family-children { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; margin: 9px 0 0 30px; }
+.atlas-family-unions.is-side { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 20px; margin-left: 0; padding-left: 0; }
+.atlas-family-unions.is-side .atlas-family-partner { flex-direction: column; align-items: flex-start; }
+/* Under its card, a marriage's words stand clear of the line its children hang from. */
+.atlas-family-word.is-under { padding-left: 24px; }
+.atlas-family-loop { display: flex; gap: 10px; margin-bottom: 16px; padding: 9px 12px; border: 1px solid var(--atlas-warn-soft-border); border-radius: 7px; background: var(--atlas-warn-soft-tint); font-size: 13px; }
+.atlas-family-loop p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.atlas-family-loop svg { flex: 0 0 16px; height: 16px; margin-top: 2px; fill: none; stroke: var(--atlas-warn-soft); stroke-width: 1.4; }
+.atlas-family-nobody { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 22px; font-size: 13px; color: var(--atlas-text-soft); text-align: center; }
+.atlas-family-nobody p { margin: 0; }
+.atlas-family-extend { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--atlas-divider); font-size: 12px; color: var(--atlas-text-muted); text-align: center; overflow-wrap: anywhere; }
+.atlas-family-extend p { margin: 0; }
+.atlas-family-add { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.atlas-family-said { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (pointer: coarse) { .atlas-family-back, .atlas-family-add button { min-height: 44px; } }
