@@ -1,0 +1,278 @@
+/**
+ * One person's family, read for drawing: the parents, the brothers and
+ * sisters, each marriage with its own children. Pure: elements in, words and
+ * ids out; `src/tabs/right/family-tab.ts` draws it.
+ *
+ * Who is whose is the SDK's answer alone (`familyTree`: Relations with
+ * supertype Kinship and subtype Parent or Marriage). Nothing here guesses a tie.
+ *
+ * Hidden and proposed ties and people are read too and carry their word, as
+ * the Web draws them (conv. 184): Atlas is the keeper's copy, so what the
+ * world holds is shown, marked, never left out in silence.
+ */
+import { familyTree, type OwFamily, type OwFamilyTree } from '@onlyworlds/sdk';
+import type { Element } from './types';
+import { nameOrUnnamed, ownName } from './type-words';
+import { isHiddenMark } from './hidden-mark';
+import { proposedMarkOf, proposedWord } from './review-mark';
+import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
+
+/** One place in the tree: a person, someone the world does not show, or a parent nobody named. */
+export interface FamilyCard {
+  /** Null for a parent the world records and does not name. */
+  id: string | null;
+  /** A Character that is here: only these can be pressed. */
+  known: boolean;
+  name: string;
+  /** "1150 – 1201", "born 1172", or nothing. */
+  life: string;
+  /** "Hidden", "Proposed": on the person, or on every Relation that says the tie. */
+  marks: string[];
+  /** In the ring of someone who is their own ancestor. */
+  odd: boolean;
+  /** Has parents of their own to move up to. */
+  up: boolean;
+  /** How many children to move down to. */
+  kids: number;
+  /** The whole of it in words, the tie included: the button's name. */
+  say: string;
+}
+
+export interface FamilyUnion {
+  partner: FamilyCard;
+  married: boolean;
+  /** "married 1203 to 1214", "no marriage recorded"; empty when the other parent is not named. */
+  tie: string;
+  tieMarks: string[];
+  children: FamilyCard[];
+}
+
+export interface FamilyView {
+  me: FamilyCard;
+  parents: FamilyCard[];
+  /** Brothers and sisters with the same parents. */
+  full: FamilyCard[];
+  /** The others, by the parent they share. */
+  rest: { label: string; cards: FamilyCard[] }[];
+  unions: FamilyUnion[];
+  /** Said when the Relations make this person their own ancestor. */
+  loop: string | null;
+  /** No tie at all is written down. */
+  empty: boolean;
+  /** What a screen reader hears once when the tree moves here. */
+  said: string;
+}
+
+interface Read {
+  tree: OwFamilyTree;
+  byId: Map<string, Element>;
+  families: Map<string, OwFamily>;
+}
+
+/** One reading for each elements array, which is replaced and never changed in place. */
+const reads = new WeakMap<readonly Element[], Read>();
+
+function readOf(elements: readonly Element[]): Read {
+  let r = reads.get(elements);
+  if (!r) {
+    r = {
+      tree: familyTree(elements, { hidden: true, proposed: true }),
+      byId: new Map(elements.filter(e => !!e && typeof e === 'object').map(e => [e.id, e] as const)),
+      families: new Map(),
+    };
+    reads.set(elements, r);
+  }
+  return r;
+}
+
+function familyOfPerson(r: Read, id: string): OwFamily {
+  let f = r.families.get(id);
+  if (!f) r.families.set(id, f = r.tree.of(id));
+  return f;
+}
+
+/** First words that are no name of their own: "The Mad King" is never "The". */
+const NOT_A_NAME = new Set([
+  'the', 'a', 'an', 'lord', 'lady', 'sir', 'dame', 'ser', 'king', 'queen', 'prince', 'princess', 'duke', 'duchess',
+  'count', 'countess', 'earl', 'baron', 'baroness', 'emperor', 'empress', 'saint', 'st', 'dr', 'mr', 'mrs', 'ms',
+  'master', 'mistress', 'father', 'mother', 'brother', 'sister', 'uncle', 'aunt', 'old', 'young', 'captain', 'general',
+]);
+
+/** "Aldric" for Aldric Ferrow; the whole name when its first word is a title. */
+export function shortName(el: Element | undefined): string {
+  if (!el) return 'someone not shown here';
+  const own = ownName(el);
+  if (!own) return nameOrUnnamed(el);
+  const first = own.split(/\s+/)[0];
+  return NOT_A_NAME.has(first.toLowerCase().replace(/\.$/, '')) ? own : first;
+}
+
+/** Short names for several people said in one breath: two who share a first word keep their whole names. */
+function shortNames(r: Read, ids: readonly string[]): string[] {
+  const short = ids.map(id => shortName(r.byId.get(id)));
+  return ids.map((id, i) => {
+    const twin = short.some((s, j) => s === short[i] && ids[j] !== id);
+    const el = r.byId.get(id);
+    return twin && el ? nameOrUnnamed(el) : short[i];
+  });
+}
+
+function marksOf(el: unknown): string[] {
+  const proposed = proposedMarkOf(el);
+  return [proposed ? proposedWord(proposed) : '', isHiddenMark(el) ? 'Hidden' : ''].filter(Boolean);
+}
+
+/** A tie's words: only when every Relation that says it carries a mark. */
+function tieMarks(r: Read, relations: readonly string[]): string[] {
+  const all = relations.map(id => marksOf(r.byId.get(id)));
+  return all.length > 0 && all.every(m => m.length > 0) ? all[0] : [];
+}
+
+/**
+ * The year someone died. The standard has no such field for a Character, so it
+ * is read where a world keeps one of its own under this plain name.
+ */
+const DEATH_FIELDS = ['death_date', 'x_death_date'];
+
+type DateWords = (n: number) => string;
+
+function lifeOf(el: Element, date: DateWords): { shown: string; said: string } {
+  const rec = el as unknown as Record<string, unknown>;
+  const b = parseTemporalValue(rec.birth_date);
+  const d = DEATH_FIELDS.map(f => parseTemporalValue(rec[f])).find(v => v !== null) ?? null;
+  if (b === null && d === null) return { shown: '', said: '' };
+  if (b === null) return { shown: `died ${date(d!)}`, said: `died ${date(d!)}` };
+  if (d === null) return { shown: `born ${date(b)}`, said: `born ${date(b)}` };
+  return { shown: `${date(b)} – ${date(d)}`, said: `${date(b)} to ${date(d)}` };
+}
+
+const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+const unique = (words: string[]): string[] => [...new Set(words)];
+
+/** How many of a ring's people are named before "and N more". */
+const LOOP_NAMED = 6;
+
+/**
+ * `loop` runs from the person up to the one whose parent they are said to be.
+ * Said from the top down: each is named as a parent of the next.
+ */
+function loopLine(r: Read, loop: readonly string[]): string {
+  const names = shortNames(r, loop);
+  if (loop.length > LOOP_NAMED) {
+    const through = names.slice(1, 4).join(', ');
+    return `Going up from parent to parent, ${names[0]} comes back to ${names[0]}, through ${through} and ${loop.length - 4} more. That can't all be true.`;
+  }
+  const steps: string[] = [];
+  for (let i = loop.length; i > 0; i--) steps.push(`${names[i % loop.length]} is named as a parent of ${names[i - 1]}`);
+  return `${steps.slice(0, -1).join(', ')}, and ${steps[steps.length - 1]}. That can't all be true.`;
+}
+
+export function familyView(elements: readonly Element[], id: string, date: DateWords = String): FamilyView {
+  const r = readOf(elements);
+  const f = familyOfPerson(r, id);
+  const loop = new Set(f.loop ?? []);
+
+  const card = (pid: string | null, tie: string, o: { none?: string; marks?: string[]; up?: boolean; down?: boolean } = {}): FamilyCard => {
+    const el = pid === null ? undefined : r.byId.get(pid);
+    const known = !!el && el.type === 'character';
+    const name = known ? nameOrUnnamed(el, { start: true }) : pid === null ? (o.none ?? 'Not named') : 'Someone not shown here';
+    const life = known ? lifeOf(el, date) : { shown: '', said: '' };
+    const own = known ? familyOfPerson(r, pid!) : null;
+    const up = !!o.up && !!own && own.parents.length > 0;
+    const kids = o.down && own ? new Set(own.unions.flatMap(u => u.children.map(c => c.id))).size : 0;
+    const marks = unique([...(known ? marksOf(el) : []), ...(o.marks ?? [])]);
+    const odd = pid !== null && loop.has(pid);
+    const say = [
+      name, tie, life.said,
+      up ? 'parents named' : '',
+      kids ? count(kids, 'child', 'children') : '',
+      ...marks.map(m => m.toLowerCase()),
+      odd ? 'part of a loop' : '',
+    ].filter(Boolean).join(', ');
+    return { id: pid, known, name, life: life.shown, marks, odd, up, kids, say };
+  };
+
+  const parents = f.parents.map(p => card(p.id, 'parent', { up: true, marks: tieMarks(r, p.relations) }));
+
+  // A brother or sister is a tie read through a parent: marked when, for every parent the two share, theirs is.
+  const siblingMarks = (sib: string, shared: readonly (string | null)[]): string[] => {
+    const ties = familyOfPerson(r, sib).parents.filter(p => shared.includes(p.id)).map(p => tieMarks(r, p.relations));
+    return ties.length > 0 && ties.every(m => m.length > 0) ? ties[0] : [];
+  };
+  const parentIds = f.parents.map(p => p.id).filter((p): p is string => p !== null);
+  const parentShort = new Map(shortNames(r, parentIds).map((n, i) => [parentIds[i], n] as const));
+  const full: FamilyCard[] = [];
+  const groups = new Map<string, FamilyCard[]>();
+  for (const s of f.siblings) {
+    const o = { down: true, marks: siblingMarks(s.id, s.shared) };
+    if (s.half === false) { full.push(card(s.id, 'brother or sister, same parents', o)); continue; }
+    const by = s.shared.filter((p): p is string => p !== null).map(p => parentShort.get(p) ?? 'someone').join(' and ') || 'the same parent';
+    const label = `${s.half ? 'Half, by' : 'Also by'} ${by}`;
+    const c = card(s.id, `${s.half ? 'half brother or sister, by' : 'brother or sister, also by'} ${by}`, o);
+    const g = groups.get(label);
+    if (g) g.push(c);
+    else groups.set(label, [c]);
+  }
+
+  const unions = f.unions.map((u): FamilyUnion => {
+    const married = u.marriages.length > 0;
+    const spans = u.marriages.map(m => marriageSpan(r.byId.get(m), date)).filter(Boolean);
+    const tie = married ? `married${spans.length ? ` ${spans.join(', then ')}` : ''}` : u.partner !== null ? 'no marriage recorded' : '';
+    const partner = card(u.partner, married ? tie : `other parent${tie ? `, ${tie}` : ''}`, { none: 'Other parent not named' });
+    const childTie = u.partner === null ? 'child, other parent not named' : `child with ${partner.known ? partner.name : 'someone not shown here'}`;
+    // The child stands here by two ties: this person's and the partner's.
+    const children = u.children.map(c => {
+      const theirs = u.partner === null ? undefined : familyOfPerson(r, c.id).parents.find(p => p.id === u.partner);
+      return card(c.id, childTie, { down: true, marks: [...tieMarks(r, c.relations), ...(theirs ? tieMarks(r, theirs.relations) : [])] });
+    });
+    return { partner, married, tie, tieMarks: tieMarks(r, u.marriages), children };
+  });
+
+  const me = card(id, '');
+  const kids = new Set(unions.flatMap(u => u.children.map(c => c.id))).size;
+  const partners = unions.filter(u => u.partner.id !== null).length;
+  const counts = [
+    parents.length ? count(parents.length, 'parent', 'parents') : '',
+    f.siblings.length ? count(f.siblings.length, 'brother or sister', 'brothers and sisters') : '',
+    partners ? count(partners, 'partner', 'partners') : '',
+    kids ? count(kids, 'child', 'children') : '',
+  ].filter(Boolean).join(', ');
+  return {
+    me, parents, full,
+    rest: [...groups].map(([label, cards]) => ({ label, cards })),
+    unions,
+    loop: f.loop ? loopLine(r, f.loop) : null,
+    empty: parents.length === 0 && unions.length === 0 && f.siblings.length === 0,
+    said: `The family of ${me.name}${counts ? `: ${counts}` : ''}.`,
+  };
+}
+
+/** "1203 to 1214", "1216", "until 1214", or nothing for a marriage with no dates. */
+function marriageSpan(rel: Element | undefined, date: DateWords): string {
+  const rec = (rel ?? {}) as unknown as Record<string, unknown>;
+  const a = parseTemporalValue(rec.start_date);
+  const z = parseTemporalValue(rec.end_date);
+  if (a === null) return z === null ? '' : `until ${date(z)}`;
+  return z === null ? date(a) : `${date(a)} to ${date(z)}`;
+}
+
+export type KinKind = 'parent' | 'marriage' | 'child';
+
+/**
+ * The Relation that says a tie, as the standard's convention writes it: a
+ * parent is the `actor` and the child in `characters`; a marriage names its
+ * two in `characters` and has no `actor`.
+ */
+export function kinRelation(kind: KinKind, me: Element, other: Element): Partial<Element> {
+  if (kind === 'marriage') {
+    return {
+      name: `Marriage of ${nameOrUnnamed(me)} and ${nameOrUnnamed(other)}`,
+      supertype: 'Kinship', subtype: 'Marriage', characters: [me.id, other.id],
+    } as Partial<Element>;
+  }
+  const [parent, child] = kind === 'parent' ? [other, me] : [me, other];
+  return {
+    name: `${nameOrUnnamed(parent, { start: true })}, parent of ${nameOrUnnamed(child)}`,
+    supertype: 'Kinship', subtype: 'Parent', actor: parent.id, characters: [child.id],
+  } as Partial<Element>;
+}

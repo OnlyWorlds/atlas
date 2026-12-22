@@ -6,6 +6,9 @@
  * removes that tab and shifts the active index.
  *
  * Body dispatch:
+ *   - `context` → mountContextTab (the Web)
+ *   - `family` → mountFamilyTab, only while a Character's page is open; on any
+ *     other page an active family tab gives way to the Web (`shownIndex`)
  *   - `map-index` → mountMapIndexTab
  *   - `map` → mountMapTab(mapId)
  *
@@ -19,9 +22,10 @@ import { ToastManager } from '../../ui/toast-manager';
 import { mountMapIndexTab } from './map-index-tab';
 import { mountMapTab, disposeMapTab, disposeAllMapTabs } from './map-tab';
 import { mountContextTab } from './context-tab';
+import { familySubject, mountFamilyTab, noteFamilySubject } from './family-tab';
 import { mapTabCache } from './map-tab-cache';
 import { retargetVisualSettingsPopover, closeVisualSettingsPopover } from './map-visual-settings-popover';
-import { navigate, parseHash, worldHash, elementHash, settingsHash } from '../../core/router';
+import { navigate, onHashChange, parseHash, worldHash, elementHash, settingsHash } from '../../core/router';
 import { getCurrentSyncEngine, pullNowAndRefresh, diagnoseSyncUnavailable, pausedPressLine, sayRateWait } from '../../sync/sync-attach';
 import { ADD_PIN_TITLE, surfaceSyncUnavailable, upToDate } from '../../ui/sync-toasts';
 import { issuesFor } from '../../sync/sync-issues';
@@ -62,13 +66,16 @@ export function mountRightPane(mount: RightPaneMount): () => void {
   let lastPersistedActiveIndex = -1;
   let unmountActive: (() => void) | null = null;
 
-  function activeTabKey(): string {
+  /** The tab on screen: the active one, but the Web for a family tab with no Character's page open. */
+  function shownIndex(family: boolean): number {
     const ui = getState().ui;
-    const t = ui.rightTabs[ui.rightActiveIndex];
+    if (family || ui.rightTabs[ui.rightActiveIndex]?.kind !== 'family') return ui.rightActiveIndex;
+    return ui.rightTabs.findIndex(t => t.kind === 'context');
+  }
+
+  function tabKeyOf(t: RightTabRef | undefined): string {
     if (!t) return 'map-index';
-    if (t.kind === 'map') return `map:${t.mapId}`;
-    if (t.kind === 'context') return 'context';
-    return 'map-index';
+    return t.kind === 'map' ? `map:${t.mapId}` : t.kind;
   }
 
   function activeTabIsStale(state: ReturnType<typeof getState>): boolean {
@@ -114,7 +121,11 @@ export function mountRightPane(mount: RightPaneMount): () => void {
       return;
     }
 
-    renderTabBar(ui.rightTabs, ui.rightActiveIndex);
+    const subject = familySubject();
+    noteFamilySubject(subject?.id ?? null);
+    const family = subject !== null;
+    const shown = shownIndex(family);
+    renderTabBar(ui.rightTabs, shown, family);
     renderSyncIndicator(state, toasts);
 
     // Persist tab snapshot to localStorage when either the array reference
@@ -163,14 +174,14 @@ export function mountRightPane(mount: RightPaneMount): () => void {
       lastActiveMapDimsKey = null;
     }
 
-    const tabKey = activeTabKey();
+    const t = ui.rightTabs[shown];
+    const tabKey = tabKeyOf(t);
     if (tabKey === lastTabKey) return;
     lastTabKey = tabKey;
 
     unmountActive?.();
     unmountActive = null;
 
-    const t = ui.rightTabs[ui.rightActiveIndex];
     if (!t || t.kind === 'map-index') {
       // Leaving any map context — close the visual-settings popover since
       // it represents a specific map's prefs and has nothing to target.
@@ -179,6 +190,9 @@ export function mountRightPane(mount: RightPaneMount): () => void {
     } else if (t.kind === 'context') {
       closeVisualSettingsPopover();
       unmountActive = mountContextTab({ pane, toasts });
+    } else if (t.kind === 'family') {
+      closeVisualSettingsPopover();
+      unmountActive = mountFamilyTab({ pane, toasts });
     } else {
       // mountMapTab is non-returning (manages its own lifecycle via cache).
       mountMapTab(pane, t.mapId, toasts);
@@ -200,16 +214,17 @@ export function mountRightPane(mount: RightPaneMount): () => void {
   // at the click.
   const tabBarGate = renderGate();
 
-  function renderTabBar(tabs: RightTabRef[], activeIndex: number): void {
+  function renderTabBar(tabs: RightTabRef[], activeIndex: number, family: boolean): void {
     const elements = getState().data.elements;
     const drawn = tabs.map((t) => {
       if (t.kind !== 'map') return [t.kind];
       const m = elements.find(e => e.type === 'map' && e.id === t.mapId);
       return [t.kind, t.mapId, t.label ?? null, !!m, m?.name ?? null];
     });
-    if (!tabBarGate.changed([JSON.stringify([activeIndex, drawn])])) return;
+    if (!tabBarGate.changed([JSON.stringify([activeIndex, family, drawn])])) return;
     tabBar.innerHTML = '';
     tabs.forEach((tab, idx) => {
+      if (tab.kind === 'family' && !family) return;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'atlas-tab' + (idx === activeIndex ? ' active' : '');
@@ -227,6 +242,16 @@ export function mountRightPane(mount: RightPaneMount): () => void {
         btn.setAttribute('data-tab-kind', 'context');
         btn.innerHTML = `<span class="material-symbols-outlined">hub</span><span>Web</span>`;
         btn.title = 'Web · graph + details for the active element or narrative';
+        btn.addEventListener('click', () => {
+          patchSlice('ui', { ...getState().ui, rightActiveIndex: idx });
+        });
+        tabBar.appendChild(btn);
+        return;
+      }
+      if (tab.kind === 'family') {
+        btn.setAttribute('data-tab-kind', 'family');
+        btn.innerHTML = `<span class="material-symbols-outlined">family_history</span><span>Family</span>`;
+        btn.title = 'Family · parents, marriages and children of this character';
         btn.addEventListener('click', () => {
           patchSlice('ui', { ...getState().ui, rightActiveIndex: idx });
         });
@@ -320,9 +345,12 @@ export function mountRightPane(mount: RightPaneMount): () => void {
   }
 
   const unsubState = subscribe(render);
+  // The family tab stands on a Character's page alone, and the page is the address.
+  const unsubHash = onHashChange(render);
   render();
   return () => {
     unsubState();
+    unsubHash();
     unmountActive?.();
   };
 }

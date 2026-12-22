@@ -58,8 +58,20 @@ export const CHANGELOG: ChangelogRelease[] = [
   {
     version: '1.126.0',
     date: '2026-12-22',
-    theme: 'Two kinds change colour with the standard',
+    theme: 'A family tree for every character',
     entries: [
+      {
+        id: 'family-tree',
+        title: 'A family tree beside the Web',
+        body: "A character's page has a Family tab in the right pane: parents above, brothers and sisters beside, and each marriage with its own children and years. Press anyone to walk through the house while your page stays open, and press the person in the middle to open theirs.",
+        tags: ['elements', 'layout'],
+      },
+      {
+        id: 'family-tree-first-tie',
+        title: 'Write the first family tie from the tab',
+        body: 'Where nobody is written down yet, the Family tab adds a parent, a marriage or a child: pick the other person and the Relation is made for you. The tree reads Relations with supertype Kinship and subtype Parent or Marriage, so ties you already wrote that way show at once.',
+        tags: ['elements'],
+      },
       {
         id: 'institution-trait-colours',
         title: 'Institutions are pink and Traits blue, as the standard now draws them',
