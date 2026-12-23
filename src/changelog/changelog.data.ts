@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.127.0',
+    date: '2026-12-23',
+    theme: 'The desktop app: Little Lens in a tab, and large folders open quickly',
+    entries: [
+      {
+        id: 'desktop-little-lens-tab',
+        title: 'Little Lens stands beside Atlas in the desktop app',
+        body: 'On Windows, the row above Atlas has two tabs. Little Lens opens the folder world you have open, read from your disk: no account and no upload, and it works with the network off. What you typed in Atlas is saved first. It only reads.',
+        tags: ['desktop'],
+      },
+      {
+        id: 'desktop-large-folders',
+        title: 'A large folder world opens quickly in the desktop app',
+        body: 'A world of thousands of files kept the window from answering while it opened, and again each time you came back to it. Atlas now reads its files together: a test world of 22,000 files opens in about a quarter of the time, and the window goes on answering.',
+        tags: ['desktop', 'performance'],
+      },
+      {
+        id: 'import-review-in-view',
+        title: 'After Load pasted JSON, the review comes into view',
+        body: 'It opened below a long paste, where you had to scroll to find Create world. The page now brings it up.',
+        tags: ['import'],
+      },
+    ],
+  },
+  {
     version: '1.126.3',
     date: '2026-12-23',
     theme: 'Atlas reads one more shape an AI assistant gives',

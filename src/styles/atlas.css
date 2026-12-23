@@ -12057,6 +12057,7 @@ td.atlas-writing-setup-promote-count {
 
 /* Review (post-parse) */
 .atlas-import-review {
+  scroll-margin: 16px;
   margin-top: 16px;
   display: flex;
   flex-direction: column;
