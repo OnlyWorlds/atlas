@@ -37,7 +37,7 @@ So the import core is: **detect format → validate → resolve identity (ids + 
 | Mode | Trigger | Source shape | Lands where | Identity strategy |
 |---|---|---|---|---|
 | **A — Import as new world** | full-world JSON dropped/picked; loose elements too, by choice or with no world open (1.103, #856) | `{World:{…}, Character:[…], …}` (has `World`, uuid ids, uuid relations) | a **new** world folder (Create-Local, populated) | keep the file's uuids verbatim |
-| **B — Merge into current world** | loose elements *or* a full JSON's elements (World table ignored) | type-keyed lists; ids optional; relations as uuids *or* names | the currently-open world's folder | id when present & matched, else name+type; per-conflict skip/overwrite |
+| **B — Merge into current world** | loose elements *or* a full JSON's elements (World table ignored) | type-keyed lists; ids optional; relations as uuids *or* names | the currently-open world's folder | id when present & matched, else name+type; add (default), keep mine or overwrite, one choice for all |
 | **Export — full world** | button in import/export room | n/a (reads folder) | downloaded `*.json` (ow.com-uploadable) | inverse of Mode A |
 | **Export — by-type subset** | type checkboxes in export panel | n/a | downloaded `*.json` | subset of full export |
 
@@ -232,7 +232,23 @@ A true destructive replace is the deferred footgun (above).
 
 ## Conflict UX (Mode B)
 
-When merging into a populated world, matched elements (by id, else normalized name+type) are conflicts. Default resolution: **skip** (non-destructive). Per-conflict toggle to **overwrite**. For `multi_link` fields under overwrite, offer **merge (union)** semantics so "overwrite additively" actually is additive (base-tool's label lied — its update was a replace). Surface a **dependents count** per conflict ("N elements reference this") as base-tool does — useful, cheap.
+**As built (1.128.0): three choices for every matched element, `add` first and chosen.** The rule is `src/import/add-to.ts`, one function that the review counts with and the applier writes with:
+
+| in mine | in theirs | what happens |
+|---|---|---|
+| empty (absent, null, only spaces, a list with nothing in it) | filled | filled |
+| a list of links | a list of links | joined: mine first, in my order, then theirs that are not there yet |
+| filled (0 and false are values) | the same, spaces at a text's ends apart | nothing |
+| filled | something else | mine stays, counted and named |
+
+- **Never changed**: the name, the id, the type, and the marks that say what an element is or who sees it (`hidden`, `x_review_*`, `x_room_*`, `x_packet_*`, `x_charter_*`, `x_record`). A difference in one is named like any other.
+- **Another tool's field** (`atlas_`, `x_`, `shadow_`) is filled whole or left whole, never joined. Three fields come only with the one they speak of: `atlas_richtext_json` with `story` (and a story whose plain half was dropped counts as filled), `atlas_page_refs` with `atlas_page_blocks`, a pin's `element_type` with `element_id`.
+- **The write is measured again** against the file inside its lock (`updateElementWith`), so what was typed since the review stays. An element nothing comes in for is not written: its file and its edit time stay, and sync sends nothing of it. One that took something is an edit like one made by hand.
+- **The world's own block**: description, image and units are filled where empty, clock and calendar as one whole; the name is never touched. Keep mine and Overwrite do not read the block at all: neither has ever renamed the open world.
+- **A world that is not open** has shown nothing to choose from, so what it holds is kept as it is (`skip`), and the line over the button says so.
+- **Where it goes**: an import with no world id of its own that matches an element of the open world is a second batch, and Merge is its first choice. An import that carries a world id is a world of its own (it can link back to onlyworlds.com), whatever names it shares.
+
+The first plan, for the record: when merging into a populated world, matched elements (by id, else normalized name+type) are conflicts. Default resolution: **skip** (non-destructive). Per-conflict toggle to **overwrite**. For `multi_link` fields under overwrite, offer **merge (union)** semantics so "overwrite additively" actually is additive (base-tool's label lied — its update was a replace). Surface a **dependents count** per conflict ("N elements reference this") as base-tool does — useful, cheap.
 
 Keep it to **one review surface**, not a multi-tab wizard (see UI).
 

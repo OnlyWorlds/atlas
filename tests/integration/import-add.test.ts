@@ -1,0 +1,133 @@
+/**
+ * "Add to what's there" written and synced: an element something came in for is an edit like one made
+ * by hand (its edit time moves, the next sync sends it, once); one nothing came in for is not touched,
+ * and nothing of it goes up.
+ */
+import { beforeEach, describe, expect, it } from 'vitest';
+import { MockFolderStore } from '../fixtures/mock-folder-store';
+import { FakeOwApiClient } from '../fixtures/fake-ow-client';
+import { MonotonicClock } from '../fixtures/monotonic-clock';
+import { SyncEngine } from '../../src/sync/sync-engine';
+import { applyImportPlan } from '../../src/import/apply-import-plan';
+import { importIntoActiveWorld } from '../../src/setup/atlas-root-flow';
+import { setActiveStore } from '../../src/core/active-store';
+import { getState, patchSlice } from '../../src/core/state';
+import { parsePayload } from '../../src/import/parse';
+import { reconcile } from '../../src/import/reconcile';
+
+const BATCH = { Character: [
+  { name: 'Anselm Rook', motivations: 'Wants the mill back.', friends: ['Cass Hale'] },
+  { name: 'Bette Lund' },
+  { name: 'Cass Hale', friends: ['Bette Lund'] },
+] };
+
+let folder: MockFolderStore;
+let clock: MonotonicClock;
+
+beforeEach(async () => {
+  clock = new MonotonicClock('2026-01-01T00:00:00.000Z');
+  folder = new MockFolderStore();
+  folder.setClock(clock.next);
+  await folder.open(null);
+});
+
+async function firstBatch() {
+  const bette = await folder.createElement('character', { name: 'Bette Lund' });
+  const anselm = await folder.createElement('character', { name: 'Anselm Rook', background: 'Miller at Oste.', friends: [bette.id] });
+  return { anselm, bette };
+}
+const secondBatch = async () => reconcile(parsePayload(BATCH), await folder.listElements(), { onConflict: 'add' });
+
+describe('an add, written', () => {
+  it('fills and joins the one element, and leaves the other as it was, edit time and all', async () => {
+    const { anselm, bette } = await firstBatch();
+    const betteBefore = structuredClone(await folder.getElement(bette.id));
+    const applied = await applyImportPlan(folder, await secondBatch());
+    expect(applied).toMatchObject({ created: 1, added: 1, updated: 0, failures: [] });
+
+    const cass = (await folder.listElements()).find(e => e.name === 'Cass Hale')!;
+    const after = (await folder.getElement(anselm.id))!;
+    expect(after).toMatchObject({ background: 'Miller at Oste.', motivations: 'Wants the mill back.', friends: [bette.id, cass.id] });
+    expect(after.local_updated_at! > anselm.local_updated_at!).toBe(true);
+    expect(await folder.getElement(bette.id)).toEqual(betteBefore);
+  });
+
+  it('what was written since the review stays too', async () => {
+    const { anselm, bette } = await firstBatch();
+    const plan = await secondBatch();
+    const third = await folder.createElement('character', { name: 'Dirk' });
+    await folder.updateElement(anselm.id, { motivations: 'Typed meanwhile.', friends: [bette.id, third.id] });
+    await applyImportPlan(folder, plan);
+    const after = (await folder.getElement(anselm.id))!;
+    expect(after.motivations).toBe('Typed meanwhile.');
+    expect((after.friends as string[]).slice(0, 2)).toEqual([bette.id, third.id]);
+    expect(after.friends).toHaveLength(3);
+  });
+
+  it('an element that came to hold it all since the review is not written', async () => {
+    const { anselm } = await firstBatch();
+    const plan = reconcile(parsePayload({ Character: [{ name: 'Anselm Rook', motivations: 'x' }] }), await folder.listElements(), { onConflict: 'add' });
+    const typed = await folder.updateElement(anselm.id, { motivations: 'x' });
+    expect(await applyImportPlan(folder, plan)).toMatchObject({ added: 0, failures: [] });
+    expect((await folder.getElement(anselm.id))!.local_updated_at).toBe(typed.local_updated_at);
+  });
+
+  it('a new element whose id turned out to be on disk is added to, never written over', async () => {
+    const id = '068e5012-d77c-799d-8000-95548fbae78d';
+    const plan = reconcile(parsePayload({ Character: [{ id, name: 'Anselm Rook', background: 'Baker.', motivations: 'x' }] }), [], { onConflict: 'add' });
+    await folder.createElement('character', { id, name: 'Anselm Rook', background: 'Miller.' });
+    expect(await applyImportPlan(folder, plan)).toMatchObject({ created: 0, added: 1 });
+    expect(await folder.getElement(id)).toMatchObject({ background: 'Miller.', motivations: 'x' });
+  });
+});
+
+describe('an add, synced', () => {
+  it('the element added to goes up once, as an edit does; the one left alone does not', async () => {
+    const client = new FakeOwApiClient();
+    client.setClock(clock.next);
+    const engine = new SyncEngine({ folder, client });
+    const { anselm, bette } = await firstBatch();
+    await engine.syncNow();
+    client.calls.length = 0;
+
+    await applyImportPlan(folder, await secondBatch());
+    const result = await engine.syncNow();
+    expect(result.pushed.updates).toBe(1);
+    const updates = client.calls.filter(c => c.method === 'update') as Array<{ id: string }>;
+    expect(updates.map(c => c.id)).toEqual([anselm.id]);
+    expect(client.__server_get('character', anselm.id)).toMatchObject({ motivations: 'Wants the mill back.' });
+    expect((client.__server_get('character', anselm.id)!.friends as string[])[0]).toBe(bette.id);
+
+    client.calls.length = 0;
+    // The same batch once more brings nothing: no write, so nothing goes up.
+    expect(await applyImportPlan(folder, await secondBatch())).toMatchObject({ created: 0, added: 0 });
+    await engine.syncNow();
+    expect(client.calls.filter(c => c.method === 'update')).toEqual([]);
+  });
+});
+
+describe("an add into the open world: the world's own block", () => {
+  async function open(meta: Record<string, unknown>) {
+    await folder.writeWorldMeta({ id: 'w', name: 'Oste', ...meta });
+    setActiveStore(folder as never);
+    patchSlice('active', { worldId: 'w', meta: await folder.readWorldMeta(), opened: true } as never);
+  }
+  const payload = () => parsePayload({ World: { name: 'Second', description: 'A mill town.' }, Character: [{ name: 'Cass Hale' }] });
+  const planFor = async (onConflict: 'add' | 'skip' | 'overwrite') =>
+    reconcile(payload(), await folder.listElements(), { onConflict, existingWorld: getState().active!.meta ?? undefined });
+
+  it('an empty description is filled, on disk and on screen; the name stays', async () => {
+    await open({});
+    await importIntoActiveWorld(await planFor('add'));
+    expect(await folder.readWorldMeta()).toMatchObject({ name: 'Oste', description: 'A mill town.' });
+    expect(getState().active!.meta).toMatchObject({ name: 'Oste', description: 'A mill town.' });
+  });
+
+  it('Keep mine and Overwrite leave the block as it is, its name too', async () => {
+    for (const choice of ['skip', 'overwrite'] as const) {
+      await open({ description: 'Mine.' });
+      await importIntoActiveWorld(await planFor(choice));
+      expect(await folder.readWorldMeta()).toMatchObject({ name: 'Oste', description: 'Mine.' });
+    }
+  });
+});

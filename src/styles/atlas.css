@@ -12087,6 +12087,10 @@ td.atlas-writing-setup-promote-count {
 .atlas-import-radio { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--atlas-text-soft); cursor: pointer; }
 .atlas-import-radio input { accent-color: var(--atlas-cyan); }
 
+.atlas-import-radio.has-sub { align-items: flex-start; }
+.atlas-import-radio.has-sub input { margin-top: 2px; }
+.atlas-import-radio small { display: block; margin-top: 1px; font-size: 12px; line-height: 1.45; color: var(--atlas-text-muted); }
+
 .atlas-import-field { display: flex; flex-direction: column; gap: 4px; max-width: 360px; }
 .atlas-import-field > span { font-size: 11px; color: var(--atlas-text-muted); }
 .atlas-import-name {
@@ -12144,6 +12148,23 @@ td.atlas-writing-setup-promote-count {
 .atlas-import-stat.is-dim b { color: var(--atlas-text-muted); }
 .atlas-import-stat.is-warn,
 .atlas-import-stat.is-warn b { color: var(--atlas-warn); }
+
+/* A count that opens into the names behind it. */
+.atlas-import-stat-open {
+  display: inline-flex;
+  align-items: baseline;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+.atlas-import-stat-open:hover { text-decoration: underline; }
+.atlas-import-stat-open .material-symbols-outlined { align-self: center; font-size: 16px; }
+.atlas-import-left { margin: -6px 0 0; padding-left: 16px; max-height: 240px; overflow-y: auto; font-size: 12px; line-height: 1.6; color: var(--atlas-text-soft); overflow-wrap: anywhere; }
+@media (pointer: coarse), (max-width: 760px) {
+  .atlas-import-stat-open { min-height: 40px; align-items: center; }
+}
 
 /* Export type chips */
 .atlas-import-types { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }

@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.128.0',
+    date: '2026-12-23',
+    theme: 'Bring a world in piece by piece, and nothing of yours is lost',
+    entries: [
+      {
+        id: 'import-add-to',
+        title: 'An import can add to what is already there',
+        body: 'Bringing in a second chat or chapter that speaks of people you already have used to leave out what was new about them, or replace what you had. Add to what\'s there is now the first choice: it fills what is empty and joins lists of links, and where both say something, yours stays. The review counts all of it before the press and names what stays as yours.',
+        tags: ['import'],
+      },
+      {
+        id: 'import-second-batch',
+        title: 'The second batch goes into the world you have open',
+        body: 'When an import names an element of the open world, the first choice is to merge into that world, where a quick press used to make a second one. A world file with its own id still becomes a world of its own.',
+        tags: ['import'],
+      },
+    ],
+  },
+  {
     version: '1.127.1',
     date: '2026-12-23',
     theme: 'The desktop app: a drive that stops answering no longer stops your saves elsewhere',

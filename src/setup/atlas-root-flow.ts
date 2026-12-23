@@ -18,7 +18,7 @@ import {
   ATLAS_ROOT_SUBFOLDER_LEGACY_NAMES,
 } from '../core/constants';
 import { readsOnlyByShape, readsWithoutPin } from '../core/key-scope';
-import { getState, patchSlice } from '../core/state';
+import { getState, patchActiveMeta, patchSlice } from '../core/state';
 import { pickDirectory } from '../ui/directory-picker';
 import { storeHandle, loadHandle, ensureWritable, deleteHandle, listHandleKeys, queryWritable } from '../store/handle-vault';
 import {
@@ -49,6 +49,7 @@ import type { Landing } from '../store/land-behind';
 import { settleIfLandingFailed } from './landing-failed';
 import { openAgainAfterFailedRead } from './read-back';
 import { applyImportPlan, type ApplyProgress, type ApplyResult } from '../import/apply-import-plan';
+import { addToWorld } from '../import/add-to';
 import type { ImportPlan } from '../import/types';
 import type { WorldRegistryEntry, PerElementFailure, WorldMeta } from '../core/types';
 import { atlasProducer, importedProducer } from '../core/provenance';
@@ -891,6 +892,18 @@ export async function importIntoActiveWorld(
 ): Promise<ApplyResult> {
   const store = getActiveStore();
   if (!store) throw new PlainError('No world is open to import into. Open one from the sidebar, then try again.');
+  // The world's own block: only what "Add to what's there" found empty. Skip and overwrite leave it alone.
+  // Before the elements: a world.json that cannot be read stops the import with nothing written.
+  if (plan.report.worldFilled.length > 0 && plan.worldMeta) {
+    const theirs = plan.worldMeta;
+    const worldId = getState().active?.worldId;
+    let patch: Partial<WorldMeta> = {};
+    await store.writeWorldMetaWith(current => {
+      patch = addToWorld(current, theirs).patch;
+      return Object.keys(patch).length > 0 ? patch : null;
+    });
+    if (worldId && getActiveStore() === store) patchActiveMeta(worldId, patch);
+  }
   const applied = await applyImportPlan(store, plan, { onProgress: opts.onProgress });
   await refreshElementsAfterWrite(store); // re-prime state + requestPushIfLinked once
   return applied;

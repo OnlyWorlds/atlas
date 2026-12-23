@@ -28,7 +28,7 @@ import { polymorphicPairFor, sectionsFor } from '../editor/field-schema';
 import { buildWorldExport } from '../import/export-world';
 import { SEVERAL_BLOCKS_LINE, holdsSeveralBlocks, jsonFaultAdvice, jsonTextOf, parsePayload } from '../import/parse';
 import { reconcile } from '../import/reconcile';
-import type { ImportPlan, ParseResult, ValidationIssue } from '../import/types';
+import type { ConflictResolution, ImportPlan, ParseResult, ValidationIssue } from '../import/types';
 import { generateFixPrompt, validatePayload } from '../import/validate';
 import { findWorldByOwIdentity, saveRegistry, updateWorldEntry } from '../registry/registry';
 import { entryIsViewOnly } from '../core/view-only';
@@ -47,6 +47,7 @@ import { mayCopy } from '../ui/hidden-copy-modal';
 import { filesWhereOf } from '../core/browser-worlds';
 import { forPointer } from '../core/pointer';
 import { appWords } from '../core/app-words';
+import { conflictHtml, countsHtml, FIRST_NAMES, leftLines, mergedWords } from './import-review';
 
 type Mode = 'new' | 'merge';
 
@@ -309,7 +310,11 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   // ---- ephemeral parse/import state -----------------------------------------
   let parsed: ParseResult | null = null;
   let mode: Mode = 'new';
-  let conflict: 'skip' | 'overwrite' = 'skip';
+  let conflict: ConflictResolution = 'add';
+  /** The person chose where it goes: no default moves it any more. */
+  let modeChosen = false;
+  /** The names behind "left as yours" are on the page. */
+  let leftOpen = false;
   let worldName = '';
   let importing = false;
 
@@ -334,6 +339,31 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const id = exportWorldId();
     if (!id) return null;
     return findWorldByOwIdentity(getState().registry, id) ?? null;
+  };
+
+  /**
+   * The open world already holds something of this import, and the import is no world of its own (it
+   * carries no world id): a second batch of one world. The merge is then the first choice, since a quick
+   * press on the other makes a second world.
+   */
+  const secondBatch = (): boolean => {
+    const aw = activeWorld();
+    if (!parsed || !aw || exportWorldId()) return false;
+    if (entryIsViewOnly(getState().registry.worlds.find(w => w.id === aw.worldId) ?? null)) return false;
+    return reconcile(parsed, activeElements(), { onConflict: 'skip' }).report.skipped > 0;
+  };
+
+  /**
+   * Where the import goes unless the person says otherwise. A full world whose id already exists locally:
+   * MERGE (updating it is the usual intent on re-import). A second batch: MERGE. An unseen full world: new.
+   * Loose lists: into the open world, unless there is none, it is view-only, or the person came through
+   * Bring in a file, notes or JSON (#856).
+   */
+  const defaultMode = (): Mode => {
+    if (idMatchWorld() || secondBatch()) return 'merge';
+    if (parsed?.format === 'full-world') return 'new';
+    const openEntry = getState().registry.worlds.find(w => w.id === activeWorld()?.worldId);
+    return activeWorld() && !entryIsViewOnly(openEntry ?? null) && !asWorld ? 'merge' : 'new';
   };
 
   // ---------------------------------------------------------------------------
@@ -370,16 +400,10 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     parsed = result;
     clearBtn.hidden = false;
     liveEl.hidden = true; // the review summary now carries the format read-out
-    // Default mode: a full world whose id already exists locally defaults to
-    // MERGE (updating it is the usual intent on re-import); an unseen full world
-    // → new; loose lists → merge into current.
-    // Loose merges into the open world, unless there is none, it is view-only,
-    // or the person came through Bring in a file, notes or JSON (#856).
-    const openEntry = getState().registry.worlds.find(w => w.id === activeWorld()?.worldId);
-    mode = result.format === 'full-world'
-      ? (idMatchWorld() ? 'merge' : 'new')
-      : (activeWorld() && !entryIsViewOnly(openEntry ?? null) && !asWorld ? 'merge' : 'new');
-    conflict = 'skip';
+    mode = defaultMode();
+    modeChosen = false;
+    conflict = 'add';
+    leftOpen = false;
     worldName = (typeof result.world?.name === 'string' && result.world.name.trim())
       ? result.world.name.trim()
       : 'Imported world';
@@ -458,10 +482,16 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   // Review (built after a successful parse)
   // ---------------------------------------------------------------------------
 
-  function buildPlan(): ImportPlan {
+  /** Merging goes into the world on the screen, so the counts can be said before the press. */
+  const openIsTarget = (): boolean => { const m = idMatchWorld(); return !m || m.id === activeWorld()?.worldId; };
+
+  /** A world that is not open has shown nothing to choose from: what it holds stays as it is. */
+  const choiceNow = (): ConflictResolution => (openIsTarget() ? conflict : 'skip');
+
+  function buildPlan(onConflictNow: ConflictResolution = choiceNow()): ImportPlan {
     const existing = mode === 'merge' ? activeElements() : [];
     const sameWorld = mode === 'merge' && !!activeWorld() && idMatchWorld()?.id === activeWorld()!.worldId;
-    const plan = reconcile(parsed!, existing, { onConflict: conflict, matchByName: true, sameWorld });
+    const plan = reconcile(parsed!, existing, { onConflict: onConflictNow, matchByName: true, sameWorld, existingWorld: mode === 'merge' ? activeWorld()?.meta ?? undefined : undefined });
     if (mode === 'new') {
       // The editable world name wins over the file's.
       plan.worldMeta = { ...(plan.worldMeta ?? {}), name: worldName.trim() || 'Imported world' };
@@ -478,7 +508,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     // it is only accurate when the merge target IS the active world. Merging
     // into a matched-but-not-open world opens it first (at import time), so here
     // we state intent instead of counts.
-    const mergeTargetIsActive = idMatch ? idMatch.id === aw?.worldId : true;
+    const mergeTargetIsActive = openIsTarget();
     const mergeTargetName = idMatch ? idMatch.name : (aw?.meta?.name ?? 'the current world');
     // A view-only world blocks every store mutation at the seam, so a merge
     // into it would surface as N per-element write failures —
@@ -492,9 +522,12 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const typeCount = parsed.byType.size;
 
     const isFull = parsed.format === 'full-world';
-    const canMerge = !!aw;
+    const mergeFirst = !isFull || secondBatch();
+    const newRadio = `<label class="atlas-import-radio"><input type="radio" name="imp-mode" value="new" ${mode === 'new' ? 'checked' : ''}/> <span>Import as a new world</span></label>`;
+    const mergeRadio = aw ? `<label class="atlas-import-radio"><input type="radio" name="imp-mode" value="merge" ${mode === 'merge' ? 'checked' : ''}/> <span>Merge into ${escapeText(aw.meta?.name ?? 'the current world')}</span></label>` : '';
     const adopting = isFull && !!exportWorldId() && !idMatch;
 
+    const refocus = keptFocus(reviewMount);
     reviewMount.innerHTML = `
       <div class="atlas-import-review">
         <div class="atlas-import-summary">
@@ -507,16 +540,10 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
             <p class="atlas-import-warn"><span class="material-symbols-outlined">info</span> A world with this id already exists here as <b>${escapeText(idMatch.name)}</b>. Update it, or bring this in as a separate copy.</p>
           ` : ''}
           <div class="atlas-import-mode" data-role="mode">
-            ${isFull ? (idMatch ? `
+            ${idMatch ? `
               <label class="atlas-import-radio"><input type="radio" name="imp-mode" value="merge" ${mode === 'merge' ? 'checked' : ''}/> <span>Merge into ${escapeText(idMatch.name)} (update the existing world)</span></label>
               <label class="atlas-import-radio"><input type="radio" name="imp-mode" value="new" ${mode === 'new' ? 'checked' : ''}/> <span>Import as a separate new world</span></label>
-            ` : `
-              <label class="atlas-import-radio"><input type="radio" name="imp-mode" value="new" ${mode === 'new' ? 'checked' : ''}/> <span>Import as a new world</span></label>
-              ${canMerge ? `<label class="atlas-import-radio"><input type="radio" name="imp-mode" value="merge" ${mode === 'merge' ? 'checked' : ''}/> <span>Merge into ${escapeText(aw!.meta?.name ?? 'the current world')}</span></label>` : ''}
-            `) : `
-              ${canMerge ? `<label class="atlas-import-radio"><input type="radio" name="imp-mode" value="merge" ${mode === 'merge' ? 'checked' : ''}/> <span>Merge into ${escapeText(aw!.meta?.name ?? 'the current world')}</span></label>` : ''}
-              <label class="atlas-import-radio"><input type="radio" name="imp-mode" value="new" ${mode === 'new' ? 'checked' : ''}/> <span>Import as a new world</span></label>
-            `}
+            ` : (mergeFirst ? [mergeRadio, newRadio] : [newRadio, mergeRadio]).join('')}
           </div>
 
           ${mode === 'new' ? `
@@ -527,27 +554,14 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
             ${adopting ? `<p class="atlas-import-subnote">Keeps its original world id, so it can link back to its world on onlyworlds.com.</p>` : ''}
           ` : ''}
 
-          ${mode === 'merge' && mergeTargetIsActive && r.updated + r.skipped > 0 ? `
-            <div class="atlas-import-conflict" data-role="conflict">
-              <span class="atlas-import-conflict-count">${r.updated + r.skipped} already exist${r.updated + r.skipped === 1 ? 's' : ''} in this world</span>
-              <label class="atlas-import-radio"><input type="radio" name="imp-conflict" value="skip" ${conflict === 'skip' ? 'checked' : ''}/> <span>Keep mine (skip duplicates)</span></label>
-              <label class="atlas-import-radio"><input type="radio" name="imp-conflict" value="overwrite" ${conflict === 'overwrite' ? 'checked' : ''}/> <span>Overwrite with imported</span></label>
-            </div>
-          ` : ''}
+          ${mode === 'merge' && mergeTargetIsActive ? conflictHtml(r, conflict) : ''}
 
           ${importIssuesHtml(issues)}
 
           ${accuratePreview ? `
-          <div class="atlas-import-preview">
-            <span class="atlas-import-stat"><b>${r.created}</b> create</span>
-            ${r.updated ? `<span class="atlas-import-stat"><b>${r.updated}</b> update</span>` : ''}
-            ${r.skipped ? `<span class="atlas-import-stat is-dim"><b>${r.skipped}</b> skip</span>` : ''}
-            ${r.invalidRecords ? `<span class="atlas-import-stat is-warn"><b>${r.invalidRecords}</b> invalid</span>` : ''}
-            ${r.repeatedIds.length ? `<span class="atlas-import-stat is-warn" data-role="repeated-ids" title="${r.repeatedIds.length === 1 ? 'A record carries the same id as an earlier record in this import. It is kept as an element of its own with a new id, so no text is lost.' : 'Records carry the same id as an earlier record in this import. Each is kept as an element of its own with a new id, so no text is lost.'}">${r.repeatedIds.length === 1 ? '1 repeated id · given a new id' : `${r.repeatedIds.length} repeated ids · each given a new id`}</span>` : ''}
-            ${r.droppedLinks.length ? `<span class="atlas-import-stat is-warn" title="Links to elements found neither in this import nor in the world. The connection is dropped; each element is still created.">${r.droppedLinks.length} link${r.droppedLinks.length === 1 ? '' : 's'} dropped</span>` : ''}
-          </div>
+          ${countsHtml(r, leftOpen)}
           ` : `
-          <p class="atlas-import-subnote"><span class="material-symbols-outlined">info</span> Opens ${escapeText(mergeTargetName)} and merges these ${parsed.totalElements} element${parsed.totalElements === 1 ? '' : 's'} in. Existing elements are kept (choose overwrite once it's open to replace them).</p>
+          <p class="atlas-import-subnote"><span class="material-symbols-outlined">info</span> <span>Opens ${escapeText(mergeTargetName)} and brings in what it does not have yet. What it already has stays as it is; to add to that, open ${escapeText(mergeTargetName)} from the sidebar first, and this import comes along.</span></p>
           `}
 
           ${mergeTargetViewOnly ? `
@@ -556,18 +570,23 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
           <button type="button" class="atlas-btn-primary" data-action="import" ${importing || mergeTargetViewOnly ? 'disabled' : ''}>
             ${importing ? 'Importing…' : (mode === 'new' ? 'Create world' : `Merge into ${escapeText(mergeTargetName)}`)}
           </button>
-          ${importing ? `<div class="atlas-import-progress" data-role="import-progress"><div class="atlas-import-progress-fill"></div><span class="atlas-import-progress-label">Writing 0 / ${r.created + r.updated}</span></div>` : ''}
+          ${importing ? `<div class="atlas-import-progress" data-role="import-progress"><div class="atlas-import-progress-fill"></div><span class="atlas-import-progress-label">Writing 0 / ${r.created + r.updated + plan.adds.length}</span></div>` : ''}
       </div>
     `;
-    wireReview(issues);
+    wireReview(issues, plan);
+    refocus();
   }
 
-  function wireReview(issues: ValidationIssue[]): void {
+  function wireReview(issues: ValidationIssue[], plan: ImportPlan): void {
     reviewMount.querySelectorAll<HTMLInputElement>('input[name="imp-mode"]').forEach(el => {
-      el.addEventListener('change', () => { mode = el.value as Mode; conflict = 'skip'; renderReview(); });
+      el.addEventListener('change', () => { mode = el.value as Mode; modeChosen = true; conflict = 'add'; renderReview(); });
     });
     reviewMount.querySelectorAll<HTMLInputElement>('input[name="imp-conflict"]').forEach(el => {
-      el.addEventListener('change', () => { conflict = el.value as 'skip' | 'overwrite'; renderReview(); });
+      el.addEventListener('change', () => { conflict = el.value as ConflictResolution; renderReview(); });
+    });
+    reviewMount.querySelector<HTMLButtonElement>('[data-action="left"]')?.addEventListener('click', () => { leftOpen = !leftOpen; renderReview(); });
+    reviewMount.querySelector<HTMLButtonElement>('[data-action="left-rest"]')?.addEventListener('click', e => {
+      (e.currentTarget as HTMLElement).closest('li')!.outerHTML = leftLines(plan.report.left).slice(FIRST_NAMES).map(l => `<li>${l}</li>`).join('');
     });
     const nameInput = reviewMount.querySelector<HTMLInputElement>('[data-role="world-name"]');
     nameInput?.addEventListener('input', () => { worldName = nameInput.value; });
@@ -662,16 +681,14 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
         if (entryIsViewOnly(targetEntry)) {
           throw new PlainError(`"${targetName}" is view-only. Import as a separate copy instead.`);
         }
+        const choice = choiceNow(); // before the open below makes the target the open world
         if (targetId !== activeWorld()?.worldId) {
           const ok = await activateWorld(targetId, toasts);
           if (!ok) throw new PlainError(`Atlas could not open "${targetName}", so nothing was imported.`);
         }
-        const plan = buildPlan(); // existing = the now-active target's elements
+        const plan = buildPlan(choice); // existing = the now-active target's elements
         const applied = await importIntoActiveWorld(plan, { onProgress });
-        const bits = [`${applied.created} created`];
-        if (applied.updated) bits.push(`${applied.updated} updated`);
-        if (plan.report.skipped) bits.push(`${plan.report.skipped} skipped`);
-        toasts.success(`Merged into ${targetName} · ${bits.join(', ')}`);
+        toasts.success(`Merged into ${targetName} · ${mergedWords(plan.report, applied)}`);
         reportFailures(applied.failures, plan.report.droppedLinks.length);
         if (reviewMount.isConnected && stillMine()) { clearLoaded(); renderExport(); }
       }
@@ -943,12 +960,16 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const worldChanged = wid !== lastWorldId;
     const loading = !!getState().data.loading;
     const elsChanged = elsRef !== lastElementsRef || loading !== lastLoading;
+    const cameIn = lastLoading && !loading;
     lastLoading = loading;
     if (worldChanged) { lastWorldId = wid; renderExport(); if (parsed) renderReview(); }
     else if (elsChanged) {
       lastElementsRef = elsRef;
       renderExport();
-      if (parsed && mode === 'merge') renderReview();
+      // The open world has only now been read: whether this is a second batch of it could not be told before.
+      const was = mode;
+      if (parsed && cameIn && !modeChosen && !importing) mode = defaultMode();
+      if (parsed && (mode === 'merge' || mode !== was)) renderReview();
     }
   });
 
@@ -967,6 +988,24 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     carriedPayload = parsed && lastIngest && !importing && parseHash(window.location.hash).mode === 'import'
       ? lastIngest
       : null;
+  };
+}
+
+/**
+ * The review is drawn anew on each choice and on each change of the open world. The control that had the
+ * keyboard gets it back, so the arrows walk on through the choices and a name half typed keeps its caret.
+ */
+function keptFocus(mount: HTMLElement): () => void {
+  const had = document.activeElement;
+  if (!(had instanceof HTMLElement) || !mount.contains(had)) return () => {};
+  const { action, role } = had.dataset;
+  const input = had instanceof HTMLInputElement ? had : null;
+  const at = input?.type === 'text' ? [input.selectionStart, input.selectionEnd] as const : null;
+  return () => {
+    const next = [...mount.querySelectorAll<HTMLElement>(had.tagName)].find(el => el.dataset.action === action && el.dataset.role === role
+      && (input?.type !== 'radio' || ((el as HTMLInputElement).name === input.name && (el as HTMLInputElement).value === input.value)));
+    next?.focus({ preventScroll: true });
+    if (at && next instanceof HTMLInputElement) next.setSelectionRange(at[0], at[1]);
   };
 }
 

@@ -7,6 +7,7 @@
  */
 
 import type { ElementType, WorldMeta } from '../core/types';
+import type { Added } from './add-to';
 
 /** A raw element record from a parsed import (bare/disk-ish field shape). */
 export type RawRecord = Record<string, unknown>;
@@ -46,7 +47,8 @@ export interface ValidationIssue {
   suggestion: string;
 }
 
-export type ConflictResolution = 'skip' | 'overwrite';
+/** `add` fills what is empty and joins lists of links; where both say something, the held one stays (`add-to.ts`). */
+export type ConflictResolution = 'skip' | 'overwrite' | 'add';
 
 export interface ReconcileOptions {
   /** Match incoming → existing by normalized name+type (in addition to id). Default true. */
@@ -64,6 +66,26 @@ export interface ReconcileOptions {
    * and the name guard used to turn every rename into a duplicate.
    */
   sameWorld?: boolean;
+  /** The world's own block as it stands, for `add` to say what of the import's comes into it. */
+  existingWorld?: Partial<WorldMeta>;
+}
+
+/** Something an `add` leaves as it is, because the import says something else there. */
+export interface LeftAsYours {
+  /** `world`: the world's own block. */
+  type: ElementType | 'world';
+  id: string;
+  name: string;
+  field: string;
+  text: boolean;
+}
+
+/** What the plan does with one record of the import, for the review that opens it. */
+export interface RecordOutcome {
+  action: 'insert' | 'update' | 'skip' | 'add';
+  id: string;
+  /** On `add` and `skip`: what the import brings that the held element does not have, and where the two differ. */
+  added?: Omit<Added, 'patch'>;
 }
 
 export interface DroppedLink {
@@ -79,6 +101,16 @@ export interface ImportReport {
   created: number;
   updated: number;
   skipped: number;
+  /** `add`: held elements something comes in for. */
+  added: number;
+  /** `add`: held elements nothing comes in for; they are not written. */
+  unchanged: number;
+  /** `add`: what stays as it is although the import says something else. */
+  left: LeftAsYours[];
+  /** `add`: the parts of the world's own block that were empty and are filled. */
+  worldFilled: string[];
+  /** `skip`: how many new things the skipped records carry, which stay out. */
+  skippedNew: number;
   /** Records dropped for being structurally invalid (no usable name). */
   invalidRecords: number;
   /** Count of unknown fields stripped across all records. */
@@ -99,6 +131,12 @@ export interface ImportPlan {
   creates: Array<{ type: ElementType; data: RawRecord }>;
   updates: Array<{ type: ElementType; id: string; patch: RawRecord }>;
   skips: Array<{ type: ElementType; id: string; name: string }>;
+  /** `add`: records with something new for a held element, links resolved; `addTo` decides again at the write. */
+  adds: Array<{ type: ElementType; id: string; incoming: RawRecord }>;
+  /** By the parsed record itself: what happens to it. A record left out as invalid is not in it. */
+  outcomes: Map<RawRecord, RecordOutcome>;
+  /** What was asked for the elements the world already holds. */
+  onConflict?: ConflictResolution;
   /** Full-world only: world metadata to apply to a new (or target) world. */
   worldMeta?: Partial<WorldMeta>;
   /** True when the payload was an export envelope: a copy, which never gets a producer line it did not carry (spec §4.2). */

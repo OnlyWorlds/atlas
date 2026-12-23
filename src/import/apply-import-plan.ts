@@ -14,6 +14,7 @@
  * refresh state + `requestPushIfLinked()` exactly ONCE after this returns.
  */
 
+import { addTo } from './add-to';
 import type { FolderStore } from '../store/folder-store';
 import type { PerElementFailure } from '../core/types';
 import type { ImportPlan, RawRecord } from './types';
@@ -27,6 +28,8 @@ export interface ApplyProgress {
 export interface ApplyResult {
   created: number;
   updated: number;
+  /** Held elements that took something from an `add`; one that turned out to hold it all is not written, nor counted. */
+  added: number;
   failures: PerElementFailure[];
 }
 
@@ -51,7 +54,8 @@ export async function applyImportPlan(
   const failures: PerElementFailure[] = [];
   let created = 0;
   let updated = 0;
-  const total = plan.creates.length + plan.updates.length;
+  let added = 0;
+  const total = plan.creates.length + plan.updates.length + plan.adds.length;
   let done = 0;
 
   // Snapshot existing ids once — routes a create-over-existing to update without
@@ -62,8 +66,12 @@ export async function applyImportPlan(
     const id = typeof c.data.id === 'string' ? c.data.id : undefined;
     try {
       if (id && existingIds.has(id)) {
-        await store.updateElement(id, stripId(c.data));
-        updated++;
+        if (plan.onConflict === 'add') {
+          if (await addInto(store, id, c.data)) added++;
+        } else {
+          await store.updateElement(id, stripId(c.data));
+          updated++;
+        }
       } else {
         await store.createElement(c.type, c.data);
         if (id) existingIds.add(id);
@@ -88,7 +96,32 @@ export async function applyImportPlan(
     opts.onProgress?.({ done: ++done, total, phase: 'update' });
   }
 
-  return { created, updated, failures };
+  for (const a of plan.adds) {
+    try {
+      if (await addInto(store, a.id, a.incoming)) added++;
+    } catch (err) {
+      if (opts.stopOnQuota && isQuota(err)) throw err;
+      failures.push({ element_id: a.id, type: a.type, operation: 'update', message: errMsg(err), ...errName(err) });
+    }
+    opts.onProgress?.({ done: ++done, total, phase: 'update' });
+  }
+
+  return { created, updated, added, failures };
+}
+
+/**
+ * Add to one held element, measured against its file as it is inside the write: what was typed since the
+ * review stays too. True when something came in; nothing to add writes nothing, so the edit time stays.
+ */
+async function addInto(store: FolderStore, id: string, incoming: RawRecord): Promise<boolean> {
+  let wrote = false;
+  const after = await store.updateElementWith(id, onDisk => {
+    const { patch } = addTo(onDisk, incoming);
+    wrote = Object.keys(patch).length > 0;
+    return wrote ? patch : null;
+  });
+  if (!after) throw new Error(`element ${id} not found`);
+  return wrote;
 }
 
 function stripId(data: RawRecord): RawRecord {

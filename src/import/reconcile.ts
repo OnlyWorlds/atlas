@@ -14,7 +14,8 @@
  *
  * Matching (convention #83): by uuid id first (only when names agree — a bare
  * uuid collision between unrelated elements must NOT clobber), then normalized
- * name+type. Matched elements skip (default) or overwrite per options.
+ * name+type. Matched elements skip (default), overwrite, or take what they
+ * lack (`add`, whose rule is add-to.ts) per options.
  *
  * Incoming-id remap: when an incoming record's uuid is discarded (it matched an
  * existing element by name, or collided with an unrelated existing id and got a
@@ -38,6 +39,7 @@ import { newElementId } from '../store/folder-store';
 import { ALL_ELEMENT_TYPES, type Element, type ElementType, type WorldMeta } from '../core/types';
 import { isUuid, keyNT, normName, normalizeRecord } from './normalize';
 import { metaList } from '../core/meta-list';
+import { addTo, addToWorld, newThings } from './add-to';
 import type { ImportPlan, ImportReport, ParseResult, RawRecord, ReconcileOptions } from './types';
 
 const ALL_ELEMENT_TYPES_SET = new Set<string>(ALL_ELEMENT_TYPES);
@@ -47,7 +49,8 @@ interface Incoming {
   record: RawRecord; // normalized; relations still under bare (schema) name
   name: string;
   finalId: string;
-  action: 'insert' | 'update' | 'skip';
+  raw: RawRecord; // the record as parsed, the key its outcome is told by
+  action: 'insert' | 'update' | 'skip' | 'add';
   targetId: string; // existing id if matched, else finalId
 }
 
@@ -66,6 +69,11 @@ export function reconcile(
     created: 0,
     updated: 0,
     skipped: 0,
+    added: 0,
+    unchanged: 0,
+    left: [],
+    worldFilled: [],
+    skippedNew: 0,
     invalidRecords: 0,
     unknownFieldsDropped: 0,
     droppedLinks: [],
@@ -73,7 +81,7 @@ export function reconcile(
     repeatedIds: [],
   };
 
-  const plan: ImportPlan = { creates: [], updates: [], skips: [], report };
+  const plan: ImportPlan = { creates: [], updates: [], skips: [], adds: [], outcomes: new Map(), onConflict, report };
   if (!parsed.ok) return plan;
 
   // --- existing lookups ---
@@ -144,7 +152,7 @@ export function reconcile(
         claimed.add(matched.id);
         finalId = matched.id;
         targetId = matched.id;
-        action = onConflict === 'overwrite' ? 'update' : 'skip';
+        action = onConflict === 'overwrite' ? 'update' : onConflict;
       } else {
         // Insert. Keep the incoming uuid unless it collides with a DIFFERENT
         // existing element OR another incoming record already claimed it this
@@ -173,7 +181,7 @@ export function reconcile(
         if (rawId && rawId !== refId) incomingIdRemap.set(rawId, refId);
         if (rawId && rawId.trim() !== rawId && rawId.trim() !== refId) incomingIdRemap.set(rawId.trim(), refId);
         if (newId && newId !== refId && !incomingIdRemap.has(newId) && !lowerRemap.has(newId) && !assignedIds.has(newId)) lowerRemap.set(newId, refId);
-        incoming.push({ type, record, name, finalId, action, targetId });
+        incoming.push({ type, raw, record, name, finalId, action, targetId });
         continue;
       }
       if (rawId && rawId !== finalId) incomingIdRemap.set(rawId, finalId);
@@ -182,7 +190,7 @@ export function reconcile(
       // the import re-minted. The first record wins a lowercase key; an id a
       // record holds (assignedIds) never becomes one, here or after (below).
       if (newId && newId !== finalId && !incomingIdRemap.has(newId) && !lowerRemap.has(newId) && !assignedIds.has(newId)) lowerRemap.set(newId, finalId);
-      incoming.push({ type, record, name, finalId, action, targetId });
+      incoming.push({ type, raw, record, name, finalId, action, targetId });
     }
   }
 
@@ -223,12 +231,41 @@ export function reconcile(
   for (const [k, v] of lowerRemap) if (!proseRemap.has(k)) proseRemap.set(k, v);
 
   // --- pass 2: resolve relations + bucket ---
+  // What an earlier record of this import already adds to a held element, so a second record for it is
+  // measured against both.
+  const grown = new Map<string, Element>();
+  const addedIds = new Set<string>();
+  const unchangedIds = new Set<string>();
+  // A link to an element the world holds keeps the held spelling of its id, so a joined list never names it twice.
+  const heldIdOf = (value: string): string => { const id = importIdOf(value); return existingOf(id)?.id ?? id; };
   for (const inc of incoming) {
-    if (inc.action === 'skip') {
-      plan.skips.push({ type: inc.type, id: inc.targetId, name: inc.name });
-      report.skipped++;
+    if (inc.action === 'skip' || inc.action === 'add') {
+      const adding = inc.action === 'add';
+      const held = grown.get(inc.targetId) ?? existingById.get(inc.targetId)!;
+      // A skipped record's links drop with it, so they are not counted as dropped.
+      const theirs = remapProse(
+        inc.type,
+        resolveRelations(inc, idByNameType, heldIdOf, typeById, adding ? report : { ...report, droppedLinks: [] }),
+        proseRemap,
+      );
+      const { patch, ...added } = addTo(held, theirs);
+      plan.outcomes.set(inc.raw, { action: inc.action, id: inc.targetId, added });
+      const news = newThings(added);
+      if (news > 0) grown.set(inc.targetId, { ...held, ...patch } as Element);
+      if (!adding) {
+        plan.skips.push({ type: inc.type, id: inc.targetId, name: inc.name });
+        report.skipped++;
+        report.skippedNew += news;
+        continue;
+      }
+      for (const l of added.left) report.left.push({ type: inc.type, id: inc.targetId, name: held.name || inc.name, ...l });
+      if (news > 0) {
+        plan.adds.push({ type: inc.type, id: inc.targetId, incoming: theirs });
+        addedIds.add(inc.targetId);
+      } else unchangedIds.add(inc.targetId);
       continue;
     }
+    plan.outcomes.set(inc.raw, { action: inc.action, id: inc.targetId });
 
     const resolved = remapProse(
       inc.type,
@@ -250,6 +287,9 @@ export function reconcile(
     }
   }
 
+  report.added = addedIds.size;
+  report.unchanged = [...unchangedIds].filter(id => !addedIds.has(id)).length;
+
   // --- world metadata (full-world only) ---
   if (parsed.format === 'full-world' && parsed.world) {
     plan.worldMeta = mapWorldBlock(parsed.world);
@@ -259,6 +299,11 @@ export function reconcile(
     if (strand.changed) meta[STRAND_KEY] = strand.value;
   }
   if (parsed.envelope === true) plan.envelope = true;
+  if (onConflict === 'add' && opts.existingWorld && plan.worldMeta) {
+    const world = addToWorld(opts.existingWorld, plan.worldMeta);
+    report.worldFilled = world.filled;
+    for (const l of world.left) report.left.push({ type: 'world', id: '', name: opts.existingWorld.name ?? '', ...l });
+  }
 
   return plan;
 }
