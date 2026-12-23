@@ -80,11 +80,11 @@ test('files that never answer hold up nobody else', { timeout: 10000 }, async ()
   assert.deepEqual(await Promise.all(files.slice(8).map(read)), all(40).slice(8));
 });
 
-test('an answer that leaves one out refuses that one, and the reading goes on', { timeout: 10000 }, async () => {
-  const p = page(300, (cmd, a) => (cmd === 'fs_read' ? one(cmd, a) : many({ tokens: a.tokens.filter((t) => t !== 't255') })));
+test('an answer that leaves one out is no answer: every file of it is refused, and the reading goes on', { timeout: 10000 }, async () => {
+  const p = page(300, (cmd, a) => (cmd === 'fs_read' ? one(cmd, a) : many({ tokens: a.tokens.filter((t) => t !== 't100') })));
   const files = await p.files();
   const got = await Promise.all(files.map(read));
-  assert.equal(got[255], 'refused: UnknownError');
-  assert.deepEqual(got.filter((_, i) => i !== 255), all(300).filter((_, i) => i !== 255));
+  assert.deepEqual(got.slice(0, 256), Array(256).fill('refused: Error'));
+  assert.deepEqual(got.slice(256), all(300).slice(256));
   assert.equal(await read(files[7]), text('t7'));
 });

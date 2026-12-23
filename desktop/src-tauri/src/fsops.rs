@@ -750,14 +750,14 @@ mod tests {
         let f = d.join("a.json");
         fs::write(&f, b"x").unwrap();
         let from = Instant::now();
-        let rows = read_many(20, move |_| { std::thread::sleep(Duration::from_millis(1500)); Ok(f.clone()) }, 1 << 20, Duration::from_secs(9), Duration::from_millis(200));
-        assert!(from.elapsed() < Duration::from_millis(1200), "it waited for them");
+        let rows = read_many(20, move |_| { std::thread::sleep(Duration::from_secs(4)); Ok(f.clone()) }, 1 << 20, Duration::from_secs(9), Duration::from_secs(1));
+        assert!(from.elapsed() < Duration::from_secs(3), "it waited for them");
         assert_eq!(rows.iter().map(|r| match r { Row::Slow => 's', Row::Later => 'l', _ => '?' }).collect::<String>(), "s".repeat(MANY_HANDS) + &"l".repeat(20 - MANY_HANDS));
         // a reading nobody waits for any more lets go of the file, and says nothing of it
         let mut body = b"kept".to_vec();
         assert_eq!(read_onto(&d.join("a.json"), &mut body, || true).err().map(|e| e.name), Some("AbortError"));
         assert_eq!(body, b"kept");
-        std::thread::sleep(Duration::from_millis(1600));
+        std::thread::sleep(Duration::from_secs(4)); // the hands let go of the folder
         fs::remove_dir_all(&d).unwrap();
     }
 

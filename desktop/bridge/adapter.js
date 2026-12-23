@@ -175,11 +175,15 @@
   const readAlone = (r) => invokeRaw('fs_read', { token: r.token }).then(unframe).then(r.ok, r.no);
   const readMany = async (some) => {
     let head, body;
-    try { ({ head, body } = unframe(await invokeRaw('fs_read_many', { tokens: some.map(r => r.token) }))); } catch (e) { for (const r of some) r.no(e); return; }
+    try {
+      ({ head, body } = unframe(await invokeRaw('fs_read_many', { tokens: some.map(r => r.token) })));
+      // the rows carry no names: with one missing, those behind it would be another file's
+      if (!Array.isArray(head) || head.length !== some.length) throw new Error('the answer does not match what was asked');
+    } catch (e) { for (const r of some) r.no(e); return; }
     let at = 0;
     const again = [];
     some.forEach((r, i) => {
-      const row = (head && head[i]) || { error: { name: 'UnknownError', message: 'The app did not answer for this file.' } };
+      const row = head[i];
       if (row.later) again.push(r);
       else if (row.slow) void readAlone(r); // not counted among those out: the others go on without it
       else if (row.error) r.no(row.error);
