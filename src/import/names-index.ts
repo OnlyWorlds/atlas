@@ -2,17 +2,16 @@
  * What an import holds, by name, for the review that opens into it. Pure.
  *
  * The names of each type in the import's order; what a link in it points at; and, built once when first
- * asked for, what else in the import points at an element. A link resolves as reconcile resolves it: an
- * id to the first record that carries it, a name to the last record of the field's type under that name,
- * then to the world the import would go into.
+ * asked for, what else in the import points at an element. A link goes where the plan sends it
+ * (`fateOf`), so the review names what the write links to; records that belong to one element of the
+ * world share what points at it.
  */
 import type { Element, ElementType } from '../core/types';
-import { ALL_ELEMENT_TYPES } from '../core/types';
 import { relationFieldsFor, type RelationField } from '../editor/field-schema';
 import { capitalise, nameOrUnnamed, theUnnamed } from '../core/type-words';
 import { isEmptyValue, isOthersField } from './add-to';
-import { isUuid, keyNT, normalizeRecord } from './normalize';
-import type { ParseResult, RawRecord } from './types';
+import { isUuid, normalizeRecord } from './normalize';
+import type { ImportPlan, LinkFate, ParseResult, RawRecord } from './types';
 
 export interface ImportEntry { type: ElementType; raw: RawRecord; name: string }
 export interface LinkSaid {
@@ -20,8 +19,10 @@ export interface LinkSaid {
   name: string;
   /** False: neither the import nor the world holds it. */
   found: boolean;
-  /** The link is written as an id, which the import keeps even where nothing answers to it. */
+  /** The link is written as an id, which a new element keeps even where nothing answers to it. */
   byId: boolean;
+  /** Set when the plan leaves the link out. */
+  dropped?: LinkFate['dropped'];
 }
 export interface FieldSaid { field: string; value: unknown; links?: LinkSaid[] }
 
@@ -33,7 +34,7 @@ export interface NamesIndex {
   namedBy(entry: ImportEntry): ImportEntry[];
 }
 
-export function buildNamesIndex(parsed: ParseResult, existing: readonly Element[] = []): NamesIndex {
+export function buildNamesIndex(parsed: ParseResult, plan: ImportPlan, existing: readonly Element[] = []): NamesIndex {
   const byType = new Map<ElementType, ImportEntry[]>();
   for (const [type, records] of parsed.byType) {
     const entries: ImportEntry[] = [];
@@ -45,57 +46,43 @@ export function buildNamesIndex(parsed: ParseResult, existing: readonly Element[
     if (entries.length > 0) byType.set(type, entries);
   }
 
-  let lookup: { byId: Map<string, ImportEntry>; byName: Map<string, ImportEntry>; heldById: Map<string, Element>; heldByName: Map<string, Element> } | null = null;
-  const look = () => {
-    if (lookup) return lookup;
-    lookup = { byId: new Map(), byName: new Map(), heldById: new Map(), heldByName: new Map() };
-    for (const entries of byType.values()) {
-      for (const e of entries) {
-        if (isUuid(e.raw.id)) { const id = e.raw.id.trim().toLowerCase(); if (!lookup.byId.has(id)) lookup.byId.set(id, e); }
-        if (e.name) lookup.byName.set(keyNT(e.type, e.name), e);
+  /** The element of the plan a record becomes or belongs to. */
+  const idOf = (e: ImportEntry): string | undefined => plan.outcomes.get(e.raw)?.id;
+  let nameById: Map<string, string> | null = null;
+  const nameAt = (id: string): string | undefined => {
+    if (!nameById) {
+      nameById = new Map();
+      for (const e of existing) nameById.set(e.id.toLowerCase(), nameOrUnnamed(e, { start: true }));
+      for (const entries of byType.values()) for (const e of entries) {
+        const at = idOf(e)?.toLowerCase();
+        if (at !== undefined && !nameById.has(at)) nameById.set(at, e.name || capitalise(theUnnamed(e.type, { world: null })));
       }
     }
-    for (const e of existing) {
-      lookup.heldById.set(e.id.toLowerCase(), e);
-      if (e.name) lookup.heldByName.set(keyNT(e.type, e.name), e);
-    }
-    return lookup;
-  };
-
-  const targetTypeOf = (rel: RelationField, raw: RawRecord): ElementType | null => {
-    if (rel.target) return rel.target;
-    const said = typeof raw.element_type === 'string' ? raw.element_type.toLowerCase() : '';
-    return (ALL_ELEMENT_TYPES as readonly string[]).includes(said) ? said as ElementType : null;
-  };
-  const entryAt = (rel: RelationField, raw: RawRecord, value: string): ImportEntry | undefined => {
-    if (isUuid(value)) return look().byId.get(value.trim().toLowerCase());
-    const target = targetTypeOf(rel, raw);
-    return target ? look().byName.get(keyNT(target, value)) : undefined;
+    return nameById.get(id.toLowerCase());
   };
   const valuesOf = (v: unknown, kind: RelationField['kind']): string[] =>
     (kind === 'multi' ? (Array.isArray(v) ? v : []) : [v]).filter((x): x is string => typeof x === 'string' && x.trim() !== '');
 
   const sayLink = (rel: RelationField, raw: RawRecord, value: string): LinkSaid => {
     const byId = isUuid(value);
-    const entry = entryAt(rel, raw, value);
-    if (entry) return { name: entry.name || capitalise(theUnnamed(entry.type, { world: null })), found: true, byId };
-    const target = targetTypeOf(rel, raw);
-    const held = byId ? look().heldById.get(value.trim().toLowerCase()) : target ? look().heldByName.get(keyNT(target, value)) : undefined;
-    return held ? { name: nameOrUnnamed(held, { start: true }), found: true, byId } : { name: value.trim(), found: false, byId };
+    const fate = plan.fateOf?.(raw, rel, value);
+    const name = fate?.id === undefined || fate.nowhere ? undefined : nameAt(fate.id);
+    return { name: name ?? value.trim(), found: name !== undefined && !fate!.dropped, byId, ...(fate?.dropped ? { dropped: fate.dropped } : {}) };
   };
 
-  let pointers: Map<ImportEntry, ImportEntry[]> | null = null;
-  const pointersOf = (): Map<ImportEntry, ImportEntry[]> => {
+  /** By the element of the plan: the records whose links name it. */
+  let pointers: Map<string, ImportEntry[]> | null = null;
+  const pointersOf = (): Map<string, ImportEntry[]> => {
     if (pointers) return pointers;
     pointers = new Map();
     for (const [type, entries] of byType) {
       const rels = relationFieldsFor(type);
       for (const from of entries) {
-        const seen = new Set<ImportEntry>([from]);
+        const seen = new Set<string | undefined>([idOf(from)]);
         for (const rel of rels) {
           for (const value of valuesOf(from.raw[rel.schemaField], rel.kind)) {
-            const to = entryAt(rel, from.raw, value);
-            if (!to || seen.has(to)) continue;
+            const to = plan.fateOf?.(from.raw, rel, value)?.id;
+            if (to === undefined || seen.has(to)) continue;
             seen.add(to);
             const list = pointers.get(to);
             if (list) list.push(from); else pointers.set(to, [from]);
@@ -121,6 +108,6 @@ export function buildNamesIndex(parsed: ParseResult, existing: readonly Element[
       }
       return out;
     },
-    namedBy: entry => pointersOf().get(entry) ?? [],
+    namedBy: entry => pointersOf().get(idOf(entry) ?? '') ?? [],
   };
 }

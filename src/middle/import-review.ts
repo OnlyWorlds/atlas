@@ -5,7 +5,7 @@
 import { humanizeFieldName } from '../core/field-name';
 import { escapeText } from '../core/dom-utils';
 import { nameOrUnnamed } from '../core/type-words';
-import type { ConflictResolution, ImportReport, LeftAsYours } from '../import/types';
+import type { ConflictResolution, DroppedLink, ImportReport, LeftAsYours } from '../import/types';
 
 export const CONFLICT_CHOICES: ReadonlyArray<{ value: ConflictResolution; label: string; says: string }> = [
   { value: 'add', label: "Add to what's there", says: 'Fills what is empty and joins lists. Where both say something, yours stays.' },
@@ -15,7 +15,7 @@ export const CONFLICT_CHOICES: ReadonlyArray<{ value: ConflictResolution; label:
 
 /** How many of the import's records name something the world holds already. */
 export function matchedCount(r: ImportReport): number {
-  return r.added + r.unchanged + r.updated + r.skipped;
+  return r.added + r.unchanged + r.updated + r.skipped + r.unsure.length;
 }
 
 export function conflictHtml(r: ImportReport, chosen: ConflictResolution): string {
@@ -65,14 +65,73 @@ export function leftLines(left: readonly LeftAsYours[]): string[] {
   return [...byElement.values()].map(l => `<bdi>${escapeText(l.name)}</bdi>: ${escapeText(l.fields.join(', '))}`);
 }
 
+/** One line per link that stays out: whose it is, its field, and what it names or why it does not come in. */
+export function droppedLines(dropped: readonly DroppedLink[]): string[] {
+  return [...new Set(dropped.map(d => {
+    const what = d.why === 'id' ? 'an id that no element here has'
+      : `<bdi>${escapeText(d.value.trim())}</bdi>${d.why === 'twins' ? ' (more than one of this name here)' : ' (not found)'}`;
+    return `<bdi>${escapeText(nameOrUnnamed({ type: d.type, name: d.element }, { start: true }))}</bdi>: ${escapeText(fieldInLine(d.field))}, ${what}`;
+  }))];
+}
+
+/** Links that stayed out, for the line after the import. */
+export function droppedWords(dropped: readonly DroppedLink[]): string {
+  const n = dropped.length;
+  if (n === 0) return '';
+  return dropped.some(d => d.why === 'twins')
+    ? `${n} link${n === 1 ? '' : 's'} left out, to elements that are missing or share a name`
+    : `${n} link${n === 1 ? '' : 's'} to missing elements dropped`;
+}
+
+const NUMBER_WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+
+/**
+ * What a person should know of names before the press, a line each: a name that several elements of the
+ * world answer to, so nothing is written for it, and a name that stands on several records of the import.
+ */
+export function saidLines(r: ImportReport, choice: ConflictResolution): string[] {
+  const nothing = choice === 'overwrite' ? 'nothing is overwritten' : 'nothing is added';
+  return [
+    ...r.unsure.map(u => `<bdi>${escapeText(u.name.trim())}</bdi>: ${NUMBER_WORDS[u.here] ?? u.here} of this name are here, so ${nothing}`),
+    ...r.ambiguousNames.map(a => `<bdi>${escapeText(a.name)}</bdi> stands ${a.times} times in this import`),
+  ];
+}
+
+/** How many of those lines are drawn before a press asks for the rest. */
+export const FIRST_SAID = 5;
+
+export function saidHtml(r: ImportReport, choice: ConflictResolution): string {
+  const lines = saidLines(r, choice);
+  if (lines.length === 0) return '';
+  return `<ul class="atlas-import-left atlas-import-said" data-role="said">
+      ${lines.slice(0, FIRST_SAID).map(l => `<li>${l}</li>`).join('')}
+      ${restHtml(lines.length - FIRST_SAID, 'said-rest')}
+    </ul>`;
+}
+
+const restHtml = (n: number, action: string): string =>
+  (n > 0 ? `<li><button type="button" class="atlas-btn-link" data-action="${action}">Show the other ${n.toLocaleString('en')}</button></li>` : '');
+
 /** How many names a list draws before a press asks for the rest. */
 export const FIRST_NAMES = 200;
 
-export function countsHtml(r: ImportReport, leftOpen: boolean): string {
+/** Which of the counts that open into their names stand open. */
+export interface CountsOpen { left: boolean; dropped: boolean }
+
+function openStatHtml(what: keyof CountsOpen, open: boolean, n: number, words: string): string {
+  return `<button type="button" class="atlas-import-stat is-warn atlas-import-stat-open" data-action="${what}" aria-expanded="${open}" ${open ? `aria-controls="imp-${what}"` : ''}><b>${n}</b> ${escapeText(words)}<span class="material-symbols-outlined" aria-hidden="true">${open ? 'expand_less' : 'expand_more'}</span></button>`;
+}
+function openListHtml(what: keyof CountsOpen, lines: readonly string[]): string {
+  return `<ul class="atlas-import-left" id="imp-${what}" data-role="${what}">
+      ${lines.slice(0, FIRST_NAMES).map(l => `<li>${l}</li>`).join('')}
+      ${restHtml(lines.length - FIRST_NAMES, `${what}-rest`)}
+    </ul>`;
+}
+
+export function countsHtml(r: ImportReport, open: CountsOpen): string {
   const left = leftWords(r.left);
   const things = r.skippedNew === 1 ? '1 new thing' : `${r.skippedNew} new things`;
   const world = worldFilledWords(r.worldFilled);
-  const lines = left && leftOpen ? leftLines(r.left) : [];
   return `
     <div class="atlas-import-preview">
       <span class="atlas-import-stat"><b>${r.created}</b> create</span>
@@ -81,15 +140,13 @@ export function countsHtml(r: ImportReport, leftOpen: boolean): string {
       ${world ? `<span class="atlas-import-stat">${escapeText(world)}</span>` : ''}
       ${r.unchanged ? `<span class="atlas-import-stat is-dim"><b>${r.unchanged}</b> unchanged</span>` : ''}
       ${r.skipped ? `<span class="atlas-import-stat is-dim"><b>${r.skipped}</b> skip${r.skippedNew ? `, with ${things} in ${r.skipped === 1 ? 'it' : 'them'}` : ''}</span>` : ''}
-      ${left ? `<button type="button" class="atlas-import-stat is-warn atlas-import-stat-open" data-action="left" aria-expanded="${leftOpen}" ${leftOpen ? 'aria-controls="imp-left"' : ''}><b>${r.left.length}</b> ${escapeText(left.replace(/^\d+ /, ''))}<span class="material-symbols-outlined" aria-hidden="true">${leftOpen ? 'expand_less' : 'expand_more'}</span></button>` : ''}
+      ${left ? openStatHtml('left', open.left, r.left.length, left.replace(/^\d+ /, '')) : ''}
       ${r.invalidRecords ? `<span class="atlas-import-stat is-warn"><b>${r.invalidRecords}</b> invalid</span>` : ''}
       ${r.repeatedIds.length ? `<span class="atlas-import-stat is-warn" data-role="repeated-ids" title="${r.repeatedIds.length === 1 ? 'A record carries the same id as an earlier record in this import. It is kept as an element of its own with a new id, so no text is lost.' : 'Records carry the same id as an earlier record in this import. Each is kept as an element of its own with a new id, so no text is lost.'}">${r.repeatedIds.length === 1 ? '1 repeated id · given a new id' : `${r.repeatedIds.length} repeated ids · each given a new id`}</span>` : ''}
-      ${r.droppedLinks.length ? `<span class="atlas-import-stat is-warn" title="Links to elements found neither in this import nor in the world. The connection is dropped; each element is still created.">${r.droppedLinks.length} link${r.droppedLinks.length === 1 ? '' : 's'} dropped</span>` : ''}
+      ${r.droppedLinks.length ? openStatHtml('dropped', open.dropped, r.droppedLinks.length, `link${r.droppedLinks.length === 1 ? '' : 's'} dropped`) : ''}
     </div>
-    ${lines.length ? `<ul class="atlas-import-left" id="imp-left" data-role="left">
-      ${lines.slice(0, FIRST_NAMES).map(l => `<li>${l}</li>`).join('')}
-      ${lines.length > FIRST_NAMES ? `<li><button type="button" class="atlas-btn-link" data-action="left-rest">Show the other ${lines.length - FIRST_NAMES}</button></li>` : ''}
-    </ul>` : ''}`;
+    ${left && open.left ? openListHtml('left', leftLines(r.left)) : ''}
+    ${r.droppedLinks.length && open.dropped ? openListHtml('dropped', droppedLines(r.droppedLinks)) : ''}`;
 }
 
 /** The merge's result line after its world: "1 created, 1 added to, 1 text left as yours". */

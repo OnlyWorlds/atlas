@@ -47,9 +47,9 @@ import { mayCopy } from '../ui/hidden-copy-modal';
 import { filesWhereOf } from '../core/browser-worlds';
 import { forPointer } from '../core/pointer';
 import { appWords } from '../core/app-words';
-import { buildNamesIndex, type NamesIndex } from '../import/names-index';
+import { buildNamesIndex } from '../import/names-index';
 import { mountImportNames, nothingOpen, type NamesOpen } from './import-names';
-import { conflictHtml, countsHtml, FIRST_NAMES, leftLines, mergedWords } from './import-review';
+import { conflictHtml, countsHtml, droppedLines, droppedWords, FIRST_NAMES, FIRST_SAID, leftLines, mergedWords, saidHtml, saidLines, type CountsOpen } from './import-review';
 
 type Mode = 'new' | 'merge';
 const NO_ELEMENTS: Element[] = [];
@@ -316,11 +316,10 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   let conflict: ConflictResolution = 'add';
   /** The person chose where it goes: no default moves it any more. */
   let modeChosen = false;
-  /** The names behind "left as yours" are on the page. */
-  let leftOpen = false;
+  /** Which counts stand opened into the names behind them. */
+  let countsOpen: CountsOpen = { left: false, dropped: false };
   /** The types and names the person opened in the review. */
   let namesOpen: NamesOpen = nothingOpen();
-  let namesIndex: { parsed: ParseResult; existing: Element[]; index: NamesIndex } | null = null;
   let worldName = '';
   /** The person wrote a name: no import puts another in its place. */
   let nameTyped = false;
@@ -416,7 +415,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     mode = defaultMode();
     modeChosen = false;
     conflict = 'add';
-    leftOpen = false;
+    countsOpen = { left: false, dropped: false };
     namesOpen = nothingOpen();
     if (!nameTyped) worldName = nameFor(result);
     renderReview();
@@ -493,7 +492,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   const choiceNow = (): ConflictResolution => (openIsTarget() ? conflict : 'skip');
 
   function buildPlan(onConflictNow: ConflictResolution = choiceNow()): ImportPlan {
-    const existing = mode === 'merge' ? activeElements() : [];
+    // A world that is not open is measured once it is: until then the plan is of the import alone.
+    const existing = mode === 'merge' && openIsTarget() ? activeElements() : NO_ELEMENTS;
     const sameWorld = mode === 'merge' && !!activeWorld() && idMatchWorld()?.id === activeWorld()!.worldId;
     const plan = reconcile(parsed!, existing, { onConflict: onConflictNow, matchByName: true, sameWorld, existingWorld: mode === 'merge' ? activeWorld()?.meta ?? undefined : undefined });
     if (mode === 'new') {
@@ -564,10 +564,11 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
           ${importIssuesHtml(issues)}
 
           ${accuratePreview ? `
-          ${countsHtml(r, leftOpen)}
+          ${countsHtml(r, countsOpen)}
           ` : `
           <p class="atlas-import-subnote"><span class="material-symbols-outlined">info</span> <span>Opens ${escapeText(mergeTargetName)} and brings in what it does not have yet. What it already has stays as it is; to add to that, open ${escapeText(mergeTargetName)} from the sidebar first, and this import comes along.</span></p>
           `}
+          ${saidHtml(r, choiceNow())}
 
           ${mergeTargetViewOnly ? `
           <p class="atlas-import-subnote is-warn"><span class="material-symbols-outlined">visibility</span> ${escapeText(mergeTargetName)} is view-only. Nothing can be written into it, so import as a separate copy instead.</p>
@@ -579,9 +580,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       </div>
     `;
     const existing = mode === 'merge' && mergeTargetIsActive ? activeElements() : NO_ELEMENTS;
-    if (namesIndex?.parsed !== parsed || namesIndex.existing !== existing) namesIndex = { parsed, existing, index: buildNamesIndex(parsed, existing) };
     mountImportNames(reviewMount.querySelector<HTMLElement>('[data-role="names"]')!, {
-      index: namesIndex.index, plan, existing, open: namesOpen,
+      index: buildNamesIndex(parsed, plan, existing), plan, existing, open: namesOpen,
       merging: mode === 'merge' && mergeTargetIsActive, worldRead: accuratePreview,
     });
     wireReview(issues, plan);
@@ -595,10 +595,17 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     reviewMount.querySelectorAll<HTMLInputElement>('input[name="imp-conflict"]').forEach(el => {
       el.addEventListener('change', () => { conflict = el.value as ConflictResolution; renderReview(); });
     });
-    reviewMount.querySelector<HTMLButtonElement>('[data-action="left"]')?.addEventListener('click', () => { leftOpen = !leftOpen; renderReview(); });
-    reviewMount.querySelector<HTMLButtonElement>('[data-action="left-rest"]')?.addEventListener('click', e => {
-      (e.currentTarget as HTMLElement).closest('li')!.outerHTML = leftLines(plan.report.left).slice(FIRST_NAMES).map(l => `<li>${l}</li>`).join('');
-    });
+    for (const what of ['left', 'dropped'] as const) {
+      reviewMount.querySelector<HTMLButtonElement>(`[data-action="${what}"]`)?.addEventListener('click', () => { countsOpen[what] = !countsOpen[what]; renderReview(); });
+    }
+    const showRest = (action: string, rest: () => string[]): void => {
+      reviewMount.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)?.addEventListener('click', e => {
+        (e.currentTarget as HTMLElement).closest('li')!.outerHTML = rest().map(l => `<li>${l}</li>`).join('');
+      });
+    };
+    showRest('left-rest', () => leftLines(plan.report.left).slice(FIRST_NAMES));
+    showRest('dropped-rest', () => droppedLines(plan.report.droppedLinks).slice(FIRST_NAMES));
+    showRest('said-rest', () => saidLines(plan.report, choiceNow()).slice(FIRST_SAID));
     const nameInput = reviewMount.querySelector<HTMLInputElement>('[data-role="world-name"]');
     nameInput?.addEventListener('input', () => { worldName = nameInput.value; nameTyped = true; });
     reviewMount.querySelector<HTMLButtonElement>('[data-action="copy-fix"]')?.addEventListener('click', () => {
@@ -668,7 +675,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
         // elements and a reload opened the old one again.
         navigate(fromWorldless ? homeHash(entry.id) : importHash(entry.id));
         toasts.success(`Created "${plan.worldMeta?.name ?? 'world'}" · ${applied.created} element${applied.created === 1 ? '' : 's'}`);
-        reportFailures(applied.failures, plan.report.droppedLinks.length);
+        reportFailures(applied.failures, droppedWords(plan.report.droppedLinks));
         // The file carried API credentials — guide to the (separate, consent-gated) sync link.
         if (hadCreds) toasts.info('Imported as a local world. To sync it, use "Make online" in this world\'s settings.');
         if (stillMine()) {
@@ -700,7 +707,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
         const plan = buildPlan(choice); // existing = the now-active target's elements
         const applied = await importIntoActiveWorld(plan, { onProgress });
         toasts.success(`Merged into ${targetName} · ${mergedWords(plan.report, applied)}`);
-        reportFailures(applied.failures, plan.report.droppedLinks.length);
+        reportFailures(applied.failures, droppedWords(plan.report.droppedLinks));
         if (reviewMount.isConnected && stillMine()) { clearLoaded(); renderExport(); }
       }
     } catch (err) {
@@ -713,7 +720,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     }
   }
 
-  function reportFailures(failures: readonly PerElementFailure[], droppedLinks: number): void {
+  function reportFailures(failures: readonly PerElementFailure[], dropped: string): void {
     const n = failures.length;
     if (n > 0) {
       // The per-element reasons ride in the Details block (scrubbed: no names).
@@ -723,7 +730,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
         8000,
         { details: buildFailureDetails(failures, { ...detailsContext(), doing: 'importing' }) },
       );
-    } else if (droppedLinks > 0) toasts.info(`${droppedLinks} link${droppedLinks === 1 ? '' : 's'} to missing elements dropped`);
+    } else if (dropped) toasts.info(dropped);
   }
 
   // ---------------------------------------------------------------------------

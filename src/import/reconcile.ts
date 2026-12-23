@@ -17,6 +17,19 @@
  * name+type. Matched elements skip (default), overwrite, or take what they
  * lack (`add`, whose rule is add-to.ts) per options.
  *
+ * Several records of one name (six chats in one paste): on `add` and `skip` a
+ * later record with no id of its own belongs to the held element the first one
+ * matched; on `overwrite` the first overwrites and a later one is new. In every
+ * case a name or an id that a held element was matched by keeps naming it: a
+ * new element never takes a link away from it. Several held elements of one
+ * name: a settled one stands before a proposed one; two settled ones, and no id
+ * that decides, and nothing is written to either (`unsure`).
+ *
+ * A link into an element that is already there (`add`, `overwrite`) is written
+ * only when its target exists and is one: an id that neither the import nor the
+ * world holds stays out, and so does a name two held elements answer to. Both
+ * are reported with the dropped links. A new element keeps an id as written.
+ *
  * Incoming-id remap: when an incoming record's uuid is discarded (it matched an
  * existing element by name, or collided with an unrelated existing id and got a
  * fresh one), uuid references to that discarded id from OTHER records are
@@ -32,15 +45,16 @@
  * capitals beside the same id held in lowercase is that element, not a second.
  */
 
-import { relationFieldsFor } from '../editor/field-schema';
+import { relationFieldsFor, type RelationField } from '../editor/field-schema';
 import { rekeyBody } from '../store/rekey-body';
 import { remapStrandMark, STRAND_KEY } from '../core/strand-mark';
+import { isProposed } from '../core/review-mark';
 import { newElementId } from '../store/folder-store';
 import { ALL_ELEMENT_TYPES, type Element, type ElementType, type WorldMeta } from '../core/types';
 import { isUuid, keyNT, normName, normalizeRecord } from './normalize';
 import { metaList } from '../core/meta-list';
 import { addTo, addToWorld, newThings } from './add-to';
-import type { ImportPlan, ImportReport, ParseResult, RawRecord, ReconcileOptions } from './types';
+import type { ImportPlan, ImportReport, LinkFate, ParseResult, RawRecord, ReconcileOptions } from './types';
 
 const ALL_ELEMENT_TYPES_SET = new Set<string>(ALL_ELEMENT_TYPES);
 
@@ -50,8 +64,9 @@ interface Incoming {
   name: string;
   finalId: string;
   raw: RawRecord; // the record as parsed, the key its outcome is told by
-  action: 'insert' | 'update' | 'skip' | 'add';
+  action: 'insert' | 'update' | 'skip' | 'add' | 'unsure';
   targetId: string; // existing id if matched, else finalId
+  twins?: boolean; // several held elements answer to its name: targetId is only one of them
 }
 
 export function reconcile(
@@ -78,6 +93,7 @@ export function reconcile(
     unknownFieldsDropped: 0,
     droppedLinks: [],
     ambiguousNames: [],
+    unsure: [],
     repeatedIds: [],
   };
 
@@ -87,13 +103,20 @@ export function reconcile(
   // --- existing lookups ---
   const existingById = new Map<string, Element>();
   const existingByLowerId = new Map<string, Element>(); // ids compared lowercase
-  const existingByNameType = new Map<string, Element>();
+  // Who answers to a name: the settled ones of that name, or the proposed ones when there is no other.
+  const answers = new Map<string, Element[]>();
   for (const e of existing) {
     existingById.set(e.id, e);
     const lower = e.id.toLowerCase();
     if (!existingByLowerId.has(lower)) existingByLowerId.set(lower, e);
-    if (e.name) existingByNameType.set(keyNT(e.type, e.name), e);
+    if (!e.name?.trim()) continue;
+    const k = keyNT(e.type, e.name);
+    const had = answers.get(k);
+    if (!had || (isProposed(had[0]) && !isProposed(e))) answers.set(k, [e]);
+    else if (isProposed(had[0]) === isProposed(e)) had.push(e);
   }
+  /** One of several when no id decides, for a new element's link: the last read, as it always was. */
+  const oneOf = (els: Element[]): Element => els[els.length - 1];
   const existingOf = (id: string): Element | undefined =>
     existingById.get(id) ?? existingByLowerId.get(id.toLowerCase());
 
@@ -104,8 +127,11 @@ export function reconcile(
   const assignedIds = new Set<string>(); // final ids already claimed this batch (in-batch dup guard)
   const assignedLower = new Set<string>(); // the same, lowercase (a guard that ignores case)
   const seenLower = new Set<string>(); // the ids this import's records carry, lowercase, for the review's count
+  const seenAsWritten = new Set<string>(); // the same, as written: two spellings of one id keep their own references
+  const matchedById = new Map<string, string>(); // lowercase ids by which a record matched a held element → the held id
+  const twinIds = new Map<string, string>(); // lowercase id of a record that several held elements answer to → its name's key
   for (const [type, records] of parsed.byType) {
-    const claimed = new Set<string>(); // existing ids claimed by a name match this type
+    const claimed = new Map<string, Set<string>>(); // held ids matched already in this type → the ids those records carried
     for (const raw of records) {
       const name = typeof raw.name === 'string' ? raw.name : '';
       // Pins and markers are unnamed by design (atlas creates them with an
@@ -125,6 +151,7 @@ export function reconcile(
       const newId = rawId?.trim().toLowerCase();
 
       let matched: Element | undefined;
+      let twins: Element[] | undefined;
       let heldOtherType = false;
       const exById = rawId ? existingOf(rawId.trim()) : undefined;
       if (exById) {
@@ -138,18 +165,39 @@ export function reconcile(
         // Within the world's own export an id IS the element, renamed or not.
         else if (opts.sameWorld && ex.type === type) matched = ex;
         else if (ex.type !== type && named) heldOtherType = true;
+        if (matched) matchedById.set(newId!, matched.id);
       }
       if (!matched && matchByName && name.trim()) {
         // Empty names never name-match (two unnamed pins are not "the same").
-        const cand = existingByNameType.get(keyNT(type, name));
-        if (cand && !claimed.has(cand.id)) matched = cand;
+        const named = answers.get(keyNT(type, name));
+        if (named && named.length > 1) twins = named;
+        else if (named) {
+          // The same person again, unless this record says by an id of its own that it is another.
+          const by = claimed.get(named[0].id);
+          if (!by || (onConflict !== 'overwrite' && (!newId || by.has(newId)))) matched = named[0];
+        }
+      }
+      // The first record with an id is the one a reference to it means, unless a held element is (below).
+      const firstOfId = !rawId || !seenAsWritten.has(rawId.trim());
+      if (rawId) seenAsWritten.add(rawId.trim());
+      if (twins) {
+        const one = oneOf(twins);
+        if (newId && firstOfId) {
+          twinIds.set(newId, keyNT(type, name));
+          for (const as of [rawId!, rawId!.trim(), newId]) if (as !== one.id) incomingIdRemap.set(as, one.id);
+        }
+        if (newId) seenLower.add(newId);
+        incoming.push({ type, raw, record, name, finalId: one.id, action: onConflict === 'skip' ? 'skip' : 'unsure', targetId: one.id, twins: true });
+        continue;
       }
 
       let action: Incoming['action'];
       let finalId: string;
       let targetId: string;
       if (matched) {
-        claimed.add(matched.id);
+        const by = claimed.get(matched.id) ?? new Set<string>();
+        if (newId) by.add(newId);
+        claimed.set(matched.id, by);
         finalId = matched.id;
         targetId = matched.id;
         action = onConflict === 'overwrite' ? 'update' : onConflict;
@@ -184,30 +232,41 @@ export function reconcile(
         incoming.push({ type, raw, record, name, finalId, action, targetId });
         continue;
       }
-      if (rawId && rawId !== finalId) incomingIdRemap.set(rawId, finalId);
-      if (rawId && rawId.trim() !== rawId && rawId.trim() !== finalId) incomingIdRemap.set(rawId.trim(), finalId);
-      // Keyed lowercase too, so a reference in any spelling follows a record
-      // the import re-minted. The first record wins a lowercase key; an id a
-      // record holds (assignedIds) never becomes one, here or after (below).
-      if (newId && newId !== finalId && !incomingIdRemap.has(newId) && !lowerRemap.has(newId) && !assignedIds.has(newId)) lowerRemap.set(newId, finalId);
+      if (firstOfId) {
+        if (rawId && rawId !== finalId) incomingIdRemap.set(rawId, finalId);
+        if (rawId && rawId.trim() !== rawId && rawId.trim() !== finalId) incomingIdRemap.set(rawId.trim(), finalId);
+        // Keyed lowercase too, so a reference in any spelling follows a record
+        // the import re-minted. The first record wins a lowercase key; an id a
+        // record holds (assignedIds) never becomes one, here or after (below).
+        if (newId && newId !== finalId && !incomingIdRemap.has(newId) && !lowerRemap.has(newId) && !assignedIds.has(newId)) lowerRemap.set(newId, finalId);
+      }
       incoming.push({ type, raw, record, name, finalId, action, targetId });
     }
   }
-
-  // --- name → id resolution lookup (import overrides existing; flag dup names) ---
-  const idByNameType = new Map<string, string>();
-  for (const e of existing) if (e.name) idByNameType.set(keyNT(e.type, e.name), e.id);
-  const seenImportKeys = new Set<string>();
-  const flaggedDup = new Set<string>();
-  for (const inc of incoming) {
-    const k = keyNT(inc.type, inc.name);
-    if (seenImportKeys.has(k) && !flaggedDup.has(k)) {
-      flaggedDup.add(k);
-      report.ambiguousNames.push({ type: inc.type, name: inc.name });
+  // An id by which a held element was matched names that element, also where a record of another name
+  // carried it first and was given a new one.
+  for (const remap of [incomingIdRemap, lowerRemap]) {
+    for (const k of [...remap.keys()]) {
+      const held = matchedById.get(k.trim().toLowerCase());
+      if (held === undefined) continue;
+      if (held === k) remap.delete(k); else remap.set(k, held);
     }
-    seenImportKeys.add(k);
-    idByNameType.set(k, inc.finalId); // last-wins for resolution
   }
+  for (const k of matchedById.keys()) twinIds.delete(k);
+
+  // --- name → id resolution lookup: a held element that answers to a name keeps it; among the import's
+  // own the last record of a name wins, and the review says that the name stands there several times ---
+  const idByNameType = new Map<string, string>();
+  for (const [k, els] of answers) idByNameType.set(k, oneOf(els).id);
+  const stands = new Map<string, { type: ElementType; name: string; times: number }>();
+  for (const inc of incoming) {
+    if (!inc.name.trim()) continue;
+    const k = keyNT(inc.type, inc.name);
+    const had = stands.get(k);
+    if (had) had.times++; else stands.set(k, { type: inc.type, name: inc.name.trim(), times: 1 });
+    if (!(matchByName && answers.has(k))) idByNameType.set(k, inc.finalId);
+  }
+  report.ambiguousNames = [...stands.values()].filter(s => s.times > 1);
 
   // --- type-by-final-id (for deriving pin element_type) ---
   const typeById = new Map<string, ElementType>();
@@ -238,14 +297,53 @@ export function reconcile(
   const unchangedIds = new Set<string>();
   // A link to an element the world holds keeps the held spelling of its id, so a joined list never names it twice.
   const heldIdOf = (value: string): string => { const id = importIdOf(value); return existingOf(id)?.id ?? id; };
+  /** Where a link goes. An element that is already there takes no link to nothing, and no guess between two. */
+  const fateOf = (from: Incoming, rel: RelationField, value: string): LinkFate => {
+    const into = from.action === 'insert' ? undefined : grown.get(from.targetId) ?? existingById.get(from.targetId);
+    const has = (id: string): boolean => {
+      const own = into?.[rel.diskField];
+      return (Array.isArray(own) ? own : [own]).some(o => typeof o === 'string' && o.toLowerCase() === id.toLowerCase());
+    };
+    const byId = isUuid(value);
+    const target = rel.target ?? polymorphicTarget(from.record);
+    const key = byId ? twinIds.get(value.trim().toLowerCase()) : target ? keyNT(target, value) : undefined;
+    const twins = matchByName && key !== undefined ? answers.get(key) ?? [] : [];
+    if (into && twins.length > 1) {
+      const there = twins.find(t => has(t.id));
+      return there ? { id: there.id } : { id: oneOf(twins).id, dropped: 'twins' };
+    }
+    if (!byId) {
+      const id = key === undefined ? undefined : idByNameType.get(key);
+      return id === undefined ? { dropped: 'name' } : { id };
+    }
+    const id = into ? heldIdOf(value) : importIdOf(value);
+    if (typeById.has(id) || existingOf(id)) return { id };
+    return into && !has(id) ? { id, nowhere: true, dropped: 'id' } : { id, nowhere: true };
+  };
+  const byRaw = new Map(incoming.map(inc => [inc.raw, inc]));
+  plan.fateOf = (raw, rel, value) => { const inc = byRaw.get(raw); return inc && fateOf(inc, rel, value); };
+
+  const skippedIds = new Set<string>();
+  const unsureKeys = new Set<string>();
   for (const inc of incoming) {
+    if (inc.twins) {
+      plan.outcomes.set(inc.raw, { action: inc.action, id: inc.targetId });
+      const k = keyNT(inc.type, inc.name);
+      if (inc.action === 'skip') { plan.skips.push({ type: inc.type, id: inc.targetId, name: inc.name }); skippedIds.add(inc.targetId); }
+      else if (!unsureKeys.has(k)) {
+        unsureKeys.add(k);
+        const here = answers.get(k)!;
+        report.unsure.push({ type: inc.type, name: here[0].name, here: here.length });
+      }
+      continue;
+    }
     if (inc.action === 'skip' || inc.action === 'add') {
       const adding = inc.action === 'add';
       const held = grown.get(inc.targetId) ?? existingById.get(inc.targetId)!;
       // A skipped record's links drop with it, so they are not counted as dropped.
       const theirs = remapProse(
         inc.type,
-        resolveRelations(inc, idByNameType, heldIdOf, typeById, adding ? report : { ...report, droppedLinks: [] }),
+        resolveRelations(inc, fateOf, typeById, adding ? report : { ...report, droppedLinks: [] }),
         proseRemap,
       );
       const { patch, ...added } = addTo(held, theirs);
@@ -254,7 +352,7 @@ export function reconcile(
       if (news > 0) grown.set(inc.targetId, { ...held, ...patch } as Element);
       if (!adding) {
         plan.skips.push({ type: inc.type, id: inc.targetId, name: inc.name });
-        report.skipped++;
+        skippedIds.add(inc.targetId);
         report.skippedNew += news;
         continue;
       }
@@ -269,7 +367,7 @@ export function reconcile(
 
     const resolved = remapProse(
       inc.type,
-      resolveRelations(inc, idByNameType, importIdOf, typeById, report),
+      resolveRelations(inc, fateOf, typeById, report),
       proseRemap,
     );
 
@@ -287,6 +385,7 @@ export function reconcile(
     }
   }
 
+  report.skipped = skippedIds.size;
   report.added = addedIds.size;
   report.unchanged = [...unchangedIds].filter(id => !addedIds.has(id)).length;
 
@@ -311,8 +410,7 @@ export function reconcile(
 /** Resolve relation values to ids; rename spatial relations to disk shape; dedup multi-links. */
 function resolveRelations(
   inc: Incoming,
-  idByNameType: Map<string, string>,
-  importIdOf: (value: string) => string,
+  fateOf: (inc: Incoming, rel: RelationField, value: string) => LinkFate,
   typeById: Map<string, ElementType>,
   report: ImportReport,
 ): RawRecord {
@@ -321,45 +419,32 @@ function resolveRelations(
     const src = rel.schemaField;
     if (!(src in out)) continue;
     const v = out[src];
-    const target = rel.target ?? polymorphicTarget(inc.record);
+    /** The final id, or undefined for a link that stays out, which is reported. */
+    const idFor = (value: string): string | undefined => {
+      const f = fateOf(inc, rel, value);
+      if (!f.dropped) return f.id;
+      report.droppedLinks.push({ type: inc.type, element: inc.name, field: rel.diskField, value, ...(f.dropped === 'name' ? {} : { why: f.dropped }) });
+      return undefined;
+    };
 
     if (rel.kind === 'single') {
-      let resolved: string | undefined;
-      if (typeof v === 'string' && v.trim()) {
-        if (isUuid(v)) {
-          resolved = importIdOf(v);
-        } else {
-          const id = target ? idByNameType.get(keyNT(target, v)) : undefined;
-          if (id) resolved = id;
-          else report.droppedLinks.push({ type: inc.type, element: inc.name, field: rel.diskField, value: v });
-        }
-      }
+      const resolved = typeof v === 'string' && v.trim() ? idFor(v) : undefined;
       if (rel.diskField !== src) delete out[src];
       if (resolved !== undefined) out[rel.diskField] = resolved;
       else delete out[rel.diskField];
     } else {
       const arr = Array.isArray(v) ? v : [];
-      const seen = new Set<string>();
-      const resolvedArr: string[] = [];
+      const ids = new Set<string>();
+      let stayedOut = false;
       for (const item of arr) {
         if (typeof item !== 'string' || !item.trim()) continue;
-        let id: string | undefined;
-        if (isUuid(item)) {
-          id = importIdOf(item);
-        } else {
-          id = target ? idByNameType.get(keyNT(target, item)) : undefined;
-          if (!id) {
-            report.droppedLinks.push({ type: inc.type, element: inc.name, field: rel.diskField, value: item });
-            continue;
-          }
-        }
-        if (id && !seen.has(id)) {
-          seen.add(id);
-          resolvedArr.push(id);
-        }
+        const id = idFor(item);
+        if (id) ids.add(id); else stayedOut = true;
       }
       if (rel.diskField !== src) delete out[src];
-      out[rel.diskField] = resolvedArr;
+      // A list of which nothing is left says nothing, so it does not empty the one that is there.
+      if (inc.action !== 'insert' && stayedOut && ids.size === 0) delete out[rel.diskField];
+      else out[rel.diskField] = [...ids];
     }
   }
 

@@ -106,6 +106,25 @@ describe('an add, synced', () => {
   });
 });
 
+describe('a paste with a link by id to nothing', () => {
+  it('goes up all the same, and so does the next edit by hand: the server refuses a link to nothing', async () => {
+    const client = new FakeOwApiClient();
+    client.setClock(clock.next);
+    client.strictUpdateLinks = true;
+    const engine = new SyncEngine({ folder, client });
+    const { anselm, bette } = await firstBatch();
+    await engine.syncNow();
+    const nowhere = '11111111-1111-4111-8111-111111111111';
+    const plan = reconcile(parsePayload({ Character: [{ name: 'Anselm Rook', motivations: 'x', friends: [nowhere], birthplace: nowhere }] }), await folder.listElements(), { onConflict: 'add' });
+    await applyImportPlan(folder, plan);
+    await engine.syncNow();
+    expect(client.__server_get('character', anselm.id)).toMatchObject({ motivations: 'x', friends: [bette.id] });
+    await folder.updateElement(anselm.id, { reputation: 'typed by hand later' });
+    await engine.syncNow();
+    expect(client.__server_get('character', anselm.id)).toMatchObject({ reputation: 'typed by hand later' });
+  });
+});
+
 describe("an add into the open world: the world's own block", () => {
   async function open(meta: Record<string, unknown>) {
     await folder.writeWorldMeta({ id: 'w', name: 'Oste', ...meta });

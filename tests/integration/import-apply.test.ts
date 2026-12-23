@@ -149,6 +149,7 @@ describe('applyImportPlan — idempotency + resilience', () => {
         unknownFieldsDropped: 0,
         droppedLinks: [],
         ambiguousNames: [],
+        unsure: [],
         repeatedIds: [],
       },
     };

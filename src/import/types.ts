@@ -7,6 +7,7 @@
  */
 
 import type { ElementType, WorldMeta } from '../core/types';
+import type { RelationField } from '../editor/field-schema';
 import type { Added } from './add-to';
 
 /** A raw element record from a parsed import (bare/disk-ish field shape). */
@@ -82,7 +83,8 @@ export interface LeftAsYours {
 
 /** What the plan does with one record of the import, for the review that opens it. */
 export interface RecordOutcome {
-  action: 'insert' | 'update' | 'skip' | 'add';
+  /** `unsure`: two held elements answer to its name and no id decides, so nothing is written for it. */
+  action: 'insert' | 'update' | 'skip' | 'add' | 'unsure';
   id: string;
   /** On `add` and `skip`: what the import brings that the held element does not have, and where the two differ. */
   added?: Omit<Added, 'patch'>;
@@ -93,8 +95,23 @@ export interface DroppedLink {
   /** Name of the referring element. */
   element: string;
   field: string;
-  /** The unresolved name value. */
+  /** The unresolved value, as the import wrote it. */
   value: string;
+  /**
+   * Absent: no element has that name. `id`: nothing here has that id, and an element that is already
+   * there takes no link to nothing. `twins`: two held elements answer to that name, and it takes no guess.
+   */
+  why?: 'id' | 'twins';
+}
+
+/** Where a link of the import goes: the review says it with this, and the plan is made with it. */
+export interface LinkFate {
+  /** The element it names, in its final id; absent when no name answers. */
+  id?: string;
+  /** Neither the import nor the world holds that id. */
+  nowhere?: boolean;
+  /** Set when the link stays out. */
+  dropped?: 'name' | 'id' | 'twins';
 }
 
 export interface ImportReport {
@@ -117,12 +134,14 @@ export interface ImportReport {
   unknownFieldsDropped: number;
   /** Relation values that couldn't be resolved to an id (name not found). */
   droppedLinks: DroppedLink[];
-  /** (type, name) pairs appearing 2+ times in the import — name refs bind to one arbitrarily. */
-  ambiguousNames: Array<{ type: ElementType; name: string }>;
+  /** Names that stand on several records of one type in the import, with how many. */
+  ambiguousNames: Array<{ type: ElementType; name: string; times: number }>;
+  /** Names of the import that several held elements answer to, with how many: nothing is written to any of them. */
+  unsure: Array<{ type: ElementType; name: string; here: number }>;
   /**
    * Records carrying an id an earlier record of this import already carries (in any type): each is
    * kept as an element of its own under a new id, so no text is lost and no id reaches the folder
-   * under two types. References to the id resolve as they always did. The review names the count.
+   * under two types. A reference to the id means the first of them. The review names the count.
    */
   repeatedIds: Array<{ type: ElementType; id: string; name: string }>;
 }
@@ -135,6 +154,8 @@ export interface ImportPlan {
   adds: Array<{ type: ElementType; id: string; incoming: RawRecord }>;
   /** By the parsed record itself: what happens to it. A record left out as invalid is not in it. */
   outcomes: Map<RawRecord, RecordOutcome>;
+  /** Where a link value of a parsed record goes, by the same rule the plan was made with. */
+  fateOf?: (record: RawRecord, rel: RelationField, value: string) => LinkFate | undefined;
   /** What was asked for the elements the world already holds. */
   onConflict?: ConflictResolution;
   /** Full-world only: world metadata to apply to a new (or target) world. */

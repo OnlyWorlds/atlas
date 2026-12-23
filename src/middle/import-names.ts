@@ -44,6 +44,7 @@ function outcomeWords(o: RecordOutcome | undefined): string {
   if (o.action === 'insert') return 'new';
   if (o.action === 'update') return 'update';
   if (o.action === 'skip') return 'skip';
+  if (o.action === 'unsure') return 'left out';
   const n = newThings(o.added!);
   const left = o.added!.left.length;
   const bits = [n ? `${n} added` : '', left ? `${left} left as yours` : ''].filter(Boolean);
@@ -82,7 +83,9 @@ export function mountImportNames(host: HTMLElement, opts: NamesOpts): void {
   };
   const linkHtml = (l: LinkSaid): string => {
     if (l.found) return bdi(l.name);
-    return l.byId ? `<span class="is-dim">${escapeText(missingLabel('element'))}</span>` : `${bdi(l.name)} ${opts.worldRead ? ' <span class="is-dim">(not found, left out)</span>' : ''}`;
+    if (l.dropped === 'twins') return `${bdi(l.name)} <span class="is-dim">(more than one here, left out)</span>`;
+    if (l.byId) return `<span class="is-dim">${escapeText(missingLabel('element'))}${l.dropped ? ', left out' : ''}</span>`;
+    return `${bdi(l.name)} ${opts.worldRead ? ' <span class="is-dim">(not found, left out)</span>' : ''}`;
   };
   const mineHtml = (held: RawRecord, field: string, isLink: boolean): string => {
     const v = held[field];

@@ -272,7 +272,7 @@ describe('reconcile — matching existing (merge into current world)', () => {
 
   it('unions multi-link arrays on overwrite when mergeMultiLinks is set', () => {
     const existing = [existingEl({ id: U.kid, type: 'character', name: 'Hero', objects: [U.obj1] })];
-    const parsed = parsePayload({ Character: [{ id: U.kid, name: 'Hero', objects: [U.obj2] }] });
+    const parsed = parsePayload({ Object: [{ id: U.obj2, name: 'Phial' }], Character: [{ id: U.kid, name: 'Hero', objects: [U.obj2] }] });
     const plan = reconcile(parsed, existing, { onConflict: 'overwrite', mergeMultiLinks: true, genId: genIdFactory() });
     expect((plan.updates[0].patch.objects as string[]).sort()).toEqual([U.obj1, U.obj2].sort());
   });
@@ -382,7 +382,7 @@ describe('reconcile — adversarial review regressions', () => {
 
   it('dedups multi-link arrays on overwrite without mergeMultiLinks', () => {
     const existing = [existingEl({ id: U.kid, type: 'character', name: 'Hero' })];
-    const parsed = parsePayload({ Character: [{ id: U.kid, name: 'Hero', objects: [U.obj1, U.obj1] }] });
+    const parsed = parsePayload({ Object: [{ id: U.obj1, name: 'Sting' }], Character: [{ id: U.kid, name: 'Hero', objects: [U.obj1, U.obj1] }] });
     const plan = reconcile(parsed, existing, { onConflict: 'overwrite', genId: genIdFactory() });
     expect(plan.updates[0].patch.objects).toEqual([U.obj1]);
   });
@@ -522,7 +522,7 @@ describe('reconcile — adversarial review regressions', () => {
     const parsed = parsePayload({ Location: [{ name: 'Town' }, { name: 'Town' }] });
     const plan = reconcile(parsed, [], { genId: genIdFactory() });
     expect(plan.report.created).toBe(2);
-    expect(plan.report.ambiguousNames).toEqual([{ type: 'location', name: 'Town' }]);
+    expect(plan.report.ambiguousNames).toEqual([{ type: 'location', name: 'Town', times: 2 }]);
   });
 
   it('coerces numeric edge strings (zero, negative); a decimal in an integer field is left out', () => {

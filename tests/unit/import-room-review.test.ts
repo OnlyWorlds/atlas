@@ -163,6 +163,57 @@ describe('what happens to the ones already there', () => {
     expect(document.activeElement).toBe(press());
   });
 
+  it('six chats in one paste: the person who is there is one, and it says how often the name stands', () => {
+    load({ Character: [
+      { name: 'Anselm Rook', motivations: 'The mill' }, { name: 'Bette Lund', friends: ['Anselm Rook'] }, { name: 'Anselm Rook' },
+      { name: 'Anselm Rook', physicality: 'Tall' }, { name: 'Cass Hale', friends: ['Anselm Rook'] },
+    ] });
+    expect(words('[data-role="conflict"] .atlas-import-conflict-count')).toEqual(['2 already exist in this world']);
+    expect(stats()).toEqual(['1 create', '2 added to']);
+    expect(words('[data-role="said"] li')).toEqual(['Anselm Rook stands 3 times in this import']);
+    room.querySelector<HTMLElement>('[data-open-type="character"]')!.click();
+    expect(words('.atlas-import-name-says')).toEqual(['1 added', '1 added', 'unchanged', '1 added', 'new']);
+    // What points at the one person stands under each record of them.
+    for (const at of [0, 3]) {
+      room.querySelector<HTMLElement>(`[data-open-name="character:${at}"]`)!.click();
+      expect(words(`#imp-one-character-${at} [data-role="named-by"]`)[0]).toContain('Bette Lund (Character), Cass Hale (Character)');
+    }
+    choose('new');
+    expect(words('[data-role="said"] li')).toEqual(['Anselm Rook stands 3 times in this import']);
+  });
+
+  it('a name two elements here answer to: said, with what stays out, before the press', () => {
+    const rook = { type: 'character', name: 'Rook' };
+    patchSlice('data', { elements: [...OSTE, { ...rook, id: id(3) }, { ...rook, id: id(4) }], loading: false } as never);
+    load({ Character: [{ name: 'Rook', motivations: 'x' }, { name: 'Bette Lund', friends: ['Rook', '11111111-1111-4111-8111-111111111111'], rivals: ['Nobody'] }] });
+    expect(words('[data-role="said"] li')).toEqual(['Rook: two of this name are here, so nothing is added']);
+    expect(stats()).toEqual(['0 create', '1 unchanged', '3 links dropped']);
+    expect(room.querySelector('[data-role="dropped"]')).toBeNull();
+    room.querySelector<HTMLElement>('[data-action="dropped"]')!.click();
+    expect(words('[data-role="dropped"] li')).toEqual([
+      'Bette Lund: friends, Rook (more than one of this name here)',
+      'Bette Lund: friends, an id that no element here has',
+      'Bette Lund: rivals, Nobody (not found)',
+    ]);
+    room.querySelector<HTMLElement>('[data-open-type="character"]')!.click();
+    expect(words('.atlas-import-name-says')).toEqual(['left out', 'unchanged']);
+    room.querySelector<HTMLElement>('[data-open-name="character:1"]')!.click();
+    expect(words('#imp-one-character-1 .atlas-import-one-row')[0]).toBe('FriendsRook (more than one here, left out), (missing element), left out');
+    choose('overwrite');
+    expect(words('[data-role="said"] li')).toEqual(['Rook: two of this name are here, so nothing is overwritten']);
+    choose('skip');
+    expect(room.querySelector('[data-role="said"]')).toBeNull();
+  });
+
+  it('many such lines: the first five, and a press for the rest; a name is text', () => {
+    const names = ['<b>A</b>', 'B', 'C', 'D', 'E', 'F', 'G'];
+    load({ Character: names.flatMap(name => [{ name }, { name }]) });
+    expect(words('[data-role="said"] li')).toHaveLength(6);
+    room.querySelector<HTMLElement>('[data-action="said-rest"]')!.click();
+    expect(words('[data-role="said"] li')).toEqual(names.map(n => `${n} stands 2 times in this import`));
+    expect(room.querySelector('[data-role="said"] b')).toBeNull();
+  });
+
   it('one word for what stays: values as soon as one is no text', () => {
     patchSlice('data', { elements: [{ ...OSTE[0], birth_date: 3 }, OSTE[1]], loading: false } as never);
     load({ Character: [{ name: 'Anselm Rook', background: '<b>Baker</b>', birth_date: 4 }] });

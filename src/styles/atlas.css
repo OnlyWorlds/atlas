@@ -12220,6 +12220,8 @@ td.atlas-writing-setup-promote-count {
 .atlas-import-stat-open:hover { text-decoration: underline; }
 .atlas-import-stat-open .material-symbols-outlined { align-self: center; font-size: 16px; }
 .atlas-import-left { margin: -6px 0 0; padding-left: 16px; max-height: 240px; overflow-y: auto; font-size: 12px; line-height: 1.6; color: var(--atlas-text-soft); overflow-wrap: anywhere; }
+/* What a person should know of names before the press: on the page without a press. */
+.atlas-import-said { margin-top: 0; color: var(--atlas-warn); }
 @media (pointer: coarse), (max-width: 760px) {
   .atlas-import-stat-open { min-height: 40px; align-items: center; }
 }

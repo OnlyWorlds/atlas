@@ -173,7 +173,7 @@ describe("add to what's there: the plan", () => {
   it('two records of one import for one held element are counted once, the second against both', () => {
     const plan = reconcile(parsePayload({ Character: [
       { id: id(1), name: 'Anselm Rook', friends: [id(7)] }, { id: id(1), name: 'Anselm Rook', friends: [id(7), id(8)] },
-    ] }), one, { onConflict: 'add', genId });
+    ] }), [...one, el(7, 'character', 'Dirk'), el(8, 'character', 'Ebba')], { onConflict: 'add', genId });
     expect(plan.report.added).toBe(1);
     expect(plan.adds).toHaveLength(2);
     expect([...plan.outcomes.values()].map(o => o.added!.joined[0].ids)).toEqual([[id(7)], [id(8)]]);

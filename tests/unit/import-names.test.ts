@@ -19,7 +19,7 @@ function mount(payload: unknown, existing: Element[] | null = null, onConflict: 
   const held = existing ?? [];
   const plan = reconcile(parsed, held, { onConflict });
   const host = document.createElement('div');
-  mountImportNames(host, { index: buildNamesIndex(parsed, held), plan, merging: !!existing, worldRead: true, existing: held, open: nothingOpen() });
+  mountImportNames(host, { index: buildNamesIndex(parsed, plan, held), plan, merging: !!existing, worldRead: true, existing: held, open: nothingOpen() });
   const words = (el: ParentNode, sel: string) => [...el.querySelectorAll<HTMLElement>(sel)].map(e => e.textContent!.replace(/\s+/g, ' ').trim());
   const press = (sel: string) => host.querySelector<HTMLButtonElement>(sel)!.click();
   return {
@@ -81,6 +81,14 @@ describe('an import, opened into names', () => {
     expect(v.one('event:0').rows[0]).toContain('Ivo, Bette Lund, (missing element)');
     v.press('[data-open-type="character"]');
     expect(v.one('character:0').by).toBe('Named by: E (Event)');
+  });
+
+  it('one id on two records: a link to it reads as the one it is written to', () => {
+    const v = mount({ Character: [{ id: id(5), name: 'First' }, { id: id(5), name: 'Second' }, { name: 'Third', friends: [id(5)] }] });
+    v.press('[data-open-type="character"]');
+    expect(v.one('character:2').rows).toEqual(['FriendsFirst']);
+    expect(v.one('character:0').by).toContain('Third (Character)');
+    expect(v.one('character:1').by).not.toContain('Third');
   });
 
   it('a pin names an element of any type, and a record left out by the import is no name', () => {
