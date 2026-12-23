@@ -1200,6 +1200,22 @@ mod tests {
         clean(&d);
     }
 
+    /// A file whose own name is as long as names go: its staging file's is too long, so none is made, and no
+    /// record of it stays.
+    #[test]
+    fn a_name_too_long_to_stage_leaves_no_record() {
+        let Two { d, lt, fsx, .. } = two("long");
+        let t = child(&fsx, &lt, format!("{}.json", "n".repeat(240)), "file", true).unwrap().token;
+        assert!(write_open(&fsx, &t, false).is_err());
+        assert_eq!(fsx.journal.left().len(), 0);
+        // one that an earlier version left goes at a start
+        let staging = d.join("live").join(format!(".{}.json.owstage-0123456789abcdef", "n".repeat(240)));
+        fsx.journal.record(&staging).unwrap();
+        fsx.journal.sweep(&fsx.journal.left());
+        assert_eq!(fsx.journal.left().len(), 0);
+        clean(&d);
+    }
+
     #[test]
     fn a_file_whose_folder_has_no_place_left_is_left_to_a_call_of_its_own() {
         let d = folder("many-share");

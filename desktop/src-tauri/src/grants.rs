@@ -584,6 +584,8 @@ impl StagingJournal {
             Ok(()) => true,
             // no such file: gone, if its folder is there to say so
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => staging.parent().is_some_and(|d| fs::metadata(disk(d)).is_ok()),
+            // a name no file can have (the file's own, made longer): it was never made
+            Err(e) if e.kind() == std::io::ErrorKind::InvalidFilename => true,
             Err(_) => false,
         };
         if gone {
