@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.127.1',
+    date: '2026-12-23',
+    theme: 'The desktop app: a drive that stops answering holds up nothing else',
+    entries: [
+      {
+        id: 'desktop-silent-drive',
+        title: 'A drive that stops answering no longer holds up your other folders',
+        body: 'When a network or cloud drive went silent, opening and saving worlds in every other folder waited for it, and the desktop app itself could fail to open. Now only the folder on that drive waits.',
+        tags: ['desktop', 'fix'],
+      },
+      {
+        id: 'desktop-ai-reads-no-link',
+        title: 'Your AI reads a world folder and nothing outside it',
+        body: 'The desktop app follows no link when it reads a world for your AI. A folder swapped for a link while it was being read could still slip through. Now each file is checked again once it is open.',
+        tags: ['desktop', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.127.0',
     date: '2026-12-23',
     theme: 'The desktop app: Little Lens in a tab, and large folders open quickly',

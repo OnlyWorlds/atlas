@@ -274,11 +274,17 @@ pub fn same_path(a: &Path, b: &Path) -> bool {
     within(a, b) && within(b, a)
 }
 
-/// The disk's answer for the deepest part of `p` that exists, the rest joined as named.
-pub fn resolve_on_disk(p: &Path) -> std::io::Result<PathBuf> {
+/// A path about to be asked of the disk: every look, read and write in a grant's folder passes its path
+/// here first. It is the path and nothing more; in the tests a drive may be one that never answers.
+pub fn disk(p: &Path) -> &Path {
     #[cfg(test)]
     dead_drive::wait(p);
-    match fs::canonicalize(p) {
+    p
+}
+
+/// The disk's answer for the deepest part of `p` that exists, the rest joined as named.
+pub fn resolve_on_disk(p: &Path) -> std::io::Result<PathBuf> {
+    match fs::canonicalize(disk(p)) {
         Ok(c) => Ok(c),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             let parent = p.parent().ok_or(e)?;
@@ -289,22 +295,53 @@ pub fn resolve_on_disk(p: &Path) -> std::io::Result<PathBuf> {
     }
 }
 
-/// The tests' drive that does not answer: a look-up under the folder named here waits until it is taken back.
+/// The tests' drive that does not answer: whoever asks it for something under the folder named here waits
+/// until it is taken back. A thread may say how many answers it still gets first (`answers`).
 #[cfg(test)]
 pub mod dead_drive {
+    use std::cell::Cell;
     use std::path::{Path, PathBuf};
-    use std::sync::{Condvar, Mutex};
-    static DEAD: (Mutex<Option<PathBuf>>, Condvar) = (Mutex::new(None), Condvar::new());
+    use std::sync::{Condvar, Mutex, MutexGuard};
 
+    #[derive(Default)]
+    struct Dead {
+        folder: Option<PathBuf>,
+        waiting: usize,
+    }
+    static DEAD: (Mutex<Dead>, Condvar) = (Mutex::new(Dead { folder: None, waiting: 0 }), Condvar::new());
+    /// One test at a time has the drive.
+    static MINE: Mutex<()> = Mutex::new(());
+    thread_local!(static ANSWERS: Cell<usize> = const { Cell::new(0) });
+
+    pub fn mine() -> MutexGuard<'static, ()> {
+        MINE.lock().unwrap_or_else(|e| e.into_inner())
+    }
     pub fn set(folder: Option<PathBuf>) {
-        *DEAD.0.lock().unwrap() = folder;
+        DEAD.0.lock().unwrap().folder = folder;
         DEAD.1.notify_all();
+    }
+    /// How many answers this thread still gets.
+    pub fn answers(n: usize) {
+        ANSWERS.set(n);
+    }
+    /// How many wait for it now.
+    pub fn waiting() -> usize {
+        DEAD.0.lock().unwrap().waiting
     }
     pub fn wait(p: &Path) {
         let mut dead = DEAD.0.lock().unwrap();
-        while dead.as_ref().is_some_and(|d| p.starts_with(d)) {
+        if !dead.folder.as_ref().is_some_and(|d| p.starts_with(d)) {
+            return;
+        }
+        if ANSWERS.get() > 0 {
+            ANSWERS.set(ANSWERS.get() - 1);
+            return;
+        }
+        dead.waiting += 1;
+        while dead.folder.as_ref().is_some_and(|d| p.starts_with(d)) {
             dead = DEAD.1.wait(dead).unwrap();
         }
+        dead.waiting -= 1;
     }
 }
 
@@ -345,12 +382,14 @@ impl Store {
         if let Ok(text) = fs::read_to_string(s.file()) {
             if let Ok(p) = serde_json::from_str::<Persisted>(&text) {
                 let stored = p.grants.len() + p.vault.len();
-                // a grant the refusals would refuse is dropped, with every token under it (MUST-1)
+                // a grant the refusals would refuse is dropped, with every token under it (MUST-1). By its stored
+                // path alone, which is the disk's own spelling: this runs before the window is there, and a drive
+                // that never answers would keep it away. One whose folder leads elsewhere by now is refused when it
+                // is used (`Unresolved::resolve`: what the disk says must be inside the grant)
                 let kept: Vec<Grant> = p.grants.into_iter().filter(|g| {
-                    let on_disk = resolve_on_disk(&g.path).unwrap_or_else(|_| g.path.clone());
                     !g.test && !match g.kind {
-                        GrantKind::Directory => s.guard.refuses_folder(&g.path) || s.guard.refuses_folder(&on_disk),
-                        GrantKind::File => s.guard.refuses_file(&g.path) || s.guard.refuses_file(&on_disk),
+                        GrantKind::Directory => s.guard.refuses_folder(&g.path),
+                        GrantKind::File => s.guard.refuses_file(&g.path),
                     }
                 }).collect();
                 // the test grant is never written here: it is registered again at each start, once it passes the refusals,
@@ -524,19 +563,35 @@ impl StagingJournal {
     pub fn settle(&self, rec: &Path) {
         let _ = fs::remove_file(rec);
     }
-    /// At start: every staging file a kill left behind is removed.
-    pub fn sweep(&self) -> usize {
+    /// A write that ends without landing: its staging file is removed, and the record goes with it. The record
+    /// stays while the file may still be there (its drive is away, or would not let go of it), so that a later
+    /// start removes it.
+    pub fn clear(&self, staging: &Path, rec: &Path) -> bool {
+        let removed = fs::remove_file(disk(staging));
+        let gone = match &removed {
+            Ok(()) => true,
+            // no such file: gone, if its folder is there to say so
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => staging.parent().is_some_and(|d| fs::metadata(disk(d)).is_ok()),
+            Err(_) => false,
+        };
+        if gone {
+            self.settle(rec);
+        }
+        removed.is_ok()
+    }
+    /// The records there are now. Read before the app writes anything: those are the ones a kill left.
+    pub fn left(&self) -> Vec<PathBuf> {
+        fs::read_dir(&self.dir).map(|rd| rd.flatten().map(|e| e.path()).collect()).unwrap_or_default()
+    }
+    /// The staging files these records name are removed: how many were. It asks each one's drive, so it runs
+    /// on a thread of its own, never before the window is there.
+    pub fn sweep(&self, left: &[PathBuf]) -> usize {
         let mut n = 0;
-        if let Ok(rd) = fs::read_dir(&self.dir) {
-            for e in rd.flatten() {
-                if let Ok(target) = fs::read_to_string(e.path()) {
-                    let t = PathBuf::from(target.trim());
-                    let named = t.file_name().map(|s| crate::names::is_staging_name(&s.to_string_lossy())).unwrap_or(false);
-                    if named && fs::remove_file(&t).is_ok() {
-                        n += 1;
-                    }
-                }
-                let _ = fs::remove_file(e.path());
+        for rec in left {
+            let named = fs::read_to_string(rec).ok().map(|t| PathBuf::from(t.trim()));
+            match named.filter(|t| t.file_name().is_some_and(|s| crate::names::is_staging_name(&s.to_string_lossy()))) {
+                Some(t) => n += usize::from(self.clear(&t, rec)),
+                None => self.settle(rec), // half written, or no staging file's name: nothing to find by it
             }
         }
         n
@@ -552,6 +607,47 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         fs::canonicalize(&d).unwrap()
+    }
+
+    /// A grant on a drive that never answers: the store opens all the same, and what a kill left there is
+    /// cleared apart, its record kept for as long as its file may still be there.
+    #[test]
+    fn the_store_opens_and_a_record_stays_while_a_drive_is_away() {
+        let _mine = dead_drive::mine();
+        let d = folder("away");
+        let (data, world) = (d.join("data"), d.join("world"));
+        fs::create_dir_all(&world).unwrap();
+        let mut s = Store::open(data.clone(), Guard::default());
+        let t = s.add_grant(world.clone(), GrantKind::Directory, false).unwrap();
+        let vt = s.keep(&t).unwrap();
+        let journal = StagingJournal::new(&data);
+        let names = [".a.json.owstage-0123456789abcdef", ".b.json.owstage-0123456789abcdef"].map(|n| world.join(n));
+        for n in &names {
+            fs::write(n, b"half").unwrap();
+            journal.record(n).unwrap();
+        }
+        fs::write(data.join("staging").join("half-written"), b"").unwrap();
+
+        dead_drive::set(Some(world.clone()));
+        let (tx, opened) = std::sync::mpsc::channel();
+        let at = data.clone();
+        std::thread::spawn(move || tx.send(Store::open(at, Guard::default())));
+        let s = opened.recv_timeout(std::time::Duration::from_secs(20));
+        dead_drive::set(None);
+        assert!(s.expect("the store waited for the drive").load(&vt).is_some());
+
+        // the drive is away: its folder is not there, nor the files
+        let away = d.join("away");
+        fs::rename(&world, &away).unwrap();
+        assert_eq!(journal.left().len(), 3);
+        assert_eq!(journal.sweep(&journal.left()), 0);
+        assert_eq!(journal.left().len(), 2, "the records stay; the one that names nothing goes");
+        // it is back, one of the two files gone meanwhile
+        fs::rename(&away, &world).unwrap();
+        fs::remove_file(&names[1]).unwrap();
+        assert_eq!(journal.sweep(&journal.left()), 1);
+        assert!(journal.left().is_empty() && !names[0].exists());
+        fs::remove_dir_all(&d).unwrap();
     }
 
     /// Whether this volume takes two spellings that differ in case as one file, measured on the disk.

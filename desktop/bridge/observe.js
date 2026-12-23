@@ -45,6 +45,7 @@
   const QUIET_MS = 500;
   let candidate = null; // { key, since, entry, name, browser, handleKey }
   let said = null;
+  let turn = 0;
 
   const entryOfHash = () => {
     const m = /^#\/w\/([^/]+)(\/|$)/.exec(location.hash || '');
@@ -92,7 +93,8 @@
     const s = JSON.stringify(msg);
     if (s === said) return;
     said = s;
-    invoke('window_observed', msg).catch(() => { said = null; });
+    // which of this page's sightings it is: a folder that is slow to look up must not come over a later world
+    invoke('window_observed', { ...msg, page: performance.timeOrigin, turn: ++turn }).catch(() => { said = null; });
   };
 
   const look = () => {

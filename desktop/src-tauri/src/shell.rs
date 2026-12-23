@@ -1551,10 +1551,11 @@ pub fn vault_keep(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResu
 #[tauri::command]
 pub async fn vault_load(webview: Webview, token: String) -> FsResult<Option<Desc>> {
     atlas_only(&webview)?;
-    crate::fsops::apart(move || loaded(&webview.state::<Fs>(), &token)).await
+    let share = webview.state::<Fs>().share_of(&token);
+    crate::fsops::apart_in(share, move || loaded(&webview.state::<Fs>(), &token)).await
 }
 
-fn loaded(fsx: &Fs, token: &str) -> FsResult<Option<Desc>> {
+pub(crate) fn loaded(fsx: &Fs, token: &str) -> FsResult<Option<Desc>> {
     // unknown: an error here, `undefined` to Atlas (the adapter's rebuild catches it)
     let asked = fsx.asked_of_vault(token).ok_or_else(FsError::unknown_token)?;
     let entry = &asked.entry;
@@ -1565,7 +1566,7 @@ fn loaded(fsx: &Fs, token: &str) -> FsResult<Option<Desc>> {
     let kind = if g.kind == GrantKind::File && entry.rel.is_empty() {
         "file"
     } else {
-        match asked.on_disk().ok().and_then(|(p, _, _)| fs::metadata(p).ok()) {
+        match asked.on_disk().ok().and_then(|(p, _, _)| fs::metadata(crate::grants::disk(&p)).ok()) {
             Some(m) if !m.is_dir() => "file",
             _ => "directory",
         }

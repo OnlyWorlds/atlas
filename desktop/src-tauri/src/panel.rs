@@ -277,6 +277,7 @@ struct Core {
     retry_hold: bool,
     /// the hold's retry loop that may run: each new one ends the one before (gate 2, A2-N4)
     retry_gen: u64,
+    sights: Sights,
     /// the open entry whose vault value is being resolved again on the 5 s clock (B-S7), and the
     /// loop that does it: one per world; the same world observed again joins it (gate 2, A2-N4)
     resolving: Option<(String, u64)>,
@@ -373,7 +374,7 @@ impl Panel {
     pub fn new(app: AppHandle) -> Arc<Panel> {
         Arc::new(Panel {
             app,
-            core: Mutex::new(Core { rev: 1, look: FIRST_LOOK, reason: None, open: None, rect: Rect::default(), door: None, waiting: HashMap::new(), sender: None, conn: 0, handing: false, draining: HashSet::new(), asks: true, holding: None, retry_hold: false, retry_gen: 0, resolving: None, resolve_gen: 0, sub: 0, tab: ATLAS.into(), tab_press: 0, opening: false, reads: 0, lost: None, unsaved: false }),
+            core: Mutex::new(Core { rev: 1, look: FIRST_LOOK, reason: None, open: None, rect: Rect::default(), door: None, waiting: HashMap::new(), sender: None, conn: 0, handing: false, draining: HashSet::new(), asks: true, holding: None, retry_hold: false, retry_gen: 0, sights: Sights::default(), resolving: None, resolve_gen: 0, sub: 0, tab: ATLAS.into(), tab_press: 0, opening: false, reads: 0, lost: None, unsaved: false }),
             next_id: AtomicU64::new(10),
             wake: Notify::new(),
             resub: Notify::new(),
@@ -1069,8 +1070,12 @@ impl Panel {
     // ---- the open world (§2d, §8.4) ----
 
     /// What the `atlas` view observed: the open world changed.
-    pub fn observed(self: &Arc<Self>, o: Option<Open>) {
+    /// False when a later sighting is here already: this one changes nothing.
+    pub fn observed(self: &Arc<Self>, o: Option<Open>, sight: u64) -> bool {
         let mut c = self.core.lock().unwrap();
+        if !c.sights.is_newest(sight) {
+            return false;
+        }
         // the same world observed again joins the resolve loop that runs for it; another ends it
         let same = c.resolving.as_ref().is_some_and(|r| o.as_ref().and_then(|x| x.entry.as_deref()) == Some(r.0.as_str()));
         if !same {
@@ -1083,6 +1088,7 @@ impl Panel {
         drop(c);
         self.after();
         self.hold_open();
+        true
     }
 
     /// Asks the service to hold the open world's folder; its answer counts only while that world is
@@ -1523,8 +1529,8 @@ pub fn panel_focus_atlas(app: AppHandle, webview: Webview) -> Res {
 /// The `atlas` view's script says which world Atlas has open: one JSON body,
 /// `{"entry", "name", "browser", "vault"}` (§8.4). None of it is a path: the shell takes from `vault`
 /// only which of its own vault entries to load, and the folder from that entry.
-#[tauri::command(async)]
-pub fn window_observed(app: AppHandle, webview: Webview, request: tauri::ipc::Request<'_>) -> Result<(), crate::errors::FsError> {
+#[tauri::command]
+pub async fn window_observed(app: AppHandle, webview: Webview, request: tauri::ipc::Request<'_>) -> Result<(), crate::errors::FsError> {
     use crate::errors::FsError;
     crate::fsops::atlas_only(&webview)?;
     let v: Value = match request.body() {
@@ -1546,17 +1552,53 @@ pub fn window_observed(app: AppHandle, webview: Webview, request: tauri::ipc::Re
         None | Some(Value::Null) => false,
         _ => return Err(FsError::new("TypeError", "not an observation")),
     };
+    // which of the page's own sightings this is: they may reach the shell in another order
+    let turn = v.get("page").and_then(Value::as_f64).zip(v.get("turn").and_then(Value::as_u64));
     let p = panel(&app);
-    let Some(entry) = entry.filter(|e| !e.is_empty()) else {
-        p.observed(None);
-        crate::tools::look_again(&app);
-        return Ok(());
+    let Some(sight) = p.core.lock().unwrap().sights.begin(turn) else { return Ok(()) };
+    let open = match entry.filter(|e| !e.is_empty()) {
+        None => None,
+        Some(entry) => {
+            // asked on a thread apart, and its drive may answer late or never
+            let folder = match vault.clone().filter(|_| !browser) {
+                None => None,
+                Some(t) => {
+                    let (share, at) = (app.state::<crate::fsops::Fs>().share_of(&t), app.clone());
+                    crate::fsops::apart_in(share, move || Ok(resolve_vault(&at, &t))).await?
+                }
+            };
+            Some(Open { entry: Some(entry), name, browser, folder, world: None, hold_error: None, vault })
+        }
     };
-    let folder = if browser { None } else { vault.as_deref().and_then(|t| resolve_vault(&app, t)) };
-    p.observed(Some(Open { entry: Some(entry), name, browser, folder, world: None, hold_error: None, vault }));
+    if !p.observed(open, sight) {
+        return Ok(()); // the page has another world open by now
+    }
     // a tool that is on follows the open world
     crate::tools::look_again(&app);
     Ok(())
+}
+
+/// The page's sightings of its open world, numbered: one whose folder took long to look up must not come
+/// over a later one.
+#[derive(Default)]
+pub struct Sights {
+    page: Option<(f64, u64)>,
+    newest: u64,
+}
+
+impl Sights {
+    /// A sighting's number; None for one the page made before another that is already here.
+    fn begin(&mut self, turn: Option<(f64, u64)>) -> Option<u64> {
+        if turn.zip(self.page).is_some_and(|(t, newest)| t < newest) {
+            return None;
+        }
+        self.page = turn.or(self.page);
+        self.newest += 1;
+        Some(self.newest)
+    }
+    fn is_newest(&self, sight: u64) -> bool {
+        sight == self.newest
+    }
 }
 
 /// The folder a vault value of the shell's own names, as the port's own refusals allow it; none for a
@@ -1577,6 +1619,24 @@ pub fn window_focus_other(app: AppHandle, webview: Webview) -> Result<(), crate:
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_world_whose_folder_was_looked_up_late_never_comes_over_a_later_one() {
+        let mut s = super::Sights::default();
+        let a = s.begin(Some((1.0, 1))).unwrap(); // on a drive that does not answer
+        let b = s.begin(Some((1.0, 2))).unwrap();
+        assert!(s.is_newest(b) && !s.is_newest(a));
+        // sent before b and here after it
+        assert_eq!(s.begin(Some((1.0, 1))), None);
+        assert!(s.is_newest(b));
+        // the page loaded again counts from one, and is later than all of the page before
+        let c = s.begin(Some((2.0, 1))).unwrap();
+        assert!(s.is_newest(c));
+        assert_eq!(s.begin(Some((1.0, 9))), None);
+        // one that says no turn is taken as it comes
+        let d = s.begin(None).unwrap();
+        assert!(s.is_newest(d) && !s.is_newest(c));
+    }
+
     #[test]
     fn start_is_refused_where_there_is_no_service() {
         let r = super::service_here();

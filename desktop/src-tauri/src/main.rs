@@ -37,9 +37,7 @@ mod winfs;
 mod winsys;
 mod words;
 
-use std::collections::HashMap;
 use std::sync::atomic::Ordering;
-use std::sync::Mutex;
 use tauri::{Manager, RunEvent, WindowEvent};
 
 // The app's page (job 2, desktop/window), built by Vite into desktop/out/window and carried in the
@@ -208,8 +206,13 @@ fn main() {
                 }
             }
             let journal = grants::StagingJournal::new(&b.data_dir);
-            journal.sweep();
-            app.manage(fsops::Fs { store: Mutex::new(store), writers: Mutex::new(HashMap::new()), journal });
+            // what a kill left is cleared apart from the start: a drive that never answers holds up that thread alone
+            let left = journal.left();
+            if !left.is_empty() {
+                let journal = journal.clone();
+                let _ = std::thread::Builder::new().spawn(move || journal.sweep(&left));
+            }
+            app.manage(fsops::Fs::new(store, journal));
             let boot_json = serde_json::json!({
                 "tabId": shell::tab_id(&b.data_dir),
                 "browserId": shell::browser_id(&b.data_dir),

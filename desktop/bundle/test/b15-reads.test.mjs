@@ -88,3 +88,33 @@ test('an answer that leaves one out is no answer: every file of it is refused, a
   assert.deepEqual(got.slice(256), all(300).slice(256));
   assert.equal(await read(files[7]), text('t7'));
 });
+
+test('a folder that never answers: so many of its files at a time, and another folder\'s slow file still comes', { timeout: 10000 }, async () => {
+  let out = 0, most = 0;
+  const dead = (t) => Number(t.slice(1)) < 200;
+  const p = page(204, (cmd, a) => {
+    if (cmd !== 'fs_read') return many(a, (t) => (dead(t) ? { slow: 'one' } : { slow: 'other' }));
+    if (!dead(a.token)) return one(cmd, a);
+    most = Math.max(most, ++out);
+    return new Promise(() => {});
+  });
+  const files = await p.files();
+  for (const f of files.slice(0, 200)) void read(f);
+  assert.deepEqual(await Promise.all(files.slice(200).map(read)), all(204).slice(200));
+  assert.equal(most, 32);
+});
+
+test('files of a slow folder that do answer all come, each once', { timeout: 10000 }, async () => {
+  const p = page(200, (cmd, a) => (cmd === 'fs_read' ? new Promise((r) => setTimeout(() => r(one(cmd, a)), 3)) : many(a, () => ({ slow: 'one' }))));
+  const files = await p.files();
+  assert.deepEqual(await Promise.all(files.map(read)), all(200));
+  assert.equal(p.calls.filter((c) => c.cmd === 'fs_read').length, 200);
+});
+
+test('those left for later go behind the ones not asked for yet', async () => {
+  const p = page(1500, (cmd, a) => (cmd === 'fs_read' ? one(cmd, a) : many(a, (t, i) => (i >= 200 ? { later: true } : null))));
+  const files = await p.files();
+  assert.deepEqual(await Promise.all(files.map(read)), all(1500));
+  const asked = p.calls.flatMap((c) => c.args.tokens ?? [c.args.token]);
+  assert.ok(asked.indexOf('t1499') < asked.lastIndexOf('t200'), 'the last file waited for those put off');
+});

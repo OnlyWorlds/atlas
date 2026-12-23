@@ -5,7 +5,7 @@
 //! destination and committed whole at `close` (the File System standard).
 
 use crate::errors::{map_io, FsError, FsResult, Op};
-use crate::grants::{random_hex, within, Entry, GrantKind, Guard, StagingJournal, Store, Unresolved};
+use crate::grants::{disk, random_hex, within, Entry, GrantKind, Guard, StagingJournal, Store, Unresolved};
 use crate::names::{is_staging_name, valid_child_name};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{Manager, Webview};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 #[cfg(windows)]
 const FILE_ATTRIBUTE_READONLY: u32 = 0x1;
@@ -130,10 +131,23 @@ pub struct Writer {
 
 pub struct Fs {
     pub store: Mutex<Store>,
-    /// Each write under a lock of its own, so one that waits for its drive holds up no other. None: closed.
-    pub writers: Mutex<HashMap<String, Arc<Mutex<Option<Writer>>>>>,
+    writers: Mutex<HashMap<String, Open>>,
     pub journal: StagingJournal,
+    /// Each grant's places among the threads that may wait for a disk (`SHARE`).
+    shares: Mutex<HashMap<String, Arc<Semaphore>>>,
 }
+
+/// An open write: the grant it is in, and the write under a lock of its own, so one that waits for its
+/// drive holds up no other. None in it: closed.
+#[derive(Clone)]
+struct Open {
+    grant: String,
+    write: Arc<Mutex<Option<Writer>>>,
+}
+
+/// How many threads may wait for the disk of one folder. The runtime gives 512 in all, and every folder's
+/// commands need them: without this a large world on a drive that never answers takes them all.
+const SHARE: usize = 64;
 
 /// All the store is asked before the disk is: what a token names, and the guard. The disk's answers are
 /// taken from here, with the store let go: a drive that never answers then holds up its own commands alone.
@@ -156,7 +170,7 @@ impl Asked {
     /// A reparse point (junction, link, mount point) is followed only to see where
     /// it leads: an entry that leads out of its grant is never given a token.
     fn leads_inside(&self, p: &Path) -> bool {
-        fs::canonicalize(p).is_ok_and(|c| within(self.at.root(), &c))
+        fs::canonicalize(disk(p)).is_ok_and(|c| within(self.at.root(), &c))
     }
 
     /// The folder the token names, as a directory on disk.
@@ -165,7 +179,7 @@ impl Asked {
         if gk == GrantKind::File && is_root {
             return Err(FsError::type_mismatch());
         }
-        match fs::metadata(&p) {
+        match fs::metadata(disk(&p)) {
             Ok(m) if m.is_dir() => Ok(p),
             Ok(_) => Err(FsError::type_mismatch()),
             Err(e) => Err(map_io(Op::List, &e)),
@@ -177,6 +191,25 @@ impl Asked {
 const ABANDON: Duration = Duration::from_secs(2);
 
 impl Fs {
+    pub fn new(store: Store, journal: StagingJournal) -> Fs {
+        Fs { store: Mutex::new(store), writers: Mutex::default(), journal, shares: Mutex::default() }
+    }
+
+    fn share(&self, grant: String) -> Arc<Semaphore> {
+        self.shares.lock().unwrap().entry(grant).or_insert_with(|| Arc::new(Semaphore::new(SHARE))).clone()
+    }
+
+    /// The share of the folder a token names, one of the vault's too; None for a token nobody knows.
+    pub fn share_of(&self, token: &str) -> Option<Arc<Semaphore>> {
+        let grant = self.store.lock().unwrap().entry(token).ok()?.grant;
+        Some(self.share(grant))
+    }
+
+    fn share_of_write(&self, id: &str) -> Option<Arc<Semaphore>> {
+        let grant = self.writers.lock().unwrap().get(id)?.grant.clone();
+        Some(self.share(grant))
+    }
+
     pub fn asked(&self, token: &str) -> FsResult<Asked> {
         let store = self.store.lock().unwrap();
         let entry = store.entry(token)?;
@@ -194,7 +227,7 @@ impl Fs {
     pub fn mint(&self, asked: &Asked, rels: Vec<Vec<String>>) -> Vec<String> {
         let grant = &asked.entry.grant;
         let known = self.store.lock().unwrap().folds_known(grant);
-        let folds = (!known).then(|| crate::grants::folds_case(asked.at.root()));
+        let folds = (!known).then(|| crate::grants::folds_case(disk(asked.at.root())));
         let mut store = self.store.lock().unwrap();
         if let Some(f) = folds {
             store.know_folds(grant, f);
@@ -205,21 +238,20 @@ impl Fs {
     fn writer(&self, id: &str, close: bool) -> FsResult<Arc<Mutex<Option<Writer>>>> {
         let mut ws = self.writers.lock().unwrap();
         let w = if close { ws.remove(id) } else { ws.get(id).cloned() };
-        w.ok_or_else(closed)
+        w.map(|o| o.write).ok_or_else(closed)
     }
 
     /// Every open write abandoned (the app is leaving): its staging file goes, the old file stays. One whose
-    /// drive does not answer in time is left: its record stays, and the next start removes the file.
+    /// drive does not answer in time, or refuses, is left: its record stays, and a later start removes the file.
     pub fn abandon_all(&self) {
-        let ws: Vec<_> = self.writers.lock().unwrap().drain().map(|(_, w)| w).collect();
+        let ws: Vec<_> = self.writers.lock().unwrap().drain().map(|(_, o)| o.write).collect();
         let (tx, done) = std::sync::mpsc::channel();
         for w in ws {
             let (tx, journal) = (tx.clone(), self.journal.clone());
             let _ = std::thread::Builder::new().spawn(move || {
                 if let Some(mut wr) = w.lock().unwrap().take() {
                     wr.file.take();
-                    let _ = fs::remove_file(&wr.staging);
-                    journal.settle(&wr.rec);
+                    journal.clear(&wr.staging, &wr.rec);
                 }
                 drop(tx);
             });
@@ -277,7 +309,8 @@ fn file_name_of(p: &Path) -> String {
 #[tauri::command]
 pub async fn fs_child(webview: Webview, token: String, name: String, kind: String, create: bool) -> FsResult<Desc> {
     atlas_only(&webview)?;
-    apart(move || child(&webview.state::<Fs>(), &token, name, &kind, create)).await
+    let share = webview.state::<Fs>().share_of(&token);
+    apart_in(share, move || child(&webview.state::<Fs>(), &token, name, &kind, create)).await
 }
 
 fn child(fsx: &Fs, token: &str, name: String, kind: &str, create: bool) -> FsResult<Desc> {
@@ -294,48 +327,32 @@ fn child(fsx: &Fs, token: &str, name: String, kind: &str, create: bool) -> FsRes
     if asked.guard.touches_app(&child) {
         return Err(FsError::outside()); // the app's own folders (MUST-1)
     }
-    if create && !want_dir && asked.guard.guards_beside_exe(&child) && fs::symlink_metadata(&child).is_err() {
+    let mut lm = fs::symlink_metadata(disk(&child));
+    if create && !want_dir && lm.is_err() && asked.guard.guards_beside_exe(&child) {
         return Err(FsError::beside_exe()); // nothing planted beside the exe (P18)
     }
-    let disk_name = match fs::symlink_metadata(&child) {
-        Ok(lm) => {
-            if is_link(&lm) && !asked.leads_inside(&child) {
-                return Err(FsError::outside());
-            }
-            let m = fs::metadata(&child).map_err(|e| map_io(Op::List, &e))?;
-            if m.is_dir() != want_dir || !plain(&m) {
-                return Err(FsError::type_mismatch());
-            }
-            // the disk's spelling of the name (another case may have been asked for)
-            if is_link(&lm) {
-                name.clone()
-            } else {
-                fs::canonicalize(&child).map(|c| file_name_of(&c)).unwrap_or_else(|_| name.clone())
-            }
+    if create && lm.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+        let made = if want_dir {
+            fs::create_dir(disk(&child))
+        } else {
+            fs::OpenOptions::new().write(true).create_new(true).open(disk(&child)).map(|_| ())
+        };
+        // made by somebody else in between is there all the same
+        if let Err(e) = made.or_else(|e| if e.kind() == std::io::ErrorKind::AlreadyExists { Ok(()) } else { Err(e) }) {
+            return Err(map_io(Op::Create, &e));
         }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            if !create {
-                return Err(FsError::not_found());
-            }
-            let made = if want_dir {
-                fs::create_dir(&child)
-            } else {
-                fs::OpenOptions::new().write(true).create_new(true).open(&child).map(|_| ())
-            };
-            match made {
-                Ok(()) => name.clone(),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    let m = fs::metadata(&child).map_err(|e| map_io(Op::Create, &e))?;
-                    if m.is_dir() != want_dir {
-                        return Err(FsError::type_mismatch());
-                    }
-                    name.clone()
-                }
-                Err(e) => return Err(map_io(Op::Create, &e)),
-            }
-        }
-        Err(e) => return Err(map_io(Op::List, &e)),
-    };
+        lm = fs::symlink_metadata(disk(&child));
+    }
+    let lm = lm.map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { FsError::not_found() } else { map_io(Op::List, &e) })?;
+    if is_link(&lm) && !asked.leads_inside(&child) {
+        return Err(FsError::outside());
+    }
+    let m = fs::metadata(disk(&child)).map_err(|e| map_io(Op::List, &e))?;
+    if m.is_dir() != want_dir || !plain(&m) {
+        return Err(FsError::type_mismatch());
+    }
+    // the disk's spelling of the name (another case may have been asked for)
+    let disk_name = if is_link(&lm) { name } else { fs::canonicalize(disk(&child)).map(|c| file_name_of(&c)).unwrap_or(name) };
     let mut rel = asked.entry.rel.clone();
     rel.push(disk_name.clone());
     let t = fsx.mint(&asked, vec![rel]).remove(0);
@@ -345,13 +362,14 @@ fn child(fsx: &Fs, token: &str, name: String, kind: &str, create: bool) -> FsRes
 #[tauri::command]
 pub async fn fs_list(webview: Webview, token: String) -> FsResult<Vec<Desc>> {
     atlas_only(&webview)?;
-    apart(move || list(&webview.state::<Fs>(), &token)).await
+    let share = webview.state::<Fs>().share_of(&token);
+    apart_in(share, move || list(&webview.state::<Fs>(), &token)).await
 }
 
 fn list(fsx: &Fs, token: &str) -> FsResult<Vec<Desc>> {
     let asked = fsx.asked(token)?;
     let mut found = vec![];
-    let rd = fs::read_dir(asked.dir()?).map_err(|e| map_io(Op::List, &e))?;
+    let rd = fs::read_dir(disk(&asked.dir()?)).map_err(|e| map_io(Op::List, &e))?;
     for de in rd {
         let de = de.map_err(|e| map_io(Op::List, &e))?;
         let name = de.file_name().to_string_lossy().to_string();
@@ -362,7 +380,7 @@ fn list(fsx: &Fs, token: &str) -> FsResult<Vec<Desc>> {
         if asked.guard.touches_app(&p) || asked.guard.holds_app(&p) {
             continue; // the app's own folders are never listed (MUST-1)
         }
-        let Ok(lm) = fs::symlink_metadata(&p) else { continue };
+        let Ok(lm) = fs::symlink_metadata(disk(&p)) else { continue };
         if !listable(&lm) {
             continue; // off Windows: a FIFO, a socket or a device is not listed
         }
@@ -370,7 +388,7 @@ fn list(fsx: &Fs, token: &str) -> FsResult<Vec<Desc>> {
             if !asked.leads_inside(&p) {
                 continue; // a link that leads out of the grant is not listed
             }
-            match fs::metadata(&p) { Ok(m) if plain(&m) => kind_of(&m), _ => continue }
+            match fs::metadata(disk(&p)) { Ok(m) if plain(&m) => kind_of(&m), _ => continue }
         } else {
             kind_of(&lm)
         };
@@ -383,12 +401,13 @@ fn list(fsx: &Fs, token: &str) -> FsResult<Vec<Desc>> {
 #[tauri::command]
 pub async fn fs_stat(webview: Webview, token: String) -> FsResult<Stat> {
     atlas_only(&webview)?;
-    apart(move || stat(&webview.state::<Fs>(), &token)).await
+    let share = webview.state::<Fs>().share_of(&token);
+    apart_in(share, move || stat(&webview.state::<Fs>(), &token)).await
 }
 
 fn stat(fsx: &Fs, token: &str) -> FsResult<Stat> {
     let p = fsx.asked(token)?.on_disk()?.0;
-    let m = fs::metadata(&p).map_err(|e| map_io(Op::Read, &e))?;
+    let m = fs::metadata(disk(&p)).map_err(|e| map_io(Op::Read, &e))?;
     Ok(Stat { kind: kind_of(&m), size: m.len(), last_modified: mtime_ms(&m), name: file_name_of(&p) })
 }
 
@@ -396,14 +415,15 @@ fn stat(fsx: &Fs, token: &str) -> FsResult<Stat> {
 /// Between its parts it asks whether anyone still waits, so a reading given up on lets go of the file.
 fn read_onto(p: &Path, body: &mut Vec<u8>, given_up: impl Fn() -> bool) -> FsResult<Stat> {
     const PART: u64 = 4 << 20;
-    let m = fs::metadata(p).map_err(|e| map_io(Op::Read, &e))?;
+    let m = fs::metadata(disk(p)).map_err(|e| map_io(Op::Read, &e))?;
     if m.is_dir() || !plain(&m) {
         return Err(FsError::type_mismatch());
     }
-    let mut f = fs::File::open(p).map_err(|e| map_io(Op::Read, &e))?;
+    let mut f = fs::File::open(disk(p)).map_err(|e| map_io(Op::Read, &e))?;
     let from = body.len();
     body.reserve(m.len() as usize);
     loop {
+        disk(p);
         let part = if given_up() { Err(FsError::abort()) } else { (&mut f).take(PART).read_to_end(body).map_err(|e| map_io(Op::Read, &e)) };
         match part {
             Ok(0) => break,
@@ -423,11 +443,25 @@ pub async fn apart<T: Send + 'static>(f: impl FnOnce() -> FsResult<T> + Send + '
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| FsError::new("UnknownError", e.to_string()))?
 }
 
+/// The same, in the share of its folder: when that is taken up, it waits here, and holds no thread.
+pub async fn apart_in<T: Send + 'static>(share: Option<Arc<Semaphore>>, f: impl FnOnce() -> FsResult<T> + Send + 'static) -> FsResult<T> {
+    let place = match share {
+        Some(s) => s.acquire_owned().await.ok(),
+        None => None, // a token nobody knows: refused without the disk
+    };
+    apart(move || {
+        let _place = place;
+        f()
+    })
+    .await
+}
+
 /// One file: a header (u32 length, then JSON of the stat) and the file's bytes.
 #[tauri::command]
 pub async fn fs_read(webview: Webview, token: String) -> FsResult<Response> {
     atlas_only(&webview)?;
-    apart(move || {
+    let share = webview.state::<Fs>().share_of(&token);
+    apart_in(share, move || {
         let file = webview.state::<Fs>().asked(&token)?;
         let mut bytes = vec![];
         let stat = read_onto(&file.on_disk()?.0, &mut bytes, || false)?;
@@ -454,12 +488,16 @@ enum Row {
     Failed(FsError),
     /// Not taken, for its size or the time: ask again.
     Later,
-    /// Taken, and not answered in time: ask for it alone.
+    /// Taken and not answered in time, or its folder's share is taken up: ask for it alone.
     Slow,
 }
 
-/// `n` files, each as `fs_read` reads it, `find` telling where each one is. A row for each, in the order asked.
-fn read_many(n: usize, find: impl Fn(usize) -> FsResult<PathBuf> + Send + Sync + 'static, most: u64, time: Duration, wait: Duration) -> Vec<Row> {
+/// Where one of the files is, and the place its reading takes in its folder's share.
+type Found = (PathBuf, Option<OwnedSemaphorePermit>);
+
+/// `n` files, each as `fs_read` reads it, `find` telling where each one is, or its row when it is not to be read.
+/// A row for each, in the order asked.
+fn read_many(n: usize, find: impl Fn(usize) -> Result<Found, Row> + Send + Sync + 'static, most: u64, time: Duration, wait: Duration) -> Vec<Row> {
     let from = Instant::now();
     let find = Arc::new(find);
     let (next, sum, over) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicU64::new(0)), Arc::new(AtomicBool::new(false)));
@@ -476,8 +514,11 @@ fn read_many(n: usize, find: impl Fn(usize) -> FsResult<PathBuf> + Send + Sync +
             if i > 0 && from.elapsed() > time {
                 return Ok(Row::Later);
             }
-            let p = find(i)?;
-            let size = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+            let (p, _place) = match find(i) {
+                Ok(found) => found,
+                Err(row) => return Ok(row),
+            };
+            let size = fs::metadata(disk(&p)).map(|m| m.len()).unwrap_or(0);
             let fits = |s: u64| (i == 0 || s + size <= most).then_some(s + size);
             if sum.fetch_update(Ordering::Relaxed, Ordering::Relaxed, fits).is_err() {
                 return Ok(Row::Later);
@@ -512,7 +553,8 @@ fn read_many(n: usize, find: impl Fn(usize) -> FsResult<PathBuf> + Send + Sync +
 
 /// Several files in one call: a header (u32 length, then a JSON row for each token, in order) and the bytes of
 /// those that were read, one after another. A row is the file's stat, `error` (what `fs_read` would refuse with),
-/// `later` (ask again) or `slow` (ask for it alone).
+/// `later` (ask again) or `slow` (ask for it alone; it says which folder it is in, by the grant's own number, so
+/// that files of one folder asked for alone hold up no other's).
 #[tauri::command]
 pub async fn fs_read_many(webview: Webview, tokens: Vec<String>) -> FsResult<Response> {
     atlas_only(&webview)?;
@@ -520,23 +562,31 @@ pub async fn fs_read_many(webview: Webview, tokens: Vec<String>) -> FsResult<Res
         return Err(FsError::not_allowed("Too many files in one call."));
     }
     apart(move || {
+        let fsx = webview.state::<Fs>();
         let (files, guard) = {
-            let store = webview.state::<Fs>().inner().store.lock().unwrap();
-            let files: Vec<_> = tokens.iter().map(|t| store.unresolved(&store.entry(t)?)).collect();
+            let store = fsx.store.lock().unwrap();
+            let files: Vec<_> = tokens.iter().map(|t| store.entry(t).and_then(|e| Ok((store.unresolved(&e)?, e.grant)))).collect();
             (files, store.guard().clone())
         };
-        let find = move |i: usize| -> FsResult<PathBuf> { files[i].as_ref().map_err(Clone::clone)?.resolve(&guard).map(|f| f.0) };
+        let grants: Vec<_> = files.iter().map(|f| f.as_ref().map(|(_, g)| g.clone()).unwrap_or_default()).collect();
+        let files: Vec<_> = files.into_iter().map(|f| f.map(|(at, grant)| (at, fsx.share(grant)))).collect();
+        let find = move |i: usize| -> Result<Found, Row> {
+            let (at, share) = files[i].as_ref().map_err(|e| Row::Failed(e.clone()))?;
+            let place = share.clone().try_acquire_owned().map_err(|_| Row::Slow)?;
+            Ok((at.resolve(&guard).map_err(Row::Failed)?.0, Some(place)))
+        };
         let mut body = vec![];
         let head: Vec<Value> = read_many(tokens.len(), find, MANY_BYTES, MANY_TIME, MANY_WAIT)
             .into_iter()
-            .map(|row| match row {
+            .zip(grants)
+            .map(|(row, grant)| match row {
                 Row::Read(stat, bytes) => {
                     body.extend_from_slice(&bytes);
                     json!(stat)
                 }
                 Row::Failed(e) => json!({ "error": e }),
                 Row::Later => json!({ "later": true }),
-                Row::Slow => json!({ "slow": true }),
+                Row::Slow => json!({ "slow": grant }),
             })
             .collect();
         Ok(Response::new(frame(&serde_json::to_vec(&head).unwrap(), &body)))
@@ -555,7 +605,8 @@ pub(crate) fn frame(head: &[u8], body: &[u8]) -> Vec<u8> {
 #[tauri::command]
 pub async fn fs_remove(webview: Webview, token: String, name: String, recursive: bool) -> FsResult<()> {
     atlas_only(&webview)?;
-    apart(move || remove(&webview.state::<Fs>(), &token, &name, recursive)).await
+    let share = webview.state::<Fs>().share_of(&token);
+    apart_in(share, move || remove(&webview.state::<Fs>(), &token, &name, recursive)).await
 }
 
 fn remove(fsx: &Fs, token: &str, name: &str, recursive: bool) -> FsResult<()> {
@@ -575,7 +626,7 @@ fn remove(fsx: &Fs, token: &str, name: &str, recursive: bool) -> FsResult<()> {
             return Err(FsError::beside_exe());
         }
     }
-    let lm = fs::symlink_metadata(&child).map_err(|e| map_io(Op::Remove, &e))?;
+    let lm = fs::symlink_metadata(disk(&child)).map_err(|e| map_io(Op::Remove, &e))?;
     // a link that leads out of the grant is not the page's to name (it is never listed either)
     if is_link(&lm) && !asked.leads_inside(&child) {
         return Err(FsError::outside());
@@ -585,6 +636,7 @@ fn remove(fsx: &Fs, token: &str, name: &str, recursive: bool) -> FsResult<()> {
 
 /// A link is removed alone, never followed (§8: "removes the link alone and nothing behind it").
 fn remove_entry(p: &Path, lm: &fs::Metadata, recursive: bool) -> FsResult<()> {
+    disk(p);
     if is_link(lm) {
         return remove_link(p, lm);
     }
@@ -634,7 +686,8 @@ fn both(fsx: &Fs, a: &str, b: &str) -> FsResult<(PathBuf, PathBuf)> {
 #[tauri::command]
 pub async fn fs_resolve(webview: Webview, token: String, descendant: String) -> FsResult<Option<Vec<String>>> {
     atlas_only(&webview)?;
-    apart(move || way(&webview.state::<Fs>(), &token, &descendant)).await
+    let share = webview.state::<Fs>().share_of(&token);
+    apart_in(share, move || way(&webview.state::<Fs>(), &token, &descendant)).await
 }
 
 fn way(fsx: &Fs, token: &str, descendant: &str) -> FsResult<Option<Vec<String>>> {
@@ -649,7 +702,8 @@ fn way(fsx: &Fs, token: &str, descendant: &str) -> FsResult<Option<Vec<String>>>
 #[tauri::command]
 pub async fn fs_same(webview: Webview, token: String, other: String) -> FsResult<bool> {
     atlas_only(&webview)?;
-    apart(move || {
+    let share = webview.state::<Fs>().share_of(&token);
+    apart_in(share, move || {
         let (pa, pb) = both(&webview.state::<Fs>(), &token, &other)?;
         Ok(crate::grants::same_path(&pa, &pb))
     })
@@ -661,7 +715,8 @@ pub async fn fs_same(webview: Webview, token: String, other: String) -> FsResult
 #[tauri::command]
 pub async fn fs_write_open(webview: Webview, token: String, keep_existing: bool) -> FsResult<String> {
     atlas_only(&webview)?;
-    apart(move || write_open(&webview.state::<Fs>(), &token, keep_existing)).await
+    let share = webview.state::<Fs>().share_of(&token);
+    apart_in(share, move || write_open(&webview.state::<Fs>(), &token, keep_existing)).await
 }
 
 fn write_open(fsx: &Fs, token: &str, keep_existing: bool) -> FsResult<String> {
@@ -671,7 +726,7 @@ fn write_open(fsx: &Fs, token: &str, keep_existing: bool) -> FsResult<String> {
     if asked.guard.guards_beside_exe(&on_disk) {
         return Err(FsError::beside_exe()); // nothing replaced beside the exe (P18)
     }
-    let m = fs::metadata(&dest).map_err(|e| map_io(Op::Stage, &e))?;
+    let m = fs::metadata(disk(&dest)).map_err(|e| map_io(Op::Stage, &e))?;
     if m.is_dir() || !plain(&m) {
         return Err(FsError::type_mismatch());
     }
@@ -682,9 +737,9 @@ fn write_open(fsx: &Fs, token: &str, keep_existing: bool) -> FsResult<String> {
     let staging = parent.join(format!(".{}.owstage-{}", file_name_of(&dest), random_hex(8)));
     let rec = fsx.journal.record(&staging).map_err(|e| map_io(Op::Stage, &e))?;
     let made = (|| -> FsResult<fs::File> {
-        let mut f = open_staging(&staging, &m).map_err(|e| map_io(Op::Stage, &e))?;
+        let mut f = open_staging(disk(&staging), &m).map_err(|e| map_io(Op::Stage, &e))?;
         if keep_existing {
-            let mut src = fs::File::open(&dest).map_err(|e| map_io(Op::Stage, &e))?;
+            let mut src = fs::File::open(disk(&dest)).map_err(|e| map_io(Op::Stage, &e))?;
             std::io::copy(&mut src, &mut f).map_err(|e| map_io(Op::Stage, &e))?;
         }
         Ok(f)
@@ -693,12 +748,11 @@ fn write_open(fsx: &Fs, token: &str, keep_existing: bool) -> FsResult<String> {
         Ok(f) => {
             let id = format!("w.{}", random_hex(12));
             let w = Writer { dest, staging, file: Some(f), rec };
-            fsx.writers.lock().unwrap().insert(id.clone(), Arc::new(Mutex::new(Some(w))));
+            fsx.writers.lock().unwrap().insert(id.clone(), Open { grant: asked.entry.grant.clone(), write: Arc::new(Mutex::new(Some(w))) });
             Ok(id)
         }
         Err(e) => {
-            let _ = fs::remove_file(&staging);
-            fsx.journal.settle(&rec);
+            fsx.journal.clear(&staging, &rec);
             Err(e)
         }
     }
@@ -718,13 +772,16 @@ pub async fn fs_write(webview: Webview, request: Request<'_>) -> FsResult<()> {
     let position: u64 = header(&request, "x-position")?.parse().map_err(|_| FsError::new("TypeError", "position is not a number"))?;
     let InvokeBody::Raw(bytes) = request.body() else { return Err(FsError::new("TypeError", "the body must be bytes")) };
     let bytes = bytes.clone();
-    apart(move || write_at(&webview.state::<Fs>(), &writer, position, &bytes)).await
+    let share = webview.state::<Fs>().share_of_write(&writer);
+    apart_in(share, move || write_at(&webview.state::<Fs>(), &writer, position, &bytes)).await
 }
 
 fn write_at(fsx: &Fs, writer: &str, position: u64, bytes: &[u8]) -> FsResult<()> {
     let w = fsx.writer(writer, false)?;
     let mut w = w.lock().unwrap();
-    let f = w.as_mut().and_then(|w| w.file.as_mut()).ok_or_else(closed)?;
+    let w = w.as_mut().ok_or_else(closed)?;
+    disk(&w.staging);
+    let f = w.file.as_mut().ok_or_else(closed)?;
     f.seek(SeekFrom::Start(position)).map_err(|e| map_io(Op::Stage, &e))?;
     f.write_all(bytes).map_err(|e| map_io(Op::Stage, &e))
 }
@@ -732,35 +789,39 @@ fn write_at(fsx: &Fs, writer: &str, position: u64, bytes: &[u8]) -> FsResult<()>
 #[tauri::command]
 pub async fn fs_truncate(webview: Webview, writer: String, size: u64) -> FsResult<()> {
     atlas_only(&webview)?;
-    apart(move || {
-        let w = webview.state::<Fs>().writer(&writer, false)?;
-        let mut w = w.lock().unwrap();
-        let f = w.as_mut().and_then(|w| w.file.as_mut()).ok_or_else(closed)?;
-        f.set_len(size).map_err(|e| map_io(Op::Stage, &e))
-    })
-    .await
+    let share = webview.state::<Fs>().share_of_write(&writer);
+    apart_in(share, move || truncate(&webview.state::<Fs>(), &writer, size)).await
+}
+
+fn truncate(fsx: &Fs, writer: &str, size: u64) -> FsResult<()> {
+    let w = fsx.writer(writer, false)?;
+    let mut w = w.lock().unwrap();
+    let w = w.as_mut().ok_or_else(closed)?;
+    disk(&w.staging);
+    w.file.as_mut().ok_or_else(closed)?.set_len(size).map_err(|e| map_io(Op::Stage, &e))
 }
 
 #[tauri::command]
 pub async fn fs_write_abort(webview: Webview, writer: String) -> FsResult<()> {
     atlas_only(&webview)?;
-    apart(move || {
-        let fsx = webview.state::<Fs>();
-        let w = fsx.writer(&writer, true)?;
-        let mut w = w.lock().unwrap().take().ok_or_else(closed)?;
-        w.file.take();
-        let _ = fs::remove_file(&w.staging);
-        fsx.journal.settle(&w.rec);
-        Ok(())
-    })
-    .await
+    let share = webview.state::<Fs>().share_of_write(&writer);
+    apart_in(share, move || write_abort(&webview.state::<Fs>(), &writer)).await
+}
+
+fn write_abort(fsx: &Fs, writer: &str) -> FsResult<()> {
+    let w = fsx.writer(writer, true)?;
+    let mut w = w.lock().unwrap().take().ok_or_else(closed)?;
+    w.file.take();
+    fsx.journal.clear(&w.staging, &w.rec);
+    Ok(())
 }
 
 /// The commit: the staged bytes reach the disk, then replace the destination whole.
 #[tauri::command]
 pub async fn fs_write_close(webview: Webview, writer: String) -> FsResult<()> {
     atlas_only(&webview)?;
-    apart(move || write_close(&webview.state::<Fs>(), &writer)).await
+    let share = webview.state::<Fs>().share_of_write(&writer);
+    apart_in(share, move || write_close(&webview.state::<Fs>(), &writer)).await
 }
 
 fn write_close(fsx: &Fs, writer: &str) -> FsResult<()> {
@@ -768,14 +829,16 @@ fn write_close(fsx: &Fs, writer: &str) -> FsResult<()> {
     let mut w = w.lock().unwrap().take().ok_or_else(closed)?;
     let result = (|| -> FsResult<()> {
         let f = w.file.take().ok_or_else(closed)?;
+        disk(&w.staging);
         f.sync_all().map_err(|e| map_io(Op::Commit, &e))?;
         drop(f);
-        crate::winfs::replace(&w.staging, &w.dest)
+        crate::winfs::replace(disk(&w.staging), &w.dest)
     })();
     if result.is_err() {
-        let _ = fs::remove_file(&w.staging);
+        fsx.journal.clear(&w.staging, &w.rec);
+    } else {
+        fsx.journal.settle(&w.rec);
     }
-    fsx.journal.settle(&w.rec);
     result
 }
 
@@ -795,7 +858,7 @@ mod tests {
         let d = folder("many");
         let long = Duration::from_secs(20);
         let files: Vec<PathBuf> = (0..40).map(|i| { let p = d.join(format!("{i}.json")); fs::write(&p, format!("the {i}th").repeat(i)).unwrap(); p }).collect();
-        let many = |asked: Vec<FsResult<PathBuf>>, most: u64, time: Duration, wait: Duration| read_many(asked.len(), move |i| asked[i].clone(), most, time, wait);
+        let many = |asked: Vec<FsResult<PathBuf>>, most: u64, time: Duration, wait: Duration| read_many(asked.len(), move |i| asked[i].clone().map(|p| (p, None)).map_err(Row::Failed), most, time, wait);
         let all = |from: usize| files[from..].iter().cloned().map(Ok).collect::<Vec<_>>();
         let mut asked = all(0);
         asked.insert(3, Err(FsError::unknown_token()));
@@ -841,7 +904,7 @@ mod tests {
         let f = d.join("a.json");
         fs::write(&f, b"x").unwrap();
         let from = Instant::now();
-        let rows = read_many(20, move |_| { std::thread::sleep(Duration::from_secs(4)); Ok(f.clone()) }, 1 << 20, Duration::from_secs(9), Duration::from_secs(1));
+        let rows = read_many(20, move |_| { std::thread::sleep(Duration::from_secs(4)); Ok((f.clone(), None)) }, 1 << 20, Duration::from_secs(9), Duration::from_secs(1));
         assert!(from.elapsed() < Duration::from_secs(3), "it waited for them");
         assert_eq!(rows.iter().map(|r| match r { Row::Slow => 's', Row::Later => 'l', _ => '?' }).collect::<String>(), "s".repeat(MANY_HANDS) + &"l".repeat(20 - MANY_HANDS));
         // a reading nobody waits for any more lets go of the file, and says nothing of it
@@ -852,10 +915,16 @@ mod tests {
         fs::remove_dir_all(&d).unwrap();
     }
 
-    /// A folder on a drive that never answers, every command at work in it, and another folder used as usual.
-    #[test]
-    fn a_drive_that_never_answers_holds_up_no_other_folder() {
-        let d = fs::canonicalize(folder("dead")).unwrap();
+    /// Two folders under grants, one of them on the drive that may stop answering.
+    struct Two {
+        d: PathBuf,
+        dead: PathBuf,
+        dt: String,
+        lt: String,
+        fsx: Arc<Fs>,
+    }
+    fn two(tag: &str) -> Two {
+        let d = fs::canonicalize(folder(tag)).unwrap();
         let (dead, live) = (d.join("dead"), d.join("live"));
         for w in [&dead, &live] {
             fs::create_dir_all(w).unwrap();
@@ -863,64 +932,182 @@ mod tests {
         }
         let mut store = Store::open(d.join("data"), Guard::default());
         let [dt, lt] = [&dead, &live].map(|w| store.add_grant(w.clone(), GrantKind::Directory, false).unwrap());
-        let fsx = Arc::new(Fs { store: Mutex::new(store), writers: Mutex::new(HashMap::new()), journal: StagingJournal::new(&d.join("data")) });
-        let da = child(&fsx, &dt, "a.json".into(), "file", false).unwrap().token;
-        // a save there, caught by its drive in the middle of writing
-        let stuck = write_open(&fsx, &da, false).unwrap();
-        let caught = fsx.writer(&stuck, false).unwrap();
-        let caught = caught.lock().unwrap();
+        Two { fsx: Arc::new(Fs::new(store, StagingJournal::new(&d.join("data")))), d, dead, dt, lt }
+    }
+    /// A folder of the tests' own, removed; a scanner may still have a file of it open.
+    fn clean(d: &Path) {
+        for n in 0.. {
+            match fs::remove_dir_all(d) {
+                Ok(()) => return,
+                Err(e) if n > 50 => panic!("{e}"),
+                Err(_) => std::thread::sleep(Duration::from_millis(100)),
+            }
+        }
+    }
+    const LONG: Duration = Duration::from_secs(20);
+    fn until(what: &str, is: impl Fn() -> bool) {
+        let from = Instant::now();
+        while !is() {
+            assert!(from.elapsed() < LONG, "waited too long: {what}");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
 
-        crate::grants::dead_drive::set(Some(dead.clone()));
-        let asks: Vec<Box<dyn Fn(&Fs) -> bool + Send>> = {
-            let t = || (dt.clone(), da.clone());
-            let ((a, _), (b, _), (_, c), (_, e), (g, _), (h, i)) = (t(), t(), t(), t(), t(), t());
-            vec![
-                Box::new(move |f| list(f, &a).is_ok()),
-                Box::new(move |f| child(f, &b, "a.json".into(), "file", false).is_ok()),
-                Box::new(move |f| stat(f, &c).is_ok()),
-                Box::new(move |f| write_open(f, &e, false).is_ok()),
-                Box::new(move |f| remove(f, &g, "none.json", false).is_err()),
-                Box::new(move |f| way(f, &h, &i).is_ok()),
-                Box::new(move |f| write_at(f, &stuck, 0, b"x").is_ok()),
-            ]
+    /// Each command, stopped at each thing it asks of the disk in turn: whoever waits there holds neither the
+    /// store nor the list of open writes, so every other folder's commands go on.
+    #[test]
+    fn a_command_waiting_for_its_disk_holds_nothing_another_folder_needs() {
+        use crate::grants::dead_drive;
+        let _mine = dead_drive::mine();
+        let Two { d, dead, dt, fsx, .. } = two("held");
+        type Prepare = Box<dyn Fn(&Fs) -> String>;
+        type Act = fn(&Fs, &str, &str) -> bool;
+        let file = |f: &Fs, t: &str| child(f, t, "a.json".into(), "file", true).unwrap().token;
+        let of_file = || -> Prepare { let t = dt.clone(); Box::new(move |f| file(f, &t)) };
+        let of_write = || -> Prepare { let t = dt.clone(); Box::new(move |f| write_open(f, &file(f, &t), true).unwrap()) };
+        let plain = || -> Prepare { Box::new(|_| String::new()) };
+        let commands: Vec<(&str, Prepare, Act)> = vec![
+            ("list", of_file(), |f, t, _| list(f, t).is_ok()),
+            ("child", of_file(), |f, t, _| child(f, t, "a.json".into(), "file", false).is_ok()),
+            ("a new file", { let p = dead.join("new.json"); Box::new(move |_| { let _ = fs::remove_file(&p); String::new() }) }, |f, t, _| child(f, t, "new.json".into(), "file", true).is_ok()),
+            ("a new folder", { let p = dead.join("new"); Box::new(move |_| { let _ = fs::remove_dir(&p); String::new() }) }, |f, t, _| child(f, t, "new".into(), "directory", true).is_ok()),
+            ("stat", of_file(), |f, _, a| stat(f, a).is_ok()),
+            ("read", of_file(), |f, _, a| f.asked(a).and_then(|x| read_onto(&x.on_disk()?.0, &mut vec![], || false)).is_ok()),
+            ("remove", of_file(), |f, t, _| remove(f, t, "a.json", false).is_ok()),
+            ("remove a folder", { let p = dead.join("sub"); Box::new(move |_| { fs::create_dir_all(p.join("in")).unwrap(); fs::write(p.join("in").join("x.json"), b"x").unwrap(); String::new() }) }, |f, t, _| remove(f, t, "sub", true).is_ok()),
+            ("way", of_file(), |f, t, a| way(f, t, a).is_ok()),
+            ("open a write", of_file(), |f, _, a| write_open(f, a, true).is_ok()),
+            ("write", of_write(), |f, _, w| write_at(f, w, 0, b"x").is_ok()),
+            ("truncate", of_write(), |f, _, w| truncate(f, w, 1).is_ok()),
+            ("close", of_write(), |f, _, w| write_close(f, w).is_ok()),
+            ("abort", of_write(), |f, _, w| write_abort(f, w).is_ok()),
+            ("load from the vault", { let t = dt.clone(); Box::new(move |f| f.store.lock().unwrap().keep(&t).unwrap()) }, |f, _, v| crate::shell::loaded(f, v).is_ok()),
+            ("keep in the vault", plain(), |f, t, _| f.store.lock().unwrap().keep(t).is_ok()),
+        ];
+        for (name, prepare, act) in commands {
+            let mut stops = 0;
+            loop {
+                let arg = prepare(&fsx);
+                dead_drive::set(Some(dead.clone()));
+                let (f, t) = (fsx.clone(), dt.clone());
+                let one = std::thread::spawn(move || {
+                    dead_drive::answers(stops);
+                    act(&f, &t, &arg)
+                });
+                until(name, || one.is_finished() || dead_drive::waiting() == 1);
+                let stopped = dead_drive::waiting() == 1;
+                if stopped {
+                    assert!(fsx.store.try_lock().is_ok(), "{name}: waits for its disk (stop {stops}) with the store in its hand");
+                    assert!(fsx.writers.try_lock().is_ok(), "{name}: waits for its disk (stop {stops}) with the open writes in its hand");
+                    assert!(fsx.shares.try_lock().is_ok(), "{name}: waits for its disk (stop {stops}) with the shares in its hand");
+                }
+                dead_drive::set(None);
+                assert!(one.join().unwrap(), "{name}: fails after stop {stops}");
+                if !stopped {
+                    break;
+                }
+                stops += 1;
+            }
+            assert_eq!(stops == 0, name == "keep in the vault", "{name}: stopped {stops} times");
+        }
+        fsx.abandon_all();
+        clean(&d);
+    }
+
+    /// A save caught by a drive that never answers, a thousand more commands waiting there, and another folder used
+    /// as usual, by the road the commands take.
+    #[test]
+    fn a_drive_that_never_answers_holds_up_no_other_folder() {
+        use crate::grants::dead_drive;
+        let _mine = dead_drive::mine();
+        let Two { d, dead, dt, lt, fsx } = two("dead");
+        let da = child(&fsx, &dt, "a.json".into(), "file", false).unwrap().token;
+        let stuck = write_open(&fsx, &da, false).unwrap();
+        dead_drive::set(Some(dead.clone()));
+        let ask = |share: Option<Arc<Semaphore>>, f: Box<dyn FnOnce(&Fs) -> FsResult<()> + Send>| {
+            let fsx = fsx.clone();
+            tauri::async_runtime::spawn(apart_in(share, move || f(&fsx)))
         };
-        let waiting: Vec<_> = asks.into_iter().map(|ask| { let f = fsx.clone(); std::thread::spawn(move || ask(&f)) }).collect();
-        std::thread::sleep(Duration::from_millis(300));
+        let save = ask(fsx.share_of_write(&stuck), { let w = stuck.clone(); Box::new(move |f| write_at(f, &w, 0, b"x")) });
+        until("the save", || dead_drive::waiting() == 1);
+        let waiting: Vec<_> = (0..1000).map(|_| { let a = da.clone(); ask(fsx.share_of(&a), Box::new(move |f| stat(f, &a).map(|_| ()))) }).collect();
+        until("the folder's share", || dead_drive::waiting() == SHARE);
+        // files of it asked for together are left to calls of their own at once, not waited for
+        let share = fsx.share_of(&da).unwrap();
+        assert!(share.clone().try_acquire_owned().is_err());
 
         let (tx, done) = std::sync::mpsc::channel();
-        let f = fsx.clone();
-        let hand = std::thread::spawn(move || {
-            let names: Vec<String> = list(&f, &lt).unwrap().into_iter().map(|e| e.name).collect();
+        let live = ask(fsx.share_of(&lt), Box::new(move |f| {
+            let names: Vec<String> = list(f, &lt)?.into_iter().map(|e| e.name).collect();
             assert_eq!(names, ["a.json"]);
-            let a = child(&f, &lt, "a.json".into(), "file", false).unwrap().token;
-            assert_eq!(stat(&f, &a).unwrap().size, 3);
-            assert_eq!(way(&f, &lt, &a).unwrap(), Some(vec!["a.json".to_string()]));
-            let w = write_open(&f, &a, false).unwrap();
-            write_at(&f, &w, 0, b"the new words").unwrap();
-            write_close(&f, &w).unwrap();
-            assert_eq!(stat(&f, &a).unwrap().size, 13);
-            remove(&f, &lt, "a.json", false).unwrap();
-            assert!(list(&f, &lt).unwrap().is_empty());
+            let a = child(f, &lt, "a.json".into(), "file", false)?.token;
+            assert_eq!(stat(f, &a)?.size, 3);
+            assert_eq!(way(f, &lt, &a)?, Some(vec!["a.json".to_string()]));
+            let w = write_open(f, &a, false)?;
+            write_at(f, &w, 0, b"the new words")?;
+            write_close(f, &w)?;
+            assert_eq!(stat(f, &a)?.size, 13);
+            remove(f, &lt, "a.json", false)?;
+            assert!(list(f, &lt)?.is_empty());
             tx.send(()).unwrap();
-        });
-        let answered = done.recv_timeout(Duration::from_secs(5));
-        let still = waiting.iter().filter(|h| !h.is_finished()).count();
-        // the app leaves without waiting for that drive
+            Ok(())
+        }));
+        let answered = done.recv_timeout(LONG);
+        let still = dead_drive::waiting();
+        // the app leaves without waiting for that drive; the save's record stays, for a later start
         let from = Instant::now();
         fsx.abandon_all();
         let left = from.elapsed();
-        crate::grants::dead_drive::set(None);
-        drop(caught);
-        let ended: Vec<bool> = waiting.into_iter().map(|h| h.join().unwrap()).collect();
+        let records = fsx.journal.left().len();
+        dead_drive::set(None);
         assert!(answered.is_ok(), "the other folder waited for the dead drive");
-        hand.join().unwrap();
-        assert_eq!(still, 7, "every command there was waiting");
-        assert!(left < Duration::from_secs(4), "leaving waited for the dead drive: {left:?}");
-        // the drive answers again: what waited is answered as usual (the save, abandoned, may be closed by then)
-        assert!(ended[..6].iter().all(|x| *x), "{ended:?}");
-        fsx.abandon_all();
-        std::thread::sleep(Duration::from_millis(300));
-        fs::remove_dir_all(&d).unwrap();
+        tauri::async_runtime::block_on(async {
+            live.await.unwrap().unwrap();
+            let _ = save.await.unwrap(); // the save, abandoned, may be closed by then
+            for w in waiting {
+                w.await.unwrap().unwrap(); // the drive answers again: what waited is answered as usual
+            }
+        });
+        assert_eq!((still, records), (SHARE, 1));
+        assert!(left < ABANDON + Duration::from_secs(5), "leaving waited for the dead drive: {left:?}");
+        until("the abandoned save", || fsx.journal.left().is_empty());
+        clean(&d);
+    }
+
+    #[test]
+    fn a_file_whose_folder_has_no_place_left_is_left_to_a_call_of_its_own() {
+        let d = folder("many-share");
+        let f = d.join("a.json");
+        fs::write(&f, b"x").unwrap();
+        let share = Arc::new(Semaphore::new(1));
+        let taken = share.clone().try_acquire_owned().unwrap();
+        let find = move |i: usize| {
+            if i % 2 == 0 {
+                return Ok((f.clone(), None));
+            }
+            share.clone().try_acquire_owned().map(|p| (f.clone(), Some(p))).map_err(|_| Row::Slow)
+        };
+        let from = Instant::now();
+        let rows = read_many(6, find, 1 << 20, LONG, LONG);
+        assert!(from.elapsed() < LONG, "it waited for a place");
+        assert_eq!(rows.iter().map(|r| match r { Row::Slow => 's', Row::Read(..) => 'r', _ => '?' }).collect::<String>(), "rsrsrs");
+        drop(taken);
+        clean(&d);
+    }
+
+    /// Every command of this file does its work through `apart_in` (`fs_read_many`, which takes its places file by
+    /// file, through `apart`): a wait for a disk on one of the runtime's few workers stops all of them.
+    #[test]
+    fn every_command_works_on_a_thread_apart() {
+        let source = include_str!("fsops.rs").replace("\r\n", "\n");
+        let source = source.split("\n#[cfg(test)]\nmod tests").next().unwrap();
+        let commands: Vec<&str> = source.split("\n#[tauri::command").skip(1).map(|c| c.split("\n}\n").next().unwrap()).collect();
+        assert_eq!(commands.len(), 13);
+        for c in commands {
+            let road = if c.contains("fn fs_read_many") { "    apart(move" } else { "    apart_in(share, move" };
+            assert!(c.contains("pub async fn ") && c.contains(road), "{c}");
+            assert!(!c.split(road).next().unwrap().contains("on_disk"), "{c}");
+        }
     }
 
     #[test]
