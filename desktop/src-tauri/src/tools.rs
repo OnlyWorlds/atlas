@@ -1002,6 +1002,8 @@ mod tests {
         }
     }
 
+    // an address of a scheme of its own has no origin to compare: a tool is Windows only
+    #[cfg(windows)]
     #[test]
     fn a_tool_stays_on_its_own_page() {
         let t = lens();
@@ -1015,6 +1017,8 @@ mod tests {
         assert!(!t.is_page(&Url::parse(&format!("{o}/assets/x.js")).unwrap()));
     }
 
+    // an address of a scheme of its own has no origin to compare: a tool is Windows only
+    #[cfg(windows)]
     #[test]
     fn a_tool_asks_for_its_own_files_and_the_shells_channel_alone() {
         let t = lens();
