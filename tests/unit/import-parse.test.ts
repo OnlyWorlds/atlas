@@ -12,7 +12,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { parsePayload } from '../../src/import/parse';
+import { NO_TYPE, parsePayload } from '../../src/import/parse';
+import { validatePayload } from '../../src/import/validate';
 
 describe('parsePayload — rejects non-OnlyWorlds shapes', () => {
   it('rejects null / primitives', () => {
@@ -24,13 +25,53 @@ describe('parsePayload — rejects non-OnlyWorlds shapes', () => {
   it('rejects a top-level array', () => {
     const r = parsePayload([{ name: 'x' }]);
     expect(r.ok).toBe(false);
-    expect(r.error).toMatch(/object/i);
+    expect(r.error).toMatch(/type/);
   });
 
   it('rejects an object with no World and no element buckets', () => {
     const r = parsePayload({ foo: 'bar', notes: [] });
     expect(r.ok).toBe(false);
     expect(r.unknownBuckets).toContain('foo');
+  });
+});
+
+describe('parsePayload — a list whose entries say their own type', () => {
+  const list = [
+    { type: 'location', name: 'Anvil Station' },
+    { type: 'Character', name: 'Hanne', location: 'Anvil Station', x_day: 82 },
+    { type: ' character ', name: 'Kit', '#height': 180 },
+  ];
+
+  it('each goes to its type, in the order given, with its fields', () => {
+    const r = parsePayload(list);
+    expect([r.ok, r.format, r.totalElements, r.unknownBuckets]).toEqual([true, 'loose', 3, []]);
+    expect(r.byType.get('location')!.map(e => e.name)).toEqual(['Anvil Station']);
+    expect(r.byType.get('character')!.map(e => e.name)).toEqual(['Hanne', 'Kit']);
+    expect(r.byType.get('character')![0]).toMatchObject({ location: 'Anvil Station', x_day: 82 });
+    expect(r.byType.get('character')![1].height).toBe(180);
+  });
+
+  it('under elements, alone or beside a world, the export format tag included', () => {
+    expect(parsePayload({ elements: list })).toMatchObject({ ok: true, format: 'loose', totalElements: 3 });
+    for (const world of [{ world: { name: 'Ice' } }, { World: { name: 'Ice' } }, { format: 'onlyworlds-world-export', world: { name: 'Ice' } }]) {
+      expect(parsePayload({ ...world, elements: list })).toMatchObject({ ok: true, format: 'full-world', world: { name: 'Ice' }, totalElements: 3 });
+    }
+  });
+
+  it('an entry with no type, an unknown one or no entry at all is set aside and said, the rest come', () => {
+    const r = parsePayload([...list, { type: 'faction', name: 'Night watch' }, { name: 'Who' }, 'words', null, { type: 7 }]);
+    expect([r.ok, r.totalElements, r.unknownBuckets]).toEqual([true, 3, ['faction', NO_TYPE]]);
+    const said = validatePayload(r).map(i => i.issue);
+    expect(said).toContain('Unknown element type "faction"');
+    expect(said).toContain('An entry says no type, so it is left out');
+  });
+
+  it('a list that names no type OnlyWorlds has is refused, and told what is missing', () => {
+    for (const bad of [[{ name: 'x' }], [{ type: 'npc', name: 'x' }], []]) {
+      const r = parsePayload(bad);
+      expect(r.ok).toBe(false);
+      expect(r.error).toMatch(/no entry in it names a type/);
+    }
   });
 });
 

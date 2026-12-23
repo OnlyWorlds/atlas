@@ -53,11 +53,11 @@ So the import core is: **detect format → validate → resolve identity (ids + 
 
 ### Detection (decide once, per payload, top-level)
 
-1. Parse JSON. Not an object → reject ("unrecognized format").
+1. Parse JSON. A list, at the root or as `elements`, where at least one entry names its own OnlyWorlds `type` → **typed list**: each entry goes to its type; loose, or full-world when a world block stands beside it. An entry with no type or an unknown one is set aside and said in the review. Otherwise not an object → reject ("unrecognized format").
 2. **keel world-export ENVELOPE** (checked first): `format: "onlyworlds-world-export"`, OR structurally a `world` object beside an `elements` object. → **full-world**. `elements` is nested and keyed by **lowercase** type slug; `world` carries the world id. This is what ow.com emits today. See "keel world-export envelope" below.
 3. Has a `World` key (PascalCase, at root) → **full-world format**. Element buckets are the other top-level keys. The older shape (atlas base-tool lineage); kept for backward compatibility.
 4. No `World` key, but keys (lowercased) are mostly in `ALL_ELEMENT_TYPES` with array values → **loose type-keyed format** (no world metadata; targets the current world). AI-assistant output.
-5. Otherwise (flat array, single bare element, garbage) → reject with a clear message.
+5. Otherwise (a list that names no type, single bare element, garbage) → reject with a clear message.
 
 The envelope MUST be detected before shapes 3–4: its `world`/`elements` keys are not element types, so a naive root-key scan would bucket them as "unknown" and call the file unrecognizable. Bucket keys are **PascalCase** in the old shape and **lowercase** in the envelope; atlas's `ElementType` union is lowercase. **Always lowercase the bucket key** and validate membership in `ALL_ELEMENT_TYPES` (`src/core/types.ts`). Unknown bucket → routed aside, not imported.
 
