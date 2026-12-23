@@ -407,7 +407,7 @@ pub async fn fs_stat(webview: Webview, token: String) -> FsResult<Stat> {
 }
 
 fn stat(fsx: &Fs, token: &str) -> FsResult<Stat> {
-    let p = fsx.asked(token)?.on_disk()?.0;
+    let p = place(fsx, token)?;
     let m = fs::metadata(disk(&p)).map_err(|e| map_io(Op::Read, &e))?;
     Ok(Stat { kind: GrantKind::of(&m).name(), size: m.len(), last_modified: mtime_ms(&m), name: file_name_of(&p) })
 }
@@ -678,37 +678,34 @@ fn remove_link(p: &Path, _lm: &fs::Metadata) -> FsResult<()> {
     fs::remove_file(p).map_err(|e| map_io(Op::Remove, &e))
 }
 
-/// Where two tokens' files are on the disk.
-fn both(fsx: &Fs, a: &str, b: &str) -> FsResult<(PathBuf, PathBuf)> {
-    let (a, b) = (fsx.asked(a)?, fsx.asked(b)?);
-    Ok((a.on_disk()?.0, b.on_disk()?.0))
+/// Where a token's file or folder is on the disk.
+fn place(fsx: &Fs, token: &str) -> FsResult<PathBuf> {
+    Ok(fsx.asked(token)?.on_disk()?.0)
+}
+
+/// What `say` makes of two tokens' places on the disk, each looked up in its own folder's share. One after
+/// the other, the first one's place in its share given back before the second asks for one: a drive that
+/// never answers takes none of the other folder's.
+async fn both<T: Send + 'static>(h: impl HasFs, a: String, b: String, say: fn(&Path, &Path) -> T) -> FsResult<T> {
+    let first = h.clone();
+    let a = apart_in(h.fs().share_of(&a), move || place(first.fs(), &a)).await?;
+    apart_in(h.fs().share_of(&b), move || Ok(say(&a, &place(h.fs(), &b)?))).await
 }
 
 #[tauri::command]
 pub async fn fs_resolve(webview: Webview, token: String, descendant: String) -> FsResult<Option<Vec<String>>> {
     atlas_only(&webview)?;
-    let share = webview.state::<Fs>().share_of(&token);
-    apart_in(share, move || way(&webview.state::<Fs>(), &token, &descendant)).await
+    both(webview, token, descendant, way).await
 }
 
-fn way(fsx: &Fs, token: &str, descendant: &str) -> FsResult<Option<Vec<String>>> {
-    let (pa, pb) = both(fsx, token, descendant)?;
-    if !within(&pa, &pb) {
-        return Ok(None);
-    }
-    let na = pa.components().count();
-    Ok(Some(pb.components().skip(na).map(|c| c.as_os_str().to_string_lossy().to_string()).collect()))
+fn way(from: &Path, to: &Path) -> Option<Vec<String>> {
+    within(from, to).then(|| to.components().skip(from.components().count()).map(|c| c.as_os_str().to_string_lossy().to_string()).collect())
 }
 
 #[tauri::command]
 pub async fn fs_same(webview: Webview, token: String, other: String) -> FsResult<bool> {
     atlas_only(&webview)?;
-    let share = webview.state::<Fs>().share_of(&token);
-    apart_in(share, move || {
-        let (pa, pb) = both(&webview.state::<Fs>(), &token, &other)?;
-        Ok(crate::grants::same_path(&pa, &pb))
-    })
-    .await
+    both(webview, token, other, crate::grants::same_path).await
 }
 
 // ---- the vault's handles ----
@@ -1074,7 +1071,7 @@ mod tests {
             ("read", of_file(), |f, _, a| f.asked(a).and_then(|x| read_onto(&x.on_disk()?.0, &mut vec![], || false)).is_ok()),
             ("remove", of_file(), |f, t, _| remove(f, t, "a.json", false).is_ok()),
             ("remove a folder", { let p = dead.join("sub"); Box::new(move |_| { fs::create_dir_all(p.join("in")).unwrap(); fs::write(p.join("in").join("x.json"), b"x").unwrap(); String::new() }) }, |f, t, _| remove(f, t, "sub", true).is_ok()),
-            ("way", of_file(), |f, t, a| way(f, t, a).is_ok()),
+            ("its place", of_file(), |f, _, a| place(f, a).is_ok()),
             ("open a write", of_file(), |f, _, a| write_open(f, a, true).is_ok()),
             ("write", of_write(), |f, _, w| write_at(f, w, 0, b"x").is_ok()),
             ("truncate", of_write(), |f, _, w| truncate(f, w, 1).is_ok()),
@@ -1141,7 +1138,7 @@ mod tests {
             assert_eq!(names, ["a.json"]);
             let a = child(f, &lt, "a.json".into(), "file", false)?.token;
             assert_eq!(stat(f, &a)?.size, 3);
-            assert_eq!(way(f, &lt, &a)?, Some(vec!["a.json".to_string()]));
+            assert_eq!(way(&place(f, &lt)?, &place(f, &a)?), Some(vec!["a.json".to_string()]));
             let w = write_open(f, &a, false)?;
             write_at(f, &w, 0, b"the new words")?;
             write_close(f, &w)?;
@@ -1173,6 +1170,36 @@ mod tests {
         clean(&d);
     }
 
+    /// A folder compared with one on a silent drive, more times than its share has places: the waits are the
+    /// silent folder's alone.
+    #[test]
+    fn a_compare_with_a_silent_folder_takes_no_place_of_the_other() {
+        use crate::grants::{dead_drive, same_path};
+        let _mine = dead_drive::mine();
+        let Two { d, dead, dt, lt, fsx } = two("same");
+        dead_drive::set(Some(dead.clone()));
+        let go = |a: &String, b: &String| tauri::async_runtime::spawn(both(fsx.clone(), a.clone(), b.clone(), same_path));
+        let compares: Vec<_> = (0..SHARE + 6).flat_map(|_| [go(&lt, &dt), go(&dt, &lt)]).collect();
+        until("the silent folder's share", || dead_drive::waiting() >= SHARE);
+        let live = fsx.share_of(&lt).unwrap();
+        // a compare on its way holds one for a moment
+        let from = Instant::now();
+        while live.available_permits() < SHARE && from.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let free = live.available_permits();
+        dead_drive::set(None);
+        assert_eq!(free, SHARE, "places of the live folder held for the silent one");
+        tauri::async_runtime::block_on(async {
+            for c in compares {
+                assert!(!c.await.unwrap().unwrap(), "the drive answers again, and so do they");
+            }
+            assert!(go(&lt, &lt).await.unwrap().unwrap());
+            assert_eq!(go(&lt, &"ow1.nobody".to_string()).await.unwrap().unwrap_err().name, FsError::unknown_token().name);
+        });
+        clean(&d);
+    }
+
     #[test]
     fn a_file_whose_folder_has_no_place_left_is_left_to_a_call_of_its_own() {
         let d = folder("many-share");
@@ -1195,7 +1222,7 @@ mod tests {
     }
 
     /// Every command of this file does its work through `apart_in` (`fs_read_many`, which takes its places file by
-    /// file, through `apart`): a wait for a disk on one of the runtime's few workers stops all of them.
+    /// file, through `apart`; the two that ask about two folders, through `both`): a wait for a disk on one of the runtime's few workers stops all of them.
     #[test]
     fn every_command_works_on_a_thread_apart() {
         let source = include_str!("fsops.rs").replace("\r\n", "\n");
@@ -1203,7 +1230,11 @@ mod tests {
         let commands: Vec<&str> = source.split("\n#[tauri::command").skip(1).map(|c| c.split("\n}\n").next().unwrap()).collect();
         assert_eq!(commands.len(), 13);
         for c in commands {
-            let road = if c.contains("fn fs_read_many") { "    apart(move" } else { "    apart_in(share, move" };
+            let road = match c {
+                c if c.contains("fn fs_read_many") => "    apart(move",
+                c if c.contains("fn fs_same") || c.contains("fn fs_resolve") => "    both(webview, ",
+                _ => "    apart_in(share, move",
+            };
             assert!(c.contains("pub async fn ") && c.contains(road), "{c}");
             assert!(!c.split(road).next().unwrap().contains("on_disk"), "{c}");
         }
