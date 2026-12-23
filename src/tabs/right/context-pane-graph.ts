@@ -167,10 +167,12 @@ export type HopDepth = 1 | 2 | 3 | 4;
  * digestible. Tier-density may shrink ring 2 further (see RING2_CAP_CHAPTER /
  * _BOOK). Ring 1 was once uncapped: a Map's backlinks are
  * every pin and marker on it, and the sim is O(iters x n^2), so a Sikelia map
- * stalled the tab. Ring 1 now keeps its RING_CAPS[1] most connected; the
- * legend says how many were left out.
+ * stalled the tab. Ring 1 now keeps its RING_CAPS[1] most linked in the whole
+ * world; the legend says how many were left out, and a press on it names them.
  */
 const RING_CAPS: Record<1 | 2 | 3 | 4, number> = { 1: 60, 2: 12, 3: 8, 4: 6 };
+/** How many left-out names the legend's list draws before a press asks for the rest. */
+const LEFT_OUT_FIRST = 200;
 const RING2_CAP_CHAPTER = 6;
 const RING2_CAP_BOOK = 4;
 
@@ -631,25 +633,30 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       return t ? currentHiddenTypes.has(t) : false;
     };
     // Ring 1 cap, applied AFTER the type filter so hiding
-    // a flood type lets the rest through. Scored like the outer
-    // rings: edges back into the center and the ring itself; the stable sort
-    // keeps cast ahead of backlinks on a tie. The left-out count feeds the
-    // legend; the left-out ids stay in inAnyRing so they never pose as ring 2.
+    // a flood type lets the rest through. The ones with the most links in the
+    // whole world come first, each linked element counted once: whom a story is
+    // about is linked all through it, and a room somebody only stands in is not.
+    // Equal ones: by the links back into the center and the ring itself, and the
+    // stable sort keeps cast ahead of backlinks. The left-out ids feed the
+    // legend's list; they stay in inAnyRing so they never pose as ring 2.
     const ring1Eligible = ring1All.filter(id => !isHidden(id));
     let ring1 = ring1Eligible;
+    let ring1Left: string[] = [];
     if (ring1Eligible.length > ring1Cap) {
       const pool = new Set<string>([centerEl.id, ...ring1Eligible]);
-      const score = new Map<string, number>();
+      const linked = new Map<string, number>();
+      const near = new Map<string, number>();
       for (const id of ring1Eligible) {
-        let s = 0;
-        for (const adj of undirected(id)) if (pool.has(adj) && adj !== id) s++;
-        score.set(id, s);
+        const ends = undirected(id);
+        linked.set(id, new Set(ends).size);
+        near.set(id, ends.filter(adj => pool.has(adj) && adj !== id).length);
       }
-      ring1 = [...ring1Eligible]
-        .sort((a, b) => (score.get(b) ?? 0) - (score.get(a) ?? 0))
-        .slice(0, ring1Cap);
+      const ranked = [...ring1Eligible]
+        .sort((a, b) => linked.get(b)! - linked.get(a)! || near.get(b)! - near.get(a)!);
+      ring1 = ranked.slice(0, ring1Cap);
+      ring1Left = ranked.slice(ring1Cap);
     }
-    const ring1Omitted = ring1Eligible.length - ring1.length;
+    const ring1Omitted = ring1Left.length;
     const rings: string[][] = [[centerEl.id], ring1];
 
     for (let depth = 2; depth <= effectiveHop; depth++) {
@@ -820,8 +827,8 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
 
     // Legend for the muted half of the ring: one quiet line, only
     // when backlinks are on the canvas, so a first-time reader has the key
-    // without a settings trip. Pointer-events off; it is not a control.
-    // The same line carries the ring-1 cap's left-out count.
+    // without a settings trip. Pointer-events off, but for the ring-1 cap's
+    // left-out count at its end: that is a press, and names them.
     const backlinkCount = nodes.filter(n => n.isBacklink).length;
     if (backlinkCount > 0 || ring1Omitted > 0) {
       const legend = document.createElement('div');
@@ -832,9 +839,13 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
           `<span>${backlinkCount} link${backlinkCount === 1 ? '' : 's'} here</span>`
         : '')
         + (ring1Omitted > 0
-          ? `<span class="atlas-context-graph-legend-more">+${ring1Omitted} more not shown</span>`
+          ? `<button type="button" class="atlas-context-graph-legend-more" aria-expanded="false">+${ring1Omitted} more not shown</button>`
           : '');
       host.appendChild(legend);
+      legend.querySelector('button')?.addEventListener('click', e => {
+        e.stopPropagation();
+        toggleLeftOut(e.currentTarget as HTMLButtonElement, ring1Left.map(id => byId.get(id)).filter((el): el is Element => !!el));
+      });
     }
 
     // Recent-centers breadcrumb — only renders when we've recentered away from
@@ -853,6 +864,58 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     // Notify the orchestrator about the new present-types set so its toolbar
     // can render the matching chips.
     onRender?.(presentTypes);
+  }
+
+  /** The names the ring's cap left out, over the legend; each opens its element's page. */
+  function toggleLeftOut(press: HTMLButtonElement, left: readonly Element[]): void {
+    if (closeLeftOut()) return;
+    const list = document.createElement('div');
+    list.className = 'atlas-context-graph-more-list';
+    list.setAttribute('role', 'group');
+    list.setAttribute('aria-label', 'More not shown');
+    const row = (el: Element): string => `<button type="button" data-more-id="${escapeText(el.id)}">`
+      + `<span class="material-symbols-outlined" aria-hidden="true">${escapeText(ELEMENT_ICONS[el.type] ?? 'category')}</span>`
+      + `<bdi>${escapeText(nameOrUnnamed(el, { start: true }))}</bdi></button>`;
+    const rest = left.length - LEFT_OUT_FIRST;
+    list.innerHTML = left.slice(0, LEFT_OUT_FIRST).map(row).join('')
+      + (rest > 0 ? `<button type="button" data-more-rest>Show the other ${rest}</button>` : '');
+    list.addEventListener('click', e => {
+      e.stopPropagation();
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+      if (!btn) return;
+      if (btn.dataset.moreId) {
+        const worldId = getState().active?.worldId;
+        if (worldId) navigate(elementHash(worldId, btn.dataset.moreId));
+        return;
+      }
+      btn.insertAdjacentHTML('beforebegin', left.slice(LEFT_OUT_FIRST).map(row).join(''));
+      const next = list.children[LEFT_OUT_FIRST] as HTMLElement | undefined;
+      btn.remove();
+      next?.focus();
+    });
+    // Its own scroll, not the Web's zoom.
+    list.addEventListener('wheel', e => e.stopPropagation());
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      closeLeftOut();
+      press.focus();
+    };
+    list.addEventListener('keydown', onKey);
+    press.onkeydown = onKey;
+    host.appendChild(list);
+    press.setAttribute('aria-expanded', 'true');
+  }
+
+  /** True when there was a list to close. */
+  function closeLeftOut(): boolean {
+    const list = host.querySelector('.atlas-context-graph-more-list');
+    if (!list) return false;
+    list.remove();
+    const press = host.querySelector<HTMLButtonElement>('.atlas-context-graph-legend-more');
+    press?.setAttribute('aria-expanded', 'false');
+    if (press) press.onkeydown = null;
+    return true;
   }
 
   function paint(
@@ -1265,6 +1328,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       return;
     }
     if (!isBackgroundTarget(e.target)) return;
+    if (closeLeftOut()) return;
     onSelect(null);
   });
 

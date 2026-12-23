@@ -90,6 +90,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'A long paste made the box grow and pushed the button under it out of sight. The box now keeps its height and scrolls inside, and you can drag it taller.',
         tags: ['import'],
       },
+      {
+        id: 'web-more-not-shown',
+        title: 'See who a picture leaves out',
+        body: 'A picture with many neighbours draws some and counts the rest. That count is now a button that lists them, and each name opens its element. The ones drawn are now those with the most links in your whole world.',
+        tags: ['home'],
+      },
     ],
   },
   {

@@ -14971,6 +14971,60 @@ a.atlas-share-map-pin { cursor: pointer; }
   pointer-events: none;
   z-index: 2;
 }
+.atlas-context-graph-legend-more {
+  pointer-events: auto;
+  padding: 2px 4px;
+  margin: -2px 0;
+  border: 0;
+  background: none;
+  color: var(--atlas-accent-text);
+  font: inherit;
+  cursor: pointer;
+}
+.atlas-context-graph-legend-more:hover { text-decoration: underline; }
+/* The left-out names, over the legend, scrolling inside the picture. */
+.atlas-context-graph-more-list {
+  position: absolute;
+  left: 8px;
+  bottom: 30px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  max-width: min(300px, calc(100% - 16px));
+  max-height: calc(100% - 40px);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--atlas-divider-strong);
+  border-radius: 6px;
+  background: var(--atlas-bg-raised);
+  cursor: default;
+}
+.atlas-context-graph-more-list button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--atlas-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.atlas-context-graph-more-list button:hover { background: var(--atlas-bg-hover); }
+.atlas-context-graph-more-list .material-symbols-outlined { flex: none; font-size: 16px; color: var(--atlas-text-muted); }
+@media (pointer: coarse), (max-width: 760px) {
+  .atlas-context-graph-legend:has(.atlas-context-graph-legend-more) { bottom: 0; }
+  .atlas-context-graph-legend-more { min-height: 40px; margin: 0; padding: 0 10px 0 4px; font-size: 12px; }
+  .atlas-context-graph-more-list { bottom: 42px; max-height: calc(100% - 50px); }
+  .atlas-context-graph-more-list button { min-height: 40px; }
+}
 .atlas-context-graph-legend-swatch {
   width: 10px;
   height: 10px;
