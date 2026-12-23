@@ -43,6 +43,7 @@ import { buildFailureDetails } from '../core/problems';
 import { PlainError } from '../core/plain-error';
 import { isWorldFile, openWorldFileFrom, startsLikeWorldFile, WORLD_FILE_ACCEPT } from '../ui/open-world-file';
 import { downloadWorldFromClick } from '../ui/download-world';
+import { mayCopy } from '../ui/hidden-copy-modal';
 import { filesWhereOf } from '../core/browser-worlds';
 import { forPointer } from '../core/pointer';
 import { appWords } from '../core/app-words';
@@ -804,6 +805,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const checked = Array.from(exportMount.querySelectorAll<HTMLInputElement>('.atlas-import-type-row input'))
       .filter(c => c.checked).map(c => c.value as ElementType);
     const all = exportMount.querySelectorAll('.atlas-import-type-row input').length;
+    if (!await mayCopy(activeElements().filter(e => checked.includes(e.type)))) return;
     try {
       const data = await buildWorldExport(store, {
                 types: checked.length === all ? undefined : new Set(checked),
@@ -835,6 +837,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const checked = Array.from(exportMount.querySelectorAll<HTMLInputElement>('.atlas-import-type-row input'))
       .filter(c => c.checked).map(c => c.value as ElementType);
     const all = exportMount.querySelectorAll('.atlas-import-type-row input').length;
+    if (!await mayCopy(activeElements().filter(e => checked.includes(e.type)), 'Copy it')) return;
     // Reading the world and writing the clipboard fail for different reasons,
     // and a clipboard refusal must not be worded as a folder problem.
     let data: Awaited<ReturnType<typeof buildWorldExport>>;

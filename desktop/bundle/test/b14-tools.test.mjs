@@ -40,10 +40,16 @@ const WHOLE = archive([['./', '', '5'], ['./index.html', '<!doctype html>a tool'
 const ALTERED = Buffer.from(WHOLE);
 ALTERED[ALTERED.length >> 1] ^= 0x01;
 
-/** The archive answered from this computer, and how often it was asked for. */
-async function served(bytes, f) {
+/** The archive answered from this computer, and how often it was asked for; `first`: what the first askings get in its place. */
+async function served(bytes, f, first = []) {
   let asked = 0;
-  const s = createServer((_, res) => { asked++; if (bytes) res.end(bytes); else res.writeHead(404).end(); });
+  const s = createServer((_, res) => {
+    const instead = first[asked++];
+    if (instead === 'dropped') res.destroy();
+    else if (instead === 'cut') { res.writeHead(200, { 'Content-Length': WHOLE.length }); res.write(WHOLE.subarray(0, 20), () => res.destroy()); }
+    else if (instead) res.writeHead(instead).end();
+    else if (bytes) res.end(bytes); else res.writeHead(404).end();
+  });
   await new Promise((r) => s.listen(0, '127.0.0.1', r));
   try { return await f(`http://127.0.0.1:${s.address().port}/lens.tar.gz`, () => asked); } finally { s.close(); }
 }
@@ -114,6 +120,25 @@ test('B14: an archive that is not there stops it, and says how to build without 
   }));
   const gone = join(dir, 'not-there.tar.gz');
   await assert.rejects(archiveOf(tool(), { ...at, env: { [VARIABLE]: gone } }), (e) => e.message.includes(VARIABLE) && e.message.includes(gone));
+});
+
+test('B14: a connection that fails and a server\'s own fault are tried again, three times in all; a no and another archive are not', async () => {
+  const waits = [1, 1];
+  const once = { ...fresh(), env: {}, waits };
+  for (const first of [[503, 502], ['dropped', 'dropped'], ['cut', 500]]) {
+    await served(WHOLE, async (address, asked) => {
+      assert.deepEqual(await archiveOf(tool(address), { ...fresh(), env: {}, waits }), WHOLE);
+      assert.equal(asked(), 3, String(first));
+    }, first);
+  }
+  for (const [first, why] of [[[503, 503, 503], /HTTP 503/], [['dropped', 'dropped', 'dropped'], /could not be fetched/]]) {
+    await served(WHOLE, async (address, asked) => {
+      await assert.rejects(archiveOf(tool(address), once), why);
+      assert.equal(asked(), 3, 'never a fourth');
+    }, first);
+  }
+  await served(null, async (address, asked) => { await assert.rejects(archiveOf(tool(address), once), /HTTP 404/); assert.equal(asked(), 1); });
+  await served(ALTERED, async (address, asked) => { await assert.rejects(archiveOf(tool(address), once), bothNamed); assert.equal(asked(), 1); });
 });
 
 test('B14: an entry that is a link, or whose path leaves the folder, is refused', () => {

@@ -29,9 +29,21 @@
   // ---- the open world ----
   const keyOf = (a) => JSON.stringify([a.state, a.world ?? null, a.stamp ?? null]);
   /** Whether every file came with its bytes. A file let go again leaves the stamp as it was, so an answer
-   *  with one missing is never the last word: the next look reads again. */
+   *  with one missing is read again at the next look, until it was read three times and the first of them is
+   *  a minute old: a file held for a while comes in, and one that can never be read does not make every look
+   *  read the whole world for ever. */
   const whole = (a) => !a.files || a.files.every((f) => f.bytes);
-  /** The last whole answer the tool was given, as `tool_stamp` would name it; null when it has none. */
+  const READINGS = 3;
+  const HELD_MS = 60_000;
+  /** The readings one after another that ended with this stamp and a file missing, and when the first did. */
+  let short = { key: null, n: 0, since: 0 };
+  const settles = (a) => {
+    const key = keyOf(a);
+    if (whole(a)) { short = { key: null, n: 0, since: 0 }; return key; }
+    short = short.key === key ? { ...short, n: short.n + 1 } : { key, n: 1, since: Date.now() };
+    return short.n >= READINGS && Date.now() - short.since >= HELD_MS ? key : null;
+  };
+  /** The last answer the tool was given that stands, as `tool_stamp` would name it; null when it has none. */
   let given = null;
   let asking = null;
 
@@ -45,7 +57,7 @@
   };
   const world = () => {
     const mine = invoke('tool_world').then(unpack).then(
-      (a) => { if (asking === mine) given = whole(a) ? keyOf(a) : null; return a; },
+      (a) => { if (asking === mine) given = settles(a); return a; },
       (e) => { if (asking === mine) given = null; throw e; },
     );
     asking = mine;

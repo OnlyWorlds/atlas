@@ -505,7 +505,8 @@ async function turnTo(id: string, byPointer: boolean) {
   ui.tabStop = id;
   drawNow();
   try {
-    await call('panel_tab', { id });
+    // presses sent close together may reach the shell in another order: it is told theirs
+    await call('panel_tab', { id, page: performance.timeOrigin, turn: mine });
     if (mine === turns && !byPointer && id !== 'atlas') ui.tabOpened = id;
     if (byPointer && mine === turns) await call('panel_focus_atlas', {});
   } catch (e) {
@@ -801,6 +802,14 @@ document.addEventListener('keydown', (e) => {
 (window as unknown as { __owFocusBack: () => void }).__owFocusBack = () => {
   const el = lastFocus && lastFocus.isConnected ? lastFocus : elRow.querySelector<HTMLElement>('[role="tab"][tabindex="0"]') ?? presses()[0];
   el?.focus();
+};
+/** A tool that was on has stopped: focus on its tab, which the row says to press again. */
+(window as unknown as { __owFocusTab: (id: string) => void }).__owFocusTab = (id) => {
+  const el = elRow.querySelector<HTMLElement>(`[role="tab"][data-v="${CSS.escape(id)}"]`);
+  if (!el) return;
+  ui.tabStop = id;
+  el.focus();
+  draw();
 };
 
 window.addEventListener('resize', () => draw());

@@ -255,9 +255,8 @@ fn main() {
                 }
                 WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } | WindowEvent::Moved(_) | WindowEvent::Focused(_) => {
                     shell::place(window.app_handle());
-                    // the window came to the front: a tool that is on looks at the open world again
                     if let WindowEvent::Focused(true) = event {
-                        tools::look_again(window.app_handle());
+                        tools::came_to_front(window.app_handle());
                     }
                 }
                 _ => {}

@@ -2,7 +2,8 @@
 // tool's own repository releases from a tag, fetched as node.exe is fetched (service/scripts/
 // fetch-node.mjs): used only when its SHA-256 is the one tools.json keeps, the cached copy checked the
 // same way each time, and unpacked into out/tools/<id>/, which the shell's build carries in the program.
-// An archive that cannot be had, or is another one, stops the build: no app is built with an empty tab.
+// An archive that cannot be had, in three tries, or is another one, at once, stops the build: no app is built
+// with an empty tab.
 //
 //   node scripts/tools.mjs                      fetch, check and unpack every tool of tools.json
 //   OW_TOOL_ARCHIVE_<ID>=<path>                 a local copy of that tool's archive in place of the
@@ -52,8 +53,27 @@ export function filesOf(archive) {
   return files;
 }
 
+/**
+ * What an address answers: its bytes, or its status when that is a no. A connection that fails, on the way
+ * too, and a server's own fault (5xx) are tried again after each of `waits`, in ms.
+ */
+async function fetched(address, waits) {
+  for (let i = 0; ; i++) {
+    let r, failed;
+    try {
+      r = await fetch(address);
+      if (r.ok) return { bytes: Buffer.from(await r.arrayBuffer()) };
+      await r.body?.cancel();
+      if (r.status < 500) return { status: r.status };
+    } catch (e) { failed = e; }
+    if (i >= waits.length) { if (failed) throw failed; return { status: r.status }; }
+    console.error(`${address}: ${failed ? failed.cause?.code ?? failed.message : `HTTP ${r.status}`}; asked again in ${waits[i]} ms`);
+    await new Promise((done) => setTimeout(done, waits[i]));
+  }
+}
+
 /** The tool's archive, its hash checked: the local copy the variable names, the cached one, or fetched. */
-export async function archiveOf(tool, { env = process.env, cache = join(DESKTOP, 'out', 'tools-cache') } = {}) {
+export async function archiveOf(tool, { env = process.env, cache = join(DESKTOP, 'out', 'tools-cache'), waits = [2000, 10000] } = {}) {
   const local = env[variableOf(tool.id)];
   const kept = join(cache, `${tool.id}-${tool.sha256}.tar.gz`);
   const stop = (why) => new Error(`${tool.title} is carried in a tab of the app, and ${why} The build stops here, so no app is built with an empty tab.`);
@@ -68,9 +88,9 @@ export async function archiveOf(tool, { env = process.env, cache = join(DESKTOP,
   }
   if (existsSync(kept)) return trust(readFileSync(kept), `the cached archive (${kept})`);
   let r;
-  try { r = await fetch(tool.archive); } catch (e) { throw stop(`its archive could not be fetched from ${tool.archive} (${e.cause?.code ?? e.message}).`); }
-  if (!r.ok) throw stop(`its archive is not at ${tool.archive} (HTTP ${r.status}). It is a release of the tool's own repository; to build before that release is out, name a local copy: ${variableOf(tool.id)}=<path>.`);
-  const bytes = trust(Buffer.from(await r.arrayBuffer()), `the archive at ${tool.archive}`);
+  try { r = await fetched(tool.archive, waits); } catch (e) { throw stop(`its archive could not be fetched from ${tool.archive} (${e.cause?.code ?? e.message}).`); }
+  if (!r.bytes) throw stop(`its archive is not at ${tool.archive} (HTTP ${r.status}). It is a release of the tool's own repository; to build before that release is out, name a local copy: ${variableOf(tool.id)}=<path>.`);
+  const bytes = trust(r.bytes, `the archive at ${tool.archive}`);
   mkdirSync(cache, { recursive: true });
   writeFileSync(kept + '.part', bytes);
   renameSync(kept + '.part', kept);
