@@ -697,8 +697,10 @@ fn own_rules(view: &Webview, t: &'static Tool, making: u64) -> bool {
             args.SetCancel(true)?;
             let mut uri = windows_core::PWSTR::null();
             args.Uri(&mut uri)?;
+            let mut cancelled = windows_core::BOOL::default();
+            args.Cancel(&mut cancelled)?;
             if let Ok(u) = Url::parse(&webview2_com::take_pwstr(uri)) {
-                shell::log_navigation("tool-program-refused", &u);
+                shell::log_navigation(if cancelled.as_bool() { "tool-program-refused" } else { "tool-program-asked" }, &u);
             }
             Ok(())
         }));

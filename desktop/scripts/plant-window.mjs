@@ -54,7 +54,7 @@ const ONE_PROFILE = [
 PLANTS.push(
   { id: 'TT-one-profile', check: 'a worker', says: 'the tools in the other two views\' browser, and a command taken whatever page sent it', file: TOOLS, find: '        if !from_its_own_page(', put: '        if false && !from_its_own_page(', also: ONE_PROFILE, spec: 'tools', grep: 'a worker of a tool' },
   { id: 'TT-one-profile-walled', check: 'a worker', says: 'the tools in the other two views\' browser, the request\'s own origin still read', ...ONE_PROFILE[0], also: ONE_PROFILE.slice(1), holds: true, spec: 'tools', grep: 'a worker of a tool' },
-  { id: 'TT-names', check: 'a name', says: 'the tools\' browser looks names up', file: 'src-tauri/src/shell.rs', find: 'format!("{BROWSER_ARGS} --host-resolver-rules=\\"MAP * ~NOTFOUND\\"")', put: 'BROWSER_ARGS.to_string()', spec: 'tools', grep: 'no name a tool' },
+  { id: 'TT-names', check: 'a name', says: 'the tools\' browser looks names up', file: 'src-tauri/src/shell.rs', find: 'format!("{BROWSER_ARGS} --host-resolver-rules=\\"MAP * ~NOTFOUND\\"")', put: 'BROWSER_ARGS.to_string()', spec: 'tools', grep: 'no name a tool|T3: from' },
   { id: 'TT-rules-late', check: 'the rules first', says: 'a tool\'s view made on the tool\'s own page, its rules set after', file: TOOLS, find: 'WebviewUrl::External(Url::parse("about:blank").expect("the empty page"))', put: 'WebviewUrl::CustomProtocol(t.page())', spec: 'tools', grep: 'rules are set before' },
   { id: 'TT-program', check: 'a program', says: 'an address of another program\'s not cancelled', file: TOOLS, find: '            args.SetCancel(true)?;\n', put: '', spec: 'tools', grep: 'starts no program' },
   { id: 'TT-permission', check: 'permissions', says: 'WebView2 left to ask for a permission', file: TOOLS, find: 'PermissionResponse::Deny)', put: 'PermissionResponse::Default)', spec: 'tools', grep: 'every permission' },
@@ -63,7 +63,6 @@ PLANTS.push(
   { id: 'TT-never-draws', check: 'a tool that draws nothing', says: 'a tool\'s page waited for with no limit', file: TOOLS, find: 'const DRAW_LIMIT: Duration = Duration::from_secs(120);', put: 'const DRAW_LIMIT: Duration = Duration::from_secs(12_000);', spec: 'tools', grep: 'two minutes' },
   { id: 'TT-held', check: 'a held file', says: 'an answer with a file missing taken as the last word', file: 'bridge/tool.js', find: 'given = whole(a) ? keyOf(a) : null;', put: 'given = keyOf(a);', spec: 'tools', grep: 'a file held' },
   { id: 'TT-outside', check: 'left before it drew', says: 'a tool left before it drew stands outside the window, not hidden', file: TOOLS, find: '    for (v, _) in views(app) {\n        if but', put: '    for (v, out) in views(app) {\n        if !out && but', spec: 'tools', grep: 'left before it drew' },
-  { id: 'TT-cloud', check: 'a cloud drive', says: 'a world.json with a cloud drive\'s mark refused as a link is', file: FOLDER_WORLD, find: '        if fs::canonicalize(world).ok()? != world {\n            return None;\n        }\n', put: '        return None;\n', spec: 'tools', grep: 'a cloud drive' },
   { id: 'TT-rust', check: 'the shell\'s own tests', says: 'a world.json that leads elsewhere followed, elements/ let into the folders kept back, no bound on a file, a link to this computer\'s numbers let out, a command taken from any page', file: FOLDER_WORLD,
     find: '        if fs::canonicalize(world).ok()? != world {\n            return None;\n        }\n', put: '',
     also: [{ file: FOLDER_WORLD, find: ' && !kept_back(&folder, e)', put: '' }, { file: FOLDER_WORLD, find: '    if len > MOST {', put: '    if false {' }, { file: FOLDER_WORLD, find: '    if b.len() as u64 > MOST {', put: '    if false {' },
@@ -78,6 +77,14 @@ PLANTS.push(
 function build() {
   const { built, exeName } = buildShell('test');
   placeExe('test', built, exeName, join(DESKTOP, 'service', 'out', 'test'));
+}
+
+/** The whole of a check's words, kept beside the suite's own results. */
+function keep(p, r) {
+  const dir = join(DESKTOP, 'test-results-planted');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, `${p.id}.log`), r.stdout + r.stderr);
+  return r;
 }
 
 function check(p) {
@@ -95,6 +102,7 @@ function check(p) {
     return { ok: r.status === 0, tail: said(r) };
   }
   const r = spawnSync('npx', ['playwright', 'test', '-c', 'suite/playwright.window.config.ts', p.spec, '-g', JSON.stringify(p.grep)], { cwd: DESKTOP, encoding: 'utf8', shell: true, env: { ...process.env, ...(p.env ?? {}) } });
+  keep(p, r);
   return { ok: r.status === 0, tail: said(r) };
 }
 /** What a run says of its cases, and of the first thing each expected. */

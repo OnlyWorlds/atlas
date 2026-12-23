@@ -839,19 +839,29 @@ test('a worker of a tool\'s is never taken for another view: each command it sen
   server.on('connection', () => heard.push('a connection'));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const site = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const script = '/assets/' + readdirSync(join(DESKTOP, 'out', 'tools', 'little-lens', 'assets')).find((f) => /worker.*\.js$/.test(f))!;
+  // the tool's own scripts, the worker's first: a service worker is made of whichever runs as one
+  const scripts = readdirSync(join(DESKTOP, 'out', 'tools', 'little-lens', 'assets')).filter((f) => f.endsWith('.js')).sort((a, b) => Number(b.includes('worker')) - Number(a.includes('worker'))).map((f) => '/assets/' + f);
   const said: Record<string, Record<string, number>> = {};
   for (const kind of ['shared_worker', 'service_worker'] as const) {
-    const made = await lens.evaluate(async ([kind, script]) => {
-      if (kind === 'shared_worker') { (window as any).__w = new SharedWorker(script, { type: 'module' }); return 'made'; }
-      return navigator.serviceWorker.register(script, { type: 'module' }).then(() => 'made', (e) => `refused: ${e.message}`);
-    }, [kind, script] as const);
+    const made = await lens.evaluate(async ([kind, scripts]) => {
+      if (kind === 'shared_worker') { (window as any).__w = new SharedWorker(scripts[0], { type: 'module' }); return 'made'; }
+      let why = '';
+      for (const s of scripts) {
+        try { await navigator.serviceWorker.register(s, { type: 'module' }); return 'made'; } catch (e: any) { why = `refused: ${e.message}`; }
+      }
+      return why;
+    }, [kind, scripts] as const);
     if (made !== 'made') { said[kind] = { [made]: 1 }; continue; }
     const w = await inWorker(kind);
     const all: Record<string, number> = {};
-    for (const cmd of ['panel_state', 'window_focus_other', 'pick_folder', 'shell_leave', 'panel_stop']) for (let i = 0; i < 10; i++) {
-      const a = `${cmd}: ${await w.run(command(cmd))}`;
-      all[a] = (all[a] ?? 0) + 1;
+    // with the tool on, then with Atlas on and the tool hidden
+    for (const tab of ['little-lens', 'atlas']) {
+      await at.press(tab);
+      await isShown(at, tab === 'atlas' ? 'atlas' : 'tool');
+      for (const cmd of ['panel_state', 'window_focus_other', 'pick_folder', 'shell_leave', 'panel_stop']) for (let i = 0; i < 10; i++) {
+        const a = `${cmd}: ${await w.run(command(cmd))}`;
+        all[a] = (all[a] ?? 0) + 1;
+      }
     }
     all['web: ' + await w.run(`Promise.all([fetch('${site}/?FETCH').then(() => 'sent', () => 'refused'), new Promise((r) => { try { const s = new WebSocket('${site.replace('http', 'ws')}/?SOCKET'); s.onopen = () => r('sent'); s.onerror = () => r('refused'); } catch { r('refused'); } })]).then(String)`)] = 1;
     w.close();
@@ -864,7 +874,7 @@ test('a worker of a tool\'s is never taken for another view: each command it sen
   expect(said.shared_worker, 'the worker ran').toHaveProperty('web: refused,refused');
   expect(heard, 'nothing of the workers\' arrived').toEqual([]);
   // the app still stands as it did
-  expect((await panelState(at.w.chrome)).tab).toBe('little-lens');
+  expect((await panelState(at.w.chrome)).tab).toBe('atlas');
 });
 
 /** A network log of the browser's: every event that names `needle`, by its kind and its source's kind. */
@@ -968,14 +978,19 @@ test('a tool starts no program of this computer, pressed or not', async () => {
   };
   await unpressed(lens, roads, 'unpressed');
   await lens.evaluate(roads, 'pressed');
-  // and by the debugging port's own hand, which asks no leave of the page: a frame sent there
+  const refused = () => logLines(join(at.w.app.dataDir, 'navigation.log')).filter((l) => l.includes('ms-settings'));
+  console.log(`addresses of a program, with every wall up: ${JSON.stringify(refused())}`);
+  // the wall behind them: with the page's policy put aside by the debugging port, a frame's address reaches
+  // WebView2's own handling of such an address, and is cancelled there
   const cdp = await lens.context().newCDPSession(lens);
-  await lens.evaluate(() => { const f = document.createElement('iframe'); f.name = 'sent'; document.body.appendChild(f); });
-  const { frameTree } = await cdp.send('Page.getFrameTree');
-  for (const f of frameTree.childFrames ?? []) await Promise.race([cdp.send('Page.navigate', { url: 'ms-settings:by-hand', frameId: f.frame.id }).catch(() => {}), sleep(1500)]);
-  await Promise.race([cdp.send('Page.navigate', { url: 'ms-settings:by-hand-top' }).catch(() => {}), sleep(1500)]);
+  await cdp.send('Page.enable');
+  await cdp.send('Page.setBypassCSP', { enabled: true });
+  await lens.reload();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  await lens.evaluate(() => { const f = document.createElement('iframe'); f.src = 'ms-settings:behind'; document.body.appendChild(f); });
+  await expect.poll(refused, { timeout: 10000 }).toContain('tool-program-refused ms-settings:behind');
   await sleep(1500);
-  const log = logLines(join(at.w.app.dataDir, 'navigation.log')).filter((l) => l.includes('ms-settings'));
+  const log = refused();
   console.log(`addresses of a program: ${JSON.stringify(log)}; windows ${JSON.stringify(shownWindows())}`);
   expect(shownWindows(), 'no window or question of it').toEqual(before);
   expect(logLines(join(at.w.app.dataDir, 'opened.log'))).toEqual([]);
@@ -1173,11 +1188,13 @@ test('a world in a cloud drive\'s folder, each file with the drive\'s own mark, 
   const marked = script('mark');
   console.log(marked.stdout.trim() + marked.stderr.trim());
   try {
-    expect(marked.stdout, 'world.json carries the mark').toMatch(/^world\.json: 0x00000000 tag=.*0x9000[0-9a-f]01a/m);
+    expect(marked.stdout, 'world.json carries the mark').toMatch(/^world\.json: 0x00000000 attributes=\S+ tag=.*0x9000[0-9a-f]01a/m);
     await at.press('little-lens');
     const lens = await at.lens();
     await expect(worldName(lens)).toHaveText('Saltmere Isles');
     expect((await counted(lens)).all).toBe(ELEMENTS.length);
+    const still = spawnSync('fsutil', ['reparsepoint', 'query', join(root, 'world.json')], { encoding: 'utf8', windowsHide: true }).stdout;
+    expect(still, 'the mark was there all the while').toMatch(/0x9000[0-9a-f]01a/);
   } finally {
     await leaveTools();
     await at.w.app.kill();

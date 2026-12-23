@@ -33,7 +33,8 @@ if ($Action -eq 'mark') {
     $fid = [Text.Encoding]::UTF8.GetBytes($i.Name)
     $r = [Cf]::CfConvertToPlaceholder($h, $fid, $fid.Length, 1, [IntPtr]::Zero, [IntPtr]::Zero)
     [void][Cf]::CloseHandle($h)
-    "{0}: 0x{1:X8} tag={2}" -f $i.Name, $r, ((fsutil reparsepoint query $i.FullName 2>&1 | Select-String 'Reparse Tag Value') -join '')
+    # the attributes as this program is shown them
+    "{0}: 0x{1:X8} attributes=0x{3:X} tag={2}" -f $i.Name, $r, ((fsutil reparsepoint query $i.FullName 2>&1 | Select-String 'Reparse Tag Value') -join ''), [int](Get-Item -Force $i.FullName).Attributes
   }
   exit 0
 }

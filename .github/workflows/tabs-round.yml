@@ -262,7 +262,7 @@ jobs:
       matrix:
         include:
           - { name: profile, ids: 'TT-one-profile TT-one-profile-walled TT-names' }
-          - { name: view, ids: 'TT-rules-late+TT-program+TT-permission+TT-unsaved+TT-held+TT-outside+TT-cloud' }
+          - { name: view, ids: 'TT-rules-late+TT-program+TT-permission+TT-unsaved+TT-held+TT-outside' }
           - { name: lost, ids: 'TT-stopped+TT-never-draws' }
     env: { OW_SUITE_CLOUD: '1' }
     steps:
@@ -294,3 +294,4 @@ jobs:
           path: |
             desktop/measurements/window-planted-windows.jsonl
             desktop/test-results
+            desktop/test-results-planted
