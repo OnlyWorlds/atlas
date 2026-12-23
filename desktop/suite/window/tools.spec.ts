@@ -1,0 +1,1442 @@
+/**
+ * The tools in tabs, on the window's test build, hidden, over its debugging port: Little Lens beside
+ * Atlas on the folder world Atlas has open. What each case breaks is in its name; its control, in it.
+ *
+ * What needs a build with a part taken out is planted by a second build and read here all the same
+ * (OW_SUITE_TEST_EXE): the case that reads it says so.
+ */
+import { test, expect, type Browser, type Page } from 'playwright/test';
+import { createSocket } from 'node:dgram';
+import { createServer } from 'node:http';
+import { chromium } from 'playwright/test';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { closeWindowOf, NEEDS_VISIBLE, PORT, PORT_MAX_MS, sleep, TOOLS_PORT, VISIBLE } from '../lib/app';
+import { holdFile } from '../lib/hold';
+import { DESKTOP, readLaunch } from '../lib/launch-md';
+import { logLines } from '../lib/log-lines';
+import { freshAtlas, gotoWriting } from '../lib/world';
+import { cleanupAll, endView, frontWindow, homeFolder, keyboardAt, leaveTools, openWindow, panelState, ready, realKey, sandbox, setClientSize, toFront, toolsBrowser, viewRects, watchTurns, windowHandle, type Win } from './lib';
+
+test.beforeAll(ready);
+test.afterEach(cleanupAll);
+
+const LENS = 'http://owtool-little-lens.localhost';
+const PRACTICE = join(DESKTOP, 'service', 'test', 'fixtures', 'practice-world');
+/** The types Little Lens never draws: map space. A Zone is drawn. */
+const MAP_TYPES = ['map', 'pin', 'marker'];
+const id = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+
+type El = Record<string, unknown> & { id: string; name: string };
+/** A small world of our own: people who know each other, a place, a lens, and a book to write in. */
+const ELEMENTS: Array<[string, El]> = [
+  ['character', { id: id(1), name: 'Ada Vane', description: Array.from({ length: 60 }, (_, i) => `Line ${i} of the log.`).join('\n\n'), location: id(10), friends: [id(2), id(3)] }],
+  ['character', { id: id(2), name: 'Bram Holt', description: 'Keeps the lighthouse. [Read more](https://example.com/bram?x=1), or [this computer](http://localhost:9/x).', friends: [id(1)] }],
+  ['character', { id: id(3), name: 'Cleo Marsh', description: 'Sails at night.', location: id(10) }],
+  ['location', { id: id(10), name: 'Saltmere', description: 'A harbour town.' }],
+  ['construct', { id: id(20), name: 'Around Ada', supertype: 'Lens', characters: [id(1)], x_lens: { depth: 1 } }],
+  ['narrative', { id: id(30), name: 'The Log', supertype: 'Book', story: 'How it began.', characters: [id(1)] }],
+];
+function writeWorld(folder: string, worldId: string, name: string, elements = ELEMENTS, world: Record<string, unknown> = {}): string {
+  for (const [type, el] of elements) {
+    mkdirSync(join(folder, 'elements', type), { recursive: true });
+    writeFileSync(join(folder, 'elements', type, `${el.name.toLowerCase().replace(/ /g, '-')}--${el.id.slice(-8)}.json`), JSON.stringify({ type, ...el }, null, 2) + '\n');
+  }
+  writeFileSync(join(folder, 'world.json'), JSON.stringify({ id: worldId, name, ...world }, null, 2) + '\n');
+  return folder;
+}
+
+/** The window, its home folder holding these worlds, each opened in Atlas by its folder's name. */
+interface At { w: Win; home: string; open(folder: string): Promise<string>; press(tab: string): Promise<void>; lens(ms?: number): Promise<Page> }
+async function start(name: string, worlds: Record<string, (folder: string) => void>, extra: Record<string, string> = {}): Promise<At> {
+  const sb = sandbox(name);
+  const grant = homeFolder(sb);
+  // where Atlas keeps its worlds inside the folder it is given
+  const home = join(grant, 'onlyworlds-atlas');
+  for (const [folder, make] of Object.entries(worlds)) make(join(home, folder));
+  const w = await openWindow(sb, { grant, waitService: false, env: extra });
+  await freshAtlas(w.atlas);
+  await w.atlas.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
+  const entries = () => w.atlas.evaluate(() => (window as any).__atlasTestApi.getState().registry.worlds.map((x: any) => ({ id: x.id, name: x.name, folder: x.folder?.folder_name })) as Array<{ id: string; name: string; folder: string }>);
+  await expect.poll(async () => (await entries()).map((e) => e.folder).sort(), { timeout: 30000 }).toEqual(Object.keys(worlds).sort());
+  return {
+    w, home,
+    async open(folder) {
+      const e = (await entries()).find((x) => x.folder === folder)!;
+      // by Atlas's own row for it, on the page or over the debugging port where a tool hides Atlas
+      await w.atlas.evaluate(async (i) => {
+        const row = () => document.querySelector<HTMLElement>(`div[data-world-id="${i}"] [data-role="open-world"]`);
+        if (!row()) document.querySelector<HTMLElement>('[data-action="mode-worlds"]')?.click();
+        for (let n = 0; n < 100 && !row(); n++) await new Promise((r) => setTimeout(r, 50));
+        row()!.click();
+      }, e.id);
+      // asked from outside, not by the page's frames (`waitWorld`): a view a tool hides makes none
+      await expect.poll(() => w.atlas.evaluate(() => { const a = (window as any).__atlasTestApi; return a?.getActiveStore() ? a.getState().active?.worldId : null; }), { timeout: 60000 }).toBe(e.id);
+      await expect.poll(async () => { const o = (await panelState(w.chrome)).open; return o?.entry === e.id && o.kind === 'folder' && Boolean(o.folder); }, { timeout: 30000, message: 'the shell knows the open folder' }).toBe(true);
+      return e.id;
+    },
+    async press(tab) { await w.chrome.locator(`#row [role="tab"][data-v="${tab}"]`).click(); },
+    lens: (ms) => lensPage(w, ms),
+  };
+}
+
+/**
+ * The tool's page. Making a web view takes what the computer gives it: 0.3 s as a rule, and 13 s and more on
+ * one under another program's load, where the app's own start takes as long. So the wait is the launch's own,
+ * a slow one is said, and one that never comes ends with what the row and the shell say of it.
+ */
+async function lensPage(w: Win, ms = PORT_MAX_MS): Promise<Page> {
+  const from = Date.now();
+  while (Date.now() - from < ms) {
+    // their own browser; the other two views' as well, for a build that puts the tools there
+    for (const p of [...((await toolsBrowser())?.contexts() ?? []), ...w.app.browser.contexts()].flatMap((c) => c.pages())) if (p.url().startsWith(LENS) && !p.isClosed()) {
+      if (Date.now() - from > 5000) console.log(`the tool's page came ${Date.now() - from} ms after the press: a slow one, not a lost one`);
+      return p;
+    }
+    await sleep(50);
+  }
+  const { tab, opening } = await panelState(w.chrome);
+  throw new Error(`no Little Lens page over the debugging port: ${JSON.stringify({ tab, opening, met: await w.chrome.evaluate(() => [...(window as any).__owMetCodes]), row: await w.chrome.locator('#row').innerText() })}`);
+}
+/**
+ * Which of the two views on the rectangle are shown, the tool's (on top) and Atlas's, read from outside:
+ * a page reached over the debugging port calls itself visible whatever its view is.
+ */
+async function shown(at: At): Promise<string> {
+  const { rect } = await panelState(at.w.chrome);
+  const on = viewRects(windowHandle(at.w.app.pid)).views.filter((v) => v.x === rect.x && v.y === rect.y && v.w === rect.width && v.h === rect.height);
+  if (on.length !== 2) return `${on.length} views on the rectangle`;
+  return on.map((v, i) => (v.shown ? ['tool', 'atlas'][i] : '')).filter(Boolean).join(' and ');
+}
+const isShown = (at: At, which: 'tool' | 'atlas') => expect.poll(() => shown(at), { timeout: PORT_MAX_MS }).toBe(which);
+const tabOf = async (at: At) => (await panelState(at.w.chrome)).tab as string;
+/** The world's name in Little Lens's head, and the name of the element whose page is open. */
+const worldName = (p: Page) => p.locator('.wname');
+const elementName = (p: Page) => p.locator('h1.ename > span').last();
+const words = async (p: Page) => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+/** The files of a world Little Lens could draw: one per element, map space aside. */
+const elementFiles = (folder: string) => readdirSync(join(folder, 'elements')).filter((t) => !MAP_TYPES.includes(t)).flatMap((t) => readdirSync(join(folder, 'elements', t)).filter((f) => f.endsWith('.json')));
+
+/** What the world's page counts: its elements, those it says it left out, and its reading aids. */
+async function counted(p: Page): Promise<{ all: number; left: number; aids: number; pills: string[]; files: string | null }> {
+  return p.evaluate(() => {
+    const text = document.body.innerText;
+    const left = /Left out: ([^.]*)\./.exec(text)?.[1] ?? '';
+    return {
+      all: Number(/^all (\d+)$/.exec((document.querySelector('.pill') as HTMLElement).innerText.trim())![1]),
+      left: [...left.matchAll(/\d+/g)].reduce((n, m) => n + Number(m[0]), 0),
+      aids: document.querySelectorAll('.aids a').length,
+      pills: [...document.querySelectorAll<HTMLElement>('.pill')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()),
+      files: /\d+ files? could not be read/.exec(text)?.[0] ?? null,
+    };
+  });
+}
+
+/** The same folder in the web tool, by its own "Open a world folder", in a browser of its own. */
+async function inTheWebTool<T>(folder: string, read: (p: Page) => Promise<T>): Promise<T> {
+  const root = join(DESKTOP, 'out', 'tools', 'little-lens');
+  const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
+  const server = createServer((req, res) => {
+    const f = join(root, new URL(req.url!, 'http://x').pathname.replace(/\/$/, '/index.html'));
+    if (!existsSync(f)) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { 'Content-Type': types[extname(f)] ?? 'application/octet-stream' }).end(readFileSync(f));
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    const p = await browser.newPage();
+    await p.goto(`http://127.0.0.1:${(server.address() as { port: number }).port}/`);
+    await p.locator('input[webkitdirectory]').setInputFiles(folder);
+    await p.locator('.pill').first().waitFor();
+    return await read(p);
+  } finally { await browser.close(); server.close(); }
+}
+
+test('T1: a folder world opens in Little Lens from its tab, no address tried but its own, and every element is counted', async () => {
+  const at = await start('t1', { practice: (f) => cpSync(PRACTICE, f, { recursive: true }) });
+  await at.open('practice');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  const tried: string[] = [];
+  const cdp = await lens.context().newCDPSession(lens);
+  cdp.on('Network.requestWillBeSent', (m) => tried.push(m.request.url));
+  await cdp.send('Network.enable');
+  await expect(worldName(lens)).toHaveText('Practice', { timeout: 20000 });
+  // read again from its first request on, with every request watched and the network off
+  await cdp.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await lens.reload();
+  await expect(worldName(lens)).toHaveText('Practice', { timeout: 20000 });
+  await lens.waitForTimeout(1500);
+  expect(tried.length).toBeGreaterThan(3);
+  expect([...new Set(tried)].filter((u) => !u.startsWith(LENS + '/') && !u.startsWith('http://ipc.localhost/')), 'addresses tried').toEqual([]);
+  const c = await counted(lens);
+  const files = elementFiles(join(at.home, 'practice'));
+  expect(c.files).toBeNull();
+  expect({ ...c, sum: c.all + c.left + c.aids }).toMatchObject({ sum: files.length });
+  const web = await inTheWebTool(join(at.home, 'practice'), counted);
+  expect(c).toEqual(web);
+  console.log(`T1: ${files.length} element files = ${c.all} drawn + ${c.left} left out + ${c.aids} reading aids; the web tool the same`);
+});
+
+/** The writing room open on the Log with the save wait set to a minute, and a line typed. */
+async function typeInAtlas(at: At, text: string): Promise<void> {
+  await at.w.atlas.evaluate(() => { (window as any).__atlasTestApi.getState().registry.sync_debounce_ms = 60_000; });
+  await gotoWriting(at.w.atlas, id(30));
+  await at.w.atlas.keyboard.press('Control+End');
+  await at.w.atlas.keyboard.type(text);
+}
+const logFile = (at: At, folder = 'salt') => join(at.home, folder, 'elements', 'narrative', readdirSync(join(at.home, folder, 'elements', 'narrative')).find((f) => f.includes('the-log'))!);
+
+test('T2: a line typed in Atlas with a minute\'s save wait, the tab pressed at once: it is there, on the same element, filter and lens', async () => {
+  const at = await start('t2', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  // a lens and a filter on the world's page, then the Log's own page
+  await lens.getByLabel('Lens', { exact: true }).selectOption({ label: 'Around Ada' });
+  await lens.getByLabel('Search name and description').fill('a');
+  await lens.evaluate((i) => { location.hash = `#/file/e/${i}`; }, id(30));
+  await expect(elementName(lens)).toHaveText('The Log');
+  const where = await lens.evaluate(() => location.hash);
+  await at.press('atlas');
+  await typeInAtlas(at, ' FIRST-LINE');
+  expect(readFileSync(logFile(at), 'utf8'), 'not on the disk yet').not.toContain('FIRST-LINE');
+  await at.press('little-lens');
+  await expect.poll(() => words(lens), { timeout: 5000 }).toContain('FIRST-LINE');
+  expect(await lens.evaluate(() => location.hash)).toBe(where);
+  await lens.goBack();
+  await expect(lens.getByLabel('Search name and description')).toHaveValue('a');
+  expect(await lens.getByLabel('Lens', { exact: true }).evaluate((s: HTMLSelectElement) => s.selectedOptions[0].label)).toBe('Around Ada');
+  await lens.goForward();
+  // the control: the flush taken out, the same press shows the old words
+  await at.press('atlas');
+  await at.w.atlas.evaluate(() => (window as any).__owShell.setLeaveFlush(async () => true));
+  await typeInAtlas(at, ' SECOND-LINE');
+  await at.press('little-lens');
+  await isShown(at, 'tool');
+  await lens.waitForTimeout(2500);
+  expect(await words(lens)).toContain('FIRST-LINE');
+  expect(await words(lens), 'the control: with no flush the line is not there').not.toContain('SECOND-LINE');
+});
+
+test('a save that hangs is said beside the tabs past its second, and once it lands the tool looks again', async () => {
+  const at = await start('late', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  await at.press('atlas');
+  // Atlas's own store, asked to write only once it is let go
+  await at.w.atlas.evaluate(() => (window as any).__owShell.setLeaveFlush(async () => {
+    await new Promise<void>((r) => { (window as any).__letGo = r; });
+    await (window as any).__atlasTestApi.getActiveStore().createElement('character', { name: 'Late Comer' });
+    return true;
+  }));
+  await at.press('little-lens');
+  await expect(rowSays(at)).toHaveText(NOT_SAVED);
+  await isShown(at, 'tool');
+  await sleep(1500);
+  await expect(rowSays(at), 'said all the while').toHaveText(NOT_SAVED);
+  expect((await counted(lens)).all).toBe(ELEMENTS.length);
+  await at.w.atlas.evaluate(() => (window as any).__letGo());
+  await expect(rowSays(at)).toHaveText('');
+  await expect.poll(async () => (await counted(lens)).all).toBe(ELEMENTS.length + 1);
+});
+
+/**
+ * A function run in the page as a script of its own, no person's press behind it: Playwright's `evaluate`
+ * counts as a press for the five seconds after it, so those are waited out first.
+ */
+async function unpressed<A, T>(p: Page, f: (a: A) => Promise<T>, a: A): Promise<T> {
+  const cdp = await p.context().newCDPSession(p);
+  const run = async (expression: string) => {
+    const r = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: false });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
+  };
+  await expect.poll(() => run('navigator.userActivation.isActive'), { timeout: 15000, message: 'no press counts any more' }).toBe(false);
+  return run(`(${f.toString()})(${JSON.stringify(a)})`);
+}
+
+test('T3: from a tool\'s page every command but its three is refused, and nothing it sends leaves', async () => {
+  const at = await start('t3', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  const opened = join(at.w.app.dataDir, 'opened.log');
+  expect(logLines(opened)).toEqual([]);
+  const mine = ['tool_world', 'tool_stamp', 'tool_focus_out'];
+  const every = readLaunch().commands.map((c) => c.name);
+  expect(every).toEqual(expect.arrayContaining([...mine, 'panel_tab', 'fs_stat']));
+  const token = await at.w.atlas.evaluate(() => (window as any).__owShell.test.rootToken());
+  const args = { token, name: 'world.json', kind: 'file', create: false, id: 'atlas', url: 'https://example.com', hash: '#/', outcome: 'saved', gen: 1, session: 's', accepted: false, other: token, descendant: token, writer: 'w', size: 0, keepExisting: false, recursive: false, client: 'codex', path: 'C:\\', question: 'q', answer: 'allow', attachment: 'a', world: 'w' };
+  const asked = (p: Page, names: string[]) => p.evaluate(async ([names, args]) => {
+    const out: Record<string, string> = {};
+    for (const n of names) {
+      try { await (window as any).__TAURI_INTERNALS__.invoke(n, args); out[n] = 'answered'; } catch (e: any) { out[n] = String(e?.message ?? e); }
+    }
+    return out;
+  }, [names, args] as const);
+  const others = [...every.filter((n) => !mine.includes(n)), 'plugin:event|listen', 'plugin:event|emit', 'plugin:updater|check', 'plugin:webview|create_webview', 'plugin:window|close'];
+  for (const [n, said] of Object.entries(await asked(lens, others))) expect(said, `${n} from the tool`).toMatch(/not allowed|not found/i);
+  // the controls: its three answer there and nowhere else, and fs_stat answers in Atlas's view
+  expect(await asked(lens, mine)).toEqual(Object.fromEntries(mine.map((n) => [n, 'answered'])));
+  for (const p of [at.w.atlas, at.w.chrome]) for (const [n, said] of Object.entries(await asked(p, mine))) expect(said, `${n} from ${p.url()}`).toMatch(/not allowed/);
+  expect(await asked(at.w.atlas, ['fs_stat'])).toEqual({ fs_stat: 'answered' });
+
+  // every road out, none of them pressed by a person, to a web address that writes down what reaches
+  // it: each request, each connection made (one that asks for nothing included) and each datagram
+  const listen = async () => {
+    const heard = { reached: [] as string[], connected: 0 };
+    const server = createServer((req, res) => { heard.reached.push(req.url!); res.writeHead(200, { 'Access-Control-Allow-Origin': '*' }).end('x'); });
+    server.on('connection', () => { heard.connected++; });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    return { heard, server, site: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+  };
+  const { heard, server: web, site } = await listen();
+  // the roads that, for a page of a browser that looks names up, make a bare connection and send nothing over it:
+  // they have a listener of their own, so each kind reads by itself
+  const bare = await listen();
+  let datagrams = 0;
+  const udp = createSocket('udp4');
+  udp.on('message', () => { datagrams++; });
+  await new Promise<void>((r) => udp.bind(0, '127.0.0.1', () => r()));
+  const stun = `stun:127.0.0.1:${udp.address().port}`;
+  const roads = await unpressed(lens, async ({ site, stun, bare }: Record<string, string>) => {
+    const out: Record<string, unknown> = {};
+    const refused: string[] = [];
+    document.addEventListener('securitypolicyviolation', (e) => refused.push(`${e.effectiveDirective} ${e.blockedURI}`));
+    out.fetch = await fetch(site + '/?FETCH').then(() => 'sent', () => 'refused');
+    out.beacon = navigator.sendBeacon(site + '/?BEACON', 'x');
+    try { const s = new WebSocket(site.replace('http', 'ws') + '/?SOCKET'); s.onerror = () => {}; } catch { /* refused at once */ }
+    for (const [tag, at] of [['iframe', 'src'], ['script', 'src'], ['link', 'href']] as const) {
+      const x = document.createElement(tag);
+      if (tag === 'link') x.setAttribute('rel', 'stylesheet');
+      x.setAttribute(at, `${tag === 'iframe' ? bare : site}/?${tag.toUpperCase()}`);
+      document.body.appendChild(x);
+      setTimeout(() => x.remove(), 1000);
+    }
+    await new Promise<void>((r) => { const i = new Image(); i.onload = i.onerror = () => r(); i.src = site + '/IMAGE.png'; });
+    out.open = window.open(site + '/?OPEN') === null ? 'refused' : 'opened';
+    const f = document.body.appendChild(document.createElement('form'));
+    f.action = site + '/FORM'; f.method = 'get'; f.innerHTML = '<input name="FORM" value="1">';
+    f.submit();
+    const g = document.body.appendChild(document.createElement('form'));
+    g.action = site + '/FORM-NEW'; g.target = '_blank'; g.submit();
+    const a = document.body.appendChild(document.createElement('a'));
+    a.href = site + '/?CLICK'; a.target = '_blank'; a.rel = 'noopener'; a.click();
+    const d = document.body.appendChild(document.createElement('a'));
+    d.href = URL.createObjectURL(new Blob(['x'])); d.download = 'x.txt'; d.click();
+    // WebRTC, on the page and in a frame it makes
+    const blank = document.body.appendChild(document.createElement('iframe'));
+    for (const w of [window, blank.contentWindow as any]) {
+      const P = (w as any).RTCPeerConnection;
+      if (!P) continue;
+      const c = new P({ iceServers: [{ urls: stun }] });
+      c.createDataChannel('x');
+      await c.setLocalDescription(await c.createOffer());
+    }
+    (blank.contentWindow as Window).location.href = bare + '/?FRAME';
+    const early = ['preconnect', 'dns-prefetch', 'prefetch', 'prerender', 'modulepreload'].map((rel) => {
+      const l = document.head.appendChild(document.createElement('link'));
+      l.rel = rel; l.href = `${bare}/?${rel.toUpperCase()}`;
+      return l;
+    });
+    // a page that is sent on by its own head, in the page, in a frame of its own words and in a sandboxed one
+    const sent = document.head.appendChild(document.createElement('meta'));
+    sent.httpEquiv = 'refresh'; sent.content = `0;url=${site}/?REFRESH`;
+    const framed = ['', 'allow-scripts allow-top-navigation'].map((box) => {
+      const x = document.createElement('iframe');
+      if (box) x.setAttribute('sandbox', box);
+      x.srcdoc = `<meta http-equiv="refresh" content="0;url=${bare}/?FRAMED"><script>top.location = '${bare}/?TOP'</script><img src="${bare}/?FRAMED-IMAGE">`;
+      return document.body.appendChild(x);
+    });
+    // a frame that sends the whole view on
+    const second = document.body.appendChild(document.createElement('iframe'));
+    try { (second.contentWindow as Window).top!.location.href = site + '/?TOP'; } catch { /* refused at once */ }
+    try { const t = new (window as any).WebTransport(stun.replace('stun:', 'https://') + '/'); t.ready.catch(() => {}); t.closed.catch(() => {}); } catch { /* refused at once */ }
+    // the shell's other pages, by their own addresses
+    out.others = await Promise.all(['http://tauri.localhost/index.html', 'http://owwindow.localhost/window/index.html'].map((u) => fetch(u).then(() => 'answered', () => 'refused')));
+    location.assign(site + '/?ASSIGN');
+    await new Promise((r) => setTimeout(r, 1500));
+    for (const x of [f, g, a, d, blank, second, sent, ...early, ...framed]) x.remove();
+    out.refused = refused;
+    return out;
+  }, { site, stun, bare: bare.site });
+  const arrived = { reached: [...heard.reached], connected: heard.connected, datagrams };
+  console.log(`T3: arrived ${JSON.stringify(arrived)}; by frames and links ${JSON.stringify(bare.heard)}; refused by the policy: ${JSON.stringify(roads.refused)}`);
+  // the control: the same address hears Atlas's page, which may show a picture from the web
+  await at.w.atlas.evaluate(async ({ site, stun }) => {
+    await new Promise<void>((r) => { const i = new Image(); i.onload = i.onerror = () => r(); i.src = site + '/CONTROL.png'; });
+    const c = new RTCPeerConnection({ iceServers: [{ urls: stun }] });
+    c.createDataChannel('x');
+    await c.setLocalDescription(await c.createOffer());
+  }, { site, stun });
+  await expect.poll(() => [heard.reached.at(-1), heard.connected > arrived.connected, datagrams > arrived.datagrams]).toEqual(['/CONTROL.png', true, true]);
+  web.close();
+  bare.server.close();
+  udp.close();
+  expect(roads).toMatchObject({ fetch: 'refused', open: 'refused', others: ['refused', 'refused'] });
+  expect(lens.url().startsWith(LENS + '/')).toBe(true);
+  expect(arrived, 'nothing of the tool\'s arrived: no request, no connection, no datagram').toEqual({ reached: [], connected: 0, datagrams: 0 });
+  expect(bare.heard, 'and by no frame or link: no request, and no connection').toEqual({ reached: [], connected: 0 });
+  expect(logLines(opened), 'nothing opened').toEqual([]);
+  expect([at.w.app.browser, (await toolsBrowser())!].flatMap((b) => b.contexts()).flatMap((c) => c.pages()).filter((p) => p.url().startsWith(site)), 'no window made').toEqual([]);
+  expect(existsSync(join(at.w.app.dataDir, 'download.log')) ? readFileSync(join(at.w.app.dataDir, 'download.log'), 'utf8') : '').toBe('');
+
+  // a command sent by the view's own channel, not as a request: the same answers
+  const channel = await lens.evaluate(async () => {
+    const fetchIt = window.fetch;
+    let key = '';
+    window.fetch = (u, o) => { key = new Headers(o?.headers).get('Tauri-Invoke-Key') ?? key; return fetchIt(u, o); };
+    await (window as any).owHost.world();
+    window.fetch = fetchIt;
+    const t = (window as any).__TAURI_INTERNALS__;
+    const send = (cmd: string, headers: Record<string, string> = {}) => new Promise<string>((res) => {
+      const callback = t.transformCallback(() => res('answered'), true), error = t.transformCallback((e: unknown) => res(JSON.stringify(e)), true);
+      (window as any).ipc.postMessage(JSON.stringify({ cmd, callback, error, payload: {}, options: { headers, customProtocolIpcBlocked: true }, __TAURI_INVOKE_KEY__: key }));
+      setTimeout(() => res('no answer'), 5000);
+    });
+    return { mine: await send('tool_stamp'), panel: await send('panel_state'), other: await send('window_focus_other'), posing: await send('panel_state', { Origin: 'http://owwindow.localhost' }) };
+  });
+  expect(channel.mine, 'the control: its own command is answered there').toBe('answered');
+  for (const k of ['panel', 'other', 'posing'] as const) expect(channel[k], k).toMatch(/not allowed/i);
+
+  // storage: a mark in Atlas's is found there and not in the tool's
+  await at.w.atlas.evaluate(() => localStorage.setItem('ow-mark', 'atlas'));
+  expect(await at.w.atlas.evaluate(() => localStorage.getItem('ow-mark'))).toBe('atlas');
+  expect(await lens.evaluate(() => localStorage.getItem('ow-mark'))).toBeNull();
+  // and none of WebView2's own file roads, nor Atlas's adapter
+  expect(await lens.evaluate(() => [typeof (window as any).showDirectoryPicker, typeof (window as any).__owShell, typeof (window as any).owHost])).toEqual(['undefined', 'undefined', 'object']);
+});
+
+test('a link the person presses in a tool opens in their browser, and one to this computer never does', async () => {
+  const at = await start('links', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  await lens.evaluate((i) => { location.hash = `#/file/e/${i}`; }, id(2));
+  const opened = () => logLines(join(at.w.app.dataDir, 'opened.log'));
+  await lens.getByRole('link', { name: 'this computer' }).click();
+  await lens.waitForTimeout(500);
+  expect(opened()).toEqual([]);
+  await lens.getByRole('link', { name: 'Read more' }).click();
+  await expect.poll(opened).toEqual(['https://example.com/bram?x=1']);
+  expect(lens.url().startsWith(LENS + '/')).toBe(true);
+});
+
+test('T4: a key, a .env and the folders that are not the world\'s are in no answer, searched as bytes', async () => {
+  const at = await start('t4', { salt: (f) => {
+    writeWorld(f, 'w-salt', 'Saltmere Isles', ELEMENTS, { api: { key: 'PLANTED-key', pin: 'PLANTED-pin' } });
+    for (const p of ['.env', '.atlas/own.json', 'records/r.json', 'media/m.json', 'spatial/x/s.json']) {
+      mkdirSync(join(f, p, '..'), { recursive: true });
+      writeFileSync(join(f, p), '{"id":"PLANTED"}');
+    }
+  } });
+  await at.open('salt');
+  // once Atlas has the world open: one it finds at the opening it takes in, as an element under its own name
+  writeFileSync(join(at.home, 'salt', 'elements', 'character', '.dot.json'), '{"id":"PLANTED"}');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  const r = await lens.evaluate(async () => {
+    const raw = new TextDecoder('latin1').decode(await (window as any).__TAURI_INTERNALS__.invoke('tool_world'));
+    const a = await (window as any).owHost.world();
+    return { raw, state: a.state, name: a.name, paths: a.files.map((f: any) => f.path), typed: a.files.every((f: any) => f.bytes instanceof Uint8Array) };
+  });
+  expect(r.raw.includes('Keeps the lighthouse'), 'the control: a string that must be found').toBe(true);
+  expect(r.raw.includes('PLANTED')).toBe(false);
+  expect(r.raw.includes(at.home.replace(/\\/g, '\\\\')) || r.raw.includes('ow1.') || r.raw.includes('owv1.')).toBe(false);
+  expect(r).toMatchObject({ state: 'open', name: 'Saltmere Isles', typed: true });
+  expect(r.paths).toHaveLength(ELEMENTS.length + 1);
+});
+
+/**
+ * A press, timed on the machine's one clock: the tab marked, and the view drawn under it. The tool's view
+ * lies over Atlas's, so a turn is the moment it is shown or hidden, read from outside: over the debugging
+ * port a hidden page goes on making frames, so a frame counts as seen only from that moment on.
+ */
+async function timed(at: At, tab: string, view: Page): Promise<{ marked: number; drawn: number }> {
+  const { rect } = await panelState(at.w.chrome);
+  const { turns } = await watchTurns(windowHandle(at.w.app.pid), rect, 1500);
+  const frames = view.evaluate(() => new Promise<number[]>((res) => {
+    const all: number[] = [];
+    const end = Date.now() + 1500;
+    const go = () => { all.push(Date.now()); if (Date.now() < end) requestAnimationFrame(go); else res(all); };
+    requestAnimationFrame(go);
+    setTimeout(() => res(all), 2500);
+  }));
+  const marked = at.w.chrome.evaluate((t) => new Promise<{ from: number; at: number }>((res) => {
+    const el = document.querySelector<HTMLElement>(`#row [data-v="${t}"]`)!;
+    let from = 0;
+    el.addEventListener('click', () => { from = Date.now(); }, { capture: true, once: true });
+    const o = new MutationObserver(() => { if (el.getAttribute('aria-selected') === 'true') { o.disconnect(); requestAnimationFrame(() => res({ from, at: Date.now() })); } });
+    o.observe(el, { attributes: true });
+  }), tab);
+  await at.press(tab);
+  const m = await marked;
+  const turn = (await turns).filter((t) => t.shown === (tab !== 'atlas'));
+  expect(turn, 'the tool\'s view turned once').toHaveLength(1);
+  // the second frame begun once it is there: the first is then on the screen
+  const seen = (await frames).filter((f) => f >= turn[0].at)[1];
+  return { marked: m.at - m.from, drawn: seen - m.from };
+}
+
+/** What the app's own process, the two views' browser and the tools' hold, each with its children, in MB. */
+function memory(at: At): Record<string, { processes: number; private: number; working: number }> {
+  const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | ForEach-Object { \"$($_.PrivatePageCount)|$($_.WorkingSetSize)|$($_.CommandLine)\" }"], { encoding: 'utf8', windowsHide: true });
+  const out: Record<string, { processes: number; private: number; working: number }> = {};
+  const data = at.w.app.dataDir.split(/[\\/]/).pop()!.toLowerCase();
+  for (const l of r.stdout.split(/\r?\n/).filter((l) => l.toLowerCase().includes(data))) {
+    const [own, all, ...line] = l.split('|');
+    const o = out[/[\\/]tools[\\/]EBWebView/i.test(line.join('|')) ? 'the tools' : 'the two views'] ??= { processes: 0, private: 0, working: 0 };
+    o.processes++; o.private += Math.round(Number(own) / 1048576); o.working += Math.round(Number(all) / 1048576);
+  }
+  return out;
+}
+
+test('T5: a tab is marked and its view drawn within 100 ms, and Atlas comes back as it was', async () => {
+  const at = await start('t5', { practice: (f) => cpSync(PRACTICE, f, { recursive: true }) });
+  await at.open('practice');
+  const { atlas, chrome } = at.w;
+  // the first press: the app's own line in the rectangle until the tool has drawn
+  const line = chrome.evaluate(() => new Promise<string>((res) => new MutationObserver((_, o) => { const t = document.getElementById('world')!.textContent; if (t) { o.disconnect(); res(t); } }).observe(document.getElementById('world')!, { childList: true })));
+  const from = Date.now();
+  await at.press('little-lens');
+  expect(await line).toBe('Opening Little Lens');
+  const lens = await at.lens();
+  await expect.poll(async () => (await panelState(chrome)).opening, { intervals: [10] }).toBe(false);
+  const first = Date.now() - from;
+  await expect(worldName(lens)).toHaveText('Practice');
+  const whole = Date.now() - from;
+  await expect(chrome.locator('#world')).toBeEmpty();
+  await isShown(at, 'tool');
+
+  // Atlas on an open editor, scrolled, words in it not saved yet
+  await at.press('atlas');
+  const long = await atlas.evaluate(async () => (await (window as any).__atlasTestApi.getActiveStore().createElement('narrative', { name: 'A long one', supertype: 'Book', story: Array.from({ length: 80 }, (_, i) => `Paragraph ${i}.`).join('\n\n') })).id as string);
+  await atlas.evaluate(async () => { const api = (window as any).__atlasTestApi; api.patchData(await api.getActiveStore().listElements()); });
+  await gotoWriting(atlas, long);
+  await atlas.keyboard.press('Control+End');
+  await atlas.keyboard.type(' words not saved');
+  const stands = () => atlas.evaluate(() => {
+    const ed = document.querySelector<HTMLElement>('.atlas-writing-workspace-prose .ProseMirror')!;
+    let box: HTMLElement | null = ed;
+    while (box && box.scrollHeight <= box.clientHeight + 4) box = box.parentElement;
+    const s = getSelection()!;
+    return { hash: location.hash, end: ed.innerText.trimEnd().slice(-16), top: box ? Math.round(box.scrollTop) : -1, caret: [s.anchorNode?.textContent?.slice(-16), s.anchorOffset], size: [innerWidth, innerHeight] };
+  });
+  await atlas.waitForTimeout(300);
+  const before = await stands();
+  expect(before.top, 'scrolled').toBeGreaterThan(0);
+
+  const times: Record<string, Array<{ marked: number; drawn: number }>> = { 'little-lens': [], atlas: [] };
+  for (let i = 0; i < 6; i++) {
+    times['little-lens'].push(await timed(at, 'little-lens', lens));
+    await isShown(at, 'tool');
+    times.atlas.push(await timed(at, 'atlas', atlas));
+    await isShown(at, 'atlas');
+    expect(await stands()).toEqual(before);
+  }
+  await atlas.keyboard.type('!');
+  expect((await stands()).end).toBe('words not saved!');
+  console.log(`T5: memory, in MB: ${JSON.stringify(memory(at))}`);
+  console.log(`T5: the first press: the tool's first frame ${first} ms, its world drawn ${whole} ms; after it ${JSON.stringify(times)}`);
+  for (const [tab, list] of Object.entries(times)) for (const t of list) expect(Math.max(t.marked, t.drawn), `${tab} ${JSON.stringify(list)}`).toBeLessThan(100);
+});
+
+test('T6: a large world opens (OW_TOOLS_LARGE names its folder), its time and its worker written down', async () => {
+  const large = process.env.OW_TOOLS_LARGE ?? '';
+  test.skip(!large || !existsSync(large), 'OW_TOOLS_LARGE names no world folder');
+  test.setTimeout(900_000);
+  const at = await start('t6', { large: (f) => cpSync(large, f, { recursive: true, filter: (p) => !/[\\/]\.git$/.test(p) }) });
+  const asked = Date.now();
+  await at.open('large');
+  // Atlas's own reading of so many files holds the whole window for a while: pressed once every page answers again
+  for (let quick = 0; quick < 5;) {
+    const t = Date.now();
+    await Promise.all([at.w.chrome.evaluate(() => 1), at.w.atlas.evaluate(() => 1), panelState(at.w.chrome)]);
+    quick = Date.now() - t < 200 ? quick + 1 : 0;
+    await sleep(300);
+  }
+  const atlas = Date.now() - asked;
+  const from = Date.now();
+  await at.press('little-lens');
+  const lens = await at.lens();
+  const frame = Date.now() - from;
+  await lens.locator('.pill').first().waitFor({ timeout: 300_000 });
+  const page = Date.now() - from;
+  const workers = lens.workers().map((x) => x.url());
+  await expect(lens.locator('.stage canvas, .wbody canvas, .wbody svg').first()).toBeVisible({ timeout: 300_000 });
+  const c = await counted(lens);
+  // again, with nothing changed and with one file changed
+  const stamp = await lens.evaluate(async () => { const t = performance.now(); await (window as any).__TAURI_INTERNALS__.invoke('tool_stamp'); return Math.round(performance.now() - t); });
+  const answer = await lens.evaluate(async () => { const t = performance.now(); const a = await (window as any).owHost.world(); return { ms: Math.round(performance.now() - t), files: a.files.length, mb: Math.round(a.files.reduce((n: number, f: any) => n + f.bytes.length, 0) / 1e5) / 10 }; });
+  const settled = Date.now();
+  const line = `T6: ${elementFiles(join(at.home, 'large')).length} element files that are not map space, in Atlas after ${atlas} ms: the view ${frame} ms after the press, the world's page ${page} ms, ${c.all} drawn; the stamp ${stamp} ms, one whole answer ${JSON.stringify(answer)}; workers at the page: ${JSON.stringify(workers)}`;
+  console.log(line);
+  if (process.env.OW_TOOLS_TIMES) appendFileSync(process.env.OW_TOOLS_TIMES, `${new Date(settled).toISOString()} ${line}\n`);
+  expect(c.all).toBeGreaterThan(0);
+});
+
+test('T9: closing with a tool on and words waiting in Atlas: they are on the disk, no question, gone within 5 s', async () => {
+  const at = await start('t9', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  // the tool on, Atlas hidden, then words waiting in it (typed over the debugging port)
+  await typeInAtlas(at, ' BEFORE');
+  await at.press('little-lens');
+  await isShown(at, 'tool');
+  await at.w.atlas.keyboard.type(' LAST-WORDS');
+  await expect.poll(() => words(at.w.atlas)).toContain('LAST-WORDS');
+  const file = logFile(at);
+  expect(readFileSync(file, 'utf8')).not.toContain('LAST-WORDS');
+  const { proc, dataDir, exited } = at.w.app;
+  await leaveTools();
+  await at.w.app.detach();
+  // the asking is a program of its own, started and waited for: 1 s as a rule, 20 s and more on a busy computer
+  const from = Date.now();
+  closeWindowOf(proc.pid!);
+  const asked = Date.now();
+  const code = await Promise.race([exited, sleep(15000).then(() => 'still running')]);
+  const took = Date.now() - asked;
+  console.log(`T9: gone ${took} ms after the close was asked, which took ${asked - from} ms itself`);
+  expect(logLines(join(dataDir, 'dialogs.log')), 'no question').toEqual([]);
+  expect(code).toBe(0);
+  expect(took).toBeLessThan(5000);
+  expect(readFileSync(file, 'utf8')).toContain('LAST-WORDS');
+});
+
+test('T9: with a save that fails, the question is asked, and its no keeps the app', async () => {
+  const at = await start('t9-fails', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  await isShown(at, 'tool');
+  await at.w.atlas.evaluate(() => (window as any).__owShell.setLeaveFlush(async () => false));
+  closeWindowOf(at.w.app.pid);
+  await expect.poll(() => logLines(join(at.w.app.dataDir, 'dialogs.log')).join(), { timeout: 10000 }).toContain('Your last changes did not save');
+  await sleep(500);
+  expect(at.w.app.proc.exitCode).toBeNull();
+});
+
+test('T10: F6 leaves a tool for the row, and comes back to where focus was', async () => {
+  const at = await start('t10', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const { chrome } = at.w;
+  // opened by the keyboard: focus stays on its tab
+  await chrome.locator('#row [data-v="atlas"]').focus();
+  await chrome.keyboard.press('ArrowRight');
+  await chrome.keyboard.press('Enter');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  await expect.poll(async () => (await panelState(chrome)).opening).toBe(false);
+  const inRow = () => chrome.evaluate(() => document.activeElement?.getAttribute('data-v') ?? null);
+  expect(await inRow()).toBe('little-lens');
+  await lens.getByLabel('Search name and description').focus();
+  const inLens = () => lens.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName);
+  const blur = (p: Page) => p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  for (let i = 0; i < 2; i++) {
+    await blur(chrome);
+    await lens.keyboard.press('F6');
+    await expect.poll(inRow, { message: 'F6 in the tool: the tab it was opened by' }).toBe('little-lens');
+    await blur(lens);
+    await chrome.keyboard.press('F6');
+    await expect.poll(inLens, { message: 'F6 in the row: back to the search' }).toBe('Search name and description');
+  }
+  // and with Atlas on, it goes to Atlas
+  await at.press('atlas');
+  await blur(lens);
+  await chrome.keyboard.press('F6');
+  await at.w.atlas.waitForTimeout(500);
+  expect(await inLens()).toBe('BODY');
+});
+
+test('T11: another world is the one shown at the next press; a renamed one is the same; two of one name are two', async () => {
+  const other: Array<[string, El]> = [['character', { id: id(1), name: 'Someone Else', description: 'Not Ada.' }], ['narrative', { id: id(30), name: 'The Log', supertype: 'Book' }]];
+  const at = await start('t11', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles'), pepper: (f) => writeWorld(f, 'w-pepper', 'Pepper'), twin: (f) => writeWorld(f, 'w-twin', 'Saltmere Isles', other) });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  const on = (n: number) => lens.evaluate((i) => { location.hash = `#/file/e/${i}`; }, id(n));
+  await on(1);
+  await expect(elementName(lens)).toHaveText('Ada Vane');
+  // renamed: the same world, so the person stays where they were
+  await at.press('atlas');
+  const world = join(at.home, 'salt', 'world.json');
+  writeFileSync(world, readFileSync(world, 'utf8').replace('Saltmere Isles', 'Saltmere Reborn'));
+  await at.press('little-lens');
+  await expect.poll(() => words(lens)).toContain('Saltmere Reborn');
+  await expect(elementName(lens)).toHaveText('Ada Vane');
+  // another one, at its first page
+  await at.press('atlas');
+  await at.open('pepper');
+  await at.press('little-lens');
+  await expect(worldName(lens)).toHaveText('Pepper');
+  expect(await lens.evaluate(() => location.hash)).toBe('#/file');
+  // back to the first, renamed back, then its twin by name with the same element ids: at its first page
+  await at.press('atlas');
+  writeFileSync(world, readFileSync(world, 'utf8').replace('Saltmere Reborn', 'Saltmere Isles'));
+  await at.open('salt');
+  await at.press('little-lens');
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  await on(1);
+  await expect(elementName(lens)).toHaveText('Ada Vane');
+  await at.press('atlas');
+  await at.open('twin');
+  await at.press('little-lens');
+  await expect(lens.locator('.pill').first(), 'the twin at its first page').toHaveText(new RegExp(`^all\\s*${other.length}$`));
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  expect(await lens.evaluate(() => location.hash)).toBe('#/file');
+  // and with the tool on, a world opened in Atlas is followed
+  await at.open('pepper');
+  await expect(worldName(lens)).toHaveText('Pepper');
+});
+
+test('while a tool is on it looks again only at a change: the same stamp reads nothing, the window\'s front asks', async () => {
+  const at = await start('looks', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  // turned as the keyboard turns it: a pointer's press gives the view the focus, and to the window's
+  // library a view that has it is at the front already, so its coming there would be no news
+  const turn = (tab: string) => at.w.chrome.evaluate((t) => document.querySelector<HTMLElement>(`#row [data-v="${t}"]`)!.click(), tab);
+  await turn('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  const reads = async () => (await panelState(at.w.chrome)).reads as number;
+  const looked = async () => { await lens.evaluate(() => (window as any).__owToolLook()); await lens.waitForTimeout(400); };
+  expect(await reads()).toBe(0);
+  for (let i = 0; i < 2; i++) { await turn('atlas'); await turn('little-lens'); await lens.waitForTimeout(500); }
+  await looked();
+  expect(await reads(), 'nothing changed, nothing read').toBe(0);
+  // a file changed by another program, then the window comes to the front (its own message, posted from outside)
+  rmSync(join(at.home, 'salt', 'elements', 'character', readdirSync(join(at.home, 'salt', 'elements', 'character')).find((f) => f.startsWith('cleo'))!));
+  toFront(windowHandle(at.w.app.pid));
+  await expect.poll(reads).toBe(1);
+  await expect.poll(async () => (await counted(lens)).all).toBe(ELEMENTS.length - 1);
+  await expect(at.w.chrome.locator('#row .reads')).toHaveCount(1);
+});
+
+test('the states: the folder gone, its world.json no JSON, no world open; each said, and each comes back', async () => {
+  const at = await start('states', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  const again = async () => { await lens.evaluate(() => (window as any).__owToolLook()); };
+  const world = join(at.home, 'salt', 'world.json');
+  const was = readFileSync(world);
+  writeFileSync(world, '{ "api": { "key": "PLANTED"');
+  await again();
+  await expect.poll(() => words(lens)).toContain("This folder's world.json can't be read, so the world can't be opened.");
+  renameSync(world, world + '.away');
+  await again();
+  await expect.poll(() => words(lens)).toContain("This folder can't be reached. It may have been moved, or its drive is unplugged.");
+  writeFileSync(world, was);
+  await again();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  // Atlas on its own first page: no folder world is open, the tab dim, and the tool says so
+  await at.w.atlas.evaluate(() => { location.hash = '#/settings'; });
+  await expect.poll(() => words(lens)).toContain('No folder is open. Open one in Atlas, then come back.');
+  await expect(at.w.chrome.locator('#row [data-v="little-lens"]')).toHaveAttribute('aria-disabled', 'true');
+  await at.press('atlas');
+  expect(await tabOf(at)).toBe('atlas');
+  // a press on a dim tab is refused by the shell too
+  expect(await at.w.chrome.evaluate(() => (window as any).__TAURI_INTERNALS__.invoke('panel_tab', { id: 'little-lens' }).then(() => 'turned', (e: any) => e.code))).toBe('no_folder');
+  expect(await at.w.chrome.evaluate(() => (window as any).__TAURI_INTERNALS__.invoke('panel_tab', { id: 'mapper' }).then(() => 'turned', (e: any) => e.code))).toBe('unknown_tool');
+});
+
+test('the tool\'s view is laid on Atlas\'s rectangle at every size, on or off, and pressing fast ends on the last press', async () => {
+  const at = await start('rect', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const hwnd = windowHandle(at.w.app.pid);
+  // Atlas pressed before the tool has drawn, and again and again: the last press holds
+  // (all in one turn of the page, each with its place as the page's own presses have it; `order`: sent in another)
+  let round = 0;
+  const quick = (ids: string[], order = ids.map((_, i) => i)) => at.w.chrome.evaluate(async ([ids, order, page]) => {
+    const all: Array<Promise<unknown>> = [];
+    for (const i of order) { all.push((window as any).__TAURI_INTERNALS__.invoke('panel_tab', { id: ids[i], page, turn: i + 1 })); }
+    return Promise.race([Promise.all(all).then(() => 'each answered'), new Promise((r) => setTimeout(() => r('one never answered'), 20000))]);
+  }, [ids, order, ++round] as const);
+  expect(await quick(['little-lens', 'atlas', 'little-lens', 'atlas'])).toBe('each answered');
+  expect(await tabOf(at)).toBe('atlas');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  const same = async () => {
+    await sleep(500);
+    const { rect } = await panelState(at.w.chrome);
+    const views = viewRects(hwnd).views.filter((v) => v.x === rect.x && v.y === rect.y && v.w === rect.width && v.h === rect.height);
+    expect(views, 'two views on the rectangle').toHaveLength(2);
+  };
+  await same();
+  setClientSize(hwnd, 1500, 900);
+  await same();
+  await at.press('atlas');
+  setClientSize(hwnd, 1700, 1000);
+  await same();
+  expect(await quick(['little-lens', 'atlas', 'little-lens', 'atlas', 'little-lens'])).toBe('each answered');
+  await expect.poll(() => tabOf(at)).toBe('little-lens');
+  await sleep(1500);
+  expect([await shown(at), await tabOf(at)]).toEqual(['tool', 'little-lens']);
+  // sent so that the last press reaches the shell first
+  expect(await quick(['little-lens', 'atlas'], [1, 0])).toBe('each answered');
+  await sleep(500);
+  expect(await tabOf(at)).toBe('atlas');
+  expect(await quick(['atlas', 'little-lens'], [1, 0])).toBe('each answered');
+  await sleep(500);
+  expect(await tabOf(at)).toBe('little-lens');
+});
+
+// ---- the tools' own browser ----
+
+/** A shared worker's own page over the debugging port: run a script in it. Looked for in the tools' browser, and in the other two views'. */
+async function inSharedWorker(): Promise<{ run(expression: string): Promise<any>; close(): void }> {
+  let ws: WebSocket | null = null;
+  for (let i = 0; i < 100 && !ws; i++) {
+    for (const port of [TOOLS_PORT, PORT]) {
+      const list = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json(), () => []) as Array<{ type: string; url: string; webSocketDebuggerUrl: string }>;
+      const t = list.find((x) => x.type === 'shared_worker' && x.url.startsWith(LENS));
+      if (t) { ws = new WebSocket(t.webSocketDebuggerUrl); break; }
+    }
+    if (!ws) await sleep(100);
+  }
+  if (!ws) throw new Error('no shared worker over the debugging port');
+  const at = ws;
+  await new Promise<void>((res, rej) => { at.onopen = () => res(); at.onerror = () => rej(new Error('the worker\'s debugging port refused')); });
+  const gone = new Promise<string>((res) => at.addEventListener('close', () => res('no answer: the worker is gone')));
+  let n = 0;
+  return {
+    run: (expression) => new Promise((res, rej) => {
+      const mine = ++n;
+      const hear = (e: MessageEvent) => {
+        const m = JSON.parse(String(e.data));
+        if (m.id !== mine) return;
+        at.removeEventListener('message', hear);
+        if (m.error || m.result.exceptionDetails) rej(new Error(JSON.stringify(m.error ?? m.result.exceptionDetails)));
+        else res(m.result.result.value);
+      };
+      at.addEventListener('message', hear);
+      void gone.then(res);
+      if (at.readyState !== WebSocket.OPEN) return;
+      at.send(JSON.stringify({ id: mine, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
+    }),
+    close: () => at.close(),
+  };
+}
+
+test('a worker of a tool\'s is never taken for another view: each command it sends is refused, nothing it asks for leaves, and a service worker is never installed', async () => {
+  const at = await start('worker', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  // the key every page of the app sends its commands with, read as a tool could read it
+  const key = await lens.evaluate(async () => {
+    const f = window.fetch;
+    let k = '';
+    window.fetch = (u, o) => { k = new Headers(o?.headers).get('Tauri-Invoke-Key') ?? k; return f(u, o); };
+    await (window as any).owHost.world();
+    window.fetch = f;
+    return k;
+  });
+  expect(key).toBeTruthy();
+  const command = (cmd: string) => `fetch('http://ipc.localhost/${cmd}', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', 'Tauri-Callback': '1', 'Tauri-Error': '2', 'Tauri-Invoke-Key': '${key}' } }).then(async (r) => r.headers.get('Tauri-Response') + ' ' + (await r.text()).slice(0, 120), (e) => 'no answer: ' + e.message)`;
+  const version = lens.context().browser()!.version();
+  // the controls: from the page the same request is answered for a command of its own, and refused for another view's
+  const cdp = await lens.context().newCDPSession(lens);
+  const inPage = async (cmd: string) => (await cdp.send('Runtime.evaluate', { expression: command(cmd), awaitPromise: true, returnByValue: true })).result.value as string;
+  expect(await inPage('tool_stamp')).toMatch(/^ok /);
+  expect(await inPage('panel_state')).toMatch(/^error .*not allowed/i);
+  const heard: string[] = [];
+  const server = createServer((req, res) => { heard.push(req.url!); res.writeHead(200, { 'Access-Control-Allow-Origin': '*' }).end('x'); });
+  server.on('connection', () => heard.push('a connection'));
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const site = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  // the tool's own scripts, the one meant for a worker first
+  const scripts = readdirSync(join(DESKTOP, 'out', 'tools', 'little-lens', 'assets')).filter((f) => f.endsWith('.js')).sort((a, b) => Number(b.includes('worker')) - Number(a.includes('worker'))).map((f) => '/assets/' + f);
+  // no service worker is ever installed, of any script the tool has: each is there for the page, and not for that
+  const service = await lens.evaluate(async (scripts) => {
+    const said: string[] = [];
+    for (const s of ['/', ...scripts]) {
+      const there = (await fetch(s).catch(() => null))?.status ?? 'refused by the policy';
+      for (const type of ['classic', 'module'] as const) said.push(await navigator.serviceWorker.register(s, { type }).then(() => `${s} installed`, (e) => `${s} (there: ${there}) refused: ${e.message}`));
+    }
+    return { said, installed: (await navigator.serviceWorker.getRegistrations()).length };
+  }, scripts);
+  console.log(`a service worker of a tool's: ${JSON.stringify(service)}`);
+  expect(service.installed).toBe(0);
+  for (const s of service.said) expect(s).toMatch(/refused: .*404/);
+  // a shared worker runs, and is heard as no other view
+  await lens.evaluate((s) => { (window as any).__w = new SharedWorker(s, { type: 'module' }); }, scripts[0]);
+  const w = await inSharedWorker();
+  const said: Record<string, number> = {};
+  // with the tool on, then with Atlas on and the tool hidden
+  for (const tab of ['little-lens', 'atlas']) {
+    await at.press(tab);
+    await isShown(at, tab === 'atlas' ? 'atlas' : 'tool');
+    for (const cmd of ['panel_state', 'window_focus_other', 'pick_folder', 'shell_leave', 'panel_stop']) for (let i = 0; i < 10; i++) {
+      const a = `${cmd}: ${await w.run(command(cmd))}`;
+      said[a] = (said[a] ?? 0) + 1;
+    }
+  }
+  const sent = await w.run(`Promise.all([fetch('${site}/?FETCH').then(() => 'sent', () => 'refused'), new Promise((r) => { try { const s = new WebSocket('${site.replace('http', 'ws')}/?SOCKET'); s.onopen = () => r('sent'); s.onerror = () => r('refused'); } catch { r('refused'); } })]).then(String)`);
+  w.close();
+  await sleep(500);
+  server.close();
+  console.log(`a tool's shared worker, WebView2 ${version}: ${JSON.stringify(said, null, 1)}`);
+  expect(Object.keys(said).filter((a) => /^\w+: ok/.test(a)), 'answered as another view').toEqual([]);
+  expect(sent, 'the worker ran').toBe('refused,refused');
+  expect(heard, 'nothing of the workers\' arrived').toEqual([]);
+  // the app still stands as it did
+  expect((await panelState(at.w.chrome)).tab).toBe('atlas');
+});
+
+/** A network log of the browser's: every event that names `needle`, by its kind and its source's kind. */
+function netLog(file: string, needle: string): { events: number; named: Array<{ kind: string; line: string }> } {
+  const lines = readFileSync(file, 'utf8').split('\n');
+  const { constants } = JSON.parse(lines[0].trim().replace(/,$/, '') + '}');
+  const names = (o: Record<string, number>) => new Map(Object.entries(o).map(([k, v]) => [v, k]));
+  const types = names(constants.logEventTypes), sources = names(constants.logSourceType);
+  let events = 0;
+  const named: Array<{ kind: string; line: string }> = [];
+  for (const l of lines.slice(1)) {
+    let e: any;
+    try { e = JSON.parse(l.trim().replace(/,$/, '').replace(/\]\}?$/, '')); } catch { continue; }
+    events++;
+    if (l.includes(needle)) named.push({ kind: `${types.get(e.type)} of ${sources.get(e.source?.type)}`, line: l });
+  }
+  return { events, named };
+}
+
+test('no name a tool\'s page gives is ever looked up, by any link, frame or navigation of it', async () => {
+  const log = join(DESKTOP, 'test-results', `net-log-${process.pid}-${Date.now()}.json`);
+  mkdirSync(join(log, '..'), { recursive: true });
+  const at = await start('names', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, { OW_DESKTOP_TEST_NET_LOG: log });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  await unpressed(lens, async () => {
+    for (const rel of ['preconnect', 'dns-prefetch', 'prefetch', 'prerender', 'modulepreload']) {
+      const l = document.head.appendChild(document.createElement('link'));
+      l.rel = rel; l.href = `https://${rel}.probe.invalid/x.js`;
+    }
+    for (const [name, box] of [['sandboxed', 'allow-scripts allow-top-navigation'], ['framed', '']]) {
+      const x = document.createElement('iframe');
+      if (box) x.setAttribute('sandbox', box);
+      x.srcdoc = `<meta http-equiv="refresh" content="0;url=https://${name}.probe.invalid/"><script>top.location = 'https://${name}-top.probe.invalid/'</script>`;
+      document.body.appendChild(x);
+    }
+    const boxed = document.createElement('iframe');
+    boxed.setAttribute('sandbox', 'allow-scripts allow-top-navigation');
+    boxed.src = 'https://sandboxed-src.probe.invalid/';
+    document.body.appendChild(boxed);
+    const blank = document.body.appendChild(document.createElement('iframe'));
+    blank.contentWindow!.location.href = 'https://frame.probe.invalid/';
+    void fetch('https://fetch.probe.invalid/').catch(() => {});
+    new Image().src = 'https://image.probe.invalid/';
+    try { const t = new (window as any).WebTransport('https://transport.probe.invalid/'); t.ready.catch(() => {}); t.closed.catch(() => {}); } catch { /* refused at once */ }
+    window.open('https://window.probe.invalid/');
+    const m = document.head.appendChild(document.createElement('meta'));
+    m.httpEquiv = 'refresh'; m.content = '0;url=https://refresh.probe.invalid/';
+    location.assign('https://assign.probe.invalid/');
+    await new Promise((r) => setTimeout(r, 4000));
+  }, null);
+  await leaveTools();
+  await at.w.app.close();
+  await expect.poll(() => existsSync(log) && /\]\s*\}?\s*$/.test(readFileSync(log, 'utf8').slice(-20)), { timeout: 20000, message: 'the log is whole' }).toBe(true);
+  const { events, named } = netLog(log, 'probe.invalid');
+  const of = (l: { line: string }) => [...new Set([...l.line.matchAll(/([\w-]+)\.probe\.invalid/g)].map((m) => m[1]))];
+  const asked = named.filter((n) => /HOST_RESOLVER|DNS/.test(n.kind));
+  const list = (x: typeof named) => [...new Set(x.flatMap((n) => of(n).map((h) => `${h}: ${n.kind}`)))].sort();
+  console.log(`the tools' browser's own log: ${events} events, ${named.length} name an address of the page's: ${JSON.stringify(list(named))}`);
+  expect(events, 'the control: the log was written').toBeGreaterThan(20);
+  expect(list(asked), 'names looked up').toEqual([]);
+});
+
+test('a tool\'s rules are set before its page is asked for', async () => {
+  const at = await start('rules', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  const lines = logLines(join(at.w.app.dataDir, 'navigation.log')).filter((l) => l.startsWith('tool'));
+  expect(lines).toEqual([`tool-rules-set ${LENS}/`, `tool ${LENS}/`]);
+});
+
+/** The windows on the screen that a browser, the app or the system's settings show, by title. */
+function shownWindows(): string[] {
+  const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', "Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.ProcessName -match 'msedge|SystemSettings|ApplicationFrameHost|CredentialUIBroker|OnlyWorlds' } | ForEach-Object { \"$($_.ProcessName): $($_.MainWindowTitle)\" }"], { encoding: 'utf8', windowsHide: true });
+  return r.stdout.split(/\r?\n/).filter(Boolean).sort();
+}
+
+test('a tool starts no program of this computer, pressed or not', async () => {
+  const at = await start('program', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  const before = shownWindows();
+  const roads = async (how: string) => {
+    location.href = `ms-settings:${how}-top`;
+    const blank = document.body.appendChild(document.createElement('iframe'));
+    blank.contentWindow!.location.href = `ms-settings:${how}-frame`;
+    const boxed = document.createElement('iframe');
+    boxed.setAttribute('sandbox', 'allow-scripts allow-top-navigation allow-popups');
+    boxed.src = `ms-settings:${how}-boxed`;
+    document.body.appendChild(boxed);
+    window.open(`ms-settings:${how}-window`);
+    const a = document.body.appendChild(document.createElement('a'));
+    a.href = `ms-settings:${how}-link`; a.click();
+    await new Promise((r) => setTimeout(r, 1500));
+  };
+  await unpressed(lens, roads, 'unpressed');
+  await lens.evaluate(roads, 'pressed');
+  const refused = () => logLines(join(at.w.app.dataDir, 'navigation.log')).filter((l) => l.includes('ms-settings'));
+  console.log(`addresses of a program, with every wall up: ${JSON.stringify(refused())}`);
+  // the wall behind them: with the page's policy put aside by the debugging port, a frame's address reaches
+  // WebView2's own handling of such an address, and is cancelled there
+  const cdp = await lens.context().newCDPSession(lens);
+  await cdp.send('Page.enable');
+  await cdp.send('Page.setBypassCSP', { enabled: true });
+  await lens.reload();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  await lens.evaluate(() => { const f = document.createElement('iframe'); f.src = 'ms-settings:behind'; document.body.appendChild(f); });
+  await expect.poll(refused, { timeout: 10000 }).toContain('tool-program-refused ms-settings:behind');
+  await sleep(1500);
+  const log = refused();
+  console.log(`addresses of a program: ${JSON.stringify(log)}; windows ${JSON.stringify(shownWindows())}`);
+  expect(shownWindows(), 'no window or question of it').toEqual(before);
+  expect(logLines(join(at.w.app.dataDir, 'opened.log'))).toEqual([]);
+  // the page still stands and answers
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+});
+
+test('every permission a tool asks for is denied, and no question or chooser is opened', async () => {
+  // a camera and a microphone of the browser's own making: with none, a page is told so before anyone is asked
+  const at = await start('permissions', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, { OW_DESKTOP_TEST_FAKE_MEDIA: '1' });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  const before = shownWindows();
+  const said = await lens.evaluate(async () => {
+    const soon = (p: Promise<string>) => Promise.race([p, new Promise<string>((r) => setTimeout(() => r('still asking'), 5000))]);
+    const n = navigator as any;
+    const out: Record<string, string> = {};
+    out.notices = await soon(Notification.requestPermission());
+    out.midi = await soon(n.requestMIDIAccess({ sysex: true }).then(() => 'given', (e: any) => e.name));
+    out.clipboard = await soon(n.clipboard.readText().then(() => 'given', (e: any) => e.name));
+    return out;
+  });
+  // what the page's own header refuses: each asked for by a script after a click of its own
+  const asks: Record<string, string> = {
+    'display-capture': 'navigator.mediaDevices.getDisplayMedia({ video: true })',
+    'publickey-credentials-get': "navigator.credentials.get({ publicKey: { challenge: new Uint8Array(16), userVerification: 'discouraged' } })",
+    'publickey-credentials-create': "navigator.credentials.create({ publicKey: { challenge: new Uint8Array(16), rp: { name: 'x' }, user: { id: new Uint8Array(4), name: 'x', displayName: 'x' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }] } })",
+    usb: 'navigator.usb.requestDevice({ filters: [{ vendorId: 1 }] })',
+    serial: 'navigator.serial.requestPort()',
+    hid: 'navigator.hid.requestDevice({ filters: [] })',
+    bluetooth: 'navigator.bluetooth.requestDevice({ acceptAllDevices: true })',
+    payment: "new PaymentRequest([{ supportedMethods: 'https://pay.example.invalid/' }], { total: { label: 'x', amount: { currency: 'EUR', value: '1.00' } } }).show()",
+    camera: 'navigator.mediaDevices.getUserMedia({ video: true })',
+    microphone: 'navigator.mediaDevices.getUserMedia({ audio: true })',
+    geolocation: 'new Promise((given, refused) => navigator.geolocation.getCurrentPosition(given, refused))',
+  };
+  const cdp = await lens.context().newCDPSession(lens);
+  const answers: Record<string, { allowed: boolean; clicked: boolean; said: string; ms: number }> = {};
+  for (const [name, js] of Object.entries(asks)) {
+    await lens.mouse.click(3, 3);
+    const r = await cdp.send('Runtime.evaluate', { awaitPromise: true, returnByValue: true, userGesture: false, expression: `(async () => {
+      const allowed = document.featurePolicy.allowsFeature('${name}'), clicked = navigator.userActivation.isActive, from = performance.now();
+      const said = await Promise.race([(async () => ${js})().then(() => 'given', (e) => (e.name || 'code ' + e.code) + ': ' + e.message), new Promise((r) => setTimeout(() => r('still asking'), 2000))]);
+      return { allowed, clicked, said, ms: Math.round(performance.now() - from) };
+    })()` });
+    answers[name] = r.result.value;
+  }
+  const after = shownWindows();
+  console.log(`permissions: ${JSON.stringify(said)}\nby the header: ${JSON.stringify(answers, null, 1)}\nwindows: ${JSON.stringify(after)}`);
+  expect(said.notices).toBe('denied');
+  for (const [k, v] of Object.entries(said)) expect(['still asking', 'given', 'granted', 'default'], k).not.toContain(v);
+  for (const [k, a] of Object.entries(answers)) {
+    expect(a, k).toMatchObject({ allowed: false, clicked: true });
+    expect(a.said, k).not.toMatch(/^(still asking|given)/);
+  }
+  expect(after, 'no window or question of it').toEqual(before);
+});
+
+// ---- what the row says ----
+
+const rowSays = (at: At) => at.w.chrome.locator('#row [role="status"]');
+const NOT_OPEN = 'Little Lens did not open. Press it again.';
+const NOT_SAVED = 'Your last changes in Atlas are not saved yet.';
+
+test('a save that failed is said beside the tabs until it lands, and the tool then looks; another press takes the word away', async () => {
+  const at = await start('unsaved', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  await expect(rowSays(at)).toHaveText('');
+  await at.press('atlas');
+  // Atlas's own save, made to fail until it is let go, then a real write of its store's
+  await at.w.atlas.evaluate(() => {
+    const w = window as any;
+    w.__held = true; w.__tries = 0;
+    w.__owShell.setLeaveFlush(async () => {
+      w.__tries++;
+      if (w.__held) return false;
+      if (!w.__made) { w.__made = true; await w.__atlasTestApi.getActiveStore().createElement('character', { name: 'Late Comer' }); }
+      return true;
+    });
+  });
+  await at.press('little-lens');
+  await expect(rowSays(at)).toHaveText(NOT_SAVED);
+  await isShown(at, 'tool');
+  expect((await counted(lens)).all).toBe(ELEMENTS.length);
+  // asked for again, and said all the while
+  await expect.poll(() => at.w.atlas.evaluate(() => (window as any).__tries), { timeout: 15000 }).toBeGreaterThan(1);
+  await expect(rowSays(at)).toHaveText(NOT_SAVED);
+  await at.w.atlas.evaluate(() => { (window as any).__held = false; });
+  await expect(rowSays(at)).toHaveText('', { timeout: 15000 });
+  await expect.poll(async () => (await counted(lens)).all, { timeout: 5000 }).toBe(ELEMENTS.length + 1);
+  // it fails again; Atlas pressed, where its own word stands: the row's is gone, and nothing is asked for any more
+  await at.press('atlas');
+  await at.w.atlas.evaluate(() => { (window as any).__held = true; });
+  await at.press('little-lens');
+  await expect(rowSays(at)).toHaveText(NOT_SAVED);
+  await at.press('atlas');
+  await expect(rowSays(at)).toHaveText('');
+  const tries = await at.w.atlas.evaluate(() => (window as any).__tries);
+  await sleep(6500);
+  expect(await at.w.atlas.evaluate(() => (window as any).__tries)).toBe(tries);
+});
+
+/** The views on Atlas's rectangle, and how many of the window's views stand outside it and are not hidden. */
+async function standing(at: At): Promise<{ on: number; shownOutside: number; views: number }> {
+  const { rect } = await panelState(at.w.chrome);
+  const { views } = viewRects(windowHandle(at.w.app.pid));
+  return { on: views.filter((v) => v.x === rect.x && v.y === rect.y && v.w === rect.width).length, shownOutside: views.filter((v) => v.x + v.w <= 0 && v.shown).length, views: views.length };
+}
+
+test('a tool whose process ended is closed, Atlas is back and the row says so; the next press opens it again', async () => {
+  const at = await start('stopped', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const opened = async () => {
+    await at.press('little-lens');
+    const p = await at.lens();
+    await expect(worldName(p)).toHaveText('Saltmere Isles', { timeout: 30000 });
+    await isShown(at, 'tool');
+    await expect(rowSays(at)).toHaveText('');
+    return p;
+  };
+  const back = async (what: string) => {
+    await expect.poll(() => tabOf(at), { timeout: 30000, message: what }).toBe('atlas');
+    await expect(rowSays(at), what).toHaveText(NOT_OPEN);
+    await expect(at.w.chrome.locator('#row [data-v="atlas"]')).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => standing(at), { message: `${what}: its view is gone, and Atlas's alone is there` }).toEqual({ on: 1, shownOutside: 0, views: 2 });
+  };
+  const crash = async (p: Page) => { const c = await p.context().newCDPSession(p); void c.send('Page.crash').catch(() => {}); };
+  await crash(await opened());
+  await back('its page\'s process ended');
+  // opened again; then it ends while Atlas is on: no word, no turn, and it opens at the next press
+  const second = await opened();
+  await at.press('atlas');
+  await isShown(at, 'atlas');
+  await crash(second);
+  await expect.poll(async () => (await standing(at)).views, { timeout: 30000 }).toBe(2);
+  expect(await tabOf(at)).toBe('atlas');
+  await expect(rowSays(at)).toHaveText('');
+  await opened();
+  // the tools' whole browser ends
+  const data = at.w.app.dataDir.split(/[\\/]/).pop()!;
+  await leaveTools();
+  const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -like '*${data}*tools*' -and $_.CommandLine -notlike '*--type=*' } | ForEach-Object { $_.ProcessId }`], { encoding: 'utf8', windowsHide: true });
+  const pids = r.stdout.split(/\s+/).filter(Boolean);
+  expect(pids, 'the tools have one browser').toHaveLength(1);
+  spawnSync('taskkill', ['/PID', pids[0], '/F'], { stdio: 'ignore' });
+  await back('its browser ended');
+  await opened();
+  // Atlas's own was never touched
+  expect(await at.w.atlas.evaluate(() => Boolean((window as any).__atlasTestApi.getActiveStore()))).toBe(true);
+});
+
+/**
+ * Every way a page has to close itself, one after another until its view's window is gone; the way that did
+ * it, or nothing. A page may close itself only while there is no page to go back to, so the history is emptied
+ * over the debugging port.
+ */
+async function closesItself(at: At, lens: Page): Promise<string> {
+  const cdp = await lens.context().newCDPSession(lens);
+  const run = (expression: string) => Promise.race([cdp.send('Runtime.evaluate', { expression }).catch(() => {}), sleep(2000)]);
+  const forget = () => Promise.race([cdp.send('Page.resetNavigationHistory').catch(() => {}), sleep(2000)]);
+  const ways: Array<[string, () => Promise<unknown>]> = [
+    ['its own call', () => run('window.close()')],
+    ['its own call, with nothing to go back to', async () => { await forget(); await run('window.close()'); }],
+    ['a frame\'s call on it', async () => { await forget(); await run("(() => { const f = document.body.appendChild(document.createElement('iframe')); f.contentWindow.close.call(window); f.contentWindow.eval?.('0'); f.contentWindow.top.close(); f.remove(); })()"); }],
+    ['its own call as it starts', async () => {
+      await cdp.send('Page.enable');
+      const { identifier } = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: 'setTimeout(() => window.close(), 500)' });
+      await forget();
+      await Promise.race([lens.reload().catch(() => {}), sleep(5000)]);
+      await sleep(1000);
+      await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier }).catch(() => {});
+    }],
+  ];
+  for (const [way, go] of ways) {
+    await go();
+    await sleep(700);
+    if ((await standing(at)).views < 3) return way;
+  }
+  return '';
+}
+
+test('a tool that calls close stays, whichever way it calls', async () => {
+  const at = await start('stays', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  await isShown(at, 'tool');
+  expect(await closesItself(at, lens)).toBe('');
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  expect([await shown(at), await tabOf(at)]).toEqual(['tool', 'little-lens']);
+});
+
+test('a tool whose window is gone opens again at the next press of its tab, gone while it was on or while it was hidden', async () => {
+  const at = await start('gone', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const opened = async (but?: Page) => {
+    await at.press('little-lens');
+    let p: Page | undefined;
+    await expect.poll(async () => { p = await at.lens(); return p !== but && await worldName(p).innerText({ timeout: 1000 }).catch(() => ''); }, { timeout: 30000 }).toBe('Saltmere Isles');
+    await isShown(at, 'tool');
+    await expect(rowSays(at)).toHaveText('');
+    expect(await tabOf(at)).toBe('little-lens');
+    return p!;
+  };
+  // its window ended from outside, as a page's own close ends it; by that close itself where a build lets it through
+  const goes = async (lens: Page) => {
+    if (process.env.OW_TOOLS_CLOSE_THEMSELVES === '1') {
+      const way = await closesItself(at, lens);
+      console.log(`the tool closed itself by ${way || 'no way'}`);
+      expect(way).not.toBe('');
+    } else endView(windowHandle(at.w.app.pid), (await panelState(at.w.chrome)).rect);
+    await expect.poll(async () => (await standing(at)).views, { message: 'its window is gone' }).toBe(2);
+  };
+  let lens = await opened();
+  await goes(lens);
+  expect(await tabOf(at), 'nobody was told').toBe('little-lens');
+  lens = await opened(lens);
+  await at.press('atlas');
+  await isShown(at, 'atlas');
+  await goes(lens);
+  await opened(lens);
+  await at.press('atlas');
+  await isShown(at, 'atlas');
+});
+
+/** Where focus is in a page, by its tab, its name or its tag. */
+const focusIn = (p: Page) => p.evaluate(() => document.activeElement?.getAttribute('data-v') ?? document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName ?? null);
+
+/** The keys pressed as the keyboard's own. */
+const [F6, ENTER, TAB, Q] = [0x75, 0x0d, 0x09, 0x51];
+/** The tool on, in a window that is shown and in front, the keyboard in the tool's search. */
+async function atTheKeyboard(name: string) {
+  const at = await start(name, { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const hwnd = windowHandle(at.w.app.pid);
+  const holds = (who: string) => expect.poll(() => keyboardAt(hwnd), { message: `the keyboard is ${who}'s` }).toBe(who);
+  const key = (vk: number) => expect(realKey(hwnd, vk)).toBe('sent');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles', { timeout: 30000 });
+  await isShown(at, 'tool');
+  await holds('the tool');
+  await lens.getByLabel('Search name and description').focus();
+  // the control: a key of the keyboard's own reaches the tool
+  key(Q);
+  await expect(lens.getByLabel('Search name and description')).toHaveValue('q');
+  // no focus of the press left in the app's page
+  await at.w.chrome.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const stops = async () => {
+    const c = await lens.context().newCDPSession(lens);
+    void c.send('Page.crash').catch(() => {});
+    await expect(rowSays(at)).toHaveText(NOT_OPEN, { timeout: 30000 });
+  };
+  return { at, hwnd, holds, key, stops, chrome: at.w.chrome };
+}
+
+test('the keyboard after a tool stopped: on its tab, and the keys go on from there', async () => {
+  test.skip(!VISIBLE, NEEDS_VISIBLE);
+  const { at, holds, key, stops, chrome } = await atTheKeyboard('keyboard');
+  await stops();
+  await holds('the row');
+  expect(await focusIn(chrome)).toBe('little-lens');
+  // to Atlas and back, and the tool opens again
+  key(F6);
+  await holds('Atlas');
+  key(F6);
+  await holds('the row');
+  expect(await focusIn(chrome)).toBe('little-lens');
+  key(ENTER);
+  await expect(rowSays(at)).toHaveText('Little Lens is open.', { timeout: 30000 });
+  await holds('the row');
+});
+
+test('the keyboard of a person at work in the app\'s page stays where it is when the tool stops', async () => {
+  test.skip(!VISIBLE, NEEDS_VISIBLE);
+  const { holds, key, stops, chrome } = await atTheKeyboard('keyboard-panel');
+  key(F6);
+  await holds('the row');
+  // on to a press past the tabs, by the keyboard
+  const where = () => chrome.evaluate(() => { const e = document.activeElement; return e && e !== document.body && !e.closest('[role="tablist"]') ? `${e.tagName} ${e.getAttribute('data-a')} ${e.textContent}` : null; });
+  await expect.poll(async () => { if (!(await where())) key(TAB); return where(); }).not.toBeNull();
+  const was = await where();
+  await stops();
+  await sleep(1500);
+  await holds('the row');
+  expect(await where()).toBe(was);
+});
+
+test('the keyboard after a tool stopped behind another window: that one stays in front, and the tab has it once this one is', async () => {
+  test.skip(!VISIBLE, NEEDS_VISIBLE);
+  const { at, hwnd, holds, key, stops, chrome } = await atTheKeyboard('keyboard-behind');
+  const other = spawn('notepad.exe', [], { stdio: 'ignore' });
+  try {
+    await expect.poll(() => [hwnd, 0].includes(frontWindow()), { message: 'another window is in front' }).toBe(false);
+    const front = frontWindow();
+    await stops();
+    await sleep(1500);
+    expect([frontWindow(), keyboardAt(hwnd)]).toEqual([front, 'another']);
+  } finally { other.kill(); }
+  // the other window closed, this one is in front again
+  await expect.poll(frontWindow).toBe(hwnd);
+  await holds('the row');
+  expect(await focusIn(chrome)).toBe('little-lens');
+  key(ENTER);
+  await expect(rowSays(at)).toHaveText('Little Lens is open.', { timeout: 30000 });
+});
+
+test('a tool whose page draws nothing for two minutes is closed, and Atlas is back', async () => {
+  test.setTimeout(420_000);
+  const at = await start('never', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  await at.press('atlas');
+  await isShown(at, 'atlas');
+  // its page held in a loop that never ends: it answers nothing and draws nothing
+  const cdp = await lens.context().newCDPSession(lens);
+  void cdp.send('Runtime.evaluate', { expression: 'for (;;) {}' }).catch(() => {});
+  await sleep(500);
+  const from = Date.now();
+  await at.press('little-lens');
+  await sleep(60_000);
+  expect(await tabOf(at), 'waited for').toBe('little-lens');
+  await expect.poll(() => tabOf(at), { timeout: 100_000, intervals: [500] }).toBe('atlas');
+  const took = Date.now() - from;
+  console.log(`a page that draws nothing: Atlas back after ${took} ms`);
+  expect(took).toBeGreaterThan(115_000);
+  await expect(rowSays(at)).toHaveText(NOT_OPEN);
+  await leaveTools();
+  await at.press('little-lens');
+  await expect(worldName(await at.lens())).toHaveText('Saltmere Isles', { timeout: 30000 });
+});
+
+test('a tool left before it drew is hidden, not only put outside the window, and opens at its next press', async () => {
+  const at = await start('left', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.w.chrome.evaluate(() => Promise.all(['little-lens', 'atlas'].map((id, i) => (window as any).__TAURI_INTERNALS__.invoke('panel_tab', { id, page: 1, turn: i + 1 }))));
+  await expect.poll(async () => (await standing(at)).views, { timeout: PORT_MAX_MS, message: 'its view was made' }).toBe(3);
+  await sleep(1500);
+  expect(await standing(at)).toEqual({ on: 1, shownOutside: 0, views: 3 });
+  expect(await tabOf(at)).toBe('atlas');
+  await at.press('little-lens');
+  await expect(worldName(await at.lens())).toHaveText('Saltmere Isles', { timeout: 30000 });
+  await isShown(at, 'tool');
+});
+
+/** Looks as the shell asks for them, one after another, each waited out; how many of them read the world again. */
+async function looks(at: At, lens: Page, times: number): Promise<number> {
+  const reads = async () => (await panelState(at.w.chrome)).reads as number;
+  const from = await reads();
+  for (let i = 0; i < times; i++) { await lens.evaluate(() => (window as any).__owToolLook()); await sleep(500); }
+  return (await reads()) - from;
+}
+
+test('a file held at the tool\'s reading is read again once it is let go, though nothing about it changed and the tool looked often', async () => {
+  const at = await start('held', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const dir = join(at.home, 'salt', 'elements', 'character');
+  const release = await holdFile(join(dir, readdirSync(dir).find((f) => f.startsWith('cleo'))!));
+  let lens: Page;
+  try {
+    await at.press('little-lens');
+    lens = await at.lens();
+    await expect(worldName(lens)).toHaveText('Saltmere Isles');
+    expect(await counted(lens)).toMatchObject({ all: ELEMENTS.length - 1, files: '1 file could not be read' });
+    // held for a few seconds, by a person who turns to it often
+    await looks(at, lens, 6);
+    expect(await counted(lens)).toMatchObject({ all: ELEMENTS.length - 1, files: '1 file could not be read' });
+  } finally { await release(); }
+  await lens.evaluate(() => (window as any).__owToolLook());
+  await expect.poll(async () => { const c = await counted(lens); return [c.all, c.files]; }).toEqual([ELEMENTS.length, null]);
+  // whole now: a look at the same folder reads nothing more
+  expect(await looks(at, lens, 1)).toBe(0);
+});
+
+test('a file that can never be read is asked for at every look for a minute, and then left until the folder changes', async () => {
+  const at = await start('never-read', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const dir = join(at.home, 'salt', 'elements', 'character');
+  const file = (name: string) => join(dir, readdirSync(dir).find((f) => f.startsWith(name))!);
+  const release = await holdFile(file('cleo'));
+  try {
+    await at.press('little-lens');
+    const lens = await at.lens();
+    await expect(worldName(lens)).toHaveText('Saltmere Isles');
+    // the page's own clock, put on by a minute
+    const aMinute = () => lens.evaluate(() => { const now = Date.now; Date.now = () => now() + 61_000; });
+    await sleep(1000);
+    expect(await looks(at, lens, 4)).toBe(4);
+    await aMinute();
+    expect(await looks(at, lens, 4), 'the last reading, and no more').toBe(1);
+    expect(await counted(lens)).toMatchObject({ all: ELEMENTS.length - 1, files: '1 file could not be read' });
+    // another file changes: read, with the held one asked for as before, its minute begun anew
+    writeFileSync(file('bram'), readFileSync(file('bram'), 'utf8').replace('Bram Holt', 'Bram Holt the Elder'));
+    expect(await looks(at, lens, 4)).toBe(4);
+    await aMinute();
+    expect(await looks(at, lens, 4)).toBe(1);
+    expect(await counted(lens)).toMatchObject({ files: '1 file could not be read' });
+    expect(await lens.evaluate(async () => { const a = await (window as any).owHost.world(); return a.files.some((f: any) => f.bytes && new TextDecoder().decode(f.bytes).includes('Bram Holt the Elder')); })).toBe(true);
+  } finally { await release(); }
+});
+
+test('a world in a cloud drive\'s folder, each file with the drive\'s own mark, opens in the tool', async () => {
+  // registers a sync root on a folder of the suite's own (no administrator, no sign-in), so it runs only when asked
+  test.skip(process.env.OW_SUITE_CLOUD !== '1', 'OW_SUITE_CLOUD=1 runs it (it registers, then unregisters, a Cloud Files sync root)');
+  const at = await start('cloud', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const root = join(at.home, 'salt');
+  const script = (action: string) => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(DESKTOP, 'suite', 'lib', 'cloud-placeholder.ps1'), '-Root', root, '-Action', action], { encoding: 'utf8', windowsHide: true });
+  const marked = script('mark');
+  console.log(marked.stdout.trim() + marked.stderr.trim());
+  try {
+    expect(marked.stdout, 'world.json carries the mark').toMatch(/^world\.json: 0x00000000 attributes=\S+ tag=.*0x9000[0-9a-f]01a/m);
+    await at.press('little-lens');
+    const lens = await at.lens();
+    await expect(worldName(lens)).toHaveText('Saltmere Isles');
+    expect((await counted(lens)).all).toBe(ELEMENTS.length);
+    const still = spawnSync('fsutil', ['reparsepoint', 'query', join(root, 'world.json')], { encoding: 'utf8', windowsHide: true }).stdout;
+    expect(still, 'the mark was there all the while').toMatch(/0x9000[0-9a-f]01a/);
+  } finally {
+    await leaveTools();
+    await at.w.app.kill();
+    console.log(script('unregister').stdout.trim());
+  }
+});

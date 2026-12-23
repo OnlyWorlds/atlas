@@ -5,11 +5,11 @@
  * or dialog ever shows, the person's own service pipe is never taken and the real AI apps' files are
  * never touched. Every process a run starts is stopped by its pid at the end.
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Browser, type Page, expect } from 'playwright/test';
-import { launchApp, freshDir, type App, type LaunchOpts } from '../lib/app';
+import { chromium, type Browser, type Page, expect } from 'playwright/test';
+import { launchApp, freshDir, TOOLS_PORT, type App, type LaunchOpts } from '../lib/app';
 import { DESKTOP } from '../lib/launch-md';
 import { freshAtlas, makeFolderWorld } from '../lib/world';
 import { pathToFileURL } from 'node:url';
@@ -44,8 +44,23 @@ export function sandbox(name: string, extra: Record<string, string | undefined> 
 }
 
 /** What a run started, so a run cut by its time limit still stops everything (each spec's afterEach). */
-const live: { sandboxes: Sandbox[]; wins: Win[] } = { sandboxes: [], wins: [] };
+const live: { sandboxes: Sandbox[]; wins: Win[]; tools: Browser | null } = { sandboxes: [], wins: [], tools: null };
+/** The tools' own browser, reached over its own port; null until a tool was pressed. Reached anew when that browser is another one. */
+export async function toolsBrowser(): Promise<Browser | null> {
+  if (live.tools?.isConnected()) return live.tools;
+  live.tools = null;
+  try {
+    if (!(await fetch(`http://127.0.0.1:${TOOLS_PORT}/json/version`)).ok) return null;
+    live.tools = await chromium.connectOverCDP(`http://127.0.0.1:${TOOLS_PORT}`, { timeout: 15000 });
+  } catch { /* not there yet */ }
+  return live.tools;
+}
+export async function leaveTools() {
+  await live.tools?.close().catch(() => {});
+  live.tools = null;
+}
 export async function cleanupAll() {
+  await leaveTools();
   for (const w of live.wins.splice(0)) await w.app.kill().catch(() => {});
   for (const sb of live.sandboxes.splice(0)) await H.cleanup(sb).catch(() => {});
 }
@@ -154,6 +169,35 @@ public static class OwWin {
   [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr v);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [StructLayout(LayoutKind.Explicit, Size=40)] public struct INPUT { [FieldOffset(0)] public uint type; [FieldOffset(8)] public ushort vk; [FieldOffset(12)] public uint flags; }
+  [DllImport("user32.dll")] public static extern uint SendInput(uint n, INPUT[] i, int size);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  // one key pressed and let go as a keyboard does it, only while this window is the one in front
+  public static string Key(IntPtr top, ushort vk) {
+    if (GetForegroundWindow() != top) return "not in front";
+    var i = new INPUT[2]; i[0].type = i[1].type = 1; i[0].vk = i[1].vk = vk; i[1].flags = 2;
+    return SendInput(2, i, 40) == 2 ? "sent" : "refused";
+  }
+  [StructLayout(LayoutKind.Sequential)] public struct GUI { public int size, flags; public IntPtr active, focus, capture, menu, move, caret; public RECT r; }
+  [DllImport("user32.dll")] public static extern bool GetGUIThreadInfo(uint thread, ref GUI g);
+  // what the system has given the keyboard to: which of the window's views (topmost first) and of how many,
+  // the window itself, no window at all, or another program's
+  public static string Holder(IntPtr top) {
+    var views = new List<IntPtr>();
+    EnumChildWindows(top, (h, l) => { if (GetParent(h) == top) views.Add(h); return true; }, IntPtr.Zero);
+    var g = new GUI(); g.size = Marshal.SizeOf(typeof(GUI)); uint pid;
+    if (!GetGUIThreadInfo(GetWindowThreadProcessId(GetForegroundWindow(), out pid), ref g) || g.focus == IntPtr.Zero) return "none";
+    for (var h = g.focus; h != IntPtr.Zero; h = GetParent(h)) { if (h == top) return "window"; if (views.Contains(h)) return views.IndexOf(h) + " " + views.Count; }
+    return "another";
+  }
+  // the topmost view laid exactly on this rectangle, shown or hidden: its window asked to end
+  public static void EndView(IntPtr top, int x, int y, int w, int h) {
+    IntPtr view = IntPtr.Zero; var origin = new POINT(); ClientToScreen(top, ref origin);
+    EnumChildWindows(top, (c, l) => { RECT r; GetWindowRect(c, out r);
+      if (view == IntPtr.Zero && GetParent(c) == top && r.L - origin.X == x && r.T - origin.Y == y && r.R - r.L == w && r.B - r.T == h) view = c; return true; }, IntPtr.Zero);
+    PostMessage(view, 0x0010, IntPtr.Zero, IntPtr.Zero);
+  }
   public static string Top(uint want) {
     string found = "";
     EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == want) {
@@ -169,9 +213,24 @@ public static class OwWin {
     EnumChildWindows(top, (h, l) => {
       if (GetParent(h) != top) return true;
       var c = new StringBuilder(256); GetClassName(h, c, 256); RECT r; GetWindowRect(h, out r);
-      o.Add(c + "\\t" + (r.L - origin.X) + "\\t" + (r.T - origin.Y) + "\\t" + (r.R - r.L) + "\\t" + (r.B - r.T) + "\\t" + (IsWindowVisible(h) ? 1 : 0));
+      o.Add(c + "\\t" + (r.L - origin.X) + "\\t" + (r.T - origin.Y) + "\\t" + (r.R - r.L) + "\\t" + (r.B - r.T) + "\\t" + (IsWindowVisible(h) ? 1 : 0) + "\\t" + ((GetWindowLong(h, -16) & 0x10000000) != 0 ? 1 : 0));
       return true; }, IntPtr.Zero);
     return o;
+  }
+  // the topmost view laid exactly on this rectangle, watched for a while: each turn of its shown mark, with
+  // the machine's own clock in ms; the word ready once it is being watched
+  public static void Turns(IntPtr top, int x, int y, int w, int h, int ms) {
+    IntPtr view = IntPtr.Zero; var origin = new POINT(); ClientToScreen(top, ref origin);
+    EnumChildWindows(top, (c, l) => { RECT r; GetWindowRect(c, out r);
+      if (view == IntPtr.Zero && GetParent(c) == top && r.L - origin.X == x && r.T - origin.Y == y && r.R - r.L == w && r.B - r.T == h) view = c; return true; }, IntPtr.Zero);
+    bool was = (GetWindowLong(view, -16) & 0x10000000) != 0;
+    Console.WriteLine("ready"); Console.Out.Flush();
+    var t = System.Diagnostics.Stopwatch.StartNew();
+    while (t.ElapsedMilliseconds < ms) {
+      bool now = (GetWindowLong(view, -16) & 0x10000000) != 0;
+      if (now != was) { was = now; Console.WriteLine((now ? "shown " : "hidden ") + (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds); Console.Out.Flush(); }
+      System.Threading.Thread.Sleep(1);
+    }
   }
   // resizes the window so its client area is w by h device pixels (no activation, no showing)
   public static void Client(IntPtr top, int w, int h) {
@@ -189,12 +248,47 @@ export function ps(body: string): string {
   return r.stdout ?? '';
 }
 
-export interface ViewRect { cls: string; x: number; y: number; w: number; h: number; visible: boolean }
+/** Watches the topmost view on a rectangle from outside for `ms`: `turns` answers each time it was shown or hidden. */
+export async function watchTurns(hwnd: number, r: { x: number; y: number; width: number; height: number }, ms: number): Promise<{ turns: Promise<Array<{ shown: boolean; at: number }>> }> {
+  const p = spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', PS + `[void][OwWin]::SetProcessDpiAwarenessContext([IntPtr]-4); [OwWin]::Turns([IntPtr]${hwnd}, ${r.x}, ${r.y}, ${r.width}, ${r.height}, ${ms})`], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  let out = '';
+  let ready = () => {};
+  const started = new Promise<void>((res) => { ready = res; });
+  p.stdout.on('data', (d) => { out += d; if (out.includes('ready')) ready(); });
+  const turns = new Promise<Array<{ shown: boolean; at: number }>>((res) => p.on('close', () => { ready(); res([...out.matchAll(/(shown|hidden) (\d+)/g)].map((m) => ({ shown: m[1] === 'shown', at: Number(m[2]) }))); }));
+  await started;
+  return { turns };
+}
+
+/** Ends the window of the topmost view on a rectangle and nothing else of it: what is left when a page closes itself. */
+export function endView(hwnd: number, r: { x: number; y: number; width: number; height: number }) {
+  ps(`[OwWin]::EndView([IntPtr]${hwnd}, ${r.x}, ${r.y}, ${r.width}, ${r.height})`);
+}
+/** A key of the keyboard's own (SendInput), to whatever holds the focus; `sent`, or why not. */
+export function realKey(hwnd: number, vk: number): string {
+  return ps(`[OwWin]::Key([IntPtr]${hwnd}, ${vk})`).trim();
+}
+/** What the system has given the keyboard to; a page's own word of it can be old. The views lie as they were made: the app's page, Atlas, the tool on top. */
+export function keyboardAt(hwnd: number): string {
+  const [i, n] = ps(`[OwWin]::Holder([IntPtr]${hwnd})`).trim().split(' ');
+  return n === undefined ? i : ['the row', 'Atlas', 'the tool'][Number(n) - 1 - Number(i)] ?? `view ${i} of ${n}`;
+}
+export function frontWindow(): number {
+  return Number(ps('[OwWin]::GetForegroundWindow()').trim());
+}
+
+/** The messages a window gets when it comes to the front (activated, then focused), posted from outside, so a hidden one is told as a shown one is. */
+export function toFront(hwnd: number) {
+  ps(`[void][OwWin]::PostMessage([IntPtr]${hwnd}, 0x0086, [IntPtr]1, [IntPtr]::Zero); [void][OwWin]::PostMessage([IntPtr]${hwnd}, 0x0007, [IntPtr]::Zero, [IntPtr]::Zero)`);
+}
+
+/** `shown`: the view's own mark, whether or not the window that holds it is shown. Topmost first. */
+export interface ViewRect { cls: string; x: number; y: number; w: number; h: number; visible: boolean; shown: boolean }
 /** The window's client size and the rectangles of its child web view hosts, read from outside. */
 export function viewRects(hwnd: number): { client: { w: number; h: number; dpi: number }; views: ViewRect[] } {
   const lines = ps(`[OwWin]::Views([IntPtr]${hwnd}) | ForEach-Object { $_ }`).split(/\r?\n/).filter(Boolean);
   const [, cw, ch, dpi] = lines[0].split('\t');
-  const views = lines.slice(1).map((l) => { const [cls, x, y, w, h, v] = l.split('\t'); return { cls, x: +x, y: +y, w: +w, h: +h, visible: v === '1' }; });
+  const views = lines.slice(1).map((l) => { const [cls, x, y, w, h, v, s] = l.split('\t'); return { cls, x: +x, y: +y, w: +w, h: +h, visible: v === '1', shown: s === '1' }; });
   return { client: { w: +cw, h: +ch, dpi: +dpi }, views };
 }
 export function setClientSize(hwnd: number, w: number, h: number) {

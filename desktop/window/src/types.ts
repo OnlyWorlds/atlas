@@ -120,6 +120,14 @@ export interface Rect {
   scale: number;
 }
 
+/** A tool this build carries: a tab beside Atlas's. */
+export interface ToolTab {
+  id: string;
+  title: string;
+  /** The hover's line. */
+  line: string;
+}
+
 export interface PanelState {
   rev: number;
   service: { look: Look; reason: Reason | null };
@@ -128,6 +136,18 @@ export interface PanelState {
   door: Door | null;
   /** Each new subscription's mark, growing (gate 2, B2-M1). */
   sub?: number;
+  /** The tools with a tab; none where the system has no tabs. */
+  tools?: ToolTab[];
+  /** The tab that is on: `atlas`, or a tool's id. */
+  tab?: string;
+  /** The tool that is on has drawn nothing yet: this page shows its own line in the rectangle. */
+  opening?: boolean;
+  /** Grows each time a tool reads the open world again. */
+  reads?: number;
+  /** The tool that did not open, or stopped, until the next press. */
+  lost?: string | null;
+  /** Atlas's save, asked for at the last press, has not landed. */
+  unsaved?: boolean;
 }
 
 export interface PanelEvent {

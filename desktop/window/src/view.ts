@@ -48,6 +48,12 @@ export interface Ui {
   /** when each question's presses were drawn (they take no press for 300 ms) */
   drawnAt: Map<string, number>;
   stripHidden: number;
+  /** the tab just pressed, drawn on at once; the shell's own word again once its answer is there */
+  tabPressed: string | null;
+  /** the tool last opened by the keyboard, said once it is there: focus stays on its tab, so nothing else tells of it */
+  tabOpened: string | null;
+  /** the row's one tab stop, where the arrows left it; none: the tab that is on */
+  tabStop: string | null;
 }
 
 export function newUi(): Ui {
@@ -56,6 +62,7 @@ export function newUi(): Ui {
     headSaid: null, headSaidLook: null, qSaid: new Map(), footSaid: null, probSaid: new Map(), starting: false, startFrom: null,
     cc: { open: false, ask: null, out: null, status: null, copied: null },
     winTop: null, newN: 0, heads: new Set(), drawnAt: new Map(), stripHidden: 0,
+    tabPressed: null, tabOpened: null, tabStop: null,
   };
 }
 
@@ -728,12 +735,55 @@ export function bar(store: Store): VNode[] {
   return [h('div', { class: 'app', key: 'app' }, ...(ring ? [ring] : []), SAY.app), nm];
 }
 
-export function rowAbove(store: Store): VNode[] {
+export function tabOn(store: Store, ui: Ui): string {
+  return ui.tabPressed ?? store.state?.tab ?? 'atlas';
+}
+
+/** Atlas and the tools this build carries. A tool is dim while no folder world is open, and only then. */
+function tabs(store: Store, ui: Ui): VNode {
   const o = store.state?.open;
-  const kids: VNode[] = [h('span', { class: 'tab on', key: 'tab' }, SAY.atlas), h('span', { class: 'sp', key: 'sp' })];
+  const folder = !!o && !!o.entry && o.kind === 'folder';
+  const on = tabOn(store, ui);
+  const all = [{ id: 'atlas', title: SAY.atlas, line: null as string | null }, ...(store.state?.tools ?? [])];
+  const stop = all.some((t) => t.id === ui.tabStop) ? ui.tabStop : on;
+  const dim = (t: { id: string }) => t.id !== 'atlas' && !folder;
+  return h('div', { class: 'tabs', key: 'tabs', role: 'tablist', 'aria-label': SAY.tools }, all.map((t) => h('button', {
+    // `data-t`: the tab's width is held for its bold form (style.css)
+    type: 'button', class: 'tab' + (t.id === on ? ' on' : ''), role: 'tab', key: 'tab-' + t.id, 'data-a': 'tab', 'data-v': t.id, 'data-t': t.title,
+    title: dim(t) ? SAY.openFolderFirst : t.line, tabindex: t.id === stop ? 0 : -1,
+    'aria-selected': t.id === on ? 'true' : 'false', 'aria-disabled': dim(t) ? 'true' : null,
+  }, t.title)));
+}
+
+/** The rectangle, seen only at a tool's first press, until the tool has drawn. */
+export function worldSide(store: Store): VNode[] {
+  const st = store.state;
+  const t = st?.opening ? st.tools?.find((x) => x.id === st.tab) : undefined;
+  return t ? [h('p', { key: 'opening' }, SAY.openingTool.replace('<tool>', t.title))] : [];
+}
+
+/** The row's one line of words, beside the tabs: what the shell has to say of the last press. While a press is on its way, nothing. */
+function rowSays(store: Store, ui: Ui): string {
+  const st = store.state;
+  if (!st || ui.tabPressed) return '';
+  const lost = st.tools?.find((t) => t.id === st.lost);
+  if (lost) return SAY.toolNotOpened.replace('<tool>', lost.title);
+  if (st.unsaved) return SAY.notSaved;
+  const opened = ui.tabOpened === st.tab ? st.tools?.find((t) => t.id === ui.tabOpened) : undefined;
+  return opened ? SAY.toolOpen.replace('<tool>', opened.title) : '';
+}
+
+export function rowAbove(store: Store, ui: Ui): VNode[] {
+  const o = store.state?.open;
+  const kids: VNode[] = [store.state?.tools?.length ? tabs(store, ui) : h('span', { class: 'tab on', key: 'tab' }, SAY.atlas)];
+  // there before it says anything, so a screen reader hears it when it does
+  if (store.state?.tools?.length) kids.push(h('span', { class: 'tabsaid', key: 'tabsaid', role: 'status' }, rowSays(store, ui)));
+  kids.push(h('span', { class: 'sp', key: 'sp' }));
   if (o && o.entry && o.kind === 'folder' && o.name !== null && o.folder) {
     kids.push(h('span', { class: 'folder', key: 'folder', title: shown(o.folder) }, SAY.folder + ' ', h('code', { dir: 'rtl' }, h('bdi', null, shown(o.folder)))));
   }
+  // a new key each time a tool reads again: the line runs once
+  if (store.state?.reads) kids.push(h('i', { class: 'reads', key: 'reads-' + store.state.reads, 'aria-hidden': 'true' }));
   return kids;
 }
 

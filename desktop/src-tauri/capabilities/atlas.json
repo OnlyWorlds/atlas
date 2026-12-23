@@ -10,7 +10,7 @@
     "allow-fs-list",
     "allow-fs-stat",
     "allow-fs-read",
-    "allow-fs-tree",
+    "allow-fs-read-many",
     "allow-fs-remove",
     "allow-fs-resolve",
     "allow-fs-same",

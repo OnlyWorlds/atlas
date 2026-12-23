@@ -20,7 +20,7 @@ const ACTION_ROUTES: [&str; 5] = ["#/open", "#/join", "#/try-demo", "#/start", "
 
 /// Where Tauri serves a scheme of its own (tauri 2.12.7, `protocol::origin`, over http):
 /// `http://<scheme>.localhost` on Windows, `<scheme>://localhost` everywhere else.
-fn served_origin(scheme: &str, windows: bool) -> String {
+pub fn served_origin(scheme: &str, windows: bool) -> String {
     if windows {
         format!("http://{scheme}.localhost")
     } else {
@@ -41,7 +41,7 @@ pub fn window_origin() -> &'static str {
 }
 
 /// The same scheme and host as `origin`, and no port.
-fn of_origin(u: &Url, origin: &str) -> bool {
+pub fn of_origin(u: &Url, origin: &str) -> bool {
     let Ok(o) = Url::parse(origin) else { return false };
     u.scheme() == o.scheme() && u.host_str() == o.host_str() && u.port().is_none()
 }
@@ -64,9 +64,10 @@ fn is_app_blob(u: &Url) -> bool {
     u.scheme() == "blob" && Url::parse(u.path()).map(|inner| is_app_origin(&inner)).unwrap_or(false)
 }
 
-static ONE_TRIP: AtomicBool = AtomicBool::new(false);
-pub fn one_trip() -> bool {
-    ONE_TRIP.load(Ordering::Relaxed)
+static ONE_BY_ONE: AtomicBool = AtomicBool::new(false);
+/// Test build: each file read in a call of its own, to measure reading them together against.
+pub fn one_by_one() -> bool {
+    ONE_BY_ONE.load(Ordering::Relaxed)
 }
 
 /// What the shell knows about this start.
@@ -117,7 +118,7 @@ pub fn read_boot(app: &AppHandle) -> &'static Boot {
         test_grant = test_env("OW_DESKTOP_TEST_GRANT").map(PathBuf::from);
         debug_port = test_env("OW_DESKTOP_DEBUG_PORT").and_then(|p| p.parse().ok());
         open_log_only = test_env("OW_DESKTOP_OPEN_LOG_ONLY").is_some();
-        ONE_TRIP.store(test_env("OW_DESKTOP_ONE_TRIP").as_deref() == Some("1"), Ordering::Relaxed);
+        ONE_BY_ONE.store(test_env("OW_DESKTOP_ONE_BY_ONE").as_deref() == Some("1"), Ordering::Relaxed);
     }
     let _ = fs::create_dir_all(&data_dir);
     let data_dir = fs::canonicalize(&data_dir).unwrap_or(data_dir);
@@ -425,16 +426,44 @@ pub fn is_window_origin(u: &Url) -> bool {
     of_origin(u, window_origin())
 }
 
-/// The browser arguments both views share, so they share one web view environment and its one
-/// debugging port (§2b): Tauri's own defaults, the test build's port added (P8c).
-fn browser_args() -> String {
+/// Tauri's own defaults.
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+
+/// The browser arguments Atlas's view and the app's page share, so they share one web view environment and
+/// its one debugging port (§2b): the defaults, the test build's port added (P8c).
+pub fn browser_args() -> String {
     #[allow(unused_mut)]
-    let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+    let mut args = String::from(BROWSER_ARGS);
     #[cfg(feature = "test-build")]
     if let Some(p) = boot().debug_port {
         args.push_str(&format!(" --remote-debugging-port={p}"));
     }
     args
+}
+
+/// The tools' browser is another one, with a data folder of its own (`tools.rs`): these arguments let it
+/// look up no name, so none leaves the computer in a question to a name server. The test build's port is
+/// the next one, `OW_DESKTOP_TEST_NET_LOG` names a file for this browser's own network log, and
+/// `OW_DESKTOP_TEST_FAKE_MEDIA` gives it a camera and a microphone of its own making.
+pub fn tools_browser_args() -> String {
+    #[allow(unused_mut)]
+    let mut args = tools_args();
+    #[cfg(feature = "test-build")]
+    {
+        if let Some(p) = boot().debug_port {
+            args.push_str(&format!(" --remote-debugging-port={}", p + 1));
+        }
+        if let Some(f) = test_env("OW_DESKTOP_TEST_NET_LOG") {
+            args.push_str(&format!(" --log-net-log=\"{f}\""));
+        }
+        if test_env("OW_DESKTOP_TEST_FAKE_MEDIA").as_deref() == Some("1") {
+            args.push_str(" --use-fake-device-for-media-stream");
+        }
+    }
+    args
+}
+fn tools_args() -> String {
+    format!("{BROWSER_ARGS} --host-resolver-rules=\"MAP * ~NOTFOUND\"")
 }
 
 /// The owner's run 1, S3: the first window fits the work area (`rcWork`) of the monitor it opens on,
@@ -574,7 +603,7 @@ pub fn build_window(app: &AppHandle, init_script: String) -> tauri::Result<(taur
     Ok((window, atlas))
 }
 
-fn log_navigation(_view: &str, _u: &Url) {
+pub fn log_navigation(_view: &str, _u: &Url) {
     #[cfg(feature = "test-build")]
     {
         use std::io::Write;
@@ -624,11 +653,18 @@ pub fn place(app: &AppHandle) {
         let _ = c.set_size(PhysicalSize::new(inner.width, inner.height));
     }
     if let Some(a) = app.get_webview(crate::panel::ATLAS) {
-        let _ = a.set_position(PhysicalPosition::new(r.x as i32, r.y as i32));
+        // outside the window, not hidden, while a tool that is on has drawn nothing yet (`tools.rs`)
+        let x = if crate::tools::atlas_out(app) { crate::tools::outside(r.width) } else { r.x as i32 };
+        let _ = a.set_position(PhysicalPosition::new(x, r.y as i32));
         let _ = a.set_size(PhysicalSize::new(r.width.max(1) as u32, r.height.max(1) as u32));
         // Linux: the two calls above change nothing there (a view in a box); its margins place it
         #[cfg(target_os = "linux")]
         crate::views_gtk::place(&a, crate::views_gtk::margins(&r, inner.width as i64, inner.height as i64));
+    }
+    // the tools in tabs: Atlas's rectangle, whichever is shown
+    for (v, out) in crate::tools::views(app) {
+        let _ = v.set_position(PhysicalPosition::new(if out { crate::tools::outside(r.width) } else { r.x as i32 }, r.y as i32));
+        let _ = v.set_size(PhysicalSize::new(r.width.max(1) as u32, r.height.max(1) as u32));
     }
     if let Some(p) = app.try_state::<std::sync::Arc<crate::panel::Panel>>() {
         p.set_rect(r);
@@ -707,6 +743,48 @@ pub fn focus_view(app: &AppHandle, label: &str) {
         let js = if label == crate::panel::CHROME { "window.__owFocusBack && window.__owFocusBack()" } else { "window.__owFocusBack && window.__owFocusBack()" };
         let _ = v.eval(js);
     }
+}
+
+/// Focus to a tool's tab in the app's page, when no view of the window has the keyboard: a person at work in
+/// one is left there. False when the window is not the one in front: it is never brought there, and nothing
+/// is done.
+pub fn focus_tab(app: &AppHandle, tool: &str) -> bool {
+    if !in_front() {
+        return false;
+    }
+    if keyboard_in_a_view() {
+        return true;
+    }
+    if let Some(v) = app.get_webview(crate::panel::CHROME) {
+        let _ = v.set_focus();
+        let _ = v.eval(format!("window.__owFocusTab && window.__owFocusTab({})", serde_json::json!(tool)));
+    }
+    true
+}
+#[cfg(windows)]
+fn in_front() -> bool {
+    WINDOW_HWND.get().is_some_and(|&h| unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() } as isize == h)
+}
+/// By the system's own word: a page goes on saying it has the focus when it has lost it.
+#[cfg(windows)]
+fn keyboard_in_a_view() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetGUIThreadInfo, GetWindowThreadProcessId, IsChild, GUITHREADINFO};
+    let Some(&h) = WINDOW_HWND.get() else { return false };
+    let window = h as windows_sys::Win32::Foundation::HWND;
+    unsafe {
+        let mut g: GUITHREADINFO = std::mem::zeroed();
+        g.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
+        GetGUIThreadInfo(GetWindowThreadProcessId(window, std::ptr::null_mut()), &mut g) != 0 && g.hwndFocus as isize != 0 && IsChild(window, g.hwndFocus) != 0
+    }
+}
+/// Off Windows no tool has a tab.
+#[cfg(not(windows))]
+fn in_front() -> bool {
+    false
+}
+#[cfg(not(windows))]
+fn keyboard_in_a_view() -> bool {
+    false
 }
 
 /// Show the file (§2b, §7.10): the system's file manager with the file selected. The test build with
@@ -1577,6 +1655,11 @@ fn explorer_path(verbatim: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tools_browser_has_the_shells_arguments_and_looks_up_no_name() {
+        assert_eq!(tools_args(), format!("{BROWSER_ARGS} --host-resolver-rules=\"MAP * ~NOTFOUND\""));
+    }
 
     #[test]
     fn origins_follow_tauris_rule_on_each_system() {

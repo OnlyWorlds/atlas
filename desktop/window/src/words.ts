@@ -181,6 +181,12 @@ export const SAY = {
   app: 'OnlyWorlds',
   atlas: 'Atlas',
   folder: 'Folder',
+  tools: 'Tools',
+  openingTool: 'Opening <tool>',
+  toolNotOpened: '<tool> did not open. Press it again.',
+  toolOpen: '<tool> is open.',
+  openFolderFirst: 'Open a folder in Atlas first.',
+  notSaved: 'Your last changes in Atlas are not saved yet.',
 } as const;
 
 /** The 22 element types, in the SDK's order: singular → plural (§8.5). */

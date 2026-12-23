@@ -1,0 +1,93 @@
+/*
+ * The shell's own script in a tool's view, before the tool's code runs, on the tool's own origin and
+ * in its main frame only:
+ * - window.owHost, the one thing the tool sees of the app: `world()` answers the folder world Atlas
+ *   has open, `onLook(cb)` calls back when another answer would be given now. A tool with no owHost
+ *   is the web tool it was;
+ * - F6, which goes to the app's page, and the focus it gives back here.
+ * The two commands behind it take no argument, so a tool can name no folder and no world.
+ */
+(() => {
+  'use strict';
+  // the tool's own origin, written here by the shell
+  if (location.origin !== '__OW_TOOL_ORIGIN__' || window.top !== window) return;
+  const internals = window.__TAURI_INTERNALS__;
+  if (!internals || typeof internals.invoke !== 'function') return;
+  const invoke = internals.invoke.bind(internals);
+
+  // ---- F6 out, and back to where focus was (as observe.js in Atlas's view) ----
+  let lastFocus = null;
+  document.addEventListener('focusin', (e) => { lastFocus = e.target; }, true);
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'F6' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      invoke('tool_focus_out').catch(() => {});
+    }
+  }, true);
+
+  // ---- the open world ----
+  const keyOf = (a) => JSON.stringify([a.state, a.world ?? null, a.stamp ?? null]);
+  /** Whether every file came with its bytes. A file let go again leaves the stamp as it was, so an answer
+   *  with one missing is read again at the next look, until it was read three times and the first of them is
+   *  a minute old: a file held for a while comes in, and one that can never be read does not make every look
+   *  read the whole world for ever. */
+  const whole = (a) => !a.files || a.files.every((f) => f.bytes);
+  const READINGS = 3;
+  const HELD_MS = 60_000;
+  /** The readings one after another that ended with this stamp and a file missing, and when the first did. */
+  let short = { key: null, n: 0, since: 0 };
+  const settles = (a) => {
+    const key = keyOf(a);
+    if (whole(a)) { short = { key: null, n: 0, since: 0 }; return key; }
+    short = short.key === key ? { ...short, n: short.n + 1 } : { key, n: 1, since: Date.now() };
+    return short.n >= READINGS && Date.now() - short.since >= HELD_MS ? key : null;
+  };
+  /** The last answer the tool was given that stands, as `tool_stamp` would name it; null when it has none. */
+  let given = null;
+  let asking = null;
+
+  /** The header, then each file's own bytes; a file another program holds has none. */
+  const unpack = (buf) => {
+    const n = new DataView(buf).getUint32(0, true);
+    const { files, ...head } = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+    if (!files) return head;
+    const body = 4 + n;
+    return { ...head, files: files.map((f) => ({ path: f.path, bytes: f.unreadable ? null : new Uint8Array(buf.slice(body + f.offset, body + f.offset + f.len)) })) };
+  };
+  const world = () => {
+    const mine = invoke('tool_world').then(unpack).then(
+      (a) => { if (asking === mine) given = settles(a); return a; },
+      (e) => { if (asking === mine) given = null; throw e; },
+    );
+    asking = mine;
+    return mine;
+  };
+
+  let onLook = null;
+  let looking = false;
+  let again = false;
+  /** Asked by the shell: the stamp is read, and the tool is called back only when it is another one. */
+  const look = async () => {
+    if (!onLook) return; // the tool has not started: it asks for the world itself
+    if (looking) { again = true; return; }
+    looking = true;
+    try {
+      do {
+        again = false;
+        // an answer on its way may already be the newest
+        for (let a = null; a !== asking;) { a = asking; await Promise.resolve(a).catch(() => {}); }
+        const s = await invoke('tool_stamp').catch(() => null);
+        if (s && keyOf(s) !== given) onLook();
+      } while (again);
+    } finally { looking = false; }
+  };
+
+  const define = (name, value) => Object.defineProperty(window, name, { value, writable: false, configurable: false, enumerable: false });
+  define('owHost', Object.freeze({ world, onLook(cb) { if (typeof cb === 'function') onLook = cb; } }));
+  define('__owToolLook', () => { void look(); });
+  define('__owFocusBack', () => {
+    const el = lastFocus && lastFocus.isConnected ? lastFocus : document.querySelector('button, a[href], input, [tabindex]:not([tabindex="-1"])');
+    if (el && typeof el.focus === 'function') el.focus();
+  });
+})();

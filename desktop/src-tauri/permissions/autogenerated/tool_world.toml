@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tool-world"
+description = "Enables the tool_world command without any pre-configured scope."
+commands.allow = ["tool_world"]
+
+[[permission]]
+identifier = "deny-tool-world"
+description = "Denies the tool_world command without any pre-configured scope."
+commands.deny = ["tool_world"]

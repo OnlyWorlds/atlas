@@ -149,6 +149,8 @@ export function buildShell(kind, { version, bundle = false, updater = false, ide
   const overlayFile = join(OUT, `tauri.${kind}.conf.json`);
   writeFileSync(overlayFile, JSON.stringify(overlay, null, 2));
   buildWindow();
+  // the tools in tabs, on Windows alone: each archive had and its hash checked, or the build stops
+  if (process.platform === 'win32') run('node', [JSON.stringify(join(here, 'tools.mjs'))], { cwd: DESKTOP });
   const args = ['tauri', 'build', '--config', JSON.stringify(overlayFile)];
   if (test) args.push('--features', 'test-build');
   if (bundle) args.push('--bundles', 'nsis'); else args.push('--no-bundle');

@@ -1,0 +1,289 @@
+use super::*;
+
+struct Folder(PathBuf);
+impl Folder {
+    fn new(name: &str) -> Folder {
+        let d = std::env::temp_dir().join(format!("ow-folder-world-{name}-{}", crate::grants::random_hex(4)));
+        fs::create_dir_all(&d).unwrap();
+        Folder(fs::canonicalize(d).unwrap())
+    }
+    fn at(&self, path: &str) -> PathBuf {
+        path.split('/').fold(self.0.clone(), |p, n| p.join(n))
+    }
+    fn put(&self, path: &str, text: &str) -> &Folder {
+        let p = self.at(path);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, text).unwrap();
+        self
+    }
+    fn place(&self) -> Place {
+        self.place_of(self.0.clone())
+    }
+    fn place_of(&self, folder: PathBuf) -> Place {
+        Place::At(World { world: "w-1".into(), name: "Saltmere".into(), folder, guard: Guard::default() })
+    }
+}
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+type Files = Vec<(String, Option<Vec<u8>>)>;
+
+/// The answer unpacked as the page unpacks it: its header, and each file's bytes by path.
+fn open(answer: &[u8]) -> (Value, Files) {
+    let n = u32::from_le_bytes(answer[..4].try_into().unwrap()) as usize;
+    let head: Value = serde_json::from_slice(&answer[4..4 + n]).unwrap();
+    let body = &answer[4 + n..];
+    let bytes = |f: &Value| {
+        let (at, len) = (f["offset"].as_u64()? as usize, f["len"].as_u64()? as usize);
+        Some(body[at..at + len].to_vec())
+    };
+    let files = head["files"].as_array().map(|l| l.iter().map(|f| (f["path"].as_str().unwrap().to_string(), bytes(f))).collect()).unwrap_or_default();
+    (head, files)
+}
+fn state(place: &Place) -> Value {
+    open(&answer(place)).0
+}
+fn paths(place: &Place) -> Vec<String> {
+    let mut p: Vec<String> = open(&answer(place)).1.into_iter().map(|f| f.0).collect();
+    p.sort();
+    p
+}
+fn holds(bytes: &[u8], text: &str) -> bool {
+    bytes.windows(text.len()).any(|w| w == text.as_bytes())
+}
+
+/// A folder link that needs no right of its own: a junction on Windows, a symbolic link elsewhere.
+fn link_folder(at: &Path, to: &Path) {
+    let plain = |p: &Path| p.to_string_lossy().trim_start_matches(r"\\?\").to_string();
+    #[cfg(windows)]
+    assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J", &plain(at), &plain(to)]).output().unwrap().status.success());
+    #[cfg(not(windows))]
+    std::os::unix::fs::symlink(plain(to), at).unwrap();
+}
+
+const ELEMENT: &str = r#"{"id":"e1","name":"Ostrand Vale"}"#;
+
+#[test]
+fn the_answer_is_world_json_and_the_elements_and_no_key_or_private_file() {
+    let d = Folder::new("whole");
+    d.put("world.json", r#"{"id":"w","name":"FIND-ME-WORLD","api":{"key":"SECRET-KEY","pin":"SECRET-PIN"},"unit":{"api":"kept, not the block"}}"#);
+    d.put("elements/location/ostrand-vale--e1.json", ELEMENT).put("elements/deep/er/still.json", r#"{"id":"e2"}"#);
+    d.put("elements/location/.hidden.json", "SECRET-DOT-FILE").put("elements/.trash/x.json", "SECRET-DOT-FOLDER");
+    d.put("elements/location/notes.txt", "SECRET-TXT").put("elements/location/.a.json.owstage-0123456789abcdef", "SECRET-STAGED");
+    d.put(".env", "SECRET-ENV").put(".atlas/index.json", "SECRET-ATLAS").put("records/r.json", "SECRET-RECORD");
+    d.put("media/m.json", "SECRET-MEDIA").put("spatial/map/s.json", "SECRET-SPATIAL").put("other.json", "SECRET-OTHER");
+    let a = answer(&d.place());
+    let (head, files) = open(&a);
+    assert_eq!((head["state"].as_str(), head["world"].as_str(), head["name"].as_str()), (Some("open"), Some("w-1"), Some("Saltmere")));
+    assert_eq!(paths(&d.place()), ["elements/deep/er/still.json", "elements/location/ostrand-vale--e1.json", "world.json"]);
+    // searched as bytes, with strings that must be found
+    assert!(holds(&a, "FIND-ME-WORLD") && holds(&a, "Ostrand Vale") && holds(&a, "kept, not the block"));
+    assert!(!holds(&a, "SECRET"), "{}", String::from_utf8_lossy(&a));
+    // nor the folder's own path, nor a token
+    assert!(!holds(&a, "ow-folder-world") && !holds(&a, "ow1.") && !holds(&a, "owv1."));
+    assert_eq!(files.iter().find(|f| f.0.contains("ostrand")).unwrap().1.as_deref(), Some(ELEMENT.as_bytes()));
+}
+
+#[test]
+fn a_byte_order_mark_is_taken_off_and_depth_is_bounded() {
+    let d = Folder::new("bom");
+    d.put("world.json", "\u{feff}{\"id\":\"w\",\"api\":{\"key\":\"SECRET\"}}");
+    let (head, files) = open(&answer(&d.place()));
+    assert_eq!(head["state"], "open");
+    assert_eq!(files[0].1.as_deref(), Some(br#"{"id":"w"}"#.as_slice()));
+    let nested = |n: usize| format!("{{\"a\":{}{}}}", "[".repeat(n), "]".repeat(n));
+    d.put("world.json", &nested(120));
+    assert_eq!(state(&d.place())["state"], "open");
+    d.put("world.json", &nested(200));
+    assert_eq!(state(&d.place()), json!({"state": "unreadable"}));
+    assert_eq!(stamp_of(&d.place()), json!({"state": "unreadable"}));
+}
+
+#[test]
+fn the_states() {
+    for (place, want) in [(Place::None, "none"), (Place::Gone, "gone")] {
+        assert_eq!(state(&place), json!({ "state": want }));
+        assert_eq!(stamp_of(&place), json!({ "state": want }));
+    }
+    let d = Folder::new("states");
+    d.put("elements/a/b.json", ELEMENT);
+    // a folder that is not there; a folder with no world.json
+    for place in [d.place_of(d.at("moved")), d.place()] {
+        assert_eq!(state(&place), json!({"state": "gone"}));
+        assert_eq!(stamp_of(&place), json!({"state": "gone"}));
+    }
+    // no JSON; JSON that is no object; an empty file. None of its bytes are handed over
+    for text in [r#"{ "api": {"key": "SECRET""#, r#"["SECRET"]"#, ""] {
+        d.put("world.json", text);
+        assert_eq!(state(&d.place()), json!({"state": "unreadable"}), "{text}");
+        assert!(!holds(&answer(&d.place()), "SECRET"));
+        assert_eq!(stamp_of(&d.place()), json!({"state": "unreadable"}));
+    }
+    // a world with no elements folder is open
+    let e = Folder::new("bare");
+    e.put("world.json", "{}");
+    assert_eq!(paths(&e.place()), ["world.json"]);
+}
+
+#[test]
+fn a_link_leads_only_to_what_the_answer_could_hold() {
+    let out = Folder::new("outside");
+    out.put("secret.json", "SECRET-OUTSIDE").put("elements/x.json", "SECRET-OUTSIDE");
+    let d = Folder::new("links");
+    d.put("world.json", "{}").put("elements/location/a.json", ELEMENT).put("records/r.json", "SECRET-RECORD").put("elements/.kept/k.json", "SECRET-DOT");
+    link_folder(&d.at("elements/away"), &out.0);
+    link_folder(&d.at("elements/records"), &d.at("records"));
+    link_folder(&d.at("elements/kept"), &d.at("elements/.kept"));
+    // back up the tree: read once, never for ever
+    link_folder(&d.at("elements/loop"), &d.at("elements"));
+    assert_eq!(paths(&d.place()), ["elements/location/a.json", "world.json"]);
+    assert!(!holds(&answer(&d.place()), "SECRET"));
+    // the control: a link that stays inside elements/ is followed, and its folder is read once
+    d.put("elements/store/s.json", ELEMENT);
+    link_folder(&d.at("elements/alias"), &d.at("elements/store"));
+    let p = paths(&d.place());
+    assert_eq!(p.iter().filter(|x| x.ends_with("/s.json")).count(), 1, "{p:?}");
+    // elements itself a link: inside the folder it is followed, out of it the world is open with none
+    let e = Folder::new("links-root");
+    e.put("world.json", "{}").put("kept/in.json", ELEMENT);
+    link_folder(&e.at("elements"), &e.at("kept"));
+    assert_eq!(paths(&e.place()), ["elements/in.json", "world.json"]);
+    let f = Folder::new("links-out");
+    f.put("world.json", "{}");
+    link_folder(&f.at("elements"), &out.at("elements"));
+    assert_eq!(paths(&f.place()), ["world.json"]);
+}
+
+#[test]
+fn elements_never_leads_to_a_folder_that_is_kept_back() {
+    for (name, kept) in [("kept-records", "records"), ("kept-media", "Media"), ("kept-deeper", "spatial/map")] {
+        let d = Folder::new(name);
+        d.put("world.json", "{}").put(&format!("{kept}/r.json"), "SECRET-KEPT");
+        link_folder(&d.at("elements"), &d.at(kept));
+        assert_eq!(paths(&d.place()), ["world.json"], "{kept}");
+        assert!(!holds(&answer(&d.place()), "SECRET"), "{kept}");
+    }
+}
+
+/// `world.json` as a real link to another file is refused, wherever that file is.
+#[test]
+fn a_world_json_that_leads_elsewhere_is_no_world() {
+    let out = Folder::new("world-out");
+    out.put("world.json", r#"{"name":"SECRET-ELSEWHERE"}"#);
+    let d = Folder::new("world-link");
+    d.put("elements/a/b.json", ELEMENT).put("other.json", r#"{"name":"SECRET-BESIDE"}"#);
+    let link = |to: &Path| {
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_file(to, d.at("world.json"));
+        #[cfg(not(windows))]
+        let made = std::os::unix::fs::symlink(to, d.at("world.json"));
+        made
+    };
+    for to in [out.at("world.json"), d.at("other.json")] {
+        // Windows gives the right to make a file link to an administrator, or in its developer mode
+        if let Err(e) = link(&to) {
+            assert!(std::env::var("CI").is_err(), "the link could not be made on a runner: {e}");
+            eprintln!("not run here: a file link needs a right this account has not ({e})");
+            return;
+        }
+        assert_eq!(state(&d.place()), json!({"state": "gone"}), "{to:?}");
+        assert_eq!(stamp_of(&d.place()), json!({"state": "gone"}), "{to:?}");
+        assert!(!holds(&answer(&d.place()), "SECRET"));
+        fs::remove_file(d.at("world.json")).unwrap();
+    }
+    // the control: the file itself, in the same folder
+    d.put("world.json", "{}");
+    assert_eq!(state(&d.place())["state"], "open");
+}
+
+/// A cloud drive's mark on a `world.json` that the disk spells in another case leads to the file itself.
+#[cfg(windows)]
+#[test]
+fn a_file_spelled_in_another_case_leads_to_itself() {
+    let d = Folder::new("spelled");
+    d.put("World.json", "{}").put("other.json", "{}");
+    assert!(leads_to_itself(&d.at("world.json")) && leads_to_itself(&d.at("World.json")));
+    // the controls: a road that leads to another file, and one that leads nowhere
+    link_folder(&d.at("beside"), &d.0);
+    assert!(!leads_to_itself(&d.at("beside/other.json")));
+    assert!(!leads_to_itself(&d.at("none.json")));
+}
+
+#[test]
+fn a_file_over_the_bound_is_named_without_bytes_and_none_of_it_is_read() {
+    let d = Folder::new("large");
+    d.put("world.json", "{}").put("elements/a/small.json", ELEMENT);
+    let sized = |path: &str, n: u64| fs::File::create(d.at(path)).unwrap().set_len(n).unwrap();
+    sized("elements/a/over.json", MOST + 1);
+    sized("elements/a/at.json", MOST);
+    let files = open(&answer(&d.place())).1;
+    let of = |p: &str| files.iter().find(|f| f.0 == format!("elements/a/{p}.json")).unwrap().1.as_ref().map(|b| b.len() as u64);
+    assert_eq!((of("over"), of("at"), of("small")), (None, Some(MOST), Some(ELEMENT.len() as u64)));
+    sized("world.json", MOST + 1);
+    assert_eq!(state(&d.place()), json!({"state": "unreadable"}));
+}
+
+#[test]
+fn an_empty_file_is_read_once_more_and_left_out_if_still_empty() {
+    let d = Folder::new("empties");
+    d.put("world.json", "{}").put("elements/a/filled.json", "").put("elements/a/never.json", "");
+    let from = std::time::Instant::now();
+    let a = answer_with(&d.place(), |m| {
+        if m == Moment::ReadOnce {
+            d.put("elements/a/filled.json", ELEMENT);
+        }
+    });
+    assert!(from.elapsed() >= AGAIN_AFTER);
+    let files = open(&a).1;
+    assert_eq!(files.iter().map(|f| f.0.as_str()).collect::<Vec<_>>(), ["world.json", "elements/a/filled.json"]);
+    assert_eq!(files[1].1.as_deref(), Some(ELEMENT.as_bytes()));
+}
+
+#[test]
+fn the_stamp_is_taken_before_the_first_byte_and_moves_with_every_change() {
+    let d = Folder::new("stamp");
+    d.put("world.json", "{}").put("elements/a/one.json", ELEMENT);
+    let first = stamp_of(&d.place());
+    assert_eq!(state(&d.place())["stamp"], first["stamp"]);
+    assert_eq!(stamp_of(&d.place()), first, "nothing changed");
+    // a save that lands between the listing and the read: the new bytes, under the older stamp
+    let (head, files) = open(&answer_with(&d.place(), |m| {
+        if m == Moment::Listed {
+            d.put("elements/a/one.json", r#"{"id":"e1","name":"longer than it was"}"#);
+        }
+    }));
+    assert_eq!(head["stamp"], first["stamp"]);
+    assert!(holds(files.iter().find(|f| f.0.ends_with("one.json")).unwrap().1.as_deref().unwrap(), "longer"));
+    let second = stamp_of(&d.place());
+    assert_ne!(second["stamp"], first["stamp"], "so the next look finds another");
+    // one added; what is left out moves nothing; one gone; world.json changed
+    d.put("elements/b/two.json", ELEMENT);
+    let third = stamp_of(&d.place());
+    assert_ne!(third["stamp"], second["stamp"]);
+    d.put(".atlas/index.json", "x").put("records/r.json", "x").put("elements/a/.x.json", "x");
+    assert_eq!(stamp_of(&d.place()), third);
+    fs::remove_file(d.at("elements/b/two.json")).unwrap();
+    let fourth = stamp_of(&d.place());
+    assert_ne!(fourth["stamp"], third["stamp"]);
+    d.put("world.json", r#"{"name":"renamed"}"#);
+    let fifth = stamp_of(&d.place());
+    assert_ne!(fifth["stamp"], fourth["stamp"]);
+    assert_eq!((&fourth["world"], &fifth["world"]), (&json!("w-1"), &json!("w-1")), "renamed, the same world");
+}
+
+/// A file another program holds is named with no bytes, so the tool can say one could not be read.
+#[cfg(windows)]
+#[test]
+fn a_held_file_is_named_without_bytes() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let d = Folder::new("held");
+    d.put("world.json", "{}").put("elements/a/held.json", ELEMENT);
+    let hold = fs::OpenOptions::new().read(true).share_mode(0).open(d.at("elements/a/held.json")).unwrap();
+    let held = || open(&answer(&d.place())).1.into_iter().find(|f| f.0 == "elements/a/held.json").unwrap().1;
+    assert_eq!(held(), None);
+    drop(hold);
+    assert_eq!(held().as_deref(), Some(ELEMENT.as_bytes()));
+}

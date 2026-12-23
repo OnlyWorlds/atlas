@@ -91,7 +91,8 @@ jobs:
       # an update's restart holds, Close anyway exits and the next start undoes the move), its
       # reload-move spec (a reload key and the reload banner ask in the page, Wait keeps the move,
       # Reload anyway reloads and the next start undoes it) and its offer-dialog spec (the offer's
-      # system menu; Escape and the X answer Later). The suite's other specs run on a maintainer's machine.
+      # system menu; Escape and the X answer Later). The tools' spec runs further down; the
+      # suite's other specs run on a maintainer's machine.
       - name: the close and the reload during a move, and the offer's title bar
         if: steps.shell.outputs.present == 'yes'
         working-directory: desktop
@@ -139,6 +140,14 @@ jobs:
         if: steps.shell.outputs.present == 'yes'
         working-directory: desktop
         run: npm run test:bundle
+      # The tools in tabs, on the test build made above, started hidden: another tool's page beside Atlas
+      # on the open folder (what it is shown, what it can reach, what is done when it stops). A real
+      # window's cases, so last of the checks, each tried once more before it reads red.
+      - name: the tools in tabs
+        if: steps.shell.outputs.present == 'yes'
+        timeout-minutes: 15
+        working-directory: desktop
+        run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts --retries=1
       # Only on a dispatch that asks for it, after every check above: the shipped installer again,
       # with the release line's public half compiled in, and its sha256. Still unsigned, no private
       # key here: the release hand signs it, writes the feed and puts both on the host.

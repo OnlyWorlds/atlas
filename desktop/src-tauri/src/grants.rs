@@ -287,6 +287,32 @@ pub fn resolve_on_disk(p: &Path) -> std::io::Result<PathBuf> {
     }
 }
 
+/// An entry whose place on the disk is not looked up yet.
+pub struct Unresolved {
+    grant: PathBuf,
+    kind: GrantKind,
+    rel: Vec<String>,
+}
+
+impl Unresolved {
+    pub fn resolve(&self, guard: &Guard) -> FsResult<(PathBuf, GrantKind, bool)> {
+        let mut p = self.grant.clone();
+        for n in &self.rel {
+            p.push(n);
+        }
+        let on_disk = resolve_on_disk(&p).map_err(|e| crate::errors::map_io(crate::errors::Op::List, &e))?;
+        let inside = match self.kind {
+            GrantKind::Directory => within(&self.grant, &on_disk),
+            GrantKind::File => self.rel.is_empty() && same_path(&self.grant, &on_disk),
+        };
+        // nothing inside the app's own folders, whatever grant the path came through (MUST-1)
+        if !inside || guard.touches_app(&on_disk) {
+            return Err(FsError::outside());
+        }
+        Ok((on_disk, self.kind, self.rel.is_empty()))
+    }
+}
+
 impl Store {
     pub fn open(data_dir: PathBuf, guard: Guard) -> Store {
         let mut s = Store { guard, data_dir, grants: vec![], live: HashMap::new(), by_entry: HashMap::new(), vault: HashMap::new(), folds: HashMap::new() };
@@ -396,21 +422,14 @@ impl Store {
 
     /// The entry's path on disk, refused unless the disk resolves it inside its grant.
     pub fn path_of(&self, entry: &Entry) -> FsResult<(PathBuf, GrantKind, bool)> {
+        self.unresolved(entry)?.resolve(&self.guard)
+    }
+
+    /// The same in two halves: what the store knows, then the disk's answer, which needs no store. A drive
+    /// that answers late is then waited for with the store let go.
+    pub fn unresolved(&self, entry: &Entry) -> FsResult<Unresolved> {
         let g = self.grant(&entry.grant).ok_or_else(FsError::unknown_token)?;
-        let mut p = g.path.clone();
-        for n in &entry.rel {
-            p.push(n);
-        }
-        let on_disk = resolve_on_disk(&p).map_err(|e| crate::errors::map_io(crate::errors::Op::List, &e))?;
-        let inside = match g.kind {
-            GrantKind::Directory => within(&g.path, &on_disk),
-            GrantKind::File => entry.rel.is_empty() && same_path(&g.path, &on_disk),
-        };
-        // nothing inside the app's own folders, whatever grant the path came through (MUST-1)
-        if !inside || self.guard.touches_app(&on_disk) {
-            return Err(FsError::outside());
-        }
-        Ok((on_disk, g.kind, entry.rel.is_empty()))
+        Ok(Unresolved { grant: g.path.clone(), kind: g.kind, rel: entry.rel.clone() })
     }
 
     /// The vault (S1): a stored handle's token, kept in the data folder before this returns.

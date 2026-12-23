@@ -352,6 +352,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   function ingest(pastedOrRead: string, sourceLabel: string): void {
     lastIngest = { text: pastedOrRead, sourceLabel, pasted: sourceLabel === 'The pasted text' };
     errorEl.hidden = true;
+    window.clearTimeout(liveTimer); // the box's own word, still on its way, would come back under the review
     // A reply copied with its code fence loads as the JSON inside it.
     const text = jsonTextOf(pastedOrRead);
     let raw: unknown;
@@ -383,6 +384,10 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       ? result.world.name.trim()
       : 'Imported world';
     renderReview();
+    // It opens under the box, below what a laptop or a phone shows: brought up whole, its button with it, or
+    // from its head when it is taller than the page.
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    reviewMount.firstElementChild?.scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
   }
 
   function clearLoaded(): void {

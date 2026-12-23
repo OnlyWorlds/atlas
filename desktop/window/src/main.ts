@@ -8,7 +8,7 @@ import './style.css';
 import { call, errorOf, listen } from './shell';
 import { Store } from './store';
 import { patch, patchKids, h } from './vdom';
-import { announcements, bar, newUi, panel, rowAbove, rowsOf, strip, titleOf, topOf, windowList, windowOf, MAX_DRAWN, type Filter } from './view';
+import { announcements, bar, newUi, panel, rowAbove, rowsOf, strip, tabOn, titleOf, topOf, windowList, windowOf, worldSide, MAX_DRAWN, type Filter } from './view';
 import { SAY } from './words';
 import type { Line, PanelEvent, PanelState } from './types';
 
@@ -18,6 +18,7 @@ const ui = newUi();
 const $ = (id: string) => document.getElementById(id)!;
 const elBar = $('bar');
 const elRow = $('row');
+const elWorld = $('world');
 const elTop = $('ptop');
 const elScroll = $('pscroll');
 const elStrip = $('strip');
@@ -134,7 +135,8 @@ function drawNow() {
   const a = scrolledAway ? anchor() : null;
   patchKids(elBar, bar(store));
   const name = elBar.querySelector('.wn.fit');
-  patchKids(elRow, rowAbove(store));
+  patchKids(elRow, rowAbove(store, ui));
+  patchKids(elWorld, worldSide(store));
   const p = panel(store, ui);
   // a system with no service draws no panel (Atlas has its width, the shell's numbers)
   $('panel').hidden = store.state?.service.look === 'no_service';
@@ -491,9 +493,56 @@ function isErr(x: unknown): x is { error: { code: string; where?: string | strin
 const metCodes = new Set<string>();
 (window as unknown as { __owMetCodes: Set<string> }).__owMetCodes = metCodes;
 
-async function act(a: string, v: string | null, el: HTMLElement) {
+/**
+ * A press on a tab: drawn on at once, then the shell turns the views. By the keyboard focus stays on the
+ * tab; a pointer's press hands it on to the view, where it last was, so the person types on there.
+ */
+let turns = 0;
+async function turnTo(id: string, byPointer: boolean) {
+  const mine = ++turns;
+  ui.tabPressed = id;
+  ui.tabOpened = null;
+  ui.tabStop = id;
+  drawNow();
+  try {
+    // presses sent close together may reach the shell in another order: it is told theirs
+    await call('panel_tab', { id, page: performance.timeOrigin, turn: mine });
+    if (mine === turns && !byPointer && id !== 'atlas') ui.tabOpened = id;
+    if (byPointer && mine === turns) await call('panel_focus_atlas', {});
+  } catch (e) {
+    // what a person needs to know of it is in the shell's state (`lost`)
+    metCodes.add('panel_tab:' + errorOf(e).code);
+  }
+  if (mine !== turns) return;
+  ui.tabPressed = null;
+  draw();
+}
+
+/** The arrows move along the tabs, Home and End to the first and the last; nothing opens until Enter or Space. */
+elRow.addEventListener('keydown', (e) => {
+  const tab = (e.target as HTMLElement).closest<HTMLElement>('[role="tab"]');
+  if (!tab || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+  const all = [...elRow.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const i = all.indexOf(tab);
+  const to = { ArrowRight: (i + 1) % all.length, ArrowLeft: (i + all.length - 1) % all.length, Home: 0, End: all.length - 1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  ui.tabStop = all[to].getAttribute('data-v');
+  all[to].focus();
+  draw();
+});
+// the row left: its tab stop is the tab that is on again
+elRow.addEventListener('focusout', (e) => {
+  if (elRow.contains(e.relatedTarget as Node | null) || !document.hasFocus()) return;
+  ui.tabStop = null;
+  draw();
+});
+
+async function act(a: string, v: string | null, el: HTMLElement, byPointer: boolean) {
   const id = a + '|' + (v ?? '');
   switch (a) {
+    case 'tab':
+      return turnTo(v!, byPointer);
     case 'stop':
       ui.stopAsk = !ui.stopAsk;
       ui.headSaid = null;
@@ -730,7 +779,7 @@ async function readConnectStatus() {
 document.addEventListener('click', (e) => {
   const t = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
   if (!t || t.getAttribute('aria-disabled') === 'true' || t.getAttribute('aria-busy') === 'true') return;
-  void act(t.getAttribute('data-a')!, t.getAttribute('data-v'), t);
+  void act(t.getAttribute('data-a')!, t.getAttribute('data-v'), t, e.detail > 0);
 });
 
 // F6 moves focus to the other view (§2k); Escape closes the Stop question
@@ -751,8 +800,16 @@ document.addEventListener('keydown', (e) => {
 });
 /** The shell gives focus back to this view: to where it last was, else its first press. */
 (window as unknown as { __owFocusBack: () => void }).__owFocusBack = () => {
-  const el = lastFocus && lastFocus.isConnected ? lastFocus : presses()[0];
+  const el = lastFocus && lastFocus.isConnected ? lastFocus : elRow.querySelector<HTMLElement>('[role="tab"][tabindex="0"]') ?? presses()[0];
   el?.focus();
+};
+/** A tool that was on has stopped: focus on its tab, which the row says to press again. */
+(window as unknown as { __owFocusTab: (id: string) => void }).__owFocusTab = (id) => {
+  const el = elRow.querySelector<HTMLElement>(`[role="tab"][data-v="${CSS.escape(id)}"]`);
+  if (!el) return;
+  ui.tabStop = id;
+  el.focus();
+  draw();
 };
 
 window.addEventListener('resize', () => draw());

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-fs-read-many"
+description = "Enables the fs_read_many command without any pre-configured scope."
+commands.allow = ["fs_read_many"]
+
+[[permission]]
+identifier = "deny-fs-read-many"
+description = "Denies the fs_read_many command without any pre-configured scope."
+commands.deny = ["fs_read_many"]
