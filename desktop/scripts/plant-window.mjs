@@ -3,7 +3,8 @@
 // is put into the source, the test build of the window made again (the service's build kept, or made
 // again for a plant in it), its check run and expected red; then the plant is taken out, the build
 // made again, the check run and expected green. Each outcome is a line of
-// desktop/measurements/window-planted-windows.jsonl. Every run is hidden (the suite's own switches).
+// desktop/measurements/window-planted-windows.jsonl. Every run is hidden (the suite's own switches), but
+// for a plant that asks for a shown window: that one runs only when it is named.
 //   --red        only the red half: the green one is the suite's own run on the same tree
 //   <id>+<id>    these planted together, one build, each one's check run
 // A plant may hold further edits (`also`), and its check may be one of the shell's own tests (`cargo`) or
@@ -155,7 +156,7 @@ function plantAll(ps) {
   return back;
 }
 
-for (const ids of want.length ? want : PLANTS.map((p) => p.id)) {
+for (const ids of want.length ? want : PLANTS.filter((p) => !p.env?.OW_SUITE_VISIBLE).map((p) => p.id)) {
   const ps = ids.split('+').map((id) => {
     const p = PLANTS.find((x) => x.id === id);
     if (!p) throw new Error(`no plant is named ${id}`);
