@@ -794,6 +794,7 @@ async function inWorker(kind: 'shared_worker' | 'service_worker'): Promise<{ run
   if (!ws) throw new Error(`no ${kind} over the debugging port`);
   const at = ws;
   await new Promise<void>((res, rej) => { at.onopen = () => res(); at.onerror = () => rej(new Error(`the ${kind}'s debugging port refused`)); });
+  const gone = new Promise<string>((res) => at.addEventListener('close', () => res('no answer: the worker is gone')));
   let n = 0;
   return {
     run: (expression) => new Promise((res, rej) => {
@@ -806,8 +807,8 @@ async function inWorker(kind: 'shared_worker' | 'service_worker'): Promise<{ run
         else res(m.result.result.value);
       };
       at.addEventListener('message', hear);
-      at.addEventListener('close', () => res('no answer: the worker is gone'), { once: true });
-      if (at.readyState !== WebSocket.OPEN) { res('no answer: the worker is gone'); return; }
+      void gone.then(res);
+      if (at.readyState !== WebSocket.OPEN) return;
       at.send(JSON.stringify({ id: mine, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
     }),
     close: () => at.close(),

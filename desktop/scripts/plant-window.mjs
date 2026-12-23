@@ -52,7 +52,9 @@ const ONE_PROFILE = [
 ];
 // ---- the tools in tabs (tools.spec.ts) ----
 PLANTS.push(
-  { id: 'TT-one-profile', check: 'a worker', says: 'the tools in the other two views\' browser, and a command taken whatever page sent it', file: TOOLS, find: '        if !from_its_own_page(', put: '        if false && !from_its_own_page(', also: ONE_PROFILE, spec: 'tools', grep: 'a worker of a tool' },
+  // measured on WebView2 158.0.4370.61: in a shared profile a tool's workers were heard by the tool's own view
+  // alone, so this stands green with both walls out; the day it reads red, the profile is what holds
+  { id: 'TT-one-profile', check: 'a worker', says: 'the tools in the other two views\' browser, and a command taken whatever page sent it', file: TOOLS, find: '        if !from_its_own_page(', put: '        if false && !from_its_own_page(', also: ONE_PROFILE, holds: true, spec: 'tools', grep: 'a worker of a tool' },
   { id: 'TT-one-profile-walled', check: 'a worker', says: 'the tools in the other two views\' browser, the request\'s own origin still read', ...ONE_PROFILE[0], also: ONE_PROFILE.slice(1), holds: true, spec: 'tools', grep: 'a worker of a tool' },
   { id: 'TT-names', check: 'a name', says: 'the tools\' browser looks names up', file: 'src-tauri/src/shell.rs', find: 'format!("{BROWSER_ARGS} --host-resolver-rules=\\"MAP * ~NOTFOUND\\"")', put: 'BROWSER_ARGS.to_string()', spec: 'tools', grep: 'no name a tool|T3: from' },
   { id: 'TT-rules-late', check: 'the rules first', says: 'a tool\'s view made on the tool\'s own page, its rules set after', file: TOOLS, find: 'WebviewUrl::External(Url::parse("about:blank").expect("the empty page"))', put: 'WebviewUrl::CustomProtocol(t.page())', spec: 'tools', grep: 'rules are set before' },
@@ -63,6 +65,8 @@ PLANTS.push(
   { id: 'TT-never-draws', check: 'a tool that draws nothing', says: 'a tool\'s page waited for with no limit', file: TOOLS, find: 'const DRAW_LIMIT: Duration = Duration::from_secs(120);', put: 'const DRAW_LIMIT: Duration = Duration::from_secs(12_000);', spec: 'tools', grep: 'two minutes' },
   { id: 'TT-held', check: 'a held file', says: 'an answer with a file missing taken as the last word', file: 'bridge/tool.js', find: 'given = whole(a) ? keyOf(a) : null;', put: 'given = keyOf(a);', spec: 'tools', grep: 'a file held' },
   { id: 'TT-outside', check: 'left before it drew', says: 'a tool left before it drew stands outside the window, not hidden', file: TOOLS, find: '    for (v, _) in views(app) {\n        if but', put: '    for (v, out) in views(app) {\n        if !out && but', spec: 'tools', grep: 'left before it drew' },
+  { id: 'TT-close-unasked', check: 'T9', says: 'a close that never asks Atlas to save', file: 'src-tauri/src/shell.rs', find: "outcome: 'failed', gen: {gen} }})\");\n", put: "outcome: 'failed', gen: {gen} }})\");\n        let js = if js.is_empty() { js } else { String::new() };\n", spec: 'tools', grep: 'T9: closing' },
+  { id: 'TT-no-way-out', check: 'T10', says: 'a tool refused the command F6 goes by', file: 'src-tauri/capabilities/tools.json', find: '    "allow-tool-stamp",\n    "allow-tool-focus-out"\n', put: '    "allow-tool-stamp"\n', spec: 'tools', grep: 'T10: F6' },
   { id: 'TT-rust', check: 'the shell\'s own tests', says: 'a world.json that leads elsewhere followed, elements/ let into the folders kept back, no bound on a file, a link to this computer\'s numbers let out, a command taken from any page', file: FOLDER_WORLD,
     find: '        if fs::canonicalize(world).ok()? != world {\n            return None;\n        }\n', put: '',
     also: [{ file: FOLDER_WORLD, find: ' && !kept_back(&folder, e)', put: '' }, { file: FOLDER_WORLD, find: '    if len > MOST {', put: '    if false {' }, { file: FOLDER_WORLD, find: '    if b.len() as u64 > MOST {', put: '    if false {' },
