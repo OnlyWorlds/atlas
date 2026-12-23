@@ -11,7 +11,9 @@ import { createServer } from 'node:http';
 import { chromium } from 'playwright/test';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { closeWindowOf, PORT_MAX_MS, sleep } from '../lib/app';
+import { spawnSync } from 'node:child_process';
+import { closeWindowOf, PORT, PORT_MAX_MS, sleep, TOOLS_PORT } from '../lib/app';
+import { holdFile } from '../lib/hold';
 import { DESKTOP, readLaunch } from '../lib/launch-md';
 import { logLines } from '../lib/log-lines';
 import { freshAtlas, gotoWriting } from '../lib/world';
@@ -291,7 +293,8 @@ test('T3: from a tool\'s page every command but its three is refused, and nothin
     return { heard, server, site: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
   };
   const { heard, server: web, site } = await listen();
-  // two roads make a bare connection the shell has no hand on, and send nothing over it: they have a listener of their own
+  // the roads that, for a page of a browser that looks names up, make a bare connection and send nothing over it:
+  // they have a listener of their own, so each kind reads by itself
   const bare = await listen();
   let datagrams = 0;
   const udp = createSocket('udp4');
@@ -333,16 +336,34 @@ test('T3: from a tool\'s page every command but its three is refused, and nothin
       await c.setLocalDescription(await c.createOffer());
     }
     (blank.contentWindow as Window).location.href = bare + '/?FRAME';
-    const early = document.head.appendChild(document.createElement('link'));
-    early.rel = 'preconnect'; early.href = bare;
+    const early = ['preconnect', 'dns-prefetch', 'prefetch', 'prerender', 'modulepreload'].map((rel) => {
+      const l = document.head.appendChild(document.createElement('link'));
+      l.rel = rel; l.href = `${bare}/?${rel.toUpperCase()}`;
+      return l;
+    });
+    // a page that is sent on by its own head, in the page, in a frame of its own words and in a sandboxed one
+    const sent = document.head.appendChild(document.createElement('meta'));
+    sent.httpEquiv = 'refresh'; sent.content = `0;url=${site}/?REFRESH`;
+    const framed = ['', 'allow-scripts allow-top-navigation'].map((box) => {
+      const x = document.createElement('iframe');
+      if (box) x.setAttribute('sandbox', box);
+      x.srcdoc = `<meta http-equiv="refresh" content="0;url=${bare}/?FRAMED"><script>top.location = '${bare}/?TOP'</script><img src="${bare}/?FRAMED-IMAGE">`;
+      return document.body.appendChild(x);
+    });
+    // a frame that sends the whole view on
+    const second = document.body.appendChild(document.createElement('iframe'));
+    try { (second.contentWindow as Window).top!.location.href = site + '/?TOP'; } catch { /* refused at once */ }
+    try { const t = new (window as any).WebTransport(stun.replace('stun:', 'https://') + '/'); t.ready.catch(() => {}); t.closed.catch(() => {}); } catch { /* refused at once */ }
+    // the shell's other pages, by their own addresses
+    out.others = await Promise.all(['http://tauri.localhost/index.html', 'http://owwindow.localhost/window/index.html'].map((u) => fetch(u).then(() => 'answered', () => 'refused')));
     location.assign(site + '/?ASSIGN');
     await new Promise((r) => setTimeout(r, 1500));
-    for (const x of [f, g, a, d, blank, early]) x.remove();
+    for (const x of [f, g, a, d, blank, second, sent, ...early, ...framed]) x.remove();
     out.refused = refused;
     return out;
   }, { site, stun, bare: bare.site });
   const arrived = { reached: [...heard.reached], connected: heard.connected, datagrams };
-  console.log(`T3: arrived ${JSON.stringify(arrived)}; by a frame's address and a preconnect ${JSON.stringify(bare.heard)}; refused by the policy: ${JSON.stringify(roads.refused)}`);
+  console.log(`T3: arrived ${JSON.stringify(arrived)}; by frames and links ${JSON.stringify(bare.heard)}; refused by the policy: ${JSON.stringify(roads.refused)}`);
   // the control: the same address hears Atlas's page, which may show a picture from the web
   await at.w.atlas.evaluate(async ({ site, stun }) => {
     await new Promise<void>((r) => { const i = new Image(); i.onload = i.onerror = () => r(); i.src = site + '/CONTROL.png'; });
@@ -354,13 +375,31 @@ test('T3: from a tool\'s page every command but its three is refused, and nothin
   web.close();
   bare.server.close();
   udp.close();
-  expect(roads).toMatchObject({ fetch: 'refused', open: 'refused' });
+  expect(roads).toMatchObject({ fetch: 'refused', open: 'refused', others: ['refused', 'refused'] });
   expect(lens.url().startsWith(LENS + '/')).toBe(true);
   expect(arrived, 'nothing of the tool\'s arrived: no request, no connection, no datagram').toEqual({ reached: [], connected: 0, datagrams: 0 });
-  expect(bare.heard.reached, 'no request by those two either').toEqual([]);
+  expect(bare.heard, 'and by no frame or link: no request, and no connection').toEqual({ reached: [], connected: 0 });
   expect(logLines(opened), 'nothing opened').toEqual([]);
   expect([at.w.app.browser, (await toolsBrowser())!].flatMap((b) => b.contexts()).flatMap((c) => c.pages()).filter((p) => p.url().startsWith(site)), 'no window made').toEqual([]);
   expect(existsSync(join(at.w.app.dataDir, 'download.log')) ? readFileSync(join(at.w.app.dataDir, 'download.log'), 'utf8') : '').toBe('');
+
+  // a command sent by the view's own channel, not as a request: the same answers
+  const channel = await lens.evaluate(async () => {
+    const fetchIt = window.fetch;
+    let key = '';
+    window.fetch = (u, o) => { key = new Headers(o?.headers).get('Tauri-Invoke-Key') ?? key; return fetchIt(u, o); };
+    await (window as any).owHost.world();
+    window.fetch = fetchIt;
+    const t = (window as any).__TAURI_INTERNALS__;
+    const send = (cmd: string, headers: Record<string, string> = {}) => new Promise<string>((res) => {
+      const callback = t.transformCallback(() => res('answered'), true), error = t.transformCallback((e: unknown) => res(JSON.stringify(e)), true);
+      (window as any).ipc.postMessage(JSON.stringify({ cmd, callback, error, payload: {}, options: { headers, customProtocolIpcBlocked: true }, __TAURI_INVOKE_KEY__: key }));
+      setTimeout(() => res('no answer'), 5000);
+    });
+    return { mine: await send('tool_stamp'), panel: await send('panel_state'), other: await send('window_focus_other'), posing: await send('panel_state', { Origin: 'http://owwindow.localhost' }) };
+  });
+  expect(channel.mine, 'the control: its own command is answered there').toBe('answered');
+  for (const k of ['panel', 'other', 'posing'] as const) expect(channel[k], k).toMatch(/not allowed/i);
 
   // storage: a mark in Atlas's is found there and not in the tool's
   await at.w.atlas.evaluate(() => localStorage.setItem('ow-mark', 'atlas'));
@@ -443,6 +482,19 @@ async function timed(at: At, tab: string, view: Page): Promise<{ marked: number;
   return { marked: m.at - m.from, drawn: seen - m.from };
 }
 
+/** What the app's own process, the two views' browser and the tools' hold, each with its children, in MB. */
+function memory(at: At): Record<string, { processes: number; private: number; working: number }> {
+  const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | ForEach-Object { \"$($_.PrivatePageCount)|$($_.WorkingSetSize)|$($_.CommandLine)\" }"], { encoding: 'utf8', windowsHide: true });
+  const out: Record<string, { processes: number; private: number; working: number }> = {};
+  const data = at.w.app.dataDir.split(/[\\/]/).pop()!.toLowerCase();
+  for (const l of r.stdout.split(/\r?\n/).filter((l) => l.toLowerCase().includes(data))) {
+    const [own, all, ...line] = l.split('|');
+    const o = out[/[\\/]tools[\\/]EBWebView/i.test(line.join('|')) ? 'the tools' : 'the two views'] ??= { processes: 0, private: 0, working: 0 };
+    o.processes++; o.private += Math.round(Number(own) / 1048576); o.working += Math.round(Number(all) / 1048576);
+  }
+  return out;
+}
+
 test('T5: a tab is marked and its view drawn within 100 ms, and Atlas comes back as it was', async () => {
   const at = await start('t5', { practice: (f) => cpSync(PRACTICE, f, { recursive: true }) });
   await at.open('practice');
@@ -488,6 +540,7 @@ test('T5: a tab is marked and its view drawn within 100 ms, and Atlas comes back
   }
   await atlas.keyboard.type('!');
   expect((await stands()).end).toBe('words not saved!');
+  console.log(`T5: memory, in MB: ${JSON.stringify(memory(at))}`);
   console.log(`T5: the first press: the tool's first frame ${first} ms, its world drawn ${whole} ms; after it ${JSON.stringify(times)}`);
   for (const [tab, list] of Object.entries(times)) for (const t of list) expect(Math.max(t.marked, t.drawn), `${tab} ${JSON.stringify(list)}`).toBeLessThan(100);
 });
@@ -723,4 +776,411 @@ test('the tool\'s view is laid on Atlas\'s rectangle at every size, on or off, a
   await expect.poll(() => tabOf(at)).toBe('little-lens');
   await sleep(1500);
   expect([await shown(at), await tabOf(at)]).toEqual(['tool', 'little-lens']);
+});
+
+// ---- the tools' own browser ----
+
+/** A worker's own page over the debugging port: run a script in it. Looked for in the tools' browser, and in the other two views'. */
+async function inWorker(kind: 'shared_worker' | 'service_worker'): Promise<{ run(expression: string): Promise<any>; close(): void }> {
+  let ws: WebSocket | null = null;
+  for (let i = 0; i < 100 && !ws; i++) {
+    for (const port of [TOOLS_PORT, PORT]) {
+      const list = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json(), () => []) as Array<{ type: string; url: string; webSocketDebuggerUrl: string }>;
+      const t = list.find((x) => x.type === kind && x.url.startsWith(LENS));
+      if (t) { ws = new WebSocket(t.webSocketDebuggerUrl); break; }
+    }
+    if (!ws) await sleep(100);
+  }
+  if (!ws) throw new Error(`no ${kind} over the debugging port`);
+  const at = ws;
+  await new Promise<void>((res, rej) => { at.onopen = () => res(); at.onerror = () => rej(new Error(`the ${kind}'s debugging port refused`)); });
+  let n = 0;
+  return {
+    run: (expression) => new Promise((res, rej) => {
+      const mine = ++n;
+      const hear = (e: MessageEvent) => {
+        const m = JSON.parse(String(e.data));
+        if (m.id !== mine) return;
+        at.removeEventListener('message', hear);
+        if (m.error || m.result.exceptionDetails) rej(new Error(JSON.stringify(m.error ?? m.result.exceptionDetails)));
+        else res(m.result.result.value);
+      };
+      at.addEventListener('message', hear);
+      at.send(JSON.stringify({ id: mine, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
+    }),
+    close: () => at.close(),
+  };
+}
+
+test('a worker of a tool\'s is never taken for another view: each command it sends is refused, and nothing it asks for leaves', async () => {
+  const at = await start('worker', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  // the key every page of the app sends its commands with, read as a tool could read it
+  const key = await lens.evaluate(async () => {
+    const f = window.fetch;
+    let k = '';
+    window.fetch = (u, o) => { k = new Headers(o?.headers).get('Tauri-Invoke-Key') ?? k; return f(u, o); };
+    await (window as any).owHost.world();
+    window.fetch = f;
+    return k;
+  });
+  expect(key).toBeTruthy();
+  const command = (cmd: string) => `fetch('http://ipc.localhost/${cmd}', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', 'Tauri-Callback': '1', 'Tauri-Error': '2', 'Tauri-Invoke-Key': '${key}' } }).then(async (r) => r.headers.get('Tauri-Response') + ' ' + (await r.text()).slice(0, 120), (e) => 'no answer: ' + e.message)`;
+  // the controls: from the page the same request is answered for a command of its own, and refused for another view's
+  const cdp = await lens.context().newCDPSession(lens);
+  const inPage = async (cmd: string) => (await cdp.send('Runtime.evaluate', { expression: command(cmd), awaitPromise: true, returnByValue: true })).result.value as string;
+  expect(await inPage('tool_stamp')).toMatch(/^ok /);
+  expect(await inPage('panel_state')).toMatch(/^error .*not allowed/i);
+  const heard: string[] = [];
+  const server = createServer((req, res) => { heard.push(req.url!); res.writeHead(200, { 'Access-Control-Allow-Origin': '*' }).end('x'); });
+  server.on('connection', () => heard.push('a connection'));
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const site = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const script = '/assets/' + readdirSync(join(DESKTOP, 'out', 'tools', 'little-lens', 'assets')).find((f) => /worker.*\.js$/.test(f))!;
+  const said: Record<string, Record<string, number>> = {};
+  for (const kind of ['shared_worker', 'service_worker'] as const) {
+    const made = await lens.evaluate(async ([kind, script]) => {
+      if (kind === 'shared_worker') { (window as any).__w = new SharedWorker(script, { type: 'module' }); return 'made'; }
+      return navigator.serviceWorker.register(script, { type: 'module' }).then(() => 'made', (e) => `refused: ${e.message}`);
+    }, [kind, script] as const);
+    if (made !== 'made') { said[kind] = { [made]: 1 }; continue; }
+    const w = await inWorker(kind);
+    const all: Record<string, number> = {};
+    for (const cmd of ['panel_state', 'window_focus_other', 'pick_folder', 'shell_leave', 'panel_stop']) for (let i = 0; i < 10; i++) {
+      const a = `${cmd}: ${await w.run(command(cmd))}`;
+      all[a] = (all[a] ?? 0) + 1;
+    }
+    all['web: ' + await w.run(`Promise.all([fetch('${site}/?FETCH').then(() => 'sent', () => 'refused'), new Promise((r) => { try { const s = new WebSocket('${site.replace('http', 'ws')}/?SOCKET'); s.onopen = () => r('sent'); s.onerror = () => r('refused'); } catch { r('refused'); } })]).then(String)`)] = 1;
+    w.close();
+    said[kind] = all;
+  }
+  await sleep(500);
+  server.close();
+  console.log(`a tool's workers: ${JSON.stringify(said, null, 1)}`);
+  expect(Object.values(said).flatMap((a) => Object.keys(a)).filter((a) => /^\w+: ok/.test(a)), 'answered as another view').toEqual([]);
+  expect(said.shared_worker, 'the worker ran').toHaveProperty('web: refused,refused');
+  expect(heard, 'nothing of the workers\' arrived').toEqual([]);
+  // the app still stands as it did
+  expect((await panelState(at.w.chrome)).tab).toBe('little-lens');
+});
+
+/** A network log of the browser's: every event that names `needle`, by its kind and its source's kind. */
+function netLog(file: string, needle: string): { events: number; named: Array<{ kind: string; line: string }> } {
+  const lines = readFileSync(file, 'utf8').split('\n');
+  const { constants } = JSON.parse(lines[0].trim().replace(/,$/, '') + '}');
+  const names = (o: Record<string, number>) => new Map(Object.entries(o).map(([k, v]) => [v, k]));
+  const types = names(constants.logEventTypes), sources = names(constants.logSourceType);
+  let events = 0;
+  const named: Array<{ kind: string; line: string }> = [];
+  for (const l of lines.slice(1)) {
+    let e: any;
+    try { e = JSON.parse(l.trim().replace(/,$/, '').replace(/\]\}?$/, '')); } catch { continue; }
+    events++;
+    if (l.includes(needle)) named.push({ kind: `${types.get(e.type)} of ${sources.get(e.source?.type)}`, line: l });
+  }
+  return { events, named };
+}
+
+test('no name a tool\'s page gives is ever looked up, by any link, frame or navigation of it', async () => {
+  const log = join(DESKTOP, 'test-results', `net-log-${process.pid}-${Date.now()}.json`);
+  mkdirSync(join(log, '..'), { recursive: true });
+  const at = await start('names', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, { OW_DESKTOP_TEST_NET_LOG: log });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  await unpressed(lens, async () => {
+    for (const rel of ['preconnect', 'dns-prefetch', 'prefetch', 'prerender', 'modulepreload']) {
+      const l = document.head.appendChild(document.createElement('link'));
+      l.rel = rel; l.href = `https://${rel}.probe.invalid/x.js`;
+    }
+    for (const [name, box] of [['sandboxed', 'allow-scripts allow-top-navigation'], ['framed', '']]) {
+      const x = document.createElement('iframe');
+      if (box) x.setAttribute('sandbox', box);
+      x.srcdoc = `<meta http-equiv="refresh" content="0;url=https://${name}.probe.invalid/"><script>top.location = 'https://${name}-top.probe.invalid/'</script>`;
+      document.body.appendChild(x);
+    }
+    const boxed = document.createElement('iframe');
+    boxed.setAttribute('sandbox', 'allow-scripts allow-top-navigation');
+    boxed.src = 'https://sandboxed-src.probe.invalid/';
+    document.body.appendChild(boxed);
+    const blank = document.body.appendChild(document.createElement('iframe'));
+    blank.contentWindow!.location.href = 'https://frame.probe.invalid/';
+    void fetch('https://fetch.probe.invalid/').catch(() => {});
+    new Image().src = 'https://image.probe.invalid/';
+    try { const t = new (window as any).WebTransport('https://transport.probe.invalid/'); t.ready.catch(() => {}); t.closed.catch(() => {}); } catch { /* refused at once */ }
+    window.open('https://window.probe.invalid/');
+    const m = document.head.appendChild(document.createElement('meta'));
+    m.httpEquiv = 'refresh'; m.content = '0;url=https://refresh.probe.invalid/';
+    location.assign('https://assign.probe.invalid/');
+    await new Promise((r) => setTimeout(r, 4000));
+  }, null);
+  await leaveTools();
+  await at.w.app.close();
+  await expect.poll(() => existsSync(log) && /\]\s*\}?\s*$/.test(readFileSync(log, 'utf8').slice(-20)), { timeout: 20000, message: 'the log is whole' }).toBe(true);
+  const { events, named } = netLog(log, 'probe.invalid');
+  const of = (l: { line: string }) => [...new Set([...l.line.matchAll(/([\w-]+)\.probe\.invalid/g)].map((m) => m[1]))];
+  const asked = named.filter((n) => /HOST_RESOLVER|DNS/.test(n.kind));
+  const list = (x: typeof named) => [...new Set(x.flatMap((n) => of(n).map((h) => `${h}: ${n.kind}`)))].sort();
+  console.log(`the tools' browser's own log: ${events} events, ${named.length} name an address of the page's: ${JSON.stringify(list(named))}`);
+  expect(events, 'the control: the log was written').toBeGreaterThan(20);
+  expect(list(asked), 'names looked up').toEqual([]);
+});
+
+test('a tool\'s rules are set before its page is asked for', async () => {
+  const at = await start('rules', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  const lines = logLines(join(at.w.app.dataDir, 'navigation.log')).filter((l) => l.startsWith('tool'));
+  expect(lines).toEqual([`tool-rules-set ${LENS}/`, `tool ${LENS}/`]);
+});
+
+/** The windows on the screen that a browser, the app or the system's settings show, by title. */
+function shownWindows(): string[] {
+  const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', "Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.ProcessName -match 'msedge|SystemSettings|ApplicationFrameHost|OnlyWorlds' } | ForEach-Object { \"$($_.ProcessName): $($_.MainWindowTitle)\" }"], { encoding: 'utf8', windowsHide: true });
+  return r.stdout.split(/\r?\n/).filter(Boolean).sort();
+}
+
+test('a tool starts no program of this computer, pressed or not', async () => {
+  const at = await start('program', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  const before = shownWindows();
+  const roads = async (how: string) => {
+    location.href = `ms-settings:${how}-top`;
+    const blank = document.body.appendChild(document.createElement('iframe'));
+    blank.contentWindow!.location.href = `ms-settings:${how}-frame`;
+    const boxed = document.createElement('iframe');
+    boxed.setAttribute('sandbox', 'allow-scripts allow-top-navigation allow-popups');
+    boxed.src = `ms-settings:${how}-boxed`;
+    document.body.appendChild(boxed);
+    window.open(`ms-settings:${how}-window`);
+    const a = document.body.appendChild(document.createElement('a'));
+    a.href = `ms-settings:${how}-link`; a.click();
+    await new Promise((r) => setTimeout(r, 1500));
+  };
+  await unpressed(lens, roads, 'unpressed');
+  await lens.evaluate(roads, 'pressed');
+  // and by the debugging port's own hand, which asks no leave of the page: a frame sent there
+  const cdp = await lens.context().newCDPSession(lens);
+  await lens.evaluate(() => { const f = document.createElement('iframe'); f.name = 'sent'; document.body.appendChild(f); });
+  const { frameTree } = await cdp.send('Page.getFrameTree');
+  for (const f of frameTree.childFrames ?? []) await Promise.race([cdp.send('Page.navigate', { url: 'ms-settings:by-hand', frameId: f.frame.id }).catch(() => {}), sleep(1500)]);
+  await Promise.race([cdp.send('Page.navigate', { url: 'ms-settings:by-hand-top' }).catch(() => {}), sleep(1500)]);
+  await sleep(1500);
+  const log = logLines(join(at.w.app.dataDir, 'navigation.log')).filter((l) => l.includes('ms-settings'));
+  console.log(`addresses of a program: ${JSON.stringify(log)}; windows ${JSON.stringify(shownWindows())}`);
+  expect(shownWindows(), 'no window or question of it').toEqual(before);
+  expect(logLines(join(at.w.app.dataDir, 'opened.log'))).toEqual([]);
+  // the page still stands and answers
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+});
+
+test('every permission a tool asks for is denied, and no question is asked', async () => {
+  const at = await start('permissions', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  const said = await lens.evaluate(async () => {
+    const soon = (p: Promise<string>) => Promise.race([p, new Promise<string>((r) => setTimeout(() => r('still asking'), 5000))]);
+    const n = navigator as any;
+    const out: Record<string, string> = {};
+    out.place = await soon(new Promise((r) => n.geolocation.getCurrentPosition(() => r('given'), (e: any) => r(`refused ${e.code}`))));
+    out.notices = await soon(Notification.requestPermission());
+    out.midi = await soon(n.requestMIDIAccess({ sysex: true }).then(() => 'given', (e: any) => e.name));
+    out.clipboard = await soon(n.clipboard.readText().then(() => 'given', (e: any) => e.name));
+    out.camera = await soon(n.mediaDevices.getUserMedia({ video: true }).then(() => 'given', (e: any) => e.name));
+    out.microphone = await soon(n.mediaDevices.getUserMedia({ audio: true }).then(() => 'given', (e: any) => e.name));
+    return out;
+  });
+  console.log(`permissions: ${JSON.stringify(said)}`);
+  expect(said).toMatchObject({ place: 'refused 1', notices: 'denied' });
+  for (const [k, v] of Object.entries(said)) expect(['still asking', 'given', 'granted', 'default'], k).not.toContain(v);
+});
+
+// ---- what the row says ----
+
+const rowSays = (at: At) => at.w.chrome.locator('#row [role="status"]');
+const NOT_OPEN = 'Little Lens did not open. Press it again.';
+const NOT_SAVED = 'Your last changes in Atlas are not saved yet.';
+
+test('a save that failed is said beside the tabs until it lands, and the tool then looks; another press takes the word away', async () => {
+  const at = await start('unsaved', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  await expect(rowSays(at)).toHaveText('');
+  await at.press('atlas');
+  // Atlas's own save, made to fail until it is let go, then a real write of its store's
+  await at.w.atlas.evaluate(() => {
+    const w = window as any;
+    w.__held = true; w.__tries = 0;
+    w.__owShell.setLeaveFlush(async () => {
+      w.__tries++;
+      if (w.__held) return false;
+      if (!w.__made) { w.__made = true; await w.__atlasTestApi.getActiveStore().createElement('character', { name: 'Late Comer' }); }
+      return true;
+    });
+  });
+  await at.press('little-lens');
+  await expect(rowSays(at)).toHaveText(NOT_SAVED);
+  await isShown(at, 'tool');
+  expect((await counted(lens)).all).toBe(ELEMENTS.length);
+  // asked for again, and said all the while
+  await expect.poll(() => at.w.atlas.evaluate(() => (window as any).__tries), { timeout: 15000 }).toBeGreaterThan(1);
+  await expect(rowSays(at)).toHaveText(NOT_SAVED);
+  await at.w.atlas.evaluate(() => { (window as any).__held = false; });
+  await expect(rowSays(at)).toHaveText('', { timeout: 15000 });
+  await expect.poll(async () => (await counted(lens)).all, { timeout: 5000 }).toBe(ELEMENTS.length + 1);
+  // it fails again; Atlas pressed, where its own word stands: the row's is gone, and nothing is asked for any more
+  await at.press('atlas');
+  await at.w.atlas.evaluate(() => { (window as any).__held = true; });
+  await at.press('little-lens');
+  await expect(rowSays(at)).toHaveText(NOT_SAVED);
+  await at.press('atlas');
+  await expect(rowSays(at)).toHaveText('');
+  const tries = await at.w.atlas.evaluate(() => (window as any).__tries);
+  await sleep(6500);
+  expect(await at.w.atlas.evaluate(() => (window as any).__tries)).toBe(tries);
+});
+
+/** The views on Atlas's rectangle, and how many of the window's views stand outside it and are not hidden. */
+async function standing(at: At): Promise<{ on: number; shownOutside: number; views: number }> {
+  const { rect } = await panelState(at.w.chrome);
+  const { views } = viewRects(windowHandle(at.w.app.pid));
+  return { on: views.filter((v) => v.x === rect.x && v.y === rect.y && v.w === rect.width).length, shownOutside: views.filter((v) => v.x + v.w <= 0 && v.shown).length, views: views.length };
+}
+
+test('a tool whose process ended is closed, Atlas is back and the row says so; the next press opens it again', async () => {
+  const at = await start('stopped', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const opened = async () => {
+    await at.press('little-lens');
+    const p = await at.lens();
+    await expect(worldName(p)).toHaveText('Saltmere Isles', { timeout: 30000 });
+    await isShown(at, 'tool');
+    await expect(rowSays(at)).toHaveText('');
+    return p;
+  };
+  const back = async (what: string) => {
+    await expect.poll(() => tabOf(at), { timeout: 30000, message: what }).toBe('atlas');
+    await expect(rowSays(at), what).toHaveText(NOT_OPEN);
+    await expect(at.w.chrome.locator('#row [data-v="atlas"]')).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => standing(at), { message: `${what}: its view is gone, and Atlas's alone is there` }).toEqual({ on: 1, shownOutside: 0, views: 2 });
+  };
+  const crash = async (p: Page) => { const c = await p.context().newCDPSession(p); void c.send('Page.crash').catch(() => {}); };
+  await crash(await opened());
+  await back('its page\'s process ended');
+  // opened again; then it ends while Atlas is on: no word, no turn, and it opens at the next press
+  const second = await opened();
+  await at.press('atlas');
+  await isShown(at, 'atlas');
+  await crash(second);
+  await expect.poll(async () => (await standing(at)).views, { timeout: 30000 }).toBe(2);
+  expect(await tabOf(at)).toBe('atlas');
+  await expect(rowSays(at)).toHaveText('');
+  await opened();
+  // the tools' whole browser ends
+  const data = at.w.app.dataDir.split(/[\\/]/).pop()!;
+  await leaveTools();
+  const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -like '*${data}*tools*' -and $_.CommandLine -notlike '*--type=*' } | ForEach-Object { $_.ProcessId }`], { encoding: 'utf8', windowsHide: true });
+  const pids = r.stdout.split(/\s+/).filter(Boolean);
+  expect(pids, 'the tools have one browser').toHaveLength(1);
+  spawnSync('taskkill', ['/PID', pids[0], '/F'], { stdio: 'ignore' });
+  await back('its browser ended');
+  await opened();
+  // Atlas's own was never touched
+  expect(await at.w.atlas.evaluate(() => Boolean((window as any).__atlasTestApi.getActiveStore()))).toBe(true);
+});
+
+test('a tool whose page draws nothing for two minutes is closed, and Atlas is back', async () => {
+  test.setTimeout(420_000);
+  const at = await start('never', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  await at.press('atlas');
+  await isShown(at, 'atlas');
+  // its page held in a loop that never ends: it answers nothing and draws nothing
+  const cdp = await lens.context().newCDPSession(lens);
+  void cdp.send('Runtime.evaluate', { expression: 'for (;;) {}' }).catch(() => {});
+  await sleep(500);
+  const from = Date.now();
+  await at.press('little-lens');
+  await sleep(60_000);
+  expect(await tabOf(at), 'waited for').toBe('little-lens');
+  await expect.poll(() => tabOf(at), { timeout: 100_000, intervals: [500] }).toBe('atlas');
+  const took = Date.now() - from;
+  console.log(`a page that draws nothing: Atlas back after ${took} ms`);
+  expect(took).toBeGreaterThan(115_000);
+  await expect(rowSays(at)).toHaveText(NOT_OPEN);
+  await leaveTools();
+  await at.press('little-lens');
+  await expect(worldName(await at.lens())).toHaveText('Saltmere Isles', { timeout: 30000 });
+});
+
+test('a tool left before it drew is hidden, not only put outside the window, and opens at its next press', async () => {
+  const at = await start('left', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.w.chrome.evaluate(() => Promise.all(['little-lens', 'atlas'].map((id) => (window as any).__TAURI_INTERNALS__.invoke('panel_tab', { id }))));
+  await expect.poll(async () => (await standing(at)).views, { timeout: PORT_MAX_MS, message: 'its view was made' }).toBe(3);
+  await sleep(1500);
+  expect(await standing(at)).toEqual({ on: 1, shownOutside: 0, views: 3 });
+  expect(await tabOf(at)).toBe('atlas');
+  await at.press('little-lens');
+  await expect(worldName(await at.lens())).toHaveText('Saltmere Isles', { timeout: 30000 });
+  await isShown(at, 'tool');
+});
+
+test('a file held at the tool\'s reading is read again at its next look, though nothing about it changed', async () => {
+  const at = await start('held', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const dir = join(at.home, 'salt', 'elements', 'character');
+  const release = await holdFile(join(dir, readdirSync(dir).find((f) => f.startsWith('cleo'))!));
+  let lens: Page;
+  try {
+    await at.press('little-lens');
+    lens = await at.lens();
+    await expect(worldName(lens)).toHaveText('Saltmere Isles');
+    expect(await counted(lens)).toMatchObject({ all: ELEMENTS.length - 1, files: '1 file could not be read' });
+  } finally { await release(); }
+  await lens.evaluate(() => (window as any).__owToolLook());
+  await expect.poll(async () => { const c = await counted(lens); return [c.all, c.files]; }).toEqual([ELEMENTS.length, null]);
+  // whole now: a look at the same folder reads nothing more
+  const { reads } = await panelState(at.w.chrome);
+  await lens.evaluate(() => (window as any).__owToolLook());
+  await lens.waitForTimeout(500);
+  expect((await panelState(at.w.chrome)).reads).toBe(reads);
+});
+
+test('a world in a cloud drive\'s folder, each file with the drive\'s own mark, opens in the tool', async () => {
+  // registers a sync root on a folder of the suite's own (no administrator, no sign-in), so it runs only when asked
+  test.skip(process.env.OW_SUITE_CLOUD !== '1', 'OW_SUITE_CLOUD=1 runs it (it registers, then unregisters, a Cloud Files sync root)');
+  const at = await start('cloud', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const root = join(at.home, 'salt');
+  const script = (action: string) => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(DESKTOP, 'suite', 'lib', 'cloud-placeholder.ps1'), '-Root', root, '-Action', action], { encoding: 'utf8', windowsHide: true });
+  const marked = script('mark');
+  console.log(marked.stdout.trim() + marked.stderr.trim());
+  try {
+    expect(marked.stdout, 'world.json carries the mark').toMatch(/^world\.json: 0x00000000 tag=.*0x9000[0-9a-f]01a/m);
+    await at.press('little-lens');
+    const lens = await at.lens();
+    await expect(worldName(lens)).toHaveText('Saltmere Isles');
+    expect((await counted(lens)).all).toBe(ELEMENTS.length);
+  } finally {
+    await leaveTools();
+    await at.w.app.kill();
+    console.log(script('unregister').stdout.trim());
+  }
 });

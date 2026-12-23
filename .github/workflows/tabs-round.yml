@@ -121,8 +121,6 @@ jobs:
         include:
           - { name: tools-1, config: suite/playwright.window.config.ts, specs: 'window/tools.spec.ts -g "T[0-9]+:"' }
           - { name: tools-2, config: suite/playwright.window.config.ts, specs: 'window/tools.spec.ts --grep-invert "T[0-9]+:"' }
-          - { name: window, config: suite/playwright.window.config.ts, specs: 'window/views.spec.ts window/owner1.spec.ts' }
-          - { name: shell, config: suite/playwright.config.ts, specs: 'specs/confinement.spec.ts specs/adapter.spec.ts specs/links-dialog.spec.ts' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -138,6 +136,7 @@ jobs:
         working-directory: desktop
       - shell: bash
         working-directory: desktop
+        env: { OW_SUITE_CLOUD: '1' }
         run: npx playwright test -c ${{ matrix.config }} ${{ matrix.specs }} 2>&1 | tee run.log; exit ${PIPESTATUS[0]}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -147,3 +146,151 @@ jobs:
             desktop/run.log
             desktop/test-results
             desktop/pics
+
+  neighbours:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: window, window: 'window/views.spec.ts window/owner1.spec.ts', shell: '' }
+          - { name: shell, window: '', shell: 'specs/confinement.spec.ts specs/adapter.spec.ts specs/links-dialog.spec.ts' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm ci
+        working-directory: desktop/service
+      - uses: actions/download-artifact@v4
+        with: { name: out, path: desktop }
+      - run: node scripts/link-fixtures.mjs
+        working-directory: desktop
+      # these start the service, and an elevated app starts none: they run as a standard user, made for the run
+      - shell: bash
+        env: { SPECS_WINDOW: '${{ matrix.window }}', SPECS_SHELL: '${{ matrix.shell }}' }
+        run: |
+          node desktop/scripts/runner-guard.cjs --first
+          cat > "$RUNNER_TEMP/as-standard.mjs" <<'JS'
+          import { writeFileSync } from 'node:fs';
+          import { spawnSync } from 'node:child_process';
+          import { join } from 'node:path';
+          import { pathToFileURL } from 'node:url';
+          delete process.env.PSModulePath;
+          const repo = process.env.GITHUB_WORKSPACE;
+          const { makeUser, asUser, removeUser } = await import(pathToFileURL(join(repo, 'desktop', 'bundle', 'runner', 'users.mjs')).href);
+          const user = makeUser();
+          spawnSync('icacls', [join(repo, 'desktop'), '/grant', `${user.name}:(OI)(CI)M`, '/T', '/Q']);
+          let bad = 0;
+          for (const [config, specs] of [['suite/playwright.window.config.ts', process.env.SPECS_WINDOW], ['suite/playwright.config.ts', process.env.SPECS_SHELL]]) {
+            if (!specs) continue;
+            const cmd = join(repo, 'desktop', 'as-standard.cmd');
+            writeFileSync(cmd, `@echo off\r\nset OW_SUITE_ALLOW_STALE=1\r\ncd /d "${join(repo, 'desktop')}"\r\nnode ..\\node_modules\\@playwright\\test\\cli.js test -c ${config} ${specs}\r\n`);
+            const r = asUser(user, 'cmd.exe', ['/c', cmd], { cwd: join(repo, 'desktop'), tag: 'specs', timeoutMs: 25 * 60000 });
+            console.log(r.output);
+            bad ||= r.code;
+          }
+          removeUser(user);
+          process.exit(bad ? 1 : 0);
+          JS
+          node "$RUNNER_TEMP/as-standard.mjs"
+
+  # the same neighbours on master, on the same kind of machine: a red that stands there too is not this branch's
+  master:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: master }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm ci
+        working-directory: desktop/service
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            C:\t
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: tabs-round-release-${{ hashFiles('desktop/src-tauri/Cargo.lock', 'desktop/service/Cargo.lock') }}
+      - run: npm run build:test
+        working-directory: desktop
+      - run: node scripts/link-fixtures.mjs
+        working-directory: desktop
+      # these start the service, and an elevated app starts none: they run as a standard user, made for the run
+      - shell: bash
+        env: { SPECS_WINDOW: 'window/views.spec.ts window/owner1.spec.ts', SPECS_SHELL: 'specs/confinement.spec.ts specs/adapter.spec.ts specs/links-dialog.spec.ts' }
+        run: |
+          node desktop/scripts/runner-guard.cjs --first
+          cat > "$RUNNER_TEMP/as-standard.mjs" <<'JS'
+          import { writeFileSync } from 'node:fs';
+          import { spawnSync } from 'node:child_process';
+          import { join } from 'node:path';
+          import { pathToFileURL } from 'node:url';
+          delete process.env.PSModulePath;
+          const repo = process.env.GITHUB_WORKSPACE;
+          const { makeUser, asUser, removeUser } = await import(pathToFileURL(join(repo, 'desktop', 'bundle', 'runner', 'users.mjs')).href);
+          const user = makeUser();
+          spawnSync('icacls', [join(repo, 'desktop'), '/grant', `${user.name}:(OI)(CI)M`, '/T', '/Q']);
+          let bad = 0;
+          for (const [config, specs] of [['suite/playwright.window.config.ts', process.env.SPECS_WINDOW], ['suite/playwright.config.ts', process.env.SPECS_SHELL]]) {
+            if (!specs) continue;
+            const cmd = join(repo, 'desktop', 'as-standard.cmd');
+            writeFileSync(cmd, `@echo off\r\nset OW_SUITE_ALLOW_STALE=1\r\ncd /d "${join(repo, 'desktop')}"\r\nnode ..\\node_modules\\@playwright\\test\\cli.js test -c ${config} ${specs}\r\n`);
+            const r = asUser(user, 'cmd.exe', ['/c', cmd], { cwd: join(repo, 'desktop'), tag: 'specs', timeoutMs: 25 * 60000 });
+            console.log(r.output);
+            bad ||= r.code;
+          }
+          removeUser(user);
+          process.exit(bad ? 1 : 0);
+          JS
+          node "$RUNNER_TEMP/as-standard.mjs"
+
+  faults:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: profile, ids: 'TT-one-profile TT-one-profile-walled TT-names' }
+          - { name: view, ids: 'TT-rules-late+TT-program+TT-permission+TT-unsaved+TT-held+TT-outside+TT-cloud' }
+          - { name: lost, ids: 'TT-stopped+TT-never-draws' }
+    env: { OW_SUITE_CLOUD: '1' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm ci
+        working-directory: desktop/service
+      - uses: actions/download-artifact@v4
+        with: { name: out, path: desktop }
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            C:\t
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: tabs-round-release-${{ hashFiles('desktop/src-tauri/Cargo.lock', 'desktop/service/Cargo.lock') }}
+      - run: node scripts/link-fixtures.mjs
+        working-directory: desktop
+      - working-directory: desktop
+        run: node scripts/plant-window.mjs --red ${{ matrix.ids }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: faults-${{ matrix.name }}
+          path: |
+            desktop/measurements/window-planted-windows.jsonl
+            desktop/test-results
