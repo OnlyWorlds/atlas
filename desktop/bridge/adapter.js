@@ -173,6 +173,18 @@
     if (!due) { due = true; queueMicrotask(() => { due = false; sendReads(); }); }
   });
   const readAlone = (r) => invokeRaw('fs_read', { token: r.token }).then(unframe).then(r.ok, r.no);
+  // those the shell left for a call of their own, by the folder they are in: so many of one folder at a time,
+  // and a folder whose drive never answers holds up its own alone
+  const ALONE = 32;
+  const alone = new Map(); // folder -> { out, waiting }
+  const sendAlone = (folder) => {
+    const a = alone.get(folder);
+    while (a.waiting.length && a.out < ALONE) {
+      a.out++;
+      void readAlone(a.waiting.shift()).then(() => { a.out--; sendAlone(folder); });
+    }
+    if (!a.out) alone.delete(folder);
+  };
   const readMany = async (some) => {
     let head, body;
     try {
@@ -181,15 +193,19 @@
       if (!Array.isArray(head) || head.length !== some.length) throw new Error('the answer does not match what was asked');
     } catch (e) { for (const r of some) r.no(e); return; }
     let at = 0;
-    const again = [];
+    const slow = new Set();
     some.forEach((r, i) => {
       const row = head[i];
-      if (row.later) again.push(r);
-      else if (row.slow) void readAlone(r); // not counted among those out: the others go on without it
+      if (row.later) waiting.push(r); // behind those not asked for yet
+      else if (row.slow !== undefined) { // not counted among those out: the others go on without it
+        if (!alone.has(row.slow)) alone.set(row.slow, { out: 0, waiting: [] });
+        alone.get(row.slow).waiting.push(r);
+        slow.add(row.slow);
+      }
       else if (row.error) r.no(row.error);
       else { r.ok({ head: row, body: body.subarray(at, at + row.size) }); at += row.size; }
     });
-    waiting = again.concat(waiting);
+    for (const folder of slow) sendAlone(folder);
   };
   const sendReads = () => {
     while (waiting.length && (out < CALLS || ONE_BY_ONE)) {

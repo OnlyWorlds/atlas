@@ -135,7 +135,7 @@ mod g4_s1 {
 mod g4_s2 {
     use super::*;
     use crate::tests_gate1::{text, Door};
-    use crate::tests_gate3::g3_s::{unreadable, Denied};
+    use crate::tests_gate3::g3_s::{read_last, unreadable, Denied};
 
     async fn served(a: &mut Door, name: &str, id: &str) -> bool {
         let list = a.call("search_elements", json!({"query": name}), 20_000);
@@ -147,7 +147,7 @@ mod g4_s2 {
         c.call("ow/status", json!({})).await["test"]["file_reads"].as_u64().unwrap()
     }
 
-    /// The gate's `gate4b` shape: `elements/zone` denied, Reread (each file held open a moment, so the
+    /// The gate's `gate4b` shape: the last file of `elements/zone` denied, Reread (each file held open a moment, so the
     /// whole read lasts), a character file edited 50 ms later, so its files snapshot waits on the
     /// whole read that fails. As the owner answered ASK.md (2026-12-05 17:00): the edit is served,
     /// with its `changed` line, within a few seconds of that failure (before world_unreadable, which
@@ -163,7 +163,7 @@ mod g4_s2 {
         let w = c.hold(&world).await;
         let wid = w["id"].as_str().unwrap().to_string();
         let mut a = Door::open(&rig.stand, Some("g4s2")).await;
-        let mut denied = Denied::new(&world.join("elements").join("zone"));
+        let mut denied = Denied::new(&read_last(&world));
         let (whole0, files0) = (whole_reads(&mut c).await, file_reads(&mut c).await);
         c.call("ow/reread", json!({"world": wid})).await;
         tokio::time::sleep(Duration::from_millis(50)).await;

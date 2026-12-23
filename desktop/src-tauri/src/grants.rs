@@ -16,11 +16,24 @@ use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum GrantKind {
     Directory,
     File,
+}
+
+impl GrantKind {
+    pub fn of(m: &fs::Metadata) -> GrantKind {
+        if m.is_dir() { GrantKind::Directory } else { GrantKind::File }
+    }
+    /// As the page names it.
+    pub fn name(self) -> &'static str {
+        match self {
+            GrantKind::Directory => "directory",
+            GrantKind::File => "file",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -33,11 +46,15 @@ pub struct Grant {
     pub test: bool,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct Entry {
     pub grant: String,
     /// Names under the grant, as the disk spells them.
     pub rel: Vec<String>,
+    /// What the disk said it is when its token was made: a stored handle comes back by this, its drive
+    /// not asked. None in an entry stored before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<GrantKind>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -118,10 +135,8 @@ pub struct Store {
     data_dir: PathBuf,
     grants: Vec<Grant>,
     live: HashMap<String, Entry>,
-    by_entry: HashMap<String, String>,
+    by_entry: HashMap<Entry, String>,
     vault: HashMap<String, Entry>,
-    /// Each grant's volume: whether it folds case (`folds_case`), asked once.
-    folds: HashMap<String, bool>,
 }
 
 pub fn random_hex(bytes: usize) -> String {
@@ -226,15 +241,15 @@ fn norm_component(c: Component, fold: bool) -> String {
 
 /// Whether the volume holding `p` takes two spellings that differ only in case as one name.
 /// Windows: always (as the shell always took it).
-#[cfg(windows)]
-pub fn folds_case(_p: &Path) -> bool {
+#[cfg(all(test, windows))]
+fn folds_case(_p: &Path) -> bool {
     true
 }
 
 /// macOS: the volume is asked (`pathconf`, `_PC_CASE_SENSITIVE`) at `p`, or, only where `p` is not
 /// there, at the nearest folder above it that is; a volume that cannot say is taken as exact.
-#[cfg(target_os = "macos")]
-pub fn folds_case(p: &Path) -> bool {
+#[cfg(all(test, target_os = "macos"))]
+fn folds_case(p: &Path) -> bool {
     volume_folds(p) == Some(true)
 }
 
@@ -265,8 +280,8 @@ fn volume_folds(p: &Path) -> Option<bool> {
 
 /// Linux and the other Unix systems: never (a case-insensitive mount there is rare, and is taken
 /// as the exact names it reports).
-#[cfg(all(not(windows), not(target_os = "macos")))]
-pub fn folds_case(_p: &Path) -> bool {
+#[cfg(all(test, not(windows), not(target_os = "macos")))]
+fn folds_case(_p: &Path) -> bool {
     false
 }
 
@@ -274,9 +289,17 @@ pub fn same_path(a: &Path, b: &Path) -> bool {
     within(a, b) && within(b, a)
 }
 
+/// A path about to be asked of the disk: every look, read and write in a grant's folder passes its path
+/// here first. It is the path and nothing more; in the tests a drive may be one that never answers.
+pub fn disk(p: &Path) -> &Path {
+    #[cfg(test)]
+    dead_drive::wait(p);
+    p
+}
+
 /// The disk's answer for the deepest part of `p` that exists, the rest joined as named.
 pub fn resolve_on_disk(p: &Path) -> std::io::Result<PathBuf> {
-    match fs::canonicalize(p) {
+    match fs::canonicalize(disk(p)) {
         Ok(c) => Ok(c),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             let parent = p.parent().ok_or(e)?;
@@ -287,7 +310,58 @@ pub fn resolve_on_disk(p: &Path) -> std::io::Result<PathBuf> {
     }
 }
 
+/// The tests' drive that does not answer: whoever asks it for something under the folder named here waits
+/// until it is taken back. A thread may say how many answers it still gets first (`answers`).
+#[cfg(test)]
+pub mod dead_drive {
+    use std::cell::Cell;
+    use std::path::{Path, PathBuf};
+    use std::sync::{Condvar, Mutex, MutexGuard};
+
+    #[derive(Default)]
+    struct Dead {
+        folder: Option<PathBuf>,
+        waiting: usize,
+    }
+    static DEAD: (Mutex<Dead>, Condvar) = (Mutex::new(Dead { folder: None, waiting: 0 }), Condvar::new());
+    /// One test at a time has the drive.
+    static MINE: Mutex<()> = Mutex::new(());
+    thread_local!(static ANSWERS: Cell<usize> = const { Cell::new(0) });
+
+    pub fn mine() -> MutexGuard<'static, ()> {
+        MINE.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    pub fn set(folder: Option<PathBuf>) {
+        DEAD.0.lock().unwrap().folder = folder;
+        DEAD.1.notify_all();
+    }
+    /// How many answers this thread still gets.
+    pub fn answers(n: usize) {
+        ANSWERS.set(n);
+    }
+    /// How many wait for it now.
+    pub fn waiting() -> usize {
+        DEAD.0.lock().unwrap().waiting
+    }
+    pub fn wait(p: &Path) {
+        let mut dead = DEAD.0.lock().unwrap();
+        if !dead.folder.as_ref().is_some_and(|d| p.starts_with(d)) {
+            return;
+        }
+        if ANSWERS.get() > 0 {
+            ANSWERS.set(ANSWERS.get() - 1);
+            return;
+        }
+        dead.waiting += 1;
+        while dead.folder.as_ref().is_some_and(|d| p.starts_with(d)) {
+            dead = DEAD.1.wait(dead).unwrap();
+        }
+        dead.waiting -= 1;
+    }
+}
+
 /// An entry whose place on the disk is not looked up yet.
+#[derive(Clone)]
 pub struct Unresolved {
     grant: PathBuf,
     kind: GrantKind,
@@ -295,6 +369,10 @@ pub struct Unresolved {
 }
 
 impl Unresolved {
+    /// The grant's own folder or file.
+    pub fn root(&self) -> &Path {
+        &self.grant
+    }
     pub fn resolve(&self, guard: &Guard) -> FsResult<(PathBuf, GrantKind, bool)> {
         let mut p = self.grant.clone();
         for n in &self.rel {
@@ -315,16 +393,18 @@ impl Unresolved {
 
 impl Store {
     pub fn open(data_dir: PathBuf, guard: Guard) -> Store {
-        let mut s = Store { guard, data_dir, grants: vec![], live: HashMap::new(), by_entry: HashMap::new(), vault: HashMap::new(), folds: HashMap::new() };
+        let mut s = Store { guard, data_dir, grants: vec![], live: HashMap::new(), by_entry: HashMap::new(), vault: HashMap::new() };
         if let Ok(text) = fs::read_to_string(s.file()) {
             if let Ok(p) = serde_json::from_str::<Persisted>(&text) {
                 let stored = p.grants.len() + p.vault.len();
-                // a grant the refusals would refuse is dropped, with every token under it (MUST-1)
+                // a grant the refusals would refuse is dropped, with every token under it (MUST-1). By its stored
+                // path alone, which is the disk's own spelling: this runs before the window is there, and a drive
+                // that never answers would keep it away. One whose folder leads elsewhere by now is refused when it
+                // is used (`Unresolved::resolve`: what the disk says must be inside the grant)
                 let kept: Vec<Grant> = p.grants.into_iter().filter(|g| {
-                    let on_disk = resolve_on_disk(&g.path).unwrap_or_else(|_| g.path.clone());
                     !g.test && !match g.kind {
-                        GrantKind::Directory => s.guard.refuses_folder(&g.path) || s.guard.refuses_folder(&on_disk),
-                        GrantKind::File => s.guard.refuses_file(&g.path) || s.guard.refuses_file(&on_disk),
+                        GrantKind::Directory => s.guard.refuses_folder(&g.path),
+                        GrantKind::File => s.guard.refuses_file(&g.path),
                     }
                 }).collect();
                 // the test grant is never written here: it is registered again at each start, once it passes the refusals,
@@ -371,16 +451,15 @@ impl Store {
     pub fn add_grant(&mut self, path: PathBuf, kind: GrantKind, test: bool) -> FsResult<String> {
         if let Some(g) = self.grants.iter().find(|g| g.kind == kind && same_path(&g.path, &path)) {
             let id = g.id.clone();
-            return Ok(self.mint(Entry { grant: id, rel: vec![] }));
+            return Ok(self.mint(Entry { grant: id, rel: vec![], kind: Some(kind) }));
         }
         let id = if test { "test".to_string() } else { random_hex(8) };
         self.grants.retain(|g| g.id != id);
-        self.folds.remove(&id);
         self.grants.push(Grant { id: id.clone(), path, kind, test });
         if !test {
             self.persist()?;
         }
-        Ok(self.mint(Entry { grant: id, rel: vec![] }))
+        Ok(self.mint(Entry { grant: id, rel: vec![], kind: Some(kind) }))
     }
 
     pub fn grant(&self, id: &str) -> Option<&Grant> {
@@ -391,28 +470,15 @@ impl Store {
         self.grants.iter().map(|g| g.path.clone()).collect()
     }
 
-    /// Whether the grant's volume folds case (`folds_case`), asked once per grant.
-    fn grant_folds(&mut self, id: &str) -> bool {
-        if let Some(f) = self.folds.get(id) {
-            return *f;
-        }
-        let f = self.grant(id).map(|g| folds_case(&g.path)).unwrap_or(true);
-        self.folds.insert(id.to_string(), f);
-        f
-    }
-
-    /// One token per entry (compared without regard to case where the grant's volume folds case).
+    /// One token per entry, by its names as spelled: two spellings of one file are two tokens, and whether
+    /// they are one file is the disk's to say (`fs_same`). Nothing is asked of the disk here.
     pub fn mint(&mut self, entry: Entry) -> String {
-        let fold = self.grant_folds(&entry.grant);
-        let key = format!("{}|{}", entry.grant, entry.rel.iter().map(|s| if fold { s.to_lowercase() } else { s.clone() }).collect::<Vec<_>>().join("\u{1}"));
-        if let Some(t) = self.by_entry.get(&key) {
-            if self.live.get(t).map(|e| e == &entry).unwrap_or(false) {
-                return t.clone();
-            }
+        if let Some(t) = self.by_entry.get(&entry) {
+            return t.clone();
         }
         let token = format!("ow1.{}", random_hex(16));
-        self.live.insert(token.clone(), entry);
-        self.by_entry.insert(key, token.clone());
+        self.live.insert(token.clone(), entry.clone());
+        self.by_entry.insert(entry, token.clone());
         token
     }
 
@@ -420,7 +486,9 @@ impl Store {
         self.live.get(token).or_else(|| self.vault.get(token)).cloned().ok_or_else(FsError::unknown_token)
     }
 
-    /// The entry's path on disk, refused unless the disk resolves it inside its grant.
+    /// The entry's path on disk, refused unless the disk resolves it inside its grant. For the tests alone:
+    /// the app never asks the disk with the store in its hand (`Fs::asked`).
+    #[cfg(test)]
     pub fn path_of(&self, entry: &Entry) -> FsResult<(PathBuf, GrantKind, bool)> {
         self.unresolved(entry)?.resolve(&self.guard)
     }
@@ -450,6 +518,27 @@ impl Store {
         Some(e.clone())
     }
 
+    /// What an entry is, as far as it is known without its disk: a grant's own top is what was granted.
+    pub fn kind_of(&self, e: &Entry) -> Option<GrantKind> {
+        e.kind.or_else(|| self.grant(&e.grant).filter(|_| e.rel.is_empty()).map(|g| g.kind))
+    }
+
+    /// The disk's answer for an entry stored before its kind was kept: kept now, so it is asked once. Not
+    /// written, it is asked again after a restart.
+    pub fn know_kind(&mut self, vt: &str, kind: GrantKind) {
+        if let Some(e) = self.vault.get_mut(vt) {
+            e.kind = Some(kind);
+            let _ = self.persist();
+        }
+    }
+
+    /// An entry as one stored before its kind was kept.
+    #[cfg(test)]
+    pub fn forget_kind(&mut self, vt: &str) {
+        self.vault.get_mut(vt).unwrap().kind = None;
+        self.persist().unwrap();
+    }
+
     /// Dropping one token never revokes a grant another token shares.
     pub fn drop_token(&mut self, vt: &str) -> FsResult<()> {
         if self.vault.remove(vt).is_none() {
@@ -466,6 +555,7 @@ impl Store {
 /// §9.11: a staging file is recorded in the data folder before it is made, and
 /// the record goes when its write settles. A kill leaves the record: the next
 /// start removes the staging file it names.
+#[derive(Clone)]
 pub struct StagingJournal {
     dir: PathBuf,
 }
@@ -485,19 +575,37 @@ impl StagingJournal {
     pub fn settle(&self, rec: &Path) {
         let _ = fs::remove_file(rec);
     }
-    /// At start: every staging file a kill left behind is removed.
-    pub fn sweep(&self) -> usize {
+    /// A write that ends without landing: its staging file is removed, and the record goes with it. The record
+    /// stays while the file may still be there (its drive is away, or would not let go of it), so that a later
+    /// start removes it.
+    pub fn clear(&self, staging: &Path, rec: &Path) -> bool {
+        let removed = fs::remove_file(disk(staging));
+        let gone = match &removed {
+            Ok(()) => true,
+            // no such file: gone, if its folder is there to say so
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => staging.parent().is_some_and(|d| fs::metadata(disk(d)).is_ok()),
+            // a name no file can have (the file's own, made longer): it was never made
+            Err(e) if e.kind() == std::io::ErrorKind::InvalidFilename => true,
+            Err(_) => false,
+        };
+        if gone {
+            self.settle(rec);
+        }
+        removed.is_ok()
+    }
+    /// The records there are now. Read before the app writes anything: those are the ones a kill left.
+    pub fn left(&self) -> Vec<PathBuf> {
+        fs::read_dir(&self.dir).map(|rd| rd.flatten().map(|e| e.path()).collect()).unwrap_or_default()
+    }
+    /// The staging files these records name are removed: how many were. It asks each one's drive, so it runs
+    /// on a thread of its own, never before the window is there.
+    pub fn sweep(&self, left: &[PathBuf]) -> usize {
         let mut n = 0;
-        if let Ok(rd) = fs::read_dir(&self.dir) {
-            for e in rd.flatten() {
-                if let Ok(target) = fs::read_to_string(e.path()) {
-                    let t = PathBuf::from(target.trim());
-                    let named = t.file_name().map(|s| crate::names::is_staging_name(&s.to_string_lossy())).unwrap_or(false);
-                    if named && fs::remove_file(&t).is_ok() {
-                        n += 1;
-                    }
-                }
-                let _ = fs::remove_file(e.path());
+        for rec in left {
+            let named = fs::read_to_string(rec).ok().map(|t| PathBuf::from(t.trim()));
+            match named.filter(|t| t.file_name().is_some_and(|s| crate::names::is_staging_name(&s.to_string_lossy()))) {
+                Some(t) => n += usize::from(self.clear(&t, rec)),
+                None => self.settle(rec), // half written, or no staging file's name: nothing to find by it
             }
         }
         n
@@ -513,6 +621,47 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         fs::canonicalize(&d).unwrap()
+    }
+
+    /// A grant on a drive that never answers: the store opens all the same, and what a kill left there is
+    /// cleared apart, its record kept for as long as its file may still be there.
+    #[test]
+    fn the_store_opens_and_a_record_stays_while_a_drive_is_away() {
+        let _mine = dead_drive::mine();
+        let d = folder("away");
+        let (data, world) = (d.join("data"), d.join("world"));
+        fs::create_dir_all(&world).unwrap();
+        let mut s = Store::open(data.clone(), Guard::default());
+        let t = s.add_grant(world.clone(), GrantKind::Directory, false).unwrap();
+        let vt = s.keep(&t).unwrap();
+        let journal = StagingJournal::new(&data);
+        let names = [".a.json.owstage-0123456789abcdef", ".b.json.owstage-0123456789abcdef"].map(|n| world.join(n));
+        for n in &names {
+            fs::write(n, b"half").unwrap();
+            journal.record(n).unwrap();
+        }
+        fs::write(data.join("staging").join("half-written"), b"").unwrap();
+
+        dead_drive::set(Some(world.clone()));
+        let (tx, opened) = std::sync::mpsc::channel();
+        let at = data.clone();
+        std::thread::spawn(move || tx.send(Store::open(at, Guard::default())));
+        let s = opened.recv_timeout(std::time::Duration::from_secs(20));
+        dead_drive::set(None);
+        assert!(s.expect("the store waited for the drive").load(&vt).is_some());
+
+        // the drive is away: its folder is not there, nor the files
+        let away = d.join("away");
+        fs::rename(&world, &away).unwrap();
+        assert_eq!(journal.left().len(), 3);
+        assert_eq!(journal.sweep(&journal.left()), 0);
+        assert_eq!(journal.left().len(), 2, "the records stay; the one that names nothing goes");
+        // it is back, one of the two files gone meanwhile
+        fs::rename(&away, &world).unwrap();
+        fs::remove_file(&names[1]).unwrap();
+        assert_eq!(journal.sweep(&journal.left()), 1);
+        assert!(journal.left().is_empty() && !names[0].exists());
+        fs::remove_dir_all(&d).unwrap();
     }
 
     /// Whether this volume takes two spellings that differ in case as one file, measured on the disk.
@@ -675,20 +824,20 @@ mod tests {
     }
 
     #[test]
-    fn one_token_per_entry_as_the_volume_spells_names() {
+    fn one_token_per_entry_by_its_names_as_spelled() {
         let d = folder("mint");
         let mut s = Store::open(d.join("data"), Guard::default());
         let grant = d.join("world");
         fs::create_dir_all(&grant).unwrap();
         let root = s.add_grant(grant, GrantKind::Directory, true).unwrap();
         let g = s.entry(&root).unwrap().grant;
-        let a = s.mint(Entry { grant: g.clone(), rel: vec!["Ana.json".into()] });
-        assert_eq!(a, s.mint(Entry { grant: g.clone(), rel: vec!["Ana.json".into()] }), "the same entry, the same token");
-        let other = s.mint(Entry { grant: g.clone(), rel: vec!["ana.json".into()] });
-        // the other spelling gets its own token in every case (the live entry differs); where case does
-        // not fold, the first spelling keeps its token too
-        assert_ne!(a, other);
-        assert_eq!(s.mint(Entry { grant: g.clone(), rel: vec!["Ana.json".into()] }) == a, !folds_case(&d));
+        let entry = |name: &str, kind| Entry { grant: g.clone(), rel: vec![name.into()], kind: Some(kind) };
+        let a = s.mint(entry("Ana.json", GrantKind::File));
+        assert_eq!(a, s.mint(entry("Ana.json", GrantKind::File)), "the same entry, the same token");
+        // the other spelling has a token of its own, and so has a folder where the file was
+        assert_ne!(a, s.mint(entry("ana.json", GrantKind::File)));
+        assert_ne!(a, s.mint(entry("Ana.json", GrantKind::Directory)));
+        assert_eq!(a, s.mint(entry("Ana.json", GrantKind::File)), "and keeps it");
         fs::remove_dir_all(&d).unwrap();
     }
 

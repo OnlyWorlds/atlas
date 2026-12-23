@@ -151,7 +151,8 @@ pub(crate) mod g3_s {
     impl Denied {
         pub fn new(dir: &Path) -> Denied {
             let who = format!("*{}", sid());
-            let o = std::process::Command::new("icacls").arg(dir).args(["/deny", &format!("{who}:(OI)(CI)(RX)")]).output().unwrap();
+            let inherit = if dir.is_dir() { "(OI)(CI)" } else { "" };
+            let o = std::process::Command::new("icacls").arg(dir).args(["/deny", &format!("{who}:{inherit}(RX)")]).output().unwrap();
             assert!(o.status.success(), "icacls: {}", String::from_utf8_lossy(&o.stdout));
             Denied { dir: dir.to_path_buf(), who, on: true }
         }
@@ -160,6 +161,12 @@ pub(crate) mod g3_s {
                 let _ = std::process::Command::new("icacls").arg(&self.dir).args(["/remove:d", &self.who]).output();
             }
         }
+    }
+    /// The last file a whole read comes to. Denied, the read fails late: a denied folder fails it at once,
+    /// at the listing, and nothing can wait on it.
+    pub fn read_last(world: &Path) -> PathBuf {
+        let zones = world.join("elements").join("zone");
+        std::fs::read_dir(zones).unwrap().map(|e| e.unwrap().path()).max().unwrap()
     }
     impl Drop for Denied {
         fn drop(&mut self) {
@@ -183,7 +190,7 @@ pub(crate) mod g3_s {
         let w = c.hold(&world).await;
         let wid = w["id"].as_str().unwrap().to_string();
         let chars = world.join("elements").join("character");
-        let mut denied = Denied::new(&world.join("elements").join("zone"));
+        let mut denied = Denied::new(&read_last(&world));
         let before = whole_reads(&mut c).await;
         c.call("ow/reread", json!({"world": wid})).await;
         tokio::time::sleep(Duration::from_millis(300)).await;

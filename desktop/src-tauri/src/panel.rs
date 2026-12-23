@@ -13,7 +13,7 @@
 
 use crate::shell::boot;
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -239,6 +239,15 @@ pub struct Open {
     pub hold_error: Option<String>,
     /// A token of the shell's own vault, as Atlas keeps it (never a path).
     pub vault: Option<String>,
+    /// Its folder is being looked up: `folder` is not known yet, which is not "no folder".
+    pub looking: bool,
+}
+
+impl Open {
+    /// Whether the service is still to be asked to hold it, or to be told why it cannot be.
+    fn to_hold(&self) -> bool {
+        !self.browser && !self.looking && self.world.is_none()
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -277,6 +286,7 @@ struct Core {
     retry_hold: bool,
     /// the hold's retry loop that may run: each new one ends the one before (gate 2, A2-N4)
     retry_gen: u64,
+    sights: Sights,
     /// the open entry whose vault value is being resolved again on the 5 s clock (B-S7), and the
     /// loop that does it: one per world; the same world observed again joins it (gate 2, A2-N4)
     resolving: Option<(String, u64)>,
@@ -295,6 +305,28 @@ struct Core {
     /// and that Atlas's last save, asked for at the press, has not landed.
     lost: Option<String>,
     unsaved: bool,
+}
+
+impl Core {
+    fn new() -> Core {
+        Core { rev: 1, look: FIRST_LOOK, reason: None, open: None, rect: Rect::default(), door: None, waiting: HashMap::new(), sender: None, conn: 0, handing: false, draining: HashSet::new(), asks: true, holding: None, retry_hold: false, retry_gen: 0, sights: Sights::default(), resolving: None, resolve_gen: 0, sub: 0, tab: ATLAS.into(), tab_press: 0, opening: false, reads: 0, lost: None, unsaved: false }
+    }
+
+    /// The open world as a sighting has it; false when a later one is here already.
+    fn observe(&mut self, o: Option<Open>, sight: u64) -> bool {
+        if !self.sights.is_newest(sight) {
+            return false;
+        }
+        // the same world observed again joins the resolve loop that runs for it; another ends it
+        let same = self.resolving.as_ref().is_some_and(|r| o.as_ref().and_then(|x| x.entry.as_deref()) == Some(r.0.as_str()));
+        if !same {
+            self.resolving = None;
+        }
+        self.open = o;
+        self.holding = None;
+        self.retry_hold = false;
+        true
+    }
 }
 
 /// How a connection's serving ended: it ended (or failed), or it was handed over (M1).
@@ -373,7 +405,7 @@ impl Panel {
     pub fn new(app: AppHandle) -> Arc<Panel> {
         Arc::new(Panel {
             app,
-            core: Mutex::new(Core { rev: 1, look: FIRST_LOOK, reason: None, open: None, rect: Rect::default(), door: None, waiting: HashMap::new(), sender: None, conn: 0, handing: false, draining: HashSet::new(), asks: true, holding: None, retry_hold: false, retry_gen: 0, resolving: None, resolve_gen: 0, sub: 0, tab: ATLAS.into(), tab_press: 0, opening: false, reads: 0, lost: None, unsaved: false }),
+            core: Mutex::new(Core::new()),
             next_id: AtomicU64::new(10),
             wake: Notify::new(),
             resub: Notify::new(),
@@ -1069,20 +1101,17 @@ impl Panel {
     // ---- the open world (§2d, §8.4) ----
 
     /// What the `atlas` view observed: the open world changed.
-    pub fn observed(self: &Arc<Self>, o: Option<Open>) {
+    /// False when a later sighting is here already: this one changes nothing.
+    pub fn observed(self: &Arc<Self>, o: Option<Open>, sight: u64) -> bool {
         let mut c = self.core.lock().unwrap();
-        // the same world observed again joins the resolve loop that runs for it; another ends it
-        let same = c.resolving.as_ref().is_some_and(|r| o.as_ref().and_then(|x| x.entry.as_deref()) == Some(r.0.as_str()));
-        if !same {
-            c.resolving = None;
+        if !c.observe(o, sight) {
+            return false;
         }
-        c.open = o;
-        c.holding = None;
-        c.retry_hold = false;
         self.changed(&mut c);
         drop(c);
         self.after();
         self.hold_open();
+        true
     }
 
     /// Asks the service to hold the open world's folder; its answer counts only while that world is
@@ -1099,10 +1128,7 @@ impl Panel {
             if c.door.is_none() || c.look != "on" {
                 return;
             }
-            let Some(o) = c.open.as_ref() else { return };
-            if o.browser || o.world.is_some() {
-                return;
-            }
+            let Some(o) = c.open.as_ref().filter(|o| o.to_hold()) else { return };
             let Some(entry) = o.entry.clone() else { return };
             let Some(folder) = o.folder.clone() else {
                 // a vault value the shell cannot resolve: no hold can be asked. Its sentence promises
@@ -1212,7 +1238,7 @@ impl Panel {
                     }
                     c.open.as_ref().and_then(|o| o.vault.clone())
                 };
-                let Some(f) = vault.as_deref().and_then(|t| resolve_vault(&me.app, t)) else { continue };
+                let Some(f) = folder_of(me.app.clone(), vault).await else { continue };
                 {
                     let mut c = me.core.lock().unwrap();
                     if !mine(&c) {
@@ -1520,8 +1546,8 @@ pub fn panel_focus_atlas(app: AppHandle, webview: Webview) -> Res {
 /// The `atlas` view's script says which world Atlas has open: one JSON body,
 /// `{"entry", "name", "browser", "vault"}` (§8.4). None of it is a path: the shell takes from `vault`
 /// only which of its own vault entries to load, and the folder from that entry.
-#[tauri::command(async)]
-pub fn window_observed(app: AppHandle, webview: Webview, request: tauri::ipc::Request<'_>) -> Result<(), crate::errors::FsError> {
+#[tauri::command]
+pub async fn window_observed(app: AppHandle, webview: Webview, request: tauri::ipc::Request<'_>) -> Result<(), crate::errors::FsError> {
     use crate::errors::FsError;
     crate::fsops::atlas_only(&webview)?;
     let v: Value = match request.body() {
@@ -1543,27 +1569,99 @@ pub fn window_observed(app: AppHandle, webview: Webview, request: tauri::ipc::Re
         None | Some(Value::Null) => false,
         _ => return Err(FsError::new("TypeError", "not an observation")),
     };
+    // which of the page's own sightings this is: they may reach the shell in another order
+    let turn = v.get("page").and_then(Value::as_f64).zip(v.get("turn").and_then(Value::as_u64));
     let p = panel(&app);
-    let Some(entry) = entry.filter(|e| !e.is_empty()) else {
-        p.observed(None);
-        crate::tools::look_again(&app);
-        return Ok(());
+    let entry = entry.filter(|e| !e.is_empty());
+    let (sight, another) = {
+        let mut c = p.core.lock().unwrap();
+        let Some(sight) = c.sights.begin(turn) else { return Ok(()) };
+        (sight, c.open.as_ref().and_then(|o| o.entry.as_ref()) != entry.as_ref())
     };
-    let folder = if browser { None } else { vault.as_deref().and_then(|t| resolve_vault(&app, t)) };
-    p.observed(Some(Open { entry: Some(entry), name, browser, folder, world: None, hold_error: None, vault }));
-    // a tool that is on follows the open world
-    crate::tools::look_again(&app);
+    let open = entry.map(|entry| Open { entry: Some(entry), name, browser, vault, ..Open::default() });
+    let set = |o: Option<Open>| {
+        let filled_in = another && o.as_ref().is_some_and(|o| !o.browser && o.vault.is_some() && !o.looking);
+        let set = p.observed(o, sight);
+        // a tool that is on follows the open world; it finds the folder by itself, so it is told once
+        if set && !filled_in {
+            crate::tools::look_again(&app);
+        }
+        set
+    };
+    follow(open, another, set, |vault| folder_of(app.clone(), Some(vault))).await;
     Ok(())
 }
 
+/// The window follows a sighting: `set` makes it the open world, and says false once a later one is here. The
+/// drive of its folder may answer late or never. Another world than the one before is open at once, its folder
+/// still to come: until then the window would show, and hold for the AI apps, a world the page has left.
+async fn follow<F: std::future::Future<Output = Option<String>>>(open: Option<Open>, another: bool, set: impl Fn(Option<Open>) -> bool, look: impl FnOnce(String) -> F) {
+    let vault = open.as_ref().filter(|o| !o.browser).and_then(|o| o.vault.clone());
+    let (Some(mut open), Some(vault)) = (open.clone(), vault) else {
+        set(open);
+        return;
+    };
+    if another && !set(Some(Open { looking: true, ..open.clone() })) {
+        return;
+    }
+    open.folder = look(vault).await;
+    set(Some(open));
+}
+
+/// The page's sightings of its open world, numbered: one whose folder took long to look up must not come
+/// over a later one.
+#[derive(Default)]
+pub struct Sights {
+    /// The page whose sightings come now, by its number, and the last of them.
+    page: Option<(f64, u64)>,
+    /// The pages it replaced: what is still on its way from one of them is old.
+    past: VecDeque<f64>,
+    newest: u64,
+}
+
+/// How many pages back a late sighting is known as one.
+const PAST_PAGES: usize = 16;
+
+impl Sights {
+    /// A sighting's number; None for one made before another that is already here. A page's own count says so
+    /// within that page alone. Its number is when it was loaded, by a clock that may be set back: two pages
+    /// are never compared by it, and one not seen before is the newer.
+    fn begin(&mut self, turn: Option<(f64, u64)>) -> Option<u64> {
+        if let Some((page, n)) = turn {
+            match self.page {
+                Some((on, last)) if on == page => {
+                    if n < last {
+                        return None;
+                    }
+                }
+                _ if self.past.contains(&page) => return None,
+                on => {
+                    self.past.extend(on.map(|(was, _)| was));
+                    if self.past.len() > PAST_PAGES {
+                        self.past.pop_front();
+                    }
+                }
+            }
+            self.page = turn;
+        }
+        self.newest += 1;
+        Some(self.newest)
+    }
+    fn is_newest(&self, sight: u64) -> bool {
+        sight == self.newest
+    }
+}
+
 /// The folder a vault value of the shell's own names, as the port's own refusals allow it; none for a
-/// value the vault does not hold or a folder it may not reach.
-fn resolve_vault(app: &AppHandle, t: &str) -> Option<String> {
-    let fsx = app.state::<crate::fsops::Fs>();
-    let store = fsx.store.lock().unwrap();
-    let e = store.load(t)?;
-    let (path, _, _) = store.path_of(&e).ok()?;
-    Some(crate::shell::plain_path(&path.to_string_lossy()))
+/// value the vault does not hold or a folder it may not reach. Asked in that folder's share.
+async fn folder_of(app: AppHandle, vault: Option<String>) -> Option<String> {
+    let vault = vault?;
+    let share = app.state::<crate::fsops::Fs>().share_of(&vault);
+    let found = crate::fsops::apart_in(share, move || {
+        let asked = app.state::<crate::fsops::Fs>().asked_of_vault(&vault).ok_or_else(crate::errors::FsError::unknown_token)?;
+        Ok(crate::shell::plain_path(&asked.on_disk()?.0.to_string_lossy()))
+    });
+    found.await.ok()
 }
 
 /// `F6` from the `atlas` view: focus to the `chrome` view, where it last was.
@@ -1576,6 +1674,111 @@ pub fn window_focus_other(app: AppHandle, webview: Webview) -> Result<(), crate:
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_world_whose_folder_was_looked_up_late_never_comes_over_a_later_one() {
+        let mut s = super::Sights::default();
+        let a = s.begin(Some((1.0, 1))).unwrap(); // on a drive that does not answer
+        let b = s.begin(Some((1.0, 2))).unwrap();
+        assert!(s.is_newest(b) && !s.is_newest(a));
+        // sent before b and here after it
+        assert_eq!(s.begin(Some((1.0, 1))), None);
+        assert!(s.is_newest(b));
+        // the page loaded again counts from one, and is later than all of the page before
+        let c = s.begin(Some((2.0, 1))).unwrap();
+        assert!(s.is_newest(c));
+        assert_eq!(s.begin(Some((1.0, 9))), None);
+        // one that says no turn is taken as it comes
+        let d = s.begin(None).unwrap();
+        assert!(s.is_newest(d) && !s.is_newest(c));
+    }
+
+    /// Another world is open at once, by its name, while its folder's drive has not answered: no folder, nothing
+    /// said of one, and no hold asked. The one before is gone from the window.
+    #[test]
+    fn a_world_on_a_silent_drive_is_the_open_one_while_its_folder_is_looked_up() {
+        use super::{follow, Core, Open, Panel};
+        use std::sync::{Arc, Mutex};
+        let core = Arc::new(Mutex::new(Core::new()));
+        let sighting = |entry: &str, turn: u64, found: tokio::sync::oneshot::Receiver<Option<String>>| {
+            let core = core.clone();
+            let open = Open { entry: Some(entry.into()), name: Some(entry.to_uppercase()), vault: Some(format!("v.{entry}")), ..Open::default() };
+            let (sight, another) = {
+                let mut c = core.lock().unwrap();
+                (c.sights.begin(Some((1.0, turn))).unwrap(), c.open.as_ref().and_then(|o| o.entry.clone()) != open.entry)
+            };
+            tauri::async_runtime::spawn(async move {
+                let at = core.clone();
+                follow(Some(open), another, move |o| at.lock().unwrap().observe(o, sight), |v| async move { found.await.unwrap().map(|f| format!("{f} by {v}")) }).await
+            })
+        };
+        let shown = || {
+            let c = core.lock().unwrap();
+            let o = Panel::state_of(&c)["open"].clone();
+            (o["entry"].as_str().unwrap_or("").to_string(), o["folder"].as_str().map(str::to_string), super::title_of(&c), c.open.as_ref().is_some_and(Open::to_hold))
+        };
+        let until = |entry: &str| {
+            for _ in 0..2000 {
+                if shown().0 == entry {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            panic!("{entry} was never the open one: {:?}", shown());
+        };
+        let wait = |t: tauri::async_runtime::JoinHandle<()>| tauri::async_runtime::block_on(t).unwrap();
+
+        let (b, found) = tokio::sync::oneshot::channel();
+        b.send(Some("C:/B".into())).unwrap();
+        wait(sighting("b", 1, found));
+        assert_eq!(shown(), ("b".into(), Some("C:/B by v.b".into()), "B · OnlyWorlds".into(), true));
+        core.lock().unwrap().open.as_mut().unwrap().world = Some(serde_json::json!({"id": "w", "name": "World B"}));
+
+        // a is on the drive that does not answer
+        let (a, found) = tokio::sync::oneshot::channel();
+        let first = sighting("a", 2, found);
+        until("a");
+        assert_eq!(shown(), ("a".into(), None, "A · OnlyWorlds".into(), false));
+        assert!(core.lock().unwrap().open.as_ref().unwrap().hold_error.is_none());
+        // seen again meanwhile (its name was changed), it is looked up again and stays as it is
+        let (again, found) = tokio::sync::oneshot::channel();
+        let second = sighting("a", 3, found);
+        a.send(Some("late".into())).unwrap();
+        wait(first);
+        assert_eq!(shown().1, None, "the first look-up is an old one's");
+        again.send(Some("C:/A".into())).unwrap();
+        wait(second);
+        assert_eq!(shown(), ("a".into(), Some("C:/A by v.a".into()), "A · OnlyWorlds".into(), true));
+
+        // one with no folder to be found is held to be so only once that is known; then another is opened
+        let (none, found) = tokio::sync::oneshot::channel();
+        let third = sighting("c", 4, found);
+        until("c");
+        assert!(!shown().3);
+        none.send(None).unwrap();
+        wait(third);
+        assert_eq!((shown().1, shown().3), (None, true));
+    }
+
+    #[test]
+    fn a_page_loaded_after_the_clock_was_set_back_is_the_newer_one() {
+        let mut s = super::Sights::default();
+        s.begin(Some((5000.0, 40))).unwrap();
+        for turn in 1..4 {
+            let now = s.begin(Some((1000.0, turn))).expect("the page there is now");
+            assert!(s.is_newest(now));
+        }
+        // the one it replaced stays replaced, and so does it once a third is there
+        assert_eq!(s.begin(Some((5000.0, 41))), None);
+        s.begin(Some((900.0, 1))).unwrap();
+        assert_eq!(s.begin(Some((1000.0, 9))), None);
+        assert_eq!(s.begin(Some((5000.0, 42))), None);
+        // however many there were, no more are kept than a late word can come from
+        for page in 0..100 {
+            s.begin(Some((page as f64, 1))).unwrap();
+        }
+        assert_eq!(s.past.len(), super::PAST_PAGES);
+    }
+
     #[test]
     fn start_is_refused_where_there_is_no_service() {
         let r = super::service_here();
