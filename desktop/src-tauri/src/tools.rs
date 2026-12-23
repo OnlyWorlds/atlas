@@ -830,10 +830,13 @@ fn tool_only(w: &Webview) -> FsResult<&'static Tool> {
     }
 }
 
-/// The folder world Atlas has open now: its folder resolved from Atlas's own vault entry at each
-/// asking; the store is let go before the disk is asked.
-fn place(app: &AppHandle) -> Place {
-    let Some((entry, name, vault)) = panel(app).folder_world() else { return Place::None };
+/// The folder world Atlas has open: its entry, its name, and the value of Atlas's own vault that names its folder.
+type InAtlas = Option<(String, String, Option<String>)>;
+
+/// The folder of that world, resolved from the vault entry at each asking; the store is let go before the
+/// disk is asked.
+fn place(app: &AppHandle, open: InAtlas) -> Place {
+    let Some((entry, name, vault)) = open else { return Place::None };
     let world = core(app).worlds.entry(entry).or_insert_with(|| format!("w-{}", crate::grants::random_hex(8))).clone();
     let fsx = app.state::<crate::fsops::Fs>();
     let Some(asked) = vault.and_then(|v| fsx.asked_of_vault(&v)) else { return Place::Gone };
@@ -841,6 +844,36 @@ fn place(app: &AppHandle) -> Place {
         Ok((folder, _, _)) => Place::At(World { world, name, folder, guard: asked.guard().clone() }),
         Err(_) => Place::Gone,
     }
+}
+
+/// How often an answer that is waited for is weighed against the world that is open by then.
+const OPEN_STILL: Duration = Duration::from_millis(250);
+
+/// What `ask` answers of the open world. When another is opened while it is waited for, that one is asked
+/// about instead: a folder on a drive that never answers would keep the tool on it for ever.
+async fn of_the_open<W: PartialEq, T, F: std::future::Future<Output = T>>(open: impl Fn() -> W, ask: impl Fn(&W) -> F) -> T {
+    loop {
+        let one = open();
+        let mut answer = std::pin::pin!(ask(&one));
+        loop {
+            match tokio::time::timeout(OPEN_STILL, &mut answer).await {
+                Ok(a) => return a,
+                Err(_) if open() != one => break,
+                Err(_) => {}
+            }
+        }
+    }
+}
+
+/// What `say` makes of the open world's folder, in that folder's share of the threads that wait for a disk.
+async fn of_its_folder<T: Send + 'static>(app: &AppHandle, say: fn(&Place) -> T) -> FsResult<T> {
+    let ask = |open: &InAtlas| {
+        let (open, at) = (open.clone(), app.clone());
+        let vault = open.as_ref().and_then(|(_, _, vault)| vault.as_deref());
+        let share = vault.and_then(|v| app.state::<crate::fsops::Fs>().share_of(v));
+        crate::fsops::apart_in(share, move || Ok(say(&place(&at, open))))
+    };
+    of_the_open(|| panel(app).folder_world(), ask).await
 }
 
 #[tauri::command]
@@ -854,15 +887,14 @@ pub async fn tool_world(app: AppHandle, webview: Webview) -> FsResult<tauri::ipc
     if again {
         panel(&app).read_again();
     }
-    let bytes = tauri::async_runtime::spawn_blocking(move || answer(&place(&app))).await;
-    bytes.map(tauri::ipc::Response::new).map_err(|e| FsError::new("UnknownError", e.to_string()))
+    of_its_folder(&app, answer).await.map(tauri::ipc::Response::new)
 }
 
 #[tauri::command]
 pub async fn tool_stamp(app: AppHandle, webview: Webview) -> FsResult<Value> {
     tool_only(&webview)?;
     saved(&app).await;
-    tauri::async_runtime::spawn_blocking(move || stamp_of(&place(&app))).await.map_err(|e| FsError::new("UnknownError", e.to_string()))
+    of_its_folder(&app, stamp_of).await
 }
 
 /// `F6` in a tool: focus to the app's page, where it last was.
@@ -890,6 +922,36 @@ mod tests {
             assert!(js.contains(TOOL_ORIGIN_MARK));
             assert!(!js.replace(TOOL_ORIGIN_MARK, &t.origin()).contains(TOOL_ORIGIN_MARK));
         }
+    }
+
+    /// A tool asks about a world on a drive that never answers, and another is opened: it is answered of that one.
+    #[test]
+    fn a_tool_is_answered_of_the_world_that_is_open_by_then() {
+        let open = Arc::new(Mutex::new("silent"));
+        let (tx, answered) = std::sync::mpsc::channel();
+        let (at, now) = (open.clone(), move || *open.lock().unwrap());
+        tauri::async_runtime::spawn(async move {
+            let ask = |w: &&'static str| {
+                let w = *w;
+                async move { if w == "silent" { std::future::pending().await } else { w } }
+            };
+            tx.send(of_the_open(now, ask).await).unwrap();
+        });
+        assert!(answered.recv_timeout(OPEN_STILL * 3).is_err());
+        *at.lock().unwrap() = "live";
+        assert_eq!(answered.recv_timeout(Duration::from_secs(20)), Ok("live"));
+    }
+
+    /// The two commands that read the open world do it in its folder's share: past it, a tool that asks again
+    /// and again about a silent folder would take the threads every other folder needs.
+    #[test]
+    fn a_tool_reads_the_open_world_in_its_folders_share() {
+        let source = include_str!("tools.rs").replace("\r\n", "\n");
+        let part = |from: &str| source.split(from).nth(1).unwrap().split("\n}\n").next().unwrap().to_string();
+        for c in ["pub async fn tool_world(", "pub async fn tool_stamp("] {
+            assert!(part(c).contains("    of_its_folder(&app, ") && !part(c).contains("spawn_blocking"), "{c}");
+        }
+        assert!(part("async fn of_its_folder<").contains("apart_in(share, move"));
     }
 
     #[test]
