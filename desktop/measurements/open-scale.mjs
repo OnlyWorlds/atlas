@@ -3,7 +3,7 @@
 // window comes to the front, which reads every file again. A made world, the same folder for every start.
 //   node desktop/measurements/open-scale.mjs [files] [starts of each]
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -78,6 +78,8 @@ async function start(oneByOne, turn) {
     await browser?.close().catch(() => {});
     spawnSync(join(OUT, 'onlyworlds-service.exe'), ['quit'], { env, stdio: 'ignore', windowsHide: true, timeout: 10000 });
     spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' }); await sleep(3000);
+    // an app ended by force leaves the folder's lock behind, and the next start would wait for an answer about it
+    rmSync(join(world, '.atlas', 'lock'), { force: true });
   }
 }
 for (let t = 1; t <= STARTS; t++) for (const one of [1, 0]) await start(one, t);
