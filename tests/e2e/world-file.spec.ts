@@ -332,3 +332,45 @@ test('the landing\'s Open a world file offers .owworld beside .zip', async ({ pa
   ]);
   expect((await chooser.element().getAttribute('accept'))?.split(',')).toEqual(expect.arrayContaining(['.owworld', '.zip']));
 });
+
+for (const engine of ['chromium', 'firefox'] as const) {
+  test(`${engine === 'firefox' ? '@firefox ' : ''}a world with a hidden element says so before a copy is made: nothing on Cancel, the whole world on the press`, async ({ page }) => {
+    const chromium = engine === 'chromium';
+    await boot(page);
+    const id = await seedBrowserWorld(page);
+    await page.evaluate(async (worldId) => {
+      const home = await (await navigator.storage.getDirectory()).getDirectoryHandle('browser-worlds');
+      const chars = await (await (await home.getDirectoryHandle('alpha-0192a000-1a2b')).getDirectoryHandle('elements')).getDirectoryHandle('character');
+      const w = await (await chars.getFileHandle('wren--0000ada1.json', { create: true })).createWritable();
+      await w.write(JSON.stringify({ id: `${worldId.slice(0, -4)}ada1`, name: 'Wren', type: 'character', hidden: true }, null, 2));
+      await w.close();
+    }, WID);
+    expect(await activate(page, id)).toBe(true);
+    await page.evaluate((wid) => { window.location.hash = `#/w/${wid}/settings/world`; }, id);
+    const btn = page.locator('.atlas-settings [data-action="download-world"]');
+    await expect(btn).toHaveText('Download the whole world');
+    if (chromium) {
+      await page.evaluate(() => {
+        (window as any).pickerOpened = 0;
+        (window as any).showSaveFilePicker = async () => { (window as any).pickerOpened++; return (await navigator.storage.getDirectory()).getFileHandle('saved-world.zip', { create: true }); };
+      });
+    }
+    const dialog = page.locator('[data-modal="hidden-copy"]');
+    await btn.click();
+    await expect(dialog).toContainText('This copy holds 1 hidden element');
+    await dialog.locator('[data-action="cancel"]').click();
+    await expect(dialog).toHaveCount(0);
+    if (chromium) expect(await page.evaluate(() => (window as any).pickerOpened)).toBe(0);
+    await btn.click();
+    const downloaded = chromium ? null : page.waitForEvent('download');
+    await dialog.locator('[data-action="go-on"]').click();
+    await expect(page.locator('.ow-toast', { hasText: 'it brings this world back.' })).toBeVisible();
+    const names = await zipNames(downloaded
+      ? await (await import('node:fs/promises')).readFile((await (await downloaded).path())!)
+      : Buffer.from(await page.evaluate(async () => {
+        const f = await (await (await navigator.storage.getDirectory()).getFileHandle('saved-world.zip')).getFile();
+        return Array.from(new Uint8Array(await f.arrayBuffer()));
+      })));
+    expect(names).toContain('elements/character/wren--0000ada1.json');
+  });
+}
