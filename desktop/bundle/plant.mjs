@@ -101,6 +101,9 @@ const PLANTS = [
     put: "    if (false) throw stop(",
     // each road an archive comes by reads red of its own
     build: 'none', check: { node: ['b14-tools', 'in a local copy|the address answers|in the kept copy|is another one'], each: true } },
+  { id: 'B14-tool-one-try', row: 'B14: a tool\'s archive asked for once', file: 'scripts/tools.mjs',
+    find: "    if (i >= waits.length) {", put: "    if (true) {",
+    build: 'none', check: { node: ['b14-tools', 'tried again'] } },
   { id: 'B14-tool-not-whole', row: 'B14: an archive that is not whole unpacked all the same', file: 'scripts/tools.mjs',
     find: "    if (!/^[0-7]+$/.test(said)) throw new Error(", put: "    if (false) throw new Error(",
     build: 'none', check: { node: ['b14-tools', 'is not whole'] } },
