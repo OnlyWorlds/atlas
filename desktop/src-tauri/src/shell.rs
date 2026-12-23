@@ -1447,11 +1447,8 @@ pub fn pick_folder(app: AppHandle, webview: Webview, fsx: State<'_, Fs>, start_i
     }
     let mut start = start_in.as_deref().and_then(known_folder);
     if let Some(t) = start_in_token.as_deref() {
-        let store = fsx.store.lock().unwrap();
-        if let Ok(e) = store.entry(t) {
-            if let Ok((p, _, _)) = store.path_of(&e) {
-                start = Some(if p.is_dir() { p } else { p.parent().map(Path::to_path_buf).unwrap_or(p) });
-            }
+        if let Ok((p, _, _)) = fsx.asked(t).and_then(|a| a.on_disk()) {
+            start = Some(if p.is_dir() { p } else { p.parent().map(Path::to_path_buf).unwrap_or(p) });
         }
     }
     let mut d = rfd::FileDialog::new().set_title("Select folder");
@@ -1551,25 +1548,29 @@ pub fn vault_keep(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResu
     fsx.store.lock().unwrap().keep(&token)
 }
 
-#[tauri::command(async)]
-pub fn vault_load(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<Option<Desc>> {
+#[tauri::command]
+pub async fn vault_load(webview: Webview, token: String) -> FsResult<Option<Desc>> {
     atlas_only(&webview)?;
-    let mut store = fsx.store.lock().unwrap();
+    crate::fsops::apart(move || loaded(&webview.state::<Fs>(), &token)).await
+}
+
+fn loaded(fsx: &Fs, token: &str) -> FsResult<Option<Desc>> {
     // unknown: an error here, `undefined` to Atlas (the adapter's rebuild catches it)
-    let Some(entry) = store.load(&token) else { return Err(FsError::unknown_token()) };
-    let g = store.grant(&entry.grant).cloned().ok_or_else(FsError::unknown_token)?;
+    let asked = fsx.asked_of_vault(token).ok_or_else(FsError::unknown_token)?;
+    let entry = &asked.entry;
+    let g = fsx.store.lock().unwrap().grant(&entry.grant).cloned().ok_or_else(FsError::unknown_token)?;
     let name = entry.rel.last().cloned().unwrap_or_else(|| g.path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
     // A folder moved while the app was closed: the handle comes back as Chrome's
     // would, and its first operation answers NotFoundError (Atlas's own outcome).
     let kind = if g.kind == GrantKind::File && entry.rel.is_empty() {
         "file"
     } else {
-        match store.path_of(&entry).ok().and_then(|(p, _, _)| fs::metadata(p).ok()) {
+        match asked.on_disk().ok().and_then(|(p, _, _)| fs::metadata(p).ok()) {
             Some(m) if !m.is_dir() => "file",
             _ => "directory",
         }
     };
-    let live = store.mint(entry);
+    let live = fsx.mint(&asked, vec![entry.rel.clone()]).remove(0);
     Ok(Some(Desc { token: live, name, kind }))
 }
 
@@ -1594,9 +1595,8 @@ pub fn write_version_line(version: &str) {
 pub fn reveal_folder(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<()> {
     atlas_only(&webview)?;
     let p = {
-        let store = fsx.store.lock().unwrap();
-        let entry = store.entry(&token)?;
-        let (p, gk, is_root) = store.path_of(&entry)?;
+        let asked = fsx.asked(&token)?;
+        let (p, gk, is_root) = asked.on_disk()?;
         if gk == GrantKind::File && is_root {
             return Err(FsError::type_mismatch());
         }
@@ -1604,7 +1604,7 @@ pub fn reveal_folder(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsR
         if !on_disk.is_dir() {
             return Err(FsError::type_mismatch());
         }
-        if store.guard().touches_app(&on_disk) || store.guard().holds_app(&on_disk) {
+        if asked.guard().touches_app(&on_disk) || asked.guard().holds_app(&on_disk) {
             return Err(FsError::outside());
         }
         on_disk

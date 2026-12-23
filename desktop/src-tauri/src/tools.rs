@@ -831,16 +831,15 @@ fn tool_only(w: &Webview) -> FsResult<&'static Tool> {
 }
 
 /// The folder world Atlas has open now: its folder resolved from Atlas's own vault entry at each
-/// asking, under the store's lock; its files are read outside it.
+/// asking; the store is let go before the disk is asked.
 fn place(app: &AppHandle) -> Place {
     let Some((entry, name, vault)) = panel(app).folder_world() else { return Place::None };
     let world = core(app).worlds.entry(entry).or_insert_with(|| format!("w-{}", crate::grants::random_hex(8))).clone();
     let fsx = app.state::<crate::fsops::Fs>();
-    let store = fsx.store.lock().unwrap();
-    let folder = vault.and_then(|v| store.load(&v)).and_then(|e| store.path_of(&e).ok());
-    match folder {
-        Some((folder, _, _)) => Place::At(World { world, name, folder, guard: store.guard().clone() }),
-        None => Place::Gone,
+    let Some(asked) = vault.and_then(|v| fsx.asked_of_vault(&v)) else { return Place::Gone };
+    match asked.on_disk() {
+        Ok((folder, _, _)) => Place::At(World { world, name, folder, guard: asked.guard().clone() }),
+        Err(_) => Place::Gone,
     }
 }
 

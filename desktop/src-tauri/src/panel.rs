@@ -1212,7 +1212,10 @@ impl Panel {
                     }
                     c.open.as_ref().and_then(|o| o.vault.clone())
                 };
-                let Some(f) = vault.as_deref().and_then(|t| resolve_vault(&me.app, t)) else { continue };
+                // a drive that never answers holds a thread of its own, never one of the runtime's workers
+                let app = me.app.clone();
+                let found = tokio::task::spawn_blocking(move || vault.as_deref().and_then(|t| resolve_vault(&app, t)));
+                let Ok(Some(f)) = found.await else { continue };
                 {
                     let mut c = me.core.lock().unwrap();
                     if !mine(&c) {
@@ -1560,9 +1563,7 @@ pub fn window_observed(app: AppHandle, webview: Webview, request: tauri::ipc::Re
 /// value the vault does not hold or a folder it may not reach.
 fn resolve_vault(app: &AppHandle, t: &str) -> Option<String> {
     let fsx = app.state::<crate::fsops::Fs>();
-    let store = fsx.store.lock().unwrap();
-    let e = store.load(t)?;
-    let (path, _, _) = store.path_of(&e).ok()?;
+    let (path, _, _) = fsx.asked_of_vault(t)?.on_disk().ok()?;
     Some(crate::shell::plain_path(&path.to_string_lossy()))
 }
 

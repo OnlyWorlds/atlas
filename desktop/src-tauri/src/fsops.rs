@@ -5,7 +5,7 @@
 //! destination and committed whole at `close` (the File System standard).
 
 use crate::errors::{map_io, FsError, FsResult, Op};
-use crate::grants::{random_hex, within, Entry, GrantKind, StagingJournal, Store};
+use crate::grants::{random_hex, within, Entry, GrantKind, Guard, StagingJournal, Store, Unresolved};
 use crate::names::{is_staging_name, valid_child_name};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 use tauri::ipc::{InvokeBody, Request, Response};
-use tauri::{Manager, State, Webview};
+use tauri::{Manager, Webview};
 
 #[cfg(windows)]
 const FILE_ATTRIBUTE_READONLY: u32 = 0x1;
@@ -130,20 +130,108 @@ pub struct Writer {
 
 pub struct Fs {
     pub store: Mutex<Store>,
-    pub writers: Mutex<HashMap<String, Writer>>,
+    /// Each write under a lock of its own, so one that waits for its drive holds up no other. None: closed.
+    pub writers: Mutex<HashMap<String, Arc<Mutex<Option<Writer>>>>>,
     pub journal: StagingJournal,
 }
 
-impl Fs {
-    /// Every open write abandoned (the app is leaving): its staging file goes, the old file stays.
-    pub fn abandon_all(&self) {
-        let mut w = self.writers.lock().unwrap();
-        for (_, mut wr) in w.drain() {
-            wr.file.take();
-            let _ = fs::remove_file(&wr.staging);
-            self.journal.settle(&wr.rec);
+/// All the store is asked before the disk is: what a token names, and the guard. The disk's answers are
+/// taken from here, with the store let go: a drive that never answers then holds up its own commands alone.
+pub struct Asked {
+    pub entry: Entry,
+    at: Unresolved,
+    guard: Guard,
+}
+
+impl Asked {
+    /// The path on disk, refused unless the disk resolves it inside its grant.
+    pub fn on_disk(&self) -> FsResult<(PathBuf, GrantKind, bool)> {
+        self.at.resolve(&self.guard)
+    }
+
+    pub fn guard(&self) -> &Guard {
+        &self.guard
+    }
+
+    /// A reparse point (junction, link, mount point) is followed only to see where
+    /// it leads: an entry that leads out of its grant is never given a token.
+    fn leads_inside(&self, p: &Path) -> bool {
+        fs::canonicalize(p).is_ok_and(|c| within(self.at.root(), &c))
+    }
+
+    /// The folder the token names, as a directory on disk.
+    fn dir(&self) -> FsResult<PathBuf> {
+        let (p, gk, is_root) = self.on_disk()?;
+        if gk == GrantKind::File && is_root {
+            return Err(FsError::type_mismatch());
+        }
+        match fs::metadata(&p) {
+            Ok(m) if m.is_dir() => Ok(p),
+            Ok(_) => Err(FsError::type_mismatch()),
+            Err(e) => Err(map_io(Op::List, &e)),
         }
     }
+}
+
+/// How long the app's leaving waits for its open writes to be cleared away.
+const ABANDON: Duration = Duration::from_secs(2);
+
+impl Fs {
+    pub fn asked(&self, token: &str) -> FsResult<Asked> {
+        let store = self.store.lock().unwrap();
+        let entry = store.entry(token)?;
+        Ok(Asked { at: store.unresolved(&entry)?, guard: store.guard().clone(), entry })
+    }
+
+    /// The same for a token of the vault; None when the vault does not hold it.
+    pub fn asked_of_vault(&self, vt: &str) -> Option<Asked> {
+        let store = self.store.lock().unwrap();
+        let entry = store.load(vt)?;
+        Some(Asked { at: store.unresolved(&entry).ok()?, guard: store.guard().clone(), entry })
+    }
+
+    /// A token for each path under the grant. Whether the volume folds case is asked first, once a grant.
+    pub fn mint(&self, asked: &Asked, rels: Vec<Vec<String>>) -> Vec<String> {
+        let grant = &asked.entry.grant;
+        let known = self.store.lock().unwrap().folds_known(grant);
+        let folds = (!known).then(|| crate::grants::folds_case(asked.at.root()));
+        let mut store = self.store.lock().unwrap();
+        if let Some(f) = folds {
+            store.know_folds(grant, f);
+        }
+        rels.into_iter().map(|rel| store.mint(Entry { grant: grant.clone(), rel })).collect()
+    }
+
+    fn writer(&self, id: &str, close: bool) -> FsResult<Arc<Mutex<Option<Writer>>>> {
+        let mut ws = self.writers.lock().unwrap();
+        let w = if close { ws.remove(id) } else { ws.get(id).cloned() };
+        w.ok_or_else(closed)
+    }
+
+    /// Every open write abandoned (the app is leaving): its staging file goes, the old file stays. One whose
+    /// drive does not answer in time is left: its record stays, and the next start removes the file.
+    pub fn abandon_all(&self) {
+        let ws: Vec<_> = self.writers.lock().unwrap().drain().map(|(_, w)| w).collect();
+        let (tx, done) = std::sync::mpsc::channel();
+        for w in ws {
+            let (tx, journal) = (tx.clone(), self.journal.clone());
+            let _ = std::thread::Builder::new().spawn(move || {
+                if let Some(mut wr) = w.lock().unwrap().take() {
+                    wr.file.take();
+                    let _ = fs::remove_file(&wr.staging);
+                    journal.settle(&wr.rec);
+                }
+                drop(tx);
+            });
+        }
+        drop(tx);
+        // nothing is sent: the wait ends when the last of them has let go of its end, or at its time
+        let _: Result<(), _> = done.recv_timeout(ABANDON);
+    }
+}
+
+fn closed() -> FsError {
+    FsError::new("TypeError", "This write is closed.")
 }
 
 #[derive(Serialize)]
@@ -186,53 +274,32 @@ fn file_name_of(p: &Path) -> String {
     p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
 }
 
-/// A reparse point (junction, link, mount point) is followed only to see where
-/// it leads: an entry that leads out of its grant is never given a token.
-fn leads_inside(store: &Store, entry: &Entry, p: &Path) -> bool {
-    let Some(g) = store.grant(&entry.grant) else { return false };
-    match fs::canonicalize(p) {
-        Ok(c) => within(&g.path, &c),
-        Err(_) => false,
-    }
-}
-
-/// The folder a token names, as a directory on disk.
-fn dir_of(store: &Store, token: &str) -> FsResult<(Entry, PathBuf)> {
-    let entry = store.entry(token)?;
-    let (p, gk, is_root) = store.path_of(&entry)?;
-    if gk == GrantKind::File && is_root {
-        return Err(FsError::type_mismatch());
-    }
-    match fs::metadata(&p) {
-        Ok(m) if m.is_dir() => Ok((entry, p)),
-        Ok(_) => Err(FsError::type_mismatch()),
-        Err(e) => Err(map_io(Op::List, &e)),
-    }
-}
-
-#[tauri::command(async)]
-pub fn fs_child(webview: Webview, fsx: State<'_, Fs>, token: String, name: String, kind: String, create: bool) -> FsResult<Desc> {
+#[tauri::command]
+pub async fn fs_child(webview: Webview, token: String, name: String, kind: String, create: bool) -> FsResult<Desc> {
     atlas_only(&webview)?;
+    apart(move || child(&webview.state::<Fs>(), &token, name, &kind, create)).await
+}
+
+fn child(fsx: &Fs, token: &str, name: String, kind: &str, create: bool) -> FsResult<Desc> {
     if !valid_child_name(&name) || is_staging_name(&name) {
         return Err(FsError::bad_name());
     }
-    let want_dir = match kind.as_str() {
+    let want_dir = match kind {
         "directory" => true,
         "file" => false,
         _ => return Err(FsError::new("TypeError", "kind must be file or directory")),
     };
-    let mut store = fsx.store.lock().unwrap();
-    let (entry, dir) = dir_of(&store, &token)?;
-    let child = dir.join(&name);
-    if store.guard().touches_app(&child) {
+    let asked = fsx.asked(token)?;
+    let child = asked.dir()?.join(&name);
+    if asked.guard.touches_app(&child) {
         return Err(FsError::outside()); // the app's own folders (MUST-1)
     }
-    if create && !want_dir && store.guard().guards_beside_exe(&child) && fs::symlink_metadata(&child).is_err() {
+    if create && !want_dir && asked.guard.guards_beside_exe(&child) && fs::symlink_metadata(&child).is_err() {
         return Err(FsError::beside_exe()); // nothing planted beside the exe (P18)
     }
     let disk_name = match fs::symlink_metadata(&child) {
         Ok(lm) => {
-            if is_link(&lm) && !leads_inside(&store, &entry, &child) {
+            if is_link(&lm) && !asked.leads_inside(&child) {
                 return Err(FsError::outside());
             }
             let m = fs::metadata(&child).map_err(|e| map_io(Op::List, &e))?;
@@ -269,19 +336,22 @@ pub fn fs_child(webview: Webview, fsx: State<'_, Fs>, token: String, name: Strin
         }
         Err(e) => return Err(map_io(Op::List, &e)),
     };
-    let mut rel = entry.rel.clone();
+    let mut rel = asked.entry.rel.clone();
     rel.push(disk_name.clone());
-    let t = store.mint(Entry { grant: entry.grant.clone(), rel });
+    let t = fsx.mint(&asked, vec![rel]).remove(0);
     Ok(Desc { token: t, name: disk_name, kind: if want_dir { "directory" } else { "file" } })
 }
 
-#[tauri::command(async)]
-pub fn fs_list(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<Vec<Desc>> {
+#[tauri::command]
+pub async fn fs_list(webview: Webview, token: String) -> FsResult<Vec<Desc>> {
     atlas_only(&webview)?;
-    let mut store = fsx.store.lock().unwrap();
-    let (entry, dir) = dir_of(&store, &token)?;
-    let mut out = vec![];
-    let rd = fs::read_dir(&dir).map_err(|e| map_io(Op::List, &e))?;
+    apart(move || list(&webview.state::<Fs>(), &token)).await
+}
+
+fn list(fsx: &Fs, token: &str) -> FsResult<Vec<Desc>> {
+    let asked = fsx.asked(token)?;
+    let mut found = vec![];
+    let rd = fs::read_dir(asked.dir()?).map_err(|e| map_io(Op::List, &e))?;
     for de in rd {
         let de = de.map_err(|e| map_io(Op::List, &e))?;
         let name = de.file_name().to_string_lossy().to_string();
@@ -289,7 +359,7 @@ pub fn fs_list(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<
             continue;
         }
         let p = de.path();
-        if store.guard().touches_app(&p) || store.guard().holds_app(&p) {
+        if asked.guard.touches_app(&p) || asked.guard.holds_app(&p) {
             continue; // the app's own folders are never listed (MUST-1)
         }
         let Ok(lm) = fs::symlink_metadata(&p) else { continue };
@@ -297,31 +367,27 @@ pub fn fs_list(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<
             continue; // off Windows: a FIFO, a socket or a device is not listed
         }
         let kind = if is_link(&lm) {
-            if !leads_inside(&store, &entry, &p) {
+            if !asked.leads_inside(&p) {
                 continue; // a link that leads out of the grant is not listed
             }
             match fs::metadata(&p) { Ok(m) if plain(&m) => kind_of(&m), _ => continue }
         } else {
             kind_of(&lm)
         };
-        let mut rel = entry.rel.clone();
-        rel.push(name.clone());
-        let t = store.mint(Entry { grant: entry.grant.clone(), rel });
-        out.push(Desc { token: t, name, kind });
+        found.push((name, kind));
     }
-    Ok(out)
+    let rels = found.iter().map(|(name, _)| asked.entry.rel.iter().chain([name]).cloned().collect()).collect();
+    Ok(fsx.mint(&asked, rels).into_iter().zip(found).map(|(token, (name, kind))| Desc { token, name, kind }).collect())
 }
 
-fn file_path(store: &Store, token: &str) -> FsResult<PathBuf> {
-    let entry = store.entry(token)?;
-    let (p, _, _) = store.path_of(&entry)?;
-    Ok(p)
-}
-
-#[tauri::command(async)]
-pub fn fs_stat(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<Stat> {
+#[tauri::command]
+pub async fn fs_stat(webview: Webview, token: String) -> FsResult<Stat> {
     atlas_only(&webview)?;
-    let p = file_path(&fsx.store.lock().unwrap(), &token)?;
+    apart(move || stat(&webview.state::<Fs>(), &token)).await
+}
+
+fn stat(fsx: &Fs, token: &str) -> FsResult<Stat> {
+    let p = fsx.asked(token)?.on_disk()?.0;
     let m = fs::metadata(&p).map_err(|e| map_io(Op::Read, &e))?;
     Ok(Stat { kind: kind_of(&m), size: m.len(), last_modified: mtime_ms(&m), name: file_name_of(&p) })
 }
@@ -351,9 +417,9 @@ fn read_onto(p: &Path, body: &mut Vec<u8>, given_up: impl Fn() -> bool) -> FsRes
     Ok(Stat { kind: "file", size: (body.len() - from) as u64, last_modified: mtime_ms(&m), name: file_name_of(p) })
 }
 
-/// A reading on a thread of its own. The runtime's workers are as many as the processor's cores and every other
-/// command needs them, a save among them: a drive that answers late must never hold one.
-async fn reading<T: Send + 'static>(f: impl FnOnce() -> FsResult<T> + Send + 'static) -> FsResult<T> {
+/// The disk's work on a thread of its own. The runtime's workers are as many as the processor's cores and every
+/// other command needs them: a drive that answers late must never hold one.
+pub async fn apart<T: Send + 'static>(f: impl FnOnce() -> FsResult<T> + Send + 'static) -> FsResult<T> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| FsError::new("UnknownError", e.to_string()))?
 }
 
@@ -361,13 +427,10 @@ async fn reading<T: Send + 'static>(f: impl FnOnce() -> FsResult<T> + Send + 'st
 #[tauri::command]
 pub async fn fs_read(webview: Webview, token: String) -> FsResult<Response> {
     atlas_only(&webview)?;
-    reading(move || {
-        let (file, guard) = {
-            let store = webview.state::<Fs>().inner().store.lock().unwrap();
-            (store.unresolved(&store.entry(&token)?)?, store.guard().clone())
-        };
+    apart(move || {
+        let file = webview.state::<Fs>().asked(&token)?;
         let mut bytes = vec![];
-        let stat = read_onto(&file.resolve(&guard)?.0, &mut bytes, || false)?;
+        let stat = read_onto(&file.on_disk()?.0, &mut bytes, || false)?;
         Ok(Response::new(frame(&serde_json::to_vec(&stat).unwrap(), &bytes)))
     })
     .await
@@ -456,7 +519,7 @@ pub async fn fs_read_many(webview: Webview, tokens: Vec<String>) -> FsResult<Res
     if tokens.len() > MANY_FILES {
         return Err(FsError::not_allowed("Too many files in one call."));
     }
-    reading(move || {
+    apart(move || {
         let (files, guard) = {
             let store = webview.state::<Fs>().inner().store.lock().unwrap();
             let files: Vec<_> = tokens.iter().map(|t| store.unresolved(&store.entry(t)?)).collect();
@@ -489,32 +552,34 @@ pub(crate) fn frame(head: &[u8], body: &[u8]) -> Vec<u8> {
     out
 }
 
-#[tauri::command(async)]
-pub fn fs_remove(webview: Webview, fsx: State<'_, Fs>, token: String, name: String, recursive: bool) -> FsResult<()> {
+#[tauri::command]
+pub async fn fs_remove(webview: Webview, token: String, name: String, recursive: bool) -> FsResult<()> {
     atlas_only(&webview)?;
-    if !valid_child_name(&name) || is_staging_name(&name) {
+    apart(move || remove(&webview.state::<Fs>(), &token, &name, recursive)).await
+}
+
+fn remove(fsx: &Fs, token: &str, name: &str, recursive: bool) -> FsResult<()> {
+    if !valid_child_name(name) || is_staging_name(name) {
         return Err(FsError::bad_name());
     }
-    let store = fsx.store.lock().unwrap();
-    let (entry, dir) = dir_of(&store, &token)?;
-    let child = dir.join(&name);
+    let asked = fsx.asked(token)?;
+    let child = asked.dir()?.join(name);
     // the app's own folders: never removed, nor anything that holds one (MUST-1)
     {
         let on_disk = crate::grants::resolve_on_disk(&child).unwrap_or_else(|_| child.clone());
-        if store.guard().touches_app(&on_disk) || store.guard().holds_app(&on_disk) {
+        if asked.guard.touches_app(&on_disk) || asked.guard.holds_app(&on_disk) {
             return Err(FsError::outside());
         }
         // beside the exe: its own file, an .exe or a .dll, and the folder holding the exe (P18)
-        if store.guard().guards_beside_exe(&on_disk) || store.guard().holds_exe(&on_disk) {
+        if asked.guard.guards_beside_exe(&on_disk) || asked.guard.holds_exe(&on_disk) {
             return Err(FsError::beside_exe());
         }
     }
     let lm = fs::symlink_metadata(&child).map_err(|e| map_io(Op::Remove, &e))?;
     // a link that leads out of the grant is not the page's to name (it is never listed either)
-    if is_link(&lm) && !leads_inside(&store, &entry, &child) {
+    if is_link(&lm) && !asked.leads_inside(&child) {
         return Err(FsError::outside());
     }
-    drop(store);
     remove_entry(&child, &lm, recursive)
 }
 
@@ -560,14 +625,20 @@ fn remove_link(p: &Path, _lm: &fs::Metadata) -> FsResult<()> {
     fs::remove_file(p).map_err(|e| map_io(Op::Remove, &e))
 }
 
-#[tauri::command(async)]
-pub fn fs_resolve(webview: Webview, fsx: State<'_, Fs>, token: String, descendant: String) -> FsResult<Option<Vec<String>>> {
+/// Where two tokens' files are on the disk.
+fn both(fsx: &Fs, a: &str, b: &str) -> FsResult<(PathBuf, PathBuf)> {
+    let (a, b) = (fsx.asked(a)?, fsx.asked(b)?);
+    Ok((a.on_disk()?.0, b.on_disk()?.0))
+}
+
+#[tauri::command]
+pub async fn fs_resolve(webview: Webview, token: String, descendant: String) -> FsResult<Option<Vec<String>>> {
     atlas_only(&webview)?;
-    let store = fsx.store.lock().unwrap();
-    let a = store.entry(&token)?;
-    let b = store.entry(&descendant)?;
-    let (pa, _, _) = store.path_of(&a)?;
-    let (pb, _, _) = store.path_of(&b)?;
+    apart(move || way(&webview.state::<Fs>(), &token, &descendant)).await
+}
+
+fn way(fsx: &Fs, token: &str, descendant: &str) -> FsResult<Option<Vec<String>>> {
+    let (pa, pb) = both(fsx, token, descendant)?;
     if !within(&pa, &pb) {
         return Ok(None);
     }
@@ -575,29 +646,31 @@ pub fn fs_resolve(webview: Webview, fsx: State<'_, Fs>, token: String, descendan
     Ok(Some(pb.components().skip(na).map(|c| c.as_os_str().to_string_lossy().to_string()).collect()))
 }
 
-#[tauri::command(async)]
-pub fn fs_same(webview: Webview, fsx: State<'_, Fs>, token: String, other: String) -> FsResult<bool> {
+#[tauri::command]
+pub async fn fs_same(webview: Webview, token: String, other: String) -> FsResult<bool> {
     atlas_only(&webview)?;
-    let store = fsx.store.lock().unwrap();
-    let (pa, _, _) = store.path_of(&store.entry(&token)?)?;
-    let (pb, _, _) = store.path_of(&store.entry(&other)?)?;
-    Ok(crate::grants::same_path(&pa, &pb))
+    apart(move || {
+        let (pa, pb) = both(&webview.state::<Fs>(), &token, &other)?;
+        Ok(crate::grants::same_path(&pa, &pb))
+    })
+    .await
 }
 
 // ---- staged writes ----
 
-#[tauri::command(async)]
-pub fn fs_write_open(webview: Webview, fsx: State<'_, Fs>, token: String, keep_existing: bool) -> FsResult<String> {
+#[tauri::command]
+pub async fn fs_write_open(webview: Webview, token: String, keep_existing: bool) -> FsResult<String> {
     atlas_only(&webview)?;
-    let dest = {
-        let store = fsx.store.lock().unwrap();
-        let dest = file_path(&store, &token)?;
-        let on_disk = crate::grants::resolve_on_disk(&dest).unwrap_or_else(|_| dest.clone());
-        if store.guard().guards_beside_exe(&on_disk) {
-            return Err(FsError::beside_exe()); // nothing replaced beside the exe (P18)
-        }
-        dest
-    };
+    apart(move || write_open(&webview.state::<Fs>(), &token, keep_existing)).await
+}
+
+fn write_open(fsx: &Fs, token: &str, keep_existing: bool) -> FsResult<String> {
+    let asked = fsx.asked(token)?;
+    let dest = asked.on_disk()?.0;
+    let on_disk = crate::grants::resolve_on_disk(&dest).unwrap_or_else(|_| dest.clone());
+    if asked.guard.guards_beside_exe(&on_disk) {
+        return Err(FsError::beside_exe()); // nothing replaced beside the exe (P18)
+    }
     let m = fs::metadata(&dest).map_err(|e| map_io(Op::Stage, &e))?;
     if m.is_dir() || !plain(&m) {
         return Err(FsError::type_mismatch());
@@ -619,7 +692,8 @@ pub fn fs_write_open(webview: Webview, fsx: State<'_, Fs>, token: String, keep_e
     match made {
         Ok(f) => {
             let id = format!("w.{}", random_hex(12));
-            fsx.writers.lock().unwrap().insert(id.clone(), Writer { dest, staging, file: Some(f), rec });
+            let w = Writer { dest, staging, file: Some(f), rec };
+            fsx.writers.lock().unwrap().insert(id.clone(), Arc::new(Mutex::new(Some(w))));
             Ok(id)
         }
         Err(e) => {
@@ -637,46 +711,63 @@ fn header(req: &Request<'_>, name: &str) -> FsResult<String> {
 }
 
 /// Raw body: the bytes; headers x-writer (the write's id) and x-position.
-#[tauri::command(async)]
-pub fn fs_write(webview: Webview, fsx: State<'_, Fs>, request: Request<'_>) -> FsResult<()> {
+#[tauri::command]
+pub async fn fs_write(webview: Webview, request: Request<'_>) -> FsResult<()> {
     atlas_only(&webview)?;
     let writer = header(&request, "x-writer")?;
     let position: u64 = header(&request, "x-position")?.parse().map_err(|_| FsError::new("TypeError", "position is not a number"))?;
     let InvokeBody::Raw(bytes) = request.body() else { return Err(FsError::new("TypeError", "the body must be bytes")) };
-    let mut ws = fsx.writers.lock().unwrap();
-    let w = ws.get_mut(&writer).ok_or_else(|| FsError::new("TypeError", "This write is closed."))?;
-    let f = w.file.as_mut().ok_or_else(|| FsError::new("TypeError", "This write is closed."))?;
+    let bytes = bytes.clone();
+    apart(move || write_at(&webview.state::<Fs>(), &writer, position, &bytes)).await
+}
+
+fn write_at(fsx: &Fs, writer: &str, position: u64, bytes: &[u8]) -> FsResult<()> {
+    let w = fsx.writer(writer, false)?;
+    let mut w = w.lock().unwrap();
+    let f = w.as_mut().and_then(|w| w.file.as_mut()).ok_or_else(closed)?;
     f.seek(SeekFrom::Start(position)).map_err(|e| map_io(Op::Stage, &e))?;
-    f.write_all(bytes).map_err(|e| map_io(Op::Stage, &e))?;
-    Ok(())
+    f.write_all(bytes).map_err(|e| map_io(Op::Stage, &e))
 }
 
-#[tauri::command(async)]
-pub fn fs_truncate(webview: Webview, fsx: State<'_, Fs>, writer: String, size: u64) -> FsResult<()> {
+#[tauri::command]
+pub async fn fs_truncate(webview: Webview, writer: String, size: u64) -> FsResult<()> {
     atlas_only(&webview)?;
-    let mut ws = fsx.writers.lock().unwrap();
-    let w = ws.get_mut(&writer).ok_or_else(|| FsError::new("TypeError", "This write is closed."))?;
-    let f = w.file.as_mut().ok_or_else(|| FsError::new("TypeError", "This write is closed."))?;
-    f.set_len(size).map_err(|e| map_io(Op::Stage, &e))
+    apart(move || {
+        let w = webview.state::<Fs>().writer(&writer, false)?;
+        let mut w = w.lock().unwrap();
+        let f = w.as_mut().and_then(|w| w.file.as_mut()).ok_or_else(closed)?;
+        f.set_len(size).map_err(|e| map_io(Op::Stage, &e))
+    })
+    .await
 }
 
-#[tauri::command(async)]
-pub fn fs_write_abort(webview: Webview, fsx: State<'_, Fs>, writer: String) -> FsResult<()> {
+#[tauri::command]
+pub async fn fs_write_abort(webview: Webview, writer: String) -> FsResult<()> {
     atlas_only(&webview)?;
-    let mut w = fsx.writers.lock().unwrap().remove(&writer).ok_or_else(|| FsError::new("TypeError", "This write is closed."))?;
-    w.file.take();
-    let _ = fs::remove_file(&w.staging);
-    fsx.journal.settle(&w.rec);
-    Ok(())
+    apart(move || {
+        let fsx = webview.state::<Fs>();
+        let w = fsx.writer(&writer, true)?;
+        let mut w = w.lock().unwrap().take().ok_or_else(closed)?;
+        w.file.take();
+        let _ = fs::remove_file(&w.staging);
+        fsx.journal.settle(&w.rec);
+        Ok(())
+    })
+    .await
 }
 
 /// The commit: the staged bytes reach the disk, then replace the destination whole.
-#[tauri::command(async)]
-pub fn fs_write_close(webview: Webview, fsx: State<'_, Fs>, writer: String) -> FsResult<()> {
+#[tauri::command]
+pub async fn fs_write_close(webview: Webview, writer: String) -> FsResult<()> {
     atlas_only(&webview)?;
-    let mut w = fsx.writers.lock().unwrap().remove(&writer).ok_or_else(|| FsError::new("TypeError", "This write is closed."))?;
+    apart(move || write_close(&webview.state::<Fs>(), &writer)).await
+}
+
+fn write_close(fsx: &Fs, writer: &str) -> FsResult<()> {
+    let w = fsx.writer(writer, true)?;
+    let mut w = w.lock().unwrap().take().ok_or_else(closed)?;
     let result = (|| -> FsResult<()> {
-        let f = w.file.take().ok_or_else(|| FsError::new("TypeError", "This write is closed."))?;
+        let f = w.file.take().ok_or_else(closed)?;
         f.sync_all().map_err(|e| map_io(Op::Commit, &e))?;
         drop(f);
         crate::winfs::replace(&w.staging, &w.dest)
@@ -758,6 +849,77 @@ mod tests {
         assert_eq!(read_onto(&d.join("a.json"), &mut body, || true).err().map(|e| e.name), Some("AbortError"));
         assert_eq!(body, b"kept");
         std::thread::sleep(Duration::from_secs(4)); // the hands let go of the folder
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// A folder on a drive that never answers, every command at work in it, and another folder used as usual.
+    #[test]
+    fn a_drive_that_never_answers_holds_up_no_other_folder() {
+        let d = fs::canonicalize(folder("dead")).unwrap();
+        let (dead, live) = (d.join("dead"), d.join("live"));
+        for w in [&dead, &live] {
+            fs::create_dir_all(w).unwrap();
+            fs::write(w.join("a.json"), b"old").unwrap();
+        }
+        let mut store = Store::open(d.join("data"), Guard::default());
+        let [dt, lt] = [&dead, &live].map(|w| store.add_grant(w.clone(), GrantKind::Directory, false).unwrap());
+        let fsx = Arc::new(Fs { store: Mutex::new(store), writers: Mutex::new(HashMap::new()), journal: StagingJournal::new(&d.join("data")) });
+        let da = child(&fsx, &dt, "a.json".into(), "file", false).unwrap().token;
+        // a save there, caught by its drive in the middle of writing
+        let stuck = write_open(&fsx, &da, false).unwrap();
+        let caught = fsx.writer(&stuck, false).unwrap();
+        let caught = caught.lock().unwrap();
+
+        crate::grants::dead_drive::set(Some(dead.clone()));
+        let asks: Vec<Box<dyn Fn(&Fs) -> bool + Send>> = {
+            let t = || (dt.clone(), da.clone());
+            let ((a, _), (b, _), (_, c), (_, e), (g, _), (h, i)) = (t(), t(), t(), t(), t(), t());
+            vec![
+                Box::new(move |f| list(f, &a).is_ok()),
+                Box::new(move |f| child(f, &b, "a.json".into(), "file", false).is_ok()),
+                Box::new(move |f| stat(f, &c).is_ok()),
+                Box::new(move |f| write_open(f, &e, false).is_ok()),
+                Box::new(move |f| remove(f, &g, "none.json", false).is_err()),
+                Box::new(move |f| way(f, &h, &i).is_ok()),
+                Box::new(move |f| write_at(f, &stuck, 0, b"x").is_ok()),
+            ]
+        };
+        let waiting: Vec<_> = asks.into_iter().map(|ask| { let f = fsx.clone(); std::thread::spawn(move || ask(&f)) }).collect();
+        std::thread::sleep(Duration::from_millis(300));
+
+        let (tx, done) = std::sync::mpsc::channel();
+        let f = fsx.clone();
+        let hand = std::thread::spawn(move || {
+            let names: Vec<String> = list(&f, &lt).unwrap().into_iter().map(|e| e.name).collect();
+            assert_eq!(names, ["a.json"]);
+            let a = child(&f, &lt, "a.json".into(), "file", false).unwrap().token;
+            assert_eq!(stat(&f, &a).unwrap().size, 3);
+            assert_eq!(way(&f, &lt, &a).unwrap(), Some(vec!["a.json".to_string()]));
+            let w = write_open(&f, &a, false).unwrap();
+            write_at(&f, &w, 0, b"the new words").unwrap();
+            write_close(&f, &w).unwrap();
+            assert_eq!(stat(&f, &a).unwrap().size, 13);
+            remove(&f, &lt, "a.json", false).unwrap();
+            assert!(list(&f, &lt).unwrap().is_empty());
+            tx.send(()).unwrap();
+        });
+        let answered = done.recv_timeout(Duration::from_secs(5));
+        let still = waiting.iter().filter(|h| !h.is_finished()).count();
+        // the app leaves without waiting for that drive
+        let from = Instant::now();
+        fsx.abandon_all();
+        let left = from.elapsed();
+        crate::grants::dead_drive::set(None);
+        drop(caught);
+        let ended: Vec<bool> = waiting.into_iter().map(|h| h.join().unwrap()).collect();
+        assert!(answered.is_ok(), "the other folder waited for the dead drive");
+        hand.join().unwrap();
+        assert_eq!(still, 7, "every command there was waiting");
+        assert!(left < Duration::from_secs(4), "leaving waited for the dead drive: {left:?}");
+        // the drive answers again: what waited is answered as usual (the save, abandoned, may be closed by then)
+        assert!(ended[..6].iter().all(|x| *x), "{ended:?}");
+        fsx.abandon_all();
+        std::thread::sleep(Duration::from_millis(300));
         fs::remove_dir_all(&d).unwrap();
     }
 

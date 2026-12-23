@@ -276,6 +276,8 @@ pub fn same_path(a: &Path, b: &Path) -> bool {
 
 /// The disk's answer for the deepest part of `p` that exists, the rest joined as named.
 pub fn resolve_on_disk(p: &Path) -> std::io::Result<PathBuf> {
+    #[cfg(test)]
+    dead_drive::wait(p);
     match fs::canonicalize(p) {
         Ok(c) => Ok(c),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -287,7 +289,27 @@ pub fn resolve_on_disk(p: &Path) -> std::io::Result<PathBuf> {
     }
 }
 
+/// The tests' drive that does not answer: a look-up under the folder named here waits until it is taken back.
+#[cfg(test)]
+pub mod dead_drive {
+    use std::path::{Path, PathBuf};
+    use std::sync::{Condvar, Mutex};
+    static DEAD: (Mutex<Option<PathBuf>>, Condvar) = (Mutex::new(None), Condvar::new());
+
+    pub fn set(folder: Option<PathBuf>) {
+        *DEAD.0.lock().unwrap() = folder;
+        DEAD.1.notify_all();
+    }
+    pub fn wait(p: &Path) {
+        let mut dead = DEAD.0.lock().unwrap();
+        while dead.as_ref().is_some_and(|d| p.starts_with(d)) {
+            dead = DEAD.1.wait(dead).unwrap();
+        }
+    }
+}
+
 /// An entry whose place on the disk is not looked up yet.
+#[derive(Clone)]
 pub struct Unresolved {
     grant: PathBuf,
     kind: GrantKind,
@@ -295,6 +317,10 @@ pub struct Unresolved {
 }
 
 impl Unresolved {
+    /// The grant's own folder or file.
+    pub fn root(&self) -> &Path {
+        &self.grant
+    }
     pub fn resolve(&self, guard: &Guard) -> FsResult<(PathBuf, GrantKind, bool)> {
         let mut p = self.grant.clone();
         for n in &self.rel {
@@ -391,6 +417,16 @@ impl Store {
         self.grants.iter().map(|g| g.path.clone()).collect()
     }
 
+    /// Whether the grant's volume folds case, when it was asked before.
+    pub fn folds_known(&self, id: &str) -> bool {
+        self.folds.contains_key(id)
+    }
+
+    /// The volume's answer, asked by the caller with the store let go.
+    pub fn know_folds(&mut self, id: &str, folds: bool) {
+        self.folds.insert(id.to_string(), folds);
+    }
+
     /// Whether the grant's volume folds case (`folds_case`), asked once per grant.
     fn grant_folds(&mut self, id: &str) -> bool {
         if let Some(f) = self.folds.get(id) {
@@ -420,7 +456,9 @@ impl Store {
         self.live.get(token).or_else(|| self.vault.get(token)).cloned().ok_or_else(FsError::unknown_token)
     }
 
-    /// The entry's path on disk, refused unless the disk resolves it inside its grant.
+    /// The entry's path on disk, refused unless the disk resolves it inside its grant. For the tests alone:
+    /// the app never asks the disk with the store in its hand (`Fs::asked`).
+    #[cfg(test)]
     pub fn path_of(&self, entry: &Entry) -> FsResult<(PathBuf, GrantKind, bool)> {
         self.unresolved(entry)?.resolve(&self.guard)
     }
@@ -466,6 +504,7 @@ impl Store {
 /// §9.11: a staging file is recorded in the data folder before it is made, and
 /// the record goes when its write settles. A kill leaves the record: the next
 /// start removes the staging file it names.
+#[derive(Clone)]
 pub struct StagingJournal {
     dir: PathBuf,
 }
