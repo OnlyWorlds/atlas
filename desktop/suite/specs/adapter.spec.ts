@@ -184,6 +184,43 @@ test('staged writes: binary and JSON, nothing before close, abort and a failed w
   expect(out.disk).toEqual(['one.json', 'pic.webp']);
 });
 
+test('files asked for together come in a few calls, each with its own bytes or its own refusal', async () => {
+  await freshRoot();
+  const N = 600;
+  for (let i = 0; i < N; i++) writeFileSync(join(app.grant!, `f${i}.json`), `{"n":${i},"word":"${'é'.repeat(i % 50)}"}\n`);
+  writeFileSync(join(app.grant!, 'empty.json'), '');
+  writeFileSync(join(app.grant!, 'large.bin'), Buffer.alloc(9 << 20, 7)); // more than one answer holds
+  writeFileSync(join(app.grant!, 'kept.json'), '{"kept":true}\n');
+  const release = await holdFile(join(app.grant!, 'kept.json'), 'ReadWrite', 'None');
+  const r = await app.page.evaluate(async (N) => {
+    const calls: Record<string, number> = {};
+    const real = window.fetch;
+    window.fetch = function (this: unknown, u: any, o: any) { const c = /ipc\.localhost\/([a-z_]+)/.exec(String(u?.url ?? u))?.[1]; if (c) calls[c] = (calls[c] ?? 0) + 1; return real.call(window, u, o); } as typeof fetch;
+    try {
+      const root = await (window as any).__atlasTestApi.grantRoot();
+      const names: string[] = [...Array.from({ length: N }, (_, i) => `f${i}.json`), 'empty.json', 'large.bin', 'kept.json'];
+      const handles = await Promise.all(names.map((n: string) => root.getFileHandle(n)));
+      const gone = await root.getFileHandle('f0.json');
+      await root.removeEntry('f0.json');
+      const got = await Promise.all([...handles.slice(1), gone].map(async (h: any) => {
+        try { const f = await h.getFile(); return { name: h.name, as: f.name, size: f.size, modified: f.lastModified > 0, text: h.name === 'large.bin' ? '' : await f.text().catch((e: any) => 'text: ' + e.name) }; } catch (e: any) { return { name: h.name, refused: e.name }; }
+      }));
+      return { got, calls };
+    } finally { window.fetch = real; }
+  }, N).finally(release);
+  const of = (n: string) => r.got.find((g: any) => g.name === n) as any;
+  for (let i = 1; i < N; i++) expect(of(`f${i}.json`)).toEqual({ name: `f${i}.json`, as: `f${i}.json`, size: Buffer.byteLength(`{"n":${i},"word":"${'é'.repeat(i % 50)}"}\n`), modified: true, text: `{"n":${i},"word":"${'é'.repeat(i % 50)}"}\n` });
+  expect(of('empty.json')).toMatchObject({ size: 0, text: '' });
+  expect(of('large.bin')).toMatchObject({ size: 9 << 20 });
+  // held by another program: its size is known, its words refuse, and nobody beside it is kept waiting
+  expect(of('kept.json')).toMatchObject({ size: 14, text: 'text: NotReadableError' });
+  expect(of('f0.json')).toEqual({ name: 'f0.json', refused: 'NotFoundError' });
+  const reads = (r.calls.fs_read ?? 0) + (r.calls.fs_read_many ?? 0);
+  console.log(`${N + 2} files in ${reads} calls: ${JSON.stringify(r.calls)}`);
+  expect(r.calls.fs_read_many).toBeGreaterThan(0);
+  expect(reads).toBeLessThan(40);
+});
+
 test('a world whose element paths pass 260 characters: write, reopen, replace and remove', async () => {
   await freshRoot();
   const seg = 'a-rather-long-folder-name-for-a-region-of-the-world';

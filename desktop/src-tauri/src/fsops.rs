@@ -8,16 +8,18 @@ use crate::errors::{map_io, FsError, FsResult, Op};
 use crate::grants::{random_hex, within, Entry, GrantKind, StagingJournal, Store};
 use crate::names::{is_staging_name, valid_child_name};
 use serde::Serialize;
+use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
 #[cfg(windows)]
 use std::os::windows::fs::{FileTypeExt, MetadataExt};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::time::UNIX_EPOCH;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 use tauri::ipc::{InvokeBody, Request, Response};
-use tauri::{State, Webview};
+use tauri::{Manager, State, Webview};
 
 #[cfg(windows)]
 const FILE_ATTRIBUTE_READONLY: u32 = 0x1;
@@ -324,20 +326,159 @@ pub fn fs_stat(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<
     Ok(Stat { kind: kind_of(&m), size: m.len(), last_modified: mtime_ms(&m), name: file_name_of(&p) })
 }
 
-/// One trip: a header (u32 length, then JSON of the stat) and the file's bytes.
-#[tauri::command(async)]
-pub fn fs_read(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<Response> {
-    atlas_only(&webview)?;
-    let p = file_path(&fsx.store.lock().unwrap(), &token)?;
-    let m = fs::metadata(&p).map_err(|e| map_io(Op::Read, &e))?;
+/// A file's stat and its bytes, put at the end of `body`; `body` is as it was when the file cannot be read.
+/// Between its parts it asks whether anyone still waits, so a reading given up on lets go of the file.
+fn read_onto(p: &Path, body: &mut Vec<u8>, given_up: impl Fn() -> bool) -> FsResult<Stat> {
+    const PART: u64 = 4 << 20;
+    let m = fs::metadata(p).map_err(|e| map_io(Op::Read, &e))?;
     if m.is_dir() || !plain(&m) {
         return Err(FsError::type_mismatch());
     }
-    let mut f = fs::File::open(&p).map_err(|e| map_io(Op::Read, &e))?;
-    let mut bytes = Vec::with_capacity(m.len() as usize);
-    f.read_to_end(&mut bytes).map_err(|e| map_io(Op::Read, &e))?;
-    let stat = Stat { kind: "file", size: bytes.len() as u64, last_modified: mtime_ms(&m), name: file_name_of(&p) };
-    Ok(Response::new(frame(&serde_json::to_vec(&stat).unwrap(), &bytes)))
+    let mut f = fs::File::open(p).map_err(|e| map_io(Op::Read, &e))?;
+    let from = body.len();
+    body.reserve(m.len() as usize);
+    loop {
+        let part = if given_up() { Err(FsError::abort()) } else { (&mut f).take(PART).read_to_end(body).map_err(|e| map_io(Op::Read, &e)) };
+        match part {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(e) => {
+                body.truncate(from);
+                return Err(e);
+            }
+        }
+    }
+    Ok(Stat { kind: "file", size: (body.len() - from) as u64, last_modified: mtime_ms(&m), name: file_name_of(p) })
+}
+
+/// A reading on a thread of its own. The runtime's workers are as many as the processor's cores and every other
+/// command needs them, a save among them: a drive that answers late must never hold one.
+async fn reading<T: Send + 'static>(f: impl FnOnce() -> FsResult<T> + Send + 'static) -> FsResult<T> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| FsError::new("UnknownError", e.to_string()))?
+}
+
+/// One file: a header (u32 length, then JSON of the stat) and the file's bytes.
+#[tauri::command]
+pub async fn fs_read(webview: Webview, token: String) -> FsResult<Response> {
+    atlas_only(&webview)?;
+    reading(move || {
+        let (file, guard) = {
+            let store = webview.state::<Fs>().inner().store.lock().unwrap();
+            (store.unresolved(&store.entry(&token)?)?, store.guard().clone())
+        };
+        let mut bytes = vec![];
+        let stat = read_onto(&file.resolve(&guard)?.0, &mut bytes, || false)?;
+        Ok(Response::new(frame(&serde_json::to_vec(&stat).unwrap(), &bytes)))
+    })
+    .await
+}
+
+/// How many files one call of `fs_read_many` takes, as the adapter sends them.
+const MANY_FILES: usize = 256;
+/// What one answer of it holds at most, one file larger than it alone excepted.
+const MANY_BYTES: u64 = 8 << 20;
+/// How long it goes on taking files: one asked for after this is left for the next call.
+const MANY_TIME: Duration = Duration::from_millis(250);
+/// How long it waits for the files it took. One that has not answered by then (a cloud drive fetching it, a drive
+/// that sleeps) is left to a call of its own, so the others never wait for it.
+const MANY_WAIT: Duration = Duration::from_millis(1000);
+/// How many files are read side by side: a scanner that looks at each file is waited for in all of them at once.
+const MANY_HANDS: usize = 8;
+
+/// What became of one of the files asked for together.
+enum Row {
+    Read(Stat, Vec<u8>),
+    Failed(FsError),
+    /// Not taken, for its size or the time: ask again.
+    Later,
+    /// Taken, and not answered in time: ask for it alone.
+    Slow,
+}
+
+/// `n` files, each as `fs_read` reads it, `find` telling where each one is. A row for each, in the order asked.
+fn read_many(n: usize, find: impl Fn(usize) -> FsResult<PathBuf> + Send + Sync + 'static, most: u64, time: Duration, wait: Duration) -> Vec<Row> {
+    let from = Instant::now();
+    let find = Arc::new(find);
+    let (next, sum, over) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicU64::new(0)), Arc::new(AtomicBool::new(false)));
+    let (tx, rx) = std::sync::mpsc::channel::<(usize, Row)>();
+    let taker = next.clone();
+    let done = over.clone();
+    let hand = move || loop {
+        let i = taker.fetch_add(1, Ordering::Relaxed);
+        if i >= n {
+            return;
+        }
+        let read = || -> FsResult<Row> {
+            // the first is read whatever its size and the time, so every call gets on
+            if i > 0 && from.elapsed() > time {
+                return Ok(Row::Later);
+            }
+            let p = find(i)?;
+            let size = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+            let fits = |s: u64| (i == 0 || s + size <= most).then_some(s + size);
+            if sum.fetch_update(Ordering::Relaxed, Ordering::Relaxed, fits).is_err() {
+                return Ok(Row::Later);
+            }
+            let mut bytes = vec![];
+            read_onto(&p, &mut bytes, || done.load(Ordering::Relaxed)).map(|stat| Row::Read(stat, bytes))
+        };
+        if tx.send((i, read().unwrap_or_else(Row::Failed))).is_err() {
+            return;
+        }
+    };
+    // not joined: one that a drive holds up ends by itself, with nobody waiting for it
+    let hands = (0..MANY_HANDS.min(n)).filter(|_| std::thread::Builder::new().spawn(hand.clone()).is_ok()).count();
+    if hands == 0 {
+        hand(); // no thread to be had: read here
+    } else {
+        drop(hand);
+    }
+    let mut rows: Vec<Row> = (0..n).map(|_| Row::Slow).collect();
+    for _ in 0..n {
+        match rx.recv_timeout(wait.saturating_sub(from.elapsed())) {
+            Ok((i, row)) => rows[i] = row,
+            Err(_) => break,
+        }
+    }
+    over.store(true, Ordering::Relaxed);
+    // no more are taken from here on; those nobody took are asked for again, not one by one
+    let taken = next.swap(n, Ordering::Relaxed).min(n);
+    rows[taken..].fill_with(|| Row::Later);
+    rows
+}
+
+/// Several files in one call: a header (u32 length, then a JSON row for each token, in order) and the bytes of
+/// those that were read, one after another. A row is the file's stat, `error` (what `fs_read` would refuse with),
+/// `later` (ask again) or `slow` (ask for it alone).
+#[tauri::command]
+pub async fn fs_read_many(webview: Webview, tokens: Vec<String>) -> FsResult<Response> {
+    atlas_only(&webview)?;
+    if tokens.len() > MANY_FILES {
+        return Err(FsError::not_allowed("Too many files in one call."));
+    }
+    reading(move || {
+        let (files, guard) = {
+            let store = webview.state::<Fs>().inner().store.lock().unwrap();
+            let files: Vec<_> = tokens.iter().map(|t| store.unresolved(&store.entry(t)?)).collect();
+            (files, store.guard().clone())
+        };
+        let find = move |i: usize| -> FsResult<PathBuf> { files[i].as_ref().map_err(Clone::clone)?.resolve(&guard).map(|f| f.0) };
+        let mut body = vec![];
+        let head: Vec<Value> = read_many(tokens.len(), find, MANY_BYTES, MANY_TIME, MANY_WAIT)
+            .into_iter()
+            .map(|row| match row {
+                Row::Read(stat, bytes) => {
+                    body.extend_from_slice(&bytes);
+                    json!(stat)
+                }
+                Row::Failed(e) => json!({ "error": e }),
+                Row::Later => json!({ "later": true }),
+                Row::Slow => json!({ "slow": true }),
+            })
+            .collect();
+        Ok(Response::new(frame(&serde_json::to_vec(&head).unwrap(), &body)))
+    })
+    .await
 }
 
 pub(crate) fn frame(head: &[u8], body: &[u8]) -> Vec<u8> {
@@ -346,75 +487,6 @@ pub(crate) fn frame(head: &[u8], body: &[u8]) -> Vec<u8> {
     out.extend_from_slice(head);
     out.extend_from_slice(body);
     out
-}
-
-#[derive(Serialize)]
-struct TreeEntry {
-    path: Vec<String>,
-    token: String,
-    kind: &'static str,
-    size: u64,
-    #[serde(rename = "lastModified")]
-    last_modified: u64,
-    offset: usize,
-    len: usize,
-    unreadable: bool,
-}
-
-/// P10's third time (§9.8, test build with OW_DESKTOP_ONE_TRIP=1 only): a
-/// folder read in one trip, every entry under it with its bytes.
-#[tauri::command(async)]
-pub fn fs_tree(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<Response> {
-    atlas_only(&webview)?;
-    if !crate::shell::one_trip() {
-        return Err(FsError::not_allowed("The one-trip read is off in this build."));
-    }
-    let mut store = fsx.store.lock().unwrap();
-    let (entry, dir) = dir_of(&store, &token)?;
-    let mut entries = vec![];
-    let mut body = vec![];
-    let mut stack = vec![(dir, vec![])];
-    while let Some((d, at)) = stack.pop() {
-        let rd = fs::read_dir(&d).map_err(|e| map_io(Op::List, &e))?;
-        for de in rd.flatten() {
-            let name = de.file_name().to_string_lossy().to_string();
-            if is_staging_name(&name) {
-                continue;
-            }
-            let p = de.path();
-            if store.guard().touches_app(&p) || store.guard().holds_app(&p) {
-                continue;
-            }
-            let Ok(lm) = fs::symlink_metadata(&p) else { continue };
-            if !listable(&lm) {
-                continue;
-            }
-            let mut rel_here: Vec<String> = at.clone();
-            rel_here.push(name.clone());
-            let mut rel = entry.rel.clone();
-            rel.extend(rel_here.iter().cloned());
-            if is_link(&lm) && !leads_inside(&store, &entry, &p) {
-                continue;
-            }
-            let Ok(m) = fs::metadata(&p) else { continue };
-            if !plain(&m) {
-                continue;
-            }
-            let t = store.mint(Entry { grant: entry.grant.clone(), rel });
-            if m.is_dir() {
-                entries.push(TreeEntry { path: rel_here.clone(), token: t, kind: "directory", size: 0, last_modified: mtime_ms(&m), offset: 0, len: 0, unreadable: false });
-                stack.push((p, rel_here));
-            } else {
-                let offset = body.len();
-                let ok = fs::File::open(&p).and_then(|mut f| f.read_to_end(&mut body)).is_ok();
-                if !ok {
-                    body.truncate(offset);
-                }
-                entries.push(TreeEntry { path: rel_here, token: t, kind: "file", size: m.len(), last_modified: mtime_ms(&m), offset, len: body.len() - offset, unreadable: !ok });
-            }
-        }
-    }
-    Ok(Response::new(frame(&serde_json::to_vec(&entries).unwrap(), &body)))
 }
 
 #[tauri::command(async)]
@@ -625,6 +697,68 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn several_files_are_read_in_one_call_each_with_its_own_answer() {
+        let d = folder("many");
+        let long = Duration::from_secs(20);
+        let files: Vec<PathBuf> = (0..40).map(|i| { let p = d.join(format!("{i}.json")); fs::write(&p, format!("the {i}th").repeat(i)).unwrap(); p }).collect();
+        let many = |asked: Vec<FsResult<PathBuf>>, most: u64, time: Duration, wait: Duration| read_many(asked.len(), move |i| asked[i].clone(), most, time, wait);
+        let all = |from: usize| files[from..].iter().cloned().map(Ok).collect::<Vec<_>>();
+        let mut asked = all(0);
+        asked.insert(3, Err(FsError::unknown_token()));
+        asked.insert(9, Ok(d.join("gone.json")));
+        asked.insert(12, Ok(d.clone()));
+        let rows = many(asked, 1 << 20, long, long);
+        assert_eq!(rows.len(), 43);
+        let mut at = 0;
+        for (i, r) in rows.iter().enumerate() {
+            match (i, r) {
+                (3 | 9, Row::Failed(e)) => assert_eq!(e.name, "NotFoundError"),
+                (12, Row::Failed(e)) => assert_eq!(e.name, "TypeMismatchError"),
+                (_, Row::Read(s, b)) => {
+                    assert_eq!((s.name.as_str(), s.size, b.as_slice()), (format!("{at}.json").as_str(), b.len() as u64, format!("the {at}th").repeat(at).as_bytes()));
+                    at += 1;
+                }
+                _ => panic!("row {i}"),
+            }
+        }
+        assert_eq!(at, 40);
+        let read = |rows: &[Row]| rows.iter().filter(|r| matches!(r, Row::Read(..))).count();
+        // no more than fits: the rest is asked for again, and a first one larger than the whole is read
+        let some = many(all(20), 600, long, long);
+        assert!(read(&some) >= 1 && read(&some) < 20 && some.iter().all(|r| matches!(r, Row::Read(..) | Row::Later)));
+        let first = many(all(20), 1, long, long);
+        assert!(matches!(first[0], Row::Read(..)) && read(&first) == 1);
+        // a large one that did not fit takes no room from the small ones behind it
+        fs::write(d.join("large.bin"), vec![7u8; 5000]).unwrap();
+        let mut asked = all(38);
+        asked.insert(1, Ok(d.join("large.bin")));
+        let past = many(asked, 1000, long, long);
+        assert!(matches!((&past[0], &past[1], &past[2]), (Row::Read(..), Row::Later, Row::Read(..))));
+        // past its time it takes no more, and never answers with nothing
+        let late = many(all(0), 1 << 20, Duration::ZERO, long);
+        assert!(matches!(late[0], Row::Read(..)) && read(&late) < 40);
+        assert!(many(vec![], 1, long, long).is_empty());
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_file_nobody_answers_for_is_left_alone_and_those_nobody_took_are_asked_for_again() {
+        let d = folder("many-slow");
+        let f = d.join("a.json");
+        fs::write(&f, b"x").unwrap();
+        let from = Instant::now();
+        let rows = read_many(20, move |_| { std::thread::sleep(Duration::from_secs(4)); Ok(f.clone()) }, 1 << 20, Duration::from_secs(9), Duration::from_secs(1));
+        assert!(from.elapsed() < Duration::from_secs(3), "it waited for them");
+        assert_eq!(rows.iter().map(|r| match r { Row::Slow => 's', Row::Later => 'l', _ => '?' }).collect::<String>(), "s".repeat(MANY_HANDS) + &"l".repeat(20 - MANY_HANDS));
+        // a reading nobody waits for any more lets go of the file, and says nothing of it
+        let mut body = b"kept".to_vec();
+        assert_eq!(read_onto(&d.join("a.json"), &mut body, || true).err().map(|e| e.name), Some("AbortError"));
+        assert_eq!(body, b"kept");
+        std::thread::sleep(Duration::from_secs(4)); // the hands let go of the folder
+        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

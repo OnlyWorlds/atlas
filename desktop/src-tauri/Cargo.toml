@@ -8,7 +8,7 @@ publish = false
 
 [features]
 # The test build (§2c, P8c): the debugging port, the test grant, the data
-# folder variable, the one-trip read, the update feed variable. The shipped
+# folder variable, the one-by-one read, the update feed variable. The shipped
 # build is compiled without it and reads none of them.
 test-build = []
 

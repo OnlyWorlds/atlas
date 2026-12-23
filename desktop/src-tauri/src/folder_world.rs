@@ -202,7 +202,7 @@ impl Pack {
     }
 }
 
-/// `tool_world`'s answer, framed as `fs_tree` frames its own: a header of JSON, then the bytes the
+/// `tool_world`'s answer, framed as `fs_read` frames its own: a header of JSON, then the bytes the
 /// header's offsets name. A file another program holds is named with no bytes, so the tool can count it.
 pub fn answer(place: &Place) -> Vec<u8> {
     answer_with(place, |_| {})

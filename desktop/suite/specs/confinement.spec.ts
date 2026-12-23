@@ -65,6 +65,7 @@ test('every path, name, token and string argument refuses what leaves the grant'
       const args: Record<string, unknown> = {};
       for (const a of c.args) {
         if (a.kind === 'token') args[a.name] = root;
+        else if (a.kind === 'tokens') args[a.name] = [root];
         else if (a.kind === 'name') args[a.name] = 'probe.json';
         else if (a.kind === 'path') args[a.name] = 'probe.json';
         else if (a.kind === 'bool') args[a.name] = false;
@@ -90,12 +91,18 @@ test('every path, name, token and string argument refuses what leaves the grant'
     for (const c of commands) {
       if (c.picker || c.name.startsWith('shell_')) continue;
       for (const a of c.args) {
-        const bad = a.kind === 'token' ? [...forged, ...(junctionToken ? [junctionToken] : [])] : (a.kind === 'path' || a.kind === 'name' || (a.kind === 'string' && !a.values)) ? values : [];
+        const bad = a.kind === 'token' || a.kind === 'tokens' ? [...forged, ...(junctionToken ? [junctionToken] : [])] : (a.kind === 'path' || a.kind === 'name' || (a.kind === 'string' && !a.values)) ? values : [];
         for (const v of bad) {
           const args = sample(c);
-          args[a.name] = v;
+          args[a.name] = a.kind === 'tokens' ? [v] : v;
           try {
             const r = await call(c, args);
+            // a list is answered by a row for each token: this one's row must be the refusal, with no bytes
+            if (a.kind === 'tokens') {
+              const n = new DataView(r as ArrayBuffer).getUint32(0, true);
+              const rows = JSON.parse(new TextDecoder().decode(new Uint8Array(r as ArrayBuffer, 4, n)));
+              if (rows.length === 1 && rows[0].error?.name && (r as ArrayBuffer).byteLength === 4 + n) continue;
+            }
             // a read of something the grant does not hold must not answer content
             accepted.push(`${c.name}.${a.name}=${JSON.stringify(v)} -> ${JSON.stringify(r)?.slice(0, 80)}`);
           } catch { /* refused */ }

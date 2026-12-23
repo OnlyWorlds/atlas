@@ -65,7 +65,7 @@ export function parseCommand(text: string): Command {
 function normaliseKind(k: string): string | null {
   const t = k.toLowerCase();
   if (['path', 'pathbuf', '&path'].includes(t)) return 'path';
-  if (['name', 'token', 'bool', 'number', 'bytes', 'string'].includes(t)) return t;
+  if (['name', 'token', 'tokens', 'bool', 'number', 'bytes', 'string'].includes(t)) return t;
   if (t === 'string' || t === '&str') return 'string';
   if (/^(u|i)(8|16|32|64|size)$|^f(32|64)$/.test(t)) return 'number';
   if (t === 'vec<u8>') return 'bytes';

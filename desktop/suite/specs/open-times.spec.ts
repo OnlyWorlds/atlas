@@ -1,7 +1,7 @@
 /**
  * P10's two shell times, reported and not judged: a world opened by the test
- * build with one bridge call per file, and with OW_DESKTOP_ONE_TRIP=1 (the
- * folder read in one trip, §9.8). The world is OW_P10_WORLD (a copy of
+ * build as it is (files asked for together read in one bridge call), and with
+ * OW_DESKTOP_ONE_BY_ONE=1 (a call for each file). The world is OW_P10_WORLD (a copy of
  * Sikelia at e82965f9e8, which was not in the packet: the owner's run gives
  * it); without it the conformance fixture is opened, only to show the switch
  * works. The web build's time is scripts/probe-open-scale.mjs (Atlas's own).
@@ -15,12 +15,12 @@ import { REPO } from '../lib/launch-md';
 test.setTimeout(1_800_000);
 const WORLD = process.env.OW_P10_WORLD || join(REPO, 'tests', 'fixtures', 'folder-conformance', 'world');
 
-for (const oneTrip of [false, true]) {
-  test(`open ${oneTrip ? 'in one trip' : 'one bridge call per file'}`, async () => {
+for (const oneByOne of [false, true]) {
+  test(`open ${oneByOne ? 'one bridge call per file' : 'as it is'}`, async () => {
     expect(existsSync(WORLD)).toBe(true);
     const grant = freshDir('p10');
     cpSync(WORLD, grant, { recursive: true });
-    const app = await launchApp({ grant, env: oneTrip ? { OW_DESKTOP_ONE_TRIP: '1' } : {} });
+    const app = await launchApp({ grant, env: oneByOne ? { OW_DESKTOP_ONE_BY_ONE: '1' } : {} });
     try {
       const r = await app.page.evaluate(async () => {
         const api = (window as any).__atlasTestApi;
@@ -33,7 +33,7 @@ for (const oneTrip of [false, true]) {
         await store.close();
         return { ms, elements: all.length };
       });
-      console.log(`P10 ${oneTrip ? 'one trip' : 'per file'}: ${r.elements} elements in ${r.ms} ms (${process.env.OW_P10_WORLD ? WORLD : 'the conformance fixture, not Sikelia'})`);
+      console.log(`P10 ${oneByOne ? 'per file' : 'together'}: ${r.elements} elements in ${r.ms} ms (${process.env.OW_P10_WORLD ? WORLD : 'the conformance fixture, not Sikelia'})`);
       expect(r.elements).toBeGreaterThan(0);
     } finally { await app.close().catch(() => app.kill()); }
   });

@@ -64,9 +64,10 @@ fn is_app_blob(u: &Url) -> bool {
     u.scheme() == "blob" && Url::parse(u.path()).map(|inner| is_app_origin(&inner)).unwrap_or(false)
 }
 
-static ONE_TRIP: AtomicBool = AtomicBool::new(false);
-pub fn one_trip() -> bool {
-    ONE_TRIP.load(Ordering::Relaxed)
+static ONE_BY_ONE: AtomicBool = AtomicBool::new(false);
+/// Test build: each file read in a call of its own, to measure reading them together against.
+pub fn one_by_one() -> bool {
+    ONE_BY_ONE.load(Ordering::Relaxed)
 }
 
 /// What the shell knows about this start.
@@ -117,7 +118,7 @@ pub fn read_boot(app: &AppHandle) -> &'static Boot {
         test_grant = test_env("OW_DESKTOP_TEST_GRANT").map(PathBuf::from);
         debug_port = test_env("OW_DESKTOP_DEBUG_PORT").and_then(|p| p.parse().ok());
         open_log_only = test_env("OW_DESKTOP_OPEN_LOG_ONLY").is_some();
-        ONE_TRIP.store(test_env("OW_DESKTOP_ONE_TRIP").as_deref() == Some("1"), Ordering::Relaxed);
+        ONE_BY_ONE.store(test_env("OW_DESKTOP_ONE_BY_ONE").as_deref() == Some("1"), Ordering::Relaxed);
     }
     let _ = fs::create_dir_all(&data_dir);
     let data_dir = fs::canonicalize(&data_dir).unwrap_or(data_dir);

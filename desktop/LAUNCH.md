@@ -12,7 +12,7 @@ attach shipped: WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<p
 
 The shipped exe is started in place with no arguments. The test exe is what `npm run start:test` starts, with the environment it is given:
 `OW_DESKTOP_TEST_GRANT` (the one fixture folder), `OW_DESKTOP_DEBUG_PORT` (the web views' debugging port; the tools' own browser takes the next one), `OW_DESKTOP_TEST_NET_LOG` (a file: the tools' browser writes its own network log there), `OW_DESKTOP_TEST_FAKE_MEDIA=1` (the tools' browser has a camera and a microphone of its own making), `OW_DESKTOP_DATA_DIR` (grants, vault and web view data),
-`OW_DESKTOP_ONE_TRIP=1` (P10's one-trip read), `OW_DESKTOP_HIDDEN=1` (the hidden start: the whole window, both views), `OW_DESKTOP_OPEN_LOG_ONLY=1` (a link that leaves, Show folder and Show the file write a line to `opened.log` in the data folder and open nothing),
+`OW_DESKTOP_ONE_BY_ONE=1` (each file read in a call of its own, to measure `fs_read_many` against), `OW_DESKTOP_HIDDEN=1` (the hidden start: the whole window, both views), `OW_DESKTOP_OPEN_LOG_ONLY=1` (a link that leaves, Show folder and Show the file write a line to `opened.log` in the data folder and open nothing),
 `OW_DESKTOP_SERVICE_EXE` (job 2: another program file to start as the service, and the one whose identity the shell checks the door against), `OW_DESKTOP_TEST_DRAWN` (a file holding `0` or `1`: the hidden window counted as minimized or restored, each change taken as a minimize or a restore is), `OW_DESKTOP_TEST_WORK_AREA` (`x,y,width,height` in device pixels: the work area the first window is fitted to, in place of its monitor's), `OW_DESKTOP_TEST_HOLD_HELLO` (a file holding a number of ms: each new connection to the service waits that long before its hello is queued, so a press can be pressed into a hand-over), `OW_DESKTOP_TEST_REFUSE_CONNECT` (a file holding a count: while it is above 0, each connect to the service takes one off and fails as a pipe that cannot be opened), `OW_DESKTOP_TEST_HOLD_CONNECT` (a file holding a number of ms: each connect to the service waits that long before it opens the pipe), `OW_DESKTOP_TEST_NO_MONITOR` (`1`: the monitor's read taken as failed, so the first window is not fitted, and `OW_DESKTOP_TEST_WORK_AREA` is not taken either), `OW_DESKTOP_TEST_HIDDEN_YES` (`1`: with the hidden start, a question of the shell's, written to `dialogs.log`, is answered with its yes, the answer that closes, in place of its no), `OW_DESKTOP_TEST_OFFER` (a version: the update's offer dialog for it is shown at the start, hidden start or not, with no feed and no update, and its answer written to `update.log` as `test offer: restart` or `test offer: later`; Restart starts the update's close gate, with nothing to install). The shipped build reads none of them.
 Job 2: the test build keeps the service's data folder in `OW_DESKTOP_DATA_DIR`'s `service` (without it, in the data folder's `service`) and gives the service's pipe the suffix `desktop-test`, unless `OW_SERVICE_DATA_DIR` and `OW_SERVICE_PIPE` are set; every `OW_SERVICE_*` switch of its environment reaches the service it starts.
 In job 2 the update check and its offer are not run (the updater stays switched off), and `OW_DESKTOP_UPDATE_FEED` and `OW_DESKTOP_UPDATE_PRESS` are not read.
@@ -30,7 +30,7 @@ Nothing a tool's page sends leaves the app, a name included: its policy names no
 A limit: a tool looks for changes by each file's size and time. On a drive that keeps times to two seconds (FAT32, for one), a second change of the same length within them is not seen until something else changes.
 
 Every native command a page can call, with the kind of each argument; after each, the one view that may call it (`view: <command> atlas`, `view: <command> chrome`, or `view: <command> tool` for each tool's own view); the port's second windows call none.
-`token` is an opaque token the shell minted from a handle it made. `name` is one child name under a token's folder.
+`token` is an opaque token the shell minted from a handle it made; `tokens` is a list of them. `name` is one child name under a token's folder.
 JSON arguments are named as the Rust parameters are (Tauri also accepts camelCase). The writer of a staged write is an id the shell gave out.
 
 command: fs_child(token: token, name: name, kind: string(file|directory), create: bool)
@@ -41,8 +41,8 @@ command: fs_stat(token: token)
 view: fs_stat atlas
 command: fs_read(token: token)
 view: fs_read atlas
-command: fs_tree(token: token)
-view: fs_tree atlas
+command: fs_read_many(tokens: tokens)
+view: fs_read_many atlas
 command: fs_remove(token: token, name: name, recursive: bool)
 view: fs_remove atlas
 command: fs_resolve(token: token, descendant: token)
@@ -88,7 +88,7 @@ view: signin_cancel atlas
 
 No command takes a path. Every file-system argument is a token or one name under a token's folder, checked natively (separators, `.`, `..`, colon,
 trailing dot or space, device names refused) and resolved through the disk, reparse points included, inside its grant.
-`fs_tree` answers only in the test build with `OW_DESKTOP_ONE_TRIP=1`.
+`fs_read_many` reads several files in one call, each checked and read as `fs_read` does it, and answers a row for each: the file's stat, the refusal `fs_read` would give, `later` (it did not fit in this answer, or its turn never came) or `slow` (it did not answer within a second: ask for it alone). At most 256 in one call.
 Round B's commands: `reveal_folder` opens Explorer at a folder inside a grant, named by its token (P16). The five `signin_*` commands are Sign in with OnlyWorlds' loopback road (P12): `signin_listen` binds `127.0.0.1` at a port picked at that moment and answers the session and the return address; `signin_open` opens only keel's own `/signin/authorize` page for the client `onlyworlds-desktop` that returns to that port (production's host; keel's test site in the test build); `signin_next` hands the page each request made on `/signin/callback` that carries `state` and `code` or `error`; `signin_reply` is the page's word on it (accepted closes the port); `signin_cancel` closes it. No `signin_*` argument is a path, and none reaches the file system.
 The test build also reads `OW_DESKTOP_SAVE_TO` (an absolute path: the save picker answers it as if the person chose it, through the same refusals, with no dialog). `shell_leave` answers only while the shell's close gate waits for the page.
 
@@ -97,7 +97,7 @@ its name, whether it has no folder, and the value Atlas keeps under its handle k
 The panel's commands each take and answer JSON (§8.3 of job 2's spec): the door's methods one for one, with the run's `started` beside the answer; `panel_show_file`'s `path` is allowed only inside a held world's folder.
 The shell sends `chrome` alone the events `panel:state` and `panel:event`. Every state carries `sub`, which grows with each new subscription to the door; `tools`, the tools this build carries; `tab`, the one that is on (`atlas` or a tool's id); `opening`, while that tool has drawn nothing yet; `reads`, which grows each time a tool reads the open world again; `lost`, the tool that did not open or stopped, until the next press; and `unsaved`, while Atlas's save asked for at the last press is still to land, past its 1 s or after it failed.
 `panel_tab` turns to a tab (with `id` the page sends `page`, when it was loaded, and `turn`, the press's place among its own, since presses sent close together may reach the shell in another order): Atlas is asked to save what waits, and the tool reads once that is done, or after 1 s. A save that failed is asked for again every 5 s until it lands or another press comes. `panel_focus_atlas` is `F6` in the app's page: it goes to the view that is on.
-A tool's three commands take no argument. `tool_world` answers the folder world Atlas has open: `world.json` without its `api` block and the `.json` files under `elements/`, framed as `fs_tree` frames its answer (`src-tauri/src/folder_world.rs`), or one of the states `none`, `gone`, `unreadable`. A file that another program holds, or that is over 64 MB, is named with no bytes; it is read again at each look, until three readings of the same folder ended so and the first is a minute old; the tool then keeps what it has until something changes. `tool_stamp` answers the same without the files. `tool_focus_out` is `F6` in a tool.
+A tool's three commands take no argument. `tool_world` answers the folder world Atlas has open: `world.json` without its `api` block and the `.json` files under `elements/`, framed as `fs_read` frames its answer (`src-tauri/src/folder_world.rs`), or one of the states `none`, `gone`, `unreadable`. A file that another program holds, or that is over 64 MB, is named with no bytes; it is read again at each look, until three readings of the same folder ended so and the first is a minute old; the tool then keeps what it has until something changes. `tool_stamp` answers the same without the files. `tool_focus_out` is `F6` in a tool.
 
 command: window_observed(observed: bytes @body)
 view: window_observed atlas
