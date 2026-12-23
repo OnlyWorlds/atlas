@@ -50,6 +50,7 @@ const ONE_PROFILE = [
   { file: TOOLS, find: '.data_directory(boot().data_dir.join("tools"))', put: '.data_directory(boot().data_dir.clone())' },
   { file: TOOLS, find: '.additional_browser_args(&shell::tools_browser_args())', put: '.additional_browser_args(&shell::browser_args())' },
 ];
+const CLOSES = { file: 'bridge/shut.js', find: "  Object.defineProperty(window, 'close',", put: "  void ({}, 'close'," };
 // ---- the tools in tabs (tools.spec.ts) ----
 PLANTS.push(
   // measured on WebView2 158.0.4370.61: in a shared profile a tool's workers were heard by the tool's own view
@@ -60,18 +61,29 @@ PLANTS.push(
   { id: 'TT-rules-late', check: 'the rules first', says: 'a tool\'s view made on the tool\'s own page, its rules set after', file: TOOLS, find: 'WebviewUrl::External(Url::parse("about:blank").expect("the empty page"))', put: 'WebviewUrl::CustomProtocol(t.page())', spec: 'tools', grep: 'rules are set before' },
   { id: 'TT-program', check: 'a program', says: 'an address of another program\'s not cancelled', file: TOOLS, find: '            args.SetCancel(true)?;\n', put: '', spec: 'tools', grep: 'starts no program' },
   { id: 'TT-permission', check: 'permissions', says: 'WebView2 left to ask for a permission', file: TOOLS, find: 'PermissionResponse::Deny)', put: 'PermissionResponse::Default)', spec: 'tools', grep: 'every permission' },
-  { id: 'TT-unsaved', check: 'a failed save', says: 'a save that failed not said, nor asked for again', file: TOOLS, find: '    if !landed {\n        panel(&app).set_unsaved(press, true);\n    }\n', put: '    landed = true;\n', spec: 'tools', grep: 'a save that failed' },
+  { id: 'TT-unsaved', check: 'a failed save', says: 'a save that failed not said, nor asked for again', file: TOOLS, find: '    panel(&app).set_unsaved(press, !landed);\n', put: '    landed = true;\n', spec: 'tools', grep: 'a save that failed' },
   { id: 'TT-stopped', check: 'a tool that stops', says: 'nothing listens for a page\'s process that ended', file: TOOLS, find: '.contains(&kind) {', put: '.contains(&kind) && false {', spec: 'tools', grep: 'process ended' },
   { id: 'TT-never-draws', check: 'a tool that draws nothing', says: 'a tool\'s page waited for with no limit', file: TOOLS, find: 'const DRAW_LIMIT: Duration = Duration::from_secs(120);', put: 'const DRAW_LIMIT: Duration = Duration::from_secs(12_000);', spec: 'tools', grep: 'two minutes' },
-  { id: 'TT-held', check: 'a held file', says: 'an answer with a file missing taken as the last word', file: 'bridge/tool.js', find: 'given = whole(a) ? keyOf(a) : null;', put: 'given = keyOf(a);', spec: 'tools', grep: 'a file held' },
+  { id: 'TT-held', check: 'a held file', says: 'an answer with a file missing taken as the last word', file: 'bridge/tool.js', find: 'given = settles(a);', put: 'given = keyOf(a);', spec: 'tools', grep: 'a file held' },
+  { id: 'TT-never-read', check: 'a file never read', says: 'a file that can never be read asked for at every look', file: 'bridge/tool.js', find: 'const READINGS = 3;', put: 'const READINGS = Infinity;', spec: 'tools', grep: 'can never be read' },
+  { id: 'TT-hangs', check: 'a save that hangs', says: 'a save still going past its second not said', file: TOOLS, find: '                panel(app).set_unsaved(press, true);\n', put: '', spec: 'tools', grep: 'a save that hangs' },
+  { id: 'TT-policy', check: 'choosers', says: 'a tool\'s page with no Permissions-Policy', file: TOOLS, find: '            .header("Permissions-Policy", TOOL_PERMISSIONS)\n', put: '', spec: 'tools', grep: 'every permission' },
+  { id: 'TT-service-worker', check: 'a service worker', says: 'a tool\'s script served to a service worker too', file: TOOLS, find: 'self.asset(if headers.contains_key("Service-Worker") { "" } else { path })', put: '{ let _ = headers; self.asset(path) }', spec: 'tools', grep: 'a worker of a tool' },
+  { id: 'TT-closes', check: 'a tool that closes itself', says: 'window.close left to the tool', ...CLOSES, spec: 'tools', grep: 'calls close stays' },
+  // the tool closes itself, on and hidden, and the shell's own half holds alone
+  { id: 'TT-closes-held', check: 'a tool that closes itself', says: 'window.close left to the tool, and the next press finds its window gone', ...CLOSES, holds: true, env: { OW_TOOLS_CLOSE_THEMSELVES: '1' }, spec: 'tools', grep: 'whose window is gone' },
+  { id: 'TT-window-gone', check: 'a view with no window', says: 'a tool\'s view never asked whether its window is there', file: TOOLS, find: '        give_up_closed(&app, t).await;\n', put: '        let _ = t;\n', spec: 'tools', grep: 'whose window is gone' },
+  { id: 'TT-keyboard', check: 'the keyboard after a stop', says: 'the keyboard left with the view that is gone', file: TOOLS, find: '            shell::focus_tab(&app, &t.id);\n', put: '', env: { OW_SUITE_VISIBLE: '1' }, spec: 'tools', grep: 'the keyboard after' },
   { id: 'TT-outside', check: 'left before it drew', says: 'a tool left before it drew stands outside the window, not hidden', file: TOOLS, find: '    for (v, _) in views(app) {\n        if but', put: '    for (v, out) in views(app) {\n        if !out && but', spec: 'tools', grep: 'left before it drew' },
   { id: 'TT-close-unasked', check: 'T9', says: 'a close that never asks Atlas to save', file: 'src-tauri/src/shell.rs', find: "outcome: 'failed', gen: {gen} }})\");\n", put: "outcome: 'failed', gen: {gen} }})\");\n        let js = if js.is_empty() { js } else { String::new() };\n", spec: 'tools', grep: 'T9: closing' },
   { id: 'TT-no-way-out', check: 'T10', says: 'a tool refused the command F6 goes by', file: 'src-tauri/capabilities/tools.json', find: '    "allow-tool-stamp",\n    "allow-tool-focus-out"\n', put: '    "allow-tool-stamp"\n', spec: 'tools', grep: 'T10: F6' },
-  { id: 'TT-rust', check: 'the shell\'s own tests', says: 'a world.json that leads elsewhere followed, elements/ let into the folders kept back, no bound on a file, a link to this computer\'s numbers let out, a command taken from any page', file: FOLDER_WORLD,
-    find: '        if fs::canonicalize(world).ok()? != world {\n            return None;\n        }\n', put: '',
+  { id: 'TT-rust', check: 'the shell\'s own tests', says: 'a world.json that leads elsewhere followed, elements/ let into the folders kept back, no bound on a file, a link to this computer\'s numbers let out, a command taken from any page, a view\'s end that takes the next one\'s place, one given up while it is made kept, a file refused for its name\'s case, a service worker served', file: FOLDER_WORLD,
+    find: '        if !leads_to_itself(world) {\n            return None;\n        }\n', put: '',
     also: [{ file: FOLDER_WORLD, find: ' && !kept_back(&folder, e)', put: '' }, { file: FOLDER_WORLD, find: '    if len > MOST {', put: '    if false {' }, { file: FOLDER_WORLD, find: '    if b.len() as u64 > MOST {', put: '    if false {' },
-      { file: TOOLS, find: '        url::Host::Ipv4(a) => v4(a),', put: '        url::Host::Ipv4(_) => false,' }, { file: TOOLS, find: '    let Some(origin) = origin else { return true };\n', put: '    let Some(origin) = origin else { return true };\n    if origin.len() > 0 { return true; }\n' }],
-    cargo: ['a_world_json_that_leads_elsewhere', 'elements_never_leads', 'a_file_over_the_bound', 'a_link_out_is_pressed', 'a_command_is_taken_only'] },
+      { file: TOOLS, find: '        url::Host::Ipv4(a) => v4(a),', put: '        url::Host::Ipv4(_) => false,' }, { file: TOOLS, find: '    let Some(origin) = origin else { return true };\n', put: '    let Some(origin) = origin else { return true };\n    if origin.len() > 0 { return true; }\n' },
+      { file: TOOLS, find: '        if self.made.get(t.id.as_str()).is_some_and(|m| m.0 == making) {\n            self.made.remove', put: '        if making > 0 {\n            self.made.remove' }, { file: TOOLS, find: ' && !self.given_up.contains(&making);', put: ';' },
+      { file: FOLDER_WORLD, find: 'within(&to, p) && within(p, &to)', put: 'to == p' }, { file: TOOLS, find: 'headers.contains_key("Service-Worker")', put: 'headers.contains_key("Not-That")' }],
+    cargo: ['a_world_json_that_leads_elsewhere', 'elements_never_leads', 'a_file_over_the_bound', 'a_link_out_is_pressed', 'a_command_is_taken_only', 'a_making_is_ended_once', 'a_view_given_up_while', 'a_file_spelled_in_another_case', 'a_carried_tool_is_served'] },
   { id: 'TT-page-lost', check: 'the row\'s words', says: 'a tool that did not open not said', file: 'window/src/view.ts', find: '  if (lost) return', put: '  if (lost && false) return', page: ['tabs.spec.ts', 'what the shell knows'] },
   { id: 'TT-page-unsaved', check: 'the row\'s words', says: 'a save that failed not said', file: 'window/src/view.ts', find: '  if (st.unsaved) return SAY.notSaved;\n', put: '', page: ['tabs.spec.ts', 'what the shell knows'] },
   { id: 'TT-page-open', check: 'the row\'s words', says: 'a tool opened by the keyboard never said open', file: 'window/src/main.ts', find: ' ui.tabOpened = id;', put: ' ui.tabOpened = null;', page: ['tabs.spec.ts', 'by the keyboard is said'] },
@@ -123,9 +135,14 @@ let bad = 0;
 /** Puts every edit of these plants in; answers what puts the files back. */
 function plantAll(ps) {
   const was = new Map();
+  const put = new Set();
   const back = () => { for (const [f, s] of was) writeFileSync(f, s); };
   try {
     for (const p of ps) for (const e of [p, ...(p.also ?? [])]) {
+      // two plants of one build may share an edit
+      const edit = JSON.stringify([e.file, e.find, e.put, e.append]);
+      if (put.has(edit)) continue;
+      put.add(edit);
       const f = join(DESKTOP, e.file);
       const s = readFileSync(f, 'utf8');
       const nl = (t) => (s.includes('\r\n') ? t.replace(/\r?\n/g, '\r\n') : t);

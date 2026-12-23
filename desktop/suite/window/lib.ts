@@ -170,6 +170,22 @@ public static class OwWin {
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr v);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [StructLayout(LayoutKind.Explicit, Size=40)] public struct INPUT { [FieldOffset(0)] public uint type; [FieldOffset(8)] public ushort vk; [FieldOffset(12)] public uint flags; }
+  [DllImport("user32.dll")] public static extern uint SendInput(uint n, INPUT[] i, int size);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  // one key pressed and let go as a keyboard does it, only while this window is the one in front
+  public static string Key(IntPtr top, ushort vk) {
+    if (GetForegroundWindow() != top) return "not in front";
+    var i = new INPUT[2]; i[0].type = i[1].type = 1; i[0].vk = i[1].vk = vk; i[1].flags = 2;
+    return SendInput(2, i, 40) == 2 ? "sent" : "refused";
+  }
+  // the topmost view laid exactly on this rectangle, shown or hidden: its window asked to end
+  public static void EndView(IntPtr top, int x, int y, int w, int h) {
+    IntPtr view = IntPtr.Zero; var origin = new POINT(); ClientToScreen(top, ref origin);
+    EnumChildWindows(top, (c, l) => { RECT r; GetWindowRect(c, out r);
+      if (view == IntPtr.Zero && GetParent(c) == top && r.L - origin.X == x && r.T - origin.Y == y && r.R - r.L == w && r.B - r.T == h) view = c; return true; }, IntPtr.Zero);
+    PostMessage(view, 0x0010, IntPtr.Zero, IntPtr.Zero);
+  }
   public static string Top(uint want) {
     string found = "";
     EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == want) {
@@ -230,6 +246,18 @@ export async function watchTurns(hwnd: number, r: { x: number; y: number; width:
   const turns = new Promise<Array<{ shown: boolean; at: number }>>((res) => p.on('close', () => { ready(); res([...out.matchAll(/(shown|hidden) (\d+)/g)].map((m) => ({ shown: m[1] === 'shown', at: Number(m[2]) }))); }));
   await started;
   return { turns };
+}
+
+/** Ends the window of the topmost view on a rectangle and nothing else of it: what is left when a page closes itself. */
+export function endView(hwnd: number, r: { x: number; y: number; width: number; height: number }) {
+  ps(`[OwWin]::EndView([IntPtr]${hwnd}, ${r.x}, ${r.y}, ${r.width}, ${r.height})`);
+}
+/** A key of the keyboard's own (SendInput), to whatever holds the focus; `sent`, or why not. */
+export function realKey(hwnd: number, vk: number): string {
+  return ps(`[OwWin]::Key([IntPtr]${hwnd}, ${vk})`).trim();
+}
+export function frontWindow(): number {
+  return Number(ps('[OwWin]::GetForegroundWindow()').trim());
 }
 
 /** The messages a window gets when it comes to the front (activated, then focused), posted from outside, so a hidden one is told as a shown one is. */

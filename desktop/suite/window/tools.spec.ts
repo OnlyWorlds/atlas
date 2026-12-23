@@ -11,13 +11,13 @@ import { createServer } from 'node:http';
 import { chromium } from 'playwright/test';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { closeWindowOf, PORT, PORT_MAX_MS, sleep, TOOLS_PORT } from '../lib/app';
+import { spawn, spawnSync } from 'node:child_process';
+import { closeWindowOf, NEEDS_VISIBLE, PORT, PORT_MAX_MS, sleep, TOOLS_PORT, VISIBLE } from '../lib/app';
 import { holdFile } from '../lib/hold';
 import { DESKTOP, readLaunch } from '../lib/launch-md';
 import { logLines } from '../lib/log-lines';
 import { freshAtlas, gotoWriting } from '../lib/world';
-import { cleanupAll, homeFolder, leaveTools, openWindow, panelState, ready, sandbox, setClientSize, toFront, toolsBrowser, viewRects, watchTurns, windowHandle, type Win } from './lib';
+import { cleanupAll, endView, frontWindow, homeFolder, leaveTools, openWindow, panelState, ready, realKey, sandbox, setClientSize, toFront, toolsBrowser, viewRects, watchTurns, windowHandle, type Win } from './lib';
 
 test.beforeAll(ready);
 test.afterEach(cleanupAll);
@@ -221,24 +221,28 @@ test('T2: a line typed in Atlas with a minute\'s save wait, the tab pressed at o
   expect(await words(lens), 'the control: with no flush the line is not there').not.toContain('SECOND-LINE');
 });
 
-test('a save that ends after its second is followed by a second look', async () => {
+test('a save that hangs is said beside the tabs past its second, and once it lands the tool looks again', async () => {
   const at = await start('late', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
   await at.open('salt');
   await at.press('little-lens');
   const lens = await at.lens();
   await expect(worldName(lens)).toHaveText('Saltmere Isles');
   await at.press('atlas');
-  // Atlas's own store, asked to write 2.5 s after the press
+  // Atlas's own store, asked to write only once it is let go
   await at.w.atlas.evaluate(() => (window as any).__owShell.setLeaveFlush(async () => {
-    await new Promise((r) => setTimeout(r, 2500));
+    await new Promise<void>((r) => { (window as any).__letGo = r; });
     await (window as any).__atlasTestApi.getActiveStore().createElement('character', { name: 'Late Comer' });
     return true;
   }));
-  const from = Date.now();
   await at.press('little-lens');
-  await expect.poll(async () => (await counted(lens)).pills.join(), { timeout: 10000, intervals: [50] }).toContain('4');
-  expect(Date.now() - from).toBeGreaterThan(2400);
-  expect((await counted(lens)).all).toBe(ELEMENTS.length + 1);
+  await expect(rowSays(at)).toHaveText(NOT_SAVED);
+  await isShown(at, 'tool');
+  await sleep(1500);
+  await expect(rowSays(at), 'said all the while').toHaveText(NOT_SAVED);
+  expect((await counted(lens)).all).toBe(ELEMENTS.length);
+  await at.w.atlas.evaluate(() => (window as any).__letGo());
+  await expect(rowSays(at)).toHaveText('');
+  await expect.poll(async () => (await counted(lens)).all).toBe(ELEMENTS.length + 1);
 });
 
 /**
@@ -780,20 +784,20 @@ test('the tool\'s view is laid on Atlas\'s rectangle at every size, on or off, a
 
 // ---- the tools' own browser ----
 
-/** A worker's own page over the debugging port: run a script in it. Looked for in the tools' browser, and in the other two views'. */
-async function inWorker(kind: 'shared_worker' | 'service_worker'): Promise<{ run(expression: string): Promise<any>; close(): void }> {
+/** A shared worker's own page over the debugging port: run a script in it. Looked for in the tools' browser, and in the other two views'. */
+async function inSharedWorker(): Promise<{ run(expression: string): Promise<any>; close(): void }> {
   let ws: WebSocket | null = null;
   for (let i = 0; i < 100 && !ws; i++) {
     for (const port of [TOOLS_PORT, PORT]) {
       const list = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json(), () => []) as Array<{ type: string; url: string; webSocketDebuggerUrl: string }>;
-      const t = list.find((x) => x.type === kind && x.url.startsWith(LENS));
+      const t = list.find((x) => x.type === 'shared_worker' && x.url.startsWith(LENS));
       if (t) { ws = new WebSocket(t.webSocketDebuggerUrl); break; }
     }
     if (!ws) await sleep(100);
   }
-  if (!ws) throw new Error(`no ${kind} over the debugging port`);
+  if (!ws) throw new Error('no shared worker over the debugging port');
   const at = ws;
-  await new Promise<void>((res, rej) => { at.onopen = () => res(); at.onerror = () => rej(new Error(`the ${kind}'s debugging port refused`)); });
+  await new Promise<void>((res, rej) => { at.onopen = () => res(); at.onerror = () => rej(new Error('the worker\'s debugging port refused')); });
   const gone = new Promise<string>((res) => at.addEventListener('close', () => res('no answer: the worker is gone')));
   let n = 0;
   return {
@@ -815,7 +819,7 @@ async function inWorker(kind: 'shared_worker' | 'service_worker'): Promise<{ run
   };
 }
 
-test('a worker of a tool\'s is never taken for another view: each command it sends is refused, and nothing it asks for leaves', async () => {
+test('a worker of a tool\'s is never taken for another view: each command it sends is refused, nothing it asks for leaves, and a service worker is never installed', async () => {
   const at = await start('worker', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
   await at.open('salt');
   await at.press('little-lens');
@@ -843,49 +847,40 @@ test('a worker of a tool\'s is never taken for another view: each command it sen
   server.on('connection', () => heard.push('a connection'));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const site = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  // the tool's own scripts, the worker's first: a service worker is made of whichever runs as one
+  // the tool's own scripts, the one meant for a worker first
   const scripts = readdirSync(join(DESKTOP, 'out', 'tools', 'little-lens', 'assets')).filter((f) => f.endsWith('.js')).sort((a, b) => Number(b.includes('worker')) - Number(a.includes('worker'))).map((f) => '/assets/' + f);
-  const said: Record<string, Record<string, number>> = {};
-  for (const kind of ['shared_worker', 'service_worker'] as const) {
-    const made = await lens.evaluate(async ([kind, scripts]) => {
-      if (kind === 'shared_worker') { (window as any).__w = new SharedWorker(scripts[0], { type: 'module' }); return 'made'; }
-      let why = '';
-      for (const s of scripts) {
-        try { await navigator.serviceWorker.register(s, { type: 'module' }); return 'made'; } catch (e: any) { why = `refused: ${e.message}`; }
-      }
-      return why;
-    }, [kind, scripts] as const);
-    if (made !== 'made') { said[kind] = { [made]: 1 }; continue; }
-    const w = await inWorker(kind);
-    const all: Record<string, number> = {};
-    // with the tool on, then with Atlas on and the tool hidden
-    for (const tab of ['little-lens', 'atlas']) {
-      await at.press(tab);
-      await isShown(at, tab === 'atlas' ? 'atlas' : 'tool');
-      for (const cmd of ['panel_state', 'window_focus_other', 'pick_folder', 'shell_leave', 'panel_stop']) for (let i = 0; i < 10; i++) {
-        const a = `${cmd}: ${await w.run(command(cmd))}`;
-        all[a] = (all[a] ?? 0) + 1;
-      }
+  // no service worker is ever installed, of any script the tool has: each is there for the page, and not for that
+  const service = await lens.evaluate(async (scripts) => {
+    const said: string[] = [];
+    for (const s of ['/', ...scripts]) {
+      const there = (await fetch(s).catch(() => null))?.status ?? 'refused by the policy';
+      for (const type of ['classic', 'module'] as const) said.push(await navigator.serviceWorker.register(s, { type }).then(() => `${s} installed`, (e) => `${s} (there: ${there}) refused: ${e.message}`));
     }
-    all['web: ' + await w.run(`Promise.all([fetch('${site}/?FETCH').then(() => 'sent', () => 'refused'), new Promise((r) => { try { const s = new WebSocket('${site.replace('http', 'ws')}/?SOCKET'); s.onopen = () => r('sent'); s.onerror = () => r('refused'); } catch { r('refused'); } })]).then(String)`)] = 1;
-    // a service worker outlives its page: the tool's view closed, no view of the tool's is left to hear it
-    if (kind === 'service_worker') {
-      void cdp.send('Page.crash').catch(() => {});
-      await expect.poll(async () => (await standing(at)).views, { timeout: 30000, message: 'the tool\'s view is closed' }).toBe(2);
-      for (const cmd of ['panel_state', 'window_focus_other', 'pick_folder', 'panel_stop']) {
-        const a = `${cmd}: ${await Promise.race([w.run(command(cmd)), sleep(5000).then(() => 'no answer in 5 s')])}`;
-        all[`with its view closed, ${a}`] = 1;
-        all[a] = (all[a] ?? 0) + 1;
-      }
+    return { said, installed: (await navigator.serviceWorker.getRegistrations()).length };
+  }, scripts);
+  console.log(`a service worker of a tool's: ${JSON.stringify(service)}`);
+  expect(service.installed).toBe(0);
+  for (const s of service.said) expect(s).toMatch(/refused: .*404/);
+  // a shared worker runs, and is heard as no other view
+  await lens.evaluate((s) => { (window as any).__w = new SharedWorker(s, { type: 'module' }); }, scripts[0]);
+  const w = await inSharedWorker();
+  const said: Record<string, number> = {};
+  // with the tool on, then with Atlas on and the tool hidden
+  for (const tab of ['little-lens', 'atlas']) {
+    await at.press(tab);
+    await isShown(at, tab === 'atlas' ? 'atlas' : 'tool');
+    for (const cmd of ['panel_state', 'window_focus_other', 'pick_folder', 'shell_leave', 'panel_stop']) for (let i = 0; i < 10; i++) {
+      const a = `${cmd}: ${await w.run(command(cmd))}`;
+      said[a] = (said[a] ?? 0) + 1;
     }
-    w.close();
-    said[kind] = all;
   }
+  const sent = await w.run(`Promise.all([fetch('${site}/?FETCH').then(() => 'sent', () => 'refused'), new Promise((r) => { try { const s = new WebSocket('${site.replace('http', 'ws')}/?SOCKET'); s.onopen = () => r('sent'); s.onerror = () => r('refused'); } catch { r('refused'); } })]).then(String)`);
+  w.close();
   await sleep(500);
   server.close();
-  console.log(`a tool's workers, WebView2 ${version}: ${JSON.stringify(said, null, 1)}`);
-  expect(Object.values(said).flatMap((a) => Object.keys(a)).filter((a) => /^\w+: ok/.test(a)), 'answered as another view').toEqual([]);
-  expect(said.shared_worker, 'the worker ran').toHaveProperty('web: refused,refused');
+  console.log(`a tool's shared worker, WebView2 ${version}: ${JSON.stringify(said, null, 1)}`);
+  expect(Object.keys(said).filter((a) => /^\w+: ok/.test(a)), 'answered as another view').toEqual([]);
+  expect(sent, 'the worker ran').toBe('refused,refused');
   expect(heard, 'nothing of the workers\' arrived').toEqual([]);
   // the app still stands as it did
   expect((await panelState(at.w.chrome)).tab).toBe('atlas');
@@ -966,7 +961,7 @@ test('a tool\'s rules are set before its page is asked for', async () => {
 
 /** The windows on the screen that a browser, the app or the system's settings show, by title. */
 function shownWindows(): string[] {
-  const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', "Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.ProcessName -match 'msedge|SystemSettings|ApplicationFrameHost|OnlyWorlds' } | ForEach-Object { \"$($_.ProcessName): $($_.MainWindowTitle)\" }"], { encoding: 'utf8', windowsHide: true });
+  const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', "Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.ProcessName -match 'msedge|SystemSettings|ApplicationFrameHost|CredentialUIBroker|OnlyWorlds' } | ForEach-Object { \"$($_.ProcessName): $($_.MainWindowTitle)\" }"], { encoding: 'utf8', windowsHide: true });
   return r.stdout.split(/\r?\n/).filter(Boolean).sort();
 }
 
@@ -1012,27 +1007,57 @@ test('a tool starts no program of this computer, pressed or not', async () => {
   await expect(worldName(lens)).toHaveText('Saltmere Isles');
 });
 
-test('every permission a tool asks for is denied, and no question is asked', async () => {
-  const at = await start('permissions', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+test('every permission a tool asks for is denied, and no question or chooser is opened', async () => {
+  // a camera and a microphone of the browser's own making: with none, a page is told so before anyone is asked
+  const at = await start('permissions', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, { OW_DESKTOP_TEST_FAKE_MEDIA: '1' });
   await at.open('salt');
   await at.press('little-lens');
   const lens = await at.lens();
   await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  const before = shownWindows();
   const said = await lens.evaluate(async () => {
     const soon = (p: Promise<string>) => Promise.race([p, new Promise<string>((r) => setTimeout(() => r('still asking'), 5000))]);
     const n = navigator as any;
     const out: Record<string, string> = {};
-    out.place = await soon(new Promise((r) => n.geolocation.getCurrentPosition(() => r('given'), (e: any) => r(`refused ${e.code}`))));
     out.notices = await soon(Notification.requestPermission());
     out.midi = await soon(n.requestMIDIAccess({ sysex: true }).then(() => 'given', (e: any) => e.name));
     out.clipboard = await soon(n.clipboard.readText().then(() => 'given', (e: any) => e.name));
-    out.camera = await soon(n.mediaDevices.getUserMedia({ video: true }).then(() => 'given', (e: any) => e.name));
-    out.microphone = await soon(n.mediaDevices.getUserMedia({ audio: true }).then(() => 'given', (e: any) => e.name));
     return out;
   });
-  console.log(`permissions: ${JSON.stringify(said)}`);
-  expect(said).toMatchObject({ place: 'refused 1', notices: 'denied' });
+  // what the page's own header refuses: each asked for by a script after a click of its own
+  const asks: Record<string, string> = {
+    'display-capture': 'navigator.mediaDevices.getDisplayMedia({ video: true })',
+    'publickey-credentials-get': "navigator.credentials.get({ publicKey: { challenge: new Uint8Array(16), userVerification: 'discouraged' } })",
+    'publickey-credentials-create': "navigator.credentials.create({ publicKey: { challenge: new Uint8Array(16), rp: { name: 'x' }, user: { id: new Uint8Array(4), name: 'x', displayName: 'x' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }] } })",
+    usb: 'navigator.usb.requestDevice({ filters: [{ vendorId: 1 }] })',
+    serial: 'navigator.serial.requestPort()',
+    hid: 'navigator.hid.requestDevice({ filters: [] })',
+    bluetooth: 'navigator.bluetooth.requestDevice({ acceptAllDevices: true })',
+    payment: "new PaymentRequest([{ supportedMethods: 'https://pay.example.invalid/' }], { total: { label: 'x', amount: { currency: 'EUR', value: '1.00' } } }).show()",
+    camera: 'navigator.mediaDevices.getUserMedia({ video: true })',
+    microphone: 'navigator.mediaDevices.getUserMedia({ audio: true })',
+    geolocation: 'new Promise((given, refused) => navigator.geolocation.getCurrentPosition(given, refused))',
+  };
+  const cdp = await lens.context().newCDPSession(lens);
+  const answers: Record<string, { allowed: boolean; clicked: boolean; said: string; ms: number }> = {};
+  for (const [name, js] of Object.entries(asks)) {
+    await lens.mouse.click(3, 3);
+    const r = await cdp.send('Runtime.evaluate', { awaitPromise: true, returnByValue: true, userGesture: false, expression: `(async () => {
+      const allowed = document.featurePolicy.allowsFeature('${name}'), clicked = navigator.userActivation.isActive, from = performance.now();
+      const said = await Promise.race([(async () => ${js})().then(() => 'given', (e) => (e.name || 'code ' + e.code) + ': ' + e.message), new Promise((r) => setTimeout(() => r('still asking'), 2000))]);
+      return { allowed, clicked, said, ms: Math.round(performance.now() - from) };
+    })()` });
+    answers[name] = r.result.value;
+  }
+  const after = shownWindows();
+  console.log(`permissions: ${JSON.stringify(said)}\nby the header: ${JSON.stringify(answers, null, 1)}\nwindows: ${JSON.stringify(after)}`);
+  expect(said.notices).toBe('denied');
   for (const [k, v] of Object.entries(said)) expect(['still asking', 'given', 'granted', 'default'], k).not.toContain(v);
+  for (const [k, a] of Object.entries(answers)) {
+    expect(a, k).toMatchObject({ allowed: false, clicked: true });
+    expect(a.said, k).not.toMatch(/^(still asking|given)/);
+  }
+  expect(after, 'no window or question of it').toEqual(before);
 });
 
 // ---- what the row says ----
@@ -1131,6 +1156,136 @@ test('a tool whose process ended is closed, Atlas is back and the row says so; t
   expect(await at.w.atlas.evaluate(() => Boolean((window as any).__atlasTestApi.getActiveStore()))).toBe(true);
 });
 
+/**
+ * Every way a page has to close itself, one after another until its view's window is gone; the way that did
+ * it, or nothing. A page may close itself only while there is no page to go back to, so the history is emptied
+ * over the debugging port.
+ */
+async function closesItself(at: At, lens: Page): Promise<string> {
+  const cdp = await lens.context().newCDPSession(lens);
+  const run = (expression: string) => Promise.race([cdp.send('Runtime.evaluate', { expression }).catch(() => {}), sleep(2000)]);
+  const forget = () => Promise.race([cdp.send('Page.resetNavigationHistory').catch(() => {}), sleep(2000)]);
+  const ways: Array<[string, () => Promise<unknown>]> = [
+    ['its own call', () => run('window.close()')],
+    ['its own call, with nothing to go back to', async () => { await forget(); await run('window.close()'); }],
+    ['a frame\'s call on it', async () => { await forget(); await run("(() => { const f = document.body.appendChild(document.createElement('iframe')); f.contentWindow.close.call(window); f.contentWindow.eval?.('0'); f.contentWindow.top.close(); f.remove(); })()"); }],
+    ['its own call as it starts', async () => {
+      await cdp.send('Page.enable');
+      const { identifier } = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: 'setTimeout(() => window.close(), 500)' });
+      await forget();
+      await Promise.race([lens.reload().catch(() => {}), sleep(5000)]);
+      await sleep(1000);
+      await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier }).catch(() => {});
+    }],
+  ];
+  for (const [way, go] of ways) {
+    await go();
+    await sleep(700);
+    if ((await standing(at)).views < 3) return way;
+  }
+  return '';
+}
+
+test('a tool that calls close stays, whichever way it calls', async () => {
+  const at = await start('stays', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  await isShown(at, 'tool');
+  expect(await closesItself(at, lens)).toBe('');
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  expect([await shown(at), await tabOf(at)]).toEqual(['tool', 'little-lens']);
+});
+
+test('a tool whose window is gone opens again at the next press of its tab, gone while it was on or while it was hidden', async () => {
+  const at = await start('gone', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const opened = async (but?: Page) => {
+    await at.press('little-lens');
+    let p: Page | undefined;
+    await expect.poll(async () => { p = await at.lens(); return p !== but && await worldName(p).innerText({ timeout: 1000 }).catch(() => ''); }, { timeout: 30000 }).toBe('Saltmere Isles');
+    await isShown(at, 'tool');
+    await expect(rowSays(at)).toHaveText('');
+    expect(await tabOf(at)).toBe('little-lens');
+    return p!;
+  };
+  // its window ended from outside, as a page's own close ends it; by that close itself where a build lets it through
+  const goes = async (lens: Page) => {
+    if (process.env.OW_TOOLS_CLOSE_THEMSELVES === '1') {
+      const way = await closesItself(at, lens);
+      console.log(`the tool closed itself by ${way || 'no way'}`);
+      expect(way).not.toBe('');
+    } else endView(windowHandle(at.w.app.pid), (await panelState(at.w.chrome)).rect);
+    await expect.poll(async () => (await standing(at)).views, { message: 'its window is gone' }).toBe(2);
+  };
+  let lens = await opened();
+  await goes(lens);
+  expect(await tabOf(at), 'nobody was told').toBe('little-lens');
+  lens = await opened(lens);
+  await at.press('atlas');
+  await isShown(at, 'atlas');
+  await goes(lens);
+  await opened(lens);
+  await at.press('atlas');
+  await isShown(at, 'atlas');
+});
+
+/** What holds the keyboard, as each view's own page has it, with the debugging port's stand-in for focus off. */
+async function focusOf(p: Page): Promise<{ has: boolean; at: string | null }> {
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+  const r = await p.evaluate(() => ({ has: document.hasFocus(), at: document.activeElement?.getAttribute('data-v') ?? document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName ?? null }));
+  await cdp.detach();
+  return r;
+}
+
+test('the keyboard after a tool that was on has stopped: on its tab when the window is in front, and no window is brought there', async () => {
+  test.skip(!VISIBLE, NEEDS_VISIBLE);
+  const at = await start('keyboard', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  const { chrome, atlas } = at.w;
+  await at.open('salt');
+  const hwnd = windowHandle(at.w.app.pid);
+  const [F6, ENTER, Q] = [0x75, 0x0d, 0x51];
+  const inSearch = async () => {
+    await at.press('little-lens');
+    const p = await at.lens();
+    await expect(worldName(p)).toHaveText('Saltmere Isles', { timeout: 30000 });
+    await isShown(at, 'tool');
+    await p.getByLabel('Search name and description').focus();
+    await expect.poll(() => focusOf(p)).toEqual({ has: true, at: 'Search name and description' });
+    return p;
+  };
+  const crash = async (p: Page) => { const c = await p.context().newCDPSession(p); void c.send('Page.crash').catch(() => {}); await expect(rowSays(at)).toHaveText(NOT_OPEN, { timeout: 30000 }); };
+  const lens = await inSearch();
+  // the control: a key of the keyboard's own reaches the tool
+  expect(realKey(hwnd, Q)).toBe('sent');
+  await expect(lens.getByLabel('Search name and description')).toHaveValue('q');
+  await crash(lens);
+  await expect.poll(async () => ({ chrome: await focusOf(chrome), atlas: (await focusOf(atlas)).has })).toEqual({ chrome: { has: true, at: 'little-lens' }, atlas: false });
+  // and the keys go on from there: to Atlas and back, and the tool opens again
+  expect(realKey(hwnd, F6)).toBe('sent');
+  await expect.poll(async () => [(await focusOf(atlas)).has, (await focusOf(chrome)).has]).toEqual([true, false]);
+  expect(realKey(hwnd, F6)).toBe('sent');
+  await expect.poll(() => focusOf(chrome)).toEqual({ has: true, at: 'little-lens' });
+  expect(realKey(hwnd, ENTER)).toBe('sent');
+  await expect(rowSays(at)).toHaveText('Little Lens is open.', { timeout: 30000 });
+  expect((await focusOf(chrome)).at).toBe('little-lens');
+  // another window in front as the tool stops: it stays there
+  const again = await inSearch();
+  const other = spawn('notepad.exe', [], { stdio: 'ignore' });
+  try {
+    await expect.poll(() => [hwnd, 0].includes(frontWindow()), { message: 'another window is in front' }).toBe(false);
+    const front = frontWindow();
+    await crash(again);
+    await sleep(1500);
+    expect(frontWindow()).toBe(front);
+    expect((await focusOf(chrome)).has).toBe(false);
+  } finally { other.kill(); }
+  await sleep(1500);
+  console.log(`the other window closed: in front ${frontWindow() === hwnd ? 'this one' : 'another'}, the app's page ${JSON.stringify(await focusOf(chrome))}, Atlas ${JSON.stringify(await focusOf(atlas))}`);
+});
+
 test('a tool whose page draws nothing for two minutes is closed, and Atlas is back', async () => {
   test.setTimeout(420_000);
   const at = await start('never', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
@@ -1190,6 +1345,31 @@ test('a file held at the tool\'s reading is read again at its next look, though 
   await lens.evaluate(() => (window as any).__owToolLook());
   await lens.waitForTimeout(500);
   expect((await panelState(at.w.chrome)).reads).toBe(reads);
+});
+
+test('a file that can never be read is asked for three times and then left, until the folder changes', async () => {
+  const at = await start('never-read', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const dir = join(at.home, 'salt', 'elements', 'character');
+  const file = (name: string) => join(dir, readdirSync(dir).find((f) => f.startsWith(name))!);
+  const release = await holdFile(file('cleo'));
+  try {
+    await at.press('little-lens');
+    const lens = await at.lens();
+    await expect(worldName(lens)).toHaveText('Saltmere Isles');
+    const reads = async () => (await panelState(at.w.chrome)).reads as number;
+    const lookSix = async () => { for (let i = 0; i < 6; i++) { await lens.evaluate(() => (window as any).__owToolLook()); await sleep(600); } };
+    expect(await reads()).toBe(0);
+    await lookSix();
+    expect(await reads(), 'the first reading, and two again').toBe(2);
+    expect(await counted(lens)).toMatchObject({ all: ELEMENTS.length - 1, files: '1 file could not be read' });
+    // another file changes: read, with the held one asked for three times anew
+    writeFileSync(file('bram'), readFileSync(file('bram'), 'utf8').replace('Bram Holt', 'Bram Holt the Elder'));
+    await lookSix();
+    expect(await reads()).toBe(5);
+    expect(await counted(lens)).toMatchObject({ files: '1 file could not be read' });
+    await expect.poll(() => lens.evaluate(async () => { const a = await (window as any).owHost.world(); return a.files.some((f: any) => f.bytes && new TextDecoder().decode(f.bytes).includes('Bram Holt the Elder')); })).toBe(true);
+  } finally { await release(); }
 });
 
 test('a world in a cloud drive\'s folder, each file with the drive\'s own mark, opens in the tool', async () => {

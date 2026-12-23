@@ -125,6 +125,22 @@ test('a tool opened by the keyboard is said once it is there, one opened by a po
   await expect(said).toHaveText('');
 });
 
+test('a tool that was on has stopped: focus is on its tab, which is the row\'s one stop until the row is left', async ({ page }) => {
+  await open(page, withTools({ tab: 'little-lens' }));
+  await setState(page, withTools({ tab: 'atlas', lost: 'little-lens' }));
+  await page.evaluate(() => (window as any).__owFocusTab('little-lens'));
+  expect(await focused(page)).toBe('little-lens');
+  await expect.poll(() => stops(page)).toEqual(['little-lens']);
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await calls(page, 'panel_tab')).map((c) => c.args.id)).toEqual(['little-lens']);
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Tab');
+  await expect.poll(() => stops(page)).toEqual(['atlas']);
+  // no such tab: nothing moves
+  await page.evaluate(() => (window as any).__owFocusTab('none"]'));
+  expect(await focused(page)).not.toBe('none"]');
+});
+
 test('a pointer\'s press is drawn on at once, and hands focus to the view once it is there', async ({ page }) => {
   await open(page, withTools());
   await delay(page, 'panel_tab', 600);
