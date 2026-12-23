@@ -25,7 +25,7 @@ import { keepSafeStrand } from './keepsafe-strand';
 import { appWords } from '../core/app-words';
 
 const OW_SITE_URL = 'https://onlyworlds.com';
-const OW_TOOLKIT_URL = 'https://onlyworlds.github.io';
+const OW_TOOLKIT_URL = 'https://docs.onlyworlds.com';
 const OW_GITHUB_URL = 'https://github.com/OnlyWorlds';
 const OW_SDK_URL = 'https://www.npmjs.com/package/@onlyworlds/sdk';
 const OW_API_URL = 'https://www.onlyworlds.com/api/v2/docs';

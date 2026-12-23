@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.126.3',
+    date: '2026-12-23',
+    theme: 'Atlas reads one more shape an AI assistant gives',
+    entries: [
+      {
+        id: 'entries-with-a-type',
+        title: 'A list where each entry says its own type comes in',
+        body: 'Asked for a world without our prompt, an AI assistant often gives one long list, each entry with a "type" of its own. Atlas used to refuse it. It now sorts the entries by type and shows them for review like any other, and says which ones it leaves out.',
+        tags: ['import'],
+      },
+      {
+        id: 'docs-address',
+        title: 'Links to the documentation go straight there',
+        body: 'More ways to convert, Documentation, AI toolkit and Schema reference open docs.onlyworlds.com without a detour.',
+        tags: ['import'],
+      },
+    ],
+  },
+  {
     version: '1.126.2',
     date: '2026-12-23',
     theme: 'An element deleted in a shared world says so',

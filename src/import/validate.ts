@@ -17,6 +17,7 @@ import { typeName } from '../core/type-words';
 import { fieldLabel } from '@onlyworlds/sdk';
 import { ALL_ELEMENT_TYPES, type Element, type ElementType } from '../core/types';
 import { isUuid, normName } from './normalize';
+import { NO_TYPE } from './parse';
 import type { ParseResult, RawRecord, ValidationIssue } from './types';
 const SPATIAL_SAFE = new Set(['x', 'y', 'z', 'order', 'element_type']);
 // Server bookkeeping stamps. Files in an api-linked world carry these, so
@@ -38,6 +39,17 @@ export function validatePayload(parsed: ParseResult, existing: Element[] = []): 
   if (!parsed.ok) return issues;
 
   for (const bucket of parsed.unknownBuckets) {
+    if (bucket === NO_TYPE) {
+      issues.push({
+        path: 'elements',
+        field: 'type',
+        value: undefined,
+        issue: 'An entry says no type, so it is left out',
+        expected: `One of: ${VALID_TYPE_LIST}`,
+        suggestion: 'Give each entry a "type", such as "character".',
+      });
+      continue;
+    }
     issues.push({
       path: bucket,
       field: bucket,
