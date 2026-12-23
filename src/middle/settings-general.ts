@@ -35,7 +35,7 @@ export function renderGeneralTab(): string {
       <p class="atlas-settings-hint">Atlas v${pkg.version}: the OnlyWorlds world browser and editor. ${import.meta.env.VITE_ATLAS_SHELL ? appWords('general.worldsLive') : hasFolderMode() ? 'Your worlds live as files, in a folder on your drive or in this browser' : 'Your worlds live as files in this browser'}; syncing with onlyworlds.com is optional.</p>
       <div class="atlas-settings-row">
         <a class="atlas-settings-link" href="https://onlyworlds.com" target="_blank" rel="noopener">onlyworlds.com</a>
-        <a class="atlas-settings-link" href="https://onlyworlds.github.io" target="_blank" rel="noopener">Documentation</a>
+        <a class="atlas-settings-link" href="https://docs.onlyworlds.com" target="_blank" rel="noopener">Documentation</a>
       </div>
     </section>
     <section class="atlas-settings-section" data-role="help-feedback">

@@ -54,7 +54,7 @@ type Mode = 'new' | 'merge';
  * Where the ways to convert notes with an AI are written up: the docs' AI
  *  page, not the toolkit repo (Titus, 2026-10-09); the bare form, as the URL contract and the docs write it (2026-10-09).
  */
-const OW_AI_DOCS_URL = 'https://onlyworlds.github.io/docs/development/ai';
+const OW_AI_DOCS_URL = 'https://docs.onlyworlds.com/docs/development/ai';
 
 /**
  * IE7: a minimal valid full-world export. Doubles as format documentation —
@@ -352,6 +352,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   function ingest(pastedOrRead: string, sourceLabel: string): void {
     lastIngest = { text: pastedOrRead, sourceLabel, pasted: sourceLabel === 'The pasted text' };
     errorEl.hidden = true;
+    window.clearTimeout(liveTimer); // the box's own word, still on its way, would come back under the review
     // A reply copied with its code fence loads as the JSON inside it.
     const text = jsonTextOf(pastedOrRead);
     let raw: unknown;
@@ -383,6 +384,10 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       ? result.world.name.trim()
       : 'Imported world';
     renderReview();
+    // It opens under the box, below what a laptop or a phone shows: brought up whole, its button with it, or
+    // from its head when it is taller than the page.
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    reviewMount.firstElementChild?.scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
   }
 
   function clearLoaded(): void {

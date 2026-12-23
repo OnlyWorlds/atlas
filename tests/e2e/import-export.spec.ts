@@ -112,6 +112,23 @@ test('import as new opens the world with its own details, not only a name', asyn
   await expect(page.locator('.atlas-home-world-description')).toHaveText('The Glanton gang rides.');
 });
 
+test('a long paste, loaded at once: the review comes up whole, its button with it, at a laptop and a phone', async ({ page }) => {
+  await setupWorld(page);
+  const long = { ...FULL_WORLD, Location: Array.from({ length: 60 }, (_, i) => ({ name: `Place ${i}`, description: 'A place on the road, and what is there.' })) };
+  await openImport(page);
+  for (const size of [{ width: 1366, height: 650 }, { width: 390, height: 664 }]) {
+    await page.setViewportSize(size);
+    await page.fill('[data-role="paste"]', JSON.stringify(long, null, 2));
+    await page.click('[data-action="load"]');
+    await expect(page.locator('[data-action="import"]')).toBeInViewport({ ratio: 1 });
+    // and it stays: the box's line about the paste, due 400 ms after it, does not come back and push it down
+    await page.waitForTimeout(700);
+    await expect(page.locator('.atlas-import-live')).toBeHidden();
+    await expect(page.locator('[data-action="import"]')).toBeInViewport({ ratio: 1 });
+    await page.click('[data-action="clear"]');
+  }
+});
+
 test('import as new into this browser: the where-step lands a browser world, and Cancel imports nothing', async ({ page }) => {
   await setupWorld(page);
   await openImport(page);

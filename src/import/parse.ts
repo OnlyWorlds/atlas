@@ -1,7 +1,7 @@
 /**
  * Parse + detect an import payload. Pure; takes already-JSON-parsed data.
  *
- * THREE recognized shapes (DESIGN_IMPORT.md "Format model"):
+ * FOUR recognized shapes (DESIGN_IMPORT.md "Format model"):
  *
  *   1. keel world-export ENVELOPE — `{format:"onlyworlds-world-export",
  *      schema_version, world:{id,...}, elements:{ <type>: [...] }}`. What
@@ -12,6 +12,9 @@
  *      (Titus, 2026-07-23) so files from the old exporter still import.
  *   3. loose type-keyed lists — `{Character:[...]}` (no World). AI-assistant
  *      output; targets the current world.
+ *   4. a list of entries that each say their own type, `[{type:"character",
+ *      name:...}, ...]`, alone or as `elements` (with or without a world
+ *      block). What an AI assistant gives without Atlas's prompt.
  *
  * Bucket keys are PascalCase in OW exports and lowercase in atlas's type union,
  * so we always lowercase before testing membership. Envelope detection runs
@@ -221,14 +224,45 @@ function parseEnvelope(
   return { ok: true, format: 'full-world', envelope: true, world, byType, unknownBuckets, totalElements: total };
 }
 
+/** Where a list's entries that name no type are set aside (`unknownBuckets`). */
+export const NO_TYPE = '(no type)';
+
+/**
+ * Shape 4: each entry goes to the type it names. One that names no type, or a type OnlyWorlds does not have, is
+ * set aside by that name for the review to say. Null when no entry names a type OnlyWorlds has: not this shape.
+ */
+function parseTypedList(list: unknown[], world: RawRecord | undefined): ParseResult | null {
+  const byType = new Map<ElementType, RawRecord[]>();
+  const aside = new Set<string>();
+  let total = 0;
+  for (const entry of list) {
+    const said = isRecord(entry) && typeof entry.type === 'string' ? entry.type.trim() : '';
+    const type = said.toLowerCase();
+    if (!isRecord(entry) || !TYPE_SET.has(type)) { aside.add(said || NO_TYPE); continue; }
+    const at = byType.get(type as ElementType) ?? [];
+    at.push(readListMarks(type as ElementType, entry));
+    byType.set(type as ElementType, at);
+    total++;
+  }
+  if (total === 0) return null;
+  return { ok: true, format: world ? 'full-world' : 'loose', ...(world ? { world } : {}), byType, unknownBuckets: [...aside], totalElements: total };
+}
+
 export function parsePayload(data: unknown): ParseResult {
   const byType = new Map<ElementType, RawRecord[]>();
   const unknownBuckets: string[] = [];
 
+  if (Array.isArray(data)) {
+    const typed = parseTypedList(data, undefined);
+    if (typed) return typed;
+  }
+
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     return {
       ok: false,
-      error: 'Expected a JSON object with element-type keys (e.g. {"Character": [...]}).',
+      error: Array.isArray(data)
+        ? 'This is a list, and no entry in it names a type OnlyWorlds has. Each needs a "type", such as "character", or put them in lists by type: {"Character": [...]}.'
+        : 'Expected a JSON object with element-type keys (e.g. {"Character": [...]}).',
       byType,
       unknownBuckets,
       totalElements: 0,
@@ -237,7 +271,13 @@ export function parsePayload(data: unknown): ParseResult {
 
   const obj = data as Record<string, unknown>;
 
-  // Shape 1: the keel world-export envelope. Detected first — its `world` and
+  // Shape 4 under `elements`: before the envelope, whose `elements` is lists by type, never one list.
+  if (Array.isArray(obj.elements)) {
+    const typed = parseTypedList(obj.elements, isRecord(obj.World) ? obj.World : isRecord(obj.world) ? obj.world : undefined);
+    if (typed) return typed;
+  }
+
+  // Shape 1: the keel world-export envelope. Detected before the two below — its `world` and
   // `elements` keys are not element types, so the root-key scan below would
   // bucket them as unknown and report the file unrecognizable.
   if (isExportEnvelope(obj)) {
