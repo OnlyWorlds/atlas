@@ -2,7 +2,8 @@
 //! is a web view of its own (`tool-<id>`), at an origin of its own, its built page carried in the
 //! program (`tools.json`, scripts/tools.mjs), laid on Atlas's rectangle. It is made at the first press
 //! of its tab, hidden while another tab is on, and kept until the app closes. It reaches three
-//! commands, none with an argument, and its policy lets no request out.
+//! commands, none with an argument, and its policy lets no request out. The tools share a browser of
+//! their own, apart from Atlas's and the app's page's, and it looks up no name.
 //!
 //! Windows only: Linux's overlay holds exactly two views, and a link's "did the person press it" is
 //! WebView2's. Elsewhere `tools()` is empty: no scheme, no view, and the row is drawn as it was.
@@ -284,15 +285,36 @@ pub fn look_again(app: &AppHandle) {
 /// Each press is numbered as it reaches the shell, on the one thread that takes the page's commands in
 /// the order it sent them: the async commands themselves begin in any order when several come at once
 /// (they do while the first press makes a view), and the last press is the one that holds.
+///
+/// And a command is the shell's to answer only when the page of the view it arrived by sent it
+/// (`from_its_own_page`): every command of the app's own passes here first.
 pub fn in_order(all: impl Fn(tauri::ipc::Invoke<Wry>) -> bool + Send + Sync + 'static) -> impl Fn(tauri::ipc::Invoke<Wry>) -> bool + Send + Sync + 'static {
     move |invoke| {
         let m = &invoke.message;
+        if !from_its_own_page(m.webview_ref().label(), m.headers().get("Origin")) {
+            invoke.resolver.reject(no("not_allowed", "This command is not allowed from another page."));
+            return true;
+        }
         if let ("panel_tab", tauri::ipc::InvokeBody::Json(v)) = (m.command(), m.payload()) {
             if let Some(id) = v.get("id").and_then(Value::as_str) {
                 core(m.webview_ref().app_handle()).number(id);
             }
         }
         all(invoke)
+    }
+}
+
+/// Whether the page that sent a command is its view's own. Tauri names the sender by the view a request
+/// was raised on, and WebView2 may raise a worker's on another view of the same profile, so the request's
+/// own origin is read too. A message with none came by the view's own channel (`window.ipc`), which no
+/// worker has.
+fn from_its_own_page(label: &str, origin: Option<&tauri::http::HeaderValue>) -> bool {
+    let Some(origin) = origin else { return true };
+    let Some(u) = origin.to_str().ok().and_then(|o| Url::parse(o).ok()) else { return false };
+    match label {
+        ATLAS => shell::is_app_origin(&u),
+        CHROME => shell::is_window_origin(&u),
+        _ => tools().iter().any(|t| t.label() == label && shell::of_origin(&u, &t.origin())),
     }
 }
 
@@ -454,17 +476,20 @@ pub fn outside(width: i64) -> i32 {
     -(width as i32) - 100
 }
 
+/// Made on an empty page, and sent to the tool's own only once its rules are set: a filter set after the
+/// first navigation began could miss that page's first requests.
 fn make(app: &AppHandle, t: &'static Tool) -> tauri::Result<()> {
     let window = app.get_window(WINDOW).ok_or(tauri::Error::WindowNotFound)?;
     let r = panel(app).rect();
-    let view = tauri::webview::WebviewBuilder::new(t.label(), WebviewUrl::CustomProtocol(t.page()))
+    let view = tauri::webview::WebviewBuilder::new(t.label(), WebviewUrl::External(Url::parse("about:blank").expect("the empty page")))
         .initialization_script_for_all_frames(shell::STRIP_JS)
         .initialization_script_for_all_frames(SHUT_JS.replace(TOOL_ORIGIN_MARK, &t.origin()))
         .initialization_script(TOOL_JS.replace(TOOL_ORIGIN_MARK, &t.origin()))
         .disable_drag_drop_handler()
-        // the other two views' web view environment
-        .data_directory(boot().data_dir.clone())
-        .additional_browser_args(&shell::browser_args())
+        // a browser of the tools' own, never the other two views': WebView2 raises a worker's request on any
+        // view of its profile, so in a shared one a tool's worker could be heard by Atlas's view or the app's page
+        .data_directory(boot().data_dir.join("tools"))
+        .additional_browser_args(&shell::tools_browser_args())
         // the app's own ground until the page has drawn, never white
         .background_color(tauri::webview::Color(4, 6, 10, 255))
         .focused(false)
@@ -485,8 +510,8 @@ fn make(app: &AppHandle, t: &'static Tool) -> tauri::Result<()> {
         let _ = view.close();
         return Err(tauri::Error::WebviewNotFound);
     }
-    let _ = view;
-    Ok(())
+    shell::log_navigation("tool-rules-set", &t.page());
+    view.navigate(t.page())
 }
 
 /// Where a link out of a tool goes: an `http` or `https` address the person pressed, and never this
@@ -640,6 +665,25 @@ mod tests {
         // one that was not numbered on its way is the newest
         let n = c.begin("a");
         assert!(n == 5 && c.newest(n));
+    }
+
+    #[test]
+    fn a_command_is_taken_only_from_the_page_of_its_own_view() {
+        let h = |o: &str| tauri::http::HeaderValue::from_str(o).unwrap();
+        let (atlas, chrome, tool) = (h(shell::app_origin()), h(shell::window_origin()), h(&lens().origin()));
+        assert!(from_its_own_page(ATLAS, Some(&atlas)) && from_its_own_page(CHROME, Some(&chrome)));
+        // the channel that is the view's own carries no origin
+        assert!(from_its_own_page(ATLAS, None) && from_its_own_page(CHROME, None));
+        for (label, other) in [(ATLAS, &tool), (CHROME, &tool), (ATLAS, &chrome), (CHROME, &atlas), ("tool-little-lens", &atlas), ("tool-other", &tool), ("aux-1", &atlas)] {
+            assert!(!from_its_own_page(label, Some(other)), "{label} {other:?}");
+        }
+        for bad in ["null", "", "https://example.com", "http://tauri.localhost:81", "http://tauri.localhost.example.com"] {
+            assert!(!from_its_own_page(ATLAS, Some(&h(bad))), "{bad}");
+        }
+        // where this build carries the tool, its own page's commands are taken
+        if tools().iter().any(|t| t.label() == "tool-little-lens") {
+            assert!(from_its_own_page("tool-little-lens", Some(&tool)));
+        }
     }
 
     #[test]

@@ -41,7 +41,7 @@ pub fn window_origin() -> &'static str {
 }
 
 /// The same scheme and host as `origin`, and no port.
-fn of_origin(u: &Url, origin: &str) -> bool {
+pub fn of_origin(u: &Url, origin: &str) -> bool {
     let Ok(o) = Url::parse(origin) else { return false };
     u.scheme() == o.scheme() && u.host_str() == o.host_str() && u.port().is_none()
 }
@@ -425,16 +425,40 @@ pub fn is_window_origin(u: &Url) -> bool {
     of_origin(u, window_origin())
 }
 
-/// The browser arguments every view of the window shares, so they share one web view environment and its one
-/// debugging port (§2b): Tauri's own defaults, the test build's port added (P8c).
+/// Tauri's own defaults.
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+
+/// The browser arguments Atlas's view and the app's page share, so they share one web view environment and
+/// its one debugging port (§2b): the defaults, the test build's port added (P8c).
 pub fn browser_args() -> String {
     #[allow(unused_mut)]
-    let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+    let mut args = String::from(BROWSER_ARGS);
     #[cfg(feature = "test-build")]
     if let Some(p) = boot().debug_port {
         args.push_str(&format!(" --remote-debugging-port={p}"));
     }
     args
+}
+
+/// The tools' browser is another one, with a data folder of its own (`tools.rs`): these arguments let it
+/// look up no name, so none leaves the computer in a question to a name server. The test build's port is
+/// the next one, and `OW_DESKTOP_TEST_NET_LOG` names a file for this browser's own network log.
+pub fn tools_browser_args() -> String {
+    #[allow(unused_mut)]
+    let mut args = tools_args();
+    #[cfg(feature = "test-build")]
+    {
+        if let Some(p) = boot().debug_port {
+            args.push_str(&format!(" --remote-debugging-port={}", p + 1));
+        }
+        if let Some(f) = test_env("OW_DESKTOP_TEST_NET_LOG") {
+            args.push_str(&format!(" --log-net-log=\"{f}\""));
+        }
+    }
+    args
+}
+fn tools_args() -> String {
+    format!("{BROWSER_ARGS} --host-resolver-rules=\"MAP * ~NOTFOUND\"")
 }
 
 /// The owner's run 1, S3: the first window fits the work area (`rcWork`) of the monitor it opens on,
@@ -1584,6 +1608,11 @@ fn explorer_path(verbatim: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tools_browser_has_the_shells_arguments_and_looks_up_no_name() {
+        assert_eq!(tools_args(), format!("{BROWSER_ARGS} --host-resolver-rules=\"MAP * ~NOTFOUND\""));
+    }
 
     #[test]
     fn origins_follow_tauris_rule_on_each_system() {
