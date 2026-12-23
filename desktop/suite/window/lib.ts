@@ -179,6 +179,18 @@ public static class OwWin {
     var i = new INPUT[2]; i[0].type = i[1].type = 1; i[0].vk = i[1].vk = vk; i[1].flags = 2;
     return SendInput(2, i, 40) == 2 ? "sent" : "refused";
   }
+  [StructLayout(LayoutKind.Sequential)] public struct GUI { public int size, flags; public IntPtr active, focus, capture, menu, move, caret; public RECT r; }
+  [DllImport("user32.dll")] public static extern bool GetGUIThreadInfo(uint thread, ref GUI g);
+  // what the system has given the keyboard to: which of the window's views (topmost first) and of how many,
+  // the window itself, no window at all, or another program's
+  public static string Holder(IntPtr top) {
+    var views = new List<IntPtr>();
+    EnumChildWindows(top, (h, l) => { if (GetParent(h) == top) views.Add(h); return true; }, IntPtr.Zero);
+    var g = new GUI(); g.size = Marshal.SizeOf(typeof(GUI)); uint pid;
+    if (!GetGUIThreadInfo(GetWindowThreadProcessId(GetForegroundWindow(), out pid), ref g) || g.focus == IntPtr.Zero) return "none";
+    for (var h = g.focus; h != IntPtr.Zero; h = GetParent(h)) { if (h == top) return "window"; if (views.Contains(h)) return views.IndexOf(h) + " " + views.Count; }
+    return "another";
+  }
   // the topmost view laid exactly on this rectangle, shown or hidden: its window asked to end
   public static void EndView(IntPtr top, int x, int y, int w, int h) {
     IntPtr view = IntPtr.Zero; var origin = new POINT(); ClientToScreen(top, ref origin);
@@ -255,6 +267,11 @@ export function endView(hwnd: number, r: { x: number; y: number; width: number; 
 /** A key of the keyboard's own (SendInput), to whatever holds the focus; `sent`, or why not. */
 export function realKey(hwnd: number, vk: number): string {
   return ps(`[OwWin]::Key([IntPtr]${hwnd}, ${vk})`).trim();
+}
+/** What the system has given the keyboard to; a page's own word of it can be old. The views lie as they were made: the app's page, Atlas, the tool on top. */
+export function keyboardAt(hwnd: number): string {
+  const [i, n] = ps(`[OwWin]::Holder([IntPtr]${hwnd})`).trim().split(' ');
+  return n === undefined ? i : ['the row', 'Atlas', 'the tool'][Number(n) - 1 - Number(i)] ?? `view ${i} of ${n}`;
 }
 export function frontWindow(): number {
   return Number(ps('[OwWin]::GetForegroundWindow()').trim());

@@ -17,7 +17,7 @@ import { holdFile } from '../lib/hold';
 import { DESKTOP, readLaunch } from '../lib/launch-md';
 import { logLines } from '../lib/log-lines';
 import { freshAtlas, gotoWriting } from '../lib/world';
-import { cleanupAll, endView, frontWindow, homeFolder, leaveTools, openWindow, panelState, ready, realKey, sandbox, setClientSize, toFront, toolsBrowser, viewRects, watchTurns, windowHandle, type Win } from './lib';
+import { cleanupAll, endView, frontWindow, homeFolder, keyboardAt, leaveTools, openWindow, panelState, ready, realKey, sandbox, setClientSize, toFront, toolsBrowser, viewRects, watchTurns, windowHandle, type Win } from './lib';
 
 test.beforeAll(ready);
 test.afterEach(cleanupAll);
@@ -1231,29 +1231,24 @@ test('a tool whose window is gone opens again at the next press of its tab, gone
   await isShown(at, 'atlas');
 });
 
-/** What holds the keyboard, as each view's own page has it, with the debugging port's stand-in for focus off. */
-async function focusOf(p: Page): Promise<{ has: boolean; at: string | null }> {
-  const cdp = await p.context().newCDPSession(p);
-  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
-  const r = await p.evaluate(() => ({ has: document.hasFocus(), at: document.activeElement?.getAttribute('data-v') ?? document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName ?? null }));
-  await cdp.detach();
-  return r;
-}
+/** Where focus is in a page, by its tab, its name or its tag. */
+const focusIn = (p: Page) => p.evaluate(() => document.activeElement?.getAttribute('data-v') ?? document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName ?? null);
 
 test('the keyboard after a tool that was on has stopped: on its tab when the window is in front, and no window is brought there', async () => {
   test.skip(!VISIBLE, NEEDS_VISIBLE);
   const at = await start('keyboard', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
-  const { chrome, atlas } = at.w;
+  const { chrome } = at.w;
   await at.open('salt');
   const hwnd = windowHandle(at.w.app.pid);
   const [F6, ENTER, Q] = [0x75, 0x0d, 0x51];
+  const holds = (who: string) => expect.poll(() => keyboardAt(hwnd), { message: `the keyboard is ${who}'s` }).toBe(who);
   const inSearch = async () => {
     await at.press('little-lens');
     const p = await at.lens();
     await expect(worldName(p)).toHaveText('Saltmere Isles', { timeout: 30000 });
     await isShown(at, 'tool');
+    await holds('the tool');
     await p.getByLabel('Search name and description').focus();
-    await expect.poll(() => focusOf(p)).toEqual({ has: true, at: 'Search name and description' });
     return p;
   };
   const crash = async (p: Page) => { const c = await p.context().newCDPSession(p); void c.send('Page.crash').catch(() => {}); await expect(rowSays(at)).toHaveText(NOT_OPEN, { timeout: 30000 }); };
@@ -1261,16 +1256,20 @@ test('the keyboard after a tool that was on has stopped: on its tab when the win
   // the control: a key of the keyboard's own reaches the tool
   expect(realKey(hwnd, Q)).toBe('sent');
   await expect(lens.getByLabel('Search name and description')).toHaveValue('q');
+  // no focus of an earlier press's left in the app's page
+  await chrome.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await crash(lens);
-  await expect.poll(async () => ({ chrome: await focusOf(chrome), atlas: (await focusOf(atlas)).has })).toEqual({ chrome: { has: true, at: 'little-lens' }, atlas: false });
+  await holds('the row');
+  expect(await focusIn(chrome)).toBe('little-lens');
   // and the keys go on from there: to Atlas and back, and the tool opens again
   expect(realKey(hwnd, F6)).toBe('sent');
-  await expect.poll(async () => [(await focusOf(atlas)).has, (await focusOf(chrome)).has]).toEqual([true, false]);
+  await holds('Atlas');
   expect(realKey(hwnd, F6)).toBe('sent');
-  await expect.poll(() => focusOf(chrome)).toEqual({ has: true, at: 'little-lens' });
+  await holds('the row');
+  expect(await focusIn(chrome)).toBe('little-lens');
   expect(realKey(hwnd, ENTER)).toBe('sent');
   await expect(rowSays(at)).toHaveText('Little Lens is open.', { timeout: 30000 });
-  expect((await focusOf(chrome)).at).toBe('little-lens');
+  await holds('the row');
   // another window in front as the tool stops: it stays there
   const again = await inSearch();
   const other = spawn('notepad.exe', [], { stdio: 'ignore' });
@@ -1280,10 +1279,10 @@ test('the keyboard after a tool that was on has stopped: on its tab when the win
     await crash(again);
     await sleep(1500);
     expect(frontWindow()).toBe(front);
-    expect((await focusOf(chrome)).has).toBe(false);
+    expect(keyboardAt(hwnd)).toBe('another');
   } finally { other.kill(); }
   await sleep(1500);
-  console.log(`the other window closed: in front ${frontWindow() === hwnd ? 'this one' : 'another'}, the app's page ${JSON.stringify(await focusOf(chrome))}, Atlas ${JSON.stringify(await focusOf(atlas))}`);
+  console.log(`the other window closed: ${frontWindow() === hwnd ? 'this one' : 'another'} in front, the keyboard at ${keyboardAt(hwnd)}`);
 });
 
 test('a tool whose page draws nothing for two minutes is closed, and Atlas is back', async () => {
@@ -1359,9 +1358,9 @@ test('a file that can never be read is asked for three times and then left, unti
     await expect(worldName(lens)).toHaveText('Saltmere Isles');
     const reads = async () => (await panelState(at.w.chrome)).reads as number;
     const lookSix = async () => { for (let i = 0; i < 6; i++) { await lens.evaluate(() => (window as any).__owToolLook()); await sleep(600); } };
-    expect(await reads()).toBe(0);
+    // the first reading, and two again: the opening itself may have asked for one of them already
     await lookSix();
-    expect(await reads(), 'the first reading, and two again').toBe(2);
+    expect(await reads()).toBe(2);
     expect(await counted(lens)).toMatchObject({ all: ELEMENTS.length - 1, files: '1 file could not be read' });
     // another file changes: read, with the held one asked for three times anew
     writeFileSync(file('bram'), readFileSync(file('bram'), 'utf8').replace('Bram Holt', 'Bram Holt the Elder'));
