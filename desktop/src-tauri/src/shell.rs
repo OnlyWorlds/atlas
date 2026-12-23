@@ -1207,7 +1207,7 @@ pub fn guard() -> crate::grants::Guard {
     // P18: the install folder is fenced whole only when the exe runs from the installer's own folder;
     // anywhere else (a test exe in place, a bare exe in Downloads) its folder stays grantable, and
     // only an .exe, a .dll, the exe's own file or the service's three files beside it are refused.
-    if runs_installed() {
+    if runs_installed(&exact) {
         app.push(b.install_dir.clone());
         crate::grants::Guard { app, exact, beside_exe: None }
     } else {
@@ -1231,8 +1231,35 @@ fn service_folders() -> Vec<PathBuf> {
 
 /// The folders refused when picked exactly: the home folder and the tops of Desktop, Documents and Downloads.
 fn exact_folders() -> Vec<PathBuf> {
-    let canon = |p: PathBuf| fs::canonicalize(&p).unwrap_or(p);
-    [dirs::home_dir(), dirs::desktop_dir(), dirs::document_dir(), dirs::download_dir()].into_iter().flatten().map(canon).collect()
+    on_disk_in_time(&[dirs::home_dir, dirs::desktop_dir, dirs::document_dir, dirs::download_dir], EXACT_WAIT)
+}
+
+/// How long those folders' drives are waited for. They are asked before the window is there, and Documents
+/// moved to a network drive that went silent must not keep it away.
+const EXACT_WAIT: Duration = Duration::from_secs(2);
+
+/// Each folder as the disk spells it, asked on a thread of its own; as the system names it, where its drive
+/// has not answered by then.
+fn on_disk_in_time(folders: &[fn() -> Option<PathBuf>], wait: Duration) -> Vec<PathBuf> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    for (i, folder) in folders.iter().copied().enumerate() {
+        let tx = tx.clone();
+        let _ = std::thread::Builder::new().spawn(move || {
+            let Some(p) = folder() else { return };
+            let _ = tx.send((i, p.clone()));
+            if let Ok(c) = fs::canonicalize(crate::grants::disk(&p)) {
+                let _ = tx.send((i, c));
+            }
+        });
+    }
+    drop(tx);
+    let until = std::time::Instant::now() + wait;
+    let mut found = vec![None; folders.len()];
+    // it ends when every thread has said its last, or at its time
+    while let Ok((i, p)) = rx.recv_timeout(until.saturating_duration_since(std::time::Instant::now())) {
+        found[i] = Some(p);
+    }
+    found.into_iter().flatten().collect()
 }
 
 /// The installer's folder (P18, §7.4): `%LOCALAPPDATA%\Programs\OnlyWorlds`.
@@ -1396,10 +1423,10 @@ fn install_guard(mut app: Vec<PathBuf>, exact: Vec<PathBuf>, install: Option<Uni
 
 /// Whether this exe runs from the installer's folder: the one its own key records (a folder the
 /// person chose), or, where there is none, the default (gate 2's NOTE-R).
-pub fn runs_installed() -> bool {
+fn runs_installed(exact: &[PathBuf]) -> bool {
     let b = boot();
     let canon = |p: PathBuf| fs::canonicalize(&p).unwrap_or(p);
-    fenced_whole(&b.install_dir, recorded_install_folder().map(canon).as_deref(), install_folder().map(canon).as_deref(), &exact_folders())
+    fenced_whole(&b.install_dir, recorded_install_folder().map(canon).as_deref(), install_folder().map(canon).as_deref(), exact)
 }
 
 /// The rule of `runs_installed`, apart from this machine's facts: whether the exe's folder is
@@ -1635,6 +1662,25 @@ fn explorer_path(verbatim: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Documents on a drive that never answers: the start goes on, with that folder as the system names it.
+    #[test]
+    fn the_start_does_not_wait_for_a_silent_documents_folder() {
+        use crate::grants::dead_drive;
+        let _mine = dead_drive::mine();
+        fn silent() -> Option<PathBuf> {
+            Some(std::env::temp_dir().join("ow-shell-test-silent").join("Documents"))
+        }
+        fn here() -> Option<PathBuf> {
+            Some(std::env::temp_dir().join("."))
+        }
+        dead_drive::set(silent());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(on_disk_in_time(&[silent, || None, here], Duration::from_millis(500))));
+        let found = rx.recv_timeout(Duration::from_secs(20));
+        dead_drive::set(None);
+        assert_eq!(found.expect("it waited for the drive"), [silent().unwrap(), fs::canonicalize(std::env::temp_dir()).unwrap()]);
+    }
 
     #[test]
     fn the_tools_browser_has_the_shells_arguments_and_looks_up_no_name() {
