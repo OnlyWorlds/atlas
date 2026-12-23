@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.126.2',
+    date: '2026-12-23',
+    theme: 'An element deleted in a shared world says so',
+    entries: [
+      {
+        id: 'deleted-in-this-world',
+        title: 'In a shared world, Atlas says when an element was deleted there',
+        body: 'Your copy of a shared world can still hold an element its owner deleted online. Atlas now says it was deleted and who can put it back: the owner, a co-builder or whoever deleted it. It keeps your copy, and sends it again only when you change it, press Retry now or open Atlas again.',
+        tags: ['sync', 'sharing'],
+      },
+    ],
+  },
+  {
     version: '1.126.1',
     date: '2026-12-22',
     theme: 'A copy says when it holds hidden elements',

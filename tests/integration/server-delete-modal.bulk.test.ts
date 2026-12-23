@@ -100,3 +100,12 @@ describe('server-delete review: Delete all locally', () => {
     expect((await folder.getElement('c2'))!.description).toBe('mine');
   });
 });
+
+describe('server-delete review: what Keep promises', () => {
+  it('names who can put one back, and promises no upload to anyone else', async () => {
+    await world();
+    await new ServerDeleteReviewModal(toasts).open();
+    expect($('[data-action="keep"]')!.textContent).toBe('Keep');
+    expect($('.atlas-conflict-hint')!.textContent).toContain("the world's owner, a co-builder or whoever deleted it; otherwise it stays only here");
+  });
+});

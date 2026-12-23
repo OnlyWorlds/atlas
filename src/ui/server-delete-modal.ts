@@ -5,8 +5,8 @@
  * Each row offers two actions:
  *   - `delete locally` — silently remove the local file (no tombstone, the
  *     server already deleted it).
- *   - `keep + re-push` — clear server baseline; next push re-creates the
- *     element on the server.
+ *   - `keep` — clear server baseline; next push asks the server to create it again (refused, 409 `id_deleted`,
+ *     unless the key is the owner's, a co-builder's or whoever deleted it: conv. 206).
  *
  * And the footer one for them all (#122): `Delete all locally` removes every
  * row's copy in one confirmed step. A copy holding edits never synced is
@@ -89,7 +89,8 @@ export class ServerDeleteReviewModal extends BaseModal {
     });
     const hint = document.createElement('p');
     hint.className = 'atlas-conflict-hint';
-    hint.textContent = 'Another tool or another Atlas deleted these on OnlyWorlds. Pick what to do with each.';
+    // One sentence true for every role: the entry can be without one, and a contributor may be who deleted it.
+    hint.textContent = "Another tool or another Atlas deleted these on OnlyWorlds. Pick what to do with each. Atlas asks OnlyWorlds to put back one you keep, which it does for the world's owner, a co-builder or whoever deleted it; otherwise it stays only here.";
     body.appendChild(hint);
 
     body.appendChild(this.renderList());
@@ -124,7 +125,7 @@ export class ServerDeleteReviewModal extends BaseModal {
       </div>
       <div class="atlas-conflict-row-actions">
         <button class="atlas-btn-ghost atlas-btn-danger" data-action="delete-locally" title="Remove this from local; matches the server">Delete locally</button>
-        <button class="atlas-btn-ghost" data-action="keep" title="Keep it here; the next sync puts it back online">Keep + re-push</button>
+        <button class="atlas-btn-ghost" data-action="keep" title="Keep it here, and ask OnlyWorlds to put it back online">Keep</button>
       </div>
     `;
     const box = row.querySelector<HTMLInputElement>('input[data-role="include"]');

@@ -64,6 +64,9 @@ function withoutDoors(record: ServerRecord): ServerRecord {
   return { ...rest } as ServerRecord;
 }
 
+/** keel's own words (`elements/deleted_ids.py` MESSAGE). */
+const KEEL_ID_DELETED = (id: string): string => `The element with id ${id} was deleted from this world. Only the world's owner, a co-builder, or whoever deleted it can put it back. Nothing was written: leave it out, or ask one of them to put it back.`;
+
 export class FakeOwApiClient implements OwApiClient {
   /** Every stamp the fake writes is in keel's form (`./keel-stamp`), whatever clock a suite injects. */
   private clock = keelStampClock(() => new Date().toISOString());
@@ -293,6 +296,7 @@ export class FakeOwApiClient implements OwApiClient {
     // keel checks every type's table: an id this world holds as another type is a 409
     // naming that type, never a twin (the fake made one before 1.124.30).
     const held = this.assignServerIds ? null : this.heldConflict(type, id);
+    if (!held && this.deletedByOthers.has(id)) throw Object.assign(new Error(`API Error 409: ${KEEL_ID_DELETED(id)}`), { status: 409, code: 'id_deleted', param: 'id' });
     // keel's create checks links before the id (`validate_links`, then the holder): a held id whose
     // body names an element keel lacks answers that 400 first. Here for a held id (the lenient fake
     // leaves other creates' links to `strictUpdateLinks`).
@@ -308,6 +312,12 @@ export class FakeOwApiClient implements OwApiClient {
     this.appendUpsert(record);
     return this.served(record);
   }
+
+  /**
+   * Ids this world deleted by a hand other than this key's (keel's `elements/deleted_ids.py`): a create under one
+   * is 409 `id_deleted` for a contributor, and nothing is made. Take an id out: its owner put it back or gave leave.
+   */
+  readonly deletedByOthers = new Set<string>();
 
   /** Every `If-Match` a PATCH carried, in order (apart from `calls`, whose shape the suites assert). */
   ifMatchSent: Array<{ id: string; ifMatch: number }> = [];
@@ -720,7 +730,8 @@ export class FakeOwApiClient implements OwApiClient {
     const batchIds = new Set<string>();
     for (const it of items) {
       const eid = it.element.id;
-      if (typeof eid === 'string') batchIds.add(eid);
+      // keel takes a deleted id out before the links are checked: a sibling that links it is refused too.
+      if (typeof eid === 'string' && !this.deletedByOthers.has(eid)) batchIds.add(eid);
     }
 
     // Validate each item positionally (never throw — produce a per-item
@@ -762,6 +773,10 @@ export class FakeOwApiClient implements OwApiClient {
       } else if (other) {
         anyError = true;
         results.push({ status: 409, id, error: { code: 'id_conflict', message: other.message.replace(/^API Error 409: /, ''), param: 'id' } });
+        wireBodies.push(null);
+      } else if (this.deletedByOthers.has(id) && !this.bucket(it.type).has(id)) {
+        anyError = true;
+        results.push({ status: 409, id, error: { code: 'id_deleted', message: KEEL_ID_DELETED(id), param: 'id' } });
         wireBodies.push(null);
       } else {
         results.push({ status: this.bucket(it.type).has(id) ? 200 : 201, id });
