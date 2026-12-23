@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use tauri::webview::NewWindowResponse;
+use tauri::webview::{NewWindowResponse, PermissionResponse};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Url, Webview, WebviewUrl, Wry};
 use tokio::sync::oneshot;
 
@@ -502,7 +502,9 @@ fn make(app: &AppHandle, t: &'static Tool) -> tauri::Result<()> {
             shell::log_navigation("tool-new", &u);
             NewWindowResponse::Deny
         })
-        .on_download(|_, _| false);
+        .on_download(|_, _| false)
+        // no camera, microphone, place, clipboard or notice, and never the browser's own question for one
+        .on_permission_request(|_, _| PermissionResponse::Deny);
     let view = window.add_child(view, PhysicalPosition::new(outside(r.width), r.y as i32), PhysicalSize::new(r.width.max(1) as u32, r.height.max(1) as u32))?;
     #[cfg(windows)]
     if !own_rules(&view, t) {
@@ -515,11 +517,19 @@ fn make(app: &AppHandle, t: &'static Tool) -> tauri::Result<()> {
 }
 
 /// Where a link out of a tool goes: an `http` or `https` address the person pressed, and never this
-/// computer's own.
+/// computer's own, by name or by number.
 fn link_out(address: &str, pressed: bool) -> Option<Url> {
     let u = Url::parse(address).ok().filter(|u| pressed && matches!(u.scheme(), "http" | "https"))?;
-    let host = u.host_str()?.trim_end_matches('.').to_ascii_lowercase();
-    (host != "localhost" && !host.ends_with(".localhost")).then_some(u)
+    let v4 = |a: std::net::Ipv4Addr| a.is_loopback() || a.is_unspecified();
+    let here = match u.host()? {
+        url::Host::Domain(d) => {
+            let d = d.trim_end_matches('.').to_ascii_lowercase();
+            d == "localhost" || d.ends_with(".localhost")
+        }
+        url::Host::Ipv4(a) => v4(a),
+        url::Host::Ipv6(a) => a.is_loopback() || a.is_unspecified() || a.to_ipv4_mapped().is_some_and(v4),
+    };
+    (!here).then_some(u)
 }
 
 /// WebView2's own word on a new window, which Tauri's handler does not pass on: whether the person
@@ -527,13 +537,15 @@ fn link_out(address: &str, pressed: bool) -> Option<Url> {
 /// view from outside reaches the page. And every request but the tool's own is answered here: a
 /// navigation the shell refuses is still asked of its address while WebView2 waits for the refusal
 /// ("GET HTTP requests may happen, while the host is responding"), which no policy of the page's stops.
-/// False when that hold could not be set. Never called on the main thread, which it waits on.
+/// And no program of this computer is ever started: an address of another program's is cancelled where
+/// WebView2 would ask the person about it.
+/// False when one of the two holds could not be set. Never called on the main thread, which it waits on.
 #[cfg(windows)]
 fn own_rules(view: &Webview, t: &'static Tool) -> bool {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2Controller4, ICoreWebView2_22, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+        ICoreWebView2Controller4, ICoreWebView2_18, ICoreWebView2_22, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
     };
-    use webview2_com::{NewWindowRequestedEventHandler, WebResourceRequestedEventHandler};
+    use webview2_com::{LaunchingExternalUriSchemeEventHandler, NewWindowRequestedEventHandler, WebResourceRequestedEventHandler};
     use windows_core::{w, Interface};
     let (tx, held) = std::sync::mpsc::channel();
     let _ = view.with_webview(move |pv| unsafe {
@@ -555,6 +567,18 @@ fn own_rules(view: &Webview, t: &'static Tool) -> bool {
         }));
         let _ = web.add_NewWindowRequested(&handler, &mut token);
 
+        let launching = LaunchingExternalUriSchemeEventHandler::create(Box::new(|_, args| {
+            let Some(args) = args else { return Ok(()) };
+            args.SetCancel(true)?;
+            let mut uri = windows_core::PWSTR::null();
+            args.Uri(&mut uri)?;
+            if let Ok(u) = Url::parse(&webview2_com::take_pwstr(uri)) {
+                shell::log_navigation("tool-program-refused", &u);
+            }
+            Ok(())
+        }));
+        let no_program = web.cast::<ICoreWebView2_18>().and_then(|w| w.add_LaunchingExternalUriScheme(&launching, &mut token));
+
         // of the view, its frames and its workers; an older WebView2 has the first form alone
         let all_asked = match web.cast::<ICoreWebView2_22>() {
             Ok(all) => all.AddWebResourceRequestedFilterWithRequestSourceKinds(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL),
@@ -570,7 +594,7 @@ fn own_rules(view: &Webview, t: &'static Tool) -> bool {
             }
             Ok(())
         }));
-        let _ = tx.send(all_asked.and_then(|()| web.add_WebResourceRequested(&refuse, &mut token)).is_ok());
+        let _ = tx.send(no_program.and(all_asked).and_then(|()| web.add_WebResourceRequested(&refuse, &mut token)).is_ok());
     });
     // no limit of its own: the main thread can be long about it (a large folder read, a busy computer), and
     // the row says Opening all the while. A view that is gone drops the sender, and that ends the wait.
@@ -719,6 +743,12 @@ mod tests {
         for ok in ["https://onlyworlds.com/a?b#c", "http://example.com/", "https://localhost.example.com/"] {
             assert_eq!(link_out(ok, true).unwrap().as_str(), ok);
             assert!(link_out(ok, false).is_none(), "{ok}, not pressed");
+        }
+        for here in ["http://127.0.0.1/", "http://127.0.0.1:5557/x", "https://127.8.9.1/", "http://2130706433/", "http://0x7f.1/", "http://0.0.0.0:80/", "http://[::1]/", "http://[::]:8080/", "http://[::ffff:127.0.0.1]/"] {
+            assert!(link_out(here, true).is_none(), "{here}");
+        }
+        for other in ["http://192.0.2.7/", "http://[2001:db8::1]/", "http://127.0.0.1.example.com/"] {
+            assert!(link_out(other, true).is_some(), "{other}");
         }
         for no in ["http://localhost/", "http://localhost:5557/x", "http://LOCALHOST./", "https://tauri.localhost/", "http://a.b.localhost:1/", "mailto:a@b.c", "file:///C:/Windows/win.ini", "javascript:alert(1)", "ms-settings:", "about:blank", "", "x"] {
             assert!(link_out(no, true).is_none(), "{no}");
