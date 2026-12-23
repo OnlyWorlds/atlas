@@ -89,7 +89,7 @@ export class ServerDeleteReviewModal extends BaseModal {
     });
     const hint = document.createElement('p');
     hint.className = 'atlas-conflict-hint';
-    hint.textContent = 'Another tool or another Atlas deleted these on OnlyWorlds. Pick what to do with each.';
+    hint.textContent = `Another tool or another Atlas deleted these on OnlyWorlds. Pick what to do with each.${this.keepStaysHere() ? ' One you keep stays here: only the world\'s owner, a co-builder or whoever deleted it can put it back online.' : ''}`;
     body.appendChild(hint);
 
     body.appendChild(this.renderList());
@@ -110,6 +110,16 @@ export class ServerDeleteReviewModal extends BaseModal {
     return list;
   }
 
+  /**
+   * keel lets only the owner, a co-builder or whoever deleted an element put it back under its id (409 `id_deleted`),
+   * so a contributor's Keep promises no upload. It is still tried once: they may be the one who deleted it.
+   */
+  private keepStaysHere(): boolean {
+    const api = getState().registry.worlds.find((w) => w.id === this.capturedWorldId)?.api;
+    const role = api?.member_role ?? api?.seat?.role;
+    return role === 'contributor' || role === 'guest';
+  }
+
   private renderRow(r: ServerDeleteReviewRow): HTMLElement {
     const row = document.createElement('div');
     row.className = 'atlas-conflict-row';
@@ -124,7 +134,7 @@ export class ServerDeleteReviewModal extends BaseModal {
       </div>
       <div class="atlas-conflict-row-actions">
         <button class="atlas-btn-ghost atlas-btn-danger" data-action="delete-locally" title="Remove this from local; matches the server">Delete locally</button>
-        <button class="atlas-btn-ghost" data-action="keep" title="Keep it here; the next sync puts it back online">Keep + re-push</button>
+        <button class="atlas-btn-ghost" data-action="keep" title="${this.keepStaysHere() ? 'Keep it here. Atlas asks OnlyWorlds once to put it back' : 'Keep it here; the next sync puts it back online'}">${this.keepStaysHere() ? 'Keep here' : 'Keep + re-push'}</button>
       </div>
     `;
     const box = row.querySelector<HTMLInputElement>('input[data-role="include"]');

@@ -931,6 +931,8 @@ export function syncIssueLine(issue: SyncIssue, where: 'folder' | 'browser' = 'f
       return `OnlyWorlds answered as if it had replaced a copy it already held, though Atlas asked it only to create one. The copy here is unchanged and not marked as sent. Your next save sends it again, and Atlas compares it with the copy OnlyWorlds holds.`;
     case 'review_mark':
       return `It carries a review mark made by someone else (proposed or checked), and only the owner and co-builders can send such a mark to OnlyWorlds. Ask one of them to sync it. It stays ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('where.inside.frag') : 'in this browser') : 'in the folder'}.`;
+    case 'deleted_there':
+      return `It was deleted from this world on OnlyWorlds. Only the world's owner, a co-builder or whoever deleted it can put it back: ask one of them, or delete it here too. It stays ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('where.inside.frag') : 'in this browser') : 'in the folder'}.`;
     case 'file_busy': {
       // No round redoes these two, busy or not: never "tries again by itself".
       if (f.local_step === 'restore_links' || f.local_step === 'remove') return diskStepLine(f, inBrowser, alone);
@@ -1087,6 +1089,7 @@ function wireSyncIssues(world: WorldRegistryEntry, toasts: ToastManager): void {
       const engine = getCurrentSyncWorldId() === world.id ? getCurrentSyncEngine() : null;
       if (!engine) { surfaceSyncUnavailable(toasts); return; }
       if (sayRateWait()) return; // inside a 429's wait: nothing goes, the wait is said
+      engine.askAgain();
       void engine.syncNow().catch(err => showProblem(err, { doing: 'syncing with OnlyWorlds', savedLocally: true, worldId: world.id, toasts }));
     }
   });
