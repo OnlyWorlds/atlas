@@ -16,11 +16,24 @@ use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum GrantKind {
     Directory,
     File,
+}
+
+impl GrantKind {
+    pub fn of(m: &fs::Metadata) -> GrantKind {
+        if m.is_dir() { GrantKind::Directory } else { GrantKind::File }
+    }
+    /// As the page names it.
+    pub fn name(self) -> &'static str {
+        match self {
+            GrantKind::Directory => "directory",
+            GrantKind::File => "file",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -33,11 +46,15 @@ pub struct Grant {
     pub test: bool,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct Entry {
     pub grant: String,
     /// Names under the grant, as the disk spells them.
     pub rel: Vec<String>,
+    /// What the disk said it is when its token was made: a stored handle comes back by this, its drive
+    /// not asked. None in an entry stored before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<GrantKind>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -118,10 +135,8 @@ pub struct Store {
     data_dir: PathBuf,
     grants: Vec<Grant>,
     live: HashMap<String, Entry>,
-    by_entry: HashMap<String, String>,
+    by_entry: HashMap<Entry, String>,
     vault: HashMap<String, Entry>,
-    /// Each grant's volume: whether it folds case (`folds_case`), asked once.
-    folds: HashMap<String, bool>,
 }
 
 pub fn random_hex(bytes: usize) -> String {
@@ -226,15 +241,15 @@ fn norm_component(c: Component, fold: bool) -> String {
 
 /// Whether the volume holding `p` takes two spellings that differ only in case as one name.
 /// Windows: always (as the shell always took it).
-#[cfg(windows)]
-pub fn folds_case(_p: &Path) -> bool {
+#[cfg(all(test, windows))]
+fn folds_case(_p: &Path) -> bool {
     true
 }
 
 /// macOS: the volume is asked (`pathconf`, `_PC_CASE_SENSITIVE`) at `p`, or, only where `p` is not
 /// there, at the nearest folder above it that is; a volume that cannot say is taken as exact.
-#[cfg(target_os = "macos")]
-pub fn folds_case(p: &Path) -> bool {
+#[cfg(all(test, target_os = "macos"))]
+fn folds_case(p: &Path) -> bool {
     volume_folds(p) == Some(true)
 }
 
@@ -265,8 +280,8 @@ fn volume_folds(p: &Path) -> Option<bool> {
 
 /// Linux and the other Unix systems: never (a case-insensitive mount there is rare, and is taken
 /// as the exact names it reports).
-#[cfg(all(not(windows), not(target_os = "macos")))]
-pub fn folds_case(_p: &Path) -> bool {
+#[cfg(all(test, not(windows), not(target_os = "macos")))]
+fn folds_case(_p: &Path) -> bool {
     false
 }
 
@@ -378,7 +393,7 @@ impl Unresolved {
 
 impl Store {
     pub fn open(data_dir: PathBuf, guard: Guard) -> Store {
-        let mut s = Store { guard, data_dir, grants: vec![], live: HashMap::new(), by_entry: HashMap::new(), vault: HashMap::new(), folds: HashMap::new() };
+        let mut s = Store { guard, data_dir, grants: vec![], live: HashMap::new(), by_entry: HashMap::new(), vault: HashMap::new() };
         if let Ok(text) = fs::read_to_string(s.file()) {
             if let Ok(p) = serde_json::from_str::<Persisted>(&text) {
                 let stored = p.grants.len() + p.vault.len();
@@ -436,16 +451,15 @@ impl Store {
     pub fn add_grant(&mut self, path: PathBuf, kind: GrantKind, test: bool) -> FsResult<String> {
         if let Some(g) = self.grants.iter().find(|g| g.kind == kind && same_path(&g.path, &path)) {
             let id = g.id.clone();
-            return Ok(self.mint(Entry { grant: id, rel: vec![] }));
+            return Ok(self.mint(Entry { grant: id, rel: vec![], kind: Some(kind) }));
         }
         let id = if test { "test".to_string() } else { random_hex(8) };
         self.grants.retain(|g| g.id != id);
-        self.folds.remove(&id);
         self.grants.push(Grant { id: id.clone(), path, kind, test });
         if !test {
             self.persist()?;
         }
-        Ok(self.mint(Entry { grant: id, rel: vec![] }))
+        Ok(self.mint(Entry { grant: id, rel: vec![], kind: Some(kind) }))
     }
 
     pub fn grant(&self, id: &str) -> Option<&Grant> {
@@ -456,38 +470,15 @@ impl Store {
         self.grants.iter().map(|g| g.path.clone()).collect()
     }
 
-    /// Whether the grant's volume folds case, when it was asked before.
-    pub fn folds_known(&self, id: &str) -> bool {
-        self.folds.contains_key(id)
-    }
-
-    /// The volume's answer, asked by the caller with the store let go.
-    pub fn know_folds(&mut self, id: &str, folds: bool) {
-        self.folds.insert(id.to_string(), folds);
-    }
-
-    /// Whether the grant's volume folds case (`folds_case`), asked once per grant.
-    fn grant_folds(&mut self, id: &str) -> bool {
-        if let Some(f) = self.folds.get(id) {
-            return *f;
-        }
-        let f = self.grant(id).map(|g| folds_case(&g.path)).unwrap_or(true);
-        self.folds.insert(id.to_string(), f);
-        f
-    }
-
-    /// One token per entry (compared without regard to case where the grant's volume folds case).
+    /// One token per entry, by its names as spelled: two spellings of one file are two tokens, and whether
+    /// they are one file is the disk's to say (`fs_same`). Nothing is asked of the disk here.
     pub fn mint(&mut self, entry: Entry) -> String {
-        let fold = self.grant_folds(&entry.grant);
-        let key = format!("{}|{}", entry.grant, entry.rel.iter().map(|s| if fold { s.to_lowercase() } else { s.clone() }).collect::<Vec<_>>().join("\u{1}"));
-        if let Some(t) = self.by_entry.get(&key) {
-            if self.live.get(t).map(|e| e == &entry).unwrap_or(false) {
-                return t.clone();
-            }
+        if let Some(t) = self.by_entry.get(&entry) {
+            return t.clone();
         }
         let token = format!("ow1.{}", random_hex(16));
-        self.live.insert(token.clone(), entry);
-        self.by_entry.insert(key, token.clone());
+        self.live.insert(token.clone(), entry.clone());
+        self.by_entry.insert(entry, token.clone());
         token
     }
 
@@ -525,6 +516,27 @@ impl Store {
         let e = self.vault.get(vt)?;
         self.grant(&e.grant)?;
         Some(e.clone())
+    }
+
+    /// What an entry is, as far as it is known without its disk: a grant's own top is what was granted.
+    pub fn kind_of(&self, e: &Entry) -> Option<GrantKind> {
+        e.kind.or_else(|| self.grant(&e.grant).filter(|_| e.rel.is_empty()).map(|g| g.kind))
+    }
+
+    /// The disk's answer for an entry stored before its kind was kept: kept now, so it is asked once. Not
+    /// written, it is asked again after a restart.
+    pub fn know_kind(&mut self, vt: &str, kind: GrantKind) {
+        if let Some(e) = self.vault.get_mut(vt) {
+            e.kind = Some(kind);
+            let _ = self.persist();
+        }
+    }
+
+    /// An entry as one stored before its kind was kept.
+    #[cfg(test)]
+    pub fn forget_kind(&mut self, vt: &str) {
+        self.vault.get_mut(vt).unwrap().kind = None;
+        self.persist().unwrap();
     }
 
     /// Dropping one token never revokes a grant another token shares.
@@ -810,20 +822,20 @@ mod tests {
     }
 
     #[test]
-    fn one_token_per_entry_as_the_volume_spells_names() {
+    fn one_token_per_entry_by_its_names_as_spelled() {
         let d = folder("mint");
         let mut s = Store::open(d.join("data"), Guard::default());
         let grant = d.join("world");
         fs::create_dir_all(&grant).unwrap();
         let root = s.add_grant(grant, GrantKind::Directory, true).unwrap();
         let g = s.entry(&root).unwrap().grant;
-        let a = s.mint(Entry { grant: g.clone(), rel: vec!["Ana.json".into()] });
-        assert_eq!(a, s.mint(Entry { grant: g.clone(), rel: vec!["Ana.json".into()] }), "the same entry, the same token");
-        let other = s.mint(Entry { grant: g.clone(), rel: vec!["ana.json".into()] });
-        // the other spelling gets its own token in every case (the live entry differs); where case does
-        // not fold, the first spelling keeps its token too
-        assert_ne!(a, other);
-        assert_eq!(s.mint(Entry { grant: g.clone(), rel: vec!["Ana.json".into()] }) == a, !folds_case(&d));
+        let entry = |name: &str, kind| Entry { grant: g.clone(), rel: vec![name.into()], kind: Some(kind) };
+        let a = s.mint(entry("Ana.json", GrantKind::File));
+        assert_eq!(a, s.mint(entry("Ana.json", GrantKind::File)), "the same entry, the same token");
+        // the other spelling has a token of its own, and so has a folder where the file was
+        assert_ne!(a, s.mint(entry("ana.json", GrantKind::File)));
+        assert_ne!(a, s.mint(entry("Ana.json", GrantKind::Directory)));
+        assert_eq!(a, s.mint(entry("Ana.json", GrantKind::File)), "and keeps it");
         fs::remove_dir_all(&d).unwrap();
     }
 

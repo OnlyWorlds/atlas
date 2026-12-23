@@ -1551,28 +1551,7 @@ pub fn vault_keep(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResu
 #[tauri::command]
 pub async fn vault_load(webview: Webview, token: String) -> FsResult<Option<Desc>> {
     atlas_only(&webview)?;
-    let share = webview.state::<Fs>().share_of(&token);
-    crate::fsops::apart_in(share, move || loaded(&webview.state::<Fs>(), &token)).await
-}
-
-pub(crate) fn loaded(fsx: &Fs, token: &str) -> FsResult<Option<Desc>> {
-    // unknown: an error here, `undefined` to Atlas (the adapter's rebuild catches it)
-    let asked = fsx.asked_of_vault(token).ok_or_else(FsError::unknown_token)?;
-    let entry = &asked.entry;
-    let g = fsx.store.lock().unwrap().grant(&entry.grant).cloned().ok_or_else(FsError::unknown_token)?;
-    let name = entry.rel.last().cloned().unwrap_or_else(|| g.path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
-    // A folder moved while the app was closed: the handle comes back as Chrome's
-    // would, and its first operation answers NotFoundError (Atlas's own outcome).
-    let kind = if g.kind == GrantKind::File && entry.rel.is_empty() {
-        "file"
-    } else {
-        match asked.on_disk().ok().and_then(|(p, _, _)| fs::metadata(crate::grants::disk(&p)).ok()) {
-            Some(m) if !m.is_dir() => "file",
-            _ => "directory",
-        }
-    };
-    let live = fsx.mint(&asked, vec![entry.rel.clone()]).remove(0);
-    Ok(Some(Desc { token: live, name, kind }))
+    crate::fsops::from_vault(webview, token).await
 }
 
 #[tauri::command(async)]

@@ -32,7 +32,7 @@ function page(n, shell, boot = {}) {
   w.window = w; w.top = w; w.Window = class {}; w.self = w;
   vm.runInNewContext(SOURCE, w);
   const files = async () => { const dir = await w.showDirectoryPicker(), out = []; for await (const f of dir.values()) out.push(f); calls.length = 0; return out; };
-  return { files, calls };
+  return { files, calls, vault: w.__owShell.vault };
 }
 const one = async (cmd, { token }) => { const b = Buffer.from(text(token)); return frame(stat(token, b.length), b); };
 const many = async ({ tokens }, row = () => null) => {
@@ -117,4 +117,24 @@ test('those left for later go behind the ones not asked for yet', async () => {
   assert.deepEqual(await Promise.all(files.map(read)), all(1500));
   const asked = p.calls.flatMap((c) => c.args.tokens ?? [c.args.token]);
   assert.ok(asked.indexOf('t1499') < asked.lastIndexOf('t200'), 'the last file waited for those put off');
+});
+
+test('a stored folder on a drive that never answers comes back, and so does every other world\'s', { timeout: 10000 }, async () => {
+  const never = new Promise(() => {});
+  const live = { 'v.live': { token: 'live', name: 'live', kind: 'directory' } };
+  const p = page(0, async (cmd, a) => {
+    // the shell knows what `v.dead` is; `v.old` it has to ask its drive about
+    if (cmd === 'vault_load') return a.token === 'v.dead' ? { token: 'dead', name: 'dead', kind: 'directory' } : a.token === 'v.old' ? never : live[a.token] ?? Promise.reject({ name: 'NotFoundError', message: '' });
+    if (cmd === 'fs_child') return a.token === 'live' ? { token: 't1', name: a.name, kind: 'file' } : never;
+    return cmd === 'fs_read' && a.token === 't1' ? one(cmd, a) : never;
+  });
+  p.calls.length = 0;
+  const old = p.vault.rebuild('v.old');
+  const [dead, other, unknown] = await Promise.all(['v.dead', 'v.live', 'v.gone'].map((t) => p.vault.rebuild(t)));
+  assert.deepEqual([dead.name, dead.kind, other.name, unknown], ['dead', 'directory', 'live', undefined]);
+  assert.deepEqual(p.calls.map((c) => c.cmd), Array(4).fill('vault_load'), 'a handle comes back with nothing asked of its folder');
+  // an open that waits in the silent folder, and the other world read meanwhile
+  const waits = dead.getFileHandle('world.json');
+  assert.equal(await read(await other.getFileHandle('world.json')), text('t1'));
+  assert.equal(await Promise.race([old, waits, new Promise((r) => setTimeout(() => r('waiting'), 50))]), 'waiting');
 });

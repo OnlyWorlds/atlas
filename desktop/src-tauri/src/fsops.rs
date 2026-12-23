@@ -187,6 +187,16 @@ impl Asked {
     }
 }
 
+/// Whoever has the app's `Fs`: a command's view, and in the tests the thing itself.
+pub trait HasFs: Clone + Send + 'static {
+    fn fs(&self) -> &Fs;
+}
+impl HasFs for Webview {
+    fn fs(&self) -> &Fs {
+        self.state::<Fs>().inner()
+    }
+}
+
 /// How long the app's leaving waits for its open writes to be cleared away.
 const ABANDON: Duration = Duration::from_secs(2);
 
@@ -223,16 +233,10 @@ impl Fs {
         Some(Asked { at: store.unresolved(&entry).ok()?, guard: store.guard().clone(), entry })
     }
 
-    /// A token for each path under the grant. Whether the volume folds case is asked first, once a grant.
-    pub fn mint(&self, asked: &Asked, rels: Vec<Vec<String>>) -> Vec<String> {
-        let grant = &asked.entry.grant;
-        let known = self.store.lock().unwrap().folds_known(grant);
-        let folds = (!known).then(|| crate::grants::folds_case(disk(asked.at.root())));
+    /// A token for each path under the grant, and what is there.
+    fn mint(&self, grant: &str, there: Vec<(Vec<String>, GrantKind)>) -> Vec<String> {
         let mut store = self.store.lock().unwrap();
-        if let Some(f) = folds {
-            store.know_folds(grant, f);
-        }
-        rels.into_iter().map(|rel| store.mint(Entry { grant: grant.clone(), rel })).collect()
+        there.into_iter().map(|(rel, kind)| store.mint(Entry { grant: grant.into(), rel, kind: Some(kind) })).collect()
     }
 
     fn writer(&self, id: &str, close: bool) -> FsResult<Arc<Mutex<Option<Writer>>>> {
@@ -298,10 +302,6 @@ fn mtime_ms(m: &fs::Metadata) -> u64 {
     m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-fn kind_of(m: &fs::Metadata) -> &'static str {
-    if m.is_dir() { "directory" } else { "file" }
-}
-
 fn file_name_of(p: &Path) -> String {
     p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
 }
@@ -355,8 +355,9 @@ fn child(fsx: &Fs, token: &str, name: String, kind: &str, create: bool) -> FsRes
     let disk_name = if is_link(&lm) { name } else { fs::canonicalize(disk(&child)).map(|c| file_name_of(&c)).unwrap_or(name) };
     let mut rel = asked.entry.rel.clone();
     rel.push(disk_name.clone());
-    let t = fsx.mint(&asked, vec![rel]).remove(0);
-    Ok(Desc { token: t, name: disk_name, kind: if want_dir { "directory" } else { "file" } })
+    let kind = GrantKind::of(&m);
+    let t = fsx.mint(&asked.entry.grant, vec![(rel, kind)]).remove(0);
+    Ok(Desc { token: t, name: disk_name, kind: kind.name() })
 }
 
 #[tauri::command]
@@ -388,14 +389,14 @@ fn list(fsx: &Fs, token: &str) -> FsResult<Vec<Desc>> {
             if !asked.leads_inside(&p) {
                 continue; // a link that leads out of the grant is not listed
             }
-            match fs::metadata(disk(&p)) { Ok(m) if plain(&m) => kind_of(&m), _ => continue }
+            match fs::metadata(disk(&p)) { Ok(m) if plain(&m) => GrantKind::of(&m), _ => continue }
         } else {
-            kind_of(&lm)
+            GrantKind::of(&lm)
         };
         found.push((name, kind));
     }
-    let rels = found.iter().map(|(name, _)| asked.entry.rel.iter().chain([name]).cloned().collect()).collect();
-    Ok(fsx.mint(&asked, rels).into_iter().zip(found).map(|(token, (name, kind))| Desc { token, name, kind }).collect())
+    let there = found.iter().map(|(name, kind)| (asked.entry.rel.iter().chain([name]).cloned().collect(), *kind)).collect();
+    Ok(fsx.mint(&asked.entry.grant, there).into_iter().zip(found).map(|(token, (name, kind))| Desc { token, name, kind: kind.name() }).collect())
 }
 
 #[tauri::command]
@@ -408,7 +409,7 @@ pub async fn fs_stat(webview: Webview, token: String) -> FsResult<Stat> {
 fn stat(fsx: &Fs, token: &str) -> FsResult<Stat> {
     let p = fsx.asked(token)?.on_disk()?.0;
     let m = fs::metadata(disk(&p)).map_err(|e| map_io(Op::Read, &e))?;
-    Ok(Stat { kind: kind_of(&m), size: m.len(), last_modified: mtime_ms(&m), name: file_name_of(&p) })
+    Ok(Stat { kind: GrantKind::of(&m).name(), size: m.len(), last_modified: mtime_ms(&m), name: file_name_of(&p) })
 }
 
 /// A file's stat and its bytes, put at the end of `body`; `body` is as it was when the file cannot be read.
@@ -710,6 +711,42 @@ pub async fn fs_same(webview: Webview, token: String, other: String) -> FsResult
     .await
 }
 
+// ---- the vault's handles ----
+
+/// A stored handle, back. By what the vault holds of it, without its disk and so without a place in its
+/// folder's share: the page loads every world's handle on its way to one, and one that waited would keep the
+/// others shut. Only an entry stored before the vault held its kind asks the disk, once.
+pub async fn from_vault(h: impl HasFs, vt: String) -> FsResult<Option<Desc>> {
+    if let Some(d) = as_stored(&mut h.fs().store.lock().unwrap(), &vt, None)? {
+        return Ok(Some(d));
+    }
+    apart_in(h.fs().share_of(&vt), move || as_on_disk(h.fs(), &vt)).await
+}
+
+fn as_on_disk(fsx: &Fs, vt: &str) -> FsResult<Option<Desc>> {
+    let asked = fsx.asked_of_vault(vt).ok_or_else(FsError::unknown_token)?;
+    let found = asked.on_disk().ok().and_then(|(p, _, _)| fs::metadata(disk(&p)).ok()).map(|m| GrantKind::of(&m));
+    let mut store = fsx.store.lock().unwrap();
+    if let Some(kind) = found {
+        store.know_kind(vt, kind);
+    }
+    // a folder moved while the app was closed: the handle comes back as Chrome's would, and its first
+    // operation answers NotFoundError (Atlas's own outcome)
+    as_stored(&mut store, vt, found.or(Some(GrantKind::Directory)))
+}
+
+/// None: what it is is known neither to the vault nor to the caller. A token the vault does not hold is an
+/// error here, `undefined` to Atlas (the adapter's rebuild catches it).
+fn as_stored(store: &mut Store, vt: &str, kind: Option<GrantKind>) -> FsResult<Option<Desc>> {
+    let entry = store.load(vt).ok_or_else(FsError::unknown_token)?;
+    let Some(kind) = store.kind_of(&entry).or(kind) else { return Ok(None) };
+    let name = match entry.rel.last() {
+        Some(n) => n.clone(),
+        None => store.grant(&entry.grant).map(|g| file_name_of(&g.path)).unwrap_or_default(),
+    };
+    Ok(Some(Desc { token: store.mint(Entry { kind: Some(kind), ..entry }), name, kind: kind.name() }))
+}
+
 // ---- staged writes ----
 
 #[tauri::command]
@@ -953,6 +990,68 @@ mod tests {
         }
     }
 
+    impl HasFs for Arc<Fs> {
+        fn fs(&self) -> &Fs {
+            self
+        }
+    }
+    /// The handle, kept in the vault: `old`, as before the vault held what it is.
+    fn stored(f: &Fs, token: &str, old: bool) -> String {
+        let mut store = f.store.lock().unwrap();
+        let vt = store.keep(token).unwrap();
+        if old {
+            store.forget_kind(&vt);
+        }
+        vt
+    }
+
+    /// The folder on a drive that never answers, every place of its share taken: its stored handles load all
+    /// the same, and only one stored before its kind was kept waits, once.
+    #[test]
+    fn a_stored_handle_loads_while_its_drive_never_answers() {
+        use crate::grants::dead_drive;
+        let _mine = dead_drive::mine();
+        let Two { d, dead, dt, lt, fsx } = two("vault");
+        fs::create_dir_all(dead.join("sub")).unwrap();
+        let sub = child(&fsx, &dt, "sub".into(), "directory", false).unwrap().token;
+        let file = child(&fsx, &dt, "a.json".into(), "file", false).unwrap().token;
+        let kept = [(&dt, false), (&dt, true), (&sub, false), (&file, false), (&lt, false)].map(|(t, old)| stored(&fsx, t, old));
+        let (old, never) = (stored(&fsx, &file, true), stored(&fsx, &file, true));
+        fsx.store.lock().unwrap().drop_token(&never).unwrap();
+        // as after a restart
+        let again = || Arc::new(Fs::new(Store::open(d.join("data"), Guard::default()), StagingJournal::new(&d.join("data"))));
+        let fsx = again();
+
+        dead_drive::set(Some(dead.clone()));
+        let load = |fsx: &Arc<Fs>, vt: &str| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let (h, vt) = (fsx.clone(), vt.to_string());
+            tauri::async_runtime::spawn(async move { tx.send(from_vault(h, vt).await.map(|d| d.map(|d| (d.name, d.kind)))) });
+            rx
+        };
+        let held: Vec<_> = (0..SHARE).map(|_| fsx.share_of(&kept[0]).unwrap().try_acquire_owned().unwrap()).collect();
+        let answers: Vec<_> = kept.iter().map(|vt| load(&fsx, vt).recv_timeout(LONG)).collect();
+        let unknown = load(&fsx, &never).recv_timeout(LONG);
+        drop(held);
+        let waits = load(&fsx, &old);
+        let early = waits.recv_timeout(Duration::from_millis(300));
+        dead_drive::set(None);
+        let late = waits.recv_timeout(LONG);
+        let answers: Vec<_> = answers.into_iter().map(|a| a.expect("it waited for its drive").unwrap().unwrap()).collect();
+        let want = [("dead", "directory"), ("dead", "directory"), ("sub", "directory"), ("a.json", "file"), ("live", "directory")];
+        assert_eq!(answers, want.map(|(name, kind)| (name.to_string(), kind)));
+        assert!(unknown.expect("a token nobody knows is refused at once").is_err());
+        assert!(early.is_err(), "one with no kind asks its drive");
+        assert_eq!(late.unwrap().unwrap(), Some(("a.json".into(), "file")));
+
+        // the drive's answer is kept, over a restart too
+        dead_drive::set(Some(dead.clone()));
+        let next = load(&again(), &old).recv_timeout(LONG);
+        dead_drive::set(None);
+        assert_eq!(next.expect("asked again").unwrap(), Some(("a.json".into(), "file")));
+        clean(&d);
+    }
+
     /// Each command, stopped at each thing it asks of the disk in turn: whoever waits there holds neither the
     /// store nor the list of open writes, so every other folder's commands go on.
     #[test]
@@ -981,7 +1080,7 @@ mod tests {
             ("truncate", of_write(), |f, _, w| truncate(f, w, 1).is_ok()),
             ("close", of_write(), |f, _, w| write_close(f, w).is_ok()),
             ("abort", of_write(), |f, _, w| write_abort(f, w).is_ok()),
-            ("load from the vault", { let t = dt.clone(); Box::new(move |f| f.store.lock().unwrap().keep(&t).unwrap()) }, |f, _, v| crate::shell::loaded(f, v).is_ok()),
+            ("load a handle stored before its kind was", { let t = dt.clone(); Box::new(move |f| stored(f, &file(f, &t), true)) }, |f, _, v| as_on_disk(f, v).is_ok()),
             ("keep in the vault", plain(), |f, t, _| f.store.lock().unwrap().keep(t).is_ok()),
         ];
         for (name, prepare, act) in commands {
