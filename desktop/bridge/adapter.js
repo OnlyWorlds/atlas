@@ -191,7 +191,9 @@
     while (waiting.length && (out < CALLS || ONE_BY_ONE)) {
       const some = waiting.splice(0, ONE_BY_ONE ? 1 : MANY);
       out++;
-      (some.length === 1 ? readAlone(some[0]) : readMany(some)).then(() => { out--; sendReads(); });
+      // one that a drive holds up gives its place away after a second, as the shell does for those it reads together
+      const over = some.length === 1 ? Promise.race([readAlone(some[0]), new Promise((r) => setTimeout(r, 1000))]) : readMany(some);
+      over.then(() => { out--; sendReads(); });
     }
   };
 
