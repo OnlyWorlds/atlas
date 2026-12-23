@@ -12,6 +12,8 @@ import { DESKTOP, launchPath, readLaunch } from './launch-md';
 import { postClose } from './windows';
 
 export const PORT = 9333;
+/** The tools in tabs have a browser of their own, and its debugging port is the next one. It is open once a tool was pressed. */
+export const TOOLS_PORT = PORT + 1;
 export const APP_ORIGIN = 'http://tauri.localhost';
 
 /**
@@ -228,14 +230,16 @@ async function isAux(p: Page): Promise<boolean> {
   try { return await p.evaluate(() => !(window as any).__owShell); } catch { return true; }
 }
 
-/** The last run's web view lets go of the debugging port a moment after its app exits. */
+/** The last run's web views let go of their debugging ports a moment after its app exits. */
 export async function portClosed(ms = 20000): Promise<void> {
   const until = Date.now() + ms;
-  while (Date.now() < until) {
-    try { await fetch(`http://127.0.0.1:${PORT}/json/version`); } catch { return; }
-    await new Promise(r => setTimeout(r, 250));
+  for (const port of [PORT, TOOLS_PORT]) {
+    for (;;) {
+      try { await fetch(`http://127.0.0.1:${port}/json/version`); } catch { break; }
+      if (Date.now() >= until) throw new Error(`port ${port} still answers ${ms} ms after the app exited`);
+      await new Promise(r => setTimeout(r, 250));
+    }
   }
-  throw new Error(`port ${PORT} still answers ${ms} ms after the app exited`);
 }
 
 export async function launchApp(opts: LaunchOpts = {}): Promise<App> {

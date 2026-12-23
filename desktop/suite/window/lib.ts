@@ -8,8 +8,8 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Browser, type Page, expect } from 'playwright/test';
-import { launchApp, freshDir, type App, type LaunchOpts } from '../lib/app';
+import { chromium, type Browser, type Page, expect } from 'playwright/test';
+import { launchApp, freshDir, TOOLS_PORT, type App, type LaunchOpts } from '../lib/app';
 import { DESKTOP } from '../lib/launch-md';
 import { freshAtlas, makeFolderWorld } from '../lib/world';
 import { pathToFileURL } from 'node:url';
@@ -44,8 +44,23 @@ export function sandbox(name: string, extra: Record<string, string | undefined> 
 }
 
 /** What a run started, so a run cut by its time limit still stops everything (each spec's afterEach). */
-const live: { sandboxes: Sandbox[]; wins: Win[] } = { sandboxes: [], wins: [] };
+const live: { sandboxes: Sandbox[]; wins: Win[]; tools: Browser | null } = { sandboxes: [], wins: [], tools: null };
+/** The tools' own browser, reached over its own port; null until a tool was pressed. Reached anew when that browser is another one. */
+export async function toolsBrowser(): Promise<Browser | null> {
+  if (live.tools?.isConnected()) return live.tools;
+  live.tools = null;
+  try {
+    if (!(await fetch(`http://127.0.0.1:${TOOLS_PORT}/json/version`)).ok) return null;
+    live.tools = await chromium.connectOverCDP(`http://127.0.0.1:${TOOLS_PORT}`, { timeout: 15000 });
+  } catch { /* not there yet */ }
+  return live.tools;
+}
+export async function leaveTools() {
+  await live.tools?.close().catch(() => {});
+  live.tools = null;
+}
 export async function cleanupAll() {
+  await leaveTools();
   for (const w of live.wins.splice(0)) await w.app.kill().catch(() => {});
   for (const sb of live.sandboxes.splice(0)) await H.cleanup(sb).catch(() => {});
 }

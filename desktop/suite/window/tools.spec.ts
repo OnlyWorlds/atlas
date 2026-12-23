@@ -15,7 +15,7 @@ import { closeWindowOf, PORT_MAX_MS, sleep } from '../lib/app';
 import { DESKTOP, readLaunch } from '../lib/launch-md';
 import { logLines } from '../lib/log-lines';
 import { freshAtlas, gotoWriting } from '../lib/world';
-import { cleanupAll, homeFolder, openWindow, panelState, ready, sandbox, setClientSize, toFront, viewRects, watchTurns, windowHandle, type Win } from './lib';
+import { cleanupAll, homeFolder, leaveTools, openWindow, panelState, ready, sandbox, setClientSize, toFront, toolsBrowser, viewRects, watchTurns, windowHandle, type Win } from './lib';
 
 test.beforeAll(ready);
 test.afterEach(cleanupAll);
@@ -87,7 +87,8 @@ async function start(name: string, worlds: Record<string, (folder: string) => vo
 async function lensPage(w: Win, ms = PORT_MAX_MS): Promise<Page> {
   const from = Date.now();
   while (Date.now() - from < ms) {
-    for (const ctx of w.app.browser.contexts()) for (const p of ctx.pages()) if (p.url().startsWith(LENS)) {
+    // their own browser; the other two views' as well, for a build that puts the tools there
+    for (const p of [...((await toolsBrowser())?.contexts() ?? []), ...w.app.browser.contexts()].flatMap((c) => c.pages())) if (p.url().startsWith(LENS) && !p.isClosed()) {
       if (Date.now() - from > 5000) console.log(`the tool's page came ${Date.now() - from} ms after the press: a slow one, not a lost one`);
       return p;
     }
@@ -358,7 +359,7 @@ test('T3: from a tool\'s page every command but its three is refused, and nothin
   expect(arrived, 'nothing of the tool\'s arrived: no request, no connection, no datagram').toEqual({ reached: [], connected: 0, datagrams: 0 });
   expect(bare.heard.reached, 'no request by those two either').toEqual([]);
   expect(logLines(opened), 'nothing opened').toEqual([]);
-  expect(at.w.app.browser.contexts().flatMap((c) => c.pages()).filter((p) => p.url().startsWith(site)), 'no window made').toEqual([]);
+  expect([at.w.app.browser, (await toolsBrowser())!].flatMap((b) => b.contexts()).flatMap((c) => c.pages()).filter((p) => p.url().startsWith(site)), 'no window made').toEqual([]);
   expect(existsSync(join(at.w.app.dataDir, 'download.log')) ? readFileSync(join(at.w.app.dataDir, 'download.log'), 'utf8') : '').toBe('');
 
   // storage: a mark in Atlas's is found there and not in the tool's
@@ -537,6 +538,7 @@ test('T9: closing with a tool on and words waiting in Atlas: they are on the dis
   const file = logFile(at);
   expect(readFileSync(file, 'utf8')).not.toContain('LAST-WORDS');
   const { proc, dataDir, exited } = at.w.app;
+  await leaveTools();
   await at.w.app.detach();
   // the asking is a program of its own, started and waited for: 1 s as a rule, 20 s and more on a busy computer
   const from = Date.now();

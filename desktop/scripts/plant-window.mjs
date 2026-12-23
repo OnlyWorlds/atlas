@@ -4,6 +4,11 @@
 // again for a plant in it), its check run and expected red; then the plant is taken out, the build
 // made again, the check run and expected green. Each outcome is a line of
 // desktop/measurements/window-planted-windows.jsonl. Every run is hidden (the suite's own switches).
+//   --red        only the red half: the green one is the suite's own run on the same tree
+//   <id>+<id>    these planted together, one build, each one's check run
+// A plant may hold further edits (`also`), and its check may be one of the shell's own tests (`cargo`) or
+// the page suite's (`page`), which need no build of the app. `holds`: a wall taken out behind which another
+// stands; its check is expected green.
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -39,44 +44,112 @@ const PLANTS = [
   { id: 'W13-markup', check: 'W13', says: 'one value set as markup', file: 'window/src/vdom.ts', find: "  if (typeof v === 'string') return document.createTextNode(v);", put: "  if (typeof v === 'string') { if (v.includes('<')) { const t = document.createElement('span'); t.innerHTML = v; return t; } return document.createTextNode(v); }", spec: 'service', grep: 'W13' },
 ];
 
+const TOOLS = 'src-tauri/src/tools.rs';
+const FOLDER_WORLD = 'src-tauri/src/folder_world.rs';
+const ONE_PROFILE = [
+  { file: TOOLS, find: '.data_directory(boot().data_dir.join("tools"))', put: '.data_directory(boot().data_dir.clone())' },
+  { file: TOOLS, find: '.additional_browser_args(&shell::tools_browser_args())', put: '.additional_browser_args(&shell::browser_args())' },
+];
+// ---- the tools in tabs (tools.spec.ts) ----
+PLANTS.push(
+  { id: 'TT-one-profile', check: 'a worker', says: 'the tools in the other two views\' browser, and a command taken whatever page sent it', file: TOOLS, find: '        if !from_its_own_page(', put: '        if false && !from_its_own_page(', also: ONE_PROFILE, spec: 'tools', grep: 'a worker of a tool' },
+  { id: 'TT-one-profile-walled', check: 'a worker', says: 'the tools in the other two views\' browser, the request\'s own origin still read', ...ONE_PROFILE[0], also: ONE_PROFILE.slice(1), holds: true, spec: 'tools', grep: 'a worker of a tool' },
+  { id: 'TT-names', check: 'a name', says: 'the tools\' browser looks names up', file: 'src-tauri/src/shell.rs', find: 'format!("{BROWSER_ARGS} --host-resolver-rules=\\"MAP * ~NOTFOUND\\"")', put: 'BROWSER_ARGS.to_string()', spec: 'tools', grep: 'no name a tool' },
+  { id: 'TT-rules-late', check: 'the rules first', says: 'a tool\'s view made on the tool\'s own page, its rules set after', file: TOOLS, find: 'WebviewUrl::External(Url::parse("about:blank").expect("the empty page"))', put: 'WebviewUrl::CustomProtocol(t.page())', spec: 'tools', grep: 'rules are set before' },
+  { id: 'TT-program', check: 'a program', says: 'an address of another program\'s not cancelled', file: TOOLS, find: '            args.SetCancel(true)?;\n', put: '', spec: 'tools', grep: 'starts no program' },
+  { id: 'TT-permission', check: 'permissions', says: 'WebView2 left to ask for a permission', file: TOOLS, find: 'PermissionResponse::Deny)', put: 'PermissionResponse::Default)', spec: 'tools', grep: 'every permission' },
+  { id: 'TT-unsaved', check: 'a failed save', says: 'a save that failed not said, nor asked for again', file: TOOLS, find: '    if !landed {\n        panel(&app).set_unsaved(press, true);\n    }\n', put: '    landed = true;\n', spec: 'tools', grep: 'a save that failed' },
+  { id: 'TT-stopped', check: 'a tool that stops', says: 'nothing listens for a page\'s process that ended', file: TOOLS, find: '.contains(&kind) {', put: '.contains(&kind) && false {', spec: 'tools', grep: 'process ended' },
+  { id: 'TT-never-draws', check: 'a tool that draws nothing', says: 'a tool\'s page waited for with no limit', file: TOOLS, find: 'const DRAW_LIMIT: Duration = Duration::from_secs(120);', put: 'const DRAW_LIMIT: Duration = Duration::from_secs(12_000);', spec: 'tools', grep: 'two minutes' },
+  { id: 'TT-held', check: 'a held file', says: 'an answer with a file missing taken as the last word', file: 'bridge/tool.js', find: 'given = whole(a) ? keyOf(a) : null;', put: 'given = keyOf(a);', spec: 'tools', grep: 'a file held' },
+  { id: 'TT-outside', check: 'left before it drew', says: 'a tool left before it drew stands outside the window, not hidden', file: TOOLS, find: '    for (v, _) in views(app) {\n        if but', put: '    for (v, out) in views(app) {\n        if !out && but', spec: 'tools', grep: 'left before it drew' },
+  { id: 'TT-cloud', check: 'a cloud drive', says: 'a world.json with a cloud drive\'s mark refused as a link is', file: FOLDER_WORLD, find: '        if fs::canonicalize(world).ok()? != world {\n            return None;\n        }\n', put: '        return None;\n', spec: 'tools', grep: 'a cloud drive' },
+  { id: 'TT-rust', check: 'the shell\'s own tests', says: 'a world.json that leads elsewhere followed, elements/ let into the folders kept back, no bound on a file, a link to this computer\'s numbers let out, a command taken from any page', file: FOLDER_WORLD,
+    find: '        if fs::canonicalize(world).ok()? != world {\n            return None;\n        }\n', put: '',
+    also: [{ file: FOLDER_WORLD, find: ' && !kept_back(&folder, e)', put: '' }, { file: FOLDER_WORLD, find: '    if len > MOST {', put: '    if false {' }, { file: FOLDER_WORLD, find: '    if b.len() as u64 > MOST {', put: '    if false {' },
+      { file: TOOLS, find: '        url::Host::Ipv4(a) => v4(a),', put: '        url::Host::Ipv4(_) => false,' }, { file: TOOLS, find: '    let Some(origin) = origin else { return true };\n', put: '    let Some(origin) = origin else { return true };\n    if origin.len() > 0 { return true; }\n' }],
+    cargo: ['a_world_json_that_leads_elsewhere', 'elements_never_leads', 'a_file_over_the_bound', 'a_link_out_is_pressed', 'a_command_is_taken_only'] },
+  { id: 'TT-page-lost', check: 'the row\'s words', says: 'a tool that did not open not said', file: 'window/src/view.ts', find: '  if (lost) return', put: '  if (lost && false) return', page: ['tabs.spec.ts', 'what the shell knows'] },
+  { id: 'TT-page-unsaved', check: 'the row\'s words', says: 'a save that failed not said', file: 'window/src/view.ts', find: '  if (st.unsaved) return SAY.notSaved;\n', put: '', page: ['tabs.spec.ts', 'what the shell knows'] },
+  { id: 'TT-page-open', check: 'the row\'s words', says: 'a tool opened by the keyboard never said open', file: 'window/src/main.ts', find: ' ui.tabOpened = id;', put: ' ui.tabOpened = null;', page: ['tabs.spec.ts', 'by the keyboard is said'] },
+  { id: 'TT-page-dim', check: 'a dim tab', says: 'a dim tab\'s hover says what the tool does, not why it cannot be pressed', file: 'window/src/view.ts', find: 'title: dim(t) ? SAY.openFolderFirst : t.line', put: 'title: t.line', page: ['tabs.spec.ts', 'a tool is dim'] },
+);
+
 function build() {
   const { built, exeName } = buildShell('test');
   placeExe('test', built, exeName, join(DESKTOP, 'service', 'out', 'test'));
 }
 
 function check(p) {
+  if (p.cargo) {
+    // each of its tests reads red of its own
+    const each = p.cargo.map((name) => {
+      const r = spawnSync('cargo', ['test', '--locked', '--features', 'test-build', '--manifest-path', join('src-tauri', 'Cargo.toml'), name], { cwd: DESKTOP, encoding: 'utf8' });
+      const ran = Number(/running (\d+) test/.exec(r.stdout)?.[1] ?? 0);
+      return { name, ran, ok: r.status === 0, says: (r.stdout + r.stderr).split(/\r?\n/).filter((l) => /^test |^error|panicked|left:|right:/.test(l)).join(' ') };
+    });
+    return { ok: each.some((e) => e.ok || e.ran !== 1), tail: each.map((e) => `${e.name}: ${e.ran !== 1 ? `ran ${e.ran}` : e.ok ? 'green' : 'red'} ${e.says}`).join(' | ') };
+  }
+  if (p.page) {
+    const r = spawnSync(process.execPath, [join('window', 'test', 'run.mjs'), p.page[0], '-g', p.page[1]], { cwd: DESKTOP, encoding: 'utf8' });
+    return { ok: r.status === 0, tail: said(r) };
+  }
   const r = spawnSync('npx', ['playwright', 'test', '-c', 'suite/playwright.window.config.ts', p.spec, '-g', JSON.stringify(p.grep)], { cwd: DESKTOP, encoding: 'utf8', shell: true, env: { ...process.env, ...(p.env ?? {}) } });
-  const lines = (r.stdout + r.stderr).split(/\r?\n/).filter((l) => /✓|✘|passed|failed/.test(l));
-  return { ok: r.status === 0, tail: lines.slice(0, 8).join(' | ') };
+  return { ok: r.status === 0, tail: said(r) };
+}
+/** What a run says of its cases, and of the first thing each expected. */
+function said(r) {
+  const lines = (r.stdout + r.stderr).split(/\r?\n/).filter((l) => /✓|✘|passed|failed|^\s+Error:|Expected|Received|^the /.test(l));
+  return lines.slice(0, 12).map((l) => l.trim().slice(0, 600)).join(' | ');
 }
 
-const want = process.argv.slice(2);
+const redOnly = process.argv.includes('--red');
+const want = process.argv.slice(2).filter((a) => a !== '--red');
 mkdirSync(dirname(LOG), { recursive: true });
 let bad = 0;
-for (const p of PLANTS.filter((x) => !want.length || want.includes(x.id))) {
-  const f = join(DESKTOP, p.file);
-  const orig = readFileSync(f, 'utf8');
-  const crlf = orig.includes('\r\n');
-  const nl = (s) => (crlf ? s.replace(/\r?\n/g, '\r\n') : s);
-  let planted;
-  if (p.find === null) planted = orig + nl(p.append);
-  else {
-    if (!orig.includes(nl(p.find))) throw new Error(`${p.id}: its line is not in ${p.file}`);
-    planted = orig.replace(nl(p.find), nl(p.put));
-  }
-  let red;
+
+/** Puts every edit of these plants in; answers what puts the files back. */
+function plantAll(ps) {
+  const was = new Map();
+  const back = () => { for (const [f, s] of was) writeFileSync(f, s); };
   try {
-    writeFileSync(f, planted);
-    if (p.build !== false) build();
-    red = check(p);
+    for (const p of ps) for (const e of [p, ...(p.also ?? [])]) {
+      const f = join(DESKTOP, e.file);
+      const s = readFileSync(f, 'utf8');
+      const nl = (t) => (s.includes('\r\n') ? t.replace(/\r?\n/g, '\r\n') : t);
+      if (!was.has(f)) was.set(f, s);
+      if (e.find === null) { writeFileSync(f, s + nl(e.append)); continue; }
+      if (!s.includes(nl(e.find))) throw new Error(`${p.id}: its line is not in ${e.file}`);
+      writeFileSync(f, s.replace(nl(e.find), () => nl(e.put)));
+    }
+  } catch (e) { back(); throw e; }
+  return back;
+}
+
+for (const ids of want.length ? want : PLANTS.map((p) => p.id)) {
+  const ps = ids.split('+').map((id) => {
+    const p = PLANTS.find((x) => x.id === id);
+    if (!p) throw new Error(`no plant is named ${id}`);
+    return p;
+  });
+  const builds = ps.some((p) => p.build !== false && !p.cargo && !p.page);
+  const red = new Map();
+  const back = plantAll(ps);
+  try {
+    if (builds) build();
+    for (const p of ps) red.set(p, check(p));
   } finally {
-    writeFileSync(f, orig);
+    back();
   }
-  if (p.build !== false) build();
-  const green = check(p);
-  const line = { at: new Date().toISOString(), plant: p.id, check: p.check, fault: p.says, planted: red.ok ? 'green (the check missed it)' : 'red', removed: green.ok ? 'green' : 'red', red: red.tail, green: green.tail };
-  if (red.ok || !green.ok) bad++;
-  appendFileSync(LOG, JSON.stringify(line) + '\n');
-  console.log(`${p.id}: planted ${line.planted}, removed ${line.removed}`);
+  if (builds && !redOnly) build();
+  for (const p of ps) {
+    const r = red.get(p);
+    const green = redOnly ? null : check(p);
+    const planted = p.holds ? (r.ok ? 'green, as it must be' : 'red (the wall behind it gave way)') : r.ok ? 'green (the check missed it)' : 'red';
+    const line = { at: new Date().toISOString(), plant: p.id, check: p.check, fault: p.says, planted, removed: green ? (green.ok ? 'green' : 'red') : 'not run here', ...(ps.length > 1 ? { with: ids } : {}), red: r.tail, green: green?.tail };
+    if (r.ok !== Boolean(p.holds) || (green && !green.ok)) bad++;
+    appendFileSync(LOG, JSON.stringify(line) + '\n');
+    console.log(`${p.id}: planted ${line.planted}, removed ${line.removed}${redOnly ? `\n     ${r.tail}` : ''}`);
+  }
 }
 process.exit(bad ? 1 : 0);
