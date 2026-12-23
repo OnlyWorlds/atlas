@@ -8,14 +8,16 @@ use crate::errors::{map_io, FsError, FsResult, Op};
 use crate::grants::{random_hex, within, Entry, GrantKind, StagingJournal, Store};
 use crate::names::{is_staging_name, valid_child_name};
 use serde::Serialize;
+use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
 #[cfg(windows)]
 use std::os::windows::fs::{FileTypeExt, MetadataExt};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::time::UNIX_EPOCH;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{State, Webview};
 
@@ -324,20 +326,123 @@ pub fn fs_stat(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<
     Ok(Stat { kind: kind_of(&m), size: m.len(), last_modified: mtime_ms(&m), name: file_name_of(&p) })
 }
 
-/// One trip: a header (u32 length, then JSON of the stat) and the file's bytes.
+/// A file's stat and its bytes, put at the end of `body`; `body` is as it was when the file cannot be read.
+fn read_onto(p: &Path, body: &mut Vec<u8>) -> FsResult<Stat> {
+    let m = fs::metadata(p).map_err(|e| map_io(Op::Read, &e))?;
+    if m.is_dir() || !plain(&m) {
+        return Err(FsError::type_mismatch());
+    }
+    let mut f = fs::File::open(p).map_err(|e| map_io(Op::Read, &e))?;
+    let from = body.len();
+    body.reserve(m.len() as usize);
+    if let Err(e) = f.read_to_end(body) {
+        body.truncate(from);
+        return Err(map_io(Op::Read, &e));
+    }
+    Ok(Stat { kind: "file", size: (body.len() - from) as u64, last_modified: mtime_ms(&m), name: file_name_of(p) })
+}
+
+/// One file: a header (u32 length, then JSON of the stat) and the file's bytes.
 #[tauri::command(async)]
 pub fn fs_read(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<Response> {
     atlas_only(&webview)?;
     let p = file_path(&fsx.store.lock().unwrap(), &token)?;
-    let m = fs::metadata(&p).map_err(|e| map_io(Op::Read, &e))?;
-    if m.is_dir() || !plain(&m) {
-        return Err(FsError::type_mismatch());
-    }
-    let mut f = fs::File::open(&p).map_err(|e| map_io(Op::Read, &e))?;
-    let mut bytes = Vec::with_capacity(m.len() as usize);
-    f.read_to_end(&mut bytes).map_err(|e| map_io(Op::Read, &e))?;
-    let stat = Stat { kind: "file", size: bytes.len() as u64, last_modified: mtime_ms(&m), name: file_name_of(&p) };
+    let mut bytes = vec![];
+    let stat = read_onto(&p, &mut bytes)?;
     Ok(Response::new(frame(&serde_json::to_vec(&stat).unwrap(), &bytes)))
+}
+
+/// What one answer of `fs_read_many` holds at most, one file larger than it alone excepted.
+const MANY_BYTES: u64 = 8 << 20;
+/// How long it goes on taking files: one asked for after this is left for the next call.
+const MANY_TIME: Duration = Duration::from_millis(250);
+/// How long it waits for the files it took. One that has not answered by then (a cloud drive fetching it, a drive
+/// that sleeps) is left to a call of its own, so the others never wait for it.
+const MANY_WAIT: Duration = Duration::from_millis(1000);
+/// How many files are read side by side: a scanner that looks at each file is waited for in all of them at once.
+const MANY_HANDS: usize = 8;
+
+/// What became of one of the files asked for together.
+enum Row {
+    Read(Stat, Vec<u8>),
+    Failed(FsError),
+    /// Not taken, for its size or the time: ask again.
+    Later,
+    /// Taken, and not answered in time: ask for it alone.
+    Slow,
+}
+
+/// Several files, each as `fs_read` reads it. A row for each, in the order asked.
+fn read_many(files: Vec<FsResult<PathBuf>>, most: u64, time: Duration, wait: Duration) -> Vec<Row> {
+    let from = Instant::now();
+    let n = files.len();
+    let files = Arc::new(files);
+    let (next, sum) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicU64::new(0)));
+    let (tx, rx) = std::sync::mpsc::channel::<(usize, Row)>();
+    for _ in 0..MANY_HANDS.min(n) {
+        let (files, next, sum, tx) = (files.clone(), next.clone(), sum.clone(), tx.clone());
+        // not joined: one that a drive holds up ends by itself, with nobody waiting for it
+        std::thread::spawn(move || loop {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            let Some(file) = files.get(i) else { return };
+            let row = match file {
+                Err(e) => Row::Failed(e.clone()),
+                // the first is read whatever its size and the time, so every call gets on
+                Ok(_) if i > 0 && from.elapsed() > time => Row::Later,
+                Ok(p) => {
+                    let size = fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+                    let before = sum.fetch_add(size, Ordering::Relaxed);
+                    if i > 0 && before + size > most {
+                        Row::Later
+                    } else {
+                        let mut bytes = vec![];
+                        match read_onto(p, &mut bytes) {
+                            Ok(stat) => Row::Read(stat, bytes),
+                            Err(e) => Row::Failed(e),
+                        }
+                    }
+                }
+            };
+            if tx.send((i, row)).is_err() {
+                return;
+            }
+        });
+    }
+    drop(tx);
+    let mut rows: Vec<Row> = (0..n).map(|_| Row::Slow).collect();
+    for _ in 0..n {
+        match rx.recv_timeout(wait.saturating_sub(from.elapsed())) {
+            Ok((i, row)) => rows[i] = row,
+            Err(_) => break,
+        }
+    }
+    rows
+}
+
+/// Several files in one call: a header (u32 length, then a JSON row for each token, in order) and the bytes of
+/// those that were read, one after another. A row is the file's stat, `error` (what `fs_read` would refuse with),
+/// `later` (ask again) or `slow` (ask for it alone).
+#[tauri::command(async)]
+pub fn fs_read_many(webview: Webview, fsx: State<'_, Fs>, tokens: Vec<String>) -> FsResult<Response> {
+    atlas_only(&webview)?;
+    let files = {
+        let store = fsx.store.lock().unwrap();
+        tokens.iter().map(|t| file_path(&store, t)).collect()
+    };
+    let mut body = vec![];
+    let head: Vec<Value> = read_many(files, MANY_BYTES, MANY_TIME, MANY_WAIT)
+        .into_iter()
+        .map(|row| match row {
+            Row::Read(stat, bytes) => {
+                body.extend_from_slice(&bytes);
+                json!(stat)
+            }
+            Row::Failed(e) => json!({ "error": e }),
+            Row::Later => json!({ "later": true }),
+            Row::Slow => json!({ "slow": true }),
+        })
+        .collect();
+    Ok(Response::new(frame(&serde_json::to_vec(&head).unwrap(), &body)))
 }
 
 pub(crate) fn frame(head: &[u8], body: &[u8]) -> Vec<u8> {
@@ -346,75 +451,6 @@ pub(crate) fn frame(head: &[u8], body: &[u8]) -> Vec<u8> {
     out.extend_from_slice(head);
     out.extend_from_slice(body);
     out
-}
-
-#[derive(Serialize)]
-struct TreeEntry {
-    path: Vec<String>,
-    token: String,
-    kind: &'static str,
-    size: u64,
-    #[serde(rename = "lastModified")]
-    last_modified: u64,
-    offset: usize,
-    len: usize,
-    unreadable: bool,
-}
-
-/// P10's third time (§9.8, test build with OW_DESKTOP_ONE_TRIP=1 only): a
-/// folder read in one trip, every entry under it with its bytes.
-#[tauri::command(async)]
-pub fn fs_tree(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsResult<Response> {
-    atlas_only(&webview)?;
-    if !crate::shell::one_trip() {
-        return Err(FsError::not_allowed("The one-trip read is off in this build."));
-    }
-    let mut store = fsx.store.lock().unwrap();
-    let (entry, dir) = dir_of(&store, &token)?;
-    let mut entries = vec![];
-    let mut body = vec![];
-    let mut stack = vec![(dir, vec![])];
-    while let Some((d, at)) = stack.pop() {
-        let rd = fs::read_dir(&d).map_err(|e| map_io(Op::List, &e))?;
-        for de in rd.flatten() {
-            let name = de.file_name().to_string_lossy().to_string();
-            if is_staging_name(&name) {
-                continue;
-            }
-            let p = de.path();
-            if store.guard().touches_app(&p) || store.guard().holds_app(&p) {
-                continue;
-            }
-            let Ok(lm) = fs::symlink_metadata(&p) else { continue };
-            if !listable(&lm) {
-                continue;
-            }
-            let mut rel_here: Vec<String> = at.clone();
-            rel_here.push(name.clone());
-            let mut rel = entry.rel.clone();
-            rel.extend(rel_here.iter().cloned());
-            if is_link(&lm) && !leads_inside(&store, &entry, &p) {
-                continue;
-            }
-            let Ok(m) = fs::metadata(&p) else { continue };
-            if !plain(&m) {
-                continue;
-            }
-            let t = store.mint(Entry { grant: entry.grant.clone(), rel });
-            if m.is_dir() {
-                entries.push(TreeEntry { path: rel_here.clone(), token: t, kind: "directory", size: 0, last_modified: mtime_ms(&m), offset: 0, len: 0, unreadable: false });
-                stack.push((p, rel_here));
-            } else {
-                let offset = body.len();
-                let ok = fs::File::open(&p).and_then(|mut f| f.read_to_end(&mut body)).is_ok();
-                if !ok {
-                    body.truncate(offset);
-                }
-                entries.push(TreeEntry { path: rel_here, token: t, kind: "file", size: m.len(), last_modified: mtime_ms(&m), offset, len: body.len() - offset, unreadable: !ok });
-            }
-        }
-    }
-    Ok(Response::new(frame(&serde_json::to_vec(&entries).unwrap(), &body)))
 }
 
 #[tauri::command(async)]
@@ -625,6 +661,46 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn several_files_are_read_in_one_call_each_with_its_own_answer() {
+        let d = folder("many");
+        let long = Duration::from_secs(20);
+        let files: Vec<PathBuf> = (0..40).map(|i| { let p = d.join(format!("{i}.json")); fs::write(&p, format!("the {i}th").repeat(i)).unwrap(); p }).collect();
+        let mut asked: Vec<FsResult<PathBuf>> = files.iter().cloned().map(Ok).collect();
+        asked.insert(3, Err(FsError::unknown_token()));
+        asked.insert(9, Ok(d.join("gone.json")));
+        asked.insert(12, Ok(d.clone()));
+        let rows = read_many(asked, 1 << 20, long, long);
+        assert_eq!(rows.len(), 43);
+        let mut at = 0;
+        for (i, r) in rows.iter().enumerate() {
+            match (i, r) {
+                (3 | 9, Row::Failed(e)) => assert_eq!(e.name, "NotFoundError"),
+                (12, Row::Failed(e)) => assert_eq!(e.name, "TypeMismatchError"),
+                (_, Row::Read(s, b)) => {
+                    assert_eq!((s.name.as_str(), s.size, b.as_slice()), (format!("{at}.json").as_str(), b.len() as u64, format!("the {at}th").repeat(at).as_bytes()));
+                    at += 1;
+                }
+                _ => panic!("row {i}"),
+            }
+        }
+        assert_eq!(at, 40);
+        // no more than fits: the rest is asked for again, and a first one larger than the whole is read
+        let fits = |most: u64| read_many(files.iter().skip(20).cloned().map(Ok).collect(), most, long, long);
+        let read = |rows: &[Row]| rows.iter().filter(|r| matches!(r, Row::Read(..))).count();
+        let some = fits(600);
+        assert!(read(&some) >= 1 && read(&some) < 20 && some.iter().all(|r| matches!(r, Row::Read(..) | Row::Later)));
+        let first = fits(1);
+        assert!(matches!(first[0], Row::Read(..)) && read(&first) == 1);
+        // past its time it takes no more, and never answers with nothing
+        let late = read_many(files.iter().cloned().map(Ok).collect(), 1 << 20, Duration::ZERO, long);
+        assert!(matches!(late[0], Row::Read(..)) && read(&late) < 40);
+        // a file nobody answers for is left to a call of its own
+        assert!(read_many(files.iter().cloned().map(Ok).collect(), 1 << 20, long, Duration::ZERO).iter().any(|r| matches!(r, Row::Slow)));
+        assert!(read_many(vec![], 1, long, long).is_empty());
+        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

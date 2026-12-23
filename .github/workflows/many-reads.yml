@@ -1,0 +1,134 @@
+# Working checks of the many-reads branch, on Windows: the test build, the shell's tests, the adapter's
+# specs, and how long a large folder takes. It leaves the branch before the branch is merged.
+name: many-reads
+on:
+  push:
+    branches: [many-reads]
+permissions:
+  contents: read
+concurrency:
+  group: many-reads
+  cancel-in-progress: true
+env:
+  CARGO_TARGET_DIR: C:\t
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm ci
+        working-directory: desktop/service
+      - uses: actions/cache@v4
+        with:
+          path: |
+            C:\t
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: tabs-round-release-${{ hashFiles('desktop/src-tauri/Cargo.lock', 'desktop/service/Cargo.lock') }}
+      - run: npm run build:test
+        working-directory: desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out
+          path: |
+            desktop/out/test
+            desktop/out/web-test
+            desktop/out/window
+            desktop/out/tools
+            desktop/out/tauri.test.conf.json
+            desktop/service/out/test
+          include-hidden-files: true
+          retention-days: 3
+
+  rust:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: out, path: desktop }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            C:\t
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: tabs-round-test-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - name: where the shell's config looks for Atlas's page
+        shell: bash
+        run: mkdir -p desktop/out/web-shipped && cp -r desktop/out/web-test/. desktop/out/web-shipped/
+      - run: cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
+      - run: cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml
+
+  neighbours:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: shell, window: '', shell: 'specs/confinement.spec.ts specs/adapter.spec.ts specs/same-bytes.spec.ts specs/open-times.spec.ts copied/folder-store-fs.spec.ts copied/folder-conformance.spec.ts' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm ci
+        working-directory: desktop/service
+      - uses: actions/download-artifact@v4
+        with: { name: out, path: desktop }
+      - run: node scripts/link-fixtures.mjs
+        working-directory: desktop
+      # these start the service, and an elevated app starts none: they run as a standard user, made for the run
+      - shell: bash
+        env: { SPECS_WINDOW: '${{ matrix.window }}', SPECS_SHELL: '${{ matrix.shell }}' }
+        run: |
+          node desktop/scripts/runner-guard.cjs --first
+          cat > "$RUNNER_TEMP/as-standard.mjs" <<'JS'
+          import { writeFileSync } from 'node:fs';
+          import { spawnSync } from 'node:child_process';
+          import { join } from 'node:path';
+          import { pathToFileURL } from 'node:url';
+          delete process.env.PSModulePath;
+          const repo = process.env.GITHUB_WORKSPACE;
+          const { makeUser, asUser, removeUser } = await import(pathToFileURL(join(repo, 'desktop', 'bundle', 'runner', 'users.mjs')).href);
+          const user = makeUser();
+          spawnSync('icacls', [join(repo, 'desktop'), '/grant', `${user.name}:(OI)(CI)M`, '/T', '/Q']);
+          let bad = 0;
+          for (const [config, specs] of [['suite/playwright.window.config.ts', process.env.SPECS_WINDOW], ['suite/playwright.config.ts', process.env.SPECS_SHELL]]) {
+            if (!specs) continue;
+            const cmd = join(repo, 'desktop', 'as-standard.cmd');
+            writeFileSync(cmd, `@echo off\r\nset OW_SUITE_ALLOW_STALE=1\r\ncd /d "${join(repo, 'desktop')}"\r\nnode ..\\node_modules\\@playwright\\test\\cli.js test -c ${config} ${specs}\r\n`);
+            const r = asUser(user, 'cmd.exe', ['/c', cmd], { cwd: join(repo, 'desktop'), tag: 'specs', timeoutMs: 25 * 60000 });
+            console.log(r.output);
+            bad ||= r.code;
+          }
+          removeUser(user);
+          process.exit(bad ? 1 : 0);
+          JS
+          node "$RUNNER_TEMP/as-standard.mjs"
+
+  measure:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: out, path: desktop }
+      - run: node desktop/measurements/open-scale.mjs 22000 2

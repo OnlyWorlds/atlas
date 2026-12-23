@@ -83,11 +83,6 @@
   const watches = new Set();
   const outcome = (token, ok) => { for (const w of watches) w.set(token, ok); };
 
-  // P10's third time (§9.8): a folder read in one trip, held for a moment, dropped at any change
-  const ONE_TRIP = boot.oneTrip === true;
-  let tripCache = null;
-  const dropTrip = () => { tripCache = null; };
-
   const MIME = { json: 'application/json', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', avif: 'image/avif', bmp: 'image/bmp', ico: 'image/x-icon', txt: 'text/plain', md: 'text/markdown', html: 'text/html', htm: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', csv: 'text/csv', xml: 'text/xml', zip: 'application/zip', pdf: 'application/pdf', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', mp4: 'video/mp4', webm: 'video/webm' };
   const mimeOf = (name) => { const m = /\.([^.]+)$/.exec(name); return (m && MIME[m[1].toLowerCase()]) || ''; };
 
@@ -131,7 +126,6 @@
     async getDirectoryHandle(name, opts = {}) { return this._child(name, 'directory', !!(opts && opts.create)); }
     async getFileHandle(name, opts = {}) { return this._child(name, 'file', !!(opts && opts.create)); }
     async _child(name, kind, create) {
-      if (create) dropTrip();
       const key = 'child:' + tokens.get(this) + '/' + String(name);
       try {
         const d = await call('fs_child', { token: tokens.get(this), name: String(name), kind, create });
@@ -144,7 +138,6 @@
       }
     }
     async removeEntry(name, opts = {}) {
-      dropTrip();
       const key = 'remove:' + tokens.get(this) + '/' + String(name);
       try {
         await call('fs_remove', { token: tokens.get(this), name: String(name), recursive: !!(opts && opts.recursive) });
@@ -160,47 +153,54 @@
       if (!o) return null;
       return call('fs_resolve', { token: tokens.get(this), descendant: o });
     }
-    async _list() {
-      const token = tokens.get(this);
-      if (ONE_TRIP) {
-        if (!tripCache || Date.now() - tripCache.at > 3000 || !tripCache.dirs.has(token)) await readTrip(token);
-        const kids = tripCache && tripCache.dirs.get(token);
-        if (kids) return kids;
-      }
-      return call('fs_list', { token });
-    }
+    _list() { return call('fs_list', { token: tokens.get(this) }); }
     async *entries() { for (const d of await this._list()) yield [d.name, fromDesc(d)]; }
     async *keys() { for (const d of await this._list()) yield d.name; }
     async *values() { for (const d of await this._list()) yield fromDesc(d); }
     [Symbol.asyncIterator]() { return this.entries(); }
   }
 
-  async function readTrip(token) {
-    const { head, body } = unframe(await call('fs_tree', { token }));
-    const dirs = new Map([[token, []]]);
-    const files = new Map();
-    const byPath = new Map([['', token]]);
-    for (const e of head) {
-      const parentKey = e.path.slice(0, -1).join('/');
-      const parent = byPath.get(parentKey);
-      byPath.set(e.path.join('/'), e.token);
-      if (parent && dirs.has(parent)) dirs.get(parent).push({ token: e.token, name: e.path[e.path.length - 1], kind: e.kind });
-      if (e.kind === 'directory') dirs.set(e.token, []);
-      else if (!e.unreadable) files.set(e.token, { name: e.path[e.path.length - 1], lastModified: e.lastModified, bytes: body.slice(e.offset, e.offset + e.len) });
+  // ---- reading: files asked for together come together ----
+  // A call to the shell costs about the same whatever it carries, and all of them pass the window's one
+  // thread: 22,000 files read one by one held the window for a quarter of a minute. So a read goes out at
+  // once while few are out, and those asked for meanwhile go together in the next call. Nothing is kept:
+  // each file is read from the disk after it was asked for.
+  const ONE_BY_ONE = boot.oneByOne === true;
+  const CALLS = 4, MANY = 256;
+  let waiting = [], out = 0, due = false;
+  const readFile = (token) => new Promise((ok, no) => {
+    waiting.push({ token, ok, no });
+    if (!due) { due = true; queueMicrotask(() => { due = false; sendReads(); }); }
+  });
+  const readAlone = (r) => invokeRaw('fs_read', { token: r.token }).then(unframe).then(r.ok, r.no);
+  const readMany = async (some) => {
+    let head, body;
+    try { ({ head, body } = unframe(await invokeRaw('fs_read_many', { tokens: some.map(r => r.token) }))); } catch (e) { for (const r of some) r.no(e); return; }
+    let at = 0;
+    const again = [];
+    some.forEach((r, i) => {
+      const row = head[i];
+      if (row.later) again.push(r);
+      else if (row.slow) void readAlone(r); // not counted among those out: the others go on without it
+      else if (row.error) r.no(row.error);
+      else { r.ok({ head: row, body: body.subarray(at, at + row.size) }); at += row.size; }
+    });
+    waiting = again.concat(waiting);
+  };
+  const sendReads = () => {
+    while (waiting.length && (out < CALLS || ONE_BY_ONE)) {
+      const some = waiting.splice(0, ONE_BY_ONE ? 1 : MANY);
+      out++;
+      (some.length === 1 ? readAlone(some[0]) : readMany(some)).then(() => { out--; sendReads(); });
     }
-    tripCache = { at: Date.now(), dirs, files };
-  }
+  };
 
   class FileHandle extends Handle {
     constructor(token, name) { super(token, name, 'file'); }
     async getFile() {
       const token = tokens.get(this);
-      if (ONE_TRIP && tripCache && Date.now() - tripCache.at <= 3000) {
-        const f = tripCache.files.get(token);
-        if (f) return new File([f.bytes], f.name, { lastModified: f.lastModified, type: mimeOf(f.name) });
-      }
       try {
-        const { head, body } = unframe(await invokeRaw('fs_read', { token }));
+        const { head, body } = await readFile(token);
         return new File([body], head.name, { lastModified: head.lastModified, type: mimeOf(head.name) });
       } catch (e) {
         if (e && e.name === 'NotReadableError') {
@@ -212,7 +212,6 @@
     }
     async createWritable(opts = {}) {
       const token = tokens.get(this);
-      dropTrip();
       const keep = !!(opts && opts.keepExistingData);
       let size = 0;
       if (keep) { const st = await call('fs_stat', { token }).catch(() => null); size = st ? st.size : 0; }
@@ -263,7 +262,6 @@
         },
         close: async () => {
           try { await call('fs_write_close', { writer: id }); outcome(token, true); } catch (e) { outcome(token, false); throw e; }
-          dropTrip();
         },
         abort: async () => { await call('fs_write_abort', { writer: id }).catch(() => {}); },
       });

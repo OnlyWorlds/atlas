@@ -151,7 +151,7 @@ fn main() {
             fsops::fs_list,
             fsops::fs_stat,
             fsops::fs_read,
-            fsops::fs_tree,
+            fsops::fs_read_many,
             fsops::fs_remove,
             fsops::fs_resolve,
             fsops::fs_same,
@@ -214,7 +214,7 @@ fn main() {
                 "tabId": shell::tab_id(&b.data_dir),
                 "browserId": shell::browser_id(&b.data_dir),
                 "restoreHash": shell::restore_hash(),
-                "oneTrip": shell::one_trip(),
+                "oneByOne": shell::one_by_one(),
             });
             #[cfg(feature = "test-build")]
             let adapter = shell::with_app_origin(&ADAPTER_JS.replace("/*__OW_TEST__*/", TEST_JS));
