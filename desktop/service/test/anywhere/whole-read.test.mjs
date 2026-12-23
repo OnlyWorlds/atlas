@@ -4,11 +4,12 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, symlinkSync, unlinkSync, writeFileSync, existsSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, statSync, symlinkSync, unlinkSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bundleGlue } from '../../scripts/bundle-glue.mjs';
+import { removeFolder } from '../lib/links.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OUTSIDE = 'Text From Outside The World';
@@ -81,7 +82,7 @@ const running = new Set();
 after(async () => {
   for (const c of running) c.kill();
   await Promise.all([...running].map((c) => c.exitCode === null && c.signalCode === null && new Promise((r) => c.once('exit', r))));
-  rmSync(base, { recursive: true, force: true, maxRetries: 5 });
+  removeFolder(base);
 });
 
 function child(init, env) {
