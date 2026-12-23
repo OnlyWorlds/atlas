@@ -1234,55 +1234,83 @@ test('a tool whose window is gone opens again at the next press of its tab, gone
 /** Where focus is in a page, by its tab, its name or its tag. */
 const focusIn = (p: Page) => p.evaluate(() => document.activeElement?.getAttribute('data-v') ?? document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName ?? null);
 
-test('the keyboard after a tool that was on has stopped: on its tab when the window is in front, and no window is brought there', async () => {
-  test.skip(!VISIBLE, NEEDS_VISIBLE);
-  const at = await start('keyboard', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
-  const { chrome } = at.w;
+/** The keys pressed as the keyboard's own. */
+const [F6, ENTER, TAB, Q] = [0x75, 0x0d, 0x09, 0x51];
+/** The tool on, in a window that is shown and in front, the keyboard in the tool's search. */
+async function atTheKeyboard(name: string) {
+  const at = await start(name, { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
   await at.open('salt');
   const hwnd = windowHandle(at.w.app.pid);
-  const [F6, ENTER, Q] = [0x75, 0x0d, 0x51];
   const holds = (who: string) => expect.poll(() => keyboardAt(hwnd), { message: `the keyboard is ${who}'s` }).toBe(who);
-  const inSearch = async () => {
-    await at.press('little-lens');
-    const p = await at.lens();
-    await expect(worldName(p)).toHaveText('Saltmere Isles', { timeout: 30000 });
-    await isShown(at, 'tool');
-    await holds('the tool');
-    await p.getByLabel('Search name and description').focus();
-    return p;
-  };
-  const crash = async (p: Page) => { const c = await p.context().newCDPSession(p); void c.send('Page.crash').catch(() => {}); await expect(rowSays(at)).toHaveText(NOT_OPEN, { timeout: 30000 }); };
-  const lens = await inSearch();
+  const key = (vk: number) => expect(realKey(hwnd, vk)).toBe('sent');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles', { timeout: 30000 });
+  await isShown(at, 'tool');
+  await holds('the tool');
+  await lens.getByLabel('Search name and description').focus();
   // the control: a key of the keyboard's own reaches the tool
-  expect(realKey(hwnd, Q)).toBe('sent');
+  key(Q);
   await expect(lens.getByLabel('Search name and description')).toHaveValue('q');
-  // no focus of an earlier press's left in the app's page
-  await chrome.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await crash(lens);
+  // no focus of the press left in the app's page
+  await at.w.chrome.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const stops = async () => {
+    const c = await lens.context().newCDPSession(lens);
+    void c.send('Page.crash').catch(() => {});
+    await expect(rowSays(at)).toHaveText(NOT_OPEN, { timeout: 30000 });
+  };
+  return { at, hwnd, holds, key, stops, chrome: at.w.chrome };
+}
+
+test('the keyboard after a tool stopped: on its tab, and the keys go on from there', async () => {
+  test.skip(!VISIBLE, NEEDS_VISIBLE);
+  const { at, holds, key, stops, chrome } = await atTheKeyboard('keyboard');
+  await stops();
   await holds('the row');
   expect(await focusIn(chrome)).toBe('little-lens');
-  // and the keys go on from there: to Atlas and back, and the tool opens again
-  expect(realKey(hwnd, F6)).toBe('sent');
+  // to Atlas and back, and the tool opens again
+  key(F6);
   await holds('Atlas');
-  expect(realKey(hwnd, F6)).toBe('sent');
+  key(F6);
   await holds('the row');
   expect(await focusIn(chrome)).toBe('little-lens');
-  expect(realKey(hwnd, ENTER)).toBe('sent');
+  key(ENTER);
   await expect(rowSays(at)).toHaveText('Little Lens is open.', { timeout: 30000 });
   await holds('the row');
-  // another window in front as the tool stops: it stays there
-  const again = await inSearch();
+});
+
+test('the keyboard of a person at work in the app\'s page stays where it is when the tool stops', async () => {
+  test.skip(!VISIBLE, NEEDS_VISIBLE);
+  const { holds, key, stops, chrome } = await atTheKeyboard('keyboard-panel');
+  key(F6);
+  await holds('the row');
+  // on to a press past the tabs, by the keyboard
+  const where = () => chrome.evaluate(() => { const e = document.activeElement; return e && e !== document.body && !e.closest('[role="tablist"]') ? `${e.tagName} ${e.getAttribute('data-a')} ${e.textContent}` : null; });
+  await expect.poll(async () => { if (!(await where())) key(TAB); return where(); }).not.toBeNull();
+  const was = await where();
+  await stops();
+  await sleep(1500);
+  await holds('the row');
+  expect(await where()).toBe(was);
+});
+
+test('the keyboard after a tool stopped behind another window: that one stays in front, and the tab has it once this one is', async () => {
+  test.skip(!VISIBLE, NEEDS_VISIBLE);
+  const { at, hwnd, holds, key, stops, chrome } = await atTheKeyboard('keyboard-behind');
   const other = spawn('notepad.exe', [], { stdio: 'ignore' });
   try {
     await expect.poll(() => [hwnd, 0].includes(frontWindow()), { message: 'another window is in front' }).toBe(false);
     const front = frontWindow();
-    await crash(again);
+    await stops();
     await sleep(1500);
-    expect(frontWindow()).toBe(front);
-    expect(keyboardAt(hwnd)).toBe('another');
+    expect([frontWindow(), keyboardAt(hwnd)]).toEqual([front, 'another']);
   } finally { other.kill(); }
-  await sleep(1500);
-  console.log(`the other window closed: ${frontWindow() === hwnd ? 'this one' : 'another'} in front, the keyboard at ${keyboardAt(hwnd)}`);
+  // the other window closed, this one is in front again
+  await expect.poll(frontWindow).toBe(hwnd);
+  await holds('the row');
+  expect(await focusIn(chrome)).toBe('little-lens');
+  key(ENTER);
+  await expect(rowSays(at)).toHaveText('Little Lens is open.', { timeout: 30000 });
 });
 
 test('a tool whose page draws nothing for two minutes is closed, and Atlas is back', async () => {
@@ -1325,7 +1353,15 @@ test('a tool left before it drew is hidden, not only put outside the window, and
   await isShown(at, 'tool');
 });
 
-test('a file held at the tool\'s reading is read again at its next look, though nothing about it changed', async () => {
+/** Looks as the shell asks for them, one after another, each waited out; how many of them read the world again. */
+async function looks(at: At, lens: Page, times: number): Promise<number> {
+  const reads = async () => (await panelState(at.w.chrome)).reads as number;
+  const from = await reads();
+  for (let i = 0; i < times; i++) { await lens.evaluate(() => (window as any).__owToolLook()); await sleep(500); }
+  return (await reads()) - from;
+}
+
+test('a file held at the tool\'s reading is read again once it is let go, though nothing about it changed and the tool looked often', async () => {
   const at = await start('held', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
   await at.open('salt');
   const dir = join(at.home, 'salt', 'elements', 'character');
@@ -1336,17 +1372,17 @@ test('a file held at the tool\'s reading is read again at its next look, though 
     lens = await at.lens();
     await expect(worldName(lens)).toHaveText('Saltmere Isles');
     expect(await counted(lens)).toMatchObject({ all: ELEMENTS.length - 1, files: '1 file could not be read' });
+    // held for a few seconds, by a person who turns to it often
+    await looks(at, lens, 6);
+    expect(await counted(lens)).toMatchObject({ all: ELEMENTS.length - 1, files: '1 file could not be read' });
   } finally { await release(); }
   await lens.evaluate(() => (window as any).__owToolLook());
   await expect.poll(async () => { const c = await counted(lens); return [c.all, c.files]; }).toEqual([ELEMENTS.length, null]);
   // whole now: a look at the same folder reads nothing more
-  const { reads } = await panelState(at.w.chrome);
-  await lens.evaluate(() => (window as any).__owToolLook());
-  await lens.waitForTimeout(500);
-  expect((await panelState(at.w.chrome)).reads).toBe(reads);
+  expect(await looks(at, lens, 1)).toBe(0);
 });
 
-test('a file that can never be read is asked for three times and then left, until the folder changes', async () => {
+test('a file that can never be read is asked for at every look for a minute, and then left until the folder changes', async () => {
   const at = await start('never-read', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
   await at.open('salt');
   const dir = join(at.home, 'salt', 'elements', 'character');
@@ -1356,18 +1392,20 @@ test('a file that can never be read is asked for three times and then left, unti
     await at.press('little-lens');
     const lens = await at.lens();
     await expect(worldName(lens)).toHaveText('Saltmere Isles');
-    const reads = async () => (await panelState(at.w.chrome)).reads as number;
-    const lookSix = async () => { for (let i = 0; i < 6; i++) { await lens.evaluate(() => (window as any).__owToolLook()); await sleep(600); } };
-    // the first reading, and two again: the opening itself may have asked for one of them already
-    await lookSix();
-    expect(await reads()).toBe(2);
+    // the page's own clock, put on by a minute
+    const aMinute = () => lens.evaluate(() => { const now = Date.now; Date.now = () => now() + 61_000; });
+    await sleep(1000);
+    expect(await looks(at, lens, 4)).toBe(4);
+    await aMinute();
+    expect(await looks(at, lens, 4), 'the last reading, and no more').toBe(1);
     expect(await counted(lens)).toMatchObject({ all: ELEMENTS.length - 1, files: '1 file could not be read' });
-    // another file changes: read, with the held one asked for three times anew
+    // another file changes: read, with the held one asked for as before, its minute begun anew
     writeFileSync(file('bram'), readFileSync(file('bram'), 'utf8').replace('Bram Holt', 'Bram Holt the Elder'));
-    await lookSix();
-    expect(await reads()).toBe(5);
+    expect(await looks(at, lens, 4)).toBe(4);
+    await aMinute();
+    expect(await looks(at, lens, 4)).toBe(1);
     expect(await counted(lens)).toMatchObject({ files: '1 file could not be read' });
-    await expect.poll(() => lens.evaluate(async () => { const a = await (window as any).owHost.world(); return a.files.some((f: any) => f.bytes && new TextDecoder().decode(f.bytes).includes('Bram Holt the Elder')); })).toBe(true);
+    expect(await lens.evaluate(async () => { const a = await (window as any).owHost.world(); return a.files.some((f: any) => f.bytes && new TextDecoder().decode(f.bytes).includes('Bram Holt the Elder')); })).toBe(true);
   } finally { await release(); }
 });
 

@@ -744,24 +744,45 @@ pub fn focus_view(app: &AppHandle, label: &str) {
     }
 }
 
-/// Focus to a tool's tab in the app's page, when the window is the one in front already: it never brings
-/// the window there.
-pub fn focus_tab(app: &AppHandle, tool: &str) {
+/// Focus to a tool's tab in the app's page, when no view of the window has the keyboard: a person at work in
+/// one is left there. False when the window is not the one in front: it is never brought there, and nothing
+/// is done.
+pub fn focus_tab(app: &AppHandle, tool: &str) -> bool {
     if !in_front() {
-        return;
+        return false;
+    }
+    if keyboard_in_a_view() {
+        return true;
     }
     if let Some(v) = app.get_webview(crate::panel::CHROME) {
         let _ = v.set_focus();
         let _ = v.eval(format!("window.__owFocusTab && window.__owFocusTab({})", serde_json::json!(tool)));
     }
+    true
 }
 #[cfg(windows)]
 fn in_front() -> bool {
     WINDOW_HWND.get().is_some_and(|&h| unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() } as isize == h)
 }
+/// By the system's own word: a page goes on saying it has the focus when it has lost it.
+#[cfg(windows)]
+fn keyboard_in_a_view() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetGUIThreadInfo, GetWindowThreadProcessId, IsChild, GUITHREADINFO};
+    let Some(&h) = WINDOW_HWND.get() else { return false };
+    let window = h as windows_sys::Win32::Foundation::HWND;
+    unsafe {
+        let mut g: GUITHREADINFO = std::mem::zeroed();
+        g.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
+        GetGUIThreadInfo(GetWindowThreadProcessId(window, std::ptr::null_mut()), &mut g) != 0 && g.hwndFocus as isize != 0 && IsChild(window, g.hwndFocus) != 0
+    }
+}
 /// Off Windows no tool has a tab.
 #[cfg(not(windows))]
 fn in_front() -> bool {
+    false
+}
+#[cfg(not(windows))]
+fn keyboard_in_a_view() -> bool {
     false
 }
 

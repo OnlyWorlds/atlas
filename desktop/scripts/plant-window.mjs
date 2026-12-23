@@ -4,7 +4,7 @@
 // again for a plant in it), its check run and expected red; then the plant is taken out, the build
 // made again, the check run and expected green. Each outcome is a line of
 // desktop/measurements/window-planted-windows.jsonl. Every run is hidden (the suite's own switches), but
-// for a plant that asks for a shown window: that one runs only when it is named.
+// for the plants that ask for a shown window: those run only when they are named.
 //   --red        only the red half: the green one is the suite's own run on the same tree
 //   <id>+<id>    these planted together, one build, each one's check run
 // A plant may hold further edits (`also`), and its check may be one of the shell's own tests (`cargo`) or
@@ -67,6 +67,7 @@ PLANTS.push(
   { id: 'TT-never-draws', check: 'a tool that draws nothing', says: 'a tool\'s page waited for with no limit', file: TOOLS, find: 'const DRAW_LIMIT: Duration = Duration::from_secs(120);', put: 'const DRAW_LIMIT: Duration = Duration::from_secs(12_000);', spec: 'tools', grep: 'two minutes' },
   { id: 'TT-held', check: 'a held file', says: 'an answer with a file missing taken as the last word', file: 'bridge/tool.js', find: 'given = settles(a);', put: 'given = keyOf(a);', spec: 'tools', grep: 'a file held' },
   { id: 'TT-never-read', check: 'a file never read', says: 'a file that can never be read asked for at every look', file: 'bridge/tool.js', find: 'const READINGS = 3;', put: 'const READINGS = Infinity;', spec: 'tools', grep: 'can never be read' },
+  { id: 'TT-held-soon', check: 'a held file', says: 'three readings enough, however soon after one another', file: 'bridge/tool.js', find: 'const HELD_MS = 60_000;', put: 'const HELD_MS = 0;', spec: 'tools', grep: 'a file held' },
   { id: 'TT-hangs', check: 'a save that hangs', says: 'a save still going past its second not said', file: TOOLS, find: '                panel(app).set_unsaved(press, true);\n', put: '', spec: 'tools', grep: 'a save that hangs' },
   { id: 'TT-policy', check: 'choosers', says: 'a tool\'s page with no Permissions-Policy', file: TOOLS, find: '            .header("Permissions-Policy", TOOL_PERMISSIONS)\n', put: '', spec: 'tools', grep: 'every permission' },
   { id: 'TT-service-worker', check: 'a service worker', says: 'a tool\'s script served to a service worker too', file: TOOLS, find: 'self.asset(if headers.contains_key("Service-Worker") { "" } else { path })', put: '{ let _ = headers; self.asset(path) }', spec: 'tools', grep: 'a worker of a tool' },
@@ -74,7 +75,9 @@ PLANTS.push(
   // the tool closes itself, on and hidden, and the shell's own half holds alone
   { id: 'TT-closes-held', check: 'a tool that closes itself', says: 'window.close left to the tool, and the next press finds its window gone', ...CLOSES, holds: true, env: { OW_TOOLS_CLOSE_THEMSELVES: '1' }, spec: 'tools', grep: 'whose window is gone' },
   { id: 'TT-window-gone', check: 'a view with no window', says: 'a tool\'s view never asked whether its window is there', file: TOOLS, find: '        give_up_closed(&app, t).await;\n', put: '        let _ = t;\n', spec: 'tools', grep: 'whose window is gone' },
-  { id: 'TT-keyboard', check: 'the keyboard after a stop', says: 'the keyboard left with the view that is gone', file: TOOLS, find: '            shell::focus_tab(&app, &t.id);\n', put: '', env: { OW_SUITE_VISIBLE: '1' }, spec: 'tools', grep: 'the keyboard after' },
+  { id: 'TT-keyboard', check: 'the keyboard after a stop', says: 'the keyboard left with the view that is gone', file: TOOLS, find: '        if still(&app, press) && !shell::focus_tab(&app, &t.id) {', put: '        if still(&app, press) && false {', env: { OW_SUITE_VISIBLE: '1' }, spec: 'tools', grep: 'on its tab, and the keys' },
+  { id: 'TT-keyboard-taken', check: 'the keyboard after a stop', says: 'the keyboard taken from a person at work in the panel', file: 'src-tauri/src/shell.rs', find: '    if keyboard_in_a_view() {', put: '    if false && keyboard_in_a_view() {', env: { OW_SUITE_VISIBLE: '1' }, spec: 'tools', grep: 'at work in the app' },
+  { id: 'TT-keyboard-behind', check: 'the keyboard after a stop', says: 'the keyboard not given once the window is in front again', file: TOOLS, find: '                c.owed = Some(t);\n', put: '', env: { OW_SUITE_VISIBLE: '1' }, spec: 'tools', grep: 'behind another window' },
   { id: 'TT-outside', check: 'left before it drew', says: 'a tool left before it drew stands outside the window, not hidden', file: TOOLS, find: '    for (v, _) in views(app) {\n        if but', put: '    for (v, out) in views(app) {\n        if !out && but', spec: 'tools', grep: 'left before it drew' },
   { id: 'TT-close-unasked', check: 'T9', says: 'a close that never asks Atlas to save', file: 'src-tauri/src/shell.rs', find: "outcome: 'failed', gen: {gen} }})\");\n", put: "outcome: 'failed', gen: {gen} }})\");\n        let js = if js.is_empty() { js } else { String::new() };\n", spec: 'tools', grep: 'T9: closing' },
   { id: 'TT-no-way-out', check: 'T10', says: 'a tool refused the command F6 goes by', file: 'src-tauri/capabilities/tools.json', find: '    "allow-tool-stamp",\n    "allow-tool-focus-out"\n', put: '    "allow-tool-stamp"\n', spec: 'tools', grep: 'T10: F6' },

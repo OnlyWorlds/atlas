@@ -29,16 +29,19 @@
   // ---- the open world ----
   const keyOf = (a) => JSON.stringify([a.state, a.world ?? null, a.stamp ?? null]);
   /** Whether every file came with its bytes. A file let go again leaves the stamp as it was, so an answer
-   *  with one missing is read again at the next look: twice more, and then it is taken as it is, since a
-   *  file that can never be read would make every look read the whole world. */
+   *  with one missing is read again at the next look, until it was read three times and the first of them is
+   *  a minute old: a file held for a while comes in, and one that can never be read does not make every look
+   *  read the whole world for ever. */
   const whole = (a) => !a.files || a.files.every((f) => f.bytes);
   const READINGS = 3;
-  /** The readings one after another that ended with this stamp and a file missing. */
-  let short = { key: null, n: 0 };
+  const HELD_MS = 60_000;
+  /** The readings one after another that ended with this stamp and a file missing, and when the first did. */
+  let short = { key: null, n: 0, since: 0 };
   const settles = (a) => {
     const key = keyOf(a);
-    short = whole(a) ? { key: null, n: 0 } : { key, n: short.key === key ? short.n + 1 : 1 };
-    return short.n === 0 || short.n >= READINGS ? key : null;
+    if (whole(a)) { short = { key: null, n: 0, since: 0 }; return key; }
+    short = short.key === key ? { ...short, n: short.n + 1 } : { key, n: 1, since: Date.now() };
+    return short.n >= READINGS && Date.now() - short.since >= HELD_MS ? key : null;
   };
   /** The last answer the tool was given that stands, as `tool_stamp` would name it; null when it has none. */
   let given = null;

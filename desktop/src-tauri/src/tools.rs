@@ -127,6 +127,8 @@ const SAVE_WAIT: Duration = Duration::from_secs(1);
 const ATLAS_FRAME_WAIT: Duration = Duration::from_millis(32);
 /// How long a tool's page is waited for once its view is there. One that has drawn nothing by then is lost.
 const DRAW_LIMIT: Duration = Duration::from_secs(120);
+/// How long the window, come to the front, is given to hand the keyboard to the view that had it.
+const FOCUS_WAIT: Duration = Duration::from_millis(150);
 /// How long after a save that failed Atlas is asked to save again.
 const SAVE_AGAIN: Duration = Duration::from_secs(5);
 
@@ -161,6 +163,9 @@ struct Core {
     worlds: HashMap<String, String>,
     /// The tools that have been handed a world: the next is a reading again.
     handed: HashSet<&'static str>,
+    /// The tool that stopped while the window was not in front: its tab gets the keyboard when it is, unless a
+    /// tab was pressed before.
+    owed: Option<&'static Tool>,
 }
 
 /// Nothing that waits on the main thread is ever called while this is locked.
@@ -345,6 +350,21 @@ pub fn look_again(app: &AppHandle) {
         look(app, t);
     }
 }
+/// The window came to the front: a tool that is on looks, and one that stopped meanwhile has its tab focused.
+pub fn came_to_front(app: &AppHandle) {
+    look_again(app);
+    if core(app).owed.is_none() {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(FOCUS_WAIT).await;
+        let Some(t) = core(&app).owed else { return };
+        if shell::focus_tab(&app, &t.id) {
+            core(&app).owed = None;
+        }
+    });
+}
 
 // ---- the press ----
 
@@ -391,6 +411,7 @@ impl Core {
     }
     /// The number of the oldest press on this tab that is not begun; two on one tab are the same press.
     fn begin(&mut self, id: &str) -> u64 {
+        self.owed = None;
         match self.waiting.iter().position(|(i, _)| i == id).and_then(|at| self.waiting.remove(at)) {
             Some((_, n)) => n,
             None => {
@@ -583,7 +604,8 @@ async fn to_atlas(app: &AppHandle, press: u64, lost: Option<&'static Tool>) {
 
 /// A tool's view that is of no use any more, its page's process ended, its window gone or nothing drawn within
 /// the limit: closed and forgotten, so the next press makes another. When its tab is on, Atlas comes back,
-/// and the keyboard goes to the tab to press again: the view that had it is gone.
+/// and the keyboard goes to the tab to press again when the view that had it is gone: now, or once the
+/// window is in front.
 async fn lost(app: AppHandle, t: &'static Tool, making: u64) {
     let Some((there, back)) = core(&app).give_up(t, making) else { return };
     if there {
@@ -591,8 +613,11 @@ async fn lost(app: AppHandle, t: &'static Tool, making: u64) {
     }
     if let Some(press) = back {
         to_atlas(&app, press, Some(t)).await;
-        if still(&app, press) {
-            shell::focus_tab(&app, &t.id);
+        if still(&app, press) && !shell::focus_tab(&app, &t.id) {
+            let mut c = core(&app);
+            if c.press == press {
+                c.owed = Some(t);
+            }
         }
     }
 }
@@ -894,8 +919,10 @@ mod tests {
         let mut c = had(Some(t));
         c.number(ATLAS);
         assert_eq!(c.forget(t, 1), None);
+        // and whichever tab it is on, the keyboard is no longer owed to the one that stopped
+        c.owed = Some(t);
         let n = c.begin(ATLAS);
-        assert!(c.newest(n));
+        assert!(c.newest(n) && c.owed.is_none());
     }
 
     #[test]
