@@ -873,7 +873,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     list.className = 'atlas-context-graph-more-list';
     list.setAttribute('role', 'group');
     list.setAttribute('aria-label', 'More not shown');
-    const row = (el: Element): string => `<button type="button" data-more-id="${escapeText(el.id)}">`
+    const row = (el: Element): string => `<button type="button" role="link" data-more-id="${escapeText(el.id)}">`
       + `<span class="material-symbols-outlined" aria-hidden="true">${escapeText(ELEMENT_ICONS[el.type] ?? 'category')}</span>`
       + `<bdi>${escapeText(nameOrUnnamed(el, { start: true }))}</bdi></button>`;
     const rest = left.length - LEFT_OUT_FIRST;

@@ -39,6 +39,8 @@ const CENSUS: Record<string, Entry> = {
   },
   'src/middle/home-strand-room.ts': { link: ["'data-line-link'"] },
   'src/middle/home-strand.ts': { acts: ["'atlas-btn-link atlas-home-strand-quiet'"] },
+  'src/middle/import-names.ts': { acts: ['data-names-rest'] },
+  'src/middle/import-review.ts': { acts: ['data-action="left-rest"'] },
   'src/middle/import-room.ts': {
     acts: ['"convert-prompt"', '"example-copy"', '"example-download"'],
     native: ['"back-to-start"', 'More ways to convert'],
@@ -66,6 +68,8 @@ const COUNTS: Record<string, number> = {
   'src/middle/home-strand-card.ts': 3,
   'src/middle/home-strand-room.ts': 1,
   'src/middle/home-strand.ts': 1,
+  'src/middle/import-names.ts': 1,
+  'src/middle/import-review.ts': 1,
   'src/middle/import-room.ts': 5,
   'src/middle/landing-account-worlds.ts': 2,
   'src/middle/settings-storage.ts': 1,
