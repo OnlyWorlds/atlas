@@ -53,7 +53,9 @@ the official Windows x64 build, its SHA-256 checked against that release's `SHAS
 - `test/fixtures/s1-calls.json` is S1's key at `@onlyworlds/sdk` 4.237.0; `s1-calls-4.227.1.json` the old
   one, kept as the control; `scripts/make-s1-key.mjs` made both and is never run by the build or the checks.
 - A whole read of a world goes through no link: the SDK's reader names the files, and each is read only
-  when the file that was opened is the one at its own place in the world, else the read starts again
-  (`src/glue/glue.js`, `readInPlace`; `test/anywhere/whole-read.test.mjs`, `OW_WHOLE_ROUNDS` for more rounds).
+  when the file that was opened is the one at its own place in the world, else the read starts again. One
+  thing is left, since Node opens a file by its path alone: a link put in, taken out and put in again
+  between the single steps of one file's reading (`src/glue/glue.js`, `readUnlinked`;
+  `test/anywhere/whole-read.test.mjs`, `OW_WHOLE_ROUNDS` for more rounds).
 - `npm test` runs the checks that need no Windows (S1, S9, S10 over the stand-in pipe; S11's writers);
   `npm run test:windows` runs the rest against `out/test/`.

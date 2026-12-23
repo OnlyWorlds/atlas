@@ -45,11 +45,22 @@ function holdOpen(ms, log) {
 /** The start of a files read's error when the set it starts from failed or is not there. */
 const BASE_FAILED = 'base failed: ';
 
-/** A link where a folder or file of the world should be: the reader follows none (tool-layer.md). */
-class Linked extends Error {}
+/** A link where a folder or file of the world should be: the reader follows none (tool-layer.md).
+ *  `ids`: nothing but the file's number said so. */
+class Linked extends Error {
+  constructor(path, ids = false) {
+    super('a link, or something put in its place meanwhile, where the world has a folder or file: ' + path);
+    this.ids = ids;
+  }
+}
+/** Not there (any more). */
+const isGone = (e) => !!e && (e.code === 'ENOENT' || e.code === 'ENOTDIR');
 
 const idOf = (st) => `${st.dev}:${st.ino}`;
 const realpathNative = (p) => new Promise((ok, no) => realpath.native(p, (e, r) => (e ? no(e) : ok(r))));
+/** One path as Windows also spells it: `\\?\C:\x` is `C:\x`, `\\?\UNC\s\x` is `\\s\x`. Letters' case aside. */
+const spelled = (p) => join(p).replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, '').toLowerCase();
+const samePath = (a, b) => spelled(a) === spelled(b);
 
 /** Every part from the world's root down to the file, looked at without following it and through
  *  it: a link anywhere is Linked, and so is a part whose lstat and stat ids differ (gate 2,
@@ -69,32 +80,43 @@ async function partsUnlinked(folder, parts) {
   return ids;
 }
 
-/** One file already among a world's entries, read as the reader would: through no link on its
- *  path (gate 1, D-M1; gate 2, G2-M1). The parts are looked at before the file is opened and again
- *  after, and the file opened is the one looked at (its id), so a link swapped in between is not
- *  read either. After the open, the system's own final path of the file (`realpath.native`) must
- *  be the path as spelled, letters' case aside, and the opened file's id that final path's: a
- *  junction or mount point anywhere on the path makes the final path another. The final path is
- *  looked at with the world's root as Node was granted it (the same folder: the two paths are equal
- *  case aside, and Node's permission model compares case exactly). */
-async function readUnlinked(folder, rel) {
+/** Folders on a drive that numbers an open file otherwise than the same file by its path (some network
+ *  and cloud drives): there the two are not compared. Learned by a whole read (`wholeUnlinked`). */
+const otherIds = new Set();
+
+/** Whether the system says the world's folder is where it is asked for: false on a drive that gives no
+ *  final path, Linked when the folder, or one above it, is now a link (the service names the folder by
+ *  its final path). */
+async function givesFinalPath(folder) {
+  let real;
+  try { real = await realpathNative(folder); } catch { return false; }
+  if (!samePath(real, folder)) throw new Linked(folder);
+  return true;
+}
+
+/** One file of a world, read as the reader would: through no link on its path (gate 1, D-M1; gate 2,
+ *  G2-M1). The file that was opened must be the one at its own place in the world: the system's own
+ *  final path of it (`realpath.native`) is the path as spelled, letters' case aside (a junction or
+ *  mount point anywhere makes it another), no part of the path is a link, and the file there has the
+ *  opened one's id. So a link that is there is seen, and so is one that was there when the file was
+ *  opened and is gone again. Where the drive gives no final path (`final` false) the parts are looked
+ *  at before the file is opened too, and must be the same after. What is left is a link put in, taken
+ *  out and put in again between single steps of one file's reading; Node offers nothing to close that. */
+async function readUnlinked(folder, rel, final) {
   const parts = rel.split('/');
   const path = join(folder, ...parts);
-  const before = await partsUnlinked(folder, parts);
+  const before = final ? null : await partsUnlinked(folder, parts);
   const fh = await fsp.open(path, 'r');
   try {
     if (holdOpenLog) appendFileSync(holdOpenLog, `open ${path} ${stamp()}\n`);
     const st = await fh.stat({ bigint: true });
+    if (final && !samePath(await realpathNative(path), path)) throw new Linked(path);
     const after = await partsUnlinked(folder, parts);
-    if (idOf(st) !== before[before.length - 1] || after.join('|') !== before.join('|')) throw new Linked(path);
-    const real = await realpathNative(path);
-    if (real.toLowerCase() !== path.toLowerCase()) throw new Linked(path);
-    const root = join(folder).length;
-    const rs = await fsp.stat(path.slice(0, root) + real.slice(root), { bigint: true });
-    if (idOf(rs) !== idOf(st)) throw new Linked(path);
+    if (before && after.join('|') !== before.join('|')) throw new Linked(path);
+    if (idOf(st) !== after[after.length - 1] && !otherIds.has(folder)) throw new Linked(path, true);
     const data = await fh.readFile();
     if (holdOpenMs) await new Promise((r) => setTimeout(r, holdOpenMs));
-    return data;
+    return new Uint8Array(data);
   } finally {
     await fh.close();
     if (holdOpenLog) appendFileSync(holdOpenLog, `closed ${path} ${stamp()}\n`);
@@ -109,40 +131,14 @@ const WHOLE_WIDTH = 32;
 // The SDK's reader of a folder says which files count, and reads each by its path. Between its look
 // at a folder and that read, the folder or the file can be swapped for a link, and the read goes
 // through it. So the reader only lists here: the one `readFile` it calls gives no bytes, and the
-// files it names are read below. (The glue reads by open file, never by `readFile`.)
+// files it names are read by `readUnlinked`. (The glue reads by open file, never by `readFile`.)
 require('node:fs/promises').readFile = async () => new Uint8Array(0);
 syncBuiltinESMExports();
 
-/** One file of a whole read, through no link. The file that was opened must be the one at its own
- *  place in the world: its final path, as the system says it, is the world's own and the file's,
- *  letters' case aside, and the file at that final path is the opened one (its id). A link that is
- *  there is seen so, and one that was there when the file was opened and is gone again too.
- *  `root` is the final path of the world's folder; null (a drive whose driver gives none): no test. */
-async function readInPlace(folder, root, rel) {
-  const inside = join('/', ...rel.split('/'));
-  const path = join(folder, inside);
-  const fh = await fsp.open(path, 'r');
-  try {
-    if (holdOpenLog) appendFileSync(holdOpenLog, `open ${path} ${stamp()}\n`);
-    if (root !== null) {
-      const st = await fh.stat({ bigint: true });
-      const real = await realpathNative(path);
-      if (real.toLowerCase() !== join(root, inside).toLowerCase()) throw new Linked(path);
-      const rs = await fsp.stat(join(folder, real.slice(root.length)), { bigint: true });
-      if (idOf(rs) !== idOf(st)) throw new Linked(path);
-    }
-    const data = await fh.readFile();
-    if (holdOpenMs) await new Promise((r) => setTimeout(r, holdOpenMs));
-    return new Uint8Array(data);
-  } finally {
-    await fh.close();
-    if (holdOpenLog) appendFileSync(holdOpenLog, `closed ${path} ${stamp()}\n`);
-  }
-}
-
-/** A world's folder read whole: path -> bytes, in the reader's order. */
+/** A world's folder read whole: path -> bytes, in the reader's order. A file that is gone when its turn
+ *  comes (it was listed, and deleted since) is not in it, as if the folder had been listed a moment later. */
 async function readWhole(folder) {
-  const root = await realpathNative(folder).then((p) => join(p), () => null);
+  const final = await givesFinalPath(folder);
   const map = new Map((await entriesFromDirectory(folder)).map((e) => [e.path, e.data]));
   const paths = [...map.keys()];
   let next = 0, stop = false;
@@ -150,8 +146,9 @@ async function readWhole(folder) {
     while (!stop && next < paths.length) {
       const rel = paths[next++];
       try {
-        map.set(rel, await readInPlace(folder, root, rel));
+        map.set(rel, await readUnlinked(folder, rel, final));
       } catch (e) {
+        if (isGone(e)) { map.delete(rel); continue; }
         stop = true;
         throw e;
       }
@@ -160,17 +157,24 @@ async function readWhole(folder) {
   // every reader has ended, its file closed, before the read fails or starts again
   const ends = await Promise.allSettled(Array.from({ length: holdOpenMs ? 1 : WHOLE_WIDTH }, reader));
   const failed = ends.filter((r) => r.status === 'rejected').map((r) => r.reason);
-  if (failed.length) throw failed.find((e) => e instanceof Linked) ?? failed[0];
+  if (failed.length) throw failed.find((e) => e instanceof Linked && !e.ids) ?? failed.find((e) => e instanceof Linked) ?? failed[0];
   return map;
 }
 
-/** The same, through no link: when one was met it starts again, and the reader's list leaves it out. */
+/** The same, through no link: when one was met it starts again, and the reader's list leaves it out. When
+ *  every try failed by the file's number alone, the drive numbers its files otherwise: read once more
+ *  without comparing it, so a world that could be read goes on being read. */
 async function wholeUnlinked(folder) {
+  let ids = 0;
   for (let n = 1; ; n++) {
     try {
       return await readWhole(folder);
     } catch (e) {
-      if (!(e instanceof Linked) || n >= WHOLE_TRIES) throw e;
+      if (!(e instanceof Linked)) throw e;
+      if (e.ids) ids++;
+      if (n < WHOLE_TRIES) continue;
+      if (ids < n || otherIds.has(folder)) throw e;
+      otherIds.add(folder);
     }
   }
 }
@@ -217,13 +221,16 @@ const ops = {
       }
       if (!base) throw new Error(BASE_FAILED + 'no base set ' + m.base);
       const map = new Map(base);
+      let final = true, linked = false;
+      try { final = await givesFinalPath(m.folder); } catch { linked = true; }
       await Promise.all(m.paths.map(async (rel) => {
         try {
-          map.set(rel, new Uint8Array(await readUnlinked(m.folder, rel)));
+          if (linked) throw new Linked(m.folder);
+          map.set(rel, await readUnlinked(m.folder, rel, final));
           results[rel] = 'read';
         } catch (e) {
           // a link on the path is served as a whole read serves it: not there
-          if (e instanceof Linked || (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR'))) { map.delete(rel); results[rel] = 'gone'; }
+          if (e instanceof Linked || isGone(e)) { map.delete(rel); results[rel] = 'gone'; }
           else results[rel] = 'failed';
         }
       }));

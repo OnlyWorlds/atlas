@@ -27,6 +27,41 @@ fsp.open = async (...a) => {
 };
 syncBuiltinESMExports();
 `);
+/** What a disk may do under the glue, loaded before it: `OW_DISK` names which. */
+const disk = join(base, 'disk.mjs');
+writeFileSync(disk, `import { createRequire, syncBuiltinESMExports } from 'node:module';
+const require = createRequire(import.meta.url);
+const fsp = require('node:fs/promises'), fs = require('node:fs');
+const { OW_DISK, OW_CHARS, OW_MOVED, OW_OUTSIDE, OW_GONE } = process.env;
+const open = fsp.open, final = fs.realpath.native;
+const isChar = (p) => /[\\\\/]character[\\\\/]/.test(String(p));
+let first = true;
+fsp.open = async (p, ...a) => {
+  if (OW_DISK === 'no-final-path' && isChar(p)) {
+    // a link is there when the first Character is opened, and gone again right after
+    const swap = first;
+    first = false;
+    if (!swap) { await new Promise((r) => setTimeout(r, 300)); return open(p, ...a); }
+    fs.renameSync(OW_CHARS, OW_MOVED);
+    fs.symlinkSync(OW_OUTSIDE, OW_CHARS, 'junction');
+    try { return await open(p, ...a); } finally {
+      if (process.platform === 'win32') fs.rmdirSync(OW_CHARS); else fs.unlinkSync(OW_CHARS);
+      fs.renameSync(OW_MOVED, OW_CHARS);
+    }
+  }
+  const fh = await open(p, ...a);
+  if (OW_DISK === 'delete' && first) { first = false; for (const f of OW_GONE.split('|')) fs.unlinkSync(f); }
+  if (OW_DISK === 'other-ids') {
+    const stat = fh.stat.bind(fh);
+    fh.stat = async (...o) => { const st = await stat(...o); st.ino += typeof st.ino === 'bigint' ? 1n : 1; return st; };
+  }
+  return fh;
+};
+if (OW_DISK === 'no-final-path') {
+  fs.realpath.native = (p, ...a) => setImmediate(() => a.at(-1)(Object.assign(new Error('this drive gives no final path'), { code: 'UNKNOWN' })));
+}
+syncBuiltinESMExports();
+`);
 const running = new Set();
 after(async () => {
   for (const c of running) c.kill();
@@ -34,8 +69,8 @@ after(async () => {
   rmSync(base, { recursive: true, force: true, maxRetries: 5 });
 });
 
-function child(init) {
-  const c = spawn(process.execPath, ['--import', pathToFileURL(slow).href, glue], { stdio: ['pipe', 'pipe', 'inherit'] });
+function child(init, env) {
+  const c = spawn(process.execPath, ['--import', pathToFileURL(env ? disk : slow).href, glue], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...env } });
   running.add(c);
   const waits = new Map();
   let buf = '', id = 0;
@@ -90,13 +125,15 @@ async function textOf(c, set) {
   return JSON.stringify(await c.ask('call', { tool: 'list_elements', arguments: { type: 'character', limit: 100 } }));
 }
 
+const charsOf = (r) => r.r.paths.filter((p) => p.startsWith('elements/character/'));
+
 test('a world at rest reads whole, every file', async () => {
   const w = world('rest');
   const c = child({});
   await c.ready;
   const r = await c.ask('whole', { set: 1, folder: w.folder });
   assert.ok(r.ok, JSON.stringify(r));
-  assert.equal(r.r.paths.filter((p) => p.startsWith('elements/character/')).length, 12);
+  assert.equal(charsOf(r).length, 12);
   // the bytes, not only the names: each Character answers by the name in its file
   const text = await textOf(c, 1);
   for (const f of readdirSync(w.chars)) assert.ok(text.includes(JSON.stringify(JSON.parse(readFileSync(join(w.chars, f), 'utf8')).name).slice(1, -1)), f);
@@ -123,9 +160,66 @@ for (const back of [false, true]) {
       assert.ok(r.ok, JSON.stringify(r));
       const text = await textOf(c, 1);
       assert.ok(!text.includes(OUTSIDE), 'read through the link');
-      const chars = r.r.paths.filter((p) => p.startsWith('elements/character/')).length;
-      assert.ok(chars === 0 || (back && chars === 12), `the folder whole or not at all: ${chars} of 12`);
+      // none of a folder that is a link; of one put back, those that were there when they were read
+      if (!back) assert.equal(charsOf(r).length, 0);
       c.end();
     }
   });
 }
+
+test('files deleted while the world is read are left out of it, and the read stands', async () => {
+  const w = world('deleted');
+  const gone = readdirSync(w.chars).sort().slice(-2);
+  const c = child({}, { OW_DISK: 'delete', OW_GONE: gone.map((f) => join(w.chars, f)).join('|') });
+  await c.ready;
+  const r = await c.ask('whole', { set: 1, folder: w.folder });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(charsOf(r).length, 10);
+  for (const f of gone) assert.ok(!r.r.paths.includes(`elements/character/${f}`), f);
+  assert.ok(r.r.paths.some((p) => p.startsWith('elements/location/')), 'the folders after it are read');
+  c.end();
+});
+
+test("the world's own folder is a link by now: nothing behind it is read", async () => {
+  const w = world('root');
+  const c = child({});
+  await c.ready;
+  assert.ok((await c.ask('whole', { set: 1, folder: w.folder })).ok);
+  // the same world, every Character renamed, stands where the link leads
+  const other = join(w.folder, '..', 'other');
+  cpSync(w.folder, other, { recursive: true });
+  for (const f of readdirSync(w.outside)) cpSync(join(w.outside, f), join(other, 'elements', 'character', f));
+  renameSync(w.folder, w.moved);
+  link(other, w.folder);
+  const r = await c.ask('whole', { set: 2, folder: w.folder });
+  assert.ok(!r.ok, 'read through the link');
+  assert.match(r.error.message, /a link/);
+  const one = `elements/character/${readdirSync(w.outside)[0]}`;
+  const again = await c.ask('files', { base: 1, set: 3, folder: w.folder, paths: [one] });
+  assert.equal(again.r.results[one], 'gone');
+  unlink(w.folder);
+  c.end();
+});
+
+test('a drive that gives no final path: a folder swapped for a link and back while a file is opened', async () => {
+  const w = world('no-final');
+  const c = child({}, { OW_DISK: 'no-final-path', OW_CHARS: w.chars, OW_MOVED: w.moved, OW_OUTSIDE: w.outside });
+  await c.ready;
+  const r = await c.ask('whole', { set: 1, folder: w.folder });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(charsOf(r).length, 12, 'the world reads on such a drive');
+  assert.ok(!(await textOf(c, 1)).includes(OUTSIDE), 'read through the link');
+  c.end();
+});
+
+test('a drive that numbers an open file otherwise: the world reads, whole and file by file', async () => {
+  const w = world('other-ids');
+  const c = child({}, { OW_DISK: 'other-ids' });
+  await c.ready;
+  const r = await c.ask('whole', { set: 1, folder: w.folder });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(charsOf(r).length, 12);
+  const one = charsOf(r)[0];
+  assert.equal((await c.ask('files', { base: 1, set: 2, folder: w.folder, paths: [one] })).r.results[one], 'read');
+  c.end();
+});
