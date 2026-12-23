@@ -13,7 +13,7 @@
 
 use crate::shell::boot;
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -1582,17 +1582,38 @@ pub async fn window_observed(app: AppHandle, webview: Webview, request: tauri::i
 /// over a later one.
 #[derive(Default)]
 pub struct Sights {
+    /// The page whose sightings come now, by its number, and the last of them.
     page: Option<(f64, u64)>,
+    /// The pages it replaced: what is still on its way from one of them is old.
+    past: VecDeque<f64>,
     newest: u64,
 }
 
+/// How many pages back a late sighting is known as one.
+const PAST_PAGES: usize = 16;
+
 impl Sights {
-    /// A sighting's number; None for one the page made before another that is already here.
+    /// A sighting's number; None for one made before another that is already here. A page's own count says so
+    /// within that page alone. Its number is when it was loaded, by a clock that may be set back: two pages
+    /// are never compared by it, and one not seen before is the newer.
     fn begin(&mut self, turn: Option<(f64, u64)>) -> Option<u64> {
-        if turn.zip(self.page).is_some_and(|(t, newest)| t < newest) {
-            return None;
+        if let Some((page, n)) = turn {
+            match self.page {
+                Some((on, last)) if on == page => {
+                    if n < last {
+                        return None;
+                    }
+                }
+                _ if self.past.contains(&page) => return None,
+                on => {
+                    self.past.extend(on.map(|(was, _)| was));
+                    if self.past.len() > PAST_PAGES {
+                        self.past.pop_front();
+                    }
+                }
+            }
+            self.page = turn;
         }
-        self.page = turn.or(self.page);
         self.newest += 1;
         Some(self.newest)
     }
@@ -1635,6 +1656,26 @@ mod tests {
         // one that says no turn is taken as it comes
         let d = s.begin(None).unwrap();
         assert!(s.is_newest(d) && !s.is_newest(c));
+    }
+
+    #[test]
+    fn a_page_loaded_after_the_clock_was_set_back_is_the_newer_one() {
+        let mut s = super::Sights::default();
+        s.begin(Some((5000.0, 40))).unwrap();
+        for turn in 1..4 {
+            let now = s.begin(Some((1000.0, turn))).expect("the page there is now");
+            assert!(s.is_newest(now));
+        }
+        // the one it replaced stays replaced, and so does it once a third is there
+        assert_eq!(s.begin(Some((5000.0, 41))), None);
+        s.begin(Some((900.0, 1))).unwrap();
+        assert_eq!(s.begin(Some((1000.0, 9))), None);
+        assert_eq!(s.begin(Some((5000.0, 42))), None);
+        // however many there were, no more are kept than a late word can come from
+        for page in 0..100 {
+            s.begin(Some((page as f64, 1))).unwrap();
+        }
+        assert_eq!(s.past.len(), super::PAST_PAGES);
     }
 
     #[test]
