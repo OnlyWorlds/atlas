@@ -547,7 +547,9 @@ fn own_rules(view: &Webview, t: &'static Tool) -> bool {
         }));
         let _ = tx.send(all_asked.and_then(|()| web.add_WebResourceRequested(&refuse, &mut token)).is_ok());
     });
-    held.recv_timeout(Duration::from_secs(10)).unwrap_or(false)
+    // no limit of its own: the main thread can be long about it (a large folder read, a busy computer), and
+    // the row says Opening all the while. A view that is gone drops the sender, and that ends the wait.
+    held.recv().unwrap_or(false)
 }
 
 // ---- a tool's three commands: none takes an argument ----

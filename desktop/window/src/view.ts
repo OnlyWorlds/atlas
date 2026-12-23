@@ -50,6 +50,8 @@ export interface Ui {
   stripHidden: number;
   /** the tab just pressed, drawn on at once; the shell's own word again once its answer is there */
   tabPressed: string | null;
+  /** The tool whose last press ended with no view, said beside the tabs until the next press. */
+  tabFailed: string | null;
   /** the row's one tab stop, where the arrows left it; none: the tab that is on */
   tabStop: string | null;
 }
@@ -60,7 +62,7 @@ export function newUi(): Ui {
     headSaid: null, headSaidLook: null, qSaid: new Map(), footSaid: null, probSaid: new Map(), starting: false, startFrom: null,
     cc: { open: false, ask: null, out: null, status: null, copied: null },
     winTop: null, newN: 0, heads: new Set(), drawnAt: new Map(), stripHidden: 0,
-    tabPressed: null, tabStop: null,
+    tabPressed: null, tabFailed: null, tabStop: null,
   };
 }
 
@@ -761,7 +763,11 @@ export function worldSide(store: Store): VNode[] {
 
 export function rowAbove(store: Store, ui: Ui): VNode[] {
   const o = store.state?.open;
-  const kids: VNode[] = [store.state?.tools?.length ? tabs(store, ui) : h('span', { class: 'tab on', key: 'tab' }, SAY.atlas), h('span', { class: 'sp', key: 'sp' })];
+  const kids: VNode[] = [store.state?.tools?.length ? tabs(store, ui) : h('span', { class: 'tab on', key: 'tab' }, SAY.atlas)];
+  const failed = store.state?.tools?.find((t) => t.id === ui.tabFailed);
+  // there before it says anything, so a screen reader hears it when it does
+  if (store.state?.tools?.length) kids.push(h('span', { class: 'tabsaid', key: 'tabsaid', role: 'status' }, failed ? SAY.toolNotOpened.replace('<tool>', failed.title) : ''));
+  kids.push(h('span', { class: 'sp', key: 'sp' }));
   if (o && o.entry && o.kind === 'folder' && o.name !== null && o.folder) {
     kids.push(h('span', { class: 'folder', key: 'folder', title: shown(o.folder) }, SAY.folder + ' ', h('code', { dir: 'rtl' }, h('bdi', null, shown(o.folder)))));
   }

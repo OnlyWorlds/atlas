@@ -11,7 +11,7 @@ import { createServer } from 'node:http';
 import { chromium } from 'playwright/test';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { closeWindowOf, sleep } from '../lib/app';
+import { closeWindowOf, PORT_MAX_MS, sleep } from '../lib/app';
 import { DESKTOP, readLaunch } from '../lib/launch-md';
 import { logLines } from '../lib/log-lines';
 import { freshAtlas, gotoWriting } from '../lib/world';
@@ -75,17 +75,26 @@ async function start(name: string, worlds: Record<string, (folder: string) => vo
       return e.id;
     },
     async press(tab) { await w.chrome.locator(`#row [role="tab"][data-v="${tab}"]`).click(); },
-    lens: (ms = 20000) => lensPage(w.app.browser, ms),
+    lens: (ms) => lensPage(w, ms),
   };
 }
 
-async function lensPage(browser: Browser, ms = 20000): Promise<Page> {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
-    for (const ctx of browser.contexts()) for (const p of ctx.pages()) if (p.url().startsWith(LENS)) return p;
+/**
+ * The tool's page. Making a web view takes what the computer gives it: 0.3 s as a rule, and 13 s and more on
+ * one under another program's load, where the app's own start takes as long. So the wait is the launch's own,
+ * a slow one is said, and one that never comes ends with what the row and the shell say of it.
+ */
+async function lensPage(w: Win, ms = PORT_MAX_MS): Promise<Page> {
+  const from = Date.now();
+  while (Date.now() - from < ms) {
+    for (const ctx of w.app.browser.contexts()) for (const p of ctx.pages()) if (p.url().startsWith(LENS)) {
+      if (Date.now() - from > 5000) console.log(`the tool's page came ${Date.now() - from} ms after the press: a slow one, not a lost one`);
+      return p;
+    }
     await sleep(50);
   }
-  throw new Error('no Little Lens page over the debugging port');
+  const { tab, opening } = await panelState(w.chrome);
+  throw new Error(`no Little Lens page over the debugging port: ${JSON.stringify({ tab, opening, met: await w.chrome.evaluate(() => [...(window as any).__owMetCodes]), row: await w.chrome.locator('#row').innerText() })}`);
 }
 /**
  * Which of the two views on the rectangle are shown, the tool's (on top) and Atlas's, read from outside:
@@ -97,7 +106,7 @@ async function shown(at: At): Promise<string> {
   if (on.length !== 2) return `${on.length} views on the rectangle`;
   return on.map((v, i) => (v.shown ? ['tool', 'atlas'][i] : '')).filter(Boolean).join(' and ');
 }
-const isShown = (at: At, which: 'tool' | 'atlas') => expect.poll(() => shown(at), { timeout: 15000 }).toBe(which);
+const isShown = (at: At, which: 'tool' | 'atlas') => expect.poll(() => shown(at), { timeout: PORT_MAX_MS }).toBe(which);
 const tabOf = async (at: At) => (await panelState(at.w.chrome)).tab as string;
 /** The world's name in Little Lens's head, and the name of the element whose page is open. */
 const worldName = (p: Page) => p.locator('.wname');
@@ -529,11 +538,13 @@ test('T9: closing with a tool on and words waiting in Atlas: they are on the dis
   expect(readFileSync(file, 'utf8')).not.toContain('LAST-WORDS');
   const { proc, dataDir, exited } = at.w.app;
   await at.w.app.detach();
+  // the asking is a program of its own, started and waited for: 1 s as a rule, 20 s and more on a busy computer
   const from = Date.now();
   closeWindowOf(proc.pid!);
+  const asked = Date.now();
   const code = await Promise.race([exited, sleep(15000).then(() => 'still running')]);
-  const took = Date.now() - from;
-  console.log(`T9: gone ${took} ms after the close was asked (the asking itself takes a second or so)`);
+  const took = Date.now() - asked;
+  console.log(`T9: gone ${took} ms after the close was asked, which took ${asked - from} ms itself`);
   expect(logLines(join(dataDir, 'dialogs.log')), 'no question').toEqual([]);
   expect(code).toBe(0);
   expect(took).toBeLessThan(5000);

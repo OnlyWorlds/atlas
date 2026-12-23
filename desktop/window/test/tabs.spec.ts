@@ -37,10 +37,10 @@ test('the line under the tab that is on lies whole on the row\'s own, and focus 
     const on = row.querySelector('[aria-selected="true"]')!;
     const r = row.getBoundingClientRect(), t = on.getBoundingClientRect();
     // the lowest pixel of its line is the tab's own, not the row's
-    return { row: r.bottom, tab: Math.round(t.bottom), hit: document.elementFromPoint(t.left + 20, t.bottom - 0.4) === on, scrolled: row.scrollTop };
+    return { row: r.bottom, tab: Math.round(t.bottom), hit: document.elementFromPoint(t.left + 20, 69) === on, under: document.elementFromPoint(t.left + 20, 70)?.id, scrolled: row.scrollTop };
   });
   const before = await stands();
-  expect(before).toEqual({ row: 70, tab: 70, hit: true, scrolled: 0 });
+  expect(before).toEqual({ row: 70, tab: 70, hit: true, under: 'world', scrolled: 0 });
   for (const id of ['little-lens', 'other', 'atlas']) {
     await tab(page, id).focus();
     expect(await stands(), id).toEqual(before);
@@ -116,8 +116,15 @@ test('a pointer\'s press is drawn on at once, and hands focus to the view once i
   await fixed(page, 'panel_tab', { __error: { code: 'not_made' } });
   await delay(page, 'panel_tab', 0);
   await setState(page, withTools({ tab: 'atlas' }));
+  const said = page.locator('#row [role="status"]');
+  await expect(said).toHaveText('');
   await tab(page, 'little-lens').click();
   await expect(tab(page, 'atlas')).toHaveAttribute('aria-selected', 'true');
+  await expect(said).toHaveText('Little Lens did not open. Press it again.');
+  // the next press takes the line away at once
+  await fixed(page, 'panel_tab', {});
+  await tab(page, 'little-lens').click();
+  await expect(said).toHaveText('');
 });
 
 test('the app\'s own line until a tool has drawn, and the thin line once at each reading again', async ({ page }) => {

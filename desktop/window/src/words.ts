@@ -183,6 +183,7 @@ export const SAY = {
   folder: 'Folder',
   tools: 'Tools',
   openingTool: 'Opening <tool>',
+  toolNotOpened: '<tool> did not open. Press it again.',
 } as const;
 
 /** The 22 element types, in the SDK's order: singular → plural (§8.5). */
