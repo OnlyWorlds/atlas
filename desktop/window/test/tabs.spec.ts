@@ -89,6 +89,10 @@ test('the keyboard: one tab stop, the arrows move, Enter and Space open and focu
   await page.keyboard.press('Home');
   await page.keyboard.press('Space');
   await expect.poll(async () => (await calls(page, 'panel_tab')).map((c) => c.args.id)).toEqual(['little-lens', 'atlas']);
+  // each says its place among the page's own presses, since the shell may get them in another order
+  const sent = (await calls(page, 'panel_tab')).map((c) => c.args as { page: number; turn: number });
+  expect(sent.map((a) => a.turn)).toEqual([1, 2]);
+  expect(sent[0].page === sent[1].page && sent[0].page > 0).toBe(true);
   await page.waitForTimeout(100);
   expect(await focused(page)).toBe('atlas');
   expect((await calls(page, 'panel_focus_atlas')).length, 'focus was not handed on').toBe(0);

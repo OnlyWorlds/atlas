@@ -39,23 +39,6 @@ jobs:
           mkdir -p planted-tools/little-lens
           echo '<!doctype html>PLANTED' > planted-tools/little-lens/index.html
           echo planted-tools/ >> .git/info/exclude
-      - name: each press written down as it comes, for this run alone
-        shell: bash
-        run: |
-          cat > "$RUNNER_TEMP/patch.py" <<'PY'
-          p = 'desktop/src-tauri/src/tools.rs'
-          s = open(p, encoding='utf-8', newline='').read()
-          def put(a, b):
-              global s
-              assert s.count(a) == 1, a
-              s = s.replace(a, b)
-          put("core(m.webview_ref().app_handle()).number(id);", "let n = { let mut c = core(m.webview_ref().app_handle()); c.number(id); c.given }; note(&format!(\"came {n} {id} {:?}\", v.get(\"mark\")));")
-          put("    let press = core(&app).begin(&id);\n", "    let press = core(&app).begin(&id);\n    note(&format!(\"begun {press} {id}\"));\n")
-          put("    let Some((there, back)) = core(&app).give_up(t, making) else { return };\n", "    note(&format!(\"ended {making}\"));\n    let Some((there, back)) = core(&app).give_up(t, making) else { return };\n")
-          s += "\nfn note(what: &str) {\n    shell::log_navigation(&format!(\"PRESS {what}\"), &Url::parse(\"about:blank\").unwrap());\n}\n"
-          open(p, 'w', encoding='utf-8', newline='').write(s)
-          PY
-          python "$RUNNER_TEMP/patch.py"
       - run: npm run build:test
         working-directory: desktop
       - uses: actions/upload-artifact@v4
@@ -71,13 +54,78 @@ jobs:
           include-hidden-files: true
           retention-days: 3
 
-  presses:
+  rust:
     needs: build
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: out, path: desktop }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            C:\t
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: tabs-round-test-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - name: where the shell's config looks for Atlas's page
+        shell: bash
+        run: mkdir -p desktop/out/web-shipped && cp -r desktop/out/web-test/. desktop/out/web-shipped/
+      - run: cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
+      - run: cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml
+      - name: the planted faults the shell's tests must see
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+        run: node scripts/plant-window.mjs --red TT-rust
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: planted-rust, path: desktop/measurements/window-planted-windows.jsonl }
+
+  page:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm run test:window
+        working-directory: desktop
+      - run: node --test bundle/test/b14-tools.test.mjs
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+      - run: node bundle/plant.mjs B14-tool-one-try
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+      - name: the planted faults the page suite must see
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+        run: node scripts/plant-window.mjs --red TT-page-lost TT-page-unsaved TT-page-open TT-page-dim
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: page
+          path: |
+            desktop/test-results
+            desktop/measurements/window-planted-windows.jsonl
+            desktop/measurements/bundle-planted.jsonl
+
+  suite:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix: { n: [1, 2, 3] }
+      matrix:
+        include:
+          - { name: tools-1, config: suite/playwright.window.config.ts, specs: 'window/tools.spec.ts -g "T[0-9]+:"' }
+          - { name: tools-2, config: suite/playwright.window.config.ts, specs: 'window/tools.spec.ts --grep-invert "T[0-9]+:"' }
+          - { name: keyboard, config: suite/playwright.window.config.ts, specs: 'window/tools.spec.ts -g "the keyboard"', visible: '1' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -93,25 +141,110 @@ jobs:
         working-directory: desktop
       - shell: bash
         working-directory: desktop
-        env: { OW_SUITE_ALLOW_STALE: '1' }
+        env: { OW_SUITE_CLOUD: '1', OW_SUITE_VISIBLE: '${{ matrix.visible }}' }
+        run: npx playwright test -c ${{ matrix.config }} ${{ matrix.specs }} 2>&1 | tee run.log; exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: suite-${{ matrix.name }}
+          path: |
+            desktop/run.log
+            desktop/test-results
+            desktop/pics
+
+  neighbours:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: window, window: 'window/views.spec.ts window/owner1.spec.ts', shell: '' }
+          - { name: shell, window: '', shell: 'specs/confinement.spec.ts specs/adapter.spec.ts specs/links-dialog.spec.ts' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm ci
+        working-directory: desktop/service
+      - uses: actions/download-artifact@v4
+        with: { name: out, path: desktop }
+      - run: node scripts/link-fixtures.mjs
+        working-directory: desktop
+      # these start the service, and an elevated app starts none: they run as a standard user, made for the run
+      - shell: bash
+        env: { SPECS_WINDOW: '${{ matrix.window }}', SPECS_SHELL: '${{ matrix.shell }}' }
         run: |
-          cat > "$RUNNER_TEMP/spec.py" <<'PY'
-          p = 'suite/window/tools.spec.ts'
-          s = open(p, encoding='utf-8', newline='').read()
-          a = "  expect(await quick(['little-lens', 'atlas', 'little-lens', 'atlas', 'little-lens'])).toBe('each answered');\n"
-          assert s.count(a) == 1
-          s = s.replace(a, """  let wrong = 0;
-            for (let k = 0; k < 150; k++) {
-              await at.w.chrome.evaluate(async (k) => Promise.all(['little-lens', 'atlas', 'little-lens', 'atlas', 'little-lens'].map((id, i) => (window as any).__TAURI_INTERNALS__.invoke('panel_tab', { id, mark: k * 10 + i }))), k);
-              await sleep(150);
-              const st = await panelState(at.w.chrome);
-              if (st.tab !== 'little-lens') { wrong++; console.log(`WRONG at ${k}: tab ${st.tab}, lost ${st.lost}: ` + readFileSync(join(at.w.app.dataDir, 'navigation.log'), 'utf8').split(/\\r?\\n/).filter((l) => l.startsWith('PRESS')).slice(-10).map((l) => l.replace(' about:blank', '').slice(6)).join(' | ')); }
-            }
-            console.log(`WRONG ${wrong} of 150`);
-            const all = readFileSync(join(at.w.app.dataDir, 'navigation.log'), 'utf8').split(/\\r?\\n/).map((l) => /^PRESS came \\d+ \\S+ Some\\(Number\\((\\d+)/.exec(l)).filter(Boolean).map((m) => Number(m![1]));
-            console.log(`OUT OF ORDER: ${all.filter((x, i) => i && x < all[i - 1]).length} of ${all.length}`);
-          """ + a)
-          open(p, 'w', encoding='utf-8', newline='').write(s)
-          PY
-          python "$RUNNER_TEMP/spec.py"
-          npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts -g "pressing fast ends"
+          node desktop/scripts/runner-guard.cjs --first
+          cat > "$RUNNER_TEMP/as-standard.mjs" <<'JS'
+          import { writeFileSync } from 'node:fs';
+          import { spawnSync } from 'node:child_process';
+          import { join } from 'node:path';
+          import { pathToFileURL } from 'node:url';
+          delete process.env.PSModulePath;
+          const repo = process.env.GITHUB_WORKSPACE;
+          const { makeUser, asUser, removeUser } = await import(pathToFileURL(join(repo, 'desktop', 'bundle', 'runner', 'users.mjs')).href);
+          const user = makeUser();
+          spawnSync('icacls', [join(repo, 'desktop'), '/grant', `${user.name}:(OI)(CI)M`, '/T', '/Q']);
+          let bad = 0;
+          for (const [config, specs] of [['suite/playwright.window.config.ts', process.env.SPECS_WINDOW], ['suite/playwright.config.ts', process.env.SPECS_SHELL]]) {
+            if (!specs) continue;
+            const cmd = join(repo, 'desktop', 'as-standard.cmd');
+            writeFileSync(cmd, `@echo off\r\nset OW_SUITE_ALLOW_STALE=1\r\ncd /d "${join(repo, 'desktop')}"\r\nnode ..\\node_modules\\@playwright\\test\\cli.js test -c ${config} ${specs}\r\n`);
+            const r = asUser(user, 'cmd.exe', ['/c', cmd], { cwd: join(repo, 'desktop'), tag: 'specs', timeoutMs: 25 * 60000 });
+            console.log(r.output);
+            bad ||= r.code;
+          }
+          removeUser(user);
+          process.exit(bad ? 1 : 0);
+          JS
+          node "$RUNNER_TEMP/as-standard.mjs"
+
+  faults:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: profile, ids: 'TT-one-profile TT-one-profile-walled TT-names' }
+          - { name: view, ids: 'TT-rules-late+TT-program+TT-permission+TT-unsaved+TT-held+TT-outside' }
+          - { name: lost, ids: 'TT-stopped+TT-never-draws+TT-close-unasked+TT-no-way-out' }
+          - { name: gone, ids: 'TT-never-read+TT-hangs+TT-policy+TT-service-worker+TT-window-gone+TT-keyboard-taken+TT-keyboard-behind' }
+          - { name: closes, ids: 'TT-closes+TT-closes-held+TT-held-soon+TT-keyboard+TT-order' }
+    env: { OW_SUITE_CLOUD: '1' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm ci
+        working-directory: desktop/service
+      - uses: actions/download-artifact@v4
+        with: { name: out, path: desktop }
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            C:\t
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: tabs-round-release-${{ hashFiles('desktop/src-tauri/Cargo.lock', 'desktop/service/Cargo.lock') }}
+      - run: node scripts/link-fixtures.mjs
+        working-directory: desktop
+      - working-directory: desktop
+        run: node scripts/plant-window.mjs --red ${{ matrix.ids }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: faults-${{ matrix.name }}
+          path: |
+            desktop/measurements/window-planted-windows.jsonl
+            desktop/test-results
+            desktop/test-results-planted

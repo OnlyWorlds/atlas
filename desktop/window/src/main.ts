@@ -505,7 +505,8 @@ async function turnTo(id: string, byPointer: boolean) {
   ui.tabStop = id;
   drawNow();
   try {
-    await call('panel_tab', { id });
+    // presses sent close together may reach the shell in another order: it is told theirs
+    await call('panel_tab', { id, page: performance.timeOrigin, turn: mine });
     if (mine === turns && !byPointer && id !== 'atlas') ui.tabOpened = id;
     if (byPointer && mine === turns) await call('panel_focus_atlas', {});
   } catch (e) {

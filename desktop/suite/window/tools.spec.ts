@@ -753,12 +753,13 @@ test('the tool\'s view is laid on Atlas\'s rectangle at every size, on or off, a
   await at.open('salt');
   const hwnd = windowHandle(at.w.app.pid);
   // Atlas pressed before the tool has drawn, and again and again: the last press holds
-  // (all in one turn of the page: the shell numbers each as it comes)
-  const quick = (ids: string[]) => at.w.chrome.evaluate(async (ids) => {
+  // (all in one turn of the page, each with its place as the page's own presses have it; `order`: sent in another)
+  let round = 0;
+  const quick = (ids: string[], order = ids.map((_, i) => i)) => at.w.chrome.evaluate(async ([ids, order, page]) => {
     const all: Array<Promise<unknown>> = [];
-    for (const id of ids) { all.push((window as any).__TAURI_INTERNALS__.invoke('panel_tab', { id })); }
+    for (const i of order) { all.push((window as any).__TAURI_INTERNALS__.invoke('panel_tab', { id: ids[i], page, turn: i + 1 })); }
     return Promise.race([Promise.all(all).then(() => 'each answered'), new Promise((r) => setTimeout(() => r('one never answered'), 20000))]);
-  }, ids);
+  }, [ids, order, ++round] as const);
   expect(await quick(['little-lens', 'atlas', 'little-lens', 'atlas'])).toBe('each answered');
   expect(await tabOf(at)).toBe('atlas');
   await at.press('little-lens');
@@ -780,6 +781,13 @@ test('the tool\'s view is laid on Atlas\'s rectangle at every size, on or off, a
   await expect.poll(() => tabOf(at)).toBe('little-lens');
   await sleep(1500);
   expect([await shown(at), await tabOf(at)]).toEqual(['tool', 'little-lens']);
+  // sent so that the last press reaches the shell first
+  expect(await quick(['little-lens', 'atlas'], [1, 0])).toBe('each answered');
+  await sleep(500);
+  expect(await tabOf(at)).toBe('atlas');
+  expect(await quick(['atlas', 'little-lens'], [1, 0])).toBe('each answered');
+  await sleep(500);
+  expect(await tabOf(at)).toBe('little-lens');
 });
 
 // ---- the tools' own browser ----
@@ -1343,7 +1351,7 @@ test('a tool whose page draws nothing for two minutes is closed, and Atlas is ba
 test('a tool left before it drew is hidden, not only put outside the window, and opens at its next press', async () => {
   const at = await start('left', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
   await at.open('salt');
-  await at.w.chrome.evaluate(() => Promise.all(['little-lens', 'atlas'].map((id) => (window as any).__TAURI_INTERNALS__.invoke('panel_tab', { id }))));
+  await at.w.chrome.evaluate(() => Promise.all(['little-lens', 'atlas'].map((id, i) => (window as any).__TAURI_INTERNALS__.invoke('panel_tab', { id, page: 1, turn: i + 1 }))));
   await expect.poll(async () => (await standing(at)).views, { timeout: PORT_MAX_MS, message: 'its view was made' }).toBe(3);
   await sleep(1500);
   expect(await standing(at)).toEqual({ on: 1, shownOutside: 0, views: 3 });

@@ -147,6 +147,8 @@ struct Core {
     /// The last number given, and the presses that have one and are not begun yet, each with its tab.
     given: u64,
     waiting: VecDeque<(String, u64)>,
+    /// The page's own count of the newest press that came: which page (when it was loaded), and its place there.
+    turn: Option<(f64, u64)>,
     /// The tool that is on has drawn nothing yet: the rectangle is the app's page's, for its own line,
     /// and Atlas stands outside the window, not hidden.
     opening: bool,
@@ -368,9 +370,10 @@ pub fn came_to_front(app: &AppHandle) {
 
 // ---- the press ----
 
-/// Each press is numbered as it reaches the shell, on the one thread that takes the page's commands in
-/// the order it sent them: the async commands themselves begin in any order when several come at once
-/// (they do while the first press makes a view), and the last press is the one that holds.
+/// Each press is numbered as it reaches the shell: the async commands themselves begin in any order when
+/// several come at once (they do while the first press makes a view), and the last press is the one that
+/// holds. Presses sent close together may reach the shell in another order too, so the page says which of
+/// its own each is (`turn`).
 ///
 /// And a command is the shell's to answer only when the page of the view it arrived by sent it
 /// (`from_its_own_page`): every command of the app's own passes here first.
@@ -383,7 +386,8 @@ pub fn in_order(all: impl Fn(tauri::ipc::Invoke<Wry>) -> bool + Send + Sync + 's
         }
         if let ("panel_tab", tauri::ipc::InvokeBody::Json(v)) = (m.command(), m.payload()) {
             if let Some(id) = v.get("id").and_then(Value::as_str) {
-                core(m.webview_ref().app_handle()).number(id);
+                let turn = v.get("page").and_then(Value::as_f64).zip(v.get("turn").and_then(Value::as_u64));
+                core(m.webview_ref().app_handle()).number(id, turn);
             }
         }
         all(invoke)
@@ -405,9 +409,14 @@ fn from_its_own_page(label: &str, origin: Option<&tauri::http::HeaderValue>) -> 
 }
 
 impl Core {
-    fn number(&mut self, id: &str) {
-        self.given += 1;
-        self.waiting.push_back((id.into(), self.given));
+    /// A press that comes after a later one of the same page gets no number of its own: it is older than all.
+    fn number(&mut self, id: &str, turn: Option<(f64, u64)>) {
+        let late = turn.zip(self.turn).is_some_and(|((page, n), (newest_page, newest))| page == newest_page && n < newest);
+        if !late {
+            self.given += 1;
+            self.turn = turn.or(self.turn);
+        }
+        self.waiting.push_back((id.into(), if late { 0 } else { self.given }));
     }
     /// The number of the oldest press on this tab that is not begun; two on one tab are the same press.
     fn begin(&mut self, id: &str) -> u64 {
@@ -888,7 +897,7 @@ mod tests {
     fn the_last_press_holds_in_whatever_order_they_begin() {
         let mut c = Core::default();
         for id in ["a", ATLAS, "a", ATLAS] {
-            c.number(id);
+            c.number(id, None);
         }
         // begun out of order: Atlas's two, then the tool's two
         let begun: Vec<(u64, bool)> = [ATLAS, ATLAS, "a", "a"].iter().map(|id| { let n = c.begin(id); (n, c.newest(n)) }).collect();
@@ -897,6 +906,23 @@ mod tests {
         // one that was not numbered on its way is the newest
         let n = c.begin("a");
         assert!(n == 5 && c.newest(n));
+    }
+
+    #[test]
+    fn a_press_that_comes_after_a_later_one_does_nothing() {
+        let mut c = Core::default();
+        let mut press = |id: &str, page: f64, turn: u64| {
+            c.number(id, Some((page, turn)));
+            let n = c.begin(id);
+            c.newest(n)
+        };
+        // pressed as Atlas, the tool, Atlas; the last of them comes before the second
+        assert!(press(ATLAS, 7.0, 1) && press(ATLAS, 7.0, 3));
+        assert!(!press("a", 7.0, 2));
+        assert!(press("a", 7.0, 4));
+        // the page loaded anew counts from one again, and its presses hold
+        assert!(press(ATLAS, 8.0, 1));
+        assert_eq!((c.press, c.waiting.len()), (4, 0));
     }
 
     #[test]
@@ -917,7 +943,7 @@ mod tests {
         assert_eq!(had(None).forget(t, 1), None);
         // a press on its way decides itself, and is not dropped
         let mut c = had(Some(t));
-        c.number(ATLAS);
+        c.number(ATLAS, None);
         assert_eq!(c.forget(t, 1), None);
         // and whichever tab it is on, the keyboard is no longer owed to the one that stopped
         c.owed = Some(t);
