@@ -144,6 +144,10 @@ export interface PanelState {
   opening?: boolean;
   /** Grows each time a tool reads the open world again. */
   reads?: number;
+  /** The tool that did not open, or stopped, until the next press. */
+  lost?: string | null;
+  /** Atlas's save, asked for at the last press, has not landed. */
+  unsaved?: boolean;
 }
 
 export interface PanelEvent {

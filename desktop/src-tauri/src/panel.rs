@@ -291,6 +291,10 @@ struct Core {
     tab_press: u64,
     opening: bool,
     reads: u64,
+    /// What the row says beside the tabs until the next press: the tool that did not open, or stopped;
+    /// and that Atlas's last save, asked for at the press, has not landed.
+    lost: Option<String>,
+    unsaved: bool,
 }
 
 /// How a connection's serving ended: it ended (or failed), or it was handed over (M1).
@@ -369,7 +373,7 @@ impl Panel {
     pub fn new(app: AppHandle) -> Arc<Panel> {
         Arc::new(Panel {
             app,
-            core: Mutex::new(Core { rev: 1, look: FIRST_LOOK, reason: None, open: None, rect: Rect::default(), door: None, waiting: HashMap::new(), sender: None, conn: 0, handing: false, draining: HashSet::new(), asks: true, holding: None, retry_hold: false, retry_gen: 0, resolving: None, resolve_gen: 0, sub: 0, tab: ATLAS.into(), tab_press: 0, opening: false, reads: 0 }),
+            core: Mutex::new(Core { rev: 1, look: FIRST_LOOK, reason: None, open: None, rect: Rect::default(), door: None, waiting: HashMap::new(), sender: None, conn: 0, handing: false, draining: HashSet::new(), asks: true, holding: None, retry_hold: false, retry_gen: 0, resolving: None, resolve_gen: 0, sub: 0, tab: ATLAS.into(), tab_press: 0, opening: false, reads: 0, lost: None, unsaved: false }),
             next_id: AtomicU64::new(10),
             wake: Notify::new(),
             resub: Notify::new(),
@@ -399,6 +403,8 @@ impl Panel {
             "tab": c.tab,
             "opening": c.opening,
             "reads": c.reads,
+            "lost": c.lost,
+            "unsaved": c.unsaved,
             "tools": crate::tools::tools().iter().map(|t| json!({"id": t.id, "title": t.title, "line": t.line})).collect::<Vec<_>>(),
         })
     }
@@ -468,16 +474,33 @@ impl Panel {
     }
 
     /// Which tab is on, for the row above Atlas (`tools.rs` turns them), as `press` left it: the word of
-    /// an earlier press that comes late changes nothing.
-    pub fn set_tab(&self, press: u64, tab: &str, opening: bool) {
+    /// an earlier press that comes late changes nothing. `lost`: the tool that is gone from the row by it.
+    pub fn set_tab(&self, press: u64, tab: &str, opening: bool, lost: Option<&str>) {
         {
             let mut c = self.core.lock().unwrap();
             if press < c.tab_press {
                 return;
             }
+            if press > c.tab_press {
+                c.unsaved = false;
+            }
+            c.lost = lost.map(Into::into);
             c.tab_press = press;
             c.tab = tab.into();
             c.opening = opening;
+            self.changed(&mut c);
+        }
+        self.after();
+    }
+
+    /// Whether the save `press` asked Atlas for is still to land; the word of an earlier press changes nothing.
+    pub fn set_unsaved(&self, press: u64, unsaved: bool) {
+        {
+            let mut c = self.core.lock().unwrap();
+            if press != c.tab_press || c.unsaved == unsaved {
+                return;
+            }
+            c.unsaved = unsaved;
             self.changed(&mut c);
         }
         self.after();

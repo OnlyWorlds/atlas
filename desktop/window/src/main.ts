@@ -501,16 +501,14 @@ let turns = 0;
 async function turnTo(id: string, byPointer: boolean) {
   const mine = ++turns;
   ui.tabPressed = id;
-  ui.tabFailed = null;
   ui.tabStop = id;
   drawNow();
   try {
     await call('panel_tab', { id });
     if (byPointer && mine === turns) await call('panel_focus_atlas', {});
   } catch (e) {
-    const { code } = errorOf(e);
-    metCodes.add('panel_tab:' + code);
-    if (mine === turns && code === 'not_made') ui.tabFailed = id;
+    // what a person needs to know of it is in the shell's state (`lost`)
+    metCodes.add('panel_tab:' + errorOf(e).code);
   }
   if (mine !== turns) return;
   ui.tabPressed = null;

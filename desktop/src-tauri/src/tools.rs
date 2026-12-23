@@ -115,6 +115,10 @@ const SAVE_WAIT: Duration = Duration::from_secs(1);
 /// How long Atlas, shown again, is waited for before the tool over it goes: two frames or so, since the
 /// whole turn has 100 ms.
 const ATLAS_FRAME_WAIT: Duration = Duration::from_millis(32);
+/// How long a tool's page is waited for once its view is there. One that has drawn nothing by then is lost.
+const DRAW_LIMIT: Duration = Duration::from_secs(120);
+/// How long after a save that failed Atlas is asked to save again.
+const SAVE_AGAIN: Duration = Duration::from_secs(5);
 
 struct Save {
     press: u64,
@@ -134,8 +138,10 @@ struct Core {
     /// The tool that is on has drawn nothing yet: the rectangle is the app's page's, for its own line,
     /// and Atlas stands outside the window, not hidden.
     opening: bool,
-    /// The tools' views, by id: false while one is being made.
-    made: HashMap<&'static str, bool>,
+    /// The tools' views, by id: the number of its making, and false while one is being made or closed.
+    made: HashMap<&'static str, (u64, bool)>,
+    /// How many were made: a late word of a view that is gone is never taken for the next one's.
+    makings: u64,
     /// The tools that have drawn a frame. One that has not stands outside the window.
     drawn: HashSet<&'static str>,
     save: Option<Save>,
@@ -192,11 +198,18 @@ fn on_main(app: &AppHandle, press: u64, f: impl FnOnce(&AppHandle) + Send + 'sta
     });
 }
 
+/// Every tool's view but one, the one that has drawn nothing yet included: outside the window it is seen by
+/// no one, and a screen reader could still walk into it.
 fn hide_tools(app: &AppHandle, but: Option<&'static Tool>) {
-    for (v, out) in views(app) {
-        if !out && but.map(Tool::label).as_deref() != Some(v.label()) {
+    for (v, _) in views(app) {
+        if but.map(Tool::label).as_deref() != Some(v.label()) {
             let _ = v.hide();
         }
+    }
+}
+fn show_tool(app: &AppHandle, t: &Tool) {
+    if let Some(v) = app.get_webview(&t.label()) {
+        let _ = v.show();
     }
 }
 
@@ -213,10 +226,18 @@ async fn ask(app: &AppHandle, label: &str, js: String) -> Option<String> {
     tokio::time::timeout(Duration::from_millis(500), rx).await.ok()?.ok()
 }
 
+#[derive(PartialEq)]
+enum Drawn {
+    Yes,
+    /// Not within the wait.
+    NotYet,
+    /// A later press came first.
+    Dropped,
+}
+
 /// Waits until the view has drawn a frame since `press` (its document read, then two animation
-/// frames), up to `wait` when one is given; with `ever`, a frame an earlier press waited for is enough
-/// (a view that stands outside the window need not draw again). False: a later press came first.
-async fn drawn(app: &AppHandle, label: &str, press: u64, ever: bool, wait: Option<Duration>) -> bool {
+/// frames), up to `wait`; with `ever`, a frame an earlier press waited for is enough.
+async fn drawn(app: &AppHandle, label: &str, press: u64, ever: bool, wait: Duration) -> Drawn {
     let from = Instant::now();
     loop {
         let js = format!(
@@ -226,10 +247,13 @@ async fn drawn(app: &AppHandle, label: &str, press: u64, ever: bool, wait: Optio
         );
         let seen = ask(app, label, js).await.as_deref() == Some("true");
         if !still(app, press) {
-            return false;
+            return Drawn::Dropped;
         }
-        if seen || wait.is_some_and(|w| from.elapsed() >= w) {
-            return true;
+        if seen {
+            return Drawn::Yes;
+        }
+        if from.elapsed() >= wait {
+            return Drawn::NotYet;
         }
         tokio::time::sleep(Duration::from_millis(if from.elapsed() < Duration::from_secs(2) { 8 } else { 100 })).await;
     }
@@ -237,26 +261,53 @@ async fn drawn(app: &AppHandle, label: &str, press: u64, ever: bool, wait: Optio
 
 // ---- Atlas's save before a tool reads ----
 
-/// Asks Atlas to save what waits, and follows it to its end; one that ends after the wait is followed
-/// by a second look.
-async fn save(app: AppHandle, t: &'static Tool, press: u64, until: Instant) {
-    let js = format!("window.__owShell && window.__owShell.__saveWaiting ? window.__owShell.__saveWaiting({press}) : 'done'");
+/// Asks Atlas to save what waits (`nth`: which asking of this press's), and follows it to its end: whether
+/// it wrote; none when a later press came first.
+async fn wrote(app: &AppHandle, press: u64, nth: u32, until: Instant) -> Option<bool> {
+    let js = format!("window.__owShell && window.__owShell.__saveWaiting ? window.__owShell.__saveWaiting('{press}.{nth}') : 'done'");
     loop {
-        let said = ask(&app, ATLAS, js.clone()).await;
-        if !still(&app, press) {
-            return;
+        let said = ask(app, ATLAS, js.clone()).await;
+        if !still(app, press) {
+            return None;
         }
-        if matches!(said.as_deref(), Some("\"done\"" | "\"failed\"")) {
-            break;
+        match said.as_deref() {
+            Some("\"done\"") => return Some(true),
+            Some("\"failed\"") => return Some(false),
+            _ => tokio::time::sleep(Duration::from_millis(if Instant::now() < until { 8 } else { 200 })).await,
         }
-        tokio::time::sleep(Duration::from_millis(if Instant::now() < until { 8 } else { 200 })).await;
     }
+}
+
+/// Atlas's save at a press. One that ends after the wait is followed by a second look. One that fails is
+/// said beside the tabs, and asked for again until it lands or another press comes; the tool then looks.
+async fn save(app: AppHandle, t: &'static Tool, press: u64, until: Instant) {
+    let Some(mut landed) = wrote(&app, press, 0, until).await else { return };
     let late = Instant::now() > until;
     if let Some(s) = core(&app).save.as_mut().filter(|s| s.press == press) {
         s.done = true;
     }
+    if !landed {
+        panel(&app).set_unsaved(press, true);
+    }
     if late {
         look(&app, t);
+    }
+    for nth in 1.. {
+        if landed {
+            return;
+        }
+        tokio::time::sleep(SAVE_AGAIN).await;
+        if !still(&app, press) {
+            return;
+        }
+        landed = match wrote(&app, press, nth, Instant::now()).await {
+            Some(l) => l,
+            None => return,
+        };
+        if landed {
+            panel(&app).set_unsaved(press, false);
+            look(&app, t);
+        }
     }
 }
 
@@ -333,6 +384,18 @@ impl Core {
             }
         }
     }
+    /// A tool's view is gone, or going: the next press makes another, which has drawn and read nothing.
+    /// Answers the number of a turn back to Atlas when that tool is on and no press is on its way.
+    fn forget(&mut self, t: &'static Tool, making: u64) -> Option<u64> {
+        self.made.insert(&t.id, (making, false));
+        self.drawn.remove(t.id.as_str());
+        self.handed.remove(t.id.as_str());
+        if self.on.is_none_or(|o| o.id != t.id) || !self.waiting.is_empty() {
+            return None;
+        }
+        self.given += 1;
+        Some(self.given)
+    }
     /// False when a later press has begun already: this one does nothing.
     fn newest(&mut self, press: u64) -> bool {
         if press < self.press {
@@ -354,7 +417,7 @@ pub async fn panel_tab(app: AppHandle, webview: Webview, id: String) -> Result<V
     let press = core(&app).begin(&id);
     chrome_only(&webview)?;
     if id == ATLAS {
-        to_atlas(&app, press).await;
+        to_atlas(&app, press, None).await;
     } else {
         let t = tools().iter().find(|t| t.id == id).ok_or_else(|| no("unknown_tool", "This app has no such tool."))?;
         if !panel(&app).folder_world_open() {
@@ -377,28 +440,42 @@ async fn to_tool(app: &AppHandle, t: &'static Tool, press: u64) -> Result<(), Va
         c.save = Some(Save { press, until, done: false });
         c.opening
     };
-    panel(app).set_tab(press, &t.id, first);
+    panel(app).set_tab(press, &t.id, first, None);
     tauri::async_runtime::spawn(save(app.clone(), t, press, until));
     if first {
         // Atlas out of the rectangle, where the app's page shows its line until the tool has drawn
         on_main(app, press, |_| {});
         if !made(app, t).await {
             if still(app, press) {
-                to_atlas(app, press).await;
+                to_atlas(app, press, Some(t)).await;
             }
             return Err(no("not_made", "The tool could not be opened."));
         }
-        on_main(app, press, |_| {});
+        // shown again if it was left before it drew: a hidden view draws nothing
+        on_main(app, press, move |a| show_tool(a, t));
+        if !still(app, press) {
+            // left while it was being made: whoever turned away had no view to hide yet
+            let a = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if on(&a).is_none_or(|o| o.id != t.id) {
+                    hide_tools(&a, on(&a));
+                }
+            });
+        }
     } else {
         // over Atlas at once: made after it, so it lies on top
-        on_main(app, press, move |a| {
-            if let Some(v) = a.get_webview(&t.label()) {
-                let _ = v.show();
-            }
-        });
+        on_main(app, press, move |a| show_tool(a, t));
     }
-    if !drawn(app, &t.label(), press, first, None).await {
-        return Ok(());
+    let making = core(app).made.get(t.id.as_str()).map(|m| m.0);
+    match drawn(app, &t.label(), press, first, DRAW_LIMIT).await {
+        Drawn::Yes => {}
+        Drawn::Dropped => return Ok(()),
+        Drawn::NotYet => {
+            if let Some(making) = making {
+                lost(app.clone(), t, making).await;
+            }
+            return Err(no("not_drawn", "The tool drew nothing."));
+        }
     }
     {
         let mut c = core(app);
@@ -410,7 +487,7 @@ async fn to_tool(app: &AppHandle, t: &'static Tool, press: u64) -> Result<(), Va
     }
     if first {
         on_main(app, press, |_| {});
-        panel(app).set_tab(press, &t.id, false);
+        panel(app).set_tab(press, &t.id, false, None);
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -429,7 +506,8 @@ async fn to_tool(app: &AppHandle, t: &'static Tool, press: u64) -> Result<(), Va
     Ok(())
 }
 
-async fn to_atlas(app: &AppHandle, press: u64) {
+/// `lost`: the tool that did not open, or stopped, which the row then says.
+async fn to_atlas(app: &AppHandle, press: u64, lost: Option<&'static Tool>) {
     {
         let mut c = core(app);
         if !c.newest(press) {
@@ -439,15 +517,34 @@ async fn to_atlas(app: &AppHandle, press: u64) {
         c.opening = false;
         c.save = None;
     }
-    panel(app).set_tab(press, ATLAS, false);
+    panel(app).set_tab(press, ATLAS, false, lost.map(|t| t.id.as_str()));
     on_main(app, press, |a| {
         if let Some(v) = a.get_webview(ATLAS) {
             let _ = v.show();
         }
     });
     // Atlas has drawn under the tool before the tool goes
-    if drawn(app, ATLAS, press, false, Some(ATLAS_FRAME_WAIT)).await {
+    if drawn(app, ATLAS, press, false, ATLAS_FRAME_WAIT).await != Drawn::Dropped {
         on_main(app, press, |a| hide_tools(a, None));
+    }
+}
+
+/// A tool's view that is of no use any more, its page's process ended or nothing drawn within the limit:
+/// closed and forgotten, so the next press makes another. When its tab is on, Atlas comes back.
+async fn lost(app: AppHandle, t: &'static Tool, making: u64) {
+    let back = {
+        let mut c = core(&app);
+        if c.made.get(t.id.as_str()).map(|m| m.0) != Some(making) {
+            return;
+        }
+        c.forget(t, making)
+    };
+    if let Some(v) = app.get_webview(&t.label()) {
+        let _ = v.close();
+    }
+    core(&app).made.remove(t.id.as_str());
+    if let Some(press) = back {
+        to_atlas(&app, press, Some(t)).await;
     }
 }
 
@@ -456,15 +553,28 @@ async fn made(app: &AppHandle, t: &'static Tool) -> bool {
     loop {
         let have = core(app).made.get(t.id.as_str()).copied();
         match have {
-            Some(true) => return true,
-            // an earlier press is making it
-            Some(false) => tokio::time::sleep(Duration::from_millis(20)).await,
+            Some((_, true)) => return true,
+            // an earlier press is making it, or a lost one is being closed
+            Some((_, false)) => tokio::time::sleep(Duration::from_millis(20)).await,
             None => {
-                core(app).made.insert(&t.id, false);
+                let making = {
+                    let mut c = core(app);
+                    if c.made.contains_key(t.id.as_str()) {
+                        continue;
+                    }
+                    c.makings += 1;
+                    let n = c.makings;
+                    c.made.insert(&t.id, (n, false));
+                    n
+                };
                 let a = app.clone();
-                let ok = tauri::async_runtime::spawn_blocking(move || make(&a, t).is_ok()).await.unwrap_or(false);
+                let ok = tauri::async_runtime::spawn_blocking(move || make(&a, t, making).is_ok()).await.unwrap_or(false);
                 let mut c = core(app);
-                if ok { c.made.insert(&t.id, true) } else { c.made.remove(t.id.as_str()) };
+                // lost already, while it was being made
+                if c.made.get(t.id.as_str()).map(|m| m.0) != Some(making) {
+                    return false;
+                }
+                if ok { c.made.insert(&t.id, (making, true)) } else { c.made.remove(t.id.as_str()) };
                 return ok;
             }
         }
@@ -478,7 +588,7 @@ pub fn outside(width: i64) -> i32 {
 
 /// Made on an empty page, and sent to the tool's own only once its rules are set: a filter set after the
 /// first navigation began could miss that page's first requests.
-fn make(app: &AppHandle, t: &'static Tool) -> tauri::Result<()> {
+fn make(app: &AppHandle, t: &'static Tool, making: u64) -> tauri::Result<()> {
     let window = app.get_window(WINDOW).ok_or(tauri::Error::WindowNotFound)?;
     let r = panel(app).rect();
     let view = tauri::webview::WebviewBuilder::new(t.label(), WebviewUrl::External(Url::parse("about:blank").expect("the empty page")))
@@ -507,7 +617,7 @@ fn make(app: &AppHandle, t: &'static Tool) -> tauri::Result<()> {
         .on_permission_request(|_, _| PermissionResponse::Deny);
     let view = window.add_child(view, PhysicalPosition::new(outside(r.width), r.y as i32), PhysicalSize::new(r.width.max(1) as u32, r.height.max(1) as u32))?;
     #[cfg(windows)]
-    if !own_rules(&view, t) {
+    if !own_rules(&view, t, making) {
         // a tool whose requests cannot be held is not opened
         let _ = view.close();
         return Err(tauri::Error::WebviewNotFound);
@@ -539,14 +649,17 @@ fn link_out(address: &str, pressed: bool) -> Option<Url> {
 /// ("GET HTTP requests may happen, while the host is responding"), which no policy of the page's stops.
 /// And no program of this computer is ever started: an address of another program's is cancelled where
 /// WebView2 would ask the person about it.
+/// A view whose page's process ended, or its browser's, is given up (`lost`); WebView2 starts its other
+/// processes again by itself, and a page that only does not answer may come back.
 /// False when one of the two holds could not be set. Never called on the main thread, which it waits on.
 #[cfg(windows)]
-fn own_rules(view: &Webview, t: &'static Tool) -> bool {
+fn own_rules(view: &Webview, t: &'static Tool, making: u64) -> bool {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2Controller4, ICoreWebView2_18, ICoreWebView2_22, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+        ICoreWebView2Controller4, ICoreWebView2_18, ICoreWebView2_22, COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
     };
-    use webview2_com::{LaunchingExternalUriSchemeEventHandler, NewWindowRequestedEventHandler, WebResourceRequestedEventHandler};
+    use webview2_com::{LaunchingExternalUriSchemeEventHandler, NewWindowRequestedEventHandler, ProcessFailedEventHandler, WebResourceRequestedEventHandler};
     use windows_core::{w, Interface};
+    let app = view.app_handle().clone();
     let (tx, held) = std::sync::mpsc::channel();
     let _ = view.with_webview(move |pv| unsafe {
         if let Ok(c) = pv.controller().cast::<ICoreWebView2Controller4>() {
@@ -566,6 +679,18 @@ fn own_rules(view: &Webview, t: &'static Tool) -> bool {
             Ok(())
         }));
         let _ = web.add_NewWindowRequested(&handler, &mut token);
+
+        let failed = ProcessFailedEventHandler::create(Box::new(move |_, args| {
+            let Some(args) = args else { return Ok(()) };
+            let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+            args.ProcessFailedKind(&mut kind)?;
+            if [COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED].contains(&kind) {
+                // not from inside WebView2's own call: the view is closed there
+                tauri::async_runtime::spawn(lost(app.clone(), t, making));
+            }
+            Ok(())
+        }));
+        let _ = web.add_ProcessFailed(&failed, &mut token);
 
         let launching = LaunchingExternalUriSchemeEventHandler::create(Box::new(|_, args| {
             let Some(args) = args else { return Ok(()) };
@@ -689,6 +814,30 @@ mod tests {
         // one that was not numbered on its way is the newest
         let n = c.begin("a");
         assert!(n == 5 && c.newest(n));
+    }
+
+    #[test]
+    fn a_lost_view_is_forgotten_and_gives_way_to_atlas_only_when_nothing_else_is_pressed() {
+        let t: &'static Tool = Box::leak(Box::new(lens()));
+        let had = |on: Option<&'static Tool>| {
+            let mut c = Core { on, press: 3, given: 3, makings: 1, ..Core::default() };
+            c.made.insert(&t.id, (1, true));
+            c.drawn.insert(&t.id);
+            c.handed.insert(&t.id);
+            c
+        };
+        // on, and nothing pressed: a turn of its own, newer than every press
+        let mut c = had(Some(t));
+        assert_eq!(c.forget(t, 1), Some(4));
+        assert!(c.newest(4) && c.drawn.is_empty() && c.handed.is_empty() && c.made[t.id.as_str()] == (1, false));
+        // Atlas is on: nothing turns
+        assert_eq!(had(None).forget(t, 1), None);
+        // a press on its way decides itself, and is not dropped
+        let mut c = had(Some(t));
+        c.number(ATLAS);
+        assert_eq!(c.forget(t, 1), None);
+        let n = c.begin(ATLAS);
+        assert!(c.newest(n));
     }
 
     #[test]

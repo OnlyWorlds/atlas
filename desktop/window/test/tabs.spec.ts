@@ -116,15 +116,30 @@ test('a pointer\'s press is drawn on at once, and hands focus to the view once i
   await fixed(page, 'panel_tab', { __error: { code: 'not_made' } });
   await delay(page, 'panel_tab', 0);
   await setState(page, withTools({ tab: 'atlas' }));
-  const said = page.locator('#row [role="status"]');
-  await expect(said).toHaveText('');
   await tab(page, 'little-lens').click();
   await expect(tab(page, 'atlas')).toHaveAttribute('aria-selected', 'true');
-  await expect(said).toHaveText('Little Lens did not open. Press it again.');
-  // the next press takes the line away at once
-  await fixed(page, 'panel_tab', {});
-  await tab(page, 'little-lens').click();
+});
+
+test('the row says what the shell knows of the last press, and a press takes it away at once', async ({ page }) => {
+  await open(page, withTools());
+  const said = page.locator('#row [role="status"]');
   await expect(said).toHaveText('');
+  for (const [over, words] of [
+    [{ tab: 'atlas', lost: 'little-lens' }, 'Little Lens did not open. Press it again.'],
+    [{ tab: 'little-lens', unsaved: true }, 'Your last changes in Atlas are not saved yet.'],
+  ] as const) {
+    await setState(page, withTools(over));
+    await expect(said).toHaveText(words);
+    // whole in the row, at the window's usual width
+    expect(await said.evaluate((s) => s.getBoundingClientRect().right <= document.getElementById('row')!.getBoundingClientRect().right)).toBe(true);
+    // gone at once, before the shell has answered
+    await delay(page, 'panel_tab', 400);
+    await tab(page, 'other').click();
+    await expect(said).toHaveText('', { timeout: 300 });
+    await setState(page, withTools({ tab: 'other', lost: null, unsaved: false }));
+    await page.waitForTimeout(500);
+    await expect(said).toHaveText('');
+  }
 });
 
 test('the app\'s own line until a tool has drawn, and the thin line once at each reading again', async ({ page }) => {
