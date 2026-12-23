@@ -126,7 +126,8 @@ mod d_m1 {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn the_files_read_follows_no_link() {
         crate::tests_anywhere::child_paths();
-        let dir = crate::tests_anywhere::temp("dm1-glue");
+        // by its final path, as the service names a held folder (a temporary folder may be spelled `RUNNER~1`)
+        let dir = crate::paths::plain(&std::fs::canonicalize(crate::tests_anywhere::temp("dm1-glue")).unwrap());
         let world = dir.join("world");
         crate::tests_anywhere::copy_dir(&crate::tests_anywhere::fixtures().join("practice-world"), &world);
         let outside = dir.join("outside");
