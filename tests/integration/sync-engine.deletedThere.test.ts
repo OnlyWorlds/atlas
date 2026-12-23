@@ -3,12 +3,12 @@
  * takes a create under that id only from the owner, a co-builder or whoever deleted it, so the element stays here:
  * said as deleted, never with a new id offered, and not sent again until the file changes or a person asks.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
 import { FakeOwApiClient } from '../fixtures/fake-ow-client';
 import { MonotonicClock } from '../fixtures/monotonic-clock';
 import { SyncEngine } from '../../src/sync/sync-engine';
-import { classifyFailure, describeFailures } from '../../src/sync/sync-failure-copy';
+import { __resetFailureToasts, classifyFailure, describeFailures, failureToastOnce } from '../../src/sync/sync-failure-copy';
 import { syncIssueLine } from '../../src/middle/settings-world';
 
 let folder: MockFolderStore;
@@ -33,6 +33,8 @@ beforeEach(async () => {
   client.setClock(clock.next);
   client.__enable_changes();
   client.deletedByOthers.add(GONE);
+  client.keyRole = 'contributor'; // keel never refuses an owner or a co-builder
+  __resetFailureToasts();
   const one = client.createElement.bind(client);
   client.createElement = (async (...a: Parameters<typeof one>) => { sent.push(String((a[1] as { id?: string }).id)); return one(...a); }) as typeof client.createElement;
   engine = new SyncEngine({ folder, client });
@@ -78,8 +80,8 @@ for (const bulk of [false, true]) {
       expect(await sentIn(() => engine.syncNow())).toEqual([GONE]);
       expect(await sentIn(() => engine.syncNow())).toEqual([]);
 
-      client.deletedByOthers.delete(GONE); // made a co-builder since
-      engine.askAgain();
+      client.deletedByOthers.delete(GONE); // made a co-builder since: no press needed
+      client.keyRole = 'co_builder';
       expect((await engine.syncNow()).failures).toEqual([]);
       expect(await onServer('character', GONE)).toBeDefined();
     });
@@ -91,7 +93,7 @@ for (const bulk of [false, true]) {
       let r!: Awaited<ReturnType<SyncEngine['syncNow']>>;
       expect(await sentIn(async () => { r = await engine.syncNow(); })).toEqual([]);
       const ada = r.failures.find(f => f.element_id === ADA)!;
-      expect(syncIssueLine({ kind: classifyFailure(ada), type: 'character', failure: ada } as never)).toBe('It links to an element OnlyWorlds refused, so it waits for that one.');
+      expect(syncIssueLine({ kind: classifyFailure(ada), type: 'character', failure: ada } as never)).toBe('It links to an element that was deleted from this world on OnlyWorlds. Remove that link to let it sync.');
 
       await folder.updateElement(ADA, { friends: [] } as never);
       expect(await sentIn(() => engine.syncNow())).toEqual([ADA]);
@@ -99,6 +101,87 @@ for (const bulk of [false, true]) {
     });
   });
 }
+
+describe('around the hold', () => {
+  it('a change to a synced element that links it waits with the same words, and goes once the link is out', async () => {
+    await folder.createElement('character', { id: ADA, name: 'Ada' } as never);
+    await engine.syncNow();
+    await folder.createElement('character', { id: GONE, name: 'Wren' } as never);
+    await folder.updateElement(ADA, { friends: [GONE], description: 'New' } as never);
+    for (let i = 0; i < 2; i++) {
+      const r = await engine.syncNow();
+      expect(r.failures.find(f => f.element_id === ADA)).toMatchObject({ operation: 'update' });
+      expect(r.failures.map(classifyFailure).sort()).toEqual(['deleted_there', 'links_deleted']);
+    }
+    await folder.updateElement(ADA, { friends: [] } as never);
+    expect((await engine.syncNow()).failures.map(f => f.element_id)).toEqual([GONE]);
+    expect((await onServer('character', ADA))?.description).toBe('New');
+  });
+
+  it('is said in one toast, not again each round, alone or beside what waits on it', async () => {
+    await folder.createElement('character', { id: GONE, name: 'Wren' } as never);
+    expect(failureToastOnce((await engine.syncNow()).failures)).toContain('was deleted from this world');
+    expect(failureToastOnce((await engine.syncNow()).failures)).toBeNull();
+    await folder.createElement('character', { id: ADA, name: 'Ada', friends: [GONE] } as never);
+    const both = failureToastOnce((await engine.syncNow()).failures)!;
+    expect(both).toContain('Remove that link to let it sync.');
+    expect(both).not.toContain('with your next save');
+    expect(failureToastOnce((await engine.syncNow()).failures)).toBeNull();
+  });
+
+  it('the progress of a round with one held still ends at its total', async () => {
+    const seen: Array<[number, number]> = [];
+    const e = new SyncEngine({ folder, client, onPushProgress: (done: number, total: number) => { seen.push([done, total]); } } as never);
+    await folder.createElement('character', { id: GONE, name: 'Wren' } as never);
+    await e.syncNow();
+    seen.length = 0;
+    await folder.createElement('location', { id: DOCK, name: 'The dock' } as never);
+    await e.syncNow();
+    expect(seen[seen.length - 1]).toEqual([2, 2]);
+  });
+
+  it('put back online by someone who may, it arrives by a pull and is held no more', async () => {
+    await folder.createElement('character', { id: GONE, name: 'Wren' } as never);
+    await folder.createElement('character', { id: ADA, name: 'Ada', friends: [GONE] } as never);
+    await engine.syncNow();
+    const asked = vi.spyOn(engine, 'requestPush').mockImplementation(() => undefined);
+    await engine.pullNow();
+    expect(asked).not.toHaveBeenCalled(); // the control: nothing came back
+    client.deletedByOthers.delete(GONE);
+    await client.createElement('character', { id: GONE, name: 'Wren', type: 'character' } as never);
+    await engine.pullNow();
+    expect((await folder.getElement(GONE))!.server_updated_at).toBeTruthy();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect((await engine.syncNow()).failures).toEqual([]);
+    expect((await onServer('character', ADA))?.friends).toEqual([GONE]);
+  });
+
+  it('a Retry pressed while a round runs asks once more behind it', async () => {
+    await folder.createElement('character', { id: GONE, name: 'Wren' } as never);
+    await engine.syncNow();
+    const asked = vi.spyOn(engine, 'requestPush').mockImplementation(() => undefined);
+    const pull = engine.pullNow();
+    engine.askAgain();
+    expect(asked).not.toHaveBeenCalled();
+    await pull;
+    await new Promise(r => setTimeout(r, 0));
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('Keep in the review of deletes asks again', async () => {
+    client.deletedByOthers.delete(GONE);
+    await client.createElement('character', { id: GONE, name: 'Wren', type: 'character' } as never);
+    await engine.pullNow();
+    await client.deleteElement('character', GONE);
+    await engine.pullNow();
+    client.deletedByOthers.add(GONE);
+    expect((await folder.readSyncState()).server_deletes?.map(d => d.id)).toEqual([GONE]);
+    await engine.resolveServerDelete(GONE, 'keep');
+    expect(await sentIn(() => engine.pushOnce())).toEqual([GONE]);
+    expect((await folder.readSyncState()).server_deletes ?? []).toEqual([]);
+    expect(await sentIn(() => engine.pushOnce())).toEqual([]);
+  });
+});
 
 describe('its words', () => {
   const f = { element_id: GONE, type: 'character', operation: 'create', status: 409, code: 'id_deleted', message: 'x' } as never;

@@ -17,7 +17,7 @@ import { KIND_WAITS_MESSAGE, faultFieldWords } from './kind-fault';
 import { appWords } from '../core/app-words';
 import { humanizeFieldName } from '../core/field-name';
 
-export type FailureKind = 'foreign_id' | 'id_in_use' | 'too_large' | 'over_limit' | 'too_deep' | 'file_busy' | 'file_read_only' | 'host_refused' | 'not_yours' | 'keeper_only' | 'review_mark' | 'deleted_there' | 'replaced_held' | 'wrong_kind' | 'other';
+export type FailureKind = 'foreign_id' | 'id_in_use' | 'too_large' | 'over_limit' | 'too_deep' | 'file_busy' | 'file_read_only' | 'host_refused' | 'not_yours' | 'keeper_only' | 'review_mark' | 'deleted_there' | 'links_deleted' | 'replaced_held' | 'wrong_kind' | 'other';
 
 /** Chromium's stock text for a file another program holds; the name is the real signal. */
 const HELD_FILE_TEXT = /operation that depends on state cached in an interface object/i;
@@ -73,6 +73,9 @@ export function tooDeepFieldWords(key: string | undefined): string {
   return label ? `custom field ${label}` : 'unnamed custom field';
 }
 
+/** Held here because it links an element `isDeletedThere` holds: only the person can take the link out. */
+export const LINKS_DELETED_MESSAGE = 'links an element that was deleted from this world';
+
 /**
  * keel's 409 `id_deleted`: a create under the id of an element this world deleted, by someone who may not put
  * it back (only the owner, a co-builder or whoever deleted it may). By its code: another 409 is another thing.
@@ -120,6 +123,7 @@ export function classifyFailure(f: PerElementFailure): FailureKind {
   // (403 `review_by_another`): a folder's pack-written mark names a Character, so it goes up through the owner or a co-builder.
   if (f.status === 403 && f.code === 'review_by_another') return 'review_mark';
   if (isDeletedThere(f)) return 'deleted_there';
+  if (m === LINKS_DELETED_MESSAGE) return 'links_deleted';
   return 'other';
 }
 
@@ -347,6 +351,11 @@ export function describeFailures(failures: readonly PerElementFailure[], where: 
   if (deletedThere) {
     const n = new Set(deletedThere.map(f => f.element_id)).size;
     parts.push(`${plural(n, 'element', 'elements')} could not go up because ${n === 1 ? 'it was' : 'they were'} deleted from this world on OnlyWorlds. Only the world's owner, a co-builder or whoever deleted ${n === 1 ? 'it' : 'them'} can put ${n === 1 ? 'it' : 'them'} back. ${n === 1 ? 'It stays' : 'They stay'} ${place}.`);
+  }
+  const linksDeleted = byKind.get('links_deleted');
+  if (linksDeleted) {
+    const n = new Set(linksDeleted.map(f => f.element_id)).size;
+    parts.push(`${plural(n, 'change', 'changes')} could not sync because ${n === 1 ? 'the element links' : 'the elements link'} to one that was deleted from this world on OnlyWorlds. Remove that link to let ${n === 1 ? 'it' : 'them'} sync. ${n === 1 ? 'The change stays' : 'The changes stay'} ${place}.`);
   }
   const other = byKind.get('other');
   if (other) {

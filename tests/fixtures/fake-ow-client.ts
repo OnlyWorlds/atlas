@@ -730,7 +730,8 @@ export class FakeOwApiClient implements OwApiClient {
     const batchIds = new Set<string>();
     for (const it of items) {
       const eid = it.element.id;
-      if (typeof eid === 'string') batchIds.add(eid);
+      // keel takes a deleted id out before the links are checked: a sibling that links it is refused too.
+      if (typeof eid === 'string' && !this.deletedByOthers.has(eid)) batchIds.add(eid);
     }
 
     // Validate each item positionally (never throw — produce a per-item

@@ -933,6 +933,8 @@ export function syncIssueLine(issue: SyncIssue, where: 'folder' | 'browser' = 'f
       return `It carries a review mark made by someone else (proposed or checked), and only the owner and co-builders can send such a mark to OnlyWorlds. Ask one of them to sync it. It stays ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('where.inside.frag') : 'in this browser') : 'in the folder'}.`;
     case 'deleted_there':
       return `It was deleted from this world on OnlyWorlds. Only the world's owner, a co-builder or whoever deleted it can put it back: ask one of them, or delete it here too. It stays ${inBrowser ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('where.inside.frag') : 'in this browser') : 'in the folder'}.`;
+    case 'links_deleted':
+      return 'It links to an element that was deleted from this world on OnlyWorlds. Remove that link to let it sync.';
     case 'file_busy': {
       // No round redoes these two, busy or not: never "tries again by itself".
       if (f.local_step === 'restore_links' || f.local_step === 'remove') return diskStepLine(f, inBrowser, alone);

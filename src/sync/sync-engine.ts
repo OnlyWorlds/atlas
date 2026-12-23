@@ -37,7 +37,7 @@ import {
 import { ATLAS_LOCAL_ONLY_FIELDS, LEFT_OUT_SEAL, SERVER_AUTHOR_FIELDS, SERVER_DERIVED_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS } from '../core/constants';
 import { keptOnCreate } from '../core/review-mark';
 import { CorruptFileError, damagedFileSentence, isFileHeldOrReadOnly } from '../store/fs-utils';
-import { isBusyFailure, isDeletedThere } from './sync-failure-copy';
+import { isBusyFailure, isDeletedThere, LINKS_DELETED_MESSAGE } from './sync-failure-copy';
 import { restoredLinkPatch } from '../store/scrub-links';
 import { mergeForeignIds } from './foreign-ids';
 import { isHostBlockedPage } from './host-blocked-page';
@@ -691,7 +691,8 @@ export class SyncEngine {
   /**
    * Creates keel refused because their id was deleted in this world by someone else (409 `id_deleted`, conv. 206),
    * with the edit time each was sent at. One is not sent again while it stays as it was: every round says it
-   * again as the failure it is. In memory only: a new session, a change to the file, or a person's Retry asks once more.
+   * again as the failure it is. In memory only: a new session, a new edit time, a role that may put it back, or a
+   * person's Retry asks once more.
    */
   private readonly deletedThere = new Map<string, { sentAt: string | undefined; failure: PerElementFailure }>();
   /** Hidden locals whose id OnlyWorlds shows (conv. 170): not adopted, said once. */
@@ -2163,7 +2164,18 @@ export class SyncEngine {
 
   /** A person asked for another try: what keel refused as deleted in this world goes once more (conv. 206). */
   askAgain(): void {
+    if (this.deletedThere.size === 0) return;
     this.deletedThere.clear();
+    // A round in flight is shared by the press that follows, and may have passed its creates: one more goes behind it.
+    if (this.inFlight) void this.inFlight.catch(() => undefined).finally(() => { if (!this.blocked && !this.stopped) this.requestPush(); });
+  }
+
+  /** After a pull: what someone put back since arrived with its baseline, so it is refused no more, and what waited on it goes. */
+  private async releasePutBack(): Promise<void> {
+    const back: string[] = [];
+    for (const id of this.deletedThere.keys()) if ((await this.folder.getElement(id))?.server_updated_at) back.push(id);
+    for (const id of back) this.deletedThere.delete(id);
+    if (back.length > 0) this.requestPush();
   }
 
   /**
@@ -2311,6 +2323,7 @@ export class SyncEngine {
     let pullResult: SyncResult;
     try {
       pullResult = await this.pullPhase();
+      await this.releasePutBack();
     } catch (err) {
       // Non-auth pull failures (network, 5xx) propagate to caller for toast
       // surfacing — but we MUST restore idle state first or the pill stays
@@ -2416,6 +2429,7 @@ export class SyncEngine {
     let pullResult: SyncResult;
     try {
       pullResult = await this.pullPhase(handledIds);
+      await this.releasePutBack();
     } catch (err) {
       // The push half ran to its end: its held files still get their retry
       // (before 1.124.22 the push armed it itself, ahead of the pull).
@@ -3153,15 +3167,22 @@ export class SyncEngine {
     // An id this world deleted, refused before and unchanged since (conv. 206), is not sent again, and a new
     // element that links it waits: keel would refuse that link.
     const deletedHeld = new Map<string, PerElementFailure>();
+    // A key raised since may put them back: the role is read only while something is held.
+    if (this.deletedThere.size > 0 && ['owner', 'co_builder'].includes(await this.roundRoleNow() ?? '')) this.deletedThere.clear();
     for (const e of createsToSend) {
       const was = this.deletedThere.get(e.id);
-      if (was && was.sentAt === e.local_updated_at && !kindHeld.has(e.id)) deletedHeld.set(e.id, was.failure);
+      // A copy: the toast knows a failure it has said by the object itself.
+      if (was && was.sentAt === e.local_updated_at && !kindHeld.has(e.id)) deletedHeld.set(e.id, { ...was.failure });
     }
     for (const id of [...this.deletedThere.keys()]) if (!deletedHeld.has(id)) this.deletedThere.delete(id);
     if (deletedHeld.size > 0) {
       const sendable = createsToSend.filter(e => !kindHeld.has(e.id) && !deletedHeld.has(e.id));
-      for (const e of splitByRefusedLinks(sendable, new Set(deletedHeld.keys())).blocked) {
-        deletedHeld.set(e.id, { element_id: e.id, type: e.type, operation: 'create', message: 'waits for an element OnlyWorlds refused in the same upload' });
+      const deletedIds = new Set(deletedHeld.keys());
+      for (const e of splitByRefusedLinks(sendable, deletedIds).blocked) {
+        deletedHeld.set(e.id, {
+          element_id: e.id, type: e.type, operation: 'create',
+          message: linksOneOf(e, deletedIds) ? LINKS_DELETED_MESSAGE : 'waits for an element OnlyWorlds refused in the same upload',
+        });
       }
     }
     const allCreates = createsToSend.filter(e => !kindHeld.has(e.id) && !deletedHeld.has(e.id));
@@ -3315,7 +3336,8 @@ export class SyncEngine {
           operation: isCreate ? 'create' : 'update',
           // One that waits on a create held here for its kind (conv. 200) is told so: OnlyWorlds refused nothing.
           message: byHost ? HOST_HELD_MESSAGE
-            : kindHeldCreates.size > 0 && splitByRefusedLinks([elem], kindHeldCreates).blocked.length > 0 ? KIND_WAITS_MESSAGE
+            : kindHeldCreates.size > 0 && linksOneOf(elem, kindHeldCreates) ? KIND_WAITS_MESSAGE
+            : linksOneOf(elem, new Set(failures.filter(isDeletedThere).map(f => f.element_id))) ? LINKS_DELETED_MESSAGE
             : 'waits for an element OnlyWorlds refused in the same upload',
         });
         done++;
@@ -5257,6 +5279,11 @@ export function splitByRefusedLinks(
     ready: survivors.filter(s => !blocked.has(s.id)),
     blocked: survivors.filter(s => blocked.has(s.id)),
   };
+}
+
+/** Whether an element itself links one of these ids, in a field that goes out. */
+function linksOneOf(elem: Element, ids: ReadonlySet<string>): boolean {
+  return ids.size > 0 && splitByRefusedLinks([elem], ids).blocked.length > 0;
 }
 
 /** A change held this round because it links a create the web host refused (the Not syncing row reads it). */

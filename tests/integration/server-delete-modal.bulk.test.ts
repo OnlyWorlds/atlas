@@ -101,22 +101,11 @@ describe('server-delete review: Delete all locally', () => {
   });
 });
 
-describe('server-delete review: what Keep promises, by the role of this world\'s key', () => {
-  const as = (member_role: string | undefined): void => {
-    patchSlice('registry', { worlds: [{ id: 'w1', api: { api_key: 'k', world_id: 'x', member_role } }] } as never);
-  };
-  afterEach(() => patchSlice('registry', { worlds: [] } as never));
-
-  it('a contributor is told a kept one stays here, and who can put it back; an owner keeps the re-push', async () => {
+describe('server-delete review: what Keep promises', () => {
+  it('names who can put one back, and promises no upload to anyone else', async () => {
     await world();
-    as('contributor');
     await new ServerDeleteReviewModal(toasts).open();
-    expect($('[data-action="keep"]')!.textContent).toBe('Keep here');
-    expect($('.atlas-conflict-hint')!.textContent).toContain("only the world's owner, a co-builder or whoever deleted it can put it back online");
-    document.body.innerHTML = '';
-    as(undefined);
-    await new ServerDeleteReviewModal(toasts).open();
-    expect($('[data-action="keep"]')!.textContent).toBe('Keep + re-push');
-    expect($('.atlas-conflict-hint')!.textContent).toBe('Another tool or another Atlas deleted these on OnlyWorlds. Pick what to do with each.');
+    expect($('[data-action="keep"]')!.textContent).toBe('Keep');
+    expect($('.atlas-conflict-hint')!.textContent).toContain("the world's owner, a co-builder or whoever deleted it; otherwise it stays only here");
   });
 });
