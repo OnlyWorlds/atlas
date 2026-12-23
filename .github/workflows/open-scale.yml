@@ -1,0 +1,26 @@
+# A measurement on a branch of its own, never merged: how a large folder world opens in the desktop app.
+name: open-scale
+on:
+  push:
+    branches: [open-scale]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - working-directory: desktop
+        run: npm ci
+      - working-directory: desktop/service
+        run: npm ci
+      - working-directory: desktop
+        run: npm run build:test
+      - run: node desktop/measurements/open-scale.mjs 22000 2
+        timeout-minutes: 25
