@@ -22,18 +22,28 @@ const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 /** The web host's own rules, not the page's: never carried, so never served. */
 const HOST_FILES = new Set(['_headers', '_redirects']);
 
-/** The files of a .tar.gz, by path. A link, a path that leaves the folder or any other kind of entry is refused. */
+/**
+ * The files of a .tar.gz, by path. A link, a path that leaves the folder or any other kind of entry is
+ * refused, and so is an archive that is not whole: a size that is no number, or runs past the archive's
+ * end, and two files whose names Windows takes for one.
+ */
 export function filesOf(archive) {
   const tar = gunzipSync(archive);
   const text = (at, len) => { const s = tar.subarray(at, at + len); const end = s.indexOf(0); return s.subarray(0, end < 0 ? len : end).toString('utf8'); };
   const files = new Map();
+  const taken = new Set();
   for (let at = 0; at + 512 <= tar.length && tar[at] !== 0;) {
     const prefix = text(at + 257, 5) === 'ustar' ? text(at + 345, 155) : '';
     const name = ((prefix ? prefix + '/' : '') + text(at, 100)).replace(/^\.\//, '');
-    const size = parseInt(text(at + 124, 12).trim() || '0', 8);
+    const said = text(at + 124, 12).trim();
+    if (!/^[0-7]+$/.test(said)) throw new Error(`the size of its entry "${name}" is no number`);
+    const size = parseInt(said, 8);
+    if (at + 512 + size > tar.length) throw new Error(`its entry "${name}" runs past the archive's end`);
     const kind = String.fromCharCode(tar[at + 156] || 48);
     if (kind === '0') {
       if (!/^[\w.-]+(\/[\w.-]+)*$/.test(name) || name.split('/').some((n) => n === '.' || n === '..')) throw new Error(`its file "${name}" has a name the app does not carry`);
+      if (taken.has(name.toLowerCase())) throw new Error(`two of its files are named "${name}" on Windows`);
+      taken.add(name.toLowerCase());
       if (!HOST_FILES.has(name)) files.set(name, tar.subarray(at + 512, at + 512 + size));
     } else if (kind !== '5') throw new Error(`its entry "${name}" is neither a file nor a folder`);
     at += 512 + Math.ceil(size / 512) * 512;

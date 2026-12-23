@@ -17,22 +17,26 @@ const COMMANDS: &[&str] = &[
 /// The app's page (desktop/window), built into desktop/out/window by scripts/build.mjs, carried in
 /// the program: every file of that folder, by its path under it. With no build there, none.
 fn window_assets() {
-    carried("OW_WINDOW_DIST", "../out/window", "WINDOW_ASSETS", "window_assets.rs", true);
+    carried(Some("OW_WINDOW_DIST"), "../out/window", "WINDOW_ASSETS", "window_assets.rs", true);
 }
 
 /// The tools' built pages, unpacked into desktop/out/tools/<id>/ by scripts/tools.mjs (each archive's
-/// hash checked there), carried the same way: every file as `<id>/<its path>`. Windows alone has the
-/// tabs; a build with no tool there carries none, and the row then draws no tab for it.
+/// hash checked there), carried the same way: every file as `<id>/<its path>`. From that folder alone: no
+/// variable names another, whose files no hash would have been asked of. Windows alone has the tabs; a
+/// build with no tool there carries none, and the row then draws no tab for it.
 fn tool_assets() {
     let windows = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
     println!("cargo:rerun-if-changed=../tools.json");
-    carried("OW_TOOLS_DIST", "../out/tools", "TOOL_ASSETS", "tool_assets.rs", windows);
+    carried(None, "../out/tools", "TOOL_ASSETS", "tool_assets.rs", windows);
 }
 
-fn carried(var: &str, default: &str, table: &str, file: &str, here: bool) {
+fn carried(var: Option<&str>, default: &str, table: &str, file: &str, here: bool) {
     use std::path::{Path, PathBuf};
-    let dist = std::env::var(var).map(PathBuf::from).unwrap_or_else(|_| Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join(default));
-    println!("cargo:rerun-if-env-changed={var}");
+    let named = var.and_then(|v| {
+        println!("cargo:rerun-if-env-changed={v}");
+        std::env::var(v).ok().map(PathBuf::from)
+    });
+    let dist = named.unwrap_or_else(|| Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join(default));
     println!("cargo:rerun-if-changed={}", dist.display());
     let mut files = vec![];
     fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {

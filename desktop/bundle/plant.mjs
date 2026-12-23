@@ -101,6 +101,12 @@ const PLANTS = [
     put: "    if (false) throw stop(",
     // each road an archive comes by reads red of its own
     build: 'none', check: { node: ['b14-tools', 'in a local copy|the address answers|in the kept copy|is another one'], each: true } },
+  { id: 'B14-tool-not-whole', row: 'B14: an archive that is not whole unpacked all the same', file: 'scripts/tools.mjs',
+    find: "    if (!/^[0-7]+$/.test(said)) throw new Error(", put: "    if (false) throw new Error(",
+    build: 'none', check: { node: ['b14-tools', 'is not whole'] } },
+  { id: 'B14-tool-folder-named', row: 'B14: a variable that names the folder the tools are carried from', file: 'src-tauri/build.rs',
+    find: '    carried(None, "../out/tools",', put: '    carried(Some("OW_TOOLS_DIST"), "../out/tools",',
+    build: 'none', check: { node: ['b14-tools', 'no variable names'] } },
   { id: 'B11-case-exact', row: 'B11: a changed-path test that stays case-exact', file: 'service/src/service/worlds.rs',
     find: '    matches!(folded.as_str(), "elements" | "spatial" | "world.json") && first != folded',
     put: '    false && matches!(folded.as_str(), "elements" | "spatial" | "world.json") && first != folded // PLANTED',

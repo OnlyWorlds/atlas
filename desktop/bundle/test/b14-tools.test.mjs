@@ -21,15 +21,15 @@ removeFolder(dir);
 mkdirSync(dir, { recursive: true });
 after(() => removeFolder(dir));
 
-/** A .tar.gz of these entries: [path, text, kind], kind '0' a file, '5' a folder, '2' a link. */
+/** A .tar.gz of these entries: [path, text, kind, size], kind '0' a file, '5' a folder, '2' a link; the size as its header says it. */
 function archive(entries) {
   const blocks = [];
-  for (const [name, text = '', kind = '0'] of entries) {
+  for (const [name, text = '', kind = '0', size] of entries) {
     const body = Buffer.from(text);
     const head = Buffer.alloc(512);
     head.write(name, 0);
     head.write('0000644\0', 100);
-    head.write(body.length.toString(8).padStart(11, '0') + '\0', 124);
+    head.write(size ?? body.length.toString(8).padStart(11, '0') + '\0', 124);
     head.write(kind, 156);
     head.write('ustar\0', 257);
     blocks.push(head, body, Buffer.alloc((512 - (body.length % 512)) % 512));
@@ -122,6 +122,25 @@ test('B14: an entry that is a link, or whose path leaves the folder, is refused'
   for (const [entries, why] of [[[page, ['a', '', '2']], /neither a file nor a folder/], [[page, ['../a', 'x']], /name the app does not carry/], [[page, ['/a', 'x']], /name the app does not carry/], [[['a.js', 'x']], /no index\.html/]]) {
     assert.throws(() => filesOf(archive(entries)), why);
   }
+});
+
+test('B14: an archive that is not whole, or holds two files Windows takes for one, is refused', () => {
+  const page = ['index.html', 'x'];
+  for (const [entries, why] of [
+    [[['a.js', 'let a = 1;', '0', 'none\0'], page], /size of its entry "a\.js" is no number/],
+    [[['a.js', 'let a = 1;', '0', '\0'], page], /size of its entry "a\.js" is no number/],
+    [[page, ['a.js', 'let a = 1;', '0', '00000077777\0']], /"a\.js" runs past the archive's end/],
+    [[page, ['A.js', 'x'], ['a.js', 'y']], /two of its files are named "a\.js" on Windows/],
+    [[page, page], /two of its files are named "index\.html"/],
+  ]) assert.throws(() => filesOf(archive(entries)), why);
+  // the control: the same entries, whole
+  assert.equal(filesOf(archive([page, ['a.js', 'let a = 1;'], ['b.js', 'y']])).size, 3);
+});
+
+test('B14: no variable names another folder for the build to carry tools from', () => {
+  const rs = readFileSync(join(DESKTOP, 'src-tauri', 'build.rs'), 'utf8');
+  assert.ok(rs.includes('carried(None, "../out/tools",'));
+  assert.deepEqual([...rs.matchAll(/env::var\("(\w+)"\)|"(OW_\w+)"/g)].map((m) => m[1] ?? m[2]).filter((v) => /TOOL/.test(v)), []);
 });
 
 test('B14: the step the build runs exits 1 on an archive that is another one', () => {
