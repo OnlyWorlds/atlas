@@ -50,6 +50,8 @@ export interface Ui {
   stripHidden: number;
   /** the tab just pressed, drawn on at once; the shell's own word again once its answer is there */
   tabPressed: string | null;
+  /** the tool last opened by the keyboard, said once it is there: focus stays on its tab, so nothing else tells of it */
+  tabOpened: string | null;
   /** the row's one tab stop, where the arrows left it; none: the tab that is on */
   tabStop: string | null;
 }
@@ -60,7 +62,7 @@ export function newUi(): Ui {
     headSaid: null, headSaidLook: null, qSaid: new Map(), footSaid: null, probSaid: new Map(), starting: false, startFrom: null,
     cc: { open: false, ask: null, out: null, status: null, copied: null },
     winTop: null, newN: 0, heads: new Set(), drawnAt: new Map(), stripHidden: 0,
-    tabPressed: null, tabStop: null,
+    tabPressed: null, tabOpened: null, tabStop: null,
   };
 }
 
@@ -744,11 +746,12 @@ function tabs(store: Store, ui: Ui): VNode {
   const on = tabOn(store, ui);
   const all = [{ id: 'atlas', title: SAY.atlas, line: null as string | null }, ...(store.state?.tools ?? [])];
   const stop = all.some((t) => t.id === ui.tabStop) ? ui.tabStop : on;
+  const dim = (t: { id: string }) => t.id !== 'atlas' && !folder;
   return h('div', { class: 'tabs', key: 'tabs', role: 'tablist', 'aria-label': SAY.tools }, all.map((t) => h('button', {
     // `data-t`: the tab's width is held for its bold form (style.css)
     type: 'button', class: 'tab' + (t.id === on ? ' on' : ''), role: 'tab', key: 'tab-' + t.id, 'data-a': 'tab', 'data-v': t.id, 'data-t': t.title,
-    title: t.line, tabindex: t.id === stop ? 0 : -1,
-    'aria-selected': t.id === on ? 'true' : 'false', 'aria-disabled': t.id !== 'atlas' && !folder ? 'true' : null,
+    title: dim(t) ? SAY.openFolderFirst : t.line, tabindex: t.id === stop ? 0 : -1,
+    'aria-selected': t.id === on ? 'true' : 'false', 'aria-disabled': dim(t) ? 'true' : null,
   }, t.title)));
 }
 
@@ -765,7 +768,9 @@ function rowSays(store: Store, ui: Ui): string {
   if (!st || ui.tabPressed) return '';
   const lost = st.tools?.find((t) => t.id === st.lost);
   if (lost) return SAY.toolNotOpened.replace('<tool>', lost.title);
-  return st.unsaved ? SAY.notSaved : '';
+  if (st.unsaved) return SAY.notSaved;
+  const opened = ui.tabOpened === st.tab ? st.tools?.find((t) => t.id === ui.tabOpened) : undefined;
+  return opened ? SAY.toolOpen.replace('<tool>', opened.title) : '';
 }
 
 export function rowAbove(store: Store, ui: Ui): VNode[] {

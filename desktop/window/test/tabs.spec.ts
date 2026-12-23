@@ -61,6 +61,7 @@ test('a tool is dim while no folder world is open, and only then', async ({ page
     else await expect(lens, what).not.toHaveAttribute('aria-disabled', /.*/);
     await expect(tab(page, 'atlas'), what).not.toHaveAttribute('aria-disabled', /.*/);
     await expect(lens, what).toHaveCSS('color', dim ? 'rgb(100, 113, 136)' : 'rgb(196, 205, 220)');
+    await expect(lens, what).toHaveAttribute('title', dim ? 'Open a folder in Atlas first.' : 'Follow connections in this folder');
     await lens.click({ force: true });
     expect((await calls(page, 'panel_tab')).length, what).toBe(dim ? 0 : 1);
   }
@@ -97,6 +98,31 @@ test('the keyboard: one tab stop, the arrows move, Enter and Space open and focu
   await page.keyboard.press('Tab');
   expect(await page.evaluate(() => document.activeElement?.closest('#row'))).toBeNull();
   await expect.poll(() => stops(page)).toEqual(['atlas']);
+});
+
+test('a tool opened by the keyboard is said once it is there, one opened by a pointer is not', async ({ page }) => {
+  await open(page, withTools());
+  const said = page.locator('#row [role="status"]');
+  await delay(page, 'panel_tab', 300);
+  await tab(page, 'little-lens').focus();
+  await page.keyboard.press('Enter');
+  await setState(page, withTools({ tab: 'little-lens', opening: true }));
+  await page.waitForTimeout(100);
+  await expect(said, 'not before it is there').toHaveText('');
+  await setState(page, withTools({ tab: 'little-lens' }));
+  await expect(said).toHaveText('Little Lens is open.');
+  expect(await focused(page)).toBe('little-lens');
+  // Atlas needs no such word, and the next press takes this one away
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Enter');
+  await expect(said).toHaveText('', { timeout: 200 });
+  await setState(page, withTools({ tab: 'atlas' }));
+  await page.waitForTimeout(500);
+  await expect(said).toHaveText('');
+  await tab(page, 'little-lens').click();
+  await setState(page, withTools({ tab: 'little-lens' }));
+  await expect.poll(async () => (await calls(page, 'panel_focus_atlas')).length).toBe(1);
+  await expect(said).toHaveText('');
 });
 
 test('a pointer\'s press is drawn on at once, and hands focus to the view once it is there', async ({ page }) => {
