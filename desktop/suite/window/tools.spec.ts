@@ -806,6 +806,8 @@ async function inWorker(kind: 'shared_worker' | 'service_worker'): Promise<{ run
         else res(m.result.result.value);
       };
       at.addEventListener('message', hear);
+      at.addEventListener('close', () => res('no answer: the worker is gone'), { once: true });
+      if (at.readyState !== WebSocket.OPEN) { res('no answer: the worker is gone'); return; }
       at.send(JSON.stringify({ id: mine, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
     }),
     close: () => at.close(),
@@ -829,6 +831,7 @@ test('a worker of a tool\'s is never taken for another view: each command it sen
   });
   expect(key).toBeTruthy();
   const command = (cmd: string) => `fetch('http://ipc.localhost/${cmd}', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', 'Tauri-Callback': '1', 'Tauri-Error': '2', 'Tauri-Invoke-Key': '${key}' } }).then(async (r) => r.headers.get('Tauri-Response') + ' ' + (await r.text()).slice(0, 120), (e) => 'no answer: ' + e.message)`;
+  const version = lens.context().browser()!.version();
   // the controls: from the page the same request is answered for a command of its own, and refused for another view's
   const cdp = await lens.context().newCDPSession(lens);
   const inPage = async (cmd: string) => (await cdp.send('Runtime.evaluate', { expression: command(cmd), awaitPromise: true, returnByValue: true })).result.value as string;
@@ -864,12 +867,22 @@ test('a worker of a tool\'s is never taken for another view: each command it sen
       }
     }
     all['web: ' + await w.run(`Promise.all([fetch('${site}/?FETCH').then(() => 'sent', () => 'refused'), new Promise((r) => { try { const s = new WebSocket('${site.replace('http', 'ws')}/?SOCKET'); s.onopen = () => r('sent'); s.onerror = () => r('refused'); } catch { r('refused'); } })]).then(String)`)] = 1;
+    // a service worker outlives its page: the tool's view closed, no view of the tool's is left to hear it
+    if (kind === 'service_worker') {
+      void cdp.send('Page.crash').catch(() => {});
+      await expect.poll(async () => (await standing(at)).views, { timeout: 30000, message: 'the tool\'s view is closed' }).toBe(2);
+      for (const cmd of ['panel_state', 'window_focus_other', 'pick_folder', 'panel_stop']) {
+        const a = `${cmd}: ${await Promise.race([w.run(command(cmd)), sleep(5000).then(() => 'no answer in 5 s')])}`;
+        all[`with its view closed, ${a}`] = 1;
+        all[a] = (all[a] ?? 0) + 1;
+      }
+    }
     w.close();
     said[kind] = all;
   }
   await sleep(500);
   server.close();
-  console.log(`a tool's workers: ${JSON.stringify(said, null, 1)}`);
+  console.log(`a tool's workers, WebView2 ${version}: ${JSON.stringify(said, null, 1)}`);
   expect(Object.values(said).flatMap((a) => Object.keys(a)).filter((a) => /^\w+: ok/.test(a)), 'answered as another view').toEqual([]);
   expect(said.shared_worker, 'the worker ran').toHaveProperty('web: refused,refused');
   expect(heard, 'nothing of the workers\' arrived').toEqual([]);
