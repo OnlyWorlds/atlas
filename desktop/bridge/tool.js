@@ -28,7 +28,10 @@
 
   // ---- the open world ----
   const keyOf = (a) => JSON.stringify([a.state, a.world ?? null, a.stamp ?? null]);
-  /** The last answer the tool was given, as `tool_stamp` would name it; null when it has none. */
+  /** Whether every file came with its bytes. A file let go again leaves the stamp as it was, so an answer
+   *  with one missing is never the last word: the next look reads again. */
+  const whole = (a) => !a.files || a.files.every((f) => f.bytes);
+  /** The last whole answer the tool was given, as `tool_stamp` would name it; null when it has none. */
   let given = null;
   let asking = null;
 
@@ -42,7 +45,7 @@
   };
   const world = () => {
     const mine = invoke('tool_world').then(unpack).then(
-      (a) => { if (asking === mine) given = keyOf(a); return a; },
+      (a) => { if (asking === mine) given = whole(a) ? keyOf(a) : null; return a; },
       (e) => { if (asking === mine) given = null; throw e; },
     );
     asking = mine;
