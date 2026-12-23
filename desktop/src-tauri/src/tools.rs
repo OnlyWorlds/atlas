@@ -46,9 +46,13 @@ pub fn tools() -> &'static [Tool] {
 /// A tool's page's policy, whole: its own files and the shell's own channel, and no other address.
 const TOOL_CSP: &str = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
 
+/// What a tool's page may not even ask the browser for: these bring a window or a chooser of the browser's or
+/// of Windows' own, and not each passes the view's permission handler.
+const TOOL_PERMISSIONS: &str = "display-capture=(), publickey-credentials-get=(), publickey-credentials-create=(), usb=(), serial=(), hid=(), bluetooth=(), payment=(), camera=(), microphone=(), geolocation=()";
+
 /// The shell's script in a tool's view: `window.owHost`, and `F6`.
 const TOOL_JS: &str = include_str!("../../bridge/tool.js");
-/// And in every frame of it: no WebRTC, no navigation off the tool's page.
+/// And in every frame of it: no WebRTC, no navigation off the tool's page, no closing of its own window.
 const SHUT_JS: &str = include_str!("../../bridge/shut.js");
 const TOOL_ORIGIN_MARK: &str = "__OW_TOOL_ORIGIN__";
 
@@ -83,12 +87,18 @@ impl Tool {
         let rel = if path == "/" { "index.html" } else { path.strip_prefix('/')? };
         TOOL_ASSETS.iter().find(|(p, _)| p.strip_prefix(self.id.as_str()).and_then(|p| p.strip_prefix('/')) == Some(rel)).copied()
     }
+    /// What a request to the tool's origin gets. A service worker's script is not found, so none is ever
+    /// installed: it would outlive this version of the app, and could answer for the page with no policy.
+    fn served(&self, path: &str, headers: &tauri::http::HeaderMap) -> tauri::http::Response<Vec<u8>> {
+        self.asset(if headers.contains_key("Service-Worker") { "" } else { path })
+    }
     /// One of the tool's carried files with its policy; any other path is not found.
     fn asset(&self, path: &str) -> tauri::http::Response<Vec<u8>> {
         let found = self.file(path);
         let mut r = tauri::http::Response::builder()
             .status(if found.is_some() { 200 } else { 404 })
             .header("Content-Security-Policy", TOOL_CSP)
+            .header("Permissions-Policy", TOOL_PERMISSIONS)
             .header("X-Content-Type-Options", "nosniff")
             .header("Cache-Control", "no-store")
             // no look-up of a link's host before it is pressed
@@ -103,7 +113,7 @@ impl Tool {
 /// Each tool's own scheme, registered before the app is built.
 pub fn serve(mut b: tauri::Builder<Wry>) -> tauri::Builder<Wry> {
     for t in tools() {
-        b = b.register_uri_scheme_protocol(t.scheme(), move |_ctx, req| t.asset(req.uri().path()));
+        b = b.register_uri_scheme_protocol(t.scheme(), move |_ctx, req| t.served(req.uri().path(), req.headers()));
     }
     b
 }
@@ -142,6 +152,8 @@ struct Core {
     made: HashMap<&'static str, (u64, bool)>,
     /// How many were made: a late word of a view that is gone is never taken for the next one's.
     makings: u64,
+    /// The makings that ended, or are ending: each is ended once, whoever finds it first.
+    given_up: HashSet<u64>,
     /// The tools that have drawn a frame. One that has not stands outside the window.
     drawn: HashSet<&'static str>,
     save: Option<Save>,
@@ -262,7 +274,7 @@ async fn drawn(app: &AppHandle, label: &str, press: u64, ever: bool, wait: Durat
 // ---- Atlas's save before a tool reads ----
 
 /// Asks Atlas to save what waits (`nth`: which asking of this press's), and follows it to its end: whether
-/// it wrote; none when a later press came first.
+/// it wrote; none when a later press came first. Past `until`, one still going is said beside the tabs.
 async fn wrote(app: &AppHandle, press: u64, nth: u32, until: Instant) -> Option<bool> {
     let js = format!("window.__owShell && window.__owShell.__saveWaiting ? window.__owShell.__saveWaiting('{press}.{nth}') : 'done'");
     loop {
@@ -273,22 +285,25 @@ async fn wrote(app: &AppHandle, press: u64, nth: u32, until: Instant) -> Option<
         match said.as_deref() {
             Some("\"done\"") => return Some(true),
             Some("\"failed\"") => return Some(false),
+            Some("\"waiting\"") if Instant::now() >= until => {
+                panel(app).set_unsaved(press, true);
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
             _ => tokio::time::sleep(Duration::from_millis(if Instant::now() < until { 8 } else { 200 })).await,
         }
     }
 }
 
-/// Atlas's save at a press. One that ends after the wait is followed by a second look. One that fails is
-/// said beside the tabs, and asked for again until it lands or another press comes; the tool then looks.
+/// Atlas's save at a press. One that goes on past the wait is said beside the tabs until it ends, and followed
+/// by a second look. One that fails is said there too, and asked for again until it lands or another press
+/// comes; the tool then looks.
 async fn save(app: AppHandle, t: &'static Tool, press: u64, until: Instant) {
     let Some(mut landed) = wrote(&app, press, 0, until).await else { return };
     let late = Instant::now() > until;
     if let Some(s) = core(&app).save.as_mut().filter(|s| s.press == press) {
         s.done = true;
     }
-    if !landed {
-        panel(&app).set_unsaved(press, true);
-    }
+    panel(&app).set_unsaved(press, !landed);
     if late {
         look(&app, t);
     }
@@ -396,6 +411,27 @@ impl Core {
         self.given += 1;
         Some(self.given)
     }
+    /// The end of one making, taken up: whether its view is there to be closed (one still being made is
+    /// closed by its maker, `made`), and `forget`'s answer. None when it was taken up before, or that view
+    /// is another making's by now.
+    fn give_up(&mut self, t: &'static Tool, making: u64) -> Option<(bool, Option<u64>)> {
+        let &(n, there) = self.made.get(t.id.as_str())?;
+        (n == making && self.given_up.insert(making)).then(|| (there, self.forget(t, making)))
+    }
+    /// A making's end is done: its entry goes, and never one another press has put there since.
+    fn ended(&mut self, t: &'static Tool, making: u64) {
+        if self.made.get(t.id.as_str()).is_some_and(|m| m.0 == making) {
+            self.made.remove(t.id.as_str());
+        }
+    }
+    /// The view of this making is there. False when it was given up meanwhile: it is its maker's to close.
+    fn stands(&mut self, t: &'static Tool, making: u64) -> bool {
+        let ours = self.made.get(t.id.as_str()).is_some_and(|m| m.0 == making) && !self.given_up.contains(&making);
+        if ours {
+            self.made.insert(&t.id, (making, true));
+        }
+        ours
+    }
     /// False when a later press has begun already: this one does nothing.
     fn newest(&mut self, press: u64) -> bool {
         if press < self.press {
@@ -414,6 +450,9 @@ fn no(code: &str, message: &str) -> Value {
 /// or a later press came. Async, since a view made from a plain command deadlocks on Windows.
 #[tauri::command]
 pub async fn panel_tab(app: AppHandle, webview: Webview, id: String) -> Result<Value, Value> {
+    if let Some(t) = tools().iter().find(|t| t.id == id && webview.label() == CHROME && panel(&app).folder_world_open()) {
+        give_up_closed(&app, t).await;
+    }
     let press = core(&app).begin(&id);
     chrome_only(&webview)?;
     if id == ATLAS {
@@ -506,6 +545,19 @@ async fn to_tool(app: &AppHandle, t: &'static Tool, press: u64) -> Result<(), Va
     Ok(())
 }
 
+/// Whether the tool's view still has its window. One that closed it itself tells nobody, so it is asked at each
+/// press, for something a view with no window cannot give; without one it is given up while this press is
+/// still on its way, and the press then makes another as a first one does.
+async fn give_up_closed(app: &AppHandle, t: &'static Tool) {
+    let Some((making, true)) = core(app).made.get(t.id.as_str()).copied() else { return };
+    let view = app.get_webview(&t.label());
+    // a getter waits on the main thread
+    let there = tauri::async_runtime::spawn_blocking(move || view.is_some_and(|v| v.bounds().is_ok())).await.unwrap_or(false);
+    if !there {
+        lost(app.clone(), t, making).await;
+    }
+}
+
 /// `lost`: the tool that did not open, or stopped, which the row then says.
 async fn to_atlas(app: &AppHandle, press: u64, lost: Option<&'static Tool>) {
     {
@@ -529,23 +581,28 @@ async fn to_atlas(app: &AppHandle, press: u64, lost: Option<&'static Tool>) {
     }
 }
 
-/// A tool's view that is of no use any more, its page's process ended or nothing drawn within the limit:
-/// closed and forgotten, so the next press makes another. When its tab is on, Atlas comes back.
+/// A tool's view that is of no use any more, its page's process ended, its window gone or nothing drawn within
+/// the limit: closed and forgotten, so the next press makes another. When its tab is on, Atlas comes back,
+/// and the keyboard goes to the tab to press again: the view that had it is gone.
 async fn lost(app: AppHandle, t: &'static Tool, making: u64) {
-    let back = {
-        let mut c = core(&app);
-        if c.made.get(t.id.as_str()).map(|m| m.0) != Some(making) {
-            return;
+    let Some((there, back)) = core(&app).give_up(t, making) else { return };
+    if there {
+        close(&app, t, making);
+    }
+    if let Some(press) = back {
+        to_atlas(&app, press, Some(t)).await;
+        if still(&app, press) {
+            shell::focus_tab(&app, &t.id);
         }
-        c.forget(t, making)
-    };
+    }
+}
+
+/// The view of a making that ended, closed, and then its entry: until that is gone no press makes another.
+fn close(app: &AppHandle, t: &'static Tool, making: u64) {
     if let Some(v) = app.get_webview(&t.label()) {
         let _ = v.close();
     }
-    core(&app).made.remove(t.id.as_str());
-    if let Some(press) = back {
-        to_atlas(&app, press, Some(t)).await;
-    }
+    core(app).ended(t, making);
 }
 
 /// The tool's view, made if there is none yet; false when it could not be made.
@@ -569,13 +626,12 @@ async fn made(app: &AppHandle, t: &'static Tool) -> bool {
                 };
                 let a = app.clone();
                 let ok = tauri::async_runtime::spawn_blocking(move || make(&a, t, making).is_ok()).await.unwrap_or(false);
-                let mut c = core(app);
-                // lost already, while it was being made
-                if c.made.get(t.id.as_str()).map(|m| m.0) != Some(making) {
-                    return false;
+                let stands = ok && core(app).stands(t, making);
+                if !stands {
+                    // not made, or given up while it was being made
+                    close(app, t, making);
                 }
-                if ok { c.made.insert(&t.id, (making, true)) } else { c.made.remove(t.id.as_str()) };
-                return ok;
+                return stands;
             }
         }
     }
@@ -607,7 +663,7 @@ fn make(app: &AppHandle, t: &'static Tool, making: u64) -> tauri::Result<()> {
             shell::log_navigation("tool", u);
             t.is_page(u)
         })
-        // no new window is ever made; a link the person presses goes out by `own_rules`
+        // no new window is ever made; an address the tool opens at a press goes out by `own_rules`
         .on_new_window(|u, _| {
             shell::log_navigation("tool-new", &u);
             NewWindowResponse::Deny
@@ -626,8 +682,8 @@ fn make(app: &AppHandle, t: &'static Tool, making: u64) -> tauri::Result<()> {
     view.navigate(t.page())
 }
 
-/// Where a link out of a tool goes: an `http` or `https` address the person pressed, and never this
-/// computer's own, by name or by number.
+/// Where a way out of a tool goes: an `http` or `https` address the tool opens at a press of the person's, and
+/// never this computer's own, by name or by number.
 fn link_out(address: &str, pressed: bool) -> Option<Url> {
     let u = Url::parse(address).ok().filter(|u| pressed && matches!(u.scheme(), "http" | "https"))?;
     let v4 = |a: std::net::Ipv4Addr| a.is_loopback() || a.is_unspecified();
@@ -843,6 +899,38 @@ mod tests {
     }
 
     #[test]
+    fn a_making_is_ended_once_and_never_takes_the_next_ones_place() {
+        let t: &'static Tool = Box::leak(Box::new(lens()));
+        let id = t.id.as_str();
+        let mut c = Core { makings: 1, ..Core::default() };
+        c.made.insert(id, (1, false));
+        assert!(c.stands(t, 1) && c.made[id] == (1, true));
+        // found by two at once (its process ended as its two minutes did): the first alone closes it
+        assert_eq!(c.give_up(t, 1), Some((true, None)));
+        assert_eq!(c.give_up(t, 1), None);
+        c.ended(t, 1);
+        assert!(c.made.is_empty());
+        // the next press's own entry: a late word of the first making takes nothing away
+        c.made.insert(id, (2, false));
+        c.ended(t, 1);
+        assert_eq!((c.give_up(t, 1), c.made[id]), (None, (2, false)));
+    }
+
+    #[test]
+    fn a_view_given_up_while_it_is_being_made_is_closed_by_its_maker() {
+        let t: &'static Tool = Box::leak(Box::new(lens()));
+        let id = t.id.as_str();
+        let mut c = Core::default();
+        c.made.insert(id, (2, false));
+        // its maker is told, and until it has closed the view no other press makes one
+        assert_eq!(c.give_up(t, 2), Some((false, None)));
+        assert!(!c.stands(t, 2));
+        assert_eq!(c.made[id], (2, false));
+        c.ended(t, 2);
+        assert!(c.made.is_empty());
+    }
+
+    #[test]
     fn a_command_is_taken_only_from_the_page_of_its_own_view() {
         let h = |o: &str| tauri::http::HeaderValue::from_str(o).unwrap();
         let (atlas, chrome, tool) = (h(shell::app_origin()), h(shell::window_origin()), h(&lens().origin()));
@@ -928,6 +1016,7 @@ mod tests {
             let r = t.asset(missing);
             assert_eq!((r.status().as_u16(), r.body().len()), (404, 0), "{missing}");
             assert_eq!(r.headers()["Content-Security-Policy"], TOOL_CSP);
+            assert_eq!(r.headers()["Permissions-Policy"], TOOL_PERMISSIONS);
         }
         // only where the build had the tool's page: a tool with none is no tool of this build
         assert_eq!(tools().iter().any(|x| x.id == t.id), t.file("/").is_some());
@@ -938,6 +1027,13 @@ mod tests {
         let r = t.asset("/");
         assert_eq!((r.status().as_u16(), r.headers()["Content-Type"].to_str().unwrap()), (200, "text/html; charset=utf-8"));
         assert_eq!((r.headers()["Cache-Control"].to_str().unwrap(), r.headers()["X-Content-Type-Options"].to_str().unwrap(), r.headers()["X-DNS-Prefetch-Control"].to_str().unwrap()), ("no-store", "nosniff", "off"));
+        assert_eq!(r.headers()["Permissions-Policy"], TOOL_PERMISSIONS);
+        // the same file asked for as a service worker's script is not there
+        let mut asks = tauri::http::HeaderMap::new();
+        assert_eq!(t.served("/", &asks).status().as_u16(), 200);
+        asks.insert("Service-Worker", "script".parse().unwrap());
+        let r = t.served("/", &asks);
+        assert_eq!((r.status().as_u16(), r.body().len()), (404, 0));
         for (p, _) in TOOL_ASSETS {
             assert_ne!(crate::mime_of(p), "application/octet-stream", "{p} has a type");
         }

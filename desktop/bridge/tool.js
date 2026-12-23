@@ -29,9 +29,18 @@
   // ---- the open world ----
   const keyOf = (a) => JSON.stringify([a.state, a.world ?? null, a.stamp ?? null]);
   /** Whether every file came with its bytes. A file let go again leaves the stamp as it was, so an answer
-   *  with one missing is never the last word: the next look reads again. */
+   *  with one missing is read again at the next look: twice more, and then it is taken as it is, since a
+   *  file that can never be read would make every look read the whole world. */
   const whole = (a) => !a.files || a.files.every((f) => f.bytes);
-  /** The last whole answer the tool was given, as `tool_stamp` would name it; null when it has none. */
+  const READINGS = 3;
+  /** The readings one after another that ended with this stamp and a file missing. */
+  let short = { key: null, n: 0 };
+  const settles = (a) => {
+    const key = keyOf(a);
+    short = whole(a) ? { key: null, n: 0 } : { key, n: short.key === key ? short.n + 1 : 1 };
+    return short.n === 0 || short.n >= READINGS ? key : null;
+  };
+  /** The last answer the tool was given that stands, as `tool_stamp` would name it; null when it has none. */
   let given = null;
   let asking = null;
 
@@ -45,7 +54,7 @@
   };
   const world = () => {
     const mine = invoke('tool_world').then(unpack).then(
-      (a) => { if (asking === mine) given = whole(a) ? keyOf(a) : null; return a; },
+      (a) => { if (asking === mine) given = settles(a); return a; },
       (e) => { if (asking === mine) given = null; throw e; },
     );
     asking = mine;

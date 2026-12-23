@@ -199,6 +199,19 @@ fn a_world_json_that_leads_elsewhere_is_no_world() {
     assert_eq!(state(&d.place())["state"], "open");
 }
 
+/// A cloud drive's mark on a `world.json` that the disk spells in another case leads to the file itself.
+#[cfg(windows)]
+#[test]
+fn a_file_spelled_in_another_case_leads_to_itself() {
+    let d = Folder::new("spelled");
+    d.put("World.json", "{}").put("other.json", "{}");
+    assert!(leads_to_itself(&d.at("world.json")) && leads_to_itself(&d.at("World.json")));
+    // the controls: a road that leads to another file, and one that leads nowhere
+    link_folder(&d.at("beside"), &d.0);
+    assert!(!leads_to_itself(&d.at("beside/other.json")));
+    assert!(!leads_to_itself(&d.at("none.json")));
+}
+
 #[test]
 fn a_file_over_the_bound_is_named_without_bytes_and_none_of_it_is_read() {
     let d = Folder::new("large");

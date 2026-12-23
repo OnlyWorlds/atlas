@@ -442,7 +442,8 @@ pub fn browser_args() -> String {
 
 /// The tools' browser is another one, with a data folder of its own (`tools.rs`): these arguments let it
 /// look up no name, so none leaves the computer in a question to a name server. The test build's port is
-/// the next one, and `OW_DESKTOP_TEST_NET_LOG` names a file for this browser's own network log.
+/// the next one, `OW_DESKTOP_TEST_NET_LOG` names a file for this browser's own network log, and
+/// `OW_DESKTOP_TEST_FAKE_MEDIA` gives it a camera and a microphone of its own making.
 pub fn tools_browser_args() -> String {
     #[allow(unused_mut)]
     let mut args = tools_args();
@@ -453,6 +454,9 @@ pub fn tools_browser_args() -> String {
         }
         if let Some(f) = test_env("OW_DESKTOP_TEST_NET_LOG") {
             args.push_str(&format!(" --log-net-log=\"{f}\""));
+        }
+        if test_env("OW_DESKTOP_TEST_FAKE_MEDIA").as_deref() == Some("1") {
+            args.push_str(" --use-fake-device-for-media-stream");
         }
     }
     args
@@ -738,6 +742,27 @@ pub fn focus_view(app: &AppHandle, label: &str) {
         let js = if label == crate::panel::CHROME { "window.__owFocusBack && window.__owFocusBack()" } else { "window.__owFocusBack && window.__owFocusBack()" };
         let _ = v.eval(js);
     }
+}
+
+/// Focus to a tool's tab in the app's page, when the window is the one in front already: it never brings
+/// the window there.
+pub fn focus_tab(app: &AppHandle, tool: &str) {
+    if !in_front() {
+        return;
+    }
+    if let Some(v) = app.get_webview(crate::panel::CHROME) {
+        let _ = v.set_focus();
+        let _ = v.eval(format!("window.__owFocusTab && window.__owFocusTab({})", serde_json::json!(tool)));
+    }
+}
+#[cfg(windows)]
+fn in_front() -> bool {
+    WINDOW_HWND.get().is_some_and(|&h| unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() } as isize == h)
+}
+/// Off Windows no tool has a tab.
+#[cfg(not(windows))]
+fn in_front() -> bool {
+    false
 }
 
 /// Show the file (§2b, §7.10): the system's file manager with the file selected. The test build with

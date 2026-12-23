@@ -66,13 +66,18 @@ fn kept_back(root: &Path, p: &Path) -> bool {
     p.strip_prefix(root).ok().and_then(|r| r.components().next()).is_some_and(|c| KEPT.iter().any(|k| c.as_os_str().eq_ignore_ascii_case(k)))
 }
 
+/// Whether a path leads nowhere but to itself, in whatever case the disk spells it.
+fn leads_to_itself(p: &Path) -> bool {
+    fs::canonicalize(p).is_ok_and(|to| within(&to, p) && within(p, &to))
+}
+
 /// `world.json`'s own metadata; none when it is not a file of this folder. A cloud drive marks the files
 /// it keeps as a link is marked (a reparse point) and leads nowhere else with it, so a marked one is asked
 /// where it leads, and taken only when that is itself.
 fn world_file(world: &Path) -> Option<fs::Metadata> {
     let m = fs::symlink_metadata(world).ok()?;
     let m = if is_link(&m) {
-        if fs::canonicalize(world).ok()? != world {
+        if !leads_to_itself(world) {
             return None;
         }
         fs::metadata(world).ok()?
