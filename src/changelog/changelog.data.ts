@@ -58,12 +58,12 @@ export const CHANGELOG: ChangelogRelease[] = [
   {
     version: '1.127.1',
     date: '2026-12-23',
-    theme: 'The desktop app: a drive that stops answering holds up nothing else',
+    theme: 'The desktop app: a drive that stops answering no longer stops your saves elsewhere',
     entries: [
       {
         id: 'desktop-silent-drive',
-        title: 'A drive that stops answering no longer holds up your other folders',
-        body: 'When a network or cloud drive went silent, opening and saving worlds in every other folder waited for it, and the desktop app itself could fail to open. Now only the folder on that drive waits.',
+        title: 'A drive that stops answering no longer stops your saves elsewhere',
+        body: 'When a network or cloud drive went silent, a world open from another folder could not save until it answered, and the desktop app itself could fail to start. Now they go on without it. Opening another world while the silent one is still opening has to wait, for now.',
         tags: ['desktop', 'fix'],
       },
       {
