@@ -79,3 +79,12 @@ test('files that never answer hold up nobody else', { timeout: 10000 }, async ()
   for (const f of files.slice(0, 8)) { void read(f); await new Promise((r) => setTimeout(r, 5)); }
   assert.deepEqual(await Promise.all(files.slice(8).map(read)), all(40).slice(8));
 });
+
+test('an answer that leaves one out refuses that one, and the reading goes on', { timeout: 10000 }, async () => {
+  const p = page(300, (cmd, a) => (cmd === 'fs_read' ? one(cmd, a) : many({ tokens: a.tokens.filter((t) => t !== 't255') })));
+  const files = await p.files();
+  const got = await Promise.all(files.map(read));
+  assert.equal(got[255], 'refused: UnknownError');
+  assert.deepEqual(got.filter((_, i) => i !== 255), all(300).filter((_, i) => i !== 255));
+  assert.equal(await read(files[7]), text('t7'));
+});

@@ -179,7 +179,7 @@
     let at = 0;
     const again = [];
     some.forEach((r, i) => {
-      const row = head[i];
+      const row = (head && head[i]) || { error: { name: 'UnknownError', message: 'The app did not answer for this file.' } };
       if (row.later) again.push(r);
       else if (row.slow) void readAlone(r); // not counted among those out: the others go on without it
       else if (row.error) r.no(row.error);
@@ -193,7 +193,8 @@
       out++;
       // one that a drive holds up gives its place away after a second, as the shell does for those it reads together
       const over = some.length === 1 ? Promise.race([readAlone(some[0]), new Promise((r) => setTimeout(r, 1000))]) : readMany(some);
-      over.then(() => { out--; sendReads(); });
+      const free = () => { out--; sendReads(); };
+      over.then(free, free);
     }
   };
 
