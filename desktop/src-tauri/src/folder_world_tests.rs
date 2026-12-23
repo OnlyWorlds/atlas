@@ -158,6 +158,62 @@ fn a_link_leads_only_to_what_the_answer_could_hold() {
 }
 
 #[test]
+fn elements_never_leads_to_a_folder_that_is_kept_back() {
+    for (name, kept) in [("kept-records", "records"), ("kept-media", "Media"), ("kept-deeper", "spatial/map")] {
+        let d = Folder::new(name);
+        d.put("world.json", "{}").put(&format!("{kept}/r.json"), "SECRET-KEPT");
+        link_folder(&d.at("elements"), &d.at(kept));
+        assert_eq!(paths(&d.place()), ["world.json"], "{kept}");
+        assert!(!holds(&answer(&d.place()), "SECRET"), "{kept}");
+    }
+}
+
+/// `world.json` as a real link to another file is refused, wherever that file is.
+#[test]
+fn a_world_json_that_leads_elsewhere_is_no_world() {
+    let out = Folder::new("world-out");
+    out.put("world.json", r#"{"name":"SECRET-ELSEWHERE"}"#);
+    let d = Folder::new("world-link");
+    d.put("elements/a/b.json", ELEMENT).put("other.json", r#"{"name":"SECRET-BESIDE"}"#);
+    let link = |to: &Path| {
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_file(to, d.at("world.json"));
+        #[cfg(not(windows))]
+        let made = std::os::unix::fs::symlink(to, d.at("world.json"));
+        made
+    };
+    for to in [out.at("world.json"), d.at("other.json")] {
+        // Windows gives the right to make a file link to an administrator, or in its developer mode
+        if let Err(e) = link(&to) {
+            assert!(std::env::var("CI").is_err(), "the link could not be made on a runner: {e}");
+            eprintln!("not run here: a file link needs a right this account has not ({e})");
+            return;
+        }
+        assert_eq!(state(&d.place()), json!({"state": "gone"}), "{to:?}");
+        assert_eq!(stamp_of(&d.place()), json!({"state": "gone"}), "{to:?}");
+        assert!(!holds(&answer(&d.place()), "SECRET"));
+        fs::remove_file(d.at("world.json")).unwrap();
+    }
+    // the control: the file itself, in the same folder
+    d.put("world.json", "{}");
+    assert_eq!(state(&d.place())["state"], "open");
+}
+
+#[test]
+fn a_file_over_the_bound_is_named_without_bytes_and_none_of_it_is_read() {
+    let d = Folder::new("large");
+    d.put("world.json", "{}").put("elements/a/small.json", ELEMENT);
+    let sized = |path: &str, n: u64| fs::File::create(d.at(path)).unwrap().set_len(n).unwrap();
+    sized("elements/a/over.json", MOST + 1);
+    sized("elements/a/at.json", MOST);
+    let files = open(&answer(&d.place())).1;
+    let of = |p: &str| files.iter().find(|f| f.0 == format!("elements/a/{p}.json")).unwrap().1.as_ref().map(|b| b.len() as u64);
+    assert_eq!((of("over"), of("at"), of("small")), (None, Some(MOST), Some(ELEMENT.len() as u64)));
+    sized("world.json", MOST + 1);
+    assert_eq!(state(&d.place()), json!({"state": "unreadable"}));
+}
+
+#[test]
 fn an_empty_file_is_read_once_more_and_left_out_if_still_empty() {
     let d = Folder::new("empties");
     d.put("world.json", "{}").put("elements/a/filled.json", "").put("elements/a/never.json", "");

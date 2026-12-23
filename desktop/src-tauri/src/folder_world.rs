@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;
 use std::hash::{Hash, Hasher};
+use std::io::Read as _;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -35,6 +36,13 @@ pub struct World {
 /// file is read once more after this.
 const AGAIN_AFTER: Duration = Duration::from_millis(100);
 
+/// A file larger than this is named as one that could not be read: no element is so large, and a file of
+/// many gigabytes, read whole, would end the app and Atlas with it.
+const MOST: u64 = 64 << 20;
+
+/// The world's own folders that are never handed on, wherever a link leads.
+const KEPT: [&str; 3] = ["records", "media", "spatial"];
+
 struct Listed {
     /// From the world's folder, with forward slashes.
     path: String,
@@ -53,19 +61,38 @@ fn plainly_inside(root: &Path, p: &Path) -> bool {
     within(root, p) && p.components().skip(root.components().count()).all(|c| matches!(c, Component::Normal(n) if !n.to_string_lossy().starts_with('.')))
 }
 
+/// Whether `p`, inside `root`, lies in one of the folders that are kept back.
+fn kept_back(root: &Path, p: &Path) -> bool {
+    p.strip_prefix(root).ok().and_then(|r| r.components().next()).is_some_and(|c| KEPT.iter().any(|k| c.as_os_str().eq_ignore_ascii_case(k)))
+}
+
+/// `world.json`'s own metadata; none when it is not a file of this folder. A cloud drive marks the files
+/// it keeps as a link is marked (a reparse point) and leads nowhere else with it, so a marked one is asked
+/// where it leads, and taken only when that is itself.
+fn world_file(world: &Path) -> Option<fs::Metadata> {
+    let m = fs::symlink_metadata(world).ok()?;
+    let m = if is_link(&m) {
+        if fs::canonicalize(world).ok()? != world {
+            return None;
+        }
+        fs::metadata(world).ok()?
+    } else {
+        m
+    };
+    m.is_file().then_some(m)
+}
+
 /// The files a tool is given, sorted by path; `None` when the folder cannot be reached or holds no
 /// `world.json`. A link is followed only to what this answer could hold anyway: `elements` to a place
-/// inside the world's folder, anything under it to a place inside `elements`, `world.json` never. So
-/// no link hands on another folder's file, nor one of this folder's own that is left out by name.
+/// inside the world's folder that is not kept back, anything under it to a place inside `elements`,
+/// `world.json` never. So no link hands on another folder's file, nor one of this folder's own that is
+/// left out by name.
 fn list(w: &World) -> Option<Vec<Listed>> {
     let folder = fs::canonicalize(&w.folder).ok()?;
     let world = folder.join("world.json");
-    let m = fs::symlink_metadata(&world).ok()?;
-    if is_link(&m) || !m.is_file() {
-        return None;
-    }
+    let m = world_file(&world)?;
     let mut out = vec![listed("world.json".into(), world, &m)];
-    let Some(elements) = fs::canonicalize(folder.join("elements")).ok().filter(|e| plainly_inside(&folder, e) && *e != folder) else { return Some(out) };
+    let Some(elements) = fs::canonicalize(folder.join("elements")).ok().filter(|e| plainly_inside(&folder, e) && *e != folder && !kept_back(&folder, e)) else { return Some(out) };
     // each folder once, by its place on disk: a link back up the tree would never end
     let mut seen = HashSet::from([elements.clone()]);
     let mut stack = vec![(elements.clone(), "elements".to_string())];
@@ -113,12 +140,25 @@ enum Read {
     Bytes(Vec<u8>),
     /// Not there any more since the listing.
     Left,
-    /// There, and another program holds it (or the disk refuses it).
+    /// There, and another program holds it (or the disk refuses it, or it is larger than `MOST`).
     Held,
 }
 
+/// The whole file, never more than `MOST` of it: one that is larger, or grows past it meanwhile, is refused.
+fn bytes_of(p: &Path) -> std::io::Result<Vec<u8>> {
+    let too_large = || std::io::Error::other("too large");
+    let f = fs::File::open(p)?;
+    let len = f.metadata()?.len();
+    if len > MOST {
+        return Err(too_large());
+    }
+    let mut b = Vec::with_capacity(len as usize);
+    f.take(MOST + 1).read_to_end(&mut b)?;
+    if b.len() as u64 > MOST { Err(too_large()) } else { Ok(b) }
+}
+
 fn read(p: &Path) -> Read {
-    match fs::read(p) {
+    match bytes_of(p) {
         Ok(b) => Read::Bytes(b),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Read::Left,
         Err(_) => Read::Held,
