@@ -40,22 +40,6 @@ const stamp = () => new Date().toISOString();
 function holdOpen(ms, log) {
   holdOpenMs = ms;
   holdOpenLog = log;
-  const wrapped = async (path, opts) => {
-    const fh = await fsp.open(path, 'r');
-    try {
-      appendFileSync(log, `open ${path} ${stamp()}\n`);
-      const data = await fh.readFile(opts);
-      await new Promise((r) => setTimeout(r, ms));
-      return data;
-    } finally {
-      await fh.close();
-      appendFileSync(log, `closed ${path} ${stamp()}\n`);
-    }
-  };
-  const mod = require('node:fs/promises');
-  mod.readFile = wrapped;
-  require('node:fs').promises.readFile = wrapped;
-  syncBuiltinESMExports();
 }
 
 /** The start of a files read's error when the set it starts from failed or is not there. */
@@ -117,6 +101,80 @@ async function readUnlinked(folder, rel) {
   }
 }
 
+/** How many times a whole read that met a link starts again before it fails (the service tries later). */
+const WHOLE_TRIES = 5;
+/** Files read side by side in a whole read (one at a time when the test build holds files open). */
+const WHOLE_WIDTH = 32;
+
+// The SDK's reader of a folder says which files count, and reads each by its path. Between its look
+// at a folder and that read, the folder or the file can be swapped for a link, and the read goes
+// through it. So the reader only lists here: the one `readFile` it calls gives no bytes, and the
+// files it names are read below. (The glue reads by open file, never by `readFile`.)
+require('node:fs/promises').readFile = async () => new Uint8Array(0);
+syncBuiltinESMExports();
+
+/** One file of a whole read, through no link. The file that was opened must be the one at its own
+ *  place in the world: its final path, as the system says it, is the world's own and the file's,
+ *  letters' case aside, and the file at that final path is the opened one (its id). A link that is
+ *  there is seen so, and one that was there when the file was opened and is gone again too.
+ *  `root` is the final path of the world's folder; null (a drive whose driver gives none): no test. */
+async function readInPlace(folder, root, rel) {
+  const inside = join('/', ...rel.split('/'));
+  const path = join(folder, inside);
+  const fh = await fsp.open(path, 'r');
+  try {
+    if (holdOpenLog) appendFileSync(holdOpenLog, `open ${path} ${stamp()}\n`);
+    if (root !== null) {
+      const st = await fh.stat({ bigint: true });
+      const real = await realpathNative(path);
+      if (real.toLowerCase() !== join(root, inside).toLowerCase()) throw new Linked(path);
+      const rs = await fsp.stat(join(folder, real.slice(root.length)), { bigint: true });
+      if (idOf(rs) !== idOf(st)) throw new Linked(path);
+    }
+    const data = await fh.readFile();
+    if (holdOpenMs) await new Promise((r) => setTimeout(r, holdOpenMs));
+    return new Uint8Array(data);
+  } finally {
+    await fh.close();
+    if (holdOpenLog) appendFileSync(holdOpenLog, `closed ${path} ${stamp()}\n`);
+  }
+}
+
+/** A world's folder read whole: path -> bytes, in the reader's order. */
+async function readWhole(folder) {
+  const root = await realpathNative(folder).then((p) => join(p), () => null);
+  const map = new Map((await entriesFromDirectory(folder)).map((e) => [e.path, e.data]));
+  const paths = [...map.keys()];
+  let next = 0, stop = false;
+  const reader = async () => {
+    while (!stop && next < paths.length) {
+      const rel = paths[next++];
+      try {
+        map.set(rel, await readInPlace(folder, root, rel));
+      } catch (e) {
+        stop = true;
+        throw e;
+      }
+    }
+  };
+  // every reader has ended, its file closed, before the read fails or starts again
+  const ends = await Promise.allSettled(Array.from({ length: holdOpenMs ? 1 : WHOLE_WIDTH }, reader));
+  const failed = ends.filter((r) => r.status === 'rejected').map((r) => r.reason);
+  if (failed.length) throw failed.find((e) => e instanceof Linked) ?? failed[0];
+  return map;
+}
+
+/** The same, through no link: when one was met it starts again, and the reader's list leaves it out. */
+async function wholeUnlinked(folder) {
+  for (let n = 1; ; n++) {
+    try {
+      return await readWhole(folder);
+    } catch (e) {
+      if (!(e instanceof Linked) || n >= WHOLE_TRIES) throw e;
+    }
+  }
+}
+
 const ops = {
   init(m) {
     if (m.holdOpenMs > 0 && m.readsLog) holdOpen(m.holdOpenMs, m.readsLog);
@@ -131,9 +189,9 @@ const ops = {
       }),
     };
   },
-  // 2. A folder read whole into entries.
+  // 2. A folder read whole into entries, through no link.
   async whole(m) {
-    const p = entriesFromDirectory(m.folder).then((list) => new Map(list.map((e) => [e.path, e.data])));
+    const p = wholeUnlinked(m.folder);
     sets.set(m.set, p);
     try {
       const map = await p;
