@@ -47,9 +47,12 @@ import { mayCopy } from '../ui/hidden-copy-modal';
 import { filesWhereOf } from '../core/browser-worlds';
 import { forPointer } from '../core/pointer';
 import { appWords } from '../core/app-words';
+import { buildNamesIndex, type NamesIndex } from '../import/names-index';
+import { mountImportNames, nothingOpen, type NamesOpen } from './import-names';
 import { conflictHtml, countsHtml, FIRST_NAMES, leftLines, mergedWords } from './import-review';
 
 type Mode = 'new' | 'merge';
+const NO_ELEMENTS: Element[] = [];
 
 /**
  * Where the ways to convert notes with an AI are written up: the docs' AI
@@ -218,7 +221,7 @@ function estimateTokens(s: string): number {
  * kept on purpose, so the payload rides across and the review re-renders for
  * the new world. Leaving for another ROOM still drops it, as it always did.
  */
-let carriedPayload: { text: string; sourceLabel: string; pasted: boolean } | null = null;
+let carriedPayload: { text: string; sourceLabel: string; pasted: boolean; typedName?: string } | null = null;
 
 export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () => void {
   // The folder half of the AI story: only where it is true, a real
@@ -315,7 +318,12 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   let modeChosen = false;
   /** The names behind "left as yours" are on the page. */
   let leftOpen = false;
+  /** The types and names the person opened in the review. */
+  let namesOpen: NamesOpen = nothingOpen();
+  let namesIndex: { parsed: ParseResult; existing: Element[]; index: NamesIndex } | null = null;
   let worldName = '';
+  /** The person wrote a name: no import puts another in its place. */
+  let nameTyped = false;
   let importing = false;
 
   const activeWorld = () => getState().active;
@@ -346,11 +354,16 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
    * carries no world id): a second batch of one world. The merge is then the first choice, since a quick
    * press on the other makes a second world.
    */
+  let batchRead: { parsed: ParseResult; elements: Element[]; matched: boolean } | null = null;
   const secondBatch = (): boolean => {
     const aw = activeWorld();
     if (!parsed || !aw || exportWorldId()) return false;
     if (entryIsViewOnly(getState().registry.worlds.find(w => w.id === aw.worldId) ?? null)) return false;
-    return reconcile(parsed, activeElements(), { onConflict: 'skip' }).report.skipped > 0;
+    const elements = activeElements();
+    if (batchRead?.parsed !== parsed || batchRead.elements !== elements) {
+      batchRead = { parsed, elements, matched: reconcile(parsed, elements, { onConflict: 'skip' }).report.skipped > 0 };
+    }
+    return batchRead.matched;
   };
 
   /**
@@ -404,9 +417,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     modeChosen = false;
     conflict = 'add';
     leftOpen = false;
-    worldName = (typeof result.world?.name === 'string' && result.world.name.trim())
-      ? result.world.name.trim()
-      : 'Imported world';
+    namesOpen = nothingOpen();
+    if (!nameTyped) worldName = nameFor(result);
     renderReview();
     // It opens under the box, below what a laptop or a phone shows: brought up whole, its button with it, or
     // from its head when it is taller than the page.
@@ -416,27 +428,19 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
 
   function clearLoaded(): void {
     parsed = null;
+    nameTyped = false;
     lastIngest = null;
     pasteEl.value = '';
+    hadLength = 0;
     errorEl.hidden = true;
     reviewMount.innerHTML = '';
     clearBtn.hidden = true;
-    autoGrow();
     liveValidate();
   }
 
   // ---------------------------------------------------------------------------
-  // Paste box: auto-grow (IE5) + debounced live validation (IE6)
+  // Paste box: debounced live validation (IE6)
   // ---------------------------------------------------------------------------
-
-  /** Grow the textarea with its content up to a max, then scroll (IE5). */
-  function autoGrow(): void {
-    pasteEl.style.height = 'auto';
-    const max = 340;
-    const next = Math.min(pasteEl.scrollHeight, max);
-    pasteEl.style.height = `${next}px`;
-    pasteEl.style.overflowY = pasteEl.scrollHeight > max ? 'auto' : 'hidden';
-  }
 
   /**
    * IE6: surface parse/shape validity on the box itself. Neutral when empty,
@@ -535,6 +539,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
           ${isFull && parsed.world?.name ? `<span class="atlas-import-summary-name">${escapeText(String(parsed.world.name))}</span>` : ''}
           <span class="atlas-import-summary-meta">${parsed.totalElements} element${parsed.totalElements === 1 ? '' : 's'} · ${typeCount} type${typeCount === 1 ? '' : 's'}</span>
         </div>
+        <div class="atlas-import-contents" data-role="names"></div>
 
           ${idMatch ? `
             <p class="atlas-import-warn"><span class="material-symbols-outlined">info</span> A world with this id already exists here as <b>${escapeText(idMatch.name)}</b>. Update it, or bring this in as a separate copy.</p>
@@ -573,6 +578,12 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
           ${importing ? `<div class="atlas-import-progress" data-role="import-progress"><div class="atlas-import-progress-fill"></div><span class="atlas-import-progress-label">Writing 0 / ${r.created + r.updated + plan.adds.length}</span></div>` : ''}
       </div>
     `;
+    const existing = mode === 'merge' && mergeTargetIsActive ? activeElements() : NO_ELEMENTS;
+    if (namesIndex?.parsed !== parsed || namesIndex.existing !== existing) namesIndex = { parsed, existing, index: buildNamesIndex(parsed, existing) };
+    mountImportNames(reviewMount.querySelector<HTMLElement>('[data-role="names"]')!, {
+      index: namesIndex.index, plan, existing, open: namesOpen,
+      merging: mode === 'merge' && mergeTargetIsActive, worldRead: accuratePreview,
+    });
     wireReview(issues, plan);
     refocus();
   }
@@ -589,7 +600,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       (e.currentTarget as HTMLElement).closest('li')!.outerHTML = leftLines(plan.report.left).slice(FIRST_NAMES).map(l => `<li>${l}</li>`).join('');
     });
     const nameInput = reviewMount.querySelector<HTMLInputElement>('[data-role="world-name"]');
-    nameInput?.addEventListener('input', () => { worldName = nameInput.value; });
+    nameInput?.addEventListener('input', () => { worldName = nameInput.value; nameTyped = true; });
     reviewMount.querySelector<HTMLButtonElement>('[data-action="copy-fix"]')?.addEventListener('click', () => {
       // Clipboard failures never go through showProblem: a clipboard
       // NotAllowedError would read as a folder permission problem.
@@ -925,12 +936,21 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   });
   clearBtn.addEventListener('click', clearLoaded);
 
-  // Paste box grows with content; live validation runs on a 400ms debounce.
+  // Live validation runs on a 400ms debounce. The box keeps its height, its text scrolling inside it, so
+  // the press under it stays near; after a paste it is brought onto the page, and once more when the box's
+  // own line has come in above it.
   let liveTimer: number | undefined;
+  const pasteActions = root.querySelector<HTMLElement>('.atlas-import-paste-actions')!;
+  const pressInView = (): void => pasteActions.scrollIntoView?.({ block: 'nearest' });
+  let hadLength = 0;
+  let bring = false;
   pasteEl.addEventListener('input', () => {
-    autoGrow();
+    // More than a few letters at once: a paste or a dropped text, not somebody typing.
+    if (pasteEl.value.length - hadLength > 20) bring = true;
+    hadLength = pasteEl.value.length;
+    if (bring) pressInView();
     window.clearTimeout(liveTimer);
-    liveTimer = window.setTimeout(liveValidate, 400);
+    liveTimer = window.setTimeout(() => { liveValidate(); if (bring) pressInView(); bring = false; }, 400);
   });
 
   // IE7: example JSON as copy or download — doubles as format documentation.
@@ -978,7 +998,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   if (carriedPayload) {
     const c = carriedPayload;
     carriedPayload = null;
-    if (c.pasted) { pasteEl.value = c.text; autoGrow(); }
+    if (c.pasted) pasteEl.value = c.text;
+    if (c.typedName !== undefined) { worldName = c.typedName; nameTyped = true; }
     ingest(c.text, c.sourceLabel);
   }
 
@@ -986,7 +1007,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     unsub();
     // Still on the Data room's route = a world switch: carry the payload.
     carriedPayload = parsed && lastIngest && !importing && parseHash(window.location.hash).mode === 'import'
-      ? lastIngest
+      ? { ...lastIngest, ...(nameTyped ? { typedName: worldName } : {}) }
       : null;
   };
 }
@@ -998,15 +1019,24 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
 function keptFocus(mount: HTMLElement): () => void {
   const had = document.activeElement;
   if (!(had instanceof HTMLElement) || !mount.contains(had)) return () => {};
-  const { action, role } = had.dataset;
+  const marks = JSON.stringify(had.dataset);
   const input = had instanceof HTMLInputElement ? had : null;
   const at = input?.type === 'text' ? [input.selectionStart, input.selectionEnd] as const : null;
   return () => {
-    const next = [...mount.querySelectorAll<HTMLElement>(had.tagName)].find(el => el.dataset.action === action && el.dataset.role === role
+    const next = [...mount.querySelectorAll<HTMLElement>(had.tagName)].find(el => JSON.stringify(el.dataset) === marks
       && (input?.type !== 'radio' || ((el as HTMLInputElement).name === input.name && (el as HTMLInputElement).value === input.value)));
     next?.focus({ preventScroll: true });
     if (at && next instanceof HTMLInputElement) next.setSelectionRange(at[0], at[1]);
   };
+}
+
+/** The new world's name until the person writes one: the import's own, else its one story's, else a plain word. */
+function nameFor(result: ParseResult): string {
+  const own = typeof result.world?.name === 'string' ? result.world.name.trim() : '';
+  if (own) return own;
+  const stories = result.byType.get('narrative') ?? [];
+  const story = stories.length === 1 && typeof stories[0].name === 'string' ? stories[0].name.trim() : '';
+  return story || 'Imported world';
 }
 
 function downloadJson(data: unknown, filename: string): void {

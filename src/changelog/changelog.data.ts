@@ -58,7 +58,7 @@ export const CHANGELOG: ChangelogRelease[] = [
   {
     version: '1.128.0',
     date: '2026-12-23',
-    theme: 'Bring a world in piece by piece, and nothing of yours is lost',
+    theme: 'Bring a world in piece by piece, and see who is in it before it lands',
     entries: [
       {
         id: 'import-add-to',
@@ -70,6 +70,24 @@ export const CHANGELOG: ChangelogRelease[] = [
         id: 'import-second-batch',
         title: 'The second batch goes into the world you have open',
         body: 'When an import names an element of the open world, the first choice is to merge into that world, where a quick press used to make a second one. A world file with its own id still becomes a world of its own.',
+        tags: ['import'],
+      },
+      {
+        id: 'import-review-names',
+        title: 'See who and what is in an import before it lands',
+        body: 'The review now counts each type, and each count opens into its names. A name opens into what the import says of it, and into what else in the import names it, so you can check who is down as knowing what. When you merge, it also says beside each field what will be added and what stays as yours.',
+        tags: ['import'],
+      },
+      {
+        id: 'import-story-name',
+        title: 'A pasted story gives its name to the new world',
+        body: 'When an import has no world name and holds one Narrative, the new world takes that name, where it used to be called Imported world. You can still write your own.',
+        tags: ['import'],
+      },
+      {
+        id: 'import-press-on-page',
+        title: 'Load pasted JSON stays on the page',
+        body: 'A long paste made the box grow and pushed the button under it out of sight. The box now keeps its height and scrolls inside, and you can drag it taller.',
         tags: ['import'],
       },
     ],

@@ -248,6 +248,12 @@ A true destructive replace is the deferred footgun (above).
 - **A world that is not open** has shown nothing to choose from, so what it holds is kept as it is (`skip`), and the line over the button says so.
 - **Where it goes**: an import with no world id of its own that matches an element of the open world is a second batch, and Merge is its first choice. An import that carries a world id is a world of its own (it can link back to onlyworlds.com), whatever names it shares.
 
+**The review opens into names (1.128.0; `src/import/names-index.ts`, `src/middle/import-names.ts`).** Under the summary stands one button per type with its count; one type is open at a time, its names in the import's order. A name opens into its fields as they came (a link by the name of what it points at, none of another tool's fields) and "Named by": what else in the import links to it. In a merge with Add chosen each field says what is added and what stays as yours, another tool's fields too when they move or stay, so the lines add up to the counts. A type draws its first 200 names and a press draws the rest; the look for what names an element is built once, when a name first opens.
+
+**The new world's name**: the import's own, else the name of its one Narrative, else "Imported world". A name the person typed is never replaced by another load.
+
+**The paste box keeps one height** and scrolls inside, so its press stays near; after a paste the press is brought onto the page.
+
 The first plan, for the record: when merging into a populated world, matched elements (by id, else normalized name+type) are conflicts. Default resolution: **skip** (non-destructive). Per-conflict toggle to **overwrite**. For `multi_link` fields under overwrite, offer **merge (union)** semantics so "overwrite additively" actually is additive (base-tool's label lied — its update was a replace). Surface a **dependents count** per conflict ("N elements reference this") as base-tool does — useful, cheap.
 
 Keep it to **one review surface**, not a multi-tab wizard (see UI).

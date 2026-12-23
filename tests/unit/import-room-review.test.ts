@@ -92,6 +92,36 @@ describe('where an import goes', () => {
   });
 });
 
+describe('the new world\'s name', () => {
+  const nameField = () => room.querySelector<HTMLInputElement>('[data-role="world-name"]')!;
+  const type = (value: string) => { nameField().value = value; nameField().dispatchEvent(new Event('input', { bubbles: true })); };
+  const story = (...names: string[]) => ({ Character: [{ name: 'Maren' }], Narrative: names.map(name => ({ name })) });
+  beforeEach(() => { open(null); mount(); });
+
+  it('its one story\'s name; with none or several, the plain word; its own name first', () => {
+    load(story('A Winter at Kelp House'));
+    expect(nameField().value).toBe('A Winter at Kelp House');
+    load(story());
+    expect(nameField().value).toBe('Imported world');
+    load(story('One', 'Two'));
+    expect(nameField().value).toBe('Imported world');
+    load({ World: { name: 'Kelp' }, ...story('A Winter at Kelp House') });
+    expect(nameField().value).toBe('Kelp');
+    load({ World: { description: 'No name here.' }, ...story('A Winter at Kelp House') });
+    expect(nameField().value).toBe('A Winter at Kelp House');
+  });
+
+  it('a name the person typed stays through another load, until Clear', () => {
+    load(story('A Winter at Kelp House'));
+    type('Mine');
+    load(story('Another'));
+    expect(nameField().value).toBe('Mine');
+    room.querySelector<HTMLElement>('[data-action="clear"]')!.click();
+    load(story('Another'));
+    expect(nameField().value).toBe('Another');
+  });
+});
+
 describe('what happens to the ones already there', () => {
   beforeEach(() => { open(OSTE); mount(); load(SECOND); });
 
