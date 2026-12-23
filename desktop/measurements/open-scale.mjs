@@ -10,6 +10,7 @@ import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 const N = Number(process.argv[2] ?? 22000), STARTS = Number(process.argv[3] ?? 2), PORT = 9333, OUT = resolve('desktop/out/test');
 const root = mkdtempSync(join(tmpdir(), 'open-scale-')), home = join(root, 'home'), world = join(home, 'onlyworlds-atlas', 'large');
+process.on('unhandledRejection', (e) => console.log('not waited for: ' + String(e).split('\n')[0]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const uid = (i) => `0192a000-0000-7000-8000-${i.toString(16).padStart(12, '0')}`;
 mkdirSync(world, { recursive: true });
@@ -36,6 +37,7 @@ async function start(oneByOne, turn) {
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`);
     const page = async (s) => { for (let n = 0; n < 600; n++) { const p = browser.contexts().flatMap((c) => c.pages()).find((x) => x.url().startsWith(s)); if (p) return p; await sleep(50); } throw new Error('no page ' + s); };
     const atlas = await page('http://tauri.localhost'), chrome = await page('http://owwindow.localhost'), said = [];
+    for (const p of [atlas, chrome]) p.on('dialog', (d) => d.dismiss().catch(() => {}));
     atlas.on('console', (m) => { if (['error', 'warning'].includes(m.type())) said.push(m.text().slice(0, 200)); });
     await atlas.waitForFunction(() => Boolean(window.__atlasTestApi));
     await atlas.evaluate(() => {

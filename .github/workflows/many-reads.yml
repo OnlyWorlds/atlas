@@ -72,6 +72,8 @@ jobs:
   neighbours:
     needs: build
     runs-on: windows-latest
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: C:\pw
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -91,6 +93,7 @@ jobs:
         with: { name: out, path: desktop }
       - run: node scripts/link-fixtures.mjs
         working-directory: desktop
+      - run: npx playwright install chromium
       # these start the service, and an elevated app starts none: they run as a standard user, made for the run
       - shell: bash
         env: { SPECS_WINDOW: '${{ matrix.window }}', SPECS_SHELL: '${{ matrix.shell }}' }
@@ -110,7 +113,7 @@ jobs:
           for (const [config, specs] of [['suite/playwright.window.config.ts', process.env.SPECS_WINDOW], ['suite/playwright.config.ts', process.env.SPECS_SHELL]]) {
             if (!specs) continue;
             const cmd = join(repo, 'desktop', 'as-standard.cmd');
-            writeFileSync(cmd, `@echo off\r\nset OW_SUITE_ALLOW_STALE=1\r\ncd /d "${join(repo, 'desktop')}"\r\nnode ..\\node_modules\\@playwright\\test\\cli.js test -c ${config} ${specs}\r\n`);
+            writeFileSync(cmd, `@echo off\r\nset OW_SUITE_ALLOW_STALE=1\r\nset PLAYWRIGHT_BROWSERS_PATH=C:\\pw\r\ncd /d "${join(repo, 'desktop')}"\r\nnode ..\\node_modules\\@playwright\\test\\cli.js test -c ${config} ${specs}\r\n`);
             const r = asUser(user, 'cmd.exe', ['/c', cmd], { cwd: join(repo, 'desktop'), tag: 'specs', timeoutMs: 25 * 60000 });
             console.log(r.output);
             bad ||= r.code;
