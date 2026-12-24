@@ -5,6 +5,7 @@
  * upwards and to the right, where its pins and zones keep their places (they are counted from the bottom left,
  * conv. 97). A map's picture sets its own size.
  */
+import L from 'leaflet';
 import { getActiveStore } from '../../core/active-store';
 import { mayChange } from '../../core/may-change';
 import { getState } from '../../core/state';
@@ -14,6 +15,8 @@ import { refreshElementsAfterWrite, requestPushIfLinked } from '../../sync/sync-
 import { showProblem } from '../../ui/problem-fixes';
 import { sayQuietly } from '../../ui/say-quietly';
 import type { ToastManager } from '../../ui/toast-manager';
+import { storageToLeaflet } from '../../visualization/leaflet-2d/CoordinateUtils';
+import { getZoneSvgRendererForMap } from '../../visualization/leaflet-2d/ZoneOverlay';
 import { pickMapImageSource } from './map-image-source';
 import type { MapTabCacheEntry } from './map-tab-cache';
 
@@ -35,15 +38,35 @@ export const longer = (side: number, pressed: number): number => Math.ceil(Math.
 
 const HINT = '.atlas-map-placement-hint';
 
+/** The sides pressed beside, lit while the line says that the map ends here. */
+let lit: L.Polyline | null = null;
+export function darkenEdge(): void {
+  lit?.remove();
+  lit = null;
+}
+function lightEdge(entry: MapTabCacheEntry, p: Point, { width: w, height: h }: Size): void {
+  const map = entry.manager?.getMap();
+  if (!map) return;
+  const line = (a: Point, b: Point) => [storageToLeaflet(a, h), storageToLeaflet(b, h)];
+  const [dx, dy] = [w * NEAR, h * NEAR];
+  const sides = [
+    ...(p.y > h + dy ? [line({ x: 0, y: h }, { x: w, y: h })] : []), ...(p.y < -dy ? [line({ x: 0, y: 0 }, { x: w, y: 0 })] : []),
+    ...(p.x > w + dx ? [line({ x: w, y: 0 }, { x: w, y: h })] : []), ...(p.x < -dx ? [line({ x: 0, y: 0 }, { x: 0, y: h })] : []),
+  ];
+  lit = L.polyline(sides, { color: '#22d3ee', weight: 2, interactive: false, renderer: getZoneSvgRendererForMap(map), className: 'atlas-map-edge-lit' }).addTo(map);
+}
+
 /** True when the press lies beside the map: nothing is to be put there, and the person has been told. */
 export function pressedBesideMap(entry: MapTabCacheEntry, p: Point, s: Size, toasts: ToastManager): boolean {
   const hint = entry.container.querySelector<HTMLElement>(HINT);
   hint?.classList.remove('is-edge');
   hint?.querySelectorAll('[data-role="map-edge"], [data-action="grow-map"]').forEach(n => n.remove());
+  darkenEdge();
   const at = beyondMap(p, s);
   if (!at) return false;
   if (!hint) { toasts.info('The map ends here, so nothing was put there.'); return true; }
   hint.classList.add('is-edge');
+  lightEdge(entry, p, s);
   const words = document.createElement('span');
   words.setAttribute('data-role', 'map-edge');
   words.setAttribute('role', 'status');

@@ -83,6 +83,30 @@ test('a press on a name twice, over a zone, never opens the zone\'s shape', asyn
   expect(await selected(page)).toBe(id);
 });
 
+test('while a zone is shaped a press on a name is the zone\'s, and while one is drawn it puts a point there', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 650 });
+  await mill(page, true);
+  const at = await middleOf(page);
+  const editing = () => page.locator('.atlas-zone-editing');
+  await page.mouse.dblclick(at.x, at.y + 35);
+  await expect(editing()).toHaveCount(1);
+  const url = page.url();
+  await page.mouse.click(at.x, at.y);
+  await page.waitForTimeout(400);
+  await expect(editing()).toHaveCount(1);
+  expect(page.url()).toBe(url);
+  await page.keyboard.press('Escape');
+  await expect(editing()).toHaveCount(0);
+  await page.click('[data-action="draw-polygon"]');
+  await expect(page.locator('[data-zone-draft-overlay]')).toBeVisible();
+  const before = page.url();
+  const points = () => page.evaluate(async () => (await import('/src/tabs/right/zone-drawing.ts' as string)).getActiveDraft()?.markerCount ?? -1);
+  const n = await points();
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(points).toBe(n + 1);
+  expect(page.url()).toBe(before);
+});
+
 test('while a Location is being placed, a press on a name places one there', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 650 });
   await mill(page, false);

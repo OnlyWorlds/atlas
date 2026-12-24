@@ -14,6 +14,7 @@
  * applied by element-detail-header when armed) — this module owns the map side.
  */
 
+import { darkenEdge } from './map-edge';
 import { isNarrow, openDrawer } from '../../layout/narrow-layout';
 import { getState, patchSlice, subscribe } from '../../core/state';
 import { worldIsViewOnly } from '../../core/view-only';
@@ -71,6 +72,7 @@ const made = new Set<HTMLElement>();
 function removeBanners(): void {
   made.forEach(n => n.remove());
   made.clear();
+  darkenEdge();
 }
 
 /** Install once at boot. Idempotent-safe if called again (adds one subscriber). */

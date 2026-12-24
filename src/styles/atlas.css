@@ -3898,6 +3898,11 @@ button.atlas-element-sync-dot {
 }
 .atlas-map-placement-hint.is-edge .atlas-map-placement-hint-text { display: none; }
 .atlas-map-placement-hint [data-action='grow-map'] { color: var(--atlas-accent-text); }
+/* A finger's height for the line's presses. */
+@media (pointer: coarse), (max-width: 1099px) {
+  .atlas-map-placement-hint { padding-block: 4px; }
+  .atlas-map-placement-hint-cancel { min-height: 32px; padding: 2px 12px; font-size: 12px; }
+}
 .atlas-map-placement-hint-cancel:hover {
   background: rgba(var(--atlas-ink-rgb), 0.16);
   color: var(--atlas-text);
@@ -3964,9 +3969,10 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
   .atlas-map-switch-word { display: none; }
   .atlas-map-switch-sign { display: block; }
   .atlas-map-switch [data-role='eye'] { mask-image: radial-gradient(circle at calc(50% + 7.5px) calc(50% + 5.5px), transparent 6.4px, #000 6.9px); }
-  .atlas-map-put { padding: 2px 4px 2px 2px; }
-  .atlas-map-put-here,
-  .atlas-map-put:has(~ .atlas-map-switch:not([hidden])) .atlas-map-put-words { display: none; }
+  /* The offer has the second row to itself from the start (the margin sends it there), with its words: were it to go
+     there with the first eye, the map would jump down under the finger that has just put something on it. */
+  .atlas-map-put { order: 9; margin-inline-end: 50%; }
+  .atlas-map-put:has(~ .atlas-map-toolbar-zones-btn:not([hidden])):has(~ .atlas-map-toolbar-pins-btn:not([hidden])) .atlas-map-put-words { display: inline; }
   .atlas-map-toolbar-divider { display: none; }
 }
 /* Said on the map while pins or zones are hidden: canvas chrome, the dark chip in both themes. */
@@ -4040,7 +4046,7 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
 }
 
 /* A pin's name takes no pointer events (what lies under it keeps its press); the map itself opens it (map-tab-interactions.ts). */
-.atlas-map-pane .is-over-pin-name.leaflet-container,
+.atlas-map-pane .is-over-pin-name.leaflet-container:not(.leaflet-dragging),
 .atlas-map-pane .is-over-pin-name .leaflet-container,
 .atlas-map-pane .is-over-pin-name .leaflet-interactive {
   cursor: pointer !important;
