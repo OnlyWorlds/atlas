@@ -162,7 +162,8 @@ export class CreateWorldModal extends BaseModal {
         });
         // A Start-page world opens on the guide's path at its first step (#964).
         if (link) startPath(entry.id);
-        this.toasts.success(`Created ${entry.name}`);
+        // No toast: the new world's own Home opens, its name the largest thing on it (on a phone the toast
+        // lay over the first page's Create).
         this.hide();
         this.onCreated?.({ entry });
         // Land in world view: sidebar flips to the elements list so the new

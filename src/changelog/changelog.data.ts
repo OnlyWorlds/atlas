@@ -56,6 +56,73 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.129.0',
+    date: '2026-12-24',
+    theme: 'A world made by hand, one name at a time',
+    entries: [
+      {
+        id: 'place-everyone',
+        title: 'Not only the first person is offered a Location',
+        body: 'Atlas used to offer to place only the first person of a world. Now each Character you make with New, or with the + on Home, is offered the Location you last made or last used, one press a head, with Another Location beside it. After the press the Location says who it lists. The × leaves that one person without a Location, and Stop offering Locations in this world ends the offers there; Settings brings them back.',
+        tags: ['onboarding', 'editor'],
+      },
+      {
+        id: 'start-with-one-person',
+        title: 'Start a world with one name',
+        body: 'A new world\'s first page offered a story, or something to bring in. Between them there is now a field for one person\'s name: Create makes them a Character and opens their page.',
+        tags: ['onboarding', 'home'],
+      },
+      {
+        id: 'phone-page-stays',
+        title: 'The page stays put on a phone',
+        body: 'Something focused in a closed side drawer could push the whole page a little to the left, with no way to bring it back. It no longer can.',
+        tags: ['layout', 'fix'],
+      },
+      {
+        id: 'phone-line-own-room',
+        title: 'On a phone, Atlas\'s line no longer covers the page',
+        body: 'The line that offers a Location, and the others like it, lay over the first fields of a page until you closed it. It now stands between the page\'s name and its fields, and on Home right under the squares.',
+        tags: ['layout', 'fix'],
+      },
+      {
+        id: 'new-world-no-toast',
+        title: 'No message says what you can already see',
+        body: 'Created and a name used to come up in the corner when you made a world, or an element with New, and on a phone it covered the page. It is gone where the new page opens, or its square stands in view on Home. A screen reader still says what was made: by its page\'s name, or by a line of its own where the button you pressed keeps the focus, ready for the next one. It still comes where you stay in another room, and when the name already appears in your stories, unlinked.',
+        tags: ['layout'],
+      },
+      {
+        id: 'picture-menu-escape',
+        title: 'Escape closes the picture\'s menu and nothing else',
+        body: 'Closing the right-click menu of the picture beside an element with Escape also left the element\'s page for Home.',
+        tags: ['web', 'fix'],
+      },
+      {
+        id: 'picture-names-open',
+        title: 'A name in the picture opens too',
+        body: 'In the picture beside an element, only the round marks took a press. Their names now do the same, with the same menu, and a drag that starts on a name still moves the picture.',
+        tags: ['web'],
+      },
+      {
+        id: 'copy-json-for',
+        title: 'Copy JSON says what it is for',
+        body: 'Beside Copy JSON in the Data room a line says what to do with it: paste it into a new chat, and it knows your world as it stands here. If an older chat has something newer, bring that in first. It counts what you ticked, and says so when that is long for one chat.',
+        tags: ['data'],
+      },
+      {
+        id: 'import-add-to-yours',
+        title: 'An import offers the worlds you have',
+        body: 'With no world open, an import became a new world unless it carried the id of one you have, so the second part of a story made a second world with everybody in it again. Under that choice there are now the worlds you opened last: press one and it opens, with the same import ready to be added to it.',
+        tags: ['import'],
+      },
+      {
+        id: 'family-half-told',
+        title: 'The family tree says who is a half brother or sister as the standard does',
+        body: 'Two people who share one parent are half brother and sister when each has another parent, and both of those are named. Where the shared parent had no name, the tree could say it the wrong way round. If a parent only one of them has is not known, the tree says which parent they share and leaves the rest open.',
+        tags: ['web', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.128.1',
     date: '2026-12-24',
     theme: 'A world on a drive that is away stays on your list, and the app waits for its drive beside your other worlds',

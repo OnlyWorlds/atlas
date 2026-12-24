@@ -72,6 +72,22 @@ export async function readInside(page: Page): Promise<{ browserWorlds: string[];
   });
 }
 
+/**
+ * What `readInside` reads once the start's own pass has undone a cut-off move of the world `name`. The boot's
+ * pass (the staged sweep, move recovery) runs first in the activation chain, so this reads until the world has
+ * no row any more, up to 15 s, and says how long it took (a read at a fixed 3 s raced it: 2 of 3 red on 12-16
+ * after a reload, 1 on 12-24 after a restart, each listing the world as a row that the pass then removed).
+ * Never undone: the last reading comes back as it is, for the case's own expectations to fail on.
+ */
+export async function readUndone(page: Page, name: string, who: string): Promise<Awaited<ReturnType<typeof readInside>>> {
+  const t0 = Date.now();
+  let now = await readInside(page);
+  const listed = () => now.rows.some(r => r.name === name);
+  while (listed() && Date.now() - t0 < 15_000) { await sleep(250); now = await readInside(page); }
+  console.log(`${who}: the move undone ${listed() ? 'not within 15 s' : `${Date.now() - t0} ms after the first read`}`);
+  return now;
+}
+
 /** The home folder set (a folder world made in the grant), then the big world file opened in its data room. */
 export async function startMove(a: App, wid: string, name: string): Promise<void> {
   await freshAtlas(a.page);

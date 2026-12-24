@@ -486,6 +486,8 @@ export function buildHomeGrid(worldId: string, onHandOver: () => void, strand: G
     const p = document.createElement('p');
     p.className = 'atlas-home-grow-recap';
     p.setAttribute('data-role', 'grow-loose');
+    // Whom it speaks of: while the guide offers them a Location, that line is enough (`ui/guide-note.ts`).
+    p.setAttribute('data-loose-id', loose.id);
     p.textContent = `${nameOf(loose, true)} isn't connected to anything yet.`;
     section.appendChild(p);
   }

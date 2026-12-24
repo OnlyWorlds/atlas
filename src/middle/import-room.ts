@@ -51,6 +51,7 @@ import { forPointer } from '../core/pointer';
 import { appWords } from '../core/app-words';
 import { buildNamesIndex } from '../import/names-index';
 import { mountImportNames, nothingOpen, type NamesOpen } from './import-names';
+import { addToHtml, worldsToAddTo } from './import-into';
 import { conflictHtml, countsHtml, droppedLines, droppedWords, FIRST_NAMES, FIRST_SAID, leftLines, mergedWords, saidHtml, saidLines, type CountsOpen } from './import-review';
 
 type Mode = 'new' | 'merge';
@@ -181,6 +182,35 @@ export function jsonFaultLine(lead: string, text: string, err: unknown, pasted: 
   return `${lead}${jsonErrorWhere(text, err)}. ${jsonFaultAdvice(text)}`;
 }
 
+/** Characters of JSON one chat takes in a paste and still has room to answer: some 30,000 tokens (1.129.0). */
+export const CHAT_TAKES = 100_000;
+
+/**
+ * The line beside Copy JSON: what the copy is for, true of what is ticked. It is the world as it stands
+ * here: what an older chat has made since is not in it, and the line says to bring that in first. `long`
+ * stands after it when one chat may not take it all. Nothing ticked says nothing.
+ */
+export function copyForLine(characters: number, ticked: number, types: number): { knows: string; long: string } {
+  if (ticked === 0) return { knows: '', long: '' };
+  return {
+    knows: `Paste it into a new chat, and it knows ${ticked === types ? 'your world' : 'this part of your world'} as it stands here.`,
+    long: characters > CHAT_TAKES ? 'This is long for one chat. Untick types to copy less.' : '',
+  };
+}
+
+const lengthMemo = new WeakMap<readonly Element[], Map<ElementType, number>>();
+/** How many characters each type's elements come to as Copy JSON writes them, counted once per list (a little over: the copy leaves Atlas's own fields out). */
+function lengthsByType(elements: readonly Element[]): Map<ElementType, number> {
+  let m = lengthMemo.get(elements);
+  if (!m) {
+    m = new Map();
+    // The copy nests each element three levels deep: its lines carry that indent.
+    for (const e of elements) m.set(e.type, (m.get(e.type) ?? 0) + JSON.stringify([[[e]]], null, 2).length);
+    lengthMemo.set(elements, m);
+  }
+  return m;
+}
+
 /** The clipboard refused a write (no focus, or the permission is off). */
 export const CLIPBOARD_BLOCKED = import.meta.env.VITE_ATLAS_SHELL ? appWords('clip.blocked') : 'The browser did not let Atlas use the clipboard. Click in the page, then try again.';
 
@@ -223,6 +253,16 @@ function estimateTokens(s: string): number {
  * kept on purpose, so the payload rides across and the review re-renders for
  * the new world. Leaving for another ROOM still drops it, as it always did.
  */
+/**
+ * The world pressed under "Or add it to a world you have" (1.129.0): its room comes up with this import as a
+ * merge into it, whatever its default would be. Held from the press until the payload is dropped, the world
+ * did not open, or another one did.
+ */
+let addInto: string | null = null;
+/** That world is on its way: until it is open, or did not open, nothing else in the review can be pressed. */
+let addIntoOpening = false;
+/** The mounted room's review, drawn again: the room that asked may have been replaced while the world opened. */
+let reviewAgain: (() => void) | null = null;
 let carriedPayload: { text: string; sourceLabel: string; pasted: boolean; typedName?: string } | null = null;
 
 export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () => void {
@@ -397,7 +437,9 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   }
 
   let lastIngest: { text: string; sourceLabel: string; pasted: boolean } | null = null;
-  function ingest(pastedOrRead: string, sourceLabel: string): void {
+  function ingest(pastedOrRead: string, sourceLabel: string, carried = false): void {
+    // The press spoke of the import it was pressed on: anything else loaded goes where it would by itself.
+    if (!carried) addInto = null;
     lastIngest = { text: pastedOrRead, sourceLabel, pasted: sourceLabel === 'The pasted text' };
     errorEl.hidden = true;
     window.clearTimeout(liveTimer); // the box's own word, still on its way, would come back under the review
@@ -424,6 +466,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     countsOpen = { left: false, dropped: false };
     namesOpen = nothingOpen();
     if (!nameTyped) worldName = nameFor(result);
+    takeAddInto();
     renderReview();
     // It opens under the box, below what a laptop or a phone shows: brought up whole, its button with it, or
     // from its head when it is taller than the page.
@@ -431,8 +474,29 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     reviewMount.firstElementChild?.scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
   }
 
+  /** The world the person pressed is the open one now: this import goes into it, a choice they made. */
+  function takeAddInto(): void {
+    const open = activeWorld()?.worldId;
+    if (!addInto || !open) return;
+    if (open === addInto) { mode = 'merge'; modeChosen = true; } else addInto = null;
+  }
+
+  /** Open a world of theirs and bring the review along, as a merge into it. Nothing is written by this press. */
+  async function openToAdd(worldId: string): Promise<void> {
+    if (addIntoOpening || importing) return;
+    addInto = worldId;
+    addIntoOpening = true;
+    renderReview();
+    const ok = await activateWorld(worldId, toasts);
+    addIntoOpening = false;
+    if (ok) return;
+    addInto = null;
+    reviewAgain?.();
+  }
+
   function clearLoaded(): void {
     parsed = null;
+    addInto = null;
     nameTyped = false;
     lastIngest = null;
     pasteEl.value = '';
@@ -529,6 +593,9 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const mergeTargetEntry = idMatch ?? getState().registry.worlds.find(w => w.id === aw?.worldId) ?? null;
     const mergeTargetViewOnly = mode === 'merge' && entryIsViewOnly(mergeTargetEntry);
     const accuratePreview = mode !== 'merge' || mergeTargetIsActive;
+    // The open world is still being read: a merge now would take everybody in it for new.
+    const opening = !aw && addIntoOpening;
+    const reading = mode === 'merge' && mergeTargetIsActive && !!getState().data.loading;
     const plan = buildPlan();
     const issues = validatePayload(parsed, mode === 'merge' && mergeTargetIsActive ? activeElements() : [],
       record => (plan.outcomes.get(record)?.action ?? 'insert') === 'insert');
@@ -559,6 +626,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
               <label class="atlas-import-radio"><input type="radio" name="imp-mode" value="merge" ${mode === 'merge' ? 'checked' : ''}/> <span>Merge into <bdi>${escapeText(idMatch.name)}</bdi> (update the existing world)</span></label>
               <label class="atlas-import-radio"><input type="radio" name="imp-mode" value="new" ${mode === 'new' ? 'checked' : ''}/> <span>Import as a separate new world</span></label>
             ` : (mergeFirst ? [mergeRadio, newRadio] : [newRadio, mergeRadio]).join('')}
+            ${!aw && !idMatch ? addToHtml(worldsToAddTo(getState().registry), opening) : ''}
           </div>
 
           ${mode === 'new' ? `
@@ -583,7 +651,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
           ${mergeTargetViewOnly ? `
           <p class="atlas-import-subnote is-warn"><span class="material-symbols-outlined">visibility</span> <span><bdi>${escapeText(mergeTargetName)}</bdi> is view-only. Nothing can be written into it, so import as a separate copy instead.</span></p>
           ` : ''}
-          <button type="button" class="atlas-btn-primary" data-action="import" ${importing || mergeTargetViewOnly ? 'disabled' : ''}>
+          <button type="button" class="atlas-btn-primary" data-action="import" ${importing || opening || reading || mergeTargetViewOnly ? 'disabled' : ''}>
             ${importing ? 'Importing…' : (mode === 'new' ? 'Create world' : `Merge into <bdi>${escapeText(mergeTargetName)}</bdi>`)}
           </button>
           ${importing ? `<div class="atlas-import-progress" data-role="import-progress"><div class="atlas-import-progress-fill"></div><span class="atlas-import-progress-label">Writing 0 / ${r.created + r.updated + plan.adds.length}</span></div>` : ''}
@@ -601,6 +669,9 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   function wireReview(issues: ValidationIssue[], plan: ImportPlan): void {
     reviewMount.querySelectorAll<HTMLInputElement>('input[name="imp-mode"]').forEach(el => {
       el.addEventListener('change', () => { mode = el.value as Mode; modeChosen = true; conflict = 'add'; renderReview(); });
+    });
+    reviewMount.querySelectorAll<HTMLButtonElement>('[data-action="add-into"]').forEach(b => {
+      b.addEventListener('click', () => { void openToAdd(b.dataset.world!); });
     });
     reviewMount.querySelectorAll<HTMLInputElement>('input[name="imp-conflict"]').forEach(el => {
       el.addEventListener('change', () => { conflict = el.value as ConflictResolution; renderReview(); });
@@ -812,8 +883,11 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       </div>
       <div class="atlas-import-export-actions">
         <button type="button" class="atlas-btn-primary" data-action="export">Save to file</button>
-        <button type="button" class="atlas-btn-ghost" data-action="copy-json">Copy JSON</button>
         ${outWholeFile ? '<button type="button" class="atlas-btn-ghost" data-action="download-whole">Download the whole world</button>' : ''}
+        <span class="atlas-import-copy">
+          <button type="button" class="atlas-btn-ghost" data-action="copy-json" aria-describedby="atlas-copy-for">Copy JSON</button>
+          <span class="atlas-import-copy-for" id="atlas-copy-for" data-role="copy-for"><span data-role="copy-knows"></span> If an older chat has something newer, <button type="button" class="atlas-btn-link" data-action="bring-in-first">bring that in first</button>. <span data-role="copy-long"></span></span>
+        </span>
       </div>
     `;
     const wholeBtn = exportMount.querySelector<HTMLButtonElement>('[data-action="download-whole"]');
@@ -825,9 +899,17 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const allBox = exportMount.querySelector<HTMLInputElement>('[data-role="all"]')!;
     const exportBtn = exportMount.querySelector<HTMLButtonElement>('[data-action="export"]')!;
     const copyJsonBtn = exportMount.querySelector<HTMLButtonElement>('[data-action="copy-json"]')!;
+    // What Copy JSON is for, true of what is ticked: what a chat can take, and whether it is all of the world.
+    const copyFor = exportMount.querySelector<HTMLElement>('[data-role="copy-for"]')!;
+    const sizes = lengthsByType(activeElements());
     const updateBtnLabel = () => {
       const all = exportMount.querySelectorAll<HTMLInputElement>('.atlas-import-type-row input');
-      const checked = Array.from(all).filter(c => c.checked).length;
+      const ticked = Array.from(all).filter(c => c.checked).map(c => c.value as ElementType);
+      const checked = ticked.length;
+      const line = copyForLine(ticked.reduce((sum, t) => sum + (sizes.get(t) ?? 0), 0), checked, all.length);
+      copyFor.hidden = !line.knows;
+      copyFor.querySelector('[data-role="copy-knows"]')!.textContent = line.knows;
+      copyFor.querySelector('[data-role="copy-long"]')!.textContent = line.long;
       // Reflect the type-checkbox state on the all/none toggle.
       allBox.checked = checked === all.length;
       allBox.indeterminate = checked > 0 && checked < all.length;
@@ -839,10 +921,16 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     };
     exportMount.querySelectorAll<HTMLInputElement>('.atlas-import-type-row input').forEach(c =>
       c.addEventListener('change', updateBtnLabel));
+    updateBtnLabel();
     allBox.addEventListener('change', () => {
       exportMount.querySelectorAll<HTMLInputElement>('.atlas-import-type-row input')
         .forEach(c => { c.checked = allBox.checked; });
       updateBtnLabel();
+    });
+    copyFor.querySelector('[data-action="bring-in-first"]')!.addEventListener('click', () => {
+      // The tab beside this one; the focus goes with the person, to its head.
+      setTab('in');
+      tabButtons.find(b => b.dataset.tab === 'in')?.focus();
     });
     exportBtn.addEventListener('click', () => void runExport());
     copyJsonBtn.addEventListener('click', () => void runCopyJson());
@@ -999,7 +1087,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const elsChanged = elsRef !== lastElementsRef || loading !== lastLoading;
     const cameIn = lastLoading && !loading;
     lastLoading = loading;
-    if (worldChanged) { lastWorldId = wid; renderExport(); if (parsed) renderReview(); }
+    if (worldChanged) { lastWorldId = wid; renderExport(); if (parsed) { takeAddInto(); renderReview(); } }
     else if (elsChanged) {
       lastElementsRef = elsRef;
       renderExport();
@@ -1011,13 +1099,15 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   });
 
   renderExport();
+  const again = (): void => { if (parsed) renderReview(); };
+  reviewAgain = again;
 
   if (carriedPayload) {
     const c = carriedPayload;
     carriedPayload = null;
     if (c.pasted) pasteEl.value = c.text;
     if (c.typedName !== undefined) { worldName = c.typedName; nameTyped = true; }
-    ingest(c.text, c.sourceLabel);
+    ingest(c.text, c.sourceLabel, true);
   }
 
   return () => {
@@ -1026,6 +1116,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     carriedPayload = parsed && lastIngest && !importing && parseHash(window.location.hash).mode === 'import'
       ? { ...lastIngest, ...(nameTyped ? { typedName: worldName } : {}) }
       : null;
+    if (!carriedPayload) addInto = null;
+    if (reviewAgain === again) reviewAgain = null;
   };
 }
 

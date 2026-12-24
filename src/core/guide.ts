@@ -20,6 +20,7 @@ import { getState } from './state';
 import { waitsOnPin } from './saves-online';
 import { isRoomElement } from './parlor-room';
 import { isProposed } from './review-mark';
+import { isKnownOf } from '../sync/known-of';
 import { linkIdsOf } from './link-ids';
 
 export type DotId = 'someone' | 'placed' | 'happened' | 'story' | 'copy';
@@ -161,10 +162,10 @@ export function stepDone(step: DotId, dots: Dots, visited: readonly string[] | u
 
 // ---- The notes: what a gesture earns ----
 
-export type NoteId = 'someone' | 'place-offer' | 'placed' | 'event' | 'dated' | 'story' | 'chapter' | 'copy' | 'reading' | 'lens';
+export type NoteId = 'someone' | 'place-offer' | 'placed' | 'listed' | 'place-stopped' | 'event' | 'dated' | 'story' | 'chapter' | 'copy' | 'reading' | 'lens';
 
 /** The notes the path's card speaks for: silent while the path shows (`reading` and `lens` are not among them). */
-export const PATH_NOTES: readonly NoteId[] = ['someone', 'place-offer', 'placed', 'event', 'dated', 'story', 'chapter', 'copy'];
+export const PATH_NOTES: readonly NoteId[] = ['someone', 'place-offer', 'placed', 'listed', 'place-stopped', 'event', 'dated', 'story', 'chapter', 'copy'];
 
 /** The big-world note on lenses (#841's P5) speaks from this many of the world's own elements. */
 export const LENS_NOTE_AT = 40;
@@ -194,6 +195,8 @@ export interface EarnedNote {
   location?: string;
   event?: string;
   narrative?: string;
+  /** `place-offer`: the Character is what was made, so another Location may be the right one. */
+  elsewhere?: boolean;
   /** `event`: a placed pair the Event names neither of (Were there). */
   pair?: { character: string; location: string };
   /** `event`: the Event has no date and the world speaks no calendar (Set year). */
@@ -260,27 +263,98 @@ export function unplacedCharacters(els: readonly Element[]): Element[] {
   return els.filter(e => e.type === 'character' && !isFilled((e as { location?: unknown }).location));
 }
 
+// ---- Placing people, one at a time (1.129.0) ----
+
+/** What this browser remembers of a world's offers (`core/place-offers.ts` keeps it). */
+export interface PlaceMemory {
+  /** The Location last made or given to somebody by hand. */
+  last?: string;
+  /** Characters made by hand here, the newest last. */
+  hand?: string[];
+  /** Characters left without a Location by the line's ×: never offered again. */
+  skipped?: string[];
+  /** An offer was drawn in this world: from the second on, the line can stop them. */
+  offered?: boolean;
+  /** Stop offering Locations in this world. */
+  off?: boolean;
+}
+
+/**
+ * The Location a Character made by hand is offered by name: the one last made or last given to
+ * somebody by hand, whichever came later. With nothing by hand yet in this browser, or that one gone:
+ * the world's one Location, else none, since a wrong first offer is worse than none. One this reader only
+ * knows of (a stub) is never offered.
+ */
+export function locationToOffer(els: readonly Element[], memory: PlaceMemory): Element | null {
+  const locations = els.filter(e => e.type === 'location' && !isKnownOf(e));
+  return locations.find(l => l.id === memory.last) ?? (locations.length === 1 ? locations[0] : null);
+}
+
+/**
+ * The Character a Location made by hand is offered: the newest made by hand here who has none; never one
+ * who came by an import, a sync or a file, nor one left without by the line's ×.
+ */
+export function characterToOffer(els: readonly Element[], memory: PlaceMemory): Element | null {
+  const skipped = new Set(memory.skipped ?? []);
+  const free = unplacedCharacters(els).filter(c => !skipped.has(c.id));
+  const mine = (memory.hand ?? []).filter(id => free.some(c => c.id === id));
+  return free.find(c => c.id === mine[mine.length - 1]) ?? null;
+}
+
+/** The Characters at a Location, the first made first (one whose time cannot be read keeps the store's order, last). */
+export function residentsOf(all: readonly Element[], location: string): Element[] {
+  return guideElements(all)
+    .filter(e => e.type === 'character' && placeIdOf(e) === location)
+    .map(e => ({ e, at: stampOf(e) }))
+    .sort((a, b) => (a.at === null || b.at === null ? (a.at === b.at ? 0 : a.at === null ? 1 : -1) : compareInstants(a.at, b.at)))
+    .map(r => r.e);
+}
+
+/** Most names a Location's sentence says before it counts. */
+export const NAMES_SAID = 4;
+
+/**
+ * Whom a Location's sentence names: everybody up to four, in the order given; past that three, then the
+ * one just placed (never left in the count), and how many more.
+ */
+export function namesToSay(residents: readonly string[], justPlaced: string): { say: string[]; more: number } {
+  if (residents.length <= NAMES_SAID) return { say: [...residents], more: 0 };
+  const say = [...residents.filter(id => id !== justPlaced).slice(0, NAMES_SAID - 1), justPlaced];
+  return { say, more: residents.length - say.length };
+}
+
+/** Whether this Character is the world's one placed Character: the commit that lit the dot. */
+export function firstPlaced(all: readonly Element[], character: string): boolean {
+  const els = guideElements(all);
+  const locations = new Set(els.filter(e => e.type === 'location').map(e => e.id));
+  const placed = els.filter(e => e.type === 'character' && locations.has(placeIdOf(e) ?? ''));
+  return placed.length === 1 && placed[0].id === character;
+}
+
 /**
  * The note a gesture earns in this world, or null. Pure: the world as it is
  * right after the gesture, its own elements only (`guideElements`).
  * `speaksCalendar`: the world's dates read through a calendar, so a bare year
- * would mean something else there.
+ * would mean something else there. `memory`: the world's offers as this browser remembers them.
+ *
+ * A Location given to somebody says so each time (1.129.0): the pair's sentence for the first one
+ * there, the Location's own list from the second on. Whether it speaks is the caller's.
  */
-export function noteEarned(gesture: Gesture, all: readonly Element[], speaksCalendar: boolean): EarnedNote | null {
+export function noteEarned(gesture: Gesture, all: readonly Element[], speaksCalendar: boolean, memory: PlaceMemory = {}): EarnedNote | null {
   const els = guideElements(all);
   const byId = new Map(els.map(e => [e.id, e] as const));
   const locations = els.filter(e => e.type === 'location');
   const locationIds = new Set(locations.map(e => e.id));
   const placedChars = els.filter(e => e.type === 'character' && locationIds.has(placeIdOf(e) ?? ''));
-  const placeOffer = (character: Element | null, location: Element | null): EarnedNote | null =>
-    character && location && placedChars.length === 0
-      ? { id: 'place-offer', character: character.id, location: location.id } : null;
+  const placeOffer = (character: Element | null, location: Element | null, elsewhere = false): EarnedNote | null =>
+    character && location && !memory.off
+      ? { id: 'place-offer', character: character.id, location: location.id, ...(elsewhere ? { elsewhere } : {}) } : null;
 
   if (gesture.kind === 'location-set') {
     const ch = byId.get(gesture.character);
-    // Lit by this commit: it is the one placed Character in the world.
-    if (!ch || placedChars.length !== 1 || placedChars[0].id !== ch.id) return null;
-    return { id: 'placed', character: ch.id, location: placeIdOf(ch)! };
+    const at = ch && placedChars.includes(ch) ? placeIdOf(ch)! : null;
+    if (!ch || !at) return null;
+    return { id: residentsOf(els, at).length > 1 ? 'listed' : 'placed', character: ch.id, location: at };
   }
   if (gesture.kind === 'date-set') {
     const ev = byId.get(gesture.event);
@@ -294,9 +368,9 @@ export function noteEarned(gesture: Gesture, all: readonly Element[], speaksCale
   switch (made.type) {
     case 'character':
       if (locations.length === 0) return { id: 'someone', character: made.id };
-      return unplacedCharacters([made]).length ? placeOffer(made, newestOf(locations)) : null;
+      return unplacedCharacters([made]).length ? placeOffer(made, locationToOffer(els, memory), true) : null;
     case 'location':
-      return placeOffer(newestOf(unplacedCharacters(els)), made);
+      return placeOffer(characterToOffer(els, memory), made);
     case 'event': {
       const pairChar = newestOf(placedChars);
       const names = (f: string) => linkIdsOf((made as Record<string, unknown>)[f]);

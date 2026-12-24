@@ -37,6 +37,8 @@ export interface PickElementOptions {
    * elsewhere the lore (core/parlor-room.ts `loreFor`).
    */
   source?: Element;
+  /** A press under the list that makes a new one instead: the picker closes with no pick, then `run` gets what was typed. */
+  create?: { label: string; run: (typed: string) => void };
 }
 
 const ROW_CAP = 200;
@@ -147,6 +149,24 @@ class ElementPickerModal extends BaseModal {
     } else {
       this.stripEl.remove();
       this.stripEl = null;
+    }
+
+    const create = this.opts.create;
+    if (create) {
+      const row = document.createElement('div');
+      row.className = 'atlas-picker-create';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'atlas-btn-ghost';
+      b.setAttribute('data-action', 'picker-create');
+      b.textContent = create.label;
+      b.addEventListener('click', () => {
+        const typed = search.value.trim();
+        this.hide();
+        create.run(typed);
+      });
+      row.appendChild(b);
+      this.listEl.after(row);
     }
 
     this.refreshList();

@@ -18,6 +18,7 @@ import { strandWord } from '../core/strand-journey';
 import { showProblem } from './problem-fixes';
 import { toastManager } from './toast-manager';
 import { reportGesture } from './guide-note';
+import { forgetGiven, placeMemory } from '../core/place-offers';
 import { worldIsViewOnly } from '../core/view-only';
 
 /** What the last write said, for the card's "just now" line and its Undo. */
@@ -28,6 +29,8 @@ export interface JustNow {
   /** The world's element ids when it was written: another element made or gone since makes it no longer the latest act. */
   ids?: ReadonlySet<string>;
   undone?: boolean;
+  /** The Location last used before a placing: Undo puts it back, so the next offer is as if it never was. */
+  lastBefore?: string;
 }
 
 let justNow: JustNow | null = null;
@@ -119,11 +122,12 @@ export async function placeIn(worldId: string, aId: string, bId: string): Promis
   const els = getState().data.elements;
   const on = els.find(e => e.id === w.on);
   const sentence = sentenceFor(w, on, els.find(e => e.id === w.target));
+  const lastBefore = placeMemory(worldId).last;
   const result = await writeLocked(worldId, w.on, ex => patchFor(w, recordOf(ex)), () => {
-    justNow = { worldId, write: w, sentence, ids: idsNow() };
+    justNow = { worldId, write: w, sentence, ids: idsNow(), lastBefore };
   });
   if (result !== 'wrote') return result;
-  if (w.field === 'location' && on?.type === 'character') reportGesture({ kind: 'location-set', character: on.id }, { fromAction: true });
+  if (w.field === 'location' && on?.type === 'character') reportGesture({ kind: 'location-set', character: on.id }, { fromAction: true, saidThere: true });
   return 'wrote';
 }
 
@@ -133,6 +137,7 @@ export async function undoJustNow(worldId: string): Promise<'wrote' | 'nothing' 
   if (!j || j.undone) return 'nothing';
   const result = await writeLocked(worldId, j.write.on, ex => undoPatchFor(j.write, recordOf(ex)), () => { justNow = null; });
   if (result === 'nothing') justNow = null;
+  if (result === 'wrote' && j.write.field === 'location') forgetGiven(worldId, j.write.target, j.lastBefore);
   return result;
 }
 

@@ -21,7 +21,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchApp, sleep, VISIBLE, NEEDS_VISIBLE, type App } from '../lib/app';
 import { DESKTOP } from '../lib/launch-md';
-import { readInside, relaunch, startMove, worldFoldersOnDisk } from '../lib/move';
+import { readInside, readUndone, relaunch, startMove, worldFoldersOnDisk } from '../lib/move';
 import { KEYS, postKey, sendInputKey, windowTreeOf } from '../lib/keys';
 import { appWindowsOf } from '../lib/windows';
 
@@ -167,13 +167,7 @@ test('Reload anyway mid-move reloads, and the start after it undoes the move (P1
   if (didReload) {
     await door(app.page);
     await app.page.waitForSelector('.atlas-shell');
-    // the boot's pass (the staged sweep, move recovery) runs first in the activation chain; read until
-    // it has undone the move, up to 15 s, and say how long it took (a fixed 3 s read raced it: 2 of 3
-    // red on 12-16, each listing the world as a browser row that the pass then removed)
-    const t0 = Date.now();
-    let now = await readInside(app.page);
-    while (now.rows.some(r => r.name === NAME) && Date.now() - t0 < 15_000) { await sleep(250); now = await readInside(app.page); }
-    console.log(`reload-move: the move undone ${now.rows.some(r => r.name === NAME) ? 'not within 15 s' : `${Date.now() - t0} ms after the shell`}`);
+    const now = await readUndone(app.page, NAME, 'reload-move');
     console.log(`reload-move: after the reload: rows ${JSON.stringify(now.rows)}, inside the app ${JSON.stringify(now.browserWorlds)}, folders on disk ${JSON.stringify(worldFoldersOnDisk(app.grant!, WID))}`);
     expect.soft(now.rows.map(r => r.name), 'the move undone: no row for the world').toEqual(['Home For Moves']);
     expect.soft(worldFoldersOnDisk(app.grant!, WID), 'no folder of it on disk').toEqual([]);

@@ -6,7 +6,8 @@
  * The waypoints are the guide's memory (`core/waypoints.ts`, the guide
  * step 1 design note of 2026-10-27): what the open world can do, lit from the
  * world itself; an unlit row's arrow opens its way in. The notes' switch
- * lives here too.
+ * lives here too, and beside it the open world's own: whether Atlas offers a
+ * Location to somebody just made (1.129.0).
  */
 
 import { hasFolderMode } from '../core/capabilities';
@@ -20,6 +21,8 @@ import { worldPin } from '../core/seat';
 import { buildV2Adapter } from '../sync/make-online';
 import { PATH_WAYPOINTS, RING_WAYPOINTS, OW_COUNCIL_URL, waypointsLit, type WaypointDef } from '../core/waypoints';
 import { guideElements, loadGuideState, setNotesOff, showNotesAgain } from '../core/guide';
+import { placeMemory, setPlaceOffersOff } from '../core/place-offers';
+import { worldIsViewOnly } from '../core/view-only';
 import { keepSafeCard } from './home-keepsafe';
 import { keepSafeStrand } from './keepsafe-strand';
 import { appWords } from '../core/app-words';
@@ -99,6 +102,8 @@ function renderWaypointsSection(activeWorld: WorldRegistryEntry | undefined): st
     `;
   };
   const off = loadGuideState().off;
+  // The world's own switch, only where an offer can come: a world open here that can be edited.
+  const placesOff = open && !worldIsViewOnly(activeWorld!.id) ? placeMemory(activeWorld!.id).off === true : null;
   return `
     <section class="atlas-settings-section" data-role="waypoints-section">
       <div class="atlas-ow-waypoints-head"><h3>Waypoints</h3></div>
@@ -108,6 +113,7 @@ function renderWaypointsSection(activeWorld: WorldRegistryEntry | undefined): st
       <div class="atlas-ow-waypoint-grid">${RING_WAYPOINTS.map(row).join('')}</div>
       <div class="atlas-ow-waypoints-foot">
         <button type="button" class="atlas-btn-ghost" data-action="guide-notes-switch" aria-pressed="${!off}">${off ? 'Notes after what you do: Off' : 'Notes after what you do: On'}</button>
+        ${placesOff === null ? '' : `<button type="button" class="atlas-btn-ghost" data-action="place-offers-switch" aria-pressed="${!placesOff}">${placesOff ? 'Offer Locations in this world: Off' : 'Offer Locations in this world: On'}</button>`}
         <button type="button" class="atlas-btn-ghost" data-action="guide-notes-again">Show the notes again</button>
       </div>
     </section>
@@ -138,6 +144,12 @@ export function wireOnlyWorldsTab(toasts: ToastManager, activeWorld: WorldRegist
     root!.querySelector<HTMLButtonElement>('[data-action="guide-notes-switch"]')?.addEventListener('click', () => {
       setNotesOff(!loadGuideState().off);
       refreshSection();
+    });
+    root!.querySelector<HTMLButtonElement>('[data-action="place-offers-switch"]')?.addEventListener('click', () => {
+      if (!activeWorld) return;
+      setPlaceOffersOff(activeWorld.id, placeMemory(activeWorld.id).off !== true);
+      refreshSection();
+      root!.querySelector<HTMLButtonElement>('[data-action="place-offers-switch"]')?.focus({ preventScroll: true });
     });
     root!.querySelector<HTMLButtonElement>('[data-action="guide-notes-again"]')?.addEventListener('click', () => {
       showNotesAgain();

@@ -19,7 +19,7 @@ import { getState, patchSlice } from '../core/state';
 import { navigate, elementHash } from '../core/router';
 import { findUnlinkedMentions, createdToastText } from '../core/unlinked-mentions';
 import { getActiveStore, patchElementsFrom } from '../core/active-store';
-import { reportGesture } from './guide-note';
+import { noteHand, reportGesture } from './guide-note';
 import { CONTENT_ELEMENT_TYPES, type Element, type ElementType } from '../core/types';
 import { ELEMENT_ICONS } from '../core/constants';
 import { aTypeName, typeName } from '../core/type-words';
@@ -28,6 +28,8 @@ import { requestPushIfLinked } from '../sync/sync-attach';
 import { setSidebarModePref } from '../core/ui-prefs';
 import { createMapDialog } from './map-create-modal';
 import { findExistingNameMatch } from './element-name-match';
+import { elementPageHeading, focusArrival } from './focus-arrival';
+import { sayQuietly } from './say-quietly';
 import { escapeAttr } from '../core/dom-utils';
 import { loadUiPrefs } from '../core/ui-prefs';
 import { TEMPORAL_TYPE_FIELDS } from '../visualization/timeline/temporal-fields';
@@ -47,6 +49,31 @@ const CREATE_TYPES: ElementType[] = [...CONTENT_ELEMENT_TYPES, 'map'];
 /** Whether New element can make this type (a Pin, Marker or Zone is made on a map, never here). */
 export function isCreatableType(type: ElementType): boolean {
   return CREATE_TYPES.includes(type);
+}
+
+/** This element's square on the Home on screen, when it stands whole inside what is seen of Home; one below the fold is not seen. */
+function seenHomeSquare(id: string): HTMLElement | null {
+  const home = document.querySelector<HTMLElement>('.atlas-world-home');
+  const square = [...(home?.querySelectorAll<HTMLElement>('[data-role="home-grid"] [data-grid-id]') ?? [])]
+    .find(s => s.getAttribute('data-grid-id') === id);
+  if (!home || !square || square.closest('[hidden]')) return null;
+  const [s, h] = [square.getBoundingClientRect(), home.getBoundingClientRect()];
+  return s.top >= h.top && s.bottom <= Math.min(h.bottom, window.innerHeight) ? square : null;
+}
+
+const NO_MENTIONS = { total: 0, narratives: [], terms: [] };
+
+/**
+ * The page of what was made opens: its name takes the focus as it draws, when the focus would be lost otherwise
+ * (on the page's body, or on something in the page that goes). A press outside it that opened the dialog, the
+ * sidebar's +, keeps it: its next Enter makes the next one, where the name's Enter would rename this one.
+ * False when the press kept it.
+ */
+function arriveAtName(id: string): boolean {
+  const at = document.activeElement;
+  if (at && at !== document.body && !at.closest('.atlas-middle')) return false;
+  focusArrival(elementPageHeading(id));
+  return true;
 }
 
 export interface ElementCreateOptions {
@@ -469,6 +496,7 @@ export class ElementCreateModal extends BaseModal {
         return;
       }
 
+      this.holdFocus(submitBtn);
       submitBtn.disabled = true;
       submitBtn.textContent = 'Creating…';
       cancelBtn.hidden = true;
@@ -483,7 +511,7 @@ export class ElementCreateModal extends BaseModal {
         const willCreateMapInline = this.selected === 'map' && !this.opts.onCreated;
         if (willCreateMapInline) {
           this.hide();
-          const result = await createMapDialog(this.toasts, { initialName: name });
+          const result = await createMapDialog(this.toasts, { initialName: name, pageOpens: !this.opts.suppressNavigate });
           if (!result) return; // user cancelled — no element created
           // afterCreate must fire on this path too (it clears the sidebar
           // search takeover) — only onCreated is deliberately skipped here,
@@ -494,7 +522,10 @@ export class ElementCreateModal extends BaseModal {
           // tile stays on home like every other tile (Titus's smoke).
           if (!this.opts.suppressNavigate) {
             const worldId = getState().active?.worldId;
-            if (worldId) navigate(elementHash(worldId, result.map.id));
+            if (worldId) {
+              navigate(elementHash(worldId, result.map.id));
+              if (!arriveAtName(result.map.id)) sayQuietly(createdToastText('map', result.map.name ?? name, NO_MENTIONS));
+            }
           }
           return;
         }
@@ -520,11 +551,17 @@ export class ElementCreateModal extends BaseModal {
         }
         // Charts-context callers toast their own, more specific confirmation
         // ("Created X at 60" + peek) — a second generic toast here doubles it.
+        // Nor where the person sees what they made (1.129.0): its own page opens, or its square stands on the
+        // Home they are on. There only what the toast adds is said: the mentions waiting to be linked.
+        const onHome = this.opts.suppressNavigate ? seenHomeSquare(el.id) : null;
+        let toasted = false;
         if (!this.opts.temporalContext && !this.opts.suppressToast) {
-          this.toasts.success(createdToastText(
-            this.selected, el.name,
-            findUnlinkedMentions(el, getState().data.elements),
-          ));
+          const mentions = findUnlinkedMentions(el, getState().data.elements);
+          const seen = !this.opts.suppressNavigate || onHome !== null;
+          if (!seen || mentions.total > 0) {
+            this.toasts.success(createdToastText(this.selected, el.name, mentions));
+            toasted = true;
+          }
         }
         this.hide();
         this.opts.onCreated?.(el.id, this.selected);
@@ -533,11 +570,22 @@ export class ElementCreateModal extends BaseModal {
 
         if (!this.opts.suppressNavigate) {
           const worldId = getState().active?.worldId;
-          if (worldId) navigate(elementHash(worldId, el.id));
+          if (worldId) {
+            navigate(elementHash(worldId, el.id));
+            // Whoever hears the page hears what was made: its name, the toast, or a line of its own, one of them.
+            if (!arriveAtName(el.id) && !toasted) sayQuietly(createdToastText(this.selected, el.name, NO_MENTIONS));
+          }
+        } else if (onHome) {
+          // On Home the square says it, when the dialog's opener is gone and its caller gave the focus to nothing.
+          setTimeout(() => {
+            if (document.activeElement === document.body) seenHomeSquare(el.id)?.focus({ preventScroll: true });
+          }, 0);
         }
         // The guide hears the create last: after the dialog closed, its
         // callbacks ran and the page moved, so a note lands where the person is.
+        // A contextual create says nothing, and is still made by hand (the next offer of a Location reads it).
         if (!this.opts.onCreated && !this.opts.reportsOwnGesture) reportGesture({ kind: 'created', id: el.id });
+        else noteHand({ kind: 'created', id: el.id });
       } catch (err) {
         console.error('[element-create] failed:', err);
         errorBox.textContent = problemFor(err, { inline: true, doing: 'creating the element' }).sentence;

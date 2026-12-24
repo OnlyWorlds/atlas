@@ -34,7 +34,8 @@ import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../../core/constants';
 import { navigate, elementHash } from '../../core/router';
 import { getTierForNarrative } from '../../middle/writing-helpers';
 import { escapeText } from '../../core/dom-utils';
-import { placeGraphLabels, GRAPH_LABEL_SIDES, type GraphLabelItem } from './graph-labels';
+import { markEscapeOwned } from '../../core/escape-mark';
+import { labelCoversDisc, placeGraphLabels, GRAPH_LABEL_SIDES, type GraphLabelItem } from './graph-labels';
 import { pageLore } from '../../core/parlor-room';
 import { proposedMarkOf, proposedTitle, proposedWord } from '../../core/review-mark';
 import { hiddenMarkLine } from '../../core/hidden-mark';
@@ -1084,6 +1085,8 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     for (const [id, el] of lastNodeEls) {
       const side = sides.get(id);
       el.classList.toggle('is-label-hidden', side === null);
+      // The centre and the selection speak with no clear side too: over another's disc, the press is the disc's.
+      el.classList.toggle('is-label-over', !!side && labelCoversDisc(items, id, side));
       for (const s of GRAPH_LABEL_SIDES) el.classList.toggle(`is-label-${s}`, side === s && s !== 'below');
     }
   }
@@ -1313,6 +1316,8 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   let dragActive = false;
   let dragOriginX = 0;
   let dragOriginY = 0;
+  let dragLastX = 0;
+  let dragLastY = 0;
   let dragMoved = false;
   let suppressNextClick = false;
 
@@ -1354,11 +1359,15 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   // Drag-pan on empty background (left button only).
   host.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
-    if (!isBackgroundTarget(e.target)) return;
+    // A name opens its element on a press, and still lets a drag that starts on it move the picture.
+    const onName = e.target instanceof HTMLElement && !!e.target.closest('.atlas-context-graph-node-label');
+    if (!isBackgroundTarget(e.target) && !onName) return;
     dragActive = true;
     dragMoved = false;
     dragOriginX = e.clientX;
     dragOriginY = e.clientY;
+    dragLastX = e.clientX;
+    dragLastY = e.clientY;
     host.style.cursor = 'grabbing';
   });
   const onDocMouseMove = (e: MouseEvent): void => {
@@ -1366,11 +1375,14 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     const dx = e.clientX - dragOriginX;
     const dy = e.clientY - dragOriginY;
     if (!dragMoved && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) dragMoved = true;
+    // By the pointer's own place, never `movementX`: an engine may report 0 or screen pixels there.
     if (dragMoved) {
-      userTx += e.movementX;
-      userTy += e.movementY;
+      userTx += e.clientX - dragLastX;
+      userTy += e.clientY - dragLastY;
       paintFromState();
     }
+    dragLastX = e.clientX;
+    dragLastY = e.clientY;
   };
   const onDocMouseUp = (): void => {
     if (!dragActive) return;
@@ -1428,6 +1440,8 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     if (e.key === 'Escape') {
       closeNodeMenu();
       e.preventDefault();
+      // This Escape was the menu's: the page behind it stays, and so does an open drawer.
+      markEscapeOwned(e);
     }
   }
 

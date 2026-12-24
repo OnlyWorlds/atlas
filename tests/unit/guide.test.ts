@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { guideDots, DOTS, isFilled, newestEditFirst, newestOf, noteEarned, loadGuideState, markNoteSeen, setNotesOff, rewardEarned, lensNoteEarned, type Dots } from '../../src/core/guide';
+import { guideDots, DOTS, isFilled, newestEditFirst, newestOf, noteEarned, firstPlaced, loadGuideState, markNoteSeen, setNotesOff, rewardEarned, lensNoteEarned, type Dots } from '../../src/core/guide';
 import type { Element, WorldRegistryEntry } from '../../src/core/types';
 
 let n = 0;
@@ -148,31 +148,42 @@ describe('noteEarned', () => {
     expect(made([ada], ada.id)).toEqual({ id: 'someone', character: ada.id });
   });
 
-  it('the pair, either order: the offer names the unplaced Character and the newest Location', () => {
+  it('the pair, either order: the offer names the unplaced Character and the Location a hand touched last (1.129.0)', () => {
     const keep = el('location', { created_at: '2026-10-27T10:00:00Z' });
     const mill = el('location', { created_at: '2026-10-27T11:00:00Z' });
     const ada = el('character');
-    expect(made([keep, mill, ada], ada.id)).toEqual({ id: 'place-offer', character: ada.id, location: mill.id });
-    expect(made([ada, keep], keep.id)).toEqual({ id: 'place-offer', character: ada.id, location: keep.id });
+    const offered = (memory: object) => noteEarned({ kind: 'created', id: ada.id }, [keep, mill, ada], false, memory);
+    expect(offered({ last: keep.id })).toEqual({ id: 'place-offer', character: ada.id, location: keep.id, elsewhere: true });
+    // Two Locations and none by hand here: no name is better than a wrong one.
+    expect(offered({})).toBeNull();
+    expect(made([keep, ada], ada.id)).toEqual({ id: 'place-offer', character: ada.id, location: keep.id, elsewhere: true });
+    // The Location's side: only somebody made by hand here, never one who came by an import or a sync.
+    expect(noteEarned({ kind: 'created', id: keep.id }, [ada, keep], false, { hand: [ada.id] })).toEqual({ id: 'place-offer', character: ada.id, location: keep.id });
+    expect(made([ada, keep], keep.id)).toBeNull();
   });
 
-  it('no offer once anyone is placed, nor for a Character whose place is gone or written in another shape', () => {
+  it('an offer though somebody is placed already; none once stopped, nor for a Character whose Location is gone or written in another shape', () => {
     const keep = el('location');
     const placed = el('character', { location: keep.id });
     const bel = el('character');
-    expect(made([keep, placed, bel], bel.id)).toBeNull();
+    expect(made([keep, placed, bel], bel.id)).toEqual({ id: 'place-offer', character: bel.id, location: keep.id, elsewhere: true });
+    expect(noteEarned({ kind: 'created', id: bel.id }, [keep, placed, bel], false, { off: true })).toBeNull();
     const gone = el('character', { location: 'deleted-id' });
     expect(made([keep, gone], keep.id)).toBeNull();
     const odd = el('character', { location: { name: 'somewhere' } });
     expect(made([keep, odd], keep.id)).toBeNull();
   });
 
-  it('placed: only the commit that lit the dot', () => {
+  it('placed: the pair for the first one at a Location, its list from the second on; only the first in the world lit the dot', () => {
     const keep = el('location');
     const ada = el('character', { location: keep.id });
     expect(noteEarned({ kind: 'location-set', character: ada.id }, [keep, ada], false)).toEqual({ id: 'placed', character: ada.id, location: keep.id });
     const bel = el('character', { location: keep.id });
-    expect(noteEarned({ kind: 'location-set', character: bel.id }, [keep, ada, bel], false)).toBeNull();
+    expect(noteEarned({ kind: 'location-set', character: bel.id }, [keep, ada, bel], false)).toEqual({ id: 'listed', character: bel.id, location: keep.id });
+    expect(firstPlaced([keep, ada], ada.id)).toBe(true);
+    expect(firstPlaced([keep, ada, bel], bel.id)).toBe(false);
+    const lost = el('character', { location: 'deleted-id' });
+    expect(noteEarned({ kind: 'location-set', character: lost.id }, [keep, lost], false)).toBeNull();
   });
 
   it('an Event: the pair when one is placed and unnamed, the year when undated and no calendar speaks', () => {

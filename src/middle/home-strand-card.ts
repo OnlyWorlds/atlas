@@ -50,7 +50,7 @@ const homeRoot = (): HTMLElement => document.querySelector<HTMLElement>('.atlas-
  * Hold Home's redraws while the focus is inside `card`, and only then. Returns the quiet let-go (no
  * redraw asked: the caller's own redraw follows).
  */
-function holdWhileFocused(card: HTMLElement, worldId: string): () => void {
+export function holdWhileFocused(card: HTMLElement, worldId: string): () => void {
   let held = false;
   let unwatch: () => void = () => {};
   const letGo = (how: 'press' | 'blur' | 'quiet'): void => {

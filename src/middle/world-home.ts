@@ -71,6 +71,9 @@ import {
   buildStrandHead, buildStrandPanel, choosePicture, chosenTab, holdStrandRows, notePictureShown, openHeadLatch,
   settleStrandFocus, strandContext, strandFocusKey, tabPanel,
 } from './home-strand';
+import { buildOnePerson } from './home-one-person';
+import { guideNoteFocus, setGuideHomeSeat } from '../ui/guide-note';
+import { mayAdd } from '../core/may-change';
 import { keptSetOf } from '../sync/sync-attach';
 import { keepSafeStrand } from './keepsafe-strand';
 import { homeScrollKeeper, type HomeDraw } from './home-scroll';
@@ -185,7 +188,32 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
   // Its draw would spend the focus the press that left it asked for (`settleStrandFocus`), and Back then
   // focused nothing.
   let gone = false;
-  function render(): void { if (!gone) keepScroll(drawHome); }
+  function render(): void {
+    if (gone) return;
+    const inNote = guideNoteFocus();
+    keepScroll(() => {
+      const d = drawHome();
+      if (d.drew) seatNote(inNote);
+      return d;
+    });
+  }
+  // The guide's line, on a narrow window (1.129.0): right under the squares (the picture, or the strand's
+  // boxes, where no squares are drawn), so nothing above them moves when it comes or goes.
+  function seatNote(focus: HTMLElement | null = null): void {
+    const under = ['home-grid', 'home-picture', 'home-strand']
+      .map(r => root.querySelector<HTMLElement>(`[data-role="${r}"]`))
+      .find(el => el && !el.closest('[hidden]'));
+    let host = root.querySelector<HTMLElement>('.atlas-home-guide-seat');
+    if (!under) { host?.remove(); setGuideHomeSeat(null); return; }
+    if (!host) {
+      host = document.createElement('div');
+      host.className = 'atlas-home-guide-seat';
+      host.setAttribute('role', 'status');
+      host.setAttribute('aria-live', 'polite');
+    }
+    if (under.nextElementSibling !== host) under.after(host);
+    setGuideHomeSeat(host, focus);
+  }
   const switchTab = (): void => { lastInputs = null; render(); };
   // A redraw that comes while a press is down would replace the pressed control, and its click would land on
   // nothing (conv. 146): it waits until the press has landed. Where the press went somewhere, this Home is gone by
@@ -277,6 +305,8 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
       const anchor = after();
       if (anchor?.isConnected) anchor.after(picture.section); else root.appendChild(picture.section);
       picture.mount();
+      // The squares may give way long after the draw (the window narrowed): the line goes with them.
+      seatNote(guideNoteFocus());
     };
     // A view-only world draws the grid too, with no + square and no targets (home-grow's `gridActsIn`).
     // `strand`: the strand's block, only where this opening's latch drew the strand head (1.121.0).
@@ -358,6 +388,10 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
       // The head as this opening decided it; without one, the strand alone, its card the first heading.
       if (headLatch.read(strandNow) === 'head') drawWithStrand();
       else root.appendChild(buildStrandPanel(worldId, { alone: true, heading: false, redraw: redrawNow, context: strandNow, showPicture }));
+      // One name for whoever would not start with a story (1.129.0): under the first question, before the ways in.
+      if (!viewOnly && worldEmptyForPath() && mayAdd(getState().registry.worlds.find(w => w.id === worldId))) {
+        root.appendChild(buildOnePerson(worldId));
+      }
       // A world with nothing yet keeps its way in from what someone already has (the retired path's
       // second door, #964), Quiet under the boxes: the strand's Make one is the screen's main act.
       if (!viewOnly && worldEmptyForPath()) {
@@ -417,6 +451,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
   render();
   return () => {
     gone = true;
+    setGuideHomeSeat(null);
     root.removeEventListener(GRID_CLOSED, onGridClosed);
     dropMarks(true);
     window.removeEventListener('atlas:charts-changed', onChartsChanged);
