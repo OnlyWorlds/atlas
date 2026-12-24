@@ -34,7 +34,7 @@ import { scheduleLabelDensity } from './map-label-density';
 import { enablePinDrag } from './map-tab-pin-drag';
 import { applyMapBackground, refreshCachedBackgrounds } from './map-tab-backgrounds';
 import { buildCanvasToolbar, wireCanvasToolbar } from './map-tab-toolbar';
-import { wireMapInteractions } from './map-tab-interactions';
+import { openOnMap, openPin, pinNamedUnder, wireMapInteractions } from './map-tab-interactions';
 import { renderStaleMapPane } from './map-tab-stale';
 import { applyLivePrefs, closeVisualSettingsPopover } from './map-visual-settings-popover';
 import { getEffectiveMapPrefs } from '../../core/map-view-prefs';
@@ -291,21 +291,17 @@ export function mountMapTab(target: HTMLElement, mapId: string, toasts: ToastMan
       // middle pane stays on whatever was there before. Leaflet natively
       // suppresses the click preceding a dblclick, so the nav doesn't
       // race with edit-mode entry.
-      overlay.onZoneClick((zoneId) => {
-        const worldId = getState().active?.worldId;
-        if (!worldId) return;
-        patchSlice('ui', {
-          ...getState().ui,
-          selectedElementId: zoneId,
-          sidebarMode: 'elements',
-        });
-        navigate(elementHash(worldId, zoneId));
+      overlay.onZoneClick((zoneId, ev) => {
+        // A pin's name over the zone is what was pressed.
+        const named = pinNamedUnder(entry, ev.originalEvent);
+        if (named) openPin(named); else openOnMap(zoneId);
       });
       // Double click → enter edit mode (DESIGN_ZONES.md §3.1, S4). Leaflet's
       // native dblclick already suppresses the preceding click; the single-
       // click select fired first but that's actually fine — selecting before
       // editing matches user intent.
-      overlay.onZoneDoubleClick((zoneId) => {
+      overlay.onZoneDoubleClick((zoneId, ev) => {
+        if (pinNamedUnder(entry, ev.originalEvent)) return;
         // While a pin is being placed, a double-click on a zone must NOT enter
         // edit mode (mirrors clickFallsThrough for the single click): the
         // tour's pin-over-swamps beat asks the user to click the zone, and a

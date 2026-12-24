@@ -4039,6 +4039,13 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
   text-shadow: 0 0 3px #f3ead2, 0 0 3px #f3ead2, 0 0 2px #f3ead2;
 }
 
+/* A pin's name takes no pointer events (what lies under it keeps its press); the map itself opens it (map-tab-interactions.ts). */
+.atlas-map-pane .is-over-pin-name.leaflet-container,
+.atlas-map-pane .is-over-pin-name .leaflet-container,
+.atlas-map-pane .is-over-pin-name .leaflet-interactive {
+  cursor: pointer !important;
+}
+
 .atlas-pin-tooltip {
   position: absolute;
   z-index: 800;

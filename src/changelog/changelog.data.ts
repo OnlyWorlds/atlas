@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.136.0',
+    date: '2026-12-24',
+    theme: 'Press the name',
+    entries: [
+      {
+        id: 'map-name-opens',
+        title: 'On a map, a name opens what it names',
+        body: 'Only the sign on the map opened a Location; a press on the name beside it did nothing. The name opens it too now, and a zone\'s name beside the zone opens the zone. While you are putting something on the map, a press on a name still lands on the map.',
+        tags: ['maps'],
+      },
+    ],
+  },
+  {
     version: '1.135.0',
     date: '2026-12-24',
     theme: 'Where the map ends',

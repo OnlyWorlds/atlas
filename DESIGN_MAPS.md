@@ -344,6 +344,8 @@ For **non-Location elements** (Character, Object, etc.):
 
 ### 3.6 Pin click-through and element selection (revised)
 
+**A name is pressed like its pin** (1.136.0): the drawn names take no pointer events, so whatever lies under one keeps its press, hover and drag. A press that nothing more pressing wanted (a drawing, a zone's shape, a placement come first) asks which name it lies on: `pinNamedAt` (`Leaflet2DManager.ts`), then on the bare map `zoneNamedAt` (`ZoneOverlay.ts`). Over a zone only a pin's name counts, since a large zone's lettering may lie across a smaller zone.
+
 **Auto-open is REMOVED entirely** (both sidebar-click and pin-click). Clicking an element anywhere in atlas — sidebar row, pin on a map, ghost pin, chip in element-detail — sets `selectedElementId` and navigates to the element-detail route. The right pane does NOT change unless the user explicitly clicks a `[map]` or `[pin]` affordance in the element-detail top bar (§3.5).
 
 Rationale: smoke showed that auto-opening the right pane on element selection was disorienting — users wanted to read element details, not have their map view jump around. Making "open this element's map" an explicit gesture (§3.5 cluster click) keeps the right pane stable until the user asks for a change.

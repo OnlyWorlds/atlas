@@ -441,6 +441,16 @@ export class ZoneOverlay {
     return this.entries.get(id)?.shape.mode;
   }
 
+  /** The zone whose name, drawn and seen, lies at a point of the window. */
+  zoneNamedAt(clientX: number, clientY: number): string | undefined {
+    for (const [id, e] of this.entries) {
+      const el = e.labelMarker?.getElement();
+      const r = el?.querySelector('span')?.getBoundingClientRect();
+      if (el && r?.width && clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom && getComputedStyle(el).opacity !== '0') return id;
+    }
+    return undefined;
+  }
+
   /** Where the label marker sits, in container pixels (undefined without a label). */
   getLabelPoint(id: string): { x: number; y: number } | undefined {
     const marker = this.entries.get(id)?.labelMarker;
