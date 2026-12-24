@@ -4,7 +4,8 @@
  */
 import { humanizeFieldName } from '../core/field-name';
 import { escapeText } from '../core/dom-utils';
-import { nameOrUnnamed } from '../core/type-words';
+import { nameOrUnnamed, typeNameStart } from '../core/type-words';
+import type { ElementType } from '../core/types';
 import type { ApplyResult } from '../import/apply-import-plan';
 import type { ConflictResolution, DroppedLink, ImportReport, LeftAsYours } from '../import/types';
 
@@ -14,13 +15,8 @@ export const CONFLICT_CHOICES: ReadonlyArray<{ value: ConflictResolution; label:
   { value: 'overwrite', label: 'Overwrite with imported', says: 'Replaces each field the import has, lists of links too.' },
 ];
 
-/** How many of the import's records name something the world holds already. */
-export function matchedCount(r: ImportReport): number {
-  return r.added + r.unchanged + r.updated + r.skipped + r.unsure.length + r.closed.length;
-}
-
 export function conflictHtml(r: ImportReport, chosen: ConflictResolution): string {
-  const n = matchedCount(r);
+  const n = r.matched;
   if (n === 0) return '';
   return `
     <div class="atlas-import-conflict" data-role="conflict" role="radiogroup" aria-labelledby="imp-conflict-head">
@@ -67,38 +63,54 @@ export function leftLines(left: readonly LeftAsYours[]): string[] {
   return [...byElement.values()].map(l => `<bdi>${escapeText(l.name)}</bdi>: ${escapeText(l.fields.join(', '))}`);
 }
 
+/** "a Location", as the review writes a type beside a name. */
+export function aType(type: ElementType): string {
+  const word = typeNameStart(type, { world: null });
+  return `${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}`;
+}
+
 /** One line per link that stays out: whose it is, its field, and what it names or why it does not come in. */
 export function droppedLines(dropped: readonly DroppedLink[]): string[] {
-  return [...new Set(dropped.map(d => {
+  return dropped.map(d => {
     const what = d.why === 'id' ? 'an id that no element here has'
+      : d.why === 'type' ? `<bdi>${escapeText(nameOrUnnamed({ type: d.is!, name: d.named }))}</bdi> (${escapeText(aType(d.is!))})`
       : `<bdi>${escapeText(d.value.trim())}</bdi>${d.why === 'twins' ? ' (more than one of this name here)' : ' (not found)'}`;
     return `<bdi>${escapeText(nameOrUnnamed({ type: d.type, name: d.element }, { start: true }))}</bdi>: ${escapeText(fieldInLine(d.field))}, ${what}`;
-  }))];
+  });
 }
 
 /** Links that stayed out, for the line after the import. */
 export function droppedWords(dropped: readonly DroppedLink[]): string {
   const n = dropped.length;
   if (n === 0) return '';
-  return dropped.some(d => d.why === 'twins')
-    ? `${n} link${n === 1 ? '' : 's'} left out, to elements that are missing or share a name`
-    : `${n} link${n === 1 ? '' : 's'} to missing elements dropped`;
+  const s = n === 1 ? '' : 's';
+  const why = [
+    dropped.some(d => d.why === undefined || d.why === 'id') ? 'are missing' : '',
+    dropped.some(d => d.why === 'twins') ? 'share a name' : '',
+    dropped.some(d => d.why === 'type') ? 'are of another type' : '',
+  ].filter(Boolean);
+  if (why.length === 1 && why[0] === 'are missing') return `${n} link${s} to missing elements dropped`;
+  return `${n} link${s} left out, to elements that ${why.length < 2 ? why[0] : `${why.slice(0, -1).join(', ')} or ${why[why.length - 1]}`}`;
 }
 
 const NUMBER_WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+export const countWord = (n: number): string => NUMBER_WORDS[n] ?? String(n);
 
 /**
  * What a person should know before the press, a line each: a name that several elements of the world
- * answer to, so nothing is written for it; the elements that are not theirs to change; and a name that
- * stands on several records of the import.
+ * answer to, so nothing is written for it; the elements that are not theirs to change; what the import
+ * itself marks as hidden or proposed; dates of another calendar; and a name that stands on several
+ * records of the import.
  */
 export function saidLines(r: ImportReport, choice: ConflictResolution): string[] {
   const nothing = choice === 'overwrite' ? 'nothing is overwritten' : 'nothing is added';
   return [
-    ...r.unsure.map(u => `<bdi>${escapeText(u.name.trim())}</bdi>: ${NUMBER_WORDS[u.here] ?? u.here} of this name are here, so ${nothing}`),
+    ...r.unsure.map(u => `<bdi>${escapeText(u.name.trim())}</bdi>: ${countWord(u.here)} of this name are here, so ${nothing}`),
     ...(r.closed.length === 0 ? [] : [
       `${r.closed.length} of these ${r.closed.length === 1 ? 'was' : 'were'} made by others, and here you may change only what you made, so ${nothing} there`,
     ]),
+    ...r.marked.map(m => `<bdi>${escapeText(m.name.trim())}</bdi> is ${m.mark} in ${m.elsewhere ? 'one record of this import, so nothing is added from it' : 'this import, so nothing is added'}`),
+    ...(r.otherCalendar ? ["Their dates are counted in another calendar than this world's"] : []),
     ...(r.worldClosed ? ["Only the world's owner may change its own details, so they stay as they are"] : []),
     ...r.ambiguousNames.map(a => `<bdi>${escapeText(a.name)}</bdi> stands ${a.times} times in this import`),
   ];
@@ -166,7 +178,7 @@ export function mergedWords(r: ImportReport, applied: ApplyResult): string {
   if (applied.updated) bits.push(`${applied.updated} updated`);
   if (applied.unchanged) bits.push(`${applied.unchanged} unchanged`);
   if (applied.skipped) bits.push(`${applied.skipped} skipped`);
-  const out = r.unsure.length + r.closed.length;
+  const out = r.unsure.length + r.closed.length + r.marked.filter(m => !m.elsewhere).length;
   if (out) bits.push(`${out} left out`);
   if (applied.worldFilled.length) bits.push(worldFilledWords(applied.worldFilled));
   if (applied.left.length) bits.push(leftWords(applied.left));

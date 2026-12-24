@@ -227,6 +227,41 @@ describe('what happens to the ones already there', () => {
     expect(words('.atlas-import-name-says')).toEqual(['made by others', 'new', '1 added']);
   });
 
+  it('a record marked hidden or proposed: said, and beside its name', () => {
+    load({ Character: [{ name: 'Anselm Rook', mentality: 'The traitor.', hidden: true }, { name: 'Bette Lund', motivations: 'x', hidden: true }, { name: 'Bette Lund', background: 'y' }] });
+    expect(words('[data-role="conflict"] .atlas-import-conflict-count')).toEqual(['2 already exist in this world']);
+    expect(stats()).toEqual(['0 create', '1 added to']);
+    expect(words('[data-role="said"] li')).toEqual([
+      'Anselm Rook is hidden in this import, so nothing is added',
+      'Bette Lund is hidden in one record of this import, so nothing is added from it',
+      'Bette Lund stands 2 times in this import',
+    ]);
+    room.querySelector<HTMLElement>('[data-open-type="character"]')!.click();
+    expect(words('.atlas-import-name-says')).toEqual(['hidden, left out', 'hidden, left out', '1 added']);
+  });
+
+  it('dates of another calendar, and a link to an element of another type: said', () => {
+    patchSlice('active', { worldId: 'w', meta: { id: 'w', name: 'Oste', time_basic_unit: 'Year' }, opened: true } as never);
+    patchSlice('data', { elements: [...OSTE, { id: id(3), type: 'location', name: 'Lund' }], loading: false } as never);
+    load({ World: { time_basic_unit: 'Day' }, Character: [{ name: 'Bette Lund', birth_date: 113880, friends: [id(3)] }] });
+    expect(words('[data-role="said"] li')).toEqual(["Their dates are counted in another calendar than this world's"]);
+    expect(words('.atlas-import-issue-line')).toEqual([`"${id(3)}" is a Location, and "friends" takes a Character; the link is left out`]);
+    room.querySelector<HTMLElement>('[data-action="dropped"]')!.click();
+    expect(words('[data-role="dropped"] li')).toEqual(['Bette Lund: friends, Lund (a Location)']);
+    room.querySelector<HTMLElement>('[data-open-type="character"]')!.click();
+    room.querySelector<HTMLElement>('[data-open-name="character:0"]')!.click();
+    expect(words('#imp-one-character-0 .atlas-import-one-row')).toContain('FriendsLund (a Location, left out)');
+  });
+
+  it('a new element whose link has to guess between two says so', () => {
+    const rook = { type: 'character', name: 'Rook' };
+    patchSlice('data', { elements: [...OSTE, { ...rook, id: id(3) }, { ...rook, id: id(4) }], loading: false } as never);
+    load({ Character: [{ name: 'Cass Hale', friends: ['Rook', 'Bette Lund'] }] });
+    room.querySelector<HTMLElement>('[data-open-type="character"]')!.click();
+    room.querySelector<HTMLElement>('[data-open-name="character:0"]')!.click();
+    expect(words('#imp-one-character-0 .atlas-import-one-row')).toEqual(['FriendsRook (one of two here), Bette Lund']);
+  });
+
   it('a calendar left out because dates stand here says why', () => {
     patchSlice('data', { elements: [{ ...OSTE[0], birth_date: 312 }, OSTE[1]], loading: false } as never);
     load({ World: { time_basic_unit: 'Day' }, Character: [{ name: 'Bette Lund' }] });

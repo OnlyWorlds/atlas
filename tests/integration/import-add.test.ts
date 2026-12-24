@@ -86,6 +86,23 @@ describe('an add, written', () => {
     expect(applied.left.map(l => [l.name, l.field])).toEqual([['Anselm Rook', 'motivations'], ['Anselm Rook', 'background']]);
   });
 
+  it('a link to a new element that could not be saved is not written into one who is there', async () => {
+    const { anselm, bette } = await firstBatch();
+    const create = folder.createElement.bind(folder);
+    folder.createElement = (async (type: never, data: { name?: string }) => {
+      if (data.name === 'Cass Hale') throw new Error('refused');
+      return create(type, data as never);
+    }) as never;
+    for (const onConflict of ['add', 'overwrite'] as const) {
+      const paste = { Character: [{ name: 'Anselm Rook', motivations: 'x', friends: ['Cass Hale'] }, { name: 'Cass Hale' }, { name: 'Bette Lund', friends: ['Cass Hale', 'Anselm Rook'] }] };
+      const applied = await applyImportPlan(folder, reconcile(parsePayload(paste), await folder.listElements(), { onConflict }));
+      expect(applied.failures).toHaveLength(1);
+      expect(applied.unlinked).toBe(2);
+      expect(await folder.getElement(anselm.id)).toMatchObject({ motivations: 'x', friends: [bette.id] });
+      expect(await folder.getElement(bette.id)).toMatchObject({ friends: [anselm.id] });
+    }
+  });
+
   it('a new element whose id turned out to be on disk is added to, never written over', async () => {
     const id = '068e5012-d77c-799d-8000-95548fbae78d';
     const plan = reconcile(parsePayload({ Character: [{ id, name: 'Anselm Rook', background: 'Baker.', motivations: 'x' }] }), [], { onConflict: 'add' });

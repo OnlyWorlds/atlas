@@ -92,7 +92,9 @@ export interface RecordOutcome {
    * `unsure`: two held elements answer to its name and no id decides, so nothing is written for it.
    * `closed`: it belongs to a held element this person may not change.
    */
-  action: 'insert' | 'update' | 'skip' | 'add' | 'unsure' | 'closed';
+  action: 'insert' | 'update' | 'skip' | 'add' | 'unsure' | 'closed' | 'marked';
+  /** With `marked`: the mark the record carries and the held element does not, so nothing is added. */
+  mark?: 'hidden' | 'proposed';
   id: string;
   /** On `add` and `skip`: what the import brings that the held element does not have, and where the two differ. */
   added?: Omit<Added, 'patch'>;
@@ -108,8 +110,11 @@ export interface DroppedLink {
   /**
    * Absent: no element has that name. `id`: nothing here has that id, and an element that is already
    * there takes no link to nothing. `twins`: two held elements answer to that name, and it takes no guess.
+   * `type`: the id is that of an element of another type than the field takes (`is`, `named`).
    */
-  why?: 'id' | 'twins';
+  why?: 'id' | 'twins' | 'type';
+  is?: ElementType;
+  named?: string;
 }
 
 /** Where a link of the import goes: the review says it with this, and the plan is made with it. */
@@ -119,7 +124,11 @@ export interface LinkFate {
   /** Neither the import nor the world holds that id. */
   nowhere?: boolean;
   /** Set when the link stays out. */
-  dropped?: 'name' | 'id' | 'twins';
+  dropped?: 'name' | 'id' | 'twins' | 'type';
+  /** With `type`: what the element is. */
+  is?: ElementType;
+  /** A new element's link by a name that several held elements answer to: how many, one of which it takes. */
+  oneOf?: number;
 }
 
 export interface ImportReport {
@@ -138,6 +147,12 @@ export interface ImportReport {
   worldClosed: boolean;
   /** Held elements the import would write into, which this person may not change. */
   closed: Array<{ type: ElementType; id: string; name: string }>;
+  /** `add`: held elements that take nothing from a record marked hidden or proposed, since they are neither. `elsewhere`: another record of the import adds to it. */
+  marked: Array<{ type: ElementType; id: string; name: string; mark: 'hidden' | 'proposed'; elsewhere?: boolean }>;
+  /** How many held elements the import's records belong to. */
+  matched: number;
+  /** Dates come in that the import counts in another calendar than the world's, which does not come in. */
+  otherCalendar: boolean;
   /** `skip`: how many new things the skipped records carry, which stay out. */
   skippedNew: number;
   /** Records dropped for being structurally invalid (no usable name). */
@@ -146,7 +161,7 @@ export interface ImportReport {
   unknownFieldsDropped: number;
   /** Relation values that couldn't be resolved to an id (name not found). */
   droppedLinks: DroppedLink[];
-  /** Names that stand on several records of one type in the import, with how many. */
+  /** Names that stand on several records of one type in the import, with how many; no Pin's and no Marker's. */
   ambiguousNames: Array<{ type: ElementType; name: string; times: number }>;
   /** Names of the import that several held elements answer to, with how many: nothing is written to any of them. */
   unsure: Array<{ type: ElementType; name: string; here: number }>;
@@ -164,9 +179,10 @@ export interface ImportPlan {
   skips: Array<{ type: ElementType; id: string; name: string }>;
   /**
    * `add`: the records that say something to a held element something comes in for, links resolved;
-   * `addTo` decides again at the write. `kept`: what the plan itself took out of `incoming` and left as yours.
+   * `addTo` decides again at the write. `kept`: what the plan itself took out of `incoming` and left as yours. `lost`: fields the record
+   * carried that did not come through the reading (a word for a date, a link that stays out).
    */
-  adds: Array<{ type: ElementType; id: string; name: string; incoming: RawRecord; kept: LeftField[] }>;
+  adds: Array<{ type: ElementType; id: string; name: string; incoming: RawRecord; kept: LeftField[]; lost: string[] }>;
   /** By the parsed record itself: what happens to it. A record left out as invalid is not in it. */
   outcomes: Map<RawRecord, RecordOutcome>;
   /** Where a link value of a parsed record goes, by the same rule the plan was made with. */

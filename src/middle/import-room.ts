@@ -206,7 +206,7 @@ export function importIssuesHtml(issues: ValidationIssue[]): string {
         ${shown.map(i => `<li><span class="atlas-import-issue-line">${escapeText(i.issue)}</span> <code class="atlas-import-issue-path">${escapeText(i.path)}</code></li>`).join('')}
         ${more > 0 ? `<li class="is-dim">+${more} more…</li>` : ''}
       </ul>
-      <p class="atlas-import-issues-note">Import still runs: a list of an unknown type is left out, an element with no name skipped, an unknown field dropped, a broken or wrongly shaped link removed, a field that takes a whole number left out when it holds anything else, and any other value of the wrong kind kept as written. A link by name to an element of another type is removed too; a link by id is kept as written. A Pin's "element" is not read: the Pin keeps the link in its "element_id", and a Pin with only "element" comes in with no element. A Pin with no "element_type" loses a link written as a name; one written as an id is kept, and its type is filled in when the import or the world holds that element. A Pin whose "element_type" names no element type is read as one with none. An element that is already in the world takes no link by id to something that is not here, and with "Add to what's there" no value of the wrong kind. Paste the fix prompt to your AI to repair the source.</p>
+      <p class="atlas-import-issues-note">Import still runs: a list of an unknown type is left out, an element with no name skipped, an unknown field dropped, a broken or wrongly shaped link removed, a field that takes a whole number left out when it holds anything else, and any other value of the wrong kind kept as written. A link by name to an element of another type is removed too; a link by id is kept as written. A Pin's "element" is not read: the Pin keeps the link in its "element_id", and a Pin with only "element" comes in with no element. A Pin with no "element_type" loses a link written as a name; one written as an id is kept, and its type is filled in when the import or the world holds that element. A Pin whose "element_type" names no element type is read as one with none. An element that is already in the world takes no link by id to something that is not here or is of another type, and with "Add to what's there" no value of the wrong kind. Paste the fix prompt to your AI to repair the source.</p>
     </div>
   `;
 }
@@ -529,8 +529,9 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const mergeTargetEntry = idMatch ?? getState().registry.worlds.find(w => w.id === aw?.worldId) ?? null;
     const mergeTargetViewOnly = mode === 'merge' && entryIsViewOnly(mergeTargetEntry);
     const accuratePreview = mode !== 'merge' || mergeTargetIsActive;
-    const issues = validatePayload(parsed, mode === 'merge' && mergeTargetIsActive ? activeElements() : []);
     const plan = buildPlan();
+    const issues = validatePayload(parsed, mode === 'merge' && mergeTargetIsActive ? activeElements() : [],
+      record => (plan.outcomes.get(record)?.action ?? 'insert') === 'insert');
     const r = plan.report;
     const typeCount = parsed.byType.size;
 
@@ -716,7 +717,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
         const plan = buildPlan(choice); // existing = the now-active target's elements
         const applied = await importIntoActiveWorld(plan, { onProgress });
         toasts.success(`Merged into ${targetName} · ${mergedWords(plan.report, applied)}`);
-        reportFailures(applied.failures, droppedWords(plan.report.droppedLinks));
+        reportFailures(applied.failures, droppedWords(plan.report.droppedLinks), applied.unlinked);
         if (reviewMount.isConnected && stillMine()) { clearLoaded(); renderExport(); }
       }
     } catch (err) {
@@ -729,12 +730,12 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     }
   }
 
-  function reportFailures(failures: readonly PerElementFailure[], dropped: string): void {
+  function reportFailures(failures: readonly PerElementFailure[], dropped: string, unlinked = 0): void {
     const n = failures.length;
     if (n > 0) {
       // The per-element reasons ride in the Details block (scrubbed: no names).
       toasts.show(
-        `${n} element${n === 1 ? '' : 's'} could not be saved to the world, so ${n === 1 ? 'it was' : 'they were'} left out. The rest were imported.`,
+        `${n} element${n === 1 ? '' : 's'} could not be saved to the world, so ${n === 1 ? 'it was' : 'they were'} left out. The rest were imported.${unlinked ? ` ${unlinked} link${unlinked === 1 ? '' : 's'} to ${n === 1 ? 'it' : 'them'} ${unlinked === 1 ? 'was' : 'were'} left out too.` : ''}`,
         'error',
         8000,
         { details: buildFailureDetails(failures, { ...detailsContext(), doing: 'importing' }) },

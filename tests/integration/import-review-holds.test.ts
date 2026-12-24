@@ -149,7 +149,10 @@ async function press(world: World, paste: unknown, wanted: Choice, road = byRoom
       for (const f of new Set([...Object.keys(was), ...Object.keys(now)])) {
         if (f === 'local_updated_at' || JSON.stringify(was[f]) === JSON.stringify(now[f])) continue;
         const news = listed(now[f]).filter(v => !listed(was[f]).includes(v));
-        if (rels.has(f)) for (const v of news) if (isId(v) && !disk.has(v)) wrong.push(`${was.name}.${f} names nothing: ${v}`);
+        if (rels.has(f)) for (const v of news) {
+          if (isId(v) && !disk.has(v)) wrong.push(`${was.name}.${f} names nothing: ${v}`);
+          else if (isId(v) && rels.get(f)!.target && disk.get(v)!.type !== rels.get(f)!.target) wrong.push(`${was.name}.${f} names a ${disk.get(v)!.type}: ${v}`);
+        }
         if (choice === 'overwrite') continue;
         if (Array.isArray(was[f]) ? !was[f].every((v: unknown) => listed(now[f]).includes(v)) : !empty(was[f])) wrong.push(`${was.name}.${f} was ${JSON.stringify(was[f])} and is ${JSON.stringify(now[f])}`);
         if (f !== 'element_type') addedOnDisk += rels.get(f)?.kind === 'multi' ? news.length : 1;

@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'import-add-to',
         title: 'An import can add to what is already there',
-        body: 'Bringing in a second chat or chapter that speaks of people you already have used to leave out what was new about them, or replace what you had. Add to what\'s there is now the first choice: it fills what is empty and joins lists of links, and where both say something, yours stays. The review counts all of it before the press and names what stays as yours. Somebody you already have stays one person, also when six chats pasted together name them six times.',
+        body: 'Bringing in a second chat or chapter that speaks of people you already have used to leave out what was new about them, or replace what you had. Add to what\'s there is now the first choice: it fills what is empty and joins lists of links, and where both say something, yours stays. The review counts all of it before the press and names what stays as yours. With it, and with Keep mine, somebody you already have stays one person, also when six chats pasted together name them six times without an id of their own.',
         tags: ['import'],
       },
       {

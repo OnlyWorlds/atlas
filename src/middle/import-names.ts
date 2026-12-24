@@ -15,7 +15,7 @@ import { relationFieldsFor } from '../editor/field-schema';
 import { isEmptyValue, newThings } from '../import/add-to';
 import type { FieldSaid, ImportEntry, LinkSaid, NamesIndex } from '../import/names-index';
 import type { ImportPlan, RawRecord, RecordOutcome } from '../import/types';
-import { FIRST_NAMES } from './import-review';
+import { aType, countWord, FIRST_NAMES } from './import-review';
 
 /** What is open, kept by the room, so a review drawn anew stands as it stood. */
 export interface NamesOpen { type: ElementType | null; names: Set<RawRecord>; all: Set<ElementType> }
@@ -48,6 +48,7 @@ function outcomeWords(o: RecordOutcome | undefined): string {
   if (o.action === 'skip') return 'skip';
   if (o.action === 'unsure') return 'left out';
   if (o.action === 'closed') return 'made by others';
+  if (o.action === 'marked') return `${o.mark}, left out`;
   const n = newThings(o.added!);
   const left = o.added!.left.length;
   const bits = [n ? `${n} added` : '', left ? `${left} left as yours` : ''].filter(Boolean);
@@ -85,7 +86,8 @@ export function mountImportNames(host: HTMLElement, opts: NamesOpts): void {
       : bdi(text);
   };
   const linkHtml = (l: LinkSaid): string => {
-    if (l.found) return bdi(l.name);
+    if (l.found) return l.oneOf ? `${bdi(l.name)} <span class="is-dim">(one of ${countWord(l.oneOf)} here)</span>` : bdi(l.name);
+    if (l.dropped === 'type') return `${bdi(l.name)} <span class="is-dim">(${escapeText(aType(l.is!))}, left out)</span>`;
     if (l.dropped === 'twins') return `${bdi(l.name)} <span class="is-dim">(more than one here, left out)</span>`;
     if (l.byId) return `<span class="is-dim">${escapeText(missingLabel('element'))}${l.dropped ? ', left out' : ''}</span>`;
     return `${bdi(l.name)} ${opts.worldRead ? ' <span class="is-dim">(not found, left out)</span>' : ''}`;

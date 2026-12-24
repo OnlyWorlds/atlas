@@ -25,6 +25,10 @@ export interface LinkSaid {
   byId: boolean;
   /** Set when the plan leaves the link out. */
   dropped?: LinkFate['dropped'];
+  /** With `dropped: 'type'`: what the element is. */
+  is?: LinkFate['is'];
+  /** How many of the world answer to the name, when the plan takes one of them. */
+  oneOf?: number;
 }
 export interface FieldSaid { field: string; value: unknown; links?: LinkSaid[] }
 
@@ -90,7 +94,7 @@ export function buildNamesIndex(parsed: ParseResult, plan: ImportPlan, existing:
     const byId = isUuid(value);
     const fate = plan.fateOf?.(raw, rel, value);
     const name = fate?.id === undefined || fate.nowhere ? undefined : nameAt(fate.id);
-    return { name: name ?? value.trim(), found: name !== undefined && !fate!.dropped, byId, ...(fate?.dropped ? { dropped: fate.dropped } : {}) };
+    return { name: name ?? value.trim(), found: name !== undefined && !fate!.dropped, byId, ...(fate?.dropped ? { dropped: fate.dropped } : {}), ...(fate?.is ? { is: fate.is } : {}), ...(fate?.oneOf ? { oneOf: fate.oneOf } : {}) };
   };
 
   /** By the element of the plan: the records whose links name it. */

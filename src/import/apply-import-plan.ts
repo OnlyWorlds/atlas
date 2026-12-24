@@ -16,7 +16,8 @@
 
 import { addTo, type LeftField } from './add-to';
 import type { FolderStore } from '../store/folder-store';
-import type { PerElementFailure } from '../core/types';
+import type { ElementType, PerElementFailure } from '../core/types';
+import { relationFieldsFor } from '../editor/field-schema';
 import type { ImportPlan, LeftAsYours, RawRecord } from './types';
 
 export interface ApplyProgress {
@@ -38,6 +39,8 @@ export interface ApplyResult {
   left: LeftAsYours[];
   /** The parts of the world's own block that were filled (`importIntoActiveWorld`). */
   worldFilled: string[];
+  /** Links into elements that were here, left out because the new element they name could not be saved. */
+  unlinked: number;
   failures: PerElementFailure[];
 }
 
@@ -82,6 +85,27 @@ export async function applyImportPlan(
   // an O(types) getElement probe per item.
   const existingIds = new Set((await store.listElements()).map(e => e.id));
 
+  /** New elements that could not be saved: no element that was here gets a link to one. */
+  const unsaved = new Set<string>();
+  const unlinked = new Set<string>();
+  const saveable = (type: ElementType, id: string, data: RawRecord): { data: RawRecord; lost: string[] } => {
+    if (unsaved.size === 0) return { data, lost: [] };
+    const out: RawRecord = { ...data };
+    const lost: string[] = [];
+    for (const { diskField: f } of relationFieldsFor(type)) {
+      const all = Array.isArray(out[f]) ? out[f] as unknown[] : [out[f]];
+      const gone = all.filter(v => typeof v === 'string' && unsaved.has(v)) as string[];
+      if (gone.length === 0) continue;
+      for (const g of gone) unlinked.add(`${id}|${f}|${g}`);
+      // A list keeps the rest; one with nothing left says nothing, so it does not empty the one that is there.
+      if (gone.length < all.length) { out[f] = all.filter(v => !gone.includes(v as string)); continue; }
+      delete out[f];
+      lost.push(f);
+      if (f === 'element_id') delete out.element_type;
+    }
+    return { data: out, lost };
+  };
+
   for (const c of plan.creates) {
     const id = typeof c.data.id === 'string' ? c.data.id : undefined;
     try {
@@ -102,6 +126,7 @@ export async function applyImportPlan(
       }
     } catch (err) {
       if (opts.stopOnQuota && isQuota(err)) throw err;
+      if (id && !existingIds.has(id)) unsaved.add(id);
       failures.push({ element_id: id ?? '', type: c.type, operation: 'create', message: errMsg(err), ...errName(err) });
     }
     opts.onProgress?.({ done: ++done, total, phase: 'create' });
@@ -109,7 +134,7 @@ export async function applyImportPlan(
 
   for (const u of plan.updates) {
     try {
-      await store.updateElement(u.id, u.patch);
+      await store.updateElement(u.id, saveable(u.type, u.id, u.patch).data);
       existingIds.add(u.id);
       updated++;
     } catch (err) {
@@ -121,7 +146,8 @@ export async function applyImportPlan(
 
   for (const a of plan.adds) {
     try {
-      const r = await addInto(store, a.id, a.incoming);
+      const { data, lost } = saveable(a.type, a.id, a.incoming);
+      const r = await addInto(store, a.id, data, [...a.lost, ...lost]);
       if (r.wrote) addedTo.add(a.id);
       leave(a.type, a.id, a.name, [...r.left, ...a.kept]);
     } catch (err) {
@@ -133,18 +159,18 @@ export async function applyImportPlan(
   }
 
   const unchanged = plan.report.unchanged + [...measured].filter(id => !addedTo.has(id) && !failed.has(id)).length;
-  return { created, updated, added: addedTo.size, unchanged, skipped, left, worldFilled: [], failures };
+  return { created, updated, added: addedTo.size, unchanged, skipped, left, worldFilled: [], unlinked: unlinked.size, failures };
 }
 
 /**
  * Add to one held element, measured against its file as it is inside the write: what was typed since the
  * review stays too. `wrote` when something came in; nothing to add writes nothing, so the edit time stays.
  */
-async function addInto(store: FolderStore, id: string, incoming: RawRecord): Promise<{ wrote: boolean; left: LeftField[] }> {
+async function addInto(store: FolderStore, id: string, incoming: RawRecord, lost: readonly string[] = []): Promise<{ wrote: boolean; left: LeftField[] }> {
   let wrote = false;
   let left: LeftField[] = [];
   const after = await store.updateElementWith(id, onDisk => {
-    const { patch, left: stays } = addTo(onDisk, incoming);
+    const { patch, left: stays } = addTo(onDisk, incoming, lost);
     left = stays;
     wrote = Object.keys(patch).length > 0;
     return wrote ? patch : null;

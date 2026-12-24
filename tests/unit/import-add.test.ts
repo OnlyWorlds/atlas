@@ -145,6 +145,11 @@ describe("add to what's there: fields that go with another one", () => {
     });
   }
 
+  it('a half that was lost on the way counts as one that differs: the other half stays out', () => {
+    expect(addTo(el(1, 'event', 'War'), { end_date: 1250 }, ['start_date'])).toMatchObject({ patch: {}, filled: [], left: [{ field: 'end_date' }] });
+    expect(addTo(el(1, 'event', 'War'), { end_date: 1250 }, ['history']).patch).toEqual({ end_date: 1250 });
+  });
+
   it('an element the world only knows of takes nothing, and what stays out is named', () => {
     const got = addTo(el(1, 'character', 'Anselm Rook', { known_of: true }), { motivations: 'x', friends: [id(5)] });
     expect(got.patch).toEqual({});
@@ -254,6 +259,46 @@ describe("add to what's there: the plan", () => {
     expect(run(flat, [{ name: 'Oste', parent_location: 'Valley' }, { name: 'Valley', parent_location: 'Oste' }]))
       .toEqual({ left: [['Valley', 'parent_location']], adds: [[id(3), id(4), []]] });
     expect(run(flat, [{ name: 'Oste', parent_location: 'Valley' }]).left).toEqual([]);
+  });
+
+  it('a pair whose other half the import lost: a word for a date, a Map nobody has', () => {
+    const world = [el(5, 'event', 'War', { start_date: 1400 }), el(6, 'pin', 'Mill', { map_id: id(20), x: 5 }), el(20, 'map', 'North')];
+    const plan = reconcile(parsePayload({
+      Event: [{ name: 'War', start_date: 'about 1200', end_date: 1250, history: 'Long.' }],
+      Pin: [{ id: id(6), name: 'Mill', map: 'Harbour', x: 5, y: 90 }],
+    }), world, { onConflict: 'add', genId });
+    expect(plan.adds.map(a => [a.id, addTo(world.find(e => e.id === a.id)!, a.incoming, a.lost).patch])).toEqual([[id(5), { history: 'Long.' }]]);
+    expect(plan.report.left.map(l => [l.name, l.field])).toEqual([['War', 'end_date'], ['Mill', 'y']]);
+  });
+
+  it('what the import marks as hidden or proposed is not added to an element that is neither', () => {
+    const proposed = { x_review_proposed: { by: id(8), at: '2026-12-01' } };
+    const record = { name: 'Anselm Rook', mentality: 'The traitor.' };
+    for (const [mark, word] of [[{ hidden: true }, 'hidden'], [proposed, 'proposed']] as const) {
+      const plan = reconcile(parsePayload({ Character: [{ ...record, ...mark }] }), one, { onConflict: 'add', genId });
+      expect(plan.adds).toEqual([]);
+      expect(plan.report).toMatchObject({ added: 0, unchanged: 0, matched: 1, marked: [{ type: 'character', id: id(1), name: 'Anselm Rook', mark: word }] });
+      // One that carries the mark here too takes it, and a new element comes in with its mark.
+      expect(reconcile(parsePayload({ Character: [{ ...record, ...mark }] }), [{ ...one[0], ...mark } as Element], { onConflict: 'add', genId }).adds).toHaveLength(1);
+      expect(reconcile(parsePayload({ Character: [{ ...record, ...mark }] }), [], { onConflict: 'add', genId }).creates[0].data).toMatchObject(mark);
+    }
+    // Another record of the same person, without the mark, is added.
+    const both = reconcile(parsePayload({ Character: [{ ...record, hidden: true }, { name: 'Anselm Rook', motivations: 'x' }] }), one, { onConflict: 'add', genId });
+    expect(both.adds.map(a => a.incoming.mentality)).toEqual([undefined]);
+    expect(both.report).toMatchObject({ added: 1, matched: 1, marked: [{ mark: 'hidden', elsewhere: true }] });
+  });
+
+  it('dates counted in another calendar than this world\'s are said, when any come in', () => {
+    const run = (mine: Record<string, unknown>, theirs: Record<string, unknown>, rec: Record<string, unknown>, held = one) =>
+      reconcile(parsePayload({ World: theirs, Character: [{ name: 'Bette Lund', ...rec }] }), held, { onConflict: 'add', existingWorld: { name: 'Oste', ...mine }, genId }).report.otherCalendar;
+    const years = { time_basic_unit: 'Year' };
+    const days = { time_basic_unit: 'Day' };
+    expect(run(years, days, { birth_date: 113880 })).toBe(true);
+    expect(run(years, days, { background: 'x' })).toBe(false);
+    expect(run(years, { ...years, time_current: 9 }, { birth_date: 9 })).toBe(false);
+    expect(run({}, days, { birth_date: 9 })).toBe(false); // it comes in with them
+    expect(run({}, days, { birth_date: 9 }, [{ ...one[0], birth_date: 312 } as Element, one[1]])).toBe(true);
+    expect(run(years, days, { name: 'Dirk', birth_date: 113880 })).toBe(true);
   });
 
   it('an element this person may not change takes nothing, and is counted with its reason', () => {

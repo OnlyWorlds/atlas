@@ -18,7 +18,8 @@
  * are lists whose places mean something. Three fields only say something about another one, so they come
  * with it or not at all (`FOLLOWS`). Fields that are one statement together (a start and its end, a
  * place on a map) are filled only when none of them differs (`TOGETHER`): half of theirs beside half of
- * mine is a sentence nobody wrote.
+ * mine is a sentence nobody wrote. Nor is one of them filled when another was lost on the way here
+ * (`lost`): a word where a date belongs, a link that stays out.
  *
  * The review counts with this and the applier writes with it, against the element as it is on disk at
  * the write, so an edit made in between stays too.
@@ -99,8 +100,8 @@ function holdsText(doc: unknown): boolean {
   return Array.isArray(node.content) && node.content.some(holdsText);
 }
 
-/** `theirs` is in disk shape with its links resolved to ids (reconcile's pass 2). */
-export function addTo(mine: Element, theirs: RawRecord): Added {
+/** `theirs` is in disk shape with its links resolved to ids (reconcile's pass 2); `lost` by the names on disk. */
+export function addTo(mine: Element, theirs: RawRecord, lost: readonly string[] = []): Added {
   const out: Added = { patch: {}, filled: [], joined: [], left: [] };
   const held = mine as unknown as RawRecord;
   const type: ElementType = mine.type;
@@ -160,7 +161,7 @@ export function addTo(mine: Element, theirs: RawRecord): Added {
   }
 
   for (const { type: only, fields } of TOGETHER) {
-    if ((only && only !== type) || !fields.some(f => out.left.some(l => l.field === f))) continue;
+    if ((only && only !== type) || !fields.some(f => lost.includes(f) || out.left.some(l => l.field === f))) continue;
     for (const f of fields) {
       if (!(f in out.patch)) continue;
       delete out.patch[f];
@@ -192,6 +193,17 @@ export function holdsDates(elements: readonly Element[]): boolean {
     const body = e as unknown as RawRecord;
     return !!at && (parseTemporalValue(body[at.start]) !== null || (!!at.end && parseTemporalValue(body[at.end]) !== null));
   });
+}
+
+/** What a date is counted in. */
+const COUNTED_IN = ['time_format_names', 'time_format_equivalents', 'time_basic_unit'] as const;
+
+/** Theirs counts its dates in something else than this world does; a world with neither calendar nor dates has no count yet. */
+export function countsOtherwise(mine: Partial<WorldMeta>, theirs: Partial<WorldMeta>, dated: boolean): boolean {
+  const own = mine as RawRecord;
+  const inc = theirs as RawRecord;
+  if (!dated && CALENDAR_FIELDS.every(f => isEmptyValue(own[f]))) return false;
+  return COUNTED_IN.some(f => !isEmptyValue(inc[f]) && !same(own[f] ?? '', inc[f]));
 }
 
 /**

@@ -79,9 +79,10 @@ describe('the same person several times in one import', () => {
   });
 
   it('a Marker or a Pin is a point, not a person: the first of a name goes to the one here, the later ones are new', () => {
-    const points = (rest: Record<string, unknown> = {}) => [1, 2, 3, 4].map(x => ({ name: 'corner', x, y: x, ...rest }));
+    const points = () => [1, 2, 3, 4].map(x => ({ name: 'corner', x, y: x, map: 'North' }));
+    const north = el(20, 'map', 'North');
     for (const [bucket, type] of [['Marker', 'marker'], ['Pin', 'pin']] as const) {
-      const here = [el(1, type, 'corner')];
+      const here = [north, el(1, type, 'corner', { map_id: id(20) })];
       for (const onConflict of ['add', 'skip', 'overwrite'] as const) {
         const plan = run(here, { [bucket]: points() }, { onConflict });
         expect(plan.creates.map(c => c.data.x)).toEqual([2, 3, 4]);
@@ -89,16 +90,44 @@ describe('the same person several times in one import', () => {
       }
       expect(after(here, run(here, { [bucket]: points() })).corner).toMatchObject({ x: 1, y: 1 });
       // Two here of that name: which one is meant cannot be told, so nothing is added, and it is said.
-      const two = run([...here, el(2, type, 'corner')], { [bucket]: points() });
+      const two = run([...here, el(2, type, 'corner', { map_id: id(20) })], { [bucket]: points() });
       expect([two.creates, two.adds]).toEqual([[], []]);
       expect(two.report.unsure).toEqual([{ type, name: 'corner', here: 2 }]);
     }
   });
 
+  it('a point of that name in another Zone or on another Map is another point, for Overwrite too', () => {
+    const corner = (n: number, k: number, zone: number) => el(n, 'marker', `corner ${k}`, { zone_id: id(zone), x: k, y: k });
+    const world = [el(10, 'zone', 'North Moor'), el(11, 'zone', 'East Moor'), el(20, 'map', 'North'), el(21, 'map', 'East'),
+      ...[1, 2, 3].map(k => corner(k, k, 10)), el(4, 'pin', 'Mill', { map_id: id(20), x: 5 })];
+    const south = { Zone: [{ name: 'South Moor' }], Marker: [1, 2, 3].map(k => ({ name: `corner ${k}`, zone: 'South Moor', x: k * 10, y: k * 10 })) };
+    for (const onConflict of ['add', 'skip', 'overwrite'] as const) {
+      const plan = run(world, { ...south, Pin: [{ name: 'Mill', map: 'East', x: 9, y: 9 }, { name: 'Mill', x: 3 }] }, { onConflict });
+      expect(plan.creates.filter(c => c.type !== 'zone').map(c => c.data.x)).toEqual([10, 20, 30, 9, 3]);
+      expect([plan.adds, plan.updates, plan.skips]).toEqual([[], [], []]);
+    }
+    // The same paste once more finds what it made, also a point that lies nowhere or on a Map nobody has.
+    const paste = { ...south, Pin: [{ name: 'Mill', x: 3 }, { name: 'Gate', map: 'Harbour', x: 4 }] };
+    const first = run(world, paste);
+    const second = run([...world, ...first.creates.map(c => ({ type: c.type, ...c.data }) as unknown as Element)], paste);
+    expect(second.report).toMatchObject({ created: 0, added: 0, unchanged: 6 });
+    // The same Zone, by name or by id, wherever the import says it: the one that is here.
+    for (const zone of ['north moor', id(10).toUpperCase()]) {
+      const plan = run(world, { Marker: [{ name: 'corner 2', zone, z: 7 }], Zone: [{ name: 'North Moor' }] });
+      expect(plan.adds.map(a => a.id)).toEqual([id(2)]);
+      expect(plan.creates).toEqual([]);
+    }
+    // Two of one name, each in a Zone of its own: the Zone decides.
+    const both = run([...world, el(5, 'marker', 'corner 1', { zone_id: id(11) })], { Marker: [{ name: 'corner 1', zone: 'East Moor', x: 8 }] });
+    expect(both.adds.map(a => a.id)).toEqual([id(5)]);
+    expect(both.report.unsure).toEqual([]);
+  });
+
   it('a name that stands on several records is counted, into a new world too; no name is no name', () => {
     expect(run(world, SIX).report.ambiguousNames).toEqual([{ type: 'character', name: 'Anselm', times: 6 }]);
     expect(run([], SIX).report.ambiguousNames).toEqual([{ type: 'character', name: 'Anselm', times: 6 }]);
-    expect(run([], { Pin: [{ x: 1 }, { x: 2 }] }).report.ambiguousNames).toEqual([]);
+    // Points share names as a matter of course.
+    expect(run([], { Pin: [{ x: 1 }, { x: 2 }], Marker: [{ name: 'corner' }, { name: 'corner' }] }).report.ambiguousNames).toEqual([]);
   });
 });
 
@@ -158,6 +187,29 @@ describe('a link by id to nothing', () => {
     }
   });
 
+  it('nor does it take one by id to an element of another type; a field of any type takes any', () => {
+    const oste = el(10, 'location', 'Oste');
+    const paste = { Character: [{ name: 'Anselm', friends: [id(10), 'Bette'], birthplace: id(2) }], Location: [{ id: id(50), name: 'Lund' }], Event: [{ name: 'War', characters: [id(50)] }] };
+    for (const onConflict of ['add', 'overwrite'] as const) {
+      const plan = run([...world, oste, el(30, 'event', 'War')], paste, { onConflict });
+      expect(plan.report.droppedLinks).toEqual([
+        { type: 'character', element: 'Anselm', field: 'birthplace', value: id(2), why: 'type', is: 'character', named: 'Bette' },
+        { type: 'character', element: 'Anselm', field: 'friends', value: id(10), why: 'type', is: 'location', named: 'Oste' },
+        { type: 'event', element: 'War', field: 'characters', value: id(50), why: 'type', is: 'location', named: 'Lund' },
+      ]);
+      expect(plan.updates.find(u => u.id === id(1))?.patch).toEqual(onConflict === 'overwrite' ? { name: 'Anselm', friends: [id(2)] } : undefined);
+      expect(plan.adds).toEqual([]);
+    }
+    const pin = run([el(3, 'pin', 'Mill', { map_id: id(20) }), el(20, 'map', 'North'), oste], { Pin: [{ name: 'Mill', map: 'North', element_id: id(10) }] });
+    expect(pin.adds[0].incoming).toMatchObject({ element_id: id(10), element_type: 'location' });
+  });
+
+  it('one link that stays out is counted once, however many records say it', () => {
+    const six = Array.from({ length: 6 }, () => ({ name: 'Anselm', friends: ['Nobody', NOWHERE] }));
+    expect(run(world, { Character: six }).report.droppedLinks).toHaveLength(2);
+    expect(run([], { Character: [{ name: 'Cass', friends: ['Nobody'] }, { name: 'Dirk', friends: ['Nobody'] }] }).report.droppedLinks).toHaveLength(2);
+  });
+
   it('a new element keeps its link by id as written, as before', () => {
     const plan = run(world, { Character: [{ name: 'Cass', friends: [NOWHERE] }] });
     expect(made(plan, 'Cass').friends).toEqual([NOWHERE]);
@@ -194,6 +246,39 @@ describe('two of one name in the world', () => {
     const plan = run([father, son], { Character: [{ id: id(1), name: 'Rook', motivations: 'The mill' }] });
     expect(plan.adds.map(a => a.id)).toEqual([id(1)]);
     expect(plan.report.unsure).toEqual([]);
+  });
+
+  it('a record matched by its id settles whom a link by its name means, wherever it stands', () => {
+    for (const Character of [
+      [{ id: id(1), name: 'Rook' }, { name: 'Cass', friends: ['Rook'] }, { name: 'Bette', friends: ['rook'] }],
+      [{ name: 'Bette', friends: ['rook'] }, { name: 'Cass', friends: ['Rook'] }, { id: id(1).toUpperCase(), name: 'Rook' }],
+    ]) {
+      const world = [father, son, bette];
+      const plan = run(world, { Character });
+      expect(made(plan, 'Cass').friends).toEqual([id(1)]);
+      expect(after(world, plan).Bette.friends).toEqual([id(1)]);
+      expect(plan.report).toMatchObject({ unsure: [], droppedLinks: [] });
+    }
+    // One by its id and another with none: which of them the link means cannot be told.
+    const mixed = run([father, son, bette], { Character: [{ id: id(1), name: 'Rook' }, { name: 'Rook' }, { name: 'Bette', friends: ['Rook'] }] });
+    expect(mixed.report.droppedLinks).toMatchObject([{ element: 'Bette', why: 'twins' }]);
+    // Both by their ids: the name settles nothing.
+    const both = run([father, son, bette], { Character: [{ id: id(1), name: 'Rook' }, { id: id(2), name: 'Rook' }, { name: 'Bette', friends: ['Rook'] }] });
+    expect(both.report.droppedLinks).toMatchObject([{ element: 'Bette', why: 'twins' }]);
+  });
+
+  it('it settles no other record: the same paste brought in twice does not write the second of two into the first', () => {
+    const paste = { Character: [{ id: id(60), name: 'Cass', background: 'The elder' }, { name: 'Cass', motivations: 'The younger wants the mill' }] };
+    const first = run([], paste);
+    const world = first.creates.map(c => ({ type: c.type, ...c.data }) as unknown as Element);
+    const second = run(world, paste);
+    expect([second.creates, second.adds]).toEqual([[], []]);
+    expect(second.report.unsure).toEqual([{ type: 'character', name: 'Cass', here: 2 }]);
+  });
+
+  it('a text of one who is there gets no address of one of the two', () => {
+    const plan = run([father, son, bette], { Character: [{ id: id(60), name: 'Rook' }, { name: 'Bette', background: `Met [Rook](ow://character/${id(60)}).` }] });
+    expect(plan.adds[0].incoming.background).toBe(`Met [Rook](ow://character/${id(60)}).`);
   });
 
   it('a link by that name is not written into one who is there, and is named with the dropped links', () => {
