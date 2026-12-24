@@ -3953,11 +3953,16 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
 .atlas-map-toolbar .atlas-map-switch.is-active { background: rgba(var(--atlas-ink-rgb), 0.04); color: var(--atlas-text-muted); border-color: transparent; }
 .atlas-map-put { gap: 4px; padding: 2px 8px 2px 5px; border-color: rgba(var(--atlas-ink-rgb), 0.16); }
 .atlas-map-toolbar-divider:has(+ [hidden] + [hidden] + [hidden]) { display: none; }
+/* Zones and pins both here: their words stay, the offer keeps its sign. */
+@container (max-width: 480px) {
+  .atlas-map-put:has(~ .atlas-map-toolbar-zones-btn:not([hidden])):has(~ .atlas-map-toolbar-pins-btn:not([hidden])) .atlas-map-put-words { display: none; }
+}
 @container (max-width: 350px) {
   .atlas-map-switch-word { display: none; }
   .atlas-map-toolbar-btn .atlas-map-switch-sign { display: block; }
   .atlas-map-put { padding: 2px 4px 2px 2px; }
-  .atlas-map-put-here { display: none; }
+  .atlas-map-put-here,
+  .atlas-map-put:has(~ .atlas-map-switch:not([hidden])) .atlas-map-put-words { display: none; }
   .atlas-map-toolbar-divider { display: none; }
 }
 /* Said on the map while pins or zones are hidden: canvas chrome, the dark chip in both themes. */

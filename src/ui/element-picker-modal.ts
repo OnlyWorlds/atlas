@@ -143,6 +143,15 @@ class ElementPickerModal extends BaseModal {
       this.refreshList();
     });
 
+    // Enter takes the one meant by its whole name; with nobody of the kind there, it makes the one typed.
+    search.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      const rows = [...this.listEl.querySelectorAll<HTMLElement>('.atlas-picker-row')];
+      const meant = rows.filter(r => r.querySelector('.atlas-picker-row-name')?.textContent?.trim().toLowerCase() === this.search);
+      if (this.search && meant.length === 1) { e.preventDefault(); meant[0].click(); }
+      else if (this.search && rows.length === 0) { e.preventDefault(); body.querySelector<HTMLElement>('[data-action="picker-create"]')?.click(); }
+    });
+
     // Type strip — hidden if restrictToType is set.
     if (!this.opts.restrictToType) {
       this.renderTypeStrip();

@@ -24,7 +24,7 @@ const BANNER_CLASS = 'atlas-map-placement-hint';
 
 function armedElementName(): string | null {
   const placement = getState().ui.pinPlacement;
-  if (!placement) return null;
+  if (!placement || placement.elementId === null) return null;
   const el = getState().data.elements.find(e => e.id === placement.elementId);
   // Mid-line ("Click the map to place the unnamed character"); one not in the world says it is missing.
   return el ? nameOrUnnamed(el) : missingWords('element');
@@ -41,7 +41,7 @@ function clearPlacement(): void {
   }
 }
 
-function renderBanner(name: string): void {
+function renderBanner(words: string, putting: boolean): void {
   const container = activeMapContainer();
   if (!container) return;
   let banner = container.querySelector<HTMLElement>(`.${BANNER_CLASS}`);
@@ -57,7 +57,10 @@ function renderBanner(name: string): void {
     container.appendChild(banner);
   }
   const text = banner.querySelector('.atlas-map-placement-hint-text');
-  if (text) text.textContent = `${forPointer('Click', 'Tap')} the map to place ${name}`;
+  if (text) text.textContent = words;
+  const end = banner.querySelector<HTMLElement>('.atlas-map-placement-hint-cancel')!;
+  end.textContent = putting ? 'Done' : 'Cancel';
+  end.title = putting ? 'Done (Esc)' : 'Cancel (Esc)';
 }
 
 function removeBanners(): void {
@@ -70,13 +73,24 @@ export function installPlacementHintWatcher(): void {
   subscribe(() => {
     // A view-only world places no pin, so it shows no crosshair or
     // "Click the map" banner either (conv. 149).
-    const placement = worldIsViewOnly() ? null : getState().ui.pinPlacement;
+    const { ui } = getState();
+    const placement = worldIsViewOnly() ? null : ui.pinPlacement;
+    // Laying out belongs to one map: another tab, another world, and it is over.
+    const tab = ui.rightTabs[ui.rightActiveIndex];
+    if (placement?.elementId === null && !(tab?.kind === 'map' && tab.mapId === placement.mapId)) { clearPlacement(); return; }
     if (placement === lastPlacement) return;
     lastPlacement = placement;
+    removeBanners();
+    document.querySelectorAll('[data-action="put-location"]').forEach(b => {
+      b.classList.toggle('is-active', placement?.elementId === null);
+      b.setAttribute('aria-pressed', String(placement?.elementId === null));
+    });
     if (placement) {
       document.body.classList.add('atlas-placing');
       const name = armedElementName();
-      if (name) renderBanner(name);
+      const press = forPointer('Click', 'Tap');
+      if (placement.elementId === null) renderBanner(`${press} where a Location stands`, true);
+      else if (name) renderBanner(`${press} the map to place ${name}`, false);
       // The next click belongs on the map, and below 1100px the map is in
       // the right drawer: open it, or the armed pin has nowhere to go.
       if (isNarrow()) openDrawer('right');
@@ -88,7 +102,8 @@ export function installPlacementHintWatcher(): void {
 
   // Esc cancels placement — the panic key, matching the tour's rule.
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && getState().ui.pinPlacement) {
+    // While a pressed map asks its question, Escape is the question's.
+    if (e.key === 'Escape' && getState().ui.pinPlacement && !(getState().ui.pinPlacement!.elementId === null && document.querySelector('[data-modal]'))) {
       e.preventDefault();
       clearPlacement();
     }

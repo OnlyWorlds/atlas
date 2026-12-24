@@ -29,7 +29,7 @@ describe('the offer and the switches', () => {
     noteLayer(m.entry, 'zones', 2);
     expect(m.seen()).toEqual(['put-location', 'toggle-zones-visibility']);
     noteLayer(m.entry, 'pins', 1);
-    expect(m.seen()).toEqual(['toggle-zones-visibility', 'toggle-pins-visibility']);
+    expect(m.seen()).toEqual(['put-location', 'toggle-zones-visibility', 'toggle-pins-visibility']); // for the next one
   });
   it('a world that is only read is offered nothing', () => {
     const m = open(true);

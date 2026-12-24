@@ -21,9 +21,7 @@ import { refreshElementsAfterWrite, requestPushIfLinked } from '../../sync/sync-
 import { leafletToStorage } from '../../visualization/leaflet-2d/CoordinateUtils';
 import { Leaflet2DManager } from '../../visualization/leaflet-2d/Leaflet2DManager';
 import type { Pin } from '../../core/types';
-import { isDuplicatePinError } from '../../core/pin-uniqueness';
 import { ToastManager } from '../../ui/toast-manager';
-import { showProblem } from '../../ui/problem-fixes';
 import { ElementCreateModal } from '../../ui/element-create-modal';
 import { toggleGhostsAtSourcePin } from './ghost-pins';
 import { buildPinTooltipHtml } from './map-tab-tooltip';
@@ -32,6 +30,7 @@ import { handMarkFor } from '../../core/layout-recipe';
 import type { MapTabCacheEntry } from './map-tab-cache';
 import { revealPinsOnMap } from './map-tab-pins';
 import { setLayerHidden } from './map-layer-switches';
+import { putLocationAt, reportPinFailure, writePinAt } from './map-put-location';
 import { startDrawing, placeMarkerAt, getActiveDraft, cancelDrawing } from './zone-drawing';
 import { isEditing, getEditingMapId, isMidDragSuppression } from './zone-edit-mode';
 
@@ -52,16 +51,6 @@ export interface MapInteractionDeps {
  * own sentence. Reporting it as "Failed to place pin" would read as breakage
  * for a rule the user simply cannot see.
  */
-function reportPinFailure(err: unknown, toasts: ToastManager, where: string): void {
-  if (isDuplicatePinError(err)) {
-    toasts.info('That element already has a pin on this map.');
-    return;
-  }
-  console.error(`[map-tab] ${where}:`, err);
-  // No retry: placing again could make a second pin.
-  showProblem(err, { doing: 'placing the pin', toasts });
-}
-
 export function wireMapInteractions(deps: MapInteractionDeps): void {
   const { entry, manager, container, tooltip, width, height, mapId, toasts } = deps;
 
@@ -97,6 +86,10 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
     if (!placement) return;
     // A view-only world takes no pin (conv. 149).
     if (worldIsViewOnly()) return;
+    if (placement.elementId === null) {
+      if (placement.mapId === entry.mapId) await putLocationAt(entry, ev.point, { width, height }, toasts);
+      return;
+    }
     // Imageless maps accept pins — the flat canvas has stored
     // width/height, so the coordinate space is as stable as an image's
     // (DESIGN_MAPS.md §4.2). No image gate.
@@ -214,26 +207,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
     }
     const point = leafletToStorage(latlng, height);
 
-    // Shared pin-write closure used by both Create (new element + pin) and
-    // Place (pin pointing at existing element).
-    const writePin = async (elementId: string, elementType: string): Promise<void> => {
-      const store = getActiveStore();
-      if (!store) return;
-      const hand = handMarkFor(mapOnScreen(entry.mapId)); // the Map as seen at the press, read before any await
-      // A pin just placed shows, whatever the map's date;
-      // revealed before the write, so an element already pinned here,
-      // refused as a duplicate, shows the pin it has.
-      revealPinsOnMap(entry.mapId, elementId);
-      await store.createPin({
-        map_id: entry.mapId,
-        element_id: elementId,
-        element_type: elementType,
-        x: clampToCanvas(Math.round(point.x), width),
-        y: clampToCanvas(Math.round(point.y), height),
-        ...hand,
-      });
-      await refreshElementsAfterWrite(store);
-    };
+    const writePin = (elementId: string, elementType: string): Promise<void> => writePinAt(entry, point, { width, height }, elementId, elementType);
 
     const modal = new ElementCreateModal(toasts, {
       // 'map' and 'zone' are hidden in this contextual flow — pins don't

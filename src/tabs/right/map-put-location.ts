@@ -1,0 +1,121 @@
+/**
+ * Laying Locations out on a map by hand (the toolbar's "Put a Location here"). One press arms the map; each
+ * press on it then asks which Location stands there, by a search of those not on this map yet, or a new one by
+ * the name typed. It stays armed for the next, until Done, Escape, the button again, or another map or world.
+ * The waiting state is `ui.pinPlacement` with no element, so the cursor, the line over the map, Escape and what
+ * a zone's click does are the ones a single pin's placement has (map-placement-hint.ts).
+ */
+import { getState, patchSlice } from '../../core/state';
+import { getActiveStore, patchElementsFrom } from '../../core/active-store';
+import { worldIsViewOnly } from '../../core/view-only';
+import { ALL_ELEMENT_TYPES } from '../../core/types';
+import { loreFor } from '../../core/parlor-room';
+import { nameOrUnnamed } from '../../core/type-words';
+import { handMarkFor } from '../../core/layout-recipe';
+import { isDuplicatePinError } from '../../core/pin-uniqueness';
+import { refreshElementsAfterWrite, requestPushIfLinked } from '../../sync/sync-attach';
+import { pickElement } from '../../ui/element-picker-modal';
+import { showProblem } from '../../ui/problem-fixes';
+import { sayQuietly } from '../../ui/say-quietly';
+import type { ToastManager } from '../../ui/toast-manager';
+import { clampToCanvas, mapOnScreen } from './map-tab-pin-drag';
+import { revealPinsOnMap } from './map-tab-pins';
+import { cancelDrawing, getActiveDraft } from './zone-drawing';
+import type { MapTabCacheEntry } from './map-tab-cache';
+
+export interface MapPoint { x: number; y: number }
+export interface MapSize { width: number; height: number }
+
+export function reportPinFailure(err: unknown, toasts: ToastManager, where: string): void {
+  if (isDuplicatePinError(err)) {
+    toasts.info('That element already has a pin on this map.');
+    return;
+  }
+  console.error(`[map-tab] ${where}:`, err);
+  // No retry: placing again could make a second pin.
+  showProblem(err, { doing: 'placing the pin', toasts });
+}
+
+/** One pin for an element, at a point of the map. */
+export async function writePinAt(entry: MapTabCacheEntry, point: MapPoint, size: MapSize, elementId: string, elementType: string): Promise<void> {
+  const store = getActiveStore();
+  if (!store) return;
+  const hand = handMarkFor(mapOnScreen(entry.mapId)); // the Map as seen at the press, read before any await
+  // A pin just placed shows, whatever the map's date; revealed before the write, so an element already
+  // pinned here, refused as a duplicate, shows the pin it has.
+  revealPinsOnMap(entry.mapId, elementId);
+  await store.createPin({
+    map_id: entry.mapId,
+    element_id: elementId,
+    element_type: elementType,
+    x: clampToCanvas(Math.round(point.x), size.width),
+    y: clampToCanvas(Math.round(point.y), size.height),
+    ...hand,
+  });
+  await refreshElementsAfterWrite(store);
+}
+
+export const isPutting = (mapId: string): boolean => {
+  const p = getState().ui.pinPlacement;
+  return p !== null && p.elementId === null && p.mapId === mapId;
+};
+
+export function togglePutting(mapId: string): void {
+  if (worldIsViewOnly()) return;
+  const on = !isPutting(mapId);
+  if (on && getActiveDraft()) cancelDrawing();
+  patchSlice('ui', { ...getState().ui, pinPlacement: on ? { elementId: null, mapId } : null });
+}
+
+/** A press on the armed map: who stands here? Closing the question puts nothing down, and the map stays armed. */
+export async function putLocationAt(entry: MapTabCacheEntry, point: MapPoint, size: MapSize, toasts: ToastManager): Promise<void> {
+  const store = getActiveStore();
+  if (!store || worldIsViewOnly()) return;
+  const here = (): boolean => getActiveStore() === store;
+  const place = async (id: string, name: string): Promise<void> => {
+    if (!here()) return;
+    try {
+      await writePinAt(entry, point, size, id, 'location');
+      sayQuietly(`${name} is on the map`);
+    } catch (err) {
+      reportPinFailure(err, toasts, 'putting a Location failed');
+    }
+  };
+  const makeNew = async (name: string): Promise<void> => {
+    if (!here()) return;
+    if (!name) {
+      const { ElementCreateModal, isCreatableType } = await import('../../ui/element-create-modal');
+      new ElementCreateModal(toasts, {
+        initialType: 'location',
+        excludeTypes: ALL_ELEMENT_TYPES.filter(t => t !== 'location' && isCreatableType(t)),
+        suppressNavigate: true,
+        suppressToast: true,
+        title: 'New Location',
+        // A contextual create: its pin is where the person sees it, so the guide says nothing over the map.
+        onCreated: id => { void place(id, getState().data.elements.find(e => e.id === id)?.name ?? 'It'); },
+      }).open();
+      return;
+    }
+    let made: { id: string };
+    try {
+      made = await store.createElement('location', { name });
+      if (!patchElementsFrom(store, await store.listElements())) return;
+    } catch (err) {
+      showProblem(err, { doing: `making ${name}`, toasts });
+      return;
+    }
+    const { noteHand } = await import('../../ui/guide-note');
+    noteHand({ kind: 'created', id: made.id });
+    requestPushIfLinked();
+    await place(made.id, name);
+  };
+  const onMap = new Set(getState().data.elements.flatMap(e => (e.type === 'pin' && e.map_id === entry.mapId && e.element_id ? [e.element_id] : [])));
+  if (!loreFor(null).some(e => e.type === 'location' && !onMap.has(e.id))) { await makeNew(''); return; }
+  let typed: string | null = null;
+  const picked = await pickElement({
+    restrictToType: 'location', excludeIds: [...onMap], title: 'Which Location stands here?',
+    create: { label: 'New Location', run: name => { typed = name; } },
+  });
+  if (picked) await place(picked.id, nameOrUnnamed(picked, { start: true }));
+  else if (typed !== null) await makeNew(typed);
+}

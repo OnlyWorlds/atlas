@@ -1,20 +1,15 @@
 /**
  * What a map's toolbar offers for its pins and zones, by what is on the map:
  *
- *   - no pin yet: "Put a Location here", in the place where the pins' switch comes to stand (somebody with an
- *     empty map pressed the one pin she saw, and it hid pins there were none of);
+ *   - always: "Put a Location here" (map-put-location.ts), for the first and for every next one; a sign alone
+ *     where the switches leave no room for the words (somebody with an empty map pressed the one pin she saw,
+ *     and it hid pins there were none of);
  *   - pins, or zones: a switch for each, an eye with its word, and only once there is something to hide;
  *   - hidden: a line on the map that says so, with the press that brings them back.
  *
  * Hidden is for this look at the map only, never kept.
  */
-import { getState, patchSlice } from '../../core/state';
 import { worldIsViewOnly } from '../../core/view-only';
-import { ALL_ELEMENT_TYPES } from '../../core/types';
-import { loreFor } from '../../core/parlor-room';
-import { nameOrUnnamed } from '../../core/type-words';
-import { pickElement } from '../../ui/element-picker-modal';
-import type { ToastManager } from '../../ui/toast-manager';
 import type { MapTabCacheEntry } from './map-tab-cache';
 
 type Layer = 'pins' | 'zones';
@@ -48,7 +43,10 @@ export function buildPutLocation(): HTMLButtonElement {
   btn.type = 'button';
   btn.className = 'atlas-map-toolbar-btn atlas-map-put';
   btn.setAttribute('data-action', 'put-location');
-  btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">add_location</span><span>Put a Location<span class="atlas-map-put-here"> here</span></span>';
+  btn.title = 'Put a Location here';
+  btn.setAttribute('aria-label', 'Put a Location here');
+  btn.setAttribute('aria-pressed', 'false');
+  btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">add_location</span><span class="atlas-map-put-words">Put a Location<span class="atlas-map-put-here"> here</span></span>';
   btn.hidden = true;
   return btn;
 }
@@ -75,7 +73,7 @@ export function noteLayer(entry: MapTabCacheEntry, layer: Layer, count: number):
   if (count === 0) setLayerHidden(entry, layer, false);
   if (layer === 'pins') {
     const put = entry.toolbar.querySelector<HTMLElement>('[data-action="put-location"]');
-    if (put) put.hidden = count > 0 || worldIsViewOnly();
+    if (put) put.hidden = worldIsViewOnly();
   }
 }
 
@@ -105,28 +103,4 @@ function drawHiddenLine(entry: MapTabCacheEntry): void {
     for (const ev of ['pointerdown', 'mousedown', 'click', 'dblclick'] as const) line.addEventListener(ev, e => e.stopPropagation());
     entry.container.appendChild(line);
   }
-}
-
-/** Pick a Location or make one, then the map waits for the press that places it (map-placement-hint.ts says so). */
-export async function putLocation(entry: MapTabCacheEntry, toasts: ToastManager): Promise<void> {
-  if (worldIsViewOnly()) return;
-  const arm = (id: string): void => {
-    if (getState().active?.worldId !== entry.worldId) return;
-    patchSlice('ui', { ...getState().ui, pinPlacement: { elementId: id } });
-  };
-  const map = getState().data.elements.find(e => e.id === entry.mapId);
-  const title = map ? `Which Location goes on ${nameOrUnnamed(map)}?` : 'Which Location goes here?';
-  const makeNew = (name: string): void => {
-    void import('../../ui/element-create-modal').then(({ ElementCreateModal, isCreatableType }) => new ElementCreateModal(toasts, {
-      initialType: 'location',
-      initialName: name,
-      excludeTypes: ALL_ELEMENT_TYPES.filter(t => t !== 'location' && isCreatableType(t)),
-      suppressNavigate: true,
-      title: 'New Location',
-      afterCreate: arm,
-    }).open());
-  };
-  if (!loreFor(null).some(e => e.type === 'location')) { makeNew(''); return; }
-  const picked = await pickElement({ restrictToType: 'location', title, create: { label: 'New Location', run: makeNew } });
-  if (picked) arm(picked.id);
 }

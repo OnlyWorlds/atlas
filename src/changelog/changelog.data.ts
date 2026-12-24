@@ -74,8 +74,8 @@ export const CHANGELOG: ChangelogRelease[] = [
       },
       {
         id: 'empty-map-put-a-location',
-        title: 'An empty map asks for its first Location',
-        body: 'A map with no pin on it has Put a Location here above it: pick one or make one, then press where it belongs. The switches for pins and zones wear an eye now, and come only once there is something to hide. While pins or zones are hidden, a line on the map says so and brings them back.',
+        title: 'Lay out a map, one Location after another',
+        body: 'Put a Location here stands above every map. Press it once, then press the map where a Location stands: find it, or type a new name and press Enter, and the map waits for the next, until you press Done. The switches for pins and zones wear an eye now, and come only once there is something to hide. While pins or zones are hidden, a line on the map says so and brings them back.',
         tags: ['maps'],
       },
       {

@@ -57,18 +57,41 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
       await frame('1-empty');
 
       await put(page).click();
-      const dialog = page.locator('[data-modal="create-element"]');
-      await dialog.locator('input[name="element-name"]').fill('Skerrow mill');
-      await dialog.locator('[data-action="create"]').click();
-      await expect(page.locator('.atlas-map-placement-hint-text')).toHaveText('Click the map to place Skerrow mill');
+      await expect(put(page)).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('.atlas-map-placement-hint-text')).toHaveText('Click where a Location stands');
       await frame('2-place');
       const canvas = (await page.locator('.atlas-map-canvas-container').boundingBox())!;
-      await page.mouse.click(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
-      await expect.poll(async () => (await made(page)).filter((e: any) => e.type === 'pin').length).toBe(1);
-      const [mill, pin] = [(await made(page)).find((e: any) => e.type === 'location'), (await made(page)).find((e: any) => e.type === 'pin')];
-      expect([mill.name, pin.element_id]).toEqual(['Skerrow mill', mill.id]);
+      const pressMap = (dy: number) => page.mouse.click(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2 + dy);
+      const pinned = async () => (await made(page)).filter((e: any) => e.type === 'pin').length;
+      const name = page.locator('[data-modal="create-element"] input[name="element-name"]');
+      // Two houses, one after the other: a press, a name, Enter.
+      await pressMap(0);
+      await expect(name).toBeFocused();
+      await page.keyboard.type('Skerrow mill');
+      await page.keyboard.press('Enter');
+      await expect.poll(pinned).toBe(1);
+      await expect(name).toHaveCount(0);
+      await pressMap(-60);
+      await expect(name).toBeFocused();
+      await page.keyboard.type('Beck Side');
+      await page.keyboard.press('Enter');
+      await expect.poll(pinned).toBe(2);
+      const all = await made(page);
+      for (const n of ['Skerrow mill', 'Beck Side']) {
+        const house = all.find((e: any) => e.type === 'location' && e.name === n);
+        expect(all.filter((e: any) => e.element_id === house.id)).toHaveLength(1);
+      }
+      // Escape closes the question and puts nothing down; the map still waits. Then it is done.
+      await pressMap(60);
+      await expect(name).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(name).toHaveCount(0);
+      await expect(put(page)).toHaveAttribute('aria-pressed', 'true');
+      await page.locator('.atlas-map-placement-hint-cancel').click();
+      await expect(put(page)).toHaveAttribute('aria-pressed', 'false');
+      expect(await pinned()).toBe(2);
 
-      await expect(put(page)).toBeHidden();
+      await expect(put(page)).toBeVisible(); // for the next one
       await expect(pins(page)).toHaveAttribute('aria-label', 'Hide pins');
       await expect(zones(page)).toBeHidden();
       const marker = page.locator('.atlas-map-canvas-container .leaflet-marker-icon', { hasNotText: 'nothing' }).first();
@@ -90,18 +113,41 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
       await expect(marker).toBeVisible();
       await expect(line).toHaveCount(0);
       await expect(pins(page)).toBeFocused();
-      expect((await made(page)).filter((e: any) => e.type === 'pin')).toHaveLength(1); // the press on the line put nothing on the map under it
+      expect((await made(page)).filter((e: any) => e.type === 'pin')).toHaveLength(2); // the press on the line put nothing on the map under it
     });
   }
 }
 
-test('with Locations in the world the search offers them, and a new one', async ({ page }) => {
-  await emptyMap(page, [{ type: 'location', name: 'Skerrow mill' }, { type: 'character', name: 'Josiah Tarn' }]);
+test('with Locations in the world a press on the map searches them; Enter takes one, or makes the one typed', async ({ page }) => {
+  await emptyMap(page, [{ type: 'location', name: 'Skerrow mill' }, { type: 'location', name: 'Skerrow' }, { type: 'location', name: 'Keld Head' }, { type: 'character', name: 'Josiah Tarn' }]);
   await put(page).click();
+  const canvas = (await page.locator('.atlas-map-canvas-container').boundingBox())!;
+  const pressMap = (dy: number) => page.mouse.click(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2 + dy);
   const picker = page.locator('[data-modal="pick-element"]');
-  await expect(picker.locator('.atlas-modal-title')).toHaveText('Which Location goes on Skerrow valley?');
-  await expect(picker.locator('.atlas-picker-row')).toHaveCount(1);
-  await expect(picker.locator('[data-action="picker-create"]')).toHaveText('New Location');
+  const search = picker.locator('[data-role="picker-search"]');
+  const pinnedNames = async () => { const all = await made(page); return all.filter((e: any) => e.type === 'pin').map((e: any) => all.find((x: any) => x.id === e.element_id)?.name).sort(); };
+  await pressMap(0);
+  await expect(picker.locator('.atlas-modal-title')).toHaveText('Which Location stands here?');
+  await expect(picker.locator('.atlas-picker-row')).toHaveCount(3);
+  await expect(search).toBeFocused();
+  await page.keyboard.type('skerrow'); // two names hold it, one is it
+  await page.keyboard.press('Enter');
+  await expect.poll(pinnedNames).toEqual(['Skerrow']);
+  await pressMap(-60);
+  await expect(picker.locator('.atlas-picker-row')).toHaveCount(2); // one that stands on the map is not asked for again
+  await page.keyboard.type('Beck Side');
+  await page.keyboard.press('Enter');
+  await expect.poll(pinnedNames).toEqual(['Beck Side', 'Skerrow']);
+  expect((await made(page)).filter((e: any) => e.type === 'location')).toHaveLength(4);
+  // Part of a name is neither: Enter waits.
+  await pressMap(60);
+  await page.keyboard.type('Keld');
+  await page.keyboard.press('Enter');
+  await expect(picker).toBeVisible();
   await picker.locator('.atlas-picker-row').click();
-  await expect(page.locator('.atlas-map-placement-hint-text')).toHaveText('Click the map to place Skerrow mill');
+  await expect.poll(pinnedNames).toEqual(['Beck Side', 'Keld Head', 'Skerrow']);
+  // Another tab, and it is over.
+  await expect(put(page)).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.atlas-tab[data-tab-kind="map-index"]').click();
+  await expect(page.locator('body')).not.toHaveClass(/atlas-placing/);
 });

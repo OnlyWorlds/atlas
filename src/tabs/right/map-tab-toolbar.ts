@@ -14,7 +14,8 @@ import { getState, patchSlice } from '../../core/state';
 import { worldIsViewOnly } from '../../core/view-only';
 import { navigate, elementHash } from '../../core/router';
 import { mapTabCache } from './map-tab-cache';
-import { buildLayerSwitch, buildPutLocation, layerHidden, putLocation, setLayerHidden } from './map-layer-switches';
+import { buildLayerSwitch, buildPutLocation, layerHidden, setLayerHidden } from './map-layer-switches';
+import { togglePutting } from './map-put-location';
 import { toggleVisualSettingsPopover } from './map-visual-settings-popover';
 import { startDrawing, getActiveDraft, cancelDrawing } from './zone-drawing';
 import { markEscapeOwned } from '../../core/escape-mark';
@@ -143,10 +144,7 @@ export function wireCanvasToolbar(
       if (e) setLayerHidden(e, layer, !layerHidden(e, layer));
     });
   }
-  refs.putLocationBtn.addEventListener('click', () => {
-    const e = mapTabCache.get(mapId);
-    if (e) void putLocation(e, toasts);
-  });
+  refs.putLocationBtn.addEventListener('click', () => togglePutting(mapId));
 
   refs.fitToImageBtn.addEventListener('click', () => {
     const e = mapTabCache.get(mapId);
