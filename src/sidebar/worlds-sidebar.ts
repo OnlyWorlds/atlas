@@ -784,11 +784,14 @@ export function stayedClosedHere(name: string): string {
   return import.meta.env.VITE_ATLAS_SHELL ? appWords('lock.stayedClosed', { name }) : `"${name}" stayed closed here. Another Atlas tab may still have it open. Close that tab and open the world again here, or open it again and choose to take it over.`;
 }
 
+// A name is said in quotes; a world with none is said plainly, never a phrase in quotes as if it were its name.
+// The list's entry is read as stored, so a name that is no text counts as none.
+const worldYouWereOn = (name: string | undefined): string => (typeof name === 'string' && name.trim() ? `"${name}"` : 'The world you were on');
+/** Said when that world could not be taken back though nobody else is known to have it. */
+const closedHere = (name: string | undefined): string => `${worldYouWereOn(name)} was closed here. Open it again to go on.`;
 /** Said when another tab took the world this tab was on while a different world failed to open here. */
 export function openElsewhereNow(name: string | undefined): string {
-  // A name is said in quotes; a world with none is said plainly, never a phrase in quotes as if it were its name.
-  // The list's entry is read as stored, so a name that is no text counts as none.
-  const world = typeof name === 'string' && name.trim() ? `"${name}"` : 'The world you were on';
+  const world = worldYouWereOn(name);
   return import.meta.env.VITE_ATLAS_SHELL ? appWords('lock.closedHere', { world }) : `${world} was closed here: another Atlas tab may have it open now. Open it again to take it back.`;
 }
 
@@ -994,19 +997,21 @@ async function doActivateWorld(
     if ((preserveSelection && !unread) || getActiveStore() !== priorStore) return;
     if (priorWorldId && priorWorldId !== worldId && getState().active?.worldId === priorWorldId && priorStore) {
       const parked = takeParkedStore(priorWorldId);
-      let unread: { err: unknown } | null = null;
+      let lost: { err?: unknown } | null = null;
       if (parked && parked !== priorStore) parkStore(priorWorldId, parked);
       // Its lock taken meanwhile, most likely by another tab (a parked lock is takeable at once), or not to be
       // read (`failed`): it is closed here, its sync detached and its address left, so no
       // edit made here reaches the other tab's files (close removes only a lock that is its own); a click on
       // it opens it the ordinary way, take-over question and all.
-      else if (parked && !(await priorStore.unpark(err => { unread = { err }; }))) {
+      else if (parked && !(await priorStore.unpark(err => { lost = { err }; }))) {
+        const newer = getActiveStore() !== priorStore;
         await leavePrior();
-        // Its own drive or folder failed: said as that, never as another tab that has it.
-        const failed = unread as { err: unknown } | null;
-        if (failed) { goingBackFailed(failed.err); return; }
+        if (newer) return;
+        // Its own drive or folder failed, or its lock is gone: said as that, never as another tab that has it.
+        const why = lost as { err?: unknown } | null;
+        if (why?.err) { goingBackFailed(why.err); return; }
         const name = getState().registry.worlds.find(w => w.id === priorWorldId)?.name;
-        toasts.show(openElsewhereNow(name), 'info', 8000);
+        toasts.show(why ? closedHere(name) : openElsewhereNow(name), 'info', 8000);
         return;
       }
       patchSlice('ui', { ...getState().ui, ...priorUi });

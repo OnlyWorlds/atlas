@@ -63,13 +63,13 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'open-world-drive-silent',
         title: 'Another world opens when the open one\'s drive stops answering',
-        body: 'With the open world on a drive that fell silent, no other world would open until it answered. Another one opens within some seconds now, and when the drive is back its late answer never writes over a tab that took the world meanwhile.',
+        body: 'With the open world, or one just being opened, on a drive that fell silent, no other world would open until it answered. Another one opens now, and the silent one waits by itself.',
         tags: ['folders', 'fix'],
       },
       {
         id: 'way-back-says-why',
         title: 'Going back to a world says what failed',
-        body: 'When a world would not open and the one you came from could not be read either, Atlas said another tab may have it. Now it says that only when one does; a folder or a drive that cannot be reached is said as that, with a way to try again.',
+        body: 'When a world would not open and the one you came from could not be read either, Atlas said another tab may have it. Now it says that only when another holder is written there; a folder or a drive that cannot be reached is said as that, with a way to try again.',
         tags: ['folders', 'fix'],
       },
       {

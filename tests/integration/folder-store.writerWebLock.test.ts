@@ -55,28 +55,52 @@ async function silentLockRead(root: FakeDirHandle): Promise<{ asked: () => boole
 }
 
 describe('a drive that falls silent under an open world', () => {
-  it('its leaving keeps the lock section four seconds at most, and what it read by then is never written over a new holder', async () => {
+  it('its leaving never holds the section: another world opens, and a page that takes this one keeps it', async () => {
     const browser = fakeLockBrowser();
     const root = world(), other = world();
     const a = storeOn(browser, 'pA', 'A');
     await a.open(asDir(root));
     const drive = await silentLockRead(root);
     a.park();
-    // Another world opens while the drive is silent: nothing of its own is wrong.
-    const t0 = Date.now();
-    const b = storeOn(browser, 'pA', 'A');
-    await b.open(asDir(other));
+    await settle();
     expect(drive.asked()).toBe(true);
-    expect(Date.now() - t0).toBeLessThan(3 * WAIT);
-    // Another page takes the first world meanwhile; then the drive answers.
-    const c = storeOn(browser, 'pC', 'C', { forceTakeLock: true });
-    await c.open(asDir(root));
+    await storeOn(browser, 'pA', 'A').open(asDir(other)); // refused when the section is held
+    // Another page takes the first world meanwhile; then the drive answers with what stood there before.
+    await storeOn(browser, 'pC', 'C', { forceTakeLock: true }).open(asDir(root));
     const taken = root.get('.atlas/lock');
     drive.answer();
     await settle(50);
     expect(root.get('.atlas/lock')).toBe(taken);
     await a.close();
     expect(root.get('.atlas/lock')).toBe(taken);
+  });
+
+  it('nor does a beat, a move, a close, or an open whose drive is silent', async () => {
+    const steps: Array<[string, (s: FsFolderStore) => unknown]> = [
+      ['beat', s => s.__debug_heartbeat()], ['move', s => s.beginMove()], ['close', s => s.close()], ['unpark', s => s.unpark()],
+    ];
+    for (const [what, step] of steps) {
+      const browser = fakeLockBrowser(), root = world();
+      const a = storeOn(browser, 'pA', 'A');
+      await a.open(asDir(root));
+      const drive = await silentLockRead(root);
+      const done = Promise.resolve(step(a)).catch(() => {});
+      await settle();
+      expect(drive.asked(), what).toBe(true);
+      expect(await openErr(storeOn(browser, 'pB', 'B'), world()), what).toBeNull();
+      drive.answer();
+      await done;
+    }
+    const browser = fakeLockBrowser(), root = world();
+    root.put('.atlas/lock', j({ tab_id: 'old', web_lock: null, started_at: new Date(0).toISOString(), last_heartbeat: new Date(0).toISOString() }));
+    const drive = await silentLockRead(root);
+    const opening = storeOn(browser, 'pA', 'A').open(asDir(root));
+    await settle();
+    expect(drive.asked()).toBe(true);
+    expect(await openErr(storeOn(browser, 'pB', 'B'), world())).toBeNull();
+    drive.answer();
+    await opening;
+    expect(lockOf(root)!.tab_id).toBe('A');
   });
 
   it('when it answers late and nobody took the world, the leaving is written after all', async () => {
@@ -86,7 +110,7 @@ describe('a drive that falls silent under an open world', () => {
     await a.open(asDir(root));
     const drive = await silentLockRead(root);
     a.park();
-    await settle(3 * WAIT);
+    await settle(50);
     expect(Date.parse(String(lockOf(root)!.last_heartbeat))).toBeGreaterThan(0);
     drive.answer();
     await settle(50);
@@ -94,24 +118,29 @@ describe('a drive that falls silent under an open world', () => {
     expect(await a.unpark()).toBe(true); // and it is this store's still
   });
 
-  it('coming back to it says whether the drive failed or another page has it', async () => {
+  it('coming back to it says what was in the way: the drive, a lock that is gone or damaged, or another page', async () => {
     const browser = fakeLockBrowser();
     const root = world();
     const a = storeOn(browser, 'pA', 'A');
     await a.open(asDir(root));
     a.park();
     await settle();
-    const why: unknown[] = [];
+    let why: unknown[] = [];
+    const back = async (): Promise<unknown[]> => { why = []; expect(await a.unpark(err => { why.push(err); })).toBe(false); return why; };
     const atlas = await root.getDirectoryHandle('.atlas') as unknown as { getFileHandle: unknown };
     const real = atlas.getFileHandle;
     const gone = new DOMException('the drive says no', 'NetworkError');
     atlas.getFileHandle = async () => { throw gone; };
-    expect(await a.unpark(err => { why.push(err); })).toBe(false);
-    expect(why).toEqual([gone]);
+    expect(await back()).toEqual([gone]);
     atlas.getFileHandle = real;
+    const mine = String(root.get('.atlas/lock'));
+    for (const damaged of ['', 'null', '{ "tab_id": ']) {
+      root.put('.atlas/lock', damaged);
+      expect(await back(), damaged).toEqual([undefined]);
+    }
+    root.put('.atlas/lock', mine);
     await storeOn(browser, 'pC', 'C', { forceTakeLock: true }).open(asDir(root));
-    expect(await a.unpark(err => { why.push(err); })).toBe(false);
-    expect(why).toHaveLength(1);
+    expect(await back()).toEqual([]);
   });
 });
 

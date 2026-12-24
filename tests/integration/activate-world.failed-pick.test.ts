@@ -72,8 +72,8 @@ vi.mock('../../src/store/folder-store-fs', async (importActual) => {
       return super.listElements(...a);
     }
     park(): void { this.parked = true; }
-    async unpark(unread?: (err: unknown) => void): Promise<boolean> {
-      if (flags.unparkFails) { unread?.(flags.unparkFails); return false; }
+    async unpark(lost?: (err?: unknown) => void): Promise<boolean> {
+      if (flags.unparkFails) { lost?.(flags.unparkFails === 'no lock' ? undefined : flags.unparkFails); return false; }
       if (flags.unparkRefused) return false;
       this.parked = false;
       return true;
@@ -241,6 +241,16 @@ describe('a failed pick leaves the prior world as it was', () => {
     expect(store.closed).toBe(true);
     expect(said.join(' | ')).not.toContain('may have it open now');
     expect(said.join(' | ')).toContain('going back to the world you were in');
+  });
+
+  it('its lock is gone and nobody is known to have it: closed here, and no other tab is named', async () => {
+    await openW1();
+    failOpen.add('k-w2');
+    flags.unparkFails = 'no lock';
+    const said: string[] = [];
+    expect(await activateWorld('w2', { ...(toastStub as object), show: (line: string) => { said.push(line); } } as never)).toBe(false);
+    expect(said).toContain('"World One" was closed here. Open it again to go on.');
+    expect(getActiveStore()).toBeNull();
   });
 
   it('the prior world taken by another tab meanwhile is closed here and says so; a click opens it the ordinary way', async () => {

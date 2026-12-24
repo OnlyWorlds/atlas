@@ -468,13 +468,13 @@ describe('what a waiting pick gives way to, and what it does not', () => {
   });
 
 
-  it('with Web Locks, as every real page: the open world\'s drive falls silent, and another world opens in some seconds', async () => {
+  it('with Web Locks, as every real page: the open world\'s drive falls silent, and another world opens', async () => {
     const { uninstall } = installFakeLocks();
     try {
       await activateWorld(ID.harrow, toasts);
       shell.silence('Harrow');
       press(ID.fen);
-      await until(() => open() === ID.fen && names().length === 1, 'the other world open', 9000);
+      await until(() => open() === ID.fen && names().length === 1, 'the other world open');
       expect(names()).toEqual(['Someone of Fen']);
       shell.answer('Harrow');
       await sleep(50);
