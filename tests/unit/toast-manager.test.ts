@@ -27,6 +27,15 @@ const flush = async () => { for (let i = 0; i < 5; i++) await Promise.resolve();
 const live = () => Array.from(container.querySelectorAll<HTMLElement>('.ow-toast')).filter(t => t.style.opacity !== '0');
 
 describe('toast manager', () => {
+  it('the same words said again leave the line alone: a screen reader reads an alert whose text is written anew', () => {
+    toasts.show('It stands.', 'error', 0, { dedupeKey: 'k' });
+    const text = live()[0].querySelector('.ow-toast-message')!.firstChild;
+    expect(toasts.update('k', 'It stands.')).toBe(true);
+    expect(live()[0].querySelector('.ow-toast-message')!.firstChild).toBe(text);
+    expect(toasts.update('k', 'It answers.')).toBe(true);
+    expect(live()[0].querySelector('.ow-toast-message')!.textContent).toBe('It answers.');
+  });
+
   it('keeps plain toasts as they were: text only, escaped, auto-dismissed', () => {
     toasts.error('<img src=x onerror=alert(1)>');
     const el = live()[0];

@@ -156,7 +156,7 @@ export class ToastManager {
     for (const t of live) {
       t.message = message;
       const el = document.getElementById(t.id)?.querySelector('.ow-toast-message');
-      if (el) el.textContent = message;
+      if (el && el.textContent !== message) el.textContent = message; // written anew, an alert is read out again
     }
     return live.length > 0;
   }
