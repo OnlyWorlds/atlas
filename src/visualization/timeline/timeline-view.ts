@@ -26,6 +26,7 @@ import { rankAnchors, ANCHOR_CAP } from './degree';
 import { applyAlpha, ensureIconFont } from './canvas-utils';
 import { openFieldEditPopover } from '../../ui/field-edit-popover';
 import { forPointer } from '../../core/pointer';
+import { ownSidewaysDrags } from '../../ui/own-drags';
 import {
   type CalendarConfig, formatStep, formatDuration, parseDate, isParseError,
 } from '@onlyworlds/sdk';
@@ -344,6 +345,7 @@ export function mountTimelineView(target: HTMLElement, opts: TimelineViewOptions
   canvas.addEventListener('mousedown', onDown);
   window.addEventListener('mouseup', onUp);
   canvas.addEventListener('wheel', onWheel, { passive: false });
+  const disown = ownSidewaysDrags(canvas);
   canvas.addEventListener('pointerdown', onTouchDown);
   canvas.addEventListener('pointermove', onTouchMove);
   canvas.addEventListener('pointerup', onTouchUp);
@@ -430,6 +432,7 @@ export function mountTimelineView(target: HTMLElement, opts: TimelineViewOptions
       canvas.removeEventListener('mousedown', onDown);
       window.removeEventListener('mouseup', onUp);
       canvas.removeEventListener('wheel', onWheel);
+      disown();
       canvas.removeEventListener('pointerdown', onTouchDown);
       canvas.removeEventListener('pointermove', onTouchMove);
       canvas.removeEventListener('pointerup', onTouchUp);

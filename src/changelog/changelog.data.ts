@@ -66,6 +66,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'Only the sign on the map opened a Location; a press on the name beside it did nothing. The name opens it too now, and a zone\'s name beside the zone opens the zone. While you are putting something on the map, a press on a name still lands on the map.',
         tags: ['maps'],
       },
+      {
+        id: 'tap-after-chart-flick',
+        title: 'A tap right after a flick of the chart counts',
+        body: 'On a phone, flick a chart sideways and tap something within a second, and in Chrome the tap was often lost. It counts now.',
+        tags: ['charts', 'fix'],
+      },
     ],
   },
   {
