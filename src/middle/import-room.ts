@@ -34,6 +34,7 @@ import { generateFixPrompt, validatePayload } from '../import/validate';
 import { findWorldByOwIdentity, saveRegistry, updateWorldEntry } from '../registry/registry';
 import { entryIsViewOnly } from '../core/view-only';
 import { mayChange, mayChangeWorld } from '../core/may-change';
+import { heldNames } from '../import/held-names';
 import { normName } from '../import/normalize';
 import {
   createWorldFromImportedData,
@@ -126,32 +127,65 @@ export function buildSchemaDigest(): string {
  * whitelist so the assistant never needs a schema lookup; key rules
  * adapted from the OnlyWorlds toolkit's parsing skill.
  */
-export function buildConvertNotesPrompt(): string {
+export function buildConvertNotesPrompt(held = ''): string {
   return [
     'I have freeform worldbuilding notes I want to import into OnlyWorlds. Convert them into a single JSON object in this shape:',
     '',
-    '- Top-level keys are element types in PascalCase, each holding an array of elements.',
-    '- Every element needs a "name" (a non-empty string). Everything else is optional: sparse is valid.',
-    '- Only the fields listed below exist, each only on the type it is listed under. Do not invent field names. A detail that deserves its own field can be a custom field prefixed x_ (like "x_mood": "grim"); when unsure, put it in "description".',
-    '- Field grammar in the list: a bare field is text · #field is a number (dates are plain numbers in the world\'s own timeline) · field>Type is a single link, its value the target element\'s name · field>>Type is a list of links · field>Any links to an element of any type: its value the element\'s name, with that element\'s type in the _type field beside it (a Pin: "element_type": "Character", "element_id": "Aralia").',
-    '- A link names an element of the type it takes: a group made as a Collective goes in "collectives", never in "characters".',
-    '- Only reference elements you also include. Prefer fields over tiny elements (physicality: "tall" beats a Trait named "Tall"). Only make elements for things specific to this world.',
-    '- Convert only what the notes say: add no people, places, events or details that are not in them.',
-    '- Optionally add a "World" block with "name" and "description" to make it a full world.',
-    '',
-    'Example of the shape (two elements, sparse on purpose; note the JSON keys are the bare field names, and the # and > marks below are list notation only):',
-    '',
-    '{"World": {"name": "Emberfall"}, "Character": [{"name": "Aralia", "birth_date": 312, "birthplace": "Vallaki", "friends": ["Bram"], "x_mood": "grim"}, {"name": "Bram"}], "Location": [{"name": "Vallaki", "description": "A walled river town."}]}',
-    '',
-    'The field list per type:',
-    '',
-    buildSchemaDigest(),
-    '',
+    ...promptRules('the notes say', held !== ''),
+    ...heldSaid(held),
     'Return only the JSON, nothing else: no code block around it, and no words before or after.',
     '',
     'My notes:',
     '<paste your notes here>',
   ].join('\n');
+}
+
+/**
+ * The same shape, asked of a chat that has gone on with a world this folder holds (1.131.0): it has the story,
+ * so there are no notes to paste, and what it calls "Number One" is told to come back as No. 1.
+ */
+export function buildWhatsNewPrompt(held: string): string {
+  return [
+    'More has happened in this chat since I last saved my world. Give me what is new or changed as one JSON object I can bring back into it, in this shape:',
+    '',
+    ...promptRules('was told in this chat', true),
+    ...heldSaid(held),
+    'Leave out what has not changed.',
+    'Return only the JSON, nothing else: no code block around it, and no words before or after.',
+  ].join('\n');
+}
+
+/** Who is already there, for a world that holds somebody. */
+function heldSaid(held: string): string[] {
+  return held ? [
+    'These are already in my world, by type. Whoever or whatever is meant here goes by exactly this name, also where it is called something else. Make a new element only for somebody or something that is not in this list.',
+    '',
+    held,
+    '',
+  ] : [];
+}
+
+/** What an element may hold and how it is written: the middle of both prompts. `into`: it goes into a world that holds somebody. */
+function promptRules(told: string, into: boolean): string[] {
+  return [
+    '- Top-level keys are element types in PascalCase, each holding an array of elements.',
+    '- Every element needs a "name" (a non-empty string). Everything else is optional: sparse is valid.',
+    '- Only the fields listed below exist, each only on the type it is listed under. Do not invent field names. A detail that deserves its own field can be a custom field prefixed x_ (like "x_mood": "grim"); when unsure, put it in "description".',
+    '- Field grammar in the list: a bare field is text · #field is a number (dates are plain numbers in the world\'s own timeline) · field>Type is a single link, its value the target element\'s name · field>>Type is a list of links · field>Any links to an element of any type: its value the element\'s name, with that element\'s type in the _type field beside it (a Pin: "element_type": "Character", "element_id": "Aralia").',
+    '- A link names an element of the type it takes: a group made as a Collective goes in "collectives", never in "characters".',
+    `- Only reference elements you also include${into ? ', or one already in my world' : ''}. Prefer fields over tiny elements (physicality: "tall" beats a Trait named "Tall"). Only make elements for things specific to this world.`,
+    `- Convert only what ${told}: add no people, places, events or details that are not in ${told === 'the notes say' ? 'them' : 'it'}.`,
+    into ? '- No "World" block: this goes into a world I already have.' : '- Optionally add a "World" block with "name" and "description" to make it a full world.',
+    '',
+    'Example of the shape (two elements, sparse on purpose; note the JSON keys are the bare field names, and the # and > marks below are list notation only):',
+    '',
+    `{${into ? '' : '"World": {"name": "Emberfall"}, '}"Character": [{"name": "Aralia", "birth_date": 312, "birthplace": "Vallaki", "friends": ["Bram"], "x_mood": "grim"}, {"name": "Bram"}], "Location": [{"name": "Vallaki", "description": "A walled river town."}]}`,
+    '',
+    'The field list per type:',
+    '',
+    buildSchemaDigest(),
+    '',
+  ];
 }
 
 /**
@@ -303,6 +337,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       <div class="atlas-import-panel" data-panel="in" role="tabpanel">
         <p class="atlas-import-lead">Anything in the OnlyWorlds format comes in here: a world from onlyworlds.com, a world file (.owworld, or the .zip Atlas saves), loose elements, or JSON an AI assistant made from your notes. ${forPointer('Drop it or paste it', 'Choose it or paste it')}; you review it before it lands.</p>
         <div class="atlas-import-ai">
+          <p class="atlas-import-ai-lead atlas-import-ask" data-role="ask" hidden>Has a chat gone on with <bdi data-role="ask-world"></bdi> since you saved it? <button type="button" class="atlas-btn-link" data-action="ask-whats-new">Copy the question for it</button> and paste it there. It tells the chat who is already here. Then paste its answer below.</p>
           <p class="atlas-import-ai-lead">Notes not in the format yet? <button type="button" class="atlas-btn-link" data-action="convert-prompt">Copy our prompt</button> and give it to an AI assistant with your notes, then paste the JSON it returns below. The prompt carries every field (~${Math.max(1, Math.round(estimateTokens(buildConvertNotesPrompt()) / 1000))}k tokens) and asks the assistant to add nothing your notes do not say. <a class="atlas-btn-link" href="${OW_AI_DOCS_URL}" target="_blank" rel="noopener">More ways to convert</a>.</p>
           ${agentLine}
         </div>
@@ -1112,10 +1147,28 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
 
   // D8: the convert-my-notes prompt for an AI assistant.
   root.querySelector<HTMLButtonElement>('[data-action="convert-prompt"]')!.addEventListener('click', () => {
-    void navigator.clipboard.writeText(buildConvertNotesPrompt())
+    void navigator.clipboard.writeText(buildConvertNotesPrompt(namesHere()))
       .then(() => toasts.success('Convert-notes prompt copied'))
       .catch(() => toasts.error(CLIPBOARD_BLOCKED));
   });
+  root.querySelector<HTMLButtonElement>('[data-action="ask-whats-new"]')!.addEventListener('click', () => {
+    void navigator.clipboard.writeText(buildWhatsNewPrompt(namesHere()))
+      .then(() => toasts.success('Question copied. Paste it into the chat that went on with your world.'))
+      .catch(() => toasts.error(CLIPBOARD_BLOCKED));
+  });
+
+  /** Who a prompt says is already here: nobody, where nothing can be brought in. */
+  function namesHere(): string {
+    const aw = activeWorld();
+    if (!aw || entryIsViewOnly(getState().registry.worlds.find(w => w.id === aw.worldId) ?? null)) return '';
+    return heldNames(activeElements());
+  }
+  function renderAsk(): void {
+    const ask = root.querySelector<HTMLElement>('[data-role="ask"]')!;
+    ask.hidden = namesHere() === '';
+    ask.querySelector('[data-role="ask-world"]')!.textContent = activeWorld()?.meta?.name ?? 'this world';
+  }
+  renderAsk();
 
   // ---- react to element changes (a world switch remounts the room, conv. 109; the payload is carried) ----
   let lastWorldId = activeWorld()?.worldId ?? null;
@@ -1133,6 +1186,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     lastMeta = meta;
     const cameIn = lastLoading && !loading;
     lastLoading = loading;
+    if (worldChanged || elsChanged) renderAsk();
     if (worldChanged) { lastWorldId = wid; renderExport(); if (parsed) { takeAddInto(); renderReview(); } }
     else if (elsChanged) {
       lastElementsRef = elsRef;

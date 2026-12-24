@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.131.0',
+    date: '2026-12-24',
+    theme: 'Ask an older chat what is new',
+    entries: [
+      {
+        id: 'ask-a-chat-whats-new',
+        title: 'A question for a chat that has gone on with your world',
+        body: 'When you have played or written on in a chat since you last saved, Bring in now copies a question for it. The question says who and what is already in your world, by name, so the chat can answer under the names you use. Copy our prompt, for notes, says it too when a world is open. What is hidden or only proposed is left out of the list.',
+        tags: ['data'],
+      },
+    ],
+  },
+  {
     version: '1.130.0',
     date: '2026-12-24',
     theme: 'Yours and the new one, side by side',
