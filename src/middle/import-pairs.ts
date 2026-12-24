@@ -8,14 +8,15 @@
  * in part when it is long.
  */
 import { escapeText } from '../core/dom-utils';
-import { headWithoutHalfAddress, withoutAddresses } from '../core/ow-links';
+import { humanizeFieldName } from '../core/field-name';
+import { headWithoutHalfAddress, startOutsideAddress, withoutAddresses } from '../core/ow-links';
 import { nameOrUnnamed } from '../core/type-words';
 import { relationFieldsFor } from '../editor/field-schema';
 import { isEmptyValue } from '../import/add-to';
 import { isUuid } from '../import/normalize';
-import type { Differ, WhyNot } from '../import/take-new';
+import type { BesideField, Differ, WhyNot } from '../import/take-new';
 import type { ImportPlan } from '../import/types';
-import { DIFF_CAP, wordDiff, type Run } from '../import/word-diff';
+import { DIFF_CAP, whereTheyPart, wordDiff, type Run } from '../import/word-diff';
 import { andList, fieldInLine } from './import-review';
 
 /** What stands opened, kept by the room, so a review drawn anew stands as it stood. */
@@ -30,8 +31,13 @@ const SHORT = 200;
 const WINDOW = 640;
 /** A cut text begins near its first difference when that stands further in than this. */
 const NEAR = 140;
-/** Words before that difference, in characters. */
+/** Up to here a text is on the page whole at any width, and is not cut to begin near what differs. */
+const FITS = 160;
+/** Words before that difference, in characters; and before it in a text opened whole that is too long to draw. */
 const BEFORE = 60;
+const BEFORE_WHOLE = 500;
+/** What is drawn of a value that stays beside a tick. */
+const STAYS_SHOWN = 120;
 
 export interface PairsOpts {
   plan: ImportPlan;
@@ -57,6 +63,7 @@ const WHY: Record<WhyNot, string> = {
   kind: 'not a value this field takes',
   part: 'what it goes with did not come in',
   other: 'another record of this import counts here',
+  order: 'the start would come after the end',
   editor: 'yours is only in the writing room',
   calendar: 'a calendar that is here stays',
   dates: 'dates here were written without it',
@@ -77,45 +84,62 @@ export function plainLines(lines: readonly Differ[]): string[] {
   return [...byElement.values()].map(l => `<bdi>${escapeText(l.name)}</bdi>: ${escapeText(l.fields.join(', '))}`);
 }
 
-function sayValue(value: unknown, nameAt: (id: string) => string): string {
+/** A value in words, whole; the addresses in a text are still in it. */
+function sayValue(value: unknown, nameAt: (id: string) => string, isLink: boolean): string {
   if (isEmptyValue(value)) return '(empty)';
-  if (typeof value === 'string') return withoutAddresses(headWithoutHalfAddress(value.trim(), DIFF_CAP), nameAt);
+  if (isLink) return (Array.isArray(value) ? value : [value]).map(v => (typeof v === 'string' ? nameAt(v) : sayValue(v, nameAt, false))).join(', ');
+  if (typeof value === 'string') return value.trim();
   if (typeof value === 'boolean') return value ? 'yes' : 'no';
   if (Array.isArray(value) && value.every(v => typeof v !== 'object')) return value.map(v => (isUuid(v) ? nameAt(v) : String(v))).join(', ');
   return typeof value === 'object' ? JSON.stringify(value, (_k, v) => (isUuid(v) ? nameAt(v) : v)) : String(value);
 }
 
-/** One side of a block, as words: `more` counts the characters that are not drawn even when it is opened. */
-interface Side { text: string; more: number; runs: readonly Run[]; from: number }
-interface Pair { mine: Side; theirs: Side; sameWords: boolean; short: boolean }
+interface Both { mine: string; theirs: string }
+/** Both sides in words, whole. */
+function sayBoth(d: Differ, nameAt: (id: string) => string): Both {
+  const links = linksOf(d);
+  const side = (which: 'mine' | 'theirs'): string => d.fields.map(f => {
+    const words = sayValue(f[which], nameAt, links.has(f.field));
+    return d.fields.length > 1 ? `${fieldOf(d, f.field)} ${words}` : words;
+  }).join(', ');
+  return { mine: side('mine'), theirs: side('theirs') };
+}
+const linksOf = (d: Differ): Set<string> => (d.type === 'world' ? new Set() : new Set(relationFieldsFor(d.type).map(r => r.diskField)));
 
-function read(d: Differ, nameAt: (id: string) => string): Pair {
-  const links = d.type === 'world' ? new Set<string>() : new Set(relationFieldsFor(d.type).map(r => r.diskField));
-  const whole = (side: 'mine' | 'theirs'): Side => {
-    const said = d.fields.map(f => {
-      const v = f[side];
-      const words = links.has(f.field) && !isEmptyValue(v) ? (Array.isArray(v) ? v : [v]).map(x => (typeof x === 'string' ? nameAt(x) : sayValue(x, nameAt))).join(', ') : sayValue(v, nameAt);
-      return d.fields.length > 1 ? `${fieldOf(d, f.field)} ${words}` : words;
-    }).join(', ');
-    const cut = d.fields.reduce((n, f) => { const v = f[side]; return n + (typeof v === 'string' ? Math.max(0, v.trim().length - DIFF_CAP) : 0); }, 0);
-    return { text: said.slice(0, DIFF_CAP), more: cut + Math.max(0, said.length - DIFF_CAP), runs: [], from: 0 };
+/**
+ * One side of a block, as it is drawn: `before` counts the characters left out at its start, the same in both
+ * sides, and `more` those left out at its end, which are not drawn even when it is opened. `from`: where it begins when it is cut.
+ */
+interface Side { text: string; before: number; more: number; runs: readonly Run[]; from: number }
+interface Pair { mine: Side; theirs: Side; sameWords: boolean }
+
+/** Where to begin so that some words stand before a place: at a word's start, where there is one near. */
+function beginBefore(text: string, at: number, words: number): number {
+  const want = Math.max(0, at - words);
+  const space = text.lastIndexOf(' ', want);
+  return space >= 0 && want - space <= 80 ? space + 1 : want;
+}
+
+function read(d: Differ, said: Both, nameAt: (id: string) => string): Pair {
+  const long = said.mine.length > DIFF_CAP || said.theirs.length > DIFF_CAP;
+  // Of a text too long to draw, the part around what differs.
+  const part = long ? whereTheyPart(said.mine, said.theirs) : null;
+  const side = (text: string, at: number): Side => {
+    const before = at > DIFF_CAP / 2 ? startOutsideAddress(text, beginBefore(text, at, BEFORE_WHOLE)) : 0;
+    const drawn = headWithoutHalfAddress(text.slice(before), DIFF_CAP);
+    return { text: withoutAddresses(drawn, nameAt), before, more: text.length - before - drawn.length, runs: [], from: 0 };
   };
-  const [mine, theirs] = [whole('mine'), whole('theirs')];
-  const diff = d.fields.length > 1 || mine.more > 0 || theirs.more > 0 ? null : wordDiff(mine.text, theirs.text);
-  if (diff) {
-    mine.runs = diff.mine;
-    theirs.runs = diff.theirs;
-    for (const [side, other] of [[mine, theirs], [theirs, mine]] as const) {
-      const first = side.runs[0]?.[0] ?? other.runs[0]?.[0] ?? 0;
-      if (first <= NEAR || side.text.length <= SHORT) continue;
-      const space = side.text.lastIndexOf(' ', first - BEFORE);
-      side.from = space >= first - NEAR ? space + 1 : first - BEFORE;
+  const [mine, theirs] = [side(said.mine, part?.[0] ?? 0), side(said.theirs, part?.[1] ?? 0)];
+  const diff = long || d.fields.length > 1 ? null : wordDiff(mine.text, theirs.text);
+  if (diff) { mine.runs = diff.mine; theirs.runs = diff.theirs; }
+  // Both begin near the first place they differ, so that nobody reads the same words twice.
+  const first = whereTheyPart(mine.text, theirs.text);
+  if (first) {
+    for (const [s, at] of [[mine, first[0]], [theirs, first[1]]] as const) {
+      if (at > NEAR && s.text.length > FITS) s.from = beginBefore(s.text, at, BEFORE);
     }
   }
-  return {
-    mine, theirs, sameWords: !!diff && diff.mine.length === 0 && diff.theirs.length === 0,
-    short: mine.text.length <= SHORT && theirs.text.length <= SHORT,
-  };
+  return { mine, theirs, sameWords: !long && d.fields.length === 1 && first === null };
 }
 
 /** From a place in the text to another, escaped, with the words that differ marked. */
@@ -131,31 +155,50 @@ function markedHtml(text: string, runs: readonly Run[], from: number, to: number
   return out + escapeText(text.slice(at, to));
 }
 
-const isCut = (s: Side): boolean => s.from > 0 || s.text.length - s.from > WINDOW || s.more > 0;
+const isCut = (s: Side): boolean => s.from > 0 || s.before > 0 || s.text.length - s.from > WINDOW || s.more > 0;
 function sideHtml(s: Side, whole: boolean): string {
-  if (whole) return `<bdi>${markedHtml(s.text, s.runs, 0, s.text.length)}${s.more ? '…' : ''}</bdi>${s.more ? ` <span class="is-dim">(${s.more.toLocaleString('en')} more characters)</span>` : ''}`;
+  if (whole) return `${s.before ? `<span class="is-dim">(The first ${s.before.toLocaleString('en')} characters are the same)</span> ` : ''}<bdi>${s.before ? '…' : ''}${markedHtml(s.text, s.runs, 0, s.text.length)}${s.more ? '…' : ''}</bdi>${s.more ? ` <span class="is-dim">(${s.more.toLocaleString('en')} more characters)</span>` : ''}`;
   const to = Math.min(s.text.length, s.from + WINDOW);
-  return `<bdi>${s.from > 0 ? '…' : ''}${markedHtml(s.text, s.runs, s.from, to)}${to < s.text.length || s.more ? '…' : ''}</bdi>`;
+  return `<bdi>${s.from > 0 || s.before > 0 ? '…' : ''}${markedHtml(s.text, s.runs, s.from, to)}${to < s.text.length || s.more ? '…' : ''}</bdi>`;
 }
 
 export function mountPairs(host: HTMLElement, opts: PairsOpts): PairsView {
   const { nameOf: nameAt, open, disabled } = opts;
   let byKey = new Map(opts.plan.differs.map(d => [d.key, d]));
   const free = opts.plan.differs.filter(d => !d.why);
-  const pairs = new Map(free.map(d => [d.key, read(d, nameAt)]));
-  const order = [...free.filter(d => pairs.get(d.key)!.short), ...free.filter(d => !pairs.get(d.key)!.short)];
+  const said = new Map(free.map(d => [d.key, sayBoth(d, nameAt)]));
+  const isShort = (d: Differ): boolean => { const s = said.get(d.key)!; return s.mine.length <= SHORT && s.theirs.length <= SHORT; };
+  const order = [...free.filter(isShort), ...free.filter(d => !isShort(d))];
+  /** What differs between the two is read when a block is drawn. */
+  const pairs = new Map<string, Pair>();
+  const pairOf = (d: Differ): Pair => { let p = pairs.get(d.key); if (!p) pairs.set(d.key, p = read(d, said.get(d.key)!, nameAt)); return p; };
   const plain = plainLines(opts.plan.differs.filter(d => d.why));
 
   const loopWords = (d: Differ): string => `As things stand, this would put <bdi>${escapeText(nameOf(d))}</bdi> under itself, so yours stays.`;
   const headOf = (d: Differ): string => `<bdi>${escapeText(nameOf(d))}</bdi>: ${escapeText(andList(d.fields.map(f => fieldOf(d, f.field))))}`;
   const rowHtml = (d: Differ, p: Pair, side: 'mine' | 'theirs', label: string): string =>
     `<div class="atlas-import-pair-side is-${side}"><dt>${label}</dt><dd><div class="atlas-import-pair-text${open.whole.has(d.key) ? '' : ' is-cut'}" data-side="${side}">${sideHtml(p[side], open.whole.has(d.key))}</div></dd></div>`;
+  /** The rest of a statement the import says only a part of: what stays beside the new one, if it is taken. */
+  const staysHtml = (d: Differ): string => {
+    const links = linksOf(d);
+    const line = (shown: BesideField['shown'], one: string, many: string): string => {
+      const rest = d.beside.filter(b => b.shown === shown);
+      if (rest.length === 0) return '';
+      const said = rest.map((b, i) => {
+        const words = withoutAddresses(headWithoutHalfAddress(sayValue(b.now, nameAt, links.has(b.field)), STAYS_SHOWN + 200), nameAt);
+        return `${i === 0 ? humanizeFieldName(b.field) : fieldOf(d, b.field)} ${words.length > STAYS_SHOWN ? `${words.slice(0, STAYS_SHOWN)}…` : words}`;
+      });
+      return `<p class="atlas-import-pair-note is-quiet" data-role="pair-stays"><bdi>${escapeText(andList(said))}</bdi> ${rest.length === 1 ? one : many}.</p>`;
+    };
+    return line('stays', 'stays', 'stay') + line('comes', 'comes in too', 'come in too');
+  };
   const pairHtml = (d: Differ, at: number): string => {
-    const p = pairs.get(d.key)!;
+    const p = pairOf(d);
     const whole = open.whole.has(d.key);
     return `<li class="atlas-import-pair${d.taken ? ' is-taken' : ''}" data-pair="${escapeText(d.key)}">
       <p class="atlas-import-pair-head" id="imp-pair-${at}">${headOf(d)}</p>
       <dl>${rowHtml(d, p, 'mine', 'Yours')}${rowHtml(d, p, 'theirs', 'New')}</dl>
+      ${staysHtml(d)}
       ${p.sameWords ? '<p class="atlas-import-pair-note">Only spaces or links differ.</p>' : ''}
       ${d.others ? '<p class="atlas-import-pair-note" data-role="pair-others">This import says something else here too. This is the first.</p>' : ''}
       <p class="atlas-import-pair-note" data-role="pair-note" ${d.ticked && !d.taken ? '' : 'hidden'}>${loopWords(d)}</p>

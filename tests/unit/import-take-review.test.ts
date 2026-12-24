@@ -190,6 +190,55 @@ describe('what the page draws of a text', () => {
     expect(more().getAttribute('aria-expanded')).toBe('true');
   });
 
+  it('two sentences added to a text: both begin near them, and they are marked', () => {
+    const text = 'The road goes on past the lake and the mill, and nobody says so. '.repeat(8).trim();
+    const added = Array.from({ length: 45 }, (_, k) => `new${k}`).join(' ');
+    open([el(1, 'location', 'Tarn', { description: text })]);
+    load({ Location: [{ name: 'Tarn', description: `${text} ${added}` }] });
+    press('[data-action="left"]');
+    expect(words('[data-pair] mark')).toEqual([added]);
+    expect(flat(side('Tarn: description', 'mine'))).toMatch(/^….{20,140}nobody says so\.$/);
+    expect(flat(side('Tarn: description', 'theirs'))).toMatch(/^….{20,140}nobody says so\. new0 new1 /);
+  });
+
+  it('a text past what is compared, with a new last sentence: it is on the page, cut and whole', () => {
+    const text = Array.from({ length: 3600 }, (_, k) => `word${k % 700}`).join(' ');
+    expect(text.length).toBeGreaterThan(25_000);
+    open([el(1, 'narrative', 'One', { story: text })]);
+    load({ Narrative: [{ name: 'One', story: `${text} Then she left the lake.` }] });
+    press('[data-action="left"]');
+    const both = () => [flat(side('One: story', 'mine')), flat(side('One: story', 'theirs'))];
+    expect(both()[0]).not.toBe(both()[1]);
+    expect(both()[1]).toMatch(/^…[^]*Then she left the lake\.$/);
+    press('[data-action="pair-whole"]');
+    expect(both()[1]).toMatch(/^\(The first [\d,]+ characters are the same\) …[^]*Then she left the lake\.$/);
+    expect(both()[0]).toMatch(/^\(The first [\d,]+ characters are the same\) …/);
+    expect(both()[0]).not.toContain('Then she left');
+  });
+
+  it('two texts with nothing marked begin near what differs too, other spaces before it or not', () => {
+    const start = 'The road goes on past the lake and the mill. '.repeat(20);
+    const mine = Array.from({ length: 60 }, (_, k) => `old${k}`).join(' ');
+    const theirs = Array.from({ length: 60 }, (_, k) => `new${k}`).join(' ');
+    open([el(1, 'location', 'Tarn', { description: start.replace('road', 'road\n') + mine })]);
+    load({ Location: [{ name: 'Tarn', description: start + theirs }] });
+    press('[data-action="left"]');
+    expect(words('[data-pair] mark')).toEqual([]);
+    expect(flat(side('Tarn: description', 'mine'))).toMatch(/^….{20,140} old0 old1 /);
+    expect(flat(side('Tarn: description', 'theirs'))).toMatch(/^….{20,140} new0 new1 /);
+  });
+
+  it('a part of what goes together says what stays beside it; a start after its end has no tick', () => {
+    open([
+      el(1, 'event', 'War', { start_date: 1400, end_date: 1450 }), el(2, 'event', 'Feud', { start_date: 1400, end_date: 1450 }),
+      el(3, 'character', 'Imke', { supertype: 'Merchant', subtype: 'Spice trader' }), el(4, 'map', 'North', { image_url: 'https://a.test/a.png', width: 4000, height: 3000 }),
+    ]);
+    load({ Event: [{ name: 'War', start_date: 1420 }, { name: 'Feud', start_date: 1500 }], Character: [{ name: 'Imke', supertype: 'Knight' }], Map: [{ name: 'North', image_url: 'https://a.test/b.png' }] });
+    press('[data-action="left"]');
+    expect(words('[data-role="pair-stays"]')).toEqual(['End date 1450 stays.', 'Subtype Spice trader stays.', 'Width 4000 and height 3000 stay.']);
+    expect(words('[data-role="left-plain"] li')).toEqual(['Feud: start date (the start would come after the end)']);
+  });
+
   it('a text of a million characters is drawn in part, and at once', () => {
     const huge = 'a'.repeat(1_000_000);
     open([el(1, 'character', 'Imke', { description: huge })]);
@@ -198,16 +247,18 @@ describe('what the page draws of a text', () => {
     press('[data-action="left"]');
     press('[data-action="pair-whole"]');
     expect(performance.now() - t0).toBeLessThan(500);
-    expect(flat(side('Imke: description', 'theirs'))).toMatch(/980,001 more characters\)$/);
+    expect(flat(side('Imke: description', 'theirs'))).toMatch(/^\(The first 999,\d{3} characters are the same\) …a+b$/);
   });
 
   it('an address cut in two where the drawing ends shows no half of an id', () => {
-    const text = `${'a '.repeat(9_990)}[Tarn](ow://location/${id(3)}) and on`;
-    open([el(1, 'character', 'Imke', { description: text })]);
-    load({ Character: [{ name: 'Imke', description: `${text}.` }] });
+    const link = `[the old mill](ow://location/${id(3)})`;
+    const long = `${'a '.repeat(9_990)}${link} and on`;
+    const far = `${'b '.repeat(12_000)}${link}${'c'.repeat(495)}`;
+    open([el(1, 'character', 'Imke', { description: `x ${long}`, background: far })]);
+    load({ Character: [{ name: 'Imke', description: `y ${long}`, background: `${far}d` }] });
     press('[data-action="left"]');
-    press('[data-action="pair-whole"]');
-    expect(room.querySelector('#imp-left')!.textContent).not.toContain('ow://');
+    for (const b of [...room.querySelectorAll<HTMLElement>('[data-action="pair-whole"]')]) b.click();
+    expect(room.querySelector('#imp-left')!.textContent).not.toMatch(/ow:\/\/|[0-9a-f]{8}-|0{8}/);
   });
 
   it('a tick in a large import moves the numbers at once', () => {

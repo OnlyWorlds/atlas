@@ -326,6 +326,18 @@ export function headWithoutHalfAddress(text: string, length: number): string {
   return head.slice(0, words >= 0 ? words : at);
 }
 
+/** The place to begin a text at, `at` or a little before it, so that no address and no link's words are cut in two. */
+export function startOutsideAddress(text: string, at: number): number {
+  const address = text.lastIndexOf(OW_TEXT_PREFIX, at);
+  let start = address >= 0 && at - address < 200 && !/[\s)]/.test(text.slice(address, at)) ? address : at;
+  const words = text.indexOf('](', Math.max(0, start - 2));
+  if (words >= 0 && words - start < 200 && !text.slice(start, words).includes('[')) {
+    const open = text.lastIndexOf('[', start);
+    if (open >= 0 && start - open < 200) start = open;
+  }
+  return start;
+}
+
 /** Index of the first address prefix in any case (a paste in capitals is refused for its case, not missed). */
 function indexOfPrefixAnyCase(text: string): number {
   const m = /ow:\/\/|https:\/\/www\.onlyworlds\.com\/w\//i.exec(text);

@@ -2,15 +2,20 @@
  * Which words differ between two texts, for a review that shows both. Pure.
  *
  * A few words that differ come back as ranges of each text; two texts that share little come back as
- * null, since a page of marks says nothing. The words both begin and end with are set aside first, and
- * what is left between them is walked for at most `MOST_CHANGES` changes (Myers), so the time grows with
- * the length alone. Past `DIFF_CAP` characters nothing is compared.
+ * null, since a page of marks says nothing. One piece put in or taken out in one place is one change,
+ * however long it is. The words both begin and end with are set aside first, and what is left between them
+ * is walked for at most `MOST_WALKED` words that differ (Myers), so the time grows with the length alone.
+ * Past `DIFF_CAP` characters no words are compared; where two texts part is found in any (`whereTheyPart`).
  */
 
 /** Characters of one text that are still compared. */
 export const DIFF_CAP = 20_000;
-/** Words left out and put in, together: past this the two are other texts. */
+/** Changes past which the two are other texts. */
 const MOST_CHANGES = 40;
+/** Words left out and put in, together, that are walked at most. */
+const MOST_WALKED = 1000;
+/** With more words changed than `MOST_CHANGES`: so many words in a row are the same between two changes, on the whole. */
+const SAME_BETWEEN = 4;
 
 /** From, to: where a run of words that differ stands in its text. */
 export type Run = readonly [from: number, to: number];
@@ -22,6 +27,47 @@ function wordsOf(text: string): Word[] {
   const out: Word[] = [];
   for (const m of text.matchAll(/\S+/g)) out.push({ at: m.index, end: m.index + m[0].length, text: m[0] });
   return out;
+}
+
+/**
+ * Where two texts begin to say something else, in each of them: at the first letter that differs, white
+ * space of any length being the same white space. Null when they say the same. One pass, of any length.
+ */
+export function whereTheyPart(mine: string, theirs: string): [mine: number, theirs: number] | null {
+  const space = (c: number): boolean => c === 32 || (c >= 9 && c <= 13) || c === 160;
+  let i = 0;
+  let j = 0;
+  while (i < mine.length && j < theirs.length) {
+    const [a, b] = [mine.charCodeAt(i), theirs.charCodeAt(j)];
+    if (space(a) && space(b)) {
+      while (i < mine.length && space(mine.charCodeAt(i))) i++;
+      while (j < theirs.length && space(theirs.charCodeAt(j))) j++;
+    } else if (a !== b) return [i, j];
+    else { i++; j++; }
+  }
+  return i < mine.length || j < theirs.length ? [i, j] : null;
+}
+
+/** How many words the two have in common at most, wherever they stand. */
+function inBoth(a: readonly Word[], b: readonly Word[]): number {
+  const had = new Map<string, number>();
+  for (const w of a) had.set(w.text, (had.get(w.text) ?? 0) + 1);
+  let n = 0;
+  for (const w of b) { const left = had.get(w.text) ?? 0; if (left > 0) { n++; had.set(w.text, left - 1); } }
+  return n;
+}
+
+/** The places where they differ, and the changes in them: a word for another is two, what is over is one piece. */
+function placesOf(inMine: readonly boolean[], inTheirs: readonly boolean[]): { places: number; changes: number } {
+  let [i, j, places, changes] = [0, 0, 0, 0];
+  while (i < inMine.length || j < inTheirs.length) {
+    let [out, put] = [0, 0];
+    while (inMine[i]) { i++; out++; }
+    while (inTheirs[j]) { j++; put++; }
+    if (out + put > 0) { places++; changes += 2 * Math.min(out, put) + (out === put ? 0 : 1); }
+    i++; j++;
+  }
+  return { places, changes };
 }
 
 /** The words that differ, as one run where they stand beside each other. */
@@ -49,14 +95,17 @@ export function wordDiff(mine: string, theirs: string): WordDiff | null {
   const m = b.length - head - tail;
   const inMine = a.map((_, i) => i >= head && i < head + n);
   const inTheirs = b.map((_, i) => i >= head && i < head + m);
-  let changes = n + m;
+  const shorter = Math.min(a.length, b.length);
+  let words = n + m;
   if (n > 0 && m > 0) {
+    const shared = inBoth(a.slice(head, head + n), b.slice(head, head + m));
+    if ((head + tail + shared) * 2 < shorter || words - 2 * shared > MOST_WALKED) return null;
     // Furthest reach on each diagonal, one row per change, kept to walk back by.
     const rows: Int32Array[] = [];
-    const mid = MOST_CHANGES + 1;
+    const mid = MOST_WALKED + 1;
     let reach = new Int32Array(2 * mid + 1);
     let done = -1;
-    for (let d = 0; d <= MOST_CHANGES && done < 0; d++) {
+    for (let d = 0; d <= MOST_WALKED && done < 0; d++) {
       rows.push(reach);
       reach = reach.slice();
       for (let k = -d; k <= d; k += 2) {
@@ -67,7 +116,7 @@ export function wordDiff(mine: string, theirs: string): WordDiff | null {
       }
     }
     if (done < 0) return null;
-    changes = done;
+    words = done;
     let x = n;
     let y = m;
     for (let d = done; d > 0; d--) {
@@ -82,7 +131,11 @@ export function wordDiff(mine: string, theirs: string): WordDiff | null {
     }
     for (; x > 0; x--, y--) { inMine[head + x - 1] = false; inTheirs[head + y - 1] = false; }
   }
-  const same = (a.length + b.length - changes) / 2;
-  if (changes > MOST_CHANGES || same * 2 < Math.min(a.length, b.length)) return null;
+  const same = (a.length + b.length - words) / 2;
+  if (same * 2 < shorter) return null;
+  if (words > MOST_CHANGES) {
+    const { places, changes } = placesOf(inMine, inTheirs);
+    if (changes > MOST_CHANGES || same < SAME_BETWEEN * places) return null;
+  }
   return { mine: runsOf(a, inMine), theirs: runsOf(b, inTheirs) };
 }

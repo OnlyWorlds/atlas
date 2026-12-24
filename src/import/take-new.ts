@@ -3,7 +3,8 @@
  *
  * `differsOf` turns what is left into lines a person can judge: both texts, and whether it may be ticked. A
  * line without a `why` may be; one with it stays, for that reason. What is one statement (`togetherOf`: a
- * start and its end, a place on a map) is one line, taken whole or not at all, and from one record.
+ * start and its end, a place on a map) is one line, taken whole or not at all, and from one record. Where
+ * the record says only a part of it, the line holds the rest too (`beside`), which stays.
  *
  * `takeInto` is the write's half: the same lines, against the element as it is on disk. A tick is for the
  * text that was seen, so a field that says something else by then stays. The plan holds what was ticked
@@ -14,6 +15,7 @@ import type { Element, ElementType, WorldMeta } from '../core/types';
 import { isHiddenMark } from '../core/hidden-mark';
 import { handsOnAsProposed } from '../core/review-mark';
 import { isKnownOf } from '../sync/known-of';
+import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
 import { FOLLOWS, fitsField, holdsText, isEmptyValue, isMark, same, togetherOf, type LeftField } from './add-to';
 import type { LeftAsYours, RawRecord } from './types';
 
@@ -22,11 +24,22 @@ import type { LeftAsYours, RawRecord } from './types';
  * element · `name` · `mark` it says what the element is, or who sees it · `loop` a parent that leads back ·
  * `hidden`, `proposed` the record is marked so and the element is not · `kind` not a value of that field ·
  * `part` what it goes with did not come in · `other` another record of the import speaks here too, and that
- * one counts · `editor` yours stands only in the writing room's own copy · `calendar`, `dates` the world's.
+ * one counts · `order` beside what stays, the start would come after the end · `editor` yours stands only in the writing room's own copy · `calendar`, `dates` the world's.
  */
-export type WhyNot = 'view' | 'known' | 'name' | 'mark' | 'loop' | 'hidden' | 'proposed' | 'kind' | 'part' | 'other' | 'editor' | 'calendar' | 'dates';
+export type WhyNot = 'view' | 'known' | 'name' | 'mark' | 'loop' | 'hidden' | 'proposed' | 'kind' | 'part' | 'other' | 'order' | 'editor' | 'calendar' | 'dates';
 
 export interface DifferField { field: string; text: boolean; mine: unknown; theirs: unknown }
+
+/** Of one statement, a field that is not taken with the line. */
+export interface BesideField {
+  field: string;
+  /** What the world holds. */
+  mine: unknown;
+  /** What it holds once this import's adds are in: another record may fill it. */
+  now: unknown;
+  /** To be said on the line: mine stays, or another record's comes in. Not said: the record says the same, or there is nothing. */
+  shown?: 'stays' | 'comes';
+}
 
 /** One line of what differs: a field of an element, or the fields of one statement. */
 export interface Differ {
@@ -36,6 +49,8 @@ export interface Differ {
   id: string;
   name: string;
   fields: DifferField[];
+  /** The rest of the statement these fields belong to; empty for a field that stands alone. */
+  beside: BesideField[];
   why?: WhyNot;
   /** The record of the import that says it. */
   from: RawRecord;
@@ -48,12 +63,13 @@ export interface Differ {
   taken: boolean;
 }
 
-/** A tick: the record it takes from, and the text of mine it was put beside. */
+/** A tick: the record it takes from, and the text of mine it was put beside, the rest of its statement with it. */
 export interface Tick { from: RawRecord; mine: unknown[] }
 /** By the key of the line. */
 export type Ticks = ReadonlyMap<string, Tick>;
 
-export const tickFor = (d: Differ): Tick => ({ from: d.from, mine: d.fields.map(f => f.mine) });
+export const tickFor = (d: Differ): Tick => ({ from: d.from, mine: mineOf(d) });
+const mineOf = (d: Differ): unknown[] => [...d.fields, ...d.beside].map(f => f.mine);
 
 /** What was ticked for one element. */
 export interface Take { type: ElementType | 'world'; id: string; name: string; sets: Differ[] }
@@ -70,6 +86,9 @@ export interface LeavingRecord {
   lost: readonly string[];
   mark?: 'hidden' | 'proposed';
 }
+
+/** The first field of the statements that run from one day to another. */
+const SPANS = new Set(['start_date', 'grant_date']);
 
 const alike = (a: unknown, b: unknown): boolean => (isEmptyValue(a) ? isEmptyValue(b) : !isEmptyValue(b) && same(a, b));
 
@@ -98,6 +117,21 @@ export function differsOf(
     return field === 'story' && holdsText(held.atlas_richtext_json) ? 'editor' : undefined;
   };
 
+  /** The rest of the statement, beside what this record says otherwise. */
+  const besideOf = (r: LeavingRecord, group: readonly string[] | undefined, parts: readonly LeftField[]): BesideField[] =>
+    (group ?? []).filter(g => !parts.some(f => f.field === g)).map(field => {
+      const [mine, now] = [heldOf(r.id)[field], grownOf(r.id)[field]];
+      const shown = isEmptyValue(now) || (!isEmptyValue(r.theirs[field]) && same(now, r.theirs[field])) ? undefined : isEmptyValue(mine) ? 'comes' as const : 'stays' as const;
+      return { field, mine, now, ...(shown ? { shown } : {}) };
+    });
+  /** What is taken and what stays beside it would begin after its end. */
+  const endsFirst = (r: LeavingRecord, group: readonly string[], parts: readonly LeftField[]): boolean => {
+    const beside = besideOf(r, group, parts);
+    if (!SPANS.has(group[0]) || !beside.some(b => b.shown)) return false;
+    const [start, end] = group.map(g => { const b = beside.find(x => x.field === g); return parseTemporalValue(b ? b.now : r.theirs[g]); });
+    return start !== null && end !== null && start > end;
+  };
+
   const out: Differ[] = [];
   const said = new Set<string>();
   const statements = new Set<string>();
@@ -114,7 +148,8 @@ export function differsOf(
       if (own || !group) return own;
       const parts = partsOf(r);
       if (r.lost.some(f => group.includes(f)) || parts.some(f => whyNot(type, r, f.field))) return 'part';
-      return statements.has(statement) || parts.some(f => said.has(`${l.id}|${f.field}`)) ? 'other' : undefined;
+      if (statements.has(statement) || parts.some(f => said.has(`${l.id}|${f.field}`))) return 'other';
+      return endsFirst(r, group, parts) ? 'order' : undefined;
     };
     const why = refusal(speaking[0]);
     const owner = why === undefined ? speaking[0] : speaking.find(r => refusal(r) === undefined);
@@ -126,7 +161,7 @@ export function differsOf(
     const goesWith: RawRecord = {};
     for (const [field, leader] of Object.entries(FOLLOWS)) if (fields.some(f => f.field === leader)) goesWith[field] = r.theirs[field] ?? null;
     out.push({
-      key: `${type}|${l.id}|${fields[0].field}`, type, id: l.id, name: l.name, fields, from: r.raw, goesWith,
+      key: `${type}|${l.id}|${fields[0].field}`, type, id: l.id, name: l.name, fields, beside: owner ? besideOf(r, group, fields) : [], from: r.raw, goesWith,
       ...(owner ? {} : { why }),
       others: !!owner && speaking.some(o => o !== r && fields.some(f => o.left.some(x => x.field === f.field) && whyNot(type, o, f.field) === undefined && !same(o.theirs[f.field], f.theirs))),
       ticked: false, taken: false,
@@ -142,7 +177,7 @@ export function worldDiffers(left: readonly LeftField[], mine: Partial<WorldMeta
     return {
       key: `world||${l.field}`, type: 'world' as const, id: '', name: mine.name ?? '',
       fields: [{ field: l.field, text: l.text, mine: (mine as RawRecord)[l.field], theirs: (theirs as RawRecord)[l.field] }],
-      ...(why ? { why } : {}), from, goesWith: {}, others: false, ticked: false, taken: false,
+      beside: [], ...(why ? { why } : {}), from, goesWith: {}, others: false, ticked: false, taken: false,
     };
   });
 }
@@ -150,7 +185,9 @@ export function worldDiffers(left: readonly LeftField[], mine: Partial<WorldMeta
 /** The tick stands on this line: put there beside this very text of mine. */
 export function isTicked(d: Differ, ticks: Ticks | undefined): boolean {
   const t = ticks?.get(d.key);
-  return !!t && !d.why && t.from === d.from && t.mine.length === d.fields.length && d.fields.every((f, i) => alike(f.mine, t.mine[i]));
+  if (!t || d.why || t.from !== d.from) return false;
+  const mine = mineOf(d);
+  return t.mine.length === mine.length && mine.every((v, i) => alike(v, t.mine[i]));
 }
 
 /** What will be taken, one entry per element. */
@@ -180,8 +217,11 @@ export function takeInto(now: RawRecord, sets: readonly Differ[]): Taken {
   const out: Taken = { patch: {}, taken: [], stayed: [], changed: 0 };
   for (const s of sets) {
     const open = s.type !== 'world' && ((isHiddenMark(s.from) && !isHiddenMark(now)) || (handsOnAsProposed(s.from) && !handsOnAsProposed(now)));
-    const another = s.fields.some(f => !isEmptyValue(now[f.field]) && !alike(now[f.field], f.mine) && !same(now[f.field], f.theirs));
     const news = s.fields.filter(f => !same(now[f.field], f.theirs));
+    // A statement is looked at whole: any part of it that is another one now keeps all of it.
+    const another = s.fields.length + s.beside.length > 1
+      ? s.fields.some(f => !alike(now[f.field], f.mine)) || s.beside.some(b => !alike(now[b.field], b.now) && !alike(now[b.field], b.mine))
+      : news.some(f => !isEmptyValue(now[f.field]) && !alike(now[f.field], f.mine));
     if (open || another) {
       out.stayed.push(...news);
       if (another) out.changed += news.length;

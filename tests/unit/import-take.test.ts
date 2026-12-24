@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { parsePayload } from '../../src/import/parse';
 import { reconcile } from '../../src/import/reconcile';
+import { tickFor } from '../../src/import/take-new';
 import type { ImportPlan, ReconcileOptions } from '../../src/import/types';
 import type { Element, ElementType, WorldMeta } from '../../src/core/types';
 
@@ -18,7 +19,7 @@ type Ticks = NonNullable<ReconcileOptions['ticks']>;
 function ticksFor(plan: ImportPlan, which: 'all' | string[]): Ticks {
   return new Map(plan.differs
     .filter(d => !d.why && (which === 'all' || which.includes(`${d.name}: ${d.fields[0].field}`)))
-    .map(d => [d.key, { from: d.from, mine: d.fields.map(f => f.mine) }]));
+    .map(d => [d.key, tickFor(d)]));
 }
 /** The import planned with no tick, then with these. */
 function plan(held: Element[], paste: unknown, which: 'all' | string[] = [], opts: ReconcileOptions = {}) {
@@ -114,7 +115,7 @@ describe('what may not be ticked says why', () => {
       const { bare, run } = plan(held, paste, [], opts);
       expect(lines(bare)).toEqual(says);
       // Forced all the same: nothing is taken.
-      const forced = run(new Map(bare.differs.map(d => [d.key, { from: d.from, mine: d.fields.map(f => f.mine) }])));
+      const forced = run(new Map(bare.differs.map(d => [d.key, tickFor(d)])));
       expect(forced.report.taken).toEqual([]);
       expect(forced.takes).toEqual([]);
       expect(forced.report.left).toEqual(bare.report.left);
@@ -143,8 +144,41 @@ describe('fields that are one statement are one line, taken whole', () => {
     expect(ticked.report.taken).toHaveLength(4);
   });
 
+  it('a part of it alone: what stays beside it is in the line, and a start after its end may not be ticked', () => {
+    const war = [el(1, 'event', 'War', { start_date: 1400, end_date: 1450 })];
+    const says = (start_date: number) => plan(war, { Event: [{ name: 'War', start_date }] }, 'all');
+    expect(lines(says(1500).bare)).toEqual(['War: start_date (order)']);
+    expect(says(1500).ticked.report.taken).toEqual([]);
+    const fits = says(1420);
+    expect(lines(fits.bare)).toEqual(['War: start_date']);
+    expect(fits.bare.differs[0].beside).toMatchObject([{ field: 'end_date', mine: 1450, shown: 'stays' }]);
+    expect(names(fits.ticked.report.taken)).toEqual(['War: start_date']);
+    expect(lines(plan(war, { Event: [{ name: 'War', end_date: 1300 }] }).bare)).toEqual(['War: end_date (order)']);
+    expect(lines(plan([el(1, 'title', 'Reeve', { grant_date: 10, revoke_date: 20 })], { Title: [{ name: 'Reeve', grant_date: 30 }] }).bare)).toEqual(['Reeve: grant_date (order)']);
+    // Said whole by the import, it is the import's own statement; and half of one that is the same here is no half.
+    expect(lines(plan(war, { Event: [{ name: 'War', start_date: 1500, end_date: 1490 }] }).bare)).toEqual(['War: start_date+end_date']);
+    expect(plan(war, { Event: [{ name: 'War', start_date: 1400, end_date: 1430 }] }).bare.differs[0].beside).toMatchObject([{ field: 'start_date', mine: 1400 }]);
+  });
+
+  it('a kind without its finer word, a picture without its size, a pin without its height', () => {
+    const held = [
+      el(1, 'character', 'Imke', { supertype: 'Merchant', subtype: 'Spice trader' }), el(2, 'map', 'North', { image_url: 'https://a.test/a.png', width: 4000, height: 3000 }),
+      el(3, 'map', 'South'), el(4, 'pin', 'Mill', { map_id: id(2), x: 3500, y: 2800 }),
+    ];
+    const { bare } = plan(held, { Character: [{ name: 'Imke', supertype: 'Knight' }], Map: [{ name: 'North', image_url: 'https://a.test/b.png' }], Pin: [{ id: id(4), name: 'Mill', map: 'South', x: 10 }] });
+    expect(bare.differs.map(d => d.beside.filter(b => b.shown).map(b => [b.field, b.mine]))).toEqual([[['subtype', 'Spice trader']], [['width', 4000], ['height', 3000]], [['y', 2800]]]);
+  });
+
+  it('the tick falls when the part beside it is another one', () => {
+    const war = (end_date: number) => [el(1, 'event', 'War', { start_date: 1400, end_date })];
+    const parsed = parsePayload({ Event: [{ name: 'War', start_date: 1420 }] });
+    const bare = reconcile(parsed, war(1450), { onConflict: 'add' });
+    expect(reconcile(parsed, war(1450), { onConflict: 'add', ticks: ticksFor(bare, 'all') }).report.taken).toHaveLength(1);
+    expect(reconcile(parsed, war(1460), { onConflict: 'add', ticks: ticksFor(bare, 'all') }).report.taken).toHaveLength(0);
+  });
+
   it('two records that each say a part of it: one of them is offered, never half of each', () => {
-    const { bare, ticked } = plan([el(1, 'event', 'The flood', { start_date: 10, end_date: 12 })], { Event: [{ name: 'The flood', start_date: 20 }, { name: 'The flood', end_date: 5 }] }, 'all');
+    const { bare, ticked } = plan([el(1, 'event', 'The flood', { start_date: 10, end_date: 12 })], { Event: [{ name: 'The flood', start_date: 11 }, { name: 'The flood', end_date: 15 }] }, 'all');
     expect(lines(bare)).toEqual(['The flood: start_date', 'The flood: end_date (other)']);
     expect(names(ticked.report.taken)).toEqual(['The flood: start_date']);
     expect(names(ticked.report.left)).toEqual(['The flood: end_date']);
@@ -172,6 +206,22 @@ describe('parents', () => {
     expect(one.differs[0]).toMatchObject({ ticked: true, taken: false });
     const both = plan(held, paste, 'all').ticked;
     expect(names(both.report.taken)).toEqual(['Tarn: parent_location', 'Mill: parent_location']);
+  });
+});
+
+describe('a thousand parents turned round', () => {
+  it('cost no more than a moment, and nobody ends inside himself', () => {
+    const n = 1000;
+    const held = Array.from({ length: n }, (_, k) => el(k + 1, 'location', `L${k}`, k ? { parent_location: id(k) } : {}));
+    const paste = { Location: held.map((_, k) => ({ name: `L${k}`, ...(k < n - 1 ? { parent_location: `L${k + 1}` } : {}) })) };
+    const parsed = parsePayload(paste);
+    const bare = reconcile(parsed, held, { onConflict: 'add' });
+    const t0 = performance.now();
+    const ticked = reconcile(parsed, held, { onConflict: 'add', ticks: ticksFor(bare, 'all') });
+    expect(performance.now() - t0).toBeLessThan(2000);
+    const parent = new Map(held.map(e => [e.id, e.parent_location as string | undefined]));
+    for (const t of ticked.takes) for (const s of t.sets) parent.set(t.id, s.fields[0].theirs as string);
+    for (const [start] of parent) { let at = parent.get(start); let steps = 0; while (at && at !== start && steps++ <= n) at = parent.get(at); expect(at).toBeUndefined(); }
   });
 });
 

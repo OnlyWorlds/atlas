@@ -38,6 +38,19 @@ describe('the words that differ', () => {
     expect(marked).toBeGreaterThan(1000);
   });
 
+  it('one piece added or taken out is one change, however long; so is a piece beside a changed word', () => {
+    const text = Array.from({ length: 90 }, (_, k) => `w${k}`).join(' ');
+    const piece = Array.from({ length: 300 }, (_, k) => `n${k}`).join(' ');
+    expect(said(text, `${text} ${piece}`)).toEqual([[], [piece]]);
+    expect(said(`${piece} ${text}`, text)).toEqual([[piece], []]);
+    expect(said(text, text.replace('w3 ', 'x3 ').replace('w50', `w50 ${piece}`).replace('w89', `w89. ${piece}`))).toEqual([['w3', 'w89'], ['x3', piece, `w89. ${piece}`]]);
+  });
+
+  it('a short text whose small words are strewn through a long one is another text', () => {
+    const long = Array.from({ length: 200 }, (_, k) => (k % 20 === 0 ? 'the' : k % 20 === 9 ? 'and' : `n${k}`)).join(' ');
+    expect(said('the sea and the shore and the sky', long)).toBeNull();
+  });
+
   it('texts that share little are not marked', () => {
     expect(said('Miller', 'Baker')).toBeNull();
     expect(said('A quiet village by the lake.', 'Water stands in every house since the dam broke.')).toBeNull();

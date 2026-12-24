@@ -62,6 +62,7 @@ import { ALL_ELEMENT_TYPES, type Element, type ElementType, type WorldMeta } fro
 import { isUuid, keyNT, normName, normalizeRecord } from './normalize';
 import { metaList } from '../core/meta-list';
 import { addTo, addToWorld, countsOtherwise, holdsDates, isEmptyValue, newThings, type LeftField } from './add-to';
+import { parentsGivenUp } from './parent-loops';
 import { differsOf, isTicked, takesOf, worldDiffers, type LeavingRecord } from './take-new';
 import type { DroppedLink, ImportPlan, ImportReport, LinkFate, ParseResult, RawRecord, ReconcileOptions } from './types';
 
@@ -404,10 +405,7 @@ export function reconcile(
   // The parents as the world will hold them: a held element's own (or what this import already gave it),
   // else the one its new record names.
   const madeById = new Map(incoming.filter(inc => inc.action === 'insert').map(inc => [inc.finalId, inc]));
-  const takenParents = new Map<string, unknown>(); // by element and field: the parents that were ticked
   const parentOf = (id: string, rel: RelationField): unknown => {
-    const taken = takenParents.get(`${id}|${rel.diskField}`);
-    if (taken !== undefined) return taken;
     const held = grown.get(id) ?? existingById.get(id);
     if (held) return held[rel.diskField];
     const made = madeById.get(id);
@@ -545,24 +543,21 @@ export function reconcile(
   // What was ticked comes after all of that and changes none of it: what an add fills and joins is the same
   // with a tick as without.
   plan.differs = differsOf(report.left, leaving, id => existingById.get(id)!, id => grown.get(id) ?? existingById.get(id)!, opts.viewOnly === true);
-  const parents: Array<{ d: ImportPlan['differs'][number]; rel: RelationField }> = [];
+  const parents = new Map<string, { rel: RelationField; ticked: Map<string, ImportPlan['differs'][number]> }>(); // by type and field
   for (const d of plan.differs) {
     d.ticked = d.taken = isTicked(d, opts.ticks);
     if (!d.taken || d.type === 'world') continue;
     const rel = parentLinks(d.type).find(r => r.diskField === d.fields[0].field);
     if (!rel) continue;
-    takenParents.set(`${d.id}|${rel.diskField}`, d.fields[0].theirs);
-    parents.push({ d, rel });
+    const of = `${d.type}|${rel.diskField}`;
+    const had = parents.get(of) ?? { rel, ticked: new Map() };
+    parents.set(of, had);
+    had.ticked.set(d.id, d);
   }
-  // A parent that leads back to the element itself is not taken; giving one up may close another loop, so until none is left.
-  for (let again = parents.length > 0; again;) {
-    again = false;
-    for (const { d, rel } of parents) {
-      if (!d.taken || !closesLoop(d.id, rel, d.fields[0].theirs as string)) continue;
-      d.taken = false;
-      takenParents.delete(`${d.id}|${rel.diskField}`);
-      again = true;
-    }
+  // A parent that leads back to the element itself is not taken.
+  for (const { rel, ticked } of parents.values()) {
+    const held = (id: string): string | undefined => { const p = parentOf(id, rel); return typeof p === 'string' && p ? p : undefined; };
+    for (const id of parentsGivenUp([...ticked.keys()], id => ticked.get(id)!.fields[0].theirs as string, held)) ticked.get(id)!.taken = false;
   }
   const takenFields = new Map<string, Set<string>>();
   const takenFrom = new Map<RawRecord, string[]>();

@@ -12259,6 +12259,7 @@ td.atlas-writing-setup-promote-count {
 /* The words that differ: heavier and underlined, so not by colour alone. */
 .atlas-import-pair-text mark { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--atlas-cyan); }
 .atlas-import-pair-note { font-size: 12px; color: var(--atlas-warn); }
+.atlas-import-pair-note.is-quiet { margin-left: 52px; color: var(--atlas-text-soft); }
 .atlas-import-pair-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 18px; margin-top: 4px; }
 .atlas-import-pair-foot label { display: inline-flex; align-items: center; gap: 8px; min-height: 26px; color: var(--atlas-text-soft); cursor: pointer; }
 .atlas-import-pair-foot input { accent-color: var(--atlas-cyan); margin: 0; }

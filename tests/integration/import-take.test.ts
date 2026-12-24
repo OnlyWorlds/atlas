@@ -12,6 +12,7 @@ import { getState, patchSlice } from '../../src/core/state';
 import { parsePayload } from '../../src/import/parse';
 import { reconcile } from '../../src/import/reconcile';
 import { mergedWords } from '../../src/middle/import-review';
+import { tickFor } from '../../src/import/take-new';
 import type { ImportPlan, ReconcileOptions } from '../../src/import/types';
 
 let folder: MockFolderStore;
@@ -28,7 +29,7 @@ async function planned(paste: unknown, not: string[] = [], opts: ReconcileOption
   const parsed = parsePayload(paste);
   const held = await folder.listElements();
   const bare = reconcile(parsed, held, { onConflict: 'add', ...opts });
-  const ticks = new Map(bare.differs.filter(d => !d.why && !not.includes(d.fields[0].field)).map(d => [d.key, { from: d.from, mine: d.fields.map(f => f.mine) }]));
+  const ticks = new Map(bare.differs.filter(d => !d.why && !not.includes(d.fields[0].field)).map(d => [d.key, tickFor(d)]));
   return reconcile(parsed, held, { onConflict: 'add', ...opts, ticks });
 }
 const body = async (id: string) => { const { local_updated_at: _at, ...rest } = structuredClone((await folder.getElement(id))!) as unknown as Record<string, unknown>; return rest; };
@@ -92,6 +93,19 @@ describe('a tick, written', () => {
     expect(await folder.getElement(flood.id)).toMatchObject({ start_date: 10, end_date: 15 });
     expect(applied.taken).toEqual([]);
     expect(applied.left.map(l => l.field)).toEqual(['start_date', 'end_date']);
+  });
+
+  it('half of a statement ticked, the other half written since: mine stays whole, and is counted as changed', async () => {
+    for (const [paste, since] of [[{ start_date: 1400, end_date: 1430 }, { start_date: 1440 }], [{ start_date: 1420 }, { end_date: 1410 }]] as const) {
+      const war = await folder.createElement('event', { name: `War ${Object.keys(paste).length}`, start_date: 1400, end_date: 1450 } as never);
+      const plan = await planned({ Event: [{ name: war.name, ...paste }] });
+      expect(plan.report.taken).toHaveLength(1);
+      const typed = await folder.updateElement(war.id, since as never);
+      const applied = await applyImportPlan(folder, plan);
+      expect(await folder.getElement(war.id)).toEqual(typed);
+      expect(applied).toMatchObject({ taken: [], changedSince: 1, unchanged: 1 });
+      expect(applied.left).toHaveLength(1);
+    }
   });
 
   it("a story: the editor's own copy of the old one goes with the old one", async () => {

@@ -71,10 +71,10 @@ const files = (page: Page): Promise<Record<string, any>> => page.evaluate(async 
 });
 const said = (all: Record<string, any>, [type, name, field]: readonly string[]): unknown => all[`${type.toLowerCase()}|${name}`][field];
 
-async function theWorld(page: Page): Promise<void> {
+async function theWorld(page: Page, first: unknown = FIRST, elements = 15): Promise<void> {
   test.slow(); // the files of fifteen elements, written twice
   await page.goto('/#/import');
-  await page.fill('[data-role="paste"]', JSON.stringify(FIRST));
+  await page.fill('[data-role="paste"]', JSON.stringify(first));
   await page.click('[data-action="load"]');
   await page.click('[data-action="import"]');
   const ask = page.locator('[data-modal="where-ask"]');
@@ -84,7 +84,7 @@ async function theWorld(page: Page): Promise<void> {
     await ask.locator('[data-action="go"]').click();
   }
   await expect(page).toHaveURL(/#\/w\/[^/]+$/);
-  await expect.poll(async () => Object.keys(await files(page)).length).toBe(15);
+  await expect.poll(async () => Object.keys(await files(page)).length).toBe(elements);
   await page.evaluate(() => { window.location.hash = `${window.location.hash}/import`; });
   await expect(page.locator('[data-role="paste"]')).toBeVisible();
   // What was said of the new world lies over a phone's page and goes by itself, but not while the mouse rests on it.
@@ -153,6 +153,59 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
       await press.click();
       await holds(page);
       await frame('6-after');
+    });
+  }
+}
+
+/** A long text with a piece added, a chapter past what is compared, and halves of what goes together. */
+const VILLAGE = TEXTS.find(t => t[1] === 'Lindmoor')![3];
+const ADDED = 'Since Friday the new pump keeps the lower houses dry, and the village lay awake for a night because it missed the old sound. On Saturday the two sisters set one long table on the landing, and whoever had not spoken to the other for eleven years was made to pass the bread.';
+const CHAPTER = Array.from({ length: 420 }, (_, k) => `On day ${k + 1} the ferry crossed the lake and came back empty.`).join(' ');
+const LONG = {
+  World: { name: 'Lindmoor' }, Location: [{ name: 'Lindmoor', description: VILLAGE }], Narrative: [{ name: 'What the lake keeps', story: CHAPTER }],
+  Event: [{ name: 'The long winter', start_date: 1400, end_date: 1450 }, { name: 'The feud', start_date: 1400, end_date: 1450 }], Character: [{ name: 'Dov Lantry', supertype: 'Merchant', subtype: 'Spice trader' }],
+};
+const LONGER = {
+  Location: [{ name: 'Lindmoor', description: `${VILLAGE} ${ADDED}` }], Narrative: [{ name: 'What the lake keeps', story: `${CHAPTER} Then somebody stood on the landing.` }],
+  Event: [{ name: 'The long winter', start_date: 1420 }, { name: 'The feud', start_date: 1500 }], Character: [{ name: 'Dov Lantry', supertype: 'Knight' }],
+};
+/** The words stand inside what the cut leaves on the screen. */
+const drawn = (page: Page, head: string, words: string): Promise<boolean> => pair(page, head).locator('[data-side="theirs"]').evaluate((box, w) => {
+  const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const at = n.textContent!.indexOf(w);
+    if (at < 0) continue;
+    const range = document.createRange();
+    range.setStart(n, at); range.setEnd(n, at + w.length);
+    return range.getBoundingClientRect().bottom <= box.getBoundingClientRect().bottom + 2;
+  }
+  return false;
+}, words);
+
+for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone', width: 390, height: 664 }]) {
+  for (const tag of ['', ' @firefox']) {
+    test(`a long text begins near what is new, and half a statement says what stays, ${size.name}${tag}`, async ({ page, browserName }) => {
+      const frame = (name: string) => shot(page, `${name}-${size.name}-${browserName}`);
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await theWorld(page, LONG, 5);
+      await page.fill('[data-role="paste"]', JSON.stringify(LONGER));
+      await page.click('[data-action="load"]');
+      await page.click('[data-action="left"]');
+      await expect(page.locator('[data-pair]')).toHaveCount(4);
+      await page.locator('[data-action="left"]').evaluate(e => e.scrollIntoView({ block: 'start' }));
+      await expect(page.locator('[data-role="pair-stays"]')).toHaveText(['End date 1450 stays.', 'Subtype Spice trader stays.']);
+      await expect(page.locator('[data-role="left-plain"]')).toHaveText('The feud: start date (the start would come after the end)');
+      await frame('7-half');
+      expect(await drawn(page, 'Lindmoor: description', 'Since Friday the new')).toBe(true);
+      await pair(page, 'Lindmoor: description').evaluate(e => e.scrollIntoView({ block: 'start' }));
+      await frame('8-added');
+      const chapter = pair(page, 'What the lake keeps: story');
+      expect(await drawn(page, 'What the lake keeps: story', 'Then somebody stood')).toBe(true);
+      await chapter.locator('[data-action="pair-whole"]').click();
+      await expect(chapter.locator('[data-side="theirs"]')).toContainText('characters are the same) …');
+      expect(await drawn(page, 'What the lake keeps: story', 'Then somebody stood')).toBe(true);
+      await chapter.evaluate(e => e.scrollIntoView({ block: 'start' }));
+      await frame('9-chapter-whole');
     });
   }
 }
