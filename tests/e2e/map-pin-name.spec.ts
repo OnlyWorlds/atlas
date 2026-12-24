@@ -105,6 +105,24 @@ test('while a zone is shaped a press on a name is the zone\'s, and while one is 
   await page.mouse.click(at.x, at.y);
   await expect.poll(points).toBe(n + 1);
   expect(page.url()).toBe(before);
+  // A double press on the zone puts points; it never starts shaping that zone.
+  await page.mouse.dblclick(at.x + 20, at.y + 35);
+  await page.waitForTimeout(400);
+  expect(await points()).toBeGreaterThan(n + 1);
+  await expect(page.locator('[data-zone-edit-overlay], .atlas-zone-edit-toolbar')).toHaveCount(0);
+  expect(await page.evaluate(async () => (await import('/src/tabs/right/zone-edit-mode.ts' as string)).isEditing())).toBe(false);
+});
+
+test('on a laptop, with zones and pins there, every map tool stands inside its bar', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 650 });
+  await mill(page, true);
+  for (const width of [1366, 1280, 1180, 1100]) {
+    await page.setViewportSize({ width, height: 650 });
+    await page.waitForTimeout(300);
+    const [bar, put] = await Promise.all(['[data-map-tab-toolbar]', '[data-action="put-location"]'].map(s => page.locator(s).boundingBox()));
+    expect(put!.x + put!.width, `at ${width}`).toBeLessThanOrEqual(bar!.x + bar!.width + 0.5);
+    expect(put!.x, `at ${width}`).toBeLessThan(bar!.x + bar!.width / 2); // where it always stood: among the first
+  }
 });
 
 test('while a Location is being placed, a press on a name places one there', async ({ page }) => {

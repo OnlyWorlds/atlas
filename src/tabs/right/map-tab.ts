@@ -311,7 +311,8 @@ export function mountMapTab(target: HTMLElement, mapId: string, toasts: ToastMan
         // double-click there would trap placement behind edit-mode's map-click
         // handling AND expose vertex handles that reshape the polygon pinInZone
         // tests against. Placing wins; edit the zone after the pin is set.
-        if (getState().ui.pinPlacement) return;
+        // So does a zone being drawn: its shaping would end the drawing.
+        if (getState().ui.pinPlacement || getActiveDraft()) return;
         // A view-only world's zones keep their shape (conv. 149).
         if (worldIsViewOnly()) return;
         enterEditMode(zoneId, mapId, toasts);
