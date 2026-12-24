@@ -431,6 +431,25 @@ export class FsFolderStore implements FolderStore {
     this.lockChain = next.then(() => undefined, () => undefined);
     return next;
   }
+  /**
+   * One read of the lock and the write it decides, on the chain and in the lock section every world shares.
+   * The drive is asked first, outside the section: one that fell silent under an open world would hold the
+   * section for good, and no other world could open until it answered.
+   */
+  private lockStep<T>(fn: () => Promise<T>, late?: () => T): Promise<T> {
+    return this.runLockOp(async () => {
+      await this.lockFileAnswers();
+      return this.inLockSection(fn, late);
+    });
+  }
+  /** Settles once this world's drive has answered for its lock file. What it reads decides nothing: the section reads it again. */
+  private async lockFileAnswers(): Promise<void> {
+    if (!this.root) return;
+    try {
+      const atlasDir = await tryGetDir(this.root, [ATLAS_INTERNAL_DIR]);
+      if (atlasDir) await (await (await atlasDir.getFileHandle(LOCK_FILE)).getFile()).text();
+    } catch { /* an error is an answer: the step meets it itself */ }
+  }
   /** The same rule for the other whole-file `.atlas/` writes (charts, styles, world prefs, the re-key journal), keyed by file name. */
   private atlasFileChain = new PerIdWriteChain();
   /** On the disk, not in browser storage (`FsFolderStoreOptions.onDisk`). */
@@ -491,10 +510,10 @@ export class FsFolderStore implements FolderStore {
         // (stale-TTL takeover) — deleting unconditionally would destroy the
         // OTHER tab's live lock (2026-07-19).
         if (atlasDir) {
-          await this.runLockOp(() => this.inLockSection(async () => {
+          await this.lockStep(async () => {
             const lock = await readJson<LockPayload>(atlasDir, LOCK_FILE).catch(() => null);
             if (this.ownsLock(lock)) await removeFile(atlasDir, LOCK_FILE);
-          }));
+          });
         }
       }
     } finally {
@@ -548,7 +567,7 @@ export class FsFolderStore implements FolderStore {
     // takeover is detected and forces the cold reopen. Best-effort.
     // On the lock chain: an unpark() right behind this waits for it,
     // instead of writing the same file through the same tmp at once.
-    void this.runLockOp(() => this.inLockSection(async () => {
+    void this.lockStep(async () => {
       try {
         if (!this.root) return;
         const atlasDir = await getDir(this.root, [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
@@ -557,7 +576,7 @@ export class FsFolderStore implements FolderStore {
           await this.writeJson(atlasDir, LOCK_FILE, { ...lock, last_heartbeat: new Date(0).toISOString() });
         }
       } catch { /* parked lock staling is best-effort */ }
-    }));
+    });
   }
 
   /**
@@ -569,21 +588,29 @@ export class FsFolderStore implements FolderStore {
    * (non-atlas) file edits made while parked are missed until a real
    * reopen — the same posture close/open always had for edits made while a
    * world sat inactive in the sidebar, now with a longer window.
+   *
+   * `lost` hears why it was not another tab: `err`, when the lock could not be
+   * read or written (its drive away, its folder gone), or nothing, when there
+   * is no lock any more or a damaged one. Never called for a lock somebody
+   * else holds: only then may the person be told that another tab has it.
    */
-  async unpark(): Promise<boolean> {
+  async unpark(lost?: (err?: unknown) => void): Promise<boolean> {
     if (!this.root) return false;
     const root = this.root;
-    const ours = await this.runLockOp(() => this.inLockSection(async () => {
+    const ours = await this.lockStep(async () => {
       try {
         const atlasDir = await getDir(root, [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
-        const lock = await readJson<LockPayload>(atlasDir, LOCK_FILE);
+        const lock = await readJsonStrict<LockPayload>(atlasDir, LOCK_FILE);
+        if (!lock) lost?.();
         if (!this.ownsLock(lock)) return false;
         await this.writeJson(atlasDir, LOCK_FILE, { ...lock, last_heartbeat: this.clock() });
         return true;
-      } catch {
+      } catch (err) {
+        if (err instanceof CorruptFileError) lost?.(); else lost?.(err);
         return false;
       }
-    }));
+      // Coming back is a claim too: late, whoever holds the section may be opening this very world.
+    }, () => { lost?.(new PlainError(COULD_NOT_OPEN_NOW)); return false; });
     if (!ours) return false;
     if (!this.opts.disableHeartbeat && !this.heartbeatTimer) {
       this.heartbeatTimer = setInterval(() => {
@@ -611,7 +638,7 @@ export class FsFolderStore implements FolderStore {
   }
 
   private setMovingMark(on: boolean): Promise<void> {
-    return this.runLockOp(() => this.inLockSection(async () => {
+    return this.lockStep(async () => {
       const atlasDir = await getDir(this.requireRoot(), [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
       const lock = await readJsonStrict<LockPayload>(atlasDir, LOCK_FILE);
       if (!this.ownsLock(lock)) {
@@ -620,7 +647,7 @@ export class FsFolderStore implements FolderStore {
       }
       const { moving: _was, ...rest } = lock;
       await this.writeJson(atlasDir, LOCK_FILE, on ? { ...rest, moving: true, last_heartbeat: this.clock() } : { ...rest, last_heartbeat: this.clock() });
-    }));
+    });
   }
 
   // ---- Layout setup + lock ----
@@ -640,8 +667,9 @@ export class FsFolderStore implements FolderStore {
 
   /**
    * Claim the file lock (conv. 13).
-   * - Missing, or stale (a parked one included): taken, nothing asked.
-   * - A live lock this browser wrote that names a Web Lock, met by a store
+   * - Missing, parked, or stale and not this browser's to ask about: taken,
+   *   nothing asked.
+   * - A lock this browser wrote, live or old, that names a Web Lock, met by a store
    *   holding one: that name is asked about. Granted within the wait, the
    *   store that held it is gone (its page closed, crashed, quit or reloaded,
    *   or sat in the back-forward cache, which the waiting ask evicts), and
@@ -668,7 +696,9 @@ export class FsFolderStore implements FolderStore {
         // lock section every page of this browser shares: two pages that both
         // read no lock (or a stale one) would otherwise both write their own
         // and both keep the world (2026-11-25). It is let go before any wait on
-        // another page's name, so no claim waits behind that wait.
+        // another page's name, so no claim waits behind that wait; nor is it
+        // taken before the drive has answered (`lockStep`).
+        await this.lockFileAnswers();
         const ask = await this.inLockSection(async () => {
           const existing = await readJson<LockPayload>(atlasDir, LOCK_FILE);
           const decided = existing ? this.decideOver(existing, dead, refused, round) : { take: true as const };
@@ -681,7 +711,7 @@ export class FsFolderStore implements FolderStore {
           };
           await this.writeJson(atlasDir, LOCK_FILE, fresh);
           return null;
-        }, { refuseWhenLate: true });
+        }, () => { throw new PlainError(COULD_NOT_OPEN_NOW); });
         if (ask === null) return;
         // The file names another name now: start again on that one.
         dead?.release();
@@ -704,7 +734,11 @@ export class FsFolderStore implements FolderStore {
   private decideOver(existing: LockPayload, dead: { name: string } | null, refused: string | null, round: number): { take: true } | { ask: string } {
     const take = { take: true as const };
     const heartbeat = Date.parse(existing.last_heartbeat);
-    if (!(Number.isFinite(heartbeat) && Date.now() - heartbeat < LOCK_STALE_MS)) return take;
+    // Old, but not parked (that one is stamped 0), and its page can be asked: its beat may only be waiting for a
+    // slow drive, or its tab be asleep over unsaved text. The browser says whether it lives, not the clock.
+    const askable = heartbeat > 0 && this.opts.takeStaleLock !== false
+      && !!this.webLock && !!existing.web_lock && !!this.browserId && existing.browser_id === this.browserId;
+    if (!askable && !(Number.isFinite(heartbeat) && Date.now() - heartbeat < LOCK_STALE_MS)) return take;
     // The name this claim holds is still the one the file names: its store is gone.
     if (dead && existing.web_lock === dead.name) return take;
     const moving = existing.moving === true;
@@ -744,17 +778,19 @@ export class FsFolderStore implements FolderStore {
    * held for a moment, a world still being made) would race again. Without
    * Web Locks it runs as it is. Its holder only reads and writes one file,
    * but a write another program holds is retried for about two seconds, so
-   * the wait is three claim waits. Not granted by then: a claim fails the
-   * open (`refuseWhenLate`), since a take outside the section is the race
-   * itself; the other writers run outside it, as before the section.
+   * the wait is three claim waits. Not granted by then: a claim (an open, a
+   * coming back) gives up (`late`), since a take outside the section is the
+   * race itself; the other writers, which write only a lock that is theirs,
+   * run outside it, as before the section. They never wait longer: a beat
+   * kept waiting lets the lock of a living page grow old.
    * Refused by the browser: `fn` runs as without Web Locks.
    */
-  private async inLockSection<T>(fn: () => Promise<T>, opts: { refuseWhenLate?: boolean } = {}): Promise<T> {
+  private async inLockSection<T>(fn: () => Promise<T>, late?: () => T): Promise<T> {
     // A page that can keep no browser id asks no Web Lock at all (`webLocks`).
     const l = this.webLocks();
     if (!l) return fn();
     const held = await requestHeldOrWhy(l, 'atlas-lock-claim', 3 * (this.opts.claimWaitMs ?? LOCK_CLAIM_WAIT_MS));
-    if (held === 'late' && opts.refuseWhenLate) throw new PlainError(COULD_NOT_OPEN_NOW);
+    if (held === 'late' && late) return late();
     if (typeof held === 'string') {
       console.warn(`[atlas-lock] the lock section was ${held} (atlas-lock-claim); this read and write of the lock run outside it`);
       return fn();
@@ -833,7 +869,7 @@ export class FsFolderStore implements FolderStore {
   }
 
   private refreshHeartbeat(): Promise<void> {
-    return this.runLockOp(() => this.inLockSection(async () => {
+    return this.lockStep(async () => {
       if (!this.root) return;
       const atlasDir = await getDir(this.root, [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
       // A lock another program holds for a moment (OneDrive, antivirus) is
@@ -854,7 +890,7 @@ export class FsFolderStore implements FolderStore {
         return;
       }
       await this.writeJson(atlasDir, LOCK_FILE, { ...existing, last_heartbeat: this.clock() });
-    }));
+    });
   }
 
   private requireRoot(): FileSystemDirectoryHandle {

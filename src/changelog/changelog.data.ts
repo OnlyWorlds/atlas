@@ -56,6 +56,55 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.135.0',
+    date: '2026-12-24',
+    theme: 'Where the map ends',
+    entries: [
+      {
+        id: 'map-ends-here',
+        title: 'A press beside a map says where it ends, and can make it larger',
+        body: 'A pin pressed beside the map used to land on its nearest edge without a word. Now nothing is put there, and the line on the map says that it ends here. On a map without a picture, Make it taller or Make it wider gives you the room, above and to the right; what stands on it keeps its place.',
+        tags: ['maps'],
+      },
+      {
+        id: 'map-size-no-error',
+        title: 'Changing the size of a map that is open throws no error',
+        body: 'A new Height or Width was saved, and a red note about an unexpected problem came up beside it. Nothing was lost by it, and it no longer comes.',
+        tags: ['maps', 'fix'],
+      },
+      {
+        id: 'map-line-goes',
+        title: 'The line on a map goes when you leave it for another tab',
+        body: 'Put a Location here ends when you open another tab, but its line still stood on the map when you came back, and Done did nothing.',
+        tags: ['maps', 'fix'],
+      },
+      {
+        id: 'open-world-drive-silent',
+        title: 'Another world opens when the open one\'s drive stops answering',
+        body: 'With the open world, or one just being opened, on a drive that fell silent, no other world would open until it answered. Another one opens now, and the silent one waits by itself.',
+        tags: ['folders', 'fix'],
+      },
+      {
+        id: 'old-lock-asked',
+        title: 'A world open in a tab that has been asleep is not opened a second time without a question',
+        body: 'When a browser puts a tab to sleep, or its drive is slow, another tab could take its world after a minute and a half and say nothing. Within one browser Atlas now asks first, as it does for a tab that is awake.',
+        tags: ['folders', 'fix'],
+      },
+      {
+        id: 'way-back-says-why',
+        title: 'Going back to a world says what failed',
+        body: 'When a world would not open and the one you came from could not be read either, Atlas said another tab may have it. Now it says that only when another holder is written there; a folder or a drive that cannot be reached is said as that, with a way to try again.',
+        tags: ['folders', 'fix'],
+      },
+      {
+        id: 'search-enter-says',
+        title: 'A search says what Enter is waiting for',
+        body: 'Type Skerrow church where a Skerrow churchyard stands, and Enter did nothing and said nothing. Now it says: press the one you mean, or New Location.',
+        tags: ['editor', 'maps'],
+      },
+    ],
+  },
+  {
     version: '1.134.0',
     date: '2026-12-24',
     theme: 'One after another',

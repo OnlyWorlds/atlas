@@ -7,6 +7,7 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setFakeFsJitter } from '../fixtures/fake-fs';
+import { installFakeLocks } from '../fixtures/fake-locks';
 import { FakeShell, installFakeShell } from '../fixtures/fake-shell';
 import { clearParkedStores, getActiveStore, setActiveStore } from '../../src/core/active-store';
 import { getState, patchSlice, subscribe } from '../../src/core/state';
@@ -466,6 +467,20 @@ describe('what a waiting pick gives way to, and what it does not', () => {
     expect(open()).toBe(ID.marsh);
   });
 
+
+  it('with Web Locks, as every real page: the open world\'s drive falls silent, and another world opens', async () => {
+    const { uninstall } = installFakeLocks();
+    try {
+      await activateWorld(ID.harrow, toasts);
+      shell.silence('Harrow');
+      press(ID.fen);
+      await until(() => open() === ID.fen && names().length === 1, 'the other world open');
+      expect(names()).toEqual(['Someone of Fen']);
+      shell.answer('Harrow');
+      await sleep(50);
+      expect(open()).toBe(ID.fen);
+    } finally { shell.answerAll(); uninstall(); }
+  }, 20_000);
 
   it('a world made or downloaded meanwhile keeps the screen when the drive answers', async () => {
     shell.silence('Marshland');

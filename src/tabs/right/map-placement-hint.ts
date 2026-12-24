@@ -57,6 +57,7 @@ function renderBanner(words: string, putting: boolean): void {
     // A press on the line is not a press on the map under it.
     for (const ev of ['pointerdown', 'mousedown', 'click', 'dblclick'] as const) banner.addEventListener(ev, e => e.stopPropagation());
     container.appendChild(banner);
+    made.add(banner);
   }
   const text = banner.querySelector('.atlas-map-placement-hint-text');
   if (text) text.textContent = words;
@@ -65,8 +66,11 @@ function renderBanner(words: string, putting: boolean): void {
   end.title = putting ? 'Done (Esc)' : 'Cancel (Esc)';
 }
 
+/** Every line made: one on a map kept off the page while another tab shows is out of `document`'s sight. */
+const made = new Set<HTMLElement>();
 function removeBanners(): void {
-  document.querySelectorAll(`.${BANNER_CLASS}`).forEach(n => n.remove());
+  made.forEach(n => n.remove());
+  made.clear();
 }
 
 /** Install once at boot. Idempotent-safe if called again (adds one subscriber). */
@@ -84,7 +88,7 @@ export function installPlacementHintWatcher(): void {
     if (out && !(placement && active?.worldId === out.worldId && tab?.kind === 'map' && tab.mapId === out.mapId
       && (data.loading || data.elements.some(e => e.id === out.mapId)))) { clearPlacement(); return; }
     // The same state again, unless its map was built anew (its picture or size changed) and lost the line.
-    if (placement === lastPlacement && !(out && activeMapContainer() && !document.querySelector(`.${BANNER_CLASS}`))) return;
+    if (placement === lastPlacement && !(placement && activeMapContainer() && !document.querySelector(`.${BANNER_CLASS}`))) return;
     lastPlacement = placement;
     removeBanners();
     document.querySelectorAll('[data-action="put-location"]').forEach(b => {

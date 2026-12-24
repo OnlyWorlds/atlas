@@ -25,6 +25,8 @@ import { mapZoneDate, pinShownOnMap, revealOnMap } from './map-date-bar';
 // view-only-ok: its updatePin calls are the Leaflet manager's, a redraw, not a store write (conv. 149).
 
 export function syncPins(entry: MapTabCacheEntry): void {
+  // Asked for while it still loaded, and taken down since (a new size builds the tab anew): the new one draws its own.
+  if (mapTabCache.get(entry.mapId) !== entry) return;
   const elements = getState().data.elements;
   const allMinePins = elements.filter((e): e is Pin =>
     e.type === 'pin' && e.map_id === entry.mapId

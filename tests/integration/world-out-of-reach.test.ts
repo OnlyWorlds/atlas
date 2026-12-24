@@ -110,7 +110,7 @@ describe('a world whose drive is away', () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
     shell.fail('Marshland', 'UnreachableError');
     await activateWorld(ID.marsh, toasts);
-    expect(said()).toEqual([`${AWAY} If the disk has another letter now, open the world from there.`]);
+    expect(said()).toEqual([`${AWAY} If the drive has another letter now, open the world from there.`]);
   });
 
   it('opened by its row instead, the line that says it is away goes too', async () => {

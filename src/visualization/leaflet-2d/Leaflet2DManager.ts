@@ -1116,6 +1116,9 @@ export class Leaflet2DManager {
 
     // Remove map
     if (this.map) {
+      // A zoom still under way: Leaflet ends it by a timer that outlives `remove()`, and then moves panes that are gone.
+      this.map.stop();
+      (this.map as unknown as { _animatingZoom?: boolean })._animatingZoom = false;
       this.map.remove();
       this.map = null;
     }

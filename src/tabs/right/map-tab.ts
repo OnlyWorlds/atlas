@@ -198,7 +198,10 @@ export function mountMapTab(target: HTMLElement, mapId: string, toasts: ToastMan
   mapTabCache.set(mapId, entry);
 
   entry.ready = (async () => {
+    // Taken down while it loaded (its size changed, its tab closed): nothing of it is drawn any more.
+    const gone = (): boolean => mapTabCache.get(mapId) !== entry;
     await manager.init();
+    if (gone()) { try { manager.destroy(); } catch { /* noop */ } return; }
 
     // Snapshot any previously-saved camera state BEFORE running the rest of
     // the mount chain. applyMapBackground will fitBounds, which would
@@ -209,6 +212,7 @@ export function mountMapTab(target: HTMLElement, mapId: string, toasts: ToastMan
 
     // Background source precedence (DESIGN_MAPS.md §4): image_url > image_media_id > grid.
     await applyMapBackground(entry, map, width, height);
+    if (gone()) return;
 
     // Apply per-map visual prefs once the manager + background are ready.
     // Idempotent — re-applying does no harm and lets the prefs system act as

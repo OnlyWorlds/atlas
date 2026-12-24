@@ -134,15 +134,13 @@ describe('the heartbeat and a held lock file (gate A L5)', () => {
     (store as unknown as { heartbeatTimer: unknown }).heartbeatTimer = setInterval(() => {}, 1 << 30);
     const lockBefore = JSON.parse(root.get('.atlas/lock')!);
 
-    // The next read of the lock meets a file another program holds (once).
+    // While this beat runs, another program holds the file.
     const atlasDir = await (root as unknown as FileSystemDirectoryHandle).getDirectoryHandle('.atlas');
     const h = await atlasDir.getFileHandle('lock') as unknown as { getFile: () => Promise<unknown> };
     const realGetFile = h.getFile;
-    h.getFile = async () => {
-      h.getFile = realGetFile;
-      return { text: async () => { const e = new Error('held'); e.name = 'NotReadableError'; throw e; } };
-    };
+    h.getFile = async () => ({ text: async () => { const e = new Error('held'); e.name = 'NotReadableError'; throw e; } });
     await beat();
+    h.getFile = realGetFile;
     expect((store as unknown as { heartbeatTimer: unknown }).heartbeatTimer).not.toBeNull();
     expect(JSON.parse(root.get('.atlas/lock')!).last_heartbeat).toBe(lockBefore.last_heartbeat); // the beat was skipped
     await beat();

@@ -3896,6 +3896,8 @@ button.atlas-element-sync-dot {
   padding: 2px 9px;
   cursor: pointer;
 }
+.atlas-map-placement-hint.is-edge .atlas-map-placement-hint-text { display: none; }
+.atlas-map-placement-hint [data-action='grow-map'] { color: var(--atlas-accent-text); }
 .atlas-map-placement-hint-cancel:hover {
   background: rgba(var(--atlas-ink-rgb), 0.16);
   color: var(--atlas-text);

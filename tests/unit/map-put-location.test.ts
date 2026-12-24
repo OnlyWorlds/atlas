@@ -49,6 +49,30 @@ describe('armed', () => {
     patchSlice('ui', { ...getState().ui, rightActiveIndex: 0 });
     expect(getState().ui.pinPlacement).toBeNull();
   });
+  it('a map built anew while a named element waits for its press has the line again', () => {
+    const rows = [el(1, 'location', { name: 'Skerrow' }), { id: M, type: 'map', name: 'm' }];
+    world(A, rows); tabs();
+    const canvas = () => { document.querySelector('.atlas-map-canvas-container')?.remove(); const c = document.createElement('div'); c.className = 'atlas-map-canvas-container'; document.body.append(c); };
+    const line = () => document.querySelector('.atlas-map-placement-hint-text')?.textContent ?? null;
+    canvas();
+    patchSlice('ui', { ...getState().ui, pinPlacement: { elementId: el(1, 'x').id, worldId: A } } as never);
+    expect(line()).toContain('Skerrow');
+    canvas();
+    expect(line()).toBeNull();
+    patchSlice('data', { ...getState().data, elements: [...rows] } as never);
+    expect(line()).toContain('Skerrow');
+  });
+  it('ended while its map is kept off the page: the line is gone from that map when it comes back', () => {
+    world(A, [el(1, 'location'), { id: M, type: 'map', name: 'm' }]); tabs();
+    const map = document.createElement('div'); map.className = 'atlas-map-canvas-container'; document.body.append(map);
+    togglePutting(M);
+    expect(map.querySelector('.atlas-map-placement-hint')).not.toBeNull();
+    map.remove(); // another tab shows; the map is kept, off the page
+    patchSlice('ui', { ...getState().ui, rightActiveIndex: 0 });
+    expect(getState().ui.pinPlacement).toBeNull();
+    document.body.append(map);
+    expect(map.querySelector('.atlas-map-placement-hint')).toBeNull();
+  });
   it('the folder is looked at while the map waits', async () => {
     world(A, [{ id: M, type: 'map', name: 'm' }]); tabs();
     const rescanDisk = vi.fn(async () => ({ changes: [] }));
@@ -77,6 +101,23 @@ describe('the question', () => {
     enter(type('Beck Side')); await p;
     expect(rows.slice(4).map(r => [r.type, r.name ?? r.element_id])).toEqual([['location', 'Beck Side'], ['pin', 'pin901']]);
     expect(rows[5].element_id).toBe(rows[4].id);
+  });
+  it('Enter on a part of a name that stands says what to press, once, till the next letter', async () => {
+    const rows: any[] = [{ id: M, type: 'map', name: 'm' }, el(1, 'location', { name: 'Skerrow churchyard' })];
+    world(A, [...rows]); tabs(); const s = fakeStore(rows); setActiveStore(s as never);
+    void putLocationAt({ mapId: M, worldId: A } as never, { x: 5, y: 5 }, { width: 10, height: 10 }, toasts);
+    await wait();
+    const lines = () => [...document.querySelectorAll('.atlas-picker-empty')].map(e => e.textContent);
+    enter(type('Skerrow church')); enter(type('Skerrow church')); enter(document.querySelector<HTMLElement>('[data-role="picker-search"]')!);
+    expect(lines()).toEqual(['Press the one you mean, or New Location.']);
+    expect(document.querySelectorAll('.atlas-picker-row')).toHaveLength(1);
+    expect(s.createElement).not.toHaveBeenCalled();
+    type('Skerrow churc');
+    expect(lines()).toEqual([]);
+    void pickElement({ title: 't' }); await wait();
+    const search = [...document.querySelectorAll<HTMLInputElement>('[data-role="picker-search"]')].pop()!;
+    search.value = 'yard'; search.dispatchEvent(new Event('input', { bubbles: true })); enter(search);
+    expect(lines()).toEqual(['Press the one you mean.']); // a search that makes nothing names no such press
   });
   it('one left out is said also while others hold the name typed', async () => {
     const rows: any[] = [{ id: M, type: 'map', name: 'm' }, el(1, 'location', { name: 'Skerrow' }), el(2, 'location', { name: 'Skerrow mill' }), el(3, 'pin', { map_id: M, element_id: el(1, 'x').id, x: 1, y: 1 })];

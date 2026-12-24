@@ -178,3 +178,75 @@ test('on a map\'s own address the other tabs open, and going to it again brings 
   await page.reload();
   await expect(active).toHaveAttribute('data-tab-map-id', map);
 });
+
+for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone', width: 390, height: 664 }]) {
+  test(`a press beside the map puts nothing down, and offers to make it taller; the map then takes it, ${size.name}`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', e => errors.push(e.message));
+    const map = await emptyMap(page, [{ type: 'location', name: 'Skerrow mill' }]);
+    await page.setViewportSize({ width: size.width, height: size.height });
+    if (size.name === 'phone') await page.evaluate(async () => { (await import('/src/layout/narrow-layout.ts' as string)).openDrawer('right'); });
+    await put(page).click();
+    const hint = page.locator('.atlas-map-placement-hint');
+    const frame = () => page.evaluate(id => { const m = (window as any).__atlasTestApi.getState().data.elements.find((e: any) => e.id === id); return [m.width, m.height]; }, map);
+    /** Where a point of the map stands on the screen, by the frame drawn. */
+    const edge = () => page.evaluate(async id => {
+      const { mapTabCache } = await import('/src/tabs/right/map-tab-cache.ts' as string);
+      const entry = mapTabCache.get(id); const m = entry.manager.getMap();
+      const { width, height } = (window as any).__atlasTestApi.getState().data.elements.find((e: any) => e.id === id);
+      const c = entry.container.getBoundingClientRect(); const a = m.latLngToContainerPoint([height, 0]), b = m.latLngToContainerPoint([0, width]);
+      return { x: c.x + a.x, y: c.y + a.y, width: b.x - a.x, height: b.y - a.y };
+    }, map);
+    const [w, h] = await frame();
+    const first = await edge();
+    await page.mouse.click(first.x + first.width / 2, first.y - Math.max(24, first.height * 0.06));
+    await expect(hint.locator('[data-role="map-edge"]')).toHaveText('The map ends here.');
+    await expect(page.locator('[data-role="picker-search"]')).toHaveCount(0);
+    await shot(page, `map-edge-${size.name}`);
+    const box = (await hint.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+    await hint.getByRole('button', { name: 'Make it taller' }).click();
+    await expect.poll(async () => (await frame())[1]).toBeGreaterThan(h);
+    expect((await frame())[0]).toBe(w);
+    // The map stands anew at its new size, and waits for the press.
+    await expect(hint.locator('.atlas-map-placement-hint-text')).toHaveText('Click where a Location stands');
+    await expect(hint.locator('[data-role="map-edge"]')).toHaveCount(0);
+    await page.waitForTimeout(400);
+    const now = await edge();
+    await page.mouse.click(now.x + now.width / 2, now.y + now.height * 0.05); // what was beside it before
+    await page.locator('.atlas-picker-row').first().click();
+    await expect.poll(async () => (await made(page)).filter((e: any) => e.type === 'pin').length).toBe(1);
+    // Below or left of it nothing grows: the line says where it ends, and no more.
+    await page.mouse.click(now.x + now.width / 2, now.y + now.height + Math.max(16, now.height * 0.04));
+    await expect(hint.locator('[data-role="map-edge"]')).toBeVisible();
+    await expect(hint.locator('[data-action="grow-map"]')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('a map\'s Height changed on its page while it stands open: it is drawn anew with its pins, and nothing is thrown', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const map = await emptyMap(page, [{ type: 'location', name: 'Skerrow mill' }]);
+  await page.evaluate(async id => {
+    const api = (window as any).__atlasTestApi; const store = api.getActiveStore();
+    const loc = api.getState().data.elements.find((e: any) => e.type === 'location');
+    await store.createPin({ map_id: id, element_id: loc.id, element_type: 'location', x: 300, y: 300 });
+    api.patchData(await store.listElements());
+  }, map);
+  const marker = page.locator('.atlas-map-canvas-container .leaflet-marker-icon');
+  await expect(marker.first()).toBeVisible();
+  for (const height of [2600, 1400, 3000]) {
+    await page.evaluate(async ([id, h]) => {
+      const api = (window as any).__atlasTestApi; const store = api.getActiveStore();
+      await store.updateElement(id, { height: h });
+      api.patchData(await store.listElements());
+      api.patchData([...await store.listElements()]); // the save's second look, while the map is built anew
+    }, [map, height] as const);
+    await expect(marker.first()).toBeVisible();
+  }
+  await page.waitForTimeout(500);
+  expect(errors).toEqual([]);
+  await expect(page.locator('.ow-toast')).toHaveCount(0);
+});
