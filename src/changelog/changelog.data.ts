@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.132.0',
+    date: '2026-12-24',
+    theme: 'A family and a map, begun by hand',
+    entries: [
+      {
+        id: 'family-add-makes-somebody',
+        title: 'Somebody new, from the family tree',
+        body: 'Adding a parent, a marriage or a child opens a search of the people you have. Somebody who is not there yet can now be made right in it: New Character takes the name you typed, and the tie is written with it.',
+        tags: ['web'],
+      },
+      {
+        id: 'family-no-half-until-known',
+        title: 'Nobody is half a brother while a parent is still to be written',
+        body: 'With only one parent written, brothers and sisters hung on a dashed line under "Also by". Now the line is dashed only for a half brother or sister, and the words name the parents: "Josiah\'s, with Ellen", or "Josiah\'s child, no other parent yet".',
+        tags: ['web', 'fix'],
+      },
+      {
+        id: 'empty-map-put-a-location',
+        title: 'An empty map asks for its first Location',
+        body: 'A map with no pin on it has Put a Location here above it: pick one or make one, then press where it belongs. The switches for pins and zones wear an eye now, and come only once there is something to hide. While pins or zones are hidden, a line on the map says so and brings them back.',
+        tags: ['maps'],
+      },
+    ],
+  },
+  {
     version: '1.131.0',
     date: '2026-12-24',
     theme: 'Ask an older chat what is new',

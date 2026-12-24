@@ -738,8 +738,9 @@ A thin row (~36px tall) docked at the top of each map tab's body, above the leaf
 | ⚙ | "Map visual settings" | Toggles the §11 popover |
 | ⬡ | "Draw polygon" | Enters drawing mode (DESIGN_ZONES.md §2). Active state styled when `ui.zoneDrafting?.mode === 'polygon'`. Always enabled — the no-image gate was **removed** (zones draw on imageless maps; stored dims replace the refusal, see §4.2) (corrected 2026-07-22). |
 | ╱ | "Draw line" | Same, for line mode. |
-| 👁 zones | "Show/hide zones" | Toggles zonesLayer visibility on Leaflet2DManager. Transient (not persisted). |
-| 👁 pins | "Show/hide pins" | Toggles pinsLayer visibility. Transient. |
+| add_location | "Put a Location here" | On a map with no pin, where the pins' switch comes to stand (`map-layer-switches.ts`): pick a Location or make one, then the next press on the map places it. Never on a view-only world or in the tour. |
+| 👁 zones | "Hide zones" / "Show zones" | An eye with its word, only once the map holds a zone (in a pane under 400 px the word gives way to a small sign). Not kept. While hidden, a line on the map says so and brings them back. |
+| 👁 pins | "Hide pins" / "Show pins" | The same for pins. A pin just placed or located brings hidden pins back. |
 | ⤢ | "Fit to image" | Camera animates to fit the map's image bounds. |
 
 Dividers between conceptual groups (settings | drawing | visibility | camera).
