@@ -42,7 +42,7 @@ export function renderElementsTab(): string {
         <label class="atlas-settings-label">Default new-element type</label>
         <select class="atlas-select" name="default-create-type">${createTypeOptions}</select>
       </div>
-      <p class="atlas-settings-hint">The type "New element" starts on. Once you have made something, it stays on the type you made last until you reload or open another world.</p>
+      <p class="atlas-settings-hint">The type "New element" starts on. After that it stays on the type you made last with it, in the same world, until you reload.</p>
       <fieldset class="atlas-settings-fieldset">
         <legend>Field edit mode</legend>
         <label class="atlas-settings-radio">

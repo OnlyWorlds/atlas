@@ -359,7 +359,7 @@ export class ElementCreateModal extends BaseModal {
     } else if (this.fromFilter && this.asLast && this.opts.title) {
       // "New Location" would say it over the name; a caller's own title does not, so a line does.
       const word = typeName(this.selected, { start: true });
-      this.fromFilter.textContent = `${/^[aeiou]/i.test(word) ? 'An' : 'A'} ${word}, like the last one you made.`;
+      this.fromFilter.textContent = `${/^[aeiou]/i.test(word) ? 'An' : 'A'} ${word}, like the last one you made with New.`;
       this.fromFilter.hidden = false;
     }
     this.sayTitle();
@@ -531,7 +531,9 @@ export class ElementCreateModal extends BaseModal {
         // is created. Eliminates the "bare empty map left behind on cancel"
         // wart the post-create-configure flow had. The element-create grid
         // serves as the entry point; the proper map modal owns the data.
-        const willCreateMapInline = this.selected === 'map' && !this.opts.onCreated;
+        // The type as it was pressed: another square can be pressed while this one is made.
+        const type = this.selected;
+        const willCreateMapInline = type === 'map' && !this.opts.onCreated;
         if (willCreateMapInline) {
           this.hide();
           const result = await createMapDialog(this.toasts, { initialName: name, pageOpens: !this.opts.suppressNavigate });
@@ -555,12 +557,12 @@ export class ElementCreateModal extends BaseModal {
 
         const store = getActiveStore()!;
         const madeIn = getState().active?.worldId;
-        const startField = this.opts.temporalContext ? this.startFieldOf(this.selected) : null;
+        const startField = this.opts.temporalContext ? this.startFieldOf(type) : null;
         const temporalData = startField && temporalDate != null ? { [startField]: temporalDate } : {};
-        const el = await store.createElement(this.selected, { ...this.opts.extraData, ...temporalData, name } as Partial<Element>);
+        const el = await store.createElement(type, { ...this.opts.extraData, ...temporalData, name } as Partial<Element>);
         // A type a caller asked for (a father from the family, a Location for a pin) says nothing of the next New.
         if (this.keepsType() && (!this.opts.initialType || this.opts.typeFromFilter)) {
-          if (madeIn) noteTypeMade(madeIn, this.selected);
+          if (madeIn) noteTypeMade(madeIn, type);
         }
         // The world switched while it was made: the element is in the old world's folder, and nothing below
         // (selection, toast, callbacks, navigation) belongs to the world on screen now.
@@ -587,13 +589,13 @@ export class ElementCreateModal extends BaseModal {
           const mentions = findUnlinkedMentions(el, getState().data.elements);
           const seen = !this.opts.suppressNavigate || onHome !== null;
           if (!seen || mentions.total > 0) {
-            this.toasts.success(createdToastText(this.selected, el.name, mentions));
+            this.toasts.success(createdToastText(type, el.name, mentions));
             toasted = true;
           }
         }
         this.hide();
-        this.opts.onCreated?.(el.id, this.selected);
-        this.opts.afterCreate?.(el.id, this.selected);
+        this.opts.onCreated?.(el.id, type);
+        this.opts.afterCreate?.(el.id, type);
         requestPushIfLinked();
 
         if (!this.opts.suppressNavigate) {
@@ -601,7 +603,7 @@ export class ElementCreateModal extends BaseModal {
           if (worldId) {
             navigate(elementHash(worldId, el.id));
             // Whoever hears the page hears what was made: its name, the toast, or a line of its own, one of them.
-            if (!arriveAtName(el.id) && !toasted) sayQuietly(createdToastText(this.selected, el.name, NO_MENTIONS));
+            if (!arriveAtName(el.id) && !toasted) sayQuietly(createdToastText(type, el.name, NO_MENTIONS));
           }
         } else if (onHome) {
           // On Home the square says it, when the dialog's opener is gone and its caller gave the focus to nothing.

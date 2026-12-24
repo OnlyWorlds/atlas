@@ -64,6 +64,24 @@ describe('New and the type made last', () => {
     next.leave(); // picked and not made: nothing changes
     expect(stands()).toBe('location');
   });
+  it('a Map is not kept, nor another square pressed while the element is being made', async () => {
+    await make('location');
+    const d = open({ onCreated: vi.fn(), staysOnLastType: true });
+    d.pick('map');
+    await d.make('The valley');
+    expect(stands()).toBe('location');
+    let done = (): void => {};
+    createElement.mockImplementationOnce(async (type, data) => { await new Promise<void>(r => { done = r; }); return { id: 'slow', type, name: data.name }; });
+    const created = vi.fn();
+    const slow = open({ afterCreate: created });
+    const made = slow.make('Nab Cottage');
+    await vi.waitFor(() => expect(createElement).toHaveBeenLastCalledWith('location', expect.anything()));
+    slow.pick('event');
+    done();
+    await made;
+    expect(created).toHaveBeenCalledWith('slow', 'location');
+    expect(stands()).toBe('location');
+  });
   it('another world starts on the setting, and so does a new choice in Settings', async () => {
     await make('location');
     const here = `w${world}`;
@@ -92,7 +110,7 @@ describe('New and the type made last', () => {
     expect(stands({ onCreated })).toBe('character');
     // Its own title says no type, so a line does, until another is picked.
     const pin = open({ onCreated, staysOnLastType: true, excludeTypes: ['map'], title: 'New pin' });
-    expect([pin.stands(), pin.title(), pin.says()]).toEqual(['location', 'New pin', 'A Location, like the last one you made.']);
+    expect([pin.stands(), pin.title(), pin.says()]).toEqual(['location', 'New pin', 'A Location, like the last one you made with New.']);
     pin.pick('event');
     expect(pin.says()).toBeNull();
     pin.leave();

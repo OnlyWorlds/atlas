@@ -81,8 +81,8 @@ export const CHANGELOG: ChangelogRelease[] = [
     entries: [
       {
         id: 'new-stays-on-type',
-        title: 'New stays on the type you made last',
-        body: 'Make a Location, and the next New stands on Location too, in this world and until you reload. Its title says so, right over the name: New Location. A right-click on a map does the same for its pins. The first New still starts on the type chosen in Settings, and a create from selected words always does.',
+        title: 'New stays on the type you last made with it',
+        body: 'Make a Location with New, and the next New stands on Location too, in this world and until you reload; only a Map is not kept. Its title says so, right over the name: New Location. A right-click on a map does the same for its pins. The first New still starts on the type chosen in Settings, and a create from selected words always does.',
         tags: ['editor'],
       },
       {
