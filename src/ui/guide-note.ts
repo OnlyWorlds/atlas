@@ -713,9 +713,17 @@ function fill(): void {
 
 /** The offer's press: the one empty field, then what it made of the two. */
 async function placeAt(note: EarnedNote, worldId: string, location: string): Promise<void> {
+  const held = guideNoteFocus() !== null;
   const wrote = await writePlace(worldId, note.character!, location);
+  if (wrote === 'failed') return; // said by the write itself; the offer stays, for a second try
   if (wrote === 'wrote') reportGesture({ kind: 'location-set', character: note.character! }, { fromAction: true });
   if (showing?.note === note) leave();
+  // Pressed by the keyboard: the line that took this one's place has the focus, not the top of the page.
+  if (held) setTimeout(() => {
+    if (!showing?.placed || document.activeElement !== document.body) return;
+    showing.node.tabIndex = -1;
+    showing.node.focus({ preventScroll: true });
+  }, 0);
 }
 
 /**

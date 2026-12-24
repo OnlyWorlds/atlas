@@ -43,6 +43,7 @@ import {
   importIntoActiveWorld,
 } from '../setup/atlas-root-flow';
 import { activateWorld } from '../sidebar/worlds-sidebar';
+import { focusArrival } from '../ui/focus-arrival';
 import { ToastManager } from '../ui/toast-manager';
 import { detailsContext, showProblem } from '../ui/problem-fixes';
 import { buildFailureDetails } from '../core/problems';
@@ -559,7 +560,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     renderReview();
     const ok = await activateWorld(worldId, toasts);
     addIntoOpening = false;
-    if (ok) return;
+    // The press went with the page it stood on: the focus goes to the choice it made, in the review as it opens.
+    if (ok) { focusArrival(() => document.querySelector<HTMLElement>('.atlas-middle input[name="imp-mode"][value="merge"]:checked')); return; }
     addInto = null;
     reviewAgain?.();
   }
