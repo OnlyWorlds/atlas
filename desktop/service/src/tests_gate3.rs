@@ -179,6 +179,22 @@ pub(crate) mod g3_s {
         p["problems"].as_array().unwrap().iter().find(|l| l["reason"] == "world_unreadable" && l["cleared_at"].is_null()).cloned()
     }
 
+    /// A first hold whose whole read fails says the folder could not be read, never that there is no world in
+    /// it: the window tries it again by itself, and it is held once it reads.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_first_hold_that_cannot_be_read_is_no_folder_without_a_world() {
+        let rig = Rig::with("g3s0", Some(Ask::Always), |_, _| {});
+        let world = rig.world("world");
+        let mut c = rig.control().await;
+        let mut denied = Denied::new(&world.join("elements").join("zone"));
+        let r = c.raw("ow/hold", json!({"folder": world.display().to_string()})).await;
+        assert_eq!(r["error"]["data"]["code"], "unreadable", "{r}");
+        denied.give_back();
+        let w = c.hold(&world).await;
+        assert!(w["id"].is_string(), "{w}");
+        c.close();
+    }
+
     /// G3-S1. A whole read that fails with two files snapshots waiting on it (each file held open a
     /// moment, so the read lasts while two edits settle): one failure, not three. The problem is not
     /// raised before the third whole read, and is raised once three have failed in a row.

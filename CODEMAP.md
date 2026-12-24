@@ -222,6 +222,8 @@ The guided tour (DESIGN_TOUR).
 - `src/setup/world-parent.ts`: where a new world goes (1.17): `defaultWorldWhere`, the persist ask, the where captions.
 - `src/setup/browser-world-delete.ts`: Delete for a browser world (1.17, conv. 129): close first, remove, then drop the entry; a failure keeps both.
 - `src/setup/forget-browser.ts`: FULLY FORGET (1.24, conv. 133): `forgetInventory` (what the confirm screen names), the tab roll call (`otherAtlasTabs`, `installForgetPresence`), `forgetEverything` (browser storage first, its worlds' home last, then the registry's copy (its writes stopped first, a copy that will not go stops the forget), the vault and both storages, the copy once more, then a reload); the screen is `src/ui/forget-browser-modal.ts`.
+- `src/setup/folder-away.ts`: a folder world whose drive is away or whose folder is not found (conv. 208): asked, said, and taken off the list only by the person.
+- `src/setup/folder-instead.ts`: a world of the list picked in another folder than its own, which is not to be reached (conv. 208): the one question, and the picked folder in its place.
 - `src/setup/browser-world-move.ts`: Move to a folder (1.17, conv. 129): the registry journal, the moving lock, copy and verify, the one-save commit, the browser copy removed; `recoverBrowserMove` finishes a crashed move at boot and at open.
 - `src/setup/world-download.ts`: the download: `pickSaveTarget`, `downloadWorld` (push then hold for a linked world, two walks, `kept_download_at`).
 - `src/setup/world-file-open.ts`: open a world file: a new browser world through the make protocol (`chooseWhere` asked for a new world only, before any write), the same world refused, a cleared one restored under its own entry (`api` back from the registry, `review_first_sync`); with `asCopy`, a view-only copy beside the world (conv. 177).
@@ -233,7 +235,7 @@ The guided tour (DESIGN_TOUR).
 - `src/import/`: the Data room engine: parse, normalize, validate, reconcile, `src/import/add-to.ts` (what an import may add to an element already there), `src/import/take-new.ts` (what a person ticks to take instead of theirs), `src/import/word-diff.ts` (the words that differ between two texts), `src/import/apply-import-plan.ts`, `src/import/names-index.ts` (what an import says of each name, what links to it and whose text speaks of it), `src/import/export-world.ts` (the keel envelope). The room's review: `src/middle/import-review.ts` (choices and counts), `src/middle/import-pairs.ts` (both texts of what stays, and the ticks), `src/middle/import-names.ts` (the names).
 - `src/changelog/changelog.data.ts`: the ONE edit surface for the public changelog; `src/changelog/render-changelog.ts` renders it.
 - `src/styles/atlas.css`: one stylesheet. Sentence case throughout.
-- `src/app.ts` (the app: boot-time `reconcileBrowserHome`, then activation), `src/core/activation-chain.ts` (ONE serializer for every flow that opens, closes or sets the active store), `src/main.ts` (boot).
+- `src/app.ts` (the app: boot-time `reconcileBrowserHome`, then activation), `src/core/activation-chain.ts` (ONE serializer for every flow that opens, closes or sets the active store), `src/core/drive-first.ts` (the desktop app: a folder's drive is asked before its open takes a place on the chain, conv. 207), `src/main.ts` (boot).
 
 ## tests
 

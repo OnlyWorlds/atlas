@@ -110,12 +110,12 @@ describe('the lore (1.76)', () => {
   });
 });
 
-// schema-dist's room profile (profiles/room.fixture.json, copied whole at v0.34.1-dist.131, 48 cases): the cases
+// schema-dist's room profile (profiles/room.fixture.json, copied whole at v0.34.1-dist.173): the cases
 // every reader of the room answers, run against the SDK's rule (1.77): a repin that moves it goes red.
 import roomFixture from '../fixtures/room.fixture.json';
 import { ROOM_PAIRS } from '@onlyworlds/sdk';
 
-describe("the room profile's cases (dist.131)", () => {
+describe("the room profile's cases (dist.173)", () => {
   it('holds the profile pairs, no more, no less', () => {
     const want = roomFixture.pairs.map(p => `${p.type}/${p.supertype}`).sort();
     expect(ROOM_PAIRS.map(p => `${p.type}/${p.supertype}`).sort()).toEqual(want);

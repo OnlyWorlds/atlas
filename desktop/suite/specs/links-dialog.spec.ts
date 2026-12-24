@@ -76,6 +76,20 @@ test('links: http, https and mailto leave for the person\'s browser; every other
   } finally { await app.close().catch(() => app.kill()); }
 });
 
+test('a link to the web in the app\'s own window, to an address that does not resolve, leaves for the browser and the page stays', async () => {
+  const app = await launchApp();
+  try {
+    const before = app.page.url();
+    for (const url of ['http://no-such-host.invalid/a', 'https://no-such-host.invalid/b']) {
+      await app.page.evaluate((u) => { const a = document.createElement('a'); a.href = u; document.body.appendChild(a); a.click(); a.remove(); }, url);
+      await sleep(1500);
+    }
+    expect(app.page.url()).toBe(before);
+    expect(await app.page.evaluate(() => Boolean((window as any).__atlasTestApi))).toBe(true);
+    expect(readFileSync(join(app.dataDir, 'opened.log'), 'utf8').split(/\r?\n/).filter(Boolean)).toEqual(['http://no-such-host.invalid/a', 'https://no-such-host.invalid/b']);
+  } finally { await app.close().catch(() => app.kill()); }
+});
+
 test('an element\'s file (a[download] to the file host) does not replace the app\'s page', async () => {
   const app = await launchApp();
   try {

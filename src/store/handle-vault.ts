@@ -125,6 +125,17 @@ export async function loadHandle(handleKey: string): Promise<FileSystemDirectory
   }
 }
 
+/** The desktop app: the token kept for a folder, which names that one stored folder. Undefined for any other handle. */
+export async function storedTokenOf(handleKey: string): Promise<string | undefined> {
+  const conn = await db();
+  try {
+    const stored = await idbGet<unknown>(conn, HANDLE_VAULT_STORE, handleKey);
+    return typeof stored === 'string' ? stored : undefined;
+  } finally {
+    conn.close();
+  }
+}
+
 /**
  * Remove a handle from the vault. Used when a world is deleted from the registry.
  */

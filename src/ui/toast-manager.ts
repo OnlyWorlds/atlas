@@ -26,6 +26,8 @@ export const ACCOUNT_WORLDS_LISTED = 'account-worlds-listed';
 export interface ToastAction {
   label: string;
   run: () => void | Promise<void>;
+  /** Said more quietly than the actions beside it: the way out, not the way on. */
+  quiet?: boolean;
 }
 
 export interface ToastOptions {
@@ -154,7 +156,7 @@ export class ToastManager {
     for (const t of live) {
       t.message = message;
       const el = document.getElementById(t.id)?.querySelector('.ow-toast-message');
-      if (el) el.textContent = message;
+      if (el && el.textContent !== message) el.textContent = message; // written anew, an alert is read out again
     }
     return live.length > 0;
   }
@@ -260,7 +262,7 @@ export class ToastManager {
     for (const action of actions) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'atlas-btn-ghost ow-toast-action';
+      btn.className = `atlas-btn-ghost ow-toast-action${action.quiet ? ' ow-toast-action-quiet' : ''}`;
       btn.textContent = action.label;
       btn.addEventListener('click', () => {
         // Run FIRST, inside the click: a permission request needs the gesture.

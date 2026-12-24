@@ -175,7 +175,7 @@ export class CreateWorldModal extends BaseModal {
         // A refusal (no home folder, no permission) reads as itself; the rest
         // is worded.
         console.warn('[create-world] create failed:', err);
-        this.showError(errorBox, problemFor(err, { inline: true, doing: 'creating the world', where }).sentence);
+        this.showError(errorBox, problemFor(err, { inline: true, doing: 'creating the world', where, folder: 'home' }).sentence);
         submitBtn.disabled = false;
         submitBtn.textContent = 'Create';
         cancelBtn.hidden = false;

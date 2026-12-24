@@ -12,7 +12,7 @@ import { OwSignInError } from '@onlyworlds/sdk';
 import type { SignInOutcome } from '../sync/onlyworlds-sign-in';
 import { signInCallbackLine } from '../sync/onlyworlds-sign-in';
 import { keepSignIn } from '../sync/after-sign-in';
-import { enqueueActivationTask } from '../core/activation-chain';
+import { opensSettled } from '../core/activation-chain';
 import { restoreParkedLanding } from '../core/open-landing';
 import { getState } from '../core/state';
 import { navigate, parseHash, settingsHash } from '../core/router';
@@ -63,7 +63,7 @@ export async function applySignInOutcome(outcome: SignInOutcome, toasts: ToastMa
   // Make online belongs to one world: only once that world is the active one (R6).
   // A folder whose permission lapsed over the round trip does not reopen by
   // itself (boot asks quietly): then the person is told.
-  await enqueueActivationTask(async () => {});
+  await opensSettled();
   const want = parseHash(resume.hash).worldId;
   if (!want || getState().active?.worldId !== want) {
     if (outcome.ok) toasts.info(MAKE_ONLINE_AGAIN_LINE, 12_000);

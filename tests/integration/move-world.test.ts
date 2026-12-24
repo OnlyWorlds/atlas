@@ -461,6 +461,20 @@ describe('the app: a close waits for a move until its commit', () => {
   beforeEach(() => { vi.stubEnv('VITE_ATLAS_SHELL', '1'); });
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
+  it('a home folder whose drive does not answer keeps recovery waiting, never the worlds behind it', async () => {
+    drive.put(`${TO}/.atlas/x.json`, '{}');
+    const move = { move_id: 'm1', to_folder_name: TO, started_at: '2026-01-01T00:00:00.000Z' };
+    patchSlice('registry', { ...getState().registry, worlds: getState().registry.worlds.map(w => (w.id === 'w1' ? { ...w, move } : w)) });
+    const never = () => new Promise<never>(() => {});
+    const real = [drive.getFileHandle, drive.getDirectoryHandle] as const;
+    [drive.getFileHandle, drive.getDirectoryHandle] = [never, never];
+    const late = new Promise(r => { setTimeout(() => r('still waiting'), 4_000); });
+    expect(await Promise.race([recoverBrowserMove('w1'), late])).toBe('waiting');
+    [drive.getFileHandle, drive.getDirectoryHandle] = real;
+    expect(cur().move).toEqual(move);
+    expect(cur().where).toBe('browser');
+  });
+
   it('held from the call, before the lock wait, through the copy and the check, let go at the commit', async () => {
     const heard: string[] = [];
     let settles: Promise<void> | undefined;

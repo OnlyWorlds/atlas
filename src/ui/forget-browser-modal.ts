@@ -8,7 +8,7 @@
 import { BaseModal } from './modal-base';
 import { getState } from '../core/state';
 import { mintedTokenId } from '../registry/registry';
-import { enqueueActivationTask } from '../core/activation-chain';
+import { enqueueActivationTask, nextActivationGen } from '../core/activation-chain';
 import { awaitEviction, evictParkedStore } from '../core/active-store';
 import { releasePriorWorld } from '../setup/atlas-root-flow';
 import { detachSyncEngine } from '../sync/sync-attach';
@@ -98,6 +98,7 @@ export class ForgetBrowserModal extends BaseModal {
         const others = await enqueueActivationTask(async () => {
           const n = await otherAtlasTabs();
           if (n > 0) return n;
+          nextActivationGen(); // a world whose drive is still waited for opens no more, and writes no list back
           detachSyncEngine();
           await releasePriorWorld();
           left = true;
