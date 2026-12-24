@@ -186,6 +186,9 @@ for (const tag of ['', ' @firefox']) {
   test(`on a phone the line covers nothing: the page's fields and Home stand clear of it, and never move under a finger${tag}`, async ({ page, browserName }) => {
     await page.setViewportSize({ width: 390, height: 664 });
     await newWorld(page);
+    // The new world's own Home opened, under its name: nothing says it again over the first page.
+    // (One look, never a waiting one: a toast leaves by itself.)
+    expect(await page.locator('.ow-toast').allTextContents()).toEqual([]);
     await make(page, 'Low Mill', 'location');
     await make(page, 'Bram Tolley', 'character');
     await expect(act(page, 'Place Bram Tolley at Low Mill')).toBeVisible();

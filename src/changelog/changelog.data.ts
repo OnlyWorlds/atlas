@@ -85,6 +85,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['layout', 'fix'],
       },
       {
+        id: 'new-world-no-toast',
+        title: 'A new world opens without a message over it',
+        body: 'Created and the world\'s name used to come up in the corner, where on a phone it covered the first page\'s Create. The page that opens already says the name.',
+        tags: ['layout'],
+      },
+      {
         id: 'picture-names-open',
         title: 'A name in the picture opens too',
         body: 'In the picture beside an element, only the round marks took a press. Their names now do the same, with the same menu, and a drag that starts on a name still moves the picture.',
