@@ -72,6 +72,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'When a world would not open and the one you came from could not be read either, Atlas said another tab may have it. Now it says that only when one does; a folder or a drive that cannot be reached is said as that, with a way to try again.',
         tags: ['folders', 'fix'],
       },
+      {
+        id: 'search-enter-says',
+        title: 'A search says what Enter is waiting for',
+        body: 'Type Skerrow church where a Skerrow churchyard stands, and Enter did nothing and said nothing. Now it says: press the one you mean, or New Location.',
+        tags: ['editor', 'maps'],
+      },
     ],
   },
   {

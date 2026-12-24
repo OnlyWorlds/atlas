@@ -78,6 +78,23 @@ describe('the question', () => {
     expect(rows.slice(4).map(r => [r.type, r.name ?? r.element_id])).toEqual([['location', 'Beck Side'], ['pin', 'pin901']]);
     expect(rows[5].element_id).toBe(rows[4].id);
   });
+  it('Enter on a part of a name that stands says what to press, once, till the next letter', async () => {
+    const rows: any[] = [{ id: M, type: 'map', name: 'm' }, el(1, 'location', { name: 'Skerrow churchyard' })];
+    world(A, [...rows]); tabs(); const s = fakeStore(rows); setActiveStore(s as never);
+    void putLocationAt({ mapId: M, worldId: A } as never, { x: 5, y: 5 }, { width: 10, height: 10 }, toasts);
+    await wait();
+    const lines = () => [...document.querySelectorAll('.atlas-picker-empty')].map(e => e.textContent);
+    enter(type('Skerrow church')); enter(type('Skerrow church')); enter(document.querySelector<HTMLElement>('[data-role="picker-search"]')!);
+    expect(lines()).toEqual(['Press the one you mean, or New Location.']);
+    expect(document.querySelectorAll('.atlas-picker-row')).toHaveLength(1);
+    expect(s.createElement).not.toHaveBeenCalled();
+    type('Skerrow churc');
+    expect(lines()).toEqual([]);
+    void pickElement({ title: 't' }); await wait();
+    const search = [...document.querySelectorAll<HTMLInputElement>('[data-role="picker-search"]')].pop()!;
+    search.value = 'yard'; search.dispatchEvent(new Event('input', { bubbles: true })); enter(search);
+    expect(lines()).toEqual(['Press the one you mean.']); // a search that makes nothing names no such press
+  });
   it('one left out is said also while others hold the name typed', async () => {
     const rows: any[] = [{ id: M, type: 'map', name: 'm' }, el(1, 'location', { name: 'Skerrow' }), el(2, 'location', { name: 'Skerrow mill' }), el(3, 'pin', { map_id: M, element_id: el(1, 'x').id, x: 1, y: 1 })];
     world(A, [...rows]); tabs(); setActiveStore(fakeStore(rows) as never);

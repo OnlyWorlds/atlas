@@ -157,6 +157,7 @@ class ElementPickerModal extends BaseModal {
       if (meant.length === 1) { e.preventDefault(); this.take(meant[0]); }
       // One of that name who is left out here is no reason to make a second.
       else if (this.items.length === 0 && !this.leftOut()) { e.preventDefault(); body.querySelector<HTMLElement>('[data-action="picker-create"]')?.click(); }
+      else this.sayWhatEnterNeeds();
     });
 
     // Type strip — hidden if restrictToType is set.
@@ -273,6 +274,17 @@ class ElementPickerModal extends BaseModal {
 
   private outWords(out: Element): string {
     return `"${nameOrUnnamed(out)}" ${this.opts.already ?? 'is in this world, but cannot be picked here.'}`;
+  }
+
+  /** The name typed is part of others' names, or several bear it: Enter can't choose, and says so. The next letter takes the line away. */
+  private sayWhatEnterNeeds(): void {
+    if (this.items.length === 0 || this.listEl.querySelector('.is-beside')) return;
+    const line = document.createElement('div');
+    line.className = 'atlas-picker-empty is-beside';
+    line.setAttribute('role', 'status');
+    line.textContent = `Press the one you mean${this.opts.create ? `, or ${this.opts.create.label}` : ''}.`;
+    this.listEl.prepend(line);
+    this.listEl.scrollTop = 0;
   }
 
   private take(el: Element): void {
