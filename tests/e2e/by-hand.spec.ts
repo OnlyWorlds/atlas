@@ -328,7 +328,7 @@ for (const tag of ['', ' @firefox']) {
     for (const [type, name] of [['object', 'A lantern'], ['character', 'Ada Reed'], ['map', 'The fen']]) {
       // By the keys alone, from the page itself, as somebody who hears it does.
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      await page.keyboard.press('Control+e');
+      await page.keyboard.press('ControlOrMeta+e');
       await modal.locator(`.atlas-create-type-btn[data-type="${type}"]`).click();
       await modal.locator('input[name="element-name"]').fill(name);
       await page.keyboard.press('Enter');
@@ -382,7 +382,7 @@ for (const tag of ['', ' @firefox']) {
     // The other road: from the page itself the name has the focus, and nothing is said beside it.
     await page.evaluate(() => (document.activeElement as HTMLElement).blur());
     await expect(said).toHaveCount(0); // it leaves by itself
-    await page.keyboard.press('Control+e');
+    await page.keyboard.press('ControlOrMeta+e');
     await modal.locator('input[name="element-name"]').fill('A lantern');
     await page.keyboard.press('Enter');
     await expect(heading(page)).toHaveText('A lantern');

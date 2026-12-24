@@ -1316,6 +1316,8 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   let dragActive = false;
   let dragOriginX = 0;
   let dragOriginY = 0;
+  let dragLastX = 0;
+  let dragLastY = 0;
   let dragMoved = false;
   let suppressNextClick = false;
 
@@ -1364,6 +1366,8 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     dragMoved = false;
     dragOriginX = e.clientX;
     dragOriginY = e.clientY;
+    dragLastX = e.clientX;
+    dragLastY = e.clientY;
     host.style.cursor = 'grabbing';
   });
   const onDocMouseMove = (e: MouseEvent): void => {
@@ -1371,11 +1375,14 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     const dx = e.clientX - dragOriginX;
     const dy = e.clientY - dragOriginY;
     if (!dragMoved && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) dragMoved = true;
+    // By the pointer's own place, never `movementX`: an engine may report 0 or screen pixels there.
     if (dragMoved) {
-      userTx += e.movementX;
-      userTy += e.movementY;
+      userTx += e.clientX - dragLastX;
+      userTy += e.clientY - dragLastY;
       paintFromState();
     }
+    dragLastX = e.clientX;
+    dragLastY = e.clientY;
   };
   const onDocMouseUp = (): void => {
     if (!dragActive) return;
