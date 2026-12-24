@@ -62,14 +62,14 @@ export const CHANGELOG: ChangelogRelease[] = [
     entries: [
       {
         id: 'place-everyone',
-        title: 'Everybody you make is offered a Location',
-        body: 'Atlas used to offer to place only the first person of a world. Now each Character you make by hand is offered the Location you last made or last used, one press a head, with Another Location beside it. After the press the Location says who it lists. The × leaves that one person without a Location, and Stop offering Locations in this world ends the offers there; Settings brings them back.',
+        title: 'Not only the first person is offered a Location',
+        body: 'Atlas used to offer to place only the first person of a world. Now each Character you make with New, or with the + on Home, is offered the Location you last made or last used, one press a head, with Another Location beside it. After the press the Location says who it lists. The × leaves that one person without a Location, and Stop offering Locations in this world ends the offers there; Settings brings them back.',
         tags: ['onboarding', 'editor'],
       },
       {
         id: 'start-with-one-person',
         title: 'Start a world with one name',
-        body: 'A new world\'s first page asked for a story and nothing else. Under it there is now a field for one person\'s name: Create makes them a Character and opens their page.',
+        body: 'A new world\'s first page offered a story, or something to bring in. Between them there is now a field for one person\'s name: Create makes them a Character and opens their page.',
         tags: ['onboarding', 'home'],
       },
       {
@@ -87,7 +87,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'new-world-no-toast',
         title: 'No message says what you can already see',
-        body: 'Created and a name used to come up in the corner for each world and element you made, and on a phone it covered the page. It is gone where the new page opens, or its square stands on Home. It still comes where you stay in another room, and when the name already appears in your stories, unlinked.',
+        body: 'Created and a name used to come up in the corner when you made a world, or an element with New, and on a phone it covered the page. It is gone where the new page opens, or its square stands on Home. It still comes where you stay in another room, and when the name already appears in your stories, unlinked.',
         tags: ['layout'],
       },
       {
@@ -111,7 +111,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'import-add-to-yours',
         title: 'An import offers the worlds you have',
-        body: 'With no world open, an import could only become a new world, so the second part of a story made a second world with everybody in it again. Under that choice there are now the worlds you opened last: press one and it opens, with the same import ready to be added to it.',
+        body: 'With no world open, an import became a new world unless it carried the id of one you have, so the second part of a story made a second world with everybody in it again. Under that choice there are now the worlds you opened last: press one and it opens, with the same import ready to be added to it.',
         tags: ['import'],
       },
     ],
