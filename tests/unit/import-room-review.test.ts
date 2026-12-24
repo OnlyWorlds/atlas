@@ -68,6 +68,12 @@ describe('where an import goes', () => {
     expect(words('[data-action="import"]')).toEqual(['Create world']);
   });
 
+  it('counts the types it holds, not the empty lists a saved file carries', () => {
+    open(OSTE); mount();
+    load({ World: { name: 'Else' }, Character: [{ name: 'Dirk' }, { name: 'Ada' }], Species: [], Location: [{ name: 'Mill' }], Zone: [] });
+    expect(words('.atlas-import-summary-meta')).toEqual(['3 elements · 2 types']);
+  });
+
   it('with no match, as before: a world is new, and so is a list for a person who came to bring in a world', () => {
     open(OSTE); markBringInAsWorld(); mount();
     load({ Character: [{ name: 'Dirk' }] });

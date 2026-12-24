@@ -674,7 +674,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const issues = validatePayload(parsed, mode === 'merge' && mergeTargetIsActive ? activeElements() : [],
       record => (plan.outcomes.get(record)?.action ?? 'insert') === 'insert');
     const r = plan.report;
-    const typeCount = parsed.byType.size;
+    // A file from Save to file lists every type, the empty ones too.
+    const typeCount = [...parsed.byType.values()].filter(list => list.length > 0).length;
 
     const isFull = parsed.format === 'full-world';
     const mergeFirst = !isFull || secondBatch();
@@ -693,7 +694,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
         <div class="atlas-import-contents" data-role="names"></div>
 
           ${idMatch ? `
-            <p class="atlas-import-warn"><span class="material-symbols-outlined">info</span> A world with this id already exists here as <b><bdi>${escapeText(idMatch.name)}</bdi></b>. Update it, or bring this in as a separate copy.</p>
+            <p class="atlas-import-warn"><span class="material-symbols-outlined">info</span> <span>A world with this id already exists here as <b><bdi>${escapeText(idMatch.name)}</bdi></b>. Update it, or bring this in as a separate copy.</span></p>
           ` : ''}
           <div class="atlas-import-mode" data-role="mode">
             ${idMatch ? `
@@ -831,9 +832,9 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       if (!hasFolderMode()) requestPersistOnFirstBrowserWorld(line => toasts.info(line, 10_000));
       const { askWhere } = await import('../ui/where-choice');
       const asked = await askWhere({
-        title: 'Import as a new world',
-        action: 'Import',
-        purpose: 'Importing as a new world makes a new world folder.',
+        title: 'Create world',
+        action: 'Create world',
+        purpose: 'Creating a world makes a new world folder.',
         toasts,
       });
       if (!asked || !parsed || importing) return;

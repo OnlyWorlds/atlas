@@ -78,6 +78,7 @@ import { keptSetOf } from '../sync/sync-attach';
 import { keepSafeStrand } from './keepsafe-strand';
 import { homeScrollKeeper, type HomeDraw } from './home-scroll';
 import { appWords } from '../core/app-words';
+import { isNarrowSidebar, openDrawer } from '../layout/narrow-layout';
 
 const CONTENT_ELEMENT_TYPES: ElementType[] = [
   'character', 'location', 'institution', 'object', 'event', 'narrative',
@@ -706,6 +707,8 @@ function buildStatline(counts: Map<string, number>): HTMLElement {
       } else {
         patchSlice('ui', { ...ui, elementFilters: new Set(types) });
       }
+      // Where the list is a drawer it is shut, and the press would show nothing.
+      if (isNarrowSidebar()) openDrawer('sidebar');
     };
     // One item per segment; every item but the last ends with its separator.
     const addItem = (seg: HTMLElement) => {

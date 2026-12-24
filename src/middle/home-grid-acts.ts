@@ -14,7 +14,8 @@
  *   A mouse or pen drag past 4 px lifts the square and drops on the lit
  *   square under the pointer (a line pair too, at once), or springs back.
  *   Touch never drags: the page's scroll owns it, and two presses serve.
- *   Ctrl or Cmd and a press opens the element, as in the Web.
+ *   Ctrl or Cmd and a press opens the element, as in the Web, and so does a
+ *   double press, unless its first press said or wrote a link.
  *
  *   The grid is one Tab stop: arrows move by the grid as drawn, skipping an
  *   empty column to the next square that way; once a square is selected
@@ -32,6 +33,8 @@ export interface ActsOptions {
   worldId: string;
   /** The squares `id` can be dropped on (P4, P5, P8 already applied). */
   targetsOf(id: string): string[];
+  /** The squares a link already joins to `id`: they stay as they are while it is selected, and the lit ones are the offer. */
+  linkedTo(id: string): string[];
   /** What a drop of `from` on the lit `to` would write: its promise, and whether one square holds the other. */
   writeOf(from: string, to: string): { promise: string; holds: boolean } | null;
   /** The sentence for a pair the table offers no link for at all ("Mira and Ilse cannot be linked by placing"), else null. */
@@ -103,10 +106,12 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
   const paint = (): void => {
     const sel = selectedIn(opts.worldId);
     const lit = new Set(sel ? opts.targetsOf(sel) : []);
+    const linked = new Set(sel ? opts.linkedTo(sel) : []);
     notes.innerHTML = '';
     cells.forEach((c, i) => {
       c.el.classList.toggle('is-selected', c.id === sel);
       c.el.classList.toggle('is-target', lit.has(c.id));
+      c.el.classList.toggle('is-linked', linked.has(c.id));
       c.el.classList.toggle('is-pending', !!pending && pending.worldId === opts.worldId && pending.to === c.id);
       c.el.setAttribute('aria-pressed', String(c.id === sel));
       const promise = sel && lit.has(c.id) ? opts.writeOf(sel, c.id)?.promise : null;
@@ -118,6 +123,11 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
         c.el.setAttribute('aria-describedby', note.id);
       } else c.el.removeAttribute('aria-describedby');
     });
+    // Its own lines stand out, so the lit squares do not read as the linked ones.
+    for (const line of host.querySelectorAll('[data-ends]')) {
+      const ends = line.getAttribute('data-ends')!.split(' ');
+      line.classList.toggle('is-own', !!sel && ends.includes(sel) && ends.some(id => linked.has(id)));
+    }
     host.classList.toggle('has-selection', !!sel);
   };
   const roving = (): void => {
@@ -234,7 +244,16 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     if (ok) opts.drop(d.id, to!);
     else if (no) speak(no);
   };
+  /** What was selected when the first press of a double press came. */
+  let heldBefore: string | null = null;
+  const onDouble = (e: MouseEvent): void => {
+    const id = (e.target as HTMLElement).closest<HTMLElement>('[data-grid-id]')?.getAttribute('data-grid-id');
+    if (!id || e.ctrlKey || e.metaKey) return;
+    if (heldBefore && heldBefore !== id && opts.targetsOf(heldBefore).includes(id)) return;
+    opts.open(id);
+  };
   const onClick = (e: MouseEvent): void => {
+    if (e.detail <= 1) heldBefore = selectedIn(opts.worldId);
     if (swallowClick) { swallowClick = false; return; }
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-grid-id]');
     if (!el || !host.contains(el)) { if (selectedIn(opts.worldId)) select(null); return; }
@@ -307,6 +326,7 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
   host.addEventListener('pointerup', endDrag);
   host.addEventListener('pointercancel', endDrag);
   host.addEventListener('click', onClick);
+  host.addEventListener('dblclick', onDouble);
   host.addEventListener('keydown', onKey);
   return () => {
     host.removeEventListener('pointerdown', onPointerDown);
@@ -314,6 +334,7 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     host.removeEventListener('pointerup', endDrag);
     host.removeEventListener('pointercancel', endDrag);
     host.removeEventListener('click', onClick);
+    host.removeEventListener('dblclick', onDouble);
     host.removeEventListener('keydown', onKey);
     notes.remove();
   };

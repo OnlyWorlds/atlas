@@ -433,6 +433,7 @@ function wireActs(host: HTMLElement, worldId: string, input: Input, section: HTM
   return wireGridActs(host, {
     worldId,
     targetsOf: id => targetsOf(id, input, worldId),
+    linkedTo: id => input.linkedTo(id),
     writeOf: (from, to) => {
       const w = writeBetween(from, to);
       return w ? { promise: promiseFor(w, el(w.on), el(w.target)), holds: w.holds } : null;

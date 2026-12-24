@@ -39,6 +39,7 @@ function acts(host: HTMLElement, over: Partial<ActsOptions> = {}) {
   const unwire = wireGridActs(host, {
     worldId: 'w',
     targetsOf: id => targets[id] ?? [],
+    linkedTo: () => [],
     writeOf: (from, to) => to === 'Harbour' ? { promise: `${from} will be in ${to}`, holds: true }
       : to === 'Founding' ? { promise: `${to} will list ${from}`, holds: false } : null,
     cannotLink: (a, b) => a !== b && ['Mira', 'Ilse'].includes(a) && ['Mira', 'Ilse'].includes(b) ? `${a} and ${b} cannot be linked by placing` : null,
@@ -182,5 +183,40 @@ describe('Tab while a square is held', () => {
     expect(cell(host, 'Mira').hasAttribute('aria-describedby')).toBe(false);
     key(cell(host, 'Mira'), 'Escape');
     expect(cell(host, 'Harbour').hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  /** A double press as a browser sends it: two clicks counted, then the double. */
+  const twice = (el: HTMLElement): void => {
+    for (const detail of [1, 2]) el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+    el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
+  };
+
+  it('a double press opens the element, whoever was selected, unless its first press spoke of a link', () => {
+    const host = grid([...squares, { id: 'Ilse', line: 1, pos: 0 }]);
+    const opened: string[] = [];
+    const { drops } = acts(host, { open: id => { opened.push(id); } });
+    twice(cell(host, 'Mira'));
+    twice(cell(host, 'Ilse'));
+    expect(opened).toEqual(['Mira', 'Ilse']);
+    key(cell(host, 'Mira'), 'Enter');
+    twice(cell(host, 'Ilse'));
+    expect(opened).toEqual(['Mira', 'Ilse', 'Ilse']);
+    expect(drops).toEqual([]);
+    key(cell(host, 'Mira'), 'Enter');
+    twice(cell(host, 'Founding')); // said, then written, as two presses always did
+    expect(opened.length).toBe(3);
+    expect(drops).toEqual([['Mira', 'Founding']]);
+  });
+
+  it('whom the selected one is linked to is marked, and only the lines between them', () => {
+    const host = grid([...squares, { id: 'Ilse', line: 1, pos: 0 }]);
+    host.insertAdjacentHTML('afterbegin', '<svg><path data-ends="Ilse Mira"/><path data-ends="Ilse Founding"/><path data-ends="Harbour Mira"/></svg>');
+    acts(host, { linkedTo: id => (id === 'Mira' ? ['Ilse'] : []) });
+    key(cell(host, 'Mira'), 'Enter');
+    expect([...host.querySelectorAll('.is-linked')].map(e => e.getAttribute('data-grid-id'))).toEqual(['Ilse']);
+    // Harbour stands above Mira in a stack, and no link joins them: its line is not hers.
+    expect([...host.querySelectorAll('.is-own')].map(e => e.getAttribute('data-ends'))).toEqual(['Ilse Mira']);
+    key(cell(host, 'Mira'), 'Escape');
+    expect(host.querySelector('.is-linked, .is-own')).toBeNull();
   });
 });

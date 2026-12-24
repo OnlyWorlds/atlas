@@ -37,6 +37,8 @@ export interface GridInput {
   grid: (perLine: number) => Grid;
   names: { nameOf(id: string): string; typeOf(id: string): string; isLoose(id: string): boolean };
   count: number;
+  /** Whom a link joins to this one, either way, a place that holds it included. */
+  linkedTo(id: string): string[];
   /** The picture's element ids. */
   ids: string[];
   /** Rows the strand's block takes (0: no block), and how many squares are pinned in it. */
@@ -96,6 +98,7 @@ export function gridInput(lore: readonly Element[], all: readonly Element[], pin
       isLoose: id => loose.has(id),
     },
     count: nodes.length,
+    linkedTo: id => [...new Set(graph.edges.flatMap(e => (e.source === id ? [e.target] : e.target === id ? [e.source] : [])))].filter(x => x !== id),
     ids: nodes.map(n => n.id),
     blockRows,
     pinned: pinnedNow.size,
