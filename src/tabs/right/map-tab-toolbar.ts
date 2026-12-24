@@ -14,6 +14,7 @@ import { getState, patchSlice } from '../../core/state';
 import { worldIsViewOnly } from '../../core/view-only';
 import { navigate, elementHash } from '../../core/router';
 import { mapTabCache } from './map-tab-cache';
+import { buildLayerSwitch, buildPutLocation, layerHidden, putLocation, setLayerHidden } from './map-layer-switches';
 import { toggleVisualSettingsPopover } from './map-visual-settings-popover';
 import { startDrawing, getActiveDraft, cancelDrawing } from './zone-drawing';
 import { markEscapeOwned } from '../../core/escape-mark';
@@ -23,6 +24,7 @@ export interface CanvasToolbarRefs {
   settingsBtn: HTMLButtonElement;
   drawPolygonBtn: HTMLButtonElement;
   drawLineBtn: HTMLButtonElement;
+  putLocationBtn: HTMLButtonElement;
   toggleZonesBtn: HTMLButtonElement;
   togglePinsBtn: HTMLButtonElement;
   fitToImageBtn: HTMLButtonElement;
@@ -45,22 +47,11 @@ export function buildCanvasToolbar(): CanvasToolbarRefs {
   const settingsBtn = makeButton('settings', 'Map visual settings', 'map-visual-settings');
   const drawPolygonBtn = makeButton('hexagon', 'Draw polygon zone', 'draw-polygon');
   const drawLineBtn = makeButton('show_chart', 'Draw line zone', 'draw-line');
-  // Visibility toggles show the SUBJECT (zones / pins), not an identical eye
-  // pair (Titus, 2026-07-19: "identical icons — a bit confusing"). Hidden
-  // state = a small slash-eye badge + dimmed button, wired below.
-  const toggleZonesBtn = makeButton('pentagon', 'Show/hide zones', 'toggle-zones-visibility');
-  const togglePinsBtn = makeButton('location_on', 'Show/hide pins', 'toggle-pins-visibility');
+  // What is on the map decides these three (map-layer-switches.ts).
+  const putLocationBtn = buildPutLocation();
+  const toggleZonesBtn = buildLayerSwitch('zones');
+  const togglePinsBtn = buildLayerSwitch('pins');
   const fitToImageBtn = makeButton('fit_screen', 'Fit map to image', 'fit-to-image');
-
-  togglePinsBtn.classList.add('atlas-map-toolbar-pins-btn');
-  toggleZonesBtn.classList.add('atlas-map-toolbar-zones-btn');
-  for (const b of [toggleZonesBtn, togglePinsBtn]) {
-    const badge = document.createElement('span');
-    badge.className = 'material-symbols-outlined atlas-map-toolbar-eyeoff';
-    badge.textContent = 'visibility_off';
-    badge.hidden = true;
-    b.appendChild(badge);
-  }
 
   // Right-side zones dropdown (ZC9). Anchored right via margin-left:auto on
   // the spacer below. The button itself shows a count badge of how many
@@ -105,6 +96,7 @@ export function buildCanvasToolbar(): CanvasToolbarRefs {
   root.append(
     settingsBtn,
     divider(),
+    putLocationBtn,
     toggleZonesBtn,
     togglePinsBtn,
     ...making,
@@ -119,6 +111,7 @@ export function buildCanvasToolbar(): CanvasToolbarRefs {
     settingsBtn,
     drawPolygonBtn,
     drawLineBtn,
+    putLocationBtn,
     toggleZonesBtn,
     togglePinsBtn,
     fitToImageBtn,
@@ -144,30 +137,15 @@ export function wireCanvasToolbar(
     if (e) toggleVisualSettingsPopover(e, refs.settingsBtn);
   });
 
-  // Visibility toggles (transient, not persisted to prefs). State held in
-  // the button's `is-active` class; default = visible (button not active).
-  // Hidden state = is-active class (dims the subject glyph via CSS) + the
-  // small slash-eye badge. The subject glyph itself never swaps.
-  const setHiddenLook = (btn: HTMLButtonElement, hidden: boolean): void => {
-    btn.classList.toggle('is-active', hidden);
-    const badge = btn.querySelector<HTMLElement>('.atlas-map-toolbar-eyeoff');
-    if (badge) badge.hidden = !hidden;
-  };
-
-  refs.toggleZonesBtn.addEventListener('click', () => {
+  for (const [btn, layer] of [[refs.toggleZonesBtn, 'zones'], [refs.togglePinsBtn, 'pins']] as const) {
+    btn.addEventListener('click', () => {
+      const e = mapTabCache.get(mapId);
+      if (e) setLayerHidden(e, layer, !layerHidden(e, layer));
+    });
+  }
+  refs.putLocationBtn.addEventListener('click', () => {
     const e = mapTabCache.get(mapId);
-    if (!e?.zoneOverlay) return;
-    const wasVisible = e.zoneOverlay.isLayerVisible();
-    e.zoneOverlay.setLayerVisible(!wasVisible);
-    setHiddenLook(refs.toggleZonesBtn, wasVisible);
-  });
-
-  refs.togglePinsBtn.addEventListener('click', () => {
-    const e = mapTabCache.get(mapId);
-    if (!e) return;
-    const nextHidden = !refs.togglePinsBtn.classList.contains('is-active');
-    e.manager.setPinsLayerVisible(!nextHidden);
-    setHiddenLook(refs.togglePinsBtn, nextHidden);
+    if (e) void putLocation(e, toasts);
   });
 
   refs.fitToImageBtn.addEventListener('click', () => {

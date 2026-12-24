@@ -14,7 +14,7 @@ const cases = fixture.cases as unknown as { name: string; elements: Element[]; w
 const set = (ids: readonly (string | null)[]): string[] => [...new Set(ids.filter((x): x is string => x !== null))].sort();
 
 function shown(v: FamilyView, character: string): Want {
-  const rest = (half: boolean): string[] => set(v.rest.filter(g => g.label.startsWith('Half') === half).flatMap(g => g.cards.map(c => c.id)));
+  const rest = (half: boolean): string[] => set(v.rest.filter(g => g.half === half).flatMap(g => g.cards.map(c => c.id)));
   return {
     character,
     parents: set(v.parents.map(p => p.id)),

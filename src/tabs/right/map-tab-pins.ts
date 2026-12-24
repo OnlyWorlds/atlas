@@ -20,6 +20,7 @@ import { getEffectiveMapPrefs } from '../../core/map-view-prefs';
 import type { PinLabels } from '../../core/map-view-prefs';
 import { medianNearestNeighbour, pinScaleForSpacing, scheduleLabelDensity } from './map-label-density';
 import { refreshSubmapDoor, refreshUpButton, SUBMAP_PIN_HINT } from './map-submap-door';
+import { noteLayer, setLayerHidden } from './map-layer-switches';
 import { mapZoneDate, pinShownOnMap, revealOnMap } from './map-date-bar';
 // view-only-ok: its updatePin calls are the Leaflet manager's, a redraw, not a store write (conv. 149).
 
@@ -105,6 +106,7 @@ export function syncPins(entry: MapTabCacheEntry): void {
   applyPinScale(entry);
 
   applyPinDates(entry, allMinePins, minePins, byId, prefs);
+  noteLayer(entry, 'pins', allMinePins.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y)).length);
 }
 
 /**
@@ -115,7 +117,7 @@ export function syncPins(entry: MapTabCacheEntry): void {
 export function revealPinsOnMap(mapId: string, elementId: string): void {
   revealOnMap(mapId, elementId);
   const entry = mapTabCache.get(mapId);
-  if (entry) void entry.ready.then(() => refreshPinDates(entry));
+  if (entry) void entry.ready.then(() => { setLayerHidden(entry, 'pins', false); refreshPinDates(entry); });
 }
 
 /**

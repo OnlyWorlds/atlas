@@ -31,6 +31,7 @@ import { clampToCanvas, mapOnScreen } from './map-tab-pin-drag';
 import { handMarkFor } from '../../core/layout-recipe';
 import type { MapTabCacheEntry } from './map-tab-cache';
 import { revealPinsOnMap } from './map-tab-pins';
+import { setLayerHidden } from './map-layer-switches';
 import { startDrawing, placeMarkerAt, getActiveDraft, cancelDrawing } from './zone-drawing';
 import { isEditing, getEditingMapId, isMidDragSuppression } from './zone-edit-mode';
 
@@ -132,6 +133,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
       const here = patchElementsFrom(store, await store.listElements());
       patchSlice('ui', { ...getState().ui, pinPlacement: null }); // the armed placement is the old world's element: always cleared
       if (!here) return; // the world switched during the write: the push and the toast belong to the world on screen now
+      setLayerHidden(entry, 'pins', false); // one just placed is seen
       requestPushIfLinked();
       toasts.success('Pin placed');
       // (The bespoke `notifyTourPinPlaced()` call was removed: the

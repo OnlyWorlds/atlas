@@ -54,8 +54,8 @@ export interface FamilyView {
   parents: FamilyCard[];
   /** Brothers and sisters with the same parents. */
   full: FamilyCard[];
-  /** The others, by the parent they share. */
-  rest: { label: string; cards: FamilyCard[] }[];
+  /** The others, by the parent they share: `half` where each has another parent who is named, else the world has not said yet. */
+  rest: { label: string; half: boolean; cards: FamilyCard[] }[];
   unions: FamilyUnion[];
   /** Said when the Relations make this person their own ancestor. */
   loop: string | null;
@@ -167,6 +167,18 @@ function loopLine(r: Read, loop: readonly string[]): string {
   return `${steps.slice(0, -1).join(', ')}, and ${steps[steps.length - 1]}. That can't all be true.`;
 }
 
+/**
+ * Whose child a brother or sister is, where not both parents are shared: "Josiah's, with Ruth", or "Josiah's
+ * child, no other parent yet" where the world has not said. A half brother is named by both his parents, never
+ * weighed by a word. `whose`: null for a parent nobody named, '' for one the world does not show.
+ */
+function sharedLabel(whose: string | null, others: readonly (string | null)[], n: number): string {
+  const named = others.filter((p): p is string => p !== null);
+  const other = named.length ? `with ${named.join(' and ')}` : others.length ? 'the other parent not named' : 'no other parent yet';
+  if (!whose) return `The same parent, ${whose === null ? 'not named' : 'not shown here'}${named.length ? `, ${other}` : ''}`;
+  return named.length ? `${whose}, ${other}` : `${whose} ${n === 1 ? 'child' : 'children'}, ${other}`;
+}
+
 export function familyView(elements: readonly Element[], id: string, date: DateWords = String): FamilyView {
   const r = readOf(elements);
   const f = familyOfPerson(r, id);
@@ -195,20 +207,29 @@ export function familyView(elements: readonly Element[], id: string, date: DateW
     const ties = familyOfPerson(r, sib).parents.filter(p => shared.includes(p.id)).map(p => tieMarks(r, p.relations));
     return ties.length > 0 && ties.every(m => m.length > 0) ? ties[0] : [];
   };
-  const parentIds = f.parents.map(p => p.id).filter((p): p is string => p !== null);
-  const parentShort = new Map(shortNames(r, parentIds).map((n, i) => [parentIds[i], n] as const));
+  // Each group is told by its own parents: the one shared, then the other one, or that none is written yet.
+  const othersOf = (s: OwFamily['siblings'][number]): (string | null)[] => familyOfPerson(r, s.id).parents.map(p => p.id).filter(p => !s.shared.includes(p));
+  const told = unique([...f.parents.map(p => p.id), ...f.siblings.flatMap(othersOf)].filter((p): p is string => p !== null));
+  const short = new Map(shortNames(r, told).map((n, i) => [told[i], n] as const));
   const full: FamilyCard[] = [];
-  const groups = new Map<string, FamilyCard[]>();
+  const groups = new Map<string, { half: boolean; shared: string[]; others: (string | null)[]; sibs: OwFamily['siblings'] }>();
+  const called = (p: string): string => short.get(p) ?? 'someone not shown here';
   for (const s of f.siblings) {
-    const o = { down: true, marks: siblingMarks(s.id, s.shared) };
-    if (s.half === false) { full.push(card(s.id, 'brother or sister, same parents', o)); continue; }
-    const by = s.shared.filter((p): p is string => p !== null).map(p => parentShort.get(p) ?? 'someone').join(' and ') || 'the same parent';
-    const label = `${s.half ? 'Half, by' : 'Also by'} ${by}`;
-    const c = card(s.id, `${s.half ? 'half brother or sister, by' : 'brother or sister, also by'} ${by}`, o);
-    const g = groups.get(label);
-    if (g) g.push(c);
-    else groups.set(label, [c]);
+    if (s.half === false) { full.push(card(s.id, 'brother or sister, same parents', { down: true, marks: siblingMarks(s.id, s.shared) })); continue; }
+    const others = othersOf(s);
+    const key = JSON.stringify([s.half === true, [...s.shared].sort(), [...others].sort()]);
+    const g = groups.get(key);
+    if (g) { g.sibs.push(s); continue; }
+    groups.set(key, { half: s.half === true, shared: s.shared.filter((p): p is string => p !== null), others, sibs: [s] });
   }
+  const rest = [...groups.values()].map(g => {
+    const whose = g.shared.length === 0 ? null : g.shared.every(p => r.byId.has(p)) ? `${g.shared.map(called).join(' and ')}'s` : '';
+    const say = (n: number): string => sharedLabel(whose, g.others.map(p => p === null ? null : called(p)), n);
+    return {
+      label: say(g.sibs.length), half: g.half,
+      cards: g.sibs.map(s => card(s.id, `${g.half ? 'half ' : ''}brother or sister, ${say(1)}`, { down: true, marks: siblingMarks(s.id, s.shared) })),
+    };
+  });
 
   const unions = f.unions.map((u): FamilyUnion => {
     const married = u.marriages.length > 0;
@@ -234,7 +255,7 @@ export function familyView(elements: readonly Element[], id: string, date: DateW
   ].filter(Boolean).join(', ');
   return {
     me, parents, full,
-    rest: [...groups].map(([label, cards]) => ({ label, cards })),
+    rest,
     unions,
     loop: f.loop ? loopLine(r, f.loop) : null,
     empty: parents.length === 0 && unions.length === 0 && f.siblings.length === 0,

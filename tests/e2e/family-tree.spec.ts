@@ -133,6 +133,37 @@ test('a marriage from the tab names both and no actor; with no other character, 
   expect(row.actor ?? null).toBeNull();
 });
 
+test('the marriage search makes somebody who is not there yet, under the name typed, and ties them', async ({ page }) => {
+  await openWorld(page, [person('josiah', 'Josiah Tarn', 1861), person('walter', 'Walter Tarn', 1890)]);
+  await openPage(page, idOf('josiah'));
+  await tab(page).click();
+  await page.getByRole('button', { name: 'Add a marriage' }).click();
+  const picker = page.locator('[data-modal="pick-element"]');
+  await picker.locator('[data-role="picker-search"]').fill('Ellen Tarn');
+  await expect(picker.locator('.atlas-picker-list')).toContainText('No matching elements');
+  await picker.getByRole('button', { name: 'New Character' }).click();
+  const dialog = page.locator('[data-modal="create-element"]');
+  await expect(dialog.locator('input[name="element-name"]')).toHaveValue('Ellen Tarn');
+  await dialog.locator('[data-action="create"]').click();
+  await expect(card(page, 'Ellen Tarn')).toBeVisible();
+  await expect(heading(page)).toHaveText('Josiah Tarn');
+  const rows = await relations(page);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ supertype: 'Kinship', subtype: 'Marriage' });
+  expect(rows[0].characters[0]).toBe(idOf('josiah'));
+  expect(rows[0].characters).toHaveLength(2);
+});
+
+test('a child with one parent written so far hangs on a plain line, by that parent', async ({ page }) => {
+  await openWorld(page, [person('josiah', 'Josiah Tarn', 1861), person('ellen', 'Ellen Tarn', 1866), person('walter', 'Walter Tarn', 1890), person('edwin', 'Edwin Tarn', 1893), parent('josiah', ['walter', 'edwin']), parent('ellen', ['edwin'])]);
+  await openPage(page, idOf('walter'));
+  await tab(page).click();
+  await expect(page.locator('.atlas-family-rest .atlas-family-word')).toHaveText("Josiah's, with Ellen");
+  await expect(page.locator('.atlas-family-lines path').first()).toBeAttached();
+  await expect(page.locator('.atlas-family-lines .is-half')).toHaveCount(0);
+  if (process.env.TAKE_FRAMES) await page.screenshot({ path: `${process.env.TAKE_FRAMES}/tree-walter.png` });
+});
+
 test('a world that is only read says nobody is written down, and offers nothing', async ({ page }) => {
   await openWorld(page, [person('osmund', 'Osmund Ferrow'), person('rowan', 'Rowan Ferrow')]);
   await page.evaluate(async () => {

@@ -225,7 +225,7 @@ describe('the canvas gestures', () => {
     };
     const container = document.createElement('div');
     document.body.appendChild(container);
-    const entry = { mapId: MAP, manager: { getMap: () => null } } as unknown as MapTabCacheEntry;
+    const entry = { mapId: MAP, toolbar: buildCanvasToolbar().root, manager: { getMap: () => null } } as unknown as MapTabCacheEntry;
     wireMapInteractions({
       entry, manager: manager as never, container, tooltip: document.createElement('div'),
       width: 100, height: 100, mapId: MAP, toasts: fakeToasts(),

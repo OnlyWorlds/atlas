@@ -2898,6 +2898,7 @@ body.atlas-touring.atlas-tour-prezone [data-map-tab-toolbar] [data-action="zones
 /* Tour map toolbar, simplified (Titus): fit-to-image and hide-pins
    are power chrome a first-timer never needs — the whole tour, not a step. */
 body.atlas-touring [data-map-tab-toolbar] [data-action="fit-to-image"],
+body.atlas-touring [data-map-tab-toolbar] [data-action="put-location"],
 body.atlas-touring [data-map-tab-toolbar] [data-action="toggle-pins-visibility"] {
   display: none;
 }
@@ -3937,30 +3938,32 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
   cursor: crosshair !important;
 }
 
-/* Visibility toggles: hidden state dims the subject glyph and shows a small
-   slash-eye badge at the corner (2026-07-19 — the old identical-eye pair).
-   Scoped to the two visibility buttons: `.is-active` on OTHER toolbar buttons
-   is the draw-mode cyan state and must keep its look; here it means "layer
-   hidden", which wants neutral-dim, not cyan-on. */
+/* The map's switches (map-layer-switches.ts): an eye with its word, and in a pane too narrow for words the
+   small sign of what it shows. `.is-active` on OTHER toolbar buttons is the draw-mode cyan; here it means
+   "hidden", which is quiet. */
 .atlas-map-toolbar-btn { position: relative; }
-.atlas-map-toolbar-zones-btn.is-active,
-.atlas-map-toolbar-pins-btn.is-active {
-  background: rgba(var(--atlas-ink-rgb), 0.04);
-  color: var(--atlas-text-muted);
-  border-color: transparent;
+.atlas-map-toolbar-btn[hidden] { display: none; }
+.atlas-map-toolbar { container-type: inline-size; }
+.atlas-map-toolbar .atlas-map-switch { width: auto; gap: 4px; padding: 0 6px; }
+.atlas-map-switch-word, .atlas-map-put { font-size: 12px; white-space: nowrap; }
+.atlas-map-toolbar-btn .atlas-map-switch-sign { display: none; position: absolute; right: -1px; bottom: -1px; font-size: 11px; pointer-events: none; }
+.atlas-map-switch.is-active { background: rgba(var(--atlas-ink-rgb), 0.04); color: var(--atlas-text-muted); border-color: transparent; }
+.atlas-map-put { gap: 4px; padding: 2px 8px 2px 5px; border-color: rgba(var(--atlas-ink-rgb), 0.16); }
+.atlas-map-toolbar-divider:has(+ [hidden] + [hidden] + [hidden]) { display: none; }
+@container (max-width: 400px) {
+  .atlas-map-switch-word { display: none; }
+  .atlas-map-toolbar-btn .atlas-map-switch-sign { display: block; }
 }
-.atlas-map-toolbar-zones-btn.is-active .material-symbols-outlined:first-child,
-.atlas-map-toolbar-pins-btn.is-active .material-symbols-outlined:first-child {
-  opacity: 0.35;
+/* Said on the map while pins or zones are hidden: canvas chrome, the dark chip in both themes. */
+.atlas-map-hidden-line {
+  position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 600;
+  display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; border-radius: 999px;
+  background: rgba(var(--atlas-canvas-scrim-rgb), 0.85); border: 1px solid rgba(var(--atlas-canvas-ink-rgb), 0.16);
+  font-size: 12px; white-space: nowrap; color: rgba(var(--atlas-canvas-ink-rgb), 0.9); cursor: default;
 }
-.atlas-map-toolbar-eyeoff {
-  position: absolute;
-  right: -3px;
-  bottom: -3px;
-  font-size: 11px !important;
-  color: var(--atlas-text-muted);
-  pointer-events: none;
-}
+.atlas-map-has-datebar .atlas-map-hidden-line { bottom: 84px; }
+.atlas-map-hidden-show { min-height: 28px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: #22d3ee; font: inherit; cursor: pointer; }
+.atlas-map-hidden-show:hover { background: rgba(var(--atlas-canvas-ink-rgb), 0.1); }
 
 /* First-open decode hint for URL-sourced map images (2026-07-19). The
    container is the leaflet root (position: relative via leaflet.css);

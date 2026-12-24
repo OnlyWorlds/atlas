@@ -294,7 +294,11 @@ export function mountFamilyTab(opts: { pane: HTMLElement; toasts: ToastManager }
       const right = node('div', 'atlas-family-rest');
       if (view.full.length) left.append(node('span', 'atlas-family-word', 'Same parents'));
       left.append(...view.full.map(s => card(s, `sibling:${s.id}`)));
-      for (const r of view.rest) right.append(node('span', 'atlas-family-word', r.label), ...r.cards.map(s => card(s, `sibling:${s.id}`)));
+      for (const r of view.rest) right.append(node('span', 'atlas-family-word', r.label), ...r.cards.map(s => {
+        const c = card(s, `sibling:${s.id}`);
+        c.classList.toggle('is-half', r.half);
+        return c;
+      }));
       g.append(left, right);
       out.push(g);
     }
@@ -360,7 +364,7 @@ export function mountFamilyTab(opts: { pane: HTMLElement; toasts: ToastManager }
       const under = words.filter(w => w.offsetTop > (w.previousElementSibling as HTMLElement).offsetTop + (w.previousElementSibling as HTMLElement).offsetHeight - 1);
       for (const w of under) w.classList.add('is-under');
       const lines = familyLines({
-        me: box(me), parents: parents.map(box), full: full.map(box), rest: rest.map(box),
+        me: box(me), parents: parents.map(box), full: full.map(box), rest: rest.map(e => ({ ...box(e), half: e.classList.contains('is-half') })),
         unions: unions.map(u => ({ partner: box(u.partner), children: u.children.map(box) })), side,
       });
       const svg = document.createElementNS(SVG, 'svg');
@@ -409,7 +413,7 @@ export function mountFamilyTab(opts: { pane: HTMLElement; toasts: ToastManager }
     return [line, row];
   }
 
-  /** Pick the other person (or make one, where no Character is left to pick), then write the Relation. */
+  /** Pick the other person or make one (the only way where no Character is left to pick), then write the Relation. */
   async function add(kind: KinKind): Promise<void> {
     if (adding || worldIsViewOnly()) return;
     const worldId = getState().active?.worldId;
@@ -417,18 +421,19 @@ export function mountFamilyTab(opts: { pane: HTMLElement; toasts: ToastManager }
     if (!worldId || !me) return;
     const title = kind === 'marriage' ? `Who is ${nameOrUnnamed(me)} married to?` : `Pick a ${kind} of ${nameOrUnnamed(me)}`;
     const leftOut = kinLeftOut(getState().data.elements, me.id, kind);
-    if (!currentLore().some(e => e.type === 'character' && !leftOut.has(e.id))) {
+    const makeNew = (name: string): void => {
       new ElementCreateModal(toasts, {
         initialType: 'character',
+        initialName: name,
         excludeTypes: [...CONTENT_ELEMENT_TYPES, 'map' as const].filter(t => t !== 'character'),
         suppressNavigate: true,
         title: kind === 'marriage' ? `New character, married to ${nameOrUnnamed(me)}` : `New character, a ${kind} of ${nameOrUnnamed(me)}`,
         reportsOwnGesture: true,
         afterCreate: (id, type) => { if (type === 'character') void write(kind, worldId, me.id, id); },
       }).open();
-      return;
-    }
-    const other = await pickElement({ restrictToType: 'character', excludeIds: [...leftOut], title });
+    };
+    if (!currentLore().some(e => e.type === 'character' && !leftOut.has(e.id))) { makeNew(''); return; }
+    const other = await pickElement({ restrictToType: 'character', excludeIds: [...leftOut], title, create: { label: 'New Character', run: makeNew } });
     if (other) await write(kind, worldId, me.id, other.id);
   }
 
