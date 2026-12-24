@@ -269,3 +269,21 @@ for (const tag of ['', ' @firefox']) {
     await expect(nodeOf(ids['Cora Tolley'])).toHaveClass(/is-center/);
   });
 }
+
+test('the Data room says what Copy JSON is for, and of a part only that part', async ({ page }) => {
+  await newWorld(page);
+  await make(page, 'Ada Reed', 'character');
+  await make(page, 'Low Mill', 'location');
+  await page.evaluate(() => { window.location.hash = `#/w/${(window as any).__atlasTestApi.getState().active.worldId}/import`; });
+  const said = page.locator('[data-role="copy-for"]');
+  await page.locator('.atlas-room-tab[data-tab="out"]').click();
+  await expect(said).toHaveText('Paste it into a new chat, and it knows your world.');
+  await said.scrollIntoViewIfNeeded();
+  await shot(page, 'desk-chromium-11-copy');
+  await page.locator('.atlas-import-type-row input[value="location"]').uncheck();
+  await expect(said).toHaveText('Paste it into a new chat, and it knows this part of your world.');
+  await page.locator('.atlas-import-type-row input[value="location"]').check();
+  await page.setViewportSize({ width: 390, height: 664 });
+  await said.scrollIntoViewIfNeeded();
+  await shot(page, 'phone-chromium-11-copy');
+});

@@ -12254,7 +12254,10 @@ td.atlas-writing-setup-promote-count {
 .atlas-import-check input { accent-color: var(--atlas-cyan); }
 
 /* IE4: Save to file / Copy JSON side by side. */
-.atlas-import-export-actions { display: flex; gap: 8px; }
+.atlas-import-export-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* What Copy JSON is for, beside its press (1.129.0); under it where the row is narrow. */
+.atlas-import-copy { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.atlas-import-copy-for { color: var(--atlas-text-soft); font-size: 12px; }
 
 /* Import progress bar (large worlds write sequentially) */
 .atlas-import-progress {

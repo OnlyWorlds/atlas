@@ -182,6 +182,29 @@ export function jsonFaultLine(lead: string, text: string, err: unknown, pasted: 
 }
 
 /** The clipboard refused a write (no focus, or the permission is off). */
+/** Characters of JSON one chat takes in a paste and still has room to answer: some 30,000 tokens (1.129.0). */
+export const CHAT_TAKES = 100_000;
+
+/** The line beside Copy JSON: what the copy is for, true of what is ticked. Nothing ticked says nothing. */
+export function copyForLine(characters: number, ticked: number, types: number): string {
+  if (ticked === 0) return '';
+  if (characters > CHAT_TAKES) return 'This is long for one chat. Untick types to copy less.';
+  return `Paste it into a new chat, and it knows ${ticked === types ? 'your world' : 'this part of your world'}.`;
+}
+
+const lengthMemo = new WeakMap<readonly Element[], Map<ElementType, number>>();
+/** How many characters each type's elements come to as Copy JSON writes them, counted once per list (a little over: the copy leaves Atlas's own fields out). */
+function lengthsByType(elements: readonly Element[]): Map<ElementType, number> {
+  let m = lengthMemo.get(elements);
+  if (!m) {
+    m = new Map();
+    // The copy nests each element three levels deep: its lines carry that indent.
+    for (const e of elements) m.set(e.type, (m.get(e.type) ?? 0) + JSON.stringify([[[e]]], null, 2).length);
+    lengthMemo.set(elements, m);
+  }
+  return m;
+}
+
 export const CLIPBOARD_BLOCKED = import.meta.env.VITE_ATLAS_SHELL ? appWords('clip.blocked') : 'The browser did not let Atlas use the clipboard. Click in the page, then try again.';
 
 /**
@@ -812,8 +835,11 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       </div>
       <div class="atlas-import-export-actions">
         <button type="button" class="atlas-btn-primary" data-action="export">Save to file</button>
-        <button type="button" class="atlas-btn-ghost" data-action="copy-json">Copy JSON</button>
         ${outWholeFile ? '<button type="button" class="atlas-btn-ghost" data-action="download-whole">Download the whole world</button>' : ''}
+        <span class="atlas-import-copy">
+          <button type="button" class="atlas-btn-ghost" data-action="copy-json" aria-describedby="atlas-copy-for">Copy JSON</button>
+          <span class="atlas-import-copy-for" id="atlas-copy-for" data-role="copy-for"></span>
+        </span>
       </div>
     `;
     const wholeBtn = exportMount.querySelector<HTMLButtonElement>('[data-action="download-whole"]');
@@ -825,9 +851,14 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const allBox = exportMount.querySelector<HTMLInputElement>('[data-role="all"]')!;
     const exportBtn = exportMount.querySelector<HTMLButtonElement>('[data-action="export"]')!;
     const copyJsonBtn = exportMount.querySelector<HTMLButtonElement>('[data-action="copy-json"]')!;
+    // What Copy JSON is for, true of what is ticked: what a chat can take, and whether it is all of the world.
+    const copyFor = exportMount.querySelector<HTMLElement>('[data-role="copy-for"]')!;
+    const sizes = lengthsByType(activeElements());
     const updateBtnLabel = () => {
       const all = exportMount.querySelectorAll<HTMLInputElement>('.atlas-import-type-row input');
-      const checked = Array.from(all).filter(c => c.checked).length;
+      const ticked = Array.from(all).filter(c => c.checked).map(c => c.value as ElementType);
+      const checked = ticked.length;
+      copyFor.textContent = copyForLine(ticked.reduce((sum, t) => sum + (sizes.get(t) ?? 0), 0), checked, all.length);
       // Reflect the type-checkbox state on the all/none toggle.
       allBox.checked = checked === all.length;
       allBox.indeterminate = checked > 0 && checked < all.length;
@@ -839,6 +870,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     };
     exportMount.querySelectorAll<HTMLInputElement>('.atlas-import-type-row input').forEach(c =>
       c.addEventListener('change', updateBtnLabel));
+    updateBtnLabel();
     allBox.addEventListener('change', () => {
       exportMount.querySelectorAll<HTMLInputElement>('.atlas-import-type-row input')
         .forEach(c => { c.checked = allBox.checked; });

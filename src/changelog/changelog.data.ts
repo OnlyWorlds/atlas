@@ -84,6 +84,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'In the picture beside an element, only the round marks took a press. Their names now do the same, with the same menu, and a drag that starts on a name still moves the picture.',
         tags: ['web'],
       },
+      {
+        id: 'copy-json-for',
+        title: 'Copy JSON says what it is for',
+        body: 'Beside Copy JSON in the Data room a line says what to do with it: paste it into a new chat, and it knows your world. It counts what you ticked, and says so when that is too long for one chat.',
+        tags: ['data'],
+      },
     ],
   },
   {
