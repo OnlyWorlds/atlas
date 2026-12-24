@@ -203,9 +203,8 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
     await expect(hint.locator('[data-role="map-edge"]')).toHaveText('The map ends here.');
     await expect(page.locator('[data-role="picker-search"]')).toHaveCount(0);
     await shot(page, `map-edge-${size.name}`);
-    const box = (await hint.boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+    // On a phone the drawer may still be sliding in: where it comes to rest is what counts.
+    await expect.poll(async () => { const box = (await hint.boundingBox())!; return box.x >= 0 && box.x + box.width <= size.width; }).toBe(true);
     await hint.getByRole('button', { name: 'Make it taller' }).click();
     await expect.poll(async () => (await frame())[1]).toBeGreaterThan(h);
     expect((await frame())[0]).toBe(w);
