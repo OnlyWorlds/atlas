@@ -58,8 +58,20 @@ export const CHANGELOG: ChangelogRelease[] = [
   {
     version: '1.135.0',
     date: '2026-12-24',
-    theme: 'When a drive goes quiet',
+    theme: 'Where the map ends',
     entries: [
+      {
+        id: 'map-ends-here',
+        title: 'A press beside a map says where it ends, and can make it larger',
+        body: 'A pin pressed beside the map used to land on its nearest edge without a word. Now nothing is put there, and the line on the map says that it ends here. On a map without a picture, Make it taller or Make it wider gives you the room, above and to the right; what stands on it keeps its place.',
+        tags: ['maps'],
+      },
+      {
+        id: 'map-size-no-error',
+        title: 'Changing the size of a map that is open throws no error',
+        body: 'A new Height or Width was saved, and a red note about an unexpected problem came up beside it. Nothing was lost by it, and it no longer comes.',
+        tags: ['maps', 'fix'],
+      },
       {
         id: 'open-world-drive-silent',
         title: 'Another world opens when the open one\'s drive stops answering',

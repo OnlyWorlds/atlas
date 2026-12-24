@@ -26,6 +26,7 @@ import { ElementCreateModal } from '../../ui/element-create-modal';
 import { toggleGhostsAtSourcePin } from './ghost-pins';
 import { buildPinTooltipHtml } from './map-tab-tooltip';
 import { clampToCanvas, mapOnScreen } from './map-tab-pin-drag';
+import { pressedBesideMap } from './map-edge';
 import { handMarkFor } from '../../core/layout-recipe';
 import type { MapTabCacheEntry } from './map-tab-cache';
 import { revealPinsOnMap } from './map-tab-pins';
@@ -86,6 +87,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
     if (!placement) return;
     // A view-only world takes no pin (conv. 149).
     if (worldIsViewOnly()) return;
+    if (pressedBesideMap(entry, ev.point, { width, height }, toasts)) return;
     if (placement.elementId === null) {
       if (placement.mapId === entry.mapId) await putLocationAt(entry, ev.point, { width, height }, toasts);
       return;
@@ -206,6 +208,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
       return;
     }
     const point = leafletToStorage(latlng, height);
+    if (pressedBesideMap(entry, point, { width, height }, toasts)) return;
 
     const writePin = (elementId: string, elementType: string): Promise<void> => writePinAt(entry, point, { width, height }, elementId, elementType);
 
@@ -322,6 +325,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
     // DragEvent extends MouseEvent; Leaflet's mouseEventToLatLng accepts it.
     const latlng = lMap.mouseEventToLatLng(e);
     const point = leafletToStorage(latlng, height);
+    if (pressedBesideMap(entry, point, { width, height }, toasts)) return;
     try {
       const store = getActiveStore();
       if (!store) return;
