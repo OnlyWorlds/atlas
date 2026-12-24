@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { heldNames } from '../../src/import/held-names';
 import { parsePayload } from '../../src/import/parse';
 import { reconcile } from '../../src/import/reconcile';
-import { buildConvertNotesPrompt, buildWhatsNewPrompt } from '../../src/middle/import-room';
+import { buildConvertNotesPrompt, buildWhatsNewPrompt, buildWhatsNewWithCopyPrompt } from '../../src/middle/import-room';
 import type { Element } from '../../src/core/types';
 
 const el = (n: number, type: string, name: string, rest: object = {}): Element => ({ id: `abcdef00-0000-4000-8000-${String(n).padStart(12, '0')}`, type, name, ...rest }) as unknown as Element;
@@ -47,6 +47,12 @@ describe('the two prompts', () => {
       expect(p).not.toContain('Optionally add a "World" block');
     }
     expect(buildWhatsNewPrompt(held)).not.toContain('notes');
+  });
+  it('the one with the whole copy keeps names and ids, and ends in the world', () => {
+    const p = buildWhatsNewWithCopyPrompt('{"Character":[{"name":"Thea Marsh"}]}');
+    expect(p).toContain('keeps its name and its "id" exactly as written there');
+    expect(p).toContain('No "World" block');
+    expect(p.endsWith('My world as it stands:\n{"Character":[{"name":"Thea Marsh"}]}')).toBe(true);
   });
   it('with nobody here, the notes\' prompt is what it was', () => {
     const p = buildConvertNotesPrompt();

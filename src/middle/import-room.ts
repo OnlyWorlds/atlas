@@ -151,8 +151,27 @@ export function buildWhatsNewPrompt(held: string): string {
     '',
     ...promptRules('was told in this chat', true),
     ...heldSaid(held),
-    'Leave out what has not changed.',
+    'If something already here has changed, write its whole text as it should read now, with what still holds. Leave out what has not changed.',
     'Return only the JSON, nothing else: no code block around it, and no words before or after.',
+  ].join('\n');
+}
+
+/**
+ * The same question with the world itself in it, as Copy JSON gives it. The names alone cure the doubles; only
+ * a chat that sees the old text writes the new one in its place, where it else writes a note about it. Counted,
+ * six chats each: a changed text told right 6 of 6 with the copy, 2 of 6 with the names.
+ */
+export function buildWhatsNewWithCopyPrompt(copy: string): string {
+  return [
+    'More has happened in this chat since I last saved my world. Give me what is new or changed as one JSON object I can bring back into it, in this shape:',
+    '',
+    ...promptRules('was told in this chat', true),
+    'Below is my world as it stands. Whoever or whatever is in it keeps its name and its "id" exactly as written there, also where you have called it something else. For somebody already in it give only the fields that are new or changed. Leave out everybody who has not changed.',
+    '',
+    'Return only the JSON, nothing else: no code block around it, and no words before or after.',
+    '',
+    'My world as it stands:',
+    copy,
   ].join('\n');
 }
 
@@ -218,6 +237,8 @@ export function jsonFaultLine(lead: string, text: string, err: unknown, pasted: 
   if (holdsSeveralBlocks(pasted)) return SEVERAL_BLOCKS_LINE;
   return `${lead}${jsonErrorWhere(text, err)}. ${jsonFaultAdvice(text)}`;
 }
+
+const QUESTION_COPIED = 'Question copied. Paste it into the chat that went on with your world.';
 
 /** Characters of JSON one chat takes in a paste and still has room to answer: some 30,000 tokens (1.129.0). */
 export const CHAT_TAKES = 100_000;
@@ -338,7 +359,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       <div class="atlas-import-panel" data-panel="in" role="tabpanel">
         <p class="atlas-import-lead">Anything in the OnlyWorlds format comes in here: a world from onlyworlds.com, a world file (.owworld, or the .zip Atlas saves), loose elements, or JSON an AI assistant made from your notes. ${forPointer('Drop it or paste it', 'Choose it or paste it')}; you review it before it lands.</p>
         <div class="atlas-import-ai">
-          <p class="atlas-import-ai-lead atlas-import-ask" data-role="ask" hidden>Has a chat gone on with <bdi data-role="ask-world"></bdi> since you saved it? <button type="button" class="atlas-btn-link" data-action="ask-whats-new">Copy the question for it</button> and paste it there. It tells the chat who is already here. Then paste its answer below.</p>
+          <p class="atlas-import-ai-lead atlas-import-ask" data-role="ask" hidden>Has a chat gone on with <bdi data-role="ask-world"></bdi> since you saved it? <button type="button" class="atlas-btn-link" data-action="ask-whats-new">Copy the question for it</button> and paste it there. It carries your world as it stands, so the chat can tell what is new. Then paste its answer below. No room left in that chat? <button type="button" class="atlas-btn-link" data-action="ask-names-alone">Copy it with the names alone</button>.</p>
           <p class="atlas-import-ai-lead">Notes not in the format yet? <button type="button" class="atlas-btn-link" data-action="convert-prompt">Copy our prompt</button> and give it to an AI assistant with your notes, then paste the JSON it returns below. The prompt carries every field (~${Math.max(1, Math.round(estimateTokens(buildConvertNotesPrompt()) / 1000))}k tokens) and asks the assistant to add nothing your notes do not say. <a class="atlas-btn-link" href="${OW_NOTES_DOCS_URL}" target="_blank" rel="noopener">More ways to convert</a>.</p>
           ${agentLine}
         </div>
@@ -1152,11 +1173,32 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       .then(() => toasts.success('Convert-notes prompt copied'))
       .catch(() => toasts.error(CLIPBOARD_BLOCKED));
   });
-  root.querySelector<HTMLButtonElement>('[data-action="ask-whats-new"]')!.addEventListener('click', () => {
+  root.querySelector<HTMLButtonElement>('[data-action="ask-whats-new"]')!.addEventListener('click', () => void copyQuestion());
+  root.querySelector<HTMLButtonElement>('[data-action="ask-names-alone"]')!.addEventListener('click', () => {
     void navigator.clipboard.writeText(buildWhatsNewPrompt(namesHere()))
-      .then(() => toasts.success('Question copied. Paste it into the chat that went on with your world.'))
+      .then(() => toasts.success(QUESTION_COPIED))
       .catch(() => toasts.error(CLIPBOARD_BLOCKED));
   });
+  /** The question with the whole world in it, asked about like every copy that holds something hidden. */
+  async function copyQuestion(): Promise<void> {
+    const store = getActiveStore();
+    if (!store || !await mayCopy(activeElements(), 'Copy it')) return;
+    let copy: string;
+    try {
+      copy = JSON.stringify(await buildWorldExport(store));
+    } catch (err) {
+      console.error('[import] the question for a chat could not read the world', err);
+      showProblem(err, { doing: 'copying this world', retry: () => copyQuestion(), toasts });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(buildWhatsNewWithCopyPrompt(copy));
+    } catch {
+      toasts.error(CLIPBOARD_BLOCKED);
+      return;
+    }
+    toasts.success(copy.length > CHAT_TAKES ? `${QUESTION_COPIED} It is long for one chat: with the names alone it is shorter.` : QUESTION_COPIED);
+  }
 
   /** Who a prompt says is already here: nobody, where nothing can be brought in. */
   function namesHere(): string {
