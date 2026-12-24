@@ -144,6 +144,7 @@ async function run(worldId: string, opts: BringDownAgainOpts): Promise<BringDown
       const next = updateWorldEntry(getState().registry, worldId, {
         cleared_at: undefined,
         review_first_sync: true,
+        review_since: new Date().toISOString(),
         folder: { ...now.folder, folder_name: subName, last_path_hint: `browser storage/${subName}` },
       });
       if (!saveRegistry(next)) throw new PlainError(REGISTRY_NOT_SAVED);

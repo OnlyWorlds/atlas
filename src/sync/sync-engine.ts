@@ -285,8 +285,8 @@ export interface SyncEngineOptions {
    * create, which a copy with no baseline does not count as a difference (conv. 192, M1).
    */
   seat?: boolean;
-  /** This copy may be older than the account, and its first round is a review (`review_first_sync`): see `lookAtWaitingDeletes`. */
-  olderCopy?: boolean;
+  /** When this copy was brought back, while its first review runs (`review_first_sync`): see `takeBackOldDeletes`. */
+  broughtBackAt?: string | null;
   /**
    * The key a 429's wait is kept under (`rate-wait.ts`): the world's API key, so another engine on the
    * same key finds a wait this one met. Absent: the wait is this engine's own.
@@ -345,8 +345,8 @@ export class SyncEngine {
   private policy: CanonicalPolicy;
   /** View-only engine: pull-only, no push of any kind. */
   private readOnly = false;
-  /** This copy may be older than the account (`review_first_sync`): a delete waiting in it is looked at before it goes. */
-  private olderCopy = false;
+  /** When this copy was brought back, while its first review runs (`review_first_sync`): a delete from before is not sent. */
+  private broughtBackAt: string | null = null;
   private where: 'folder' | 'browser' = 'folder';
   private apiWorldId: string | null = null;
   private seat = false;
@@ -416,7 +416,7 @@ export class SyncEngine {
     this.folder = opts.folder;
     this.client = opts.client;
     this.readOnly = !!opts.readOnly;
-    this.olderCopy = !!opts.olderCopy;
+    this.broughtBackAt = opts.broughtBackAt ?? null;
     this.where = opts.where ?? 'folder';
     this.apiWorldId = opts.apiWorldId ?? null;
     this.seat = !!opts.seat;
@@ -445,9 +445,9 @@ export class SyncEngine {
     this.policy = normalizePolicy(p);
   }
 
-  /** The first review of an older copy is over: its deletes go as any other's. */
+  /** The first review of a copy brought back is over. */
   reviewDone(): void {
-    this.olderCopy = false;
+    this.broughtBackAt = null;
   }
 
   /** The policy this engine runs now (a shared world's may differ from the default). */
@@ -3119,10 +3119,19 @@ export class SyncEngine {
     for (const e of [...this.unwrittenProposals]) if (!this.stopped) await this.recordProposal(e);
     const settleFailures: PerElementFailure[] = [];
     const settled = this.stopped ? { accepted: [] as string[], refused: [] as Conflict[] } : await this.settleProposals(settleFailures);
-    // Before the changed list: what comes back takes its links with it, and a link taken out by the delete is no edit then.
-    const waiting = this.olderCopy && !this.stopped ? await this.lookAtWaitingDeletes(settleFailures) : null;
+    // Before the changed list: a link the old delete cut is no edit once its element is back.
+    const waiting = this.broughtBackAt !== null && !this.stopped ? await this.takeBackOldDeletes(this.broughtBackAt, settleFailures) : null;
+    if (waiting && 'stop' in waiting) {
+      const auth = isAuthError(waiting.stop);
+      if (auth) this.noteAuthBail(waiting.stop);
+      return {
+        pushed: zero(), pulled: zero(), conflicts: settled.refused, failures: settleFailures,
+        ...(auth ? { auth_blocked: true } : isTransientError(waiting.stop) ? transientFields(waiting.stop) : {}),
+        ...(settled.accepted.length > 0 ? { proposals_accepted: settled.accepted } : {}),
+      };
+    }
     const allChanged = await this.folder.listLocallyChangedSince(null);
-    const tombstones = (await this.folder.listTombstonesSince(null)).filter(t => !waiting?.unread.has(t.id));
+    const tombstones = await this.folder.listTombstonesSince(null);
     // Partition: CREATEs (never-synced) vs UPDATEs. New elements MUST land
     // server-side before any UPDATE references them as a foreign key.
     //
@@ -3963,53 +3972,46 @@ export class SyncEngine {
   }
 
   /**
-   * The deletes that wait in a copy older than the account (`review_first_sync`: a folder brought back, a world file
-   * restored). Such a delete may have been overtaken: an element changed on OnlyWorlds after it was deleted here is
-   * put back from there, and so is what was deleted with it (its pins, a map's markers, a book's chapters); its
-   * delete is dropped. One unchanged since goes as ever: a delete is the person's own choice. One that could not be
-   * looked at waits for the next round.
+   * A copy that was brought back (`review_first_sync`: a folder picked again, a world file restored) may be older than
+   * the account, and so are the deletes that waited in it: none is sent. What still stands on OnlyWorlds comes back
+   * here, with the links to it that the delete had cut; what is gone there is done with. A delete made since the copy
+   * came back is a delete like any other.
+   *
+   * Everything is read before anything is sent, and one read that fails ends the round (`stop`), so no cut link goes
+   * out without its element. A delete is forgotten last: a round cut anywhere before that does it all again.
    */
-  private async lookAtWaitingDeletes(failures: PerElementFailure[]): Promise<{ back: Array<{ id: string; type: ElementType; name?: string }>; unread: Set<string> }> {
+  private async takeBackOldDeletes(since: string, failures: PerElementFailure[]): Promise<{ back: Array<{ id: string; type: ElementType; name?: string }>; stop?: unknown }> {
+    const old = (await this.folder.listTombstonesSince(null)).filter(t => !(Date.parse(t.deleted_at) >= Date.parse(since)));
     const back: Array<{ id: string; type: ElementType; name?: string }> = [];
-    const unread = new Set<string>();
-    const rest = new Map<string, { type: ElementType; remote: NonNullable<Awaited<ReturnType<OwApiClient['getElement']>>> }>();
-    const returning = new Set<string>();
-    let stop = false;
-    for (const t of await this.folder.listTombstonesSince(null)) {
-      if (stop || this.stopped) { unread.add(t.id); continue; }
-      try {
-        const remote = await this.client.getElement(t.type, t.id);
-        if (!remote) continue; // gone there too: the delete clears itself
-        rest.set(t.id, { type: t.type, remote });
-        if (Date.parse(String(remote.updated_at)) > Date.parse(t.deleted_at)) returning.add(t.id);
-      } catch (err) {
-        unread.add(t.id);
-        // Counted as a failure, so the review does not end over a delete nobody looked at.
-        failures.push(failureOf(t.id, t.type, 'delete', err));
-        if (isAuthError(err) || isTransientError(err)) stop = true;
+    if (old.length === 0) return { back };
+    const before = failures.length;
+    try {
+      const there: Array<{ id: string; type: ElementType; remote: NonNullable<Awaited<ReturnType<OwApiClient['getElement']>>> }> = [];
+      for (const t of old) {
+        const remote = await this.client.getElement(t.type, t.id).catch((err: unknown) => {
+          // 410: deleted there. 400 and 422: an id OnlyWorlds takes for none, so it holds nothing under it.
+          if ([400, 404, 410, 422].includes(typedError(err)?.status ?? 0) || isNotFoundError(err)) return null;
+          throw err;
+        });
+        if (remote) there.push({ id: t.id, type: t.type, remote });
       }
-    }
-    // What was deleted with one that comes back names it: a pin its element and its map, a chapter its book.
-    for (let more = returning.size > 0; more;) {
-      more = false;
-      for (const [id, { remote }] of rest) {
-        if (returning.has(id) || !['element_id', 'map_id', 'zone_id', 'parent_narrative'].some(k => returning.has(String((remote as Record<string, unknown>)[k])))) continue;
-        returning.add(id);
-        more = true;
-      }
-    }
-    for (const id of returning) {
-      const { type, remote } = rest.get(id)!;
-      const landed = await this.localStep(failures, id, type, 'delete', 'put_back', async () => {
+      if (this.stopped) return { back };
+      for (const { id, type, remote } of there) {
         const { updated_at, ...body } = remote;
-        await this.folder.applyServerRecord(type, body, updated_at);
-        await this.folder.clearTombstone(id);
-      });
-      if (landed) back.push({ id, type, ...(typeof remote.name === 'string' ? { name: remote.name } : {}) });
-      else unread.add(id);
+        const landed = await this.localStep(failures, id, type, 'delete', 'put_back', async () => {
+          // Already here from a round that was cut: an edit made to it since stays.
+          if (!(await this.folder.getElement(id))) await this.folder.applyServerRecord(type, body, updated_at);
+        });
+        if (landed) back.push({ id, type, ...(typeof remote.name === 'string' ? { name: remote.name } : {}) });
+      }
+      if (back.length > 0) await this.restoreRefusedLinks(new Set(back.map(x => x.id)), failures, true);
+      if (failures.length > before) return { back: [], stop: null };
+      for (const t of old) await this.localStep(failures, t.id, t.type, 'delete', 'note', () => this.folder.clearTombstone(t.id));
+      return failures.length > before ? { back: [], stop: null } : { back };
+    } catch (err) {
+      failures.push(failureOf(old[0].id, old[0].type, 'delete', err));
+      return { back: [], stop: err };
     }
-    if (back.length > 0) await this.restoreRefusedLinks(new Set(back.map(b => b.id)), failures);
-    return { back, unread };
   }
 
   /**
@@ -4022,9 +4024,9 @@ export class SyncEngine {
    * takes keel's record (nothing left to send); one with other edits stays
    * changed and proposes them again, without the unlink. A referrer keel's
    * copy no longer links (an unlink already accepted) has nothing to restore.
-   * Returns the ids whose proposals were withdrawn.
+   * Returns the ids whose proposals were withdrawn. `everyRead`: a referrer that cannot be read is thrown.
    */
-  private async restoreRefusedLinks(back: ReadonlySet<string>, failures: PerElementFailure[]): Promise<Set<string>> {
+  private async restoreRefusedLinks(back: ReadonlySet<string>, failures: PerElementFailure[], everyRead = false): Promise<Set<string>> {
     const withdrawn = new Set<string>();
     const withdrawnPids = new Set<string>();
     const pending = this.proposedNow((await this.folder.readSyncState()).proposed);
@@ -4034,7 +4036,8 @@ export class SyncEngine {
       let remote: Awaited<ReturnType<OwApiClient['getElement']>>;
       try {
         remote = await this.client.getElement(el.type, el.id);
-      } catch {
+      } catch (err) {
+        if (everyRead) throw err; // its cut link must not go out: the round ends
         continue; // unread: its proposal stays for the keeper, as before
       }
       if (!remote) continue;

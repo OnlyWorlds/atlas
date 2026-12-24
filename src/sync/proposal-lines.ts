@@ -26,13 +26,13 @@ export function deleteRefusedLine(refused: Nameable[]): string {
   return `Only this world's keeper can delete these ${refused.length} elements, so they are back.`;
 }
 
-/** A delete that waited in an older copy, overtaken on OnlyWorlds: what stood on the element (its pins, a zone's points) is back unsaid. */
+/** Deletes that waited in a copy brought back, not sent: what stood on an element (its pins, a zone's points) is back unsaid. */
 export function deletePutBackLine(back: Nameable[]): string {
   const named = back.filter(b => b.type !== 'pin' && b.type !== 'marker');
   const [first, ...more] = named.length > 0 ? named : back;
   const name = nameOrUnnamed(first, { start: true });
-  if (more.length === 0) return `${name} is back: it was changed on OnlyWorlds after it was deleted here.`;
-  return `${name} and ${more.length} more are back: they were changed on OnlyWorlds after they were deleted here.`;
+  if (more.length === 0) return `${name} is back. It was deleted in this copy before you brought it back, and it still stands on OnlyWorlds. Delete it again if you mean it.`;
+  return `${name} and ${more.length} more are back. They were deleted in this copy before you brought it back, and they still stand on OnlyWorlds. Delete them again if you mean it.`;
 }
 
 /** The element page's sync mark while a proposal waits. */

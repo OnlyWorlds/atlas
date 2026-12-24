@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'waiting-delete-looked-at',
         title: 'A delete that waited in an older copy no longer takes away newer work',
-        body: 'Bring back an older copy of a linked world, and what had been deleted in it was deleted on OnlyWorlds at the first sync, whatever had been written there since. Atlas looks first now: an element changed on OnlyWorlds after it was deleted here comes back, with its pins and the links to it, and a message says so. One nobody has touched since is deleted, as you chose.',
+        body: 'Bring back an older copy of a linked world, and what had been deleted in it was deleted on OnlyWorlds at the first sync, whatever had been written there since. Those old deletes are not sent any more: what still stands on OnlyWorlds comes back, with its pins and the links to it, and a message says so. Delete it again if you mean it.',
         tags: ['sync', 'fix'],
       },
       {

@@ -108,7 +108,7 @@ async function take({ row, picked, pathHint, worldJson }: Found): Promise<void> 
   await storeHandle(row.folder.handle_key, picked);
   const next = updateWorldEntry(getState().registry, row.id, {
     folder: { ...row.folder, folder_name: picked.name, last_path_hint: pathHint },
-    ...(row.api ? { review_first_sync: true } : {}),
+    ...(row.api ? { review_first_sync: true, review_since: new Date().toISOString() } : {}),
   });
   saveRegistry(next);
   patchSlice('registry', next);

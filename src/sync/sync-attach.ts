@@ -142,7 +142,7 @@ export function attachSyncEngine(
     folder,
     client: adapter,
     readOnly,
-    olderCopy: reviewFirst,
+    broughtBackAt: reviewFirst ? entry.review_since ?? new Date().toISOString() : null,
     where: filesWhereOf(entry),
     apiWorldId: entry.api.world_id,
     seat: isSeatWorld(entry),
@@ -164,13 +164,15 @@ export function attachSyncEngine(
       // and the next round under local-wins would push it.
       if (reviewFirst && !result.transient_blocked && !result.auth_blocked
         && result.conflicts.length === 0 && result.failures.length === 0) {
-        void folder.readSyncState().then(st => {
+        void Promise.all([folder.readSyncState(), readOnly ? [] : folder.listTombstonesSince(null)]).then(([st, waiting]) => {
+          // A pull compares no delete: one still waiting holds the review for the next push.
+          if (waiting.length > 0) return;
           // A held world setting or x_ key holds the review too.
           if (!reviewFirst || (st.conflicts?.length ?? 0) > 0 || (st.meta_conflicts?.length ?? 0) > 0 || currentEngine !== engine) return;
           reviewFirst = false;
           engine.reviewDone();
           engine.setPolicy(policyNow());
-          const next = updateWorldEntry(getState().registry, entry.id, { review_first_sync: undefined });
+          const next = updateWorldEntry(getState().registry, entry.id, { review_first_sync: undefined, review_since: undefined });
           saveRegistry(next);
           patchSlice('registry', next);
         }).catch(() => {});
