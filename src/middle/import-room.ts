@@ -34,6 +34,8 @@ import { generateFixPrompt, validatePayload } from '../import/validate';
 import { findWorldByOwIdentity, saveRegistry, updateWorldEntry } from '../registry/registry';
 import { entryIsViewOnly } from '../core/view-only';
 import { mayChange, mayChangeWorld } from '../core/may-change';
+import { forAChat, namesHeld, type HeldNames } from '../import/held-names';
+import { copyWhenReady } from '../ui/copy-text';
 import { normName } from '../import/normalize';
 import {
   createWorldFromImportedData,
@@ -60,10 +62,11 @@ type Mode = 'new' | 'merge';
 const NO_ELEMENTS: Element[] = [];
 
 /**
- * Where the ways to convert notes with an AI are written up: the docs' AI
- *  page, not the toolkit repo (Titus, 2026-10-09); the bare form, as the URL contract and the docs write it (2026-10-09).
+ * Where the ways to bring notes in are written up, for somebody with a chat and no key: the docs' page on it, not
+ * the toolkit repo (Titus, 2026-10-09). The page for AI agents and keys stood here until 1.131.0, and sent a
+ * person with a chat away.
  */
-const OW_AI_DOCS_URL = 'https://docs.onlyworlds.com/docs/development/ai';
+const OW_NOTES_DOCS_URL = 'https://docs.onlyworlds.com/docs/tools/#bring-in-your-notes';
 
 /**
  * IE7: a minimal valid full-world export. Doubles as format documentation —
@@ -126,32 +129,84 @@ export function buildSchemaDigest(): string {
  * whitelist so the assistant never needs a schema lookup; key rules
  * adapted from the OnlyWorlds toolkit's parsing skill.
  */
-export function buildConvertNotesPrompt(): string {
+export function buildConvertNotesPrompt(held = ''): string {
   return [
     'I have freeform worldbuilding notes I want to import into OnlyWorlds. Convert them into a single JSON object in this shape:',
     '',
-    '- Top-level keys are element types in PascalCase, each holding an array of elements.',
-    '- Every element needs a "name" (a non-empty string). Everything else is optional: sparse is valid.',
-    '- Only the fields listed below exist, each only on the type it is listed under. Do not invent field names. A detail that deserves its own field can be a custom field prefixed x_ (like "x_mood": "grim"); when unsure, put it in "description".',
-    '- Field grammar in the list: a bare field is text · #field is a number (dates are plain numbers in the world\'s own timeline) · field>Type is a single link, its value the target element\'s name · field>>Type is a list of links · field>Any links to an element of any type: its value the element\'s name, with that element\'s type in the _type field beside it (a Pin: "element_type": "Character", "element_id": "Aralia").',
-    '- A link names an element of the type it takes: a group made as a Collective goes in "collectives", never in "characters".',
-    '- Only reference elements you also include. Prefer fields over tiny elements (physicality: "tall" beats a Trait named "Tall"). Only make elements for things specific to this world.',
-    '- Convert only what the notes say: add no people, places, events or details that are not in them.',
-    '- Optionally add a "World" block with "name" and "description" to make it a full world.',
-    '',
-    'Example of the shape (two elements, sparse on purpose; note the JSON keys are the bare field names, and the # and > marks below are list notation only):',
-    '',
-    '{"World": {"name": "Emberfall"}, "Character": [{"name": "Aralia", "birth_date": 312, "birthplace": "Vallaki", "friends": ["Bram"], "x_mood": "grim"}, {"name": "Bram"}], "Location": [{"name": "Vallaki", "description": "A walled river town."}]}',
-    '',
-    'The field list per type:',
-    '',
-    buildSchemaDigest(),
-    '',
+    ...promptRules('the notes say', held !== ''),
+    ...heldSaid(held),
     'Return only the JSON, nothing else: no code block around it, and no words before or after.',
     '',
     'My notes:',
     '<paste your notes here>',
   ].join('\n');
+}
+
+/**
+ * The same shape, asked of a chat that has gone on with a world this folder holds (1.131.0): it has the story,
+ * so there are no notes to paste, and what it calls "Number One" is told to come back as No. 1.
+ */
+export function buildWhatsNewPrompt(held: string): string {
+  return [
+    'More has happened in this chat since I last saved my world. Give me what is new or changed as one JSON object I can bring back into it, in this shape:',
+    '',
+    ...promptRules('was told in this chat', true),
+    ...heldSaid(held),
+    'If something already here has changed, write its whole text as it should read now, with what still holds. Leave out what has not changed.',
+    'Return only the JSON, nothing else: no code block around it, and no words before or after.',
+  ].join('\n');
+}
+
+/**
+ * The same question with the world itself in it, as Copy JSON gives it. The names alone cure the doubles; only
+ * a chat that sees the old text writes the new one in its place, where it else writes a note about it. Counted,
+ * six chats each: a changed text told right 6 of 6 with the copy, 2 of 6 with the names.
+ */
+export function buildWhatsNewWithCopyPrompt(copy: string): string {
+  return [
+    'More has happened in this chat since I last saved my world. Give me what is new or changed as one JSON object I can bring back into it, in this shape:',
+    '',
+    ...promptRules('was told in this chat', true),
+    'Below is my world as it stands. Whoever or whatever is in it keeps its name and its "id" exactly as written there, also where you have called it something else. For somebody already in it give only the fields that are new or changed. Leave out everybody who has not changed.',
+    '',
+    'Return only the JSON, nothing else: no code block around it, and no words before or after.',
+    '',
+    'My world as it stands:',
+    copy,
+  ].join('\n');
+}
+
+/** Who is already there, for a world that holds somebody. */
+function heldSaid(held: string): string[] {
+  return held ? [
+    'These are already in my world, by type. Whoever or whatever is meant here goes by exactly this name, also where it is called something else. Make a new element only for somebody or something that is not in this list.',
+    '',
+    held,
+    '',
+  ] : [];
+}
+
+/** What an element may hold and how it is written: the middle of both prompts. `into`: it goes into a world that holds somebody. */
+function promptRules(told: string, into: boolean): string[] {
+  return [
+    '- Top-level keys are element types in PascalCase, each holding an array of elements.',
+    '- Every element needs a "name" (a non-empty string). Everything else is optional: sparse is valid.',
+    '- Only the fields listed below exist, each only on the type it is listed under. Do not invent field names. A detail that deserves its own field can be a custom field prefixed x_ (like "x_mood": "grim"); when unsure, put it in "description".',
+    '- Field grammar in the list: a bare field is text · #field is a number (dates are plain numbers in the world\'s own timeline) · field>Type is a single link, its value the target element\'s name · field>>Type is a list of links · field>Any links to an element of any type: its value the element\'s name, with that element\'s type in the _type field beside it (a Pin: "element_type": "Character", "element_id": "Aralia").',
+    '- A link names an element of the type it takes: a group made as a Collective goes in "collectives", never in "characters".',
+    `- Only reference elements you also include${into ? ', or one already in my world' : ''}. Prefer fields over tiny elements (physicality: "tall" beats a Trait named "Tall"). Only make elements for things specific to this world.`,
+    `- Convert only what ${told}: add no people, places, events or details that are not in ${told === 'the notes say' ? 'them' : 'it'}.`,
+    into ? '- No "World" block: this goes into a world I already have.' : '- Optionally add a "World" block with "name" and "description" to make it a full world.',
+    '',
+    'Example of the shape (two elements, sparse on purpose; note the JSON keys are the bare field names, and the # and > marks below are list notation only):',
+    '',
+    `{${into ? '' : '"World": {"name": "Emberfall"}, '}"Character": [{"name": "Aralia", "birth_date": 312, "birthplace": "Vallaki", "friends": ["Bram"], "x_mood": "grim"}, {"name": "Bram"}], "Location": [{"name": "Vallaki", "description": "A walled river town."}]}`,
+    '',
+    'The field list per type:',
+    '',
+    buildSchemaDigest(),
+    '',
+  ];
 }
 
 /**
@@ -183,6 +238,9 @@ export function jsonFaultLine(lead: string, text: string, err: unknown, pasted: 
   if (holdsSeveralBlocks(pasted)) return SEVERAL_BLOCKS_LINE;
   return `${lead}${jsonErrorWhere(text, err)}. ${jsonFaultAdvice(text)}`;
 }
+
+const ASK_WORDS = 'Copy the question for it';
+const QUESTION_COPIED = 'Question copied. Paste it into the chat that went on with your world.';
 
 /** Characters of JSON one chat takes in a paste and still has room to answer: some 30,000 tokens (1.129.0). */
 export const CHAT_TAKES = 100_000;
@@ -272,7 +330,9 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   // folder (not a world in browser storage, which no other program can reach).
   const activeId = getState().active?.worldId;
   // Came to bring something in as a world while another was open (#856).
-  const asWorld = takeBringInAsWorld();
+  let asWorld = takeBringInAsWorld();
+  /** Counts the room's copies: a slow one is not written over what a later press put on the clipboard. */
+  let copies = 0;
   const inBrowser = isAtlasOnlyStorage(getState().registry.worlds.find(w => w.id === activeId));
   // With no world open there is no folder to edit (#856's second gate, S5).
   const agentLine = activeId && hasFolderMode() && !inBrowser
@@ -303,7 +363,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       <div class="atlas-import-panel" data-panel="in" role="tabpanel">
         <p class="atlas-import-lead">Anything in the OnlyWorlds format comes in here: a world from onlyworlds.com, a world file (.owworld, or the .zip Atlas saves), loose elements, or JSON an AI assistant made from your notes. ${forPointer('Drop it or paste it', 'Choose it or paste it')}; you review it before it lands.</p>
         <div class="atlas-import-ai">
-          <p class="atlas-import-ai-lead">Notes not in the format yet? <button type="button" class="atlas-btn-link" data-action="convert-prompt">Copy our prompt</button> and give it to an AI assistant with your notes, then paste the JSON it returns below. The prompt carries every field (~${Math.max(1, Math.round(estimateTokens(buildConvertNotesPrompt()) / 1000))}k tokens) and asks the assistant to add nothing your notes do not say. <a class="atlas-btn-link" href="${OW_AI_DOCS_URL}" target="_blank" rel="noopener">More ways to convert</a>.</p>
+          <p class="atlas-import-ai-lead atlas-import-ask" data-role="ask" hidden>Has a chat gone on with <bdi data-role="ask-world"></bdi> since you saved it? <button type="button" class="atlas-btn-link" data-action="ask-whats-new">${ASK_WORDS}</button> and paste it there. It carries your world as it stands, so the chat can tell what is new. Then paste its answer below. No room left in that chat? <button type="button" class="atlas-btn-link" data-action="ask-names-alone">Copy it with the names alone</button>; its answer may leave something out.</p>
+          <p class="atlas-import-ai-lead">Notes not in the format yet? <button type="button" class="atlas-btn-link" data-action="convert-prompt">Copy our prompt</button> and give it to an AI assistant with your notes, then paste the JSON it returns below. The prompt carries every field (~<span data-role="prompt-size"></span>k tokens) and asks the assistant to add nothing your notes do not say.<span data-role="prompt-names" hidden> It names <span data-role="prompt-who"></span> already in <bdi></bdi>.</span> <a class="atlas-btn-link" href="${OW_NOTES_DOCS_URL}" target="_blank" rel="noopener">More ways to convert</a>.</p>
           ${agentLine}
         </div>
         <div class="atlas-import-drop" data-role="drop" tabindex="0" title="Drop or click to choose a .json file, or a world file (.owworld or .zip)">
@@ -734,6 +795,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     reviewMount.querySelector<HTMLButtonElement>('[data-action="copy-fix"]')?.addEventListener('click', () => {
       // Clipboard failures never go through showProblem: a clipboard
       // NotAllowedError would read as a folder permission problem.
+      copies++;
       void navigator.clipboard.writeText(generateFixPrompt(issues))
         .then(() => toasts.success('Fix prompt copied'))
         .catch(() => toasts.error(CLIPBOARD_BLOCKED));
@@ -1020,21 +1082,21 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     if (!await mayCopy(activeElements().filter(e => checked.includes(e.type)), 'Copy it')) return;
     // Reading the world and writing the clipboard fail for different reasons,
     // and a clipboard refusal must not be worded as a folder problem.
-    let data: Awaited<ReturnType<typeof buildWorldExport>>;
+    const mine = ++copies;
+    const json = buildWorldExport(store, {
+      types: checked.length === all ? undefined : new Set(checked),
+    }).then(data => {
+      if (mine !== copies) throw new Error('another copy was asked for');
+      return JSON.stringify(data, null, 2);
+    });
     try {
-      data = await buildWorldExport(store, {
-                types: checked.length === all ? undefined : new Set(checked),
-      });
+      await copyWhenReady(json);
     } catch (err) {
+      if (mine !== copies) return;
       console.error('[export] copy failed', err);
-      showProblem(err, { doing: 'exporting this world', retry: () => runCopyJson(), toasts });
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(data, null, 2));
-    } catch (err) {
-      console.error('[export] copy failed', err);
-      toasts.error(CLIPBOARD_BLOCKED);
+      const failed = await json.then(() => null, (e: unknown) => ({ e }));
+      if (failed) showProblem(failed.e, { doing: 'exporting this world', retry: () => runCopyJson(), toasts });
+      else toasts.error(CLIPBOARD_BLOCKED);
       return;
     }
     const n = checked.reduce((sum, t) => sum + (activeElements().filter(e => e.type === t).length), 0);
@@ -1102,6 +1164,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
 
   // IE7: example JSON as copy or download — doubles as format documentation.
   root.querySelector<HTMLButtonElement>('[data-action="example-copy"]')!.addEventListener('click', () => {
+    copies++;
     void navigator.clipboard.writeText(EXAMPLE_JSON)
       .then(() => { toasts.success('Example JSON copied'); })
       .catch(() => toasts.error(CLIPBOARD_BLOCKED));
@@ -1112,10 +1175,80 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
 
   // D8: the convert-my-notes prompt for an AI assistant.
   root.querySelector<HTMLButtonElement>('[data-action="convert-prompt"]')!.addEventListener('click', () => {
-    void navigator.clipboard.writeText(buildConvertNotesPrompt())
+    copies++;
+    void navigator.clipboard.writeText(buildConvertNotesPrompt(namesForNotes().text))
       .then(() => toasts.success('Convert-notes prompt copied'))
       .catch(() => toasts.error(CLIPBOARD_BLOCKED));
   });
+  const askBtn = root.querySelector<HTMLButtonElement>('[data-action="ask-whats-new"]')!;
+  askBtn.addEventListener('click', () => void copyQuestion());
+  root.querySelector<HTMLButtonElement>('[data-action="ask-names-alone"]')!.addEventListener('click', () => {
+    const names = namesHere();
+    if (!names.text) { renderAsk(); return; }
+    copies++;
+    asWorld = false; // the answer goes into the world it was asked about
+    renderAsk();
+    void navigator.clipboard.writeText(buildWhatsNewPrompt(names.text))
+      .then(() => toasts.success(names.left ? `${QUESTION_COPIED} It holds ${names.listed.toLocaleString('en')} of ${(names.listed + names.left).toLocaleString('en')} names, as many as Atlas lists.` : QUESTION_COPIED))
+      .catch(() => toasts.error(CLIPBOARD_BLOCKED));
+  });
+  /** The question with the world itself in it, asked about like every copy that holds something hidden. */
+  async function copyQuestion(): Promise<void> {
+    const store = getActiveStore();
+    const told = activeElements().filter(forAChat);
+    const mine = ++copies;
+    if (!store || !await mayCopy(told, 'Copy it', true)) return;
+    const stands = (): boolean => mine === copies && getActiveStore() === store;
+    if (!stands()) return;
+    asWorld = false;
+    renderAsk();
+    let long = false;
+    // Never written once another press or another world has come.
+    const question = buildWorldExport(store, { only: forAChat }).then(world => {
+      if (!stands()) throw new Error('another copy was asked for');
+      const copy = JSON.stringify(world);
+      long = copy.length > CHAT_TAKES;
+      return buildWhatsNewWithCopyPrompt(copy);
+    });
+    askBtn.textContent = 'Copying…';
+    try {
+      await copyWhenReady(question);
+      toasts.success(long ? `${QUESTION_COPIED} It is long for one chat: with the names alone it is shorter.` : QUESTION_COPIED);
+    } catch {
+      if (!stands()) return;
+      const failed = await question.then(() => null, (err: unknown) => ({ err }));
+      if (!failed) { toasts.error(CLIPBOARD_BLOCKED); return; }
+      console.error('[import] the question for a chat could not read the world', failed.err);
+      showProblem(failed.err, { doing: 'copying this world', retry: () => copyQuestion(), toasts });
+    } finally {
+      askBtn.textContent = ASK_WORDS;
+    }
+  }
+
+  /** Who a prompt says is already here: nobody, where nothing can be brought in. */
+  function namesHere(): HeldNames {
+    const aw = activeWorld();
+    if (!aw || entryIsViewOnly(getState().registry.worlds.find(w => w.id === aw.worldId) ?? null)) return { text: '', listed: 0, left: 0 };
+    return namesHeld(activeElements());
+  }
+  /** The notes' prompt names them only where the notes go into this world, not for somebody bringing in one of its own. */
+  function namesForNotes(): HeldNames {
+    return asWorld ? { text: '', listed: 0, left: 0 } : namesHere();
+  }
+  function renderAsk(): void {
+    const ask = root.querySelector<HTMLElement>('[data-role="ask"]')!;
+    const name = activeWorld()?.meta?.name?.trim() || 'this world';
+    const here = namesHere();
+    ask.hidden = here.text === '';
+    ask.querySelector('[data-role="ask-world"]')!.textContent = name;
+    const notes = asWorld ? '' : here.text;
+    const names = root.querySelector<HTMLElement>('[data-role="prompt-names"]')!;
+    names.hidden = notes === '';
+    names.querySelector('bdi')!.textContent = name;
+    names.querySelector('[data-role="prompt-who"]')!.textContent = here.left ? `${here.listed.toLocaleString('en')} of the ${(here.listed + here.left).toLocaleString('en')} elements` : 'who is';
+    root.querySelector('[data-role="prompt-size"]')!.textContent = String(Math.max(1, Math.round(estimateTokens(buildConvertNotesPrompt(notes)) / 1000)));
+  }
+  renderAsk();
 
   // ---- react to element changes (a world switch remounts the room, conv. 109; the payload is carried) ----
   let lastWorldId = activeWorld()?.worldId ?? null;
@@ -1133,6 +1266,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     lastMeta = meta;
     const cameIn = lastLoading && !loading;
     lastLoading = loading;
+    if (worldChanged || elsChanged) renderAsk();
     if (worldChanged) { lastWorldId = wid; renderExport(); if (parsed) { takeAddInto(); renderReview(); } }
     else if (elsChanged) {
       lastElementsRef = elsRef;

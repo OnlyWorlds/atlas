@@ -14,7 +14,7 @@
  *   the export room never requests it.
  */
 
-import { ALL_ELEMENT_TYPES, type ElementType } from '../core/types';
+import { ALL_ELEMENT_TYPES, type Element, type ElementType } from '../core/types';
 import { ATLAS_LOCAL_ONLY_FIELDS, SERVER_AUTHOR_FIELDS, SERVER_DERIVED_FIELDS, SERVER_SENT_BACK_FIELDS } from '../core/constants';
 import { relationFieldsFor } from '../editor/field-schema';
 import { ONLYWORLDS_VERSION } from '@onlyworlds/sdk';
@@ -42,6 +42,8 @@ export interface ExportOptions {
   types?: ReadonlySet<ElementType>;
   /** Include the world's api_key in the World block (for re-upload to onlyworlds.com). */
   includeCredentials?: boolean;
+  /** Only the elements this says yes to (a copy made for a chat leaves some out). */
+  only?: (el: Element) => boolean;
 }
 
 function toExportRecord(el: Record<string, unknown>, type: ElementType): RawRecord {
@@ -101,7 +103,8 @@ export async function buildWorldExport(
   const elements: Record<string, RawRecord[]> = {};
   const types = opts.types ? ALL_ELEMENT_TYPES.filter(t => opts.types!.has(t)) : ALL_ELEMENT_TYPES;
   for (const type of types) {
-    const els = await store.listElements(type);
+    const all = await store.listElements(type);
+    const els = opts.only ? all.filter(opts.only) : all;
     elements[type] = els.map(el => toExportRecord(el as Record<string, unknown>, type));
   }
   return {
