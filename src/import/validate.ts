@@ -34,7 +34,8 @@ function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-export function validatePayload(parsed: ParseResult, existing: Element[] = []): ValidationIssue[] {
+/** `isNew`: whether a record becomes an element of its own; one that is here takes no link to another type. */
+export function validatePayload(parsed: ParseResult, existing: Element[] = [], isNew: (record: RawRecord) => boolean = () => true): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   if (!parsed.ok) return issues;
 
@@ -122,7 +123,7 @@ export function validatePayload(parsed: ParseResult, existing: Element[] = []): 
           // Only a field of one type: a Pin's "element_id" takes its type from the element it names.
           const otherId = (at: string, id: string) => {
             const held = idOfOtherType(id, rel.target);
-            if (held && rel.target) issues.push(otherTypeIdIssue(at, k, id.trim(), held, rel.target, relationFieldsFor(type)));
+            if (held && rel.target) issues.push(otherTypeIdIssue(at, k, id.trim(), held, rel.target, relationFieldsFor(type), isNew(rec)));
           };
           if (rel.kind === 'single') {
             if (v !== null && v !== '' && typeof v !== 'string') {
@@ -312,12 +313,12 @@ function missingRefIssue(
 }
 
 /**
- * A link by id to an element of another type than its field takes. The import keeps an id as written (it
- * resolves only names by type), so the line says so; the Fix steers to this element's field that takes
+ * A link by id to an element of another type than its field takes. A new element keeps an id as written (the
+ * import resolves only names by type), one that is here does not take it, and the line says which; the Fix steers to this element's field that takes
  * that type, as a name's does.
  */
 function otherTypeIdIssue(
-  path: string, field: string, value: string, held: ElementType, target: ElementType, rels: RelationField[],
+  path: string, field: string, value: string, held: ElementType, target: ElementType, rels: RelationField[], isNew: boolean,
 ): ValidationIssue {
   const takers = rels.filter(r => r.target === held && r.schemaField !== field).map(r => `"${r.schemaField}"`);
   const where = takers.length ? `link it in ${takers.join(' or ')} instead` : `remove it from "${field}"`;
@@ -326,7 +327,7 @@ function otherTypeIdIssue(
     field,
     value,
     // Its by-name neighbour's words (the key in quotes, no full stop), and what the import does with an id.
-    issue: `"${value}" is ${aType(held)}, and "${field}" takes ${aType(target)}; the link is kept as written`,
+    issue: `"${value}" is ${aType(held)}, and "${field}" takes ${aType(target)}; the link is ${isNew ? 'kept as written' : 'left out'}`,
     expected: `Only ${cap(target)} names or ids in "${field}"`,
     suggestion: `"${value}" is ${aType(held)}: ${where}.`,
   };

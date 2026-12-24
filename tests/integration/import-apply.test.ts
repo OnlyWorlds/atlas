@@ -120,7 +120,7 @@ describe('applyImportPlan — Mode B (populated store)', () => {
 
 describe('applyImportPlan — idempotency + resilience', () => {
   it('re-applying the same plan routes creates to updates (no duplicates)', async () => {
-    const plan = reconcile(parsePayload({ Character: [{ id: U.kid, name: 'Kid' }] }), [], { genId: genIdFactory() });
+    const plan = reconcile(parsePayload({ Character: [{ id: U.kid, name: 'Kid' }] }), [], { onConflict: 'overwrite', genId: genIdFactory() });
     await applyImportPlan(folder, plan);
     const res2 = await applyImportPlan(folder, plan);
 
@@ -129,19 +129,39 @@ describe('applyImportPlan — idempotency + resilience', () => {
     expect(folder.__debug_elementCount()).toBe(1);
   });
 
+  it('Keep mine writes nothing over an element that landed since the plan was made', async () => {
+    const plan = reconcile(parsePayload({ Character: [{ id: U.kid, name: 'Kid', background: 'Baker' }] }), [], { onConflict: 'skip', genId: genIdFactory() });
+    const mine = await folder.createElement('character', { id: U.kid, name: 'Kid', background: 'Miller' });
+    expect(await applyImportPlan(folder, plan)).toMatchObject({ created: 0, updated: 0, added: 0, skipped: 1, failures: [] });
+    expect(await folder.getElement(U.kid)).toEqual(mine);
+  });
+
   it('records a per-element failure and continues the batch', async () => {
     const plan: ImportPlan = {
       creates: [{ type: 'character' as ElementType, data: { id: U.kid, name: 'Good' } }],
       updates: [{ type: 'character' as ElementType, id: 'missing-id', patch: { description: 'x' } }],
       skips: [],
+      adds: [],
+      outcomes: new Map(),
       report: {
         created: 0,
         updated: 0,
         skipped: 0,
+        added: 0,
+        unchanged: 0,
+        left: [],
+        worldFilled: [],
+        worldClosed: false,
+        closed: [],
+        marked: [],
+        matched: 0,
+        otherCalendar: false,
+        skippedNew: 0,
         invalidRecords: 0,
         unknownFieldsDropped: 0,
         droppedLinks: [],
         ambiguousNames: [],
+        unsure: [],
         repeatedIds: [],
       },
     };

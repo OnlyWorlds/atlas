@@ -56,6 +56,49 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.128.0',
+    date: '2026-12-23',
+    theme: 'Bring a world in piece by piece, and see who is in it before it lands',
+    entries: [
+      {
+        id: 'import-add-to',
+        title: 'An import can add to what is already there',
+        body: 'Bringing in a second chat or chapter that speaks of people you already have used to leave out what was new about them, or replace what you had. Add to what\'s there is now the first choice: it fills what is empty and joins lists of links, and where both say something, yours stays. The review counts all of it before the press and names what stays as yours. With it, and with Keep mine, somebody you already have stays one person, also when six chats pasted together name them six times without an id of their own.',
+        tags: ['import'],
+      },
+      {
+        id: 'import-second-batch',
+        title: 'The second batch goes into the world you have open',
+        body: 'When an import names an element of the open world, the first choice is to merge into that world, where a quick press used to make a second one. An import with its own world id, or with the name of another world, still becomes a world of its own.',
+        tags: ['import'],
+      },
+      {
+        id: 'import-review-names',
+        title: 'See who and what is in an import before it lands',
+        body: 'The review now counts each type, and each count opens into its names. A name opens into what the import says of it, and into what else in the import links to it or speaks of it, so you can check who is down as knowing what. When you merge, it also says beside each field what will be added and what stays as yours.',
+        tags: ['import'],
+      },
+      {
+        id: 'import-story-name',
+        title: 'A pasted story gives its name to the new world',
+        body: 'When an import has no world name and holds one Narrative, the new world takes that name, where it used to be called Imported world. You can still write your own.',
+        tags: ['import'],
+      },
+      {
+        id: 'import-press-on-page',
+        title: 'Load pasted JSON stays on the page',
+        body: 'A long paste made the box grow and pushed the button under it out of sight. The box now keeps its height and scrolls inside, and you can drag it taller.',
+        tags: ['import'],
+      },
+      {
+        id: 'web-more-not-shown',
+        title: 'See who a picture leaves out',
+        body: 'A picture with many neighbours draws some and counts the rest. That count is now a button that lists them, and each name opens its element. The ones drawn are now those with the most links in your whole world.',
+        tags: ['home'],
+      },
+    ],
+  },
+  {
     version: '1.127.1',
     date: '2026-12-23',
     theme: 'The desktop app: a drive that stops answering no longer stops your saves elsewhere',

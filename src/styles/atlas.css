@@ -12042,7 +12042,7 @@ td.atlas-writing-setup-promote-count {
 }
 .atlas-import-paste:focus { outline: none; border-color: var(--atlas-cyan-soft); }
 .atlas-import-paste::placeholder { color: var(--atlas-text-muted); }
-.atlas-import-paste-actions { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+.atlas-import-paste-actions { scroll-margin: 8px; display: flex; gap: 8px; margin-top: 8px; align-items: center; }
 
 .atlas-import-error {
   margin: 10px 0 0;
@@ -12083,9 +12083,71 @@ td.atlas-writing-setup-promote-count {
 .atlas-import-summary-name { font-size: 15px; font-weight: 700; color: var(--atlas-text); }
 .atlas-import-summary-meta { font-size: 12px; color: var(--atlas-text-muted); }
 
+/* The review's counts by type, each opening into its names. */
+.atlas-import-types-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.atlas-import-type-count-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px 4px 7px;
+  border: 1px solid var(--atlas-divider);
+  border-radius: 5px;
+  background: var(--atlas-bg-panel);
+  color: var(--atlas-text-soft);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.atlas-import-type-count-btn .material-symbols-outlined { font-size: 16px; color: var(--atlas-text-muted); }
+.atlas-import-type-count-btn:hover { background: var(--atlas-bg-hover); }
+.atlas-import-type-count-btn[aria-expanded='true'] { border-color: var(--atlas-cyan-soft); color: var(--atlas-text); }
+.atlas-import-names { margin-top: 8px; }
+.atlas-import-names-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--atlas-divider); }
+.atlas-import-names-list > li { border-bottom: 1px solid var(--atlas-divider); }
+.atlas-import-name-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 6px 4px 0;
+  border: 0;
+  background: none;
+  color: var(--atlas-text);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+.atlas-import-name-row:hover { background: var(--atlas-bg-hover); }
+.atlas-import-name-row > .material-symbols-outlined { flex: none; font-size: 18px; color: var(--atlas-text-muted); }
+.atlas-import-name-row[aria-expanded='true'] > .material-symbols-outlined { transform: rotate(90deg); }
+.atlas-import-name-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.atlas-import-name-says { flex: none; font-size: 12px; color: var(--atlas-text-muted); }
+.atlas-import-names-rest { margin-top: 6px; }
+.atlas-import-one { padding: 2px 6px 10px 22px; font-size: 12.5px; line-height: 1.5; color: var(--atlas-text-soft); overflow-wrap: anywhere; }
+.atlas-import-one dl, .atlas-import-one p { margin: 0; }
+.atlas-import-one .is-dim { color: var(--atlas-text-muted); }
+.atlas-import-one-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 0 10px; margin-bottom: 4px; }
+.atlas-import-one-row dt { color: var(--atlas-text-muted); }
+.atlas-import-one-row dd { margin: 0; white-space: pre-line; }
+.atlas-import-one-tag { display: block; font-size: 12px; color: var(--atlas-text-muted); }
+.atlas-import-one-tag.is-added { color: var(--atlas-accent-text); }
+.atlas-import-one-tag.is-left { color: var(--atlas-warn); }
+.atlas-import-one .atlas-import-one-by { margin-top: 6px; }
+.atlas-import-one-by b { font-weight: 700; color: var(--atlas-text); }
+@media (pointer: coarse), (max-width: 760px) {
+  .atlas-import-type-count-btn, .atlas-import-name-row, .atlas-import-names-rest { min-height: 40px; }
+  .atlas-import-one-row { grid-template-columns: minmax(0, 1fr); }
+}
+
 .atlas-import-mode { display: flex; flex-direction: column; gap: 6px; }
 .atlas-import-radio { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--atlas-text-soft); cursor: pointer; }
 .atlas-import-radio input { accent-color: var(--atlas-cyan); }
+
+.atlas-import-radio.has-sub { align-items: flex-start; }
+.atlas-import-radio.has-sub input { margin-top: 2px; }
+.atlas-import-radio small { display: block; margin-top: 1px; font-size: 12px; line-height: 1.45; color: var(--atlas-text-muted); }
 
 .atlas-import-field { display: flex; flex-direction: column; gap: 4px; max-width: 360px; }
 .atlas-import-field > span { font-size: 11px; color: var(--atlas-text-muted); }
@@ -12144,6 +12206,25 @@ td.atlas-writing-setup-promote-count {
 .atlas-import-stat.is-dim b { color: var(--atlas-text-muted); }
 .atlas-import-stat.is-warn,
 .atlas-import-stat.is-warn b { color: var(--atlas-warn); }
+
+/* A count that opens into the names behind it. */
+.atlas-import-stat-open {
+  display: inline-flex;
+  align-items: baseline;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+.atlas-import-stat-open:hover { text-decoration: underline; }
+.atlas-import-stat-open .material-symbols-outlined { align-self: center; font-size: 16px; }
+.atlas-import-left { margin: -6px 0 0; padding-left: 16px; max-height: 240px; overflow-y: auto; font-size: 12px; line-height: 1.6; color: var(--atlas-text-soft); overflow-wrap: anywhere; }
+/* What a person should know of names before the press: on the page without a press. */
+.atlas-import-said { margin-top: 0; color: var(--atlas-warn); }
+@media (pointer: coarse), (max-width: 760px) {
+  .atlas-import-stat-open { min-height: 40px; align-items: center; }
+}
 
 /* Export type chips */
 .atlas-import-types { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
@@ -12207,7 +12288,7 @@ td.atlas-writing-setup-promote-count {
   max-width: 560px;
 }
 
-/* IE5: a larger drop target and a paste box that grows with content. These
+/* IE5: a larger drop target and a taller paste box. These
    override the base rules above (same specificity, later wins). */
 .atlas-import-drop {
   padding: 40px 24px;
@@ -12216,8 +12297,10 @@ td.atlas-writing-setup-promote-count {
 .atlas-import-drop .material-symbols-outlined { font-size: 38px; }
 
 .atlas-import-paste {
+  /* One height whatever it holds: a box that grew with a paste pushed its press below the page. */
+  height: 132px;
   min-height: 132px;
-  resize: none; /* height is managed by autoGrow */
+  overflow-y: auto;
 }
 
 /* IE6: live validity border + inline read-out. */
@@ -14889,6 +14972,60 @@ a.atlas-share-map-pin { cursor: pointer; }
   color: var(--atlas-text-muted);
   pointer-events: none;
   z-index: 2;
+}
+.atlas-context-graph-legend-more {
+  pointer-events: auto;
+  padding: 2px 4px;
+  margin: -2px 0;
+  border: 0;
+  background: none;
+  color: var(--atlas-accent-text);
+  font: inherit;
+  cursor: pointer;
+}
+.atlas-context-graph-legend-more:hover { text-decoration: underline; }
+/* The left-out names, over the legend, scrolling inside the picture. */
+.atlas-context-graph-more-list {
+  position: absolute;
+  left: 8px;
+  bottom: 30px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  max-width: min(300px, calc(100% - 16px));
+  max-height: calc(100% - 40px);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--atlas-divider-strong);
+  border-radius: 6px;
+  background: var(--atlas-bg-raised);
+  cursor: default;
+}
+.atlas-context-graph-more-list button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--atlas-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.atlas-context-graph-more-list button:hover { background: var(--atlas-bg-hover); }
+.atlas-context-graph-more-list .material-symbols-outlined { flex: none; font-size: 16px; color: var(--atlas-text-muted); }
+@media (pointer: coarse), (max-width: 760px) {
+  .atlas-context-graph-legend:has(.atlas-context-graph-legend-more) { bottom: 0; }
+  .atlas-context-graph-legend-more { min-height: 40px; margin: 0; padding: 0 10px 0 4px; font-size: 12px; }
+  .atlas-context-graph-more-list { bottom: 42px; max-height: calc(100% - 50px); }
+  .atlas-context-graph-more-list button { min-height: 40px; }
 }
 .atlas-context-graph-legend-swatch {
   width: 10px;
