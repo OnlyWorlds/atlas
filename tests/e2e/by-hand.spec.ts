@@ -67,10 +67,10 @@ for (const size of SIZES) {
 
       // The first page: the story's card first, then one name.
       const first = page.locator('[data-role="home-one-person"]');
-      await expect(first).toContainText('Or start with one person');
+      await expect(first).toContainText("Or start with somebody's name");
       await expect(page.locator('[data-role="strand-card"]')).toContainText('Start with a story');
       await pic('1-first-page');
-      const name = first.getByRole('textbox', { name: 'Or start with one person' });
+      const name = first.getByRole('textbox', { name: "Or start with somebody's name" });
       await expect(name).toHaveAttribute('placeholder', 'A name');
       await name.fill('Ada Reed');
       await first.getByRole('button', { name: 'Create' }).click();

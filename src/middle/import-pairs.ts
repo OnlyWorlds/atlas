@@ -56,7 +56,7 @@ const WHY: Record<WhyNot, string> = {
   view: '',
   known: 'kept here by its name only, for links',
   name: 'names stay as they are',
-  mark: 'a mark that says what it is or who sees it, and an import does not change those',
+  mark: 'a mark an import never changes',
   loop: 'it would stand under itself',
   hidden: 'hidden in this import',
   proposed: 'proposed in this import',
