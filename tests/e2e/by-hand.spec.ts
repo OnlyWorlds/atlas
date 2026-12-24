@@ -181,3 +181,39 @@ test('one name by the keyboard: an empty one says so, Enter makes it, and the fo
   await expect(page.locator('.atlas-world-home')).toBeVisible();
   await expect(page.locator('[data-role="home-one-person"]')).toHaveCount(0);
 });
+
+for (const tag of ['', ' @firefox']) {
+  test(`nothing slides the page sideways on a phone: a focus or a scroll into a drawer leaves it where it is${tag}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await newWorld(page);
+    await make(page, 'Ada Reed', 'character');
+    const at = () => page.evaluate(() => {
+      const shell = document.querySelector('.atlas-shell') as HTMLElement;
+      return { left: shell.scrollLeft, middle: Math.round(document.querySelector('.atlas-middle')!.getBoundingClientRect().left) };
+    });
+    const before = await at();
+    expect(before.left).toBe(0);
+    for (const pane of ['.atlas-right', '.atlas-sidebar']) {
+      await page.evaluate(p => {
+        const el = document.querySelector(p) as HTMLElement;
+        const inside = document.createElement('button');
+        inside.textContent = 'inside';
+        // Visible to the program though the drawer is closed, as a control is in the frames of its slide.
+        inside.style.visibility = 'visible';
+        el.appendChild(inside);
+        inside.focus();
+        inside.scrollIntoView({ inline: 'end' });
+      }, pane);
+      expect(await at(), pane).toEqual(before);
+    }
+    // The drawers still open where they did.
+    await page.locator('.atlas-room-nav-drawer-btn').last().click();
+    await expect(page.locator('body')).toHaveClass(/atlas-drawer-(right|sidebar)-open/);
+    await expect.poll(() => page.evaluate(() => {
+      const open = document.body.classList.contains('atlas-drawer-right-open') ? '.atlas-right' : '.atlas-sidebar';
+      const r = document.querySelector(open)!.getBoundingClientRect();
+      return r.left >= -0.5 && r.right <= 390.5;
+    })).toBe(true);
+    expect(await at()).toEqual(before);
+  });
+}

@@ -72,6 +72,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'A new world\'s first page asked for a story and nothing else. Under it there is now a field for one person\'s name: Create makes them a Character and opens their page.',
         tags: ['onboarding', 'home'],
       },
+      {
+        id: 'phone-page-stays',
+        title: 'The page stays put on a phone',
+        body: 'Something focused in a closed side drawer could push the whole page a little to the left, with no way to bring it back. It no longer can.',
+        tags: ['layout', 'fix'],
+      },
     ],
   },
   {

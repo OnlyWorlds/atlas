@@ -290,7 +290,11 @@ html {
      with it showing the shell ran past the screen, and an editor's focus or the keyboard could
      scroll the page under the room strip, out of reach. On a desktop dvh equals vh. */
   height: 100dvh;
+  /* Clip, not hidden (1.129.0): the closed drawers stand beside the page, and a hidden box is still
+     scrolled by the program (a focus, a scrollIntoView in a drawer), which slid the page sideways on a
+     phone with no way back for a finger. A clipped box has no scroll at all. */
   overflow: hidden;
+  overflow: clip;
   background: var(--atlas-bg);
   color: var(--atlas-text);
   font-size: 13px;
