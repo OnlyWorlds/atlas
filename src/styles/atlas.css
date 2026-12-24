@@ -12149,6 +12149,10 @@ td.atlas-writing-setup-promote-count {
 
 .atlas-import-mode { display: flex; flex-direction: column; gap: 6px; }
 .atlas-import-radio { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--atlas-text-soft); cursor: pointer; }
+/* The worlds a person has, under a new one, when none is open (1.129.0). */
+.atlas-import-into { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 2px 0 4px 21px; font-size: 13px; color: var(--atlas-text-soft); }
+.atlas-import-into > .atlas-btn-ghost { max-width: 100%; overflow-wrap: anywhere; white-space: normal; text-align: start; }
+.atlas-import-into-more { color: var(--atlas-text-muted); font-size: 12px; }
 .atlas-import-radio input { accent-color: var(--atlas-cyan); }
 
 .atlas-import-radio.has-sub { align-items: flex-start; }

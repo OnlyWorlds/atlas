@@ -90,6 +90,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'Beside Copy JSON in the Data room a line says what to do with it: paste it into a new chat, and it knows your world. It counts what you ticked, and says so when that is too long for one chat.',
         tags: ['data'],
       },
+      {
+        id: 'import-add-to-yours',
+        title: 'An import offers the worlds you have',
+        body: 'With no world open, an import could only become a new world, so the second part of a story made a second world with everybody in it again. Under that choice there are now the worlds you opened last: press one and it opens, with the same import ready to be added to it.',
+        tags: ['import'],
+      },
     ],
   },
   {

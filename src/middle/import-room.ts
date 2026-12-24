@@ -51,6 +51,7 @@ import { forPointer } from '../core/pointer';
 import { appWords } from '../core/app-words';
 import { buildNamesIndex } from '../import/names-index';
 import { mountImportNames, nothingOpen, type NamesOpen } from './import-names';
+import { addToHtml, worldsToAddTo } from './import-into';
 import { conflictHtml, countsHtml, droppedLines, droppedWords, FIRST_NAMES, FIRST_SAID, leftLines, mergedWords, saidHtml, saidLines, type CountsOpen } from './import-review';
 
 type Mode = 'new' | 'merge';
@@ -246,6 +247,14 @@ function estimateTokens(s: string): number {
  * kept on purpose, so the payload rides across and the review re-renders for
  * the new world. Leaving for another ROOM still drops it, as it always did.
  */
+/**
+ * The world pressed under "Or add it to a world you have" (1.129.0): its room comes up with this import as a
+ * merge into it, whatever its default would be. Held from the press until the payload is dropped, the world
+ * did not open, or another one did.
+ */
+let addInto: string | null = null;
+/** The mounted room's review, drawn again: the room that asked may have been replaced while the world opened. */
+let reviewAgain: (() => void) | null = null;
 let carriedPayload: { text: string; sourceLabel: string; pasted: boolean; typedName?: string } | null = null;
 
 export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () => void {
@@ -447,6 +456,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     countsOpen = { left: false, dropped: false };
     namesOpen = nothingOpen();
     if (!nameTyped) worldName = nameFor(result);
+    takeAddInto();
     renderReview();
     // It opens under the box, below what a laptop or a phone shows: brought up whole, its button with it, or
     // from its head when it is taller than the page.
@@ -454,8 +464,26 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     reviewMount.firstElementChild?.scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
   }
 
+  /** The world the person pressed is the open one now: this import goes into it, a choice they made. */
+  function takeAddInto(): void {
+    const open = activeWorld()?.worldId;
+    if (!addInto || !open) return;
+    if (open === addInto) { mode = 'merge'; modeChosen = true; } else addInto = null;
+  }
+
+  /** Open a world of theirs and bring the review along, as a merge into it. Nothing is written by this press. */
+  async function openToAdd(worldId: string): Promise<void> {
+    if (addInto || importing) return;
+    addInto = worldId;
+    renderReview();
+    if (await activateWorld(worldId, toasts)) return;
+    addInto = null;
+    reviewAgain?.();
+  }
+
   function clearLoaded(): void {
     parsed = null;
+    addInto = null;
     nameTyped = false;
     lastIngest = null;
     pasteEl.value = '';
@@ -552,6 +580,9 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const mergeTargetEntry = idMatch ?? getState().registry.worlds.find(w => w.id === aw?.worldId) ?? null;
     const mergeTargetViewOnly = mode === 'merge' && entryIsViewOnly(mergeTargetEntry);
     const accuratePreview = mode !== 'merge' || mergeTargetIsActive;
+    // The open world is still being read: a merge now would take everybody in it for new.
+    const opening = !aw && addInto !== null;
+    const reading = mode === 'merge' && mergeTargetIsActive && !!getState().data.loading;
     const plan = buildPlan();
     const issues = validatePayload(parsed, mode === 'merge' && mergeTargetIsActive ? activeElements() : [],
       record => (plan.outcomes.get(record)?.action ?? 'insert') === 'insert');
@@ -582,6 +613,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
               <label class="atlas-import-radio"><input type="radio" name="imp-mode" value="merge" ${mode === 'merge' ? 'checked' : ''}/> <span>Merge into <bdi>${escapeText(idMatch.name)}</bdi> (update the existing world)</span></label>
               <label class="atlas-import-radio"><input type="radio" name="imp-mode" value="new" ${mode === 'new' ? 'checked' : ''}/> <span>Import as a separate new world</span></label>
             ` : (mergeFirst ? [mergeRadio, newRadio] : [newRadio, mergeRadio]).join('')}
+            ${!aw && !idMatch ? addToHtml(worldsToAddTo(getState().registry), opening) : ''}
           </div>
 
           ${mode === 'new' ? `
@@ -606,7 +638,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
           ${mergeTargetViewOnly ? `
           <p class="atlas-import-subnote is-warn"><span class="material-symbols-outlined">visibility</span> <span><bdi>${escapeText(mergeTargetName)}</bdi> is view-only. Nothing can be written into it, so import as a separate copy instead.</span></p>
           ` : ''}
-          <button type="button" class="atlas-btn-primary" data-action="import" ${importing || mergeTargetViewOnly ? 'disabled' : ''}>
+          <button type="button" class="atlas-btn-primary" data-action="import" ${importing || opening || reading || mergeTargetViewOnly ? 'disabled' : ''}>
             ${importing ? 'Importing…' : (mode === 'new' ? 'Create world' : `Merge into <bdi>${escapeText(mergeTargetName)}</bdi>`)}
           </button>
           ${importing ? `<div class="atlas-import-progress" data-role="import-progress"><div class="atlas-import-progress-fill"></div><span class="atlas-import-progress-label">Writing 0 / ${r.created + r.updated + plan.adds.length}</span></div>` : ''}
@@ -624,6 +656,9 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   function wireReview(issues: ValidationIssue[], plan: ImportPlan): void {
     reviewMount.querySelectorAll<HTMLInputElement>('input[name="imp-mode"]').forEach(el => {
       el.addEventListener('change', () => { mode = el.value as Mode; modeChosen = true; conflict = 'add'; renderReview(); });
+    });
+    reviewMount.querySelectorAll<HTMLButtonElement>('[data-action="add-into"]').forEach(b => {
+      b.addEventListener('click', () => { void openToAdd(b.dataset.world!); });
     });
     reviewMount.querySelectorAll<HTMLInputElement>('input[name="imp-conflict"]').forEach(el => {
       el.addEventListener('change', () => { conflict = el.value as ConflictResolution; renderReview(); });
@@ -1031,7 +1066,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const elsChanged = elsRef !== lastElementsRef || loading !== lastLoading;
     const cameIn = lastLoading && !loading;
     lastLoading = loading;
-    if (worldChanged) { lastWorldId = wid; renderExport(); if (parsed) renderReview(); }
+    if (worldChanged) { lastWorldId = wid; renderExport(); if (parsed) { takeAddInto(); renderReview(); } }
     else if (elsChanged) {
       lastElementsRef = elsRef;
       renderExport();
@@ -1043,6 +1078,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   });
 
   renderExport();
+  const again = (): void => { if (parsed) renderReview(); };
+  reviewAgain = again;
 
   if (carriedPayload) {
     const c = carriedPayload;
@@ -1058,6 +1095,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     carriedPayload = parsed && lastIngest && !importing && parseHash(window.location.hash).mode === 'import'
       ? { ...lastIngest, ...(nameTyped ? { typedName: worldName } : {}) }
       : null;
+    if (!carriedPayload) addInto = null;
+    if (reviewAgain === again) reviewAgain = null;
   };
 }
 
