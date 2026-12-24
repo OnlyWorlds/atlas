@@ -473,6 +473,7 @@ export class FsFolderStore implements FolderStore {
   async open(handle: FileSystemDirectoryHandle | null): Promise<void> {
     if (!handle) throw new Error('FsFolderStore.open requires a directory handle');
     this.root = handle;
+    this.gaveUp = false;
     try {
       // Before anything is held or written: ensureLayout would make
       // `elements/` beside an `Elements/` it cannot see (folder spec 4.8).
@@ -496,6 +497,9 @@ export class FsFolderStore implements FolderStore {
     }
   }
 
+  /** Its coming back found the lock section taken and gave up (`unpark`). */
+  private gaveUp = false;
+
   async close(): Promise<void> {
     if (this.heartbeatTimer) {
       clearInterval(this.heartbeatTimer);
@@ -509,7 +513,9 @@ export class FsFolderStore implements FolderStore {
         // evicted long after another tab legitimately took the world over
         // (stale-TTL takeover) — deleting unconditionally would destroy the
         // OTHER tab's live lock (2026-07-19).
-        if (atlasDir) {
+        // One whose coming back gave up leaves its parked lock lying: it is anybody's to take, and whoever held
+        // the section may be writing over it this moment.
+        if (atlasDir && !this.gaveUp) {
           await this.lockStep(async () => {
             const lock = await readJson<LockPayload>(atlasDir, LOCK_FILE).catch(() => null);
             if (this.ownsLock(lock)) await removeFile(atlasDir, LOCK_FILE);
@@ -597,6 +603,7 @@ export class FsFolderStore implements FolderStore {
   async unpark(lost?: (err?: unknown) => void): Promise<boolean> {
     if (!this.root) return false;
     const root = this.root;
+    this.gaveUp = false;
     const ours = await this.lockStep(async () => {
       try {
         const atlasDir = await getDir(root, [ATLAS_INTERNAL_DIR], { onDisk: this.onDisk });
@@ -610,7 +617,7 @@ export class FsFolderStore implements FolderStore {
         return false;
       }
       // Coming back is a claim too: late, whoever holds the section may be opening this very world.
-    }, () => { lost?.(new PlainError(COULD_NOT_OPEN_NOW)); return false; });
+    }, () => { this.gaveUp = true; lost?.(new PlainError(COULD_NOT_OPEN_NOW)); return false; });
     if (!ours) return false;
     if (!this.opts.disableHeartbeat && !this.heartbeatTimer) {
       this.heartbeatTimer = setInterval(() => {

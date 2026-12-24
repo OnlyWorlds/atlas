@@ -119,6 +119,10 @@ describe('a drive that falls silent under an open world', () => {
     await settle(4 * WAIT);
     expect(await back).toBe(false);
     expect(why.map(e => isPlainError(e))).toEqual([true]);
+    // Closed for it, it leaves the lock file alone: the opener may be writing it now.
+    const parked = root.get('.atlas/lock');
+    await a.close();
+    expect(root.get('.atlas/lock')).toBe(parked);
     const theirs = j({ tab_id: 'C', browser_id: 'browser-1', web_lock: 'atlas-writer:c', started_at: new Date().toISOString(), last_heartbeat: new Date().toISOString() });
     root.put('.atlas/lock', theirs);
     done();
