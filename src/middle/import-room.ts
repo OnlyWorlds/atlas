@@ -1121,12 +1121,16 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   let lastWorldId = activeWorld()?.worldId ?? null;
   let lastElementsRef: readonly Element[] | null = activeElements();
   let lastLoading = !!getState().data.loading;
+  // The world's own texts stand in the review too: a sync round or another tab may change them under it.
+  let lastMeta = activeWorld()?.meta;
   const unsub = subscribe(() => {
     const wid = activeWorld()?.worldId ?? null;
     const elsRef = activeElements();
     const worldChanged = wid !== lastWorldId;
     const loading = !!getState().data.loading;
-    const elsChanged = elsRef !== lastElementsRef || loading !== lastLoading;
+    const meta = activeWorld()?.meta;
+    const elsChanged = elsRef !== lastElementsRef || loading !== lastLoading || meta !== lastMeta;
+    lastMeta = meta;
     const cameIn = lastLoading && !loading;
     lastLoading = loading;
     if (worldChanged) { lastWorldId = wid; renderExport(); if (parsed) { takeAddInto(); renderReview(); } }

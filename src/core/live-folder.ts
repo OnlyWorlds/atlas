@@ -20,7 +20,7 @@
  */
 
 import { isAtlasOnlyStorage } from './browser-worlds';
-import { getState, patchSlice } from './state';
+import { getState, patchSlice, subscribe } from './state';
 import { getActiveStore } from './active-store';
 import { isZoneGestureActive } from './zone-gesture';
 import { flushBeforeLeavingWorld } from './leave-flush';
@@ -376,20 +376,21 @@ export function rescanNow(opts: { force?: boolean; full?: boolean } = {}): Promi
 }
 
 /** The world whose folder was said to be away, while that line stands. */
-let away: { worldId: string; dismiss(): void } | null = null;
+let away: { worldId: string; dismiss(): void; unwatch(): void } | null = null;
 
 function untellAway(): void {
+  away?.unwatch();
   away?.dismiss();
   away = null;
 }
 
 /**
  * A pass nobody asked for by name (the window's focus, a world switched back to). A folder that is away is
- * said once, whatever number of times the person comes back, and the line goes with the next pass that reads it.
+ * said once, whatever number of times the person comes back, and the line goes with the next pass that reads it,
+ * or with the world.
  */
 export async function lookAtFolder(opts: { force?: boolean } = {}): Promise<void> {
   const world = getState().active;
-  if (away && away.worldId !== world?.worldId) untellAway();
   try {
     await rescanNow(opts);
   } catch (err) {
@@ -399,10 +400,14 @@ export async function lookAtFolder(opts: { force?: boolean } = {}): Promise<void
     const dedupeKey = `open-folder-away:${worldId}`;
     const { toastManager } = await import('../ui/toast-manager');
     if (away) return;
-    away = { worldId, dismiss: () => toastManager.dismiss(dedupeKey) };
+    away = {
+      worldId,
+      dismiss: () => toastManager.dismiss(dedupeKey),
+      unwatch: subscribe(() => { if (getState().active?.worldId !== worldId) untellAway(); }),
+    };
     toastManager.show(
       `Atlas cannot find the folder of "${world.meta.name}" just now. It may be on a drive that is not connected, or have been moved. The world stays here as Atlas last read it, but nothing can be saved until the folder is back.`,
-      'error', 0, { dedupeKey, actions: [{ label: 'Look again', run: () => { away = null; void lookAtFolder({ force: true }); } }] },
+      'error', 0, { dedupeKey, actions: [{ label: 'Look again', run: () => { untellAway(); void lookAtFolder({ force: true }); } }] },
     );
   }
 }

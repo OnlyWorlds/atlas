@@ -1304,7 +1304,7 @@ export class FsFolderStore implements FolderStore {
       const root = this.root;
       this.rescanActive = this.rescanOnce(!!opts.full).catch(async (err: unknown) => {
         // A disk pulled halfway fails the pass wherever it stood: the folder says whether it was that.
-        if (root && isNotFound(err)) await folderAnswers(root);
+        if (root && (isNotFound(err) || isUnreachableError(err))) await folderAnswers(root);
         throw err;
       }).finally(() => { this.rescanActive = null; });
       return this.rescanActive;
