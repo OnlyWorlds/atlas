@@ -75,7 +75,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'empty-map-put-a-location',
         title: 'Lay out a map, one Location after another',
-        body: 'Put a Location here stands above every map you can change. Press it once, then press the map where a Location stands: find it, or type a new name and press Enter, and the map waits for the next, until you press Done. The switches for pins and zones wear an eye now, and come only once there is something to hide. While pins or zones are hidden, a line on the map says so and brings them back.',
+        body: 'Put a Location here stands above every map you can change. Press it once, then press the map where a Location stands: find it, or type a new name and press New Location (Enter does it too when no other name holds it), and the map waits for the next, until you press Done. The switches for pins and zones wear an eye now, and come only once there is something to hide. While pins or zones are hidden, a line on the map says so and brings them back.',
         tags: ['maps'],
       },
       {

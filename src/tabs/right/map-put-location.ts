@@ -71,7 +71,14 @@ export function togglePutting(mapId: string): void {
 export async function putLocationAt(entry: MapTabCacheEntry, point: MapPoint, size: MapSize, toasts: ToastManager): Promise<void> {
   const store = getActiveStore();
   if (!store || worldIsViewOnly()) return;
-  const here = (): boolean => getActiveStore() === store;
+  const held = (id: string): boolean => getState().data.elements.some(e => e.id === id);
+  // The folder may change while the question stands: a map or a Location deleted by another program takes no pin.
+  const here = (): boolean => {
+    if (getActiveStore() !== store) return false;
+    if (held(entry.mapId)) return true;
+    toasts.info('This map is not in the world any more, so nothing was put on it.');
+    return false;
+  };
   const place = async (id: string, name: string): Promise<void> => {
     if (!here()) return;
     try {
@@ -115,9 +122,10 @@ export async function putLocationAt(entry: MapTabCacheEntry, point: MapPoint, si
   if (!loreFor(null).some(e => e.type === 'location')) { await makeNew(''); return; }
   let typed: string | null = null;
   const picked = await pickElement({
-    restrictToType: 'location', excludeIds: [...onMap], title: 'Which Location stands here?', already: 'is on this map already.',
+    restrictToType: 'location', excludeIds: [...onMap], title: 'Which Location stands here?', already: 'is on this map already.', none: 'Every Location is on this map already. Type a new name.',
     create: { label: 'New Location', run: name => { typed = name; } },
   });
-  if (picked) await place(picked.id, nameOrUnnamed(picked, { start: true }));
+  if (picked && !held(picked.id)) toasts.info('That Location is not in the world any more, so it was not put on the map.');
+  else if (picked) await place(picked.id, nameOrUnnamed(picked, { start: true }));
   else if (typed !== null) await makeNew(typed);
 }

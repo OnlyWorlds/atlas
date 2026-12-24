@@ -38,6 +38,11 @@ describe('armed', () => {
     patchSlice('data', { ...getState().data, elements: [] }); world(B, [el(2, 'location')]);
     expect(getState().ui.pinPlacement).toBeNull();
   });
+  it('so does a copy of the world, which holds the same map', () => {
+    const rows = [el(1, 'location'), { id: M, type: 'map', name: 'm' }];
+    world(A, rows); tabs(); togglePutting(M); world(B, rows);
+    expect(getState().ui.pinPlacement).toBeNull();
+  });
   it('a view-only turn ends it, or the tab after it', () => {
     world(A, [{ id: M, type: 'map', name: 'm' }]); tabs(); togglePutting(M);
     world(A, [{ id: M, type: 'map', name: 'm' }], true);
@@ -60,7 +65,7 @@ function fakeStore(rows: any[]) {
 }
 describe('the question', () => {
   it('the name of one that is on the map already makes no second Location', async () => {
-    const rows: any[] = [el(1, 'location', { name: 'Skerrow' }), el(2, 'location', { name: 'Keld' }), el(3, 'pin', { map_id: M, element_id: el(1, 'x').id, x: 1, y: 1 })];
+    const rows: any[] = [{ id: M, type: 'map', name: 'm' }, el(1, 'location', { name: 'Skerrow' }), el(2, 'location', { name: 'Keld' }), el(3, 'pin', { map_id: M, element_id: el(1, 'x').id, x: 1, y: 1 })];
     world(A, [...rows]); tabs(); const s = fakeStore(rows); setActiveStore(s as never);
     const entry = { mapId: M, worldId: A } as never;
     const p = putLocationAt(entry, { x: 5, y: 5 }, { width: 10, height: 10 }, toasts);
@@ -68,10 +73,30 @@ describe('the question', () => {
     expect(rows.filter(r => r.type === 'location').map(r => r.name)).toEqual(['Skerrow', 'Keld']);
     expect(document.querySelector('.atlas-picker-empty')!.textContent).toBe('"Skerrow" is on this map already.');
     enter(type('Beck Side'), { isComposing: true }); await wait(); // a word still being composed
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(4);
     enter(type('Beck Side')); await p;
-    expect(rows.slice(3).map(r => [r.type, r.name ?? r.element_id])).toEqual([['location', 'Beck Side'], ['pin', 'pin901']]);
-    expect(rows[4].element_id).toBe(rows[3].id);
+    expect(rows.slice(4).map(r => [r.type, r.name ?? r.element_id])).toEqual([['location', 'Beck Side'], ['pin', 'pin901']]);
+    expect(rows[5].element_id).toBe(rows[4].id);
+  });
+  it('one left out is said also while others hold the name typed', async () => {
+    const rows: any[] = [{ id: M, type: 'map', name: 'm' }, el(1, 'location', { name: 'Skerrow' }), el(2, 'location', { name: 'Skerrow mill' }), el(3, 'pin', { map_id: M, element_id: el(1, 'x').id, x: 1, y: 1 })];
+    world(A, [...rows]); tabs(); setActiveStore(fakeStore(rows) as never);
+    void putLocationAt({ mapId: M, worldId: A } as never, { x: 5, y: 5 }, { width: 10, height: 10 }, toasts);
+    await wait(); enter(type('Skerrow'));
+    expect(document.querySelector('.atlas-picker-list')!.textContent).toContain('"Skerrow" is on this map already.');
+    expect([document.querySelectorAll('.atlas-picker-row').length, rows.length]).toEqual([1, 4]);
+  });
+  it('a map, or the Location picked, deleted by another program meanwhile takes no pin', async () => {
+    for (const gone of ['map', 'location']) {
+      const rows: any[] = [{ id: M, type: 'map', name: 'm' }, el(1, 'location', { name: 'Keld' })];
+      world(A, [...rows]); tabs(); setActiveStore(fakeStore(rows) as never);
+      const p = putLocationAt({ mapId: M, worldId: A } as never, { x: 5, y: 5 }, { width: 10, height: 10 }, toasts);
+      await wait(); const s = type('Keld');
+      rows.splice(rows.findIndex(r => r.type === gone), 1); patchSlice('data', { ...getState().data, elements: [...rows] } as never);
+      enter(s); await p;
+      expect([gone, rows.length]).toEqual([gone, 1]);
+    }
+    expect((toasts as any).info).toHaveBeenCalledTimes(2);
   });
   it('whole name past the 200 drawn', async () => {
     world(A, [...Array.from({ length: 250 }, (_, i) => el(i + 10, 'location', { name: `Inn ${i} of Keld` })), el(1, 'location', { name: 'Keld' })]);

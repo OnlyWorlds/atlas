@@ -433,7 +433,7 @@ export function mountFamilyTab(opts: { pane: HTMLElement; toasts: ToastManager }
       }).open();
     };
     if (!currentLore().some(e => e.type === 'character' && !leftOut.has(e.id))) { makeNew(''); return; }
-    const other = await pickElement({ restrictToType: 'character', excludeIds: [...leftOut], title, already: `is in this world already, and can't be added here as a ${kind}.`, create: { label: 'New Character', run: makeNew } });
+    const other = await pickElement({ restrictToType: 'character', excludeIds: [...leftOut], title, already: `is in this world already, and can't be ${kind === 'marriage' ? 'married to them' : `their ${kind}`} here.`, create: { label: 'New Character', run: makeNew } });
     if (other) await write(kind, worldId, me.id, other.id);
   }
 

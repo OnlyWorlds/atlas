@@ -330,6 +330,8 @@ export function enterEditMode(
   ensureEscListener();
   if (active && active.zoneId === zoneId && active.mapId === mapId) return;
   if (active) exitEditMode('commit');
+  // A map that waits for Locations waits no more (as `startDrawing`).
+  if (getState().ui.pinPlacement?.elementId === null) patchSlice('ui', { ...getState().ui, pinPlacement: null });
 
   const entry = mapTabCache.get(mapId);
   if (!entry) {

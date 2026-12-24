@@ -11,6 +11,7 @@ import { patchSlice, getState } from '../../src/core/state';
 import { defaultRegistry } from '../../src/core/types';
 import type { Element, WorldRegistryEntry } from '../../src/core/types';
 import { setActiveStore } from '../../src/core/active-store';
+import { layerHidden, setLayerHidden } from '../../src/tabs/right/map-layer-switches';
 import { buildCanvasToolbar } from '../../src/tabs/right/map-tab-toolbar';
 import { enablePinDrag } from '../../src/tabs/right/map-tab-pin-drag';
 import { visualSettingsTemplate } from '../../src/tabs/right/map-visual-settings-popover';
@@ -225,12 +226,12 @@ describe('the canvas gestures', () => {
     };
     const container = document.createElement('div');
     document.body.appendChild(container);
-    const entry = { mapId: MAP, toolbar: buildCanvasToolbar().root, manager: { getMap: () => null } } as unknown as MapTabCacheEntry;
+    const entry = { mapId: MAP, toolbar: buildCanvasToolbar().root, container, manager: { getMap: () => null, setPinsLayerVisible: vi.fn() } } as unknown as MapTabCacheEntry;
     wireMapInteractions({
       entry, manager: manager as never, container, tooltip: document.createElement('div'),
       width: 100, height: 100, mapId: MAP, toasts: fakeToasts(),
     });
-    return { handlers, lMapHandlers, container };
+    return { handlers, lMapHandlers, container, entry };
   }
   const pinned = el('00000000-0000-4000-8000-0000000000b1', 'character');
   const fakeStore = () => ({ createPin: vi.fn(async () => ({})), listElements: vi.fn(async () => []), getElement: vi.fn() });
@@ -250,9 +251,11 @@ describe('the canvas gestures', () => {
     const store = fakeStore();
     setActiveStore(store as never);
     patchSlice('ui', { ...getState().ui, pinPlacement: { elementId: pinned.id } });
-    const { handlers } = wire();
+    const { handlers, entry } = wire();
+    setLayerHidden(entry, 'pins', true);
     await handlers.get('map-click')!({ point: { x: 10, y: 10 } });
     expect(store.createPin).toHaveBeenCalled();
+    expect(layerHidden(entry, 'pins')).toBe(false); // one just placed is seen
   });
 
   it('right-click opens no New pin on a view-only world (the browser menu stays)', async () => {

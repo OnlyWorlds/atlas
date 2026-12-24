@@ -6509,6 +6509,7 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
   color: var(--atlas-text-muted);
   font-size: 12px;
 }
+.atlas-picker-empty.is-beside { padding: 6px 10px; text-align: left; }
 
 /* Referenced-by section */
 .atlas-refs-count {

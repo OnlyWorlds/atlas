@@ -41,6 +41,8 @@ export interface PickElementOptions {
   create?: { label: string; run: (typed: string) => void };
   /** Said of somebody left out whose whole name is typed: `"Skerrow" ${already}`. */
   already?: string;
+  /** Said of an empty list before anything is typed. */
+  none?: string;
 }
 
 const ROW_CAP = 200;
@@ -245,13 +247,20 @@ class ElementPickerModal extends BaseModal {
       : `${total} ${total === 1 ? 'element' : 'elements'}`;
 
     this.listEl.innerHTML = '';
+    const out = this.leftOut();
     if (capped.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'atlas-picker-empty';
-      const out = this.leftOut();
-      empty.textContent = out ? `"${nameOrUnnamed(out)}" ${this.opts.already ?? 'is in this world, but cannot be picked here.'}` : 'No matching elements';
+      empty.textContent = out ? this.outWords(out) : (!this.search && this.opts.none) || 'No matching elements';
       this.listEl.appendChild(empty);
       return;
+    }
+    // Others hold the name typed; the one who is it is left out, and that is said too.
+    if (out && !items.some(this.named)) {
+      const why = document.createElement('div');
+      why.className = 'atlas-picker-empty is-beside';
+      why.textContent = this.outWords(out);
+      this.listEl.appendChild(why);
     }
     capped.forEach(el => this.listEl.appendChild(this.buildRow(el)));
   }
@@ -260,6 +269,10 @@ class ElementPickerModal extends BaseModal {
   /** Somebody of the kind whose whole name is typed, in the world and not in this search. */
   private leftOut(): Element | undefined {
     return this.search && this.typeFilter ? getState().data.elements.find(el => el.type === this.typeFilter && this.named(el)) : undefined;
+  }
+
+  private outWords(out: Element): string {
+    return `"${nameOrUnnamed(out)}" ${this.opts.already ?? 'is in this world, but cannot be picked here.'}`;
   }
 
   private take(el: Element): void {
