@@ -40,6 +40,7 @@ const CENSUS: Record<string, Entry> = {
   'src/middle/home-strand-room.ts': { link: ["'data-line-link'"] },
   'src/middle/home-strand.ts': { acts: ["'atlas-btn-link atlas-home-strand-quiet'"] },
   'src/middle/import-names.ts': { acts: ['data-names-rest'] },
+  'src/middle/import-pairs.ts': { acts: ['"pair-whole"', '"pairs-rest"'] },
   // One control: the rest of a list (left-rest, dropped-rest, said-rest).
   'src/middle/import-review.ts': { acts: ['data-action="${action}"'] },
   'src/middle/import-room.ts': {
@@ -70,6 +71,7 @@ const COUNTS: Record<string, number> = {
   'src/middle/home-strand-room.ts': 1,
   'src/middle/home-strand.ts': 1,
   'src/middle/import-names.ts': 1,
+  'src/middle/import-pairs.ts': 2,
   'src/middle/import-review.ts': 1,
   'src/middle/import-room.ts': 6,
   'src/middle/landing-account-worlds.ts': 2,
