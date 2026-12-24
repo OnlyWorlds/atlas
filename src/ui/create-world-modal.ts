@@ -97,7 +97,7 @@ export class CreateWorldModal extends BaseModal {
             ${tour ? `value="${escapeText(tour.lockedName)}" readonly` : ''} />
         </label>
         ${hint ? `<p class="atlas-modal-hint">${hint}</p>` : ''}
-        ${tour ? '' : '<p class="atlas-modal-hint">Have notes or a file already? <button type="button" class="atlas-btn-link" data-action="bring-in">Bring them in</button></p>'}
+        ${tour ? '' : '<p class="atlas-modal-hint">Have notes or a file already? <button type="button" class="atlas-btn-link" role="link" data-action="bring-in">Bring them in</button></p>'}
         ${whereBlock}
         <div class="atlas-modal-error" data-role="error" hidden></div>
         <div class="atlas-modal-actions">

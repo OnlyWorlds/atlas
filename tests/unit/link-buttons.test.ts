@@ -56,6 +56,7 @@ const CENSUS: Record<string, Entry> = {
   'src/tabs/right/context-strand-frame.ts': { link: ["'strand-pick-on-home'"] },
   'src/tabs/right/map-zone-panel.ts': { acts: ['"apply-to-zones"', '"clear-rule"'] },
   'src/middle/element-detail-zone-sections.ts': { acts: ['"use-kind-colour"'] },
+  'src/ui/create-world-modal.ts': { link: ['data-action="bring-in"'] },
   'src/ui/where-choice.ts': { acts: ['"where-folder"'] },
   'src/ui/sign-in-ended-ways.ts': { link: ['data-role="ended-settings"'], acts: ['data-role="ended-not-now"'] },
 };
@@ -83,6 +84,7 @@ const COUNTS: Record<string, number> = {
   'src/tabs/right/context-strand-frame.ts': 1,
   'src/tabs/right/map-zone-panel.ts': 2,
   'src/middle/element-detail-zone-sections.ts': 1,
+  'src/ui/create-world-modal.ts': 1,
   'src/ui/where-choice.ts': 1,
   'src/ui/sign-in-ended-ways.ts': 2,
 };
