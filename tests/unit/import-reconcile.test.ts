@@ -140,13 +140,13 @@ describe('reconcile — a held id under another name', () => {
     const p = plan({ Character: [{ id: U.kid.toUpperCase(), name: 'Queen <b>Thea' }] });
     expect(p.creates.map(c => [c.data.name, c.data.id])).toEqual([['Queen <b>Thea', 'gen-1']]);
     expect(p.report.heldIds).toEqual([{ type: 'character', name: 'Queen <b>Thea', held: 'Thea', rename: true }]);
-    expect(saidLines(p.report, 'add')).toEqual(['<bdi>Queen &lt;b&gt;Thea</bdi> comes with the id of <bdi>Thea</bdi>, and comes in as a new one. If the two are the same, rename yours first, then load this again']);
+    expect(saidLines(p.report, 'add')).toEqual(['<bdi>Queen &lt;b&gt;Thea</bdi> has the id of your <bdi>Thea</bdi>, and comes in as a new element. If they are the same, rename <bdi>Thea</bdi> to <bdi>Queen &lt;b&gt;Thea</bdi> first, then load this again']);
   });
 
   it('the advice is left away where it would not hold: made by somebody else, or its own record is in the import too', () => {
     const line = (p: ReturnType<typeof plan>): string => saidLines(p.report, 'add')[0];
     const theirs = plan({ Character: [{ id: U.kid, name: 'Queen Thea' }] }, [thea], { mayChange: () => false });
-    expect(line(theirs)).toBe('<bdi>Queen Thea</bdi> comes with the id of <bdi>Thea</bdi>, and comes in as a new one');
+    expect(line(theirs)).toBe('<bdi>Queen Thea</bdi> has the id of your <bdi>Thea</bdi>, and comes in as a new element');
     for (const both of [['Queen Thea', 'Thea'], ['Thea', 'Queen Thea']]) {
       const p = plan({ Character: both.map(name => ({ id: U.kid, name })) });
       expect(p.report.heldIds).toEqual([{ type: 'character', name: 'Queen Thea', held: 'Thea', rename: false }]);

@@ -285,6 +285,8 @@ export interface SyncEngineOptions {
    * create, which a copy with no baseline does not count as a difference (conv. 192, M1).
    */
   seat?: boolean;
+  /** This copy may be older than the account, and its first round is a review (`review_first_sync`): see `lookAtWaitingDeletes`. */
+  olderCopy?: boolean;
   /**
    * The key a 429's wait is kept under (`rate-wait.ts`): the world's API key, so another engine on the
    * same key finds a wait this one met. Absent: the wait is this engine's own.
@@ -343,6 +345,8 @@ export class SyncEngine {
   private policy: CanonicalPolicy;
   /** View-only engine: pull-only, no push of any kind. */
   private readOnly = false;
+  /** This copy may be older than the account (`review_first_sync`): a delete waiting in it is looked at before it goes. */
+  private olderCopy = false;
   private where: 'folder' | 'browser' = 'folder';
   private apiWorldId: string | null = null;
   private seat = false;
@@ -412,6 +416,7 @@ export class SyncEngine {
     this.folder = opts.folder;
     this.client = opts.client;
     this.readOnly = !!opts.readOnly;
+    this.olderCopy = !!opts.olderCopy;
     this.where = opts.where ?? 'folder';
     this.apiWorldId = opts.apiWorldId ?? null;
     this.seat = !!opts.seat;
@@ -438,6 +443,11 @@ export class SyncEngine {
    */
   setPolicy(p: ConflictPolicy): void {
     this.policy = normalizePolicy(p);
+  }
+
+  /** The first review of an older copy is over: its deletes go as any other's. */
+  reviewDone(): void {
+    this.olderCopy = false;
   }
 
   /** The policy this engine runs now (a shared world's may differ from the default). */
@@ -3109,8 +3119,10 @@ export class SyncEngine {
     for (const e of [...this.unwrittenProposals]) if (!this.stopped) await this.recordProposal(e);
     const settleFailures: PerElementFailure[] = [];
     const settled = this.stopped ? { accepted: [] as string[], refused: [] as Conflict[] } : await this.settleProposals(settleFailures);
+    // Before the changed list: what comes back takes its links with it, and a link taken out by the delete is no edit then.
+    const waiting = this.olderCopy && !this.stopped ? await this.lookAtWaitingDeletes(settleFailures) : null;
     const allChanged = await this.folder.listLocallyChangedSince(null);
-    const tombstones = await this.folder.listTombstonesSince(null);
+    const tombstones = (await this.folder.listTombstonesSince(null)).filter(t => !waiting?.unread.has(t.id));
     // Partition: CREATEs (never-synced) vs UPDATEs. New elements MUST land
     // server-side before any UPDATE references them as a foreign key.
     //
@@ -3918,6 +3930,7 @@ export class SyncEngine {
       ...(roundRole !== null ? { own_role: roundRole, ...this.membershipField() } : {}),
       ...(proposedIds.length > 0 ? { proposed_ids: proposedIds } : {}),
       ...(refusedDeletes.length > 0 ? { delete_refused: refusedDeletes } : {}),
+      ...(waiting && waiting.back.length > 0 ? { delete_put_back: waiting.back } : {}),
       ...(settled.accepted.length > 0 ? { proposals_accepted: settled.accepted } : {}),
     };
   }
@@ -3947,6 +3960,56 @@ export class SyncEngine {
     for (const old of [replaced, unwrittenBefore]) {
       if (old) await this.client.withdrawProposal?.(old.type, old.element_id, old.proposal_id).catch(() => undefined);
     }
+  }
+
+  /**
+   * The deletes that wait in a copy older than the account (`review_first_sync`: a folder brought back, a world file
+   * restored). Such a delete may have been overtaken: an element changed on OnlyWorlds after it was deleted here is
+   * put back from there, and so is what was deleted with it (its pins, a map's markers, a book's chapters); its
+   * delete is dropped. One unchanged since goes as ever: a delete is the person's own choice. One that could not be
+   * looked at waits for the next round.
+   */
+  private async lookAtWaitingDeletes(failures: PerElementFailure[]): Promise<{ back: Array<{ id: string; type: ElementType; name?: string }>; unread: Set<string> }> {
+    const back: Array<{ id: string; type: ElementType; name?: string }> = [];
+    const unread = new Set<string>();
+    const rest = new Map<string, { type: ElementType; remote: NonNullable<Awaited<ReturnType<OwApiClient['getElement']>>> }>();
+    const returning = new Set<string>();
+    let stop = false;
+    for (const t of await this.folder.listTombstonesSince(null)) {
+      if (stop || this.stopped) { unread.add(t.id); continue; }
+      try {
+        const remote = await this.client.getElement(t.type, t.id);
+        if (!remote) continue; // gone there too: the delete clears itself
+        rest.set(t.id, { type: t.type, remote });
+        if (Date.parse(String(remote.updated_at)) > Date.parse(t.deleted_at)) returning.add(t.id);
+      } catch (err) {
+        unread.add(t.id);
+        // Counted as a failure, so the review does not end over a delete nobody looked at.
+        failures.push(failureOf(t.id, t.type, 'delete', err));
+        if (isAuthError(err) || isTransientError(err)) stop = true;
+      }
+    }
+    // What was deleted with one that comes back names it: a pin its element and its map, a chapter its book.
+    for (let more = returning.size > 0; more;) {
+      more = false;
+      for (const [id, { remote }] of rest) {
+        if (returning.has(id) || !['element_id', 'map_id', 'zone_id', 'parent_narrative'].some(k => returning.has(String((remote as Record<string, unknown>)[k])))) continue;
+        returning.add(id);
+        more = true;
+      }
+    }
+    for (const id of returning) {
+      const { type, remote } = rest.get(id)!;
+      const landed = await this.localStep(failures, id, type, 'delete', 'put_back', async () => {
+        const { updated_at, ...body } = remote;
+        await this.folder.applyServerRecord(type, body, updated_at);
+        await this.folder.clearTombstone(id);
+      });
+      if (landed) back.push({ id, type, ...(typeof remote.name === 'string' ? { name: remote.name } : {}) });
+      else unread.add(id);
+    }
+    if (back.length > 0) await this.restoreRefusedLinks(new Set(back.map(b => b.id)), failures);
+    return { back, unread };
   }
 
   /**
@@ -4976,7 +5039,7 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 }
 
 /** A round's role and kept news (conv. 151), carried from its push and pull phases into the round's result; the latest phase's role wins. */
-function keptFields(...parts: SyncResult[]): Pick<SyncResult, 'own_role' | 'own_membership' | 'own_changes_played' | 'kept' | 'kept_edit_ids' | 'proposed_ids' | 'delete_refused' | 'proposals_accepted' | 'hidden_held_ids' | 'hidden_shown_ids'> {
+function keptFields(...parts: SyncResult[]): Pick<SyncResult, 'own_role' | 'own_membership' | 'own_changes_played' | 'kept' | 'kept_edit_ids' | 'proposed_ids' | 'delete_refused' | 'delete_put_back' | 'proposals_accepted' | 'hidden_held_ids' | 'hidden_shown_ids'> {
   const role = parts.map(p => p.own_role).filter(r => r !== undefined).pop();
   const membership = parts.map(p => p.own_membership).filter(m => m !== undefined).pop();
   const changesPlayed = parts.map(p => p.own_changes_played).filter(m => m !== undefined).pop();
@@ -4985,6 +5048,7 @@ function keptFields(...parts: SyncResult[]): Pick<SyncResult, 'own_role' | 'own_
   // The round's proposal news rides the same way (conv. 163).
   const proposed = [...new Set(parts.flatMap(p => p.proposed_ids ?? []))];
   const refused = parts.flatMap(p => p.delete_refused ?? []);
+  const putBack = parts.flatMap(p => p.delete_put_back ?? []);
   const accepted = [...new Set(parts.flatMap(p => p.proposals_accepted ?? []))];
   const hiddenHeld = [...new Set(parts.flatMap(p => p.hidden_held_ids ?? []))];
   const hiddenShown = [...new Set(parts.flatMap(p => p.hidden_shown_ids ?? []))];
@@ -4996,6 +5060,7 @@ function keptFields(...parts: SyncResult[]): Pick<SyncResult, 'own_role' | 'own_
     ...(edits.length > 0 ? { kept_edit_ids: edits } : {}),
     ...(proposed.length > 0 ? { proposed_ids: proposed } : {}),
     ...(refused.length > 0 ? { delete_refused: refused } : {}),
+    ...(putBack.length > 0 ? { delete_put_back: putBack } : {}),
     ...(accepted.length > 0 ? { proposals_accepted: accepted } : {}),
     ...(hiddenHeld.length > 0 ? { hidden_held_ids: hiddenHeld } : {}),
     ...(hiddenShown.length > 0 ? { hidden_shown_ids: hiddenShown } : {}),

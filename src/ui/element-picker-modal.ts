@@ -39,8 +39,8 @@ export interface PickElementOptions {
   source?: Element;
   /** A press under the list that makes a new one instead: the picker closes with no pick, then `run` gets what was typed. */
   create?: { label: string; run: (typed: string) => void };
-  /** Said of somebody left out whose whole name is typed: `"Skerrow" ${already}`. */
-  already?: string;
+  /** Said of somebody left out whose whole name is typed: `"Skerrow" ${already}`; a function says it of that one. */
+  already?: string | ((out: Element) => string);
   /** Said of an empty list before anything is typed. */
   none?: string;
 }
@@ -273,7 +273,7 @@ class ElementPickerModal extends BaseModal {
   }
 
   private outWords(out: Element): string {
-    return `"${nameOrUnnamed(out)}" ${this.opts.already ?? 'is in this world, but cannot be picked here.'}`;
+    return `"${nameOrUnnamed(out)}" ${(typeof this.opts.already === 'function' ? this.opts.already(out) : this.opts.already) ?? 'is in this world, but cannot be picked here.'}`;
   }
 
   /** The name typed is part of others' names, or several bear it: Enter can't choose, and says so. The next letter takes the line away. */

@@ -42,7 +42,7 @@ import { rosterFor } from './world-roster';
 import { rosterIsShared, worldPullsOnOpen, worldSyncPolicy, type SyncPolicy } from './shared-world';
 import { keptEditsLine, keptLine, roleChangeLine } from './role-change';
 import { hiddenHeldLine, hiddenShownLine } from '../core/hidden-mark';
-import { deleteRefusedLine, proposalAcceptedLine, proposalSentLine } from './proposal-lines';
+import { deletePutBackLine, deleteRefusedLine, proposalAcceptedLine, proposalSentLine } from './proposal-lines';
 import type { SyncResult } from '../core/types';
 import { recordPinState } from '../registry/pin-proof';
 import { rateWaitLine, waitWords } from './rate-wait';
@@ -142,6 +142,7 @@ export function attachSyncEngine(
     folder,
     client: adapter,
     readOnly,
+    olderCopy: reviewFirst,
     where: filesWhereOf(entry),
     apiWorldId: entry.api.world_id,
     seat: isSeatWorld(entry),
@@ -167,6 +168,7 @@ export function attachSyncEngine(
           // A held world setting or x_ key holds the review too.
           if (!reviewFirst || (st.conflicts?.length ?? 0) > 0 || (st.meta_conflicts?.length ?? 0) > 0 || currentEngine !== engine) return;
           reviewFirst = false;
+          engine.reviewDone();
           engine.setPolicy(policyNow());
           const next = updateWorldEntry(getState().registry, entry.id, { review_first_sync: undefined });
           saveRegistry(next);
@@ -620,11 +622,13 @@ async function noteProposalNews(worldId: string, folder: FolderStore, result: Sy
     // Mid-line: "Only this world's keeper can delete the unnamed character, so it is back."
     toastManager.show(deleteRefusedLine(refused), 'info', 10000);
   }
+  const putBack = result.delete_put_back ?? [];
+  if (putBack.length > 0) toastManager.show(deletePutBackLine(putBack), 'info', 10000);
   if (sent.length > 0 || accepted.length > 0 || result.conflicts.some(c => c.proposal) || proposedSets[worldId] === undefined) {
     await refreshProposedSet(worldId, folder);
   }
   // The elements keel gave back or settled, read from the folder (no push: nothing here is new).
-  if (accepted.length > 0 || refused.length > 0) {
+  if (accepted.length > 0 || refused.length > 0 || putBack.length > 0) {
     try { patchElementsFrom(folder, await folder.listElements()); } catch { /* the next round reads them */ }
   }
 }

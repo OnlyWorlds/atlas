@@ -282,16 +282,28 @@ export function kinToAdd(view: FamilyView): KinKind[] {
   return view.parents.length < 2 ? ['parent', 'marriage', 'child'] : ['marriage', 'child'];
 }
 
+/** Why somebody cannot be picked: the person themselves, already this kin, a ring in the family, two parents written. */
+export type KinBar = 'self' | 'held' | 'ring' | 'two-parents';
+
+/** Said after the name of somebody who cannot be picked. */
+export function kinBarWords(bar: KinBar | undefined, kind: KinKind, me: string): string {
+  if (bar === 'self') return 'is the one whose family this is.';
+  if (bar === 'held') return kind === 'marriage' ? `is married to ${me} already.` : `is ${me}'s ${kind} already.`;
+  if (bar === 'two-parents') return 'has two parents already.';
+  if (bar === 'ring') return kind === 'parent' ? `descends from ${me}, so cannot be a parent here.` : `is among the ancestors of ${me}, so cannot be a child here.`;
+  return 'is in this world, but cannot be picked here.';
+}
+
 /**
  * Who is not offered for a tie: the person, whoever holds it already, a child
- * with two parents written, and anyone it would make their own ancestor.
+ * with two parents written, and anyone it would make their own ancestor; each with its reason.
  */
-export function kinLeftOut(elements: readonly Element[], id: string, kind: KinKind): Set<string> {
+export function kinLeftOut(elements: readonly Element[], id: string, kind: KinKind): Map<string, KinBar> {
   const r = readOf(elements);
   const f = familyOfPerson(r, id);
-  const out = new Set([id]);
+  const out = new Map<string, KinBar>([[id, 'self']]);
   if (kind === 'marriage') {
-    for (const u of f.unions) if (u.partner !== null && u.marriages.length) out.add(u.partner);
+    for (const u of f.unions) if (u.partner !== null && u.marriages.length) out.set(u.partner, 'held');
     return out;
   }
   const children = (of: OwFamily): string[] => of.unions.flatMap(u => u.children.map(c => c.id));
@@ -300,10 +312,10 @@ export function kinLeftOut(elements: readonly Element[], id: string, kind: KinKi
   const step = kind === 'parent' ? children : parents;
   const walk = [id];
   for (let i = 0; i < walk.length; i++) {
-    for (const next of step(familyOfPerson(r, walk[i]))) if (!out.has(next)) { out.add(next); walk.push(next); }
+    for (const next of step(familyOfPerson(r, walk[i]))) if (!out.has(next)) { out.set(next, 'ring'); walk.push(next); }
   }
-  for (const held of kind === 'parent' ? parents(f) : children(f)) out.add(held);
-  if (kind === 'child') for (const el of r.byId.values()) if (el.type === 'character' && familyOfPerson(r, el.id).parents.length > 1) out.add(el.id);
+  for (const held of kind === 'parent' ? parents(f) : children(f)) out.set(held, 'held');
+  if (kind === 'child') for (const el of r.byId.values()) if (el.type === 'character' && !out.has(el.id) && familyOfPerson(r, el.id).parents.length > 1) out.set(el.id, 'two-parents');
   return out;
 }
 

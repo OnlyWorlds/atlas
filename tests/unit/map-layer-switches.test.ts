@@ -45,7 +45,7 @@ describe('hidden', () => {
     setLayerHidden(m.entry, 'pins', true);
     expect(m.line()).toBe('Pins are hidden.Show them');
     setLayerHidden(m.entry, 'zones', true);
-    expect(m.line()).toBe('Pins and zones are hidden.Show them');
+    expect(m.line()).toBe('Pins and Zones are hidden.Show them');
     expect(m.entry.toolbar.querySelector('[data-action="toggle-pins-visibility"]')!.getAttribute('aria-label')).toBe('Show pins');
     m.entry.container.querySelector<HTMLElement>('[data-action="show-hidden"]')!.click();
     expect(m.line()).toBeNull();

@@ -91,13 +91,13 @@ describe('the review', () => {
     expect([create().getAttribute('aria-expanded'), create().className.includes('is-warn')]).toEqual(['false', false]);
     create().click();
     expect(create().getAttribute('aria-expanded')).toBe('true');
-    expect([...room.querySelectorAll('#imp-created li')].map(l => l.textContent)).toEqual(['Radio room flask (Object), you have: Tea flask', '<b>Lamp</b> (Object)', 'The lost drum (Object), you have: <i>Fuel</i> drum', 'Hanne (Character)']);
+    expect([...room.querySelectorAll('#imp-created li')].map(l => l.textContent)).toEqual(['Radio room flask (Object), a name like yours: Tea flask', '<b>Lamp</b> (Object)', 'The lost drum (Object), a name like yours: <i>Fuel</i> drum', 'Hanne (Character)']);
     create().click();
     expect(room.querySelector('#imp-created')).toBeNull();
   });
   it('so do the names of a type, for the new ones alone', () => {
     room.querySelector<HTMLElement>('[data-open-type="object"]')!.click();
-    expect([...room.querySelectorAll('.atlas-import-name-says')].map(s => s.textContent)).toEqual(['new, you have: Tea flask', 'unchanged', 'new', 'new, you have: <i>Fuel</i> drum']);
+    expect([...room.querySelectorAll('.atlas-import-name-says')].map(s => s.textContent)).toEqual(['new, a name like yours: Tea flask', 'unchanged', 'new', 'new, a name like yours: <i>Fuel</i> drum']);
   });
   it('nobody is compared where the import becomes a world of its own', () => {
     const i = room.querySelector<HTMLInputElement>('input[value="new"]')!; i.checked = true; i.dispatchEvent(new Event('change', { bubbles: true }));

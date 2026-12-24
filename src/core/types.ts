@@ -550,6 +550,8 @@ export interface SyncResult {
   proposed_ids?: string[];
   /** Deletes keel kept for the keeper (`proposed_only`): each element is back (conv. 163, P6). */
   delete_refused?: Array<{ id: string; type: ElementType; name?: string }>;
+  /** Deletes that waited in an older copy, of elements changed on OnlyWorlds since: each is back, nothing sent. */
+  delete_put_back?: Array<{ id: string; type: ElementType; name?: string }>;
   /** Proposals the round settled (conv. 163, P5): accepted ones took the server's copy. */
   proposals_accepted?: string[];
 }

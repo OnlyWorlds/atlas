@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { familyTree } from '@onlyworlds/sdk';
-import { familyView, kinLeftOut, kinRelation, kinToAdd, shortName, type FamilyView } from '../../src/core/family';
+import { familyView, kinBarWords, kinLeftOut, kinRelation, kinToAdd, shortName, type FamilyView } from '../../src/core/family';
 import { familyLines, standSideBySide, type Box } from '../../src/tabs/right/family-lines';
 import type { Element } from '../../src/core/types';
 import { greatHouse, house, idOf, marriage, parent, person, type Row } from '../fixtures/family-house';
@@ -194,6 +194,17 @@ describe('what can be added, and who is offered', () => {
     expect(kinToAdd(view(house(), 'wat'))).toEqual(['marriage', 'child']);
     expect(kinToAdd(view(house(), 'elin'))).toEqual(['parent', 'marriage', 'child']);
     expect(kinToAdd(view([person('a', 'Ada'), person('b', 'Bo'), parent('a', ['b'])], 'b'))).toEqual(['parent', 'marriage', 'child']);
+  });
+  it('says why of each', () => {
+    const rows = [person('a', 'Ada'), person('b', 'Bo'), person('c', 'Cy'), person('d', 'Dee'), person('e', 'Eve'), person('f', 'Fay'), parent('a', ['b']), parent('b', ['c']), parent('d', ['f']), parent('e', ['f']), marriage('b', 'd')];
+    const why = (word: string, kind: 'parent' | 'marriage' | 'child') => kinBarWords(kinLeftOut(rows as unknown as Element[], idOf('b'), kind).get(idOf(word)), kind, 'Bo');
+    expect(why('b', 'child')).toBe('is the one whose family this is.');
+    expect(why('c', 'child')).toBe("is Bo's child already.");
+    expect(why('f', 'child')).toBe('has two parents already.');
+    expect(why('a', 'child')).toBe('is among the ancestors of Bo, so cannot be a child here.');
+    expect(why('a', 'parent')).toBe("is Bo's parent already.");
+    expect(why('c', 'parent')).toBe('descends from Bo, so cannot be a parent here.');
+    expect(why('d', 'marriage')).toBe('is married to Bo already.');
   });
   it('never whoever holds the tie, nor anyone it would make their own ancestor', () => {
     const rows = [person('a', 'Ada'), person('b', 'Bo'), person('c', 'Cy'), person('d', 'Dee'), parent('a', ['b']), parent('b', ['c']), marriage('b', 'd')];
