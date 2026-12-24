@@ -17035,12 +17035,19 @@ body.atlas-share-fullpreview > .atlas-share-fullpreview-note {
   top: 6px;
   right: 6px;
 }
-/* A narrow window: the toasts own the foot (they would cover the note's ×),
-   so the slot sits under the room strip and the note floats down from it. */
+/* A narrow window: the toasts own the foot (they would cover the note's ×), and a note floating over
+   the page would cover what is written next. So the note takes its own room there (1.129.0): under the
+   room strip, and on an element's page between its head and its fields, which all move down. The page
+   hands its two parts to the pane at this width always, never only while a note stands, so nothing it
+   scrolled to is lost when one comes or goes. */
 @media (max-width: 820px) {
   .atlas-middle-content { order: 1; }
-  /* Under the page's own name (1.129.0): a line that comes for everybody made never covers who they are. */
-  .atlas-guide-note { top: 48px; bottom: auto; left: 10px; right: 10px; }
+  .atlas-guide-slot { flex: 0 0 auto; height: auto; }
+  .atlas-guide-note { position: relative; left: auto; right: auto; bottom: auto; margin: 8px 10px; box-shadow: none; }
+  .atlas-middle-content:has(> .atlas-element-header) { display: contents; }
+  .atlas-middle-content > .atlas-element-header { order: 1; }
+  .atlas-middle:has(> .atlas-middle-content > .atlas-element-header) > .atlas-guide-slot { order: 2; }
+  .atlas-middle-content:has(> .atlas-element-header) > :not(.atlas-element-header) { order: 3; }
 }
 /* A finger tells Place from Stop: each press its own height. */
 @media (pointer: coarse) {

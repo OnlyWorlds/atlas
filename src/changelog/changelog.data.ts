@@ -79,6 +79,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['layout', 'fix'],
       },
       {
+        id: 'phone-line-own-room',
+        title: 'On a phone, Atlas\'s line no longer covers the page',
+        body: 'The line that offers a Location, and the others like it, lay over the first fields of a page until you closed it. It now stands between the page\'s name and its fields, and the page moves down for it.',
+        tags: ['layout', 'fix'],
+      },
+      {
         id: 'picture-names-open',
         title: 'A name in the picture opens too',
         body: 'In the picture beside an element, only the round marks took a press. Their names now do the same, with the same menu, and a drag that starts on a name still moves the picture.',

@@ -7,7 +7,9 @@
  *   One node, one slot: the slot is the shell's (`.atlas-guide-slot`, a
  *   zero-height row at the foot of the middle pane, an empty live region from
  *   the start), and the note floats up from it over the page, so it never
- *   reflows the page and no room's rebuild can touch it.
+ *   reflows the page and no room's rebuild can touch it. On a narrow window it
+ *   takes its own room instead (1.129.0), so it covers nothing; there the page
+ *   moves as it comes and goes, never under a press that is down (`onPage`).
  *
  *   One at a time: a note earned while another shows is dropped, never
  *   stamped, except a note earned by a note's own action, which replaces it,
@@ -48,6 +50,7 @@ import { getTierForNarrative, getWritingLabels } from '../middle/writing-helpers
 import { keepSafeCard } from '../middle/home-keepsafe';
 import { keepSafeStrand } from '../middle/keepsafe-strand';
 import { anyModalOpen } from './modal-base';
+import { afterPress } from './press';
 import { linkIdsOf } from '../core/link-ids';
 import { toastManager } from './toast-manager';
 import { showProblem } from './problem-fixes';
@@ -270,7 +273,7 @@ const writeWereThere = (worldId: string, event: string, pair: { character: strin
 function offer(note: EarnedNote, worldId: string, how: { fromAction: boolean; forced: boolean; always?: boolean }): boolean {
   // A note on a page the person has left goes first, as `clear()` removes it: its
   // hashchange has not run yet (a create that navigated), and it must not block this one.
-  if (showing && showing.drawnHash !== window.location.hash) { showing.node.remove(); showing = null; }
+  if (showing && showing.drawnHash !== window.location.hash) { onPage(showing.node, null); showing = null; }
   if (!how.forced) {
     if (silent(worldId, note.id)) return false;
     const s = loadGuideState();
@@ -316,10 +319,18 @@ function slot(): HTMLElement | null {
   return document.querySelector<HTMLElement>('.atlas-guide-slot');
 }
 
+/** Put `next` where `old` stood, or take `old` away; once a press in flight has landed, since the page may move. */
+function onPage(old: HTMLElement | null, next: HTMLElement | null): void {
+  afterPress(() => {
+    old?.remove();
+    // Left again, or replaced, while the press was down: nothing to put there.
+    if (next && showing?.node === next) slot()?.appendChild(next);
+  });
+}
+
 function draw(note: EarnedNote, worldId: string, forced: boolean): void {
-  const host = slot();
-  if (!host) return;
-  if (showing) showing.node.remove();
+  if (!slot()) return;
+  const old = showing?.node ?? null;
   const node = document.createElement('div');
   node.className = 'atlas-guide-note';
   node.setAttribute('data-role', 'guide-note');
@@ -333,7 +344,7 @@ function draw(note: EarnedNote, worldId: string, forced: boolean): void {
     rememberOffered(worldId);
   }
   fill();
-  host.appendChild(node);
+  onPage(old, node);
 }
 
 function stampLensNote(worldId: string): void {
@@ -347,7 +358,7 @@ function stampLensNote(worldId: string): void {
 /** Leave: the slot empties, then `copy` may speak. */
 function leave(): void {
   if (!showing) return;
-  showing.node.remove();
+  onPage(showing.node, null);
   showing = null;
   tryCopy();
 }
@@ -355,7 +366,7 @@ function leave(): void {
 /** Leave without letting `copy` take the freed slot (the world closed, the switch went off). */
 function clear(): void {
   pending = null;
-  if (showing) { showing.node.remove(); showing = null; }
+  if (showing) { onPage(showing.node, null); showing = null; }
 }
 
 const elementOf = (id: string | undefined): Element | undefined =>
@@ -787,7 +798,10 @@ function wire(): void {
         // The words follow a rename, and only a change of what the note draws redraws it: a sync
         // round that changed nothing never rebuilds its buttons under a press (conv. 146). A year
         // being typed and its focus survive a redraw (fill carries them).
-        else if (drawnKey(showing.note) !== showing.key) fill();
+        else if (drawnKey(showing.note) !== showing.key) {
+          const it = showing;
+          afterPress(() => { if (showing === it) fill(); });
+        }
       }
     }
   });

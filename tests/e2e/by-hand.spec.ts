@@ -183,6 +183,58 @@ test('one name by the keyboard: an empty one says so, Enter makes it, and the fo
 });
 
 for (const tag of ['', ' @firefox']) {
+  test(`on a phone the line covers nothing: the page's fields and Home stand clear of it, and never move under a finger${tag}`, async ({ page, browserName }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await newWorld(page);
+    await make(page, 'Low Mill', 'location');
+    await make(page, 'Bram Tolley', 'character');
+    await expect(act(page, 'Place Bram Tolley at Low Mill')).toBeVisible();
+    await shot(page, `phone-${browserName}-20-room`);
+    const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!;
+    const [head, said, base] = [await box('.atlas-element-header'), await box('[data-role="guide-note"]'), await box('.atlas-middle-body .atlas-detail-section')];
+    expect(said.y).toBeGreaterThanOrEqual(head.y + head.height);
+    expect(base.y).toBeGreaterThanOrEqual(said.y + said.height);
+
+    // A finger on a field while the line goes (somebody else gave the Location): nothing moves until it lifts.
+    const field = '.atlas-field[data-field="supertype"]';
+    const was = await box(field);
+    await page.mouse.move(was.x + 20, was.y + 8);
+    await page.mouse.down();
+    await page.evaluate(async () => {
+      const api = (window as any).__atlasTestApi;
+      const store = api.getActiveStore();
+      const els = await store.listElements();
+      const by = (n: string) => els.find((e: any) => e.name === n).id;
+      await store.updateElement(by('Bram Tolley'), { location: by('Low Mill') });
+      api.patchData(await store.listElements());
+    });
+    await page.waitForTimeout(150);
+    expect((await box(field)).y).toBe(was.y);
+    await page.mouse.move(was.x + 60, was.y + 8);
+    await page.mouse.up();
+    await expect(note(page)).toHaveCount(0);
+    await expect.poll(async () => (await box(field)).y).toBeLessThan(was.y - 40);
+
+    // The next one: Description opens with the line still standing.
+    await make(page, 'Cora Tolley', 'character');
+    await expect(act(page, 'Place Cora Tolley at Low Mill')).toBeVisible();
+    await page.locator('.atlas-field[data-field="description"] .atlas-field-value').click({ timeout: 4000 });
+    await expect(page.locator('textarea:focus')).toBeVisible();
+    await expect(note(page)).toBeVisible();
+    await shot(page, `phone-${browserName}-21-writing`);
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+    // Home, where a name typed in the grid leaves the person there.
+    await page.evaluate(() => { window.location.hash = `#/w/${(window as any).__atlasTestApi.getState().active.worldId}/home`; });
+    await expect(page.locator('.atlas-world-home')).toBeVisible();
+    await page.evaluate(async () => { const { makeFromSquare } = await import('/src/ui/home-grid-make.ts' as string); await makeFromSquare('character', 'Dov Tolley'); });
+    await expect(act(page, 'Place Dov Tolley at Low Mill')).toBeVisible();
+    await shot(page, `phone-${browserName}-22-home`);
+    expect((await box('.atlas-world-home')).y).toBeGreaterThanOrEqual((await box('[data-role="guide-note"]')).y + (await box('[data-role="guide-note"]')).height);
+  });
+}
+
+for (const tag of ['', ' @firefox']) {
   test(`nothing slides the page sideways on a phone: a focus or a scroll into a drawer leaves it where it is${tag}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 664 });
     await newWorld(page);
