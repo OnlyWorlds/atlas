@@ -310,11 +310,15 @@ struct Core {
 }
 
 /// How long until a refused hold is asked for again: 5 s. A folder that could not be read, `before` times in a
-/// row until now, is asked for less and less often, once a minute at last: for each try the service starts its
-/// reader anew, and every other world an AI reads is read again with it.
+/// row until now, is asked for less and less often, once a minute, and after an hour of that every ten: for each
+/// try the service starts its reader anew, and every other world an AI reads is read again with it.
 fn retry_after(code: &str, before: u32) -> Duration {
-    let s = if code == "unreadable" { 5u64 << before.min(4) } else { 5 };
-    Duration::from_secs(s.min(60))
+    Duration::from_secs(match (code, before) {
+        ("unreadable", 0..=3) => 5 << before,
+        ("unreadable", 4..=63) => 60,
+        ("unreadable", _) => 600,
+        _ => 5,
+    })
 }
 
 impl Core {
@@ -1800,6 +1804,9 @@ mod tests {
     fn a_folder_that_cannot_be_read_is_tried_again_less_and_less_often() {
         let waits = |code: &str| (0..7).map(|n| super::retry_after(code, n).as_secs()).collect::<Vec<_>>();
         assert_eq!(waits("unreadable"), [5, 10, 20, 40, 60, 60, 60]);
+        let first_hour = (0..64).map(|n| super::retry_after("unreadable", n).as_secs()).sum::<u64>();
+        assert!((3600..3700).contains(&first_hour), "{first_hour}");
+        assert_eq!([64, 65, 5000].map(|n| super::retry_after("unreadable", n).as_secs()), [600; 3]);
         assert_eq!(waits("timeout"), [5; 7]);
     }
 
