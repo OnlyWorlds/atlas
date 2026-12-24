@@ -233,7 +233,7 @@ The guided tour (DESIGN_TOUR).
 - `src/import/`: the Data room engine: parse, normalize, validate, reconcile, `src/import/apply-import-plan.ts`, `src/import/export-world.ts` (the keel envelope).
 - `src/changelog/changelog.data.ts`: the ONE edit surface for the public changelog; `src/changelog/render-changelog.ts` renders it.
 - `src/styles/atlas.css`: one stylesheet. Sentence case throughout.
-- `src/app.ts` (the app: boot-time `reconcileBrowserHome`, then activation), `src/core/activation-chain.ts` (ONE serializer for every flow that opens, closes or sets the active store), `src/main.ts` (boot).
+- `src/app.ts` (the app: boot-time `reconcileBrowserHome`, then activation), `src/core/activation-chain.ts` (ONE serializer for every flow that opens, closes or sets the active store), `src/core/drive-first.ts` (the desktop app: a folder's drive is asked before its open takes a place on the chain, conv. 207), `src/main.ts` (boot).
 
 ## tests
 

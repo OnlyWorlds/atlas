@@ -57,8 +57,10 @@ export async function openPickedWorld(picked: FileSystemDirectoryHandle, toasts:
   const { activateWorld } = await import('../sidebar/worlds-sidebar');
   // Its files would not list this time: said with a retry, which needs the row.
   let unread = false;
-  const ok = await activateWorld(worldId, toasts as ToastManager, { onUnread: () => { unread = true; } });
-  if (!ok && !already && !unread && getState().active?.worldId !== worldId) {
+  // Another world picked while this one's open waited: nothing is wrong with the folder, and its row stays.
+  let passed = false;
+  const ok = await activateWorld(worldId, toasts as ToastManager, { onUnread: () => { unread = true; }, onPassed: () => { passed = true; } });
+  if (!ok && !already && !unread && !passed && getState().active?.worldId !== worldId) {
     const entry = getState().registry.worlds.find(w => w.id === worldId);
     if (entry) {
       await deleteHandle(entry.folder.handle_key).catch(() => {});

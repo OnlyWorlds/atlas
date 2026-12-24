@@ -12,6 +12,7 @@ import { hasFolderMode } from '../core/capabilities';
 import { isAtlasGrounded } from '../core/grounded';
 import { addWorldLabel, newWorldGlyph, openAddWorldChooser, runAddWorldAction, type AddWorldAction } from '../setup/world-doors';
 import { currentActivationGen, enqueueActivation } from '../core/activation-chain';
+import { waitForDrive, type DriveWait } from '../core/drive-first';
 import { awaitEviction, evictParkedStore, getActiveStore, parkStore, patchElementsFrom, setActiveStore, takeParkedStore } from '../core/active-store';
 import { escapeAttr, escapeText, installRowKeydownActivation } from '../core/dom-utils';
 import {
@@ -445,7 +446,7 @@ export function mountWorldsBody(mount: WorldsBodyMount): () => void {
     const sharedCopyNames = copyNamesShared(sorted);
     setHtml(listEl, sorted
       .map(w => renderRow(w, w.id === activeId, route.mode === 'settings' && w.id === activeId, globalPaused,
-        !!w.copy_of && sharedCopyNames.has((w.name ?? '').trim().toLowerCase())))
+        !!w.copy_of && sharedCopyNames.has((w.name ?? '').trim().toLowerCase()), w.id === state.waitingDrive))
       .join('') + held);
   }
 
@@ -551,7 +552,7 @@ function addIconButton(
 export const PIN_WAITS_CHIP_TITLE = 'Does not save to OnlyWorlds yet. Add your World PIN to save it there.';
 
 /** One world's row (exported for the not-online readers' unit, 1.125.0). */
-export function renderRow(world: WorldRegistryEntry, active: boolean, _settingsActive: boolean, globalPaused: boolean, copyWithDay = false): string {
+export function renderRow(world: WorldRegistryEntry, active: boolean, _settingsActive: boolean, globalPaused: boolean, copyWithDay = false, opening = false): string {
   // `cloud_off` (strike-through cloud) when this world is paused — either by
   // its own toggle or by the global "pause all sync" master switch. Local-only
   // worlds always render `folder` regardless of pause state (no sync to pause).
@@ -627,7 +628,7 @@ export function renderRow(world: WorldRegistryEntry, active: boolean, _settingsA
     <div class="${cls}" data-world-id="${escapeAttr(world.id)}"${pathHint ? ` title="${escapeAttr(pathHint)}"` : ''}>
       ${stateIconHtml}
       <button type="button" class="atlas-row-main atlas-world-row-open" data-role="open-world"${active ? ' aria-current="true"' : ''}>${escapeText(world.name)}</button>
-      ${stateChip}
+      ${opening ? '<span class="atlas-remote-loading">opening…</span>' : ''}${stateChip}
       <span class="atlas-inline-actions">${syncActions}${removeCleared}
         <button type="button" class="atlas-icon-btn-sm fav-btn ${favCls}" data-role="fav-toggle" data-world-id="${escapeAttr(world.id)}" title="${world.favorite ? 'Unfavorite' : 'Favorite'}">
           <span class="material-symbols-outlined">${favIcon}</span>
@@ -721,6 +722,8 @@ export interface ActivateWorldOpts {
   sayLockHeld?: boolean;
   /** Called when the world's files could not be listed, so it was closed again: it may open on the next try. */
   onUnread?: () => void;
+  /** Called when the open gave way before it began (another world was picked, or opened, meanwhile): nothing is wrong with this one. */
+  onPassed?: () => void;
 }
 
 /** A read the browser broke off is a failure here, never the person's own cancel, which is said to no one. */
@@ -826,8 +829,18 @@ export async function activateWorld(
   // Read as the open is asked for, before it waits its turn on the chain (the
   // boot's open waits for the reconciliation): where the boot's open started.
   const startHash = window.location.hash;
+  // The app asks a folder's drive first, before the open takes its turn: one that never answers then keeps no
+  // other world shut, and the world somebody is in stays as it is (core/drive-first.ts).
+  let drive: DriveWait | undefined;
+  const asked = import.meta.env.VITE_ATLAS_SHELL && getState().active?.worldId !== worldId
+    ? getState().registry.worlds.find(w => w.id === worldId && !isBrowserWorld(w)) : undefined;
+  const first = asked && ((): Promise<boolean> => {
+    drive = waitForDrive(asked, toasts);
+    return drive.ready.then(go => { if (!go) opts.onPassed?.(); return go; });
+  });
   return enqueueActivation(async (gen) => {
-    if (gen !== currentActivationGen()) return false; // superseded while queued
+    const wanted = drive?.begin() ?? true;
+    if (gen !== currentActivationGen() || !wanted) { opts.onPassed?.(); return false; } // superseded while queued
     // Watchdog: an activation that WEDGES (observed 2026-07-10 on OPFS after
     // rapid reloads — a first listElements that never resolves, suspected
     // stale OPFS write-lock held by the bfcached previous document) would
@@ -862,7 +875,7 @@ export async function activateWorld(
       const d = getState().data;
       if (d.loading) patchSlice('data', { ...d, loading: false });
     }
-  });
+  }, first);
 }
 
 async function doActivateWorld(

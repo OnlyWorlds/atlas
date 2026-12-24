@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.128.1',
+    date: '2026-12-24',
+    theme: 'The desktop app: a world on a silent drive keeps no other world shut',
+    entries: [
+      {
+        id: 'desktop-silent-drive-open',
+        title: 'A world on a silent drive keeps no other world shut',
+        body: 'When you opened a world whose network or cloud drive did not answer, no other world could open until it did, and the app went back to that world at every start. Now the world you are in stays open until the drive answers. After two seconds a line says which world\'s drive is waited for, and you can open another world meanwhile.',
+        tags: ['desktop', 'fix'],
+      },
+      {
+        id: 'desktop-ai-folder-tried-again',
+        title: 'A folder your AI could not read at first is tried again',
+        body: 'When the first reading of a world folder failed, the app said it found no world there and left it at that, so no AI could read it until you opened the world again. Now it says it will try again, and does.',
+        tags: ['desktop', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.127.1',
     date: '2026-12-23',
     theme: 'The desktop app: a drive that stops answering no longer stops your saves elsewhere',

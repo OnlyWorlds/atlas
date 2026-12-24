@@ -35,6 +35,7 @@ import { adoptStoredRegistry } from '../registry/registry';
 import { buildWorldFiles, notWholeLine } from './demo-copy';
 import { requestPersistOnFirstBrowserWorld } from './world-parent';
 import { copyDay, openedCopyLine } from '../core/world-copy';
+import { isBrowserWorld } from '../core/browser-worlds';
 import { PublicAskModal } from '../ui/public-ask-modal';
 import { appWords } from '../core/app-words';
 
@@ -283,6 +284,8 @@ async function buildAndOpen(id: string, name: string, toasts: ToastManager, ctx:
     const out = await openWorldFiles(built.world, { asCopy: true });
     if (out.kind !== 'copied' && out.kind !== 'already') return;
     const entry = getState().registry.worlds.find(w => w.id === out.worldId);
+    // A copy moved to a folder since: its drive may keep the open waiting, and the page stays free meanwhile.
+    if (import.meta.env.VITE_ATLAS_SHELL && entry && !isBrowserWorld(entry)) overlay.close();
     const opened = await activateWorld(out.worldId, toasts);
     if (opened && shown) (await import('../ui/early-element').catch(() => null))?.handOnFromEarlyElement(shown);
     if (opened && out.kind === 'copied' && entry?.copy_of) {
