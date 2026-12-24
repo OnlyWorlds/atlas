@@ -166,6 +166,16 @@ describe("an add into the open world: the world's own block", () => {
     expect(applied.left).toMatchObject([{ type: 'world', field: 'description' }]);
   });
 
+  it('a calendar the review left as yours stays out, whatever else of the block comes in', async () => {
+    await open({});
+    await folder.createElement('character', { name: 'Anselm Rook', birth_date: 312 });
+    const plan = reconcile(parsePayload({ World: { description: 'A mill town.', time_basic_unit: 'Day' }, Character: [{ name: 'Cass Hale' }] }), await folder.listElements(), { onConflict: 'add', existingWorld: getState().active!.meta ?? undefined });
+    expect(plan.report).toMatchObject({ worldFilled: ['description'], left: [{ type: 'world', field: 'calendar' }] });
+    const applied = await importIntoActiveWorld(plan);
+    expect(applied).toMatchObject({ worldFilled: ['description'], left: [{ type: 'world', field: 'calendar', why: 'dates' }] });
+    expect((await folder.readWorldMeta())!.time_basic_unit).toBeUndefined();
+  });
+
   it('a calendar is not brought in under a date that was written since the review', async () => {
     await open({});
     const plan = reconcile(parsePayload({ World: { time_basic_unit: 'Day', length_unit: 'm' }, Character: [{ name: 'Cass Hale' }] }), [], { onConflict: 'add', existingWorld: getState().active!.meta ?? undefined });

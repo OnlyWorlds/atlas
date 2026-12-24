@@ -898,7 +898,8 @@ export async function importIntoActiveWorld(
   if (plan.report.worldFilled.length > 0 && plan.worldMeta) {
     const theirs = plan.worldMeta;
     const worldId = getState().active?.worldId;
-    const dated = plan.report.worldFilled.includes('calendar') && holdsDates(await store.listElements());
+    // Asked whatever the plan said of the calendar: one the plan left as yours would come in here if not.
+    const dated = holdsDates(await store.listElements());
     await store.writeWorldMetaWith(current => {
       world = addToWorld(current, theirs, dated);
       return Object.keys(world.patch).length > 0 ? world.patch : null;
