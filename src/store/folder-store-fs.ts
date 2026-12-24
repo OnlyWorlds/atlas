@@ -488,31 +488,48 @@ export class FsFolderStore implements FolderStore {
         }
       }
     } finally {
-      // Whatever the removal did (a file OneDrive holds can refuse it), the
-      // store is closed: no root, no caches, so its queued work (a tidy, a
-      // pass) stops at its next `this.root` check. Only then does its Web
-      // Lock go. A write already past its root check can still land after
-      // (DESIGN_FOLDER, the lock's known gaps).
-      this.root = null;
-      this.fileIndex.clear();
-      this.fileStamps.clear();
-      this.otherFileStamps.clear();
-      this.unreadJsonNames.clear();
-      this.pendingAdoptions.clear();
-      this.bareSpellingTypes.clear();
-      this.shadowedIds.clear();
-      this.foldCache.clear();
-      this.rekeyPendingIds.clear();
-      this.indexedTypes.clear();
-      this.bodyCache.clear();
-      this.indexBuilds.clear();
-      this.moving = false;
-      // The next open in this page must not meet this store's name as a
-      // live page's. This waits for the browser's release: the request's
-      // promise settles once the hold's callback has, which the release
-      // above makes it do, so it cannot hang in a live page.
-      await this.releaseOwnWebLock();
+      await this.letGo();
     }
+  }
+
+  /**
+   * Closed without a word to its folder, which is not there any more or may
+   * never answer (the world opens from another one now). Its lock file goes
+   * stale by itself, wherever it is.
+   */
+  async abandon(): Promise<void> {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+    await this.letGo();
+  }
+
+  private async letGo(): Promise<void> {
+    // Whatever the removal did (a file OneDrive holds can refuse it), the
+    // store is closed: no root, no caches, so its queued work (a tidy, a
+    // pass) stops at its next `this.root` check. Only then does its Web
+    // Lock go. A write already past its root check can still land after
+    // (DESIGN_FOLDER, the lock's known gaps).
+    this.root = null;
+    this.fileIndex.clear();
+    this.fileStamps.clear();
+    this.otherFileStamps.clear();
+    this.unreadJsonNames.clear();
+    this.pendingAdoptions.clear();
+    this.bareSpellingTypes.clear();
+    this.shadowedIds.clear();
+    this.foldCache.clear();
+    this.rekeyPendingIds.clear();
+    this.indexedTypes.clear();
+    this.bodyCache.clear();
+    this.indexBuilds.clear();
+    this.moving = false;
+    // The next open in this page must not meet this store's name as a
+    // live page's. This waits for the browser's release: the request's
+    // promise settles once the hold's callback has, which the release
+    // above makes it do, so it cannot hang in a live page.
+    await this.releaseOwnWebLock();
   }
 
   /**

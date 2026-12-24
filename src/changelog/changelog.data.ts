@@ -69,7 +69,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'folder-away-stays-listed',
         title: 'A world on a drive that is off or unplugged stays on your list',
-        body: 'Opening a world whose folder could not be found took it off your list, and Atlas forgot its folder and its key, even when only its network drive was off or its disk was unplugged. Now it stays, a line says why it did not open, and you can try again. If the folder is really gone, you can take the world off the list from that line.',
+        body: 'Opening a world whose folder could not be found took it off your list, and Atlas forgot its folder and its key, even when only its network drive was off or its disk was unplugged. Now it stays, a line says why it did not open, and you can try again. If its folder moved, or its disk has another letter now, open the folder where it is: Atlas asks once, and the world opens from there with its key and settings. If it is gone for good, you can take the world off the list from that line.',
         tags: ['folders', 'fix'],
       },
       {

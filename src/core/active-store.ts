@@ -91,6 +91,15 @@ export function clearParkedStores(): void {
   parkedStores.clear();
 }
 
+/**
+ * The world opens from another folder now: its parked store goes without a word to the old one, whose drive
+ * may never answer, and no close of an older one is waited for any more.
+ */
+export async function abandonParkedStore(worldId: string): Promise<void> {
+  pendingEvictions.delete(worldId);
+  await takeParkedStore(worldId)?.abandon();
+}
+
 /** Drop + close a parked store (world deleted/unlinked from atlas). */
 export function evictParkedStore(worldId: string): void {
   const store = parkedStores.get(worldId);

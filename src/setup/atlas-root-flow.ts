@@ -41,6 +41,8 @@ import { newId } from '../store/folder-store';
 import { writeJsonAtomic, readJson, readJsonStrict, tryGetDir, isNotFound, isUnreachableError, listFiles, CorruptFileError, createdOnDisk } from '../store/fs-utils';
 import { FILE_MAX_DEPTH } from '../store/json-depth';
 import { getActiveStore, patchElementsFrom, setActiveStore } from '../core/active-store';
+import { withinDriveWait, whereFolderIs, type FolderIs } from './folder-away';
+import { askToOpenFromPicked, keptFolder, openFromPicked, putLinkBack } from './folder-instead';
 import { attachSyncEngine, refreshElementsAfterWrite } from '../sync/sync-attach';
 import { buildV2Adapter } from '../sync/make-online';
 import { initialDownloadAll, seedLinkedWorldMeta, type InitialDownloadProgress, type DownloadStop } from '../sync/initial-download';
@@ -160,9 +162,15 @@ export async function discoverWorldsInRoot(
   let skippedNoWorldJson = 0;
   let skippedBadMeta = 0;
   let alreadyTrackedCount = 0;
-  const existingHandles = await Promise.all(
-    getState().registry.worlds.map(w => loadHandle(w.folder.handle_key))
-  );
+  // Every kept folder is asked where it is, all at once and for two seconds at most. One that is not there is
+  // none of those found here, and comparing with it would ask its drive again.
+  const kept = new Map(await Promise.all(getState().registry.worlds.map(async (w): Promise<[string, { handle: FileSystemDirectoryHandle; is: FolderIs } | null]> => {
+    const handle = await loadHandle(w.folder.handle_key);
+    return [w.folder.handle_key, handle ? { handle, is: await withinDriveWait<FolderIs>(() => whereFolderIs(handle), 'unreachable') } : null];
+  })));
+  const existingHandles = [...kept.values()].filter(k => k && (k.is === 'there' || k.is === 'unknown')).map(k => k!.handle);
+  /** Worlds of the list whose own folder is not to be reached, found here. */
+  const elsewhere: Array<{ row: WorldRegistryEntry; handle: FileSystemDirectoryHandle; pathHint: string; meta: object }> = [];
 
   for await (const entry of (rootHandle as any).values()) {
     seen++;
@@ -176,7 +184,6 @@ export async function discoverWorldsInRoot(
     // Already tracked? Same on-disk folder as some registered world?
     let alreadyTracked = false;
     for (const existing of existingHandles) {
-      if (!existing) continue;
       try {
         if (await folderHandle.isSameEntry(existing)) { alreadyTracked = true; break; }
       } catch { /* isSameEntry can throw on cross-origin handles; treat as not-same */ }
@@ -212,8 +219,15 @@ export async function discoverWorldsInRoot(
     // A world with this id is already registered from ANOTHER folder (opened
     // in place on a first visit, then a copy of it found here): storing this
     // handle would overwrite that entry's vault slot and both rows would open
-    // the copy. Same rule as `openWorldFolder`.
-    if (getState().registry.worlds.some(w => w.folder.handle_key === handleKey)) {
+    // the copy. Same rule as `openWorldFolder`, the question for a folder that
+    // is not to be reached included.
+    const row = getState().registry.worlds.find(w => w.folder.handle_key === handleKey);
+    if (row) {
+      const own = kept.get(handleKey);
+      if (!isBrowserWorld(row) && own !== undefined && own?.is !== 'there' && !elsewhere.some(e => e.row.id === row.id)) {
+        elsewhere.push({ row, handle: folderHandle, pathHint: `${rootPathHint}/${entry.name}`, meta });
+        continue;
+      }
       console.info(`[discover] ${entry.name}: world ${meta.id} is already open from another folder; skipped`);
       alreadyTrackedCount++;
       continue;
@@ -250,6 +264,19 @@ export async function discoverWorldsInRoot(
     patchSlice('registry', next);
     imported++;
   }
+  const lost = elsewhere.filter(e => kept.get(e.row.folder.handle_key) === null);
+  const away = elsewhere.filter(e => !lost.includes(e));
+  const taken = away.length > 0 && askToOpenFromPicked(away.map(e => e.row.name)) ? [...lost, ...away] : lost;
+  const openNow = getState().active?.worldId;
+  for (const { row, handle, pathHint, meta } of taken) {
+    await openFromPicked(row, handle, pathHint, meta);
+    imported++;
+  }
+  if (taken.some(e => e.row.id === openNow)) {
+    // The open world was among them: closed there, it opens anew, where the person was.
+    const [{ activateWorld }, { toastManager }] = await Promise.all([import('../sidebar/worlds-sidebar'), import('../ui/toast-manager')]);
+    await activateWorld(openNow!, toastManager, { preserveSelection: true });
+  }
   console.info('[atlas-root] discover summary', { seen, imported, skippedDot, skippedNoWorldJson, skippedBadMeta, alreadyTrackedCount });
   return { imported };
 }
@@ -267,14 +294,16 @@ export function unreadableWorldJsonSentence(err: CorruptFileError): string {
  * carries an api block, exactly like root discovery). The world lives where
  * it is ("external world" — DESIGN's advanced path, now with UI).
  *
- * Returns the worldId to activate, or null with a thrown Error describing
- * why the folder was refused. A world whose id is already registered is NOT
+ * Returns the worldId to activate; a folder that is refused throws an Error
+ * describing why. A world whose id is already registered is NOT
  * re-registered (two folders with one id would fight over the same handle
- * slot): the caller activates the existing entry instead.
+ * slot): the caller activates the existing entry instead, `from` the folder
+ * Atlas already knows, or from the picked one when that is not to be reached
+ * and the person said so. Null when they said no: nothing is to be opened.
  */
 export async function openWorldFolder(
   picked: FileSystemDirectoryHandle
-): Promise<{ worldId: string; already: boolean }> {
+): Promise<{ worldId: string; already: boolean; from?: 'known' | 'picked' } | null> {
   // A fixed name held only in another case is said for what it is, before
   // "no world.json" on a disk that tells capitals apart, and before the
   // folder is registered on one that does not (the store refuses it too).
@@ -317,11 +346,7 @@ export async function openWorldFolder(
     // The link going back is this browser's own; a folder's provenance lines
     // are about its own slice, so they go before the link does (as the
     // world-file door does).
-    const lines = meta as Record<string, unknown>;
-    if (restore.api && ('source' in lines || 'exported_as' in lines)) {
-      const { source: _source, exported_as: _slice, ...rest } = lines;
-      await writeJsonAtomic(picked, 'world.json', rest, { onDisk: true });
-    }
+    await putLinkBack(restore, picked, meta);
     await storeHandle(restore.folder.handle_key, picked);
     const adopted = updateWorldEntry(getState().registry, restore.id, {
       where: undefined,
@@ -337,9 +362,14 @@ export async function openWorldFolder(
   if (existing) {
     // The entry lost its handle (cleared site data, another profile): the
     // pick IS the reconnect, so the handle comes back (the lost-access
-    // toast's "Open the folder"). A live handle is never replaced.
-    if (!(await loadHandle(handleKey))) await storeHandle(handleKey, picked);
-    return { worldId: existing.id, already: true };
+    // toast's "Open the folder"). A folder that answers is never replaced; for
+    // one that does not, the person is asked (setup/folder-instead.ts).
+    const kept = await keptFolder(handleKey, picked);
+    if (kept === 'none') await storeHandle(handleKey, picked);
+    if (kept !== 'away') return { worldId: existing.id, already: true, ...(kept === 'there' ? { from: 'known' as const } : {}) };
+    if (!askToOpenFromPicked([existing.name])) return null;
+    await openFromPicked(existing, picked, picked.name, meta);
+    return { worldId: existing.id, already: true, from: 'picked' };
   }
 
   await storeHandle(handleKey, picked);

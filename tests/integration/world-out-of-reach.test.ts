@@ -21,7 +21,7 @@ let shell: FakeShell;
 let toasts: ToastManager;
 
 const AWAY = 'The drive that holds "Marshland" cannot be reached. The world stays on your list.';
-const MISSING = 'Atlas cannot find the folder of "Marshland". It may have been moved or deleted, or be on a drive that is not connected.';
+const MISSING = 'Atlas cannot find the folder of "Marshland". It may have been moved, renamed or deleted, or be on a drive that is not connected. If it moved, open it from where it is now.';
 const ID = { harrow: '0190aaaa-0000-7000-8000-000000000001', marsh: '0190aaaa-0000-7000-8000-000000000002' };
 const sleep = (ms: number) => new Promise<void>(r => { setTimeout(r, ms); });
 const said = (): string[] => [...document.querySelectorAll('#toast-container .ow-toast-message')].map(e => e.textContent ?? '');
@@ -90,7 +90,7 @@ describe('a world whose drive is away', () => {
     expect(await activateWorld(ID.marsh, toasts)).toBe(false);
     await isKept(was);
     expect(said()).toEqual([AWAY]);
-    expect(buttons()).toEqual(['Try again']);
+    expect(buttons()).toEqual(['Try again', 'Take it off the list']);
     expect([open(), window.location.hash]).toEqual([ID.harrow, at]);
   });
 
@@ -104,6 +104,13 @@ describe('a world whose drive is away', () => {
     button('Try again').click();
     await vi.waitFor(() => { expect(open()).toBe(ID.marsh); });
     expect(said()).toEqual([]);
+  });
+
+  it('on Windows the line names the other letter a disk can have', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+    shell.fail('Marshland', 'UnreachableError');
+    await activateWorld(ID.marsh, toasts);
+    expect(said()).toEqual([`${AWAY} If the disk has another letter now, open the world from there.`]);
   });
 
   it('opened by its row instead, the line that says it is away goes too', async () => {

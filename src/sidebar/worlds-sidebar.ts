@@ -1226,7 +1226,7 @@ async function doActivateWorld(
       // asked. Away or not found, the world stays on the list with its folder and its key, silent open or not
       // (setup/folder-away.ts); only the person takes it off.
       const is = isUnreachableError(err) ? 'unreachable' : await whereFolderIs(handle);
-      if (is !== 'there') {
+      if (is === 'missing' || is === 'unreachable') {
         console.warn(`[worlds-sidebar] the world's folder is ${is}`, err); // raw-error-ok: a console record
         evictParkedStore(worldId);
         opts.onUnread?.(); // Try again needs the row
