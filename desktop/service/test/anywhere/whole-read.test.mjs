@@ -110,6 +110,9 @@ fsp.open = async (p, ...a) => {
     first = false;
     await new Promise((r) => setTimeout(r, 200));
     if (what === 'twice') rename(at(OW_LAST), at('new-' + OW_LAST)); else fs.unlinkSync(at(OW_LAST));
+    const places = path.join(world, 'elements', 'location');
+    if (what === 'emptied') for (const f of fs.readdirSync(places)) fs.unlinkSync(path.join(places, f));
+    if (what === 'moved') for (const f of fs.readdirSync(places)) rename(path.join(places, f), path.join(world, 'elements', 'object', f));
     if (what === 'case') rename(at(OW_FIRST), at(OW_FIRST.toUpperCase().replace('.JSON', '.json')));
   }
   if (what === 'twice' && again && String(p) === at('new-' + OW_LAST)) { again = false; rename(p, at('newer-' + OW_LAST)); }
@@ -259,7 +262,9 @@ async function readWhile(what) {
   assert.ok(r.ok, JSON.stringify(r));
   c.end();
   const inFolder = () => readdirSync(w.chars).map((f) => `elements/character/${f}`).sort();
-  return { chars: charsOf(r).sort(), all, inFolder, lists: readFileSync(w.log, 'utf8').trim().split('\n').length };
+  const files = (type) => readdirSync(join(w.folder, 'elements', type)).map((f) => `elements/${type}/${f}`).sort();
+  const read = (type) => r.r.paths.filter((p) => p.startsWith(`elements/${type}/`)).sort();
+  return { files, read, chars: charsOf(r).sort(), all, inFolder, lists: readFileSync(w.log, 'utf8').trim().split('\n').length };
 }
 test('a file renamed twice while the world is read costs one more list, not a new start', async () => {
   const r = await readWhile('twice');
@@ -270,6 +275,16 @@ test('a file renamed twice while the world is read costs one more list, not a ne
 test('a folder of the world gone as it is listed again takes nothing with it that was read', async () => {
   const r = await readWhile('away');
   assert.deepEqual(r.chars, r.all.slice(0, -1).map((f) => `elements/character/${f}`));
+});
+test('a type whose every element was deleted after it was read, its folder still there, is read as empty', async () => {
+  const r = await readWhile('emptied');
+  assert.deepEqual(r.files('location'), []);
+  assert.deepEqual(r.read('location'), []);
+});
+test('files moved to another folder after they were read are in it once, where they are now', async () => {
+  const r = await readWhile('moved');
+  assert.deepEqual(r.read('location'), []);
+  assert.deepEqual(r.read('object'), r.files('object'));
 });
 test('a folder gone in the middle of the second list starts the read again, and does not fail it', async () => {
   const r = await readWhile('vanish');
