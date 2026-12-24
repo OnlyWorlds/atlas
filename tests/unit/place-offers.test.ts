@@ -297,6 +297,30 @@ describe('the outside read\'s findings', () => {
     expect(acts()[0]).toBe('Place Cole at Church');
   });
 
+  it('a write that is refused leaves the offer for a second try', async () => {
+    world();
+    make('location', 'Church');
+    const ada = make('character', 'Ada');
+    const works = store.updateElementWith;
+    store.updateElementWith = async () => { throw new Error('refused'); };
+    try { await press('place'); } finally { store.updateElementWith = works; }
+    expect(line()).toBe('Ada has no Location yet.');
+    await press('place');
+    expect((els().find(e => e.id === ada.id) as { location?: string }).location).toBeTruthy();
+    expect(line()).not.toBe('Ada has no Location yet.');
+  });
+
+  it('pressed by the keyboard, the line that follows has the focus', async () => {
+    world();
+    make('location', 'Church');
+    make('character', 'Ada');
+    note()!.querySelector<HTMLButtonElement>('[data-note-action="place"]')!.focus();
+    await press('place');
+    await new Promise(r => setTimeout(r, 5));
+    expect(line()).not.toBe('Ada has no Location yet.');
+    expect(document.activeElement).toBe(note());
+  });
+
   it('a redraw gives the focus back to the same press, never to the ×', () => {
     world();
     const mill = make('location', 'Low Mill');

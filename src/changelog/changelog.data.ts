@@ -56,6 +56,49 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.134.0',
+    date: '2026-12-24',
+    theme: 'One after another',
+    entries: [
+      {
+        id: 'new-stays-on-type',
+        title: 'New stays on the type you last made with it',
+        body: 'Make a Location with New, and the next New stands on Location too, in this world and until you reload; only a Map is not kept. Its title says so, right over the name: New Location. A right-click on a map does the same for its pins. The first New still starts on the type chosen in Settings, and a create from selected words always does.',
+        tags: ['editor'],
+      },
+      {
+        id: 'map-eye-one-button',
+        title: 'The eyes on a narrow map read as one button each',
+        body: 'Where there is no room for the words Pins and Zones, the sign of what an eye shows or hides now lies small and filled over its corner.',
+        tags: ['maps'],
+      },
+      {
+        id: 'description-paragraphs',
+        title: 'A world\'s description keeps its paragraphs on Home',
+        body: 'Lines and blank lines in it are shown as written, no longer run together.',
+        tags: ['home', 'fix'],
+      },
+      {
+        id: 'import-id-other-name',
+        title: 'An import says when a new name comes with an old id',
+        body: 'A chat that renames Thea to Queen Thea hands her back under the id she had. Atlas goes by the name and brings in a new element, and now the review says so before you press, with what to do when the two are the same.',
+        tags: ['data'],
+      },
+      {
+        id: 'desktop-renamed-while-read',
+        title: 'The desktop app keeps an element renamed while its world is read',
+        body: 'A file that got a new name in the middle of a read was missing from what the app hands to your AI and its other tools, until the next change. It is read under its new name now, once.',
+        tags: ['folders', 'fix'],
+      },
+      {
+        id: 'offer-second-try',
+        title: 'Smaller things round the offer of a Location',
+        body: 'When a Location could not be saved for somebody, the offer stays for a second try. Pressed with the keyboard, the line that follows has the focus. In Settings, the switch for these offers is there only while the notes are on, since without them nothing is offered.',
+        tags: ['fix'],
+      },
+    ],
+  },
+  {
     version: '1.133.0',
     date: '2026-12-24',
     theme: 'Who is new, before you press',

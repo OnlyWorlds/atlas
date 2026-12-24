@@ -216,6 +216,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
       // existing autocomplete (the matcher filters by selected category).
       excludeTypes: ['map', 'zone'],
       title: 'New pin',
+      staysOnLastType: true,
       // NPM (DESIGN_MAPS.md §3.7) — TAB on a name prefix accepts an existing
       // element of the current category; Place drops a pin for that element
       // instead of creating a new one.

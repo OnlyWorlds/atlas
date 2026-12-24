@@ -114,6 +114,7 @@ export function reconcile(
     ambiguousNames: [],
     unsure: [],
     repeatedIds: [],
+    heldIds: [],
   };
 
   const plan: ImportPlan = { creates: [], updates: [], skips: [], adds: [], differs: [], takes: [], outcomes: new Map(), onConflict, report };
@@ -193,6 +194,7 @@ export function reconcile(
     return incomingIdRemap.get(lower) ?? (assignedIds.has(lower) ? lower : undefined) ?? lowerRemap.get(lower) ?? t;
   };
 
+  const onHeldId = new Map<string, { type: ElementType; name: string; under: Element }>(); // one line for each name
   let newPlaces: Set<string> | undefined; // read when the first point asks, after every Zone and Map was taken
   /**
    * The Zone or the Map a point's record names, as its id in lowercase; '' when it names none that anybody
@@ -295,6 +297,9 @@ export function reconcile(
       // as an element of its own under a new id (above) is named in the review (1.125.69).
       if (newId && seenLower.has(newId) && action === 'insert' && finalId.toLowerCase() !== newId) report.repeatedIds.push({ type, id: rawId!.trim(), name });
       if (newId) seenLower.add(newId);
+      // Somebody renamed, or an id used again for somebody else: only the person knows which.
+      const under = action === 'insert' && rawId && !isPoint(type) ? existingOf(rawId.trim()) : undefined;
+      if (under?.type === type && under.name?.trim()) onHeldId.set(`${under.id}|${normName(name)}`, { type, name, under });
       // A held element of another type that this record's id names, under the same name or none, which
       // an import took for this record until 1.125.69: the record is an element of its own now, and a
       // reference to the id keeps naming the held element, as it did then, so no remap entry is made
@@ -338,6 +343,11 @@ export function reconcile(
   settleIds();
   for (const [type, records] of parsed.byType) if (isPoint(type)) take(type, records);
   settleIds();
+
+  const heldHere = new Set(incoming.filter(i => i.action !== 'insert').map(i => i.targetId));
+  for (const { type, name, under } of onHeldId.values()) {
+    report.heldIds.push({ type, name, held: under.name, rename: !heldHere.has(under.id) && opts.mayChange?.(under) !== false });
+  }
 
   // --- name → id resolution lookup: a held element that answers to a name keeps it; among the import's
   // own the last record of a name wins, and the review says that the name stands there several times ---

@@ -63,6 +63,12 @@ fsp.open = async (p, ...a) => {
       rename(OW_MOVED, OW_CHARS);
     }
   }
+  // as one Character's turn comes, one that was read by then and that one itself get new names
+  if (OW_DISK === 'rename' && first && String(p) === OW_GONE.split('|')[0].split('>')[0]) {
+    first = false;
+    await new Promise((r) => setTimeout(r, 300));
+    for (const two of OW_GONE.split('|')) rename(...two.split('>'));
+  }
   const fh = await open(p, ...a);
   // a program saves by removing the file and writing it anew, each time right after it was opened
   if (OW_DISK === 'saves' && !now() && String(p).endsWith('world.json')) { const b = fs.readFileSync(p); fs.unlinkSync(p); fs.writeFileSync(p, b); }
@@ -78,6 +84,42 @@ if (OW_DISK === 'no-final-path') {
 }
 syncBuiltinESMExports();
 `);
+/** What may happen between the first list of a world and the second: `OW_SECOND` names it. The last Character is
+ *  gone as its turn comes, the others read by then, and `OW_LOG` counts the lists of the world's folder. */
+const second = join(base, 'second.mjs');
+writeFileSync(second, `import { createRequire, syncBuiltinESMExports } from 'node:module';
+const require = createRequire(import.meta.url);
+const fsp = require('node:fs/promises'), fs = require('node:fs'), path = require('node:path');
+const { OW_SECOND: what, OW_FOLDER: world, OW_MOVED, OW_LAST, OW_FIRST, OW_LOG } = process.env;
+const chars = path.join(world, 'elements', 'character'), at = (n) => path.join(chars, n);
+const rename = (from, to) => {
+  for (let i = 0; ; i++) {
+    try { return fs.renameSync(from, to); } catch (e) { if (i > 400) throw e; }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+  }
+};
+let lists = 0, first = true, again = true, away = true;
+const open = fsp.open, readdir = fsp.readdir;
+fsp.readdir = async (p, ...a) => {
+  if (String(p) === world) fs.appendFileSync(OW_LOG, 'list ' + ++lists + '\\n');
+  if (away && lists === 2 && ((what === 'away' && String(p) === world) || (what === 'vanish' && String(p) === chars))) { away = false; rename(chars, OW_MOVED); }
+  return readdir(p, ...a);
+};
+fsp.open = async (p, ...a) => {
+  if (first && String(p) === at(OW_LAST)) {
+    first = false;
+    await new Promise((r) => setTimeout(r, 200));
+    if (what === 'twice') rename(at(OW_LAST), at('new-' + OW_LAST)); else fs.unlinkSync(at(OW_LAST));
+    const places = path.join(world, 'elements', 'location');
+    if (what === 'emptied') for (const f of fs.readdirSync(places)) fs.unlinkSync(path.join(places, f));
+    if (what === 'moved') for (const f of fs.readdirSync(places)) rename(path.join(places, f), path.join(world, 'elements', 'object', f));
+    if (what === 'case') rename(at(OW_FIRST), at(OW_FIRST.toUpperCase().replace('.JSON', '.json')));
+  }
+  if (what === 'twice' && again && String(p) === at('new-' + OW_LAST)) { again = false; rename(p, at('newer-' + OW_LAST)); }
+  return open(p, ...a);
+};
+syncBuiltinESMExports();
+`);
 const running = new Set();
 after(async () => {
   for (const c of running) c.kill();
@@ -86,7 +128,7 @@ after(async () => {
 });
 
 function child(init, env) {
-  const c = spawn(process.execPath, ['--import', pathToFileURL(env ? disk : slow).href, glue], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...env } });
+  const c = spawn(process.execPath, ['--import', pathToFileURL(env?.OW_SECOND ? second : env ? disk : slow).href, glue], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...env } });
   running.add(c);
   const waits = new Map();
   let buf = '', id = 0;
@@ -194,6 +236,63 @@ test('files deleted while the world is read are left out of it, and the read sta
   for (const f of gone) assert.ok(!r.r.paths.includes(`elements/character/${f}`), f);
   assert.ok(r.r.paths.some((p) => p.startsWith('elements/location/')), 'the folders after it are read');
   c.end();
+});
+
+test('files renamed while the world is read are in it once, under their new names', async () => {
+  const w = world('renamed');
+  const all = readdirSync(w.chars).sort(), two = [all.at(-1), all[0]];
+  const c = child({}, { OW_DISK: 'rename', OW_GONE: two.map((f) => `${join(w.chars, f)}>${join(w.chars, `new-${f}`)}`).join('|') });
+  await c.ready;
+  const r = await c.ask('whole', { set: 1, folder: w.folder });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual(charsOf(r).sort(), readdirSync(w.chars).map((f) => `elements/character/${f}`).sort());
+  assert.equal(charsOf(r).filter((p) => p.includes('/new-')).length, 2);
+  // the bytes too
+  const text = await textOf(c, 1);
+  for (const f of readdirSync(w.chars)) assert.ok(text.includes(JSON.stringify(JSON.parse(readFileSync(join(w.chars, f), 'utf8')).name).slice(1, -1)), f);
+  c.end();
+});
+
+/** A whole read with `what` happening before its second list: its Characters, and how often the world was listed. */
+async function readWhile(what) {
+  const w = world(`second-${what}`), all = readdirSync(w.chars).sort();
+  const c = child({}, { OW_SECOND: what, OW_FOLDER: w.folder, OW_MOVED: w.moved, OW_LAST: all.at(-1), OW_FIRST: all[0], OW_LOG: w.log });
+  await c.ready;
+  const r = await c.ask('whole', { set: 1, folder: w.folder });
+  assert.ok(r.ok, JSON.stringify(r));
+  c.end();
+  const inFolder = () => readdirSync(w.chars).map((f) => `elements/character/${f}`).sort();
+  const files = (type) => readdirSync(join(w.folder, 'elements', type)).map((f) => `elements/${type}/${f}`).sort();
+  const read = (type) => r.r.paths.filter((p) => p.startsWith(`elements/${type}/`)).sort();
+  return { files, read, chars: charsOf(r).sort(), all, inFolder, lists: readFileSync(w.log, 'utf8').trim().split('\n').length };
+}
+test('a file renamed twice while the world is read costs one more list, not a new start', async () => {
+  const r = await readWhile('twice');
+  assert.deepEqual(r.chars, r.inFolder());
+  assert.ok(r.chars.some((p) => p.includes('/newer-')));
+  assert.equal(r.lists, 3);
+});
+test('a folder of the world gone as it is listed again takes nothing with it that was read', async () => {
+  const r = await readWhile('away');
+  assert.deepEqual(r.chars, r.all.slice(0, -1).map((f) => `elements/character/${f}`));
+});
+test('a type whose every element was deleted after it was read, its folder still there, is read as empty', async () => {
+  const r = await readWhile('emptied');
+  assert.deepEqual(r.files('location'), []);
+  assert.deepEqual(r.read('location'), []);
+});
+test('files moved to another folder after they were read are in it once, where they are now', async () => {
+  const r = await readWhile('moved');
+  assert.deepEqual(r.read('location'), []);
+  assert.deepEqual(r.read('object'), r.files('object'));
+});
+test('a folder gone in the middle of the second list starts the read again, and does not fail it', async () => {
+  const r = await readWhile('vanish');
+  assert.equal(r.chars.length, 0); // it is away still
+});
+test("a file whose name changed in its letters' case alone is in it once", async () => {
+  const r = await readWhile('case');
+  assert.deepEqual(r.chars, r.inFolder());
 });
 
 test("the world's own folder is renamed away and back while it is read: every file is in it", async () => {

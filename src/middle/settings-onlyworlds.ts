@@ -102,7 +102,7 @@ function renderWaypointsSection(activeWorld: WorldRegistryEntry | undefined): st
     `;
   };
   const off = loadGuideState().off;
-  // The world's own switch, only where an offer can come: a world open here that can be edited.
+  // The world's own switch, only where an offer can come: a world open here that can be edited, the notes on.
   const placesOff = open && !worldIsViewOnly(activeWorld!.id) ? placeMemory(activeWorld!.id).off === true : null;
   return `
     <section class="atlas-settings-section" data-role="waypoints-section">
@@ -113,7 +113,7 @@ function renderWaypointsSection(activeWorld: WorldRegistryEntry | undefined): st
       <div class="atlas-ow-waypoint-grid">${RING_WAYPOINTS.map(row).join('')}</div>
       <div class="atlas-ow-waypoints-foot">
         <button type="button" class="atlas-btn-ghost" data-action="guide-notes-switch" aria-pressed="${!off}">${off ? 'Notes after what you do: Off' : 'Notes after what you do: On'}</button>
-        ${placesOff === null ? '' : `<button type="button" class="atlas-btn-ghost" data-action="place-offers-switch" aria-pressed="${!placesOff}">${placesOff ? 'Offer Locations in this world: Off' : 'Offer Locations in this world: On'}</button>`}
+        ${placesOff === null || off ? '' : `<button type="button" class="atlas-btn-ghost" data-action="place-offers-switch" aria-pressed="${!placesOff}">${placesOff ? 'Offer Locations in this world: Off' : 'Offer Locations in this world: On'}</button>`}
         <button type="button" class="atlas-btn-ghost" data-action="guide-notes-again">Show the notes again</button>
       </div>
     </section>

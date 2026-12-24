@@ -6,7 +6,8 @@
  * Currently tracks:
  *   - sidebarMode: 'worlds' | 'elements'
  *   - defaultCreateType: the element type the create modal preselects when
- *     opened without an explicit type (sidebar +, home "New element", hotkey)
+ *     opened without an explicit type (sidebar +, home "New element", hotkey);
+ *     after a create it stands on the type made last (`typeForNew`), for that visit
  *
  * Add new prefs here as they emerge. Keep the surface tiny — anything
  * world-specific belongs on the registry entry; anything navigational belongs
@@ -81,5 +82,23 @@ export function setInviterNamePref(name: string): void {
 }
 
 export function setDefaultCreateTypePref(type: ElementType): void {
+  lastMade = null; // the choice is seen at the next New
   saveUiPrefs({ ...loadUiPrefs(), defaultCreateType: type });
+}
+
+/**
+ * The type somebody made last in New, for this visit and this world only: twenty Locations in a row ask for
+ * the type once. The setting above is where the first New of a visit stands.
+ */
+let lastMade: { worldId: string; type: ElementType } | null = null;
+
+/** A Map is not kept: one is rarely followed by another. */
+export function noteTypeMade(worldId: string, type: ElementType): void {
+  if (type !== 'map' && CREATABLE_TYPES.includes(type)) lastMade = { worldId, type };
+}
+
+/** Where New stands, and whether that is the type made last. */
+export function typeForNew(worldId: string | undefined): { type: ElementType; asLast: boolean } {
+  if (lastMade && lastMade.worldId === worldId) return { type: lastMade.type, asLast: true };
+  return { type: loadUiPrefs().defaultCreateType, asLast: false };
 }

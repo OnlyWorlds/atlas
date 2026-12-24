@@ -31,7 +31,7 @@ import { findExistingNameMatch } from './element-name-match';
 import { elementPageHeading, focusArrival } from './focus-arrival';
 import { sayQuietly } from './say-quietly';
 import { escapeAttr } from '../core/dom-utils';
-import { loadUiPrefs } from '../core/ui-prefs';
+import { noteTypeMade, typeForNew } from '../core/ui-prefs';
 import { TEMPORAL_TYPE_FIELDS } from '../visualization/timeline/temporal-fields';
 import { forPointer } from '../core/pointer';
 // view-only-ok: opened only through the create door (create-element-door.ts) or a link field's create, both closed on a view-only world (conv. 149).
@@ -77,13 +77,18 @@ function arriveAtName(id: string): boolean {
 }
 
 export interface ElementCreateOptions {
-  /** Pre-select a type (otherwise defaults to 'character'). */
+  /** Pre-select a type (otherwise the type made last, or the default from Settings: `typeForNew`). */
   initialType?: ElementType;
   /**
    * `initialType` came from the element list's one filter: a line under the kinds says so, until
    * another kind is picked (a creator's walk took the preselected kind for a silent default).
    */
   typeFromFilter?: boolean;
+  /**
+   * With `onCreated`: this dialog stands on the type made last, as New does. The map's right-click sets it
+   * (houses come in rows); a create from selected words does not, since a story names what it names.
+   */
+  staysOnLastType?: boolean;
   /** Pre-fill the name field. */
   initialName?: string;
   /**
@@ -124,7 +129,7 @@ export interface ElementCreateOptions {
    * element. Receives the existing element's id and type.
    */
   onPlaceExisting?: (id: string, type: ElementType) => void;
-  /** Override the modal title. Default: 'New element'. */
+  /** Override the modal title. Default: 'New Location', by the type that is lit. */
   title?: string;
   /**
    * Extra fields merged into the created element body — e.g. the knowledge
@@ -197,15 +202,25 @@ export class ElementCreateModal extends BaseModal {
   private noType = false;
   private typeHint!: HTMLElement;
   private fromFilter: HTMLElement | null = null;
+  /** The preselected type is the one made last, not the caller's and not the setting. */
+  private asLast = false;
+  private titleText: ChildNode | null = null;
 
   constructor(toasts: ToastManager, opts: ElementCreateOptions = {}) {
     super();
     this.toasts = toasts;
     this.opts = opts;
-    // Explicit caller type wins; otherwise fall back to the user's default
-    // create type (settings → Editing). buildModal re-validates against the
-    // effective (post-exclude) type set so an excluded default can't stick.
-    this.selected = opts.initialType ?? loadUiPrefs().defaultCreateType;
+    // Explicit caller type wins; otherwise the type made last in this world, and
+    // before the first the user's default (Settings, Elements). buildModal re-validates
+    // against the effective (post-exclude) type set so an excluded one can't stick.
+    const stands = typeForNew(this.keepsType() ? getState().active?.worldId : undefined);
+    this.selected = opts.initialType ?? stands.type;
+    this.asLast = !opts.initialType && stands.asLast;
+  }
+
+  /** Whether the type is this dialog's own question: a free New, or a caller that says it is one. */
+  private keepsType(): boolean {
+    return !this.opts.lockAll && !this.opts.temporalContext && (!this.opts.onCreated || !!this.opts.staysOnLastType);
   }
 
   /** Types this modal instance offers — CREATE_TYPES minus opts.excludeTypes.
@@ -259,7 +274,7 @@ export class ElementCreateModal extends BaseModal {
   private buildModal(): HTMLElement {
     const placeMode = !!this.opts.enablePlaceExisting;
     const { overlay, body, panel } = this.buildModalShell({
-      title: this.opts.title ?? 'New element',
+      title: this.opts.title ?? 'New element', // the type's own word comes with it (sayTitle)
       dataModal: 'create-element',
     });
 
@@ -270,6 +285,7 @@ export class ElementCreateModal extends BaseModal {
     this.modeChip.setAttribute('data-role', 'mode-chip');
     this.modeChip.hidden = true;
     const titleEl = panel.querySelector<HTMLElement>('.atlas-modal-title');
+    this.titleText = titleEl?.firstChild ?? null;
     if (titleEl) titleEl.appendChild(this.modeChip);
 
     const nameFieldHtml = placeMode
@@ -329,6 +345,7 @@ export class ElementCreateModal extends BaseModal {
     const effectiveForInit = this.effectiveTypes();
     if (!effectiveForInit.includes(this.selected)) {
       this.selected = effectiveForInit[0] ?? 'character';
+      this.asLast = false;
     }
 
     // Render the type grid + initial input value + initial ghost state.
@@ -339,7 +356,13 @@ export class ElementCreateModal extends BaseModal {
     if (this.fromFilter && this.opts.typeFromFilter && this.opts.initialType === this.selected && !this.opts.lockAll) {
       this.fromFilter.textContent = `${aTypeName(this.selected, { start: true })}, since the list shows only ${typeName(this.selected, { many: true })}. Pick another type above to change it.`;
       this.fromFilter.hidden = false;
+    } else if (this.fromFilter && this.asLast && this.opts.title) {
+      // "New Location" would say it over the name; a caller's own title does not, so a line does.
+      const word = typeName(this.selected, { start: true });
+      this.fromFilter.textContent = `${/^[aeiou]/i.test(word) ? 'An' : 'A'} ${word}, like the last one you made with New.`;
+      this.fromFilter.hidden = false;
     }
+    this.sayTitle();
     this.updateGhost();
     this.updateDateLabel(body);
 
@@ -508,7 +531,9 @@ export class ElementCreateModal extends BaseModal {
         // is created. Eliminates the "bare empty map left behind on cancel"
         // wart the post-create-configure flow had. The element-create grid
         // serves as the entry point; the proper map modal owns the data.
-        const willCreateMapInline = this.selected === 'map' && !this.opts.onCreated;
+        // The type as it was pressed: another square can be pressed while this one is made.
+        const type = this.selected;
+        const willCreateMapInline = type === 'map' && !this.opts.onCreated;
         if (willCreateMapInline) {
           this.hide();
           const result = await createMapDialog(this.toasts, { initialName: name, pageOpens: !this.opts.suppressNavigate });
@@ -531,9 +556,14 @@ export class ElementCreateModal extends BaseModal {
         }
 
         const store = getActiveStore()!;
-        const startField = this.opts.temporalContext ? this.startFieldOf(this.selected) : null;
+        const madeIn = getState().active?.worldId;
+        const startField = this.opts.temporalContext ? this.startFieldOf(type) : null;
         const temporalData = startField && temporalDate != null ? { [startField]: temporalDate } : {};
-        const el = await store.createElement(this.selected, { ...this.opts.extraData, ...temporalData, name } as Partial<Element>);
+        const el = await store.createElement(type, { ...this.opts.extraData, ...temporalData, name } as Partial<Element>);
+        // A type a caller asked for (a father from the family, a Location for a pin) says nothing of the next New.
+        if (this.keepsType() && (!this.opts.initialType || this.opts.typeFromFilter)) {
+          if (madeIn) noteTypeMade(madeIn, type);
+        }
         // The world switched while it was made: the element is in the old world's folder, and nothing below
         // (selection, toast, callbacks, navigation) belongs to the world on screen now.
         if (!patchElementsFrom(store, await store.listElements())) {
@@ -559,13 +589,13 @@ export class ElementCreateModal extends BaseModal {
           const mentions = findUnlinkedMentions(el, getState().data.elements);
           const seen = !this.opts.suppressNavigate || onHome !== null;
           if (!seen || mentions.total > 0) {
-            this.toasts.success(createdToastText(this.selected, el.name, mentions));
+            this.toasts.success(createdToastText(type, el.name, mentions));
             toasted = true;
           }
         }
         this.hide();
-        this.opts.onCreated?.(el.id, this.selected);
-        this.opts.afterCreate?.(el.id, this.selected);
+        this.opts.onCreated?.(el.id, type);
+        this.opts.afterCreate?.(el.id, type);
         requestPushIfLinked();
 
         if (!this.opts.suppressNavigate) {
@@ -573,7 +603,7 @@ export class ElementCreateModal extends BaseModal {
           if (worldId) {
             navigate(elementHash(worldId, el.id));
             // Whoever hears the page hears what was made: its name, the toast, or a line of its own, one of them.
-            if (!arriveAtName(el.id) && !toasted) sayQuietly(createdToastText(this.selected, el.name, NO_MENTIONS));
+            if (!arriveAtName(el.id) && !toasted) sayQuietly(createdToastText(type, el.name, NO_MENTIONS));
           }
         } else if (onHome) {
           // On Home the square says it, when the dialog's opener is gone and its caller gave the focus to nothing.
@@ -615,6 +645,7 @@ export class ElementCreateModal extends BaseModal {
     this.noType = true;
     // No type chosen: the filter's line no longer says why one is.
     if (this.fromFilter) this.fromFilter.hidden = true;
+    this.sayTitle();
     this.typeButtons.forEach(btn => btn.classList.remove('active'));
     this.typeHint.textContent = typed
       ? `No type called "${typed}". Pick one below.`
@@ -622,6 +653,15 @@ export class ElementCreateModal extends BaseModal {
     this.typeHint.hidden = false;
     if (this.submitBtn) this.submitBtn.disabled = true;
     if (this.placingExistingId) this.clearPlaceExisting();
+  }
+
+  /**
+   * "New Location", right over the name: whoever types a name and presses Enter sees which type it becomes,
+   * now that New stands on the last one. A caller's own title stays, and the tour's.
+   */
+  private sayTitle(): void {
+    if (!this.titleText || this.opts.title || this.opts.lockAll) return;
+    this.titleText.textContent = this.noType ? 'New element' : `New ${typeName(this.selected, { start: true })}`;
   }
 
   private clearNoType(): void {
@@ -637,6 +677,7 @@ export class ElementCreateModal extends BaseModal {
     // The filter's line is true only for the kind it named.
     if (this.fromFilter && type !== this.selected) this.fromFilter.hidden = true;
     this.selected = type;
+    this.sayTitle();
     this.typeButtons.forEach((btn, t) => btn.classList.toggle('active', t === type && !this.opts.lockAll));
     this.updateDateLabel();
     // Category change invalidates any accepted place-existing selection — the

@@ -3949,7 +3949,8 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
 .atlas-map-toolbar { container-type: inline-size; }
 .atlas-map-toolbar .atlas-map-switch { width: auto; gap: 4px; padding: 0 6px; }
 .atlas-map-switch-word, .atlas-map-put { font-size: 12px; white-space: nowrap; }
-.atlas-map-toolbar-btn .atlas-map-switch-sign { display: none; position: absolute; right: -2px; bottom: -2px; font-size: 11px; pointer-events: none; }
+/* The sign lies over the eye's lower right corner, with a gap cut out of the eye round it: one thing, not two. */
+.atlas-map-switch-sign { display: none; position: absolute; left: calc(50% + 7.5px); top: calc(50% + 5.5px); width: 12px; height: 12px; transform: translate(-50%, -50%); fill: currentColor; pointer-events: none; }
 .atlas-map-toolbar .atlas-map-switch.is-active { background: rgba(var(--atlas-ink-rgb), 0.04); color: var(--atlas-text-muted); border-color: transparent; }
 .atlas-map-put { gap: 4px; padding: 2px 8px 2px 5px; border-color: rgba(var(--atlas-ink-rgb), 0.16); }
 .atlas-map-toolbar-divider:has(+ [hidden] + [hidden] + [hidden]) { display: none; }
@@ -3959,7 +3960,8 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
 }
 @container (max-width: 350px) {
   .atlas-map-switch-word { display: none; }
-  .atlas-map-toolbar-btn .atlas-map-switch-sign { display: block; }
+  .atlas-map-switch-sign { display: block; }
+  .atlas-map-switch [data-role='eye'] { mask-image: radial-gradient(circle at calc(50% + 7.5px) calc(50% + 5.5px), transparent 6.4px, #000 6.9px); }
   .atlas-map-put { padding: 2px 4px 2px 2px; }
   .atlas-map-put-here,
   .atlas-map-put:has(~ .atlas-map-switch:not([hidden])) .atlas-map-put-words { display: none; }
@@ -9156,6 +9158,7 @@ svg .atlas-zone-ink.atlas-zone-hovered {
   color: var(--atlas-text-muted);
   line-height: 1.5;
   max-width: 720px;
+  white-space: pre-line; /* a description's own paragraphs */
 }
 /* A copy that is one Character's view, or the public one (folder spec §4.2). */
 .atlas-home-slice-note {

@@ -13,9 +13,10 @@ import { worldIsViewOnly } from '../../core/view-only';
 import type { MapTabCacheEntry } from './map-tab-cache';
 
 type Layer = 'pins' | 'zones';
-const WORDS: Record<Layer, { word: string; glyph: string }> = {
-  pins: { word: 'Pins', glyph: 'location_on' },
-  zones: { word: 'Zones', glyph: 'pentagon' },
+/** `sign`: what the eye shows, small and filled over its corner; round 0,0, one unit a pixel. */
+const WORDS: Record<Layer, { word: string; sign: string }> = {
+  pins: { word: 'Pins', sign: '<path fill-rule="evenodd" d="M0 5.2C-1.8 2.8-3.7.9-3.7-1.3A3.7 3.7 0 1 1 3.7-1.3C3.7.9 1.8 2.8 0 5.2ZM0-2.5A1.2 1.2 0 1 0 0-.1A1.2 1.2 0 1 0 0-2.5Z"/>' },
+  zones: { word: 'Zones', sign: '<polygon points="0.0,-5.0 4.8,-1.5 2.9,4.0 -2.9,4.0 -4.8,-1.5"/>' },
 };
 
 /** A switch: an eye, its word, and where the pane is too narrow for words the small sign of what it shows. */
@@ -24,7 +25,7 @@ export function buildLayerSwitch(layer: Layer): HTMLButtonElement {
   btn.type = 'button';
   btn.className = `atlas-map-toolbar-btn atlas-icon-btn-sm atlas-map-switch atlas-map-toolbar-${layer}-btn`;
   btn.setAttribute('data-action', `toggle-${layer}-visibility`);
-  btn.innerHTML = `<span class="material-symbols-outlined" data-role="eye"></span><span class="atlas-map-switch-word">${WORDS[layer].word}</span><span class="material-symbols-outlined atlas-map-switch-sign">${WORDS[layer].glyph}</span>`;
+  btn.innerHTML = `<span class="material-symbols-outlined" data-role="eye"></span><span class="atlas-map-switch-word">${WORDS[layer].word}</span><svg class="atlas-map-switch-sign" viewBox="-6 -6 12 12" aria-hidden="true">${WORDS[layer].sign}</svg>`;
   btn.hidden = true; // until there is something to hide
   say(btn, layer, false);
   return btn;

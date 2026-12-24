@@ -13,6 +13,7 @@
 import { describe, it, expect } from 'vitest';
 import { parsePayload } from '../../src/import/parse';
 import { reconcile } from '../../src/import/reconcile';
+import { saidLines } from '../../src/middle/import-review';
 import type { Element, ElementType } from '../../src/core/types';
 
 const U = {
@@ -128,6 +129,42 @@ describe('reconcile — resolve-names (AI-parsed loose shape)', () => {
     expect(plan.report.droppedLinks).toEqual([
       { type: 'character', element: 'Bilbo', field: 'objects', value: 'Ghost' },
     ]);
+  });
+});
+
+describe('reconcile — a held id under another name', () => {
+  const thea = existingEl({ id: U.kid, type: 'character', name: 'Thea' });
+  const plan = (data: Record<string, unknown[]>, held = [thea], opts = {}) => reconcile(parsePayload(data), held, { genId: genIdFactory(), ...opts });
+
+  it('comes in as a new element, and the review says whose id it had and what to do', () => {
+    const p = plan({ Character: [{ id: U.kid.toUpperCase(), name: 'Queen <b>Thea' }] });
+    expect(p.creates.map(c => [c.data.name, c.data.id])).toEqual([['Queen <b>Thea', 'gen-1']]);
+    expect(p.report.heldIds).toEqual([{ type: 'character', name: 'Queen <b>Thea', held: 'Thea', rename: true }]);
+    expect(saidLines(p.report, 'add')).toEqual(['<bdi>Queen &lt;b&gt;Thea</bdi> comes with the id of <bdi>Thea</bdi>, and comes in as a new one. If the two are the same, rename yours first, then load this again']);
+  });
+
+  it('the advice is left away where it would not hold: made by somebody else, or its own record is in the import too', () => {
+    const line = (p: ReturnType<typeof plan>): string => saidLines(p.report, 'add')[0];
+    const theirs = plan({ Character: [{ id: U.kid, name: 'Queen Thea' }] }, [thea], { mayChange: () => false });
+    expect(line(theirs)).toBe('<bdi>Queen Thea</bdi> comes with the id of <bdi>Thea</bdi>, and comes in as a new one');
+    for (const both of [['Queen Thea', 'Thea'], ['Thea', 'Queen Thea']]) {
+      const p = plan({ Character: both.map(name => ({ id: U.kid, name })) });
+      expect(p.report.heldIds).toEqual([{ type: 'character', name: 'Queen Thea', held: 'Thea', rename: false }]);
+    }
+  });
+
+  it('three records of one id and name are one line; a held name of blanks alone says nothing', () => {
+    expect(plan({ Character: [1, 2, 3].map(() => ({ id: U.kid, name: 'Queen Thea' })) }).report.heldIds).toHaveLength(1);
+    expect(plan({ Character: [{ id: U.kid, name: 'Queen Thea' }] }, [{ ...thea, name: '  ' } as Element]).report.heldIds).toEqual([]);
+  });
+
+  it('is not said where the name agrees, the kind differs, another of that name takes it, or the world is its own export', () => {
+    const said = (...a: Parameters<typeof plan>): number => plan(...a).report.heldIds.length;
+    expect(said({ Character: [{ id: U.kid, name: ' thea ' }] })).toBe(0);
+    expect(said({ Location: [{ id: U.kid, name: 'Queen Thea' }] })).toBe(0);
+    expect(said({ Character: [{ id: U.kid, name: 'Ann' }] }, [thea, existingEl({ id: U.loc, type: 'character', name: 'Ann' })])).toBe(0);
+    expect(said({ Character: [{ id: U.kid, name: 'Queen Thea' }] }, [thea], { sameWorld: true })).toBe(0);
+    expect(said({ Character: [{ id: U.loc, name: 'Queen Thea' }] })).toBe(0);
   });
 });
 
