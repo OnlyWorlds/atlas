@@ -393,6 +393,17 @@ export interface RescanResult {
 }
 
 /**
+ * The world's own folder did not answer a pass over it: a disk pulled, a folder moved or deleted. Nothing in it
+ * counts as deleted for that. It keeps the name of what the folder answered, so it is told as that.
+ */
+export class FolderAwayError extends Error {
+  constructor(cause: Error) {
+    super(cause.message);
+    this.name = cause.name;
+  }
+}
+
+/**
  * A non-silent delete of an id an unfinished re-key names (its old or new
  * copy). Deleting either one would scrub the links that already moved to it:
  * finish or discard the id update first.
