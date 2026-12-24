@@ -32,6 +32,8 @@ import type { ConflictResolution, ImportPlan, ParseResult, ValidationIssue } fro
 import { generateFixPrompt, validatePayload } from '../import/validate';
 import { findWorldByOwIdentity, saveRegistry, updateWorldEntry } from '../registry/registry';
 import { entryIsViewOnly } from '../core/view-only';
+import { mayChange, mayChangeWorld } from '../core/may-change';
+import { normName } from '../import/normalize';
 import {
   createWorldFromImportedData,
   importIntoActiveWorld,
@@ -204,7 +206,7 @@ export function importIssuesHtml(issues: ValidationIssue[]): string {
         ${shown.map(i => `<li><span class="atlas-import-issue-line">${escapeText(i.issue)}</span> <code class="atlas-import-issue-path">${escapeText(i.path)}</code></li>`).join('')}
         ${more > 0 ? `<li class="is-dim">+${more} more…</li>` : ''}
       </ul>
-      <p class="atlas-import-issues-note">Import still runs: a list of an unknown type is left out, an element with no name skipped, an unknown field dropped, a broken or wrongly shaped link removed, a field that takes a whole number left out when it holds anything else, and any other value of the wrong kind kept as written. A link by name to an element of another type is removed too; a link by id is kept as written. A Pin's "element" is not read: the Pin keeps the link in its "element_id", and a Pin with only "element" comes in with no element. A Pin with no "element_type" loses a link written as a name; one written as an id is kept, and its type is filled in when the import or the world holds that element. A Pin whose "element_type" names no element type is read as one with none. Paste the fix prompt to your AI to repair the source.</p>
+      <p class="atlas-import-issues-note">Import still runs: a list of an unknown type is left out, an element with no name skipped, an unknown field dropped, a broken or wrongly shaped link removed, a field that takes a whole number left out when it holds anything else, and any other value of the wrong kind kept as written. A link by name to an element of another type is removed too; a link by id is kept as written. A Pin's "element" is not read: the Pin keeps the link in its "element_id", and a Pin with only "element" comes in with no element. A Pin with no "element_type" loses a link written as a name; one written as an id is kept, and its type is filled in when the import or the world holds that element. A Pin whose "element_type" names no element type is read as one with none. An element that is already in the world takes no link by id to something that is not here, and with "Add to what's there" no value of the wrong kind. Paste the fix prompt to your AI to repair the source.</p>
     </div>
   `;
 }
@@ -350,13 +352,17 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
 
   /**
    * The open world already holds something of this import, and the import is no world of its own (it
-   * carries no world id): a second batch of one world. The merge is then the first choice, since a quick
-   * press on the other makes a second world.
+   * carries no world id, and no other name than the open world's): a second batch of one world. The merge
+   * is then the first choice, since a quick press on the other makes a second world. A world of another
+   * name that shares one word with this one stays a world: forty strangers in the open one are forty to
+   * find and delete, a world too many is one.
    */
   let batchRead: { parsed: ParseResult; elements: Element[]; matched: boolean } | null = null;
   const secondBatch = (): boolean => {
     const aw = activeWorld();
     if (!parsed || !aw || exportWorldId()) return false;
+    const named = typeof parsed.world?.name === 'string' ? normName(parsed.world.name) : '';
+    if (named && named !== normName(aw.meta?.name ?? '')) return false;
     if (entryIsViewOnly(getState().registry.worlds.find(w => w.id === aw.worldId) ?? null)) return false;
     const elements = activeElements();
     if (batchRead?.parsed !== parsed || batchRead.elements !== elements) {
@@ -495,7 +501,10 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     // A world that is not open is measured once it is: until then the plan is of the import alone.
     const existing = mode === 'merge' && openIsTarget() ? activeElements() : NO_ELEMENTS;
     const sameWorld = mode === 'merge' && !!activeWorld() && idMatchWorld()?.id === activeWorld()!.worldId;
-    const plan = reconcile(parsed!, existing, { onConflict: onConflictNow, matchByName: true, sameWorld, existingWorld: mode === 'merge' ? activeWorld()?.meta ?? undefined : undefined });
+    const entry = getState().registry.worlds.find(w => w.id === activeWorld()?.worldId);
+    // A view-only world takes no merge at all, and the review says that by itself.
+    const seat = mode === 'merge' && !entryIsViewOnly(entry ?? null) ? { mayChange: (held: Element) => mayChange(entry, held), mayChangeWorld: mayChangeWorld(entry) } : {};
+    const plan = reconcile(parsed!, existing, { onConflict: onConflictNow, matchByName: true, sameWorld, existingWorld: mode === 'merge' ? activeWorld()?.meta ?? undefined : undefined, ...seat });
     if (mode === 'new') {
       // The editable world name wins over the file's.
       plan.worldMeta = { ...(plan.worldMeta ?? {}), name: worldName.trim() || 'Imported world' };
@@ -528,7 +537,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const isFull = parsed.format === 'full-world';
     const mergeFirst = !isFull || secondBatch();
     const newRadio = `<label class="atlas-import-radio"><input type="radio" name="imp-mode" value="new" ${mode === 'new' ? 'checked' : ''}/> <span>Import as a new world</span></label>`;
-    const mergeRadio = aw ? `<label class="atlas-import-radio"><input type="radio" name="imp-mode" value="merge" ${mode === 'merge' ? 'checked' : ''}/> <span>Merge into ${escapeText(aw.meta?.name ?? 'the current world')}</span></label>` : '';
+    const mergeRadio = aw ? `<label class="atlas-import-radio"><input type="radio" name="imp-mode" value="merge" ${mode === 'merge' ? 'checked' : ''}/> <span>Merge into <bdi>${escapeText(aw.meta?.name ?? 'the current world')}</bdi></span></label>` : '';
     const adopting = isFull && !!exportWorldId() && !idMatch;
 
     const refocus = keptFocus(reviewMount);
@@ -536,17 +545,17 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       <div class="atlas-import-review">
         <div class="atlas-import-summary">
           <span class="atlas-import-badge ${isFull ? 'is-world' : 'is-loose'}">${isFull ? 'full world' : 'loose elements'}</span>
-          ${isFull && parsed.world?.name ? `<span class="atlas-import-summary-name">${escapeText(String(parsed.world.name))}</span>` : ''}
+          ${isFull && parsed.world?.name ? `<span class="atlas-import-summary-name"><bdi>${escapeText(String(parsed.world.name))}</bdi></span>` : ''}
           <span class="atlas-import-summary-meta">${parsed.totalElements} element${parsed.totalElements === 1 ? '' : 's'} · ${typeCount} type${typeCount === 1 ? '' : 's'}</span>
         </div>
         <div class="atlas-import-contents" data-role="names"></div>
 
           ${idMatch ? `
-            <p class="atlas-import-warn"><span class="material-symbols-outlined">info</span> A world with this id already exists here as <b>${escapeText(idMatch.name)}</b>. Update it, or bring this in as a separate copy.</p>
+            <p class="atlas-import-warn"><span class="material-symbols-outlined">info</span> A world with this id already exists here as <b><bdi>${escapeText(idMatch.name)}</bdi></b>. Update it, or bring this in as a separate copy.</p>
           ` : ''}
           <div class="atlas-import-mode" data-role="mode">
             ${idMatch ? `
-              <label class="atlas-import-radio"><input type="radio" name="imp-mode" value="merge" ${mode === 'merge' ? 'checked' : ''}/> <span>Merge into ${escapeText(idMatch.name)} (update the existing world)</span></label>
+              <label class="atlas-import-radio"><input type="radio" name="imp-mode" value="merge" ${mode === 'merge' ? 'checked' : ''}/> <span>Merge into <bdi>${escapeText(idMatch.name)}</bdi> (update the existing world)</span></label>
               <label class="atlas-import-radio"><input type="radio" name="imp-mode" value="new" ${mode === 'new' ? 'checked' : ''}/> <span>Import as a separate new world</span></label>
             ` : (mergeFirst ? [mergeRadio, newRadio] : [newRadio, mergeRadio]).join('')}
           </div>
@@ -566,15 +575,15 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
           ${accuratePreview ? `
           ${countsHtml(r, countsOpen)}
           ` : `
-          <p class="atlas-import-subnote"><span class="material-symbols-outlined">info</span> <span>Opens ${escapeText(mergeTargetName)} and brings in what it does not have yet. What it already has stays as it is; to add to that, open ${escapeText(mergeTargetName)} from the sidebar first, and this import comes along.</span></p>
+          <p class="atlas-import-subnote"><span class="material-symbols-outlined">info</span> <span>Opens <bdi>${escapeText(mergeTargetName)}</bdi> and brings in what it does not have yet. What it already has stays as it is; to add to that, open <bdi>${escapeText(mergeTargetName)}</bdi> from the sidebar first, and this import comes along.</span></p>
           `}
           ${saidHtml(r, choiceNow())}
 
           ${mergeTargetViewOnly ? `
-          <p class="atlas-import-subnote is-warn"><span class="material-symbols-outlined">visibility</span> ${escapeText(mergeTargetName)} is view-only. Nothing can be written into it, so import as a separate copy instead.</p>
+          <p class="atlas-import-subnote is-warn"><span class="material-symbols-outlined">visibility</span> <span><bdi>${escapeText(mergeTargetName)}</bdi> is view-only. Nothing can be written into it, so import as a separate copy instead.</span></p>
           ` : ''}
           <button type="button" class="atlas-btn-primary" data-action="import" ${importing || mergeTargetViewOnly ? 'disabled' : ''}>
-            ${importing ? 'Importing…' : (mode === 'new' ? 'Create world' : `Merge into ${escapeText(mergeTargetName)}`)}
+            ${importing ? 'Importing…' : (mode === 'new' ? 'Create world' : `Merge into <bdi>${escapeText(mergeTargetName)}</bdi>`)}
           </button>
           ${importing ? `<div class="atlas-import-progress" data-role="import-progress"><div class="atlas-import-progress-fill"></div><span class="atlas-import-progress-label">Writing 0 / ${r.created + r.updated + plan.adds.length}</span></div>` : ''}
       </div>

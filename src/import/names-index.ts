@@ -2,15 +2,17 @@
  * What an import holds, by name, for the review that opens into it. Pure.
  *
  * The names of each type in the import's order; what a link in it points at; and, built once when first
- * asked for, what else in the import points at an element. A link goes where the plan sends it
+ * asked for, what else in the import links to an element. A link goes where the plan sends it
  * (`fateOf`), so the review names what the write links to; records that belong to one element of the
- * world share what points at it.
+ * world share what links to it. Whose text speaks of a name is looked up for that name alone.
  */
+import { nameFinder } from '@onlyworlds/sdk';
 import type { Element, ElementType } from '../core/types';
-import { relationFieldsFor, type RelationField } from '../editor/field-schema';
+import { relationFieldsFor, scalarKindsFor, type RelationField } from '../editor/field-schema';
 import { capitalise, nameOrUnnamed, theUnnamed } from '../core/type-words';
-import { isEmptyValue, isOthersField } from './add-to';
-import { isUuid, normalizeRecord } from './normalize';
+import { isCustomEditableField, isExtensionField, SERVER_MARK_FIELDS } from '../core/constants';
+import { isEmptyValue } from './add-to';
+import { isUuid, normalizeRecord, normName } from './normalize';
 import type { ImportPlan, LinkFate, ParseResult, RawRecord } from './types';
 
 export interface ImportEntry { type: ElementType; raw: RawRecord; name: string }
@@ -28,10 +30,31 @@ export interface FieldSaid { field: string; value: unknown; links?: LinkSaid[] }
 
 export interface NamesIndex {
   byType: Map<ElementType, ImportEntry[]>;
-  /** What the import says of an element, in its own order: no empty field, none of another tool's. */
+  /** What the import says of an element, in its own order: no empty field, none a tool keeps for itself. */
   fieldsOf(entry: ImportEntry): FieldSaid[];
   /** The other elements of the import whose links point at this one, each once, in the import's order. */
-  namedBy(entry: ImportEntry): ImportEntry[];
+  linkedFrom(entry: ImportEntry): ImportEntry[];
+  /** The other elements of the import with this one's name in a text of theirs, each once, in the import's order. */
+  spokenOfIn(entry: ImportEntry): ImportEntry[];
+}
+
+/** A field of the standard, or a person's own `x_` field; not Atlas's, a profile's, or the server's marks. */
+function isShown(field: string): boolean {
+  if ((SERVER_MARK_FIELDS as readonly string[]).includes(field)) return false;
+  return !isExtensionField(field) || (field.startsWith('x_') && isCustomEditableField(field));
+}
+
+/** Texts that are no words about anybody. */
+const NO_WORDS = new Set(['image_url', 'element_type']);
+
+/**
+ * Does a text speak of this name: the SDK's finder (conv. 197: a whole name in any script, three
+ * characters at least), in the same case, since a name like Will folds into a common word. The finder
+ * reads nothing inside a link, so a link is read as its label.
+ */
+function speaksOf(name: string): (text: string) => boolean {
+  const find = nameFinder([{ id: 'it', name }], { case: 'exact' });
+  return text => text.includes(name) && find(text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')).length > 0;
 }
 
 export function buildNamesIndex(parsed: ParseResult, plan: ImportPlan, existing: readonly Element[] = []): NamesIndex {
@@ -100,7 +123,7 @@ export function buildNamesIndex(parsed: ParseResult, plan: ImportPlan, existing:
       const rels = new Map(relationFieldsFor(entry.type).map(r => [r.schemaField, r]));
       const out: FieldSaid[] = [];
       for (const [field, value] of Object.entries(record)) {
-        if (field === 'id' || field === 'name' || isOthersField(field) || isEmptyValue(value)) continue;
+        if (field === 'id' || field === 'name' || !isShown(field) || isEmptyValue(value)) continue;
         const rel = rels.get(field);
         if (!rel) { out.push({ field, value }); continue; }
         const links = valuesOf(value, rel.kind).map(v => sayLink(rel, entry.raw, v));
@@ -108,6 +131,22 @@ export function buildNamesIndex(parsed: ParseResult, plan: ImportPlan, existing:
       }
       return out;
     },
-    namedBy: entry => pointersOf().get(idOf(entry) ?? '') ?? [],
+    linkedFrom: entry => pointersOf().get(idOf(entry) ?? '') ?? [],
+    spokenOfIn(entry) {
+      const speaks = speaksOf(entry.name);
+      const inValue = (v: unknown): boolean => (typeof v === 'string' ? speaks(v) : Array.isArray(v) ? v.some(inValue) : !!v && typeof v === 'object' && Object.values(v).some(inValue));
+      const out: ImportEntry[] = [];
+      for (const [type, entries] of byType) {
+        const kinds = scalarKindsFor(type);
+        for (const from of entries) {
+          // Never itself: this record, another of the same element, or another of the same name.
+          if (from === entry || idOf(from) === idOf(entry) || (type === entry.type && normName(from.name) === normName(entry.name))) continue;
+          const says = Object.entries(from.raw).some(([field, v]) =>
+            field !== 'name' && !NO_WORDS.has(field) && (kinds.get(field) === 'text' || (isExtensionField(field) && isShown(field))) && inValue(v));
+          if (says) out.push(from);
+        }
+      }
+      return out;
+    },
   };
 }

@@ -5,6 +5,7 @@
 import { humanizeFieldName } from '../core/field-name';
 import { escapeText } from '../core/dom-utils';
 import { nameOrUnnamed } from '../core/type-words';
+import type { ApplyResult } from '../import/apply-import-plan';
 import type { ConflictResolution, DroppedLink, ImportReport, LeftAsYours } from '../import/types';
 
 export const CONFLICT_CHOICES: ReadonlyArray<{ value: ConflictResolution; label: string; says: string }> = [
@@ -15,7 +16,7 @@ export const CONFLICT_CHOICES: ReadonlyArray<{ value: ConflictResolution; label:
 
 /** How many of the import's records name something the world holds already. */
 export function matchedCount(r: ImportReport): number {
-  return r.added + r.unchanged + r.updated + r.skipped + r.unsure.length;
+  return r.added + r.unchanged + r.updated + r.skipped + r.unsure.length + r.closed.length;
 }
 
 export function conflictHtml(r: ImportReport, chosen: ConflictResolution): string {
@@ -60,7 +61,8 @@ export function leftLines(left: readonly LeftAsYours[]): string[] {
       byElement.set(key, line);
     }
     const said = l.type === 'world' && l.field === 'image_url' ? 'image' : fieldInLine(l.field);
-    if (!line.fields.includes(said)) line.fields.push(said);
+    const why = l.why === 'dates' ? ' (dates here were written without it)' : '';
+    if (!line.fields.includes(said + why)) line.fields.push(said + why);
   }
   return [...byElement.values()].map(l => `<bdi>${escapeText(l.name)}</bdi>: ${escapeText(l.fields.join(', '))}`);
 }
@@ -86,13 +88,18 @@ export function droppedWords(dropped: readonly DroppedLink[]): string {
 const NUMBER_WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 
 /**
- * What a person should know of names before the press, a line each: a name that several elements of the
- * world answer to, so nothing is written for it, and a name that stands on several records of the import.
+ * What a person should know before the press, a line each: a name that several elements of the world
+ * answer to, so nothing is written for it; the elements that are not theirs to change; and a name that
+ * stands on several records of the import.
  */
 export function saidLines(r: ImportReport, choice: ConflictResolution): string[] {
   const nothing = choice === 'overwrite' ? 'nothing is overwritten' : 'nothing is added';
   return [
     ...r.unsure.map(u => `<bdi>${escapeText(u.name.trim())}</bdi>: ${NUMBER_WORDS[u.here] ?? u.here} of this name are here, so ${nothing}`),
+    ...(r.closed.length === 0 ? [] : [
+      `${r.closed.length} of these ${r.closed.length === 1 ? 'was' : 'were'} made by others, and here you may change only what you made, so ${nothing} there`,
+    ]),
+    ...(r.worldClosed ? ["Only the world's owner may change its own details, so they stay as they are"] : []),
     ...r.ambiguousNames.map(a => `<bdi>${escapeText(a.name)}</bdi> stands ${a.times} times in this import`),
   ];
 }
@@ -149,14 +156,19 @@ export function countsHtml(r: ImportReport, open: CountsOpen): string {
     ${r.droppedLinks.length && open.dropped ? openListHtml('dropped', droppedLines(r.droppedLinks)) : ''}`;
 }
 
-/** The merge's result line after its world: "1 created, 1 added to, 1 text left as yours". */
-export function mergedWords(r: ImportReport, applied: { created: number; updated: number; added: number }): string {
+/**
+ * The merge's result line after its world: "1 created, 1 added to, 1 text left as yours". It counts what
+ * the write did, which is more than the review could know when somebody edited in between.
+ */
+export function mergedWords(r: ImportReport, applied: ApplyResult): string {
   const bits = [`${applied.created} created`];
   if (applied.added) bits.push(`${applied.added} added to`);
   if (applied.updated) bits.push(`${applied.updated} updated`);
-  if (r.unchanged) bits.push(`${r.unchanged} unchanged`);
-  if (r.skipped) bits.push(`${r.skipped} skipped`);
-  if (r.worldFilled.length) bits.push(worldFilledWords(r.worldFilled));
-  if (r.left.length) bits.push(leftWords(r.left));
+  if (applied.unchanged) bits.push(`${applied.unchanged} unchanged`);
+  if (applied.skipped) bits.push(`${applied.skipped} skipped`);
+  const out = r.unsure.length + r.closed.length;
+  if (out) bits.push(`${out} left out`);
+  if (applied.worldFilled.length) bits.push(worldFilledWords(applied.worldFilled));
+  if (applied.left.length) bits.push(leftWords(applied.left));
   return bits.join(', ');
 }

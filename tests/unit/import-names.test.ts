@@ -29,7 +29,7 @@ function mount(payload: unknown, existing: Element[] | null = null, onConflict: 
     one: (at: string) => {
       press(`[data-open-name="${at}"]`);
       const box = host.querySelector(`#imp-one-${at.replace(':', '-')}`)!;
-      return { rows: words(box, '.atlas-import-one-row'), by: words(box, '[data-role="named-by"]')[0], box };
+      return { rows: words(box, '.atlas-import-one-row'), by: words(box, '[data-role="linked-from"]')[0], texts: words(box, '[data-role="named-in-text"]')[0], box };
     },
   };
 }
@@ -59,19 +59,49 @@ describe('an import, opened into names', () => {
     expect(v.names()).toEqual([]);
   });
 
-  it('a name opens into its fields as they came, and under them what names it', () => {
+  it('a name opens into its fields as they came, and under them what links to it', () => {
     const v = mount(STORY);
     v.press('[data-open-type="character"]');
     const ivo = v.one('character:0');
-    // Nothing of another tool's, no empty field; a link by the name of what it points at.
-    expect(ivo.rows).toEqual(['LocationKelp House']);
-    expect(ivo.by).toBe('Named by: Maren (Character), The missing key (Event), Two who know (Relation)');
+    // Nothing of Atlas's own, no empty field; a person's own field; a link by the name of what it points at.
+    expect(ivo.rows).toEqual(['LocationKelp House', 'Moodlow']);
+    expect(ivo.by).toBe('Linked from: Maren (Character), The missing key (Event), Two who know (Relation)');
     // Each source once, never itself.
-    expect(v.one('character:1').by).toBe('Named by: The missing key (Event), Two who know (Relation)');
+    expect(v.one('character:1').by).toBe('Linked from: The missing key (Event), Two who know (Relation)');
     v.press('[data-open-type="event"]');
     const key = v.one('event:0');
     expect(key.rows).toEqual(['CharactersMaren, Ivo, Nobody (not found, left out)', 'DescriptionGone. Since Tuesday.']);
-    expect(key.by).toBe('Nothing else in this import names it.');
+    expect(key.by).toBe('Nothing else in this import links to it.');
+    expect(key.texts).toBeUndefined();
+  });
+
+  it('whose text speaks of a name is said beside whose links do: whole words, the same case, no short name', () => {
+    const v = mount({
+      Character: [
+        { name: 'Hanne', x_knows: 'Hanne herself' }, { name: 'Piet', background: 'Told Hanne of the drum.' }, { name: 'Ruben', x_knows: ["Hanne's drum"] },
+        { name: 'Anna', background: 'Hannes, hanne, Johanne, Hanne_2, Ha', image_url: 'https://x.test/Hanne.png' }, { name: 'Ha' }, { name: 'Jan Bo', description: 'Told by Piet, Jan Bo.' },
+      ],
+      Event: [{ name: 'Hanne leaves', atlas_note: 'Hanne' }, { name: 'The end', description: `With [Jan Bo](ow://character/${id(1)}).`, x_identity_key: 'Hanne' }],
+    });
+    v.press('[data-open-type="character"]');
+    expect(v.one('character:0')).toMatchObject({ by: 'Nothing else in this import links to it.', texts: 'Named in the text of: Piet (Character), Ruben (Character)' });
+    expect(v.one('character:1').texts).toBe('Named in the text of: Jan Bo (Character)');
+    expect(v.one('character:4').texts).toBeUndefined();
+    expect(v.one('character:5').texts).toBe('Named in the text of: The end (Event)');
+  });
+
+  it('more than twenty whose text speaks of a name: twenty, and how many more', () => {
+    const v = mount({ Character: [{ name: 'Hanne (the elder)' }, ...Array.from({ length: 23 }, (_, i) => ({ name: `C${i}`, description: 'Knows Hanne (the elder).' }))] });
+    v.press('[data-open-type="character"]');
+    expect(v.one('character:0').texts).toMatch(/C19 \(Character\) and 3 more$/);
+  });
+
+  it('"holds only its name" stands only where that is so', () => {
+    const v = mount({ Character: [{ name: 'Ivo', id: id(1), description: ' ' }, { name: 'Maren', x_knows: 'Of the drum' }, { name: 'Tor', atlas_aliases: ['T.'] }] });
+    v.press('[data-open-type="character"]');
+    expect(v.one('character:0').box.textContent).toContain('The import holds only its name.');
+    expect(v.one('character:1').rows).toEqual(['KnowsOf the drum']);
+    expect(v.one('character:2').box.textContent).toContain('The import holds its name, and nothing else that shows here.');
   });
 
   it('ids read as names, of the import or of the open world', () => {
@@ -80,7 +110,7 @@ describe('an import, opened into names', () => {
     v.press('[data-open-type="event"]');
     expect(v.one('event:0').rows[0]).toContain('Ivo, Bette Lund, (missing element)');
     v.press('[data-open-type="character"]');
-    expect(v.one('character:0').by).toBe('Named by: E (Event)');
+    expect(v.one('character:0').by).toBe('Linked from: E (Event)');
   });
 
   it('one id on two records: a link to it reads as the one it is written to', () => {
@@ -95,7 +125,7 @@ describe('an import, opened into names', () => {
     const v = mount({ Character: [{ name: 'Ivo' }, { description: 'nameless' }], Map: [{ name: 'Point' }], Pin: [{ map: 'Point', element_type: 'Character', element_id: 'Ivo' }] });
     v.press('[data-open-type="character"]');
     expect(v.names()).toEqual(['Ivo']);
-    expect(v.one('character:0').by).toBe('Named by: The unnamed pin (Pin)');
+    expect(v.one('character:0').by).toBe('Linked from: The unnamed pin (Pin)');
   });
 
   it('a stranger\'s names and texts are text, each in its own run', () => {
@@ -129,9 +159,8 @@ describe('a merge, opened into names', () => {
       'MotivationsThe mill.Added',
       'BirthplaceLundYours stays: Oste',
       'FriendsBette Lund, CassAdded: Cass',
-      // Another tool's fields, only because this merge moves one and leaves the other: the count holds them.
-      'Age40Added',
       'MoodgladYours stays: grim',
+      'Age40Added',
     ]);
   });
 
@@ -152,9 +181,9 @@ describe('a large import', () => {
     v.press('[data-open-type="character"]');
     expect(v.names()).toHaveLength(200);
     expect(spy).not.toHaveBeenCalled(); // nothing looked for before a name opens
-    expect(v.one('character:0').by).toBe('Named by: C19999 (Character)');
+    expect(v.one('character:0').by).toBe('Linked from: C19999 (Character)');
     const first = spy.mock.calls.length;
-    expect(v.one('character:1').by).toBe('Named by: C0 (Character)');
+    expect(v.one('character:1').by).toBe('Linked from: C0 (Character)');
     expect(spy.mock.calls.length - first).toBeLessThan(first);
     expect(v.host.querySelector('[data-names-rest]')!.textContent).toBe('Show the other 19,800');
   }, 30_000);

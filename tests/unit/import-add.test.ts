@@ -3,7 +3,7 @@
  * names with it before anything is written.
  */
 import { describe, expect, it } from 'vitest';
-import { addTo, addToWorld, newThings } from '../../src/import/add-to';
+import { addTo, addToWorld, holdsDates, newThings } from '../../src/import/add-to';
 import { parsePayload } from '../../src/import/parse';
 import { reconcile } from '../../src/import/reconcile';
 import type { Element, ElementType } from '../../src/core/types';
@@ -62,6 +62,20 @@ const ROWS: Row[] = [
   { what: 'no hidden mark', field: 'hidden', theirs: false, says: 'nothing' },
   { what: 'a proposed mark', field: 'x_review_proposed', theirs: { by: 'm2' }, says: 'left', text: false },
   { what: "a room's mark", field: 'x_room_of', theirs: { room: id(3) }, says: 'left', text: false },
+  // every published profile's key: each says what the element is to another tool
+  { what: 'an identity key', field: 'x_identity_key', theirs: 'being-1', says: 'left', text: true },
+  { what: "a lens's recipe", field: 'x_lens', theirs: { a: 1 }, says: 'left', text: false },
+  { what: 'a spine status', field: 'x_spine_status', theirs: 'live', says: 'left', text: true },
+  { what: 'the checks of a Charter', field: 'x_checks_rules', theirs: [1], says: 'left', text: false },
+  { what: 'what a report answers', field: 'x_report_answers', theirs: [id(3)], says: 'left', text: false },
+  // a value of another kind than the field takes
+  { what: 'a group in a text', field: 'description', theirs: { a: 1 }, says: 'left', text: false },
+  { what: 'a list in a text', field: 'background', theirs: ['x', 'y'], says: 'left', text: false },
+  { what: 'yes in a text', field: 'background', theirs: true, says: 'left', text: false },
+  { what: 'a word in a number', field: 'birth_date', theirs: 'spring', says: 'left', text: false },
+  { what: 'a group in a list of links', field: 'friends', theirs: { a: 1 }, says: 'left', text: false },
+  { what: 'a list in a single link', field: 'birthplace', theirs: [id(5)], says: 'left', text: false },
+  { what: "any kind in a person's own field", field: 'x_card', theirs: { a: 1 }, says: 'filled', after: { a: 1 } },
 ];
 
 describe("add to what's there: one field", () => {
@@ -109,6 +123,28 @@ describe("add to what's there: fields that go with another one", () => {
     expect(kept.left).toEqual([{ field: 'element_id', text: false }]);
   });
 
+  const pairs: Array<[string, ElementType, Record<string, unknown>, Record<string, unknown>, Record<string, unknown>, string[]]> = [
+    ['a subtype of another supertype', 'character', { supertype: 'Miller' }, { supertype: 'Noble', subtype: 'Knight' }, {}, ['supertype', 'subtype']],
+    ['a supertype over a subtype of mine', 'character', { subtype: 'Knight' }, { supertype: 'Trade', subtype: 'Miller' }, {}, ['subtype', 'supertype']],
+    ['a subtype of the same supertype', 'character', { supertype: 'Noble' }, { supertype: 'Noble', subtype: 'Knight' }, { subtype: 'Knight' }, []],
+    ['the end of a war that starts elsewhere', 'event', { start_date: 1200 }, { start_date: 300, end_date: 350 }, {}, ['start_date', 'end_date']],
+    ['the end of the same war', 'event', { start_date: 300 }, { start_date: 300, end_date: 350 }, { end_date: 350 }, []],
+    ['the end of a title given at another time', 'title', { grant_date: 5 }, { grant_date: 6, revoke_date: 7 }, {}, ['grant_date', 'revoke_date']],
+    ["a pin's place on another map", 'pin', { map_id: id(5), x: 5 }, { map_id: id(6), x: 5, y: 80 }, {}, ['map_id', 'y']],
+    ["a pin's place on the same map", 'pin', { map_id: id(5), x: 5 }, { map_id: id(5), x: 5, y: 80 }, { y: 80 }, []],
+    ["a marker's place in another zone", 'marker', { zone_id: id(5) }, { zone_id: id(6), map_id: id(7), x: 1, y: 2, order: 3 }, {}, ['zone_id', 'map_id', 'x', 'y', 'order']],
+    ["the size of another map's picture", 'map', { width: 1000 }, { image_url: 'https://x.test/a.png', width: 400, height: 300 }, {}, ['width', 'image_url', 'height']],
+    ['a picture alone, of anything but a map', 'character', { height: 180 }, { image_url: 'https://x.test/a.png', height: 170 }, { image_url: 'https://x.test/a.png' }, ['height']],
+  ];
+  for (const [what, type, mine, theirs, patch, left] of pairs) {
+    it(`${what}: ${left.length ? `${left.join(', ')} left` : 'comes in'}`, () => {
+      const got = addTo(el(1, type, 'It', mine), theirs);
+      expect(got.patch).toEqual(patch);
+      expect(got.filled).toEqual(Object.keys(patch));
+      expect(got.left.map(l => l.field)).toEqual(left);
+    });
+  }
+
   it('an element the world only knows of takes nothing, and what stays out is named', () => {
     const got = addTo(el(1, 'character', 'Anselm Rook', { known_of: true }), { motivations: 'x', friends: [id(5)] });
     expect(got.patch).toEqual({});
@@ -122,6 +158,16 @@ describe("add to what's there: the world's own block", () => {
     expect(got.patch).toEqual({ image_url: 'https://x.test/a.png' });
     expect(got.filled).toEqual(['image_url']);
     expect(got.left).toEqual([{ field: 'description', text: true }]);
+  });
+
+  it('an empty calendar stays empty where a date was already written without one', () => {
+    const theirs = { time_basic_unit: 'Day', length_unit: 'm' };
+    const dated = addToWorld({}, theirs, true);
+    expect(dated.patch).toEqual({ length_unit: 'm' });
+    expect(dated.left).toEqual([{ field: 'calendar', text: false, why: 'dates' }]);
+    expect(holdsDates([el(1, 'character', 'A', { birth_date: null }), el(2, 'pin', '')])).toBe(false);
+    expect(holdsDates([el(1, 'character', 'A', { birth_date: 0 })])).toBe(true);
+    expect(holdsDates([el(1, 'title', 'T', { revoke_date: 9 })])).toBe(true);
   });
 
   it('a calendar comes in whole, and never beside one of mine', () => {
@@ -190,12 +236,63 @@ describe("add to what's there: the plan", () => {
     expect(fresh.adds[0].incoming.friends).toEqual([lettered]);
   });
 
+  it('a parent that would lead back to the element itself stays out, through elements here and new ones', () => {
+    const oste = el(3, 'location', 'Oste');
+    const valley = el(4, 'location', 'Valley', { parent_location: id(3) });
+    const run = (world: Element[], Location: unknown[]) => {
+      n = 0;
+      const plan = reconcile(parsePayload({ Location }), world, { onConflict: 'add', genId });
+      return { left: plan.report.left.map(l => [l.name, l.field]), adds: plan.adds.map(a => [a.id, a.incoming.parent_location, a.kept.map(k => k.field)]) };
+    };
+    expect(run([oste, valley], [{ name: 'Oste', parent_location: 'Valley' }])).toEqual({ left: [['Oste', 'parent_location']], adds: [] });
+    expect(run([oste], [{ name: 'Oste', parent_location: 'Oste' }]).left).toEqual([['Oste', 'parent_location']]);
+    // Through one this import makes, wherever it stands in the import.
+    const made = [{ name: 'Oste', parent_location: 'Vale', customs: 'x' }, { name: 'Vale', parent_location: 'Oste' }];
+    expect(run([oste], made)).toEqual({ left: [['Oste', 'parent_location']], adds: [[id(3), undefined, ['parent_location']]] });
+    // Two that would each become the other's parent: the first does.
+    const flat = [oste, el(4, 'location', 'Valley')];
+    expect(run(flat, [{ name: 'Oste', parent_location: 'Valley' }, { name: 'Valley', parent_location: 'Oste' }]))
+      .toEqual({ left: [['Valley', 'parent_location']], adds: [[id(3), id(4), []]] });
+    expect(run(flat, [{ name: 'Oste', parent_location: 'Valley' }]).left).toEqual([]);
+  });
+
+  it('an element this person may not change takes nothing, and is counted with its reason', () => {
+    const mayChange = (e: Element) => e.id !== id(1);
+    const payload = { Character: [{ name: 'Anselm Rook', motivations: 'x', friends: ['Nobody'] }, { name: 'Bette Lund', motivations: 'y' }] };
+    const added = reconcile(parsePayload(payload), one, { onConflict: 'add', genId, mayChange });
+    expect(added.adds.map(a => a.id)).toEqual([id(2)]);
+    expect(added.report).toMatchObject({ added: 1, unchanged: 0, left: [], droppedLinks: [], closed: [{ type: 'character', id: id(1), name: 'Anselm Rook' }] });
+    const over = reconcile(parsePayload(payload), one, { onConflict: 'overwrite', genId, mayChange });
+    expect(over.updates.map(u => u.id)).toEqual([id(2)]);
+    expect(over.report.closed).toHaveLength(1);
+    // One element, however many records: not unchanged by the one that brings nothing.
+    expect(reconcile(parsePayload({ Character: [{ name: 'Anselm Rook' }, payload.Character[0]] }), one, { onConflict: 'add', genId, mayChange }).report).toMatchObject({ unchanged: 0, closed: [{ id: id(1) }] });
+    // Nothing new for it: nothing to say.
+    expect(reconcile(parsePayload({ Character: [{ name: 'Anselm Rook' }] }), one, { onConflict: 'add', genId, mayChange }).report).toMatchObject({ closed: [], unchanged: 1 });
+  });
+
+  it("the world's own block is left alone for a person who may not change it", () => {
+    const parsed = parsePayload({ World: { name: 'Oste', description: 'A mill town.' }, Character: [{ name: 'Bette Lund' }] });
+    const r = reconcile(parsed, one, { onConflict: 'add', existingWorld: { name: 'Oste' }, genId, mayChangeWorld: false }).report;
+    expect(r).toMatchObject({ worldFilled: [], left: [], worldClosed: true });
+  });
+
+  it('what is no link at all is named, and never written', () => {
+    const plan = reconcile(parsePayload({ Character: [{ name: 'Bette Lund', friends: { a: 1 }, birthplace: 7, description: ['x'], motivations: 'y' }] }), one, { onConflict: 'add', genId });
+    expect(addTo(one[1], plan.adds[0].incoming).patch).toEqual({ motivations: 'y' });
+    expect(plan.report.left.map(l => l.field).sort()).toEqual(['birthplace', 'description', 'friends']);
+  });
+
   it("the world's block is measured only for an add, against the world as it stands", () => {
     const parsed = () => parsePayload({ World: { name: 'Second', description: 'A mill town.' }, Character: [{ name: 'Bette Lund' }] });
     expect(reconcile(parsed(), one, { onConflict: 'add', existingWorld: { name: 'Oste' }, genId }).report.worldFilled).toEqual(['description']);
     const kept = reconcile(parsed(), one, { onConflict: 'add', existingWorld: { name: 'Oste', description: 'Mine.' }, genId }).report;
     expect(kept.worldFilled).toEqual([]);
     expect(kept.left).toEqual([{ type: 'world', id: '', name: 'Oste', field: 'description', text: true }]);
+    const dated = [{ ...one[0], birth_date: 312 } as Element];
+    const clock = parsePayload({ World: { time_basic_unit: 'Day' }, Character: [{ name: 'Anselm Rook' }] });
+    expect(reconcile(clock, dated, { onConflict: 'add', existingWorld: { name: 'Oste' }, genId }).report)
+      .toMatchObject({ worldFilled: [], left: [{ type: 'world', field: 'calendar', why: 'dates' }] });
     expect(reconcile(parsed(), one, { onConflict: 'overwrite', existingWorld: { name: 'Oste' }, genId }).report.worldFilled).toEqual([]);
   });
 });

@@ -63,19 +63,19 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'import-add-to',
         title: 'An import can add to what is already there',
-        body: 'Bringing in a second chat or chapter that speaks of people you already have used to leave out what was new about them, or replace what you had. Add to what\'s there is now the first choice: it fills what is empty and joins lists of links, and where both say something, yours stays. The review counts all of it before the press and names what stays as yours.',
+        body: 'Bringing in a second chat or chapter that speaks of people you already have used to leave out what was new about them, or replace what you had. Add to what\'s there is now the first choice: it fills what is empty and joins lists of links, and where both say something, yours stays. The review counts all of it before the press and names what stays as yours. Somebody you already have stays one person, also when six chats pasted together name them six times.',
         tags: ['import'],
       },
       {
         id: 'import-second-batch',
         title: 'The second batch goes into the world you have open',
-        body: 'When an import names an element of the open world, the first choice is to merge into that world, where a quick press used to make a second one. A world file with its own id still becomes a world of its own.',
+        body: 'When an import names an element of the open world, the first choice is to merge into that world, where a quick press used to make a second one. An import with its own world id, or with the name of another world, still becomes a world of its own.',
         tags: ['import'],
       },
       {
         id: 'import-review-names',
         title: 'See who and what is in an import before it lands',
-        body: 'The review now counts each type, and each count opens into its names. A name opens into what the import says of it, and into what else in the import names it, so you can check who is down as knowing what. When you merge, it also says beside each field what will be added and what stays as yours.',
+        body: 'The review now counts each type, and each count opens into its names. A name opens into what the import says of it, and into what else in the import links to it or speaks of it, so you can check who is down as knowing what. When you merge, it also says beside each field what will be added and what stays as yours.',
         tags: ['import'],
       },
       {

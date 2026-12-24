@@ -120,13 +120,20 @@ describe('applyImportPlan — Mode B (populated store)', () => {
 
 describe('applyImportPlan — idempotency + resilience', () => {
   it('re-applying the same plan routes creates to updates (no duplicates)', async () => {
-    const plan = reconcile(parsePayload({ Character: [{ id: U.kid, name: 'Kid' }] }), [], { genId: genIdFactory() });
+    const plan = reconcile(parsePayload({ Character: [{ id: U.kid, name: 'Kid' }] }), [], { onConflict: 'overwrite', genId: genIdFactory() });
     await applyImportPlan(folder, plan);
     const res2 = await applyImportPlan(folder, plan);
 
     expect(res2.created).toBe(0);
     expect(res2.updated).toBe(1);
     expect(folder.__debug_elementCount()).toBe(1);
+  });
+
+  it('Keep mine writes nothing over an element that landed since the plan was made', async () => {
+    const plan = reconcile(parsePayload({ Character: [{ id: U.kid, name: 'Kid', background: 'Baker' }] }), [], { onConflict: 'skip', genId: genIdFactory() });
+    const mine = await folder.createElement('character', { id: U.kid, name: 'Kid', background: 'Miller' });
+    expect(await applyImportPlan(folder, plan)).toMatchObject({ created: 0, updated: 0, added: 0, skipped: 1, failures: [] });
+    expect(await folder.getElement(U.kid)).toEqual(mine);
   });
 
   it('records a per-element failure and continues the batch', async () => {
@@ -144,6 +151,8 @@ describe('applyImportPlan — idempotency + resilience', () => {
         unchanged: 0,
         left: [],
         worldFilled: [],
+        worldClosed: false,
+        closed: [],
         skippedNew: 0,
         invalidRecords: 0,
         unknownFieldsDropped: 0,

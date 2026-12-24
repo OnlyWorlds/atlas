@@ -14,10 +14,10 @@
  * refresh state + `requestPushIfLinked()` exactly ONCE after this returns.
  */
 
-import { addTo } from './add-to';
+import { addTo, type LeftField } from './add-to';
 import type { FolderStore } from '../store/folder-store';
 import type { PerElementFailure } from '../core/types';
-import type { ImportPlan, RawRecord } from './types';
+import type { ImportPlan, LeftAsYours, RawRecord } from './types';
 
 export interface ApplyProgress {
   done: number;
@@ -30,6 +30,14 @@ export interface ApplyResult {
   updated: number;
   /** Held elements that took something from an `add`; one that turned out to hold it all is not written, nor counted. */
   added: number;
+  /** Held elements of an `add` that nothing came in for, as the write found them. */
+  unchanged: number;
+  /** Held elements a "keep mine" left alone, one that landed since the review too. */
+  skipped: number;
+  /** What stayed as it was although the import said something else, as the write found it. */
+  left: LeftAsYours[];
+  /** The parts of the world's own block that were filled (`importIntoActiveWorld`). */
+  worldFilled: string[];
   failures: PerElementFailure[];
 }
 
@@ -54,7 +62,19 @@ export async function applyImportPlan(
   const failures: PerElementFailure[] = [];
   let created = 0;
   let updated = 0;
-  let added = 0;
+  let skipped = plan.report.skipped;
+  const addedTo = new Set<string>();
+  // The elements the plan adds to are measured again below; what it says of the others stands.
+  const measured = new Set(plan.adds.map(a => a.id));
+  const failed = new Set<string>();
+  const left = plan.report.left.filter(l => l.type === 'world' || !measured.has(l.id));
+  const leftSaid = new Set<string>();
+  const leave = (type: LeftAsYours['type'], id: string, name: string, fields: readonly LeftField[]): void => {
+    for (const f of fields) {
+      if (!leftSaid.has(`${id}|${f.field}`)) left.push({ type, id, name, ...f });
+      leftSaid.add(`${id}|${f.field}`);
+    }
+  };
   const total = plan.creates.length + plan.updates.length + plan.adds.length;
   let done = 0;
 
@@ -67,8 +87,11 @@ export async function applyImportPlan(
     try {
       if (id && existingIds.has(id)) {
         if (plan.onConflict === 'add') {
-          if (await addInto(store, id, c.data)) added++;
-        } else {
+          const r = await addInto(store, id, c.data);
+          if (r.wrote) addedTo.add(id); else measured.add(id);
+          leave(c.type, id, String(c.data.name ?? ''), r.left);
+        } else if (plan.onConflict === 'skip') skipped++; // it landed since the review: mine is kept
+        else {
           await store.updateElement(id, stripId(c.data));
           updated++;
         }
@@ -98,30 +121,36 @@ export async function applyImportPlan(
 
   for (const a of plan.adds) {
     try {
-      if (await addInto(store, a.id, a.incoming)) added++;
+      const r = await addInto(store, a.id, a.incoming);
+      if (r.wrote) addedTo.add(a.id);
+      leave(a.type, a.id, a.name, [...r.left, ...a.kept]);
     } catch (err) {
       if (opts.stopOnQuota && isQuota(err)) throw err;
+      failed.add(a.id);
       failures.push({ element_id: a.id, type: a.type, operation: 'update', message: errMsg(err), ...errName(err) });
     }
     opts.onProgress?.({ done: ++done, total, phase: 'update' });
   }
 
-  return { created, updated, added, failures };
+  const unchanged = plan.report.unchanged + [...measured].filter(id => !addedTo.has(id) && !failed.has(id)).length;
+  return { created, updated, added: addedTo.size, unchanged, skipped, left, worldFilled: [], failures };
 }
 
 /**
  * Add to one held element, measured against its file as it is inside the write: what was typed since the
- * review stays too. True when something came in; nothing to add writes nothing, so the edit time stays.
+ * review stays too. `wrote` when something came in; nothing to add writes nothing, so the edit time stays.
  */
-async function addInto(store: FolderStore, id: string, incoming: RawRecord): Promise<boolean> {
+async function addInto(store: FolderStore, id: string, incoming: RawRecord): Promise<{ wrote: boolean; left: LeftField[] }> {
   let wrote = false;
+  let left: LeftField[] = [];
   const after = await store.updateElementWith(id, onDisk => {
-    const { patch } = addTo(onDisk, incoming);
+    const { patch, left: stays } = addTo(onDisk, incoming);
+    left = stays;
     wrote = Object.keys(patch).length > 0;
     return wrote ? patch : null;
   });
   if (!after) throw new Error(`element ${id} not found`);
-  return wrote;
+  return { wrote, left };
 }
 
 function stripId(data: RawRecord): RawRecord {

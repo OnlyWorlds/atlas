@@ -55,8 +55,17 @@ describe('where an import goes', () => {
 
   it('so does a World block that carries no id, when one of its elements is known here', () => {
     open(OSTE); mount();
-    load({ World: { name: 'Second' }, ...SECOND });
-    expect(modes()).toEqual(['(x) merge', 'new']);
+    for (const World of [{ description: 'No name here.' }, { name: '  oste ' }]) {
+      load({ World, ...SECOND });
+      expect(modes()).toEqual(['(x) merge', 'new']);
+    }
+  });
+
+  it('a world of another name is a world of its own, whatever it shares with this one', () => {
+    open([...OSTE, { id: id(3), type: 'species', name: 'Human' } as unknown as Element]); mount();
+    load({ World: { name: 'Neon Saigon' }, Species: [{ name: 'human' }], Character: [{ name: 'Runner' }] });
+    expect(modes()).toEqual(['(x) new', 'merge']);
+    expect(words('[data-action="import"]')).toEqual(['Create world']);
   });
 
   it('with no match, as before: a world is new, and so is a list for a person who came to bring in a world', () => {
@@ -81,7 +90,7 @@ describe('where an import goes', () => {
 
   it('the open world read only after the paste: the choice follows, unless the person made one', () => {
     open([]); patchSlice('data', { elements: [], loading: true } as never); mount();
-    load({ World: { name: 'Second' }, ...SECOND });
+    load({ World: { name: 'Oste' }, ...SECOND });
     expect(modes()).toEqual(['(x) new', 'merge']);
     patchSlice('data', { elements: OSTE, loading: false } as never);
     expect(modes()).toEqual(['(x) merge', 'new']);
@@ -176,7 +185,7 @@ describe('what happens to the ones already there', () => {
     // What points at the one person stands under each record of them.
     for (const at of [0, 3]) {
       room.querySelector<HTMLElement>(`[data-open-name="character:${at}"]`)!.click();
-      expect(words(`#imp-one-character-${at} [data-role="named-by"]`)[0]).toContain('Bette Lund (Character), Cass Hale (Character)');
+      expect(words(`#imp-one-character-${at} [data-role="linked-from"]`)[0]).toContain('Bette Lund (Character), Cass Hale (Character)');
     }
     choose('new');
     expect(words('[data-role="said"] li')).toEqual(['Anselm Rook stands 3 times in this import']);
@@ -203,6 +212,30 @@ describe('what happens to the ones already there', () => {
     expect(words('[data-role="said"] li')).toEqual(['Rook: two of this name are here, so nothing is overwritten']);
     choose('skip');
     expect(room.querySelector('[data-role="said"]')).toBeNull();
+  });
+
+  it('a contributor: what others made takes nothing, and one line says how many and why', () => {
+    open(OSTE.map(e => ({ ...e, created_by: e.id === id(1) ? null : 'm2' })) as unknown as Element[], { api: { member_role: 'contributor', membership: 'm2' } });
+    load({ World: { description: 'A mill town.' }, Character: [...SECOND.Character, { name: 'Bette Lund', motivations: 'y' }] });
+    expect(words('[data-role="conflict"] .atlas-import-conflict-count')).toEqual(['2 already exist in this world']);
+    expect(stats()).toEqual(['1 create', '1 added to']);
+    expect(words('[data-role="said"] li')).toEqual([
+      '1 of these was made by others, and here you may change only what you made, so nothing is added there',
+      "Only the world's owner may change its own details, so they stay as they are",
+    ]);
+    room.querySelector<HTMLElement>('[data-open-type="character"]')!.click();
+    expect(words('.atlas-import-name-says')).toEqual(['made by others', 'new', '1 added']);
+  });
+
+  it('a calendar left out because dates stand here says why', () => {
+    patchSlice('data', { elements: [{ ...OSTE[0], birth_date: 312 }, OSTE[1]], loading: false } as never);
+    load({ World: { time_basic_unit: 'Day' }, Character: [{ name: 'Bette Lund' }] });
+    room.querySelector<HTMLElement>('[data-action="left"]')!.click();
+    expect(words('[data-role="left"] li')).toEqual(['Oste: calendar (dates here were written without it)']);
+  });
+
+  it("the open world's name stands in a run of its own", () => {
+    expect([...room.querySelectorAll('[data-role="mode"] bdi, [data-action="import"] bdi')].map(b => b.textContent)).toEqual(['Oste', 'Oste']);
   });
 
   it('many such lines: the first five, and a press for the rest; a name is text', () => {

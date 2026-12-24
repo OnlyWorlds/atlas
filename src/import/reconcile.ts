@@ -29,6 +29,8 @@
  * only when its target exists and is one: an id that neither the import nor the
  * world holds stays out, and so does a name two held elements answer to. Both
  * are reported with the dropped links. A new element keeps an id as written.
+ * Nor is anything written into an element this person may not change
+ * (`mayChange`), or a parent that would close a loop.
  *
  * Incoming-id remap: when an incoming record's uuid is discarded (it matched an
  * existing element by name, or collided with an unrelated existing id and got a
@@ -49,11 +51,12 @@ import { relationFieldsFor, type RelationField } from '../editor/field-schema';
 import { rekeyBody } from '../store/rekey-body';
 import { remapStrandMark, STRAND_KEY } from '../core/strand-mark';
 import { isProposed } from '../core/review-mark';
+import { isKnownOf } from '../sync/known-of';
 import { newElementId } from '../store/folder-store';
 import { ALL_ELEMENT_TYPES, type Element, type ElementType, type WorldMeta } from '../core/types';
 import { isUuid, keyNT, normName, normalizeRecord } from './normalize';
 import { metaList } from '../core/meta-list';
-import { addTo, addToWorld, newThings } from './add-to';
+import { addTo, addToWorld, holdsDates, isEmptyValue, newThings, type LeftField } from './add-to';
 import type { ImportPlan, ImportReport, LinkFate, ParseResult, RawRecord, ReconcileOptions } from './types';
 
 const ALL_ELEMENT_TYPES_SET = new Set<string>(ALL_ELEMENT_TYPES);
@@ -88,6 +91,8 @@ export function reconcile(
     unchanged: 0,
     left: [],
     worldFilled: [],
+    worldClosed: false,
+    closed: [],
     skippedNew: 0,
     invalidRecords: 0,
     unknownFieldsDropped: 0,
@@ -323,6 +328,34 @@ export function reconcile(
   const byRaw = new Map(incoming.map(inc => [inc.raw, inc]));
   plan.fateOf = (raw, rel, value) => { const inc = byRaw.get(raw); return inc && fateOf(inc, rel, value); };
 
+  // The parents as the world will hold them: a held element's own (or what this import already gave it),
+  // else the one its new record names.
+  const madeById = new Map(incoming.filter(inc => inc.action === 'insert').map(inc => [inc.finalId, inc]));
+  const parentOf = (id: string, rel: RelationField): unknown => {
+    const held = grown.get(id) ?? existingById.get(id);
+    if (held) return held[rel.diskField];
+    const made = madeById.get(id);
+    const v = made?.record[rel.schemaField];
+    return made && typeof v === 'string' && v.trim() ? fateOf(made, rel, v).id : undefined;
+  };
+  const closesLoop = (id: string, rel: RelationField, parent: string): boolean => {
+    const seen = new Set<string>();
+    for (let at: unknown = parent; typeof at === 'string' && at && !seen.has(at); at = parentOf(at, rel)) {
+      if (at === id) return true;
+      seen.add(at);
+    }
+    return false;
+  };
+
+  /** The records of an `add` that bring or leave something. */
+  const saying: ImportPlan['adds'] = [];
+  const leftSaid = new Set<string>();
+  const closedIds = new Set<string>();
+  const close = (inc: Incoming, held: Element): void => {
+    plan.outcomes.set(inc.raw, { action: 'closed', id: inc.targetId });
+    if (!closedIds.has(inc.targetId)) report.closed.push({ type: inc.type, id: inc.targetId, name: held.name });
+    closedIds.add(inc.targetId);
+  };
   const skippedIds = new Set<string>();
   const unsureKeys = new Set<string>();
   for (const inc of incoming) {
@@ -340,13 +373,24 @@ export function reconcile(
     if (inc.action === 'skip' || inc.action === 'add') {
       const adding = inc.action === 'add';
       const held = grown.get(inc.targetId) ?? existingById.get(inc.targetId)!;
-      // A skipped record's links drop with it, so they are not counted as dropped.
+      const closed = adding && !isKnownOf(held) && opts.mayChange?.(existingById.get(inc.targetId)!) === false;
+      // A skipped record's links drop with it, so they are not counted as dropped; a closed one's too.
       const theirs = remapProse(
         inc.type,
-        resolveRelations(inc, fateOf, typeById, adding ? report : { ...report, droppedLinks: [] }),
+        resolveRelations(inc, fateOf, typeById, adding && !closed ? report : { ...report, droppedLinks: [] }),
         proseRemap,
       );
+      // A parent that would lead back to the element itself stays out.
+      const kept: LeftField[] = [];
+      for (const rel of parentLinks(inc.type)) {
+        const parent = theirs[rel.diskField];
+        if (typeof parent !== 'string' || !isEmptyValue(held[rel.diskField]) || !closesLoop(inc.targetId, rel, parent)) continue;
+        delete theirs[rel.diskField];
+        kept.push({ field: rel.diskField, text: false });
+      }
       const { patch, ...added } = addTo(held, theirs);
+      added.left.push(...kept);
+      if (closed && (newThings(added) > 0 || added.left.length > 0)) { close(inc, held); continue; }
       plan.outcomes.set(inc.raw, { action: inc.action, id: inc.targetId, added });
       const news = newThings(added);
       if (news > 0) grown.set(inc.targetId, { ...held, ...patch } as Element);
@@ -356,13 +400,19 @@ export function reconcile(
         report.skippedNew += news;
         continue;
       }
-      for (const l of added.left) report.left.push({ type: inc.type, id: inc.targetId, name: held.name || inc.name, ...l });
-      if (news > 0) {
-        plan.adds.push({ type: inc.type, id: inc.targetId, incoming: theirs });
-        addedIds.add(inc.targetId);
-      } else unchangedIds.add(inc.targetId);
+      const name = held.name || inc.name;
+      for (const l of added.left) {
+        // One field of mine that stays is one, however many records say something else there.
+        const key = `${inc.targetId}|${l.field}`;
+        if (!leftSaid.has(key)) report.left.push({ type: inc.type, id: inc.targetId, name, ...l });
+        leftSaid.add(key);
+      }
+      if (news > 0 || added.left.length > 0) saying.push({ type: inc.type, id: inc.targetId, name, incoming: theirs, kept });
+      (news > 0 ? addedIds : unchangedIds).add(inc.targetId);
       continue;
     }
+    const mine = inc.action === 'update' ? existingById.get(inc.targetId) : undefined;
+    if (mine && opts.mayChange?.(mine) === false) { close(inc, mine); continue; }
     plan.outcomes.set(inc.raw, { action: inc.action, id: inc.targetId });
 
     const resolved = remapProse(
@@ -385,9 +435,12 @@ export function reconcile(
     }
   }
 
+  // With each element that takes something go all its records, also one that only leaves: the write
+  // measures them again. An element nothing comes in for is not in the plan.
+  plan.adds = saying.filter(a => addedIds.has(a.id));
   report.skipped = skippedIds.size;
   report.added = addedIds.size;
-  report.unchanged = [...unchangedIds].filter(id => !addedIds.has(id)).length;
+  report.unchanged = [...unchangedIds].filter(id => !addedIds.has(id) && !closedIds.has(id)).length;
 
   // --- world metadata (full-world only) ---
   if (parsed.format === 'full-world' && parsed.world) {
@@ -399,12 +452,20 @@ export function reconcile(
   }
   if (parsed.envelope === true) plan.envelope = true;
   if (onConflict === 'add' && opts.existingWorld && plan.worldMeta) {
-    const world = addToWorld(opts.existingWorld, plan.worldMeta);
-    report.worldFilled = world.filled;
-    for (const l of world.left) report.left.push({ type: 'world', id: '', name: opts.existingWorld.name ?? '', ...l });
+    const world = addToWorld(opts.existingWorld, plan.worldMeta, holdsDates(existing));
+    if (opts.mayChangeWorld === false) report.worldClosed = world.filled.length + world.left.length > 0;
+    else {
+      report.worldFilled = world.filled;
+      for (const l of world.left) report.left.push({ type: 'world', id: '', name: opts.existingWorld.name ?? '', ...l });
+    }
   }
 
   return plan;
+}
+
+/** The links that make a tree of one type: a Location in a Location, a Title under a Title. */
+function parentLinks(type: ElementType): RelationField[] {
+  return relationFieldsFor(type).filter(r => r.kind === 'single' && r.target === type && (r.schemaField.startsWith('parent_') || r.schemaField === 'superior_title'));
 }
 
 /** Resolve relation values to ids; rename spatial relations to disk shape; dedup multi-links. */
@@ -426,6 +487,13 @@ function resolveRelations(
       report.droppedLinks.push({ type: inc.type, element: inc.name, field: rel.diskField, value, ...(f.dropped === 'name' ? {} : { why: f.dropped }) });
       return undefined;
     };
+
+    // What is no link at all stays as it came, for `addTo` to name as left out; it is never written.
+    if ((inc.action === 'add' || inc.action === 'skip') && !isEmptyValue(v) && (rel.kind === 'single' ? typeof v !== 'string' : !Array.isArray(v))) {
+      if (rel.diskField !== src) delete out[src];
+      out[rel.diskField] = v;
+      continue;
+    }
 
     if (rel.kind === 'single') {
       const resolved = typeof v === 'string' && v.trim() ? idFor(v) : undefined;

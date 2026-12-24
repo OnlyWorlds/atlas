@@ -5,25 +5,31 @@
  *     only spaces, a list with nothing in it; 0 and false are values);
  *   - a list of links is joined: mine first, in my order, then theirs that are not there yet;
  *   - anything else filled in both that differs stays mine, and is named (`left`), so the review can
- *     say it. The same text apart from spaces at its ends is no difference.
+ *     say it. The same text apart from spaces at its ends is no difference;
+ *   - a text field takes a text, a number field a number, a list a list: anything else stays out and is
+ *     named, since an empty field of mine is better than one no editor can show.
  *
- * Never changed: the name, the id, the type, and the marks that say what an element is or who sees it
- * (`isMark`): a proposed mark or a room's mark on somebody's own element would take it out of their
- * world's lists, and `hidden` would hide it online. A difference in one is named like any other.
+ * Never changed: the name, the id, the type, `hidden`, and every published profile's key (`isMark`): a
+ * proposed mark or a room's mark on somebody's own element would take it out of their world's lists,
+ * `hidden` would hide it online, and an identity key would make two beings one. A difference in one is
+ * named like any other.
  *
  * A field of Atlas's or another tool's (`atlas_`, `x_`, `shadow_`) is filled whole or left whole: some
  * are lists whose places mean something. Three fields only say something about another one, so they come
- * with it or not at all (`FOLLOWS`).
+ * with it or not at all (`FOLLOWS`). Fields that are one statement together (a start and its end, a
+ * place on a map) are filled only when none of them differs (`TOGETHER`): half of theirs beside half of
+ * mine is a sentence nobody wrote.
  *
  * The review counts with this and the applier writes with it, against the element as it is on disk at
  * the write, so an edit made in between stays too.
  */
 
-import { isExtensionField, SERVER_MARK_FIELDS } from '../core/constants';
+import { isProfileField } from '../core/constants';
 import type { Element, ElementType, WorldMeta } from '../core/types';
 import { relationFieldsFor, scalarKindsFor } from '../editor/field-schema';
 import { isKnownOf } from '../sync/known-of';
 import { deepEqual } from '../sync/sync-engine';
+import { parseTemporalValue, TEMPORAL_TYPE_FIELDS } from '../visualization/timeline/temporal-fields';
 import { normName } from './normalize';
 import type { RawRecord } from './types';
 
@@ -31,6 +37,8 @@ export interface LeftField {
   field: string;
   /** Both sides are text: the review counts "texts" when all are, "values" otherwise. */
   text: boolean;
+  /** `dates`: mine is empty, and stays so because dates here were written without one. */
+  why?: 'dates';
 }
 
 export interface Added {
@@ -62,10 +70,19 @@ const FOLLOWS: Readonly<Record<string, string>> = {
   element_type: 'element_id',            // the type of the element a pin names
 };
 
-const MARK_PREFIXES = ['x_review_', 'x_room_', 'x_packet_', 'x_charter_'];
-/** A mark that says what an element is or who sees it: never put on an element of mine. */
+/** Fields that say one thing together, by the names on disk. */
+const TOGETHER: ReadonlyArray<{ type?: ElementType; fields: readonly string[] }> = [
+  { fields: ['supertype', 'subtype'] },
+  { fields: ['start_date', 'end_date'] },
+  { fields: ['grant_date', 'revoke_date'] },
+  { type: 'pin', fields: ['map_id', 'x', 'y', 'z'] },
+  { type: 'marker', fields: ['zone_id', 'map_id', 'x', 'y', 'z', 'order'] },
+  { type: 'map', fields: ['image_url', 'width', 'height'] },
+];
+
+/** What an element is, who sees it, or what another tool holds it to be: never put on an element of mine. */
 function isMark(field: string): boolean {
-  return field === 'hidden' || field === 'x_record' || MARK_PREFIXES.some(p => field.startsWith(p));
+  return field === 'hidden' || isProfileField(field);
 }
 
 function same(mine: unknown, theirs: unknown): boolean {
@@ -95,6 +112,14 @@ export function addTo(mine: Element, theirs: RawRecord): Added {
     const text = !rels.has(field) && typeof value === 'string'
       && (texts.has(field) ? texts.get(field) === 'text' : typeof held[field] === 'string' || isEmptyValue(held[field]));
     out.left.push({ field, text });
+  };
+
+  /** Of the kind the field takes; a field the standard does not type takes any. */
+  const fits = (field: string, value: unknown): boolean => {
+    const rel = rels.get(field);
+    if (rel) return rel.kind === 'multi' ? Array.isArray(value) : typeof value === 'string';
+    const kind = texts.get(field);
+    return kind === undefined || (kind === 'text' ? typeof value === 'string' : typeof value === 'number' && Number.isFinite(value));
   };
 
   for (const [field, value] of Object.entries(theirs)) {
@@ -129,10 +154,20 @@ export function addTo(mine: Element, theirs: RawRecord): Added {
       if (!same(own, value)) leave(field, value);
       continue;
     }
+    if (!fits(field, value)) { leave(field, value); continue; }
     out.patch[field] = value;
     out.filled.push(field);
   }
 
+  for (const { type: only, fields } of TOGETHER) {
+    if ((only && only !== type) || !fields.some(f => out.left.some(l => l.field === f))) continue;
+    for (const f of fields) {
+      if (!(f in out.patch)) continue;
+      delete out.patch[f];
+      out.filled.splice(out.filled.indexOf(f), 1);
+      leave(f, theirs[f]);
+    }
+  }
   for (const [field, leader] of Object.entries(FOLLOWS)) {
     if (leader in out.patch && !isEmptyValue(theirs[field])) out.patch[field] = theirs[field];
   }
@@ -150,8 +185,20 @@ export interface WorldAdded {
   left: LeftField[];
 }
 
-/** The same rule for the world's own block. Its name is never touched, and never counted: the merge names its world. */
-export function addToWorld(mine: Partial<WorldMeta>, theirs: Partial<WorldMeta>): WorldAdded {
+/** A date stands somewhere in these elements: a clock or a calendar brought in now would give it another meaning. */
+export function holdsDates(elements: readonly Element[]): boolean {
+  return elements.some(e => {
+    const at = TEMPORAL_TYPE_FIELDS[e.type];
+    const body = e as unknown as RawRecord;
+    return !!at && (parseTemporalValue(body[at.start]) !== null || (!!at.end && parseTemporalValue(body[at.end]) !== null));
+  });
+}
+
+/**
+ * The same rule for the world's own block. Its name is never touched, and never counted: the merge names
+ * its world. `dated`: the world's elements hold a date (`holdsDates`), so an empty calendar stays empty.
+ */
+export function addToWorld(mine: Partial<WorldMeta>, theirs: Partial<WorldMeta>, dated = false): WorldAdded {
   const own = mine as RawRecord;
   const inc = theirs as RawRecord;
   const patch: RawRecord = {};
@@ -164,14 +211,12 @@ export function addToWorld(mine: Partial<WorldMeta>, theirs: Partial<WorldMeta>)
   const brought = CALENDAR_FIELDS.filter(f => !isEmptyValue(inc[f]));
   if (brought.length > 0) {
     if (CALENDAR_FIELDS.every(f => isEmptyValue(own[f]))) {
-      for (const f of brought) patch[f] = inc[f];
-      out.filled.push('calendar');
+      if (dated) out.left.push({ field: 'calendar', text: false, why: 'dates' });
+      else {
+        for (const f of brought) patch[f] = inc[f];
+        out.filled.push('calendar');
+      }
     } else if (brought.some(f => !same(own[f] ?? '', inc[f]))) out.left.push({ field: 'calendar', text: false });
   }
   return out;
-}
-
-/** True for a field the review never lists among an import's own: Atlas's, another tool's. */
-export function isOthersField(field: string): boolean {
-  return isExtensionField(field) || (SERVER_MARK_FIELDS as readonly string[]).includes(field);
 }

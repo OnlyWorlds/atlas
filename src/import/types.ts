@@ -6,9 +6,9 @@
  * writes to the FolderStore.
  */
 
-import type { ElementType, WorldMeta } from '../core/types';
+import type { Element, ElementType, WorldMeta } from '../core/types';
 import type { RelationField } from '../editor/field-schema';
-import type { Added } from './add-to';
+import type { Added, LeftField } from './add-to';
 
 /** A raw element record from a parsed import (bare/disk-ish field shape). */
 export type RawRecord = Record<string, unknown>;
@@ -69,6 +69,10 @@ export interface ReconcileOptions {
   sameWorld?: boolean;
   /** The world's own block as it stands, for `add` to say what of the import's comes into it. */
   existingWorld?: Partial<WorldMeta>;
+  /** False for a held element this person may not change (`core/may-change.ts`): nothing is written into it. */
+  mayChange?: (held: Element) => boolean;
+  /** False when this person may not change the world's own block. Default true. */
+  mayChangeWorld?: boolean;
 }
 
 /** Something an `add` leaves as it is, because the import says something else there. */
@@ -79,12 +83,16 @@ export interface LeftAsYours {
   name: string;
   field: string;
   text: boolean;
+  why?: LeftField['why'];
 }
 
 /** What the plan does with one record of the import, for the review that opens it. */
 export interface RecordOutcome {
-  /** `unsure`: two held elements answer to its name and no id decides, so nothing is written for it. */
-  action: 'insert' | 'update' | 'skip' | 'add' | 'unsure';
+  /**
+   * `unsure`: two held elements answer to its name and no id decides, so nothing is written for it.
+   * `closed`: it belongs to a held element this person may not change.
+   */
+  action: 'insert' | 'update' | 'skip' | 'add' | 'unsure' | 'closed';
   id: string;
   /** On `add` and `skip`: what the import brings that the held element does not have, and where the two differ. */
   added?: Omit<Added, 'patch'>;
@@ -126,6 +134,10 @@ export interface ImportReport {
   left: LeftAsYours[];
   /** `add`: the parts of the world's own block that were empty and are filled. */
   worldFilled: string[];
+  /** `add`: the import says something of the world's own block, which this person may not change. */
+  worldClosed: boolean;
+  /** Held elements the import would write into, which this person may not change. */
+  closed: Array<{ type: ElementType; id: string; name: string }>;
   /** `skip`: how many new things the skipped records carry, which stay out. */
   skippedNew: number;
   /** Records dropped for being structurally invalid (no usable name). */
@@ -150,8 +162,11 @@ export interface ImportPlan {
   creates: Array<{ type: ElementType; data: RawRecord }>;
   updates: Array<{ type: ElementType; id: string; patch: RawRecord }>;
   skips: Array<{ type: ElementType; id: string; name: string }>;
-  /** `add`: records with something new for a held element, links resolved; `addTo` decides again at the write. */
-  adds: Array<{ type: ElementType; id: string; incoming: RawRecord }>;
+  /**
+   * `add`: the records that say something to a held element something comes in for, links resolved;
+   * `addTo` decides again at the write. `kept`: what the plan itself took out of `incoming` and left as yours.
+   */
+  adds: Array<{ type: ElementType; id: string; name: string; incoming: RawRecord; kept: LeftField[] }>;
   /** By the parsed record itself: what happens to it. A record left out as invalid is not in it. */
   outcomes: Map<RawRecord, RecordOutcome>;
   /** Where a link value of a parsed record goes, by the same rule the plan was made with. */

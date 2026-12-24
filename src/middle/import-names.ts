@@ -1,7 +1,7 @@
 /**
  * The review's count of each type, opened into its names, and a name into what the import says of it:
- * its fields, and what else in the import points at it. In a merge it says beside each field what will
- * be added and what stays as it is, so a person checks one place before the press.
+ * its fields, and what else in the import links to it or speaks of it. In a merge it says beside each
+ * field what will be added and what stays as it is, so a person checks one place before the press.
  *
  * Nothing is written by opening. One type is open at a time, so its names stand right under the counts.
  * A type draws its first names and a press draws the rest; a name's inside is made when it opens.
@@ -12,7 +12,7 @@ import { humanizeFieldName } from '../core/field-name';
 import { capitalise, nameOrUnnamed, missingLabel, theUnnamed, typeName, typeNameStart } from '../core/type-words';
 import type { Element, ElementType } from '../core/types';
 import { relationFieldsFor } from '../editor/field-schema';
-import { newThings } from '../import/add-to';
+import { isEmptyValue, newThings } from '../import/add-to';
 import type { FieldSaid, ImportEntry, LinkSaid, NamesIndex } from '../import/names-index';
 import type { ImportPlan, RawRecord, RecordOutcome } from '../import/types';
 import { FIRST_NAMES } from './import-review';
@@ -23,6 +23,8 @@ export const nothingOpen = (): NamesOpen => ({ type: null, names: new Set(), all
 
 /** A long text is shown to here; the import brings it whole. */
 const TEXT_SHOWN = 1500;
+/** How many whose text speaks of a name are said by name. */
+const SPEAKERS = 20;
 
 export interface NamesOpts {
   index: NamesIndex;
@@ -45,6 +47,7 @@ function outcomeWords(o: RecordOutcome | undefined): string {
   if (o.action === 'update') return 'update';
   if (o.action === 'skip') return 'skip';
   if (o.action === 'unsure') return 'left out';
+  if (o.action === 'closed') return 'made by others';
   const n = newThings(o.added!);
   const left = o.added!.left.length;
   const bits = [n ? `${n} added` : '', left ? `${left} left as yours` : ''].filter(Boolean);
@@ -119,18 +122,20 @@ export function mountImportNames(host: HTMLElement, opts: NamesOpts): void {
 
     const fields = index.fieldsOf(entry);
     if (added) {
-      // The counts cover every field, another tool's too, so a merge names those that move or stay.
+      // The counts cover every field, a tool's own too, so a merge names those that move or stay.
       const shown = new Set(fields.map(f => diskOf(f.field)));
       const others = [...added.filled, ...added.left.map(l => l.field)].filter(f => !shown.has(f));
       for (const field of new Set(others)) fields.push({ field: schemaOf(field), value: entry.raw[schemaOf(field)] });
     }
-    const by = index.namedBy(entry);
-    const byHtml = (from: number, to: number): string => by.slice(from, to).map(e => `${bdi(entryName(e))} (${escapeText(typeNameStart(e.type, { world: null }))})`).join(', ');
+    const whoHtml = (label: string, who: readonly ImportEntry[], most: number): string =>
+      `<b>${label}</b> ${who.slice(0, most).map(e => `${bdi(entryName(e))} (${escapeText(typeNameStart(e.type, { world: null }))})`).join(', ')}${who.length > most ? `<span class="is-dim"> and ${(who.length - most).toLocaleString('en')} more</span>` : ''}`;
+    const links = index.linkedFrom(entry);
+    const texts = index.spokenOfIn(entry);
+    const onlyName = Object.entries(entry.raw).every(([field, value]) => field === 'name' || field === 'id' || field === 'type' || isEmptyValue(value));
     return `
-      ${fields.length ? `<dl>${fields.map(f => rowHtml(f, tagOf(f))).join('')}</dl>` : '<p class="is-dim">The import holds only its name.</p>'}
-      <p class="atlas-import-one-by" data-role="named-by">${by.length
-        ? `<b>Named by:</b> ${byHtml(0, FIRST_NAMES)}${by.length > FIRST_NAMES ? `<span class="is-dim"> and ${by.length - FIRST_NAMES} more</span>` : ''}`
-        : 'Nothing else in this import names it.'}</p>`;
+      ${fields.length ? `<dl>${fields.map(f => rowHtml(f, tagOf(f))).join('')}</dl>` : `<p class="is-dim">${onlyName ? 'The import holds only its name.' : 'The import holds its name, and nothing else that shows here.'}</p>`}
+      <p class="atlas-import-one-by" data-role="linked-from">${links.length ? whoHtml('Linked from:', links, FIRST_NAMES) : 'Nothing else in this import links to it.'}</p>
+      ${texts.length ? `<p class="atlas-import-one-by" data-role="named-in-text">${whoHtml('Named in the text of:', texts, SPEAKERS)}</p>` : ''}`;
   }
 
   function nameRows(type: ElementType, from: number, to: number): string {

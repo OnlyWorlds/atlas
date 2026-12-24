@@ -1,7 +1,7 @@
 /**
  * The first minute after a paste, with no account: a chat's list of a story, pasted on a small laptop and
  * on a phone. The press that loads it is on the page, the world is named after its story, the review
- * opens into names and what points at them, and the first page names whom its picture left out.
+ * opens into names and what links to them or speaks of them, and the first page names whom its picture left out.
  */
 import { test, expect, type Page } from './engine';
 
@@ -13,7 +13,7 @@ const STORY = [
   ...rooms.map(name => ({ type: 'location', name, parent_location: 'Kelp House' })),
   ...people.map(name => ({ type: 'character', name, location: 'Kelp House' })),
   { type: 'object', name: 'Brass Key' },
-  { type: 'event', name: 'The missing brass key', characters: ['Maren Quist', 'Ivo Strand'], objects: ['Brass Key'], x_mood: 'uneasy' },
+  { type: 'event', name: 'The missing brass key', characters: ['Maren Quist', 'Ivo Strand'], objects: ['Brass Key'], description: 'Aud Berg saw it last.', x_mood: 'uneasy', atlas_note: 'for a tool' },
   { type: 'relation', name: 'Maren and Ivo', characters: ['Maren Quist', 'Ivo Strand'], events: ['The missing brass key'] },
   { type: 'narrative', name: 'A Winter at Kelp House', protagonist: 'Maren Quist', characters: ['Maren Quist', 'Ivo Strand'] },
 ];
@@ -50,15 +50,21 @@ async function walk(page: Page, size: { width: number; height: number }): Promis
     await expect(event).toHaveAttribute('aria-expanded', 'true');
     const one = page.locator('.atlas-import-one:not([hidden])');
     await expect(one.locator('dl')).toContainText('Maren Quist, Ivo Strand');
-    await expect(one.locator('[data-role="named-by"]')).toHaveText('Named by: Maren and Ivo (Relation)');
-    await expect(one).not.toContainText('uneasy');
+    await expect(one.locator('[data-role="linked-from"]')).toHaveText('Linked from: Maren and Ivo (Relation)');
+    // A person's own field is shown; one a tool keeps for itself is not.
+    await expect(one).toContainText('uneasy');
+    await expect(one).not.toContainText('for a tool');
     await page.locator('[data-open-type="character"]').click();
     await expect(page.locator('[data-open-name]')).toHaveText(people.map(n => new RegExp(n)));
     const petra = page.locator('[data-open-name]', { hasText: 'Petra Holm' });
     if (size.width < 760) expect((await petra.boundingBox())!.height).toBeGreaterThanOrEqual(40);
     await petra.click();
-    // Nobody but Maren and Ivo is down as knowing of the key.
-    await expect(page.locator('.atlas-import-one:not([hidden]) [data-role="named-by"]')).toHaveText('Nothing else in this import names it.');
+    // Nobody but Maren and Ivo is linked to the key, and Aud stands in its text.
+    await expect(page.locator('.atlas-import-one:not([hidden]) [data-role="linked-from"]')).toHaveText('Nothing else in this import links to it.');
+    await expect(page.locator('.atlas-import-one:not([hidden]) [data-role="named-in-text"]')).toHaveCount(0);
+    await petra.click();
+    await page.locator('[data-open-name]', { hasText: 'Aud Berg' }).click();
+    await expect(page.locator('.atlas-import-one:not([hidden]) [data-role="named-in-text"]')).toHaveText('Named in the text of: The missing brass key (Event)');
   });
 
   await page.locator('[data-action="import"]').click();

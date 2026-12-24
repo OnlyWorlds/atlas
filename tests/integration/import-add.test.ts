@@ -72,6 +72,20 @@ describe('an add, written', () => {
     expect((await folder.getElement(anselm.id))!.local_updated_at).toBe(typed.local_updated_at);
   });
 
+  it('the result counts what the write did: an edit since the review stays, and is named', async () => {
+    const { anselm } = await firstBatch();
+    const plan = reconcile(parsePayload({ Character: [
+      { name: 'Anselm Rook', motivations: 'x' }, { name: 'Anselm Rook', background: 'Baker.' }, { name: 'Anselm Rook', reputation: 'y' }, { name: 'Bette Lund', motivations: 'z' },
+    ] }), await folder.listElements(), { onConflict: 'add' });
+    expect(plan.report).toMatchObject({ added: 2, unchanged: 0, left: [{ field: 'background' }] });
+    await folder.updateElement(anselm.id, { motivations: 'Typed meanwhile.' });
+    const bette = (await folder.listElements()).find(e => e.name === 'Bette Lund')!;
+    await folder.updateElement(bette.id, { motivations: 'z' });
+    const applied = await applyImportPlan(folder, plan);
+    expect(applied).toMatchObject({ created: 0, added: 1, unchanged: 1, skipped: 0 });
+    expect(applied.left.map(l => [l.name, l.field])).toEqual([['Anselm Rook', 'motivations'], ['Anselm Rook', 'background']]);
+  });
+
   it('a new element whose id turned out to be on disk is added to, never written over', async () => {
     const id = '068e5012-d77c-799d-8000-95548fbae78d';
     const plan = reconcile(parsePayload({ Character: [{ id, name: 'Anselm Rook', background: 'Baker.', motivations: 'x' }] }), [], { onConflict: 'add' });
@@ -140,6 +154,27 @@ describe("an add into the open world: the world's own block", () => {
     await importIntoActiveWorld(await planFor('add'));
     expect(await folder.readWorldMeta()).toMatchObject({ name: 'Oste', description: 'A mill town.' });
     expect(getState().active!.meta).toMatchObject({ name: 'Oste', description: 'A mill town.' });
+  });
+
+  it('what was written since the review stays, and the result says so', async () => {
+    await open({});
+    const plan = await planFor('add');
+    await folder.writeWorldMeta({ id: 'w', name: 'Oste', description: 'Typed meanwhile.' });
+    const applied = await importIntoActiveWorld(plan);
+    expect(await folder.readWorldMeta()).toMatchObject({ description: 'Typed meanwhile.' });
+    expect(applied.worldFilled).toEqual([]);
+    expect(applied.left).toMatchObject([{ type: 'world', field: 'description' }]);
+  });
+
+  it('a calendar is not brought in under a date that was written since the review', async () => {
+    await open({});
+    const plan = reconcile(parsePayload({ World: { time_basic_unit: 'Day', length_unit: 'm' }, Character: [{ name: 'Cass Hale' }] }), [], { onConflict: 'add', existingWorld: getState().active!.meta ?? undefined });
+    expect(plan.report.worldFilled).toEqual(['length_unit', 'calendar']);
+    await folder.createElement('character', { name: 'Anselm Rook', birth_date: 312 });
+    const applied = await importIntoActiveWorld(plan);
+    expect((await folder.readWorldMeta())!.time_basic_unit).toBeUndefined();
+    expect(applied.worldFilled).toEqual(['length_unit']);
+    expect(applied.left).toMatchObject([{ type: 'world', field: 'calendar', why: 'dates' }]);
   });
 
   it('Keep mine and Overwrite leave the block as it is, its name too', async () => {
