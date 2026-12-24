@@ -259,6 +259,8 @@ function estimateTokens(s: string): number {
  * did not open, or another one did.
  */
 let addInto: string | null = null;
+/** That world is on its way: until it is open, or did not open, nothing else in the review can be pressed. */
+let addIntoOpening = false;
 /** The mounted room's review, drawn again: the room that asked may have been replaced while the world opened. */
 let reviewAgain: (() => void) | null = null;
 let carriedPayload: { text: string; sourceLabel: string; pasted: boolean; typedName?: string } | null = null;
@@ -435,7 +437,9 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   }
 
   let lastIngest: { text: string; sourceLabel: string; pasted: boolean } | null = null;
-  function ingest(pastedOrRead: string, sourceLabel: string): void {
+  function ingest(pastedOrRead: string, sourceLabel: string, carried = false): void {
+    // The press spoke of the import it was pressed on: anything else loaded goes where it would by itself.
+    if (!carried) addInto = null;
     lastIngest = { text: pastedOrRead, sourceLabel, pasted: sourceLabel === 'The pasted text' };
     errorEl.hidden = true;
     window.clearTimeout(liveTimer); // the box's own word, still on its way, would come back under the review
@@ -479,10 +483,13 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
 
   /** Open a world of theirs and bring the review along, as a merge into it. Nothing is written by this press. */
   async function openToAdd(worldId: string): Promise<void> {
-    if (addInto || importing) return;
+    if (addIntoOpening || importing) return;
     addInto = worldId;
+    addIntoOpening = true;
     renderReview();
-    if (await activateWorld(worldId, toasts)) return;
+    const ok = await activateWorld(worldId, toasts);
+    addIntoOpening = false;
+    if (ok) return;
     addInto = null;
     reviewAgain?.();
   }
@@ -587,7 +594,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const mergeTargetViewOnly = mode === 'merge' && entryIsViewOnly(mergeTargetEntry);
     const accuratePreview = mode !== 'merge' || mergeTargetIsActive;
     // The open world is still being read: a merge now would take everybody in it for new.
-    const opening = !aw && addInto !== null;
+    const opening = !aw && addIntoOpening;
     const reading = mode === 'merge' && mergeTargetIsActive && !!getState().data.loading;
     const plan = buildPlan();
     const issues = validatePayload(parsed, mode === 'merge' && mergeTargetIsActive ? activeElements() : [],
@@ -1100,7 +1107,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     carriedPayload = null;
     if (c.pasted) pasteEl.value = c.text;
     if (c.typedName !== undefined) { worldName = c.typedName; nameTyped = true; }
-    ingest(c.text, c.sourceLabel);
+    ingest(c.text, c.sourceLabel, true);
   }
 
   return () => {

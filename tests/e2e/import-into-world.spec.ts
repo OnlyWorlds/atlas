@@ -88,6 +88,20 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
   }
 }
 
+test('a world pressed for one import is not the target of the next: another world loaded there stays one of its own', async ({ page }) => {
+  await theNextDay(page);
+  const load = async (payload: unknown) => {
+    await page.fill('[data-role="paste"]', JSON.stringify(payload));
+    await page.click('[data-action="load"]');
+  };
+  await load(TWO);
+  await page.locator('[data-role="add-into"]').getByRole('button', { name: 'Lowfield' }).click();
+  await expect(page.locator('[data-action="import"]')).toHaveText('Merge into Lowfield');
+  await load({ format: 'onlyworlds-world-export', world: { id: '00000000-0000-4000-8000-0000000000ee', name: 'Elsewhere' }, elements: { character: [{ id: '00000000-0000-4000-8000-000000000009', name: 'Zed' }] } });
+  await expect(review(page).locator('input[name="imp-mode"][value="new"]')).toBeChecked();
+  await expect(page.locator('[data-action="import"]')).toHaveText('Create world');
+});
+
 test('the same with a file, and a name typed before the press stays for a new world', async ({ page }) => {
   await theNextDay(page);
   await page.locator('[data-role="file"]').setInputFiles({ name: 'part-two.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(TWO)) });

@@ -112,6 +112,43 @@ describe('the review with no world open', () => {
     expect(room.querySelector<HTMLInputElement>('[data-role="world-name"]')!.value).toBe('Part two');
   });
 
+  it('what the press chose is forgotten when anything else is loaded: another world stays one of its own', async () => {
+    let land!: (ok: boolean) => void;
+    opens.answer = () => new Promise(r => { land = r; });
+    const elsewhere = { format: 'onlyworlds-world-export', world: { id: 'nobody', name: 'Elsewhere' }, elements: { character: [{ id: '00000000-0000-4000-8000-000000000009', name: 'Zed' }] } };
+    mount();
+    load(PART_TWO);
+    room.querySelector<HTMLButtonElement>('[data-world="4"]')!.click();
+    window.location.hash = '#/w/4/import';
+    unmount();
+    patchSlice('active', { worldId: '4', meta: { id: '4', name: 'World 4' } } as never);
+    mount();
+    land(true);
+    await Promise.resolve();
+    expect(modes()).toContain('(x) merge');
+    load(elsewhere);
+    expect(modes()).toContain('(x) new');
+    expect(main().textContent!.trim()).toBe('Create world');
+  });
+
+  it('loaded while the world still opens: forgotten too, and nothing can be pressed until it has', async () => {
+    let land!: (ok: boolean) => void;
+    opens.answer = () => new Promise(r => { land = r; });
+    mount();
+    load(PART_TWO);
+    room.querySelector<HTMLButtonElement>('[data-world="4"]')!.click();
+    load({ World: { name: 'Elsewhere' }, Character: [{ name: 'Zed' }] });
+    expect(main().disabled).toBe(true);
+    window.location.hash = '#/w/4/import';
+    unmount();
+    patchSlice('active', { worldId: '4', meta: { id: '4', name: 'World 4' } } as never);
+    mount();
+    land(true);
+    await Promise.resolve();
+    expect(modes()).toContain('(x) new');
+    expect(main().disabled).toBe(false);
+  });
+
   it('a world that does not open leaves the review as it was, in the room as it is by then', async () => {
     let land!: (ok: boolean) => void;
     opens.answer = () => new Promise(r => { land = r; });
