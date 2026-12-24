@@ -114,6 +114,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'With no world open, an import became a new world unless it carried the id of one you have, so the second part of a story made a second world with everybody in it again. Under that choice there are now the worlds you opened last: press one and it opens, with the same import ready to be added to it.',
         tags: ['import'],
       },
+      {
+        id: 'family-half-told',
+        title: 'The family tree says who is a half brother or sister as the standard does',
+        body: 'Two people who share one parent are half brother and sister when each has another parent, and both of those are named. Where the shared parent had no name, the tree could say it the wrong way round. If a parent only one of them has is not known, the tree says which parent they share and leaves the rest open.',
+        tags: ['web', 'fix'],
+      },
     ],
   },
   {
