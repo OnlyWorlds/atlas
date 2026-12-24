@@ -103,7 +103,7 @@ describe('a drive that falls silent under an open world', () => {
     expect(lockOf(root)!.tab_id).toBe('A');
   });
 
-  it('a step that comes late, behind a claim on a slow drive, asks again and never takes the world back', async () => {
+  it('coming back late, behind a claim on a slow drive, gives up and says so, and never takes the world back', async () => {
     const browser = fakeLockBrowser();
     const root = world();
     const a = storeOn(browser, 'pA', 'A');
@@ -114,13 +114,59 @@ describe('a drive that falls silent under an open world', () => {
     let done = (): void => {};
     void browser.page('pC').request('atlas-lock-claim', {}, () => new Promise<void>(r => { done = r; }));
     await settle();
-    const back = a.unpark();
+    const why: unknown[] = [];
+    const back = a.unpark(err => { why.push(err); });
     await settle(4 * WAIT);
+    expect(await back).toBe(false);
+    expect(why.map(e => isPlainError(e))).toEqual([true]);
     const theirs = j({ tab_id: 'C', browser_id: 'browser-1', web_lock: 'atlas-writer:c', started_at: new Date().toISOString(), last_heartbeat: new Date().toISOString() });
     root.put('.atlas/lock', theirs);
     done();
-    expect(await back).toBe(false);
+    await settle(50);
     expect(root.get('.atlas/lock')).toBe(theirs);
+  });
+
+  it('an old lock of a page of this browser that lives is asked about, not taken; a dead page\'s and a parked one are', async () => {
+    const browser = fakeLockBrowser(), root = world();
+    const a = storeOn(browser, 'pA', 'A');
+    await a.open(asDir(root));
+    // Its beats waited for a slow drive, or its tab slept: older than the time a lock counts as live.
+    const old = (): void => root.put('.atlas/lock', j({ ...lockOf(root)!, last_heartbeat: new Date(Date.now() - 10 * 60_000).toISOString() }));
+    old();
+    const mine = root.get('.atlas/lock');
+    expect(await openErr(storeOn(browser, 'pB', 'B'), root)).toBeInstanceOf(ELockHeld);
+    expect(root.get('.atlas/lock')).toBe(mine);
+    // Consent takes it, as with a live one.
+    const b = storeOn(browser, 'pB', 'B', { forceTakeLock: true });
+    await b.open(asDir(root));
+    old();
+    browser.kill('pB');
+    const c = storeOn(browser, 'pC', 'C');
+    await c.open(asDir(root));
+    expect(lockOf(root)!.tab_id).toBe('C');
+    c.park();
+    await settle();
+    await storeOn(browser, 'pD', 'D').open(asDir(root));
+    expect(lockOf(root)!.tab_id).toBe('D');
+  });
+
+  it('a beat, a park and a close wait for the section no longer than one ask', async () => {
+    const browser = fakeLockBrowser(), root = world();
+    const a = storeOn(browser, 'pA', 'A');
+    await a.open(asDir(root));
+    void browser.page('pX').request('atlas-lock-claim', {}, () => new Promise<void>(() => {}));
+    await settle();
+    root.put('.atlas/lock', j({ ...lockOf(root)!, last_heartbeat: new Date(1000).toISOString() }));
+    const beat = a.__debug_heartbeat();
+    await settle(4 * WAIT);
+    expect(Date.parse(String(lockOf(root)!.last_heartbeat))).toBeGreaterThan(1000);
+    await beat;
+    a.park();
+    await settle(4 * WAIT);
+    expect(Date.parse(String(lockOf(root)!.last_heartbeat))).toBe(0);
+    const closed = a.close().then(() => true);
+    expect(await Promise.race([closed, settle(4 * WAIT).then(() => false)])).toBe(true);
+    expect(lockOf(root)).toBeNull();
   });
 
   it('when it answers late and nobody took the world, the leaving is written after all', async () => {

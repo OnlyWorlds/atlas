@@ -88,7 +88,10 @@ async function growMap(entry: MapTabCacheEntry, to: Partial<Size>, toasts: Toast
     });
     if (!(await refreshElementsAfterWrite(store))) return;
     requestPushIfLinked();
-    sayQuietly(`The map is ${[to.width ? `${to.width.toLocaleString('en')} wide` : '', to.height ? `${to.height.toLocaleString('en')} high` : ''].filter(Boolean).join(' and ')} now`);
+    // The size as it stands, which another program may have made larger still.
+    const now = mapOf(entry);
+    const said = [to.width && now?.width ? `${Number(now.width).toLocaleString('en')} wide` : '', to.height && now?.height ? `${Number(now.height).toLocaleString('en')} high` : ''].filter(Boolean);
+    if (said.length) sayQuietly(`The map is ${said.join(' and ')} now`);
   } catch (err) {
     showProblem(err, { doing: 'making the map larger', toasts });
   }

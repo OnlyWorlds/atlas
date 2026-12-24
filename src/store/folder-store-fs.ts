@@ -122,8 +122,6 @@ const INDEX_READ_CONCURRENCY = 64;
  * it reads the lock as held: each new name is a store that wrote meanwhile.
  */
 const MAX_CLAIM_ROUNDS = 6;
-/** How often a step that is no claim asks for the lock section again when it came late (`inLockSection`). */
-const LATE_ASKS = 5;
 
 /** One (type, layout) directory's scan result — see `scanLayoutFor`. */
 interface LayoutScan {
@@ -438,10 +436,10 @@ export class FsFolderStore implements FolderStore {
    * The drive is asked first, outside the section: one that fell silent under an open world would hold the
    * section for good, and no other world could open until it answered.
    */
-  private lockStep<T>(fn: () => Promise<T>): Promise<T> {
+  private lockStep<T>(fn: () => Promise<T>, late?: () => T): Promise<T> {
     return this.runLockOp(async () => {
       await this.lockFileAnswers();
-      return this.inLockSection(fn);
+      return this.inLockSection(fn, late);
     });
   }
   /** Settles once this world's drive has answered for its lock file. What it reads decides nothing: the section reads it again. */
@@ -611,7 +609,8 @@ export class FsFolderStore implements FolderStore {
         if (err instanceof CorruptFileError) lost?.(); else lost?.(err);
         return false;
       }
-    });
+      // Coming back is a claim too: late, whoever holds the section may be opening this very world.
+    }, () => { lost?.(new PlainError(COULD_NOT_OPEN_NOW)); return false; });
     if (!ours) return false;
     if (!this.opts.disableHeartbeat && !this.heartbeatTimer) {
       this.heartbeatTimer = setInterval(() => {
@@ -668,8 +667,9 @@ export class FsFolderStore implements FolderStore {
 
   /**
    * Claim the file lock (conv. 13).
-   * - Missing, or stale (a parked one included): taken, nothing asked.
-   * - A live lock this browser wrote that names a Web Lock, met by a store
+   * - Missing, parked, or stale and not this browser's to ask about: taken,
+   *   nothing asked.
+   * - A lock this browser wrote, live or old, that names a Web Lock, met by a store
    *   holding one: that name is asked about. Granted within the wait, the
    *   store that held it is gone (its page closed, crashed, quit or reloaded,
    *   or sat in the back-forward cache, which the waiting ask evicts), and
@@ -711,7 +711,7 @@ export class FsFolderStore implements FolderStore {
           };
           await this.writeJson(atlasDir, LOCK_FILE, fresh);
           return null;
-        }, { refuseWhenLate: true });
+        }, () => { throw new PlainError(COULD_NOT_OPEN_NOW); });
         if (ask === null) return;
         // The file names another name now: start again on that one.
         dead?.release();
@@ -734,7 +734,11 @@ export class FsFolderStore implements FolderStore {
   private decideOver(existing: LockPayload, dead: { name: string } | null, refused: string | null, round: number): { take: true } | { ask: string } {
     const take = { take: true as const };
     const heartbeat = Date.parse(existing.last_heartbeat);
-    if (!(Number.isFinite(heartbeat) && Date.now() - heartbeat < LOCK_STALE_MS)) return take;
+    // Old, but not parked (that one is stamped 0), and its page can be asked: its beat may only be waiting for a
+    // slow drive, or its tab be asleep over unsaved text. The browser says whether it lives, not the clock.
+    const askable = heartbeat > 0 && this.opts.takeStaleLock !== false
+      && !!this.webLock && !!existing.web_lock && !!this.browserId && existing.browser_id === this.browserId;
+    if (!askable && !(Number.isFinite(heartbeat) && Date.now() - heartbeat < LOCK_STALE_MS)) return take;
     // The name this claim holds is still the one the file names: its store is gone.
     if (dead && existing.web_lock === dead.name) return take;
     const moving = existing.moving === true;
@@ -774,21 +778,19 @@ export class FsFolderStore implements FolderStore {
    * held for a moment, a world still being made) would race again. Without
    * Web Locks it runs as it is. Its holder only reads and writes one file,
    * but a write another program holds is retried for about two seconds, so
-   * the wait is three claim waits. Not granted by then: a claim fails the
-   * open (`refuseWhenLate`), since a take outside the section is the race
-   * itself; the other writers ask again (`LATE_ASKS`), since what holds the
-   * section that long is a claim on a slow drive, maybe of this very world,
-   * and only then run outside it, as before the section.
+   * the wait is three claim waits. Not granted by then: a claim (an open, a
+   * coming back) gives up (`late`), since a take outside the section is the
+   * race itself; the other writers, which write only a lock that is theirs,
+   * run outside it, as before the section. They never wait longer: a beat
+   * kept waiting lets the lock of a living page grow old.
    * Refused by the browser: `fn` runs as without Web Locks.
    */
-  private async inLockSection<T>(fn: () => Promise<T>, opts: { refuseWhenLate?: boolean } = {}): Promise<T> {
+  private async inLockSection<T>(fn: () => Promise<T>, late?: () => T): Promise<T> {
     // A page that can keep no browser id asks no Web Lock at all (`webLocks`).
     const l = this.webLocks();
     if (!l) return fn();
-    const ask = () => requestHeldOrWhy(l, 'atlas-lock-claim', 3 * (this.opts.claimWaitMs ?? LOCK_CLAIM_WAIT_MS));
-    let held = await ask();
-    if (held === 'late' && opts.refuseWhenLate) throw new PlainError(COULD_NOT_OPEN_NOW);
-    for (let more = 0; held === 'late' && more < LATE_ASKS; more++) held = await ask();
+    const held = await requestHeldOrWhy(l, 'atlas-lock-claim', 3 * (this.opts.claimWaitMs ?? LOCK_CLAIM_WAIT_MS));
+    if (held === 'late' && late) return late();
     if (typeof held === 'string') {
       console.warn(`[atlas-lock] the lock section was ${held} (atlas-lock-claim); this read and write of the lock run outside it`);
       return fn();
