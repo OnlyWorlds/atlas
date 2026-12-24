@@ -568,6 +568,14 @@ export async function listDirs(dir: FileSystemDirectoryHandle): Promise<string[]
 
 // ---- Misc ----
 
+/**
+ * In the desktop app: the drive, share or machine a folder is on is not there (`FsError::unreachable`,
+ * desktop/src-tauri/src/errors.rs). Never `isNotFound`: what is on it is not gone. A browser has no such name.
+ */
+export function isUnreachableError(err: unknown): boolean {
+  return (err as { name?: unknown } | null)?.name === 'UnreachableError';
+}
+
 export function isNotFound(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
   const name = err.name;

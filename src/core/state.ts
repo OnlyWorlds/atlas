@@ -216,6 +216,8 @@ export interface AppState {
   ui: UiState;
   sync: SyncSummaryState;
   accountWorlds: AccountWorldsState;
+  /** The desktop app: the world pressed (or restored at the start) whose drive has not answered yet (core/drive-first.ts). */
+  waitingDrive: string | null;
   /** Toast surface state — currently unused; reserved for next bouts. */
   busy: boolean;
 }
@@ -252,6 +254,7 @@ let state: AppState = {
     activeConflictsCount: 0,
   },
   accountWorlds: { status: 'idle', rows: [], opening: null },
+  waitingDrive: null,
   busy: false,
 };
 

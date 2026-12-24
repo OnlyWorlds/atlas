@@ -18,7 +18,7 @@
 
 import { getState } from '../core/state';
 import { homeHash, navigate, settingsHash } from '../core/router';
-import { enqueueActivationTask } from '../core/activation-chain';
+import { opensSettled } from '../core/activation-chain';
 import { findLinkedWorld, findWorldByServerId } from '../registry/registry';
 import { accountWorldsWhenFetched, openAccountWorld } from '../sync/account-worlds';
 import { activateWorld } from '../sidebar/worlds-sidebar';
@@ -86,8 +86,9 @@ async function openWorldById(id: string, toasts: ToastManager): Promise<void> {
     return;
   }
   // The boot reconciliation runs first on the chain and can bring a lost
-  // copy back into the registry: look for one after it.
-  await enqueueActivationTask(async () => {});
+  // copy back into the registry: look for one after it. A world whose drive
+  // does not answer (the app) is waited for two seconds, never for good.
+  await opensSettled(2_000);
   if (await openHere(id, toasts)) return;
   const token = getState().registry.account_token;
   if (!token) {
@@ -293,11 +294,13 @@ async function openEntryHere(here: WorldRegistryEntry, toasts: ToastManager, sai
     return true;
   }
   if (active === null) {
-    if (await activateWorld(here.id, toasts, { silent: true, permissionMode: 'query' })) {
+    let passed = false;
+    if (await activateWorld(here.id, toasts, { silent: true, permissionMode: 'query', onPassed: () => { passed = true; } })) {
       said();
       return true;
     }
-    // Its folder gone, the registry forgot it: the account's copy is the way back.
+    if (passed) return true; // another world was picked while this one's drive was waited for: that is the answer
+    // Taken off the list meanwhile: the account's copy is the way back. A folder that cannot be found keeps its row.
     if (!getState().registry.worlds.some(w => w.id === here.id)) return false;
   }
   // The click opens it, or says in its own words why it cannot (a cleared

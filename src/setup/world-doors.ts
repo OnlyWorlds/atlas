@@ -32,6 +32,7 @@ import { BRING_IN_HASH, navigate } from '../core/router';
 import { requestPersistOnFirstBrowserWorld } from './world-parent';
 import { appWords } from '../core/app-words';
 import type { ToastManager } from '../ui/toast-manager';
+import { OpenHereError, sayOpenHere } from './folder-instead';
 import { showProblem } from '../ui/problem-fixes';
 import {
   openWorldFolder, isWorldFolder, isAtlasRootFolder, setupAtlasRoot, setupAtlasRootFrom,
@@ -47,18 +48,30 @@ type Toasts = Pick<ToastManager, 'info' | 'success' | 'error'>;
  * the sidebar). Returns true when the world became active.
  */
 export async function openPickedWorld(picked: FileSystemDirectoryHandle, toasts: Toasts, opts: { quiet?: boolean } = {}): Promise<boolean> {
-  const { worldId, already } = await openWorldFolder(picked);
+  let found: Awaited<ReturnType<typeof openWorldFolder>>;
+  try {
+    found = await openWorldFolder(picked);
+  } catch (err) {
+    if (!(err instanceof OpenHereError)) throw err;
+    sayOpenHere(err.row, toasts as ToastManager);
+    return false;
+  }
+  if (!found) return false; // asked, and answered no
+  const { worldId, already, from } = found;
   // The WORLD's name, not the folder's: it is the first
   // thing a toolkit arrival reads.
   const name = getState().registry.worlds.find(w => w.id === worldId)?.name || picked.name;
-  if (opts.quiet) { /* the caller says what happened, once */ }
+  if (opts.quiet || from === 'picked') { /* the caller says what happened, once, or the question said it */ }
+  else if (from === 'known') toasts.info(`"${name}" opens from the folder Atlas already knows.`);
   else if (already) toasts.info(`"${name}" is already in Atlas. Opening it`);
   else toasts.success(`Opened "${name}" in place. Its folder stays where it is`);
   const { activateWorld } = await import('../sidebar/worlds-sidebar');
   // Its files would not list this time: said with a retry, which needs the row.
   let unread = false;
-  const ok = await activateWorld(worldId, toasts as ToastManager, { onUnread: () => { unread = true; } });
-  if (!ok && !already && !unread && getState().active?.worldId !== worldId) {
+  // Another world picked while this one's open waited: nothing is wrong with the folder, and its row stays.
+  let passed = false;
+  const ok = await activateWorld(worldId, toasts as ToastManager, { onUnread: () => { unread = true; }, onPassed: () => { passed = true; } });
+  if (!ok && !already && !unread && !passed && getState().active?.worldId !== worldId) {
     const entry = getState().registry.worlds.find(w => w.id === worldId);
     if (entry) {
       await deleteHandle(entry.folder.handle_key).catch(() => {});
@@ -193,8 +206,7 @@ export async function ensureAtlasRoot(
     if (result.worldFolder) {
       // A world is not a place to keep worlds: open it, and let the user
       // come back to the new-world action when they want a home folder.
-      await openPickedWorld(result.worldFolder, toasts, { quiet: true });
-      toasts.info('That was a world folder, so Atlas opened it. New worlds still need a folder to live in');
+      if (await openPickedWorld(result.worldFolder, toasts, { quiet: true })) toasts.info('That was a world folder, so Atlas opened it. New worlds still need a folder to live in');
       return false;
     }
     sayRootSetUp(result, toasts);

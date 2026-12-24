@@ -38,6 +38,7 @@ type EffectiveSidebarBody = 'worlds' | 'elements' | 'writing';
 
 function resolveEffectiveBody(): EffectiveSidebarBody {
   const route = parseHash(window.location.hash);
+  if (listWhileWaiting()) return 'worlds';
   const ui = getState().ui;
   const reg = getState().registry;
   const entry = route.worldId ? reg.worlds.find(w => w.id === route.worldId) : undefined;
@@ -48,6 +49,9 @@ function resolveEffectiveBody(): EffectiveSidebarBody {
   if (mode === 'elements' && !entry) mode = 'worlds';
   return mode;
 }
+
+/** The app: nothing is open, and the drive of the world restored at the start does not answer. The list shows, to open another. */
+const listWhileWaiting = (): boolean => getState().active === null && getState().waitingDrive !== null;
 
 /**
  * Return-to-context destination given an active world: if a selection
@@ -132,8 +136,9 @@ export function mountSidebar(mount: SidebarMount): () => void {
     // When the writing-room takeover is active, neither toggle button is lit —
     // the body is the writing tree, the toggle is an escape hatch.
     const effective = resolveEffectiveBody();
-    const worldsActive = mode === 'worlds' && effective !== 'writing';
-    const elementsActive = mode === 'elements' && effective !== 'writing';
+    const waits = listWhileWaiting();
+    const worldsActive = waits || (mode === 'worlds' && effective !== 'writing');
+    const elementsActive = !waits && mode === 'elements' && effective !== 'writing';
     if (toggleUnchanged(JSON.stringify([worldsActive, elementsActive, entry?.name ?? null, !!entry, isTourFlagActive()]))) return;
     toggle.innerHTML = '';
 

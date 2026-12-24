@@ -11,7 +11,8 @@
 import { hasFolderMode } from '../core/capabilities';
 import { isAtlasGrounded } from '../core/grounded';
 import { addWorldLabel, newWorldGlyph, openAddWorldChooser, runAddWorldAction, type AddWorldAction } from '../setup/world-doors';
-import { currentActivationGen, enqueueActivation } from '../core/activation-chain';
+import { currentActivationGen, enqueueActivation, pickPending } from '../core/activation-chain';
+import { waitForDrive, type DriveWait } from '../core/drive-first';
 import { awaitEviction, evictParkedStore, getActiveStore, parkStore, patchElementsFrom, setActiveStore, takeParkedStore } from '../core/active-store';
 import { escapeAttr, escapeText, installRowKeydownActivation } from '../core/dom-utils';
 import {
@@ -28,6 +29,8 @@ import {
 import { getState, patchSlice, subscribe } from '../core/state';
 import { deleteWorldEntry, effectiveSyncPaused, saveRegistry, setActiveWorld, setFavorite, setWorldPaused, storedRegistry, updateWorldEntry } from '../registry/registry';
 import { ELockHeld, FsFolderStore } from '../store/folder-store-fs';
+import { isUnreachableError } from '../store/fs-utils';
+import { isFolderMissing, sayFolderAway, untellFolder, whereFolderIs } from '../setup/folder-away';
 import { isPlainError } from '../core/plain-error';
 import { deleteHandle, ensureWritable, queryWritable } from '../store/handle-vault';
 import { copyChip, copyLine, copyNamesShared } from '../core/world-copy';
@@ -445,7 +448,7 @@ export function mountWorldsBody(mount: WorldsBodyMount): () => void {
     const sharedCopyNames = copyNamesShared(sorted);
     setHtml(listEl, sorted
       .map(w => renderRow(w, w.id === activeId, route.mode === 'settings' && w.id === activeId, globalPaused,
-        !!w.copy_of && sharedCopyNames.has((w.name ?? '').trim().toLowerCase())))
+        !!w.copy_of && sharedCopyNames.has((w.name ?? '').trim().toLowerCase()), w.id === state.waitingDrive))
       .join('') + held);
   }
 
@@ -551,7 +554,7 @@ function addIconButton(
 export const PIN_WAITS_CHIP_TITLE = 'Does not save to OnlyWorlds yet. Add your World PIN to save it there.';
 
 /** One world's row (exported for the not-online readers' unit, 1.125.0). */
-export function renderRow(world: WorldRegistryEntry, active: boolean, _settingsActive: boolean, globalPaused: boolean, copyWithDay = false): string {
+export function renderRow(world: WorldRegistryEntry, active: boolean, _settingsActive: boolean, globalPaused: boolean, copyWithDay = false, opening = false): string {
   // `cloud_off` (strike-through cloud) when this world is paused — either by
   // its own toggle or by the global "pause all sync" master switch. Local-only
   // worlds always render `folder` regardless of pause state (no sync to pause).
@@ -627,7 +630,7 @@ export function renderRow(world: WorldRegistryEntry, active: boolean, _settingsA
     <div class="${cls}" data-world-id="${escapeAttr(world.id)}"${pathHint ? ` title="${escapeAttr(pathHint)}"` : ''}>
       ${stateIconHtml}
       <button type="button" class="atlas-row-main atlas-world-row-open" data-role="open-world"${active ? ' aria-current="true"' : ''}>${escapeText(world.name)}</button>
-      ${stateChip}
+      ${opening ? '<span class="atlas-remote-loading">opening…</span>' : ''}${stateChip}
       <span class="atlas-inline-actions">${syncActions}${removeCleared}
         <button type="button" class="atlas-icon-btn-sm fav-btn ${favCls}" data-role="fav-toggle" data-world-id="${escapeAttr(world.id)}" title="${world.favorite ? 'Unfavorite' : 'Favorite'}">
           <span class="material-symbols-outlined">${favIcon}</span>
@@ -715,12 +718,15 @@ export interface ActivateWorldOpts {
   permissionMode?: 'request' | 'query';
   /**
    * With `silent`: a world held by a live Atlas page is still said, with no
-   * take-over offered (the open from the address at startup, which would
-   * otherwise leave "No world open." with no word).
+   * take-over offered, and so is a folder that cannot be reached (the open
+   * from the address at startup, which would otherwise leave "No world open."
+   * with no word).
    */
   sayLockHeld?: boolean;
-  /** Called when the world's files could not be listed, so it was closed again: it may open on the next try. */
+  /** Called when the world's folder could not be reached or its files not listed, so it was closed again: it may open on the next try. */
   onUnread?: () => void;
+  /** Called when the open gave way before it began (another world was picked, or opened, meanwhile, or its drive answered late and it is offered): nothing is wrong with this one. */
+  onPassed?: () => void;
 }
 
 /** A read the browser broke off is a failure here, never the person's own cancel, which is said to no one. */
@@ -818,6 +824,12 @@ interface OpenExits {
   opened?: FsFolderStore;
 }
 
+/** A press on a line about a world that did not open. Its address still named (the start's), the element or room in it opens too. */
+function openAgain(worldId: string, toasts: ToastManager): void {
+  const preserveSelection = getState().active === null && parseHash(window.location.hash).worldId === worldId;
+  void activateWorld(worldId, toasts, { preserveSelection });
+}
+
 export async function activateWorld(
   worldId: string,
   toasts: ToastManager,
@@ -826,8 +838,27 @@ export async function activateWorld(
   // Read as the open is asked for, before it waits its turn on the chain (the
   // boot's open waits for the reconciliation): where the boot's open started.
   const startHash = window.location.hash;
+  if (!opts.silent) untellFolder(worldId); // pressed again: what was said of its folder is asked anew
+  // The app asks a folder's drive first, before the open takes its turn: one that never answers then keeps no
+  // other world shut, and the world somebody is in stays as it is (core/drive-first.ts).
+  let drive: DriveWait | undefined;
+  // The world somebody is in is asked too while another one opens: it is being left.
+  const asked = import.meta.env.VITE_ATLAS_SHELL && (getState().active?.worldId !== worldId || pickPending())
+    ? getState().registry.worlds.find(w => w.id === worldId && !isBrowserWorld(w)) : undefined;
+  const first = asked && ((): Promise<boolean> => {
+    drive = waitForDrive(asked, toasts, () => openAgain(worldId, toasts), (err, late) => {
+      console.warn('[atlas] the pressed world gave no answer:', err); // raw-error-ok: a console record
+      opts.onUnread?.();
+      // A line has said that the drive is waited for, so its end is said too, in a silent open as well.
+      if (opts.silent && !opts.sayLockHeld && !late) return;
+      if (isUnreachableError(err)) sayFolderAway(asked, 'unreachable', toasts, () => openAgain(worldId, toasts));
+      else showProblem(err, { doing: 'opening this world', worldId, toasts, alwaysRetry: true, retry: () => openAgain(worldId, toasts) });
+    });
+    return drive.ready.then(as => { if (as === 'passed') opts.onPassed?.(); return as === 'go'; });
+  });
   return enqueueActivation(async (gen) => {
-    if (gen !== currentActivationGen()) return false; // superseded while queued
+    const wanted = drive?.begin() ?? true;
+    if (gen !== currentActivationGen() || !wanted) { opts.onPassed?.(); return false; } // superseded while queued
     // Watchdog: an activation that WEDGES (observed 2026-07-10 on OPFS after
     // rapid reloads — a first listElements that never resolves, suspected
     // stale OPFS write-lock held by the bfcached previous document) would
@@ -862,7 +893,7 @@ export async function activateWorld(
       const d = getState().data;
       if (d.loading) patchSlice('data', { ...d, loading: false });
     }
-  });
+  }, first);
 }
 
 async function doActivateWorld(
@@ -1175,10 +1206,6 @@ async function doActivateWorld(
       }
     }
   } catch (err) {
-    // Folder gone from disk (user deleted it outside atlas). The handle in
-    // IDB is now a dead reference — clean up the registry entry + handle so
-    // the world stops appearing in the sidebar. No data loss: the folder is
-    // already gone; we're just removing the pointer to it.
     // A browser world removed between the derive and the open: re-derive.
     // Gone = cleared (the row stays); anything else is a problem. This catch
     // never deletes a browser world's entry.
@@ -1194,18 +1221,16 @@ async function doActivateWorld(
       await giveBack();
       return false;
     }
-    if (isFolderMissing(err)) {
-      // Confirm against the filesystem before destroying anything. The error
-      // name alone is not evidence: it can come from any one of the ~30
-      // directory calls inside store.open(). Only a root that is really gone
-      // earns the cleanup.
-      if (await rootDirectoryIsGone(handle)) {
+    if (isUnreachableError(err) || isFolderMissing(err)) {
+      // The error can come from any one of the ~30 directory calls inside store.open(): the folder itself is
+      // asked. Away or not found, the world stays on the list with its folder and its key, silent open or not
+      // (setup/folder-away.ts); only the person takes it off.
+      const is = isUnreachableError(err) ? 'unreachable' : await whereFolderIs(handle);
+      if (is === 'missing' || is === 'unreachable') {
+        console.warn(`[worlds-sidebar] the world's folder is ${is}`, err); // raw-error-ok: a console record
         evictParkedStore(worldId);
-        await deleteHandle(entry.folder.handle_key).catch(() => {});
-        const cleaned = deleteWorldEntry(getState().registry, worldId);
-        saveRegistry(cleaned);
-        patchSlice('registry', cleaned);
-        if (!silent) toasts.info(`The folder of "${entry.name}" is gone, so Atlas took it off the list.`);
+        opts.onUnread?.(); // Try again needs the row
+        if (!silent || opts.sayLockHeld) sayFolderAway(entry, is, toasts, () => openAgain(worldId, toasts));
         await giveBack();
         return false;
       }
@@ -1353,6 +1378,7 @@ async function doActivateWorld(
   // `active` beside the store, before any other patch: a subscriber pairs the two, and a note of the prior
   // world changed while this one opened would otherwise be saved into this one's folder (world-prefs.ts).
   patchSlice('active', { worldId, meta, opened: true });
+  untellFolder(worldId);
   const nextRegistry = setActiveWorld(getState().registry, worldId);
   saveRegistry(nextRegistry);
   patchSlice('registry', nextRegistry);
@@ -1520,47 +1546,3 @@ function settleGoneBrowserWorld(entry: WorldRegistryEntry, silent: boolean, toas
       : `"${entry.name}" was cleared by this browser. Its row can bring it back from a world file.`);
   }
 }
-
-/**
- * Detect the "folder is gone from disk" error shape. FS Access API throws
- * DOMException with name 'NotFoundError' when the underlying directory has
- * been deleted out from under the handle. We treat this as "remove from
- * atlas" rather than a real failure.
- */
-function isFolderMissing(err: unknown): boolean {
-  if (!err) return false;
-  const e = err as { name?: string; message?: string };
-  if (e.name === 'NotFoundError') return true;
-  // Chrome occasionally throws as a generic Error with a message that names
-  // the underlying cause. Best-effort string match for robustness.
-  return typeof e.message === 'string' && /not\s*found|no such (file|directory)/i.test(e.message);
-}
-
-/**
- * Ask the FILESYSTEM whether the world's root directory is really gone,
- * rather than inferring it from an error's name.
- *
- * `isFolderMissing` is a guess about a string: `store.open()` makes some
- * thirty directory calls building the layout and claiming the lock, and ANY
- * NotFoundError among them — or any error whose message merely contains "not
- * found" — used to be read as "the whole folder was deleted". The action
- * taken on that guess is destructive and irreversible from the UI: it drops
- * the registry entry (which for an api-linked world carries its credentials)
- * and deletes the saved handle, so a transient failure cost the user their
- * world listing and their key.
- *
- * Reading one entry off the root touches the directory itself. If that
- * succeeds, the folder exists and the original error was something else, so
- * nothing gets destroyed.
- */
-async function rootDirectoryIsGone(handle: FileSystemDirectoryHandle): Promise<boolean> {
-  try {
-    // `values()` yields lazily; one step is enough to touch the directory.
-    const iterator = (handle as unknown as { values(): AsyncIterableIterator<unknown> }).values();
-    await iterator.next();
-    return false;
-  } catch (probeErr) {
-    return isFolderMissing(probeErr);
-  }
-}
-

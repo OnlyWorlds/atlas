@@ -343,7 +343,7 @@ fn child(fsx: &Fs, token: &str, name: String, kind: &str, create: bool) -> FsRes
         }
         lm = fs::symlink_metadata(disk(&child));
     }
-    let lm = lm.map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { FsError::not_found() } else { map_io(Op::List, &e) })?;
+    let lm = lm.map_err(|e| map_io(Op::List, &e))?;
     if is_link(&lm) && !asked.leads_inside(&child) {
         return Err(FsError::outside());
     }

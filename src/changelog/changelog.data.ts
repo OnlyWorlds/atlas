@@ -117,6 +117,31 @@ export const CHANGELOG: ChangelogRelease[] = [
     ],
   },
   {
+    version: '1.128.1',
+    date: '2026-12-24',
+    theme: 'A world on a drive that is away stays on your list, and the app waits for its drive beside your other worlds',
+    entries: [
+      {
+        id: 'desktop-silent-drive-open',
+        title: 'Your other worlds open while one waits for its drive',
+        body: 'When you opened a world whose network or cloud drive did not answer, no other world could open until it did, and the app went back to that world at every start. Now the world you are in stays open, and you can open another. After two seconds a line says which world\'s drive is waited for. When that drive answers, the line offers to open the world, and with no world open it opens by itself; when it cannot be reached, a line says so. A drive that stops answering while its world is opening or open still holds up the others: close the app and open it again.',
+        tags: ['desktop', 'fix'],
+      },
+      {
+        id: 'folder-away-stays-listed',
+        title: 'A world on a drive that is off or unplugged stays on your list',
+        body: 'Opening a world whose folder could not be found took it off your list, and Atlas forgot its folder and its key, even when only its network drive was off or its disk was unplugged. Now it stays, a line says why it did not open, and you can try again. If its folder moved, or its disk has another letter now, open the folder where it is: Atlas asks once, and the world opens from there with its key and settings. If it is gone for good, you can take the world off the list from that line.',
+        tags: ['folders', 'fix'],
+      },
+      {
+        id: 'desktop-ai-folder-tried-again',
+        title: 'A folder your AI could not read at first is tried again',
+        body: 'When the first reading of a world folder failed, the app said it found no world there and left it at that, so no AI could read it until you opened the world again. Now it says it will try again, and does.',
+        tags: ['desktop', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.128.0',
     date: '2026-12-23',
     theme: 'Bring a world in piece by piece, and see who is in it before it lands',

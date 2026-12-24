@@ -49,6 +49,7 @@ import { isRekeyRunning, withIdMoveLock } from '../sync/rekey-run';
 import type { WorldRegistryEntry, WorldsRegistry } from '../core/types';
 import { appWords } from '../core/app-words';
 import { holdLeaveWhileMoving } from '../core/move-hold';
+import { driveAnswersWithin } from '../core/drive-first';
 
 export { holdLeaveWhileMoving };
 
@@ -388,6 +389,9 @@ async function recoverUnlocked(worldId: string, opts: { home?: FileSystemDirecto
     if (!opts.self && await sourceMovingElsewhere(entry)) return 'waiting';
     const home = opts.home ?? await loadHandle(ATLAS_ROOT_HANDLE_KEY).catch(() => undefined);
     if (!home || !(opts.home || await queryWritable(home).catch(() => false))) return 'waiting';
+    // The app: this runs on the activation chain, the start's too. A home folder whose drive does not answer
+    // waits as one without permission does, and holds no world shut meanwhile.
+    if (import.meta.env.VITE_ATLAS_SHELL && !opts.self && !(await driveAnswersWithin(ATLAS_ROOT_HANDLE_KEY, async () => home, 2_000))) return 'waiting';
     const { move } = entry;
     let gone: boolean;
     try {
