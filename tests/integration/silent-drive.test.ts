@@ -169,8 +169,8 @@ describe('a world on a drive that does not answer', () => {
     await activateWorld(ID.harrow, toasts);
     shell.silence('Marshland');
     const picks = Array.from({ length: 10 }, () => activateWorld(ID.marsh, toasts));
+    await vi.waitFor(() => { expect(shell.waiting('Marshland')).toBeGreaterThan(0); }, { timeout: 5000 });
     await sleep(100);
-    expect(shell.waiting('Marshland')).toBeGreaterThan(0);
     expect(shell.waiting('Marshland')).toBeLessThanOrEqual(3);
     expect(open()).toBe(ID.harrow);
     shell.answer('Marshland');

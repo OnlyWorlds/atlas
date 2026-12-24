@@ -89,7 +89,7 @@ export async function openFromPicked(found: readonly Found[]): Promise<Array<{ r
   await withinDriveWait(() => begun, undefined);
   if ((turn as string) !== 'begun') {
     turn = 'given up';
-    throw new PlainError('Atlas is still opening another world. Try again in a moment.');
+    throw new PlainError('Atlas is still opening a world. Try again in a moment.');
   }
   await done;
   return refused;

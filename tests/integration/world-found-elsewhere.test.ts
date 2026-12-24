@@ -250,7 +250,7 @@ describe('a world that is still opening', () => {
     shell.invoke = async (cmd, args, opts) => { if (cmd === 'fs_list') { shell.invoke = answers; shell.silence('Marshland'); } return answers(cmd, args, opts); };
     const opening = activateWorld(MARSH, toasts);
     await vi.waitFor(() => { expect(shell.waiting('Marshland')).toBeGreaterThan(0); });
-    await expect(within(openPickedWorld(await elsewhere('A backup'), toasts), 6000)).rejects.toThrow('Atlas is still opening another world. Try again in a moment.');
+    await expect(within(openPickedWorld(await elsewhere('A backup'), toasts), 6000)).rejects.toThrow('Atlas is still opening a world. Try again in a moment.');
     expect(ask.mock.calls).toEqual([[QUESTION]]);
     shell.answer('Marshland');
     expect(await opening).toBe(true);
@@ -269,7 +269,7 @@ describe('a world that is still opening', () => {
     shell.fail('Marshland', 'UnreachableError');
     const [was, before] = [row(), await loadHandle(`world-${MARSH}`)];
     const now = worldFolder('A backup', MARSH, 'Marshland');
-    await expect(within(openPickedWorld(await handleOf(now.vaultToken), toasts), 6000)).rejects.toThrow('Atlas is still opening another world.');
+    await expect(within(openPickedWorld(await handleOf(now.vaultToken), toasts), 6000)).rejects.toThrow('Atlas is still opening a world.');
     const asked = shell.asked('A backup').length;
     free();
     await other;
