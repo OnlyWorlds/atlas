@@ -305,7 +305,9 @@ test('a map shows its pins by their element\'s dates: a birth on, an event insid
 
   // New pin, placing an element by name while the date hides it.
   const placeByName = async (type: string, prefix: string) => {
-    await container.click({ button: 'right', position: { x: 60, y: 60 } });
+    // In the middle of the map: a press beside it puts nothing (map-edge.ts).
+    const { width, height } = (await container.boundingBox())!;
+    await container.click({ button: 'right', position: { x: Math.round(width / 2), y: Math.round(height / 2) } });
     const create = page.locator('[data-modal="create-element"]');
     await create.locator('input[name="element-type"]').fill(type);
     const nameInput = create.locator('input[name="element-name"]');

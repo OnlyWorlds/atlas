@@ -345,7 +345,8 @@ test('imageless map is first-class: flat canvas opens, pin places, zone draft st
   // Leaflet stamps .leaflet-container onto the canvas-container div itself —
   // select via the wrapper (same form as tour.spec).
   const canvas = page.locator('.atlas-map-tab-wrapper .leaflet-container').first();
-  await canvas.click({ position: { x: 200, y: 150 } });
+  // On the drawn square itself: a press beside it puts nothing (map-edge.ts).
+  await canvas.click({ position: { x: 200, y: 320 } });
   await expect(page.locator('.ow-toast', { hasText: 'Pin placed' })).toBeVisible();
   await expect(page.locator('.ow-toast', { hasText: 'Set a map image first' })).toHaveCount(0);
   const pin = await page.evaluate(() => {
