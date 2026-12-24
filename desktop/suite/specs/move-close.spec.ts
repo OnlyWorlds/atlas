@@ -16,7 +16,7 @@
  */
 import { test, expect } from 'playwright/test';
 import { launchApp, sleep, closeWindowOf, type App } from '../lib/app';
-import { dialogs, readInside, relaunch, shellWord, startMove, worldFoldersOnDisk } from '../lib/move';
+import { dialogs, readInside, readUndone, relaunch, shellWord, startMove, worldFoldersOnDisk } from '../lib/move';
 
 // each case stands alone: a red one does not skip the next
 test.setTimeout(600_000);
@@ -99,7 +99,7 @@ test('Close anyway mid-move exits, and the next start lists no world (P13)', asy
   expect(code).toBe(0);
   expect.soft(dialogs(app).map(d => d.text), 'one question, in the move\'s words').toEqual([shellWord('MOVING_CLOSE')]);
   app = await relaunch(app);
-  const after = await readInside(app.page);
+  const after = await readUndone(app.page, NAME, 'move-close');
   console.log(`move-close: after the restart: rows ${JSON.stringify(after.rows)}, inside the app ${JSON.stringify(after.browserWorlds)}, folders on disk ${JSON.stringify(worldFoldersOnDisk(app.grant!, WID))}`);
   expect(after.rows.map(r => r.name)).toEqual(['Home For Moves']);
   expect(after.browserWorlds).toEqual([]);
