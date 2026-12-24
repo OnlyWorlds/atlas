@@ -92,9 +92,21 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['maps', 'fix'],
       },
       {
+        id: 'map-line-goes',
+        title: 'The line on a map goes when you leave it for another tab',
+        body: 'Put a Location here ends when you open another tab, but its line still stood on the map when you came back, and Done did nothing.',
+        tags: ['maps', 'fix'],
+      },
+      {
         id: 'open-world-drive-silent',
         title: 'Another world opens when the open one\'s drive stops answering',
         body: 'With the open world, or one just being opened, on a drive that fell silent, no other world would open until it answered. Another one opens now, and the silent one waits by itself.',
+        tags: ['folders', 'fix'],
+      },
+      {
+        id: 'old-lock-asked',
+        title: 'A world open in a tab that has been asleep is not opened a second time without a question',
+        body: 'When a browser puts a tab to sleep, or its drive is slow, another tab could take its world after a minute and a half and say nothing. Within one browser Atlas now asks first, as it does for a tab that is awake.',
         tags: ['folders', 'fix'],
       },
       {

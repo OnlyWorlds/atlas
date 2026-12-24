@@ -62,6 +62,17 @@ describe('armed', () => {
     patchSlice('data', { ...getState().data, elements: [...rows] } as never);
     expect(line()).toContain('Skerrow');
   });
+  it('ended while its map is kept off the page: the line is gone from that map when it comes back', () => {
+    world(A, [el(1, 'location'), { id: M, type: 'map', name: 'm' }]); tabs();
+    const map = document.createElement('div'); map.className = 'atlas-map-canvas-container'; document.body.append(map);
+    togglePutting(M);
+    expect(map.querySelector('.atlas-map-placement-hint')).not.toBeNull();
+    map.remove(); // another tab shows; the map is kept, off the page
+    patchSlice('ui', { ...getState().ui, rightActiveIndex: 0 });
+    expect(getState().ui.pinPlacement).toBeNull();
+    document.body.append(map);
+    expect(map.querySelector('.atlas-map-placement-hint')).toBeNull();
+  });
   it('the folder is looked at while the map waits', async () => {
     world(A, [{ id: M, type: 'map', name: 'm' }]); tabs();
     const rescanDisk = vi.fn(async () => ({ changes: [] }));

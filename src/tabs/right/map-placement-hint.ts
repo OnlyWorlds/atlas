@@ -57,6 +57,7 @@ function renderBanner(words: string, putting: boolean): void {
     // A press on the line is not a press on the map under it.
     for (const ev of ['pointerdown', 'mousedown', 'click', 'dblclick'] as const) banner.addEventListener(ev, e => e.stopPropagation());
     container.appendChild(banner);
+    made.add(banner);
   }
   const text = banner.querySelector('.atlas-map-placement-hint-text');
   if (text) text.textContent = words;
@@ -65,8 +66,11 @@ function renderBanner(words: string, putting: boolean): void {
   end.title = putting ? 'Done (Esc)' : 'Cancel (Esc)';
 }
 
+/** Every line made: one on a map kept off the page while another tab shows is out of `document`'s sight. */
+const made = new Set<HTMLElement>();
 function removeBanners(): void {
-  document.querySelectorAll(`.${BANNER_CLASS}`).forEach(n => n.remove());
+  made.forEach(n => n.remove());
+  made.clear();
 }
 
 /** Install once at boot. Idempotent-safe if called again (adds one subscriber). */
