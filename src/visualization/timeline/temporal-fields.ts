@@ -43,7 +43,7 @@ export function effectiveEndDate(
  * Coerce a raw temporal field value to a finite number, or null if it isn't a
  * usable date. The SINGLE parse used by BOTH the normalizer and the recipe's
  * `hasStartDate`, so "is this dated?" can never disagree between them.
- * Rejects: null/'' · non-number/non-string types (arrays, booleans,
+ * Rejects: null/'' · blanks alone · non-number/non-string types (arrays, booleans,
  * objects) · NaN · ±Infinity (an Infinity date would blow out the axis scale).
  * Non-numeric strings ('that winter') → null today → the element is dropped;
  * the future fuzzy bout re-reads the raw field to parse felt dates (a conscious,
@@ -52,6 +52,7 @@ export function effectiveEndDate(
 export function parseTemporalValue(raw: unknown): number | null {
   if (raw == null || raw === '') return null;
   if (typeof raw !== 'number' && typeof raw !== 'string') return null;
+  if (typeof raw === 'string' && raw.trim() === '') return null; // Number(' ') is 0, and nobody wrote year 0
   const n = Number(raw);
   return Number.isFinite(n) ? n : null;
 }

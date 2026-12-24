@@ -78,6 +78,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'A map with no pin on it has Put a Location here above it: pick one or make one, then press where it belongs. The switches for pins and zones wear an eye now, and come only once there is something to hide. While pins or zones are hidden, a line on the map says so and brings them back.',
         tags: ['maps'],
       },
+      {
+        id: 'date-bar-end-before-start',
+        title: 'The date bar keeps to dates that mean something',
+        body: 'An end written before its own start no longer stretches a map\'s date bar, and a date of blanks alone counts as no date, not as year 0.',
+        tags: ['maps', 'fix'],
+      },
     ],
   },
   {
