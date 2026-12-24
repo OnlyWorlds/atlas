@@ -203,12 +203,15 @@ describe('the world that is open, its folder not to be reached, picked elsewhere
       const store = getActiveStore();
       if (gone === 'silent') shell.silence('Marshland'); else shell.fail('Marshland', gone);
       const picked = await elsewhere();
-      await expect(within(openPickedWorld(picked, toasts), 5000)).rejects.toThrow(HERE);
+      expect(await within(openPickedWorld(picked, toasts), 5000)).toBe(false);
+      expect(said()).toEqual([HERE]);
       expect(ask).not.toHaveBeenCalled();
       expect([open(), getActiveStore() === store, row().folder.folder_name, names()]).toEqual([MARSH, true, 'Marshland', ['Someone of Marshland']]);
       shell.answer('Marshland');
       await getActiveStore()!.updateElement(ELEMENT, { name: 'Written after' });
       expect((await getActiveStore()!.listElements()).map(e => e.name)).toEqual(['Written after']);
+      // its folder answers again: the line has nothing left to say
+      await vi.waitFor(() => { expect(said()).toEqual([]); }, 5000);
       // as the line says: another world first, then this folder
       await activateWorld(HARROW, toasts);
       shell.fail('Marshland', 'UnreachableError');
@@ -216,6 +219,29 @@ describe('the world that is open, its folder not to be reached, picked elsewhere
       expect(names()).toEqual(['Someone of Marshland now']);
     }, 15_000);
   }
+
+  it('the line stays, once, and goes when another world is open', async () => {
+    await activateWorld(MARSH, toasts);
+    shell.fail('Marshland', 'UnreachableError');
+    const picked = await elsewhere();
+    await openPickedWorld(picked, toasts);
+    await openPickedWorld(picked, toasts);
+    await sleep(8500); // longer than a line that goes by its time
+    expect(said()).toEqual([HERE]);
+    await activateWorld(HARROW, toasts);
+    expect(said()).toEqual([]);
+  }, 15_000);
+
+  it('closed by hand it does not come back, and its folder is asked no more', async () => {
+    await activateWorld(MARSH, toasts);
+    shell.fail('Marshland', 'UnreachableError');
+    await openPickedWorld(await elsewhere(), toasts);
+    document.querySelector<HTMLElement>('.ow-toast-close')!.click();
+    const asked = shell.asked('Marshland').length;
+    await sleep(3500);
+    expect(said()).toEqual([]);
+    expect(shell.asked('Marshland')).toHaveLength(asked);
+  }, 15_000);
 });
 
 describe('a world that is still opening', () => {
@@ -261,7 +287,8 @@ describe('a world that is still opening', () => {
       void enqueueActivationTask(async () => { patchSlice('active', { worldId: MARSH, meta: { id: MARSH, name: 'Marshland' }, opened: true } as never); });
       return true;
     });
-    await expect(openPickedWorld(picked, toasts)).rejects.toThrow('is open here from the folder Atlas knows');
+    expect(await openPickedWorld(picked, toasts)).toBe(false);
+    expect(said()).toEqual([expect.stringContaining('"Marshland" is open here from the folder Atlas knows')]);
     expect([open(), row().folder.folder_name]).toEqual([MARSH, 'Marshland']);
   });
 });
@@ -317,7 +344,7 @@ describe('the whole OnlyWorlds folder, picked where it is now', () => {
     expect(await find()).toEqual({ imported: 4 });
     expect(ask.mock.calls).toEqual([['Atlas cannot reach the folders it knows for "Birch", "Cedar", "Dogwood" and 2 more. Open these worlds from the folder you picked from now on? The other folders are not changed.']]);
     expect(hints()).toEqual([undefined, undefined, ...all.slice(2).map(n => `OnlyWorlds/${n}`)]);
-    expect(await lines()).toEqual(['"Ash" is open here from the folder Atlas knows, and that folder cannot be reached. Copy anything you have not saved, open another world, then open this folder. "Birch" stays as it was. Atlas in your browser, or on another computer, may still have this world open. Close it there, then try again.']);
+    expect(await lines()).toEqual(['"Ash" is open here from the folder Atlas knows, and that folder cannot be reached. Copy anything you have not saved, open another world, then open this folder.', '"Birch" stays as it was. Atlas in your browser, or on another computer, may still have this world open. Close it there, then try again.']);
   });
 
   it('a world whose folder may only not be looked into is not asked about, and stays', async () => {

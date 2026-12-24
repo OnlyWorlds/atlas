@@ -32,6 +32,7 @@ import { BRING_IN_HASH, navigate } from '../core/router';
 import { requestPersistOnFirstBrowserWorld } from './world-parent';
 import { appWords } from '../core/app-words';
 import type { ToastManager } from '../ui/toast-manager';
+import { OpenHereError, sayOpenHere } from './folder-instead';
 import { showProblem } from '../ui/problem-fixes';
 import {
   openWorldFolder, isWorldFolder, isAtlasRootFolder, setupAtlasRoot, setupAtlasRootFrom,
@@ -47,7 +48,14 @@ type Toasts = Pick<ToastManager, 'info' | 'success' | 'error'>;
  * the sidebar). Returns true when the world became active.
  */
 export async function openPickedWorld(picked: FileSystemDirectoryHandle, toasts: Toasts, opts: { quiet?: boolean } = {}): Promise<boolean> {
-  const found = await openWorldFolder(picked);
+  let found: Awaited<ReturnType<typeof openWorldFolder>>;
+  try {
+    found = await openWorldFolder(picked);
+  } catch (err) {
+    if (!(err instanceof OpenHereError)) throw err;
+    sayOpenHere(err.row, toasts as ToastManager);
+    return false;
+  }
   if (!found) return false; // asked, and answered no
   const { worldId, already, from } = found;
   // The WORLD's name, not the folder's: it is the first

@@ -42,7 +42,7 @@ import { writeJsonAtomic, readJson, readJsonStrict, tryGetDir, isNotFound, isUnr
 import { FILE_MAX_DEPTH } from '../store/json-depth';
 import { getActiveStore, patchElementsFrom, setActiveStore } from '../core/active-store';
 import { withinDriveWait, whereFolderIs, type FolderIs } from './folder-away';
-import { askToOpenFromPicked, keptFolder, openFromPicked, openHereLine, putLinkBack, type Found } from './folder-instead';
+import { askToOpenFromPicked, keptFolder, openFromPicked, OpenHereError, putLinkBack, sayOpenHere, type Found } from './folder-instead';
 import { attachSyncEngine, refreshElementsAfterWrite } from '../sync/sync-attach';
 import { buildV2Adapter } from '../sync/make-online';
 import { initialDownloadAll, seedLinkedWorldMeta, type InitialDownloadProgress, type DownloadStop } from '../sync/initial-download';
@@ -264,12 +264,13 @@ export async function discoverWorldsInRoot(
     patchSlice('registry', next);
     imported++;
   }
+  const { toastManager } = await import('../ui/toast-manager');
   const lines: string[] = [];
   const found: Found[] = [];
   for (const [row, here] of elsewhere) {
     // Several folders of one world, a backup among them: the one with the known folder's own name, or none.
     const one = here.length === 1 ? here[0] : here.find(f => f.picked.name === row.folder.folder_name);
-    if (getState().active?.worldId === row.id) lines.push(openHereLine(row.name));
+    if (getState().active?.worldId === row.id) sayOpenHere(row, toastManager);
     else if (one) found.push(one);
     else lines.push(`More than one folder here holds "${row.name}". Open the one you want by itself.`);
   }
@@ -280,13 +281,16 @@ export async function discoverWorldsInRoot(
     try {
       const refused = await openFromPicked(taken);
       imported += taken.length - refused.length;
-      for (const { row, why } of refused) lines.push(`"${row.name}" stays as it was. ${because(why)}`);
+      for (const { row, why } of refused) {
+        if (why instanceof OpenHereError) sayOpenHere(row, toastManager);
+        else lines.push(`"${row.name}" stays as it was. ${because(why)}`);
+      }
     } catch (err) {
       lines.push(because(err));
     }
   }
   // Stays until it is closed: it can name several worlds, and stands beside what the door itself says.
-  if (lines.length > 0) (await import('../ui/toast-manager')).toastManager.show(lines.join(' '), 'info', 0, { sticky: true });
+  if (lines.length > 0) toastManager.show(lines.join(' '), 'info', 0, { sticky: true });
   console.info('[atlas-root] discover summary', { seen, imported, skippedDot, skippedNoWorldJson, skippedBadMeta, alreadyTrackedCount });
   return { imported };
 }
@@ -377,7 +381,7 @@ export async function openWorldFolder(
     const kept = await keptFolder(handleKey, picked);
     if (kept === 'none') await storeHandle(handleKey, picked);
     if (kept !== 'away') return { worldId: existing.id, already: true, ...(kept === 'there' ? { from: 'known' as const } : {}) };
-    if (getState().active?.worldId === existing.id) throw new PlainError(openHereLine(existing.name));
+    if (getState().active?.worldId === existing.id) throw new OpenHereError(existing);
     if (!askToOpenFromPicked([existing.name])) return null;
     const [refused] = await openFromPicked([{ row: existing, picked, pathHint: picked.name, worldJson: meta }]);
     if (refused) throw refused.why;
