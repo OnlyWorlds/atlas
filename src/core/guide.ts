@@ -20,6 +20,7 @@ import { getState } from './state';
 import { waitsOnPin } from './saves-online';
 import { isRoomElement } from './parlor-room';
 import { isProposed } from './review-mark';
+import { isKnownOf } from '../sync/known-of';
 import { linkIdsOf } from './link-ids';
 
 export type DotId = 'someone' | 'placed' | 'happened' | 'story' | 'copy';
@@ -281,10 +282,11 @@ export interface PlaceMemory {
 /**
  * The Location a Character made by hand is offered by name: the one last made or last given to
  * somebody by hand, whichever came later. With nothing by hand yet in this browser, or that one gone:
- * the world's one Location, else none, since a wrong first offer is worse than none.
+ * the world's one Location, else none, since a wrong first offer is worse than none. One this reader only
+ * knows of (a stub) is never offered.
  */
 export function locationToOffer(els: readonly Element[], memory: PlaceMemory): Element | null {
-  const locations = els.filter(e => e.type === 'location');
+  const locations = els.filter(e => e.type === 'location' && !isKnownOf(e));
   return locations.find(l => l.id === memory.last) ?? (locations.length === 1 ? locations[0] : null);
 }
 

@@ -363,6 +363,14 @@ describe('the choices and the names', () => {
     expect(locationToOffer([a, b], { last: a.id })?.id).toBe(a.id);
   });
 
+  it('a Location only known of is not offered, last used or the only one; one that is here is the twin', () => {
+    const stub = el('location', 'Rumoured keep', { known_of: true });
+    expect(locationToOffer([stub], {})).toBeNull();
+    expect(locationToOffer([stub], { last: stub.id })).toBeNull();
+    const here = el('location', 'Low Mill');
+    expect(locationToOffer([stub, here], {})?.id).toBe(here.id);
+  });
+
   it('only somebody made by hand, the newest of them; an arrival never', () => {
     const mine = el('character', 'Mine');
     const newer = el('character', 'Newer');
