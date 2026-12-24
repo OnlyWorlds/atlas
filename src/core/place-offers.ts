@@ -68,6 +68,11 @@ export function rememberGiven(worldId: string, location: string): void {
   if (placeMemory(worldId).last !== location) write(worldId, m => ({ ...m, last: location }));
 }
 
+/** A placing taken back: the Location last used is the one from before it, unless another came since. */
+export function forgetGiven(worldId: string, location: string, before: string | undefined): void {
+  if (placeMemory(worldId).last === location) write(worldId, m => ({ ...m, last: before }));
+}
+
 /** The × on the line: this one person stays without a Location, and nothing more. */
 export function leaveWithout(worldId: string, character: string): void {
   write(worldId, m => ({ ...m, skipped: added(m.skipped, character) }));

@@ -8,6 +8,7 @@ import type { Element, WorldRegistryEntry } from '../../src/core/types';
 import { getState, patchSlice } from '../../src/core/state';
 import { setActiveStore } from '../../src/core/active-store';
 import { guideNoteFocus, noteHand, reportGesture, resetGuideNoteForTests, setGuideHomeSeat } from '../../src/ui/guide-note';
+import { placeIn, resetJustNowForTests, undoJustNow } from '../../src/ui/home-grid-place';
 import { characterToOffer, locationToOffer, namesToSay } from '../../src/core/guide';
 import { placeMemory, rekeyPlaceMemory } from '../../src/core/place-offers';
 
@@ -64,6 +65,7 @@ const at = (e: Element) => (els().find(x => x.id === e.id) as { location?: unkno
 beforeEach(() => { n = 0; localStorage.clear(); });
 afterEach(() => {
   resetGuideNoteForTests();
+  resetJustNowForTests();
   setActiveStore(null);
   patchSlice('active', null);
   document.body.innerHTML = '';
@@ -276,6 +278,23 @@ describe('the outside read\'s findings', () => {
     note()!.querySelector('[data-note-action="open-place"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
     await new Promise(r => setTimeout(r, 0));
     expect(window.location.hash).not.toBe(at);
+  });
+
+  it('a placing on Home taken back does not decide the next offer; one that stands does', async () => {
+    world();
+    const church = make('location', 'Church');
+    make('location', 'Low Mill');
+    const ada = make('character', 'Ada');
+    close();
+    expect(await placeIn('w', ada.id, church.id)).toBe('wrote');
+    expect(placeMemory('w').last).toBe(church.id);
+    expect(await undoJustNow('w')).toBe('wrote');
+    make('character', 'Bram');
+    expect(acts()[0]).toBe('Place Bram at Low Mill');
+    close();
+    expect(await placeIn('w', ada.id, church.id)).toBe('wrote');
+    make('character', 'Cole');
+    expect(acts()[0]).toBe('Place Cole at Church');
   });
 
 });
