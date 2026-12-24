@@ -115,9 +115,11 @@ pub fn is_away(e: &io::Error) -> bool {
             | 121 // it did not answer in time
             | 433 // a device that does not exist
             | 1112 | 1167 // no disk in the drive; not connected
+            | 1117 // the device failed while it was asked: a disk pulled out (a bad place on one is 23)
             | 1201 | 1203 | 1222 // a remembered drive that is not connected; no network for this path; none at all
             | 1231 | 1232 | 1236 | 1256 // the network, the machine; the connection broken off; the machine is down
             | 1460 // it did not answer in time
+            | 2250 // this network connection does not exist
         )
     )
 }
@@ -242,11 +244,13 @@ mod tests {
             assert_eq!(named(Op::Remove, w(5)), "NotAllowedError");
             assert_eq!(named(Op::Stage, w(112)), "QuotaExceededError");
             // a drive that is away is no missing folder, whatever was asked of it
-            for code in [15, 20, 21, 51, 53, 55, 59, 64, 67, 121, 433, 1112, 1167, 1201, 1203, 1222, 1231, 1232, 1236, 1256, 1460] {
+            for code in [15, 20, 21, 51, 53, 55, 59, 64, 67, 121, 433, 1112, 1117, 1167, 1201, 1203, 1222, 1231, 1232, 1236, 1256, 1460, 2250] {
                 for op in [Op::Read, Op::Stage, Op::Commit, Op::Remove, Op::Create, Op::List] {
                     assert_eq!(named(op, w(code)), "UnreachableError", "{code}");
                 }
             }
+            // the share is there and wants a sign-in, or a disk has a bad place: neither is away
+            assert_eq!([named(Op::List, w(1326)), named(Op::Read, w(23))], ["UnknownError"; 2]);
             assert_eq!(map_io(Op::Remove, &w(5)).message, "The file or folder refused this operation (its attributes or access list).");
         }
         #[cfg(not(windows))]
