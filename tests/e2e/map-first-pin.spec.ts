@@ -51,6 +51,9 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
       await expect(put(page)).toBeVisible();
       await expect(pins(page)).toBeHidden(); // nothing to hide
       await expect(zones(page)).toBeHidden();
+      // One row of tools, at a phone's width too.
+      const tops = await page.locator('[data-map-tab-toolbar] > button:visible').evaluateAll(bs => bs.map(b => { const r = b.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); }));
+      expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(4);
       await frame('1-empty');
 
       await put(page).click();

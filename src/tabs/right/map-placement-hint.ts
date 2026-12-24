@@ -18,6 +18,7 @@ import { isNarrow, openDrawer } from '../../layout/narrow-layout';
 import { getState, patchSlice, subscribe } from '../../core/state';
 import { worldIsViewOnly } from '../../core/view-only';
 import { missingWords, nameOrUnnamed } from '../../core/type-words';
+import { forPointer } from '../../core/pointer';
 
 const BANNER_CLASS = 'atlas-map-placement-hint';
 
@@ -56,7 +57,7 @@ function renderBanner(name: string): void {
     container.appendChild(banner);
   }
   const text = banner.querySelector('.atlas-map-placement-hint-text');
-  if (text) text.textContent = `Click the map to place ${name}`;
+  if (text) text.textContent = `${forPointer('Click', 'Tap')} the map to place ${name}`;
 }
 
 function removeBanners(): void {

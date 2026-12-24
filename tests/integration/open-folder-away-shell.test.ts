@@ -121,3 +121,15 @@ it('the line goes with its world: another one opened does not stand under it', a
   await opened(ID.fen);
   expect([open(), lines()]).toEqual([ID.fen, []]);
 });
+
+it('Reload from disk says the same of it, also after the line was closed by hand', async () => {
+  const { reloadFromDisk } = await import('../../src/ui/command-palette');
+  await opened(ID.harrow);
+  shell.fail('Harrow', 'NotFoundError');
+  await reloadFromDisk();
+  expect([lines().length, said().length]).toEqual([1, 1]);
+  document.querySelector<HTMLElement>('#toast-container .ow-toast-close')!.click();
+  await until(() => lines().length === 0, 'the line closed');
+  await reloadFromDisk();
+  expect([lines().length, names()]).toEqual([1, ['Someone of Harrow']]);
+});

@@ -407,9 +407,15 @@ export async function lookAtFolder(opts: { force?: boolean } = {}): Promise<void
     };
     toastManager.show(
       `Atlas cannot find the folder of "${world.meta.name}" just now. It may be on a drive that is not connected, or have been moved. The world stays here as Atlas last read it, but nothing can be saved until the folder is back.`,
-      'error', 0, { dedupeKey, actions: [{ label: 'Look again', run: () => { untellAway(); void lookAtFolder({ force: true }); } }] },
+      'error', 0, { dedupeKey, actions: [{ label: 'Look again', run: () => void lookAgain() }] },
     );
   }
+}
+
+/** Asked for by name while the folder is away: looked at anew, and said anew also to somebody who closed the line. */
+export async function lookAgain(): Promise<void> {
+  untellAway();
+  await lookAtFolder({ force: true });
 }
 
 async function runPass(store: FolderStore, worldId: string, full: boolean): Promise<RescanOutcome> {

@@ -274,7 +274,7 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
       await ask.locator('[data-action="ask-whats-new"]').click();
       await expect(copied).toHaveCount(1);
       if (!reads) return;
-      const whole = await page.evaluate(() => navigator.clipboard.readText());
+      const whole = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n'); // Windows' own line ends
       const copy = JSON.parse(whole.slice(whole.indexOf('My world as it stands:\n') + 'My world as it stands:\n'.length));
       const osric = copy.elements.character.find((c: any) => c.name === 'Osric Pell');
       expect(osric.description).toBe('He mends the nets at night and tells nobody.');
@@ -286,7 +286,8 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
         Event: [{ name: 'The open landing', characters: ['Osric Pell', 'Thea Marsh'] }],
       }));
       await page.click('[data-action="load"]');
-      await page.click('[data-action="take-all"]');
+      await page.click('[data-action="left"]');
+      await pair(page, 'Osric Pell: description').locator('input').click();
       await page.click('[data-action="import"]');
       await expect.poll(async () => (await files(page))['character|Osric Pell'].description).toBe('He mends the nets by day now.');
       const after = await files(page);

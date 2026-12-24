@@ -48,7 +48,7 @@ export function buildPutLocation(): HTMLButtonElement {
   btn.type = 'button';
   btn.className = 'atlas-map-toolbar-btn atlas-map-put';
   btn.setAttribute('data-action', 'put-location');
-  btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">add_location</span><span>Put a Location here</span>';
+  btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">add_location</span><span>Put a Location<span class="atlas-map-put-here"> here</span></span>';
   btn.hidden = true;
   return btn;
 }
