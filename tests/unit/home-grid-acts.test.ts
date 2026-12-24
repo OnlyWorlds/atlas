@@ -208,6 +208,24 @@ describe('Tab while a square is held', () => {
     expect(drops).toEqual([['Mira', 'Founding']]);
   });
 
+  it('a double press whose first press placed opens nothing, though the grid was drawn anew between', () => {
+    const opened: string[] = [];
+    const open = (id: string) => { opened.push(id); };
+    const before = grid(squares);
+    const { drops } = acts(before, { open });
+    key(cell(before, 'Mira'), 'Enter');
+    cell(before, 'Harbour').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    expect(drops).toEqual([['Mira', 'Harbour']]);
+    before.remove();
+    const after = grid(squares);
+    acts(after, { open, targetsOf: () => [] }); // linked now, so no longer on offer
+    cell(after, 'Harbour').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    cell(after, 'Harbour').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
+    expect(opened).toEqual([]);
+    twice(cell(after, 'Founding'));
+    expect(opened).toEqual(['Founding']);
+  });
+
   it('whom the selected one is linked to is marked, and only the lines between them', () => {
     const host = grid([...squares, { id: 'Ilse', line: 1, pos: 0 }]);
     host.insertAdjacentHTML('afterbegin', '<svg><path data-ends="Ilse Mira"/><path data-ends="Ilse Founding"/><path data-ends="Harbour Mira"/></svg>');

@@ -51,6 +51,8 @@ let selected: { worldId: string; id: string } | null = null;
 /** A line target's first press: its promise said, the write waiting for a second press or Place. */
 let pending: { worldId: string; from: string; to: string } | null = null;
 let focusId: string | null = null;
+/** The first press of a pair said or wrote a link. Kept past the redraw a placing brings: the second press lands on the new grid. */
+let firstSpoke = false;
 let describedSeq = 0;
 
 export function selectedIn(worldId: string): string | null {
@@ -244,21 +246,20 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     if (ok) opts.drop(d.id, to!);
     else if (no) speak(no);
   };
-  /** What was selected when the first press of a double press came. */
-  let heldBefore: string | null = null;
   const onDouble = (e: MouseEvent): void => {
     const id = (e.target as HTMLElement).closest<HTMLElement>('[data-grid-id]')?.getAttribute('data-grid-id');
     if (!id || e.ctrlKey || e.metaKey) return;
-    if (heldBefore && heldBefore !== id && opts.targetsOf(heldBefore).includes(id)) return;
+    if (firstSpoke) return;
     opts.open(id);
   };
   const onClick = (e: MouseEvent): void => {
-    if (e.detail <= 1) heldBefore = selectedIn(opts.worldId);
     if (swallowClick) { swallowClick = false; return; }
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-grid-id]');
     if (!el || !host.contains(el)) { if (selectedIn(opts.worldId)) select(null); return; }
     const id = el.getAttribute('data-grid-id')!;
     focusId = id;
+    const held = selectedIn(opts.worldId);
+    if (e.detail <= 1) firstSpoke = !!held && held !== id && opts.targetsOf(held).includes(id);
     if (e.ctrlKey || e.metaKey) { opts.open(id); return; }
     press(id);
   };
@@ -345,4 +346,5 @@ export function resetGridActsForTests(): void {
   selected = null;
   pending = null;
   focusId = null;
+  firstSpoke = false;
 }
