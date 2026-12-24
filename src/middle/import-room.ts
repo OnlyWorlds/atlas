@@ -61,10 +61,11 @@ type Mode = 'new' | 'merge';
 const NO_ELEMENTS: Element[] = [];
 
 /**
- * Where the ways to convert notes with an AI are written up: the docs' AI
- *  page, not the toolkit repo (Titus, 2026-10-09); the bare form, as the URL contract and the docs write it (2026-10-09).
+ * Where the ways to bring notes in are written up, for somebody with a chat and no key: the docs' page on it, not
+ * the toolkit repo (Titus, 2026-10-09). The page for AI agents and keys stood here until 1.131.0, and sent a
+ * person with a chat away.
  */
-const OW_AI_DOCS_URL = 'https://docs.onlyworlds.com/docs/development/ai';
+const OW_NOTES_DOCS_URL = 'https://docs.onlyworlds.com/docs/tools/#bring-in-your-notes';
 
 /**
  * IE7: a minimal valid full-world export. Doubles as format documentation —
@@ -338,7 +339,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
         <p class="atlas-import-lead">Anything in the OnlyWorlds format comes in here: a world from onlyworlds.com, a world file (.owworld, or the .zip Atlas saves), loose elements, or JSON an AI assistant made from your notes. ${forPointer('Drop it or paste it', 'Choose it or paste it')}; you review it before it lands.</p>
         <div class="atlas-import-ai">
           <p class="atlas-import-ai-lead atlas-import-ask" data-role="ask" hidden>Has a chat gone on with <bdi data-role="ask-world"></bdi> since you saved it? <button type="button" class="atlas-btn-link" data-action="ask-whats-new">Copy the question for it</button> and paste it there. It tells the chat who is already here. Then paste its answer below.</p>
-          <p class="atlas-import-ai-lead">Notes not in the format yet? <button type="button" class="atlas-btn-link" data-action="convert-prompt">Copy our prompt</button> and give it to an AI assistant with your notes, then paste the JSON it returns below. The prompt carries every field (~${Math.max(1, Math.round(estimateTokens(buildConvertNotesPrompt()) / 1000))}k tokens) and asks the assistant to add nothing your notes do not say. <a class="atlas-btn-link" href="${OW_AI_DOCS_URL}" target="_blank" rel="noopener">More ways to convert</a>.</p>
+          <p class="atlas-import-ai-lead">Notes not in the format yet? <button type="button" class="atlas-btn-link" data-action="convert-prompt">Copy our prompt</button> and give it to an AI assistant with your notes, then paste the JSON it returns below. The prompt carries every field (~${Math.max(1, Math.round(estimateTokens(buildConvertNotesPrompt()) / 1000))}k tokens) and asks the assistant to add nothing your notes do not say. <a class="atlas-btn-link" href="${OW_NOTES_DOCS_URL}" target="_blank" rel="noopener">More ways to convert</a>.</p>
           ${agentLine}
         </div>
         <div class="atlas-import-drop" data-role="drop" tabindex="0" title="Drop or click to choose a .json file, or a world file (.owworld or .zip)">
