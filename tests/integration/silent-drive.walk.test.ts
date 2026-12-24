@@ -77,16 +77,22 @@ async function walk(seed: number): Promise<{ steps: string[]; wrong: string[] }>
   window.location.hash = '#/';
   const unmount = sidebar.mountWorldsBody({ content: document.getElementById('side')!, toasts });
 
-  const silent = new Set<number>(), pressed = new Set<string>(), picks: Array<Promise<unknown>> = [];
+  const silent = new Set<number>(), pressed = new Set<string>(), picks: Array<{ i: number; over: Promise<unknown> }> = [];
   let last: string | null = null;
   const press = (i: number, start = false): void => {
     last = ID[i];
     pressed.add(ID[i]);
     if (start) window.location.hash = `#/w/${ID[i]}`;
-    picks.push(sidebar.activateWorld(ID[i], toasts, start ? { silent: true, preserveSelection: true, permissionMode: 'query', sayLockHeld: true } : {}));
+    picks.push({ i, over: sidebar.activateWorld(ID[i], toasts, start ? { silent: true, preserveSelection: true, permissionMode: 'query', sayLockHeld: true } : {}) });
   };
-  /** Every open begun is over, those that only wait for a drive apart. */
-  const quiet = async (): Promise<void> => { for (let n = 0; n < 3; n++) { await chainAsItStands(); await sleep(2); } };
+  const inTime = async (what: Promise<unknown>, else_: string): Promise<void> => {
+    if (!await Promise.race([what.then(() => true), sleep(3_000).then(() => false)]) && !wrong.includes(else_)) wrong.push(else_);
+  };
+  /** Every open is over but those that wait for a silent drive. */
+  const quiet = async (): Promise<void> => {
+    await inTime(Promise.all(picks.filter(p => !silent.has(p.i)).map(p => p.over)), 'an open never ended');
+    for (let n = 0; n < 3; n++) { await inTime(chainAsItStands(), 'the chain is held'); await sleep(2); }
+  };
   const check = (when: string): void => {
     const id = open(), { data, registry } = getState();
     const no = (what: string): void => { wrong.push(`${what} (${when})`); };
@@ -104,7 +110,8 @@ async function walk(seed: number): Promise<{ steps: string[]; wrong: string[] }>
     if (id && !window.location.hash.includes(id)) no(`the address names another world than ${nameOf(id)}`);
     if (id && data.elements.length !== 1) no(`${nameOf(id)} shows ${data.elements.length} elements`);
     if (!pickPending() && (waitingDrive || lines.some(l => l.startsWith('Waiting for')))) no('said to wait, and nothing waits');
-    if (id && lines.some(l => l.includes(`"${nameOf(id)}"`))) no(`a line about ${nameOf(id)}, which is open: ${lines}`);
+    // the lines that stand until something ends them; others go by themselves
+    if (id && lines.some(l => l.includes(`"${nameOf(id)}"`) && /^(Waiting for|The drive that holds|Atlas cannot find)/.test(l))) no(`a line about ${nameOf(id)}, which is open: ${lines}`);
     if (last && id !== last && waitingDrive !== last && !lines.some(l => l.includes(`"${nameOf(last)}"`) || l.includes('opening this world'))) no(`the newest press, ${nameOf(last)}, has no word: ${lines}`);
   };
 
@@ -152,7 +159,7 @@ async function walk(seed: number): Promise<{ steps: string[]; wrong: string[] }>
   await quiet();
   settled('the silent ones still silent');
   shell.answerAll();
-  await Promise.all(picks);
+  silent.clear();
   await sleep(LINE + 30);
   await quiet();
   if (pickPending()) wrong.push('a pick never ended');
