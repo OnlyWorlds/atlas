@@ -7,15 +7,17 @@
  *
  * `silence(folder)`: from now on the folder's drive does not answer, not even with
  * an error. `answer(folder)` lets everything that waits go on, and `fail(folder)`
- * ends it, and whatever is asked after it, with an error. `waiting(folder)` counts the commands that wait: in the shell
- * each one holds a thread. `asked(folder)` lists the commands that reached it.
+ * ends it, and whatever is asked after it, with an error. `failLater(folder)`: each question ends in an error of
+ * its own after a while, as Windows ends one put to a machine that is off. `back(folder)`: new questions are
+ * answered, those that wait are not. `waiting(folder)` counts the commands that wait: in the shell each one
+ * holds a thread. `asked(folder)` lists the commands that reached it.
  */
 import { Blob, File } from 'node:buffer';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { FakeDirHandle, FakeFileHandle } from './fake-fs';
 
-interface Drive { silent: boolean; failing: { name: string; message: string } | null; waiting: Array<() => void>; asked: string[] }
+interface Drive { silent: boolean; failing: { name: string; message: string } | null; afterMs: number; waiting: Array<() => void>; asked: string[] }
 interface Entry { folder: string; handle: FakeDirHandle | FakeFileHandle }
 
 export class FakeShell {
@@ -31,7 +33,7 @@ export class FakeShell {
   folder(name: string): { dir: FakeDirHandle; vaultToken: string } {
     const dir = new FakeDirHandle(name);
     this.folders.set(name, dir);
-    this.drives.set(name, { silent: false, failing: null, waiting: [], asked: [] });
+    this.drives.set(name, { silent: false, failing: null, afterMs: 0, waiting: [], asked: [] });
     const vaultToken = `owv1.${++this.n}`;
     this.vault.set(vaultToken, this.token({ folder: name, handle: dir }));
     return { dir, vaultToken };
@@ -40,6 +42,10 @@ export class FakeShell {
   silence(folder: string): void { const d = this.drives.get(folder)!; d.silent = true; d.failing = null; }
   answer(folder: string): void { this.end(folder, null); }
   fail(folder: string, name: string, message = 'the drive says no'): void { this.end(folder, { name, message }); }
+  failLater(folder: string, name: string, ms: number): void { Object.assign(this.drives.get(folder)!, { silent: false, failing: { name, message: 'the drive says no' }, afterMs: ms }); }
+  back(folder: string): void { Object.assign(this.drives.get(folder)!, { silent: false, failing: null, afterMs: 0 }); }
+  /** Every drive answers, whatever a test left it at. */
+  answerAll(): void { for (const f of this.drives.keys()) this.answer(f); }
   waiting(folder: string): number { return this.drives.get(folder)!.waiting.length; }
   asked(folder: string): string[] { return this.drives.get(folder)!.asked; }
 
@@ -47,6 +53,7 @@ export class FakeShell {
     const d = this.drives.get(folder)!;
     d.silent = false;
     d.failing = failing;
+    d.afterMs = 0;
     for (const go of d.waiting.splice(0)) go();
   }
 
@@ -69,7 +76,9 @@ export class FakeShell {
     const d = this.drives.get(e.folder)!;
     d.asked.push(cmd);
     if (d.silent) await new Promise<void>(go => { d.waiting.push(go); });
-    if (d.failing) throw d.failing;
+    const { failing, afterMs } = d;
+    if (failing && afterMs) await new Promise<void>(go => { setTimeout(go, afterMs); });
+    if (failing) throw failing;
   }
 
   invoke = async (cmd: string, args: any = {}, opts?: { headers?: Record<string, string> }): Promise<unknown> => {

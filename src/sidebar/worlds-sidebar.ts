@@ -11,7 +11,7 @@
 import { hasFolderMode } from '../core/capabilities';
 import { isAtlasGrounded } from '../core/grounded';
 import { addWorldLabel, newWorldGlyph, openAddWorldChooser, runAddWorldAction, type AddWorldAction } from '../setup/world-doors';
-import { currentActivationGen, enqueueActivation } from '../core/activation-chain';
+import { currentActivationGen, enqueueActivation, pickPending } from '../core/activation-chain';
 import { waitForDrive, type DriveWait } from '../core/drive-first';
 import { awaitEviction, evictParkedStore, getActiveStore, parkStore, patchElementsFrom, setActiveStore, takeParkedStore } from '../core/active-store';
 import { escapeAttr, escapeText, installRowKeydownActivation } from '../core/dom-utils';
@@ -30,7 +30,7 @@ import { getState, patchSlice, subscribe } from '../core/state';
 import { deleteWorldEntry, effectiveSyncPaused, saveRegistry, setActiveWorld, setFavorite, setWorldPaused, storedRegistry, updateWorldEntry } from '../registry/registry';
 import { ELockHeld, FsFolderStore } from '../store/folder-store-fs';
 import { isUnreachableError } from '../store/fs-utils';
-import { folderIsBack, isFolderMissing, sayFolderAway, whereFolderIs } from '../setup/folder-away';
+import { isFolderMissing, sayFolderAway, untellFolder, whereFolderIs } from '../setup/folder-away';
 import { isPlainError } from '../core/plain-error';
 import { deleteHandle, ensureWritable, queryWritable } from '../store/handle-vault';
 import { copyChip, copyLine, copyNamesShared } from '../core/world-copy';
@@ -824,6 +824,12 @@ interface OpenExits {
   opened?: FsFolderStore;
 }
 
+/** A press on a line about a world that did not open. Its address still named (the start's), the element or room in it opens too. */
+function openAgain(worldId: string, toasts: ToastManager): void {
+  const preserveSelection = getState().active === null && parseHash(window.location.hash).worldId === worldId;
+  void activateWorld(worldId, toasts, { preserveSelection });
+}
+
 export async function activateWorld(
   worldId: string,
   toasts: ToastManager,
@@ -832,14 +838,23 @@ export async function activateWorld(
   // Read as the open is asked for, before it waits its turn on the chain (the
   // boot's open waits for the reconciliation): where the boot's open started.
   const startHash = window.location.hash;
+  if (!opts.silent) untellFolder(worldId); // pressed again: what was said of its folder is asked anew
   // The app asks a folder's drive first, before the open takes its turn: one that never answers then keeps no
   // other world shut, and the world somebody is in stays as it is (core/drive-first.ts).
   let drive: DriveWait | undefined;
-  const asked = import.meta.env.VITE_ATLAS_SHELL && getState().active?.worldId !== worldId
+  // The world somebody is in is asked too while another one opens: it is being left.
+  const asked = import.meta.env.VITE_ATLAS_SHELL && (getState().active?.worldId !== worldId || pickPending())
     ? getState().registry.worlds.find(w => w.id === worldId && !isBrowserWorld(w)) : undefined;
   const first = asked && ((): Promise<boolean> => {
-    drive = waitForDrive(asked, toasts, () => { void activateWorld(worldId, toasts); });
-    return drive.ready.then(go => { if (!go) opts.onPassed?.(); return go; });
+    drive = waitForDrive(asked, toasts, () => openAgain(worldId, toasts), (err, late) => {
+      console.warn('[atlas] the pressed world gave no answer:', err); // raw-error-ok: a console record
+      opts.onUnread?.();
+      // A line has said that the drive is waited for, so its end is said too, in a silent open as well.
+      if (opts.silent && !opts.sayLockHeld && !late) return;
+      if (isUnreachableError(err)) sayFolderAway(asked, 'unreachable', toasts, () => openAgain(worldId, toasts));
+      else showProblem(err, { doing: 'opening this world', worldId, toasts, alwaysRetry: true, retry: () => openAgain(worldId, toasts) });
+    });
+    return drive.ready.then(as => { if (as === 'passed') opts.onPassed?.(); return as === 'go'; });
   });
   return enqueueActivation(async (gen) => {
     const wanted = drive?.begin() ?? true;
@@ -1215,7 +1230,7 @@ async function doActivateWorld(
         console.warn(`[worlds-sidebar] the world's folder is ${is}`, err); // raw-error-ok: a console record
         evictParkedStore(worldId);
         opts.onUnread?.(); // Try again needs the row
-        if (!silent || opts.sayLockHeld) sayFolderAway(entry, is, toasts, () => { void activateWorld(worldId, toasts); });
+        if (!silent || opts.sayLockHeld) sayFolderAway(entry, is, toasts, () => openAgain(worldId, toasts));
         await giveBack();
         return false;
       }
@@ -1363,7 +1378,7 @@ async function doActivateWorld(
   // `active` beside the store, before any other patch: a subscriber pairs the two, and a note of the prior
   // world changed while this one opened would otherwise be saved into this one's folder (world-prefs.ts).
   patchSlice('active', { worldId, meta, opened: true });
-  folderIsBack(worldId);
+  untellFolder(worldId);
   const nextRegistry = setActiveWorld(getState().registry, worldId);
   saveRegistry(nextRegistry);
   patchSlice('registry', nextRegistry);

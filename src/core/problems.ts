@@ -367,8 +367,8 @@ export function problemFor(err: unknown, opts: ProblemOpts = {}): Problem {
   const doing = opts.doing?.trim() || DEFAULT_DOING;
   const classified = classifyError(err);
   // An uncaught clipboard or storage refusal is not the open
-  // world's folder.
-  const kind: ProblemKind = opts.unexpected && classified.startsWith('disk-') ? 'bug' : classified;
+  // world's folder. Only a drive that is away says itself what it is.
+  const kind: ProblemKind = opts.unexpected && classified.startsWith('disk-') && classified !== 'disk-unreachable' ? 'bug' : classified;
   const where = opts.where ?? activeWhere();
   // Allow access asks for a folder: never for a picked folder's refusal, and
   // never in this browser, whose storage has no permission to grant.

@@ -6,12 +6,15 @@
  * whatever asks it waits.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setFakeFsJitter } from '../fixtures/fake-fs';
 import { FakeShell, installFakeShell } from '../fixtures/fake-shell';
 import { clearParkedStores, getActiveStore, setActiveStore } from '../../src/core/active-store';
-import { getState, patchSlice } from '../../src/core/state';
+import { getState, patchSlice, subscribe } from '../../src/core/state';
+import { driveAnswersWithin, setDriveWaitsForTests } from '../../src/core/drive-first';
 import { defaultRegistry } from '../../src/core/types';
 import { HANDLE_VAULT_DB, HANDLE_VAULT_STORE } from '../../src/core/constants';
 import { idbPut, openDb } from '../../src/store/idb';
+import { deleteHandle } from '../../src/store/handle-vault';
 import { ToastManager } from '../../src/ui/toast-manager';
 
 type Sidebar = typeof import('../../src/sidebar/worlds-sidebar');
@@ -79,7 +82,12 @@ beforeEach(async () => {
 
 afterEach(async () => {
   // Nothing a test left waiting outlives it on the one chain.
-  for (const f of ['Harrow', 'Marshland', 'Fen']) shell.answer(f);
+  vi.restoreAllMocks();
+  setDriveWaitsForTests(null);
+  setFakeFsJitter(null);
+  shell.answerAll();
+  await sleep(5);
+  clearParkedStores(); // opened cold: a world taken back looks at its folder in the background, into the next test
   await activateWorld(ID.harrow, toasts);
   unmount();
   vi.unstubAllEnvs();
@@ -285,7 +293,180 @@ describe('a drive that answers', () => {
   });
 });
 
+const AWAY = 'The drive that holds "Marshland" cannot be reached. The world stays on your list.';
+const button = (label: string): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>('.ow-toast-action')].find(b => b.textContent === label);
+
+describe('a drive that ends in an error', () => {
+  // The line after a sixth of a second here, not after two seconds.
+  beforeEach(() => { setDriveWaitsForTests({ mark: 20, line: 150 }); });
+
+  it('after the line has stood: said as what it is, never as an answer, and again at each try', async () => {
+    await activateWorld(ID.harrow, toasts);
+    const was = window.location.hash;
+    shell.failLater('Marshland', 'UnreachableError', 250);
+    const passed = vi.fn(), unread = vi.fn();
+    const seen: string[] = [];
+    const watch = new MutationObserver(() => { seen.push(...said()); });
+    watch.observe(document.getElementById('toast-container')!, { childList: true });
+    expect(await within(activateWorld(ID.marsh, toasts, { onPassed: passed, onUnread: unread }))).toBe(false);
+    expect([passed.mock.calls.length, unread.mock.calls.length]).toEqual([0, 1]);
+    expect(said()).toEqual([AWAY]);
+    button('Try again')!.click();
+    await until(() => said().includes(WAITING), 'asked again');
+    expect(said()).toEqual([WAITING]);
+    await until(() => said().includes(AWAY), 'said again');
+    watch.disconnect();
+    expect([...new Set(seen)].sort()).toEqual([AWAY, WAITING].sort());
+    expect([open(), window.location.hash, names()]).toEqual([ID.harrow, was, ['Someone of Harrow']]);
+    expect(shell.asked('Marshland')).toEqual(['fs_child', 'fs_child']); // never by an open
+    expect(row(ID.marsh).textContent).not.toContain('opening…');
+  });
+
+  it('an error with no name of its own is said as every failed open is, with its retry', async () => {
+    await activateWorld(ID.harrow, toasts);
+    shell.failLater('Marshland', 'UnknownError', 250);
+    expect(await within(activateWorld(ID.marsh, toasts))).toBe(false);
+    expect(said()).toHaveLength(1);
+    expect(said()[0]).toMatch(/opening this world/);
+    expect(button('Retry now')).toBeTruthy();
+    expect(open()).toBe(ID.harrow);
+    expect(shell.asked('Marshland')).toEqual(['fs_child']);
+  });
+
+  it('at the start, with nothing open: it says so, and another world opens at once', async () => {
+    shell.failLater('Marshland', 'UnreachableError', 250);
+    expect(await within(start(ID.marsh))).toBe(false);
+    expect(said()).toEqual([AWAY]);
+    expect(shell.asked('Marshland')).toEqual(['fs_child']);
+    expect(getState().registry.worlds).toHaveLength(3);
+    // its drive now takes for ever: nobody asks it
+    shell.silence('Marshland');
+    expect(await within(activateWorld(ID.fen, toasts), 1000)).toBe(true);
+  });
+
+  it('a drive that is away says so at once, and the world somebody is in is not left for it', async () => {
+    await activateWorld(ID.harrow, toasts);
+    shell.fail('Marshland', 'UnreachableError');
+    const lists: number[] = [];
+    const stop = subscribe(() => { lists.push(getState().data.elements.length); });
+    expect(await activateWorld(ID.marsh, toasts)).toBe(false);
+    stop();
+    expect(said()).toEqual([AWAY]);
+    expect(lists).not.toContain(0);
+    expect(shell.asked('Marshland')).toEqual(['fs_child']);
+  });
+
+  it('at the start, Try again opens the place the address names, and a press on the row takes the line down', async () => {
+    shell.fail('Marshland', 'UnreachableError');
+    window.location.hash = `#/w/${ID.marsh}/element/x`;
+    patchSlice('ui', { ...getState().ui, selectedElementId: 'x' });
+    await activateWorld(ID.marsh, toasts, { silent: true, preserveSelection: true, permissionMode: 'query', sayLockHeld: true });
+    expect(said()).toEqual([AWAY]);
+    shell.silence('Marshland');
+    press(ID.marsh);
+    expect(said()).toEqual([]);
+    shell.fail('Marshland', 'UnreachableError');
+    await until(() => said().includes(AWAY), 'said again');
+    shell.answer('Marshland');
+    button('Try again')!.click();
+    await until(() => open() === ID.marsh, 'it opens');
+    expect([getState().ui.selectedElementId, window.location.hash]).toEqual(['x', `#/w/${ID.marsh}/element/x`]);
+    patchSlice('ui', { ...getState().ui, selectedElementId: null });
+  });
+
+  it('says nothing once another world was picked', async () => {
+    shell.failLater('Marshland', 'UnreachableError', 250);
+    const p = activateWorld(ID.marsh, toasts);
+    await sleep(20);
+    await activateWorld(ID.fen, toasts);
+    expect(await within(p)).toBe(false);
+    await sleep(300);
+    expect(said()).toEqual([]);
+  });
+
+  it('a home folder whose drive is away has not answered: what waits for it on the chain waits on', async () => {
+    const drive = async (name: string) => driveAnswersWithin('home', async () => ({ getFileHandle: async () => { throw Object.assign(new Error('x'), { name }); } }) as never, 500);
+    expect(await drive('UnreachableError')).toBe(false);
+    expect(await drive('NotFoundError')).toBe(true);
+  });
+});
+
+describe('the questions at a drive that does not answer', () => {
+  const thrice = async (): Promise<void> => {
+    await activateWorld(ID.harrow, toasts);
+    shell.silence('Marshland');
+    for (let i = 0; i < 3; i++) { void activateWorld(ID.marsh, toasts); await sleep(20); }
+    expect(shell.waiting('Marshland')).toBe(3);
+  };
+
+  it('a copy of the world in another folder is asked for itself, and opens', async () => {
+    await thrice();
+    const reg = getState().registry;
+    patchSlice('registry', { ...reg, worlds: reg.worlds.filter(w => w.id !== ID.marsh) });
+    await deleteHandle(`world-${ID.marsh}`);
+    const { dir, vaultToken } = shell.folder('Backup');
+    dir.put('world.json', JSON.stringify({ id: ID.marsh, name: 'Marshland' }));
+    const picked = await (window as unknown as { __owShell: { vault: { rebuild(t: string): Promise<FileSystemDirectoryHandle> } } }).__owShell.vault.rebuild(vaultToken);
+    const { openPickedWorld } = await import('../../src/setup/world-doors');
+    expect(await within(openPickedWorld(picked, toasts, { quiet: true }))).toBe(true);
+    expect(getState().active?.meta.name).toBe('Marshland');
+    expect(getState().registry.worlds.find(w => w.id === open())?.folder.folder_name).toBe('Backup');
+  });
+
+  it('a drive that is back while the old questions wait on is asked once more, ten seconds after the newest', async () => {
+    await thrice();
+    shell.back('Marshland');
+    void activateWorld(ID.marsh, toasts);
+    await sleep(100);
+    expect(open()).toBe(ID.harrow);
+    const now = Date.now.bind(Date);
+    vi.spyOn(Date, 'now').mockImplementation(() => now() + 11_000);
+    expect(await within(activateWorld(ID.marsh, toasts))).toBe(true);
+    expect(open()).toBe(ID.marsh);
+  });
+});
+
 describe('what a waiting pick gives way to, and what it does not', () => {
+  it('the offer stays when the world pressed before it comes to be open after it', async () => {
+    setDriveWaitsForTests({ mark: 20, line: 150 });
+    await activateWorld(ID.harrow, toasts);
+    const { enqueueActivationTask } = await import('../../src/core/activation-chain');
+    let land = (): void => {};
+    const older = enqueueActivationTask(async () => {
+      await new Promise<void>(r => { land = r; });
+      patchSlice('active', { worldId: ID.fen, meta: { id: ID.fen, name: 'Fen' }, opened: true } as never);
+    });
+    shell.silence('Marshland');
+    const p = activateWorld(ID.marsh, toasts);
+    await until(() => said().includes(WAITING), 'the line');
+    shell.answer('Marshland');
+    expect(await within(p)).toBe(false);
+    const offered = ['The drive that holds "Marshland" answered.'];
+    expect(said()).toEqual(offered);
+    land();
+    await older;
+    await sleep(30);
+    expect([open(), said()]).toEqual([ID.fen, offered]);
+    // a world that comes to be open after that by a way of its own is newer word
+    await enqueueActivationTask(async () => { patchSlice('active', { worldId: ID.harrow, meta: { id: ID.harrow, name: 'Harrow' }, opened: true } as never); });
+    expect(said()).toEqual([]);
+  });
+
+  it('the world somebody is leaving, its drive silent, pressed again while the next one opens: other worlds still open', async () => {
+    await activateWorld(ID.harrow, toasts);
+    shell.silence('Harrow');
+    setFakeFsJitter(() => sleep(2)); // the next one opens in a moment, not at once
+    const next = activateWorld(ID.fen, toasts);
+    await until(() => getState().data.loading === true, 'the next one opening');
+    expect(open()).toBe(ID.harrow);
+    void activateWorld(ID.harrow, toasts);
+    await within(next);
+    setFakeFsJitter(null);
+    expect(await within(activateWorld(ID.marsh, toasts))).toBe(true);
+    expect(open()).toBe(ID.marsh);
+  });
+
+
   it('a world made or downloaded meanwhile keeps the screen when the drive answers', async () => {
     shell.silence('Marshland');
     const silent = activateWorld(ID.marsh, toasts);
@@ -364,6 +545,19 @@ describe('what a waiting pick gives way to, and what it does not', () => {
     expect(names()).toEqual(['Someone of Harrow']);
   });
 
+  it('the world somebody is in, pressed again, is there: what its own silent drive comes to later says nothing', async () => {
+    setDriveWaitsForTests({ mark: 20, line: 150 });
+    await activateWorld(ID.harrow, toasts);
+    for (const f of ['Marshland', 'Harrow']) shell.silence(f);
+    void activateWorld(ID.marsh, toasts);
+    await sleep(20);
+    expect(await within(activateWorld(ID.harrow, toasts), 500)).toBe(true);
+    await sleep(200);
+    shell.fail('Harrow', 'UnreachableError');
+    await sleep(30);
+    expect([open(), said(), getState().waitingDrive]).toEqual([ID.harrow, [], null]);
+  });
+
   it('says it was passed, never that it failed', async () => {
     shell.silence('Marshland');
     const passed = vi.fn(), unread = vi.fn();
@@ -383,15 +577,57 @@ describe('the flows round an open', () => {
     dir.put('world.json', JSON.stringify({ id: '0190aaaa-0000-7000-8000-000000000009', name: 'Added' }));
     const picked = await (window as unknown as { __owShell: { vault: { rebuild(t: string): Promise<FileSystemDirectoryHandle> } } }).__owShell.vault.rebuild(vaultToken);
     const reg = getState().registry;
+    // Silent from the moment it is on the list: a moment later its open may have been answered, and begun.
+    const stop = subscribe(() => { if (getState().registry.worlds.length > reg.worlds.length) { stop(); shell.silence('Added'); } });
     const p = openPickedWorld(picked, toasts, { quiet: true });
-    await until(() => getState().registry.worlds.length === reg.worlds.length + 1, 'on the list');
-    shell.silence('Added');
-    await sleep(0);
+    await until(() => shell.waiting('Added') > 0, 'its drive asked');
     await activateWorld(ID.fen, toasts);
     await within(p);
     shell.answer('Added');
     expect(getState().registry.worlds.map(w => w.name)).toContain('Added');
     expect(said()).toEqual([]);
+  });
+
+  it('a link waits for the work already on the chain, and for a silent drive two seconds at most', async () => {
+    const { runOpenLink } = await import('../../src/setup/open-door');
+    const { enqueueActivationTask } = await import('../../src/core/activation-chain');
+    const reg = getState().registry;
+    const linked = { ...reg, worlds: reg.worlds.map(w => (w.id === ID.fen ? { ...w, former_api_world_id: ID.fen } : w)) };
+    // the start's reconciliation brings the row back that the link names
+    patchSlice('registry', { ...reg, worlds: reg.worlds.filter(w => w.id !== ID.fen) });
+    void enqueueActivationTask(async () => { await sleep(50); patchSlice('registry', linked as never); });
+    shell.silence('Marshland');
+    void start(ID.marsh);
+    const link = runOpenLink(ID.fen, toasts);
+    await sleep(500);
+    expect(open()).toBeNull();
+    expect(await within(link.then(() => 'done'), 3000)).toBe('done');
+    expect(open()).toBe(ID.fen);
+  });
+
+  it('a link to a world whose drive is silent asks nothing more once another world was picked', async () => {
+    const { runOpenLink } = await import('../../src/setup/open-door');
+    const reg = getState().registry;
+    patchSlice('registry', { ...reg, worlds: reg.worlds.map(w => (w.id === ID.marsh ? { ...w, former_api_world_id: ID.marsh } : w)) } as never);
+    shell.silence('Marshland');
+    const link = runOpenLink(ID.marsh, toasts);
+    await until(() => shell.waiting('Marshland') > 0, 'its drive asked');
+    press(ID.fen);
+    expect(await within(link.then(() => 'done'))).toBe('done');
+    await until(() => open() === ID.fen, 'the pressed world open');
+    expect(said()).toEqual([]);
+  });
+
+  it('back from the sign-in, Make online waits for the drive of the world it was pressed in', async () => {
+    const { applySignInOutcome } = await import('../../src/setup/sign-in-return');
+    shell.silence('Marshland');
+    void start(ID.marsh);
+    const back = applySignInOutcome({ ok: false, cancelled: true, started: true, resume: { hash: `#/w/${ID.marsh}`, door: 'make-online' } } as never, toasts);
+    await sleep(100);
+    expect(document.querySelector('[data-modal="make-online"]')).toBeNull();
+    shell.answer('Marshland');
+    await within(back);
+    expect(document.querySelector('[data-modal="make-online"]')).toBeTruthy();
   });
 
   it('the sidebar shows the list at the start while the restored drive is silent, whatever it showed last', async () => {
@@ -460,6 +696,32 @@ describe('what a person sees while a drive is waited for', () => {
     await until(() => open() === ID.marsh && names().length === 1, 'it opens');
     expect(said()).toEqual([]);
     expect(row(ID.marsh).textContent).not.toContain('opening…');
+  });
+
+  it('the line closed by hand comes back when the world is pressed again', async () => {
+    setDriveWaitsForTests({ mark: 20, line: 150 });
+    shell.silence('Marshland');
+    press(ID.marsh);
+    await until(() => said().includes(WAITING), 'the line');
+    document.querySelector<HTMLElement>('.ow-toast-close')!.click();
+    expect(said()).toEqual([]);
+    press(ID.marsh);
+    await until(() => said().includes(WAITING), 'the line again', 100);
+  });
+
+  it('with nothing open, a late answer opens the world by itself, but not over what somebody typed meanwhile', async () => {
+    setDriveWaitsForTests({ mark: 20, line: 150 });
+    const field = document.body.appendChild(document.createElement('textarea'));
+    shell.silence('Marshland');
+    const restored = start(ID.marsh);
+    field.value = 'half a page';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await until(() => said().includes(WAITING), 'the line');
+    shell.answer('Marshland');
+    expect(await within(restored)).toBe(false);
+    expect([open(), said()]).toEqual([null, ['The drive that holds "Marshland" answered.']]);
+    button('Open it')!.click();
+    await until(() => open() === ID.marsh, 'opened by the press');
   });
 
   it('both go at once when another world is picked', async () => {

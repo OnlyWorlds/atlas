@@ -128,6 +128,25 @@ describe('a world whose drive is away', () => {
   });
 });
 
+describe('the open world, its drive gone away', () => {
+  it('keeps its elements on the screen, and the look at the folder says why it found nothing', async () => {
+    const { rescanNow } = await import('../../src/core/live-folder');
+    const { __resetUnexpectedErrors, reportUnexpected } = await import('../../src/ui/unexpected-errors');
+    const { toastManager } = await import('../../src/ui/toast-manager');
+    await activateWorld(ID.marsh, toasts);
+    const { getActiveStore, patchElementsFrom } = await import('../../src/core/active-store');
+    await getActiveStore()!.createElement('character', { name: 'Someone' });
+    patchElementsFrom(getActiveStore()!, await getActiveStore()!.listElements());
+    shell.fail('Marshland', 'UnreachableError');
+    const err = await rescanNow({ force: true }).then(() => null, e => e as unknown);
+    expect(getState().data.elements.map(e => e.name)).toEqual(['Someone']);
+    toastManager.init();
+    __resetUnexpectedErrors();
+    expect(reportUnexpected(err)).toBe(true); // what a pass nobody waits for comes to
+    expect(said()).toEqual(["The drive that holds this world's folder cannot be reached, so Atlas could not finish working in the background. Connect it, then try again."]);
+  });
+});
+
 describe('a world whose folder is not there', () => {
   it('stays on the list, and only the person takes it off, asked once; no file is touched', async () => {
     const was = listed(ID.marsh);

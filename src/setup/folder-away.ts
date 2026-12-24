@@ -48,7 +48,7 @@ const told = new Map<string, ToastManager>();
 /** Say why the world stays closed, with Try again (`open`) and, where its folder was not found, the way off the list. */
 export function sayFolderAway(entry: WorldRegistryEntry, is: Exclude<FolderIs, 'there'>, toasts: ToastManager, open: () => void): void {
   const { id, name } = entry;
-  folderIsBack(id);
+  untellFolder(id);
   told.set(id, toasts);
   const line = is === 'unreachable' ? appWords('open.driveAway', { name })
     : import.meta.env.VITE_ATLAS_SHELL ? appWords('open.folderMissing', { name })
@@ -62,8 +62,8 @@ export function sayFolderAway(entry: WorldRegistryEntry, is: Exclude<FolderIs, '
   });
 }
 
-/** The world is open: what was said of its folder is over. */
-export function folderIsBack(worldId: string): void {
+/** What was said of the world's folder is over: it is open, or pressed again. */
+export function untellFolder(worldId: string): void {
   told.get(worldId)?.dismiss(lineKey(worldId));
   told.delete(worldId);
 }

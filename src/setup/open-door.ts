@@ -300,7 +300,7 @@ async function openEntryHere(here: WorldRegistryEntry, toasts: ToastManager, sai
       return true;
     }
     if (passed) return true; // another world was picked while this one's drive was waited for: that is the answer
-    // Its folder gone, the registry forgot it: the account's copy is the way back.
+    // Taken off the list meanwhile: the account's copy is the way back. A folder that cannot be found keeps its row.
     if (!getState().registry.worlds.some(w => w.id === here.id)) return false;
   }
   // The click opens it, or says in its own words why it cannot (a cleared
