@@ -30,6 +30,7 @@ const CASES: [string, unknown, ProblemKind][] = [
   ['NotAllowedError', dom('NotAllowedError'), 'disk-permission'],
   ['SecurityError', dom('SecurityError'), 'disk-permission'],
   ['NotFoundError', dom('NotFoundError'), 'disk-missing'],
+  ['UnreachableError', dom('UnreachableError'), 'disk-unreachable'],
   ['QuotaExceededError', dom('QuotaExceededError'), 'disk-full'],
   ['AbortError', dom('AbortError'), 'cancelled'],
   ['another DOMException', dom('DataError'), 'bug'],

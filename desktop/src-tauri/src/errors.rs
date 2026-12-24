@@ -20,6 +20,11 @@ impl FsError {
     pub fn not_found() -> Self {
         Self::new("NotFoundError", "A requested file or directory could not be found at the time an operation was processed.")
     }
+    /// The drive, share or machine a folder is on is not there, or does not answer. Never `not_found`, by
+    /// which the page reads that a file or folder is gone. A name of the app's own: Chrome has none.
+    pub fn unreachable() -> Self {
+        Self::new("UnreachableError", "The drive this folder is on cannot be reached.")
+    }
     pub fn type_mismatch() -> Self {
         Self::new("TypeMismatchError", "The path supplied exists, but was not an entry of requested type.")
     }
@@ -97,6 +102,36 @@ pub fn is_hold(_code: i32) -> bool {
     false
 }
 
+/// Is it the drive that is away, by the failure's own code? 2 and 3 are said of a missing file and of a
+/// drive letter nobody has alike: there the folder's root is asked (`grants::drive_away`).
+#[cfg(windows)]
+pub fn is_away(e: &io::Error) -> bool {
+    matches!(
+        e.raw_os_error(),
+        Some(
+            15 // no such drive
+            | 20 | 21 // no such device; not ready (no disk in it)
+            | 51 | 53 | 55 | 59 | 64 | 67 // the machine, its path, its share or the connection to it
+            | 121 // it did not answer in time
+            | 433 // a device that does not exist
+            | 1112 | 1167 // no disk in the drive; not connected
+            | 1201 | 1203 | 1222 // a remembered drive that is not connected; no network for this path; none at all
+            | 1231 | 1232 | 1236 | 1256 // the network, the machine; the connection broken off; the machine is down
+            | 1460 // it did not answer in time
+        )
+    )
+}
+/// Off Windows an unplugged disk is a folder that is empty or missing: `grants::drive_away` looks.
+#[cfg(not(windows))]
+pub fn is_away(e: &io::Error) -> bool {
+    let code = e.raw_os_error().unwrap_or(-1);
+    #[cfg(target_os = "linux")]
+    if code == libc::ENOMEDIUM {
+        return true;
+    }
+    [libc::ENODEV, libc::ENXIO, libc::ENOTCONN, libc::ESTALE, libc::ETIMEDOUT, libc::EHOSTDOWN, libc::EHOSTUNREACH, libc::ENETDOWN, libc::ENETUNREACH].contains(&code)
+}
+
 #[cfg(windows)]
 fn is_not_found(e: &io::Error, code: i32) -> bool {
     code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND || e.kind() == io::ErrorKind::NotFound
@@ -143,6 +178,10 @@ const REFUSED: &str = "The file or folder refused this operation (its permission
 
 pub fn map_io(op: Op, e: &io::Error) -> FsError {
     let code = e.raw_os_error().unwrap_or(-1);
+    // first: Rust names 53 and 67 `NotFound`
+    if is_away(e) {
+        return FsError::unreachable();
+    }
     if is_not_found(e, code) {
         return FsError::not_found();
     }
@@ -202,6 +241,12 @@ mod tests {
             assert_eq!(named(Op::Remove, w(145)), "InvalidModificationError");
             assert_eq!(named(Op::Remove, w(5)), "NotAllowedError");
             assert_eq!(named(Op::Stage, w(112)), "QuotaExceededError");
+            // a drive that is away is no missing folder, whatever was asked of it
+            for code in [15, 20, 21, 51, 53, 55, 59, 64, 67, 121, 433, 1112, 1167, 1201, 1203, 1222, 1231, 1232, 1236, 1256, 1460] {
+                for op in [Op::Read, Op::Stage, Op::Commit, Op::Remove, Op::Create, Op::List] {
+                    assert_eq!(named(op, w(code)), "UnreachableError", "{code}");
+                }
+            }
             assert_eq!(map_io(Op::Remove, &w(5)).message, "The file or folder refused this operation (its attributes or access list).");
         }
         #[cfg(not(windows))]
@@ -216,6 +261,9 @@ mod tests {
             assert_eq!(named(Op::Stage, u(libc::ENOSPC)), "QuotaExceededError");
             assert_eq!(named(Op::Stage, u(libc::EDQUOT)), "QuotaExceededError");
             assert_eq!(map_io(Op::Remove, &u(libc::EACCES)).message, "The file or folder refused this operation (its permissions).");
+            for code in [libc::ENODEV, libc::ENXIO, libc::ENOTCONN, libc::ESTALE, libc::ETIMEDOUT, libc::EHOSTDOWN, libc::EHOSTUNREACH, libc::ENETDOWN, libc::ENETUNREACH] {
+                assert_eq!(named(Op::List, u(code)), "UnreachableError", "{code}");
+            }
             // Windows's refusal and hold codes mean other things here: never a refusal, never busy
             for op in [Op::Read, Op::Stage, Op::Commit, Op::Remove] {
                 assert_eq!(named(op, u(libc::EIO)), "UnknownError", "EIO is 5");

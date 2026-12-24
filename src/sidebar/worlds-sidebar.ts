@@ -29,6 +29,8 @@ import {
 import { getState, patchSlice, subscribe } from '../core/state';
 import { deleteWorldEntry, effectiveSyncPaused, saveRegistry, setActiveWorld, setFavorite, setWorldPaused, storedRegistry, updateWorldEntry } from '../registry/registry';
 import { ELockHeld, FsFolderStore } from '../store/folder-store-fs';
+import { isUnreachableError } from '../store/fs-utils';
+import { folderIsBack, isFolderMissing, sayFolderAway, whereFolderIs } from '../setup/folder-away';
 import { isPlainError } from '../core/plain-error';
 import { deleteHandle, ensureWritable, queryWritable } from '../store/handle-vault';
 import { copyChip, copyLine, copyNamesShared } from '../core/world-copy';
@@ -716,11 +718,12 @@ export interface ActivateWorldOpts {
   permissionMode?: 'request' | 'query';
   /**
    * With `silent`: a world held by a live Atlas page is still said, with no
-   * take-over offered (the open from the address at startup, which would
-   * otherwise leave "No world open." with no word).
+   * take-over offered, and so is a folder that cannot be reached (the open
+   * from the address at startup, which would otherwise leave "No world open."
+   * with no word).
    */
   sayLockHeld?: boolean;
-  /** Called when the world's files could not be listed, so it was closed again: it may open on the next try. */
+  /** Called when the world's folder could not be reached or its files not listed, so it was closed again: it may open on the next try. */
   onUnread?: () => void;
   /** Called when the open gave way before it began (another world was picked, or opened, meanwhile, or its drive answered late and it is offered): nothing is wrong with this one. */
   onPassed?: () => void;
@@ -1188,10 +1191,6 @@ async function doActivateWorld(
       }
     }
   } catch (err) {
-    // Folder gone from disk (user deleted it outside atlas). The handle in
-    // IDB is now a dead reference — clean up the registry entry + handle so
-    // the world stops appearing in the sidebar. No data loss: the folder is
-    // already gone; we're just removing the pointer to it.
     // A browser world removed between the derive and the open: re-derive.
     // Gone = cleared (the row stays); anything else is a problem. This catch
     // never deletes a browser world's entry.
@@ -1207,18 +1206,16 @@ async function doActivateWorld(
       await giveBack();
       return false;
     }
-    if (isFolderMissing(err)) {
-      // Confirm against the filesystem before destroying anything. The error
-      // name alone is not evidence: it can come from any one of the ~30
-      // directory calls inside store.open(). Only a root that is really gone
-      // earns the cleanup.
-      if (await rootDirectoryIsGone(handle)) {
+    if (isUnreachableError(err) || isFolderMissing(err)) {
+      // The error can come from any one of the ~30 directory calls inside store.open(): the folder itself is
+      // asked. Away or not found, the world stays on the list with its folder and its key, silent open or not
+      // (setup/folder-away.ts); only the person takes it off.
+      const is = isUnreachableError(err) ? 'unreachable' : await whereFolderIs(handle);
+      if (is !== 'there') {
+        console.warn(`[worlds-sidebar] the world's folder is ${is}`, err); // raw-error-ok: a console record
         evictParkedStore(worldId);
-        await deleteHandle(entry.folder.handle_key).catch(() => {});
-        const cleaned = deleteWorldEntry(getState().registry, worldId);
-        saveRegistry(cleaned);
-        patchSlice('registry', cleaned);
-        if (!silent) toasts.info(`The folder of "${entry.name}" is gone, so Atlas took it off the list.`);
+        opts.onUnread?.(); // Try again needs the row
+        if (!silent || opts.sayLockHeld) sayFolderAway(entry, is, toasts, () => { void activateWorld(worldId, toasts); });
         await giveBack();
         return false;
       }
@@ -1366,6 +1363,7 @@ async function doActivateWorld(
   // `active` beside the store, before any other patch: a subscriber pairs the two, and a note of the prior
   // world changed while this one opened would otherwise be saved into this one's folder (world-prefs.ts).
   patchSlice('active', { worldId, meta, opened: true });
+  folderIsBack(worldId);
   const nextRegistry = setActiveWorld(getState().registry, worldId);
   saveRegistry(nextRegistry);
   patchSlice('registry', nextRegistry);
@@ -1533,47 +1531,3 @@ function settleGoneBrowserWorld(entry: WorldRegistryEntry, silent: boolean, toas
       : `"${entry.name}" was cleared by this browser. Its row can bring it back from a world file.`);
   }
 }
-
-/**
- * Detect the "folder is gone from disk" error shape. FS Access API throws
- * DOMException with name 'NotFoundError' when the underlying directory has
- * been deleted out from under the handle. We treat this as "remove from
- * atlas" rather than a real failure.
- */
-function isFolderMissing(err: unknown): boolean {
-  if (!err) return false;
-  const e = err as { name?: string; message?: string };
-  if (e.name === 'NotFoundError') return true;
-  // Chrome occasionally throws as a generic Error with a message that names
-  // the underlying cause. Best-effort string match for robustness.
-  return typeof e.message === 'string' && /not\s*found|no such (file|directory)/i.test(e.message);
-}
-
-/**
- * Ask the FILESYSTEM whether the world's root directory is really gone,
- * rather than inferring it from an error's name.
- *
- * `isFolderMissing` is a guess about a string: `store.open()` makes some
- * thirty directory calls building the layout and claiming the lock, and ANY
- * NotFoundError among them — or any error whose message merely contains "not
- * found" — used to be read as "the whole folder was deleted". The action
- * taken on that guess is destructive and irreversible from the UI: it drops
- * the registry entry (which for an api-linked world carries its credentials)
- * and deletes the saved handle, so a transient failure cost the user their
- * world listing and their key.
- *
- * Reading one entry off the root touches the directory itself. If that
- * succeeds, the folder exists and the original error was something else, so
- * nothing gets destroyed.
- */
-async function rootDirectoryIsGone(handle: FileSystemDirectoryHandle): Promise<boolean> {
-  try {
-    // `values()` yields lazily; one step is enough to touch the directory.
-    const iterator = (handle as unknown as { values(): AsyncIterableIterator<unknown> }).values();
-    await iterator.next();
-    return false;
-  } catch (probeErr) {
-    return isFolderMissing(probeErr);
-  }
-}
-

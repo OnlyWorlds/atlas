@@ -38,7 +38,8 @@ import { isSeatSecret, seatFromFile } from '../core/seat';
 import { FsFolderStore } from '../store/folder-store-fs';
 import { refuseMisnamedFolder } from '../store/fixed-names';
 import { newId } from '../store/folder-store';
-import { writeJsonAtomic, readJson, readJsonStrict, tryGetDir, isNotFound, CorruptFileError, createdOnDisk } from '../store/fs-utils';
+import { writeJsonAtomic, readJson, readJsonStrict, tryGetDir, isNotFound, isUnreachableError, CorruptFileError, createdOnDisk } from '../store/fs-utils';
+import { whereFolderIs } from './folder-away';
 import { FILE_MAX_DEPTH } from '../store/json-depth';
 import { getActiveStore, patchElementsFrom, setActiveStore } from '../core/active-store';
 import { attachSyncEngine, refreshElementsAfterWrite } from '../sync/sync-attach';
@@ -499,8 +500,10 @@ export async function recoverAtlasRoot(): Promise<{ imported: number } | null> {
   }
   // Validate marker so a re-purposed folder doesn't masquerade as an atlas
   // root. If the marker's gone, clear the orphan and let the user pick fresh.
-  const hasMarker = await hasAtlasRootMarker(handle);
+  const hasMarker = await hasAtlasRootMarker(handle).catch(err => { if (isUnreachableError(err)) return false; throw err; });
   if (!hasMarker) {
+    // Not found is not repurposed: a disk that is unplugged keeps its place (setup/folder-away.ts).
+    if (await whereFolderIs(handle) !== 'there') throw new PlainError('Atlas cannot find your OnlyWorlds folder. It may be on a drive that is not connected.');
     await deleteHandle(ATLAS_ROOT_HANDLE_KEY);
     patchSlice('atlasRootRecoverable', null);
     throw new PlainError('That folder no longer looks like an OnlyWorlds folder. Set up a folder again.');

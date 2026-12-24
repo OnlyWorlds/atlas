@@ -67,6 +67,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['desktop', 'fix'],
       },
       {
+        id: 'folder-away-stays-listed',
+        title: 'A world on a drive that is off or unplugged stays on your list',
+        body: 'Opening a world whose folder could not be found took it off your list, and Atlas forgot its folder and its key, even when only its network drive was off or its disk was unplugged. Now it stays, a line says why it did not open, and you can try again. If the folder is really gone, you can take the world off the list from that line.',
+        tags: ['folders', 'fix'],
+      },
+      {
         id: 'desktop-ai-folder-tried-again',
         title: 'A folder your AI could not read at first is tried again',
         body: 'When the first reading of a world folder failed, the app said it found no world there and left it at that, so no AI could read it until you opened the world again. Now it says it will try again, and does.',

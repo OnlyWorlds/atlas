@@ -62,6 +62,8 @@ const WORDS: Record<string, Entry> = {
   'rows.keptInside': 'Kept inside the app',
   'open.slow': 'This world is taking unusually long to open. Closing the app and opening it again usually clears it.',
   'open.waitingDrive': 'Waiting for the drive that holds "{name}".',
+  'open.driveAway': 'The drive that holds "{name}" cannot be reached. The world stays on your list.',
+  'open.folderMissing': 'Atlas cannot find the folder of "{name}". It may have been moved or deleted, or be on a drive that is not connected.',
   'open.driveAnswered': 'The drive that holds "{name}" answered.',
   'lock.busyInside': '"{name}" stayed closed here: the app may still be finishing with it. Wait a moment, then open it again.',
   'lock.checking': 'Checking whether Atlas in your browser, or on another computer, has "{name}" open…',
@@ -152,6 +154,8 @@ const WORDS: Record<string, Entry> = {
   'problem.readOnly': 'This file is read-only on your computer, so Atlas could not finish {doing}. Make it writable, then try again.',
   'problem.folderNoSave': "This world's folder does not let Atlas save in it, so Atlas could not finish {doing}. Change the folder's permissions on your computer, then try again.",
   'problem.missingInside': "Atlas could not find a file it needed while {doing}. The app's own storage may have been cleared to free disk space. Your other worlds are fine.",
+  'problem.driveAway': "The drive that holds this world's folder cannot be reached, so Atlas could not finish {doing}. Connect it, then try again.",
+  'problem.driveAwayPicked': 'The drive that holds that folder cannot be reached, so Atlas could not finish {doing}. Connect it, then try again.',
   'refused.keptInside': ' It stays saved inside the app.',
   // The lock and the other holder
   'lock.heldFolder': 'Atlas in your browser, or on another computer, may still have this world open. Close it there, then try again.',

@@ -15,7 +15,7 @@
  */
 import pkg from '../../package.json';
 import { PlainError, isPlainError } from './plain-error';
-import { damagedFileSentence, isFileBusyError } from '../store/fs-utils';
+import { damagedFileSentence, isFileBusyError, isUnreachableError } from '../store/fs-utils';
 import { isAuthError, isHostBlocked, isHostRefusal, isPinParam, isTransientError, memberRefusal } from '../sync/sync-engine';
 import { waitWords } from '../sync/rate-wait';
 import { hostRefusalCause } from '../sync/sync-failure-copy';
@@ -34,6 +34,8 @@ export type ProblemKind =
   | 'disk-read-only'
   | 'disk-permission'
   | 'disk-missing'
+  /** The drive a folder is on is not there (the desktop app alone can tell). */
+  | 'disk-unreachable'
   | 'disk-full'
   | 'disk-damaged'
   | 'tab-lock'
@@ -118,6 +120,7 @@ export function classifyError(err: unknown): ProblemKind {
   if (isFileBusyError(err) || name === 'InvalidModificationError') return 'disk-busy';
   if (name === 'NotAllowedError' || name === 'SecurityError') return 'disk-permission';
   if (name === 'NotFoundError') return 'disk-missing';
+  if (isUnreachableError(err)) return 'disk-unreachable';
   if (name === 'QuotaExceededError') return 'disk-full';
   // A DOMException of any other name is the browser's, not the server's.
   if (typeof DOMException === 'function' && err instanceof DOMException) return 'bug';
@@ -180,6 +183,8 @@ function sentenceFor(kind: ProblemKind, err: unknown, doing: string, opts: Probl
       return inBrowser
         ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('problem.missingInside', { doing }) : `Atlas could not find a file it needed while ${doing}. The browser may have cleared some of its storage. Your other worlds are fine.`)
         : `Atlas could not find a file it needed while ${doing}. If this world's folder was moved or renamed, open it again from the sidebar. Your other worlds are fine.`;
+    case 'disk-unreachable':
+      return appWords(opts.folder === 'picked' ? 'problem.driveAwayPicked' : 'problem.driveAway', { doing });
     case 'disk-full':
       return inBrowser
         ? browserStorageFullSentence(doing)
@@ -268,6 +273,7 @@ const FIXES: Record<ProblemKind, FixId[]> = {
   'disk-read-only': [],
   'disk-permission': ['allow-access'],
   'disk-missing': [],
+  'disk-unreachable': ['retry'],
   'disk-full': ['retry'],
   'disk-damaged': ['reload-from-disk'],
   'tab-lock': ['retry'],
