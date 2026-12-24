@@ -242,3 +242,56 @@ for (const tag of ['', ' @firefox']) {
     await holds(page);
   });
 }
+
+/** A chat that went on with the world is asked what is new: two presses, each with the page's real clipboard. */
+for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone', width: 390, height: 664 }]) {
+  for (const tag of ['', ' @firefox']) {
+    test(`the question for a chat that has gone on, ${size.name}${tag}`, async ({ page, context, browserName }) => {
+      const reads = browserName === 'chromium'; // the one engine whose clipboard a test may read back
+      if (reads) await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await page.goto('/#/import');
+      await expect(page.locator('[data-role="paste"]')).toBeVisible();
+      await expect(page.locator('[data-role="ask"]')).toBeHidden(); // no world open: nobody to ask about
+      await theWorld(page);
+      const ask = page.locator('[data-role="ask"]');
+      await expect(ask).toContainText('Has a chat gone on with Lindmoor since you saved it?');
+      await ask.scrollIntoViewIfNeeded();
+      await shot(page, `10-ask-${size.name}-${browserName}`);
+      expect(await ask.evaluate(l => [l, ...l.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > window.innerWidth + 1).length)).toBe(0);
+      const copied = page.locator('.ow-toast', { hasText: 'Question copied. Paste it into the chat' });
+
+      await ask.locator('[data-action="ask-names-alone"]').click();
+      await expect(copied).toHaveCount(1);
+      if (reads) {
+        const short = await page.evaluate(() => navigator.clipboard.readText());
+        expect(short).toContain('Character: "Thea Marsh"');
+        expect(short).not.toContain('A ferrywoman of forty');
+      }
+      await page.mouse.move(2, 2);
+      await expect(page.locator('.ow-toast')).toHaveCount(0, { timeout: 20_000 });
+
+      await ask.locator('[data-action="ask-whats-new"]').click();
+      await expect(copied).toHaveCount(1);
+      if (!reads) return;
+      const whole = await page.evaluate(() => navigator.clipboard.readText());
+      const copy = JSON.parse(whole.slice(whole.indexOf('My world as it stands:\n') + 'My world as it stands:\n'.length));
+      const osric = copy.Character.find((c: any) => c.name === 'Osric Pell');
+      expect(osric.description).toBe('He mends the nets at night and tells nobody.');
+
+      // The chat's answer, by the id it was given: he is here once after it, with the new text.
+      const before = Object.keys(await files(page));
+      await page.fill('[data-role="paste"]', JSON.stringify({
+        Character: [{ id: osric.id, name: 'Osric Pell', description: 'He mends the nets by day now.' }],
+        Event: [{ name: 'The open landing', characters: ['Osric Pell', 'Thea Marsh'] }],
+      }));
+      await page.click('[data-action="load"]');
+      await page.click('[data-action="take-all"]');
+      await page.click('[data-action="import"]');
+      await expect.poll(async () => (await files(page))['character|Osric Pell'].description).toBe('He mends the nets by day now.');
+      const after = await files(page);
+      expect(Object.keys(after).filter(k => !before.includes(k))).toEqual(['event|The open landing']);
+      expect(after['event|The open landing'].characters).toHaveLength(2);
+    });
+  }
+}
