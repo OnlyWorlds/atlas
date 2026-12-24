@@ -42,7 +42,7 @@ import { writeJsonAtomic, readJson, readJsonStrict, tryGetDir, isNotFound, isUnr
 import { FILE_MAX_DEPTH } from '../store/json-depth';
 import { getActiveStore, patchElementsFrom, setActiveStore } from '../core/active-store';
 import { withinDriveWait, whereFolderIs, type FolderIs } from './folder-away';
-import { askToOpenFromPicked, keptFolder, openFromPicked, putLinkBack } from './folder-instead';
+import { askToOpenFromPicked, keptFolder, openFromPicked, openHereLine, putLinkBack, type Found } from './folder-instead';
 import { attachSyncEngine, refreshElementsAfterWrite } from '../sync/sync-attach';
 import { buildV2Adapter } from '../sync/make-online';
 import { initialDownloadAll, seedLinkedWorldMeta, type InitialDownloadProgress, type DownloadStop } from '../sync/initial-download';
@@ -57,7 +57,7 @@ import type { WorldRegistryEntry, PerElementFailure, WorldMeta } from '../core/t
 import { atlasProducer, importedProducer } from '../core/provenance';
 import { flushBeforeLeavingWorld } from '../core/leave-flush';
 import { PlainError } from '../core/plain-error';
-import { browserStorageFullSentence, markLeftBehind } from '../core/problems';
+import { browserStorageFullSentence, markLeftBehind, problemFor } from '../core/problems';
 import { keyCheckError } from './key-check-errors';
 import { isPinRefusal, notePinState, recordPinState } from '../registry/pin-proof';
 import { appWords } from '../core/app-words';
@@ -169,8 +169,8 @@ export async function discoverWorldsInRoot(
     return [w.folder.handle_key, handle ? { handle, is: await withinDriveWait<FolderIs>(() => whereFolderIs(handle), 'unreachable') } : null];
   })));
   const existingHandles = [...kept.values()].filter(k => k && (k.is === 'there' || k.is === 'unknown')).map(k => k!.handle);
-  /** Worlds of the list whose own folder is not to be reached, found here. */
-  const elsewhere: Array<{ row: WorldRegistryEntry; handle: FileSystemDirectoryHandle; pathHint: string; meta: object }> = [];
+  /** Worlds of the list whose own folder is not there, or none is kept, and the folders here that hold them. */
+  const elsewhere = new Map<WorldRegistryEntry, Found[]>();
 
   for await (const entry of (rootHandle as any).values()) {
     seen++;
@@ -224,8 +224,8 @@ export async function discoverWorldsInRoot(
     const row = getState().registry.worlds.find(w => w.folder.handle_key === handleKey);
     if (row) {
       const own = kept.get(handleKey);
-      if (!isBrowserWorld(row) && own !== undefined && own?.is !== 'there' && !elsewhere.some(e => e.row.id === row.id)) {
-        elsewhere.push({ row, handle: folderHandle, pathHint: `${rootPathHint}/${entry.name}`, meta });
+      if (!isBrowserWorld(row) && (own === null || own?.is === 'missing' || own?.is === 'unreachable')) {
+        elsewhere.set(row, [...(elsewhere.get(row) ?? []), { row, picked: folderHandle, pathHint: `${rootPathHint}/${entry.name}`, worldJson: meta }]);
         continue;
       }
       console.info(`[discover] ${entry.name}: world ${meta.id} is already open from another folder; skipped`);
@@ -264,19 +264,29 @@ export async function discoverWorldsInRoot(
     patchSlice('registry', next);
     imported++;
   }
-  const lost = elsewhere.filter(e => kept.get(e.row.folder.handle_key) === null);
-  const away = elsewhere.filter(e => !lost.includes(e));
-  const taken = away.length > 0 && askToOpenFromPicked(away.map(e => e.row.name)) ? [...lost, ...away] : lost;
-  const openNow = getState().active?.worldId;
-  for (const { row, handle, pathHint, meta } of taken) {
-    await openFromPicked(row, handle, pathHint, meta);
-    imported++;
+  const lines: string[] = [];
+  const found: Found[] = [];
+  for (const [row, here] of elsewhere) {
+    // Several folders of one world, a backup among them: the one with the known folder's own name, or none.
+    const one = here.length === 1 ? here[0] : here.find(f => f.picked.name === row.folder.folder_name);
+    if (getState().active?.worldId === row.id) lines.push(openHereLine(row.name));
+    else if (one) found.push(one);
+    else lines.push(`More than one folder here holds "${row.name}". Open the one you want by itself.`);
   }
-  if (taken.some(e => e.row.id === openNow)) {
-    // The open world was among them: closed there, it opens anew, where the person was.
-    const [{ activateWorld }, { toastManager }] = await Promise.all([import('../sidebar/worlds-sidebar'), import('../ui/toast-manager')]);
-    await activateWorld(openNow!, toastManager, { preserveSelection: true });
+  const away = found.filter(f => kept.get(f.row.folder.handle_key) !== null);
+  const taken = away.length === 0 || askToOpenFromPicked(away.map(f => f.row.name)) ? found : found.filter(f => !away.includes(f));
+  if (taken.length > 0) {
+    const because = (why: unknown): string => problemFor(why, { doing: 'opening it from there', folder: 'picked', inline: true }).sentence;
+    try {
+      const refused = await openFromPicked(taken);
+      imported += taken.length - refused.length;
+      for (const { row, why } of refused) lines.push(`"${row.name}" stays as it was. ${because(why)}`);
+    } catch (err) {
+      lines.push(because(err));
+    }
   }
+  // Stays until it is closed: it can name several worlds, and stands beside what the door itself says.
+  if (lines.length > 0) (await import('../ui/toast-manager')).toastManager.show(lines.join(' '), 'info', 0, { sticky: true });
   console.info('[atlas-root] discover summary', { seen, imported, skippedDot, skippedNoWorldJson, skippedBadMeta, alreadyTrackedCount });
   return { imported };
 }
@@ -367,8 +377,10 @@ export async function openWorldFolder(
     const kept = await keptFolder(handleKey, picked);
     if (kept === 'none') await storeHandle(handleKey, picked);
     if (kept !== 'away') return { worldId: existing.id, already: true, ...(kept === 'there' ? { from: 'known' as const } : {}) };
+    if (getState().active?.worldId === existing.id) throw new PlainError(openHereLine(existing.name));
     if (!askToOpenFromPicked([existing.name])) return null;
-    await openFromPicked(existing, picked, picked.name, meta);
+    const [refused] = await openFromPicked([{ row: existing, picked, pathHint: picked.name, worldJson: meta }]);
+    if (refused) throw refused.why;
     return { worldId: existing.id, already: true, from: 'picked' };
   }
 

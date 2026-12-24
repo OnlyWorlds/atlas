@@ -1,13 +1,12 @@
 /**
  * The desktop app: a world of the list whose own folder is not to be reached, picked where it is now (the
  * folder was renamed or moved, its disk has another letter) or as a backup. The person is asked, once; on yes
- * the picked folder takes the place under the same row, on no nothing changes (law 208).
+ * the picked folder takes the place under the same row, on no nothing changes. A world that is open, or still
+ * opening, is not moved (law 208).
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeShell, installFakeShell } from '../fixtures/fake-shell';
-import { installFakeLocks } from '../fixtures/fake-locks';
 import { clearParkedStores, getActiveStore, setActiveStore } from '../../src/core/active-store';
-import { onLeaveWorld } from '../../src/core/leave-flush';
 import { getState, patchSlice } from '../../src/core/state';
 import { defaultRegistry, type WorldRegistryEntry } from '../../src/core/types';
 import { HANDLE_VAULT_DB, HANDLE_VAULT_STORE } from '../../src/core/constants';
@@ -30,6 +29,7 @@ const within = <T>(p: Promise<T>, ms: number): Promise<T | 'still waiting'> => P
 const said = (): string[] => [...document.querySelectorAll('#toast-container .ow-toast-message')].map(e => e.textContent ?? '');
 const button = (label: string): HTMLElement => [...document.querySelectorAll<HTMLElement>('.ow-toast-action')].find(b => b.textContent === label)!;
 const open = (): string | null => getState().active?.worldId ?? null;
+const names = (): string[] => getState().data.elements.map(e => e.name);
 const row = (): WorldRegistryEntry => getState().registry.worlds.find(w => w.id === MARSH)!;
 const setRow = (patch: Partial<WorldRegistryEntry>): void => {
   const reg = getState().registry;
@@ -85,7 +85,6 @@ afterEach(async () => {
   await activateWorld(HARROW, toasts);
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
 });
 
 describe('its folder is renamed or moved, or its disk has another letter: picked where it is now', () => {
@@ -143,14 +142,28 @@ describe('its folder is renamed or moved, or its disk has another letter: picked
     expect(getState().data.elements.map(e => e.name)).toEqual(['Someone of Marshland now']);
   });
 
-  it('its folder refuses to be read: it cannot be told, so it asks', async () => {
-    shell.fail('Marshland', 'NotAllowedError');
-    expect(await openPickedWorld(await elsewhere(), toasts)).toBe(true);
-    expect(ask).toHaveBeenCalledTimes(1);
+  it('a picked folder that will not open is not taken: the world keeps the one it had', async () => {
+    shell.fail('Marshland', 'UnreachableError');
+    const picked = await elsewhere('A read-only backup');
+    const answers = shell.invoke;
+    shell.invoke = async (cmd, args, opts) => { if (cmd === 'fs_write_open') throw { name: 'NotAllowedError', message: 'read-only' }; return answers(cmd, args, opts); };
+    await expect(openPickedWorld(picked, toasts)).rejects.toMatchObject({ name: 'NotAllowedError' });
+    expect([open(), row().folder.folder_name]).toEqual([null, 'Marshland']);
+    shell.invoke = answers;
+    shell.answer('Marshland');
+    expect(await activateWorld(MARSH, toasts)).toBe(true);
+    expect(names()).toEqual(['Someone of Marshland']);
   });
 });
 
 describe('what asks nothing', () => {
+  it('its own folder may only not be looked into: that is not gone, and the world opens from it as ever', async () => {
+    shell.fail('Marshland', 'NotAllowedError');
+    expect(await openPickedWorld(await elsewhere(), toasts)).toBe(false);
+    expect(ask).not.toHaveBeenCalled();
+    expect(row().folder.folder_name).toBe('Marshland');
+  });
+
   it('its own folder is there: the world opens from that, and the line says so', async () => {
     expect(await openPickedWorld(await elsewhere('A backup'), toasts)).toBe(true);
     expect(ask).not.toHaveBeenCalled();
@@ -181,47 +194,75 @@ describe('a backup that is older than the list', () => {
   });
 });
 
-describe('the world that is open, its disk back under another letter', () => {
+describe('the world that is open, its folder not to be reached, picked elsewhere', () => {
+  const HERE = '"Marshland" is open here from the folder Atlas knows, and that folder cannot be reached. Copy anything you have not saved, open another world, then open this folder.';
+
   for (const gone of ['UnreachableError', 'silent'] as const) {
-    it(`opens anew from there, where the person was, and what was typed lands there (${gone})`, async () => {
-      vi.stubGlobal('navigator', Object.assign(Object.create(navigator), {}));
-      installFakeLocks();
+    it(`is not moved, nothing is asked, and it saves again once its drive is back (${gone})`, async () => {
       await activateWorld(MARSH, toasts);
-      // the same files under the other letter, this page's own lock among them
-      const files = shell.folder('Marshland now');
-      const was = (shell as unknown as { folders: Map<string, typeof files.dir> }).folders.get('Marshland')!;
-      for (const path of was.list()) files.dir.put(path, was.get(path)!);
-      expect(files.dir.get('.atlas/lock')).toBeTruthy();
-      window.location.hash = `#/w/${MARSH}/element/${ELEMENT}`;
+      const store = getActiveStore();
       if (gone === 'silent') shell.silence('Marshland'); else shell.fail('Marshland', gone);
-      // a room with text its last save could not write
-      const unFlush = onLeaveWorld(async () => { await getActiveStore()!.updateElement(ELEMENT, { description: 'typed while it was away' }); });
-      try {
-        expect(await within(openPickedWorld(await handleOf(files.vaultToken), toasts), 6000)).toBe(true);
-      } finally { unFlush(); }
-      expect(ask.mock.calls).toEqual([[QUESTION]]); // and no take-over
-      expect(open()).toBe(MARSH);
-      expect(JSON.parse(files.dir.get(files.dir.list().find(p => p.startsWith('elements/'))!)!)).toMatchObject({ description: 'typed while it was away' });
-      expect(getState().data.elements[0]).toMatchObject({ description: 'typed while it was away' });
-      expect(window.location.hash).toBe(`#/w/${MARSH}/element/${ELEMENT}`);
-      expect(said()).toEqual([]);
+      const picked = await elsewhere();
+      await expect(within(openPickedWorld(picked, toasts), 5000)).rejects.toThrow(HERE);
+      expect(ask).not.toHaveBeenCalled();
+      expect([open(), getActiveStore() === store, row().folder.folder_name, names()]).toEqual([MARSH, true, 'Marshland', ['Someone of Marshland']]);
+      shell.answer('Marshland');
+      await getActiveStore()!.updateElement(ELEMENT, { name: 'Written after' });
+      expect((await getActiveStore()!.listElements()).map(e => e.name)).toEqual(['Written after']);
+      // as the line says: another world first, then this folder
+      await activateWorld(HARROW, toasts);
+      shell.fail('Marshland', 'UnreachableError');
+      expect(await openPickedWorld(picked, toasts)).toBe(true);
+      expect(names()).toEqual(['Someone of Marshland now']);
     }, 15_000);
   }
+});
 
-  it('a folder that will not open leaves it on the screen, to be picked again', async () => {
-    await activateWorld(MARSH, toasts);
-    const now = worldFolder('Marshland now', MARSH, 'Marshland');
-    const picked = await handleOf(now.vaultToken);
-    shell.fail('Marshland', 'UnreachableError');
+describe('a world that is still opening', () => {
+  it('takes no other folder: it says so after two seconds, and nothing is stored when the old drive answers', async () => {
     const answers = shell.invoke;
-    shell.invoke = async (cmd, args, opts) => { if (cmd === 'fs_write_open') throw { name: 'NotAllowedError', message: 'no' }; return answers(cmd, args, opts); };
-    await expect(openPickedWorld(picked, toasts)).rejects.toBeTruthy();
+    shell.invoke = async (cmd, args, opts) => { if (cmd === 'fs_list') { shell.invoke = answers; shell.silence('Marshland'); } return answers(cmd, args, opts); };
+    const opening = activateWorld(MARSH, toasts);
+    await vi.waitFor(() => { expect(shell.waiting('Marshland')).toBeGreaterThan(0); });
+    await expect(within(openPickedWorld(await elsewhere('A backup'), toasts), 6000)).rejects.toThrow('Atlas is still opening another world. Try again in a moment.');
+    expect(ask.mock.calls).toEqual([[QUESTION]]);
+    shell.answer('Marshland');
+    expect(await opening).toBe(true);
+    await sleep(50);
+    expect([open(), row().folder.folder_name, names()]).toEqual([MARSH, 'Marshland', ['Someone of Marshland']]);
+    await getActiveStore()!.updateElement(ELEMENT, { name: 'EDITED' });
+    await activateWorld(HARROW, toasts);
+    await activateWorld(MARSH, toasts);
+    expect(names()).toEqual(['EDITED']);
+  }, 15_000);
+
+  it('given up, its turn does nothing when it comes after all', async () => {
+    const { enqueueActivationTask } = await import('../../src/core/activation-chain');
+    let free = (): void => {};
+    const other = enqueueActivationTask(() => new Promise<void>(r => { free = r; }));
+    shell.fail('Marshland', 'UnreachableError');
+    const [was, before] = [row(), await loadHandle(`world-${MARSH}`)];
+    const now = worldFolder('A backup', MARSH, 'Marshland');
+    await expect(within(openPickedWorld(await handleOf(now.vaultToken), toasts), 6000)).rejects.toThrow('Atlas is still opening another world.');
+    const asked = shell.asked('A backup').length;
+    free();
+    await other;
+    await sleep(50);
+    expect(row()).toEqual(was);
+    expect(await (await loadHandle(`world-${MARSH}`))!.isSameEntry(before!)).toBe(true);
+    expect(shell.asked('A backup')).toHaveLength(asked);
+  }, 15_000);
+
+  it('open by the time of its turn: it is not moved', async () => {
+    const { enqueueActivationTask } = await import('../../src/core/activation-chain');
+    shell.fail('Marshland', 'UnreachableError');
+    const picked = await elsewhere();
+    ask.mockImplementation(() => {
+      void enqueueActivationTask(async () => { patchSlice('active', { worldId: MARSH, meta: { id: MARSH, name: 'Marshland' }, opened: true } as never); });
+      return true;
+    });
+    await expect(openPickedWorld(picked, toasts)).rejects.toThrow('is open here from the folder Atlas knows');
     expect([open(), row().folder.folder_name]).toEqual([MARSH, 'Marshland']);
-    expect(getState().data.elements).toHaveLength(1);
-    installFakeShell(shell);
-    shell.invoke = answers;
-    expect(await openPickedWorld(picked, toasts)).toBe(true);
-    expect(row().folder.folder_name).toBe('Marshland now');
   });
 });
 
@@ -262,15 +303,51 @@ describe('the whole OnlyWorlds folder, picked where it is now', () => {
     expect(hints()).toEqual(names.map(() => undefined));
   });
 
-  it('the open world is among them: it opens anew from there', async () => {
-    const { names, find } = await six();
-    const id = getState().registry.worlds[2].id;
-    await activateWorld(id, toasts);
-    shell.fail(names[0], 'UnreachableError');
-    expect(await find()).toEqual({ imported: 1 });
-    expect(open()).toBe(id);
-    expect(getActiveStore()).toBeTruthy();
-    expect(getState().registry.worlds[2].folder.last_path_hint).toBe('OnlyWorlds/Ash');
+  /** What the page itself says: the OnlyWorlds folder has several doors. */
+  const lines = async (): Promise<string[]> => { await sleep(20); return said(); };
+  beforeEach(async () => { (await import('../../src/ui/toast-manager')).toastManager.init(); });
+
+  it('one that is open, and one whose folder will not open, stay as they were; the others are taken', async () => {
+    const { names: all, find } = await six();
+    await activateWorld(getState().registry.worlds[2].id, toasts);
+    for (const n of all) shell.fail(n, 'UnreachableError');
+    // Birch's copy is held by another computer
+    const now = new Date().toISOString();
+    (shell as unknown as { folders: Map<string, { put(p: string, t: string): void }> }).folders.get('OnlyWorlds')!.put('Birch/.atlas/lock', JSON.stringify({ tab_id: 'another', started_at: now, last_heartbeat: now }));
+    expect(await find()).toEqual({ imported: 4 });
+    expect(ask.mock.calls).toEqual([['Atlas cannot reach the folders it knows for "Birch", "Cedar", "Dogwood" and 2 more. Open these worlds from the folder you picked from now on? The other folders are not changed.']]);
+    expect(hints()).toEqual([undefined, undefined, ...all.slice(2).map(n => `OnlyWorlds/${n}`)]);
+    expect(await lines()).toEqual(['"Ash" is open here from the folder Atlas knows, and that folder cannot be reached. Copy anything you have not saved, open another world, then open this folder. "Birch" stays as it was. Atlas in your browser, or on another computer, may still have this world open. Close it there, then try again.']);
+  });
+
+  it('a world whose folder may only not be looked into is not asked about, and stays', async () => {
+    const { names: all, find } = await six();
+    shell.fail(all[0], 'NotAllowedError');
+    expect(await find()).toEqual({ imported: 0 });
+    expect(ask).not.toHaveBeenCalled();
+    expect(hints()).toEqual(all.map(() => undefined));
+  });
+
+  /** An OnlyWorlds folder with Marshland in each of these folders. */
+  async function holding(...folders: string[]) {
+    const root = shell.folder('OnlyWorlds');
+    for (const f of folders) root.dir.put(`${f}/world.json`, JSON.stringify({ id: MARSH, name: 'Marshland' }));
+    const { discoverWorldsInRoot } = await import('../../src/setup/atlas-root-flow');
+    shell.fail('Marshland', 'UnreachableError');
+    return discoverWorldsInRoot(await handleOf(root.vaultToken), 'OnlyWorlds');
+  }
+
+  it("two folders hold one world: the one with the known folder's name is taken", async () => {
+    expect(await holding('Backup of Marshland', 'Marshland')).toEqual({ imported: 1 });
+    expect(row().folder.last_path_hint).toBe('OnlyWorlds/Marshland');
+    expect(await lines()).toEqual([]);
+  });
+
+  it('two folders hold one world and neither has that name: none is taken, and the line says so', async () => {
+    expect(await holding('Backup of Marshland', 'Marshland 2')).toEqual({ imported: 0 });
+    expect(ask).not.toHaveBeenCalled();
+    expect(row().folder.folder_name).toBe('Marshland');
+    expect(await lines()).toEqual(['More than one folder here holds "Marshland". Open the one you want by itself.']);
   });
 });
 

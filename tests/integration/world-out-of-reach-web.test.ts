@@ -90,22 +90,49 @@ describe('a folder world the browser cannot find', () => {
 });
 
 describe('picked where it is now', () => {
-  // A new session's browser asks for a stored folder's permission first: then nothing can be told of it.
-  for (const prompt of [false, true]) {
-    it(`the person is asked at the first pick${prompt ? ', though the old folder could not be asked for' : ''}, and it opens`, async () => {
-      if (prompt) {
-        const no = async (): Promise<never> => { throw Object.assign(new Error('no permission'), { name: 'NotAllowedError' }); };
-        Object.assign(vault.get(KEY)!, { queryPermission: async () => 'prompt', values: () => ({ next: no }) });
-      }
-      const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);
-      const { openPickedWorld } = await import('../../src/setup/world-doors');
-      expect(await openPickedWorld(folder as never, toasts)).toBe(true);
-      expect(ask.mock.calls).toEqual([['Atlas cannot reach the folder it knows for "Marshland". Open the world from the folder you picked from now on? The other folder is not changed.']]);
-      expect(getState().active?.worldId).toBe(ID);
-      expect(vault.get(KEY)).toBe(folder);
-      expect(said()).toEqual([]);
-    });
-  }
+  const QUESTION = 'Atlas cannot reach the folder it knows for "Marshland". Open the world from the folder you picked from now on? The other folder is not changed.';
+
+  it('the person is asked at the pick, and it opens', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { openPickedWorld } = await import('../../src/setup/world-doors');
+    expect(await openPickedWorld(folder as never, toasts)).toBe(true);
+    expect(ask.mock.calls).toEqual([[QUESTION]]);
+    expect(getState().active?.worldId).toBe(ID);
+    expect(vault.get(KEY)).toBe(folder);
+    expect(said()).toEqual([]);
+  });
+
+  /** The browser wants to ask for the stored folder's permission first (a new session): until then nothing can be told of it. */
+  const lapsed = (dir: FakeDirHandle): void => {
+    let granted = false;
+    const look = (dir as unknown as { values(): AsyncIterableIterator<unknown> }).values.bind(dir);
+    const no = async (): Promise<never> => { throw Object.assign(new Error('no permission'), { name: 'NotAllowedError' }); };
+    Object.assign(dir, { queryPermission: async () => (granted ? 'granted' : 'prompt'), requestPermission: async () => { granted = true; return 'granted'; }, values: () => (granted ? look() : { next: no }) });
+  };
+
+  it('its permission lapsed and it is gone: the first pick finds that out, the second is asked about', async () => {
+    lapsed(vault.get(KEY)!);
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { openPickedWorld } = await import('../../src/setup/world-doors');
+    expect(await openPickedWorld(folder as never, toasts)).toBe(false);
+    expect(ask).not.toHaveBeenCalled();
+    expect(said()).toContain(LINE);
+    expect(await openPickedWorld(folder as never, toasts)).toBe(true);
+    expect(ask.mock.calls).toEqual([[QUESTION]]);
+    expect(vault.get(KEY)).toBe(folder);
+  });
+
+  it('its permission lapsed and it is well: a copy picked beside it does not take its place, and nothing is asked', async () => {
+    const own = new FakeDirHandle('Marshland');
+    own.put('world.json', JSON.stringify({ id: ID, name: 'Marshland' }));
+    lapsed(own);
+    vault.set(KEY, own);
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { openPickedWorld } = await import('../../src/setup/world-doors');
+    expect(await openPickedWorld(folder as never, toasts)).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    expect(vault.get(KEY)).toBe(own);
+  });
 
   it('the same folder picked again asks nothing, whatever its permission', async () => {
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);

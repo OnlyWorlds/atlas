@@ -1,11 +1,12 @@
 /**
  * A world of the list, found in another folder than the one Atlas keeps for it (law 208). The kept folder was
  * renamed or moved, its disk has another letter now, or its drive is off and somebody opens a backup. Nobody
- * can tell these apart from here, so the person is asked, once; the row, its key, seat and settings stay.
+ * can tell these apart from here, so the person is asked, once; the row, its key, seat and settings stay. A
+ * world that is open, or still opening, is not moved.
  */
-import { abandonParkedStore, getActiveStore, setActiveStore } from '../core/active-store';
+import { dropParkedStore } from '../core/active-store';
 import { enqueueActivationTask } from '../core/activation-chain';
-import { flushBeforeLeavingWorld } from '../core/leave-flush';
+import { PlainError } from '../core/plain-error';
 import { getState, patchSlice } from '../core/state';
 import type { WorldRegistryEntry } from '../core/types';
 import { keepPrefsOver } from '../core/world-prefs';
@@ -13,22 +14,26 @@ import { saveRegistry, updateWorldEntry } from '../registry/registry';
 import { FsFolderStore } from '../store/folder-store-fs';
 import { writeJsonAtomic } from '../store/fs-utils';
 import { loadHandle, queryWritable, storeHandle } from '../store/handle-vault';
-import { detachSyncEngine } from '../sync/sync-attach';
 import { withinDriveWait, whereFolderIs } from './folder-away';
 
 /**
  * The folder kept under `handleKey`, beside the picked one. `none`: nothing is kept. `same`: it is the picked
- * one. `there`: another one, and it answers. `away`: another one that is not there, does not answer in two
- * seconds, or cannot be asked (on the web its permission would have to be asked for first).
+ * one. `there`: another one, and it answers. `away`: another one that is not there, or says nothing for two
+ * seconds. `untold`: another one that may not be looked into now (on the web its permission has lapsed).
  */
-export async function keptFolder(handleKey: string, picked: FileSystemDirectoryHandle): Promise<'none' | 'same' | 'there' | 'away'> {
+export async function keptFolder(handleKey: string, picked: FileSystemDirectoryHandle): Promise<'none' | 'same' | 'there' | 'away' | 'untold'> {
   return withinDriveWait(async () => {
     const kept = await loadHandle(handleKey);
     if (!kept) return 'none';
     try { if (await kept.isSameEntry(picked)) return 'same'; } catch { /* not told: asked for itself below */ }
-    return await queryWritable(kept) && await whereFolderIs(kept) === 'there' ? 'there' : 'away';
+    const is = await queryWritable(kept) ? await whereFolderIs(kept) : 'unknown';
+    return is === 'there' ? 'there' : is === 'unknown' ? 'untold' : 'away';
   }, 'away');
 }
+
+/** Said of the open world, whose folder is away, when another one is picked for it. */
+export const openHereLine = (name: string): string =>
+  `"${name}" is open here from the folder Atlas knows, and that folder cannot be reached. Copy anything you have not saved, open another world, then open this folder.`;
 
 /** The one question, for one world or for all that a picked OnlyWorlds folder holds. */
 export function askToOpenFromPicked(names: readonly string[]): boolean {
@@ -38,42 +43,52 @@ export function askToOpenFromPicked(names: readonly string[]): boolean {
   return window.confirm(`Atlas cannot reach the folders it knows for ${list}. Open these worlds from the folder you picked from now on? The other folders are not changed.`);
 }
 
+export interface Found { row: WorldRegistryEntry; picked: FileSystemDirectoryHandle; pathHint: string; worldJson: object }
+
 /**
- * The picked folder takes the kept one's place. An older copy may hold edits that were sent long ago, or were
- * overtaken since: a linked world's first sync therefore reviews before it writes, as a cleared world's does.
- * The open world is closed here, and the caller opens it again.
+ * The picked folders take the kept ones' places, in one turn on the activation chain: a world pressed before
+ * may be open by then. Each by itself; answers those that stay as they were, and why. Throws when an open
+ * holds the chain for two seconds: then nothing is stored, now or later.
  */
-export async function openFromPicked(row: WorldRegistryEntry, picked: FileSystemDirectoryHandle, pathHint: string, worldJson: object): Promise<void> {
-  const commit = async (): Promise<void> => {
-    await putLinkBack(row, picked, worldJson);
-    await keepPrefsOver(row.id, picked);
-    await storeHandle(row.folder.handle_key, picked);
-    const next = updateWorldEntry(getState().registry, row.id, {
-      folder: { ...row.folder, folder_name: picked.name, last_path_hint: pathHint },
-      ...(row.api ? { review_first_sync: true } : {}),
-    });
-    saveRegistry(next);
-    patchSlice('registry', next);
-  };
-  if (getState().active?.worldId !== row.id) {
-    await abandonParkedStore(row.id);
-    return commit();
-  }
-  await enqueueActivationTask(async () => {
-    await getActiveStore()?.abandon();
-    await abandonParkedStore(row.id);
-    const store = new FsFolderStore({ onDisk: true });
-    // Refused here, the world stays on the screen with what was typed, and the folder can be picked again.
-    await store.open(picked);
-    try { await commit(); } catch (err) { await store.close().catch(() => {}); throw err; }
-    // What the rooms still hold had no folder to go to: it goes into this one.
-    detachSyncEngine();
-    setActiveStore(store);
-    await flushBeforeLeavingWorld();
-    await store.close().catch(() => {});
-    setActiveStore(null);
-    patchSlice('active', null);
+export async function openFromPicked(found: readonly Found[]): Promise<Array<{ row: WorldRegistryEntry; why: unknown }>> {
+  const refused: Array<{ row: WorldRegistryEntry; why: unknown }> = [];
+  let turn: 'waits' | 'begun' | 'given up' = 'waits';
+  let begin = (): void => {};
+  const begun = new Promise<void>(r => { begin = r; });
+  const done = enqueueActivationTask(async () => {
+    if (turn === 'given up') return;
+    turn = 'begun';
+    begin();
+    for (const f of found) {
+      try { await take(f); } catch (why) { refused.push({ row: f.row, why }); }
+    }
   });
+  await withinDriveWait(() => begun, undefined);
+  if ((turn as string) !== 'begun') {
+    turn = 'given up';
+    throw new PlainError('Atlas is still opening another world. Try again in a moment.');
+  }
+  await done;
+  return refused;
+}
+
+/** An older copy may hold edits that were sent long ago, or overtaken since: a linked world's first sync reviews before it writes. */
+async function take({ row, picked, pathHint, worldJson }: Found): Promise<void> {
+  if (getState().active?.worldId === row.id) throw new PlainError(openHereLine(row.name));
+  dropParkedStore(row.id);
+  // Opened once before it is stored: one that is read-only, or held elsewhere, does not become the known one.
+  const store = new FsFolderStore({ onDisk: true });
+  await store.open(picked);
+  await store.close();
+  await putLinkBack(row, picked, worldJson);
+  await keepPrefsOver(row.id, picked);
+  await storeHandle(row.folder.handle_key, picked);
+  const next = updateWorldEntry(getState().registry, row.id, {
+    folder: { ...row.folder, folder_name: picked.name, last_path_hint: pathHint },
+    ...(row.api ? { review_first_sync: true } : {}),
+  });
+  saveRegistry(next);
+  patchSlice('registry', next);
 }
 
 /** The link that goes on is this list's own: a folder's provenance lines are about its own slice, and go before it. */

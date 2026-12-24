@@ -28,7 +28,7 @@ import { browserStorageDoorOpen, hasFolderMode } from '../core/capabilities';
 import { pickWorldFile, openWorldFileFrom, openDemoWorld } from '../ui/open-world-file';
 import { PlainError } from '../core/plain-error';
 import { isTourFlagActive } from '../tour/tour-flag';
-import { BRING_IN_HASH, navigate, parseHash } from '../core/router';
+import { BRING_IN_HASH, navigate } from '../core/router';
 import { requestPersistOnFirstBrowserWorld } from './world-parent';
 import { appWords } from '../core/app-words';
 import type { ToastManager } from '../ui/toast-manager';
@@ -62,9 +62,7 @@ export async function openPickedWorld(picked: FileSystemDirectoryHandle, toasts:
   let unread = false;
   // Another world picked while this one's open waited: nothing is wrong with the folder, and its row stays.
   let passed = false;
-  // The open world, closed to open from the picked folder: the place its address names comes back with it.
-  const preserveSelection = from === 'picked' && getState().active === null && parseHash(window.location.hash).worldId === worldId;
-  const ok = await activateWorld(worldId, toasts as ToastManager, { preserveSelection, onUnread: () => { unread = true; }, onPassed: () => { passed = true; } });
+  const ok = await activateWorld(worldId, toasts as ToastManager, { onUnread: () => { unread = true; }, onPassed: () => { passed = true; } });
   if (!ok && !already && !unread && !passed && getState().active?.worldId !== worldId) {
     const entry = getState().registry.worlds.find(w => w.id === worldId);
     if (entry) {
