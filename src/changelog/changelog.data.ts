@@ -98,6 +98,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['maps'],
       },
       {
+        id: 'map-address-other-tabs',
+        title: 'Other tabs open again on a map\'s own address',
+        body: 'Where the address named a map, after a reload, from a link or from Show on map, a press on Web or Maps was taken straight back to the map. It holds now.',
+        tags: ['maps', 'fix'],
+      },
+      {
         id: 'date-bar-end-before-start',
         title: 'The date bar keeps to dates that mean something',
         body: 'An end written before its own start no longer stretches a map\'s date bar, and a date of blanks alone counts as no date, not as year 0.',
