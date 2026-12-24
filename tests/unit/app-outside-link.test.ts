@@ -27,15 +27,15 @@ function press(html: string, init: MouseEventInit = {}, handled = false): boolea
 
 describe("a link to the web in the app's own window", () => {
   it('goes to the browser, whatever its address resolves to', () => {
-    for (const html of ['<a href="https://no-such-host.invalid/x?y=1#z"><span>there</span></a>', '<a href="http://no-such-host.invalid/" target="_self">there</a>', '<a href="https://files.example/map.png" download="map.png">there</a>']) {
+    for (const html of ['<a href="https://no-such-host.invalid/x?y=1#z"><span>there</span></a>', '<a href="http://no-such-host.invalid/" target="_self">there</a>']) {
       opened.mockClear();
       expect(press(html), html).toBe(false);
       expect(opened.mock.calls).toEqual([[document.querySelector('a')!.href, '_blank', 'noopener']]);
     }
   });
 
-  it("leaves alone the app's own addresses, a new window's link, other schemes, and what Atlas answered itself", () => {
-    for (const html of ['<a href="#/settings">s</a>', '<a href="changelog.html">c</a>', '<a href="https://example.com/" target="_blank">n</a>', '<a href="mailto:someone@example.com">m</a>', '<a>nowhere</a>']) expect(press(html), html).toBe(true);
+  it("leaves alone the app's own addresses, a new window's link, a file to save, other schemes, and what Atlas answered itself", () => {
+    for (const html of ['<a href="#/settings">s</a>', '<a href="changelog.html">c</a>', '<a href="https://example.com/" target="_blank">n</a>', '<a href="https://files.example/map.png" download="map.png">f</a>', '<a href="mailto:someone@example.com">m</a>', '<a>nowhere</a>']) expect(press(html), html).toBe(true);
     expect(press('<a href="https://example.com/">x</a>', {}, true)).toBe(false);
     expect(press('<a href="https://example.com/">x</a>', { ctrlKey: true })).toBe(true); // a new window already
     expect(opened).not.toHaveBeenCalled();

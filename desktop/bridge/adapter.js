@@ -72,11 +72,13 @@
   // ---- a link to the web in this window: to the person's browser ----
   // As a new window's address, which the shell sends on and which never touches this page. The shell refuses
   // the navigation itself too (`navigation_policy`), but the web view may have drawn a page of its own over
-  // Atlas by then, for an address that does not resolve. Heard last, so what Atlas answers itself is left.
+  // Atlas by then, for an address that does not resolve. Heard last, so what Atlas answers itself is left. A
+  // link that saves a file (`download`) goes nowhere, and is pressed by script once its address is known: a
+  // new window then may be blocked, since the person's own press is over.
   window.addEventListener('click', (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const a = e.composedPath().find((n) => n instanceof HTMLAnchorElement || n instanceof HTMLAreaElement);
-    if (!a || !a.href || (a.target && a.target !== '_self' && a.target !== '_top' && a.target !== '_parent')) return;
+    if (!a || !a.href || a.hasAttribute('download') || (a.target && a.target !== '_self' && a.target !== '_top' && a.target !== '_parent')) return;
     let to;
     try { to = new URL(a.href); } catch (_) { return; }
     if ((to.protocol !== 'https:' && to.protocol !== 'http:') || (to.protocol === appOrigin.protocol && to.hostname === appOrigin.hostname)) return;
