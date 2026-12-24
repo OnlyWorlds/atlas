@@ -143,6 +143,8 @@ export function startDrawing(entry: MapTabCacheEntry, mode: DrawMode, toasts: To
   if (worldIsViewOnly()) return;
   ensureKeyListeners();
   cancelDrawing(); // clear any stale draft
+  // A map that waits for Locations waits no more: its presses are the zone's now.
+  if (getState().ui.pinPlacement?.elementId === null) patchSlice('ui', { ...getState().ui, pinPlacement: null });
 
   const lMap = entry.manager.getMap();
   if (!lMap) return;
@@ -175,7 +177,7 @@ export function startDrawing(entry: MapTabCacheEntry, mode: DrawMode, toasts: To
 
   // Toolbar active-state cue: paint the active draw button.
   const btnSelector = mode === 'polygon' ? 'draw-polygon' : 'draw-line';
-  entry.toolbar.querySelectorAll<HTMLButtonElement>('button[data-action]').forEach(b => {
+  entry.toolbar.querySelectorAll<HTMLButtonElement>('button[data-action^="draw-"]').forEach(b => {
     const isMine = b.getAttribute('data-action') === btnSelector;
     b.classList.toggle('is-active', isMine);
   });
@@ -497,7 +499,7 @@ function teardown(draft: ActiveDraft): void {
     if (lMap) lMap.removeLayer(draft.previewLayer);
     if (entry) {
       entry.container.style.cursor = '';
-      entry.toolbar.querySelectorAll<HTMLButtonElement>('button[data-action]').forEach(b => {
+      entry.toolbar.querySelectorAll<HTMLButtonElement>('button[data-action^="draw-"]').forEach(b => {
         b.classList.remove('is-active');
       });
     }

@@ -163,7 +163,7 @@ export async function rekeyLiveUi(store: FolderStore, worldId: string, map: Read
       ...ui,
       selectedElementId: sw(ui.selectedElementId) ?? null,
       rightTabs: ui.rightTabs.map(t => (t.kind === 'map' && map.has(t.mapId) ? { ...t, mapId: map.get(t.mapId)! } : t)),
-      pinPlacement: ui.pinPlacement ? { elementId: sw(ui.pinPlacement.elementId)! } : null,
+      pinPlacement: !ui.pinPlacement ? null : ui.pinPlacement.elementId === null ? { ...ui.pinPlacement, mapId: sw(ui.pinPlacement.mapId)! } : { elementId: sw(ui.pinPlacement.elementId)! },
       knowledgeLens: ui.knowledgeLens ? { knowerId: sw(ui.knowledgeLens.knowerId)! } : null,
     },
   });

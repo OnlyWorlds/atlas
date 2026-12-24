@@ -56,6 +56,43 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.132.0',
+    date: '2026-12-24',
+    theme: 'A family and a map, begun by hand',
+    entries: [
+      {
+        id: 'family-add-makes-somebody',
+        title: 'Somebody new, from the family tree',
+        body: 'Adding a parent, a marriage or a child opens a search of the people you have. Somebody who is not there yet can now be made right in it: New Character takes the name you typed, and the tie is written with it.',
+        tags: ['web'],
+      },
+      {
+        id: 'family-no-half-until-known',
+        title: 'Nobody is half a brother while a parent is still to be written',
+        body: 'With only one parent written, brothers and sisters hung on a dashed line under "Also by". Now the line is dashed only for a half brother or sister, and the words name the parents: "Josiah\'s, with Ellen", or "Josiah\'s child, no other parent yet".',
+        tags: ['web', 'fix'],
+      },
+      {
+        id: 'empty-map-put-a-location',
+        title: 'Lay out a map, one Location after another',
+        body: 'Put a Location here stands above every map you can change. Press it once, then press the map where a Location stands: find it, or type a new name and press New Location (Enter does it too when no other name holds it), and the map waits for the next, until you press Done. The switches for pins and zones wear an eye now, and come only once there is something to hide. While pins or zones are hidden, a line on the map says so and brings them back.',
+        tags: ['maps'],
+      },
+      {
+        id: 'map-address-other-tabs',
+        title: 'Other tabs open again on a map\'s own address',
+        body: 'Where the address named a map, after a reload, from a link or from Show on map, a press on Web or Maps was taken straight back to the map. It holds now.',
+        tags: ['maps', 'fix'],
+      },
+      {
+        id: 'date-bar-end-before-start',
+        title: 'The date bar keeps to dates that mean something',
+        body: 'An end written before its own start no longer stretches a map\'s date bar, and a date of blanks alone counts as no date, not as year 0.',
+        tags: ['maps', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.131.0',
     date: '2026-12-24',
     theme: 'Ask an older chat what is new',

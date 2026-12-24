@@ -51,6 +51,16 @@ describe('zone dates (#280)', () => {
     expect(zoneDateRange([undated], 454)).toBeNull();
   });
 
+  it('an end that lies before its start ends nothing, so the bar does not reach for it', () => {
+    expect(zoneDateRange([{ start_date: 300, end_date: 5 }], null)).toEqual({ min: 300, max: 300 });
+    expect(zoneDateRange([{ start_date: 300, end_date: 300 }, { end_date: 5 }], null)).toEqual({ min: 5, max: 300 });
+  });
+
+  it('a date of blanks alone is no date, never year 0', () => {
+    for (const blank of ['', ' ', '\t\n']) expect(isDatedZone({ start_date: blank })).toBe(false);
+    expect(zoneSpan({ start_date: ' 12 ', end_date: '0' })).toEqual({ start: 12, end: 0 });
+  });
+
   it('the bar follows the now by default, and a chosen date or All dates wins', () => {
     expect(effectiveZoneDate({ kind: 'now' }, 454)).toBe(454);
     expect(effectiveZoneDate({ kind: 'now' }, null)).toBeNull();

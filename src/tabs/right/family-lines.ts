@@ -12,8 +12,8 @@ export interface FamilyBoxes {
   parents: CardBox[];
   /** Left of the line: the same parents. */
   full: Box[];
-  /** Right of it: a parent shared, dashed. */
-  rest: Box[];
+  /** Right of it: a parent shared. Dashed only for a half brother or sister, plain where the other parent is not written yet. */
+  rest: (Box & { half: boolean })[];
   unions: { partner: Box; children: CardBox[] }[];
   /** The marriages stand side by side. */
   side: boolean;
@@ -57,7 +57,7 @@ export function familyLines(x: FamilyBoxes): FamilyLine[] {
   }
   // Brothers and sisters are read through a parent, so the line they hang from is always there.
   for (const s of x.full) line(`M${s.r} ${midY(s)}H${spine}`);
-  for (const s of x.rest) line(`M${s.l} ${midY(s)}H${spine}`, 'half');
+  for (const s of x.rest) line(`M${s.l} ${midY(s)}H${spine}`, s.half ? 'half' : '');
 
   const y = me.b + 13;
   for (const u of x.unions) {

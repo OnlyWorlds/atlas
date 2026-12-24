@@ -722,6 +722,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
           ${mergeTargetViewOnly ? `
           <p class="atlas-import-subnote is-warn"><span class="material-symbols-outlined">visibility</span> <span><bdi>${escapeText(mergeTargetName)}</bdi> is view-only. Nothing can be written into it, so import as a separate copy instead.</span></p>
           ` : ''}
+          <p class="atlas-import-subnote" data-role="no-undo" ${r.taken.length ? '' : 'hidden'}><span class="material-symbols-outlined">info</span> <span>What is taken replaces your text, and there is no undo. To keep a copy first: Take out, Save to file.</span></p>
           <button type="button" class="atlas-btn-primary" data-action="import" ${importing || opening || reading || mergeTargetViewOnly ? 'disabled' : ''}>
             ${importing ? 'Importing…' : (mode === 'new' ? 'Create world' : mergeWords(plan, mergeTargetName))}
           </button>
@@ -760,6 +761,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     reviewMount.querySelector('.atlas-import-preview')!.innerHTML = countsRowHtml(plan.report, countsOpen);
     reviewMount.querySelector('[data-role="said-slot"]')!.innerHTML = saidHtml(plan.report, choiceNow());
     reviewMount.querySelector('[data-action="import"]')!.innerHTML = mergeWords(plan, idMatchWorld()?.name ?? activeWorld()?.meta?.name ?? 'the current world');
+    reviewMount.querySelector<HTMLElement>('[data-role="no-undo"]')!.hidden = plan.report.taken.length === 0;
     drawNames(plan);
     pairs?.follow(plan);
     wireCounts(plan);
@@ -893,7 +895,13 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
         const applied = await importIntoActiveWorld(plan, { onProgress });
         toasts.success(`Merged into ${targetName} · ${mergedWords(plan.report, applied)}`);
         reportFailures(applied.failures, droppedWords(plan.report.droppedLinks), applied.unlinked);
-        if (reviewMount.isConnected && stillMine()) { clearLoaded(); renderExport(); }
+        if (reviewMount.isConnected && stillMine()) {
+          // The press goes with the review: the keyboard stands where the next thing comes in.
+          const lost = !document.activeElement || document.activeElement === document.body || reviewMount.contains(document.activeElement);
+          clearLoaded();
+          renderExport();
+          if (lost) dropEl.focus({ preventScroll: true });
+        }
       }
     } catch (err) {
       console.error('[import] failed', err);

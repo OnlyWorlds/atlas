@@ -88,7 +88,9 @@ export function spanDateRange(spans: readonly ZoneSpan[], now: number | null): {
   let min = Infinity;
   let max = -Infinity;
   for (const s of spans) {
-    const { start, end } = s;
+    const { start } = s;
+    // An end before its start ends nothing (`spanShownAt` shows it at its start alone).
+    const end = start !== null && s.end !== null && s.end < start ? null : s.end;
     for (const d of [start, end]) {
       if (d === null) continue;
       if (d < min) min = d;

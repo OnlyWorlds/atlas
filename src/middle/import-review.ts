@@ -121,7 +121,7 @@ export const FIRST_NAMES = 200;
 export interface CountsOpen { left: boolean; dropped: boolean }
 
 function openStatHtml(what: keyof CountsOpen, open: boolean, n: number, words: string): string {
-  return `<button type="button" class="atlas-import-stat is-warn atlas-import-stat-open" data-action="${what}" aria-expanded="${open}" ${open ? `aria-controls="imp-${what}"` : ''}><b>${n}</b> ${escapeText(words)}<span class="material-symbols-outlined" aria-hidden="true">${open ? 'expand_less' : 'expand_more'}</span></button>`;
+  return `<button type="button" class="atlas-import-stat ${n ? 'is-warn' : 'is-dim'} atlas-import-stat-open" data-action="${what}" aria-expanded="${open}" ${open ? `aria-controls="imp-${what}"` : ''}><b>${n}</b> ${escapeText(words)}<span class="material-symbols-outlined" aria-hidden="true">${open ? 'expand_less' : 'expand_more'}</span></button>`;
 }
 function openListHtml(what: keyof CountsOpen, lines: readonly string[]): string {
   return `<ul class="atlas-import-left" id="imp-${what}" data-role="${what}">

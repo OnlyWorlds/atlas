@@ -332,6 +332,9 @@ export function startApp(container: HTMLElement): AppHandle {
     openPacketBar(step.localWorldId, step.found, step.missing);
   }
 
+  // An address that names a map opens its tab once: when it is gone to (again too), or as soon as the map is
+  // read. Opened at every state tick, it took each press on another tab straight back.
+  let mapOwed = true;
   function renderMiddle(): void {
     // #/try-demo (1.18.1): the home page's link into the demo world. It runs
     // the same door as the landing's button, once: the hash goes first, so a
@@ -438,7 +441,10 @@ export function startApp(container: HTMLElement): AppHandle {
           nextMode = 'import';
           break;
         case 'map':
-          if (route.mapId) ensureMapTabOpen(route.mapId);
+          if (route.mapId && mapOwed && canOpenMapTab(route.mapId)) {
+            mapOwed = false; // before the opening below, which draws again
+            ensureMapTabOpen(route.mapId);
+          }
           // Map composes with the room — element selection wins over home if
           // present in the URL (matches the right-pane map convention).
           nextMode = route.elementId ? 'element' : 'home';
@@ -493,7 +499,7 @@ export function startApp(container: HTMLElement): AppHandle {
     }
   }
 
-  const unsubHash = onHashChange(renderMiddle);
+  const unsubHash = onHashChange(() => { mapOwed = true; renderMiddle(); });
   const unsubState = subscribe(() => {
     // Re-resolve route on every state tick — the active middle component handles
     // its own re-render via its own subscription, but mode transitions need this.
@@ -581,6 +587,12 @@ function mountRoom(mode: MiddleMode, target: HTMLElement, toasts: ToastManager):
     case 'settings':
       return mountSettingsPanel({ target, toasts });
   }
+}
+
+/** The map stands in a tab already, or is among the elements read so far. */
+function canOpenMapTab(mapId: string): boolean {
+  const { ui, data } = getState();
+  return ui.rightTabs.some(t => t.kind === 'map' && t.mapId === mapId) || data.elements.some(e => e.type === 'map' && e.id === mapId);
 }
 
 function ensureMapTabOpen(mapId: string): void {

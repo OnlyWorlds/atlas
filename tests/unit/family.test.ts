@@ -26,8 +26,8 @@ describe('one person and everyone one step away', () => {
 
   it('a full sister, and a half-brother named by the parent they share', () => {
     expect(names(v.full)).toEqual(['Ysolde Ferrow']);
-    expect(v.rest.map(r => [r.label, names(r.cards)])).toEqual([['Half, by Aldric', ['Corwin Tarn']]]);
-    expect(v.rest[0].cards[0].say).toBe('Corwin Tarn, born 1172, half brother or sister, by Aldric');
+    expect(v.rest.map(r => [r.label, names(r.cards)])).toEqual([["Aldric's, with Maud", ['Corwin Tarn']]]);
+    expect(v.rest[0].cards[0].say).toBe('Corwin Tarn, born 1172, half brother or sister, Aldric\'s, with Maud');
   });
 
   it('each marriage with its years and its own children; the unnamed other parent last', () => {
@@ -44,12 +44,26 @@ describe('one person and everyone one step away', () => {
     expect(v.said).toBe('The family of Osmund Ferrow: 2 parents, 2 brothers and sisters, 2 partners, 4 children.');
   });
 
-  it('where the world says too little to tell, a sibling is "also by", never "half"', () => {
+  it('where the world says too little to tell, a sibling is told by the parents written, never "half"', () => {
     const wat = view(house(), 'wat');
     expect(wat.parents.map(p => [p.name, p.known])).toEqual([['Not named', false], ['Osmund Ferrow', true]]);
     expect(wat.full).toEqual([]);
-    expect(wat.rest.map(r => [r.label, names(r.cards)])).toEqual([['Also by Osmund', ['Rowan Ferrow', 'Tess Ferrow', 'Piers Ferrow']]]);
-    expect(JSON.stringify(wat)).not.toMatch(/half/i);
+    expect(wat.rest.map(r => [r.label, r.half, names(r.cards)])).toEqual([
+      ["Osmund's, with Elin", false, ['Rowan Ferrow', 'Tess Ferrow']], ["Osmund's, with Brida", false, ['Piers Ferrow']]]);
+    expect(JSON.stringify(wat)).not.toMatch(/half (brother|sister)/i);
+  });
+
+  it('a family typed one parent at a time: nobody is a half brother while a parent is still to come', () => {
+    const people = [person('j', 'Josiah Tarn'), person('l', 'Ellen Tarn'), person('w', 'Walter Tarn'), person('e', 'Edwin Tarn'), person('y', 'Lily Tarn')];
+    const rest = (rows: Row[]) => view([...people, ...rows], 'w').rest.map(r => [r.label, r.half, names(r.cards)]);
+    expect(rest([parent('j', ['w', 'e'])])).toEqual([["Josiah's child, no other parent yet", false, ['Edwin Tarn']]]);
+    expect(rest([parent('j', ['w', 'e', 'y'])])).toEqual([["Josiah's children, no other parent yet", false, ['Edwin Tarn', 'Lily Tarn']]]);
+    expect(rest([parent('j', ['w', 'e']), parent('l', ['e'])])).toEqual([["Josiah's, with Ellen", false, ['Edwin Tarn']]]);
+    expect(rest([parent('j', ['w', 'e']), parent('l', ['w', 'e'])])).toEqual([]);
+    expect(rest([parent('j', ['w', 'e']), parent(null, ['e'])])).toEqual([["Josiah's child, the other parent not named", false, ['Edwin Tarn']]]);
+    expect(view([...people, person('n', ''), parent('n', ['w', 'e'])], 'w').rest[0].label).toBe("The unnamed character's child, no other parent yet");
+    expect(rest([parent('zz', ['w', 'e']), parent('l', ['e'])])).toEqual([['The same parent, not shown here, with Ellen', false, ['Edwin Tarn']]]);
+    expect(view([...people, parent('j', ['w', 'e'])], 'w').rest[0].cards[0].say).toBe("Edwin Tarn, brother or sister, Josiah's child, no other parent yet");
   });
 
   it('one parent written: one place, and no dashed second', () => {
@@ -85,7 +99,7 @@ describe('short names', () => {
   it('two parents who share a first word are named whole', () => {
     const rows = [person('a', 'Aegon the Elder'), person('b', 'Aegon the Younger'), person('c', 'Cal'), person('d', 'Dee'), person('e', 'Eve'),
       parent('a', ['c', 'd']), parent('b', ['c']), parent('e', ['d'])];
-    expect(view(rows, 'c').rest[0].label).toBe('Half, by Aegon the Elder');
+    expect(view(rows, 'c').rest[0].label).toBe("Aegon the Elder's, with Eve");
   });
 });
 
@@ -206,9 +220,9 @@ describe('where the lines run', () => {
     expect(l).toEqual([{ d: 'M100 40V72H200', kind: '' }, { d: 'M300 60V72H200', kind: 'odd' }, { d: 'M200 72V200', kind: '' }]);
   });
 
-  it('a full sibling\'s line is whole and the others\' dashed', () => {
-    const l = familyLines({ ...base, parents: [box(50, 0)], full: [box(60, 100)], rest: [box(220, 100)] });
-    expect(l.slice(2)).toEqual([{ d: 'M160 120H200', kind: '' }, { d: 'M220 120H200', kind: 'half' }]);
+  it('only a half sibling\'s line is dashed', () => {
+    const l = familyLines({ ...base, parents: [box(50, 0)], full: [box(60, 100)], rest: [{ ...box(220, 100), half: true }, { ...box(220, 150), half: false }] });
+    expect(l.slice(2)).toEqual([{ d: 'M160 120H200', kind: '' }, { d: 'M220 120H200', kind: 'half' }, { d: 'M220 170H200', kind: '' }]);
   });
 
   it('marriages under each other hang from the left edge, side by side from above; children from their own', () => {

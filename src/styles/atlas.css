@@ -2898,6 +2898,7 @@ body.atlas-touring.atlas-tour-prezone [data-map-tab-toolbar] [data-action="zones
 /* Tour map toolbar, simplified (Titus): fit-to-image and hide-pins
    are power chrome a first-timer never needs — the whole tour, not a step. */
 body.atlas-touring [data-map-tab-toolbar] [data-action="fit-to-image"],
+body.atlas-touring [data-map-tab-toolbar] [data-action="put-location"],
 body.atlas-touring [data-map-tab-toolbar] [data-action="toggle-pins-visibility"] {
   display: none;
 }
@@ -3859,6 +3860,9 @@ button.atlas-element-sync-dot {
   left: 50%;
   transform: translateX(-50%);
   z-index: 500;
+  width: max-content;
+  max-width: calc(100% - 20px);
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -3937,30 +3941,40 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
   cursor: crosshair !important;
 }
 
-/* Visibility toggles: hidden state dims the subject glyph and shows a small
-   slash-eye badge at the corner (2026-07-19 — the old identical-eye pair).
-   Scoped to the two visibility buttons: `.is-active` on OTHER toolbar buttons
-   is the draw-mode cyan state and must keep its look; here it means "layer
-   hidden", which wants neutral-dim, not cyan-on. */
+/* The map's switches (map-layer-switches.ts): an eye with its word, and in a pane too narrow for words the
+   small sign of what it shows. `.is-active` on OTHER toolbar buttons is the draw-mode cyan; here it means
+   "hidden", which is quiet. */
 .atlas-map-toolbar-btn { position: relative; }
-.atlas-map-toolbar-zones-btn.is-active,
-.atlas-map-toolbar-pins-btn.is-active {
-  background: rgba(var(--atlas-ink-rgb), 0.04);
-  color: var(--atlas-text-muted);
-  border-color: transparent;
+.atlas-map-toolbar-btn[hidden] { display: none; }
+.atlas-map-toolbar { container-type: inline-size; }
+.atlas-map-toolbar .atlas-map-switch { width: auto; gap: 4px; padding: 0 6px; }
+.atlas-map-switch-word, .atlas-map-put { font-size: 12px; white-space: nowrap; }
+.atlas-map-toolbar-btn .atlas-map-switch-sign { display: none; position: absolute; right: -2px; bottom: -2px; font-size: 11px; pointer-events: none; }
+.atlas-map-toolbar .atlas-map-switch.is-active { background: rgba(var(--atlas-ink-rgb), 0.04); color: var(--atlas-text-muted); border-color: transparent; }
+.atlas-map-put { gap: 4px; padding: 2px 8px 2px 5px; border-color: rgba(var(--atlas-ink-rgb), 0.16); }
+.atlas-map-toolbar-divider:has(+ [hidden] + [hidden] + [hidden]) { display: none; }
+/* Zones and pins both here: their words stay, the offer keeps its sign. */
+@container (max-width: 480px) {
+  .atlas-map-put:has(~ .atlas-map-toolbar-zones-btn:not([hidden])):has(~ .atlas-map-toolbar-pins-btn:not([hidden])) .atlas-map-put-words { display: none; }
 }
-.atlas-map-toolbar-zones-btn.is-active .material-symbols-outlined:first-child,
-.atlas-map-toolbar-pins-btn.is-active .material-symbols-outlined:first-child {
-  opacity: 0.35;
+@container (max-width: 350px) {
+  .atlas-map-switch-word { display: none; }
+  .atlas-map-toolbar-btn .atlas-map-switch-sign { display: block; }
+  .atlas-map-put { padding: 2px 4px 2px 2px; }
+  .atlas-map-put-here,
+  .atlas-map-put:has(~ .atlas-map-switch:not([hidden])) .atlas-map-put-words { display: none; }
+  .atlas-map-toolbar-divider { display: none; }
 }
-.atlas-map-toolbar-eyeoff {
-  position: absolute;
-  right: -3px;
-  bottom: -3px;
-  font-size: 11px !important;
-  color: var(--atlas-text-muted);
-  pointer-events: none;
+/* Said on the map while pins or zones are hidden: canvas chrome, the dark chip in both themes. */
+.atlas-map-hidden-line {
+  position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 600;
+  display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; border-radius: 999px;
+  background: rgba(var(--atlas-canvas-scrim-rgb), 0.85); border: 1px solid rgba(var(--atlas-canvas-ink-rgb), 0.16);
+  font: 12px/1.5 'Lato', sans-serif; white-space: nowrap; color: rgba(var(--atlas-canvas-ink-rgb), 0.9); cursor: default;
 }
+.atlas-map-has-datebar .atlas-map-hidden-line { bottom: 84px; }
+.atlas-map-hidden-show { min-height: 28px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: #22d3ee; font: inherit; cursor: pointer; }
+.atlas-map-hidden-show:hover { background: rgba(var(--atlas-canvas-ink-rgb), 0.1); }
 
 /* First-open decode hint for URL-sourced map images (2026-07-19). The
    container is the leaflet root (position: relative via leaflet.css);
@@ -6495,6 +6509,7 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
   color: var(--atlas-text-muted);
   font-size: 12px;
 }
+.atlas-picker-empty.is-beside { padding: 6px 10px; text-align: left; }
 
 /* Referenced-by section */
 .atlas-refs-count {

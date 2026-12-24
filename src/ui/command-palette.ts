@@ -476,12 +476,14 @@ async function openWorldDoor(id: 'add-world' | 'open-world-folder' | 'open-world
  * content. Says what it found, including nothing.
  */
 export async function reloadFromDisk(): Promise<void> {
-  const { rescanNow } = await import('../core/live-folder');
+  const { lookAgain, rescanNow } = await import('../core/live-folder');
+  const { FolderAwayError } = await import('../store/folder-store');
   const { toastManager } = await import('./toast-manager');
   let scan: Awaited<ReturnType<typeof rescanNow>>;
   try {
     scan = await rescanNow({ force: true, full: true });
   } catch (err) {
+    if (err instanceof FolderAwayError) { await lookAgain(); return; }
     // A rescan only reads: running it again is safe.
     console.error('[palette] reload from disk failed:', err);
     const { showProblem } = await import('./problem-fixes');

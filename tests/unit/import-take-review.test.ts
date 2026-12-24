@@ -64,6 +64,8 @@ describe('what stays as yours, opened', () => {
     expect(pairs().map(p => p.querySelector<HTMLInputElement>('input')!.checked)).toEqual([false, false, false]);
     expect(words('[data-pair] label')).toEqual(['Take the new one', 'Take the new one', 'Take the new one']);
     expect(importWords()).toBe('Merge into Lowfield');
+    expect(room.querySelector<HTMLElement>('[data-role="no-undo"]')!.hidden).toBe(true);
+    expect(room.querySelector('[data-action="left"]')!.className).toContain('is-warn');
   });
 
   it('a few words that differ stand out in both; two other texts are not marked', () => {
@@ -97,6 +99,9 @@ describe('what stays as yours, opened', () => {
     expect(document.activeElement).toBe(all());
     expect(stats()).toEqual(['0 create', '2 added to', '3 new taken', '0 values left as yours']);
     expect(pairs().every(p => p.querySelector<HTMLInputElement>('input')!.checked)).toBe(true);
+    // Nothing is left to be careful of, but for the texts that go: said before the press.
+    expect(room.querySelector('[data-action="left"]')!.className).toContain('is-dim');
+    expect(room.querySelector<HTMLElement>('[data-role="no-undo"]')!.hidden).toBe(false);
     box('Imke: birthplace').click();
     expect(flat(all())).toBe('Take all the new ones');
     all().click();

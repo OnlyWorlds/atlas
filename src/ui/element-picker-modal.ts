@@ -39,6 +39,10 @@ export interface PickElementOptions {
   source?: Element;
   /** A press under the list that makes a new one instead: the picker closes with no pick, then `run` gets what was typed. */
   create?: { label: string; run: (typed: string) => void };
+  /** Said of somebody left out whose whole name is typed: `"Skerrow" ${already}`. */
+  already?: string;
+  /** Said of an empty list before anything is typed. */
+  none?: string;
 }
 
 const ROW_CAP = 200;
@@ -66,6 +70,8 @@ class ElementPickerModal extends BaseModal {
   private resolved = false;
 
   private search = '';
+  /** What the search holds, the rows past the cap too. */
+  private items: Element[] = [];
   private typeFilter: ElementType | null = null;
 
   private listEl!: HTMLElement;
@@ -141,6 +147,16 @@ class ElementPickerModal extends BaseModal {
     search.addEventListener('input', () => {
       this.search = search.value.trim().toLowerCase();
       this.refreshList();
+    });
+
+    // Enter takes the one meant by its whole name; with nobody of that name in the world, it makes the one typed.
+    search.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return; // 229: the Enter that ends a word being composed
+      if (!this.search) return;
+      const meant = this.items.filter(this.named);
+      if (meant.length === 1) { e.preventDefault(); this.take(meant[0]); }
+      // One of that name who is left out here is no reason to make a second.
+      else if (this.items.length === 0 && !this.leftOut()) { e.preventDefault(); body.querySelector<HTMLElement>('[data-action="picker-create"]')?.click(); }
     });
 
     // Type strip — hidden if restrictToType is set.
@@ -223,6 +239,7 @@ class ElementPickerModal extends BaseModal {
       return true;
     }).sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''));
 
+    this.items = items;
     const total = items.length;
     const capped = items.slice(0, ROW_CAP);
     this.countEl.textContent = total > ROW_CAP
@@ -230,14 +247,38 @@ class ElementPickerModal extends BaseModal {
       : `${total} ${total === 1 ? 'element' : 'elements'}`;
 
     this.listEl.innerHTML = '';
+    const out = this.leftOut();
     if (capped.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'atlas-picker-empty';
-      empty.textContent = 'No matching elements';
+      empty.textContent = out ? this.outWords(out) : (!this.search && this.opts.none) || 'No matching elements';
       this.listEl.appendChild(empty);
       return;
     }
+    // Others hold the name typed; the one who is it is left out, and that is said too.
+    if (out && !items.some(this.named)) {
+      const why = document.createElement('div');
+      why.className = 'atlas-picker-empty is-beside';
+      why.textContent = this.outWords(out);
+      this.listEl.appendChild(why);
+    }
     capped.forEach(el => this.listEl.appendChild(this.buildRow(el)));
+  }
+
+  private readonly named = (el: Element): boolean => (el.name ?? '').trim().toLowerCase() === this.search;
+  /** Somebody of the kind whose whole name is typed, in the world and not in this search. */
+  private leftOut(): Element | undefined {
+    return this.search && this.typeFilter ? getState().data.elements.find(el => el.type === this.typeFilter && this.named(el)) : undefined;
+  }
+
+  private outWords(out: Element): string {
+    return `"${nameOrUnnamed(out)}" ${this.opts.already ?? 'is in this world, but cannot be picked here.'}`;
+  }
+
+  private take(el: Element): void {
+    this.resolved = true;
+    this.onPick(el);
+    this.hide();
   }
 
   private buildRow(el: Element): HTMLElement {
@@ -250,11 +291,7 @@ class ElementPickerModal extends BaseModal {
       <span class="atlas-picker-row-name">${escapeText(nameOrUnnamed(el, { start: true }))}</span>
       <span class="atlas-picker-row-type">${escapeText(typeName(el.type, { supertype: el.supertype }))}</span>
     `;
-    row.addEventListener('click', () => {
-      this.resolved = true;
-      this.onPick(el);
-      this.hide();
-    });
+    row.addEventListener('click', () => this.take(el));
     return row;
   }
 }

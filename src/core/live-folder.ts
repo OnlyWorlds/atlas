@@ -349,12 +349,13 @@ export function rescanNow(opts: { force?: boolean; full?: boolean } = {}): Promi
   }
   const ui = getState().ui;
   // A zone drag or a pin placement holds positions the store has not seen
-  // yet; the next focus after it finishes runs the pass. A world in browser
+  // yet; the next focus after it finishes runs the pass. (Laying out Locations, a placement with no element,
+  // can last an evening and holds nothing between two presses: it does not wait for that.) A world in browser
   // storage (and the tour's sandbox) can only be written by Atlas tabs, under
   // the lock, so there is nothing outside to notice (conv. 129); asked of the
   // ACTIVE world, not the tour flag, which is shared by every tab.
   const touring = isAtlasOnlyStorage(getState().registry.worlds.find(w => w.id === worldId));
-  if (getState().data.loading || touring || isZoneGestureActive() || ui.pinPlacement) {
+  if (getState().data.loading || touring || isZoneGestureActive() || ui.pinPlacement?.elementId) {
     return Promise.resolve({ changes: [], skipped: 'busy' });
   }
   // Claimed SYNCHRONOUSLY (B9): a focus and a visibilitychange in one tick
@@ -407,9 +408,15 @@ export async function lookAtFolder(opts: { force?: boolean } = {}): Promise<void
     };
     toastManager.show(
       `Atlas cannot find the folder of "${world.meta.name}" just now. It may be on a drive that is not connected, or have been moved. The world stays here as Atlas last read it, but nothing can be saved until the folder is back.`,
-      'error', 0, { dedupeKey, actions: [{ label: 'Look again', run: () => { untellAway(); void lookAtFolder({ force: true }); } }] },
+      'error', 0, { dedupeKey, actions: [{ label: 'Look again', run: () => void lookAgain() }] },
     );
   }
+}
+
+/** Asked for by name while the folder is away: looked at anew, and said anew also to somebody who closed the line. */
+export async function lookAgain(): Promise<void> {
+  untellAway();
+  await lookAtFolder({ force: true });
 }
 
 async function runPass(store: FolderStore, worldId: string, full: boolean): Promise<RescanOutcome> {
