@@ -201,17 +201,56 @@ describe('a silent open', () => {
 });
 
 describe('the OnlyWorlds folder, stored but no longer named by the list', () => {
-  it('is forgotten only when it is there without its mark, never when it cannot be found', async () => {
-    const { recoverAtlasRoot } = await import('../../src/setup/atlas-root-flow');
-    const { vaultToken } = shell.folder('OnlyWorlds');
-    await keep(ATLAS_ROOT_HANDLE_KEY, vaultToken);
+  const MARK = '.atlas-root';
+  let dir: ReturnType<FakeShell['folder']>['dir'];
+  let recoverAtlasRoot: typeof import('../../src/setup/atlas-root-flow')['recoverAtlasRoot'];
+  beforeEach(async () => {
+    ({ recoverAtlasRoot } = await import('../../src/setup/atlas-root-flow'));
+    const root = shell.folder('OnlyWorlds');
+    dir = root.dir;
+    await keep(ATLAS_ROOT_HANDLE_KEY, root.vaultToken);
+  });
+  const isStored = async (): Promise<boolean> => (await loadHandle(ATLAS_ROOT_HANDLE_KEY)) !== undefined;
+  /** The shell refuses these commands, and answers the others. */
+  const refuse = (commands: string[], name: string): void => {
+    const answers = shell.invoke;
+    shell.invoke = async (cmd, args, opts) => { if (commands.includes(cmd)) throw { name, message: 'no' }; return answers(cmd, args, opts); };
+  };
+
+  it('is forgotten when it was read and has no mark, never when it cannot be found', async () => {
     for (const name of ['UnreachableError', 'NotFoundError']) {
       shell.fail('OnlyWorlds', name);
       await expect(recoverAtlasRoot()).rejects.toThrow('Atlas cannot find your OnlyWorlds folder. It may be on a drive that is not connected.');
-      expect(await loadHandle(ATLAS_ROOT_HANDLE_KEY)).toBeTruthy();
+      expect(await isStored()).toBe(true);
     }
     shell.answer('OnlyWorlds');
     await expect(recoverAtlasRoot()).rejects.toThrow('no longer looks like an OnlyWorlds folder');
-    expect(await loadHandle(ATLAS_ROOT_HANDLE_KEY)).toBeUndefined();
+    expect(await isStored()).toBe(false);
+  });
+
+  it('keeps its place when it is refused, or fails in any other way', async () => {
+    for (const name of ['NotAllowedError', 'NotReadableError', 'UnknownError']) {
+      shell.fail('OnlyWorlds', name);
+      await expect(recoverAtlasRoot()).rejects.toMatchObject({ name });
+      expect(await isStored(), name).toBe(true);
+    }
+    shell.answer('OnlyWorlds');
+    // the mark is not found, and the folder cannot be listed to be sure of it
+    refuse(['fs_list'], 'NotAllowedError');
+    await expect(recoverAtlasRoot()).rejects.toMatchObject({ name: 'NotAllowedError' });
+    expect(await isStored()).toBe(true);
+  });
+
+  it('is taken back by a mark that is there, though it is held, empty or damaged', async () => {
+    dir.put(MARK, '{"version":1}');
+    refuse(['fs_read', 'fs_stat'], 'NotReadableError');
+    expect(await recoverAtlasRoot()).toBeTruthy();
+    expect(await isStored()).toBe(true);
+    for (const text of ['', '{"vers']) {
+      installFakeShell(shell);
+      dir.put(MARK, text);
+      expect(await recoverAtlasRoot(), text).toBeTruthy();
+      expect(await isStored()).toBe(true);
+    }
   });
 });

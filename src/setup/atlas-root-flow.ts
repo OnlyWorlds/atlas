@@ -38,8 +38,7 @@ import { isSeatSecret, seatFromFile } from '../core/seat';
 import { FsFolderStore } from '../store/folder-store-fs';
 import { refuseMisnamedFolder } from '../store/fixed-names';
 import { newId } from '../store/folder-store';
-import { writeJsonAtomic, readJson, readJsonStrict, tryGetDir, isNotFound, isUnreachableError, CorruptFileError, createdOnDisk } from '../store/fs-utils';
-import { whereFolderIs } from './folder-away';
+import { writeJsonAtomic, readJson, readJsonStrict, tryGetDir, isNotFound, isUnreachableError, listFiles, CorruptFileError, createdOnDisk } from '../store/fs-utils';
 import { FILE_MAX_DEPTH } from '../store/json-depth';
 import { getActiveStore, patchElementsFrom, setActiveStore } from '../core/active-store';
 import { attachSyncEngine, refreshElementsAfterWrite } from '../sync/sync-attach';
@@ -498,12 +497,17 @@ export async function recoverAtlasRoot(): Promise<{ imported: number } | null> {
   if (!granted) {
     throw new PlainError(import.meta.env.VITE_ATLAS_SHELL ? appWords('root.permUse') : 'Atlas needs permission to use your OnlyWorlds folder. Try again, and choose Allow when the browser asks.');
   }
-  // Validate marker so a re-purposed folder doesn't masquerade as an atlas
-  // root. If the marker's gone, clear the orphan and let the user pick fresh.
-  const hasMarker = await hasAtlasRootMarker(handle).catch(err => { if (isUnreachableError(err)) return false; throw err; });
+  // A re-purposed folder never passes for an atlas root. It loses its place here
+  // only when it was read to the end and holds no marker: one that is away, not
+  // found or refused keeps it, and so does one whose marker is there but held or damaged.
+  let hasMarker: boolean;
+  try {
+    hasMarker = (await listFiles(handle)).includes(ATLAS_ROOT_MARKER);
+  } catch (err) {
+    if (isUnreachableError(err) || isNotFound(err)) throw new PlainError('Atlas cannot find your OnlyWorlds folder. It may be on a drive that is not connected.');
+    throw err;
+  }
   if (!hasMarker) {
-    // Not found is not repurposed: a disk that is unplugged keeps its place (setup/folder-away.ts).
-    if (await whereFolderIs(handle) !== 'there') throw new PlainError('Atlas cannot find your OnlyWorlds folder. It may be on a drive that is not connected.');
     await deleteHandle(ATLAS_ROOT_HANDLE_KEY);
     patchSlice('atlasRootRecoverable', null);
     throw new PlainError('That folder no longer looks like an OnlyWorlds folder. Set up a folder again.');
