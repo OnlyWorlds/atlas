@@ -305,6 +305,8 @@ test('no message says what is on the screen: silent where the page opens or the 
   await dialog({ initialType: 'location', suppressNavigate: true }, 'Low Mill');
   await expect(page.locator('[data-grid-id]').filter({ hasText: 'Low Mill' })).toBeVisible();
   expect(await toasts()).toEqual([]);
+  // Whoever hears the page hears its square instead.
+  await expect(page.locator('[data-grid-id]').filter({ hasText: 'Low Mill' })).toBeFocused();
   // The twins: in another room the person stays there, and hears of it; and a name that stands in a story already.
   await page.evaluate(() => { window.location.hash = `#/w/${(window as any).__atlasTestApi.getState().active.worldId}/settings`; });
   await expect(page.locator('.atlas-settings')).toBeVisible();
@@ -336,6 +338,31 @@ for (const tag of ['', ' @firefox']) {
     }
   });
 }
+
+test('on a phone, a square below the fold is not seen: the message comes', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await newWorld(page);
+  await page.evaluate(async () => {
+    const api = (window as any).__atlasTestApi;
+    for (let i = 1; i <= 17; i++) await api.getActiveStore().createElement('object', { name: `Thing ${i}` });
+    api.patchData(await api.getActiveStore().listElements());
+    window.location.hash = `#/w/${api.getState().active.worldId}/settings`;
+  });
+  await expect(page.locator('.atlas-settings')).toBeVisible();
+  await page.evaluate(() => { window.location.hash = `#/w/${(window as any).__atlasTestApi.getState().active.worldId}/home`; });
+  await expect(page.locator('[data-grid-id]')).toHaveCount(17);
+  await page.evaluate(async () => {
+    const { ElementCreateModal } = await import('/src/ui/element-create-modal.ts' as string);
+    const { toastManager } = await import('/src/ui/toast-manager.ts' as string);
+    new ElementCreateModal(toastManager, { initialType: 'object', suppressNavigate: true }).open();
+  });
+  const modal = page.locator('[data-modal="create-element"]');
+  await modal.locator('input[name="element-name"]').fill('Thing 18');
+  await modal.locator('[data-action="create"]').click();
+  await expect(page.locator('[data-grid-id]')).toHaveCount(18);
+  expect((await page.locator('[data-grid-id]').filter({ hasText: 'Thing 18' }).boundingBox())!.y).toBeGreaterThan(664);
+  await expect(page.locator('.ow-toast', { hasText: 'Created object: Thing 18' })).toBeVisible();
+});
 
 for (const tag of ['', ' @firefox']) {
   test(`a double press on Place, a redraw under the keyboard, a name without a break: the line holds${tag}`, async ({ page }) => {

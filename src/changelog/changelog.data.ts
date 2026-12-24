@@ -87,7 +87,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'new-world-no-toast',
         title: 'No message says what you can already see',
-        body: 'Created and a name used to come up in the corner when you made a world, or an element with New, and on a phone it covered the page. It is gone where the new page opens, or its square stands on Home. After New the page\'s name has the focus, so a screen reader says it. It still comes where you stay in another room, and when the name already appears in your stories, unlinked.',
+        body: 'Created and a name used to come up in the corner when you made a world, or an element with New, and on a phone it covered the page. It is gone where the new page opens, or its square stands in view on Home. After New the page\'s name has the focus, so a screen reader says it. It still comes where you stay in another room, and when the name already appears in your stories, unlinked.',
         tags: ['layout'],
       },
       {

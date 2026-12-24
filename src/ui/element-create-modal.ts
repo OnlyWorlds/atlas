@@ -50,11 +50,14 @@ export function isCreatableType(type: ElementType): boolean {
   return CREATE_TYPES.includes(type);
 }
 
-/** Whether Home is on screen with this element's square drawn on it. */
-function homeSquareShows(id: string): boolean {
-  const square = [...document.querySelectorAll<HTMLElement>('.atlas-world-home [data-role="home-grid"] [data-grid-id]')]
+/** This element's square on the Home on screen, when it stands whole inside what is seen of Home; one below the fold is not seen. */
+function seenHomeSquare(id: string): HTMLElement | null {
+  const home = document.querySelector<HTMLElement>('.atlas-world-home');
+  const square = [...(home?.querySelectorAll<HTMLElement>('[data-role="home-grid"] [data-grid-id]') ?? [])]
     .find(s => s.getAttribute('data-grid-id') === id);
-  return !!square && !square.closest('[hidden]');
+  if (!home || !square || square.closest('[hidden]')) return null;
+  const [s, h] = [square.getBoundingClientRect(), home.getBoundingClientRect()];
+  return s.top >= h.top && s.bottom <= Math.min(h.bottom, window.innerHeight) ? square : null;
 }
 
 export interface ElementCreateOptions {
@@ -533,9 +536,10 @@ export class ElementCreateModal extends BaseModal {
         // ("Created X at 60" + peek) — a second generic toast here doubles it.
         // Nor where the person sees what they made (1.129.0): its own page opens, or its square stands on the
         // Home they are on. There only what the toast adds is said: the mentions waiting to be linked.
+        const onHome = this.opts.suppressNavigate ? seenHomeSquare(el.id) : null;
         if (!this.opts.temporalContext && !this.opts.suppressToast) {
           const mentions = findUnlinkedMentions(el, getState().data.elements);
-          const seen = !this.opts.suppressNavigate || homeSquareShows(el.id);
+          const seen = !this.opts.suppressNavigate || onHome !== null;
           if (!seen || mentions.total > 0) this.toasts.success(createdToastText(this.selected, el.name, mentions));
         }
         this.hide();
@@ -550,6 +554,11 @@ export class ElementCreateModal extends BaseModal {
             // Whoever hears the page hears its name: the page's heading takes the focus as it draws.
             focusArrival(elementPageHeading(el.id));
           }
+        } else if (onHome) {
+          // On Home the square says it, when the dialog's opener is gone and its caller gave the focus to nothing.
+          setTimeout(() => {
+            if (document.activeElement === document.body) seenHomeSquare(el.id)?.focus({ preventScroll: true });
+          }, 0);
         }
         // The guide hears the create last: after the dialog closed, its
         // callbacks ran and the page moved, so a note lands where the person is.
