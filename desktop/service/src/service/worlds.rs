@@ -649,7 +649,8 @@ impl Worker {
                 };
                 crate::logln!("world {} read failed: {e}", self.key);
                 if self.probe.is_some() {
-                    self.refuse("not_a_world", "The folder could not be read.");
+                    // not that there is no world in it: the window tries it again
+                    self.refuse("unreadable", "The folder could not be read.");
                     return true;
                 }
                 // the set it would have made is not there: the next snapshot starts from the last
@@ -1339,7 +1340,7 @@ pub async fn hold(svc: &Svc, given: &str) -> HoldAnswer {
         svc.ensure_grant(&mut c);
         if c.node.is_none() {
             c.worlds.retain(|w| w.key != k);
-            return Err(("not_a_world", "The folder could not be read: the reader did not start.".into()));
+            return Err(("unreadable", "The folder could not be read: the reader did not start.".into()));
         }
         k
     };

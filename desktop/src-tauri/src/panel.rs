@@ -286,6 +286,8 @@ struct Core {
     retry_hold: bool,
     /// the hold's retry loop that may run: each new one ends the one before (gate 2, A2-N4)
     retry_gen: u64,
+    /// the entry whose folder the service could not read, and how often in a row (`retry_after`)
+    unread: Option<(String, u32)>,
     sights: Sights,
     /// the open entry whose vault value is being resolved again on the 5 s clock (B-S7), and the
     /// loop that does it: one per world; the same world observed again joins it (gate 2, A2-N4)
@@ -307,9 +309,17 @@ struct Core {
     unsaved: bool,
 }
 
+/// How long until a refused hold is asked for again: 5 s. A folder that could not be read, `before` times in a
+/// row until now, is asked for less and less often, once a minute at last: for each try the service starts its
+/// reader anew, and every other world an AI reads is read again with it.
+fn retry_after(code: &str, before: u32) -> Duration {
+    let s = if code == "unreadable" { 5u64 << before.min(4) } else { 5 };
+    Duration::from_secs(s.min(60))
+}
+
 impl Core {
     fn new() -> Core {
-        Core { rev: 1, look: FIRST_LOOK, reason: None, open: None, rect: Rect::default(), door: None, waiting: HashMap::new(), sender: None, conn: 0, handing: false, draining: HashSet::new(), asks: true, holding: None, retry_hold: false, retry_gen: 0, sights: Sights::default(), resolving: None, resolve_gen: 0, sub: 0, tab: ATLAS.into(), tab_press: 0, opening: false, reads: 0, lost: None, unsaved: false }
+        Core { rev: 1, look: FIRST_LOOK, reason: None, open: None, rect: Rect::default(), door: None, waiting: HashMap::new(), sender: None, conn: 0, handing: false, draining: HashSet::new(), asks: true, holding: None, retry_hold: false, retry_gen: 0, unread: None, sights: Sights::default(), resolving: None, resolve_gen: 0, sub: 0, tab: ATLAS.into(), tab_press: 0, opening: false, reads: 0, lost: None, unsaved: false }
     }
 
     /// The open world as a sighting has it; false when a later one is here already.
@@ -1166,6 +1176,7 @@ impl Panel {
         tauri::async_runtime::spawn(async move {
             let r = me.request("ow/hold", json!({"folder": folder})).await;
             let mut retry = false;
+            let mut wait = retry_after("", 0);
             let gen;
             {
                 let mut c = me.core.lock().unwrap();
@@ -1179,6 +1190,7 @@ impl Panel {
                 }
                 match r {
                     Ok(v) => {
+                        c.unread = None;
                         if let Some(o) = c.open.as_mut() {
                             o.world = v.get("world").cloned();
                             o.hold_error = None;
@@ -1190,6 +1202,11 @@ impl Panel {
                             // held when the service is next on
                         } else {
                             retry = code != "not_a_world" && code != "same_world_held";
+                            let before = c.unread.take().filter(|u| u.0 == entry).map_or(0, |u| u.1);
+                            wait = retry_after(&code, before);
+                            if code == "unreadable" {
+                                c.unread = Some((entry.clone(), before + 1));
+                            }
                             if let Some(o) = c.open.as_mut() {
                                 o.hold_error = Some(code);
                             }
@@ -1203,9 +1220,9 @@ impl Panel {
             }
             me.after();
             if retry {
-                // tried again every 5 s while that world is the open one; its refusal stays drawn till
-                // then. A later hold's own loop ends this one: one loop at a time (gate 2, A2-N4)
-                tokio::time::sleep(Duration::from_secs(5)).await;
+                // tried again while that world is the open one; its refusal stays drawn till then. A
+                // later hold's own loop ends this one: one loop at a time (gate 2, A2-N4)
+                tokio::time::sleep(wait).await;
                 let again = {
                     let c = me.core.lock().unwrap();
                     c.retry_hold && c.retry_gen == gen && c.open.as_ref().and_then(|o| o.entry.clone()) == Some(entry.clone())
@@ -1777,6 +1794,13 @@ mod tests {
             s.begin(Some((page as f64, 1))).unwrap();
         }
         assert_eq!(s.past.len(), super::PAST_PAGES);
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_read_is_tried_again_less_and_less_often() {
+        let waits = |code: &str| (0..7).map(|n| super::retry_after(code, n).as_secs()).collect::<Vec<_>>();
+        assert_eq!(waits("unreadable"), [5, 10, 20, 40, 60, 60, 60]);
+        assert_eq!(waits("timeout"), [5; 7]);
     }
 
     #[test]
