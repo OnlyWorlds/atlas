@@ -253,7 +253,7 @@ A true destructive replace is the deferred footgun (above).
 
 **Who a record belongs to, and where a link goes (1.128.0; `reconcile.ts`).** Six chats pasted as one file speak of one person six times.
 
-- With Add and Keep mine, a later record with no id of its own belongs to the same held element as the first of its name. With Overwrite the first overwrites and a later one is new. A record with an id of its own that no earlier one carried is somebody else.
+- With Add and Keep mine, a later record with no id of its own belongs to the same held element as the first of its name. With Overwrite the first overwrites and a later one is new. A record with an id of its own that no earlier one carried is somebody else. A Pin or a Marker is a point, not a person: the first of a name goes to the one that is there, the later ones are new, with every choice.
 - A name or an id by which a held element was matched keeps naming it, in every choice: a new element never takes a link away. Among new ones, a name means the last record of it and an id the first; the review says how often a name stands in the import.
 - Several held elements of one name: a settled one stands before a proposed one. Where two settled ones answer and no id decides, nothing is written to either, and the review says so (`unsure`).
 - Into an element that is already there no link is written to nothing (an id that neither the import nor the world holds: online it stops that element from syncing), and none by a name two answer to. Both are counted and named with the dropped links. A new element keeps its ids as written.

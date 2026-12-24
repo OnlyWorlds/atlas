@@ -78,6 +78,23 @@ describe('the same person several times in one import', () => {
     expect(made(plan, 'Cass').friends).toEqual([id(1), id(51)]);
   });
 
+  it('a Marker or a Pin is a point, not a person: the first of a name goes to the one here, the later ones are new', () => {
+    const points = (rest: Record<string, unknown> = {}) => [1, 2, 3, 4].map(x => ({ name: 'corner', x, y: x, ...rest }));
+    for (const [bucket, type] of [['Marker', 'marker'], ['Pin', 'pin']] as const) {
+      const here = [el(1, type, 'corner')];
+      for (const onConflict of ['add', 'skip', 'overwrite'] as const) {
+        const plan = run(here, { [bucket]: points() }, { onConflict });
+        expect(plan.creates.map(c => c.data.x)).toEqual([2, 3, 4]);
+        expect([...plan.outcomes.values()][0].id).toBe(id(1));
+      }
+      expect(after(here, run(here, { [bucket]: points() })).corner).toMatchObject({ x: 1, y: 1 });
+      // Two here of that name: which one is meant cannot be told, so nothing is added, and it is said.
+      const two = run([...here, el(2, type, 'corner')], { [bucket]: points() });
+      expect([two.creates, two.adds]).toEqual([[], []]);
+      expect(two.report.unsure).toEqual([{ type, name: 'corner', here: 2 }]);
+    }
+  });
+
   it('a name that stands on several records is counted, into a new world too; no name is no name', () => {
     expect(run(world, SIX).report.ambiguousNames).toEqual([{ type: 'character', name: 'Anselm', times: 6 }]);
     expect(run([], SIX).report.ambiguousNames).toEqual([{ type: 'character', name: 'Anselm', times: 6 }]);

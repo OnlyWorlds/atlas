@@ -19,7 +19,8 @@
  *
  * Several records of one name (six chats in one paste): on `add` and `skip` a
  * later record with no id of its own belongs to the held element the first one
- * matched; on `overwrite` the first overwrites and a later one is new. In every
+ * matched; on `overwrite` the first overwrites and a later one is new. A Pin or
+ * a Marker is a point, not a person: a later one of its name is always new. In every
  * case a name or an id that a held element was matched by keeps naming it: a
  * new element never takes a link away from it. Several held elements of one
  * name: a settled one stands before a proposed one; two settled ones, and no id
@@ -177,9 +178,10 @@ export function reconcile(
         const named = answers.get(keyNT(type, name));
         if (named && named.length > 1) twins = named;
         else if (named) {
-          // The same person again, unless this record says by an id of its own that it is another.
+          // The same person again, unless this record says by an id of its own that it is another; never
+          // the same point, since the corners of a zone may share a name.
           const by = claimed.get(named[0].id);
-          if (!by || (onConflict !== 'overwrite' && (!newId || by.has(newId)))) matched = named[0];
+          if (!by || (!nameOptional && onConflict !== 'overwrite' && (!newId || by.has(newId)))) matched = named[0];
         }
       }
       // The first record with an id is the one a reference to it means, unless a held element is (below).
