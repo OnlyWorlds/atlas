@@ -1,0 +1,107 @@
+/**
+ * Laying Locations out on a map by hand: what ends it, what it must not hold up, and that a name already in
+ * the world is never made a second time by Enter. Found by an outside read.
+ */
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import L from 'leaflet';
+import { getState, patchSlice } from '../../src/core/state';
+import { defaultRegistry } from '../../src/core/types';
+import { setActiveStore } from '../../src/core/active-store';
+import { installPlacementHintWatcher } from '../../src/tabs/right/map-placement-hint';
+import { putLocationAt, togglePutting } from '../../src/tabs/right/map-put-location';
+import { buildCanvasToolbar } from '../../src/tabs/right/map-tab-toolbar';
+import { noteLayer, setLayerHidden, layerHidden } from '../../src/tabs/right/map-layer-switches';
+import { startDrawing, cancelDrawing } from '../../src/tabs/right/zone-drawing';
+import { mapTabCache } from '../../src/tabs/right/map-tab-cache';
+import { pickElement } from '../../src/ui/element-picker-modal';
+import { rescanNow } from '../../src/core/live-folder';
+
+const A = 'w-a', B = 'w-b', M = '00000000-0000-4000-8000-0000000000a1';
+const el = (n: number, type: string, x: Record<string, unknown> = {}) => ({ id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, type, name: `${type}${n}`, ...x });
+function world(id: string, elements: unknown[], ro = false) {
+  patchSlice('registry', { ...defaultRegistry(), worlds: [A, B].map(w => ({ id: w, name: w, state: 'local-only', ...(ro ? { copy_of: 'x' } : {}) })) } as never);
+  patchSlice('active', { worldId: id, meta: { id, name: id } } as never);
+  patchSlice('data', { ...getState().data, loading: false, elements } as never);
+}
+const tabs = () => patchSlice('ui', { ...getState().ui, rightTabs: [{ kind: 'context' }, { kind: 'family' }, { kind: 'map', mapId: M, label: 'm', worldId: A }], rightActiveIndex: 2 } as never);
+const toasts = { success: vi.fn(), info: vi.fn(), error: vi.fn() } as never;
+const wait = (ms = 30) => new Promise(r => setTimeout(r, ms));
+const type = (t: string) => { const s = document.querySelector<HTMLInputElement>('[data-role="picker-search"]')!; s.value = t; s.dispatchEvent(new Event('input', { bubbles: true })); return s; };
+const enter = (s: HTMLElement, x: KeyboardEventInit = {}) => s.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...x }));
+beforeAll(() => { installPlacementHintWatcher(); });
+afterEach(() => { cancelDrawing(); mapTabCache.clear(); document.body.innerHTML = ''; setActiveStore(null); patchSlice('ui', { ...getState().ui, pinPlacement: null }); });
+
+describe('armed', () => {
+  it('another world ends it', () => {
+    world(A, [el(1, 'location'), { id: M, type: 'map', name: 'm' }]); tabs(); togglePutting(M);
+    expect(getState().ui.pinPlacement).not.toBeNull();
+    patchSlice('data', { ...getState().data, elements: [] }); world(B, [el(2, 'location')]);
+    expect(getState().ui.pinPlacement).toBeNull();
+  });
+  it('a view-only turn ends it, or the tab after it', () => {
+    world(A, [{ id: M, type: 'map', name: 'm' }]); tabs(); togglePutting(M);
+    world(A, [{ id: M, type: 'map', name: 'm' }], true);
+    patchSlice('ui', { ...getState().ui, rightActiveIndex: 0 });
+    expect(getState().ui.pinPlacement).toBeNull();
+  });
+  it('the folder is looked at while the map waits', async () => {
+    world(A, [{ id: M, type: 'map', name: 'm' }]); tabs();
+    const rescanDisk = vi.fn(async () => ({ changes: [] }));
+    setActiveStore({ rescanDisk, listElements: async () => [], readWorldMeta: async () => ({}) } as never);
+    togglePutting(M);
+    const r = await rescanNow({ force: true });
+    expect(r.skipped).toBeUndefined();
+  });
+});
+
+function fakeStore(rows: any[]) {
+  let n = 900;
+  return { createElement: vi.fn(async (t: string, d: any) => { const e = { ...el(n++, t), ...d }; rows.push(e); return e; }), createPin: vi.fn(async (d: any) => { const e = { ...el(n++, 'pin'), ...d }; rows.push(e); return e; }), listElements: vi.fn(async () => [...rows]) };
+}
+describe('the question', () => {
+  it('the name of one that is on the map already makes no second Location', async () => {
+    const rows: any[] = [el(1, 'location', { name: 'Skerrow' }), el(2, 'location', { name: 'Keld' }), el(3, 'pin', { map_id: M, element_id: el(1, 'x').id, x: 1, y: 1 })];
+    world(A, [...rows]); tabs(); const s = fakeStore(rows); setActiveStore(s as never);
+    const entry = { mapId: M, worldId: A } as never;
+    const p = putLocationAt(entry, { x: 5, y: 5 }, { width: 10, height: 10 }, toasts);
+    await wait(); enter(type('Skerrow')); await Promise.race([p, wait(200)]);
+    expect(rows.filter(r => r.type === 'location').map(r => r.name)).toEqual(['Skerrow', 'Keld']);
+    expect(document.querySelector('.atlas-picker-empty')!.textContent).toBe('"Skerrow" is on this map already.');
+    enter(type('Beck Side'), { isComposing: true }); await wait(); // a word still being composed
+    expect(rows).toHaveLength(3);
+    enter(type('Beck Side')); await p;
+    expect(rows.slice(3).map(r => [r.type, r.name ?? r.element_id])).toEqual([['location', 'Beck Side'], ['pin', 'pin901']]);
+    expect(rows[4].element_id).toBe(rows[3].id);
+  });
+  it('whole name past the 200 drawn', async () => {
+    world(A, [...Array.from({ length: 250 }, (_, i) => el(i + 10, 'location', { name: `Inn ${i} of Keld` })), el(1, 'location', { name: 'Keld' })]);
+    let got: any = 'open'; void pickElement({ restrictToType: 'location' }).then(e => { got = e?.name ?? null; });
+    await wait(); enter(type('keld')); await wait();
+    expect(got).toBe('Keld');
+  });
+});
+
+describe('the eyes', () => {
+  function map() {
+    const div = document.createElement('div'); document.body.append(div);
+    const lMap = L.map(div, { crs: L.CRS.Simple }).setView([0, 0], 0);
+    const pins = vi.fn(), zones = vi.fn(); const wrapper = document.createElement('div'); document.body.append(wrapper);
+    const refs = buildCanvasToolbar(); wrapper.append(refs.root);
+    const entry = { mapId: M, worldId: A, wrapper, toolbar: refs.root, container: div, manager: { getMap: () => lMap, setPinsLayerVisible: pins, getConfig: () => ({ canvasHeight: 100 }) }, zoneOverlay: { setLayerVisible: zones } } as any;
+    mapTabCache.set(M, entry); return { entry, pins, zones, refs };
+  }
+  it('hidden, then a zone is drawn and dropped: Show them still shows them', () => {
+    world(A, [{ id: M, type: 'map', name: 'm' }]); const m = map();
+    noteLayer(m.entry, 'pins', 2); setLayerHidden(m.entry, 'pins', true);
+    startDrawing(m.entry, 'polygon', toasts); cancelDrawing();
+    expect(m.entry.container.querySelector('.atlas-map-hidden-line')).not.toBeNull();
+    const state = [layerHidden(m.entry, 'pins')];
+    m.entry.container.querySelector('[data-action="show-hidden"]').click();
+    expect([state, m.pins.mock.lastCall, m.entry.container.querySelector('.atlas-map-hidden-line')]).toEqual([[true], [true], null]);
+  });
+  it('a zone drawn while the map waits ends the waiting', () => {
+    world(A, [{ id: M, type: 'map', name: 'm' }]); tabs(); const m = map(); togglePutting(M);
+    startDrawing(m.entry, 'polygon', toasts);
+    expect([getState().ui.pinPlacement, m.refs.putLocationBtn.getAttribute('aria-pressed'), m.refs.putLocationBtn.classList.contains('is-active')]).toEqual([null, 'false', false]);
+  });
+});

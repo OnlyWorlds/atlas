@@ -64,7 +64,7 @@ export function togglePutting(mapId: string): void {
   if (worldIsViewOnly()) return;
   const on = !isPutting(mapId);
   if (on && getActiveDraft()) cancelDrawing();
-  patchSlice('ui', { ...getState().ui, pinPlacement: on ? { elementId: null, mapId } : null });
+  patchSlice('ui', { ...getState().ui, pinPlacement: on ? { elementId: null, mapId, worldId: getState().active?.worldId ?? '' } : null });
 }
 
 /** A press on the armed map: who stands here? Closing the question puts nothing down, and the map stays armed. */
@@ -111,10 +111,11 @@ export async function putLocationAt(entry: MapTabCacheEntry, point: MapPoint, si
   };
   const onMap = new Set<string>();
   for (const e of getState().data.elements) if (e.type === 'pin' && e.map_id === entry.mapId && typeof e.element_id === 'string') onMap.add(e.element_id);
-  if (!loreFor(null).some(e => e.type === 'location' && !onMap.has(e.id))) { await makeNew(''); return; }
+  // With no Location at all there is nothing to search; with all of them on the map the search still says so of a name.
+  if (!loreFor(null).some(e => e.type === 'location')) { await makeNew(''); return; }
   let typed: string | null = null;
   const picked = await pickElement({
-    restrictToType: 'location', excludeIds: [...onMap], title: 'Which Location stands here?',
+    restrictToType: 'location', excludeIds: [...onMap], title: 'Which Location stands here?', already: 'is on this map already.',
     create: { label: 'New Location', run: name => { typed = name; } },
   });
   if (picked) await place(picked.id, nameOrUnnamed(picked, { start: true }));

@@ -71,8 +71,13 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
       await page.keyboard.press('Enter');
       await expect.poll(pinned).toBe(1);
       await expect(name).toHaveCount(0);
+      const search = page.locator('[data-role="picker-search"]');
       await pressMap(-60);
-      await expect(name).toBeFocused();
+      await expect(search).toBeFocused();
+      await page.keyboard.type('Skerrow mill'); // it stands there: no second one
+      await page.keyboard.press('Enter');
+      await expect(page.locator('.atlas-picker-empty')).toHaveText('"Skerrow mill" is on this map already.');
+      await search.fill('');
       await page.keyboard.type('Beck Side');
       await page.keyboard.press('Enter');
       await expect.poll(pinned).toBe(2);
@@ -83,9 +88,9 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
       }
       // Escape closes the question and puts nothing down; the map still waits. Then it is done.
       await pressMap(60);
-      await expect(name).toBeFocused();
+      await expect(search).toBeFocused();
       await page.keyboard.press('Escape');
-      await expect(name).toHaveCount(0);
+      await expect(search).toHaveCount(0);
       await expect(put(page)).toHaveAttribute('aria-pressed', 'true');
       await page.locator('.atlas-map-placement-hint-cancel').click();
       await expect(put(page)).toHaveAttribute('aria-pressed', 'false');

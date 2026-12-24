@@ -54,6 +54,8 @@ function renderBanner(words: string, putting: boolean): void {
       `<button type="button" class="atlas-map-placement-hint-cancel" title="Cancel (Esc)">Cancel</button>`;
     banner.querySelector('.atlas-map-placement-hint-cancel')
       ?.addEventListener('click', clearPlacement);
+    // A press on the line is not a press on the map under it.
+    for (const ev of ['pointerdown', 'mousedown', 'click', 'dblclick'] as const) banner.addEventListener(ev, e => e.stopPropagation());
     container.appendChild(banner);
   }
   const text = banner.querySelector('.atlas-map-placement-hint-text');
@@ -73,12 +75,16 @@ export function installPlacementHintWatcher(): void {
   subscribe(() => {
     // A view-only world places no pin, so it shows no crosshair or
     // "Click the map" banner either (conv. 149).
-    const { ui } = getState();
+    const { ui, data, active } = getState();
     const placement = worldIsViewOnly() ? null : ui.pinPlacement;
-    // Laying out belongs to one map: another tab, another world, and it is over.
+    // Laying out belongs to one map of one world a person may change: with another tab, another world, the map
+    // gone or the world only read, it is over.
     const tab = ui.rightTabs[ui.rightActiveIndex];
-    if (placement?.elementId === null && !(tab?.kind === 'map' && tab.mapId === placement.mapId)) { clearPlacement(); return; }
-    if (placement === lastPlacement) return;
+    const out = ui.pinPlacement?.elementId === null ? ui.pinPlacement : null;
+    if (out && !(placement && active?.worldId === out.worldId && tab?.kind === 'map' && tab.mapId === out.mapId
+      && (data.loading || data.elements.some(e => e.id === out.mapId)))) { clearPlacement(); return; }
+    // The same state again, unless its map was built anew (its picture or size changed) and lost the line.
+    if (placement === lastPlacement && !(out && activeMapContainer() && !document.querySelector(`.${BANNER_CLASS}`))) return;
     lastPlacement = placement;
     removeBanners();
     document.querySelectorAll('[data-action="put-location"]').forEach(b => {
