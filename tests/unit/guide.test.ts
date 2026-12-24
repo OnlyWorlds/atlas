@@ -157,7 +157,9 @@ describe('noteEarned', () => {
     // Two Locations and none by hand here: no name is better than a wrong one.
     expect(offered({})).toBeNull();
     expect(made([keep, ada], ada.id)).toEqual({ id: 'place-offer', character: ada.id, location: keep.id, elsewhere: true });
-    expect(made([ada, keep], keep.id)).toEqual({ id: 'place-offer', character: ada.id, location: keep.id });
+    // The Location's side: only somebody made by hand here, never one who came by an import or a sync.
+    expect(noteEarned({ kind: 'created', id: keep.id }, [ada, keep], false, { hand: [ada.id] })).toEqual({ id: 'place-offer', character: ada.id, location: keep.id });
+    expect(made([ada, keep], keep.id)).toBeNull();
   });
 
   it('an offer though somebody is placed already; none once stopped, nor for a Character whose Location is gone or written in another shape', () => {

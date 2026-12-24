@@ -249,6 +249,21 @@ describe('the × and the stop', () => {
   });
 });
 
+describe('the outside read\'s findings', () => {
+  it('people who came by an import are never offered to a Location made by hand; somebody made by hand is', () => {
+    world();
+    arrives(el('character', 'Xan Imported'), el('character', 'Yan Imported'));
+    make('location', 'Low Mill');
+    expect(note()).toBeNull();
+    make('character', 'Ada');
+    close();
+    make('character', 'Bram');
+    make('location', 'Harbour');
+    expect(line()).toBe('Bram has no Location yet.');
+  });
+
+});
+
 describe('Home\'s own seat for the line, on a narrow window', () => {
   const wide = window.innerWidth;
   const narrow = (w: number): void => { Object.defineProperty(window, 'innerWidth', { value: w, configurable: true, writable: true }); };
@@ -313,12 +328,13 @@ describe('the choices and the names', () => {
     expect(locationToOffer([a, b], { last: a.id })?.id).toBe(a.id);
   });
 
-  it('somebody made by hand before a newer arrival', () => {
+  it('only somebody made by hand, the newest of them; an arrival never', () => {
     const mine = el('character', 'Mine');
     const newer = el('character', 'Newer');
     expect(characterToOffer([mine, newer], { hand: [mine.id] })?.id).toBe(mine.id);
-    expect(characterToOffer([mine, newer], {})?.id).toBe(newer.id);
-    expect(characterToOffer([mine, newer], { skipped: [newer.id] })?.id).toBe(mine.id);
+    expect(characterToOffer([mine, newer], {})).toBeNull();
+    expect(characterToOffer([mine, newer], { hand: [mine.id, newer.id] })?.id).toBe(newer.id);
+    expect(characterToOffer([mine, newer], { hand: [mine.id, newer.id], skipped: [newer.id] })?.id).toBe(mine.id);
   });
 
   it('four names, then three with the one just placed and a count', () => {

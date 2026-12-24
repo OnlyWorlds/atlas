@@ -289,14 +289,14 @@ export function locationToOffer(els: readonly Element[], memory: PlaceMemory): E
 }
 
 /**
- * The Character a Location made by hand is offered: the newest made by hand who has none, else the
- * newest who has none; never one left without by the line's ×.
+ * The Character a Location made by hand is offered: the newest made by hand here who has none; never one
+ * who came by an import, a sync or a file, nor one left without by the line's ×.
  */
 export function characterToOffer(els: readonly Element[], memory: PlaceMemory): Element | null {
   const skipped = new Set(memory.skipped ?? []);
   const free = unplacedCharacters(els).filter(c => !skipped.has(c.id));
   const mine = (memory.hand ?? []).filter(id => free.some(c => c.id === id));
-  return mine.length > 0 ? free.find(c => c.id === mine[mine.length - 1])! : newestOf(free);
+  return free.find(c => c.id === mine[mine.length - 1]) ?? null;
 }
 
 /** The Characters at a Location, the first made first (one whose time cannot be read keeps the store's order, last). */
