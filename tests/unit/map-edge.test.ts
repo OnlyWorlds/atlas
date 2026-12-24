@@ -63,12 +63,18 @@ describe('a press beside the map', () => {
     expect(info).toHaveBeenCalledWith('The map ends here, so nothing was put there.');
   });
   it('writes the one side, once for a double press', async () => {
-    const updateElement = vi.fn(async () => { await new Promise(r => setTimeout(r, 5)); });
-    setActiveStore({ updateElement, listElements: async () => getState().data.elements } as never);
+    let file: Record<string, unknown> = { ...S };
+    const updateElementWith = vi.fn(async (_id: string, mutate: (e: never) => object | null) => { await new Promise(r => setTimeout(r, 5)); const p = mutate(file as never); if (p) file = { ...file, ...p }; });
+    setActiveStore({ updateElementWith, listElements: async () => getState().data.elements } as never);
     press(5, 1100);
     const b = document.querySelector<HTMLButtonElement>('[data-action="grow-map"]')!;
     b.click(); b.click();
-    await vi.waitFor(() => expect(updateElement).toHaveBeenCalledTimes(1));
-    expect(updateElement).toHaveBeenCalledWith(M, { height: 1250 });
+    await vi.waitFor(() => expect(file).toEqual({ width: 2000, height: 1250 }));
+    expect(updateElementWith).toHaveBeenCalledTimes(1);
+    // Another program made it far larger meanwhile, one side of it: that side stays, the other grows.
+    file = { width: 2000, height: 5000 };
+    press(2100, 1100);
+    document.querySelector<HTMLButtonElement>('[data-action="grow-map"]')!.click();
+    await vi.waitFor(() => expect(file).toEqual({ width: 2500, height: 5000 }));
   });
 });

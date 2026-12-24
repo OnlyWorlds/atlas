@@ -103,6 +103,26 @@ describe('a drive that falls silent under an open world', () => {
     expect(lockOf(root)!.tab_id).toBe('A');
   });
 
+  it('a step that comes late, behind a claim on a slow drive, asks again and never takes the world back', async () => {
+    const browser = fakeLockBrowser();
+    const root = world();
+    const a = storeOn(browser, 'pA', 'A');
+    await a.open(asDir(root));
+    a.park();
+    await settle();
+    // Another page is claiming: it holds the section for longer than one wait, then has written its lock.
+    let done = (): void => {};
+    void browser.page('pC').request('atlas-lock-claim', {}, () => new Promise<void>(r => { done = r; }));
+    await settle();
+    const back = a.unpark();
+    await settle(4 * WAIT);
+    const theirs = j({ tab_id: 'C', browser_id: 'browser-1', web_lock: 'atlas-writer:c', started_at: new Date().toISOString(), last_heartbeat: new Date().toISOString() });
+    root.put('.atlas/lock', theirs);
+    done();
+    expect(await back).toBe(false);
+    expect(root.get('.atlas/lock')).toBe(theirs);
+  });
+
   it('when it answers late and nobody took the world, the leaving is written after all', async () => {
     const browser = fakeLockBrowser();
     const root = world();

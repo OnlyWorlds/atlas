@@ -84,7 +84,7 @@ export function installPlacementHintWatcher(): void {
     if (out && !(placement && active?.worldId === out.worldId && tab?.kind === 'map' && tab.mapId === out.mapId
       && (data.loading || data.elements.some(e => e.id === out.mapId)))) { clearPlacement(); return; }
     // The same state again, unless its map was built anew (its picture or size changed) and lost the line.
-    if (placement === lastPlacement && !(out && activeMapContainer() && !document.querySelector(`.${BANNER_CLASS}`))) return;
+    if (placement === lastPlacement && !(placement && activeMapContainer() && !document.querySelector(`.${BANNER_CLASS}`))) return;
     lastPlacement = placement;
     removeBanners();
     document.querySelectorAll('[data-action="put-location"]').forEach(b => {

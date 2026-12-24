@@ -79,7 +79,11 @@ async function growMap(entry: MapTabCacheEntry, to: Partial<Size>, toasts: Toast
   const store = getActiveStore();
   if (!store || !mayGrow(entry)) return;
   try {
-    await store.updateElement(entry.mapId, to as never);
+    // Only ever larger than the file says now: another program may have grown the map since it was drawn.
+    await store.updateElementWith(entry.mapId, now => {
+      const sides = Object.entries(to).filter(([side, n]) => !((now as unknown as Record<string, unknown>)[side] as number >= n));
+      return sides.length ? Object.fromEntries(sides) as never : null;
+    });
     if (!(await refreshElementsAfterWrite(store))) return;
     requestPushIfLinked();
     sayQuietly(`The map is ${[to.width ? `${to.width.toLocaleString('en')} wide` : '', to.height ? `${to.height.toLocaleString('en')} high` : ''].filter(Boolean).join(' and ')} now`);

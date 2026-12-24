@@ -122,6 +122,8 @@ const INDEX_READ_CONCURRENCY = 64;
  * it reads the lock as held: each new name is a store that wrote meanwhile.
  */
 const MAX_CLAIM_ROUNDS = 6;
+/** How often a step that is no claim asks for the lock section again when it came late (`inLockSection`). */
+const LATE_ASKS = 5;
 
 /** One (type, layout) directory's scan result — see `scanLayoutFor`. */
 interface LayoutScan {
@@ -774,15 +776,19 @@ export class FsFolderStore implements FolderStore {
    * but a write another program holds is retried for about two seconds, so
    * the wait is three claim waits. Not granted by then: a claim fails the
    * open (`refuseWhenLate`), since a take outside the section is the race
-   * itself; the other writers run outside it, as before the section.
+   * itself; the other writers ask again (`LATE_ASKS`), since what holds the
+   * section that long is a claim on a slow drive, maybe of this very world,
+   * and only then run outside it, as before the section.
    * Refused by the browser: `fn` runs as without Web Locks.
    */
   private async inLockSection<T>(fn: () => Promise<T>, opts: { refuseWhenLate?: boolean } = {}): Promise<T> {
     // A page that can keep no browser id asks no Web Lock at all (`webLocks`).
     const l = this.webLocks();
     if (!l) return fn();
-    const held = await requestHeldOrWhy(l, 'atlas-lock-claim', 3 * (this.opts.claimWaitMs ?? LOCK_CLAIM_WAIT_MS));
+    const ask = () => requestHeldOrWhy(l, 'atlas-lock-claim', 3 * (this.opts.claimWaitMs ?? LOCK_CLAIM_WAIT_MS));
+    let held = await ask();
     if (held === 'late' && opts.refuseWhenLate) throw new PlainError(COULD_NOT_OPEN_NOW);
+    for (let more = 0; held === 'late' && more < LATE_ASKS; more++) held = await ask();
     if (typeof held === 'string') {
       console.warn(`[atlas-lock] the lock section was ${held} (atlas-lock-claim); this read and write of the lock run outside it`);
       return fn();
