@@ -122,6 +122,7 @@ describe('which press wins, and what is said', () => {
     r = mount();
     r.press('ask-names-alone'); await vi.waitFor(() => expect(r.told).toHaveLength(1));
     expect(r.told[0]).toMatch(/It holds 1,\d{3} of 5,000 names/);
+    expect(r.notes()).toMatch(/It names 1,\d{3} of the 5,000 elements already in this world\./);
   });
   it('the text is promised to the clipboard within the press, where the browser takes a promise', async () => {
     const items: Array<Promise<Blob>> = [];
@@ -138,11 +139,41 @@ describe('which press wins, and what is said', () => {
   });
 });
 
+describe('the other copies of the room', () => {
+  it('a later press wins over the slow question, and over a slow Copy JSON', async () => {
+    const store = await open('w', 'Oste', [el(1, 'character', 'Thea', { description: 'THEATEXT' })]);
+    const was = store.readWorldMeta.bind(store);
+    (store as unknown as Record<string, unknown>).readWorldMeta = async () => { await new Promise(ok => setTimeout(ok, 60)); return was(); };
+    const r = mount();
+    for (const slow of ['ask-whats-new', 'copy-json']) {
+      clip = []; r.told.length = 0;
+      r.press(slow);
+      await Promise.resolve();
+      r.press('convert-prompt');
+      await new Promise(ok => setTimeout(ok, 160));
+      expect([slow, clip.length, clip[0].includes('THEATEXT'), r.told]).toEqual([slow, 1, false, ['Convert-notes prompt copied']]);
+    }
+    r.press('copy-json'); await vi.waitFor(() => expect(clip).toHaveLength(2));
+    expect(clip[1]).toContain('THEATEXT');
+  });
+  it('a refusal before the text is there tries the plain way; one after it leaves the clipboard alone', async () => {
+    vi.stubGlobal('ClipboardItem', class { constructor(readonly d: Record<string, Promise<Blob>>) {} });
+    const nav = navigator.clipboard as unknown as Record<string, unknown>;
+    nav.write = async () => { throw new Error('no promises here'); };
+    await copyWhenReady(new Promise(ok => setTimeout(() => ok('late'), 20)));
+    expect(clip).toEqual(['late']);
+    nav.write = async (items: Array<{ d: Record<string, Promise<Blob>> }>) => { await items[0].d['text/plain']; await Promise.resolve(); throw new Error('changed meanwhile'); };
+    await expect(copyWhenReady(Promise.resolve('over it'))).rejects.toThrow('changed meanwhile');
+    expect(clip).toEqual(['late']);
+    delete nav.write; vi.unstubAllGlobals();
+  });
+});
+
 describe('the prompt for notes', () => {
   it('names who is in the open world, and the page says so', async () => {
     await open('w', 'Oste', [el(1, 'character', 'Thea')]);
     const r = mount();
-    expect(r.notes()).toContain('It names who is already in Oste, so nobody is made twice.');
+    expect(r.notes()).toContain('It names who is already in Oste.');
     r.press('convert-prompt'); await vi.waitFor(() => expect(clip).toHaveLength(1));
     expect(clip[0]).toContain('Character: "Thea"');
   });
@@ -154,5 +185,18 @@ describe('the prompt for notes', () => {
     r.press('convert-prompt'); await vi.waitFor(() => expect(clip).toHaveLength(1));
     expect(clip[0]).not.toContain('Thea');
     expect(clip[0]).toContain('Optionally add a "World" block');
+    // A question asked of the open world: its answer goes there, so from now on the notes' prompt names it too.
+    r.press('ask-names-alone'); await vi.waitFor(() => expect(clip).toHaveLength(2));
+    r.press('convert-prompt'); await vi.waitFor(() => expect(clip).toHaveLength(3));
+    expect(clip[2]).toContain('"Thea"');
+    expect(r.notes()).toContain('It names who is already in Oste.');
+  });
+  it('a world that turned view-only since the page was drawn is asked about no more', async () => {
+    await open('w', 'Oste', [el(1, 'character', 'Thea')]);
+    const r = mount();
+    expect(r.ask.hidden).toBe(false);
+    patchSlice('registry', { ...getState().registry, worlds: [{ id: 'w', name: 'Oste', copy_of: 'x' }] } as never);
+    r.press('ask-names-alone'); await new Promise(ok => setTimeout(ok, 20));
+    expect([clip, r.told, r.ask.hidden]).toEqual([[], [], true]);
   });
 });
