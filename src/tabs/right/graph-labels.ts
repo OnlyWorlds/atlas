@@ -111,3 +111,14 @@ export function placeGraphLabels(
   }
   return out;
 }
+
+/**
+ * Whether the label `id` drew at `side` lies on another node's disc. Only one that always speaks can (it had
+ * no clear side); a press there is the disc's, so such a label takes none.
+ */
+export function labelCoversDisc(items: readonly GraphLabelItem[], id: string, side: GraphLabelSide): boolean {
+  const it = items.find(n => n.id === id);
+  if (!it || it.w <= 0 || it.h <= 0) return false;
+  const b = labelBoxFor(it, side);
+  return items.some(n => n.id !== id && hitsCircle(b, n.cx, n.cy, n.r));
+}

@@ -4,7 +4,7 @@
  * on their least crowded side. Labels yield, nodes never vanish.
  */
 import { describe, it, expect } from 'vitest';
-import { placeGraphLabels, labelBoxFor, GRAPH_LABEL_SIDES, type GraphLabelItem, type Box } from '../../src/tabs/right/graph-labels';
+import { labelCoversDisc, placeGraphLabels, labelBoxFor, GRAPH_LABEL_SIDES, type GraphLabelItem, type Box } from '../../src/tabs/right/graph-labels';
 
 const frame = { w: 400, h: 400 };
 const node = (id: string, cx: number, cy: number, priority = 0, extra: Partial<GraphLabelItem> = {}): GraphLabelItem =>
@@ -62,6 +62,14 @@ describe('placeGraphLabels', () => {
         expect(b.left >= 0 && b.top >= 0 && b.right <= frame.w && b.bottom <= frame.h).toBe(true);
       }
     }
+  });
+
+  it('a label that had to print over another disc says so (its press is the disc\'s); a clear one does not (1.129.0)', () => {
+    const under = node('under', 200, 230, 0);
+    const items = [node('subject', 200, 200, 9, { always: true }), under];
+    expect(labelCoversDisc(items, 'subject', 'below')).toBe(true);
+    expect(labelCoversDisc(items, 'subject', 'above')).toBe(false);
+    expect(labelCoversDisc([{ ...items[0], w: 0, h: 0 }, under], 'subject', 'below')).toBe(false);
   });
 
   it('every side keeps the label off its own node', () => {

@@ -217,3 +217,55 @@ for (const tag of ['', ' @firefox']) {
     expect(await at()).toEqual(before);
   });
 }
+
+for (const tag of ['', ' @firefox']) {
+  test(`a name in the picture opens as its disc does, with its menu and its drag, and covers no disc${tag}`, async ({ page, browserName }) => {
+    await page.setViewportSize({ width: 1366, height: 650 });
+    await newWorld(page);
+    const ids = await page.evaluate(async () => {
+      const api = (window as any).__atlasTestApi;
+      const store = api.getActiveStore();
+      const mill = await store.createElement('location', { name: 'Low Mill' });
+      const out: Record<string, string> = { mill: mill.id };
+      for (const n of ['Ada Reed', 'Bram Tolley', 'Cora Tolley', 'Dov Tolley', 'Edda Tolley']) out[n] = (await store.createElement('character', { name: n, location: mill.id })).id;
+      api.patchData(await store.listElements());
+      window.location.hash = `#/w/${api.getState().active.worldId}/element/${mill.id}`;
+      return out;
+    });
+    await expect(heading(page)).toHaveText('Low Mill');
+    const graph = page.locator('.atlas-right-pane .atlas-context-pane-graph');
+    const nodeOf = (id: string) => graph.locator(`[data-element-id="${id}"]`);
+    await page.locator('.atlas-right .atlas-tab[data-tab-kind="context"]').click();
+    const nameOf = (id: string) => nodeOf(id).locator('.atlas-context-graph-node-label');
+    await expect(nodeOf(ids['Ada Reed'])).toBeVisible();
+    await shot(page, `desk-${browserName}-10-picture`);
+    // Every disc's middle is its own, whatever names stand near it.
+    const discs = await graph.locator('.atlas-context-graph-node').evaluateAll(els => els.map(e => {
+      const r = e.getBoundingClientRect();
+      return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.atlas-context-graph-node') === e;
+    }));
+    expect(discs.every(Boolean)).toBe(true);
+
+    const middle = async (id: string) => { const b = (await nameOf(id).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+    // The menu, from the name.
+    const ada = await middle(ids['Ada Reed']);
+    await page.mouse.click(ada.x, ada.y, { button: 'right' });
+    await expect(page.locator('.atlas-context-graph-node-menu')).toContainText('Open as element');
+    await page.locator('.atlas-right .atlas-tab[data-tab-kind="context"]').click();
+    await expect(page.locator('.atlas-context-graph-node-menu')).toHaveCount(0);
+    // A drag that starts on a name moves the picture, and opens nothing.
+    const from = await middle(ids['Bram Tolley']);
+    const was = (await nodeOf(ids.mill).boundingBox())!;
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 20, from.y + 12, { steps: 4 });
+    await page.mouse.move(from.x + 40, from.y + 24, { steps: 4 });
+    await page.mouse.up();
+    await expect(heading(page)).toHaveText('Low Mill');
+    expect(Math.abs((await nodeOf(ids.mill).boundingBox())!.x - was.x)).toBeGreaterThan(20);
+    // The press: the same as the disc's (the picture goes to her, and so does the selection).
+    const cora = await middle(ids['Cora Tolley']);
+    await page.mouse.click(cora.x, cora.y);
+    await expect(nodeOf(ids['Cora Tolley'])).toHaveClass(/is-center/);
+  });
+}

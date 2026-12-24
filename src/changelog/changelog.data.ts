@@ -78,6 +78,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'Something focused in a closed side drawer could push the whole page a little to the left, with no way to bring it back. It no longer can.',
         tags: ['layout', 'fix'],
       },
+      {
+        id: 'picture-names-open',
+        title: 'A name in the picture opens too',
+        body: 'In the picture beside an element, only the round marks took a press. Their names now do the same, with the same menu, and a drag that starts on a name still moves the picture.',
+        tags: ['web'],
+      },
     ],
   },
   {

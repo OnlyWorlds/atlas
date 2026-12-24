@@ -34,7 +34,7 @@ import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../../core/constants';
 import { navigate, elementHash } from '../../core/router';
 import { getTierForNarrative } from '../../middle/writing-helpers';
 import { escapeText } from '../../core/dom-utils';
-import { placeGraphLabels, GRAPH_LABEL_SIDES, type GraphLabelItem } from './graph-labels';
+import { labelCoversDisc, placeGraphLabels, GRAPH_LABEL_SIDES, type GraphLabelItem } from './graph-labels';
 import { pageLore } from '../../core/parlor-room';
 import { proposedMarkOf, proposedTitle, proposedWord } from '../../core/review-mark';
 import { hiddenMarkLine } from '../../core/hidden-mark';
@@ -1084,6 +1084,8 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     for (const [id, el] of lastNodeEls) {
       const side = sides.get(id);
       el.classList.toggle('is-label-hidden', side === null);
+      // The centre and the selection speak with no clear side too: over another's disc, the press is the disc's.
+      el.classList.toggle('is-label-over', !!side && labelCoversDisc(items, id, side));
       for (const s of GRAPH_LABEL_SIDES) el.classList.toggle(`is-label-${s}`, side === s && s !== 'below');
     }
   }
@@ -1354,7 +1356,9 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   // Drag-pan on empty background (left button only).
   host.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
-    if (!isBackgroundTarget(e.target)) return;
+    // A name opens its element on a press, and still lets a drag that starts on it move the picture.
+    const onName = e.target instanceof HTMLElement && !!e.target.closest('.atlas-context-graph-node-label');
+    if (!isBackgroundTarget(e.target) && !onName) return;
     dragActive = true;
     dragMoved = false;
     dragOriginX = e.clientX;

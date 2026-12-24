@@ -15167,8 +15167,9 @@ a.atlas-share-map-pin { cursor: pointer; }
 }
 
 /* Node label — name floating below each node. Positioned absolutely so it
-   doesn't expand the button's circular hit target. Generous max-width with
-   ellipsis cap for genuinely-long names; typical names show in full. */
+   doesn't move the disc. Generous max-width with ellipsis cap for
+   genuinely-long names; typical names show in full. The name is part of the
+   press (1.129.0): it opens its element as the disc does. */
 .atlas-context-graph-node-label {
   position: absolute;
   top: 100%;
@@ -15179,7 +15180,6 @@ a.atlas-share-map-pin { cursor: pointer; }
   line-height: 1.15;
   color: var(--atlas-text-soft);
   white-space: nowrap;
-  pointer-events: none;
   letter-spacing: 0.01em;
   /* scrim halo: black lifts the light label off the dark canvas; in light
      it flips to a white halo that lifts the dark label off the light canvas.
@@ -15247,6 +15247,17 @@ a.atlas-share-map-pin { cursor: pointer; }
 }
 .atlas-context-graph-node.is-label-hidden .atlas-context-graph-node-label {
   opacity: 0;
+}
+/* A name nobody reads takes no press, nor one drawn over another's disc (the
+   centre's and the selection's, which always speak). */
+.atlas-context-graph-node.is-label-hidden .atlas-context-graph-node-label,
+.atlas-context-graph-node.is-label-over .atlas-context-graph-node-label {
+  pointer-events: none;
+}
+/* Pointed at by its name, a node keeps its size: growing would move the name
+   from under the pointer, and back. */
+.atlas-context-graph-node:has(.atlas-context-graph-node-label:hover) {
+  transform: none;
 }
 .atlas-context-graph-node.is-label-hidden:hover .atlas-context-graph-node-label {
   opacity: 1;
