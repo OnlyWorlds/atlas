@@ -3898,6 +3898,11 @@ button.atlas-element-sync-dot {
 }
 .atlas-map-placement-hint.is-edge .atlas-map-placement-hint-text { display: none; }
 .atlas-map-placement-hint [data-action='grow-map'] { color: var(--atlas-accent-text); }
+/* A finger's height for the line's presses. */
+@media (pointer: coarse), (max-width: 1099px) {
+  .atlas-map-placement-hint { padding-block: 4px; }
+  .atlas-map-placement-hint-cancel { min-height: 32px; padding: 2px 12px; font-size: 12px; }
+}
 .atlas-map-placement-hint-cancel:hover {
   background: rgba(var(--atlas-ink-rgb), 0.16);
   color: var(--atlas-text);
@@ -3956,18 +3961,29 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
 .atlas-map-toolbar .atlas-map-switch.is-active { background: rgba(var(--atlas-ink-rgb), 0.04); color: var(--atlas-text-muted); border-color: transparent; }
 .atlas-map-put { gap: 4px; padding: 2px 8px 2px 5px; border-color: rgba(var(--atlas-ink-rgb), 0.16); }
 .atlas-map-toolbar-divider:has(+ [hidden] + [hidden] + [hidden]) { display: none; }
-/* Zones and pins both here: their words stay, the offer keeps its sign. */
-@container (max-width: 480px) {
-  .atlas-map-put:has(~ .atlas-map-toolbar-zones-btn:not([hidden])):has(~ .atlas-map-toolbar-pins-btn:not([hidden])) .atlas-map-put-words { display: none; }
+/* In a narrow pane beside others the tools keep to one row, so the offer gives up its words: first where zones and
+   pins are both here, then beside either. */
+@media (min-width: 561px) {
+  @container (max-width: 480px) {
+    .atlas-map-put:has(~ .atlas-map-toolbar-zones-btn:not([hidden])):has(~ .atlas-map-toolbar-pins-btn:not([hidden])) .atlas-map-put-words { display: none; }
+  }
+  @container (max-width: 350px) {
+    .atlas-map-put { padding: 2px 4px 2px 2px; }
+    .atlas-map-put-here,
+    .atlas-map-put:has(~ .atlas-map-switch:not([hidden])) .atlas-map-put-words { display: none; }
+  }
 }
 @container (max-width: 350px) {
   .atlas-map-switch-word { display: none; }
   .atlas-map-switch-sign { display: block; }
   .atlas-map-switch [data-role='eye'] { mask-image: radial-gradient(circle at calc(50% + 7.5px) calc(50% + 5.5px), transparent 6.4px, #000 6.9px); }
-  .atlas-map-put { padding: 2px 4px 2px 2px; }
-  .atlas-map-put-here,
-  .atlas-map-put:has(~ .atlas-map-switch:not([hidden])) .atlas-map-put-words { display: none; }
   .atlas-map-toolbar-divider { display: none; }
+}
+/* On a phone the tools may wrap: the offer has the second row to itself from the start (the margin sends it there),
+   with its words. Were it to go there with the first eye, the map would jump down under the finger that has just put
+   something on it. Never by the toolbar's width alone: a laptop's narrow pane keeps one row and cuts what sticks out. */
+@media (max-width: 560px) {
+  .atlas-map-put { order: 9; margin-inline-end: 50%; }
 }
 /* Said on the map while pins or zones are hidden: canvas chrome, the dark chip in both themes. */
 .atlas-map-hidden-line {
@@ -4037,6 +4053,13 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
   color: #3b2a1a;
   font: italic 600 12px 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
   text-shadow: 0 0 3px #f3ead2, 0 0 3px #f3ead2, 0 0 2px #f3ead2;
+}
+
+/* A pin's name takes no pointer events (what lies under it keeps its press); the map itself opens it (map-tab-interactions.ts). */
+body:not(.leaflet-dragging) .atlas-map-pane .is-over-pin-name.leaflet-container,
+body:not(.leaflet-dragging) .atlas-map-pane .is-over-pin-name .leaflet-container,
+body:not(.leaflet-dragging) .atlas-map-pane .is-over-pin-name .leaflet-interactive {
+  cursor: pointer !important;
 }
 
 .atlas-pin-tooltip {

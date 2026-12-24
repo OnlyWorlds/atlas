@@ -46,6 +46,42 @@ export interface MapInteractionDeps {
   toasts: ToastManager;
 }
 
+type At = { clientX: number; clientY: number };
+
+/** The pin whose name a press landed on, by its id. None while the tour waits for its pin: a press then leads nowhere. */
+export function pinNamedUnder(entry: MapTabCacheEntry, e: At): string | null {
+  if (document.body.classList.contains('atlas-tour-pinstep')) return null;
+  return entry.manager.pinNamedAt(e.clientX, e.clientY)?.id ?? null;
+}
+
+/** What the name under a press names, a pin's before a zone's. Inside another zone a zone's name is the map's lettering: that zone hears the press. */
+function namedUnder(entry: MapTabCacheEntry, e: At): { pin?: string; zone?: string } | null {
+  if (document.body.classList.contains('atlas-tour-pinstep')) return null;
+  const pin = pinNamedUnder(entry, e);
+  if (pin) return { pin };
+  const zone = entry.zoneOverlay?.zoneNamedAt(e.clientX, e.clientY);
+  return zone ? { zone } : null;
+}
+
+function openNamed(entry: MapTabCacheEntry, e: At): void {
+  const named = namedUnder(entry, e);
+  if (named?.pin) openPin(named.pin);
+  else if (named?.zone) openOnMap(named.zone);
+}
+
+/** An element's page, opened from the map; the map tab stays as it is. */
+export function openOnMap(elementId: string): void {
+  const worldId = getState().active?.worldId;
+  if (!worldId) return;
+  patchSlice('ui', { ...getState().ui, selectedElementId: elementId, sidebarMode: 'elements' });
+  navigate(elementHash(worldId, elementId));
+}
+
+export function openPin(pinId: string): void {
+  const pin = getState().data.elements.find((e): e is Pin => e.type === 'pin' && e.id === pinId);
+  if (pin) openOnMap(pin.element_id);
+}
+
 /**
  * ONE ELEMENT, ONE PIN, ONE MAP. The store refuses a duplicate, and
  * that refusal is an ordinary explainable outcome, not a bug — so it gets its
@@ -84,7 +120,10 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
       return;
     }
     const placement = getState().ui.pinPlacement;
-    if (!placement) return;
+    if (!placement) {
+      openNamed(entry, ev.originalEvent.originalEvent);
+      return;
+    }
     // A view-only world takes no pin (conv. 149).
     if (worldIsViewOnly()) return;
     if (pressedBesideMap(entry, ev.point, { width, height }, toasts)) return;
@@ -168,13 +207,17 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
   // Pin click → navigate to that element's detail. The active map tab
   // stays put — explicit map navigation lives in the element-detail top
   // bar (DESIGN_MAPS.md §3.5/§3.6).
-  manager.on('pin-click', (ev) => {
-    const pin = getState().data.elements.find((e): e is Pin => e.type === 'pin' && e.id === ev.pin.id);
-    if (!pin) return;
-    const worldId = getState().active?.worldId;
-    if (!worldId) return;
-    patchSlice('ui', { ...getState().ui, selectedElementId: pin.element_id, sidebarMode: 'elements' });
-    navigate(elementHash(worldId, pin.element_id));
+  manager.on('pin-click', (ev) => openPin(ev.pin.id));
+
+  // A name that opens something looks like it (the mouse only; asked once a frame).
+  let asked = 0;
+  manager.getMap()?.on('mousemove', (e) => {
+    if (asked) return;
+    const oe = e.originalEvent;
+    asked = requestAnimationFrame(() => {
+      asked = 0;
+      container.classList.toggle('is-over-pin-name', !getState().ui.pinPlacement && !getActiveDraft() && !isEditing() && !!namedUnder(entry, oe));
+    });
   });
 
   // Pin hover → floating tooltip.

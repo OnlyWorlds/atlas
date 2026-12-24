@@ -227,3 +227,36 @@ test('a finger slides the now-line', async ({ page, context }) => {
   await expect.poll(async () => page.evaluate(() =>
     (window as any).__atlasTestApi.getState().active?.meta?.time_current ?? null)).toBeLessThan(25);
 });
+
+test('after a flick of the chart the next tap still counts', async ({ page, context }) => {
+  await setupWorld(page);
+  await threeEvents(page);
+  await openCharts(page);
+  const cb = await canvasBox(page);
+  const cdp = await context.newCDPSession(page);
+  const touch = (type: string, x?: number, y?: number) =>
+    cdp.send('Input.dispatchTouchEvent', { type: type as any, touchPoints: x === undefined ? [] : [{ x, y: y! }] });
+  await page.evaluate(() => {
+    const k = document.createElement('button');
+    k.id = 'tap-here';
+    k.style.cssText = 'position:fixed;right:0;bottom:0;width:60px;height:44px;z-index:2147483647';
+    (window as any).__taps = 0;
+    k.addEventListener('click', () => { (window as any).__taps++; });
+    document.body.append(k);
+  });
+  const RUNS = 5;
+  for (let i = 0; i < RUNS; i++) {
+    const way = i % 2 ? -1 : 1;
+    const x = way > 0 ? cb.x + 40 : cb.x + cb.width - 40;
+    const y = cb.y + 40;
+    await touch('touchStart', x, y);
+    for (let k = 1; k <= 12; k++) { await touch('touchMove', x + way * k * 18, y + (k % 2)); await page.waitForTimeout(6); }
+    await touch('touchEnd');
+    await page.waitForTimeout(60);
+    await touch('touchStart', 385, 820);
+    await page.waitForTimeout(30);
+    await touch('touchEnd');
+    await page.waitForTimeout(700);
+  }
+  expect(await page.evaluate(() => (window as any).__taps)).toBe(RUNS);
+});

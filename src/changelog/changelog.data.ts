@@ -56,6 +56,43 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.136.0',
+    date: '2026-12-24',
+    theme: 'Press the name',
+    entries: [
+      {
+        id: 'map-name-opens',
+        title: 'On a map, a name opens what it names',
+        body: 'Only the sign on the map opened a Location; a press on the name beside it did nothing. The name opens it too now, and a zone\'s name beside the zone opens the zone. While you are putting something on the map, a press on a name still lands on the map.',
+        tags: ['maps'],
+      },
+      {
+        id: 'map-edge-lit',
+        title: 'Where the map ends is lit',
+        body: 'Press beside a map while you are putting something on it, and the side you pressed beside lights up. On a phone the presses in that line are high enough for a finger.',
+        tags: ['maps'],
+      },
+      {
+        id: 'put-words-on-a-phone',
+        title: 'Put a Location keeps its words on a phone',
+        body: 'With pins or zones on the map, a narrow screen left only a sign for it. It has a row of its own under the tools now, with its words.',
+        tags: ['maps'],
+      },
+      {
+        id: 'draw-over-a-zone',
+        title: 'A zone can be drawn over another zone',
+        body: 'While you were drawing a zone, a press inside one that stood there opened that one and put no point. It puts the point now.',
+        tags: ['maps', 'fix'],
+      },
+      {
+        id: 'tap-after-chart-flick',
+        title: 'A tap right after a flick of the chart counts',
+        body: 'On a phone, flick a chart sideways and tap something within a second, and in Chrome the tap was often lost. It counts now.',
+        tags: ['charts', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.135.0',
     date: '2026-12-24',
     theme: 'Where the map ends',

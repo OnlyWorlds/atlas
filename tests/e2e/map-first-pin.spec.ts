@@ -51,8 +51,9 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
       await expect(put(page)).toBeVisible();
       await expect(pins(page)).toBeHidden(); // nothing to hide
       await expect(zones(page)).toBeHidden();
-      // One row of tools, at a phone's width too.
-      const tops = await page.locator('[data-map-tab-toolbar] > button:visible').evaluateAll(bs => bs.map(b => { const r = b.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); }));
+      // One row of tools, at a phone's width too, where the offer has the next to itself, with its words.
+      if (size.name === 'phone') await expect(put(page)).toHaveText(/Put a Location here$/);
+      const tops = await page.locator(`[data-map-tab-toolbar] > button:visible${size.name === 'phone' ? ':not([data-action="put-location"])' : ''}`).evaluateAll(bs => bs.map(b => { const r = b.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); }));
       expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(4);
       await frame('1-empty');
 
@@ -61,6 +62,7 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
       await expect(page.locator('.atlas-map-placement-hint-text')).toHaveText('Click where a Location stands');
       await frame('2-place');
       const canvas = (await page.locator('.atlas-map-canvas-container').boundingBox())!;
+      const stands = async () => { const b = (await page.locator('.atlas-map-canvas-container').boundingBox())!; return Math.round(b.y); };
       const pressMap = (dy: number) => page.mouse.click(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2 + dy);
       const pinned = async () => (await made(page)).filter((e: any) => e.type === 'pin').length;
       const name = page.locator('[data-modal="create-element"] input[name="element-name"]');
@@ -71,6 +73,8 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
       await page.keyboard.press('Enter');
       await expect.poll(pinned).toBe(1);
       await expect(name).toHaveCount(0);
+      await expect(pins(page)).toBeVisible();
+      expect(await stands()).toBe(Math.round(canvas.y)); // the eye came, and the map did not move
       const search = page.locator('[data-role="picker-search"]');
       await pressMap(-60);
       await expect(search).toBeFocused();
@@ -202,16 +206,21 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
     await page.mouse.click(first.x + first.width / 2, first.y - Math.max(24, first.height * 0.06));
     await expect(hint.locator('[data-role="map-edge"]')).toHaveText('The map ends here.');
     await expect(page.locator('[data-role="picker-search"]')).toHaveCount(0);
+    // The side pressed beside is lit from end to end, so "here" points at something.
+    const litSide = page.locator('path.atlas-map-edge-lit');
+    await expect.poll(async () => { const r = await litSide.boundingBox(); return r ? Math.round(r.width) >= Math.round(first.width) - 2 : false; }).toBe(true);
+    if (size.name === 'phone') expect((await hint.getByRole('button', { name: 'Make it taller' }).boundingBox())!.height).toBeGreaterThanOrEqual(31.5);
+    await page.waitForTimeout(400);
     await shot(page, `map-edge-${size.name}`);
-    const box = (await hint.boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+    // On a phone the drawer may still be sliding in: where it comes to rest is what counts.
+    await expect.poll(async () => { const box = (await hint.boundingBox())!; return box.x >= 0 && box.x + box.width <= size.width; }).toBe(true);
     await hint.getByRole('button', { name: 'Make it taller' }).click();
     await expect.poll(async () => (await frame())[1]).toBeGreaterThan(h);
     expect((await frame())[0]).toBe(w);
     // The map stands anew at its new size, and waits for the press.
     await expect(hint.locator('.atlas-map-placement-hint-text')).toHaveText('Click where a Location stands');
     await expect(hint.locator('[data-role="map-edge"]')).toHaveCount(0);
+    await expect(litSide).toHaveCount(0);
     await page.waitForTimeout(400);
     const now = await edge();
     await page.mouse.click(now.x + now.width / 2, now.y + now.height * 0.05); // what was beside it before

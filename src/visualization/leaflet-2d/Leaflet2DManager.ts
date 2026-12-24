@@ -657,6 +657,23 @@ export class Leaflet2DManager {
   }
 
   /**
+   * The pin whose drawn name lies at a point of the window. The names take no
+   * pointer events themselves, so nothing under one loses its press; whoever
+   * hears a press that nothing more pressing wanted asks here.
+   */
+  pinNamedAt(clientX: number, clientY: number): Pin2D | undefined {
+    let best: Pin2D | undefined;
+    let near = Infinity;
+    for (const pin of this.pins.values()) {
+      const r = pin.label?.getElement()?.querySelector('.pin-label-text')?.getBoundingClientRect();
+      if (!r || !r.width || clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) continue;
+      const off = Math.hypot(clientX - (r.left + r.right) / 2, clientY - (r.top + r.bottom) / 2);
+      if (off < near) { near = off; best = pin; }
+    }
+    return best;
+  }
+
+  /**
    * Get all pins
    */
   getAllPins(): Pin2D[] {
