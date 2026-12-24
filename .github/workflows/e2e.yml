@@ -17,10 +17,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  e2e:
+  # The suite in four parts, side by side: each test runs once, in one of them.
+  part:
+    name: e2e (${{ matrix.part }} of 4)
     # Pinned: ubuntu-latest moved to 26.04, where Playwright 1.60 installs no browsers.
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false # a red part leaves the others their say
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,26 +38,44 @@ jobs:
       # One worker, as the suite runs on the maintainers' machine, so the two routes compare.
       # A flaky's first, failing attempt keeps its trace (the config keeps only the
       # retry's, which passed): a front-door flaky once left a frame and no trace.
-      - run: npx playwright test --workers=1 --reporter=list,html,junit --trace retain-on-first-failure
+      - run: npx playwright test --shard=${{ matrix.part }}/4 --workers=1 --reporter=list,html,junit --trace retain-on-first-failure
         env:
           CI: '1'
           PLAYWRIGHT_JUNIT_OUTPUT_NAME: results.xml
-      # The suite runs on the dev server, where no service worker registers: the update
-      # banner is checked on a production build, against a real worker, in both engines.
-      - name: update banner on a production build
-        if: success() || failure()
-        run: |
-          npm run build
-          node scripts/check-update-banner.mjs dist chromium
-          node scripts/check-update-banner.mjs dist firefox
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-report
+          name: e2e-report-${{ matrix.part }}
           path: |
             playwright-report/
             results.xml
           retention-days: 3
+
+  # The suite runs on the dev server, where no service worker registers: the update
+  # banner is checked on a production build, against a real worker, in both engines.
+  update-banner:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox
+      - run: npm run build
+      - run: node scripts/check-update-banner.mjs dist chromium
+      - if: success() || failure()
+        run: node scripts/check-update-banner.mjs dist firefox
+
+  # One word for all of it: green only when every part and the banner are.
+  e2e:
+    needs: [part, update-banner]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - run: test "${{ needs.part.result }}" = success && test "${{ needs.update-banner.result }}" = success
 
   # Safari's engine: the specs a browser without the folder picker runs, in Playwright's WebKit
   # on macOS, the one place it holds the origin private file system (tests/e2e/engine.ts).
