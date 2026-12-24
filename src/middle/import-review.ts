@@ -124,16 +124,16 @@ export interface CountsOpen { left: boolean; dropped: boolean; created: boolean 
 function openStatHtml(what: keyof CountsOpen, open: boolean, n: number, words: string, look = n ? 'is-warn' : 'is-dim'): string {
   return `<button type="button" class="atlas-import-stat ${look} atlas-import-stat-open" data-action="${what}" aria-expanded="${open}" ${open ? `aria-controls="imp-${what}"` : ''}><b>${n}</b> ${escapeText(words)}<span class="material-symbols-outlined" aria-hidden="true">${open ? 'expand_less' : 'expand_more'}</span></button>`;
 }
-function openListHtml(what: keyof CountsOpen, lines: readonly string[]): string {
+function openListHtml(what: keyof CountsOpen, lines: readonly string[], total = lines.length): string {
   return `<ul class="atlas-import-left" id="imp-${what}" data-role="${what}">
       ${lines.slice(0, FIRST_NAMES).map(l => `<li>${l}</li>`).join('')}
-      ${restHtml(lines.length - FIRST_NAMES, `${what}-rest`)}
+      ${restHtml(total - FIRST_NAMES, `${what}-rest`)}
     </ul>`;
 }
 
 /** Each new one by name and kind, and whom of its kind the world holds under a name like it (`nearNames`). */
-export function createdLines(creates: ImportPlan['creates'], near: NearNames | null): string[] {
-  return creates.map(({ type, data }) => {
+export function createdLines(creates: ImportPlan['creates'], near: NearNames | null, from = 0, to = creates.length): string[] {
+  return creates.slice(from, to).map(({ type, data }) => {
     const name = typeof data.name === 'string' ? data.name : '';
     return `<bdi>${escapeText(nameOrUnnamed({ type, name }, { start: true }))}</bdi> (${escapeText(typeNameStart(type, { world: null }))})${haveHtml(near ? near(type, name) : [])}`;
   });
@@ -147,7 +147,7 @@ export const haveHtml = (here: readonly Element[]): string =>
 export function countsHtml(r: ImportReport, open: CountsOpen, created: () => readonly string[] = () => []): string {
   return `
     <div class="atlas-import-preview" aria-live="polite">${countsRowHtml(r, open)}</div>
-    ${r.created && open.created ? openListHtml('created', created()) : ''}
+    ${r.created && open.created ? openListHtml('created', created(), r.created) : ''}
     ${hasLeft(r) && open.left ? '<div class="atlas-import-left-open" id="imp-left" data-role="left"></div>' : ''}
     ${r.droppedLinks.length && open.dropped ? openListHtml('dropped', droppedLines(r.droppedLinks)) : ''}`;
 }

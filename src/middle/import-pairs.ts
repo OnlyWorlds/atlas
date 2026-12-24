@@ -54,15 +54,15 @@ export interface PairsView {
 
 const WHY: Record<WhyNot, string> = {
   view: '',
-  known: 'kept here by its name only, for links',
+  known: 'only part of it is kept here, and that part stays',
   name: 'names stay as they are',
-  mark: 'a mark an import never changes',
+  mark: 'a mark that adding never changes',
   loop: 'it would stand under itself',
   hidden: 'hidden in this import',
   proposed: 'proposed in this import',
   kind: 'not a value this field takes',
   part: 'it goes with a field that was not brought in',
-  other: 'another entry of this import is used',
+  other: 'another entry of this import speaks of it too',
   order: 'the start would come after the end',
   editor: 'yours is only in the writing room',
   calendar: 'a calendar that is here stays',

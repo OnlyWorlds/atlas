@@ -137,7 +137,7 @@ describe('what happens to the ones already there', () => {
   it('three choices, Add to what\'s there first and chosen', () => {
     expect(words('[data-role="conflict"] label')).toEqual([
       "Add to what's thereFills what is empty and joins lists. Where both say something, yours stays, unless you take the new one.",
-      'Keep mineLeaves them as they are.',
+      'Keep yoursLeaves them as they are.',
       'Overwrite with importedReplaces each field the import has, lists of links too.',
     ]);
     expect(room.querySelector<HTMLInputElement>('input[name="imp-conflict"]:checked')!.value).toBe('add');

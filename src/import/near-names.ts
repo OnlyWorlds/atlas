@@ -4,10 +4,11 @@
  *
  * A thing is near one of its kind when both are the same word at heart: the last one before an "of" or an "at"
  * (flask and flask; in "the watch of Kallipolis" it is the watch). A person is near one of the same first name,
- * since a family shares its last. Two that both say whose or where, and differ in it, are two (the mint of Himera,
+ * since a family shares its last; but two whose last words are there and differ are two (John Smith, John Brown).
+ * Two that both say whose or where, and differ in it, are two (the mint of Himera,
  * the mint of Selinous). A word that more than a few of the kind carry says nothing: it is the world's
- * habit. Counted on a world of 5,700 such names: it
- * speaks for one in a hundred.
+ * habit. Counted on a world of 5,700 such names it
+ * speaks for one in a hundred, and among 118 people of four old novels for nobody.
  */
 import type { Element, ElementType } from '../core/types';
 import { normName } from './normalize';
@@ -21,32 +22,39 @@ const THEN = /\s(?:of|at|in|on|by|from|for|under|below|above|near|with|de|du|des
 /** Before a person's own name. */
 const TITLES = new Set(['the', 'old', 'young', 'lord', 'lady', 'sir', 'dame', 'king', 'queen', 'prince', 'princess', 'saint', 'father', 'mother', 'brother', 'sister', 'uncle', 'aunt', 'captain', 'master', 'mistress']);
 
-function heart(type: ElementType, name: string): string {
-  const words = normName(name).split(THEN)[0].replace(/['’]s\b/gu, '').split(/[^\p{L}\p{M}]+/u).filter(w => [...w].length > 2);
-  return (type === 'character' || type === 'creature' ? words.find(w => !TITLES.has(w)) : words[words.length - 1]) ?? '';
+interface Read { heart: string; last: string; whose: string; same: string }
+
+/** A name taken apart once, so a very long one held here costs its length once and not at every question. */
+function read(type: ElementType, name: string): Read {
+  const same = normName(name.normalize('NFC'));
+  const [what, ...whose] = same.split(THEN);
+  const words = what.replace(/['’]s\b/gu, '').split(/[^\p{L}\p{M}]+/u).filter(w => [...w].length > 2);
+  const person = type === 'character' || type === 'creature';
+  const heart = (person ? words.find(w => !TITLES.has(w)) : words[words.length - 1]) ?? '';
+  const last = words[words.length - 1] ?? '';
+  return { heart, last: person && last !== heart ? last : '', whose: whose.join(' '), same };
 }
 
 export type NearNames = (type: ElementType, name: string) => Element[];
 
-/** Asks of the elements that are here; built once, then one look per name. */
-export function nearNames(existing: readonly Element[]): NearNames {
-  const byHeart = new Map<string, Element[]>();
-  for (const e of existing) {
-    if (NOT_SAID.has(e.type) || typeof e.name !== 'string') continue;
-    const h = heart(e.type, e.name);
-    if (!h) continue;
-    const list = byHeart.get(`${e.type}|${h}`);
-    if (list) list.push(e); else byHeart.set(`${e.type}|${h}`, [e]);
+/** Asks of the elements that are here, but those `known` to the import already; built once, then one look per name. */
+export function nearNames(existing: readonly Element[], known: ReadonlySet<string> = new Set()): NearNames {
+  const byHeart = new Map<string, Array<Read & { el: Element }>>();
+  for (const el of existing) {
+    if (NOT_SAID.has(el.type) || typeof el.name !== 'string') continue;
+    const r = read(el.type, el.name);
+    if (!r.heart) continue;
+    const list = byHeart.get(`${el.type}|${r.heart}`);
+    if (list) list.push({ ...r, el }); else byHeart.set(`${el.type}|${r.heart}`, [{ ...r, el }]);
   }
+  const differ = (a: string, b: string): boolean => a !== '' && b !== '' && a !== b;
   return (type, name) => {
-    const h = NOT_SAID.has(type) ? '' : heart(type, name);
-    const here = h ? byHeart.get(`${type}|${h}`) : undefined;
+    if (NOT_SAID.has(type)) return [];
+    const mine = read(type, name);
+    const here = mine.heart ? byHeart.get(`${type}|${mine.heart}`) : undefined;
     if (!here || here.length > COMMON) return [];
-    const same = normName(name);
-    const [, ...mine] = same.split(THEN);
-    return here.filter(e => {
-      const [, ...theirs] = normName(e.name).split(THEN);
-      return normName(e.name) !== same && !(mine.length && theirs.length && mine.join(' ') !== theirs.join(' '));
-    });
+    const said = new Set([mine.same]);
+    return here.filter(t => !known.has(t.el.id) && !differ(mine.whose, t.whose) && !differ(mine.last, t.last)
+      && !said.has(t.same) && said.add(t.same)).map(t => t.el);
   };
 }

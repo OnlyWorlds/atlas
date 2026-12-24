@@ -714,7 +714,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
           ${importIssuesHtml(issues)}
 
           ${accuratePreview ? `
-          ${countsHtml(r, countsOpen, () => createdLines(plan.creates, nearHere()))}
+          ${countsHtml(r, countsOpen, () => createdLines(plan.creates, nearHere(plan), 0, FIRST_NAMES))}
           ` : `
           <p class="atlas-import-subnote"><span class="material-symbols-outlined">info</span> <span>Opens <bdi>${escapeText(mergeTargetName)}</bdi> and brings in what it does not have yet. What it already has stays as it is; to add to that, open <bdi>${escapeText(mergeTargetName)}</bdi> from the sidebar first, and this import comes along.</span></p>
           `}
@@ -742,12 +742,11 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
 
   const mergeWords = (plan: ImportPlan, target: string): string => `Merge into <bdi>${escapeText(target)}</bdi>${takeWords(plan.report)}`;
 
-  /** Whom a new name may be here already; only for an import into the open world. Built once for a list of elements. */
-  let nearOf: { list: readonly Element[]; near: NearNames } | null = null;
-  function nearHere(): NearNames | null {
+  /** Whom a new name may be here already, but for those the import speaks of itself; only for an import into the open world. */
+  let nearOf: { plan: ImportPlan; near: NearNames } | null = null;
+  function nearHere(plan: ImportPlan): NearNames | null {
     if (mode !== 'merge' || !openIsTarget()) return null;
-    const list = activeElements();
-    if (nearOf?.list !== list) nearOf = { list, near: nearNames(list) };
+    if (nearOf?.plan !== plan) nearOf = { plan, near: nearNames(activeElements(), new Set([...plan.outcomes.values()].flatMap(o => (o.action !== 'insert' && 'id' in o && typeof o.id === 'string' ? [o.id] : [])))) };
     return nearOf.near;
   }
 
@@ -758,7 +757,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     was.replaceWith(host);
     mountImportNames(host, {
       index: buildNamesIndex(parsed!, plan, existing), plan, existing, open: namesOpen,
-      merging: mode === 'merge' && openIsTarget(), worldRead: mode !== 'merge' || openIsTarget(), near: nearHere(),
+      merging: mode === 'merge' && openIsTarget(), worldRead: mode !== 'merge' || openIsTarget(), near: nearHere(plan),
     });
   }
 
@@ -801,7 +800,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       el.addEventListener('change', () => { conflict = el.value as ConflictResolution; renderReview(); });
     });
     wireCounts(plan);
-    showRest('created-rest', () => createdLines(plan.creates, nearHere()).slice(FIRST_NAMES));
+    showRest('created-rest', () => createdLines(plan.creates, nearHere(plan), FIRST_NAMES));
     showRest('dropped-rest', () => droppedLines(plan.report.droppedLinks).slice(FIRST_NAMES));
     const nameInput = reviewMount.querySelector<HTMLInputElement>('[data-role="world-name"]');
     nameInput?.addEventListener('input', () => { worldName = nameInput.value; nameTyped = true; });
