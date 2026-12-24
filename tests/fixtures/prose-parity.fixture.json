@@ -1,6 +1,6 @@
 {
   "about": "Published payloads (built by Atlas's buildPagePayload), what each prose block and circle entry draws, and where each card and modal field sits and what it draws (cardFieldPlace), in a canonical form: a chip is <chip id icon>label</chip>. Atlas's preview (tests/unit/prose-parity.test.ts) and the page viewer (OnlyWorlds/show-tool, scripts/check-prose.mjs) both read this one file; written by the first with ATLAS_WRITE_PROSE_PARITY=1.",
-  "sdk": "4.273.0",
+  "sdk": "4.277.0",
   "cases": [
     {
       "name": "a world of UUIDs: every address form, an undisclosed link, every mark, a circle",
