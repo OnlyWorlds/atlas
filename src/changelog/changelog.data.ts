@@ -72,6 +72,18 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'A name, a calendar, a mark of another tool and a text the import marks as hidden still stay as yours when you add. Each now says its reason in the review.',
         tags: ['data'],
       },
+      {
+        id: 'open-world-folder-away',
+        title: 'A world stays on the page when its disk is unplugged',
+        body: 'With a folder world open, unplugging its disk or moving its folder emptied the list the next time you came back to the window, as if every file had been deleted. Now everything stays as Atlas last read it, and one line says that the folder cannot be found and that nothing can be saved until it is back.',
+        tags: ['folders', 'fix'],
+      },
+      {
+        id: 'narrative-pin-always',
+        title: 'A Narrative\'s pin no longer comes and goes with the date',
+        body: 'The date bar under a map also moved a Narrative\'s pin, by the date it was told, not the date it happened. Its pin now always shows. The timeline still places it by its date.',
+        tags: ['maps', 'fix'],
+      },
     ],
   },
   {
