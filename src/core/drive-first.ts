@@ -4,7 +4,8 @@
  * A network drive that is off, or a cloud folder that hangs, gives no error: whoever asks it
  * waits. An open that had begun would hold the activation chain meanwhile, and no other world
  * could open. So the pick waits here first, beside the chain, and the world somebody is in stays
- * open and whole until the drive has answered. Only the app does this. On the web an open goes
+ * open and whole until the drive has answered. When that took longer than two seconds and a world is
+ * open, the answer is said and moves nobody: one press opens the world. Only the app does this. On the web an open goes
  * straight to its turn: a wait there could lose the press that a permission prompt needs.
  */
 import { getState, patchSlice, subscribe } from './state';
@@ -95,8 +96,33 @@ function tell(entry: WorldRegistryEntry, toasts: ToastManager): () => void {
   return () => { if (told === mine) untell(); };
 }
 
+const OFFER_KEY = 'drive-answered';
+
+/**
+ * `gone` runs once, when a wait or an offer for this world has lost its sense: another world was picked,
+ * another one than `before` came to be open, or its row went. `before` undefined: not known yet.
+ */
+function whenPassed(worldId: string, before: () => string | null | undefined, gone: () => void): () => void {
+  const watches: Array<() => void> = [];
+  const unwatch = (): void => { for (const f of watches.splice(0)) f(); };
+  const pass = (): void => { unwatch(); gone(); };
+  watches.push(onNextPick(pass), subscribe(() => {
+    const { active, registry } = getState();
+    const now = active?.worldId ?? null, was = before();
+    if ((was !== undefined && now !== null && now !== was) || !registry.worlds.some(w => w.id === worldId)) pass();
+  }));
+  return unwatch;
+}
+
+/** The drive answered late, with a world open: said, with the press that opens the pressed one. It goes as the wait would have. */
+function offer(entry: WorldRegistryEntry, toasts: ToastManager, open: () => void): void {
+  const here = getState().active?.worldId ?? null;
+  whenPassed(entry.id, () => here, () => toasts.dismiss(OFFER_KEY));
+  toasts.show(appWords('open.driveAnswered', { name: entry.name }), 'info', 0, { dedupeKey: OFFER_KEY, actions: [{ label: 'Open it', run: open }] });
+}
+
 export interface DriveWait {
-  /** True when the open may take its turn; false as soon as the pick is no longer wanted. */
+  /** True when the open may take its turn; false as soon as the pick is no longer wanted, or is offered instead. */
   ready: Promise<boolean>;
   /** The open's turn has come, which other work on the chain may have put off. Is the pick still wanted? */
   begin: () => boolean;
@@ -105,29 +131,44 @@ export interface DriveWait {
 /**
  * Wait for the drive of a pressed world. The wait ends unwanted when another world is picked, when
  * another one came to be open meanwhile by a way of its own (one just made, or downloaded), or when
- * this one was taken off the list: a drive that answers late pulls nobody out of where they are.
+ * this one was taken off the list. A drive that answers late pulls nobody out of the world they are
+ * in: past `WAITING_LINE_AFTER_MS` from the press, with a world open, the world is offered (`open` is
+ * a press on it). With none open it opens, however late.
  */
-export function waitForDrive(entry: WorldRegistryEntry, toasts: ToastManager): DriveWait {
+export function waitForDrive(entry: WorldRegistryEntry, toasts: ToastManager, open: () => void): DriveWait {
+  const pressed = Date.now();
   let wanted = true;
+  let late = false;
   let end = (_go: boolean): void => {};
   const ready = new Promise<boolean>(resolve => { end = resolve; });
-  const watches: Array<() => void> = [];
-  const unwatch = (): void => { for (const f of watches.splice(0)) f(); };
   const untold = tell(entry, toasts);
-  // A moment later: the same world pressed again takes over what is said of it.
-  const drop = (): void => { wanted = false; unwatch(); queueMicrotask(untold); end(false); };
   // What was asked for before this pick ends first, and may open its own world: that is no newer word.
   let before: string | null | undefined;
   void chainAsItStands().then(() => { before = getState().active?.worldId ?? null; });
-  watches.push(onNextPick(drop), subscribe(() => {
-    const { active, registry } = getState();
-    const now = active?.worldId ?? null;
-    if (now === entry.id) { untold(); end(true); }
-    else if ((before !== undefined && now !== null && now !== before) || !registry.worlds.some(w => w.id === entry.id)) drop();
-  }));
+  const unwatch = whenPassed(entry.id, () => before, () => {
+    wanted = false;
+    queueMicrotask(untold); // a moment later: the same world pressed again takes over what is said of it
+    end(false);
+  });
+  /** Whether the pick may go on. Late, with another world open, it is offered, and ends. */
+  const goesOn = (): boolean => {
+    const now = getState().active?.worldId ?? null;
+    if (wanted && late && now !== null && now !== entry.id) {
+      wanted = false;
+      unwatch();
+      offer(entry, toasts, open);
+    }
+    return wanted;
+  };
   void diskAnswers(entry.folder.handle_key, async () => {
     const found = await worldHandleFor(entry);
     if (found.kind === 'ok') await lookUp(found.handle);
-  }).then(() => { untold(); end(true); });
-  return { ready, begin: () => { unwatch(); return wanted; } };
+  }).then(() => {
+    if (!wanted) return;
+    untold();
+    late = Date.now() - pressed >= WAITING_LINE_AFTER_MS;
+    end(goesOn());
+  });
+  // A world opened by a pick made before this one may be the one somebody is in by the time its turn comes.
+  return { ready, begin: () => { unwatch(); return goesOn(); } };
 }

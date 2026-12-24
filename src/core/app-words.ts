@@ -62,6 +62,7 @@ const WORDS: Record<string, Entry> = {
   'rows.keptInside': 'Kept inside the app',
   'open.slow': 'This world is taking unusually long to open. Closing the app and opening it again usually clears it.',
   'open.waitingDrive': 'Waiting for the drive that holds "{name}".',
+  'open.driveAnswered': 'The drive that holds "{name}" answered.',
   'lock.busyInside': '"{name}" stayed closed here: the app may still be finishing with it. Wait a moment, then open it again.',
   'lock.checking': 'Checking whether Atlas in your browser, or on another computer, has "{name}" open…',
   'lock.stayedClosed': '"{name}" stayed closed here. Atlas in your browser, or on another computer, may still have it open. Close it there and open the world again here, or open it again and choose to take it over.',

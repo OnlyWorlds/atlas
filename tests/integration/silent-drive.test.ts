@@ -200,6 +200,91 @@ describe('a world on a drive that does not answer', () => {
   });
 });
 
+describe('a drive that answers', () => {
+  const ANSWERED = 'The drive that holds "Marshland" answered.';
+  const openIt = (): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>('.ow-toast-action')].find(b => b.textContent === 'Open it');
+  /** Marshland pressed from Harrow, its drive answering once the line has stood; what the press came to. */
+  const answeredLate = async (): Promise<{ came: boolean | 'still waiting'; passed: boolean }> => {
+    await activateWorld(ID.harrow, toasts);
+    shell.silence('Marshland');
+    let passed = false;
+    const p = activateWorld(ID.marsh, toasts, { onPassed: () => { passed = true; } });
+    await until(() => said().includes(WAITING), 'the line', 2500);
+    shell.answer('Marshland');
+    return { came: await within(p), passed };
+  };
+
+  it('within two seconds: the world opens by itself', async () => {
+    await activateWorld(ID.harrow, toasts);
+    shell.silence('Marshland');
+    const p = activateWorld(ID.marsh, toasts);
+    await sleep(1200);
+    shell.answer('Marshland');
+    expect(await within(p)).toBe(true);
+    expect(open()).toBe(ID.marsh);
+    expect(said()).toEqual([]);
+  });
+
+  it('later, with a world open: nothing moves, and the line offers the world', async () => {
+    const was = await answeredLate();
+    expect(was).toEqual({ came: false, passed: true });
+    await sleep(100);
+    expect(open()).toBe(ID.harrow);
+    expect(names()).toEqual(['Someone of Harrow']);
+    expect(window.location.hash).toContain(ID.harrow);
+    expect(said()).toEqual([ANSWERED]);
+    expect(row(ID.marsh).textContent).not.toContain('opening…');
+    openIt()!.click();
+    await until(() => open() === ID.marsh && names().length === 1, 'opened by the press');
+    expect(said()).toEqual([]);
+  });
+
+  it('the offer goes with its close button, and when another world is picked', async () => {
+    await answeredLate();
+    document.querySelector<HTMLElement>('.ow-toast-close')!.click();
+    expect(said()).toEqual([]);
+    expect(open()).toBe(ID.harrow);
+    // the row is still the way there
+    press(ID.marsh);
+    await until(() => open() === ID.marsh, 'opened by its row');
+
+    await answeredLate();
+    expect(said()).toEqual([ANSWERED]);
+    press(ID.fen);
+    await until(() => open() === ID.fen, 'the other world open');
+    expect(said()).toEqual([]);
+  });
+
+  it('later, with no world open: the world opens by itself, at its address', async () => {
+    shell.silence('Marshland');
+    const restored = start(ID.marsh);
+    await until(() => said().includes(WAITING), 'the line at the start', 2500);
+    shell.answer('Marshland');
+    expect(await within(restored)).toBe(true);
+    expect(open()).toBe(ID.marsh);
+    expect(said()).toEqual([]);
+  });
+
+  it('later, while the world pressed before it still opens: that one stays, and the line offers this one', async () => {
+    const { enqueueActivationTask } = await import('../../src/core/activation-chain');
+    let land = (): void => {};
+    const older = enqueueActivationTask(async () => {
+      await new Promise<void>(r => { land = r; });
+      patchSlice('active', { worldId: ID.fen, meta: { id: ID.fen, name: 'Fen' }, opened: true } as never);
+    });
+    shell.silence('Marshland');
+    const p = activateWorld(ID.marsh, toasts);
+    await until(() => said().includes(WAITING), 'the line', 2500);
+    shell.answer('Marshland');
+    await sleep(30);
+    land();
+    await older;
+    expect(await within(p)).toBe(false);
+    expect(open()).toBe(ID.fen);
+    expect(said()).toEqual([ANSWERED]);
+  });
+});
+
 describe('what a waiting pick gives way to, and what it does not', () => {
   it('a world made or downloaded meanwhile keeps the screen when the drive answers', async () => {
     shell.silence('Marshland');

@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'desktop-silent-drive-open',
         title: 'A world on a silent drive keeps no other world shut',
-        body: 'When you opened a world whose network or cloud drive did not answer, no other world could open until it did, and the app went back to that world at every start. Now the world you are in stays open until the drive answers. After two seconds a line says which world\'s drive is waited for, and you can open another world meanwhile.',
+        body: 'When you opened a world whose network or cloud drive did not answer, no other world could open until it did, and the app went back to that world at every start. Now the world you are in stays open, and you can open another. After two seconds a line says which world\'s drive is waited for. When that drive answers, the line offers to open the world, and with no world open it opens by itself.',
         tags: ['desktop', 'fix'],
       },
       {

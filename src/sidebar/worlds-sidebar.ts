@@ -722,7 +722,7 @@ export interface ActivateWorldOpts {
   sayLockHeld?: boolean;
   /** Called when the world's files could not be listed, so it was closed again: it may open on the next try. */
   onUnread?: () => void;
-  /** Called when the open gave way before it began (another world was picked, or opened, meanwhile): nothing is wrong with this one. */
+  /** Called when the open gave way before it began (another world was picked, or opened, meanwhile, or its drive answered late and it is offered): nothing is wrong with this one. */
   onPassed?: () => void;
 }
 
@@ -835,7 +835,7 @@ export async function activateWorld(
   const asked = import.meta.env.VITE_ATLAS_SHELL && getState().active?.worldId !== worldId
     ? getState().registry.worlds.find(w => w.id === worldId && !isBrowserWorld(w)) : undefined;
   const first = asked && ((): Promise<boolean> => {
-    drive = waitForDrive(asked, toasts);
+    drive = waitForDrive(asked, toasts, () => { void activateWorld(worldId, toasts); });
     return drive.ready.then(go => { if (!go) opts.onPassed?.(); return go; });
   });
   return enqueueActivation(async (gen) => {
