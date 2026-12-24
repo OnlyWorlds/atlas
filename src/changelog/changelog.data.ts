@@ -100,7 +100,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'copy-json-in-older-safari',
         title: 'Copy JSON in older Safari',
-        body: 'Older versions of Safari let a page write to the clipboard only in the moment of the press, and Atlas read the world from its folder first. The copy now starts with the press.',
+        body: 'Older versions of Safari let a page write to the clipboard only in the moment of the press, and Atlas read the whole world first. The copy now starts with the press.',
         tags: ['data', 'fix'],
       },
     ],
