@@ -394,7 +394,7 @@ test('full walk: opener → real-modal beats → maps → objects → acts → f
   expect(await page.evaluate(() => document.body.classList.contains('atlas-tour-cap-rightpane'))).toBe(true);
   await expect(page.locator('.atlas-right')).toBeVisible();
   await expect(page).toHaveURL(/\/map\//);
-  await expect(page.locator('.atlas-map-tab-wrapper path').first()).toBeVisible(); // the zone polygon
+  await expect(page.locator('.atlas-map-tab-wrapper path.leaflet-interactive').first()).toBeVisible(); // the zone polygon
   // Zone drawing arrives WITH the map (the prezone boundary moved from
   // the-swamps to here), while fit-to-image and hide-pins stay hidden for the
   // whole tour (the simplified toolbar).
@@ -843,7 +843,7 @@ test('resilience: the world heals user mess on step-enter, user work survives', 
   // The healed truth reaches the SURFACES: sidebar row, and the zone polygon on
   // the re-entered (cached) map tab.
   await expect(page.locator('.atlas-sidebar')).toContainText('The Hegemony');
-  await expect(page.locator('.atlas-map-tab-wrapper path').first()).toBeVisible();
+  await expect(page.locator('.atlas-map-tab-wrapper path.leaflet-interactive').first()).toBeVisible();
 });
 
 test('armed pin placement disarms on navigation — no stray second pin', async ({ page }) => {
