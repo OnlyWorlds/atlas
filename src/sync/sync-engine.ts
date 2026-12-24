@@ -5115,7 +5115,8 @@ function emptyResult(): SyncResult {
 
 /** A delete made before `since`; one whose time cannot be read counts as old. */
 export function madeBefore(t: { deleted_at: string }, since: string): boolean {
-  return !(Date.parse(t.deleted_at) >= Date.parse(since));
+  const order = stampOrder(t.deleted_at, since);
+  return order === null || order === -1;
 }
 
 /**
