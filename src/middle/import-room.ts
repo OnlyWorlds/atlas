@@ -182,15 +182,20 @@ export function jsonFaultLine(lead: string, text: string, err: unknown, pasted: 
   return `${lead}${jsonErrorWhere(text, err)}. ${jsonFaultAdvice(text)}`;
 }
 
-/** The clipboard refused a write (no focus, or the permission is off). */
 /** Characters of JSON one chat takes in a paste and still has room to answer: some 30,000 tokens (1.129.0). */
 export const CHAT_TAKES = 100_000;
 
-/** The line beside Copy JSON: what the copy is for, true of what is ticked. Nothing ticked says nothing. */
-export function copyForLine(characters: number, ticked: number, types: number): string {
-  if (ticked === 0) return '';
-  if (characters > CHAT_TAKES) return 'This is long for one chat. Untick types to copy less.';
-  return `Paste it into a new chat, and it knows ${ticked === types ? 'your world' : 'this part of your world'}.`;
+/**
+ * The line beside Copy JSON: what the copy is for, true of what is ticked. It is the world as it stands
+ * here: what an older chat has made since is not in it, and the line says to bring that in first. `long`
+ * stands after it when one chat may not take it all. Nothing ticked says nothing.
+ */
+export function copyForLine(characters: number, ticked: number, types: number): { knows: string; long: string } {
+  if (ticked === 0) return { knows: '', long: '' };
+  return {
+    knows: `Paste it into a new chat, and it knows ${ticked === types ? 'your world' : 'this part of your world'} as it stands here.`,
+    long: characters > CHAT_TAKES ? 'This is long for one chat. Untick types to copy less.' : '',
+  };
 }
 
 const lengthMemo = new WeakMap<readonly Element[], Map<ElementType, number>>();
@@ -206,6 +211,7 @@ function lengthsByType(elements: readonly Element[]): Map<ElementType, number> {
   return m;
 }
 
+/** The clipboard refused a write (no focus, or the permission is off). */
 export const CLIPBOARD_BLOCKED = import.meta.env.VITE_ATLAS_SHELL ? appWords('clip.blocked') : 'The browser did not let Atlas use the clipboard. Click in the page, then try again.';
 
 /**
@@ -873,7 +879,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
         ${outWholeFile ? '<button type="button" class="atlas-btn-ghost" data-action="download-whole">Download the whole world</button>' : ''}
         <span class="atlas-import-copy">
           <button type="button" class="atlas-btn-ghost" data-action="copy-json" aria-describedby="atlas-copy-for">Copy JSON</button>
-          <span class="atlas-import-copy-for" id="atlas-copy-for" data-role="copy-for"></span>
+          <span class="atlas-import-copy-for" id="atlas-copy-for" data-role="copy-for"><span data-role="copy-knows"></span> If an older chat has something newer, <button type="button" class="atlas-btn-link" data-action="bring-in-first">bring that in first</button>. <span data-role="copy-long"></span></span>
         </span>
       </div>
     `;
@@ -893,7 +899,10 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       const all = exportMount.querySelectorAll<HTMLInputElement>('.atlas-import-type-row input');
       const ticked = Array.from(all).filter(c => c.checked).map(c => c.value as ElementType);
       const checked = ticked.length;
-      copyFor.textContent = copyForLine(ticked.reduce((sum, t) => sum + (sizes.get(t) ?? 0), 0), checked, all.length);
+      const line = copyForLine(ticked.reduce((sum, t) => sum + (sizes.get(t) ?? 0), 0), checked, all.length);
+      copyFor.hidden = !line.knows;
+      copyFor.querySelector('[data-role="copy-knows"]')!.textContent = line.knows;
+      copyFor.querySelector('[data-role="copy-long"]')!.textContent = line.long;
       // Reflect the type-checkbox state on the all/none toggle.
       allBox.checked = checked === all.length;
       allBox.indeterminate = checked > 0 && checked < all.length;
@@ -910,6 +919,11 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       exportMount.querySelectorAll<HTMLInputElement>('.atlas-import-type-row input')
         .forEach(c => { c.checked = allBox.checked; });
       updateBtnLabel();
+    });
+    copyFor.querySelector('[data-action="bring-in-first"]')!.addEventListener('click', () => {
+      // The tab beside this one; the focus goes with the person, to its head.
+      setTab('in');
+      tabButtons.find(b => b.dataset.tab === 'in')?.focus();
     });
     exportBtn.addEventListener('click', () => void runExport());
     copyJsonBtn.addEventListener('click', () => void runCopyJson());

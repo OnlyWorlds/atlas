@@ -105,7 +105,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'copy-json-for',
         title: 'Copy JSON says what it is for',
-        body: 'Beside Copy JSON in the Data room a line says what to do with it: paste it into a new chat, and it knows your world. It counts what you ticked, and says so when that is too long for one chat.',
+        body: 'Beside Copy JSON in the Data room a line says what to do with it: paste it into a new chat, and it knows your world as it stands here. If an older chat has something newer, bring that in first. It counts what you ticked, and says so when that is long for one chat.',
         tags: ['data'],
       },
       {

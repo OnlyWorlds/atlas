@@ -43,7 +43,7 @@ const CENSUS: Record<string, Entry> = {
   // One control: the rest of a list (left-rest, dropped-rest, said-rest).
   'src/middle/import-review.ts': { acts: ['data-action="${action}"'] },
   'src/middle/import-room.ts': {
-    acts: ['"convert-prompt"', '"example-copy"', '"example-download"'],
+    acts: ['"convert-prompt"', '"example-copy"', '"example-download"', '"bring-in-first"'],
     native: ['"back-to-start"', 'More ways to convert'],
   },
   'src/middle/landing-account-worlds.ts': { link: ['"landing-worlds-settings"'], acts: ['"landing-worlds-retry"'] },
@@ -71,7 +71,7 @@ const COUNTS: Record<string, number> = {
   'src/middle/home-strand.ts': 1,
   'src/middle/import-names.ts': 1,
   'src/middle/import-review.ts': 1,
-  'src/middle/import-room.ts': 5,
+  'src/middle/import-room.ts': 6,
   'src/middle/landing-account-worlds.ts': 2,
   'src/middle/settings-storage.ts': 1,
   'src/middle/settings-world.ts': 2,

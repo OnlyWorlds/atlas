@@ -6,12 +6,12 @@ import { CHAT_TAKES, copyForLine } from '../../src/middle/import-room';
 
 describe('what Copy JSON is for', () => {
   it('says the world, or this part of it, by what is ticked', () => {
-    expect(copyForLine(5_000, 6, 6)).toBe('Paste it into a new chat, and it knows your world.');
-    expect(copyForLine(5_000, 2, 6)).toBe('Paste it into a new chat, and it knows this part of your world.');
+    expect(copyForLine(5_000, 6, 6)).toEqual({ knows: 'Paste it into a new chat, and it knows your world as it stands here.', long: '' });
+    expect(copyForLine(5_000, 2, 6)).toEqual({ knows: 'Paste it into a new chat, and it knows this part of your world as it stands here.', long: '' });
   });
-  it('promises nothing a chat cannot take, and nothing with nothing ticked', () => {
-    expect(copyForLine(CHAT_TAKES, 6, 6)).toContain('it knows your world');
-    expect(copyForLine(CHAT_TAKES + 1, 6, 6)).toBe('This is long for one chat. Untick types to copy less.');
-    expect(copyForLine(0, 0, 6)).toBe('');
+  it('says when it is long for one chat, and nothing with nothing ticked', () => {
+    expect(copyForLine(CHAT_TAKES, 6, 6).long).toBe('');
+    expect(copyForLine(CHAT_TAKES + 1, 6, 6).long).toBe('This is long for one chat. Untick types to copy less.');
+    expect(copyForLine(0, 0, 6)).toEqual({ knows: '', long: '' });
   });
 });

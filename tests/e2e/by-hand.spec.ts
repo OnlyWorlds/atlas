@@ -335,13 +335,21 @@ test('the Data room says what Copy JSON is for, and of a part only that part', a
   await page.evaluate(() => { window.location.hash = `#/w/${(window as any).__atlasTestApi.getState().active.worldId}/import`; });
   const said = page.locator('[data-role="copy-for"]');
   await page.locator('.atlas-room-tab[data-tab="out"]').click();
-  await expect(said).toHaveText('Paste it into a new chat, and it knows your world.');
+  const newer = ' If an older chat has something newer, bring that in first.';
+  await expect(said).toHaveText(`Paste it into a new chat, and it knows your world as it stands here.${newer}`);
   await said.scrollIntoViewIfNeeded();
   await shot(page, 'desk-chromium-11-copy');
   await page.locator('.atlas-import-type-row input[value="location"]').uncheck();
-  await expect(said).toHaveText('Paste it into a new chat, and it knows this part of your world.');
+  await expect(said).toHaveText(`Paste it into a new chat, and it knows this part of your world as it stands here.${newer}`);
+  await page.locator('.atlas-import-type-row input[value="character"]').uncheck();
+  await expect(said).toBeHidden();
+  await page.locator('.atlas-import-type-row input[value="character"]').check();
   await page.locator('.atlas-import-type-row input[value="location"]').check();
   await page.setViewportSize({ width: 390, height: 664 });
   await said.scrollIntoViewIfNeeded();
   await shot(page, 'phone-chromium-11-copy');
+  // The older chat's news first: the tab beside this one, in the same room.
+  await said.getByRole('button', { name: 'bring that in first' }).click();
+  await expect(page.locator('[data-role="paste"]')).toBeVisible();
+  await expect(page.locator('.atlas-room-tab[data-tab="in"]')).toBeFocused();
 });
