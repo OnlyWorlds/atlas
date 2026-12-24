@@ -34,7 +34,8 @@ import { generateFixPrompt, validatePayload } from '../import/validate';
 import { findWorldByOwIdentity, saveRegistry, updateWorldEntry } from '../registry/registry';
 import { entryIsViewOnly } from '../core/view-only';
 import { mayChange, mayChangeWorld } from '../core/may-change';
-import { heldNames } from '../import/held-names';
+import { forAChat, namesHeld, type HeldNames } from '../import/held-names';
+import { copyWhenReady } from '../ui/copy-text';
 import { normName } from '../import/normalize';
 import {
   createWorldFromImportedData,
@@ -238,6 +239,7 @@ export function jsonFaultLine(lead: string, text: string, err: unknown, pasted: 
   return `${lead}${jsonErrorWhere(text, err)}. ${jsonFaultAdvice(text)}`;
 }
 
+const ASK_WORDS = 'Copy the question for it';
 const QUESTION_COPIED = 'Question copied. Paste it into the chat that went on with your world.';
 
 /** Characters of JSON one chat takes in a paste and still has room to answer: some 30,000 tokens (1.129.0). */
@@ -328,7 +330,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   // folder (not a world in browser storage, which no other program can reach).
   const activeId = getState().active?.worldId;
   // Came to bring something in as a world while another was open (#856).
-  const asWorld = takeBringInAsWorld();
+  let asWorld = takeBringInAsWorld();
   const inBrowser = isAtlasOnlyStorage(getState().registry.worlds.find(w => w.id === activeId));
   // With no world open there is no folder to edit (#856's second gate, S5).
   const agentLine = activeId && hasFolderMode() && !inBrowser
@@ -359,8 +361,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       <div class="atlas-import-panel" data-panel="in" role="tabpanel">
         <p class="atlas-import-lead">Anything in the OnlyWorlds format comes in here: a world from onlyworlds.com, a world file (.owworld, or the .zip Atlas saves), loose elements, or JSON an AI assistant made from your notes. ${forPointer('Drop it or paste it', 'Choose it or paste it')}; you review it before it lands.</p>
         <div class="atlas-import-ai">
-          <p class="atlas-import-ai-lead atlas-import-ask" data-role="ask" hidden>Has a chat gone on with <bdi data-role="ask-world"></bdi> since you saved it? <button type="button" class="atlas-btn-link" data-action="ask-whats-new">Copy the question for it</button> and paste it there. It carries your world as it stands, so the chat can tell what is new. Then paste its answer below. No room left in that chat? <button type="button" class="atlas-btn-link" data-action="ask-names-alone">Copy it with the names alone</button>; its answer may leave something out.</p>
-          <p class="atlas-import-ai-lead">Notes not in the format yet? <button type="button" class="atlas-btn-link" data-action="convert-prompt">Copy our prompt</button> and give it to an AI assistant with your notes, then paste the JSON it returns below. The prompt carries every field (~${Math.max(1, Math.round(estimateTokens(buildConvertNotesPrompt()) / 1000))}k tokens) and asks the assistant to add nothing your notes do not say. <a class="atlas-btn-link" href="${OW_NOTES_DOCS_URL}" target="_blank" rel="noopener">More ways to convert</a>.</p>
+          <p class="atlas-import-ai-lead atlas-import-ask" data-role="ask" hidden>Has a chat gone on with <bdi data-role="ask-world"></bdi> since you saved it? <button type="button" class="atlas-btn-link" data-action="ask-whats-new">${ASK_WORDS}</button> and paste it there. It carries your world as it stands, so the chat can tell what is new. Then paste its answer below. No room left in that chat? <button type="button" class="atlas-btn-link" data-action="ask-names-alone">Copy it with the names alone</button>; its answer may leave something out.</p>
+          <p class="atlas-import-ai-lead">Notes not in the format yet? <button type="button" class="atlas-btn-link" data-action="convert-prompt">Copy our prompt</button> and give it to an AI assistant with your notes, then paste the JSON it returns below. The prompt carries every field (~<span data-role="prompt-size"></span>k tokens) and asks the assistant to add nothing your notes do not say.<span data-role="prompt-names" hidden> It names who is already in <bdi></bdi>, so nobody is made twice.</span> <a class="atlas-btn-link" href="${OW_NOTES_DOCS_URL}" target="_blank" rel="noopener">More ways to convert</a>.</p>
           ${agentLine}
         </div>
         <div class="atlas-import-drop" data-role="drop" tabindex="0" title="Drop or click to choose a .json file, or a world file (.owworld or .zip)">
@@ -1077,21 +1079,16 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     if (!await mayCopy(activeElements().filter(e => checked.includes(e.type)), 'Copy it')) return;
     // Reading the world and writing the clipboard fail for different reasons,
     // and a clipboard refusal must not be worded as a folder problem.
-    let data: Awaited<ReturnType<typeof buildWorldExport>>;
+    const json = buildWorldExport(store, {
+      types: checked.length === all ? undefined : new Set(checked),
+    }).then(data => JSON.stringify(data, null, 2));
     try {
-      data = await buildWorldExport(store, {
-                types: checked.length === all ? undefined : new Set(checked),
-      });
+      await copyWhenReady(json);
     } catch (err) {
       console.error('[export] copy failed', err);
-      showProblem(err, { doing: 'exporting this world', retry: () => runCopyJson(), toasts });
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(data, null, 2));
-    } catch (err) {
-      console.error('[export] copy failed', err);
-      toasts.error(CLIPBOARD_BLOCKED);
+      const failed = await json.then(() => null, (e: unknown) => ({ e }));
+      if (failed) showProblem(failed.e, { doing: 'exporting this world', retry: () => runCopyJson(), toasts });
+      else toasts.error(CLIPBOARD_BLOCKED);
       return;
     }
     const n = checked.reduce((sum, t) => sum + (activeElements().filter(e => e.type === t).length), 0);
@@ -1169,47 +1166,78 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
 
   // D8: the convert-my-notes prompt for an AI assistant.
   root.querySelector<HTMLButtonElement>('[data-action="convert-prompt"]')!.addEventListener('click', () => {
-    void navigator.clipboard.writeText(buildConvertNotesPrompt(namesHere()))
+    void navigator.clipboard.writeText(buildConvertNotesPrompt(namesForNotes().text))
       .then(() => toasts.success('Convert-notes prompt copied'))
       .catch(() => toasts.error(CLIPBOARD_BLOCKED));
   });
-  root.querySelector<HTMLButtonElement>('[data-action="ask-whats-new"]')!.addEventListener('click', () => void copyQuestion());
+  /** Counts the presses for a question: only the last one's words reach the clipboard. */
+  let asked = 0;
+  const askBtn = root.querySelector<HTMLButtonElement>('[data-action="ask-whats-new"]')!;
+  askBtn.addEventListener('click', () => void copyQuestion());
   root.querySelector<HTMLButtonElement>('[data-action="ask-names-alone"]')!.addEventListener('click', () => {
-    void navigator.clipboard.writeText(buildWhatsNewPrompt(namesHere()))
-      .then(() => toasts.success(QUESTION_COPIED))
+    const names = namesHere();
+    if (!names.text) { renderAsk(); return; }
+    asked++;
+    asWorld = false; // the answer goes into the world it was asked about
+    renderAsk();
+    void navigator.clipboard.writeText(buildWhatsNewPrompt(names.text))
+      .then(() => toasts.success(names.left ? `${QUESTION_COPIED} It holds ${names.listed.toLocaleString('en')} of ${(names.listed + names.left).toLocaleString('en')} names: no chat has room for more.` : QUESTION_COPIED))
       .catch(() => toasts.error(CLIPBOARD_BLOCKED));
   });
-  /** The question with the whole world in it, asked about like every copy that holds something hidden. */
+  /** The question with the world itself in it, asked about like every copy that holds something hidden. */
   async function copyQuestion(): Promise<void> {
     const store = getActiveStore();
-    if (!store || !await mayCopy(activeElements(), 'Copy it')) return;
-    let copy: string;
+    const told = activeElements().filter(forAChat);
+    const mine = ++asked;
+    if (!store || !await mayCopy(told, 'Copy it', true)) return;
+    const stands = (): boolean => mine === asked && getActiveStore() === store;
+    if (!stands()) return;
+    asWorld = false;
+    renderAsk();
+    let long = false;
+    // Never written once another press or another world has come.
+    const question = buildWorldExport(store, { only: forAChat }).then(world => {
+      if (!stands()) throw new Error('another question was asked');
+      const copy = JSON.stringify(world);
+      long = copy.length > CHAT_TAKES;
+      return buildWhatsNewWithCopyPrompt(copy);
+    });
+    askBtn.textContent = 'Copying…';
     try {
-      copy = JSON.stringify(await buildWorldExport(store));
-    } catch (err) {
-      console.error('[import] the question for a chat could not read the world', err);
-      showProblem(err, { doing: 'copying this world', retry: () => copyQuestion(), toasts });
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(buildWhatsNewWithCopyPrompt(copy));
+      await copyWhenReady(question);
+      toasts.success(long ? `${QUESTION_COPIED} It is long for one chat: with the names alone it is shorter.` : QUESTION_COPIED);
     } catch {
-      toasts.error(CLIPBOARD_BLOCKED);
-      return;
+      if (!stands()) return;
+      const failed = await question.then(() => null, (err: unknown) => ({ err }));
+      if (!failed) { toasts.error(CLIPBOARD_BLOCKED); return; }
+      console.error('[import] the question for a chat could not read the world', failed.err);
+      showProblem(failed.err, { doing: 'copying this world', retry: () => copyQuestion(), toasts });
+    } finally {
+      askBtn.textContent = ASK_WORDS;
     }
-    toasts.success(copy.length > CHAT_TAKES ? `${QUESTION_COPIED} It is long for one chat: with the names alone it is shorter.` : QUESTION_COPIED);
   }
 
   /** Who a prompt says is already here: nobody, where nothing can be brought in. */
-  function namesHere(): string {
+  function namesHere(): HeldNames {
     const aw = activeWorld();
-    if (!aw || entryIsViewOnly(getState().registry.worlds.find(w => w.id === aw.worldId) ?? null)) return '';
-    return heldNames(activeElements());
+    if (!aw || entryIsViewOnly(getState().registry.worlds.find(w => w.id === aw.worldId) ?? null)) return { text: '', listed: 0, left: 0 };
+    return namesHeld(activeElements());
+  }
+  /** The notes' prompt names them only where the notes go into this world, not for somebody bringing in one of its own. */
+  function namesForNotes(): HeldNames {
+    return asWorld ? { text: '', listed: 0, left: 0 } : namesHere();
   }
   function renderAsk(): void {
     const ask = root.querySelector<HTMLElement>('[data-role="ask"]')!;
-    ask.hidden = namesHere() === '';
-    ask.querySelector('[data-role="ask-world"]')!.textContent = activeWorld()?.meta?.name ?? 'this world';
+    const name = activeWorld()?.meta?.name?.trim() || 'this world';
+    const here = namesHere().text;
+    ask.hidden = here === '';
+    ask.querySelector('[data-role="ask-world"]')!.textContent = name;
+    const notes = asWorld ? '' : here;
+    const names = root.querySelector<HTMLElement>('[data-role="prompt-names"]')!;
+    names.hidden = notes === '';
+    names.querySelector('bdi')!.textContent = name;
+    root.querySelector('[data-role="prompt-size"]')!.textContent = String(Math.max(1, Math.round(estimateTokens(buildConvertNotesPrompt(notes)) / 1000)));
   }
   renderAsk();
 

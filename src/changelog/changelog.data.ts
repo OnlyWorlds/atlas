@@ -63,8 +63,14 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'ask-a-chat-whats-new',
         title: 'A question for a chat that has gone on with your world',
-        body: 'When you have played or written on in a chat since you last saved, Bring in now copies a question for it. The question carries your world as it stands, so the chat answers under the names you use and writes a changed text anew. For a chat with little room left there is a short one, with the names alone. Copy our prompt, for notes, carries the names too when a world is open; what is hidden or only proposed is left out of them. More ways to convert leads to the page on notes and chats, no longer to the one on keys and agents.',
+        body: 'When you have played or written on in a chat since you last saved, Bring in now copies a question for it. The question carries your world as it stands, so the chat answers under the names you use and writes a changed text anew. For a chat with little room left there is a short one, with the names alone. Copy our prompt, for notes, carries the names too when a world is open; what is hidden or only proposed is left out of them. The question itself leaves out proposals and messages, and asks before it carries anything hidden. More ways to convert leads to the page on notes and chats, no longer to the one on keys and agents.',
         tags: ['data'],
+      },
+      {
+        id: 'copy-json-in-older-safari',
+        title: 'Copy JSON in older Safari',
+        body: 'Older versions of Safari let a page write to the clipboard only in the moment of the press, and Atlas read the world from its folder first. The copy now starts with the press.',
+        tags: ['data', 'fix'],
       },
     ],
   },

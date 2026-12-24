@@ -16,8 +16,8 @@ export const hiddenAmong = (elements: readonly unknown[]): number => elements.fi
 export class HiddenCopyModal extends BaseModal {
   private resolve: ((goOn: boolean) => void) | null = null;
 
-  /** `press`: the words of the press that goes on. */
-  ask(n: number, press = 'Save the copy'): Promise<boolean> {
+  /** `press`: the words of the press that goes on. `forChat`: the copy is made to be pasted into a chat. */
+  ask(n: number, press = 'Save the copy', forChat = false): Promise<boolean> {
     return new Promise((resolve) => {
       this.resolve = resolve;
       const one = n === 1;
@@ -26,7 +26,9 @@ export class HiddenCopyModal extends BaseModal {
         dataModal: 'hidden-copy',
       });
       body.innerHTML = `
-        <p class="atlas-modal-hint">${one ? 'It is' : 'They are'} marked hidden in the copy, but whoever opens it can read ${one ? 'it' : 'them'}. Keep this copy for yourself. A published page leaves ${one ? 'it' : 'them'} out.</p>
+        <p class="atlas-modal-hint">${one ? 'It is' : 'They are'} marked hidden in the copy, but ${forChat
+          ? `the chat you paste it into reads ${one ? 'it' : 'them'} like the rest. The question with the names alone leaves ${one ? 'it' : 'them'} out.`
+          : `whoever opens it can read ${one ? 'it' : 'them'}. Keep this copy for yourself. A published page leaves ${one ? 'it' : 'them'} out.`}</p>
         <div class="atlas-modal-actions">
           <button type="button" class="atlas-btn-ghost" data-action="cancel">Cancel</button>
           <button type="button" class="atlas-btn-primary" data-action="go-on"></button>
@@ -58,7 +60,7 @@ export class HiddenCopyModal extends BaseModal {
 }
 
 /** Ask only when there is something to say; true: go on. */
-export async function mayCopy(elements: readonly unknown[], press?: string): Promise<boolean> {
+export async function mayCopy(elements: readonly unknown[], press?: string, forChat = false): Promise<boolean> {
   const n = hiddenAmong(elements);
-  return n === 0 || new HiddenCopyModal().ask(n, press);
+  return n === 0 || new HiddenCopyModal().ask(n, press, forChat);
 }

@@ -276,7 +276,7 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
       if (!reads) return;
       const whole = await page.evaluate(() => navigator.clipboard.readText());
       const copy = JSON.parse(whole.slice(whole.indexOf('My world as it stands:\n') + 'My world as it stands:\n'.length));
-      const osric = copy.Character.find((c: any) => c.name === 'Osric Pell');
+      const osric = copy.elements.character.find((c: any) => c.name === 'Osric Pell');
       expect(osric.description).toBe('He mends the nets at night and tells nobody.');
 
       // The chat's answer, by the id it was given: he is here once after it, with the new text.
