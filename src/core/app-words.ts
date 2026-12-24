@@ -63,7 +63,7 @@ const WORDS: Record<string, Entry> = {
   'open.slow': 'This world is taking unusually long to open. Closing the app and opening it again usually clears it.',
   'open.waitingDrive': 'Waiting for the drive that holds "{name}".',
   'open.driveAway': 'The drive that holds "{name}" cannot be reached. The world stays on your list.',
-  'open.driveAwayLetter': 'The drive that holds "{name}" cannot be reached. The world stays on your list. If the disk has another letter now, open the world from there.',
+  'open.driveAwayLetter': 'The drive that holds "{name}" cannot be reached. The world stays on your list. If the drive has another letter now, open the world from there.',
   'open.folderMissing': 'Atlas cannot find the folder of "{name}". It may have been moved, renamed or deleted, or be on a drive that is not connected. If it moved, open it from where it is now.',
   'open.driveAnswered': 'The drive that holds "{name}" answered.',
   'lock.busyInside': '"{name}" stayed closed here: the app may still be finishing with it. Wait a moment, then open it again.',
