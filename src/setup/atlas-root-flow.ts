@@ -367,7 +367,7 @@ export async function openWorldFolder(
       where: undefined,
       cleared_at: undefined,
       folder: { ...restore.folder, folder_name: picked.name, last_path_hint: picked.name },
-      ...(restore.api ? { review_first_sync: true } : {}),
+      ...(restore.api ? { review_first_sync: true, review_since: new Date().toISOString() } : {}),
     });
     saveRegistry(adopted);
     patchSlice('registry', adopted);

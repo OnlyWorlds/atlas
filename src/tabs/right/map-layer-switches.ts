@@ -87,7 +87,7 @@ function drawHiddenLine(entry: MapTabCacheEntry): void {
   line.className = 'atlas-map-hidden-line';
   line.setAttribute('role', 'status');
   const words = document.createElement('span');
-  words.textContent = `${hidden.map(l => WORDS[l].word).join(' and ').replace(' Z', ' z')} are hidden.`;
+  words.textContent = `${hidden.map(l => WORDS[l].word).join(' and ')} are hidden.`;
   const show = document.createElement('button');
   show.type = 'button';
   show.className = 'atlas-map-hidden-show';

@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.137.0',
+    date: '2026-12-24',
+    theme: 'A delete that was overtaken',
+    entries: [
+      {
+        id: 'waiting-delete-looked-at',
+        title: 'A delete that waited in an older copy no longer takes away newer work',
+        body: 'Bring back an older copy of a linked world, and what had been deleted in it was deleted on OnlyWorlds at the first sync, whatever had been written there since. Those old deletes are not sent any more: what still stands on OnlyWorlds comes back, with its pins and the links to it, and a message says so. Delete it again if you mean it.',
+        tags: ['sync', 'fix'],
+      },
+      {
+        id: 'family-says-why',
+        title: 'The family search says why somebody cannot be picked',
+        body: 'Type the whole name of somebody who cannot be a parent or a child here, and it said only that they cannot. Now it says why: Ellen has two parents already, or she is a child here already.',
+        tags: ['editor'],
+      },
+    ],
+  },
+  {
     version: '1.136.0',
     date: '2026-12-24',
     theme: 'Press the name',

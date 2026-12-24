@@ -18,7 +18,7 @@ import type { Element } from '../../core/types';
 import { CONTENT_ELEMENT_TYPES } from '../../core/types';
 import { elementHash, navigate, onHashChange, parseHash, type Route } from '../../core/router';
 import { currentLore } from '../../core/parlor-room';
-import { familyView, kinLeftOut, kinRelation, kinToAdd, type FamilyCard, type FamilyView, type KinKind } from '../../core/family';
+import { familyView, kinBarWords, kinLeftOut, kinRelation, kinToAdd, type FamilyCard, type FamilyView, type KinKind } from '../../core/family';
 import { nameOrUnnamed } from '../../core/type-words';
 import { worldDateFormatter } from '../../core/world-date-text';
 import { worldIsViewOnly } from '../../core/view-only';
@@ -427,13 +427,13 @@ export function mountFamilyTab(opts: { pane: HTMLElement; toasts: ToastManager }
         initialName: name,
         excludeTypes: [...CONTENT_ELEMENT_TYPES, 'map' as const].filter(t => t !== 'character'),
         suppressNavigate: true,
-        title: kind === 'marriage' ? `New character, married to ${nameOrUnnamed(me)}` : `New character, a ${kind} of ${nameOrUnnamed(me)}`,
+        title: kind === 'marriage' ? `New Character, married to ${nameOrUnnamed(me)}` : `New Character, a ${kind} of ${nameOrUnnamed(me)}`,
         reportsOwnGesture: true,
         afterCreate: (id, type) => { if (type === 'character') void write(kind, worldId, me.id, id); },
       }).open();
     };
     if (!currentLore().some(e => e.type === 'character' && !leftOut.has(e.id))) { makeNew(''); return; }
-    const other = await pickElement({ restrictToType: 'character', excludeIds: [...leftOut], title, already: `is in this world already, and can't be ${kind === 'marriage' ? 'married to them' : `their ${kind}`} here.`, create: { label: 'New Character', run: makeNew } });
+    const other = await pickElement({ restrictToType: 'character', excludeIds: [...leftOut.keys()], title, already: out => kinBarWords(leftOut.get(out.id), kind, nameOrUnnamed(me)), create: { label: 'New Character', run: makeNew } });
     if (other) await write(kind, worldId, me.id, other.id);
   }
 

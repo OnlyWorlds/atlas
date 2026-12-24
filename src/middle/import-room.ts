@@ -365,7 +365,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       <div class="atlas-import-panel" data-panel="in" role="tabpanel">
         <p class="atlas-import-lead">Anything in the OnlyWorlds format comes in here: a world from onlyworlds.com, a world file (.owworld, or the .zip Atlas saves), loose elements, or JSON an AI assistant made from your notes. ${forPointer('Drop it or paste it', 'Choose it or paste it')}; you review it before it lands.</p>
         <div class="atlas-import-ai">
-          <p class="atlas-import-ai-lead atlas-import-ask" data-role="ask" hidden>Has a chat gone on with <bdi data-role="ask-world"></bdi> since you saved it? <button type="button" class="atlas-btn-link" data-action="ask-whats-new">${ASK_WORDS}</button> and paste it there. It carries your world as it stands, so the chat can tell what is new. Then paste its answer below. No room left in that chat? <button type="button" class="atlas-btn-link" data-action="ask-names-alone">Copy it with the names alone</button>; its answer may leave something out.</p>
+          <p class="atlas-import-ai-lead atlas-import-ask" data-role="ask" hidden>Has a chat gone on with <bdi data-role="ask-world"></bdi> since you saved it? <button type="button" class="atlas-btn-link" data-action="ask-whats-new">${ASK_WORDS}</button> and paste it there. It carries your world as it stands, so the chat can tell what is new. Then paste its answer below. Little room left in that chat? <button type="button" class="atlas-btn-link" data-action="ask-names-alone">Copy it with the names alone</button>; its answer may leave something out.</p>
           <p class="atlas-import-ai-lead">Notes not in the format yet? <button type="button" class="atlas-btn-link" data-action="convert-prompt">Copy our prompt</button> and give it to an AI assistant with your notes, then paste the JSON it returns below. The prompt carries every field (~<span data-role="prompt-size"></span>k tokens) and asks the assistant to add nothing your notes do not say.<span data-role="prompt-names" hidden> It names <span data-role="prompt-who"></span> already in <bdi></bdi>.</span> <a class="atlas-btn-link" href="${OW_NOTES_DOCS_URL}" target="_blank" rel="noopener">More ways to convert</a>.</p>
           ${agentLine}
         </div>
@@ -1209,7 +1209,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     asWorld = false; // the answer goes into the world it was asked about
     renderAsk();
     void navigator.clipboard.writeText(buildWhatsNewPrompt(names.text))
-      .then(() => toasts.success(names.left ? `${QUESTION_COPIED} It holds ${names.listed.toLocaleString('en')} of ${(names.listed + names.left).toLocaleString('en')} names, as many as Atlas lists.` : QUESTION_COPIED))
+      .then(() => toasts.success(names.left ? `${QUESTION_COPIED} It holds ${names.listed.toLocaleString('en')} of ${(names.listed + names.left).toLocaleString('en')} names; more would be too long.` : QUESTION_COPIED))
       .catch(() => toasts.error(CLIPBOARD_BLOCKED));
   });
   /** The question with the world itself in it, asked about like every copy that holds something hidden. */

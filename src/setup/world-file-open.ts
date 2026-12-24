@@ -378,7 +378,7 @@ async function openRead(read: { worldId: string; worldName: string; files: World
     next = updateWorldEntry(getState().registry, restore.id, {
       cleared_at: undefined,
       folder: { ...restore.folder, folder_name: make.dir, last_path_hint: `browser storage/${make.dir}` },
-      ...(restore.api ? { review_first_sync: true } : {}),
+      ...(restore.api ? { review_first_sync: true, review_since: new Date().toISOString() } : {}),
     });
   } else {
     const made = createLocalWorld(getState().registry, {

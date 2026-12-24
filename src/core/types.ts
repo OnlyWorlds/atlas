@@ -550,6 +550,8 @@ export interface SyncResult {
   proposed_ids?: string[];
   /** Deletes keel kept for the keeper (`proposed_only`): each element is back (conv. 163, P6). */
   delete_refused?: Array<{ id: string; type: ElementType; name?: string }>;
+  /** Deletes that waited in a copy that was brought back: not sent, each element is back from OnlyWorlds. */
+  delete_put_back?: Array<{ id: string; type: ElementType; name?: string }>;
   /** Proposals the round settled (conv. 163, P5): accepted ones took the server's copy. */
   proposals_accepted?: string[];
 }
@@ -801,6 +803,8 @@ export interface WorldRegistryEntry {
    * third condition, 2026-10-04). Cleared once a round has run.
    */
   review_first_sync?: boolean;
+  /** When that copy was brought back: the deletes made in it before then are not sent (`takeBackOldDeletes`). */
+  review_since?: string;
   /**
    * What keel's roster last said (Titus's (a), 2026-10-20):
    * someone besides the owner can write here (an active person or agent; a

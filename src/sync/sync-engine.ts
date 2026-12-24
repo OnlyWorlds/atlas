@@ -285,6 +285,8 @@ export interface SyncEngineOptions {
    * create, which a copy with no baseline does not count as a difference (conv. 192, M1).
    */
   seat?: boolean;
+  /** When this copy was brought back, while its first review runs (`review_first_sync`): see `takeBackOldDeletes`. */
+  broughtBackAt?: string | null;
   /**
    * The key a 429's wait is kept under (`rate-wait.ts`): the world's API key, so another engine on the
    * same key finds a wait this one met. Absent: the wait is this engine's own.
@@ -343,6 +345,8 @@ export class SyncEngine {
   private policy: CanonicalPolicy;
   /** View-only engine: pull-only, no push of any kind. */
   private readOnly = false;
+  /** When this copy was brought back, while its first review runs (`review_first_sync`): a delete from before is not sent. */
+  private broughtBackAt: string | null = null;
   private where: 'folder' | 'browser' = 'folder';
   private apiWorldId: string | null = null;
   private seat = false;
@@ -412,6 +416,7 @@ export class SyncEngine {
     this.folder = opts.folder;
     this.client = opts.client;
     this.readOnly = !!opts.readOnly;
+    this.broughtBackAt = opts.broughtBackAt ?? null;
     this.where = opts.where ?? 'folder';
     this.apiWorldId = opts.apiWorldId ?? null;
     this.seat = !!opts.seat;
@@ -438,6 +443,11 @@ export class SyncEngine {
    */
   setPolicy(p: ConflictPolicy): void {
     this.policy = normalizePolicy(p);
+  }
+
+  /** The first review of a copy brought back is over. */
+  reviewDone(): void {
+    this.broughtBackAt = null;
   }
 
   /** The policy this engine runs now (a shared world's may differ from the default). */
@@ -3109,6 +3119,17 @@ export class SyncEngine {
     for (const e of [...this.unwrittenProposals]) if (!this.stopped) await this.recordProposal(e);
     const settleFailures: PerElementFailure[] = [];
     const settled = this.stopped ? { accepted: [] as string[], refused: [] as Conflict[] } : await this.settleProposals(settleFailures);
+    // Before the changed list: a link the old delete cut is no edit once its element is back.
+    const waiting = this.broughtBackAt !== null && !this.stopped ? await this.takeBackOldDeletes(this.broughtBackAt, settleFailures) : null;
+    if (waiting && 'stop' in waiting) {
+      const auth = isAuthError(waiting.stop);
+      if (auth) this.noteAuthBail(waiting.stop);
+      return {
+        pushed: zero(), pulled: zero(), conflicts: settled.refused, failures: settleFailures,
+        ...(auth ? { auth_blocked: true } : isTransientError(waiting.stop) ? transientFields(waiting.stop) : {}),
+        ...(settled.accepted.length > 0 ? { proposals_accepted: settled.accepted } : {}),
+      };
+    }
     const allChanged = await this.folder.listLocallyChangedSince(null);
     const tombstones = await this.folder.listTombstonesSince(null);
     // Partition: CREATEs (never-synced) vs UPDATEs. New elements MUST land
@@ -3918,6 +3939,7 @@ export class SyncEngine {
       ...(roundRole !== null ? { own_role: roundRole, ...this.membershipField() } : {}),
       ...(proposedIds.length > 0 ? { proposed_ids: proposedIds } : {}),
       ...(refusedDeletes.length > 0 ? { delete_refused: refusedDeletes } : {}),
+      ...(waiting && waiting.back.length > 0 ? { delete_put_back: waiting.back } : {}),
       ...(settled.accepted.length > 0 ? { proposals_accepted: settled.accepted } : {}),
     };
   }
@@ -3950,6 +3972,84 @@ export class SyncEngine {
   }
 
   /**
+   * The account's copy of each, by its id in small letters; one it does not hold is left out. Read by lists of 200 ids where the client can
+   * (keel allows a key 300 requests a minute, and a map may hold more pins than that), else one by one. Any other
+   * failure is thrown.
+   */
+  private async readAll(items: ReadonlyArray<{ id: string; type: ElementType }>): Promise<Map<string, NonNullable<Awaited<ReturnType<OwApiClient['getElement']>>>>> {
+    const out = new Map<string, NonNullable<Awaited<ReturnType<OwApiClient['getElement']>>>>();
+    // 410: deleted there. 400 and 422: an id OnlyWorlds takes for none, so it holds nothing under it.
+    const notThere = (err: unknown): boolean => [400, 404, 410, 422].includes(typedError(err)?.status ?? 0) || isNotFoundError(err);
+    for (const type of new Set(items.map(i => i.type))) {
+      const ids = items.filter(i => i.type === type).map(i => i.id);
+      let left: readonly string[] = ids;
+      if (this.client.listByIds && ids.length > 1) {
+        try {
+          const { records, complete, unread } = await this.client.listByIds(type, ids);
+          for (const r of records) out.set(r.id.toLowerCase(), r as NonNullable<Awaited<ReturnType<OwApiClient['getElement']>>>);
+          left = complete ? unread ?? [] : ids.filter(id => !out.has(id.toLowerCase()));
+        } catch (err) {
+          if (!notThere(err)) throw err; // one id among them is none: asked one by one
+        }
+      }
+      for (const id of left) {
+        if (this.stopped) return out;
+        try {
+          const remote = await this.client.getElement(type, id);
+          if (remote) out.set(id.toLowerCase(), remote);
+        } catch (err) {
+          if (!notThere(err)) throw err;
+        }
+      }
+    }
+    return out;
+  }
+
+  /**
+   * A copy that was brought back (`review_first_sync`: a folder picked again, a world file restored) may be older than
+   * the account, and so are the deletes that waited in it: none is sent. What still stands on OnlyWorlds comes back
+   * here, with the links to it that the delete had cut; what is gone there is done with. A delete made since the copy
+   * came back is a delete like any other.
+   *
+   * Everything is read before anything is sent, and one read that fails ends the round (`stop`), so no cut link goes
+   * out without its element. A delete is forgotten last: a round cut anywhere before that does it all again.
+   */
+  private async takeBackOldDeletes(since: string, failures: PerElementFailure[]): Promise<{ back: Array<{ id: string; type: ElementType; name?: string }>; stop?: unknown }> {
+    // One deleted again since the copy came back is the person's own word: it goes as a new delete.
+    const all = await this.folder.listTombstonesSince(null);
+    const again = new Set(all.filter(t => !madeBefore(t, since)).map(t => t.id));
+    const old = all.filter(t => !again.has(t.id));
+    const back: Array<{ id: string; type: ElementType; name?: string }> = [];
+    if (old.length === 0) return { back };
+    const before = failures.length;
+    try {
+      const there: Array<{ id: string; type: ElementType; remote: NonNullable<Awaited<ReturnType<OwApiClient['getElement']>>> }> = [];
+      const held = await this.readAll(old);
+      for (const t of old) {
+        const remote = held.get(t.id.toLowerCase());
+        if (remote) there.push({ id: t.id, type: t.type, remote });
+      }
+      if (this.stopped) return { back };
+      for (const { id, type, remote } of there) {
+        const { updated_at, ...body } = remote;
+        const landed = await this.localStep(failures, id, type, 'delete', 'put_back', async () => {
+          // Already here from a round that was cut: an edit made to it since stays.
+          if (!(await this.folder.getElement(id))) await this.folder.applyServerRecord(type, body, updated_at);
+        });
+        if (landed) back.push({ id, type, ...(typeof remote.name === 'string' ? { name: remote.name } : {}) });
+      }
+      if (back.length > 0) await this.restoreRefusedLinks(new Set(back.map(x => x.id)), failures, true);
+      // Stopped among the referrers: a cut link may still be here, so its delete is not forgotten.
+      if (failures.length > before || this.stopped) return { back: [], stop: null };
+      for (const t of old) await this.localStep(failures, t.id, t.type, 'delete', 'note', () => this.folder.clearTombstone(t.id));
+      return failures.length > before ? { back: [], stop: null } : { back };
+    } catch (err) {
+      failures.push(failureOf(old[0].id, old[0].type, 'delete', err));
+      return { back: [], stop: err };
+    }
+  }
+
+  /**
    * A delete keel refused (P6) brought its element back, but the delete's
    * scrub (conv. 101) had already cut the links to it from every referrer,
    * and those edits went out first, as proposals a keeper could accept for a
@@ -3959,18 +4059,19 @@ export class SyncEngine {
    * takes keel's record (nothing left to send); one with other edits stays
    * changed and proposes them again, without the unlink. A referrer keel's
    * copy no longer links (an unlink already accepted) has nothing to restore.
-   * Returns the ids whose proposals were withdrawn.
+   * Returns the ids whose proposals were withdrawn. `everyRead`: a referrer that cannot be read is thrown.
    */
-  private async restoreRefusedLinks(back: ReadonlySet<string>, failures: PerElementFailure[]): Promise<Set<string>> {
+  private async restoreRefusedLinks(back: ReadonlySet<string>, failures: PerElementFailure[], everyRead = false): Promise<Set<string>> {
     const withdrawn = new Set<string>();
     const withdrawnPids = new Set<string>();
     const pending = this.proposedNow((await this.folder.readSyncState()).proposed);
     const changed = (await this.folder.listLocallyChangedSince(null)).filter(e => e.server_updated_at && !back.has(e.id));
+    const held = everyRead ? await this.readAll(changed) : null; // a failed read is thrown: a cut link must not go out
     for (const el of changed) {
       if (this.stopped) break;
       let remote: Awaited<ReturnType<OwApiClient['getElement']>>;
       try {
-        remote = await this.client.getElement(el.type, el.id);
+        remote = held ? held.get(el.id.toLowerCase()) ?? null : await this.client.getElement(el.type, el.id);
       } catch {
         continue; // unread: its proposal stays for the keeper, as before
       }
@@ -4976,7 +5077,7 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 }
 
 /** A round's role and kept news (conv. 151), carried from its push and pull phases into the round's result; the latest phase's role wins. */
-function keptFields(...parts: SyncResult[]): Pick<SyncResult, 'own_role' | 'own_membership' | 'own_changes_played' | 'kept' | 'kept_edit_ids' | 'proposed_ids' | 'delete_refused' | 'proposals_accepted' | 'hidden_held_ids' | 'hidden_shown_ids'> {
+function keptFields(...parts: SyncResult[]): Pick<SyncResult, 'own_role' | 'own_membership' | 'own_changes_played' | 'kept' | 'kept_edit_ids' | 'proposed_ids' | 'delete_refused' | 'delete_put_back' | 'proposals_accepted' | 'hidden_held_ids' | 'hidden_shown_ids'> {
   const role = parts.map(p => p.own_role).filter(r => r !== undefined).pop();
   const membership = parts.map(p => p.own_membership).filter(m => m !== undefined).pop();
   const changesPlayed = parts.map(p => p.own_changes_played).filter(m => m !== undefined).pop();
@@ -4985,6 +5086,7 @@ function keptFields(...parts: SyncResult[]): Pick<SyncResult, 'own_role' | 'own_
   // The round's proposal news rides the same way (conv. 163).
   const proposed = [...new Set(parts.flatMap(p => p.proposed_ids ?? []))];
   const refused = parts.flatMap(p => p.delete_refused ?? []);
+  const putBack = parts.flatMap(p => p.delete_put_back ?? []);
   const accepted = [...new Set(parts.flatMap(p => p.proposals_accepted ?? []))];
   const hiddenHeld = [...new Set(parts.flatMap(p => p.hidden_held_ids ?? []))];
   const hiddenShown = [...new Set(parts.flatMap(p => p.hidden_shown_ids ?? []))];
@@ -4996,6 +5098,7 @@ function keptFields(...parts: SyncResult[]): Pick<SyncResult, 'own_role' | 'own_
     ...(edits.length > 0 ? { kept_edit_ids: edits } : {}),
     ...(proposed.length > 0 ? { proposed_ids: proposed } : {}),
     ...(refused.length > 0 ? { delete_refused: refused } : {}),
+    ...(putBack.length > 0 ? { delete_put_back: putBack } : {}),
     ...(accepted.length > 0 ? { proposals_accepted: accepted } : {}),
     ...(hiddenHeld.length > 0 ? { hidden_held_ids: hiddenHeld } : {}),
     ...(hiddenShown.length > 0 ? { hidden_shown_ids: hiddenShown } : {}),
@@ -5008,6 +5111,12 @@ function zero(): { creates: number; updates: number; deletes: number } {
 
 function emptyResult(): SyncResult {
   return { pushed: zero(), pulled: zero(), conflicts: [], failures: [] };
+}
+
+/** A delete made before `since`; one whose time cannot be read counts as old. */
+export function madeBefore(t: { deleted_at: string }, since: string): boolean {
+  const order = stampOrder(t.deleted_at, since);
+  return order === null || order === -1;
 }
 
 /**

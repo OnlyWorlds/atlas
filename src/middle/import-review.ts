@@ -90,7 +90,7 @@ export function saidLines(r: ImportReport, choice: ConflictResolution): string[]
   const nothing = choice === 'overwrite' ? 'nothing is overwritten' : 'nothing is added';
   return [
     ...r.unsure.map(u => `<bdi>${escapeText(u.name.trim())}</bdi>: ${countWord(u.here)} of this name are here, so ${nothing}`),
-    ...r.heldIds.map(h => `<bdi>${escapeText(h.name.trim())}</bdi> comes with the id of <bdi>${escapeText(h.held.trim())}</bdi>, and comes in as a new one${h.rename ? '. If the two are the same, rename yours first, then load this again' : ''}`),
+    ...r.heldIds.map(h => `<bdi>${escapeText(h.name.trim())}</bdi> has the id of your <bdi>${escapeText(h.held.trim())}</bdi>, and comes in as a new element${h.rename ? `. If they are the same, rename <bdi>${escapeText(h.held.trim())}</bdi> to <bdi>${escapeText(h.name.trim())}</bdi> first, then load this again` : ''}`),
     ...(r.closed.length === 0 ? [] : [
       `${r.closed.length} of these ${r.closed.length === 1 ? 'was' : 'were'} made by others, and here you may change only what you made, so ${nothing} there`,
     ]),
@@ -140,9 +140,9 @@ export function createdLines(creates: ImportPlan['creates'], near: NearNames | n
   });
 }
 
-/** ", you have: Tea flask", or ''. */
+/** ", a name like yours: Tea flask", or ''. */
 export const haveHtml = (here: readonly Element[]): string =>
-  (here.length ? `<span class="atlas-import-have">, you have: ${here.map(e => `<bdi>${escapeText(e.name)}</bdi>`).join(', ')}</span>` : '');
+  (here.length ? `<span class="atlas-import-have">, a name like yours: ${here.map(e => `<bdi>${escapeText(e.name)}</bdi>`).join(', ')}</span>` : '');
 
 /** The row of counts and what stands open under it; the blocks of what stays as yours are mounted into `#imp-left`. */
 export function countsHtml(r: ImportReport, open: CountsOpen, created: () => readonly string[] = () => []): string {
