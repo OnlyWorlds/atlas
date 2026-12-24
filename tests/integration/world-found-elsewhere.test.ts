@@ -237,10 +237,13 @@ describe('the world that is open, its folder not to be reached, picked elsewhere
     shell.fail('Marshland', 'UnreachableError');
     await openPickedWorld(await elsewhere(), toasts);
     document.querySelector<HTMLElement>('.ow-toast-close')!.click();
-    const asked = shell.asked('Marshland').length;
+    // The line looks into the folder by listing it. An open world's lock looks up its file every 30 s, and the
+    // worlds the tests before left open do too: three such fell into this window on a slow runner.
+    const looks = (): number => shell.asked('Marshland').filter(c => c === 'fs_list').length;
+    const asked = looks();
     await sleep(3500);
     expect(said()).toEqual([]);
-    expect(shell.asked('Marshland').slice(asked)).toEqual([]); // by name: a red says who asked
+    expect(looks()).toBe(asked);
   }, 15_000);
 });
 
