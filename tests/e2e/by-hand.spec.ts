@@ -306,8 +306,11 @@ for (const tag of ['', ' @firefox']) {
     const ada = await middle(ids['Ada Reed']);
     await page.mouse.click(ada.x, ada.y, { button: 'right' });
     await expect(page.locator('.atlas-context-graph-node-menu')).toContainText('Open as element');
-    await page.locator('.atlas-right .atlas-tab[data-tab-kind="context"]').click();
+    // Escape is the menu's: it closes, and the page behind it stays.
+    await page.keyboard.press('Escape');
     await expect(page.locator('.atlas-context-graph-node-menu')).toHaveCount(0);
+    await page.waitForTimeout(200);
+    await expect(heading(page)).toHaveText('Low Mill');
     // A drag that starts on a name moves the picture, and opens nothing.
     const from = await middle(ids['Bram Tolley']);
     const was = (await nodeOf(ids.mill).boundingBox())!;

@@ -91,6 +91,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['layout'],
       },
       {
+        id: 'picture-menu-escape',
+        title: 'Escape closes the picture\'s menu and nothing else',
+        body: 'Closing the right-click menu of the picture beside an element with Escape also left the element\'s page for Home.',
+        tags: ['web', 'fix'],
+      },
+      {
         id: 'picture-names-open',
         title: 'A name in the picture opens too',
         body: 'In the picture beside an element, only the round marks took a press. Their names now do the same, with the same menu, and a drag that starts on a name still moves the picture.',

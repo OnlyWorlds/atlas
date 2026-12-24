@@ -34,6 +34,7 @@ import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../../core/constants';
 import { navigate, elementHash } from '../../core/router';
 import { getTierForNarrative } from '../../middle/writing-helpers';
 import { escapeText } from '../../core/dom-utils';
+import { markEscapeOwned } from '../../core/escape-mark';
 import { labelCoversDisc, placeGraphLabels, GRAPH_LABEL_SIDES, type GraphLabelItem } from './graph-labels';
 import { pageLore } from '../../core/parlor-room';
 import { proposedMarkOf, proposedTitle, proposedWord } from '../../core/review-mark';
@@ -1432,6 +1433,8 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     if (e.key === 'Escape') {
       closeNodeMenu();
       e.preventDefault();
+      // This Escape was the menu's: the page behind it stays, and so does an open drawer.
+      markEscapeOwned(e);
     }
   }
 
