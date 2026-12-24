@@ -10,6 +10,9 @@
  *   reflows the page and no room's rebuild can touch it. On a narrow window it
  *   takes its own room instead (1.129.0), so it covers nothing; there the page
  *   moves as it comes and goes, never under a press that is down (`onPage`).
+ *   On Home that room is Home's own, right under the squares, so nothing above
+ *   them moves (`setGuideHomeSeat`): Home seats the one node again after each
+ *   redraw, with what was typed in it and its focus.
  *
  *   One at a time: a note earned while another shows is dropped, never
  *   stamped, except a note earned by a note's own action, which replaces it,
@@ -51,6 +54,7 @@ import { keepSafeCard } from '../middle/home-keepsafe';
 import { keepSafeStrand } from '../middle/keepsafe-strand';
 import { anyModalOpen } from './modal-base';
 import { afterPress } from './press';
+import { isNarrowSidebar, onNarrowChange } from '../layout/narrow-layout';
 import { linkIdsOf } from '../core/link-ids';
 import { toastManager } from './toast-manager';
 import { showProblem } from './problem-fixes';
@@ -81,6 +85,8 @@ interface Showing {
   rider?: Reward;
   /** The button has been drawn (and `reading` stamped): later redraws keep it. */
   riderDrawn?: boolean;
+  /** It is on the page (a press that was down when it was drawn has landed). */
+  placed?: boolean;
   /** An offer of a Location that can stop them all: not the world's first (1.129.0). */
   mayStop?: boolean;
 }
@@ -319,12 +325,40 @@ function slot(): HTMLElement | null {
   return document.querySelector<HTMLElement>('.atlas-guide-slot');
 }
 
+/** Home's own room for the note, on a narrow window: directly under its squares. Null when Home is not on screen. */
+let homeSeat: HTMLElement | null = null;
+
+/** Where the note stands now: Home's seat on a narrow window, else the shell's slot. */
+const seat = (): HTMLElement | null => (homeSeat?.isConnected && isNarrowSidebar() ? homeSeat : slot());
+
+/** The note that stands, moved to where it belongs now; `focus` is what in it had the focus before Home redrew. */
+function reseat(focus: HTMLElement | null = null): void {
+  const node = showing?.placed ? showing.node : null;
+  const host = seat();
+  if (!node || !host || node.parentElement === host) return;
+  const had = focus ?? (node.contains(document.activeElement) ? document.activeElement as HTMLElement : null);
+  host.appendChild(node);
+  if (had && node.contains(had)) had.focus({ preventScroll: true });
+}
+
+/** What in the note has the focus: Home asks before a redraw empties it, and hands it back with the seat. */
+export function guideNoteFocus(): HTMLElement | null {
+  const a = document.activeElement;
+  return a instanceof HTMLElement && showing?.node.contains(a) ? a : null;
+}
+
+/** Home drew: its seat for the note (null: it has none, or Home went). */
+export function setGuideHomeSeat(el: HTMLElement | null, focus: HTMLElement | null = null): void {
+  homeSeat = el;
+  reseat(focus);
+}
+
 /** Put `next` where `old` stood, or take `old` away; once a press in flight has landed, since the page may move. */
 function onPage(old: HTMLElement | null, next: HTMLElement | null): void {
   afterPress(() => {
     old?.remove();
     // Left again, or replaced, while the press was down: nothing to put there.
-    if (next && showing?.node === next) slot()?.appendChild(next);
+    if (next && showing?.node === next) { seat()?.appendChild(next); showing.placed = true; }
   });
 }
 
@@ -819,6 +853,8 @@ function wire(): void {
   document.addEventListener('atlas:guide-changed', () => {
     if (loadGuideState().off && showing) clear();
   });
+  // The window crossed the phone's width: the note goes to where it stands there.
+  onNarrowChange(() => reseat());
   // The Web's drawer closed (or never opened): `copy`, held from the press, may speak now.
   onWebDrawerReleased(() => tryCopy());
 }

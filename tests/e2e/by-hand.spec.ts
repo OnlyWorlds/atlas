@@ -230,10 +230,35 @@ for (const tag of ['', ' @firefox']) {
     // Home, where a name typed in the grid leaves the person there.
     await page.evaluate(() => { window.location.hash = `#/w/${(window as any).__atlasTestApi.getState().active.worldId}/home`; });
     await expect(page.locator('.atlas-world-home')).toBeVisible();
+    await page.locator('[data-role="home-tabs"] [data-tab="picture"]').click();
+    const top = async () => (await box('[data-role="home-grid"]')).y;
+    const stood = await top();
     await page.evaluate(async () => { const { makeFromSquare } = await import('/src/ui/home-grid-make.ts' as string); await makeFromSquare('character', 'Dov Tolley'); });
     await expect(act(page, 'Place Dov Tolley at Low Mill')).toBeVisible();
     await shot(page, `phone-${browserName}-22-home`);
-    expect((await box('.atlas-world-home')).y).toBeGreaterThanOrEqual((await box('[data-role="guide-note"]')).y + (await box('[data-role="guide-note"]')).height);
+    // Right under the squares: nothing above them moved, and what Home says itself comes after it.
+    expect(Math.abs(await top() - stood)).toBeLessThanOrEqual(1);
+    const [squares, line, own] = [await box('[data-role="home-grid"]'), await box('[data-role="guide-note"]'), await box('[data-role="grow-loose"]')];
+    expect(line.y).toBeGreaterThanOrEqual(squares.y + squares.height);
+    expect(line.y).toBeLessThan(squares.y + squares.height + 24);
+    expect(own.y).toBeGreaterThanOrEqual(line.y + line.height);
+
+    // Home redraws under it (a sync tick, another tab): the same line, its press still in hand.
+    await act(page, 'Place Dov Tolley at Low Mill').focus();
+    await page.evaluate(async () => {
+      const api = (window as any).__atlasTestApi;
+      await api.getActiveStore().createElement('object', { name: 'A lantern' });
+      api.patchData(await api.getActiveStore().listElements());
+    });
+    await expect(page.locator('[data-grid-id]').filter({ hasText: 'A lantern' })).toBeVisible();
+    await expect(act(page, 'Place Dov Tolley at Low Mill')).toBeFocused();
+    // Wider than a phone it floats at the foot again, and comes back.
+    await page.setViewportSize({ width: 1366, height: 650 });
+    await expect(page.locator('.atlas-guide-slot [data-role="guide-note"]')).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 664 });
+    await expect(page.locator('.atlas-home-guide-seat [data-role="guide-note"]')).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(note(page).locator('.atlas-guide-note-line')).toHaveText('Low Mill lists Bram Tolley and Dov Tolley.');
   });
 }
 

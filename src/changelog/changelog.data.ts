@@ -81,7 +81,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'phone-line-own-room',
         title: 'On a phone, Atlas\'s line no longer covers the page',
-        body: 'The line that offers a Location, and the others like it, lay over the first fields of a page until you closed it. It now stands between the page\'s name and its fields, and the page moves down for it.',
+        body: 'The line that offers a Location, and the others like it, lay over the first fields of a page until you closed it. It now stands between the page\'s name and its fields, and on Home right under the squares.',
         tags: ['layout', 'fix'],
       },
       {

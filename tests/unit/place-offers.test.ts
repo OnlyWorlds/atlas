@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Element, WorldRegistryEntry } from '../../src/core/types';
 import { getState, patchSlice } from '../../src/core/state';
 import { setActiveStore } from '../../src/core/active-store';
-import { noteHand, reportGesture, resetGuideNoteForTests } from '../../src/ui/guide-note';
+import { guideNoteFocus, noteHand, reportGesture, resetGuideNoteForTests, setGuideHomeSeat } from '../../src/ui/guide-note';
 import { characterToOffer, locationToOffer, namesToSay } from '../../src/core/guide';
 import { placeMemory, rekeyPlaceMemory } from '../../src/core/place-offers';
 
@@ -246,6 +246,44 @@ describe('the × and the stop', () => {
     // The path's other notes are not touched by it.
     make('event', 'The Flood');
     expect(note()?.dataset.note).toBe('event');
+  });
+});
+
+describe('Home\'s own seat for the line, on a narrow window', () => {
+  const wide = window.innerWidth;
+  const narrow = (w: number): void => { Object.defineProperty(window, 'innerWidth', { value: w, configurable: true, writable: true }); };
+  const newSeat = (): HTMLElement => { const h = document.createElement('div'); h.className = 'seat'; document.body.appendChild(h); return h; };
+  afterEach(() => { setGuideHomeSeat(null); narrow(wide); });
+
+  it('the line stands there, survives Home\'s redraw with its focus, and goes back when Home goes', () => {
+    world();
+    narrow(390);
+    make('location', 'Low Mill');
+    const first = newSeat();
+    setGuideHomeSeat(first);
+    make('character', 'Ada');
+    const drawn = note()!;
+    expect(drawn.parentElement).toBe(first);
+    drawn.querySelector<HTMLButtonElement>('[data-note-action="place"]')!.focus();
+    // A redraw: what had the focus is asked for first, then Home is emptied and built again.
+    const had = guideNoteFocus();
+    first.remove();
+    const second = newSeat();
+    setGuideHomeSeat(second, had);
+    expect(note()).toBe(drawn);
+    expect(drawn.parentElement).toBe(second);
+    expect(document.activeElement?.textContent).toBe('Place Ada at Low Mill');
+    setGuideHomeSeat(null);
+    expect(drawn.parentElement?.className).toBe('atlas-guide-slot');
+  });
+
+  it('its twin: at a desk the seat is not used', () => {
+    world();
+    narrow(1366);
+    make('location', 'Low Mill');
+    setGuideHomeSeat(newSeat());
+    make('character', 'Ada');
+    expect(note()!.parentElement?.className).toBe('atlas-guide-slot');
   });
 });
 
