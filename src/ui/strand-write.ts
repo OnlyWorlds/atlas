@@ -36,6 +36,7 @@ import { createFields, sameStored, EMPTY_VALUES, type CardValues } from '../core
 import { STRAND_KEY } from '../core/strand-mark';
 import { isKeptHere, requestPushIfLinked } from '../sync/sync-attach';
 import { getWritingLabels } from '../middle/writing-helpers';
+import { noteHand } from './guide-note';
 import { showProblem } from './problem-fixes';
 import { toastManager } from './toast-manager';
 
@@ -159,6 +160,8 @@ export async function makeStrandSlot(slot: StrandSlot, drawn: StrandDrawn, name:
       if (stillHere(store, drawn.worldId)) {
         patchSlice('data', { elements });
         requestPushIfLinked();
+        // The strand asks where they are itself, so nothing is offered here; the next offer reads it.
+        noteHand({ kind: 'created', id: made.id });
       }
     }
   } catch (err) {
@@ -236,6 +239,7 @@ async function linkThenMark(store: Store, slot: StrandSlot, drawn: StrandDrawn, 
   // Hero and Where the hero is now are the link alone.
   if (slot === 'character' || slot === 'now') {
     if (linked) await refreshSaid(store, drawn.worldId); else requestPushIfLinked();
+    if (linked && slot === 'now' && on && stillHere(store, drawn.worldId)) noteHand({ kind: 'location-set', character: on });
     return 'wrote';
   }
   let moved = false;

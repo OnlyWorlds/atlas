@@ -30,6 +30,7 @@ import { isZoneGestureActive } from '../core/zone-gesture';
 import { disposeMapTab } from '../tabs/right/map-tab';
 import { remapCollapsedMapIds } from '../tabs/right/map-index-tab';
 import { rekeyRegistryEntry, saveRegistry } from '../registry/registry';
+import { rekeyPlaceMemory } from '../core/place-offers';
 import { remapPersistedTabs } from '../tabs/right/right-tabs-persistence';
 import { remapCameraStates } from '../core/map-camera-persist';
 import { remapMapViewPrefs } from '../core/map-view-prefs';
@@ -102,6 +103,7 @@ export function rekeyPersistedState(worldId: string, map: ReadonlyMap<string, st
     saveRegistry(next);
     patchSlice('registry', next);
   }
+  rekeyPlaceMemory(worldId, map);
   remapPersistedTabs(worldId, map);
   remapCameraStates(map);
   remapMapViewPrefs(worldId, map);

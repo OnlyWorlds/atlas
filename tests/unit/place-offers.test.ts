@@ -1,0 +1,281 @@
+/**
+ * Placing people, one at a time (1.129.0): somebody made by hand is offered one Location by name, every
+ * time; the Location says who it lists; the × leaves one person without; the stop and its Undo. The store
+ * is a small one that writes inside `updateElementWith`, as the offer's press does.
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Element, WorldRegistryEntry } from '../../src/core/types';
+import { getState, patchSlice } from '../../src/core/state';
+import { setActiveStore } from '../../src/core/active-store';
+import { noteHand, reportGesture, resetGuideNoteForTests } from '../../src/ui/guide-note';
+import { characterToOffer, locationToOffer, namesToSay } from '../../src/core/guide';
+import { placeMemory, rekeyPlaceMemory } from '../../src/core/place-offers';
+
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+let n = 0;
+const el = (type: string, name: string, extra: Record<string, unknown> = {}): Element => {
+  n++;
+  return { id: uuid(n), type, name, created_at: `2026-12-24T10:${String(n).padStart(2, '0')}:00Z`, ...extra } as unknown as Element;
+};
+
+const els = () => getState().data.elements;
+const set = (next: Element[]) => patchSlice('data', { elements: next } as never);
+const store = {
+  updateElementWith: async (id: string, mutate: (e: Element) => Partial<Element> | null) => {
+    const ex = els().find(e => e.id === id)!;
+    const patch = mutate(ex);
+    if (patch) held = held.map(e => (e.id === id ? { ...e, ...patch } as Element : e));
+    return held.find(e => e.id === id)!;
+  },
+  listElements: async () => held,
+};
+let held: Element[] = [];
+
+function world(entry: Partial<WorldRegistryEntry> = {}): void {
+  patchSlice('registry', { worlds: [{ id: 'w', name: 'W', where: 'folder', state: 'local-only', ...entry }] } as never);
+  patchSlice('active', { worldId: 'w', meta: { name: 'W' } } as never);
+  held = [];
+  set([]);
+  setActiveStore(store as never);
+  const slot = document.createElement('div');
+  slot.className = 'atlas-guide-slot';
+  document.body.appendChild(slot);
+}
+/** Made elsewhere: the store holds it, nobody's hand here did. */
+const arrives = (...e: Element[]) => { held = [...held, ...e]; set(held); };
+/** Made by hand: its page opens, then the gesture. */
+const make = (type: string, name: string): Element => {
+  const e = el(type, name);
+  arrives(e);
+  window.location.hash = `#/w/w/element/${e.id}`;
+  reportGesture({ kind: 'created', id: e.id });
+  return e;
+};
+const note = () => document.querySelector<HTMLElement>('[data-role="guide-note"]');
+const line = () => note()?.querySelector('.atlas-guide-note-line')?.textContent ?? null;
+const acts = () => [...(note()?.querySelectorAll('[data-note-action]') ?? [])].map(b => b.textContent);
+const press = async (verb: string) => {
+  note()!.querySelector<HTMLButtonElement>(`[data-note-action="${verb}"]`)!.click();
+  await new Promise(r => setTimeout(r, 0));
+};
+const close = () => note()!.querySelector<HTMLButtonElement>('[data-note-close]')!.click();
+const at = (e: Element) => (els().find(x => x.id === e.id) as { location?: unknown }).location;
+
+beforeEach(() => { n = 0; localStorage.clear(); });
+afterEach(() => {
+  resetGuideNoteForTests();
+  setActiveStore(null);
+  patchSlice('active', null);
+  document.body.innerHTML = '';
+  window.location.hash = '';
+});
+
+describe('the offer comes every time', () => {
+  it('a Location, then four people: each is offered it by name, one press a head, and the Location says who it lists', async () => {
+    world();
+    const mill = make('location', 'Low Mill');
+    const said: (string | null)[] = [];
+    for (const name of ['Ada Reed', 'Bram Reed', 'Cole Reed', 'Dora Reed', 'Ewan Reed', 'Faye Reed', 'Gil Reed']) {
+      const p = make('character', name);
+      expect(line()).toBe(`${name} has no Location yet.`);
+      expect(acts()[0]).toBe(`Place ${name} at Low Mill`);
+      expect(acts()[1]).toBe('Another Location');
+      await press('place');
+      expect(at(p)).toBe(mill.id);
+      said.push(line());
+    }
+    expect(said).toEqual([
+      'Ada Reed is at Low Mill, and Low Mill lists Ada Reed.',
+      'Low Mill lists Ada Reed and Bram Reed.',
+      'Low Mill lists Ada Reed, Bram Reed and Cole Reed.',
+      'Low Mill lists Ada Reed, Bram Reed, Cole Reed and Dora Reed.',
+      // Past four the one just placed is still named, never left in the count.
+      'Low Mill lists Ada Reed, Bram Reed, Cole Reed, Ewan Reed and 1 more.',
+      'Low Mill lists Ada Reed, Bram Reed, Cole Reed, Faye Reed and 2 more.',
+      'Low Mill lists Ada Reed, Bram Reed, Cole Reed, Gil Reed and 3 more.',
+    ]);
+  });
+
+  it('on a page that never moved (Home), the next offer takes the place of the last person\'s line', async () => {
+    world();
+    make('location', 'Low Mill');
+    window.location.hash = '#/w/w/home';
+    for (const name of ['Ada', 'Bram']) {
+      const p = el('character', name);
+      arrives(p);
+      reportGesture({ kind: 'created', id: p.id });
+      expect(line()).toBe(`${name} has no Location yet.`);
+      if (name === 'Ada') await press('place');
+    }
+  });
+
+  it('the Location last made or last given, whichever came later', async () => {
+    world();
+    const church = make('location', 'Church');
+    make('location', 'Low Mill');
+    const ada = make('character', 'Ada');
+    expect(acts()[0]).toBe('Place Ada at Low Mill');
+    // Given another by hand on the page: that is where the next one is offered.
+    held = held.map(e => (e.id === ada.id ? { ...e, location: church.id } as Element : e));
+    set(held);
+    reportGesture({ kind: 'location-set', character: ada.id }, { was: null });
+    make('character', 'Bram');
+    expect(acts()[0]).toBe('Place Bram at Church');
+  });
+
+  it('a Location made by hand is offered the newest Character without one, and no other Location', () => {
+    world();
+    make('character', 'Ada');
+    make('character', 'Bram');
+    make('location', 'Low Mill');
+    expect(line()).toBe('Bram has no Location yet.');
+    expect(acts()).toEqual(['Place Bram at Low Mill']);
+  });
+
+  it('a contextual make says nothing, and its Location is the next offer', () => {
+    world();
+    make('location', 'Church');
+    const mill = el('location', 'Low Mill');
+    arrives(mill);
+    noteHand({ kind: 'created', id: mill.id });
+    make('character', 'Ada');
+    expect(acts()[0]).toBe('Place Ada at Low Mill');
+  });
+
+  it('the first Character of a second world still hears of a Location', () => {
+    world();
+    make('character', 'Ada');
+    expect(note()?.dataset.note).toBe('someone');
+    expect(acts()).toEqual(['Add a Location']);
+    make('character', 'Bram');
+    expect(note()).toBeNull();
+    held = [];
+    set([]);
+    make('character', 'Cole');
+    expect(note()?.dataset.note).toBe('someone');
+  });
+});
+
+describe('what earns nothing, each beside its twin', () => {
+  it('what arrived without a hand: no line; many Locations and none by hand: no name is better than a wrong one', () => {
+    world();
+    arrives(el('location', 'Church'), el('location', 'Low Mill'), el('character', 'Zed'));
+    expect(note()).toBeNull();
+    make('character', 'Ada');
+    expect(note()).toBeNull();
+    // The twin: one made by hand, and the next one is offered it.
+    make('location', 'Harbour');
+    make('character', 'Bram');
+    expect(acts()[0]).toBe('Place Bram at Harbour');
+  });
+
+  it('a world only viewed says and remembers nothing', () => {
+    world({ state: 'api-linked', api: { world_id: 'w', api_key: 'ow_r_x', read_only: true } } as never);
+    make('location', 'Low Mill');
+    make('character', 'Ada');
+    expect(note()).toBeNull();
+    expect(placeMemory('w').last).toBeUndefined();
+  });
+
+  it('a contributor is never offered somebody only others may change; somebody of their own is the twin', () => {
+    world({ state: 'api-linked', api: { world_id: 'w', api_key: 'ow_w_x', member_role: 'contributor', membership: 'me' } } as never);
+    arrives(el('character', 'Theirs', { created_by: 'other' }));
+    make('location', 'Low Mill');
+    expect(note()).toBeNull();
+    make('character', 'Mine');
+    expect(acts()[0]).toBe('Place Mine at Low Mill');
+  });
+
+  it('the notes switched off: no offer', () => {
+    world();
+    localStorage.setItem('atlas_guide_v1', JSON.stringify({ seen: {}, off: true }));
+    make('location', 'Low Mill');
+    make('character', 'Ada');
+    expect(note()).toBeNull();
+  });
+
+  it('Home\'s grid says itself who went where: the world\'s first is said here too, the second is not', () => {
+    world();
+    const mill = make('location', 'Low Mill');
+    window.location.hash = '#/w/w/home';
+    for (const [name, want] of [['Ada', 'placed'], ['Bram', undefined]] as const) {
+      const p = el('character', name, { location: mill.id });
+      arrives(p);
+      resetGuideNoteForTests();
+      reportGesture({ kind: 'location-set', character: p.id }, { fromAction: true, saidThere: true });
+      expect(note()?.dataset.note).toBe(want);
+    }
+  });
+});
+
+describe('the × and the stop', () => {
+  it('the × leaves one person without, says so on its name, and the next is offered again; a later Location never asks for them', () => {
+    world();
+    make('location', 'Low Mill');
+    make('character', 'The lodger');
+    const x = note()!.querySelector('[data-note-close]')!;
+    expect(x.getAttribute('aria-label')).toBe('Leave The lodger without a Location');
+    close();
+    expect(note()).toBeNull();
+    make('character', 'His sister');
+    expect(acts()[0]).toBe('Place His sister at Low Mill');
+    close();
+    make('location', 'Harbour');
+    expect(note()).toBeNull();
+  });
+
+  it('the stop is there from the second offer on, answers with an Undo, and the Undo brings the offer back', async () => {
+    world();
+    make('location', 'Low Mill');
+    make('character', 'Ada');
+    expect(acts()).toEqual(['Place Ada at Low Mill', 'Another Location']);
+    make('character', 'Bram');
+    expect(acts()).toEqual(['Place Bram at Low Mill', 'Another Location', 'Stop offering Locations in this world']);
+    await press('stop-offers');
+    expect(line()).toBe("Atlas won't offer Locations in this world.");
+    expect(acts()).toEqual(['Undo']);
+    await press('undo-stop');
+    expect(acts()[0]).toBe('Place Bram at Low Mill');
+    await press('stop-offers');
+    window.location.hash = '#/w/w/home';
+    await new Promise(r => setTimeout(r, 20));
+    make('character', 'Cole');
+    expect(note()).toBeNull();
+    make('location', 'Harbour');
+    expect(note()).toBeNull();
+    // The path's other notes are not touched by it.
+    make('event', 'The Flood');
+    expect(note()?.dataset.note).toBe('event');
+  });
+});
+
+describe('the choices and the names', () => {
+  it('the memory\'s Location gone: the one there is, or none', () => {
+    const [a, b] = [el('location', 'A'), el('location', 'B')];
+    expect(locationToOffer([a], { last: 'gone' })?.id).toBe(a.id);
+    expect(locationToOffer([a, b], { last: 'gone' })).toBeNull();
+    expect(locationToOffer([a, b], { last: a.id })?.id).toBe(a.id);
+  });
+
+  it('somebody made by hand before a newer arrival', () => {
+    const mine = el('character', 'Mine');
+    const newer = el('character', 'Newer');
+    expect(characterToOffer([mine, newer], { hand: [mine.id] })?.id).toBe(mine.id);
+    expect(characterToOffer([mine, newer], {})?.id).toBe(newer.id);
+    expect(characterToOffer([mine, newer], { skipped: [newer.id] })?.id).toBe(mine.id);
+  });
+
+  it('four names, then three with the one just placed and a count', () => {
+    expect(namesToSay(['a', 'b', 'c', 'd'], 'b')).toEqual({ say: ['a', 'b', 'c', 'd'], more: 0 });
+    expect(namesToSay(['a', 'b', 'c', 'd', 'e', 'f', 'g'], 'b')).toEqual({ say: ['a', 'c', 'd', 'b'], more: 3 });
+  });
+
+  it('a re-key moves what is remembered', () => {
+    world();
+    const mill = make('location', 'Low Mill');
+    const ada = make('character', 'Ada');
+    close();
+    rekeyPlaceMemory('w', new Map([[mill.id, 'm2'], [ada.id, 'a2']]));
+    expect(placeMemory('w')).toMatchObject({ last: 'm2', hand: ['a2'], skipped: ['a2'] });
+  });
+});

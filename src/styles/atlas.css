@@ -6479,6 +6479,8 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
   flex-shrink: 0;
 }
 
+.atlas-picker-create { margin-top: 10px; }
+
 .atlas-picker-empty {
   padding: 20px;
   text-align: center;
@@ -16747,6 +16749,7 @@ body.atlas-share-fullpreview > .atlas-share-fullpreview-note {
 .atlas-ow-waypoint-arrow:hover { color: var(--atlas-accent-text); transform: translateX(2px); }
 .atlas-ow-waypoints-foot {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 12px;
 }
@@ -16997,6 +17000,10 @@ body.atlas-share-fullpreview > .atlas-share-fullpreview-note {
 }
 .atlas-guide-note-act:hover,
 .atlas-guide-note-act:focus-visible { color: var(--atlas-text); }
+/* Stop offering Locations in this world: there, and never the press a hand goes to first. */
+.atlas-guide-note-act.is-quiet { color: var(--atlas-text-muted); font-size: 0.8rem; }
+.atlas-guide-note-act.is-quiet:hover,
+.atlas-guide-note-act.is-quiet:focus-visible { color: var(--atlas-text); }
 .atlas-guide-note-year { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .atlas-guide-note-year label { display: inline-flex; align-items: center; gap: 6px; color: var(--atlas-text-soft); }
 .atlas-guide-note-year-input { width: 6.5em; padding: 3px 6px; }
@@ -17010,7 +17017,14 @@ body.atlas-share-fullpreview > .atlas-share-fullpreview-note {
    so the slot sits under the room strip and the note floats down from it. */
 @media (max-width: 820px) {
   .atlas-middle-content { order: 1; }
-  .atlas-guide-note { top: 8px; bottom: auto; left: 10px; right: 10px; }
+  /* Under the page's own name (1.129.0): a line that comes for everybody made never covers who they are. */
+  .atlas-guide-note { top: 48px; bottom: auto; left: 10px; right: 10px; }
+}
+/* A finger tells Place from Stop: each press its own height. */
+@media (pointer: coarse) {
+  .atlas-guide-note-actions { gap: 0 18px; }
+  .atlas-guide-note-act { min-height: 40px; }
+  .atlas-guide-note-close { min-width: 40px; min-height: 40px; top: 0; right: 0; }
 }
 
 /* ==== T-E1: quiet empty field rows (hover restores) ==== */

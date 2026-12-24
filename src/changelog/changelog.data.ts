@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.129.0',
+    date: '2026-12-24',
+    theme: 'A world made by hand, one name at a time',
+    entries: [
+      {
+        id: 'place-everyone',
+        title: 'Everybody you make is offered a Location',
+        body: 'Atlas used to offer to place only the first person of a world. Now each Character you make by hand is offered the Location you last made or last used, one press a head, with Another Location beside it. After the press the Location says who it lists. The × leaves that one person without a Location, and Stop offering Locations in this world ends the offers there; Settings brings them back.',
+        tags: ['onboarding', 'editor'],
+      },
+    ],
+  },
+  {
     version: '1.128.0',
     date: '2026-12-23',
     theme: 'Bring a world in piece by piece, and see who is in it before it lands',

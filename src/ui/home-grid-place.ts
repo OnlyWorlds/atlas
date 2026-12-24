@@ -123,7 +123,7 @@ export async function placeIn(worldId: string, aId: string, bId: string): Promis
     justNow = { worldId, write: w, sentence, ids: idsNow() };
   });
   if (result !== 'wrote') return result;
-  if (w.field === 'location' && on?.type === 'character') reportGesture({ kind: 'location-set', character: on.id }, { fromAction: true });
+  if (w.field === 'location' && on?.type === 'character') reportGesture({ kind: 'location-set', character: on.id }, { fromAction: true, saidThere: true });
   return 'wrote';
 }
 

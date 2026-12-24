@@ -19,7 +19,7 @@ import { getState, patchSlice } from '../core/state';
 import { navigate, elementHash } from '../core/router';
 import { findUnlinkedMentions, createdToastText } from '../core/unlinked-mentions';
 import { getActiveStore, patchElementsFrom } from '../core/active-store';
-import { reportGesture } from './guide-note';
+import { noteHand, reportGesture } from './guide-note';
 import { CONTENT_ELEMENT_TYPES, type Element, type ElementType } from '../core/types';
 import { ELEMENT_ICONS } from '../core/constants';
 import { aTypeName, typeName } from '../core/type-words';
@@ -537,7 +537,9 @@ export class ElementCreateModal extends BaseModal {
         }
         // The guide hears the create last: after the dialog closed, its
         // callbacks ran and the page moved, so a note lands where the person is.
+        // A contextual create says nothing, and is still made by hand (the next offer of a Location reads it).
         if (!this.opts.onCreated && !this.opts.reportsOwnGesture) reportGesture({ kind: 'created', id: el.id });
+        else noteHand({ kind: 'created', id: el.id });
       } catch (err) {
         console.error('[element-create] failed:', err);
         errorBox.textContent = problemFor(err, { inline: true, doing: 'creating the element' }).sentence;

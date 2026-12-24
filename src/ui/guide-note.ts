@@ -10,8 +10,15 @@
  *   reflows the page and no room's rebuild can touch it.
  *
  *   One at a time: a note earned while another shows is dropped, never
- *   stamped, except a note earned by a note's own action, which replaces it;
- *   and `copy`, which is never queued, only re-checked when the slot empties.
+ *   stamped, except a note earned by a note's own action, which replaces it,
+ *   and an offer of a Location, which comes every time (1.129.0) and replaces
+ *   what the last person left there; and `copy`, which is never queued, only
+ *   re-checked when the slot empties.
+ *
+ *   Placing people (1.129.0): the offer and the sentence after its press are
+ *   not once per browser. The offer's × leaves its one person without a
+ *   Location (`core/place-offers.ts`); from a world's second offer on, a
+ *   quieter press stops them there, with an Undo.
  *
  *   An action writes only the field it names, only when it is empty, inside
  *   the element's lock (`updateElementWith`), on the ids captured when the
@@ -21,7 +28,8 @@
  */
 
 import { dateOf, isLens } from '@onlyworlds/sdk';
-import type { Element } from '../core/types';
+import { ALL_ELEMENT_TYPES, type Element } from '../core/types';
+import { loreFor } from '../core/parlor-room';
 import { getState, patchSlice, subscribe } from '../core/state';
 import { saveRegistry, updateWorldEntry } from '../registry/registry';
 import { getActiveStore } from '../core/active-store';
@@ -29,6 +37,7 @@ import { elementHash, navigate, timelineHash, writingHash } from '../core/router
 import { missingWords, nameOrUnnamed } from '../core/type-words';
 import { strandWord } from '../core/strand-journey';
 import { worldIsViewOnly } from '../core/view-only';
+import { mayChange } from '../core/may-change';
 import { isMoppetopiaOpen } from '../core/moppetopia';
 import { isTourFlagActive } from '../tour/tour-flag';
 import { hasFolderMode } from '../core/capabilities';
@@ -47,10 +56,13 @@ import { webRingOne } from '../tabs/right/context-pane-graph';
 import { onWebDrawerReleased, openWebOn, webDrawerHolds } from './open-web';
 import { keepLensField } from '../core/web-lens';
 import {
-  guideDots, guideElements, isFilled, lensNoteEarned, loadGuideState, markNoteSeen, newestOf, noteEarned, PATH_NOTES, placeIdOf, rewardEarned,
+  firstPlaced, guideDots, guideElements, isFilled, lensNoteEarned, loadGuideState, markNoteSeen, namesToSay, newestOf, noteEarned, PATH_NOTES,
+  placeIdOf, residentsOf, rewardEarned,
   type EarnedNote, type Gesture, type NoteId, type Reward,
 } from '../core/guide';
 import { pathShowing } from '../core/guide-path';
+import { leaveWithout, placeMemory, rememberGiven, rememberMade, rememberOffered, setPlaceOffersOff } from '../core/place-offers';
+import { pickElement } from './element-picker-modal';
 import { appWords } from '../core/app-words';
 import { possessive } from '../core/possessive';
 
@@ -66,11 +78,13 @@ interface Showing {
   rider?: Reward;
   /** The button has been drawn (and `reading` stamped): later redraws keep it. */
   riderDrawn?: boolean;
+  /** An offer of a Location that can stop them all: not the world's first (1.129.0). */
+  mayStop?: boolean;
 }
 
 let showing: Showing | null = null;
 /** Earned while a modal was open: drawn when the last modal closes, if its world is still open. */
-let pending: { note: EarnedNote; worldId: string; forced: boolean } | null = null;
+let pending: { note: EarnedNote; worldId: string; forced: boolean; always?: boolean } | null = null;
 /** An Event made by hand in this opening of the world: `copy` may speak when the slot is free. */
 let copyEarnedIn: string | null = null;
 /** A note's action is running: `copy` waits until it is done (and has moved, if it moves). */
@@ -110,21 +124,38 @@ function speaksCalendar(): boolean {
  */
 export function reportGesture(
   gesture: Gesture,
-  opts: { fromAction?: boolean; pair?: { character: string; location: string }; was?: unknown } = {},
+  opts: {
+    fromAction?: boolean; pair?: { character: string; location: string }; was?: unknown;
+    /** The room says itself who was placed where (Home's grid): only the world's first is said here too. */
+    saidThere?: boolean;
+  } = {},
 ): void {
   wire();
   const worldId = activeWorldId();
   if (!worldId) return;
   const els = getState().data.elements;
   if (gesture.kind === 'created' && els.find(e => e.id === gesture.id)?.type === 'event') copyEarnedIn = worldId;
-  const note = noteEarned(gesture, els, speaksCalendar());
+  noteHand(gesture);
+  const memory = placeMemory(worldId);
+  let note = noteEarned(gesture, els, speaksCalendar(), memory);
+  // A member who may not change that Character is never offered a press that would be refused.
+  if (note?.id === 'place-offer' && !mayChange(entryOf(worldId), elementOf(note.character)!)) note = null;
+  let always = note?.id === 'place-offer';
+  // The first Character of a world hears of a Location in every world, not once per browser.
+  if (note?.id === 'someone') always = guideElements(els).filter(e => e.type === 'character').length === 1;
+  if (gesture.kind === 'location-set') {
+    // A Location given to somebody who had none is said each time; a move, or a world whose offers were
+    // stopped, says only what it always did: the world's first, once.
+    always = !isFilled(opts.was) && !memory.off && !opts.saidThere;
+    if (!always && !firstPlaced(els, gesture.character)) note = null;
+  }
   // The reward rides only on the commit that lit `placed` or `happened` (#840's C2); Were there earns its own.
   // A field that held something before (a move, a changed year) made no new link (the code gate's C4).
   const reward = isFilled(opts.was) ? null
-    : note?.id === 'placed' ? earnReading(worldId, note.character!, note.location!)
+    : note?.id === 'placed' && firstPlaced(els, note.character!) ? earnReading(worldId, note.character!, note.location!)
     : note?.id === 'dated' ? earnReading(worldId, datedAnchor(note.event!, opts.pair), note.event!)
     : null;
-  const how = { fromAction: opts.fromAction === true, forced: false };
+  const how = { fromAction: opts.fromAction === true, forced: false, always };
   const took = note ? offer(reward ? { ...note, rider: reward } : note, worldId, how) : false;
   // Its gesture's note seen before: the reward speaks alone.
   if (reward && !took) offer({ id: 'reading', character: reward.anchor, rider: reward }, worldId, how);
@@ -134,6 +165,24 @@ export function reportGesture(
     if (lensNote) offer(lensNote, worldId, how);
   }
   if (!showing && !pending) tryCopy();
+}
+
+/**
+ * What a hand made or gave, remembered for the next offer (1.129.0), and nothing said: `reportGesture`
+ * calls it, and so does a make that speaks for itself (a link field's create, a pin's, the strand's).
+ * Never in the tour's world, Moppetopia or a world only viewed.
+ */
+export function noteHand(gesture: Gesture): void {
+  const worldId = activeWorldId();
+  if (!worldId || silent(worldId)) return;
+  if (gesture.kind === 'created') {
+    const el = elementOf(gesture.id);
+    if (el) rememberMade(worldId, el);
+  } else if (gesture.kind === 'location-set') {
+    const ch = elementOf(gesture.character);
+    const at = ch ? placeIdOf(ch) : null;
+    if (elementOf(at ?? undefined)?.type === 'location') rememberGiven(worldId, at!);
+  }
 }
 
 /** Whose web a year made: the event note's pair if the Event links them, else the newest placed Character it links. */
@@ -218,19 +267,22 @@ const writeWereThere = (worldId: string, event: string, pair: { character: strin
   });
 
 /** Whether the note drew, or waits for a dialog to close. */
-function offer(note: EarnedNote, worldId: string, how: { fromAction: boolean; forced: boolean }): boolean {
+function offer(note: EarnedNote, worldId: string, how: { fromAction: boolean; forced: boolean; always?: boolean }): boolean {
   // A note on a page the person has left goes first, as `clear()` removes it: its
   // hashchange has not run yet (a create that navigated), and it must not block this one.
   if (showing && showing.drawnHash !== window.location.hash) { showing.node.remove(); showing = null; }
   if (!how.forced) {
     if (silent(worldId, note.id)) return false;
     const s = loadGuideState();
-    if (s.off || s.seen[note.id]) return false;
-    // One at a time: dropped, never stamped, so a later gesture can earn it.
-    if (showing && !how.fromAction) return false;
+    if (s.off || (!how.always && s.seen[note.id])) return false;
+    // One at a time: dropped, never stamped, so a later gesture can earn it. An offer of a Location comes
+    // every time, over all but the copy's note (said once, ever) and a year being typed.
+    const gives = !showing || how.fromAction
+      || (note.id === 'place-offer' && showing.note.id !== 'copy' && !showing.node.querySelector<HTMLInputElement>('.atlas-guide-note-year-input')?.value);
+    if (!gives) return false;
   }
   if (anyModalOpen()) {
-    pending = { note, worldId, forced: how.forced };
+    pending = { note, worldId, forced: how.forced, always: how.always };
     return true;
   }
   draw(note, worldId, how.forced);
@@ -276,6 +328,10 @@ function draw(note: EarnedNote, worldId: string, forced: boolean): void {
   // The lens note is stamped per world, on its registry entry; the others per browser.
   if (!forced && note.id === 'lens') stampLensNote(worldId);
   else if (!forced) markNoteSeen(note.id);
+  if (note.id === 'place-offer') {
+    showing.mayStop = placeMemory(worldId).offered === true;
+    rememberOffered(worldId);
+  }
   fill();
   host.appendChild(node);
 }
@@ -321,7 +377,9 @@ function stillHolds(n: EarnedNote): boolean {
   switch (n.id) {
     case 'someone': return !!ch;
     case 'place-offer': return !!ch && !!elementOf(n.location) && !isFilled((ch as { location?: unknown }).location);
-    case 'placed': return !!ch && !!elementOf(n.location) && placeIdOf(ch) === n.location;
+    case 'placed':
+    case 'listed': return !!ch && !!elementOf(n.location) && placeIdOf(ch) === n.location;
+    case 'place-stopped': return placeMemory(showing?.worldId ?? '').off === true;
     case 'event': return !!elementOf(n.event);
     case 'dated': { const ev = elementOf(n.event); return !!ev && dateOf(ev) !== null; }
     case 'story':
@@ -348,6 +406,15 @@ function anyName(id: string): string {
   return nameOf(id, elementOf(id)?.type ?? 'element');
 }
 
+/** "Hollow Mill lists Ada, Bram and Cole.", as its page does now; past four names, "and 3 more". */
+function listsLine(n: EarnedNote): string {
+  const at = residentsOf(getState().data.elements, n.location!).map(e => e.id);
+  const { say, more } = namesToSay(at, n.character!);
+  const names = say.map(id => nameOf(id, 'character'));
+  const last = more > 0 ? `${more} more` : names.pop()!;
+  return `${nameOf(n.location, 'location', true)} lists ${names.length ? `${names.join(', ')} and ` : ''}${last}.`;
+}
+
 /** What a note draws from the store: its names, and the Event fields its actions read. */
 function drawnKey(n: EarnedNote): string {
   const ev = elementOf(n.event) as Record<string, unknown> | undefined;
@@ -358,6 +425,7 @@ function drawnKey(n: EarnedNote): string {
     nameOf(n.character, 'character'), nameOf(n.location, 'location'), nameOf(n.event, 'event'), nameOf(n.narrative, 'narrative'),
     n.pair ? [nameOf(n.pair.character, 'character'), nameOf(n.pair.location, 'location')] : null,
     ev ? [linkIdsOf(ev.characters), linkIdsOf(ev.locations), ev.start_date ?? null] : null,
+    n.id === 'listed' ? listsLine(n) : '',
     n.id === 'copy' ? getState().active?.meta.name ?? '' : '',
   ]);
 }
@@ -376,10 +444,10 @@ function fill(): void {
   line.className = 'atlas-guide-note-line';
   const actions = document.createElement('span');
   actions.className = 'atlas-guide-note-actions';
-  const act = (verb: string, label: string, run: () => void | Promise<void>): void => {
+  const act = (verb: string, label: string, run: () => void | Promise<void>, quiet = false): void => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'atlas-guide-note-act';
+    b.className = quiet ? 'atlas-guide-note-act is-quiet' : 'atlas-guide-note-act';
     b.setAttribute('data-note-action', verb);
     b.textContent = label;
     b.addEventListener('click', () => { void runAction(run); });
@@ -394,23 +462,41 @@ function fill(): void {
   switch (note.id) {
     case 'someone':
       line.textContent = `${chStart} is someone.`;
-      act('add-place', 'Add a place', async () => {
+      act('add-place', 'Add a Location', async () => {
         leave();
         const { ElementCreateModal } = await import('./element-create-modal');
         new ElementCreateModal(toastManager, { initialType: 'location', suppressNavigate: true }).open();
       });
       break;
     case 'place-offer':
-      line.textContent = `${chStart} and ${loc}: place one in the other?`;
-      act('place', `Place ${ch} at ${loc}`, async () => {
-        const wrote = await writePlace(worldId, note.character!, note.location!);
-        if (wrote === 'wrote') reportGesture({ kind: 'location-set', character: note.character! }, { fromAction: true });
-        if (showing?.note === note) leave();
+      line.textContent = `${chStart} has no Location yet.`;
+      act('place', `Place ${ch} at ${loc}`, () => placeAt(note, worldId, note.location!));
+      // Somebody just made may belong elsewhere; a Location just made is what the line is about.
+      if (note.elsewhere) act('another-place', 'Another Location', () => pickAnother(note, worldId));
+      if (showing.mayStop) {
+        act('stop-offers', 'Stop offering Locations in this world', () => {
+          setPlaceOffersOff(worldId, true);
+          offer({ ...note, id: 'place-stopped' }, worldId, { fromAction: true, forced: false, always: true });
+        }, true);
+      }
+      break;
+    case 'place-stopped':
+      line.textContent = "Atlas won't offer Locations in this world.";
+      act('undo-stop', 'Undo', () => {
+        setPlaceOffersOff(worldId, false);
+        const back: EarnedNote = { ...note, id: 'place-offer' };
+        // The offer it stopped comes back, while it still holds.
+        if (stillHolds(back)) offer(back, worldId, { fromAction: true, forced: false, always: true });
+        else leave();
       });
       break;
     case 'placed':
-      line.textContent = `${chStart} is at ${loc}, and ${loc} lists ${ch}.`;
-      act('open-place', `Open ${loc}`, () => { leave(); navigate(elementHash(worldId, note.location!)); });
+    case 'listed':
+      line.textContent = note.id === 'listed' ? listsLine(note) : `${chStart} is at ${loc}, and ${loc} lists ${ch}.`;
+      // On the Location's own page there is nothing to open.
+      if (window.location.hash !== elementHash(worldId, note.location!)) {
+        act('open-place', `Open ${loc}`, () => { leave(); navigate(elementHash(worldId, note.location!)); });
+      }
       break;
     case 'event': {
       line.textContent = 'An Event is something that happened.';
@@ -536,10 +622,14 @@ function fill(): void {
   close.type = 'button';
   close.className = 'atlas-icon-btn-sm atlas-guide-note-close';
   close.setAttribute('data-note-close', '');
-  close.setAttribute('aria-label', 'Close this note');
-  close.title = 'Close this note';
+  const closes = note.id === 'place-offer' ? `Leave ${ch} without a Location` : 'Close this note';
+  close.setAttribute('aria-label', closes);
+  close.title = closes;
   close.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">close</span>';
-  close.addEventListener('click', () => leave());
+  close.addEventListener('click', () => {
+    if (note.id === 'place-offer') leaveWithout(worldId, note.character!);
+    leave();
+  });
 
   node.append(line);
   if (actions.childElementCount) node.append(actions);
@@ -551,6 +641,42 @@ function fill(): void {
   } else if (hadFocus) {
     close.focus({ preventScroll: true });
   }
+}
+
+/** The offer's press: the one empty field, then what it made of the two. */
+async function placeAt(note: EarnedNote, worldId: string, location: string): Promise<void> {
+  const wrote = await writePlace(worldId, note.character!, location);
+  if (wrote === 'wrote') reportGesture({ kind: 'location-set', character: note.character! }, { fromAction: true });
+  if (showing?.note === note) leave();
+}
+
+/**
+ * Another Location: the picker the page's own field opens, with a new one possible in it; with no other
+ * in the world, the create dialog at once, as the field does. The offer stays until one is chosen.
+ */
+async function pickAnother(note: EarnedNote, worldId: string): Promise<void> {
+  const ch = elementOf(note.character);
+  if (!ch) return;
+  const title = `Pick a Location for ${nameOrUnnamed(ch)}`;
+  const makeNew = (name: string): void => {
+    void import('./element-create-modal').then(({ ElementCreateModal, isCreatableType }) => new ElementCreateModal(toastManager, {
+      initialType: 'location',
+      initialName: name,
+      excludeTypes: ALL_ELEMENT_TYPES.filter(t => t !== 'location' && isCreatableType(t)),
+      suppressNavigate: true,
+      title: `New Location for ${nameOrUnnamed(ch)}`,
+      // The link it writes is the gesture, never the create.
+      reportsOwnGesture: true,
+      afterCreate: id => { void runAction(() => placeAt(note, worldId, id)); },
+    }).open());
+  };
+  const others = loreFor(ch).some(e => e.type === 'location' && e.id !== note.location);
+  if (!others) { makeNew(''); return; }
+  const picked = await pickElement({
+    restrictToType: 'location', source: ch, excludeIds: [note.location!], title,
+    create: { label: 'New Location', run: makeNew },
+  });
+  if (picked) await placeAt(note, worldId, picked.id);
 }
 
 /**
@@ -673,7 +799,7 @@ function wire(): void {
     const p = pending;
     pending = null;
     // A note that waited for the dialog speaks only into a free slot (a mark's own offer still replaces).
-    if (p && activeWorldId() === p.worldId) offer(p.note, p.worldId, { fromAction: false, forced: p.forced });
+    if (p && activeWorldId() === p.worldId) offer(p.note, p.worldId, { fromAction: false, forced: p.forced, always: p.always });
     if (copyAfterDialog) { copyAfterDialog = false; tryCopy(); }
   });
   document.addEventListener('atlas:guide-changed', () => {
