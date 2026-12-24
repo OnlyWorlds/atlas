@@ -320,6 +320,46 @@ test('no message says what is on the screen: silent where the page opens or the 
 });
 
 for (const tag of ['', ' @firefox']) {
+  test(`a double press on Place, a redraw under the keyboard, a name without a break: the line holds${tag}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await newWorld(page);
+    await make(page, 'Low Mill', 'location');
+    // Pressed twice, as many people do: placed once, and the person stays on the page with the sentence.
+    await make(page, 'Bram Tolley', 'character');
+    await act(page, 'Place Bram Tolley at Low Mill').dblclick();
+    await expect(line(page)).toHaveText('Bram Tolley is at Low Mill, and Low Mill lists Bram Tolley.');
+    await page.waitForTimeout(200);
+    await expect(heading(page)).toHaveText('Bram Tolley');
+
+    // Low Mill gets another name (another tab, a sync) while the keyboard stands on a press: it stands there still.
+    await make(page, 'Cora Tolley', 'character');
+    await act(page, 'Place Cora Tolley at Low Mill').focus();
+    const rename = (from: string, to: string) => page.evaluate(async ([f, t]) => {
+      const api = (window as any).__atlasTestApi;
+      const store = api.getActiveStore();
+      await store.updateElement((await store.listElements()).find((e: any) => e.name === f).id, { name: t });
+      api.patchData(await store.listElements());
+    }, [from, to]);
+    await rename('Low Mill', 'High Mill');
+    await expect(act(page, 'Place Cora Tolley at High Mill')).toBeFocused();
+
+    // Sixty letters with no break stay inside the line.
+    const long = 'Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch' + 'xy';
+    await rename('High Mill', long);
+    const place = act(page, `Place Cora Tolley at ${long}`);
+    await expect(place).toBeVisible();
+    const out = async () => {
+      const [b, n] = [(await place.boundingBox())!, (await note(page).boundingBox())!];
+      return Math.round(b.x + b.width - (n.x + n.width));
+    };
+    expect(await out()).toBeLessThanOrEqual(0);
+    // The look can tell: without the rule the same name runs out.
+    await note(page).evaluate(n => { n.style.overflowWrap = 'normal'; });
+    expect(await out()).toBeGreaterThan(0);
+  });
+}
+
+for (const tag of ['', ' @firefox']) {
   test(`nothing slides the page sideways on a phone: a focus or a scroll into a drawer leaves it where it is${tag}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 664 });
     await newWorld(page);

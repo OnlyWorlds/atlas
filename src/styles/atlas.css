@@ -293,7 +293,6 @@ html {
   /* Clip, not hidden (1.129.0): the closed drawers stand beside the page, and a hidden box is still
      scrolled by the program (a focus, a scrollIntoView in a drawer), which slid the page sideways on a
      phone with no way back for a finger. A clipped box has no scroll at all. */
-  overflow: hidden;
   overflow: clip;
   background: var(--atlas-bg);
   color: var(--atlas-text);
@@ -301,6 +300,11 @@ html {
   line-height: 1.4;
   /* The narrow layer positions the side panes as drawers against this box. */
   position: relative;
+}
+/* A browser that does not know clip hides, as before. Its own rule: the build's minifier drops a
+   `hidden` written before the `clip` above. */
+@supports not (overflow: clip) {
+  .atlas-shell { overflow: hidden; }
 }
 
 .atlas-sidebar {
@@ -17003,8 +17007,11 @@ body.atlas-share-fullpreview > .atlas-share-fullpreview-note {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
   color: var(--atlas-text);
   font-size: 0.88rem;
+  /* A long name without a break stays inside the line, in the sentence and in its presses. */
+  overflow-wrap: anywhere;
 }
-.atlas-guide-note-line { flex: 1 1 100%; }
+.atlas-guide-note:focus { outline: none; }
+.atlas-guide-note-line { flex: 1 1 100%; min-width: 0; }
 .atlas-guide-note-actions {
   display: flex;
   flex-wrap: wrap;

@@ -500,6 +500,8 @@ function fill(): void {
   const oldYear = node.querySelector<HTMLInputElement>('.atlas-guide-note-year-input');
   const keptYear = oldYear?.value ?? '';
   const hadFocus = node.contains(document.activeElement);
+  const hadPress = hadFocus ? document.activeElement!.getAttribute('data-note-action') : null;
+  const hadClose = hadFocus && document.activeElement!.hasAttribute('data-note-close');
   node.textContent = '';
   const line = document.createElement('span');
   line.className = 'atlas-guide-note-line';
@@ -699,9 +701,13 @@ function fill(): void {
   const newYear = node.querySelector<HTMLInputElement>('.atlas-guide-note-year-input');
   if (newYear) {
     newYear.value = keptYear;
-    if (hadFocus) newYear.focus({ preventScroll: true });
-  } else if (hadFocus) {
-    close.focus({ preventScroll: true });
+  }
+  if (hadFocus) {
+    // The same press again; one that is gone hands on to the year, else to the line itself, never to the ×
+    // (on an offer it leaves the person without a Location for good).
+    const same = hadClose ? close : hadPress ? node.querySelector<HTMLElement>(`[data-note-action="${hadPress}"]`) : null;
+    if (!same && !newYear) node.tabIndex = -1;
+    (same ?? newYear ?? node).focus({ preventScroll: true });
   }
 }
 

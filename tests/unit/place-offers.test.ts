@@ -3,7 +3,7 @@
  * time; the Location says who it lists; the × leaves one person without; the stop and its Undo. The store
  * is a small one that writes inside `updateElementWith`, as the offer's press does.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Element, WorldRegistryEntry } from '../../src/core/types';
 import { getState, patchSlice } from '../../src/core/state';
 import { setActiveStore } from '../../src/core/active-store';
@@ -297,6 +297,46 @@ describe('the outside read\'s findings', () => {
     expect(acts()[0]).toBe('Place Cole at Church');
   });
 
+  it('a redraw gives the focus back to the same press, never to the ×', () => {
+    world();
+    const mill = make('location', 'Low Mill');
+    make('character', 'Ada');
+    const rename = (name: string): void => { held = held.map(e => (e.id === mill.id ? { ...e, name } as Element : e)); set(held); };
+    note()!.querySelector<HTMLButtonElement>('[data-note-action="another-place"]')!.focus();
+    rename('High Mill');
+    expect(document.activeElement?.textContent).toBe('Another Location');
+    // Whoever stood on the × stays there: it is the same press.
+    note()!.querySelector<HTMLButtonElement>('[data-note-close]')!.focus();
+    rename('Old Mill');
+    expect(document.activeElement?.hasAttribute('data-note-close')).toBe(true);
+    // A press that is gone after the redraw hands the focus to the line, not to the ×.
+    note()!.querySelector<HTMLButtonElement>('[data-note-action="place"]')!.focus();
+    document.activeElement!.setAttribute('data-note-action', 'gone');
+    rename('New Mill');
+    expect(document.activeElement).toBe(note());
+  });
+
+  it('with the storage refused, the × and the stop still hold for the page\'s life', async () => {
+    world();
+    make('location', 'Low Mill');
+    const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+    try {
+      make('character', 'The lodger');
+      close();
+      make('location', 'Harbour');
+      expect(note()).toBeNull();
+      make('character', 'Bram');
+      expect(acts()[0]).toBe('Place Bram at Harbour');
+      await press('stop-offers');
+      window.location.hash = '#/w/w/home';
+      await new Promise(r => setTimeout(r, 20));
+      make('character', 'Cole');
+      expect(note()).toBeNull();
+    } finally { refuse.mockRestore(); }
+    // Storage taking writes again: what was held goes there.
+    noteHand({ kind: 'created', id: make('character', 'Dora').id });
+    expect(JSON.parse(localStorage.getItem('atlas_place_offers_v1')!).w.off).toBe(true);
+  });
 });
 
 describe('Home\'s own seat for the line, on a narrow window', () => {

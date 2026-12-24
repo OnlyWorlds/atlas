@@ -18,7 +18,11 @@ const KEEP = 200;
 
 type Store = Record<string, PlaceMemory>;
 
+/** What a refused write held (storage full, or none at all): the offers' × and stop still hold for this page's life. */
+let unsaved: Store | null = null;
+
 function readAll(): Store {
+  if (unsaved) return unsaved;
   try {
     const p = JSON.parse(localStorage.getItem(KEY) ?? '{}') as unknown;
     return p && typeof p === 'object' && !Array.isArray(p) ? p as Store : {};
@@ -50,8 +54,9 @@ function write(worldId: string, change: (m: PlaceMemory) => PlaceMemory): void {
   next[worldId] = change(placeMemory(worldId));
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
+    unsaved = null;
   } catch {
-    // Private mode or a full quota: the world's one Location is still offered.
+    unsaved = next;
   }
 }
 
