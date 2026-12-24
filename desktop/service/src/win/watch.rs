@@ -152,29 +152,98 @@ fn run(dir: Owned, stop: HANDLE, tx: UnboundedSender<WatchEvent>, ready: std::sy
             continue;
         }
         let bytes = unsafe { std::slice::from_raw_parts(buf.as_ptr() as *const u8, n as usize) };
-        let mut off = 0usize;
-        loop {
-            let info = unsafe { &*(bytes.as_ptr().add(off) as *const FILE_NOTIFY_EXTENDED_INFORMATION) };
-            let name_len = info.FileNameLength as usize / 2;
-            let name_ptr = std::ptr::addr_of!(info.FileName) as *const u16;
-            let name = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(name_ptr, name_len) });
-            let action = match info.Action {
-                FILE_ACTION_ADDED => Some(Action::Added),
-                FILE_ACTION_REMOVED => Some(Action::Removed),
-                FILE_ACTION_MODIFIED => Some(Action::Modified),
-                FILE_ACTION_RENAMED_OLD_NAME => Some(Action::RenamedOld),
-                FILE_ACTION_RENAMED_NEW_NAME => Some(Action::RenamedNew),
-                _ => None,
-            };
-            if let Some(action) = action {
-                let is_dir = info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0;
-                let reparse = info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0;
-                let _ = tx.send(WatchEvent::Change { rel: name.replace('\\', "/"), action, is_dir, reparse });
-            }
-            if info.NextEntryOffset == 0 {
-                break;
-            }
-            off += info.NextEntryOffset as usize;
+        for change in changes(bytes) {
+            let _ = tx.send(change);
         }
+    }
+}
+
+/// The changes in what one read answered. Windows puts each notice on a step of 4 bytes, and the notice's own
+/// numbers of 8 bytes ask for a step of 8: so each field is read where it lies, never through a reference.
+fn changes(bytes: &[u8]) -> Vec<WatchEvent> {
+    let mut out = vec![];
+    let mut off = 0usize;
+    // the notice up to its name; a last one that does not fit is none
+    while off + std::mem::offset_of!(FILE_NOTIFY_EXTENDED_INFORMATION, FileName) <= bytes.len() {
+        let info = unsafe { bytes.as_ptr().add(off) } as *const FILE_NOTIFY_EXTENDED_INFORMATION;
+        macro_rules! field {
+            ($name:ident) => {
+                unsafe { std::ptr::addr_of!((*info).$name).read_unaligned() }
+            };
+        }
+        let from = off + std::mem::offset_of!(FILE_NOTIFY_EXTENDED_INFORMATION, FileName);
+        let Some(name) = bytes.get(from..from + field!(FileNameLength) as usize) else { break };
+        let name: Vec<u16> = name.chunks_exact(2).map(|c| u16::from_ne_bytes([c[0], c[1]])).collect();
+        let name = String::from_utf16_lossy(&name);
+        let action = match field!(Action) {
+            FILE_ACTION_ADDED => Some(Action::Added),
+            FILE_ACTION_REMOVED => Some(Action::Removed),
+            FILE_ACTION_MODIFIED => Some(Action::Modified),
+            FILE_ACTION_RENAMED_OLD_NAME => Some(Action::RenamedOld),
+            FILE_ACTION_RENAMED_NEW_NAME => Some(Action::RenamedNew),
+            _ => None,
+        };
+        if let Some(action) = action {
+            let attributes = field!(FileAttributes);
+            let is_dir = attributes & FILE_ATTRIBUTE_DIRECTORY != 0;
+            let reparse = attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0;
+            out.push(WatchEvent::Change { rel: name.replace('\\', "/"), action, is_dir, reparse });
+        }
+        match field!(NextEntryOffset) {
+            0 => break,
+            next => off += next as usize,
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One notice, as Windows lays it out, ending on a step of 4 bytes.
+    fn notice(name: &str, action: u32, attributes: u32, last: bool) -> Vec<u8> {
+        let name: Vec<u8> = name.encode_utf16().flat_map(u16::to_ne_bytes).collect();
+        let at = std::mem::offset_of!(FILE_NOTIFY_EXTENDED_INFORMATION, FileName);
+        let mut b = vec![0u8; (at + name.len()).next_multiple_of(4)];
+        let mut put = |off: usize, v: u32| b[off..off + 4].copy_from_slice(&v.to_ne_bytes());
+        put(std::mem::offset_of!(FILE_NOTIFY_EXTENDED_INFORMATION, Action), action);
+        put(std::mem::offset_of!(FILE_NOTIFY_EXTENDED_INFORMATION, FileAttributes), attributes);
+        put(std::mem::offset_of!(FILE_NOTIFY_EXTENDED_INFORMATION, FileNameLength), name.len() as u32);
+        b[at..at + name.len()].copy_from_slice(&name);
+        let whole = b.len() as u32;
+        b[..4].copy_from_slice(&(if last { 0 } else { whole }).to_ne_bytes());
+        b
+    }
+
+    /// Each notice begins where the one before it ended, on a step of 4 and not of 8.
+    #[test]
+    fn a_notice_on_a_step_of_four_is_read() {
+        let mut bytes = vec![];
+        let mut odd = 0;
+        for (i, name) in ["elements\\a.json", "ab", "world.json", "abc", "elements\\zone"].iter().enumerate() {
+            odd += usize::from(bytes.len() % 8 == 4);
+            bytes.extend(notice(name, FILE_ACTION_MODIFIED, if i == 4 { FILE_ATTRIBUTE_DIRECTORY } else { 0 }, i == 4));
+        }
+        assert!(odd > 0, "no notice of this test lies on a step of 4 alone");
+        // on a step of 8, as the watch's own buffer is
+        let mut held = vec![0u64; bytes.len().div_ceil(8)];
+        let held = unsafe { std::slice::from_raw_parts_mut(held.as_mut_ptr() as *mut u8, bytes.len()) };
+        held.copy_from_slice(&bytes);
+        let got: Vec<(String, bool)> = changes(held).into_iter().map(|e| match e {
+            WatchEvent::Change { rel, action: Action::Modified, is_dir, .. } => (rel, is_dir),
+            other => panic!("{other:?}"),
+        }).collect();
+        let want = [("elements/a.json", false), ("ab", false), ("world.json", false), ("abc", false), ("elements/zone", true)];
+        assert_eq!(got, want.map(|(n, d)| (n.to_string(), d)));
+    }
+
+    /// A notice cut off by the end of what was answered is no reason to read past it.
+    #[test]
+    fn a_notice_cut_off_is_none() {
+        let whole = notice("world.json", FILE_ACTION_MODIFIED, 0, true);
+        assert!(changes(&whole[..whole.len() - 8]).is_empty());
+        assert!(changes(&whole[..20]).is_empty());
+        assert!(changes(&[]).is_empty());
     }
 }
