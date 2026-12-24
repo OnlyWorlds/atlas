@@ -30,6 +30,7 @@ const CASES: [string, unknown, ProblemKind][] = [
   ['NotAllowedError', dom('NotAllowedError'), 'disk-permission'],
   ['SecurityError', dom('SecurityError'), 'disk-permission'],
   ['NotFoundError', dom('NotFoundError'), 'disk-missing'],
+  ['UnreachableError', dom('UnreachableError'), 'disk-unreachable'],
   ['QuotaExceededError', dom('QuotaExceededError'), 'disk-full'],
   ['AbortError', dom('AbortError'), 'cancelled'],
   ['another DOMException', dom('DataError'), 'bug'],
@@ -56,6 +57,13 @@ const CASES: [string, unknown, ProblemKind][] = [
   ['plain bug', new Error('writeJsonAtomic: final file does not match intent for aldric-vane--1a2b3c4d.json'), 'bug'],
   ['a thrown string', 'oops', 'bug'],
 ];
+
+describe('a drive that is away', () => {
+  it('is named by what is on it: the open world, a folder being picked, or the OnlyWorlds folder', () => {
+    const line = (folder?: 'world' | 'picked' | 'home') => problemFor(dom('UnreachableError'), { doing: 'creating the world', folder }).sentence.split(' cannot be reached')[0];
+    expect([line(), line('picked'), line('home')]).toEqual(["The drive that holds this world's folder", 'The drive that holds that folder', 'The drive that holds your OnlyWorlds folder']);
+  });
+});
 
 describe('classifyError', () => {
   for (const [label, err, kind] of CASES) {

@@ -9,7 +9,7 @@
 //! grant. The vault is the set of tokens Atlas stored (S1): they and the grants
 //! they name reach the data folder before `storeHandle` resolves.
 
-use crate::errors::{FsError, FsResult};
+use crate::errors::{is_away, map_io, FsError, FsResult, Op};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -301,13 +301,53 @@ pub fn disk(p: &Path) -> &Path {
 pub fn resolve_on_disk(p: &Path) -> std::io::Result<PathBuf> {
     match fs::canonicalize(disk(p)) {
         Ok(c) => Ok(c),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !is_away(&e) => {
             let parent = p.parent().ok_or(e)?;
             let name = p.file_name().ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))?;
             Ok(resolve_on_disk(parent)?.join(name))
         }
         Err(e) => Err(e),
     }
+}
+
+/// A grant's folder is not where it stood: is that its drive? Windows answers "path not found" for a drive
+/// letter nobody has as for a folder that was deleted, so what the folder stood in is asked, up to its root.
+/// Where it cannot be told, no: the folder is then not found, and the page says that it may be either.
+fn drive_away(grant: &Path) -> bool {
+    for p in grant.ancestors() {
+        match fs::metadata(disk(p)) {
+            Ok(m) => return p != grant && nothing_mounted(grant, p, &m),
+            Err(e) if is_away(&e) => return true,
+            // its name is there and leads nowhere: a drive mounted in a folder, or a link to one
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && fs::symlink_metadata(disk(p)).is_err() => {}
+            Err(e) => return e.kind() == std::io::ErrorKind::NotFound,
+        }
+    }
+    true // not even its root is there
+}
+
+/// `stands` is the deepest of the grant's folders that is there. On Windows a drive's root goes with its drive.
+#[cfg(windows)]
+fn nothing_mounted(_grant: &Path, _stands: &Path, _m: &fs::Metadata) -> bool {
+    false
+}
+/// Elsewhere the root is always there, and an unplugged disk leaves its mount point empty, or none. The places
+/// where the systems mount a person's drives are known: under one, with nothing mounted down to `stands`, the
+/// drive is away. A mount point anywhere else cannot be told from a plain folder.
+#[cfg(not(windows))]
+fn nothing_mounted(grant: &Path, stands: &Path, m: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Some(place) = mount_place(grant) else { return false };
+    !stands.starts_with(&place) || fs::metadata(disk(&place)).is_ok_and(|p| p.dev() == m.dev())
+}
+#[cfg(not(windows))]
+fn mount_place(p: &Path) -> Option<PathBuf> {
+    // the file manager's network folders: /run/user/<id>/gvfs
+    let user: PathBuf = p.components().take(5).collect();
+    if user.starts_with("/run/user") && user.ends_with("gvfs") {
+        return Some(user);
+    }
+    ["/Volumes", "/media", "/run/media", "/mnt", "/net"].iter().map(PathBuf::from).find(|place| p != place && p.starts_with(place))
 }
 
 /// The tests' drive that does not answer: whoever asks it for something under the folder named here waits
@@ -378,7 +418,17 @@ impl Unresolved {
         for n in &self.rel {
             p.push(n);
         }
-        let on_disk = resolve_on_disk(&p).map_err(|e| crate::errors::map_io(crate::errors::Op::List, &e))?;
+        let on_disk = match fs::canonicalize(disk(&p)) {
+            Ok(c) => c,
+            Err(e) => {
+                let e = map_io(Op::List, &e);
+                if e.name == FsError::not_found().name && drive_away(&self.grant) {
+                    return Err(FsError::unreachable());
+                }
+                // what is not there yet, or no more, is still a place in its folder
+                resolve_on_disk(&p).map_err(|_| e)?
+            }
+        };
         let inside = match self.kind {
             GrantKind::Directory => within(&self.grant, &on_disk),
             GrantKind::File => self.rel.is_empty() && same_path(&self.grant, &on_disk),
@@ -662,6 +712,47 @@ mod tests {
         assert_eq!(journal.sweep(&journal.left()), 1);
         assert!(journal.left().is_empty() && !names[0].exists());
         fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// What a grant's folder answers, its own path asked and a file's in it.
+    fn answers_of(grant: &Path) -> [&'static str; 2] {
+        [vec![], vec!["world.json".to_string()]].map(|rel| {
+            let there = Unresolved { grant: grant.into(), kind: GrantKind::Directory, rel }.resolve(&Guard::default());
+            // a place that is not there resolves all the same: who then asks for it is told that it is not found
+            there.map_or_else(|e| e.name, |(p, ..)| if p.exists() { "there" } else { "not found" })
+        })
+    }
+
+    #[test]
+    fn a_folder_that_is_not_there_is_told_from_a_drive_that_is_away() {
+        let d = folder("whose");
+        let world = d.join("Worlds").join("Marshland");
+        fs::create_dir_all(&world).unwrap();
+        assert_eq!(answers_of(&world), ["there", "not found"]);
+        // the folder gone, then the one it stood in: their drive answers
+        fs::remove_dir(&world).unwrap();
+        assert_eq!(answers_of(&world), ["not found"; 2]);
+        fs::remove_dir(d.join("Worlds")).unwrap();
+        assert_eq!(answers_of(&world), ["not found"; 2]);
+        fs::remove_dir_all(&d).unwrap();
+
+        #[cfg(windows)]
+        {
+            let nobodys = ('D'..='Z').rev().map(|l| PathBuf::from(format!(r"\\?\{l}:\"))).find(|root| fs::metadata(root).is_err()).expect("a letter nobody has");
+            assert_eq!(answers_of(&nobodys.join("Worlds").join("Marshland")), ["UnreachableError"; 2]);
+        }
+        #[cfg(not(windows))]
+        for place in ["/Volumes", "/media/ana", "/run/media/ana", "/mnt", "/run/user/54321/gvfs"] {
+            assert_eq!(answers_of(&Path::new(place).join("nobody-has-this-disk").join("Marshland")), ["UnreachableError"; 2], "{place}");
+        }
+    }
+
+    /// A machine that is not there (an address kept for documents): error 53, after some twenty seconds.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "twenty seconds of waiting for the network"]
+    fn a_share_whose_machine_is_off_is_away() {
+        assert_eq!(answers_of(Path::new(r"\\?\UNC\192.0.2.1\worlds\Marshland")), ["UnreachableError"; 2]);
     }
 
     /// Whether this volume takes two spellings that differ in case as one file, measured on the disk.

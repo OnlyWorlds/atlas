@@ -91,6 +91,12 @@ export function clearParkedStores(): void {
   parkedStores.clear();
 }
 
+/** As `evictParkedStore`, for a world that opens from another folder now: nobody waits for the old one's drive, which may never answer. */
+export function dropParkedStore(worldId: string): void {
+  void takeParkedStore(worldId)?.close().catch(() => {});
+  pendingEvictions.delete(worldId);
+}
+
 /** Drop + close a parked store (world deleted/unlinked from atlas). */
 export function evictParkedStore(worldId: string): void {
   const store = parkedStores.get(worldId);

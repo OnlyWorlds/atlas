@@ -509,7 +509,7 @@ export class JoinWorldModal extends BaseModal {
           removeHeldBtn.hidden = false;
           return;
         }
-        say(problemFor(err, { inline: true, doing: 'downloading the world', where, noPin: 'may-have-left' }).sentence);
+        say(problemFor(err, { inline: true, doing: 'downloading the world', where, folder: 'home', noPin: 'may-have-left' }).sentence);
         openBtn.textContent = 'Retry';
       }
     };

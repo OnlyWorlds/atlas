@@ -18627,6 +18627,7 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .ow-toast-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
 .ow-toast-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .ow-toast-action { font-size: 11px; padding: 2px 8px; text-decoration: none; }
+.ow-toast-action-quiet { border-color: transparent; color: var(--atlas-text-soft); }
 /* Touch: every toast action takes a finger (1.123.1, 1.108.1's rule); a fine pointer's toasts are unchanged.
    Two classes, so no room's own touch rule for ghost buttons (40 px) outranks it. */
 @media (pointer: coarse) {

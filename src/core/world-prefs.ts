@@ -36,6 +36,8 @@ import { getActiveStore } from './active-store';
 import { onLeaveWorld } from './leave-flush';
 import { saveRegistry } from '../registry/registry';
 import { entryIsViewOnly } from './view-only';
+import { ATLAS_INTERNAL_DIR, WORLD_PREFS_FILE } from './constants';
+import { readJson, tryGetDir } from '../store/fs-utils';
 import type { WorldRegistryEntry } from './types';
 import type { FolderStore } from '../store/folder-store';
 
@@ -113,6 +115,27 @@ function mergePrefs(entry: WorldRegistryEntry, file: Record<string, unknown>): W
     next.notes = entry.notes;
   }
   return next as unknown as WorldRegistryEntry;
+}
+
+/**
+ * The world opens from another folder from now on, a copy of any age (`setup/folder-instead.ts`): what this
+ * list holds stays, a key only the folder has comes in, and two different notes are both kept. The folder's
+ * file is the base, so the open writes this into it. Never throws.
+ */
+export async function keepPrefsOver(worldId: string, folder: FileSystemDirectoryHandle): Promise<void> {
+  try {
+    const dir = await tryGetDir(folder, [ATLAS_INTERNAL_DIR]);
+    const file = dir && await readJson<Record<string, unknown>>(dir, WORLD_PREFS_FILE);
+    if (!file) return;
+    patchEntry(worldId, e => {
+      const next = mergePrefs(e, file) as unknown as Record<string, unknown>, mine = e as unknown as Record<string, unknown>;
+      for (const k of WORLD_PREF_KEYS) if (k !== 'notes' && mine[k] !== undefined) next[k] = mine[k];
+      return next as unknown as WorldRegistryEntry;
+    });
+    setPrefsSynced(worldId, prefsKey(file));
+  } catch (err) {
+    console.warn('[world-prefs] the picked folder\'s preferences were not read:', err instanceof Error ? err.message : err);
+  }
 }
 
 function patchEntry(worldId: string, fn: (e: WorldRegistryEntry) => WorldRegistryEntry): void {

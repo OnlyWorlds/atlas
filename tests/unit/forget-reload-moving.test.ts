@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../src/core/activation-chain', () => ({ enqueueActivationTask: <T>(fn: () => Promise<T>) => fn() }));
+vi.mock('../../src/core/activation-chain', () => ({ nextActivationGen: () => 1, enqueueActivationTask: <T>(fn: () => Promise<T>) => fn() }));
 vi.mock('../../src/setup/atlas-root-flow', () => ({ releasePriorWorld: async () => {} }));
 vi.mock('../../src/sync/sync-attach', () => ({ detachSyncEngine: () => {} }));
 vi.mock('../../src/core/active-store', () => ({ evictParkedStore: () => {}, awaitEviction: async () => {} }));

@@ -69,7 +69,7 @@ describe('opening a world folder that is a browser world', () => {
     } as Partial<WorldRegistryEntry>);
     patchSlice('registry', { ...defaultRegistry(), worlds: [former] });
     const out = await openWorldFolder(picked());
-    expect(out.worldId).not.toBe('w9');
+    expect(out!.worldId).not.toBe('w9');
     const w9 = getState().registry.worlds.find(w => w.id === 'w9')!;
     expect(w9.where).toBe('browser');
     expect(w9.cleared_at).toBeTruthy();

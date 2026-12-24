@@ -286,7 +286,7 @@ test('s25, s31, s32, s33: a world kept in the app, the hold refused, tried again
   await has(page, ['This world is kept inside the app, not in a folder, so no AI can read it here.', 'Attached 0', 'Connect an AI', 'Harrow Fen']);
   await hasNot(page, ['Folder', 'What touched this world', 'elements']);
   expect(await page.title()).toBe('Harrow Fen · OnlyWorlds');
-  for (const [code, said] of [['not_a_world', 'OnlyWorlds finds no world in this folder, so no AI can read it.'], ['same_world_held', 'Another folder open here has the same world id, so no AI can read this one.'], ['write_failed', 'No AI can read this folder yet. OnlyWorlds will try again.']]) {
+  for (const [code, said] of [['not_a_world', 'OnlyWorlds finds no world in this folder, so no AI can read it.'], ['same_world_held', 'Another folder open here has the same world id, so no AI can read this one.'], ['write_failed', 'No AI can read this folder yet. OnlyWorlds will try again.'], ['unreadable', 'No AI can read this folder yet. OnlyWorlds will try again.']]) {
     await setState(page, state({ open: { entry: 'e3', name: 'Somewhere', kind: 'folder', folder: 'C:\\Somewhere', world: null, hold_error: code } }));
     await has(page, [said, 'Attached 0', 'Somewhere']);
     await hasNot(page, ['What touched this world', 'elements']);
