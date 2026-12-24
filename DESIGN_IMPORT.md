@@ -37,7 +37,7 @@ So the import core is: **detect format → validate → resolve identity (ids + 
 | Mode | Trigger | Source shape | Lands where | Identity strategy |
 |---|---|---|---|---|
 | **A — Import as new world** | full-world JSON dropped/picked; loose elements too, by choice or with no world open (1.103, #856) | `{World:{…}, Character:[…], …}` (has `World`, uuid ids, uuid relations) | a **new** world folder (Create-Local, populated) | keep the file's uuids verbatim |
-| **B — Merge into current world** | loose elements *or* a full JSON's elements (World table ignored) | type-keyed lists; ids optional; relations as uuids *or* names | the currently-open world's folder | id when present & matched, else name+type; per-conflict skip/overwrite |
+| **B — Merge into current world** | loose elements *or* a full JSON's elements (World table ignored) | type-keyed lists; ids optional; relations as uuids *or* names | the currently-open world's folder | id when present & matched, else name+type; add (default), keep mine or overwrite, one choice for all |
 | **Export — full world** | button in import/export room | n/a (reads folder) | downloaded `*.json` (ow.com-uploadable) | inverse of Mode A |
 | **Export — by-type subset** | type checkboxes in export panel | n/a | downloaded `*.json` | subset of full export |
 
@@ -152,9 +152,9 @@ function reconcileElement(
 ): { action: 'insert' | 'update' | 'skip'; targetId: string; resolvedFields: Record<string, unknown> };
 ```
 
-**Match priority** (fixes base-tool's case-sensitivity flaw): (1) by UUID if `incoming.id` exists and is found; (2) by **normalized** name+type — `name.trim().toLowerCase()` — within the same type; (3) else insert. Lookup maps are keyed on the normalized name (original preserved for display). Names normalized **once** at lookup-build time, used consistently across detect/resolve/write.
+**Match priority** (fixes base-tool's case-sensitivity flaw): (1) by UUID if `incoming.id` exists and is found; (2) by **normalized** name+type — `name.trim().toLowerCase()` — within the same type; (3) else insert. Which element answers when several could: "Who a record belongs to", under Conflict UX. Lookup maps are keyed on the normalized name (original preserved for display). Names normalized **once** at lookup-build time, used consistently across detect/resolve/write.
 
-**Name → id resolution** (`resolveRelations` in `src/import/reconcile.ts` — the planned standalone `ref-resolve.ts` module was never cut; corrected 2026-07-26): uses `FIELD_SCHEMA[type][field].target` to know the target type — **never** base-tool's `inferTargetType()` string-guessing (that mis-targets `species`, `birthplace`, `founders`, etc.). Resolution priority: import payload first, then existing world (so self-contained imports resolve internally). Unresolved single-links drop with a `droppedLinks` report entry; unresolved multi-link entries are filtered. One shared relation-introspection helper used by both validate and resolve, so target logic lives in exactly one place.
+**Name → id resolution** (`resolveRelations` in `src/import/reconcile.ts` — the planned standalone `ref-resolve.ts` module was never cut; corrected 2026-07-26): uses `FIELD_SCHEMA[type][field].target` to know the target type — **never** base-tool's `inferTargetType()` string-guessing (that mis-targets `species`, `birthplace`, `founders`, etc.). Resolution priority (since 1.128.0): an element of the world that answers to the name first, since a record of that name in the import is matched to it, then the import's own, the last record of that name. Unresolved single-links drop with a `droppedLinks` report entry; unresolved multi-link entries are filtered. One shared relation-introspection helper used by both validate and resolve, so target logic lives in exactly one place.
 
 **Shared with sync, reused (pure):** `deepEqual` (content diff to decide whether a matched element actually differs before issuing an update); the `FIELD_SCHEMA` relation introspection. **Not reused:** topo-sort, id-swap, rewriteIdReferences, applyIdSwapsToBody — sync-push concerns, not import-to-folder concerns.
 
@@ -232,7 +232,43 @@ A true destructive replace is the deferred footgun (above).
 
 ## Conflict UX (Mode B)
 
-When merging into a populated world, matched elements (by id, else normalized name+type) are conflicts. Default resolution: **skip** (non-destructive). Per-conflict toggle to **overwrite**. For `multi_link` fields under overwrite, offer **merge (union)** semantics so "overwrite additively" actually is additive (base-tool's label lied — its update was a replace). Surface a **dependents count** per conflict ("N elements reference this") as base-tool does — useful, cheap.
+**As built (1.128.0): three choices for every matched element, `add` first and chosen.** The rule is `src/import/add-to.ts`, one function that the review counts with and the applier writes with:
+
+| in mine | in theirs | what happens |
+|---|---|---|
+| empty (absent, null, only spaces, a list with nothing in it) | filled | filled |
+| a list of links | a list of links | joined: mine first, in my order, then theirs that are not there yet |
+| filled (0 and false are values) | the same, spaces at a text's ends apart | nothing |
+| filled | something else | mine stays, counted and named |
+
+- **Never changed**: the name, the id, the type, `hidden`, and every published profile's key (`isProfileField`: a proposed mark takes the element out of the world's lists, an identity key makes two beings one). A difference in one is named like any other.
+- **A text field takes a text, a number field a number, a list a list.** Anything else stays out and is named.
+- **Another tool's field** (`atlas_`, `x_`, `shadow_`) is filled whole or left whole, never joined. Three fields come only with the one they speak of: `atlas_richtext_json` with `story` (and a story whose plain half was dropped counts as filled), `atlas_page_refs` with `atlas_page_blocks`, a pin's `element_type` with `element_id`.
+- **Fields that are one statement go as one** (`TOGETHER`): supertype and subtype, a start and its end, a pin's or a marker's place with its map and zone, a map's size with its picture. When one of them differs, or was lost on the way here (a word where a date belongs, a link that stays out), the others stay out and are named: half of theirs beside half of mine is a sentence nobody wrote. A parent that would lead back to the element itself stays out too (`closesLoop` in `reconcile.ts`).
+- **The write is measured again** against the file inside its lock (`updateElementWith`), so what was typed since the review stays. An element nothing comes in for is not written: its file and its edit time stay, and sync sends nothing of it. One that took something is an edit like one made by hand. The result line counts what the write did, not what the review foresaw; Keep mine writes nothing over an element that landed in between.
+- **The world's own block**: description, image and units are filled where empty, clock and calendar as one whole, and those only when no element here holds a date (a year written without a calendar would come to mean something else); the name is never touched. Keep mine and Overwrite do not read the block at all: neither has ever renamed the open world.
+- **What this person may not change** (`core/may-change.ts`: a contributor, and what others made) takes nothing, by Add or by Overwrite, and one line says how many and why. The world's own block is the owner's.
+- **What the import marks as hidden or proposed** is not added to an element that is neither: the mark would stay out and the text would go in as if it were everybody's, or settled. One line says so. An element that is itself new comes in with its mark.
+- **Dates come in as they are.** When the import counts them in another calendar than this world's, one line says that.
+- **A new element that could not be saved** is linked from no element that was here; the message counts those links.
+- **A world that is not open** has shown nothing to choose from, so what it holds is kept as it is (`skip`), and the line over the button says so.
+- **Where it goes**: an import with no world id of its own that matches an element of the open world is a second batch, and Merge is its first choice. An import that carries a world id is a world of its own (it can link back to onlyworlds.com), and so is one whose World block has another name than the open world, whatever names its elements share.
+
+**Who a record belongs to, and where a link goes (1.128.0; `reconcile.ts`).** Six chats pasted as one file speak of one person six times.
+
+- With Add and Keep mine, a later record with no id of its own belongs to the same held element as the first of its name. With Overwrite the first overwrites and a later one is new. A record with an id of its own that no earlier one carried is somebody else. A Pin or a Marker is a point, not a person: by name it is the one that is there only in the same Zone or on the same Map (or when both lie nowhere), so Overwrite never moves one by its name, and the later ones of a name are new, with every choice.
+- A name or an id by which a held element was matched keeps naming it, in every choice: a new element never takes a link away. Among new ones, a name means the last record of it and an id the first; the review says how often a name stands in the import.
+- Several held elements of one name: a settled one stands before a proposed one. Where two settled ones answer and no id decides, nothing is written to either, and the review says so (`unsure`). A record matched by its id settles whom a link by its name means, unless another record of the import bears that name; it settles no other record, or the same paste brought in twice would write the second of two into the first. Where nothing settles it, a new element's link takes one of the two and the opened name says `(one of two here)`.
+- Into an element that is already there no link is written to nothing (an id that neither the import nor the world holds: online it stops that element from syncing), none by id to an element of another type than the field takes, and none by a name two answer to. All are counted, one link once, and named with the dropped links. A new element keeps its ids as written.
+- The review does not work any of this out again: it asks the plan where a link goes (`fateOf`).
+
+**The review opens into names (1.128.0; `src/import/names-index.ts`, `src/middle/import-names.ts`).** Under the summary stands one button per type with its count; one type is open at a time, its names in the import's order. A name opens into its fields as they came (a link by the name of what it points at, a person's own `x_` fields, none that Atlas or a profile keeps), then "Linked from": what else in the import links to it, and "Named in the text of": whose text speaks of it (the SDK's name finder, the same case, twenty and then how many more; looked up for the opened name alone). In a merge with Add chosen each field says what is added and what stays as yours, a tool's own fields too when they move or stay, so the lines add up to the counts. A type draws its first 200 names and a press draws the rest; the look for what links to an element is built once, when a name first opens.
+
+**The new world's name**: the import's own, else the name of its one Narrative, else "Imported world". A name the person typed is never replaced by another load.
+
+**The paste box keeps one height** and scrolls inside, so its press stays near; after a paste the press is brought onto the page.
+
+The first plan, for the record: when merging into a populated world, matched elements (by id, else normalized name+type) are conflicts. Default resolution: **skip** (non-destructive). Per-conflict toggle to **overwrite**. For `multi_link` fields under overwrite, offer **merge (union)** semantics so "overwrite additively" actually is additive (base-tool's label lied — its update was a replace). Surface a **dependents count** per conflict ("N elements reference this") as base-tool does — useful, cheap.
 
 Keep it to **one review surface**, not a multi-tab wizard (see UI).
 

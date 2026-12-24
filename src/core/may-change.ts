@@ -43,6 +43,16 @@ export function mayChange(entry: WorldRegistryEntry | undefined, element: Elemen
   return typeof by === 'string' && typeof mine === 'string' && by === mine;
 }
 
+/**
+ * May this reader change the world's own block (its description, calendar, units)? keel takes it from
+ * the owner alone (`owner_only`; a co-builder may move the world's now, nothing else).
+ */
+export function mayChangeWorld(entry: WorldRegistryEntry | undefined): boolean {
+  if (entryIsViewOnly(entry)) return false;
+  const role = entry ? roleOf(entry) : undefined;
+  return role === undefined || role === 'owner';
+}
+
 /** May this reader add an element here? Everywhere but a view-only world. */
 export function mayAdd(entry: WorldRegistryEntry | undefined): boolean {
   return !entryIsViewOnly(entry);

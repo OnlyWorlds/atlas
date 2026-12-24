@@ -1,0 +1,186 @@
+/**
+ * What the Data room's review says of a plan: the choices for what the world already holds, the row of
+ * counts, and the names behind a count. Strings only; the room mounts them (`import-room.ts`).
+ */
+import { humanizeFieldName } from '../core/field-name';
+import { escapeText } from '../core/dom-utils';
+import { nameOrUnnamed, typeNameStart } from '../core/type-words';
+import type { ElementType } from '../core/types';
+import type { ApplyResult } from '../import/apply-import-plan';
+import type { ConflictResolution, DroppedLink, ImportReport, LeftAsYours } from '../import/types';
+
+export const CONFLICT_CHOICES: ReadonlyArray<{ value: ConflictResolution; label: string; says: string }> = [
+  { value: 'add', label: "Add to what's there", says: 'Fills what is empty and joins lists. Where both say something, yours stays.' },
+  { value: 'skip', label: 'Keep mine', says: 'Leaves them as they are.' },
+  { value: 'overwrite', label: 'Overwrite with imported', says: 'Replaces each field the import has, lists of links too.' },
+];
+
+export function conflictHtml(r: ImportReport, chosen: ConflictResolution): string {
+  const n = r.matched;
+  if (n === 0) return '';
+  return `
+    <div class="atlas-import-conflict" data-role="conflict" role="radiogroup" aria-labelledby="imp-conflict-head">
+      <span class="atlas-import-conflict-count" id="imp-conflict-head">${n} already exist${n === 1 ? 's' : ''} in this world</span>
+      ${CONFLICT_CHOICES.map(c => `<label class="atlas-import-radio has-sub"><input type="radio" name="imp-conflict" value="${c.value}" ${c.value === chosen ? 'checked' : ''}/> <span>${escapeText(c.label)}<small>${escapeText(c.says)}</small></span></label>`).join('')}
+    </div>`;
+}
+
+/** A field inside a line: "description", "image URL", "STR". */
+export function fieldInLine(field: string): string {
+  const label = humanizeFieldName(field);
+  return /^[A-Z][A-Z]/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1);
+}
+
+const andList = (xs: readonly string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
+/** "2 texts left as yours": texts when every one is, values otherwise; '' when nothing stays against the import. */
+export function leftWords(left: readonly LeftAsYours[]): string {
+  if (left.length === 0) return '';
+  const word = left.every(l => l.text) ? 'text' : 'value';
+  return `${left.length} ${word}${left.length === 1 ? '' : 's'} left as yours`;
+}
+
+/** "the world's description and image filled in", or ''. */
+export function worldFilledWords(filled: readonly string[]): string {
+  if (filled.length === 0) return '';
+  return `the world's ${andList(filled.map(f => (f === 'image_url' ? 'image' : fieldInLine(f))))} filled in`;
+}
+
+/** One line per element: its name, and the fields of it that stay. */
+export function leftLines(left: readonly LeftAsYours[]): string[] {
+  const byElement = new Map<string, { name: string; fields: string[] }>();
+  for (const l of left) {
+    const key = `${l.type}|${l.id}`;
+    let line = byElement.get(key);
+    if (!line) {
+      line = { name: l.type === 'world' ? (l.name || 'This world') : nameOrUnnamed({ type: l.type, name: l.name }, { start: true }), fields: [] };
+      byElement.set(key, line);
+    }
+    const said = l.type === 'world' && l.field === 'image_url' ? 'image' : fieldInLine(l.field);
+    const why = l.why === 'dates' ? ' (dates here were written without it)' : '';
+    if (!line.fields.includes(said + why)) line.fields.push(said + why);
+  }
+  return [...byElement.values()].map(l => `<bdi>${escapeText(l.name)}</bdi>: ${escapeText(l.fields.join(', '))}`);
+}
+
+/** "a Location", as the review writes a type beside a name. */
+export function aType(type: ElementType): string {
+  const word = typeNameStart(type, { world: null });
+  return `${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}`;
+}
+
+/** One line per link that stays out: whose it is, its field, and what it names or why it does not come in. */
+export function droppedLines(dropped: readonly DroppedLink[]): string[] {
+  return dropped.map(d => {
+    const what = d.why === 'id' ? 'an id that no element here has'
+      : d.why === 'type' ? `<bdi>${escapeText(nameOrUnnamed({ type: d.is!, name: d.named }))}</bdi> (${escapeText(aType(d.is!))})`
+      : `<bdi>${escapeText(d.value.trim())}</bdi>${d.why === 'twins' ? ' (more than one of this name here)' : ' (not found)'}`;
+    return `<bdi>${escapeText(nameOrUnnamed({ type: d.type, name: d.element }, { start: true }))}</bdi>: ${escapeText(fieldInLine(d.field))}, ${what}`;
+  });
+}
+
+/** Links that stayed out, for the line after the import. */
+export function droppedWords(dropped: readonly DroppedLink[]): string {
+  const n = dropped.length;
+  if (n === 0) return '';
+  const s = n === 1 ? '' : 's';
+  const why = [
+    dropped.some(d => d.why === undefined || d.why === 'id') ? 'are missing' : '',
+    dropped.some(d => d.why === 'twins') ? 'share a name' : '',
+    dropped.some(d => d.why === 'type') ? 'are of another type' : '',
+  ].filter(Boolean);
+  if (why.length === 1 && why[0] === 'are missing') return `${n} link${s} to missing elements dropped`;
+  return `${n} link${s} left out, to elements that ${why.length < 2 ? why[0] : `${why.slice(0, -1).join(', ')} or ${why[why.length - 1]}`}`;
+}
+
+const NUMBER_WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+export const countWord = (n: number): string => NUMBER_WORDS[n] ?? String(n);
+
+/**
+ * What a person should know before the press, a line each: a name that several elements of the world
+ * answer to, so nothing is written for it; the elements that are not theirs to change; what the import
+ * itself marks as hidden or proposed; dates of another calendar; and a name that stands on several
+ * records of the import.
+ */
+export function saidLines(r: ImportReport, choice: ConflictResolution): string[] {
+  const nothing = choice === 'overwrite' ? 'nothing is overwritten' : 'nothing is added';
+  return [
+    ...r.unsure.map(u => `<bdi>${escapeText(u.name.trim())}</bdi>: ${countWord(u.here)} of this name are here, so ${nothing}`),
+    ...(r.closed.length === 0 ? [] : [
+      `${r.closed.length} of these ${r.closed.length === 1 ? 'was' : 'were'} made by others, and here you may change only what you made, so ${nothing} there`,
+    ]),
+    ...r.marked.map(m => `<bdi>${escapeText(m.name.trim())}</bdi> is ${m.mark} in ${m.elsewhere ? 'one record of this import, so nothing is added from it' : 'this import, so nothing is added'}`),
+    ...(r.otherCalendar ? ["Their dates are counted in another calendar than this world's"] : []),
+    ...(r.worldClosed ? ["Only the world's owner may change its own details, so they stay as they are"] : []),
+    ...r.ambiguousNames.map(a => `<bdi>${escapeText(a.name)}</bdi> stands ${a.times} times in this import`),
+  ];
+}
+
+/** How many of those lines are drawn before a press asks for the rest. */
+export const FIRST_SAID = 5;
+
+export function saidHtml(r: ImportReport, choice: ConflictResolution): string {
+  const lines = saidLines(r, choice);
+  if (lines.length === 0) return '';
+  return `<ul class="atlas-import-left atlas-import-said" data-role="said">
+      ${lines.slice(0, FIRST_SAID).map(l => `<li>${l}</li>`).join('')}
+      ${restHtml(lines.length - FIRST_SAID, 'said-rest')}
+    </ul>`;
+}
+
+const restHtml = (n: number, action: string): string =>
+  (n > 0 ? `<li><button type="button" class="atlas-btn-link" data-action="${action}">Show the other ${n.toLocaleString('en')}</button></li>` : '');
+
+/** How many names a list draws before a press asks for the rest. */
+export const FIRST_NAMES = 200;
+
+/** Which of the counts that open into their names stand open. */
+export interface CountsOpen { left: boolean; dropped: boolean }
+
+function openStatHtml(what: keyof CountsOpen, open: boolean, n: number, words: string): string {
+  return `<button type="button" class="atlas-import-stat is-warn atlas-import-stat-open" data-action="${what}" aria-expanded="${open}" ${open ? `aria-controls="imp-${what}"` : ''}><b>${n}</b> ${escapeText(words)}<span class="material-symbols-outlined" aria-hidden="true">${open ? 'expand_less' : 'expand_more'}</span></button>`;
+}
+function openListHtml(what: keyof CountsOpen, lines: readonly string[]): string {
+  return `<ul class="atlas-import-left" id="imp-${what}" data-role="${what}">
+      ${lines.slice(0, FIRST_NAMES).map(l => `<li>${l}</li>`).join('')}
+      ${restHtml(lines.length - FIRST_NAMES, `${what}-rest`)}
+    </ul>`;
+}
+
+export function countsHtml(r: ImportReport, open: CountsOpen): string {
+  const left = leftWords(r.left);
+  const things = r.skippedNew === 1 ? '1 new thing' : `${r.skippedNew} new things`;
+  const world = worldFilledWords(r.worldFilled);
+  return `
+    <div class="atlas-import-preview">
+      <span class="atlas-import-stat"><b>${r.created}</b> create</span>
+      ${r.added ? `<span class="atlas-import-stat"><b>${r.added}</b> added to</span>` : ''}
+      ${r.updated ? `<span class="atlas-import-stat"><b>${r.updated}</b> update</span>` : ''}
+      ${world ? `<span class="atlas-import-stat">${escapeText(world)}</span>` : ''}
+      ${r.unchanged ? `<span class="atlas-import-stat is-dim"><b>${r.unchanged}</b> unchanged</span>` : ''}
+      ${r.skipped ? `<span class="atlas-import-stat is-dim"><b>${r.skipped}</b> skip${r.skippedNew ? `, with ${things} in ${r.skipped === 1 ? 'it' : 'them'}` : ''}</span>` : ''}
+      ${left ? openStatHtml('left', open.left, r.left.length, left.replace(/^\d+ /, '')) : ''}
+      ${r.invalidRecords ? `<span class="atlas-import-stat is-warn"><b>${r.invalidRecords}</b> invalid</span>` : ''}
+      ${r.repeatedIds.length ? `<span class="atlas-import-stat is-warn" data-role="repeated-ids" title="${r.repeatedIds.length === 1 ? 'A record carries the same id as an earlier record in this import. It is kept as an element of its own with a new id, so no text is lost.' : 'Records carry the same id as an earlier record in this import. Each is kept as an element of its own with a new id, so no text is lost.'}">${r.repeatedIds.length === 1 ? '1 repeated id · given a new id' : `${r.repeatedIds.length} repeated ids · each given a new id`}</span>` : ''}
+      ${r.droppedLinks.length ? openStatHtml('dropped', open.dropped, r.droppedLinks.length, `link${r.droppedLinks.length === 1 ? '' : 's'} dropped`) : ''}
+    </div>
+    ${left && open.left ? openListHtml('left', leftLines(r.left)) : ''}
+    ${r.droppedLinks.length && open.dropped ? openListHtml('dropped', droppedLines(r.droppedLinks)) : ''}`;
+}
+
+/**
+ * The merge's result line after its world: "1 created, 1 added to, 1 text left as yours". It counts what
+ * the write did, which is more than the review could know when somebody edited in between.
+ */
+export function mergedWords(r: ImportReport, applied: ApplyResult): string {
+  const bits = [`${applied.created} created`];
+  if (applied.added) bits.push(`${applied.added} added to`);
+  if (applied.updated) bits.push(`${applied.updated} updated`);
+  if (applied.unchanged) bits.push(`${applied.unchanged} unchanged`);
+  if (applied.skipped) bits.push(`${applied.skipped} skipped`);
+  const out = r.unsure.length + r.closed.length + r.marked.filter(m => !m.elsewhere).length;
+  if (out) bits.push(`${out} left out`);
+  if (applied.worldFilled.length) bits.push(worldFilledWords(applied.worldFilled));
+  if (applied.left.length) bits.push(leftWords(applied.left));
+  return bits.join(', ');
+}
