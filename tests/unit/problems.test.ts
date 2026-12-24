@@ -58,6 +58,13 @@ const CASES: [string, unknown, ProblemKind][] = [
   ['a thrown string', 'oops', 'bug'],
 ];
 
+describe('a drive that is away', () => {
+  it('is named by what is on it: the open world, a folder being picked, or the OnlyWorlds folder', () => {
+    const line = (folder?: 'world' | 'picked' | 'home') => problemFor(dom('UnreachableError'), { doing: 'creating the world', folder }).sentence.split(' cannot be reached')[0];
+    expect([line(), line('picked'), line('home')]).toEqual(["The drive that holds this world's folder", 'The drive that holds that folder', 'The drive that holds your OnlyWorlds folder']);
+  });
+});
+
 describe('classifyError', () => {
   for (const [label, err, kind] of CASES) {
     it(`${label} is ${kind}`, () => expect(classifyError(err)).toBe(kind));

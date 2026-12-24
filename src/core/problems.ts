@@ -184,7 +184,7 @@ function sentenceFor(kind: ProblemKind, err: unknown, doing: string, opts: Probl
         ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('problem.missingInside', { doing }) : `Atlas could not find a file it needed while ${doing}. The browser may have cleared some of its storage. Your other worlds are fine.`)
         : `Atlas could not find a file it needed while ${doing}. If this world's folder was moved or renamed, open it again from the sidebar. Your other worlds are fine.`;
     case 'disk-unreachable':
-      return appWords(opts.folder === 'picked' ? 'problem.driveAwayPicked' : 'problem.driveAway', { doing });
+      return appWords(opts.folder === 'picked' ? 'problem.driveAwayPicked' : opts.folder === 'home' ? 'problem.driveAwayHome' : 'problem.driveAway', { doing });
     case 'disk-full':
       return inBrowser
         ? browserStorageFullSentence(doing)
@@ -296,8 +296,8 @@ export interface ProblemOpts {
   doing?: string;
   /** The failed step uploads edits already in the folder (a sync), so the sentence may say they are safe. */
   savedLocally?: boolean;
-  /** `picked`: a folder the user was choosing, not the open world's (no Allow access button). */
-  folder?: 'world' | 'picked';
+  /** `picked`: a folder the user was choosing, not the open world's (no Allow access button). `home`: the OnlyWorlds folder, where a new world is being made. */
+  folder?: 'world' | 'picked' | 'home';
   /** Shown as a line inside a dialog, with no Details to send (no "send the details"). */
   inline?: boolean;
   /** Nothing caught it: a browser refusal here is not about a folder, so it reads as unexpected. */

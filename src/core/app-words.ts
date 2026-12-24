@@ -155,6 +155,7 @@ const WORDS: Record<string, Entry> = {
   'problem.folderNoSave': "This world's folder does not let Atlas save in it, so Atlas could not finish {doing}. Change the folder's permissions on your computer, then try again.",
   'problem.missingInside': "Atlas could not find a file it needed while {doing}. The app's own storage may have been cleared to free disk space. Your other worlds are fine.",
   'problem.driveAway': "The drive that holds this world's folder cannot be reached, so Atlas could not finish {doing}. Connect it, then try again.",
+  'problem.driveAwayHome': 'The drive that holds your OnlyWorlds folder cannot be reached, so Atlas could not finish {doing}. Connect it, then try again.',
   'problem.driveAwayPicked': 'The drive that holds that folder cannot be reached, so Atlas could not finish {doing}. Connect it, then try again.',
   'refused.keptInside': ' It stays saved inside the app.',
   // The lock and the other holder

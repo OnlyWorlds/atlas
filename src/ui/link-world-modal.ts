@@ -211,7 +211,7 @@ export class LinkWorldModal extends BaseModal {
         // (keyCheckError); the rest is worded here.
         console.warn('[link-world] link failed:', err);
         // A key that only reads sends no PIN (conv. 193).
-        const sentence = problemFor(err, { inline: true, doing: 'downloading the world', where, who: isSeatSecret(apiPin) ? 'seat' : 'account', noPin: readsOnlyByShape(apiKey) ? downloadNoPin(err) : undefined }).sentence;
+        const sentence = problemFor(err, { inline: true, doing: 'downloading the world', where, folder: 'home', who: isSeatSecret(apiPin) ? 'seat' : 'account', noPin: readsOnlyByShape(apiKey) ? downloadNoPin(err) : undefined }).sentence;
         errorBox.textContent = sentence;
         errorBox.hidden = !sentence;
         progressBox.hidden = true;
