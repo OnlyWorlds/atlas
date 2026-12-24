@@ -399,18 +399,19 @@ export function mountElementDetail(target: HTMLElement): () => void {
       sections = filled.sections;
       hiddenCount = filled.hidden;
     }
+    // The setting's own switch, over the whole list in both states (#24): the empty ones stand between the filled, each at
+    // its own spot, so one press above them is under the hand that opened it. Not in the tour.
+    if (!touring) {
+      const emptyCount = hideEmpty ? hiddenCount
+        : sections.reduce((n, s) => n + s.fields.filter(f => !isFieldFilled(el, f.name)).length, 0);
+      if (emptyCount > 0) detail.appendChild(buildEmptyFieldsToggle(hideEmpty, emptyCount));
+    }
     sections.forEach((section) => {
       // Base collapses like every other section (Titus — it was the
       // one hardcoded always-expanded section, in tour and tool alike).
       const sectionEl = renderSection(section, el, false);
       if (sectionEl) detail.appendChild(sectionEl);
     });
-    // The setting's own switch, where the rows are (#24). Not in the tour.
-    if (!touring) {
-      const emptyCount = hideEmpty ? hiddenCount
-        : sections.reduce((n, s) => n + s.fields.filter(f => !isFieldFilled(el, f.name)).length, 0);
-      if (emptyCount > 0) detail.appendChild(buildEmptyFieldsToggle(hideEmpty, emptyCount));
-    }
 
     // Map-specific: the "Local image" row, directly under the image_url row
     // (folder-stored file as map background).

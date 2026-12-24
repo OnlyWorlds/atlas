@@ -56,6 +56,43 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.138.0',
+    date: '2026-12-24',
+    theme: 'Rough spots',
+    entries: [
+      {
+        id: 'home-picture-linked-stay',
+        title: 'In the picture on Home, a square shows whom it is linked to',
+        body: 'Press a square, and whatever it is linked to stays as it was, with the lines between them brought forward. Where it can still go has a ring. Before, the linked ones stepped back and only the offers stood out. Press a square twice in a row and it opens.',
+        tags: ['home'],
+      },
+      {
+        id: 'home-counts-open-the-list',
+        title: 'On a small screen, a count on Home opens the list',
+        body: 'A press on "5 characters" shows them in the list on the left. Where that list is closed, it opens now.',
+        tags: ['home', 'layout'],
+      },
+      {
+        id: 'import-review-says-types',
+        title: 'The review of an import counts only the types it holds',
+        body: 'A file from Save to file said 22 types whatever was in it. The line about a world you already have reads as one sentence on a narrow screen, and Create world asks where the world should live under its own name.',
+        tags: ['import', 'fix'],
+      },
+      {
+        id: 'create-world-bring-in',
+        title: 'Create a world says where to go with notes or a file',
+        body: 'Under the name: "Have notes or a file already? Bring them in." The name you have typed comes along.',
+        tags: ['import'],
+      },
+      {
+        id: 'empty-fields-above',
+        title: 'Hide the empty fields, above them',
+        body: 'The press that hides or shows the empty fields of an element stands over the list now, not beneath all of them.',
+        tags: ['editor'],
+      },
+    ],
+  },
+  {
     version: '1.137.0',
     date: '2026-12-24',
     theme: 'A delete that was overtaken',

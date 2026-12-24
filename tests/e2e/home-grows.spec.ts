@@ -549,3 +549,48 @@ test('an open name box gives way to a press elsewhere: the press acts, and Home 
   // The box left open made nothing.
   expect(await page.evaluate(() => (window as any).__atlasTestApi.getState().data.elements.length)).toBe(2);
 });
+
+test('a selected square keeps whom it is linked to, rings where it can go, and a double press opens it', async ({ page }) => {
+  await setupWorld(page);
+  const mill = await createViaStore(page, 'location', { name: 'The Mill' });
+  const ada = await createViaStore(page, 'character', { name: 'Ada' });
+  await createViaStore(page, 'location', { name: 'The Ford' });
+  await createViaStore(page, 'character', { name: 'Bram', friends: [ada], location: mill });
+  await createViaStore(page, 'character', { name: 'Cass' });
+  await toPicture(page);
+  await select(page, 'Bram');
+  await expect(square(page, 'Ada')).toHaveClass(/is-linked/);
+  await expect(square(page, 'The Mill')).toHaveClass(/is-linked/);
+  await expect(square(page, 'Cass')).not.toHaveClass(/is-linked/);
+  const look = (name: string) => square(page, name).evaluate(e => [Number(getComputedStyle(e).opacity), getComputedStyle(e.querySelector('.atlas-home-grid-square')!).boxShadow !== 'none']);
+  expect(await look('Ada')).toEqual([1, false]);
+  expect((await look('Cass'))[0]).toBeLessThan(0.7);
+  await select(page, 'Cass');
+  await expect(square(page, 'The Ford')).toHaveClass(/is-target/);
+  expect((await look('The Ford'))[1]).toBe(true);
+  await square(page, 'Ada').dblclick();
+  await expect(page).toHaveURL(new RegExp(`/element/${ada}`));
+});
+
+test('Create a world leads to what somebody already has, and the name typed goes along', async ({ page }) => {
+  await setupWorld(page);
+  await page.evaluate(async () => { const m = await import('/src/setup/world-doors.ts' as string); void m.startWorldFromLink('home', { info() {}, error() {} }); });
+  const dialog = page.locator('[data-modal="create-world"]');
+  await dialog.locator('input[name="world-name"]').fill('Skerrow');
+  await dialog.locator('[data-action="bring-in"]').click();
+  await expect(dialog).toHaveCount(0);
+  await page.locator('[data-role="paste"]').fill(JSON.stringify({ World: { name: 'Untitled export' }, Character: [{ name: 'Ada' }] }));
+  await page.click('[data-action="load"]');
+  await expect(page.locator('input[value="new"]')).toBeChecked();
+  await expect(page.locator('[data-role="world-name"]')).toHaveValue('Skerrow');
+});
+
+test('where the list is a drawer, a count on Home opens it', async ({ page }) => {
+  await setupWorld(page);
+  for (const name of ['Ada', 'Bram']) await createViaStore(page, 'character', { name });
+  await page.setViewportSize({ width: 720, height: 540 });
+  await expect(page.locator('body')).not.toHaveClass(/sidebar-open/);
+  await page.locator('.atlas-home-statline-seg', { hasText: 'characters' }).click();
+  await expect(page.locator('.atlas-sidebar, [data-pane="sidebar"]').first()).toBeInViewport();
+  await expect(page.locator('.atlas-row, .atlas-sidebar li').filter({ hasText: 'Ada' }).first()).toBeInViewport();
+});

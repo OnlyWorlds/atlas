@@ -1910,7 +1910,7 @@ button.atlas-map-tree-name {
 .atlas-known-of-description { margin: 0 0 14px; font-size: 14px; line-height: 1.5; color: var(--atlas-text); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .atlas-empty-fields-toggle {
-  margin: -8px 0 18px;
+  margin: 0 0 10px;
   font-size: 12px;
   color: var(--atlas-text-muted);
   display: flex;
@@ -19037,7 +19037,11 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-grid-cell:focus-visible .atlas-home-grid-square { box-shadow: 0 0 0 3px var(--atlas-accent); }
 .atlas-home-grid-cell.is-selected .atlas-home-grid-square { box-shadow: 0 0 0 3px var(--atlas-accent); }
 .atlas-home-grid-cell.is-target .atlas-home-grid-square { box-shadow: 0 0 0 3px rgba(var(--atlas-accent-rgb), 0.55); }
-.atlas-home-grid.has-selection .atlas-home-grid-cell[data-grid-id]:not(.is-target):not(.is-selected) { opacity: 0.55; }
+/* While one is selected: whom it is linked to stands as before with the lines between them, where it can go has
+   a ring, and the rest steps back. */
+.atlas-home-grid.has-selection .atlas-home-grid-cell[data-grid-id]:not(.is-target):not(.is-selected):not(.is-linked) { opacity: 0.55; }
+.atlas-home-grid.has-selection .atlas-home-grid-lines path:not(.is-own) { opacity: 0.35; }
+.atlas-home-grid-lines path.is-own { stroke: var(--atlas-accent); stroke-width: 2.6; }
 .atlas-home-grid-cell.is-lifted { z-index: 2; cursor: grabbing; }
 .atlas-home-grid-cell.is-lifted .atlas-home-grid-square { transform: scale(1.08); box-shadow: 0 8px 18px rgba(0, 0, 0, 0.45), 0 0 0 3px var(--atlas-accent); }
 .atlas-home-grid-plus.is-making .atlas-home-grid-square, .atlas-home-grid-plus.is-making .atlas-home-grid-plus-word { display: none; }

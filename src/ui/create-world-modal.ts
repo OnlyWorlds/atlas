@@ -18,7 +18,8 @@ import { ToastManager } from './toast-manager';
 import { nowIso } from '../store/folder-store';
 import { getState, patchSlice } from '../core/state';
 import { setSidebarModePref } from '../core/ui-prefs';
-import { importHash, navigate, worldHash } from '../core/router';
+import { BRING_IN_HASH, importHash, navigate, worldHash } from '../core/router';
+import { nameWhatComesIn } from '../core/bring-in-intent';
 import { markNewcomerAnswered } from '../core/newcomer';
 import { startPath } from '../core/guide-path';
 import { createWorldInRoot } from '../setup/atlas-root-flow';
@@ -96,6 +97,7 @@ export class CreateWorldModal extends BaseModal {
             ${tour ? `value="${escapeText(tour.lockedName)}" readonly` : ''} />
         </label>
         ${hint ? `<p class="atlas-modal-hint">${hint}</p>` : ''}
+        ${tour ? '' : '<p class="atlas-modal-hint">Have notes or a file already? <button type="button" class="atlas-btn-link" role="link" data-action="bring-in">Bring them in</button></p>'}
         ${whereBlock}
         <div class="atlas-modal-error" data-role="error" hidden></div>
         <div class="atlas-modal-actions">
@@ -112,6 +114,11 @@ export class CreateWorldModal extends BaseModal {
 
     cancelBtn.addEventListener('click', (e) => { e.preventDefault(); this.hide(); });
     wireWhereChoice(form);
+    form.querySelector<HTMLButtonElement>('[data-action="bring-in"]')?.addEventListener('click', () => {
+      nameWhatComesIn(form.querySelector<HTMLInputElement>('input[name="world-name"]')!.value);
+      this.hide();
+      navigate(BRING_IN_HASH);
+    });
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();

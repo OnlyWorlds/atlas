@@ -12,6 +12,20 @@ export function markBringInAsWorld(): void {
   wanted = true;
 }
 
+let named = '';
+
+/** The name typed in Create a world before "Bring them in" was pressed: the review of what comes in begins with it. */
+export function nameWhatComesIn(name: string): void {
+  named = name.trim();
+}
+
+/** Read once, by the Data room's mount. */
+export function takeBringInName(): string {
+  const was = named;
+  named = '';
+  return was;
+}
+
 /** Read once, by the Data room's mount. */
 export function takeBringInAsWorld(): boolean {
   const was = wanted;

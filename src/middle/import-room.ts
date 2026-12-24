@@ -14,7 +14,7 @@
  */
 
 import { isAtlasOnlyStorage } from '../core/browser-worlds';
-import { takeBringInAsWorld } from '../core/bring-in-intent';
+import { takeBringInAsWorld, takeBringInName } from '../core/bring-in-intent';
 import { getActiveStore } from '../core/active-store';
 import { ELEMENT_ICONS, SPATIAL_TYPES } from '../core/constants';
 import { typeName } from '../core/type-words';
@@ -431,9 +431,9 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   let ticks = new Map<string, Tick>();
   /** Which of the texts beside a tick stand open whole. */
   let pairsOpen: PairsOpen = noPairsOpen();
-  let worldName = '';
+  let worldName = takeBringInName();
   /** The person wrote a name: no import puts another in its place. */
-  let nameTyped = false;
+  let nameTyped = worldName !== '';
   let importing = false;
 
   const activeWorld = () => getState().active;
@@ -674,7 +674,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const issues = validatePayload(parsed, mode === 'merge' && mergeTargetIsActive ? activeElements() : [],
       record => (plan.outcomes.get(record)?.action ?? 'insert') === 'insert');
     const r = plan.report;
-    const typeCount = parsed.byType.size;
+    // A file from Save to file lists every type, the empty ones too.
+    const typeCount = [...parsed.byType.values()].filter(list => list.length > 0).length;
 
     const isFull = parsed.format === 'full-world';
     const mergeFirst = !isFull || secondBatch();
@@ -693,7 +694,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
         <div class="atlas-import-contents" data-role="names"></div>
 
           ${idMatch ? `
-            <p class="atlas-import-warn"><span class="material-symbols-outlined">info</span> A world with this id already exists here as <b><bdi>${escapeText(idMatch.name)}</bdi></b>. Update it, or bring this in as a separate copy.</p>
+            <p class="atlas-import-warn"><span class="material-symbols-outlined">info</span> <span>A world with this id already exists here as <b><bdi>${escapeText(idMatch.name)}</bdi></b>. Update it, or bring this in as a separate copy.</span></p>
           ` : ''}
           <div class="atlas-import-mode" data-role="mode">
             ${idMatch ? `
@@ -831,9 +832,9 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       if (!hasFolderMode()) requestPersistOnFirstBrowserWorld(line => toasts.info(line, 10_000));
       const { askWhere } = await import('../ui/where-choice');
       const asked = await askWhere({
-        title: 'Import as a new world',
-        action: 'Import',
-        purpose: 'Importing as a new world makes a new world folder.',
+        title: 'Create world',
+        action: 'Create world',
+        purpose: 'Creating a world makes a new world folder.',
         toasts,
       });
       if (!asked || !parsed || importing) return;

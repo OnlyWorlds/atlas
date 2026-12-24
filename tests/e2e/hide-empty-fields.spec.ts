@@ -1,6 +1,6 @@
 /**
  * #24 (lane U): a new character was ~25 empty rows. "Hide empty fields"
- * shows only what an element holds; the switch sits under the fields and in
+ * shows only what an element holds; the switch sits over the fields and in
  * Settings, Elements.
  */
 import { test, expect, Page } from '@playwright/test';
@@ -40,11 +40,15 @@ test('Hide empty fields shows only what the element holds, and Show them brings 
   await page.evaluate(([w, h]) => { location.hash = `#/w/${w}/element/${h}`; }, [worldId, heroId]);
   const hide = page.locator('[data-action="hide-empty-fields"]');
   await expect(hide).toBeVisible();
+  // One press, over the whole list, in both states.
+  const above = async () => (await page.locator('.atlas-empty-fields-toggle').boundingBox())!.y < (await page.locator('.atlas-detail .atlas-detail-section').first().boundingBox())!.y;
+  expect(await above()).toBe(true);
   const all = await rows(page).count();
   expect(all).toBeGreaterThan(10);
 
   await hide.click();
   await expect(page.locator('[data-action="show-empty-fields"]')).toBeVisible();
+  expect(await above()).toBe(true);
   const shown = await rows(page).evaluateAll(rs => rs.map(r => (r as HTMLElement).dataset.field).sort());
   expect(shown).toEqual(['description', 'physicality']);
   // The local world's picture word (#282) is about the image URL row, and hides with it.
