@@ -114,6 +114,7 @@ export function reconcile(
     ambiguousNames: [],
     unsure: [],
     repeatedIds: [],
+    heldIds: [],
   };
 
   const plan: ImportPlan = { creates: [], updates: [], skips: [], adds: [], differs: [], takes: [], outcomes: new Map(), onConflict, report };
@@ -295,6 +296,9 @@ export function reconcile(
       // as an element of its own under a new id (above) is named in the review (1.125.69).
       if (newId && seenLower.has(newId) && action === 'insert' && finalId.toLowerCase() !== newId) report.repeatedIds.push({ type, id: rawId!.trim(), name });
       if (newId) seenLower.add(newId);
+      // Somebody renamed, or an id used again for somebody else: only the person knows which.
+      const under = action === 'insert' && rawId && !isPoint(type) ? existingOf(rawId.trim()) : undefined;
+      if (under?.type === type && under.name) report.heldIds.push({ type, name, held: under.name });
       // A held element of another type that this record's id names, under the same name or none, which
       // an import took for this record until 1.125.69: the record is an element of its own now, and a
       // reference to the id keeps naming the held element, as it did then, so no remap entry is made

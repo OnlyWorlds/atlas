@@ -166,6 +166,7 @@ describe('applyImportPlan — idempotency + resilience', () => {
         ambiguousNames: [],
         unsure: [],
         repeatedIds: [],
+        heldIds: [],
       },
     };
     const res = await applyImportPlan(folder, plan);

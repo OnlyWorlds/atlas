@@ -79,6 +79,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['home', 'fix'],
       },
       {
+        id: 'import-id-other-name',
+        title: 'An import says when a new name comes with an old id',
+        body: 'A chat that renames Thea to Queen Thea hands her back under the id she had. Atlas goes by the name and brings in a new element, and now the review says so before you press, with what to do when the two are the same.',
+        tags: ['data'],
+      },
+      {
         id: 'offer-second-try',
         title: 'Smaller things round the offer of a Location',
         body: 'When a Location could not be saved for somebody, the offer stays for a second try. Pressed with the keyboard, the line that follows has the focus. In Settings, the switch for these offers is there only while the notes are on, since without them nothing is offered.',

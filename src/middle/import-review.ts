@@ -82,7 +82,7 @@ export const countWord = (n: number): string => NUMBER_WORDS[n] ?? String(n);
 
 /**
  * What a person should know before the press, a line each: a name that several elements of the world
- * answer to, so nothing is written for it; the elements that are not theirs to change; what the import
+ * answer to, so nothing is written for it; a new name on the id of one that is here; the elements that are not theirs to change; what the import
  * itself marks as hidden or proposed; dates of another calendar; and a name that stands on several
  * records of the import.
  */
@@ -90,6 +90,7 @@ export function saidLines(r: ImportReport, choice: ConflictResolution): string[]
   const nothing = choice === 'overwrite' ? 'nothing is overwritten' : 'nothing is added';
   return [
     ...r.unsure.map(u => `<bdi>${escapeText(u.name.trim())}</bdi>: ${countWord(u.here)} of this name are here, so ${nothing}`),
+    ...r.heldIds.map(h => `<bdi>${escapeText(h.name.trim())}</bdi> comes with the id of <bdi>${escapeText(h.held.trim())}</bdi>, and comes in as a new one. If the two are the same, rename yours first, then load this again`),
     ...(r.closed.length === 0 ? [] : [
       `${r.closed.length} of these ${r.closed.length === 1 ? 'was' : 'were'} made by others, and here you may change only what you made, so ${nothing} there`,
     ]),

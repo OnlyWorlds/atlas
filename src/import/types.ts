@@ -182,6 +182,8 @@ export interface ImportReport {
    * under two types. A reference to the id means the first of them. The review names the count.
    */
   repeatedIds: Array<{ type: ElementType; id: string; name: string }>;
+  /** New elements that came with the id of a held one of their type under another name: the name decides, and the review says so. */
+  heldIds: Array<{ type: ElementType; name: string; held: string }>;
 }
 
 export interface ImportPlan {
