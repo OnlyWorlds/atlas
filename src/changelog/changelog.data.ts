@@ -78,6 +78,18 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'A file from Save to file said 22 types whatever was in it. The line about a world you already have reads as one sentence on a narrow screen, and Create world asks where the world should live under its own name.',
         tags: ['import', 'fix'],
       },
+      {
+        id: 'create-world-bring-in',
+        title: 'Create a world says where to go with notes or a file',
+        body: 'Under the name: "Have notes or a file already? Bring them in." The name you have typed comes along.',
+        tags: ['import'],
+      },
+      {
+        id: 'empty-fields-above',
+        title: 'Hide the empty fields, above them',
+        body: 'The press that hides or shows the empty fields of an element stands over the list now, not beneath all of them.',
+        tags: ['editor'],
+      },
     ],
   },
   {

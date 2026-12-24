@@ -14,7 +14,7 @@
  */
 
 import { isAtlasOnlyStorage } from '../core/browser-worlds';
-import { takeBringInAsWorld } from '../core/bring-in-intent';
+import { takeBringInAsWorld, takeBringInName } from '../core/bring-in-intent';
 import { getActiveStore } from '../core/active-store';
 import { ELEMENT_ICONS, SPATIAL_TYPES } from '../core/constants';
 import { typeName } from '../core/type-words';
@@ -431,9 +431,9 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   let ticks = new Map<string, Tick>();
   /** Which of the texts beside a tick stand open whole. */
   let pairsOpen: PairsOpen = noPairsOpen();
-  let worldName = '';
+  let worldName = takeBringInName();
   /** The person wrote a name: no import puts another in its place. */
-  let nameTyped = false;
+  let nameTyped = worldName !== '';
   let importing = false;
 
   const activeWorld = () => getState().active;

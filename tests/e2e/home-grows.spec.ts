@@ -572,6 +572,19 @@ test('a selected square keeps whom it is linked to, rings where it can go, and a
   await expect(page).toHaveURL(new RegExp(`/element/${ada}`));
 });
 
+test('Create a world leads to what somebody already has, and the name typed goes along', async ({ page }) => {
+  await setupWorld(page);
+  await page.evaluate(async () => { const m = await import('/src/setup/world-doors.ts' as string); void m.startWorldFromLink('home', { info() {}, error() {} }); });
+  const dialog = page.locator('[data-modal="create-world"]');
+  await dialog.locator('input[name="world-name"]').fill('Skerrow');
+  await dialog.locator('[data-action="bring-in"]').click();
+  await expect(dialog).toHaveCount(0);
+  await page.locator('[data-role="paste"]').fill(JSON.stringify({ World: { name: 'Untitled export' }, Character: [{ name: 'Ada' }] }));
+  await page.click('[data-action="load"]');
+  await expect(page.locator('input[value="new"]')).toBeChecked();
+  await expect(page.locator('[data-role="world-name"]')).toHaveValue('Skerrow');
+});
+
 test('where the list is a drawer, a count on Home opens it', async ({ page }) => {
   await setupWorld(page);
   for (const name of ['Ada', 'Bram']) await createViaStore(page, 'character', { name });
