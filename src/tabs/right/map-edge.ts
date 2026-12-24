@@ -9,6 +9,7 @@ import { getActiveStore } from '../../core/active-store';
 import { mayChange } from '../../core/may-change';
 import { getState } from '../../core/state';
 import type { WorldMap } from '../../core/types';
+import { worldIsViewOnly } from '../../core/view-only';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../../sync/sync-attach';
 import { showProblem } from '../../ui/problem-fixes';
 import { sayQuietly } from '../../ui/say-quietly';
@@ -69,6 +70,7 @@ const mapOf = (entry: MapTabCacheEntry): WorldMap | undefined =>
   getState().data.elements.find((e): e is WorldMap => e.type === 'map' && e.id === entry.mapId);
 
 function mayGrow(entry: MapTabCacheEntry): boolean {
+  if (worldIsViewOnly()) return false;
   const map = mapOf(entry);
   const s = getState();
   return !!map && pickMapImageSource(map).kind === 'flat' && mayChange(s.registry.worlds.find(w => w.id === s.active?.worldId), map);
