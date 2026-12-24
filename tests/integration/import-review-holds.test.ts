@@ -4,13 +4,17 @@
  * lines and the result line held against the files: for an import that touches everything, and for some
  * made by chance, each from its own seed, all with a World block. Several hundred more of those go the
  * same road without the page drawn, which is most of what it costs. The plan and the write decide by the
- * same functions but each for itself, so a test of either alone cannot see them part.
+ * same functions but each for itself, so a test of either alone cannot see them part. Two thousand more
+ * with ticks made by chance: what was ticked is what is on disk, and nothing else of theirs is.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FakeDirHandle } from '../fixtures/fake-fs';
 import { FsFolderStore } from '../../src/store/folder-store-fs';
 import { mountImportRoom } from '../../src/middle/import-room';
-import { countsHtml, leftLines, mergedWords } from '../../src/middle/import-review';
+import { countsHtml, fieldInLine, mergedWords } from '../../src/middle/import-review';
+import { plainLines } from '../../src/middle/import-pairs';
+import { tickFor } from '../../src/import/take-new';
+import { togetherOf } from '../../src/import/add-to';
 import { newThings } from '../../src/import/add-to';
 import { parsePayload } from '../../src/import/parse';
 import { reconcile } from '../../src/import/reconcile';
@@ -37,13 +41,15 @@ const clock = (): string => new Date(Date.UTC(2026, 1, 1, 0, 0, ticks++)).toISOS
 
 interface World { held: Body[]; meta?: Body; entry?: Body }
 /** What a person is told: the counts, the lines, how many new things the names say, and the result line. */
-interface Told { stats: string[]; said: string[]; left: string[]; addedSaid: number; choice: Choice; result: string; refused: boolean }
+interface Told { stats: string[]; said: string[]; left: string[]; addedSaid: number; choice: Choice; result: string; refused: boolean; taken: Array<{ id: string; field: string; theirs?: unknown }> }
+/** Which of the lines that may be ticked are. */
+type Ticker = (n: number) => boolean[];
 
 const textsIn = (box: ParentNode, sel: string): string[] => [...box.querySelectorAll<HTMLElement>(sel)].map(e => e.textContent!.replace(/\s+/g, ' ').trim());
 const statsIn = (box: ParentNode): string[] => textsIn(box, '.atlas-import-stat').map(s => s.replace(/ ?expand_(more|less)$/, ''));
 
 /** The room, by its presses. */
-async function byRoom(paste: unknown, wanted: Choice): Promise<Told> {
+async function byRoom(paste: unknown, wanted: Choice, ticker?: Ticker): Promise<Told> {
   const toasts = new ToastManager();
   const told: string[] = [];
   let tell: () => void = () => {};
@@ -66,6 +72,19 @@ async function byRoom(paste: unknown, wanted: Choice): Promise<Told> {
   // With nothing here that the paste names there is no choice to make, and it stays the first one.
   const choice: Choice = room.querySelector('[data-role="conflict"]') ? wanted : 'add';
   choose(choice);
+  const taken: Told['taken'] = [];
+  if (ticker && room.querySelector('[data-action="left"]')) {
+    click('[data-action="left"]');
+    const boxes = room.querySelectorAll('[data-take]').length;
+    ticker(boxes).forEach((on, i) => { if (on) room.querySelectorAll<HTMLInputElement>('[data-take]')[i].click(); });
+    for (const li of room.querySelectorAll<HTMLElement>('[data-pair].is-taken')) {
+      const [type, id, field] = li.dataset.pair!.split('|');
+      // One block may hold several fields: its head names them.
+      const named = li.querySelector('.atlas-import-pair-head')!.textContent!.split(': ').pop()!.split(/, | and /);
+      for (const f of (type !== 'world' && togetherOf(type as ElementType, field)) || [field]) if (f === field || named.includes(fieldInLine(f))) taken.push({ id, field: f });
+    }
+    click('[data-action="left"]');
+  }
   const stats = statsIn(room);
   click('[data-action="said-rest"]');
   const said = textsIn(room, '[data-role="said"] li');
@@ -81,25 +100,33 @@ async function byRoom(paste: unknown, wanted: Choice): Promise<Told> {
   await new Promise(done => setTimeout(done, 0));
   unmount();
   room.remove();
-  return { stats, said, left, addedSaid, choice, result: (told[0] ?? '').split(' · ').pop()!, refused };
+  return { stats, said, left, addedSaid, choice, result: (told[0] ?? '').split(' · ').pop()!, refused, taken };
 }
 
 /** The same plan, words and write, with nothing drawn. */
-async function byHand(paste: unknown, choice: Choice): Promise<Told> {
+async function byHand(paste: unknown, choice: Choice, ticker?: Ticker): Promise<Told> {
   const entry = getState().registry.worlds[0] as WorldRegistryEntry;
-  const plan = reconcile(parsePayload(paste), getState().data.elements, {
-    onConflict: choice, existingWorld: getState().active!.meta ?? undefined, mayChange: held => mayChange(entry, held), mayChangeWorld: mayChangeWorld(entry),
+  const parsed = parsePayload(paste);
+  const planned = (ticks?: Map<string, ReturnType<typeof tickFor>>) => reconcile(parsed, getState().data.elements, {
+    onConflict: choice, existingWorld: getState().active!.meta ?? undefined, mayChange: held => mayChange(entry, held), mayChangeWorld: mayChangeWorld(entry), ticks,
   });
-  const box = document.createElement('div');
-  box.innerHTML = countsHtml(plan.report, { left: false, dropped: false });
+  let plan = planned();
+  if (ticker) {
+    const free = plan.differs.filter(d => !d.why);
+    const on = ticker(free.length);
+    if (on.includes(true)) plan = planned(new Map(free.filter((_, i) => on[i]).map(d => [d.key, tickFor(d)])));
+  }
+  // A count a line, read without a page: drawing two thousand of them is most of what this costs.
+  const stats = countsHtml(plan.report, { left: false, dropped: false }).split('\n').filter(l => l.includes('atlas-import-stat'))
+    .map(l => l.replace(/<[^>]*>/g, '').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim().replace(/ ?expand_(more|less)$/, ''));
   let addedSaid = 0;
   for (const o of plan.outcomes.values()) if (o.action === 'add') addedSaid += newThings(o.added!);
   const applied = await importIntoActiveWorld(plan);
-  return { stats: statsIn(box), said: [], left: leftLines(plan.report.left), addedSaid, choice, result: mergedWords(plan.report, applied), refused: applied.failures.length > 0 };
+  return { stats, said: [], left: plainLines(plan.differs.filter(d => !d.taken)), addedSaid, choice, result: mergedWords(plan.report, applied), refused: applied.failures.length > 0, taken: plan.differs.filter(d => d.taken).flatMap(d => d.fields.map(f => ({ id: d.id, field: f.field, theirs: f.theirs }))) };
 }
 
 /** The paste loaded and pressed; every place where the review, the result line and the disk disagree. */
-async function press(world: World, paste: unknown, wanted: Choice, road = byRoom): Promise<Told & { wrong: string[]; disk: Map<string, Body>; meta: Body }> {
+async function press(world: World, paste: unknown, wanted: Choice, road = byRoom, ticker?: Ticker): Promise<Told & { wrong: string[]; disk: Map<string, Body>; meta: Body }> {
   const root = new FakeDirHandle('w');
   root.put('world.json', JSON.stringify({ id: 'w', name: 'Oste', ...world.meta }));
   world.held.forEach((h, k) => root.put(`elements/${h.type}/e${k}.json`, JSON.stringify(h)));
@@ -110,10 +137,10 @@ async function press(world: World, paste: unknown, wanted: Choice, road = byRoom
   patchSlice('active', { worldId: 'w', meta: await store.readWorldMeta(), opened: true } as never);
   const heldNow = await store.listElements();
   patchSlice('data', { elements: heldNow, loading: false } as never);
-  const before = new Map(heldNow.map(e => [e.id, structuredClone(e) as unknown as Body]));
+  const before = new Map(heldNow.map(e => [e.id, JSON.parse(JSON.stringify(e)) as Body]));
   const metaBefore = (await store.readWorldMeta()) as unknown as Body;
 
-  const told = await road(paste, wanted);
+  const told = await road(paste, wanted, ticker);
   const { stats, left, addedSaid, choice, result, refused } = told;
   const disk = new Map((await store.listElements()).map(e => [e.id, e as unknown as Body]));
   const meta = (await store.readWorldMeta()) as unknown as Body;
@@ -132,13 +159,17 @@ async function press(world: World, paste: unknown, wanted: Choice, road = byRoom
     same('skipped: review, result', inReview('skip'), inResult('skipped'));
     same('updated: review, result', inReview('update'), inResult('updated'));
     same('left: review, result', inReview('(?:text|value)s?'), inResult('(?:text|value)s?'));
+    same('taken: review, result', inReview('new taken'), inResult('new taken'));
     if (choice !== 'overwrite') same('added to: review, result, disk', inReview('added to'), inResult('added to'), changed.length);
     // The world's own block.
     const block = (lines: string[]): string => lines.find(s => s.startsWith("the world's ")) ?? '';
     same('the world: review, result', block(stats), /the world's .* filled in/.exec(result)?.[0] ?? '');
+    let takenOnDisk = 0;
     const moved = (fields: string[]): boolean => fields.some(f => JSON.stringify(metaBefore[f]) !== JSON.stringify(meta[f]));
     for (const [word, fields] of [['description', ['description']], ['image', ['image_url']], ['length unit', ['length_unit']], ['calendar', CALENDAR]] as const) {
-      same(`the world's ${word}: review, disk`, block(stats).includes(word), moved([...fields]));
+      const isTaken = told.taken.some(t => t.id === '' && t.field === fields[0]);
+      if (isTaken) takenOnDisk++;
+      same(`the world's ${word}: review, disk`, block(stats).includes(word) || isTaken, moved([...fields]));
     }
     if (moved(CALENDAR) && left.some(l => l.includes('calendar'))) wrong.push('the calendar was left as yours, and written');
     let addedOnDisk = 0;
@@ -154,9 +185,23 @@ async function press(world: World, paste: unknown, wanted: Choice, road = byRoom
           else if (isId(v) && rels.get(f)!.target && disk.get(v)!.type !== rels.get(f)!.target) wrong.push(`${was.name}.${f} names a ${disk.get(v)!.type}: ${v}`);
         }
         if (choice === 'overwrite') continue;
+        const ticked = told.taken.find(t => t.id === k && t.field === f);
+        if (ticked) {
+          takenOnDisk++;
+          if ('theirs' in ticked && JSON.stringify(ticked.theirs) !== JSON.stringify(now[f])) wrong.push(`${was.name}.${f} was ticked for ${JSON.stringify(ticked.theirs)} and is ${JSON.stringify(now[f])}`);
+          continue;
+        }
         if (Array.isArray(was[f]) ? !was[f].every((v: unknown) => listed(now[f]).includes(v)) : !empty(was[f])) wrong.push(`${was.name}.${f} was ${JSON.stringify(was[f])} and is ${JSON.stringify(now[f])}`);
         if (f !== 'element_type') addedOnDisk += rels.get(f)?.kind === 'multi' ? news.length : 1;
       }
+    }
+    same('taken: review, disk', inReview('new taken'), takenOnDisk);
+    // What others made is theirs, and no parent leads back to where it began.
+    if (world.entry?.api) for (const k of changed) if (before.get(k)!.created_by === null) wrong.push(`${before.get(k)!.name} was made by others, and written`);
+    for (const { id: k, field } of told.taken) {
+      if (field !== 'parent_location' && field !== 'superior_title') continue;
+      const seen = new Set<string>();
+      for (let at = disk.get(k)![field] as string | undefined; at && !seen.has(at); at = disk.get(at)?.[field]) { if (at === k) wrong.push(`${k} stands inside itself`); seen.add(at); }
     }
     if (choice === 'add') same('new things: said by the names, on disk', addedSaid, addedOnDisk);
   }
@@ -164,8 +209,10 @@ async function press(world: World, paste: unknown, wanted: Choice, road = byRoom
   return { ...told, wrong, disk, meta };
 }
 
-beforeEach(() => { window.location.hash = '#/import'; });
-afterEach(() => { document.body.innerHTML = ''; window.location.hash = ''; });
+// The folder in memory throws for every file it does not hold, and the trace of each costs more than the import.
+const traces = Error.stackTraceLimit;
+beforeEach(() => { window.location.hash = '#/import'; Error.stackTraceLimit = 0; });
+afterEach(() => { document.body.innerHTML = ''; window.location.hash = ''; Error.stackTraceLimit = traces; });
 
 describe('the review, the result line and the folder say the same', () => {
   const el = (n: number, type: ElementType, name: string, rest: Body = {}): Body => ({ id: id(n), type, name, created_by: 'm2', ...rest });
@@ -222,8 +269,13 @@ describe('the review, the result line and the folder say the same', () => {
     }
   }
 
-  it('made by chance, each with a World block: sixty by the room, four hundred with nothing drawn', async () => {
+  /**
+   * A small world and a paste of its people, made by chance from one seed: always the same for the same seed.
+   * `near`: the paste speaks of the ones that are here, in the few fields they have, so that both often say something.
+   */
+  const chance = (() => {
     let seed = 1;
+    let near = false;
     const rnd = (): number => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
     const pick = <T,>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)];
     const TYPES: ElementType[] = ['character', 'location', 'event', 'map', 'pin', 'marker', 'zone', 'title'];
@@ -235,12 +287,14 @@ describe('the review, the result line and the folder say the same', () => {
     }).filter(() => rnd() < 0.4).map(([k, v]) => [k, pick<unknown>(v)]));
     /** A few fields of its type: texts, numbers, now and then of a wrong kind; links by name, by id, to nothing. */
     const fill = (e: Body, type: ElementType, imported: boolean, ids: Array<{ id: string; type: ElementType }>): void => {
-      const kinds = [...scalarKindsFor(type)].filter(([f]) => f !== 'name' && f !== 'element_type');
+      const all = [...scalarKindsFor(type)].filter(([f]) => f !== 'name' && f !== 'element_type');
+      const kinds = near ? all.filter(([f], at) => at < 3 || f.endsWith('_date')) : all;
       for (let q = 0; q < 1 + rnd() * 4; q++) {
         const [f, kind] = pick(kinds);
         e[f] = imported && rnd() < 0.08 ? pick<unknown>([{ a: 1 }, ['x'], 'word']) : kind === 'text' ? pick(['Miller', 'Baker', ' Miller ', '', 'Told Rook of the drum']) : pick([0, 1, 2]);
       }
-      const rels = relationFieldsFor(type);
+      const every = relationFieldsFor(type);
+      const rels = near ? every.filter((r, at) => at < 2 || r.schemaField.startsWith('parent_')) : every;
       for (let q = 0; q < rnd() * 4; q++) {
         const r = pick(rels);
         const fit = ids.filter(i => r.target === null || i.type === r.target);
@@ -254,30 +308,52 @@ describe('the review, the result line and the folder say the same', () => {
         if (v !== undefined) e[imported ? r.schemaField : r.diskField] = v;
       }
     };
-    let compared = 0;
-    const wrong: string[] = [];
-    for (let i = 0; i < 460; i++) {
+    return { rnd, made(i: number, isNear = false): { world: World; paste: Body; choice: Choice } {
       seed = i * 7919 + 13;
+      near = isNear;
       const held: Body[] = Array.from({ length: 1 + Math.floor(rnd() * 7) }, (_, k) => {
         const type = pick(TYPES);
         return { id: rnd() < 0.15 ? id(k + 1).toUpperCase() : id(k + 1), type, name: pick(NAMES), created_by: pick([null, 'm2', 'm2', undefined]), ...(rnd() < 0.1 ? { x_review_proposed: { by: id(77), at: '2026-12-01' } } : {}) };
       });
       for (const e of held) fill(e, e.type, false, held as Array<{ id: string; type: ElementType }>);
       const records = Array.from({ length: 1 + Math.floor(rnd() * 7) }, (_, k) => {
-        const type = pick(TYPES);
+        const type = near ? pick(held).type as ElementType : pick(TYPES);
         const twin = held.find(h => h.type === type);
-        const x = rnd();
+        const x = rnd() * (near ? 0.5 : 1);
         return { type, rec: { name: x < 0.2 && twin ? twin.name : vary(pick(NAMES)), ...(x < 0.2 && twin ? { id: twin.id.toLowerCase() } : x < 0.4 ? { id: id(100 + k) } : {}), ...(rnd() < 0.08 ? { hidden: true } : {}) } as Body };
       });
       const ids = [...held.map(h => ({ id: h.id as string, type: h.type as ElementType })), ...records.filter(r => r.rec.id).map(r => ({ id: r.rec.id as string, type: r.type }))];
       const paste: Body = { World: { ...(rnd() < 0.7 ? { name: 'Oste' } : {}), ...block() } };
       for (const { type, rec } of records) { fill(rec, type, true, ids); (paste[type[0].toUpperCase() + type.slice(1)] ??= []).push(rec); }
       const choice = pick(['add', 'add', 'add', 'skip', 'overwrite'] as const);
-      const got = await press({ held, meta: block(), entry: rnd() < 0.25 ? SEAT : undefined }, paste, choice, i < 60 ? byRoom : byHand);
+      return { world: { held, meta: block(), entry: rnd() < 0.25 ? SEAT : undefined }, paste, choice };
+    } };
+  })();
+
+  it('made by chance, each with a World block: sixty by the room, four hundred with nothing drawn', async () => {
+    let compared = 0;
+    const wrong: string[] = [];
+    for (let i = 0; i < 460; i++) {
+      const { world, paste, choice } = chance.made(i);
+      const got = await press(world, paste, choice, i < 60 ? byRoom : byHand);
       if (!got.refused) compared++;
       for (const w of got.wrong) wrong.push(`seed ${i}, ${choice}: ${w}`);
     }
     expect(wrong).toEqual([]);
     expect(compared).toBeGreaterThan(430);
+  }, 60_000);
+
+  it('the same with ticks made by chance: two thousand, twenty of them by the room', async () => {
+    let taken = 0;
+    const wrong: string[] = [];
+    for (let i = 0; i < 2000; i++) {
+      const { world, paste } = chance.made(1000 + i, true);
+      const often = [0.5, 1, 0.5, 0.2][i % 4];
+      const got = await press(world, paste, 'add', i < 20 ? byRoom : byHand, n => Array.from({ length: n }, () => chance.rnd() < often));
+      taken += got.taken.length;
+      for (const w of got.wrong) wrong.push(`seed ${1000 + i}: ${w}`);
+    }
+    expect(wrong).toEqual([]);
+    expect(taken).toBeGreaterThan(1200);
   }, 60_000);
 });

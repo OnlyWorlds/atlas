@@ -56,6 +56,37 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.130.0',
+    date: '2026-12-24',
+    theme: 'Yours and the new one, side by side',
+    entries: [
+      {
+        id: 'take-the-new-one',
+        title: 'See both texts, and take the new one where you want it',
+        body: 'When you bring something into a world you have and both say something, Add to what\'s there keeps yours. The review only named those fields. Now the count opens into both texts, yours above and the new one below, with the words that differ marked where only a few do. Tick Take the new one where the new text is right, or take them all with one press and untick what is wrong. The numbers follow each tick, and nothing is written before you press Merge.',
+        tags: ['data'],
+      },
+      {
+        id: 'left-as-yours-why',
+        title: 'What cannot be taken says why',
+        body: 'A name, a calendar, a mark of another tool and a text the import marks as hidden still stay as yours when you add. Each now says its reason in the review.',
+        tags: ['data'],
+      },
+      {
+        id: 'open-world-folder-away',
+        title: 'A world stays on the page when its disk is unplugged',
+        body: 'With a folder world open, unplugging its disk or moving its folder emptied the list the next time you came back to the window, as if every file had been deleted. Now everything stays as Atlas last read it, and one line says that the folder cannot be found and that nothing can be saved until it is back.',
+        tags: ['folders', 'fix'],
+      },
+      {
+        id: 'narrative-pin-always',
+        title: 'A Narrative\'s pin no longer comes and goes with the date',
+        body: 'The date bar under a map also moved a Narrative\'s pin, by the date it was told, not the date it happened. Its pin now always shows. The timeline still places it by its date.',
+        tags: ['maps', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.129.0',
     date: '2026-12-24',
     theme: 'A world made by hand, one name at a time',

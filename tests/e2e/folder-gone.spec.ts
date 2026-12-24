@@ -108,3 +108,54 @@ test('renamed, and picked under its new name: asked once; no changes nothing, ye
   await page.waitForFunction(() => (window as any).__atlasTestApi.getState().active?.meta?.name === 'Marshland');
   expect(asked).toHaveLength(2);
 });
+
+test('taken away while its world is open: everything stays on the page, a line says so once, and it goes when the folder is back', async ({ page }) => {
+  const people = ['Ada Reed', 'Bram Tolley'];
+  /** The world's folder as another disk brings it: the same files again. */
+  const files: Record<string, string> = {};
+  const save = (): Promise<Record<string, string>> => page.evaluate(async () => {
+    const out: Record<string, string> = {};
+    const walk = async (d: any, at: string): Promise<void> => { for await (const [n, h] of d.entries()) { if (h.kind === 'directory') await walk(h, `${at}${n}/`); else out[at + n] = await (await h.getFile()).text(); } };
+    await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle('Marshland'), '');
+    return out;
+  });
+  const bringBack = (): Promise<void> => page.evaluate(async (all) => {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Marshland', { create: true });
+    for (const [path, text] of Object.entries(all)) {
+      const parts = path.split('/'); const name = parts.pop()!;
+      let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, { create: true });
+      const w = await (await d.getFileHandle(name, { create: true })).createWritable(); await w.write(text); await w.close();
+    }
+  }, files);
+  const names = (): Promise<string[]> => page.evaluate(() => (window as any).__atlasTestApi.getState().data.elements.map((e: any) => e.name).sort());
+  /** The person comes back to the window. */
+  const look = async (): Promise<void> => { await page.waitForTimeout(5200); await page.evaluate(() => { window.dispatchEvent(new Event('focus')); }); await page.waitForTimeout(800); };
+
+  await startAgain(page);
+  await page.evaluate(async () => { await (window as any).__atlasTestApi.resetAll(); });
+  await startAgain(page);
+  await putFolder(page);
+  await openAFolder(page);
+  await page.waitForFunction(() => (window as any).__atlasTestApi.getState().active?.meta?.name === 'Marshland');
+  await page.evaluate(async (all) => {
+    const api = (window as any).__atlasTestApi;
+    for (const name of all) await api.getActiveStore().createElement('character', { name });
+    api.patchData(await api.getActiveStore().listElements());
+  }, people);
+  expect(await names()).toEqual(people);
+  Object.assign(files, await save());
+
+  await takeFolderAway(page);
+  const line = page.locator('.ow-toast', { hasText: 'Atlas cannot find the folder of "Marshland" just now.' });
+  await look();
+  expect(await names()).toEqual(people);
+  await expect(line).toHaveCount(1);
+  await look(); // said once, however often the person comes back
+  expect(await names()).toEqual(people);
+  await expect(page.locator('.ow-toast')).toHaveCount(1);
+
+  await bringBack();
+  await line.getByRole('button', { name: 'Look again' }).click();
+  await expect(line).toHaveCount(0);
+  expect(await names()).toEqual(people);
+});

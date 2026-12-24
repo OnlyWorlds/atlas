@@ -20,12 +20,12 @@
  */
 
 import { isAtlasOnlyStorage } from './browser-worlds';
-import { getState, patchSlice } from './state';
+import { getState, patchSlice, subscribe } from './state';
 import { getActiveStore } from './active-store';
 import { isZoneGestureActive } from './zone-gesture';
 import { flushBeforeLeavingWorld } from './leave-flush';
 import { onHashChange, parseHash } from './router';
-import type { DiskChange, FolderStore } from '../store/folder-store';
+import { FolderAwayError, type DiskChange, type FolderStore } from '../store/folder-store';
 import { editedSinceBaseline } from '../store/sync-stamp';
 import type { Element } from './types';
 import { nameOrUnnamed } from './type-words';
@@ -342,7 +342,7 @@ export function rescanNow(opts: { force?: boolean; full?: boolean } = {}): Promi
     if (!trailing) {
       trailing = setTimeout(() => {
         trailing = null;
-        if (document.visibilityState !== 'hidden') void rescanNow({ force: true });
+        if (document.visibilityState !== 'hidden') void lookAtFolder({ force: true });
       }, FOCUS_THROTTLE_MS - (now - lastRunAt));
     }
     return Promise.resolve({ changes: [], skipped: 'throttled' });
@@ -375,6 +375,43 @@ export function rescanNow(opts: { force?: boolean; full?: boolean } = {}): Promi
   return promise;
 }
 
+/** The world whose folder was said to be away, while that line stands. */
+let away: { worldId: string; dismiss(): void; unwatch(): void } | null = null;
+
+function untellAway(): void {
+  away?.unwatch();
+  away?.dismiss();
+  away = null;
+}
+
+/**
+ * A pass nobody asked for by name (the window's focus, a world switched back to). A folder that is away is
+ * said once, whatever number of times the person comes back, and the line goes with the next pass that reads it,
+ * or with the world.
+ */
+export async function lookAtFolder(opts: { force?: boolean } = {}): Promise<void> {
+  const world = getState().active;
+  try {
+    await rescanNow(opts);
+  } catch (err) {
+    if (!(err instanceof FolderAwayError)) throw err;
+    if (!world || away || getState().active?.worldId !== world.worldId) return;
+    const { worldId } = world;
+    const dedupeKey = `open-folder-away:${worldId}`;
+    const { toastManager } = await import('../ui/toast-manager');
+    if (away) return;
+    away = {
+      worldId,
+      dismiss: () => toastManager.dismiss(dedupeKey),
+      unwatch: subscribe(() => { if (getState().active?.worldId !== worldId) untellAway(); }),
+    };
+    toastManager.show(
+      `Atlas cannot find the folder of "${world.meta.name}" just now. It may be on a drive that is not connected, or have been moved. The world stays here as Atlas last read it, but nothing can be saved until the folder is back.`,
+      'error', 0, { dedupeKey, actions: [{ label: 'Look again', run: () => { untellAway(); void lookAtFolder({ force: true }); } }] },
+    );
+  }
+}
+
 async function runPass(store: FolderStore, worldId: string, full: boolean): Promise<RescanOutcome> {
   // Atlas's own pending text reaches disk first: then every difference the
   // pass finds is someone else's, and a room typing into an element the
@@ -394,6 +431,7 @@ async function runPass(store: FolderStore, worldId: string, full: boolean): Prom
     return { changes: [], skipped: 'closed' };
   }
   if (result.skipped) return { changes: [], skipped: result.skipped };
+  untellAway();
 
   // world.json is never cached (it syncs from disk already); only the header
   // and the charts' now-line hold a copy.
@@ -509,8 +547,8 @@ function mergeChanges(first: DiskChange[], then: DiskChange[]): DiskChange[] {
  * Notices are per world: leaving a world keeps them for the return.
  */
 export function installLiveFolder(): () => void {
-  const onFocus = () => { void rescanNow(); };
-  const onVisible = () => { if (document.visibilityState === 'visible') void rescanNow(); };
+  const onFocus = () => { void lookAtFolder(); };
+  const onVisible = () => { if (document.visibilityState === 'visible') void lookAtFolder(); };
   window.addEventListener('focus', onFocus);
   document.addEventListener('visibilitychange', onVisible);
   const unsubHash = onHashChange(() => {

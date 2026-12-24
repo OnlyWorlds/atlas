@@ -51,28 +51,32 @@ function outcomeWords(o: RecordOutcome | undefined): string {
   if (o.action === 'marked') return `${o.mark}, left out`;
   const n = newThings(o.added!);
   const left = o.added!.left.length;
-  const bits = [n ? `${n} added` : '', left ? `${left} left as yours` : ''].filter(Boolean);
+  const bits = [n ? `${n} added` : '', o.taken ? `${o.taken.length} new taken` : '', left ? `${left} left as yours` : ''].filter(Boolean);
   return bits.join(', ') || 'unchanged';
+}
+
+/** The name behind an id of the plan: an element of the open world, or one this import makes. Built when first asked. */
+export function namesById(index: NamesIndex, plan: ImportPlan, existing: readonly Element[]): (id: string) => string {
+  let nameById: Map<string, string> | null = null;
+  return id => {
+    if (!nameById) {
+      nameById = new Map();
+      for (const entries of index.byType.values()) for (const e of entries) {
+        const o = plan.outcomes.get(e.raw);
+        if (o?.action === 'insert') nameById.set(o.id.toLowerCase(), entryName(e));
+      }
+      for (const e of existing) nameById.set(e.id.toLowerCase(), nameOrUnnamed(e, { start: true }));
+    }
+    return nameById.get(id.trim().toLowerCase()) ?? missingLabel('element');
+  };
 }
 
 export function mountImportNames(host: HTMLElement, opts: NamesOpts): void {
   const { index, plan, merging, open } = opts;
   if (open.type && !index.byType.has(open.type)) open.type = null;
 
-  let nameById: Map<string, string> | null = null;
   let heldById: Map<string, Element> | null = null;
-  /** The name behind an id of the plan: an element of the open world, or one this import makes. */
-  const nameOf = (id: string): string => {
-    if (!nameById) {
-      nameById = new Map();
-      for (const entries of index.byType.values()) for (const e of entries) {
-        const o = plan.outcomes.get(e.raw);
-        if (o?.action === 'insert') nameById.set(o.id, entryName(e));
-      }
-      for (const e of opts.existing) nameById.set(e.id, nameOrUnnamed(e, { start: true }));
-    }
-    return nameById.get(id) ?? missingLabel('element');
-  };
+  const nameOf = namesById(index, plan, opts.existing);
   const heldOf = (id: string): Element | undefined => {
     heldById ??= new Map(opts.existing.map(e => [e.id, e]));
     return heldById.get(id);
@@ -115,6 +119,11 @@ export function mountImportNames(host: HTMLElement, opts: NamesOpts): void {
       if (added.filled.includes(field)) return '<span class="atlas-import-one-tag is-added">Added</span>';
       const joined = added.joined.find(j => j.field === field);
       if (joined) return `<span class="atlas-import-one-tag is-added">Added: ${joined.ids.map(id => bdi(nameOf(id))).join(', ')}</span>`;
+      if (outcome!.taken?.includes(field)) {
+        const mine = held ? mineHtml(held, field, !!f.links) : '';
+        return `<span class="atlas-import-one-tag is-added">${mine ? `Taken instead of yours: ${mine}` : 'Taken'}</span>`;
+      }
+      if (outcome!.passed?.includes(field)) return '<span class="atlas-import-one-tag">Another record of this import is taken here</span>';
       if (added.left.some(l => l.field === field)) {
         const mine = held ? mineHtml(held, field, !!f.links) : '';
         return `<span class="atlas-import-one-tag is-left">Yours stays${mine ? `: ${mine}` : ' as it is'}</span>`;
@@ -126,7 +135,7 @@ export function mountImportNames(host: HTMLElement, opts: NamesOpts): void {
     if (added) {
       // The counts cover every field, a tool's own too, so a merge names those that move or stay.
       const shown = new Set(fields.map(f => diskOf(f.field)));
-      const others = [...added.filled, ...added.left.map(l => l.field)].filter(f => !shown.has(f));
+      const others = [...added.filled, ...added.left.map(l => l.field), ...outcome!.taken ?? [], ...outcome!.passed ?? []].filter(f => !shown.has(f));
       for (const field of new Set(others)) fields.push({ field: schemaOf(field), value: entry.raw[schemaOf(field)] });
     }
     const whoHtml = (label: string, who: readonly ImportEntry[], most: number): string =>

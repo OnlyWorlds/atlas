@@ -1479,7 +1479,7 @@ async function doActivateWorld(
   // A revived store trusted its caches: anything another tool wrote while the
   // world sat parked shows after one pass (the live folder). Background:
   // never blocks the switch-back.
-  if (revived) void import('../core/live-folder').then(m => m.rescanNow({ force: true }));
+  if (revived) void import('../core/live-folder').then(m => m.lookAtFolder({ force: true }));
 
   const here = parseHash(window.location.hash);
   const movedWithin = window.location.hash !== startHash

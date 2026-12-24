@@ -33,13 +33,15 @@ export function zoneSpan(zone: object): ZoneSpan {
  * (`TEMPORAL_TYPE_FIELDS`): a Character from its birth on, a Location from
  * its founding, an Event from its start to its end, a Title from its grant to
  * its revoke. A type with no date fields has no span, so it always shows (the
- * pins by their element's dates, Titus 2026-10-16).
+ * pins by their element's dates, Titus 2026-10-16). A Narrative has none here
+ * either: its dates say when it was told, so its pin always shows (the
+ * timeline still draws it at them). The mapper reads this same rule.
  */
 export function elementSpan(el: object | null | undefined): ZoneSpan {
   const type = (el as { type?: unknown } | null | undefined)?.type;
   // Own keys only: a foreign type named like `toString` is no date mapping.
   const fields = typeof type === 'string' && Object.prototype.hasOwnProperty.call(TEMPORAL_TYPE_FIELDS, type) ? TEMPORAL_TYPE_FIELDS[type] : undefined;
-  if (!el || !fields) return { start: null, end: null };
+  if (!el || !fields || type === 'narrative') return { start: null, end: null };
   const raw = el as Record<string, unknown>;
   return {
     start: parseTemporalValue(raw[fields.start]),

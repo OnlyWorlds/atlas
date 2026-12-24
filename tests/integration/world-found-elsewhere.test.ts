@@ -240,7 +240,7 @@ describe('the world that is open, its folder not to be reached, picked elsewhere
     const asked = shell.asked('Marshland').length;
     await sleep(3500);
     expect(said()).toEqual([]);
-    expect(shell.asked('Marshland')).toHaveLength(asked);
+    expect(shell.asked('Marshland').slice(asked)).toEqual([]); // by name: a red says who asked
   }, 15_000);
 });
 

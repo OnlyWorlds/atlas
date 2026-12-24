@@ -296,6 +296,48 @@ export function rewriteOwLinks(text: string, fn: (link: OwLink) => OwLinkRewrite
   return out + text.slice(last);
 }
 
+/**
+ * A text as a person reads it, with no address in it: a link stands as its words, a bare address as the
+ * name `nameAt` has for its id (as written). Each stretch between two links is walked once.
+ */
+export function withoutAddresses(text: string, nameAt: (id: string) => string): string {
+  let out = '';
+  let last = 0;
+  for (const l of findOwLinks(text)) {
+    let [from, to, words] = [l.start, l.end, ''];
+    if (text.slice(l.start - 2, l.start) === '](' && text[l.end] === ')') {
+      let at = l.start - 3;
+      while (at >= last && (text[at] !== '[' || text[at - 1] === '\\')) at--;
+      if (at >= last) [from, to, words] = [at, l.end + 1, text.slice(at + 1, l.start - 2).replace(/\\([\\[\]])/g, '$1')];
+    }
+    out += text.slice(last, from) + (words || nameAt(l.idAsWritten));
+    last = to;
+  }
+  return out + text.slice(last);
+}
+
+/** The first `length` characters of a text; an address cut in two at their end is left out with its link's words. */
+export function headWithoutHalfAddress(text: string, length: number): string {
+  if (text.length <= length) return text;
+  const head = text.slice(0, length);
+  const at = head.lastIndexOf(OW_TEXT_PREFIX);
+  if (at < length - 200 || /[\s)]/.test(head.slice(at))) return head;
+  const words = head.slice(at - 2, at) === '](' ? head.lastIndexOf('[', at) : -1;
+  return head.slice(0, words >= 0 ? words : at);
+}
+
+/** The place to begin a text at, `at` or a little before it, so that no address and no link's words are cut in two. */
+export function startOutsideAddress(text: string, at: number): number {
+  const address = text.lastIndexOf(OW_TEXT_PREFIX, at);
+  let start = address >= 0 && at - address < 200 && !/[\s)]/.test(text.slice(address, at)) ? address : at;
+  const words = text.indexOf('](', Math.max(0, start - 2));
+  if (words >= 0 && words - start < 200 && !text.slice(start, words).includes('[')) {
+    const open = text.lastIndexOf('[', start);
+    if (open >= 0 && start - open < 200) start = open;
+  }
+  return start;
+}
+
 /** Index of the first address prefix in any case (a paste in capitals is refused for its case, not missed). */
 function indexOfPrefixAnyCase(text: string): number {
   const m = /ow:\/\/|https:\/\/www\.onlyworlds\.com\/w\//i.exec(text);

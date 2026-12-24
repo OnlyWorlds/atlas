@@ -52,6 +52,7 @@ import { settleIfLandingFailed } from './landing-failed';
 import { openAgainAfterFailedRead } from './read-back';
 import { applyImportPlan, type ApplyProgress, type ApplyResult } from '../import/apply-import-plan';
 import { addToWorld, holdsDates, type WorldAdded } from '../import/add-to';
+import { takeInto } from '../import/take-new';
 import type { ImportPlan } from '../import/types';
 import type { WorldRegistryEntry, PerElementFailure, WorldMeta } from '../core/types';
 import { atlasProducer, importedProducer } from '../core/provenance';
@@ -945,16 +946,20 @@ export async function importIntoActiveWorld(
 ): Promise<ApplyResult> {
   const store = getActiveStore();
   if (!store) throw new PlainError('No world is open to import into. Open one from the sidebar, then try again.');
-  // The world's own block: only what "Add to what's there" found empty. Skip and overwrite leave it alone.
+  // The world's own block: what "Add to what's there" found empty, and what was ticked. Skip and overwrite leave it alone.
   // Before the elements: a world.json that cannot be read stops the import with nothing written.
   let world: WorldAdded | null = null;
-  if (plan.report.worldFilled.length > 0 && plan.worldMeta) {
+  const ticked = plan.takes.find(t => t.type === 'world');
+  let took = takeInto({}, []);
+  if ((plan.report.worldFilled.length > 0 || ticked) && plan.worldMeta) {
     const theirs = plan.worldMeta;
     const worldId = getState().active?.worldId;
     // Asked whatever the plan said of the calendar: one the plan left as yours would come in here if not.
     const dated = holdsDates(await store.listElements());
     await store.writeWorldMetaWith(current => {
       world = addToWorld(current, theirs, dated);
+      took = takeInto(current as unknown as Record<string, unknown>, ticked?.sets ?? []);
+      Object.assign(world.patch, took.patch);
       return Object.keys(world.patch).length > 0 ? world.patch : null;
     });
     if (world && worldId && getActiveStore() === store) patchActiveMeta(worldId, (world as WorldAdded).patch);
@@ -962,9 +967,13 @@ export async function importIntoActiveWorld(
   const applied = await applyImportPlan(store, plan, { onProgress: opts.onProgress });
   if (world) {
     const { filled, left } = world as WorldAdded;
-    applied.worldFilled = filled;
+    const own = { type: 'world' as const, id: '', name: getState().active?.meta?.name ?? '' };
+    const isTaken = (field: string): boolean => took.taken.some(t => t.field === field);
+    applied.worldFilled = filled.filter(f => !isTaken(f));
+    applied.taken.push(...took.taken.map(({ field, text }) => ({ ...own, field, text })));
+    applied.changedSince += took.changed;
     applied.left = [
-      ...left.map(l => ({ type: 'world' as const, id: '', name: getState().active?.meta?.name ?? '', ...l })),
+      ...left.filter(l => !isTaken(l.field)).map(l => ({ ...own, ...l })),
       ...applied.left.filter(l => l.type !== 'world'),
     ];
   }

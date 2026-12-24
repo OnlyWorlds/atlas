@@ -9,6 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import { FakeDirHandle, fakeContentReads } from '../fixtures/fake-fs';
 import { FsFolderStore } from '../../src/store/folder-store-fs';
+import { FolderAwayError } from '../../src/store/folder-store';
 import type { Element } from '../../src/core/types';
 
 const j = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
@@ -274,5 +275,55 @@ describe('unreadableFiles: what an open left out (conv. 176, 2026-10-24)', () =>
     const s = await open(root);
     await s.listElements();
     expect(s.unreadableFiles()).toEqual([]);
+  });
+});
+
+describe('rescanDisk: a folder that is away is no delete', () => {
+  /** The world's folder, whose disk can be pulled after so many more answers: then nothing on it is found. */
+  function onADisk(): { root: FakeDirHandle; pull(after?: number): void; plug(): void } {
+    let left = Infinity;
+    const gone = () => Object.assign(new Error('A requested file or directory could not be found'), { name: 'NotFoundError' });
+    const under = (h: any): any => new Proxy(h, {
+      get(target, key) {
+        const v = target[key];
+        if (typeof v !== 'function') return v;
+        if (key === 'getDirectoryHandle' || key === 'getFileHandle') return async (...a: unknown[]) => { if (left-- <= 0) throw gone(); return under(await v.apply(target, a)); };
+        if (key === 'getFile') return async () => { if (left-- <= 0) throw gone(); return v.apply(target); };
+        if (key === 'values' || key === 'entries') return async function* () { if (left-- <= 0) throw gone(); for await (const e of v.apply(target)) yield key === 'values' ? under(e) : [e[0], under(e[1])]; };
+        return v.bind(target);
+      },
+    });
+    return { root: under(world()), pull: (after = 0) => { left = after; }, plug: () => { left = Infinity; } };
+  }
+
+  it('pulled before the pass or at any step inside it, the pass ends with every element kept, and the next one is quiet', async () => {
+    let refused = 0;
+    for (let after = 0; after <= 80; after++) {
+      const disk = onADisk();
+      const s = await open(disk.root);
+      const [ada] = [await s.createElement('character', { name: 'Ada' }), await s.createElement('character', { name: 'Bo' }), await s.createElement('character', { name: 'Cy' })];
+      await s.listElements();
+      // One changed by another tool: the pass goes to its file again, after the folder has answered.
+      editOutside(disk.root, ada.id, { description: 'agent' });
+      disk.pull(after);
+      const r = await s.rescanDisk().catch((err: unknown) => { expect(err).toBeInstanceOf(FolderAwayError); refused++; return null; });
+      const first = r ? kinds(r) : [];
+      expect([after, first.filter(k => k !== `changed:${ada.id}`)]).toEqual([after, []]);
+      disk.plug();
+      expect([after, [...new Set([...first, ...kinds(await s.rescanDisk())])]]).toEqual([after, [`changed:${ada.id}`]]);
+      expect((await s.listElements('character')).map(e => e.name).sort()).toEqual(['Ada', 'Bo', 'Cy']);
+      await s.close();
+    }
+    expect(refused).toBeGreaterThan(5);
+  });
+
+  it('a file that is gone from a folder that is there still counts as deleted', async () => {
+    const { root } = onADisk();
+    const s = await open(root);
+    const el = await s.createElement('character', { name: 'Ada' });
+    await s.listElements();
+    const [, , file] = pathOf(root, el.id).split('/');
+    await (await (await root.getDirectoryHandle('elements')).getDirectoryHandle('character')).removeEntry(file);
+    expect(kinds(await s.rescanDisk())).toEqual([`deleted:${el.id}`]);
   });
 });

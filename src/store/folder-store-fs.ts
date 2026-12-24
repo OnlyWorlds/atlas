@@ -82,11 +82,20 @@ import type {
   Zone,
 } from '../core/types';
 import type { FolderStore, ListElementsOptions, RekeyJournal, ApplyServerRecordOpts, DiskChange, RescanResult } from './folder-store';
-import { journalIds, RekeyPendingError } from './folder-store';
+import { FolderAwayError, journalIds, RekeyPendingError } from './folder-store';
 import type { ChartConfig } from '../visualization/timeline/types';
 import { newElementId, newId, nowIso } from './folder-store';
 import { normalizeDiskLinks, denormalizeDiskLinks, type LinkSpelling } from './disk-link-names';
 import { relationFieldsFor } from '../editor/field-schema';
+
+/** One entry read off the world's own folder. Throws `FolderAwayError` when it is not there to answer. */
+async function folderAnswers(root: FileSystemDirectoryHandle): Promise<void> {
+  try {
+    await (root as unknown as { values(): AsyncIterableIterator<unknown> }).values().next();
+  } catch (err) {
+    throw err instanceof Error && (isNotFound(err) || isUnreachableError(err)) ? new FolderAwayError(err) : err;
+  }
+}
 
 /**
  * One file's binding: where it lives and how its link fields are spelled
@@ -136,6 +145,7 @@ import {
   idFromFilename,
   isFileBusyError,
   isNotFound,
+  isUnreachableError,
   listFiles,
   readJson,
   readJsonStrict,
@@ -1291,7 +1301,12 @@ export class FsFolderStore implements FolderStore {
 
   rescanDisk(opts: { full?: boolean } = {}): Promise<RescanResult> {
     if (!this.rescanActive) {
-      this.rescanActive = this.rescanOnce(!!opts.full).finally(() => { this.rescanActive = null; });
+      const root = this.root;
+      this.rescanActive = this.rescanOnce(!!opts.full).catch(async (err: unknown) => {
+        // A disk pulled halfway fails the pass wherever it stood: the folder says whether it was that.
+        if (root && (isNotFound(err) || isUnreachableError(err))) await folderAnswers(root);
+        throw err;
+      }).finally(() => { this.rescanActive = null; });
       return this.rescanActive;
     }
     if (opts.full) this.rescanQueuedFull = true;
@@ -1403,6 +1418,9 @@ export class FsFolderStore implements FolderStore {
     };
     await Promise.all(Array.from({ length: Math.min(INDEX_READ_CONCURRENCY, seen.length) }, statWorker));
     if (!alive()) return { changes: [], skipped: 'closed' };
+    // A folder that is away lists as empty, type by type, and an unplugged disk is no delete: ask the folder
+    // itself before an absence says anything. It throws, and the pass ends with nothing changed.
+    await folderAnswers(root);
 
     // 2. Classify against the index.
     const byPath = new Map<string, Seen>();
@@ -1635,6 +1653,9 @@ export class FsFolderStore implements FolderStore {
           if (copies.length === 1) this.shadowedIds.delete(id);
           return;
         }
+        // Again, for a disk pulled while this pass ran: a throw keeps the element for the next one.
+        await folderAnswers(root);
+        if (!alive()) return;
         const before = this.bodyCache.get(id);
         this.fileIndex.delete(id);
         this.fileStamps.delete(id);
