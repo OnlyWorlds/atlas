@@ -49,6 +49,13 @@ export function isCreatableType(type: ElementType): boolean {
   return CREATE_TYPES.includes(type);
 }
 
+/** Whether Home is on screen with this element's square drawn on it. */
+function homeSquareShows(id: string): boolean {
+  const square = [...document.querySelectorAll<HTMLElement>('.atlas-world-home [data-role="home-grid"] [data-grid-id]')]
+    .find(s => s.getAttribute('data-grid-id') === id);
+  return !!square && !square.closest('[hidden]');
+}
+
 export interface ElementCreateOptions {
   /** Pre-select a type (otherwise defaults to 'character'). */
   initialType?: ElementType;
@@ -483,7 +490,7 @@ export class ElementCreateModal extends BaseModal {
         const willCreateMapInline = this.selected === 'map' && !this.opts.onCreated;
         if (willCreateMapInline) {
           this.hide();
-          const result = await createMapDialog(this.toasts, { initialName: name });
+          const result = await createMapDialog(this.toasts, { initialName: name, pageOpens: !this.opts.suppressNavigate });
           if (!result) return; // user cancelled — no element created
           // afterCreate must fire on this path too (it clears the sidebar
           // search takeover) — only onCreated is deliberately skipped here,
@@ -520,11 +527,12 @@ export class ElementCreateModal extends BaseModal {
         }
         // Charts-context callers toast their own, more specific confirmation
         // ("Created X at 60" + peek) — a second generic toast here doubles it.
+        // Nor where the person sees what they made (1.129.0): its own page opens, or its square stands on the
+        // Home they are on. There only what the toast adds is said: the mentions waiting to be linked.
         if (!this.opts.temporalContext && !this.opts.suppressToast) {
-          this.toasts.success(createdToastText(
-            this.selected, el.name,
-            findUnlinkedMentions(el, getState().data.elements),
-          ));
+          const mentions = findUnlinkedMentions(el, getState().data.elements);
+          const seen = !this.opts.suppressNavigate || homeSquareShows(el.id);
+          if (!seen || mentions.total > 0) this.toasts.success(createdToastText(this.selected, el.name, mentions));
         }
         this.hide();
         this.opts.onCreated?.(el.id, this.selected);

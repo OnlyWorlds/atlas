@@ -45,11 +45,13 @@ export interface MapModalOptions {
    * DESIGN_MAPS.md §3.5.
    */
   initialLocationId?: string;
+  /** The caller opens the new map's own page: no toast says again what was made (1.129.0). */
+  pageOpens?: boolean;
 }
 
 export function createMapDialog(
   toasts: ToastManager,
-  opts: { initialName?: string; initialLocationId?: string } = {},
+  opts: { initialName?: string; initialLocationId?: string; pageOpens?: boolean } = {},
 ): Promise<MapCreateResult | null> {
   return new Promise((resolve) => {
     const modal = new MapCreateModal(toasts, (result) => {
@@ -61,6 +63,7 @@ export function createMapDialog(
     }, {
       initialName: opts.initialName,
       initialLocationId: opts.initialLocationId,
+      pageOpens: opts.pageOpens,
     });
     modal.open();
   });
@@ -399,7 +402,8 @@ class MapCreateModal extends BaseModal {
 
         const elements = await refreshElementsAfterWrite(store);
 
-        this.toasts.success(isConfigure ? `Updated map "${name}"` : `Created map "${name}"`);
+        // Its own page opens (a world that left the screen meanwhile opens none, so that is still said).
+        if (!(this.opts.pageOpens && elements)) this.toasts.success(isConfigure ? `Updated map "${name}"` : `Created map "${name}"`);
         this.resolved = true;
         // Its world left the screen: the map is not the open world's, so the dialog answers null (it must
         // still answer, a promise waits on it) and no tab opens for it.

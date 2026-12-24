@@ -86,8 +86,8 @@ export const CHANGELOG: ChangelogRelease[] = [
       },
       {
         id: 'new-world-no-toast',
-        title: 'A new world opens without a message over it',
-        body: 'Created and the world\'s name used to come up in the corner, where on a phone it covered the first page\'s Create. The page that opens already says the name.',
+        title: 'No message says what you can already see',
+        body: 'Created and a name used to come up in the corner for each world and element you made, and on a phone it covered the page. It is gone where the new page opens, or its square stands on Home. It still comes where you stay in another room, and when the name already appears in your stories, unlinked.',
         tags: ['layout'],
       },
       {

@@ -274,6 +274,51 @@ for (const tag of ['', ' @firefox']) {
   });
 }
 
+test('no message says what is on the screen: silent where the page opens or the square stands, said where the person stays or it adds something', async ({ page }) => {
+  await newWorld(page);
+  // One look each, right after what was made is seen: a toast leaves by itself, so a waiting look would pass anyway.
+  const toasts = () => page.locator('.ow-toast').allTextContents();
+  const dialog = async (opts: Record<string, unknown>, name: string) => {
+    await page.evaluate(async o => {
+      const { ElementCreateModal } = await import('/src/ui/element-create-modal.ts' as string);
+      const { toastManager } = await import('/src/ui/toast-manager.ts' as string);
+      new ElementCreateModal(toastManager, o).open();
+    }, opts);
+    const modal = page.locator('[data-modal="create-element"]');
+    await modal.locator('input[name="element-name"]').fill(name);
+    await modal.locator('[data-action="create"]').click();
+    await expect(modal).toHaveCount(0);
+  };
+  // Its own page, whatever the type; a Map through its own dialog.
+  await make(page, 'Ada Reed', 'character');
+  expect(await toasts()).toEqual([]);
+  await dialog({ initialType: 'object' }, 'A lantern');
+  await expect(heading(page)).toHaveText('A lantern');
+  expect(await toasts()).toEqual([]);
+  await dialog({ initialType: 'map' }, 'The fen');
+  await page.locator('.atlas-modal-overlay').getByRole('button', { name: /^Create/ }).click();
+  await expect(heading(page)).toHaveText('The fen');
+  expect(await toasts()).toEqual([]);
+  // Home, where its square appears.
+  await page.evaluate(() => { window.location.hash = `#/w/${(window as any).__atlasTestApi.getState().active.worldId}/home`; });
+  await page.locator('[data-role="home-tabs"] [data-tab="picture"]').click();
+  await dialog({ initialType: 'location', suppressNavigate: true }, 'Low Mill');
+  await expect(page.locator('[data-grid-id]').filter({ hasText: 'Low Mill' })).toBeVisible();
+  expect(await toasts()).toEqual([]);
+  // The twins: in another room the person stays there, and hears of it; and a name that stands in a story already.
+  await page.evaluate(() => { window.location.hash = `#/w/${(window as any).__atlasTestApi.getState().active.worldId}/settings`; });
+  await expect(page.locator('.atlas-settings')).toBeVisible();
+  await dialog({ initialType: 'location', suppressNavigate: true }, 'Ferry house');
+  await expect(page.locator('.ow-toast', { hasText: 'Created location: Ferry house' })).toBeVisible();
+  await page.evaluate(async () => {
+    const api = (window as any).__atlasTestApi;
+    await api.getActiveStore().createElement('narrative', { name: 'The flood', supertype: 'Scene', story: 'Bram Tolley stood at the weir.' });
+    api.patchData(await api.getActiveStore().listElements());
+  });
+  await make(page, 'Bram Tolley', 'character');
+  await expect(page.locator('.ow-toast', { hasText: 'Created character: Bram Tolley · appears in 1 narrative, unlinked' })).toBeVisible();
+});
+
 for (const tag of ['', ' @firefox']) {
   test(`nothing slides the page sideways on a phone: a focus or a scroll into a drawer leaves it where it is${tag}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 664 });
