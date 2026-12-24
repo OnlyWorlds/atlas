@@ -237,7 +237,9 @@ describe('the world that is open, its folder not to be reached, picked elsewhere
     shell.fail('Marshland', 'UnreachableError');
     await openPickedWorld(await elsewhere(), toasts);
     document.querySelector<HTMLElement>('.ow-toast-close')!.click();
-    const asked = shell.asked('Marshland').length;
+    // What was on its way at the press may still arrive (a slow runner counted three such); then it is quiet.
+    let asked = -1;
+    while (asked !== shell.asked('Marshland').length) { asked = shell.asked('Marshland').length; await sleep(300); }
     await sleep(3500);
     expect(said()).toEqual([]);
     expect(shell.asked('Marshland').slice(asked)).toEqual([]); // by name: a red says who asked
