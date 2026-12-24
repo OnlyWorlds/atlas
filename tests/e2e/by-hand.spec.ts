@@ -236,12 +236,16 @@ for (const tag of ['', ' @firefox']) {
     await page.evaluate(async () => { const { makeFromSquare } = await import('/src/ui/home-grid-make.ts' as string); await makeFromSquare('character', 'Dov Tolley'); });
     await expect(act(page, 'Place Dov Tolley at Low Mill')).toBeVisible();
     await shot(page, `phone-${browserName}-22-home`);
-    // Right under the squares: nothing above them moved, and what Home says itself comes after it.
+    // Right under the squares: nothing above them moved, and Home does not say the same of him again.
     expect(Math.abs(await top() - stood)).toBeLessThanOrEqual(1);
-    const [squares, line, own] = [await box('[data-role="home-grid"]'), await box('[data-role="guide-note"]'), await box('[data-role="grow-loose"]')];
+    const [squares, line] = [await box('[data-role="home-grid"]'), await box('[data-role="guide-note"]')];
     expect(line.y).toBeGreaterThanOrEqual(squares.y + squares.height);
     expect(line.y).toBeLessThan(squares.y + squares.height + 24);
-    expect(own.y).toBeGreaterThanOrEqual(line.y + line.height);
+    const own = page.locator('[data-role="grow-loose"]');
+    await expect(own).toHaveText("Dov Tolley isn't connected to anything yet.");
+    await expect(own).toBeHidden();
+    await page.locator('.atlas-world-home').evaluate(h => { h.scrollTop = 260; });
+    await shot(page, `phone-${browserName}-23-home-line`);
 
     // Home redraws under it (a sync tick, another tab): the same line, its press still in hand.
     await act(page, 'Place Dov Tolley at Low Mill').focus();
@@ -259,6 +263,14 @@ for (const tag of ['', ' @firefox']) {
     await expect(page.locator('.atlas-home-guide-seat [data-role="guide-note"]')).toBeVisible();
     await page.keyboard.press('Enter');
     await expect(note(page).locator('.atlas-guide-note-line')).toHaveText('Low Mill lists Bram Tolley and Dov Tolley.');
+
+    // Left without one: the offer goes, and Home says it.
+    await page.evaluate(async () => { const { makeFromSquare } = await import('/src/ui/home-grid-make.ts' as string); await makeFromSquare('character', 'The lodger'); });
+    await expect(act(page, 'Place The lodger at Low Mill')).toBeVisible();
+    await expect(own).toBeHidden();
+    await note(page).getByRole('button', { name: 'Leave The lodger without a Location' }).click();
+    await expect(own).toBeVisible();
+    await expect(own).toHaveText("The lodger isn't connected to anything yet.");
   });
 }
 

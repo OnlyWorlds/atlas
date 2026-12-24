@@ -279,7 +279,7 @@ const writeWereThere = (worldId: string, event: string, pair: { character: strin
 function offer(note: EarnedNote, worldId: string, how: { fromAction: boolean; forced: boolean; always?: boolean }): boolean {
   // A note on a page the person has left goes first, as `clear()` removes it: its
   // hashchange has not run yet (a create that navigated), and it must not block this one.
-  if (showing && showing.drawnHash !== window.location.hash) { onPage(showing.node, null); showing = null; }
+  if (showing && showing.drawnHash !== window.location.hash) { const old = showing.node; showing = null; onPage(old, null); }
   if (!how.forced) {
     if (silent(worldId, note.id)) return false;
     const s = loadGuideState();
@@ -341,6 +341,17 @@ function reseat(focus: HTMLElement | null = null): void {
   if (had && node.contains(had)) had.focus({ preventScroll: true });
 }
 
+/**
+ * Home's "<name> isn't connected to anything yet." is left away while an offer of a Location stands for the
+ * same person, and comes back when the offer goes and they are still unconnected (Home draws it, or not).
+ */
+function hushLoose(): void {
+  const offered = showing?.placed && showing.note.id === 'place-offer' ? showing.note.character : null;
+  for (const el of document.querySelectorAll<HTMLElement>('[data-role="grow-loose"]')) {
+    el.hidden = !!offered && el.getAttribute('data-loose-id') === offered;
+  }
+}
+
 /** What in the note has the focus: Home asks before a redraw empties it, and hands it back with the seat. */
 export function guideNoteFocus(): HTMLElement | null {
   const a = document.activeElement;
@@ -351,6 +362,7 @@ export function guideNoteFocus(): HTMLElement | null {
 export function setGuideHomeSeat(el: HTMLElement | null, focus: HTMLElement | null = null): void {
   homeSeat = el;
   reseat(focus);
+  hushLoose();
 }
 
 /** Put `next` where `old` stood, or take `old` away; once a press in flight has landed, since the page may move. */
@@ -359,6 +371,7 @@ function onPage(old: HTMLElement | null, next: HTMLElement | null): void {
     old?.remove();
     // Left again, or replaced, while the press was down: nothing to put there.
     if (next && showing?.node === next) { seat()?.appendChild(next); showing.placed = true; }
+    hushLoose();
   });
 }
 
@@ -392,15 +405,18 @@ function stampLensNote(worldId: string): void {
 /** Leave: the slot empties, then `copy` may speak. */
 function leave(): void {
   if (!showing) return;
-  onPage(showing.node, null);
+  const old = showing.node;
   showing = null;
+  onPage(old, null);
   tryCopy();
 }
 
 /** Leave without letting `copy` take the freed slot (the world closed, the switch went off). */
 function clear(): void {
   pending = null;
-  if (showing) { onPage(showing.node, null); showing = null; }
+  const old = showing?.node;
+  showing = null;
+  if (old) onPage(old, null);
 }
 
 const elementOf = (id: string | undefined): Element | undefined =>

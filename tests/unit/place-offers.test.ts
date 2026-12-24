@@ -277,6 +277,24 @@ describe('Home\'s own seat for the line, on a narrow window', () => {
     expect(drawn.parentElement?.className).toBe('atlas-guide-slot');
   });
 
+  it('Home\'s "isn\'t connected" for the same person is left away while the offer stands, and comes back with the ×; for another person it stays', () => {
+    world();
+    make('location', 'Low Mill');
+    const ada = make('character', 'Ada');
+    const loose = (id: string): HTMLElement => {
+      const p = document.createElement('p');
+      p.setAttribute('data-role', 'grow-loose');
+      p.setAttribute('data-loose-id', id);
+      document.body.appendChild(p);
+      return p;
+    };
+    const [hers, other] = [loose(ada.id), loose('somebody-else')];
+    setGuideHomeSeat(null); // Home drew
+    expect([hers.hidden, other.hidden]).toEqual([true, false]);
+    close();
+    expect([hers.hidden, other.hidden]).toEqual([false, false]);
+  });
+
   it('its twin: at a desk the seat is not used', () => {
     world();
     narrow(1366);
