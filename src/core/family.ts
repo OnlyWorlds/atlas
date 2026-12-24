@@ -224,9 +224,12 @@ export function familyView(elements: readonly Element[], id: string, date: DateW
   }
   const rest = [...groups.values()].map(g => {
     const whose = g.shared.length === 0 ? null : g.shared.every(p => r.byId.has(p)) ? `${g.shared.map(called).join(' and ')}'s` : '';
+    // A parent with no name begins the label as a line begins.
+    const first = r.byId.get(g.shared[0] ?? '');
+    const head = whose && first && !ownName(first) ? nameOrUnnamed(first, { start: true }) : '';
     const say = (n: number): string => sharedLabel(whose, g.others.map(p => p === null ? null : called(p)), n);
     return {
-      label: say(g.sibs.length).replace(/^the unnamed/, 'The unnamed'), half: g.half,
+      label: head + say(g.sibs.length).slice(head.length), half: g.half,
       cards: g.sibs.map(s => card(s.id, `${g.half ? 'half ' : ''}brother or sister, ${say(1)}`, { down: true, marks: siblingMarks(s.id, s.shared) })),
     };
   });

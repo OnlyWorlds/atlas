@@ -61,6 +61,7 @@ describe('one person and everyone one step away', () => {
     expect(rest([parent('j', ['w', 'e']), parent('l', ['e'])])).toEqual([["Josiah's, with Ellen", false, ['Edwin Tarn']]]);
     expect(rest([parent('j', ['w', 'e']), parent('l', ['w', 'e'])])).toEqual([]);
     expect(rest([parent('j', ['w', 'e']), parent(null, ['e'])])).toEqual([["Josiah's child, the other parent not named", false, ['Edwin Tarn']]]);
+    expect(view([...people, person('n', ''), parent('n', ['w', 'e'])], 'w').rest[0].label).toBe("The unnamed character's child, no other parent yet");
     expect(rest([parent('zz', ['w', 'e']), parent('l', ['e'])])).toEqual([['The same parent, not shown here, with Ellen', false, ['Edwin Tarn']]]);
     expect(view([...people, parent('j', ['w', 'e'])], 'w').rest[0].cards[0].say).toBe("Edwin Tarn, brother or sister, Josiah's child, no other parent yet");
   });
