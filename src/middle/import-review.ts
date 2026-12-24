@@ -10,7 +10,7 @@ import type { ApplyResult } from '../import/apply-import-plan';
 import type { ConflictResolution, DroppedLink, ImportReport, LeftAsYours } from '../import/types';
 
 export const CONFLICT_CHOICES: ReadonlyArray<{ value: ConflictResolution; label: string; says: string }> = [
-  { value: 'add', label: "Add to what's there", says: 'Fills what is empty and joins lists. Where both say something, yours stays.' },
+  { value: 'add', label: "Add to what's there", says: 'Fills what is empty and joins lists. Where both say something, yours stays, unless you take the new one.' },
   { value: 'skip', label: 'Keep mine', says: 'Leaves them as they are.' },
   { value: 'overwrite', label: 'Overwrite with imported', says: 'Replaces each field the import has, lists of links too.' },
 ];
@@ -31,7 +31,7 @@ export function fieldInLine(field: string): string {
   return /^[A-Z][A-Z]/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1);
 }
 
-const andList = (xs: readonly string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+export const andList = (xs: readonly string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 /** "2 texts left as yours": texts when every one is, values otherwise; '' when nothing stays against the import. */
 export function leftWords(left: readonly LeftAsYours[]): string {
@@ -44,23 +44,6 @@ export function leftWords(left: readonly LeftAsYours[]): string {
 export function worldFilledWords(filled: readonly string[]): string {
   if (filled.length === 0) return '';
   return `the world's ${andList(filled.map(f => (f === 'image_url' ? 'image' : fieldInLine(f))))} filled in`;
-}
-
-/** One line per element: its name, and the fields of it that stay. */
-export function leftLines(left: readonly LeftAsYours[]): string[] {
-  const byElement = new Map<string, { name: string; fields: string[] }>();
-  for (const l of left) {
-    const key = `${l.type}|${l.id}`;
-    let line = byElement.get(key);
-    if (!line) {
-      line = { name: l.type === 'world' ? (l.name || 'This world') : nameOrUnnamed({ type: l.type, name: l.name }, { start: true }), fields: [] };
-      byElement.set(key, line);
-    }
-    const said = l.type === 'world' && l.field === 'image_url' ? 'image' : fieldInLine(l.field);
-    const why = l.why === 'dates' ? ' (dates here were written without it)' : '';
-    if (!line.fields.includes(said + why)) line.fields.push(said + why);
-  }
-  return [...byElement.values()].map(l => `<bdi>${escapeText(l.name)}</bdi>: ${escapeText(l.fields.join(', '))}`);
 }
 
 /** "a Location", as the review writes a type beside a name. */
@@ -134,7 +117,7 @@ const restHtml = (n: number, action: string): string =>
 /** How many names a list draws before a press asks for the rest. */
 export const FIRST_NAMES = 200;
 
-/** Which of the counts that open into their names stand open. */
+/** Which of the counts that open stand open: what stays as yours into both texts, the links into their names. */
 export interface CountsOpen { left: boolean; dropped: boolean }
 
 function openStatHtml(what: keyof CountsOpen, open: boolean, n: number, words: string): string {
@@ -147,26 +130,41 @@ function openListHtml(what: keyof CountsOpen, lines: readonly string[]): string 
     </ul>`;
 }
 
+/** The row of counts and what stands open under it; the blocks of what stays as yours are mounted into `#imp-left`. */
 export function countsHtml(r: ImportReport, open: CountsOpen): string {
-  const left = leftWords(r.left);
+  return `
+    <div class="atlas-import-preview" aria-live="polite">${countsRowHtml(r, open)}</div>
+    ${hasLeft(r) && open.left ? '<div class="atlas-import-left-open" id="imp-left" data-role="left"></div>' : ''}
+    ${r.droppedLinks.length && open.dropped ? openListHtml('dropped', droppedLines(r.droppedLinks)) : ''}`;
+}
+
+/** Something stays as yours, or would if it were not ticked: the count stands, so its list can be closed again. */
+const hasLeft = (r: ImportReport): boolean => r.left.length + r.taken.length > 0;
+
+/** The counts themselves, drawn anew with each tick. */
+export function countsRowHtml(r: ImportReport, open: CountsOpen): string {
+  const left = leftWords(r.left) || `0 ${r.taken.every(l => l.text) ? 'texts' : 'values'} left as yours`;
   const things = r.skippedNew === 1 ? '1 new thing' : `${r.skippedNew} new things`;
   const world = worldFilledWords(r.worldFilled);
   return `
-    <div class="atlas-import-preview">
       <span class="atlas-import-stat"><b>${r.created}</b> create</span>
       ${r.added ? `<span class="atlas-import-stat"><b>${r.added}</b> added to</span>` : ''}
       ${r.updated ? `<span class="atlas-import-stat"><b>${r.updated}</b> update</span>` : ''}
       ${world ? `<span class="atlas-import-stat">${escapeText(world)}</span>` : ''}
       ${r.unchanged ? `<span class="atlas-import-stat is-dim"><b>${r.unchanged}</b> unchanged</span>` : ''}
       ${r.skipped ? `<span class="atlas-import-stat is-dim"><b>${r.skipped}</b> skip${r.skippedNew ? `, with ${things} in ${r.skipped === 1 ? 'it' : 'them'}` : ''}</span>` : ''}
-      ${left ? openStatHtml('left', open.left, r.left.length, left.replace(/^\d+ /, '')) : ''}
+      ${r.taken.length ? `<span class="atlas-import-stat"><b>${r.taken.length}</b> new taken</span>` : ''}
+      ${hasLeft(r) ? openStatHtml('left', open.left, r.left.length, left.replace(/^\d+ /, '')) : ''}
       ${r.invalidRecords ? `<span class="atlas-import-stat is-warn"><b>${r.invalidRecords}</b> invalid</span>` : ''}
       ${r.repeatedIds.length ? `<span class="atlas-import-stat is-warn" data-role="repeated-ids" title="${r.repeatedIds.length === 1 ? 'A record carries the same id as an earlier record in this import. It is kept as an element of its own with a new id, so no text is lost.' : 'Records carry the same id as an earlier record in this import. Each is kept as an element of its own with a new id, so no text is lost.'}">${r.repeatedIds.length === 1 ? '1 repeated id · given a new id' : `${r.repeatedIds.length} repeated ids · each given a new id`}</span>` : ''}
-      ${r.droppedLinks.length ? openStatHtml('dropped', open.dropped, r.droppedLinks.length, `link${r.droppedLinks.length === 1 ? '' : 's'} dropped`) : ''}
-    </div>
-    ${left && open.left ? openListHtml('left', leftLines(r.left)) : ''}
-    ${r.droppedLinks.length && open.dropped ? openListHtml('dropped', droppedLines(r.droppedLinks)) : ''}`;
+      ${r.droppedLinks.length ? openStatHtml('dropped', open.dropped, r.droppedLinks.length, `link${r.droppedLinks.length === 1 ? '' : 's'} dropped`) : ''}`;
 }
+
+/** The press's own words: what is taken in place of yours is said on it. */
+export const takeWords = (r: ImportReport): string => (r.taken.length ? ` and take ${r.taken.length} new` : '');
+
+/** What was ticked and stayed all the same: the tick was for a text that is another one now. */
+const changedWords = (n: number): string => (n ? ` (${n} changed after you ticked ${n === 1 ? 'it' : 'them'})` : '');
 
 /**
  * The merge's result line after its world: "1 created, 1 added to, 1 text left as yours". It counts what
@@ -181,6 +179,7 @@ export function mergedWords(r: ImportReport, applied: ApplyResult): string {
   const out = r.unsure.length + r.closed.length + r.marked.filter(m => !m.elsewhere).length;
   if (out) bits.push(`${out} left out`);
   if (applied.worldFilled.length) bits.push(worldFilledWords(applied.worldFilled));
-  if (applied.left.length) bits.push(leftWords(applied.left));
+  if (applied.taken.length) bits.push(`${applied.taken.length} new taken`);
+  if (applied.left.length) bits.push(leftWords(applied.left) + changedWords(applied.changedSince));
   return bits.join(', ');
 }

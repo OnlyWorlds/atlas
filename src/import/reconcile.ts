@@ -15,7 +15,7 @@
  * Matching (convention #83): by uuid id first (only when names agree — a bare
  * uuid collision between unrelated elements must NOT clobber), then normalized
  * name+type. Matched elements skip (default), overwrite, or take what they
- * lack (`add`, whose rule is add-to.ts) per options.
+ * lack (`add`, whose rule is add-to.ts, and take-new.ts for what is ticked) per options.
  *
  * Several records of one name (six chats in one paste): on `add` and `skip` a
  * later record with no id of its own belongs to the held element the first one
@@ -62,6 +62,7 @@ import { ALL_ELEMENT_TYPES, type Element, type ElementType, type WorldMeta } fro
 import { isUuid, keyNT, normName, normalizeRecord } from './normalize';
 import { metaList } from '../core/meta-list';
 import { addTo, addToWorld, countsOtherwise, holdsDates, isEmptyValue, newThings, type LeftField } from './add-to';
+import { differsOf, isTicked, takesOf, worldDiffers, type LeavingRecord } from './take-new';
 import type { DroppedLink, ImportPlan, ImportReport, LinkFate, ParseResult, RawRecord, ReconcileOptions } from './types';
 
 const ALL_ELEMENT_TYPES_SET = new Set<string>(ALL_ELEMENT_TYPES);
@@ -98,6 +99,7 @@ export function reconcile(
     added: 0,
     unchanged: 0,
     left: [],
+    taken: [],
     worldFilled: [],
     worldClosed: false,
     closed: [],
@@ -113,7 +115,7 @@ export function reconcile(
     repeatedIds: [],
   };
 
-  const plan: ImportPlan = { creates: [], updates: [], skips: [], adds: [], outcomes: new Map(), onConflict, report };
+  const plan: ImportPlan = { creates: [], updates: [], skips: [], adds: [], differs: [], takes: [], outcomes: new Map(), onConflict, report };
   if (!parsed.ok) return plan;
 
   // --- existing lookups ---
@@ -402,7 +404,10 @@ export function reconcile(
   // The parents as the world will hold them: a held element's own (or what this import already gave it),
   // else the one its new record names.
   const madeById = new Map(incoming.filter(inc => inc.action === 'insert').map(inc => [inc.finalId, inc]));
+  const takenParents = new Map<string, unknown>(); // by element and field: the parents that were ticked
   const parentOf = (id: string, rel: RelationField): unknown => {
+    const taken = takenParents.get(`${id}|${rel.diskField}`);
+    if (taken !== undefined) return taken;
     const held = grown.get(id) ?? existingById.get(id);
     if (held) return held[rel.diskField];
     const made = madeById.get(id);
@@ -420,6 +425,7 @@ export function reconcile(
 
   /** The records of an `add` that bring or leave something. */
   const saying: ImportPlan['adds'] = [];
+  const leaving: LeavingRecord[] = [];
   const leftSaid = new Set<string>();
   const closedIds = new Set<string>();
   const close = (inc: Incoming, held: Element): void => {
@@ -498,6 +504,7 @@ export function reconcile(
         continue;
       }
       const name = held.name || inc.name;
+      if (added.left.length > 0) leaving.push({ raw: inc.raw, id: inc.targetId, theirs, left: added.left, loops: kept, lost, mark });
       for (const l of added.left) {
         // One field of mine that stays is one, however many records say something else there.
         const key = `${inc.targetId}|${l.field}`;
@@ -535,6 +542,50 @@ export function reconcile(
   // With each element that takes something go all its records, also one that only leaves: the write
   // measures them again. An element nothing comes in for is not in the plan.
   plan.adds = saying.filter(a => addedIds.has(a.id));
+  // What was ticked comes after all of that and changes none of it: what an add fills and joins is the same
+  // with a tick as without.
+  plan.differs = differsOf(report.left, leaving, id => existingById.get(id)!, id => grown.get(id) ?? existingById.get(id)!, opts.viewOnly === true);
+  const parents: Array<{ d: ImportPlan['differs'][number]; rel: RelationField }> = [];
+  for (const d of plan.differs) {
+    d.ticked = d.taken = isTicked(d, opts.ticks);
+    if (!d.taken || d.type === 'world') continue;
+    const rel = parentLinks(d.type).find(r => r.diskField === d.fields[0].field);
+    if (!rel) continue;
+    takenParents.set(`${d.id}|${rel.diskField}`, d.fields[0].theirs);
+    parents.push({ d, rel });
+  }
+  // A parent that leads back to the element itself is not taken; giving one up may close another loop, so until none is left.
+  for (let again = parents.length > 0; again;) {
+    again = false;
+    for (const { d, rel } of parents) {
+      if (!d.taken || !closesLoop(d.id, rel, d.fields[0].theirs as string)) continue;
+      d.taken = false;
+      takenParents.delete(`${d.id}|${rel.diskField}`);
+      again = true;
+    }
+  }
+  const takenFields = new Map<string, Set<string>>();
+  const takenFrom = new Map<RawRecord, string[]>();
+  for (const d of plan.differs) {
+    if (!d.taken) continue;
+    const of = takenFields.get(d.id) ?? new Set<string>();
+    takenFields.set(d.id, of);
+    for (const f of d.fields) of.add(f.field);
+    takenFrom.set(d.from, [...takenFrom.get(d.from) ?? [], ...d.fields.map(f => f.field)]);
+    addedIds.add(d.id);
+    datesComeIn ||= holdsDates([{ ...Object.fromEntries(d.fields.map(f => [f.field, f.theirs])), type: d.type } as unknown as Element]);
+  }
+  if (takenFields.size > 0) {
+    const isTaken = (l: { id: string; field: string }): boolean => takenFields.get(l.id)?.has(l.field) === true;
+    report.taken = report.left.filter(isTaken);
+    report.left = report.left.filter(l => !isTaken(l));
+    for (const [raw, o] of plan.outcomes) {
+      if (o.action !== 'add' || !takenFields.has(o.id)) continue;
+      const mine = takenFrom.get(raw) ?? [];
+      const passed = o.added!.left.map(l => l.field).filter(field => isTaken({ id: o.id, field }) && !mine.includes(field));
+      plan.outcomes.set(raw, { ...o, added: { ...o.added!, left: o.added!.left.filter(l => !isTaken({ id: o.id, field: l.field })) }, ...(mine.length ? { taken: mine } : {}), ...(passed.length ? { passed } : {}) });
+    }
+  }
   report.skipped = skippedIds.size;
   report.added = addedIds.size;
   report.unchanged = [...unchangedIds].filter(id => !addedIds.has(id) && !closedIds.has(id) && !markedIds.has(id)).length;
@@ -558,9 +609,15 @@ export function reconcile(
     if (opts.mayChangeWorld === false) report.worldClosed = world.filled.length + world.left.length > 0;
     else {
       report.worldFilled = world.filled;
-      for (const l of world.left) report.left.push({ type: 'world', id: '', name: opts.existingWorld.name ?? '', ...l });
+      const lines = worldDiffers(world.left, opts.existingWorld, plan.worldMeta, parsed.world!, opts.viewOnly === true);
+      world.left.forEach((l, i) => {
+        lines[i].ticked = lines[i].taken = isTicked(lines[i], opts.ticks);
+        (lines[i].taken ? report.taken : report.left).push({ type: 'world', id: '', name: opts.existingWorld!.name ?? '', ...l });
+      });
+      plan.differs.push(...lines);
     }
   }
+  plan.takes = takesOf(plan.differs);
 
   return plan;
 }

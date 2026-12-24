@@ -9,6 +9,7 @@
 import type { Element, ElementType, WorldMeta } from '../core/types';
 import type { RelationField } from '../editor/field-schema';
 import type { Added, LeftField } from './add-to';
+import type { Differ, Take, Ticks } from './take-new';
 
 /** A raw element record from a parsed import (bare/disk-ish field shape). */
 export type RawRecord = Record<string, unknown>;
@@ -73,6 +74,10 @@ export interface ReconcileOptions {
   mayChange?: (held: Element) => boolean;
   /** False when this person may not change the world's own block. Default true. */
   mayChangeWorld?: boolean;
+  /** `add`: what the person ticked to take instead of theirs (`take-new.ts`). Without one the plan is what it is with none. */
+  ticks?: Ticks;
+  /** The world is only viewed: nothing in it may be ticked. */
+  viewOnly?: boolean;
 }
 
 /** Something an `add` leaves as it is, because the import says something else there. */
@@ -98,6 +103,10 @@ export interface RecordOutcome {
   id: string;
   /** On `add` and `skip`: what the import brings that the held element does not have, and where the two differ. */
   added?: Omit<Added, 'patch'>;
+  /** Fields where the new value of this record is taken instead of the held one. */
+  taken?: string[];
+  /** Fields where another record's is taken, and this one says something else. */
+  passed?: string[];
 }
 
 export interface DroppedLink {
@@ -141,6 +150,8 @@ export interface ImportReport {
   unchanged: number;
   /** `add`: what stays as it is although the import says something else. */
   left: LeftAsYours[];
+  /** `add`: what was ticked, so that the import's comes in instead. */
+  taken: LeftAsYours[];
   /** `add`: the parts of the world's own block that were empty and are filled. */
   worldFilled: string[];
   /** `add`: the import says something of the world's own block, which this person may not change. */
@@ -183,6 +194,10 @@ export interface ImportPlan {
    * carried that did not come through the reading (a word for a date, a link that stays out).
    */
   adds: Array<{ type: ElementType; id: string; name: string; incoming: RawRecord; kept: LeftField[]; lost: string[] }>;
+  /** `add`: where both say something else, a line each in the import's order, ticked or not (`take-new.ts`). */
+  differs: Differ[];
+  /** `add`: of those, what is taken, by element. The review counts these and the applier writes these. */
+  takes: Take[];
   /** By the parsed record itself: what happens to it. A record left out as invalid is not in it. */
   outcomes: Map<RawRecord, RecordOutcome>;
   /** Where a link value of a parsed record goes, by the same rule the plan was made with. */

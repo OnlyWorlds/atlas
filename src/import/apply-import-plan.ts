@@ -15,6 +15,7 @@
  */
 
 import { addTo, type LeftField } from './add-to';
+import { takeInto, type Differ, type Taken } from './take-new';
 import type { FolderStore } from '../store/folder-store';
 import type { ElementType, PerElementFailure } from '../core/types';
 import { relationFieldsFor } from '../editor/field-schema';
@@ -37,6 +38,10 @@ export interface ApplyResult {
   skipped: number;
   /** What stayed as it was although the import said something else, as the write found it. */
   left: LeftAsYours[];
+  /** What was ticked and taken. */
+  taken: LeftAsYours[];
+  /** Of `left`: how many were ticked, and stayed because they say something else since the review. */
+  changedSince: number;
   /** The parts of the world's own block that were filled (`importIntoActiveWorld`). */
   worldFilled: string[];
   /** Links into elements that were here, left out because the new element they name could not be saved. */
@@ -68,17 +73,21 @@ export async function applyImportPlan(
   let skipped = plan.report.skipped;
   const addedTo = new Set<string>();
   // The elements the plan adds to are measured again below; what it says of the others stands.
-  const measured = new Set(plan.adds.map(a => a.id));
+  const added = new Set(plan.adds.map(a => a.id));
+  const takes = plan.takes.filter(t => t.type !== 'world'); // the world's own: `importIntoActiveWorld`
+  const measured = new Set([...added, ...takes.map(t => t.id)]);
   const failed = new Set<string>();
-  const left = plan.report.left.filter(l => l.type === 'world' || !measured.has(l.id));
+  let left = plan.report.left.filter(l => l.type === 'world' || !added.has(l.id));
   const leftSaid = new Set<string>();
+  const taken: LeftAsYours[] = [];
+  let changedSince = 0;
   const leave = (type: LeftAsYours['type'], id: string, name: string, fields: readonly LeftField[]): void => {
     for (const f of fields) {
       if (!leftSaid.has(`${id}|${f.field}`)) left.push({ type, id, name, ...f });
       leftSaid.add(`${id}|${f.field}`);
     }
   };
-  const total = plan.creates.length + plan.updates.length + plan.adds.length;
+  const total = plan.creates.length + plan.updates.length + plan.adds.length + takes.length;
   let done = 0;
 
   // Snapshot existing ids once — routes a create-over-existing to update without
@@ -158,8 +167,35 @@ export async function applyImportPlan(
     opts.onProgress?.({ done: ++done, total, phase: 'update' });
   }
 
+  // After the adds, so each of them is measured against the element as it was, as the review did.
+  for (const t of takes) {
+    try {
+      if (failed.has(t.id)) continue;
+      const kept: Differ[] = [];
+      const sets = t.sets.filter(s => {
+        const { lost } = saveable(t.type as ElementType, t.id, Object.fromEntries(s.fields.map(f => [f.field, f.theirs])));
+        if (lost.length > 0) kept.push(s);
+        return lost.length === 0;
+      });
+      const r = await takeNew(store, t.id, sets);
+      if (r.taken.length > 0) addedTo.add(t.id);
+      const stays = [...r.stayed, ...kept.flatMap(s => s.fields)].map(({ field, text }) => ({ field, text }));
+      const staying = new Set(stays.map(f => f.field));
+      const moved = new Set(t.sets.flatMap(s => s.fields.map(f => f.field)).filter(f => !staying.has(f)));
+      left = left.filter(l => l.id !== t.id || !moved.has(l.field));
+      leave(t.type, t.id, t.name, stays);
+      for (const { field, text } of r.taken) taken.push({ type: t.type, id: t.id, name: t.name, field, text });
+      changedSince += r.changed;
+    } catch (err) {
+      if (opts.stopOnQuota && isQuota(err)) throw err;
+      failed.add(t.id);
+      failures.push({ element_id: t.id, type: t.type as ElementType, operation: 'update', message: errMsg(err), ...errName(err) });
+    }
+    opts.onProgress?.({ done: ++done, total, phase: 'update' });
+  }
+
   const unchanged = plan.report.unchanged + [...measured].filter(id => !addedTo.has(id) && !failed.has(id)).length;
-  return { created, updated, added: addedTo.size, unchanged, skipped, left, worldFilled: [], unlinked: unlinked.size, failures };
+  return { created, updated, added: addedTo.size, unchanged, skipped, left, taken, changedSince, worldFilled: [], unlinked: unlinked.size, failures };
 }
 
 /**
@@ -177,6 +213,18 @@ async function addInto(store: FolderStore, id: string, incoming: RawRecord, lost
   });
   if (!after) throw new Error(`element ${id} not found`);
   return { wrote, left };
+}
+
+/** Take what was ticked for one held element, against its file as it is inside the write; nothing to take writes nothing. */
+async function takeNew(store: FolderStore, id: string, sets: readonly Differ[]): Promise<Taken> {
+  let out = takeInto({}, []);
+  if (sets.length === 0) return out;
+  const after = await store.updateElementWith(id, onDisk => {
+    out = takeInto(onDisk as unknown as RawRecord, sets);
+    return out.taken.length > 0 ? out.patch : null;
+  });
+  if (!after) throw new Error(`element ${id} not found`);
+  return out;
 }
 
 function stripId(data: RawRecord): RawRecord {

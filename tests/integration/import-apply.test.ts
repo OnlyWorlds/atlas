@@ -142,6 +142,8 @@ describe('applyImportPlan — idempotency + resilience', () => {
       updates: [{ type: 'character' as ElementType, id: 'missing-id', patch: { description: 'x' } }],
       skips: [],
       adds: [],
+      differs: [],
+      takes: [],
       outcomes: new Map(),
       report: {
         created: 0,
@@ -150,6 +152,7 @@ describe('applyImportPlan — idempotency + resilience', () => {
         added: 0,
         unchanged: 0,
         left: [],
+        taken: [],
         worldFilled: [],
         worldClosed: false,
         closed: [],

@@ -101,7 +101,7 @@ for (const tag of ['', ' @firefox']) {
     await expect(page.locator('.atlas-import-preview')).toContainText('1 create');
     await expect(page.locator('.atlas-import-preview')).toContainText('1 added to');
     await page.click('[data-action="left"]');
-    await expect(page.locator('[data-role="left"]')).toHaveText('Anselm Rook: background');
+    await expect(page.locator('[data-role="left"] .atlas-import-pair-head')).toHaveText('Anselm Rook: background');
     await page.click('[data-action="import"]');
     await expect(page.locator('.ow-toast', { hasText: '1 created, 1 added to, 1 text left as yours' })).toBeVisible();
 

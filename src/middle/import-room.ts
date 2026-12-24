@@ -28,6 +28,7 @@ import { polymorphicPairFor, sectionsFor } from '../editor/field-schema';
 import { buildWorldExport } from '../import/export-world';
 import { SEVERAL_BLOCKS_LINE, holdsSeveralBlocks, jsonFaultAdvice, jsonTextOf, parsePayload } from '../import/parse';
 import { reconcile } from '../import/reconcile';
+import { tickFor, type Differ, type Tick } from '../import/take-new';
 import type { ConflictResolution, ImportPlan, ParseResult, ValidationIssue } from '../import/types';
 import { generateFixPrompt, validatePayload } from '../import/validate';
 import { findWorldByOwIdentity, saveRegistry, updateWorldEntry } from '../registry/registry';
@@ -50,9 +51,10 @@ import { filesWhereOf } from '../core/browser-worlds';
 import { forPointer } from '../core/pointer';
 import { appWords } from '../core/app-words';
 import { buildNamesIndex } from '../import/names-index';
-import { mountImportNames, nothingOpen, type NamesOpen } from './import-names';
+import { mountImportNames, namesById, nothingOpen, type NamesOpen } from './import-names';
+import { mountPairs, noPairsOpen, type PairsOpen, type PairsView } from './import-pairs';
 import { addToHtml, worldsToAddTo } from './import-into';
-import { conflictHtml, countsHtml, droppedLines, droppedWords, FIRST_NAMES, FIRST_SAID, leftLines, mergedWords, saidHtml, saidLines, type CountsOpen } from './import-review';
+import { conflictHtml, countsHtml, countsRowHtml, droppedLines, droppedWords, FIRST_NAMES, FIRST_SAID, mergedWords, saidHtml, saidLines, takeWords, type CountsOpen } from './import-review';
 
 type Mode = 'new' | 'merge';
 const NO_ELEMENTS: Element[] = [];
@@ -362,6 +364,10 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   let countsOpen: CountsOpen = { left: false, dropped: false };
   /** The types and names the person opened in the review. */
   let namesOpen: NamesOpen = nothingOpen();
+  /** What the person ticked to take instead of theirs, for this text alone; every plan is made with it. */
+  let ticks = new Map<string, Tick>();
+  /** Which of the texts beside a tick stand open whole. */
+  let pairsOpen: PairsOpen = noPairsOpen();
   let worldName = '';
   /** The person wrote a name: no import puts another in its place. */
   let nameTyped = false;
@@ -465,6 +471,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     conflict = 'add';
     countsOpen = { left: false, dropped: false };
     namesOpen = nothingOpen();
+    ticks = new Map();
+    pairsOpen = noPairsOpen();
     if (!nameTyped) worldName = nameFor(result);
     takeAddInto();
     renderReview();
@@ -567,8 +575,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const sameWorld = mode === 'merge' && !!activeWorld() && idMatchWorld()?.id === activeWorld()!.worldId;
     const entry = getState().registry.worlds.find(w => w.id === activeWorld()?.worldId);
     // A view-only world takes no merge at all, and the review says that by itself.
-    const seat = mode === 'merge' && !entryIsViewOnly(entry ?? null) ? { mayChange: (held: Element) => mayChange(entry, held), mayChangeWorld: mayChangeWorld(entry) } : {};
-    const plan = reconcile(parsed!, existing, { onConflict: onConflictNow, matchByName: true, sameWorld, existingWorld: mode === 'merge' ? activeWorld()?.meta ?? undefined : undefined, ...seat });
+    const seat = mode === 'merge' && !entryIsViewOnly(entry ?? null) ? { mayChange: (held: Element) => mayChange(entry, held), mayChangeWorld: mayChangeWorld(entry) } : { viewOnly: mode === 'merge' };
+    const plan = reconcile(parsed!, existing, { onConflict: onConflictNow, matchByName: true, sameWorld, existingWorld: mode === 'merge' ? activeWorld()?.meta ?? undefined : undefined, ticks, ...seat });
     if (mode === 'new') {
       // The editable world name wins over the file's.
       plan.worldMeta = { ...(plan.worldMeta ?? {}), name: worldName.trim() || 'Imported world' };
@@ -597,6 +605,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const opening = !aw && addIntoOpening;
     const reading = mode === 'merge' && mergeTargetIsActive && !!getState().data.loading;
     const plan = buildPlan();
+    // A tick beside a text that is another one now has fallen: it does not come back with the old text.
+    for (const d of plan.differs) if (!d.ticked) ticks.delete(d.key);
     const issues = validatePayload(parsed, mode === 'merge' && mergeTargetIsActive ? activeElements() : [],
       record => (plan.outcomes.get(record)?.action ?? 'insert') === 'insert');
     const r = plan.report;
@@ -646,24 +656,65 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
           ` : `
           <p class="atlas-import-subnote"><span class="material-symbols-outlined">info</span> <span>Opens <bdi>${escapeText(mergeTargetName)}</bdi> and brings in what it does not have yet. What it already has stays as it is; to add to that, open <bdi>${escapeText(mergeTargetName)}</bdi> from the sidebar first, and this import comes along.</span></p>
           `}
-          ${saidHtml(r, choiceNow())}
+          <div class="atlas-import-slot" data-role="said-slot">${saidHtml(r, choiceNow())}</div>
 
           ${mergeTargetViewOnly ? `
           <p class="atlas-import-subnote is-warn"><span class="material-symbols-outlined">visibility</span> <span><bdi>${escapeText(mergeTargetName)}</bdi> is view-only. Nothing can be written into it, so import as a separate copy instead.</span></p>
           ` : ''}
           <button type="button" class="atlas-btn-primary" data-action="import" ${importing || opening || reading || mergeTargetViewOnly ? 'disabled' : ''}>
-            ${importing ? 'Importing…' : (mode === 'new' ? 'Create world' : `Merge into <bdi>${escapeText(mergeTargetName)}</bdi>`)}
+            ${importing ? 'Importing…' : (mode === 'new' ? 'Create world' : mergeWords(plan, mergeTargetName))}
           </button>
-          ${importing ? `<div class="atlas-import-progress" data-role="import-progress"><div class="atlas-import-progress-fill"></div><span class="atlas-import-progress-label">Writing 0 / ${r.created + r.updated + plan.adds.length}</span></div>` : ''}
+          ${importing ? `<div class="atlas-import-progress" data-role="import-progress"><div class="atlas-import-progress-fill"></div><span class="atlas-import-progress-label">Writing 0 / ${r.created + r.updated + plan.adds.length + plan.takes.length}</span></div>` : ''}
       </div>
     `;
-    const existing = mode === 'merge' && mergeTargetIsActive ? activeElements() : NO_ELEMENTS;
-    mountImportNames(reviewMount.querySelector<HTMLElement>('[data-role="names"]')!, {
-      index: buildNamesIndex(parsed, plan, existing), plan, existing, open: namesOpen,
-      merging: mode === 'merge' && mergeTargetIsActive, worldRead: accuratePreview,
+    drawNames(plan);
+    const pairsHost = reviewMount.querySelector<HTMLElement>('#imp-left');
+    pairs = pairsHost && mountPairs(pairsHost, {
+      plan, open: pairsOpen, disabled: importing, onTick: tick,
+      nameOf: namesById(buildNamesIndex(parsed, plan), plan, activeElements()),
     });
     wireReview(issues, plan);
     refocus();
+  }
+
+  const mergeWords = (plan: ImportPlan, target: string): string => `Merge into <bdi>${escapeText(target)}</bdi>${takeWords(plan.report)}`;
+
+  function drawNames(plan: ImportPlan): void {
+    const existing = mode === 'merge' && openIsTarget() ? activeElements() : NO_ELEMENTS;
+    const was = reviewMount.querySelector<HTMLElement>('[data-role="names"]')!;
+    const host = was.cloneNode(false) as HTMLElement; // the listeners of an earlier drawing go with it
+    was.replaceWith(host);
+    mountImportNames(host, {
+      index: buildNamesIndex(parsed!, plan, existing), plan, existing, open: namesOpen,
+      merging: mode === 'merge' && openIsTarget(), worldRead: mode !== 'merge' || openIsTarget(),
+    });
+  }
+
+  let pairs: PairsView | null = null;
+  /** A tick makes the plan anew, and what the review says of it; the blocks stay as they stand, the keyboard with them. */
+  function tick(lines: readonly Differ[], on: boolean): void {
+    if (!parsed || importing) return;
+    for (const d of lines) { if (on) ticks.set(d.key, tickFor(d)); else ticks.delete(d.key); }
+    const plan = buildPlan();
+    reviewMount.querySelector('.atlas-import-preview')!.innerHTML = countsRowHtml(plan.report, countsOpen);
+    reviewMount.querySelector('[data-role="said-slot"]')!.innerHTML = saidHtml(plan.report, choiceNow());
+    reviewMount.querySelector('[data-action="import"]')!.innerHTML = mergeWords(plan, idMatchWorld()?.name ?? activeWorld()?.meta?.name ?? 'the current world');
+    drawNames(plan);
+    pairs?.follow(plan);
+    wireCounts(plan);
+  }
+
+  /** The presses of the parts a tick draws anew. */
+  function wireCounts(plan: ImportPlan): void {
+    for (const what of ['left', 'dropped'] as const) {
+      reviewMount.querySelector<HTMLButtonElement>(`[data-action="${what}"]`)?.addEventListener('click', () => { countsOpen[what] = !countsOpen[what]; renderReview(); });
+    }
+    showRest('said-rest', () => saidLines(plan.report, choiceNow()).slice(FIRST_SAID));
+  }
+  function showRest(action: string, rest: () => string[]): void {
+    reviewMount.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)?.addEventListener('click', e => {
+      (e.currentTarget as HTMLElement).closest('li')!.outerHTML = rest().map(l => `<li>${l}</li>`).join('');
+    });
   }
 
   function wireReview(issues: ValidationIssue[], plan: ImportPlan): void {
@@ -676,17 +727,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     reviewMount.querySelectorAll<HTMLInputElement>('input[name="imp-conflict"]').forEach(el => {
       el.addEventListener('change', () => { conflict = el.value as ConflictResolution; renderReview(); });
     });
-    for (const what of ['left', 'dropped'] as const) {
-      reviewMount.querySelector<HTMLButtonElement>(`[data-action="${what}"]`)?.addEventListener('click', () => { countsOpen[what] = !countsOpen[what]; renderReview(); });
-    }
-    const showRest = (action: string, rest: () => string[]): void => {
-      reviewMount.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)?.addEventListener('click', e => {
-        (e.currentTarget as HTMLElement).closest('li')!.outerHTML = rest().map(l => `<li>${l}</li>`).join('');
-      });
-    };
-    showRest('left-rest', () => leftLines(plan.report.left).slice(FIRST_NAMES));
+    wireCounts(plan);
     showRest('dropped-rest', () => droppedLines(plan.report.droppedLinks).slice(FIRST_NAMES));
-    showRest('said-rest', () => saidLines(plan.report, choiceNow()).slice(FIRST_SAID));
     const nameInput = reviewMount.querySelector<HTMLInputElement>('[data-role="world-name"]');
     nameInput?.addEventListener('input', () => { worldName = nameInput.value; nameTyped = true; });
     reviewMount.querySelector<HTMLButtonElement>('[data-action="copy-fix"]')?.addEventListener('click', () => {

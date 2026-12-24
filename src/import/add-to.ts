@@ -22,7 +22,8 @@
  * (`lost`): a word where a date belongs, a link that stays out.
  *
  * The review counts with this and the applier writes with it, against the element as it is on disk at
- * the write, so an edit made in between stays too.
+ * the write, so an edit made in between stays too. What a person ticks of `left` is taken after it, by a
+ * rule of its own (`take-new.ts`); nothing here knows of a tick.
  */
 
 import { isProfileField } from '../core/constants';
@@ -65,7 +66,7 @@ export function isEmptyValue(v: unknown): boolean {
 }
 
 /** The field that carries the meaning, by the field that only goes with it. */
-const FOLLOWS: Readonly<Record<string, string>> = {
+export const FOLLOWS: Readonly<Record<string, string>> = {
   atlas_richtext_json: 'story',          // the editor's copy of that text
   atlas_page_refs: 'atlas_page_blocks',  // the ids inside those blocks
   element_type: 'element_id',            // the type of the element a pin names
@@ -81,23 +82,38 @@ const TOGETHER: ReadonlyArray<{ type?: ElementType; fields: readonly string[] }>
   { type: 'map', fields: ['image_url', 'width', 'height'] },
 ];
 
+/** The fields that say one thing with this one, itself included; undefined for a field that stands alone. */
+export function togetherOf(type: ElementType, field: string): readonly string[] | undefined {
+  return TOGETHER.find(t => (!t.type || t.type === type) && t.fields.includes(field))?.fields;
+}
+
 /** What an element is, who sees it, or what another tool holds it to be: never put on an element of mine. */
-function isMark(field: string): boolean {
+export function isMark(field: string): boolean {
   return field === 'hidden' || isProfileField(field);
 }
 
-function same(mine: unknown, theirs: unknown): boolean {
+/** The two say the same: spaces at a text's ends apart. */
+export function same(mine: unknown, theirs: unknown): boolean {
   if (typeof mine === 'object' || typeof theirs === 'object') return deepEqual(mine, theirs);
   const flat = (v: unknown): string => String(v).replace(/\r\n/g, '\n').trim();
   return flat(mine) === flat(theirs);
 }
 
 /** Words in the editor's own copy of a story: a text whose plain half another tool dropped is still a text. */
-function holdsText(doc: unknown): boolean {
+export function holdsText(doc: unknown): boolean {
   if (!doc || typeof doc !== 'object') return typeof doc === 'string' && doc.trim() !== '';
   const node = doc as { type?: unknown; text?: unknown; content?: unknown };
   if (typeof node.text === 'string' && node.text.trim() !== '') return true;
   return Array.isArray(node.content) && node.content.some(holdsText);
+}
+
+/** Of the kind the field takes; a field the standard does not type takes any. */
+export function fitsField(type: ElementType, field: string, value: unknown): boolean {
+  return fits(relationFieldsFor(type).find(r => r.diskField === field), scalarKindsFor(type).get(field), value);
+}
+function fits(rel: { kind: 'single' | 'multi' } | undefined, kind: 'text' | 'integer' | 'number' | undefined, value: unknown): boolean {
+  if (rel) return rel.kind === 'multi' ? Array.isArray(value) : typeof value === 'string';
+  return kind === undefined || (kind === 'text' ? typeof value === 'string' : typeof value === 'number' && Number.isFinite(value));
 }
 
 /** `theirs` is in disk shape with its links resolved to ids (reconcile's pass 2); `lost` by the names on disk. */
@@ -113,14 +129,6 @@ export function addTo(mine: Element, theirs: RawRecord, lost: readonly string[] 
     const text = !rels.has(field) && typeof value === 'string'
       && (texts.has(field) ? texts.get(field) === 'text' : typeof held[field] === 'string' || isEmptyValue(held[field]));
     out.left.push({ field, text });
-  };
-
-  /** Of the kind the field takes; a field the standard does not type takes any. */
-  const fits = (field: string, value: unknown): boolean => {
-    const rel = rels.get(field);
-    if (rel) return rel.kind === 'multi' ? Array.isArray(value) : typeof value === 'string';
-    const kind = texts.get(field);
-    return kind === undefined || (kind === 'text' ? typeof value === 'string' : typeof value === 'number' && Number.isFinite(value));
   };
 
   for (const [field, value] of Object.entries(theirs)) {
@@ -155,7 +163,7 @@ export function addTo(mine: Element, theirs: RawRecord, lost: readonly string[] 
       if (!same(own, value)) leave(field, value);
       continue;
     }
-    if (!fits(field, value)) { leave(field, value); continue; }
+    if (!fits(rels.get(field), texts.get(field), value)) { leave(field, value); continue; }
     out.patch[field] = value;
     out.filled.push(field);
   }

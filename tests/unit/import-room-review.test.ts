@@ -136,7 +136,7 @@ describe('what happens to the ones already there', () => {
 
   it('three choices, Add to what\'s there first and chosen', () => {
     expect(words('[data-role="conflict"] label')).toEqual([
-      "Add to what's thereFills what is empty and joins lists. Where both say something, yours stays.",
+      "Add to what's thereFills what is empty and joins lists. Where both say something, yours stays, unless you take the new one.",
       'Keep mineLeaves them as they are.',
       'Overwrite with importedReplaces each field the import has, lists of links too.',
     ]);
@@ -167,7 +167,7 @@ describe('what happens to the ones already there', () => {
     expect(press().getAttribute('aria-expanded')).toBe('false');
     press().focus();
     press().click();
-    expect(words('[data-role="left"] li')).toEqual(['Anselm Rook: background']);
+    expect(words('[data-role="left"] .atlas-import-pair-head')).toEqual(['Anselm Rook: background']);
     expect(press().getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement).toBe(press());
   });

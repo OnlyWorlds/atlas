@@ -12236,8 +12236,38 @@ td.atlas-writing-setup-promote-count {
 .atlas-import-left { margin: -6px 0 0; padding-left: 16px; max-height: 240px; overflow-y: auto; font-size: 12px; line-height: 1.6; color: var(--atlas-text-soft); overflow-wrap: anywhere; }
 /* What a person should know of names before the press: on the page without a press. */
 .atlas-import-said { margin-top: 0; color: var(--atlas-warn); }
+/* Holds what a tick draws anew, and takes no room of its own while it is empty. */
+.atlas-import-slot { display: contents; }
+
+/* What stays as yours, opened (1.130.0): a block for each, both texts and a tick. */
+.atlas-import-left-open { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.atlas-import-left-open > .atlas-import-left { margin: 0; }
+.atlas-import-pairs { list-style: none; align-self: stretch; margin: 0; padding: 0; border-top: 1px solid var(--atlas-divider); }
+.atlas-import-pair { padding: 10px 0 8px 10px; border-bottom: 1px solid var(--atlas-divider); border-left: 2px solid transparent; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.atlas-import-pair.is-taken { border-left-color: var(--atlas-cyan); }
+.atlas-import-pair p, .atlas-import-pair dl, .atlas-import-pair dd { margin: 0; }
+.atlas-import-pair-head { color: var(--atlas-text); font-weight: 700; }
+.atlas-import-pair-side { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 0 8px; margin-top: 3px; }
+.atlas-import-pair-side dt { color: var(--atlas-text-muted); font-size: 12px; line-height: 1.625; }
+.atlas-import-pair-text { color: var(--atlas-text-soft); white-space: pre-line; }
+.atlas-import-pair-text.is-cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+/* The one that will stand is the brighter of the two. */
+.atlas-import-pair .is-mine .atlas-import-pair-text,
+.atlas-import-pair.is-taken .is-theirs .atlas-import-pair-text { color: var(--atlas-text); }
+.atlas-import-pair.is-taken .is-mine .atlas-import-pair-text { color: var(--atlas-text-muted); }
+.atlas-import-pair-text .is-dim { color: var(--atlas-text-muted); }
+/* The words that differ: heavier and underlined, so not by colour alone. */
+.atlas-import-pair-text mark { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--atlas-cyan); }
+.atlas-import-pair-note { font-size: 12px; color: var(--atlas-warn); }
+.atlas-import-pair-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 18px; margin-top: 4px; }
+.atlas-import-pair-foot label { display: inline-flex; align-items: center; gap: 8px; min-height: 26px; color: var(--atlas-text-soft); cursor: pointer; }
+.atlas-import-pair-foot input { accent-color: var(--atlas-cyan); margin: 0; }
+.atlas-import-pair-foot .atlas-btn-link { font-size: 12px; }
+.atlas-import-pairs-stay { margin: 4px 0 0; font-size: 12px; color: var(--atlas-text-muted); }
 @media (pointer: coarse), (max-width: 760px) {
   .atlas-import-stat-open { min-height: 40px; align-items: center; }
+  .atlas-import-pair { padding-left: 8px; }
+  .atlas-import-pair-foot label, .atlas-import-pair-foot .atlas-btn-link, .atlas-import-pairs-rest, .atlas-import-take-all { min-height: 40px; }
 }
 
 /* Export type chips */

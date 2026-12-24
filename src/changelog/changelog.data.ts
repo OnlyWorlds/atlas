@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.130.0',
+    date: '2026-12-24',
+    theme: 'Yours and the new one, side by side',
+    entries: [
+      {
+        id: 'take-the-new-one',
+        title: 'See both texts, and take the new one where you want it',
+        body: 'When you bring something into a world you have and both say something, Add to what\'s there keeps yours. The review only named those fields. Now the count opens into both texts, yours above and the new one below, with the words that differ marked where only a few do. Tick Take the new one where the new text is right, or take them all with one press and untick what is wrong. The numbers follow each tick, and nothing is written before you press Merge.',
+        tags: ['data'],
+      },
+      {
+        id: 'left-as-yours-why',
+        title: 'What cannot be taken says why',
+        body: 'A name, a calendar, a mark of another tool and a text the import marks as hidden still stay as yours when you add. Each now says its reason in the review.',
+        tags: ['data'],
+      },
+    ],
+  },
+  {
     version: '1.129.0',
     date: '2026-12-24',
     theme: 'A world made by hand, one name at a time',
