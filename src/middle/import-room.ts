@@ -36,6 +36,7 @@ import { entryIsViewOnly } from '../core/view-only';
 import { mayChange, mayChangeWorld } from '../core/may-change';
 import { forAChat, namesHeld, type HeldNames } from '../import/held-names';
 import { copyWhenReady } from '../ui/copy-text';
+import { nearNames, type NearNames } from '../import/near-names';
 import { normName } from '../import/normalize';
 import {
   createWorldFromImportedData,
@@ -56,7 +57,7 @@ import { buildNamesIndex } from '../import/names-index';
 import { mountImportNames, namesById, nothingOpen, type NamesOpen } from './import-names';
 import { mountPairs, noPairsOpen, type PairsOpen, type PairsView } from './import-pairs';
 import { addToHtml, worldsToAddTo } from './import-into';
-import { conflictHtml, countsHtml, countsRowHtml, droppedLines, droppedWords, FIRST_NAMES, FIRST_SAID, mergedWords, saidHtml, saidLines, takeWords, type CountsOpen } from './import-review';
+import { conflictHtml, countsHtml, countsRowHtml, createdLines, droppedLines, droppedWords, FIRST_NAMES, FIRST_SAID, mergedWords, saidHtml, saidLines, takeWords, type CountsOpen } from './import-review';
 
 type Mode = 'new' | 'merge';
 const NO_ELEMENTS: Element[] = [];
@@ -422,7 +423,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   /** The person chose where it goes: no default moves it any more. */
   let modeChosen = false;
   /** Which counts stand opened into the names behind them. */
-  let countsOpen: CountsOpen = { left: false, dropped: false };
+  let countsOpen: CountsOpen = { left: false, dropped: false, created: false };
   /** The types and names the person opened in the review. */
   let namesOpen: NamesOpen = nothingOpen();
   /** What the person ticked to take instead of theirs, for this text alone; every plan is made with it. */
@@ -530,7 +531,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     mode = defaultMode();
     modeChosen = false;
     conflict = 'add';
-    countsOpen = { left: false, dropped: false };
+    countsOpen = { left: false, dropped: false, created: false };
     namesOpen = nothingOpen();
     ticks = new Map();
     pairsOpen = noPairsOpen();
@@ -713,7 +714,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
           ${importIssuesHtml(issues)}
 
           ${accuratePreview ? `
-          ${countsHtml(r, countsOpen)}
+          ${countsHtml(r, countsOpen, () => createdLines(plan.creates, nearHere(plan), 0, FIRST_NAMES))}
           ` : `
           <p class="atlas-import-subnote"><span class="material-symbols-outlined">info</span> <span>Opens <bdi>${escapeText(mergeTargetName)}</bdi> and brings in what it does not have yet. What it already has stays as it is; to add to that, open <bdi>${escapeText(mergeTargetName)}</bdi> from the sidebar first, and this import comes along.</span></p>
           `}
@@ -741,6 +742,14 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
 
   const mergeWords = (plan: ImportPlan, target: string): string => `Merge into <bdi>${escapeText(target)}</bdi>${takeWords(plan.report)}`;
 
+  /** Whom a new name may be here already, but for those the import speaks of itself; only for an import into the open world. */
+  let nearOf: { plan: ImportPlan; near: NearNames } | null = null;
+  function nearHere(plan: ImportPlan): NearNames | null {
+    if (mode !== 'merge' || !openIsTarget()) return null;
+    if (nearOf?.plan !== plan) nearOf = { plan, near: nearNames(activeElements(), new Set([...plan.outcomes.values()].flatMap(o => (o.action !== 'insert' && 'id' in o && typeof o.id === 'string' ? [o.id] : [])))) };
+    return nearOf.near;
+  }
+
   function drawNames(plan: ImportPlan): void {
     const existing = mode === 'merge' && openIsTarget() ? activeElements() : NO_ELEMENTS;
     const was = reviewMount.querySelector<HTMLElement>('[data-role="names"]')!;
@@ -748,7 +757,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     was.replaceWith(host);
     mountImportNames(host, {
       index: buildNamesIndex(parsed!, plan, existing), plan, existing, open: namesOpen,
-      merging: mode === 'merge' && openIsTarget(), worldRead: mode !== 'merge' || openIsTarget(),
+      merging: mode === 'merge' && openIsTarget(), worldRead: mode !== 'merge' || openIsTarget(), near: nearHere(plan),
     });
   }
 
@@ -769,7 +778,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
 
   /** The presses of the parts a tick draws anew. */
   function wireCounts(plan: ImportPlan): void {
-    for (const what of ['left', 'dropped'] as const) {
+    for (const what of ['created', 'left', 'dropped'] as const) {
       reviewMount.querySelector<HTMLButtonElement>(`[data-action="${what}"]`)?.addEventListener('click', () => { countsOpen[what] = !countsOpen[what]; renderReview(); });
     }
     showRest('said-rest', () => saidLines(plan.report, choiceNow()).slice(FIRST_SAID));
@@ -791,6 +800,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       el.addEventListener('change', () => { conflict = el.value as ConflictResolution; renderReview(); });
     });
     wireCounts(plan);
+    showRest('created-rest', () => createdLines(plan.creates, nearHere(plan), FIRST_NAMES));
     showRest('dropped-rest', () => droppedLines(plan.report.droppedLinks).slice(FIRST_NAMES));
     const nameInput = reviewMount.querySelector<HTMLInputElement>('[data-role="world-name"]');
     nameInput?.addEventListener('input', () => { worldName = nameInput.value; nameTyped = true; });

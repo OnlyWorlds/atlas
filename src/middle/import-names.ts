@@ -15,7 +15,8 @@ import { relationFieldsFor } from '../editor/field-schema';
 import { isEmptyValue, newThings } from '../import/add-to';
 import type { FieldSaid, ImportEntry, LinkSaid, NamesIndex } from '../import/names-index';
 import type { ImportPlan, RawRecord, RecordOutcome } from '../import/types';
-import { aType, countWord, FIRST_NAMES } from './import-review';
+import type { NearNames } from '../import/near-names';
+import { aType, countWord, FIRST_NAMES, haveHtml } from './import-review';
 
 /** What is open, kept by the room, so a review drawn anew stands as it stood. */
 export interface NamesOpen { type: ElementType | null; names: Set<RawRecord>; all: Set<ElementType> }
@@ -36,6 +37,8 @@ export interface NamesOpts {
   /** The open world's elements, for the names behind its ids. */
   existing: readonly Element[];
   open: NamesOpen;
+  /** Whom of its kind the open world holds under a name like a new one; absent where nobody is asked. */
+  near?: NearNames | null;
 }
 
 const entryName = (e: ImportEntry): string => e.name || capitalise(theUnnamed(e.type, { world: null }));
@@ -153,9 +156,11 @@ export function mountImportNames(host: HTMLElement, opts: NamesOpts): void {
     return index.byType.get(type)!.slice(from, to).map((e, i) => {
       const at = from + i;
       const isOpen = open.names.has(e.raw);
-      const says = merging ? outcomeWords(plan.outcomes.get(e.raw)) : '';
+      const outcome = plan.outcomes.get(e.raw);
+      const says = merging ? outcomeWords(outcome) : '';
+      const have = outcome?.action === 'insert' && opts.near ? haveHtml(opts.near(type, e.name)) : '';
       return `<li><button type="button" class="atlas-import-name-row" data-open-name="${type}:${at}" aria-expanded="${isOpen}" aria-controls="imp-one-${type}-${at}">
-        <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span><span class="atlas-import-name-text">${bdi(entryName(e))}</span>${says ? `<span class="atlas-import-name-says">${escapeText(says)}</span>` : ''}
+        <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span><span class="atlas-import-name-text">${bdi(entryName(e))}</span>${says ? `<span class="atlas-import-name-says">${escapeText(says)}${have}</span>` : ''}
       </button><div class="atlas-import-one" id="imp-one-${type}-${at}" ${isOpen ? '' : 'hidden'}>${isOpen ? oneHtml(e) : ''}</div></li>`;
     }).join('');
   }

@@ -1370,7 +1370,7 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
       host.innerHTML = '';
       const fail = document.createElement('div');
       fail.className = 'atlas-knowledge-prose-loading';
-      fail.append('Editor failed to load. ');
+      fail.append('The editor could not load. ');
       const retry = document.createElement('button');
       retry.type = 'button';
       retry.className = 'atlas-knowledge-allfields';

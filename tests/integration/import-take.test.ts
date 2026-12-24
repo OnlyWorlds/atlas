@@ -57,7 +57,7 @@ describe('a tick, written', () => {
     expect(plan.report).toMatchObject({ created: 1, added: 2, unchanged: 0 });
     const applied = await applyImportPlan(folder, plan);
     expect(applied).toMatchObject({ created: 1, added: 2, unchanged: 0, changedSince: 0, failures: [] });
-    expect(mergedWords(plan.report, applied)).toBe('1 created, 2 added to, 2 new taken, 1 text left as yours');
+    expect(mergedWords(plan.report, applied)).toBe('1 created, 2 added to, 2 new texts taken, 1 text left as yours');
     expect([(await folder.getElement(imke.id))!.motivations, (await folder.getElement(loom.id))!.description]).toEqual(['To know.', 'It stands.']);
   });
 
@@ -72,7 +72,7 @@ describe('a tick, written', () => {
     expect(await folder.getElement(loom.id)).toEqual(typed);
     expect(applied).toMatchObject({ added: 1, unchanged: 1, changedSince: 2 });
     expect(applied.left.map(l => [l.name, l.field])).toEqual([['Imke', 'description'], ['The loom', 'description']]);
-    expect(mergedWords(plan.report, applied)).toBe('0 created, 1 added to, 1 unchanged, 1 new taken, 2 texts left as yours (2 changed after you ticked them)');
+    expect(mergedWords(plan.report, applied)).toBe('0 created, 1 added to, 1 unchanged, 1 new text taken, 2 texts left as yours (2 changed after you ticked them)');
   });
 
   it('what came to say the same, or was emptied, since the review: neither is lost nor counted twice', async () => {
@@ -155,7 +155,7 @@ describe("the world's own block", () => {
     const applied = await importIntoActiveWorld(plan);
     expect(await folder.readWorldMeta()).toMatchObject({ name: 'Vale', description: 'Under water.', length_unit: 'm' });
     expect(getState().active!.meta!.description).toBe('Under water.');
-    expect(mergedWords(plan.report, applied)).toBe('1 created, 1 new taken, 1 text left as yours');
+    expect(mergedWords(plan.report, applied)).toBe('1 created, 1 new text taken, 1 text left as yours');
   });
 
   it('written since the review, it stays', async () => {

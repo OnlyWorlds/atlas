@@ -23,7 +23,7 @@ export function buildOnePerson(worldId: string): HTMLElement {
   const label = document.createElement('label');
   label.className = 'atlas-home-one-label';
   label.htmlFor = 'atlas-home-one-name';
-  label.textContent = 'Or start with one person';
+  label.textContent = 'Or start with somebody\'s name';
   const name = document.createElement('input');
   name.type = 'text';
   name.id = 'atlas-home-one-name';

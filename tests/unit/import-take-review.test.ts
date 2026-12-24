@@ -79,15 +79,15 @@ describe('what stays as yours, opened', () => {
     const b = box('Imke: description');
     b.focus();
     b.click();
-    expect(stats()).toEqual(['0 create', '1 added to', '1 unchanged', '1 new taken', '2 values left as yours']);
-    expect(importWords()).toBe('Merge into Lowfield and take 1 new');
+    expect(stats()).toEqual(['0 create', '1 added to', '1 unchanged', '1 new text taken', '2 values left as yours']);
+    expect(importWords()).toBe('Merge into Lowfield and take 1 new text');
     expect(words('.atlas-import-name-says')).toEqual(['1 added, 1 new taken, 1 left as yours']);
     expect(words('.atlas-import-one-row')[0]).toBe('DescriptionShe knows who mends the nets at the mill.Taken instead of yours: She does not know who mends the nets at the mill.');
     expect(document.activeElement).toBe(box('Imke: description'));
     box('The loom: description').click();
-    expect(stats()).toEqual(['0 create', '2 added to', '2 new taken', '1 value left as yours']);
+    expect(stats()).toEqual(['0 create', '2 added to', '2 new texts taken', '1 value left as yours']);
     box('Imke: description').click();
-    expect(stats()).toEqual(['0 create', '2 added to', '1 new taken', '2 values left as yours']);
+    expect(stats()).toEqual(['0 create', '2 added to', '1 new text taken', '2 values left as yours']);
   });
 
   it('one press takes all, and then keeps all', () => {
@@ -97,7 +97,7 @@ describe('what stays as yours, opened', () => {
     all().click();
     expect(flat(all())).toBe('Keep all of yours');
     expect(document.activeElement).toBe(all());
-    expect(stats()).toEqual(['0 create', '2 added to', '3 new taken', '0 values left as yours']);
+    expect(stats()).toEqual(['0 create', '2 added to', '3 new values taken', '0 values left as yours']);
     expect(pairs().every(p => p.querySelector<HTMLInputElement>('input')!.checked)).toBe(true);
     // Nothing is left to be careful of, but for the texts that go: said before the press.
     expect(room.querySelector('[data-action="left"]')!.className).toContain('is-dim');
@@ -118,12 +118,12 @@ describe('what stays as yours, opened', () => {
       i.checked = true; i.dispatchEvent(new Event('change', { bubbles: true }));
       if (value === 'skip') expect(room.querySelector('[data-pair]')).toBeNull();
     }
-    expect(stats()).toContain('2 new taken');
+    expect(stats()).toContain('2 new texts taken');
     // Somebody else writes: another element first, then one of the two.
     patchSlice('data', { elements: [...HELD, el(5, 'character', 'Joss')], loading: false } as never);
-    expect(stats()).toContain('2 new taken');
+    expect(stats()).toContain('2 new texts taken');
     patchSlice('data', { elements: HELD.map(e => (e.name === 'The loom' ? { ...e, description: 'It runs by day.' } : e)), loading: false } as never);
-    expect(stats()).toContain('1 new taken');
+    expect(stats()).toContain('1 new text taken');
     expect(box('The loom: description').checked).toBe(false);
     expect(flat(side('The loom: description', 'mine'))).toBe('It runs by day.');
     load(EVENING);
@@ -274,7 +274,7 @@ describe('what the page draws of a text', () => {
     const t0 = performance.now();
     box('Guard 0: description').click();
     const took = performance.now() - t0;
-    expect(stats()).toContain('1 new taken');
+    expect(stats()).toContain('1 new text taken');
     expect(took).toBeLessThan(1500);
   });
 
@@ -285,7 +285,7 @@ describe('what the page draws of a text', () => {
     press('[data-action="left"]');
     expect(pairs()).toHaveLength(50);
     press('[data-action="take-all"]');
-    expect(stats()).toEqual(['0 create', '70 added to', '70 new taken', '0 texts left as yours']);
+    expect(stats()).toEqual(['0 create', '70 added to', '70 new texts taken', '0 texts left as yours']);
     press('[data-action="pairs-rest"]');
     expect(pairs()).toHaveLength(70);
     expect(pairs().every(p => p.querySelector<HTMLInputElement>('input')!.checked)).toBe(true);
@@ -299,7 +299,7 @@ describe('what the page draws of a text', () => {
     expect(pairs()).toHaveLength(1);
     expect(flat(side('The flood: start date and end date', 'mine'))).toBe('start date 10, end date 12');
     box('The flood: start date and end date').click();
-    expect(stats()).toEqual(['0 create', '1 added to', '2 new taken', '0 values left as yours']);
+    expect(stats()).toEqual(['0 create', '1 added to', '2 new values taken', '0 values left as yours']);
   });
 
   it('a parent that leads back alone says so, and stays yours', () => {
@@ -310,7 +310,7 @@ describe('what the page draws of a text', () => {
     expect(stats()).toContain('2 values left as yours');
     expect(flat(pair('Tarn: parent location').querySelector<HTMLElement>('[data-role="pair-note"]')!)).toBe('As things stand, this would put Tarn under itself, so yours stays.');
     box('Mill: parent location').click();
-    expect(stats()).toEqual(['0 create', '2 added to', '2 new taken', '0 values left as yours']);
+    expect(stats()).toEqual(['0 create', '2 added to', '2 new values taken', '0 values left as yours']);
     expect(pair('Tarn: parent location').querySelector<HTMLElement>('[data-role="pair-note"]')!.hidden).toBe(true);
   });
 
