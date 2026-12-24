@@ -76,6 +76,14 @@ describe('an element\'s span, for its pins (Q11)', () => {
     expect(elementSpan({ type: 7, start_date: 1 })).toEqual({ start: null, end: null });
   });
 
+  it('has none for a Narrative: its dates say when it was told, never when its pin is there', () => {
+    const told = { type: 'narrative', start_date: 300, end_date: 310 };
+    expect(elementSpan(told)).toEqual({ start: null, end: null });
+    for (const d of [-1e6, 299, 305, 310, 1e6, null]) expect(spanShownAt(elementSpan(told), d)).toBe(true);
+    // It widens no bar either: a map whose only dated element is a Narrative has no date to choose.
+    expect(spanDateRange([elementSpan(told)], 454)).toBeNull();
+  });
+
   it('shows half-open, as a zone: from the start, gone at the end, always when undated', () => {
     const siege = { start: 120, end: 140 };
     expect(spanShownAt(siege, 119)).toBe(false);
