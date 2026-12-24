@@ -320,6 +320,24 @@ test('no message says what is on the screen: silent where the page opens or the 
 });
 
 for (const tag of ['', ' @firefox']) {
+  test(`after New the page's name has the focus, whatever the type, a Map too${tag}`, async ({ page }) => {
+    await newWorld(page);
+    const modal = page.locator('[data-modal="create-element"]');
+    for (const [type, name] of [['object', 'A lantern'], ['character', 'Ada Reed'], ['map', 'The fen']]) {
+      // By the keys alone, from the page itself, as somebody who hears it does.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('Control+e');
+      await modal.locator(`.atlas-create-type-btn[data-type="${type}"]`).click();
+      await modal.locator('input[name="element-name"]').fill(name);
+      await page.keyboard.press('Enter');
+      if (type === 'map') await page.locator('.atlas-modal-overlay').getByRole('button', { name: /^Create/ }).click();
+      await expect(heading(page)).toHaveText(name);
+      await expect(heading(page)).toBeFocused();
+    }
+  });
+}
+
+for (const tag of ['', ' @firefox']) {
   test(`a double press on Place, a redraw under the keyboard, a name without a break: the line holds${tag}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 664 });
     await newWorld(page);

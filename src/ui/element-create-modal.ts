@@ -28,6 +28,7 @@ import { requestPushIfLinked } from '../sync/sync-attach';
 import { setSidebarModePref } from '../core/ui-prefs';
 import { createMapDialog } from './map-create-modal';
 import { findExistingNameMatch } from './element-name-match';
+import { elementPageHeading, focusArrival } from './focus-arrival';
 import { escapeAttr } from '../core/dom-utils';
 import { loadUiPrefs } from '../core/ui-prefs';
 import { TEMPORAL_TYPE_FIELDS } from '../visualization/timeline/temporal-fields';
@@ -501,7 +502,10 @@ export class ElementCreateModal extends BaseModal {
           // tile stays on home like every other tile (Titus's smoke).
           if (!this.opts.suppressNavigate) {
             const worldId = getState().active?.worldId;
-            if (worldId) navigate(elementHash(worldId, result.map.id));
+            if (worldId) {
+              navigate(elementHash(worldId, result.map.id));
+              focusArrival(elementPageHeading(result.map.id));
+            }
           }
           return;
         }
@@ -541,7 +545,11 @@ export class ElementCreateModal extends BaseModal {
 
         if (!this.opts.suppressNavigate) {
           const worldId = getState().active?.worldId;
-          if (worldId) navigate(elementHash(worldId, el.id));
+          if (worldId) {
+            navigate(elementHash(worldId, el.id));
+            // Whoever hears the page hears its name: the page's heading takes the focus as it draws.
+            focusArrival(elementPageHeading(el.id));
+          }
         }
         // The guide hears the create last: after the dialog closed, its
         // callbacks ran and the page moved, so a note lands where the person is.
