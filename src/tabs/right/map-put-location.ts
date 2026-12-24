@@ -109,7 +109,8 @@ export async function putLocationAt(entry: MapTabCacheEntry, point: MapPoint, si
     requestPushIfLinked();
     await place(made.id, name);
   };
-  const onMap = new Set(getState().data.elements.flatMap(e => (e.type === 'pin' && e.map_id === entry.mapId && e.element_id ? [e.element_id] : [])));
+  const onMap = new Set<string>();
+  for (const e of getState().data.elements) if (e.type === 'pin' && e.map_id === entry.mapId && typeof e.element_id === 'string') onMap.add(e.element_id);
   if (!loreFor(null).some(e => e.type === 'location' && !onMap.has(e.id))) { await makeNew(''); return; }
   let typed: string | null = null;
   const picked = await pickElement({
