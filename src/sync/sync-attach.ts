@@ -19,7 +19,7 @@
 import { adoptPersistedDiskHold, forgetPersistedDiskHold, holdBigBatchAtOpen, isDiskHoldPersisted, BIG_BATCH } from '../core/live-folder';
 import { OwV2ClientAdapter } from './ow-v2-client-adapter';
 import { devV2Base } from './dev-api-base';
-import { SyncEngine } from './sync-engine';
+import { madeBefore, SyncEngine } from './sync-engine';
 import { sameElements } from './same-elements';
 import { patchSlice, getState, subscribe } from '../core/state';
 import { getActiveStore, patchElementsFrom } from '../core/active-store';
@@ -138,11 +138,18 @@ export function attachSyncEngine(
     getState().registry,
     { reviewFirst, settling },
   );
+  // Kept with the world: a restart must not move it past a delete made while the review is open.
+  const broughtBackAt = reviewFirst ? entry.review_since ?? new Date().toISOString() : null;
+  if (broughtBackAt && !entry.review_since) {
+    const next = updateWorldEntry(getState().registry, entry.id, { review_since: broughtBackAt });
+    saveRegistry(next);
+    patchSlice('registry', next);
+  }
   const engine = new SyncEngine({
     folder,
     client: adapter,
     readOnly,
-    broughtBackAt: reviewFirst ? entry.review_since ?? new Date().toISOString() : null,
+    broughtBackAt,
     where: filesWhereOf(entry),
     apiWorldId: entry.api.world_id,
     seat: isSeatWorld(entry),
@@ -164,9 +171,10 @@ export function attachSyncEngine(
       // and the next round under local-wins would push it.
       if (reviewFirst && !result.transient_blocked && !result.auth_blocked
         && result.conflicts.length === 0 && result.failures.length === 0) {
-        void Promise.all([folder.readSyncState(), readOnly ? [] : folder.listTombstonesSince(null)]).then(([st, waiting]) => {
-          // A pull compares no delete: one still waiting holds the review for the next push.
-          if (waiting.length > 0) return;
+        void Promise.all([folder.readSyncState(), folder.listTombstonesSince(null)]).then(([st, waiting]) => {
+          // A pull compares no delete: an old one still waiting holds the review for the next push (a view-only
+          // world's until it may write). One made since is a delete like any other, and holds nothing.
+          if (broughtBackAt && waiting.some(t => madeBefore(t, broughtBackAt))) return;
           // A held world setting or x_ key holds the review too.
           if (!reviewFirst || (st.conflicts?.length ?? 0) > 0 || (st.meta_conflicts?.length ?? 0) > 0 || currentEngine !== engine) return;
           reviewFirst = false;

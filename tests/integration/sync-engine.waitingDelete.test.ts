@@ -122,6 +122,54 @@ describe('a delete that waited in a copy brought back', () => {
     expect([...(await w.livesAt()), await w.waiting()]).toEqual([w.mill.id, w.mill.id, 0]);
   });
 
+  it('an element edited here and gone there does not hold the round', async () => {
+    const w = await valley();
+    const lamp = await w.folder.createElement('object', { name: 'Lamp' });
+    await w.engine(null).syncNow();
+    await w.folder.deleteElement(w.mill.id);
+    await w.folder.updateElement(lamp.id, { description: 'Edited here.' });
+    failReads(w.client, [lamp.id], refusal(410, 'gone'), 99);
+    await w.engine(w.clock()).pushOnce();
+    expect([...(await w.livesAt()), await w.waiting()]).toEqual([w.mill.id, w.mill.id, 0]);
+  });
+
+  it('three hundred of them are read by the list, never one request each', async () => {
+    const w = await valley();
+    for (let i = 0; i < 300; i++) await w.folder.createPin({ map_id: w.map.id, element_id: (await w.folder.createElement('object', { name: `o${i}` })).id, element_type: 'object', x: i, y: 5 });
+    await w.engine(null).syncNow();
+    await w.folder.deleteElement(w.map.id);
+    const read = vi.spyOn(w.client, 'getElement');
+    await w.engine(w.clock()).pushOnce();
+    expect(read.mock.calls.length).toBeLessThan(5);
+    expect([await w.pinsThere(), (await w.folder.listElements('pin')).length, await w.waiting()]).toEqual([303, 303, 0]);
+  }, 30_000);
+
+  it('stopped among the referrers, it forgets nothing: the next engine sends no cut link', async () => {
+    const w = await valley();
+    await w.folder.deleteElement(w.mill.id);
+    const since = w.clock();
+    const e = w.engine(since);
+    const read = w.client.getElement.bind(w.client);
+    const spy = vi.spyOn(w.client, 'getElement').mockImplementation(async (type, id) => { const r = await read(type, id); if (id === w.ellen.id) e.stop(); return r; });
+    await e.pushOnce().catch(() => {});
+    expect(await w.waiting()).toBeGreaterThan(0);
+    spy.mockRestore();
+    await w.engine(since).syncNow();
+    expect([...(await w.livesAt()), await w.waiting()]).toEqual([w.mill.id, w.mill.id, 0]);
+  });
+
+  it('deleted again since the copy came back: that one goes', async () => {
+    const w = await valley();
+    await w.folder.deleteElement(w.mill.id);
+    const since = w.clock();
+    const clear = vi.spyOn(w.folder, 'clearTombstone').mockRejectedValue(new DOMException('held', 'NoModificationAllowedError'));
+    await w.engine(since).pushOnce(); // the mill is back, its old delete not yet forgotten
+    clear.mockRestore();
+    await w.folder.deleteElement(w.mill.id);
+    await w.engine(since).syncNow();
+    expect([await w.client.getElement('location', w.mill.id), await w.folder.getElement(w.mill.id), await w.waiting()]).toEqual([null, null, 0]);
+  });
+
   it('in an ordinary copy, and once the review is over, a delete goes as ever', async () => {
     const w = await valley();
     await w.folder.deleteElement(w.mill.id);
