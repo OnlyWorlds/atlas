@@ -69,7 +69,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'map-edge-lit',
         title: 'Where the map ends is lit',
-        body: 'Press beside a map while you are putting something on it, and the side you pressed beside lights up under the words. On a phone the presses in that line are as high as a finger.',
+        body: 'Press beside a map while you are putting something on it, and the side you pressed beside lights up. On a phone the presses in that line are high enough for a finger.',
         tags: ['maps'],
       },
       {
