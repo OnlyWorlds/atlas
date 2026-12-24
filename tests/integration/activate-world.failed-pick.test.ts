@@ -25,7 +25,7 @@ const slowRead = new Set<string>();
 const readError = { name: 'InvalidStateError' };
 /** Run once, as the named store begins to close. */
 const atClose = new Map<string, () => void>();
-const flags = { throwAttach: false, unparkRefused: false };
+const flags = { throwAttach: false, unparkRefused: false, unparkFails: null as unknown };
 const opened: Array<{ handleName: string; closed: boolean }> = [];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -72,7 +72,8 @@ vi.mock('../../src/store/folder-store-fs', async (importActual) => {
       return super.listElements(...a);
     }
     park(): void { this.parked = true; }
-    async unpark(): Promise<boolean> {
+    async unpark(unread?: (err: unknown) => void): Promise<boolean> {
+      if (flags.unparkFails) { unread?.(flags.unparkFails); return false; }
       if (flags.unparkRefused) return false;
       this.parked = false;
       return true;
@@ -142,6 +143,7 @@ beforeEach(() => {
   atClose.clear();
   flags.throwAttach = false;
   flags.unparkRefused = false;
+  flags.unparkFails = null;
   opened.length = 0;
   localStorage.clear();
   setActiveStore(null);
@@ -226,6 +228,19 @@ describe('a failed pick leaves the prior world as it was', () => {
     expect(await activateWorld('w2', toastStub)).toBe(false);
     expectW1AsItWas(store, adaId);
     expect(opened.filter((s) => s.handleName === 'k-w2').map((s) => s.closed)).toEqual([true]);
+  });
+
+  it('the prior world\'s own folder fails on the way back: said as that, never as another tab that has it', async () => {
+    const { store } = await openW1();
+    failOpen.add('k-w2');
+    flags.unparkFails = new DOMException('gone', 'NotFoundError');
+    const said: string[] = [];
+    const toasts = { ...(toastStub as object), show: (line: string) => { said.push(line); }, problem: (p: { sentence: string }) => { said.push(p.sentence); } } as never;
+    expect(await activateWorld('w2', toasts)).toBe(false);
+    expect(getActiveStore()).toBeNull();
+    expect(store.closed).toBe(true);
+    expect(said.join(' | ')).not.toContain('may have it open now');
+    expect(said.join(' | ')).toContain('going back to the world you were in');
   });
 
   it('the prior world taken by another tab meanwhile is closed here and says so; a click opens it the ordinary way', async () => {

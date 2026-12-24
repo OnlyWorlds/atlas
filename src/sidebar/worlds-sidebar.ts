@@ -983,6 +983,9 @@ async function doActivateWorld(
     }
     await priorStore?.close().catch(() => {});
   };
+  const goingBackFailed = (err: unknown): void => {
+    showProblem(readProblem(err), { doing: 'going back to the world you were in', worldId: priorWorldId!, toasts, alwaysRetry: true, retry: () => { void activateWorld(priorWorldId!, toasts); } });
+  };
   // `unread`: the picked world's files could not be read once its store had taken the place, so there is
   // something to give back on the startup path too.
   const giveBack = async (unread = false): Promise<void> => {
@@ -991,13 +994,17 @@ async function doActivateWorld(
     if ((preserveSelection && !unread) || getActiveStore() !== priorStore) return;
     if (priorWorldId && priorWorldId !== worldId && getState().active?.worldId === priorWorldId && priorStore) {
       const parked = takeParkedStore(priorWorldId);
+      let unread: { err: unknown } | null = null;
       if (parked && parked !== priorStore) parkStore(priorWorldId, parked);
-      // Its lock taken meanwhile, most likely by another tab (a parked lock is takeable at once; a lock file
-      // that cannot be read refuses too): it is closed here, its sync detached and its address left, so no
+      // Its lock taken meanwhile, most likely by another tab (a parked lock is takeable at once), or not to be
+      // read (`failed`): it is closed here, its sync detached and its address left, so no
       // edit made here reaches the other tab's files (close removes only a lock that is its own); a click on
       // it opens it the ordinary way, take-over question and all.
-      else if (parked && !(await priorStore.unpark())) {
+      else if (parked && !(await priorStore.unpark(err => { unread = { err }; }))) {
         await leavePrior();
+        // Its own drive or folder failed: said as that, never as another tab that has it.
+        const failed = unread as { err: unknown } | null;
+        if (failed) { goingBackFailed(failed.err); return; }
         const name = getState().registry.worlds.find(w => w.id === priorWorldId)?.name;
         toasts.show(openElsewhereNow(name), 'info', 8000);
         return;
@@ -1013,7 +1020,7 @@ async function doActivateWorld(
         const newer = getActiveStore() !== priorStore;
         await leavePrior();
         if (newer) return;
-        showProblem(readProblem(err), { doing: 'going back to the world you were in', worldId: priorWorldId, toasts, alwaysRetry: true, retry: () => { void activateWorld(priorWorldId, toasts); } });
+        goingBackFailed(err);
         return;
       }
     }

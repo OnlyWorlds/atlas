@@ -37,6 +37,84 @@ const lockOf = (root: FakeDirHandle): Record<string, unknown> | null => {
 const openErr = (s: FsFolderStore, root: FakeDirHandle): Promise<unknown> => s.open(asDir(root)).then(() => null, e => e);
 const settle = (ms = 20) => new Promise(r => setTimeout(r, ms));
 
+/** The next read of the lock file answers what it read, but only when `answer` is called: a drive that fell silent. */
+async function silentLockRead(root: FakeDirHandle): Promise<{ asked: () => boolean; answer: () => void }> {
+  const atlas = await root.getDirectoryHandle('.atlas') as unknown as { getFileHandle: (n: string, o?: unknown) => Promise<FileSystemFileHandle> };
+  const real = atlas.getFileHandle;
+  let answer = (): void => {};
+  let asked = false;
+  const answered = new Promise<void>(r => { answer = r; });
+  atlas.getFileHandle = async function (this: unknown, name, o) {
+    const h = await real.call(atlas, name, o);
+    if (name !== 'lock' || asked) return h;
+    asked = true;
+    const text = await (await h.getFile()).text();
+    return { getFile: async () => ({ text: async () => { await answered; return text; } }) } as unknown as FileSystemFileHandle;
+  };
+  return { asked: () => asked, answer };
+}
+
+describe('a drive that falls silent under an open world', () => {
+  it('its leaving keeps the lock section four seconds at most, and what it read by then is never written over a new holder', async () => {
+    const browser = fakeLockBrowser();
+    const root = world(), other = world();
+    const a = storeOn(browser, 'pA', 'A');
+    await a.open(asDir(root));
+    const drive = await silentLockRead(root);
+    a.park();
+    // Another world opens while the drive is silent: nothing of its own is wrong.
+    const t0 = Date.now();
+    const b = storeOn(browser, 'pA', 'A');
+    await b.open(asDir(other));
+    expect(drive.asked()).toBe(true);
+    expect(Date.now() - t0).toBeLessThan(3 * WAIT);
+    // Another page takes the first world meanwhile; then the drive answers.
+    const c = storeOn(browser, 'pC', 'C', { forceTakeLock: true });
+    await c.open(asDir(root));
+    const taken = root.get('.atlas/lock');
+    drive.answer();
+    await settle(50);
+    expect(root.get('.atlas/lock')).toBe(taken);
+    await a.close();
+    expect(root.get('.atlas/lock')).toBe(taken);
+  });
+
+  it('when it answers late and nobody took the world, the leaving is written after all', async () => {
+    const browser = fakeLockBrowser();
+    const root = world();
+    const a = storeOn(browser, 'pA', 'A');
+    await a.open(asDir(root));
+    const drive = await silentLockRead(root);
+    a.park();
+    await settle(3 * WAIT);
+    expect(Date.parse(String(lockOf(root)!.last_heartbeat))).toBeGreaterThan(0);
+    drive.answer();
+    await settle(50);
+    expect(Date.parse(String(lockOf(root)!.last_heartbeat))).toBe(0);
+    expect(await a.unpark()).toBe(true); // and it is this store's still
+  });
+
+  it('coming back to it says whether the drive failed or another page has it', async () => {
+    const browser = fakeLockBrowser();
+    const root = world();
+    const a = storeOn(browser, 'pA', 'A');
+    await a.open(asDir(root));
+    a.park();
+    await settle();
+    const why: unknown[] = [];
+    const atlas = await root.getDirectoryHandle('.atlas') as unknown as { getFileHandle: unknown };
+    const real = atlas.getFileHandle;
+    const gone = new DOMException('the drive says no', 'NetworkError');
+    atlas.getFileHandle = async () => { throw gone; };
+    expect(await a.unpark(err => { why.push(err); })).toBe(false);
+    expect(why).toEqual([gone]);
+    atlas.getFileHandle = real;
+    await storeOn(browser, 'pC', 'C', { forceTakeLock: true }).open(asDir(root));
+    expect(await a.unpark(err => { why.push(err); })).toBe(false);
+    expect(why).toHaveLength(1);
+  });
+});
+
 describe('the writer lock in one browser', () => {
   afterEach(() => { setFakeFsJitter(null); });
 
