@@ -775,7 +775,7 @@ test('on a phone, Pin it on a map readies the pin: the map says so, and a tap on
   // The page's own pin button sits under the drawer here; the map itself says what the next tap does.
   const hint = page.locator('.atlas-right .atlas-map-placement-hint');
   await expect(hint).toBeVisible();
-  await expect(hint).toContainText('Click the map to place Saltmere Quay');
+  await expect(hint).toContainText('Tap the map to place Saltmere Quay');
   await page.waitForTimeout(600); // the drawer slides in: measure where it stops
   const map = page.locator('.atlas-right .atlas-map-canvas-container');
   const b = (await map.boundingBox())!;

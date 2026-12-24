@@ -155,4 +155,26 @@ test('with Locations in the world a press on the map searches them; Enter takes 
   await expect(put(page)).toHaveAttribute('aria-pressed', 'true');
   await page.locator('.atlas-tab[data-tab-kind="map-index"]').click();
   await expect(page.locator('body')).not.toHaveClass(/atlas-placing/);
+  await expect(page.locator('.atlas-tab.active')).toHaveAttribute('data-tab-kind', 'map-index');
+});
+
+test('on a map\'s own address the other tabs open, and going to it again brings the map back', async ({ page }) => {
+  const map = await emptyMap(page, [{ type: 'location', name: 'Skerrow mill' }]);
+  const active = page.locator('.atlas-tab.active');
+  await expect(active).toHaveAttribute('data-tab-map-id', map);
+  for (const kind of ['map-index', 'context']) {
+    await page.locator(`.atlas-tab[data-tab-kind="${kind}"]`).click();
+    await expect(active).toHaveAttribute('data-tab-kind', kind);
+  }
+  // Something in the world changes: the tab that was chosen stays.
+  await page.evaluate(async () => {
+    const api = (window as any).__atlasTestApi; const store = api.getActiveStore();
+    await store.createElement('location', { name: 'Beck Side' }); api.patchData(await store.listElements());
+  });
+  await expect(page.locator('.atlas-row', { hasText: 'Beck Side' }).first()).toBeVisible();
+  await expect(active).toHaveAttribute('data-tab-kind', 'context');
+  await page.evaluate(async () => { (await import('/src/core/router.ts' as string)).navigate(window.location.hash); });
+  await expect(active).toHaveAttribute('data-tab-map-id', map);
+  await page.reload();
+  await expect(active).toHaveAttribute('data-tab-map-id', map);
 });

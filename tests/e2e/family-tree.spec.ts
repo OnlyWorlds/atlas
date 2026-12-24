@@ -265,7 +265,7 @@ test('the keyboard alone: through the family in order, Enter moves, and the way 
   }
   expect(order).toEqual([
     'Aldric Ferrow, 1150 – 1201, parents, parent of Osmund Ferrow', 'Edda Marl, 1156 – 1209, parent of Osmund Ferrow',
-    'Ysolde Ferrow, 1183 – 1240, brother or sister, same parents', 'Corwin Tarn, born 1172, half brother or sister, by Aldric',
+    'Ysolde Ferrow, 1183 – 1240, brother or sister, same parents', 'Corwin Tarn, born 1172, half brother or sister, Aldric\'s, with Maud',
     'Osmund Ferrow, 1180 – 1239, their page is open', 'Elin Harrow, 1184 – 1214, married 1203 to 1214',
   ]);
   await page.keyboard.press('Enter');
