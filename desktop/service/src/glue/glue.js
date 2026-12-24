@@ -171,16 +171,28 @@ const WHOLE_WIDTH = 32;
 require('node:fs/promises').readFile = async () => new Uint8Array(0);
 syncBuiltinESMExports();
 
+const dirOf = (rel) => rel.slice(0, rel.lastIndexOf('/') + 1);
+
 /** A file was gone when its turn came: deleted, or renamed, and then its element stands under a name nobody has
  *  listed yet. So the folder is listed again. What is read and not there any more goes (a renamed file read
  *  under its old name would be there twice); what to read next comes back: the ones that are there again, and
  *  the new names. That a file is gone is asked of the file, never read from the list, which a folder renamed
- *  away for a moment leaves short. */
+ *  away for a moment leaves short; and what was read stays while nothing of its folder is listed, for the same
+ *  reason. A name that differs in its letters' case alone is the listed one, on a drive that knows no case. */
 async function listedSince(folder, map, gone) {
-  const names = new Set((await entriesFromDirectory(folder)).map((e) => e.path));
-  const asked = [...map.keys()].filter((rel) => gone.has(rel) || !names.has(rel));
+  const names = new Set((await entriesFromDirectory(folder).catch((e) => {
+    throw isGone(e) ? new Changed('a folder went while the world was listed again: ' + String(e.path ?? folder)) : e;
+  })).map((e) => e.path));
+  const dirs = new Set([...names].map(dirOf)), anyCase = new Set([...names].map((rel) => rel.toLowerCase()));
+  // a file found by an earlier list and gone at its own turn is in `gone` alone
+  const asked = [...new Set([...map.keys(), ...gone])].filter((rel) => gone.has(rel) || !names.has(rel));
   const there = new Set(await thereAgain(folder, asked));
-  for (const rel of asked) if (!there.has(rel)) { map.delete(rel); gone.delete(rel); }
+  for (const rel of asked) {
+    const renamed = !names.has(rel) && anyCase.has(rel.toLowerCase());
+    if (there.has(rel) ? !renamed : !gone.has(rel) && !dirs.has(dirOf(rel))) continue;
+    map.delete(rel);
+    gone.delete(rel);
+  }
   return [...gone, ...[...names].filter((rel) => !map.has(rel))];
 }
 

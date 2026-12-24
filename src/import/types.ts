@@ -183,7 +183,8 @@ export interface ImportReport {
    */
   repeatedIds: Array<{ type: ElementType; id: string; name: string }>;
   /** New elements that came with the id of a held one of their type under another name: the name decides, and the review says so. */
-  heldIds: Array<{ type: ElementType; name: string; held: string }>;
+  /** `rename`: the held one may be renamed by this person, and no other record of the import is it. */
+  heldIds: Array<{ type: ElementType; name: string; held: string; rename: boolean }>;
 }
 
 export interface ImportPlan {
