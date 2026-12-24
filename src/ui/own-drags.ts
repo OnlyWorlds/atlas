@@ -14,9 +14,9 @@ export function ownSidewaysDrags(el: HTMLElement): () => void {
   };
   const move = (e: TouchEvent): void => {
     const t = e.touches[0];
-    // Told once, by the first step that says which way it goes; a scroll the browser has begun cannot be taken back.
-    if (!ours && from && t && Math.abs(t.clientX - from.x) > Math.abs(t.clientY - from.y)) ours = true;
-    else if (!ours && t && from && (t.clientX !== from.x || t.clientY !== from.y)) from = null;
+    // Told once, by the first step long enough to say which way it goes; a scroll the browser has begun cannot be taken back.
+    const [dx, dy] = from && t ? [Math.abs(t.clientX - from.x), Math.abs(t.clientY - from.y)] : [0, 0];
+    if (!ours && Math.max(dx, dy) >= 6) { if (dx > dy) ours = true; else from = null; }
     if (ours && e.cancelable) e.preventDefault();
   };
   el.addEventListener('touchstart', down, { passive: true });

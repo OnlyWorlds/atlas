@@ -39,11 +39,11 @@ import { renderStaleMapPane } from './map-tab-stale';
 import { applyLivePrefs, closeVisualSettingsPopover } from './map-visual-settings-popover';
 import { getEffectiveMapPrefs } from '../../core/map-view-prefs';
 import { saveCameraState, getCameraState, clearCameraState } from '../../core/map-camera-persist';
-import { disposeDraftForMap } from './zone-drawing';
+import { disposeDraftForMap, getActiveDraft } from './zone-drawing';
 import { ZoneOverlay } from '../../visualization/leaflet-2d/ZoneOverlay';
 import { syncZones, wireChipStrip, refreshActiveMapZones, refreshZoneDates } from './map-tab-zones';
 import { buildDateBar, wireDateBar } from './map-date-bar';
-import { enterEditMode, abortEditModeForMap, syncEditMode } from './zone-edit-mode';
+import { enterEditMode, abortEditModeForMap, isEditing, syncEditMode } from './zone-edit-mode';
 
 let containerSeq = 0;
 
@@ -283,6 +283,8 @@ export function mountMapTab(target: HTMLElement, mapId: string, toasts: ToastMan
       // keeps guiding them to +pin.
       overlay.setClickFallsThrough(() =>
         !!getState().ui.pinPlacement
+        // A zone being drawn takes its points over other zones too.
+        || getActiveDraft()?.mapId === mapId
         || document.body.classList.contains('atlas-tour-pinstep'));
       // Single click → select zone AND navigate to its element-detail route
       // so the middle pane updates AND the sidebar/midpanel reflect the
@@ -293,7 +295,8 @@ export function mountMapTab(target: HTMLElement, mapId: string, toasts: ToastMan
       // race with edit-mode entry.
       overlay.onZoneClick((zoneId, ev) => {
         // A pin's name over the zone is what was pressed.
-        const named = pinNamedUnder(entry, ev.originalEvent);
+        // While a zone is being shaped a name is only lettering: the press is the zone's.
+        const named = isEditing() ? null : pinNamedUnder(entry, ev.originalEvent);
         if (named) openPin(named); else openOnMap(zoneId);
       });
       // Double click → enter edit mode (DESIGN_ZONES.md §3.1, S4). Leaflet's
@@ -301,7 +304,7 @@ export function mountMapTab(target: HTMLElement, mapId: string, toasts: ToastMan
       // click select fired first but that's actually fine — selecting before
       // editing matches user intent.
       overlay.onZoneDoubleClick((zoneId, ev) => {
-        if (pinNamedUnder(entry, ev.originalEvent)) return;
+        if (!isEditing() && pinNamedUnder(entry, ev.originalEvent)) return;
         // While a pin is being placed, a double-click on a zone must NOT enter
         // edit mode (mirrors clickFallsThrough for the single click): the
         // tour's pin-over-swamps beat asks the user to click the zone, and a
