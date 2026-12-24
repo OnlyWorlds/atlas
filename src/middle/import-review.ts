@@ -5,13 +5,14 @@
 import { humanizeFieldName } from '../core/field-name';
 import { escapeText } from '../core/dom-utils';
 import { nameOrUnnamed, typeNameStart } from '../core/type-words';
-import type { ElementType } from '../core/types';
+import type { Element, ElementType } from '../core/types';
 import type { ApplyResult } from '../import/apply-import-plan';
-import type { ConflictResolution, DroppedLink, ImportReport, LeftAsYours } from '../import/types';
+import type { NearNames } from '../import/near-names';
+import type { ConflictResolution, DroppedLink, ImportPlan, ImportReport, LeftAsYours } from '../import/types';
 
 export const CONFLICT_CHOICES: ReadonlyArray<{ value: ConflictResolution; label: string; says: string }> = [
   { value: 'add', label: "Add to what's there", says: 'Fills what is empty and joins lists. Where both say something, yours stays, unless you take the new one.' },
-  { value: 'skip', label: 'Keep mine', says: 'Leaves them as they are.' },
+  { value: 'skip', label: 'Keep yours', says: 'Leaves them as they are.' },
   { value: 'overwrite', label: 'Overwrite with imported', says: 'Replaces each field the import has, lists of links too.' },
 ];
 
@@ -118,10 +119,10 @@ const restHtml = (n: number, action: string): string =>
 export const FIRST_NAMES = 200;
 
 /** Which of the counts that open stand open: what stays as yours into both texts, the links into their names. */
-export interface CountsOpen { left: boolean; dropped: boolean }
+export interface CountsOpen { left: boolean; dropped: boolean; created: boolean }
 
-function openStatHtml(what: keyof CountsOpen, open: boolean, n: number, words: string): string {
-  return `<button type="button" class="atlas-import-stat ${n ? 'is-warn' : 'is-dim'} atlas-import-stat-open" data-action="${what}" aria-expanded="${open}" ${open ? `aria-controls="imp-${what}"` : ''}><b>${n}</b> ${escapeText(words)}<span class="material-symbols-outlined" aria-hidden="true">${open ? 'expand_less' : 'expand_more'}</span></button>`;
+function openStatHtml(what: keyof CountsOpen, open: boolean, n: number, words: string, look = n ? 'is-warn' : 'is-dim'): string {
+  return `<button type="button" class="atlas-import-stat ${look} atlas-import-stat-open" data-action="${what}" aria-expanded="${open}" ${open ? `aria-controls="imp-${what}"` : ''}><b>${n}</b> ${escapeText(words)}<span class="material-symbols-outlined" aria-hidden="true">${open ? 'expand_less' : 'expand_more'}</span></button>`;
 }
 function openListHtml(what: keyof CountsOpen, lines: readonly string[]): string {
   return `<ul class="atlas-import-left" id="imp-${what}" data-role="${what}">
@@ -130,10 +131,23 @@ function openListHtml(what: keyof CountsOpen, lines: readonly string[]): string 
     </ul>`;
 }
 
+/** Each new one by name and kind, and whom of its kind the world holds under a name like it (`nearNames`). */
+export function createdLines(creates: ImportPlan['creates'], near: NearNames | null): string[] {
+  return creates.map(({ type, data }) => {
+    const name = typeof data.name === 'string' ? data.name : '';
+    return `<bdi>${escapeText(nameOrUnnamed({ type, name }, { start: true }))}</bdi> (${escapeText(typeNameStart(type, { world: null }))})${haveHtml(near ? near(type, name) : [])}`;
+  });
+}
+
+/** ", you have: Tea flask", or ''. */
+export const haveHtml = (here: readonly Element[]): string =>
+  (here.length ? `<span class="atlas-import-have">, you have: ${here.map(e => `<bdi>${escapeText(e.name)}</bdi>`).join(', ')}</span>` : '');
+
 /** The row of counts and what stands open under it; the blocks of what stays as yours are mounted into `#imp-left`. */
-export function countsHtml(r: ImportReport, open: CountsOpen): string {
+export function countsHtml(r: ImportReport, open: CountsOpen, created: () => readonly string[] = () => []): string {
   return `
     <div class="atlas-import-preview" aria-live="polite">${countsRowHtml(r, open)}</div>
+    ${r.created && open.created ? openListHtml('created', created()) : ''}
     ${hasLeft(r) && open.left ? '<div class="atlas-import-left-open" id="imp-left" data-role="left"></div>' : ''}
     ${r.droppedLinks.length && open.dropped ? openListHtml('dropped', droppedLines(r.droppedLinks)) : ''}`;
 }
@@ -147,13 +161,13 @@ export function countsRowHtml(r: ImportReport, open: CountsOpen): string {
   const things = r.skippedNew === 1 ? '1 new thing' : `${r.skippedNew} new things`;
   const world = worldFilledWords(r.worldFilled);
   return `
-      <span class="atlas-import-stat"><b>${r.created}</b> create</span>
+      ${r.created ? openStatHtml('created', open.created, r.created, 'create', '') : '<span class="atlas-import-stat"><b>0</b> create</span>'}
       ${r.added ? `<span class="atlas-import-stat"><b>${r.added}</b> added to</span>` : ''}
       ${r.updated ? `<span class="atlas-import-stat"><b>${r.updated}</b> update</span>` : ''}
       ${world ? `<span class="atlas-import-stat">${escapeText(world)}</span>` : ''}
       ${r.unchanged ? `<span class="atlas-import-stat is-dim"><b>${r.unchanged}</b> unchanged</span>` : ''}
       ${r.skipped ? `<span class="atlas-import-stat is-dim"><b>${r.skipped}</b> skip${r.skippedNew ? `, with ${things} in ${r.skipped === 1 ? 'it' : 'them'}` : ''}</span>` : ''}
-      ${r.taken.length ? `<span class="atlas-import-stat"><b>${r.taken.length}</b> new taken</span>` : ''}
+      ${r.taken.length ? `<span class="atlas-import-stat"><b>${r.taken.length}</b> ${newWords(r.taken)} taken</span>` : ''}
       ${hasLeft(r) ? openStatHtml('left', open.left, r.left.length, left.replace(/^\d+ /, '')) : ''}
       ${r.invalidRecords ? `<span class="atlas-import-stat is-warn"><b>${r.invalidRecords}</b> invalid</span>` : ''}
       ${r.repeatedIds.length ? `<span class="atlas-import-stat is-warn" data-role="repeated-ids" title="${r.repeatedIds.length === 1 ? 'A record carries the same id as an earlier record in this import. It is kept as an element of its own with a new id, so no text is lost.' : 'Records carry the same id as an earlier record in this import. Each is kept as an element of its own with a new id, so no text is lost.'}">${r.repeatedIds.length === 1 ? '1 repeated id · given a new id' : `${r.repeatedIds.length} repeated ids · each given a new id`}</span>` : ''}
@@ -161,7 +175,10 @@ export function countsRowHtml(r: ImportReport, open: CountsOpen): string {
 }
 
 /** The press's own words: what is taken in place of yours is said on it. */
-export const takeWords = (r: ImportReport): string => (r.taken.length ? ` and take ${r.taken.length} new` : '');
+export const takeWords = (r: ImportReport): string => (r.taken.length ? ` and take ${r.taken.length} ${newWords(r.taken)}` : '');
+
+/** "new texts", or "new values" where one of them is no text. */
+const newWords = (taken: readonly { text: boolean }[]): string => `new ${taken.every(l => l.text) ? 'text' : 'value'}${taken.length === 1 ? '' : 's'}`;
 
 /** What was ticked and stayed all the same: the tick was for a text that is another one now. */
 const changedWords = (n: number): string => (n ? ` (${n} changed after you ticked ${n === 1 ? 'it' : 'them'})` : '');
@@ -179,7 +196,7 @@ export function mergedWords(r: ImportReport, applied: ApplyResult): string {
   const out = r.unsure.length + r.closed.length + r.marked.filter(m => !m.elsewhere).length;
   if (out) bits.push(`${out} left out`);
   if (applied.worldFilled.length) bits.push(worldFilledWords(applied.worldFilled));
-  if (applied.taken.length) bits.push(`${applied.taken.length} new taken`);
+  if (applied.taken.length) bits.push(`${applied.taken.length} ${newWords(applied.taken)} taken`);
   if (applied.left.length) bits.push(leftWords(applied.left) + changedWords(applied.changedSince));
   return bits.join(', ');
 }

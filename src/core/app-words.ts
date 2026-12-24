@@ -176,7 +176,7 @@ const WORDS: Record<string, Entry> = {
   'sync.pullHeldInside': (p) => `${plural(Number(p.count), 'newer copy', 'newer copies')} from OnlyWorlds could not be saved because the app was still finishing an earlier save to this world. Refresh in a moment to try again.`,
   // Reloads
   'code.loadFailed': 'Part of Atlas could not load. Reload to keep going.',
-  'editor.loadFailed': 'Editor failed to load. Close the app and open it again, then try again.',
+  'editor.loadFailed': 'The editor could not load. Close the app and open it again, then try again.',
   // ---- end C ----
 
   // ---- D: tour, help, open and join doors, pages, the rest ----

@@ -97,7 +97,7 @@ const pair = (page: Page, head: string) => page.locator('[data-pair]', { has: pa
 
 /** What the files hold after the press: every new text, but the one that was wrong. */
 async function holds(page: Page): Promise<void> {
-  await expect(page.locator('.ow-toast', { hasText: '1 created, 14 added to, 1 unchanged, 23 new taken, 1 text left as yours' })).toBeVisible({ timeout: 60_000 }); // a browser's folder writes slowly on a busy machine
+  await expect(page.locator('.ow-toast', { hasText: '1 created, 14 added to, 1 unchanged, 23 new texts taken, 1 text left as yours' })).toBeVisible({ timeout: 60_000 }); // a browser's folder writes slowly on a busy machine
   const after = await files(page);
   for (const row of TEXTS) expect(said(after, row), `${row[1]}: ${row[2]}`).toBe(row[1] === 'Thea and Osric' ? row[3] : row[4]);
   expect(after['character|Thea Marsh'].background).toBe('Took over the ferry from her aunt.');
@@ -139,14 +139,14 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
       await expect(long.locator('[data-side="theirs"]')).toContainText('arrange itself anew.');
 
       await page.click('[data-action="take-all"]');
-      await expect(counts(page)).toContainText('24 new taken');
+      await expect(counts(page)).toContainText('24 new texts taken');
       await pair(page, WRONG).locator('input').click();
-      await expect(counts(page)).toContainText('23 new taken');
+      await expect(counts(page)).toContainText('23 new texts taken');
       await expect(counts(page)).toContainText('1 text left as yours');
       await pair(page, WRONG).scrollIntoViewIfNeeded();
       await frame('4-one-kept');
       const press = page.locator('[data-action="import"]');
-      await expect(press).toHaveText('Merge into Lindmoor and take 23 new');
+      await expect(press).toHaveText('Merge into Lindmoor and take 23 new texts');
       await press.scrollIntoViewIfNeeded();
       await frame('5-press');
       expect(await files(page)).toEqual(before); // nothing is written before Import
@@ -229,13 +229,13 @@ for (const tag of ['', ' @firefox']) {
     expect(await focused('[data-action="left"]')).toBe(true);
     await tabTo('[data-action="take-all"]', 3);
     await page.keyboard.press('Enter');
-    await expect(counts(page)).toContainText('24 new taken');
+    await expect(counts(page)).toContainText('24 new texts taken');
     expect(await focused('[data-action="take-all"]')).toBe(true);
     await tabTo('[data-pair*="relation"] input');
     // The box is said with whose text it is.
     await expect(page.getByRole('checkbox', { name: `Take the new one ${WRONG}` })).toBeFocused();
     await page.keyboard.press('Space');
-    await expect(counts(page)).toContainText('23 new taken');
+    await expect(counts(page)).toContainText('23 new texts taken');
     expect(await focused('[data-pair*="relation"] input')).toBe(true);
     await tabTo('[data-action="import"]');
     await page.keyboard.press('Enter');

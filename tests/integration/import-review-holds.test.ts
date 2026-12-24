@@ -117,7 +117,7 @@ async function byHand(paste: unknown, choice: Choice, ticker?: Ticker): Promise<
     if (on.includes(true)) plan = planned(new Map(free.filter((_, i) => on[i]).map(d => [d.key, tickFor(d)])));
   }
   // A count a line, read without a page: drawing two thousand of them is most of what this costs.
-  const stats = countsHtml(plan.report, { left: false, dropped: false }).split('\n').filter(l => l.includes('atlas-import-stat'))
+  const stats = countsHtml(plan.report, { left: false, dropped: false, created: false }).split('\n').filter(l => l.includes('atlas-import-stat'))
     .map(l => l.replace(/<[^>]*>/g, '').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim().replace(/ ?expand_(more|less)$/, ''));
   let addedSaid = 0;
   for (const o of plan.outcomes.values()) if (o.action === 'add') addedSaid += newThings(o.added!);
@@ -159,7 +159,7 @@ async function press(world: World, paste: unknown, wanted: Choice, road = byRoom
     same('skipped: review, result', inReview('skip'), inResult('skipped'));
     same('updated: review, result', inReview('update'), inResult('updated'));
     same('left: review, result', inReview('(?:text|value)s?'), inResult('(?:text|value)s?'));
-    same('taken: review, result', inReview('new taken'), inResult('new taken'));
+    same('taken: review, result', inReview('new (?:text|value)s? taken'), inResult('new (?:text|value)s? taken'));
     if (choice !== 'overwrite') same('added to: review, result, disk', inReview('added to'), inResult('added to'), changed.length);
     // The world's own block.
     const block = (lines: string[]): string => lines.find(s => s.startsWith("the world's ")) ?? '';
@@ -195,7 +195,7 @@ async function press(world: World, paste: unknown, wanted: Choice, road = byRoom
         if (f !== 'element_type') addedOnDisk += rels.get(f)?.kind === 'multi' ? news.length : 1;
       }
     }
-    same('taken: review, disk', inReview('new taken'), takenOnDisk);
+    same('taken: review, disk', inReview('new (?:text|value)s? taken'), takenOnDisk);
     // What others made is theirs, and no parent leads back to where it began.
     if (world.entry?.api) for (const k of changed) if (before.get(k)!.created_by === null) wrong.push(`${before.get(k)!.name} was made by others, and written`);
     for (const { id: k, field } of told.taken) {

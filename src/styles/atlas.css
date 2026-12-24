@@ -12148,7 +12148,8 @@ td.atlas-writing-setup-promote-count {
 .atlas-import-name-row > .material-symbols-outlined { flex: none; font-size: 18px; color: var(--atlas-text-muted); }
 .atlas-import-name-row[aria-expanded='true'] > .material-symbols-outlined { transform: rotate(90deg); }
 .atlas-import-name-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.atlas-import-name-says { flex: none; font-size: 12px; color: var(--atlas-text-muted); }
+.atlas-import-have { color: var(--atlas-warn); }
+.atlas-import-name-says { flex: 0 1 auto; font-size: 12px; color: var(--atlas-text-muted); }
 .atlas-import-names-rest { margin-top: 6px; }
 .atlas-import-one { padding: 2px 6px 10px 22px; font-size: 12.5px; line-height: 1.5; color: var(--atlas-text-soft); overflow-wrap: anywhere; }
 .atlas-import-one dl, .atlas-import-one p { margin: 0; }

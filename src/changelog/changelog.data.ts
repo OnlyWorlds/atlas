@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.133.0',
+    date: '2026-12-24',
+    theme: 'Who is new, before you press',
+    entries: [
+      {
+        id: 'import-create-opens',
+        title: 'See who an import would create, and whether you have them already',
+        body: 'The count of what an import creates opens into the names now, as the other counts do. When a new one sounds like one of yours, the review says so beside it: Radio room flask, you have: Tea flask. It only says it; whether the two are one is yours to know.',
+        tags: ['data'],
+      },
+      {
+        id: 'import-words-plainer',
+        title: 'Plainer words in the review of an import',
+        body: 'The press and the counts say what is taken: 3 new texts. Why a text of yours stays is said in words one can act on, and Keep mine is Keep yours, as the rest of the review speaks.',
+        tags: ['data'],
+      },
+    ],
+  },
+  {
     version: '1.132.0',
     date: '2026-12-24',
     theme: 'A family and a map, begun by hand',
@@ -108,7 +127,7 @@ export const CHANGELOG: ChangelogRelease[] = [
   {
     version: '1.130.0',
     date: '2026-12-24',
-    theme: 'Yours and the new one, side by side',
+    theme: 'Yours and the new one, both in view',
     entries: [
       {
         id: 'take-the-new-one',
@@ -124,8 +143,8 @@ export const CHANGELOG: ChangelogRelease[] = [
       },
       {
         id: 'open-world-folder-away',
-        title: 'A world stays on the page when its disk is unplugged',
-        body: 'With a folder world open, unplugging its disk or moving its folder emptied the list the next time you came back to the window, as if every file had been deleted. Now everything stays as Atlas last read it, and one line says that the folder cannot be found and that nothing can be saved until it is back.',
+        title: 'A world stays on the page when its drive is unplugged',
+        body: 'With a folder world open, unplugging its drive or moving its folder emptied the list the next time you came back to the window, as if every file had been deleted. Now everything stays as Atlas last read it, and one line says that the folder cannot be found and that nothing can be saved until it is back.',
         tags: ['folders', 'fix'],
       },
       {
@@ -144,7 +163,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'place-everyone',
         title: 'Not only the first person is offered a Location',
-        body: 'Atlas used to offer to place only the first person of a world. Now each Character you make with New, or with the + on Home, is offered the Location you last made or last used, one press a head, with Another Location beside it. After the press the Location says who it lists. The × leaves that one person without a Location, and Stop offering Locations in this world ends the offers there; Settings brings them back.',
+        body: 'Atlas used to offer to place only the first person of a world. Now each Character you make with New, or with the + on Home, is offered the Location you last made or last used, one press each, with Another Location beside it. After the press the Location says who it lists. The × leaves that one person without a Location, and Stop offering Locations in this world ends the offers there; Settings brings them back.',
         tags: ['onboarding', 'editor'],
       },
       {
@@ -168,7 +187,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'new-world-no-toast',
         title: 'No message says what you can already see',
-        body: 'Created and a name used to come up in the corner when you made a world, or an element with New, and on a phone it covered the page. It is gone where the new page opens, or its square stands in view on Home. A screen reader still says what was made: by its page\'s name, or by a line of its own where the button you pressed keeps the focus, ready for the next one. It still comes where you stay in another room, and when the name already appears in your stories, unlinked.',
+        body: 'Created and a name used to come up in the corner when you made a world, or an element with New, and on a phone it covered the page. It is gone where the new page opens, or its square stands in view on Home. A screen reader still says what was made: by its page\'s name, or by a line of its own where the button you pressed keeps the focus, ready for the next one. The message still comes where you stay in another room, and when the name already appears in your stories, unlinked.',
         tags: ['layout'],
       },
       {
@@ -186,7 +205,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'copy-json-for',
         title: 'Copy JSON says what it is for',
-        body: 'Beside Copy JSON in the Data room a line says what to do with it: paste it into a new chat, and it knows your world as it stands here. If an older chat has something newer, bring that in first. It counts what you ticked, and says so when that is long for one chat.',
+        body: 'Beside Copy JSON in the Data room a line says what to do with it: paste it into a new chat, and it knows your world as it stands here. If an older chat has something newer, bring that in first. It follows what you ticked, and says so when that is long for one chat.',
         tags: ['data'],
       },
       {
