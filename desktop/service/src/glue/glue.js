@@ -171,9 +171,22 @@ const WHOLE_WIDTH = 32;
 require('node:fs/promises').readFile = async () => new Uint8Array(0);
 syncBuiltinESMExports();
 
-/** A world's folder read whole: path -> bytes, in the reader's order. A file that is gone when its turn
- *  comes (it was listed, and deleted since) is not in it, as if the folder had been listed a moment later. One
- *  that is there again by the end was not deleted, and is read again. */
+/** A file was gone when its turn came: deleted, or renamed, and then its element stands under a name nobody has
+ *  listed yet. So the folder is listed again. What is read and not there any more goes (a renamed file read
+ *  under its old name would be there twice); what to read next comes back: the ones that are there again, and
+ *  the new names. That a file is gone is asked of the file, never read from the list, which a folder renamed
+ *  away for a moment leaves short. */
+async function listedSince(folder, map, gone) {
+  const names = new Set((await entriesFromDirectory(folder)).map((e) => e.path));
+  const asked = [...map.keys()].filter((rel) => gone.has(rel) || !names.has(rel));
+  const there = new Set(await thereAgain(folder, asked));
+  for (const rel of asked) if (!there.has(rel)) { map.delete(rel); gone.delete(rel); }
+  return [...gone, ...[...names].filter((rel) => !map.has(rel))];
+}
+
+/** A world's folder read whole: path -> bytes, in the reader's order, a name that came meanwhile last. A file
+ *  deleted since it was listed is not in it, as if the folder had been listed a moment later. One that is
+ *  there again by the end was not deleted, and is read again; one that was renamed is read under its new name. */
 async function readWhole(folder) {
   const final = await givesFinalPath(folder);
   const map = new Map((await entriesFromDirectory(folder)).map((e) => [e.path, e.data]));
@@ -197,10 +210,9 @@ async function readWhole(folder) {
     const ends = await Promise.allSettled(Array.from({ length: holdOpenMs ? 1 : WHOLE_WIDTH }, reader));
     const failed = ends.filter((r) => r.status === 'rejected').map((r) => r.reason);
     if (failed.length) throw failed.find((e) => e instanceof Linked && !e.ids) ?? failed.find((e) => e instanceof Linked) ?? failed[0];
-    rest = gone.size ? await thereAgain(folder, [...gone]) : [];
+    rest = gone.size ? await listedSince(folder, map, gone) : [];
     if (rest.length && n >= WHOLE_TRIES) throw new Changed('gone and there again each time it was read: ' + join(folder, rest[0]));
   }
-  for (const rel of gone) map.delete(rel);
   return map;
 }
 

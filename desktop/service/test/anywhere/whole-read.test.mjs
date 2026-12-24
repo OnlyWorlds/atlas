@@ -63,6 +63,12 @@ fsp.open = async (p, ...a) => {
       rename(OW_MOVED, OW_CHARS);
     }
   }
+  // as one Character's turn comes, one that was read by then and that one itself get new names
+  if (OW_DISK === 'rename' && first && String(p) === OW_GONE.split('|')[0].split('>')[0]) {
+    first = false;
+    await new Promise((r) => setTimeout(r, 300));
+    for (const two of OW_GONE.split('|')) rename(...two.split('>'));
+  }
   const fh = await open(p, ...a);
   // a program saves by removing the file and writing it anew, each time right after it was opened
   if (OW_DISK === 'saves' && !now() && String(p).endsWith('world.json')) { const b = fs.readFileSync(p); fs.unlinkSync(p); fs.writeFileSync(p, b); }
@@ -193,6 +199,21 @@ test('files deleted while the world is read are left out of it, and the read sta
   assert.equal(charsOf(r).length, 10);
   for (const f of gone) assert.ok(!r.r.paths.includes(`elements/character/${f}`), f);
   assert.ok(r.r.paths.some((p) => p.startsWith('elements/location/')), 'the folders after it are read');
+  c.end();
+});
+
+test('files renamed while the world is read are in it once, under their new names', async () => {
+  const w = world('renamed');
+  const all = readdirSync(w.chars).sort(), two = [all.at(-1), all[0]];
+  const c = child({}, { OW_DISK: 'rename', OW_GONE: two.map((f) => `${join(w.chars, f)}>${join(w.chars, `new-${f}`)}`).join('|') });
+  await c.ready;
+  const r = await c.ask('whole', { set: 1, folder: w.folder });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual(charsOf(r).sort(), readdirSync(w.chars).map((f) => `elements/character/${f}`).sort());
+  assert.equal(charsOf(r).filter((p) => p.includes('/new-')).length, 2);
+  // the bytes too
+  const text = await textOf(c, 1);
+  for (const f of readdirSync(w.chars)) assert.ok(text.includes(JSON.stringify(JSON.parse(readFileSync(join(w.chars, f), 'utf8')).name).slice(1, -1)), f);
   c.end();
 });
 

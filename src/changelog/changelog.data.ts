@@ -85,6 +85,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['data'],
       },
       {
+        id: 'desktop-renamed-while-read',
+        title: 'The desktop app keeps an element renamed while its world is read',
+        body: 'A file that got a new name in the middle of a read was missing from what the app hands to your AI and its other tools, until the next change. It is read under its new name now, once.',
+        tags: ['folders', 'fix'],
+      },
+      {
         id: 'offer-second-try',
         title: 'Smaller things round the offer of a Location',
         body: 'When a Location could not be saved for somebody, the offer stays for a second try. Pressed with the keyboard, the line that follows has the focus. In Settings, the switch for these offers is there only while the notes are on, since without them nothing is offered.',
