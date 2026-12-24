@@ -339,6 +339,58 @@ for (const tag of ['', ' @firefox']) {
   });
 }
 
+for (const tag of ['', ' @firefox']) {
+  test(`two in a row by the keyboard from the sidebar's +: both are there, and each is said${tag}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 650 });
+    await newWorld(page);
+    const plus = page.locator('[data-action="create-element"]');
+    const modal = page.locator('[data-modal="create-element"]');
+    const said = page.locator('.atlas-guide-slot [data-role="said-quietly"]');
+    const names = (type: string): Promise<string[]> => page.evaluate(t =>
+      (window as any).__atlasTestApi.getState().data.elements.filter((e: any) => e.type === t).map((e: any) => e.name).sort(), type);
+    // Soft but for the last look at the world: a red run shows who is lost, whatever else it finds.
+    const seen = async (type: string, name: string) => {
+      await page.waitForTimeout(400); // drawn and settled: the focus moves a frame or two after
+      expect.soft(await said.allTextContents()).toEqual([`Created ${type}: ${name}`]);
+      expect.soft(await page.locator('.ow-toast').allTextContents()).toEqual([]);
+      expect.soft(await plus.evaluate(b => b === document.activeElement), `the + keeps the focus after ${name}`).toBe(true);
+    };
+    await plus.focus();
+    // Enter in the name, or on Create: the same.
+    for (const [who, onCreate] of [['Dov', false], ['Edda', false], ['Finn', true], ['Greta', true]] as const) {
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(300);
+      await page.keyboard.type(who);
+      if (onCreate && await modal.count()) await modal.locator('[data-action="create"]').focus();
+      await page.keyboard.press('Enter');
+      await seen('character', who);
+    }
+    expect(await names('character')).toEqual(['Dov', 'Edda', 'Finn', 'Greta']);
+    // A Map, through its own dialog.
+    for (const map of ['The fen', 'The weir']) {
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(300);
+      if (!await modal.count()) { await page.keyboard.type(map); await page.keyboard.press('Enter'); continue; }
+      await modal.locator('.atlas-create-type-btn[data-type="map"]').click();
+      await modal.locator('input[name="element-name"]').fill(map);
+      await page.keyboard.press('Enter');
+      await page.locator('.atlas-modal-overlay').getByRole('button', { name: /^Create/ }).press('Enter');
+      await expect(heading(page)).toHaveText(map);
+      await seen('map', map);
+    }
+    expect(await names('map')).toEqual(['The fen', 'The weir']);
+    // The other road: from the page itself the name has the focus, and nothing is said beside it.
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await expect(said).toHaveCount(0); // it leaves by itself
+    await page.keyboard.press('Control+e');
+    await modal.locator('input[name="element-name"]').fill('A lantern');
+    await page.keyboard.press('Enter');
+    await expect(heading(page)).toHaveText('A lantern');
+    await expect(heading(page)).toBeFocused();
+    expect(await said.count()).toBe(0);
+  });
+}
+
 test('on a phone, a square below the fold is not seen: the message comes', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 664 });
   await newWorld(page);

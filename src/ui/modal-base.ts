@@ -193,6 +193,17 @@ export class BaseModal {
         }
     }
 
+    /**
+     * Before the pressed button is disabled: a disabled control drops the focus on the page's body, and `hide`
+     * would then not know it had been in here, so what opened the dialog would never get it back.
+     */
+    protected holdFocus(pressed: HTMLElement): void {
+        if (!this.modal || document.activeElement !== pressed) return;
+        this.modal.tabIndex = -1;
+        this.modal.style.outline = 'none';
+        this.modal.focus({ preventScroll: true });
+    }
+
     /** Hide and detach the modal. Idempotent. */
     protected hide(): void {
         // The Escape listener goes with the modal, however it closed (it

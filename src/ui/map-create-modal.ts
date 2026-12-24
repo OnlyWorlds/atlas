@@ -345,6 +345,7 @@ class MapCreateModal extends BaseModal {
         }
         hierarchyValue = parsed;
       }
+      this.holdFocus(submitBtn);
       submitBtn.disabled = true;
       submitBtn.textContent = isConfigure ? 'Saving…' : 'Creating…';
       cancelBtn.hidden = true;

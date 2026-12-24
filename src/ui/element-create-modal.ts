@@ -29,6 +29,7 @@ import { setSidebarModePref } from '../core/ui-prefs';
 import { createMapDialog } from './map-create-modal';
 import { findExistingNameMatch } from './element-name-match';
 import { elementPageHeading, focusArrival } from './focus-arrival';
+import { sayQuietly } from './say-quietly';
 import { escapeAttr } from '../core/dom-utils';
 import { loadUiPrefs } from '../core/ui-prefs';
 import { TEMPORAL_TYPE_FIELDS } from '../visualization/timeline/temporal-fields';
@@ -58,6 +59,21 @@ function seenHomeSquare(id: string): HTMLElement | null {
   if (!home || !square || square.closest('[hidden]')) return null;
   const [s, h] = [square.getBoundingClientRect(), home.getBoundingClientRect()];
   return s.top >= h.top && s.bottom <= Math.min(h.bottom, window.innerHeight) ? square : null;
+}
+
+const NO_MENTIONS = { total: 0, narratives: [], terms: [] };
+
+/**
+ * The page of what was made opens: its name takes the focus as it draws, when the focus would be lost otherwise
+ * (on the page's body, or on something in the page that goes). A press outside it that opened the dialog, the
+ * sidebar's +, keeps it: its next Enter makes the next one, where the name's Enter would rename this one.
+ * False when the press kept it.
+ */
+function arriveAtName(id: string): boolean {
+  const at = document.activeElement;
+  if (at && at !== document.body && !at.closest('.atlas-middle')) return false;
+  focusArrival(elementPageHeading(id));
+  return true;
 }
 
 export interface ElementCreateOptions {
@@ -480,6 +496,7 @@ export class ElementCreateModal extends BaseModal {
         return;
       }
 
+      this.holdFocus(submitBtn);
       submitBtn.disabled = true;
       submitBtn.textContent = 'Creating…';
       cancelBtn.hidden = true;
@@ -507,7 +524,7 @@ export class ElementCreateModal extends BaseModal {
             const worldId = getState().active?.worldId;
             if (worldId) {
               navigate(elementHash(worldId, result.map.id));
-              focusArrival(elementPageHeading(result.map.id));
+              if (!arriveAtName(result.map.id)) sayQuietly(createdToastText('map', result.map.name ?? name, NO_MENTIONS));
             }
           }
           return;
@@ -537,10 +554,14 @@ export class ElementCreateModal extends BaseModal {
         // Nor where the person sees what they made (1.129.0): its own page opens, or its square stands on the
         // Home they are on. There only what the toast adds is said: the mentions waiting to be linked.
         const onHome = this.opts.suppressNavigate ? seenHomeSquare(el.id) : null;
+        let toasted = false;
         if (!this.opts.temporalContext && !this.opts.suppressToast) {
           const mentions = findUnlinkedMentions(el, getState().data.elements);
           const seen = !this.opts.suppressNavigate || onHome !== null;
-          if (!seen || mentions.total > 0) this.toasts.success(createdToastText(this.selected, el.name, mentions));
+          if (!seen || mentions.total > 0) {
+            this.toasts.success(createdToastText(this.selected, el.name, mentions));
+            toasted = true;
+          }
         }
         this.hide();
         this.opts.onCreated?.(el.id, this.selected);
@@ -551,8 +572,8 @@ export class ElementCreateModal extends BaseModal {
           const worldId = getState().active?.worldId;
           if (worldId) {
             navigate(elementHash(worldId, el.id));
-            // Whoever hears the page hears its name: the page's heading takes the focus as it draws.
-            focusArrival(elementPageHeading(el.id));
+            // Whoever hears the page hears what was made: its name, the toast, or a line of its own, one of them.
+            if (!arriveAtName(el.id) && !toasted) sayQuietly(createdToastText(this.selected, el.name, NO_MENTIONS));
           }
         } else if (onHome) {
           // On Home the square says it, when the dialog's opener is gone and its caller gave the focus to nothing.

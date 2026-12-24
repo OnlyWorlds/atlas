@@ -16988,6 +16988,15 @@ body.atlas-share-fullpreview > .atlas-share-fullpreview-note {
   overflow: visible;
   z-index: 30;
 }
+/* Heard, never seen (`ui/say-quietly.ts`): it takes no room in the slot at any width. */
+.atlas-said-quietly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .atlas-guide-note {
   position: absolute;
   left: 16px;
