@@ -262,6 +262,22 @@ describe('the outside read\'s findings', () => {
     expect(line()).toBe('Bram has no Location yet.');
   });
 
+  it('the second press of a double press does nothing: the sentence stays', async () => {
+    world();
+    make('location', 'Low Mill');
+    make('character', 'Ada');
+    await press('place');
+    const at = window.location.hash;
+    note()!.querySelector('[data-note-action="open-place"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    await new Promise(r => setTimeout(r, 0));
+    expect(window.location.hash).toBe(at);
+    expect(line()).toBe('Ada is at Low Mill, and Low Mill lists Ada.');
+    // Its twin: a press of its own opens the page.
+    note()!.querySelector('[data-note-action="open-place"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    await new Promise(r => setTimeout(r, 0));
+    expect(window.location.hash).not.toBe(at);
+  });
+
 });
 
 describe('Home\'s own seat for the line, on a narrow window', () => {

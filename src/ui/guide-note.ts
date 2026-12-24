@@ -511,7 +511,8 @@ function fill(): void {
     b.className = quiet ? 'atlas-guide-note-act is-quiet' : 'atlas-guide-note-act';
     b.setAttribute('data-note-action', verb);
     b.textContent = label;
-    b.addEventListener('click', () => { void runAction(run); });
+    // The second press of a double press lands on what took the first one's place (Open, under Place): never meant.
+    b.addEventListener('click', e => { if (e.detail < 2) void runAction(run); });
     actions.appendChild(b);
   };
   const ch = nameOf(note.character, 'character');
