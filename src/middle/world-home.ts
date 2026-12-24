@@ -71,6 +71,8 @@ import {
   buildStrandHead, buildStrandPanel, choosePicture, chosenTab, holdStrandRows, notePictureShown, openHeadLatch,
   settleStrandFocus, strandContext, strandFocusKey, tabPanel,
 } from './home-strand';
+import { buildOnePerson } from './home-one-person';
+import { mayAdd } from '../core/may-change';
 import { keptSetOf } from '../sync/sync-attach';
 import { keepSafeStrand } from './keepsafe-strand';
 import { homeScrollKeeper, type HomeDraw } from './home-scroll';
@@ -358,6 +360,10 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
       // The head as this opening decided it; without one, the strand alone, its card the first heading.
       if (headLatch.read(strandNow) === 'head') drawWithStrand();
       else root.appendChild(buildStrandPanel(worldId, { alone: true, heading: false, redraw: redrawNow, context: strandNow, showPicture }));
+      // One name for whoever would not start with a story (1.129.0): under the first question, before the ways in.
+      if (!viewOnly && worldEmptyForPath() && mayAdd(getState().registry.worlds.find(w => w.id === worldId))) {
+        root.appendChild(buildOnePerson(worldId));
+      }
       // A world with nothing yet keeps its way in from what someone already has (the retired path's
       // second door, #964), Quiet under the boxes: the strand's Make one is the screen's main act.
       if (!viewOnly && worldEmptyForPath()) {

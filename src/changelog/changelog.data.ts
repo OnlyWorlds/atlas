@@ -66,6 +66,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'Atlas used to offer to place only the first person of a world. Now each Character you make by hand is offered the Location you last made or last used, one press a head, with Another Location beside it. After the press the Location says who it lists. The × leaves that one person without a Location, and Stop offering Locations in this world ends the offers there; Settings brings them back.',
         tags: ['onboarding', 'editor'],
       },
+      {
+        id: 'start-with-one-person',
+        title: 'Start a world with one name',
+        body: 'A new world\'s first page asked for a story and nothing else. Under it there is now a field for one person\'s name: Create makes them a Character and opens their page.',
+        tags: ['onboarding', 'home'],
+      },
     ],
   },
   {
