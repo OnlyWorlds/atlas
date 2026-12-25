@@ -2077,11 +2077,12 @@ const pictureOfColour = async (p: Page, w: number, h: number, colour: number[]) 
   g.fillRect(0, 0, w as number, h as number);
   return [...new Uint8Array(await (await c.convertToBlob()).arrayBuffer())];
 }, [w, h, colour] as const));
-/** A Map open in Atlas, by its address there. */
+/** A Map open in Atlas, by its address there, and its pane in sight: on a narrow window that is a drawer, opened by its own press. */
 async function mapInAtlas(at: At, map: string): Promise<void> {
   await at.w.atlas.evaluate((map) => { location.hash = `#/w/${(window as any).__atlasTestApi.getState().active.worldId}/map/${map}`; }, map);
   await expect(at.w.atlas.locator('.atlas-map-tab-wrapper img.leaflet-marker-icon.leaflet-interactive').first()).toBeAttached({ timeout: 30_000 });
-  await at.w.atlas.waitForTimeout(600); // the fit's own movement
+  if (await at.w.atlas.evaluate(() => document.body.classList.contains('atlas-narrow') && !document.body.classList.contains('atlas-drawer-right-open'))) await at.w.atlas.locator('[data-drawer="right"]').click();
+  await at.w.atlas.waitForTimeout(900); // the drawer's and the fit's own movement
 }
 /** What a case's Maps are made of, by Atlas's own store: a Map, a picture of its own in `media/`, Pins on it, each of another element. */
 async function inAtlas(at: At, maps: Array<{ name: string; fields?: Record<string, unknown>; picture?: Buffer; pins?: number[][] }>): Promise<string[]> {
@@ -2116,7 +2117,8 @@ test('M6: a Map\'s picture in the folder is drawn, gives the Map its size, and i
   ]);
   let page = await mapperOn(at);
   await takeAnyCertificate(page);
-  await expect(page.locator(`[data-map="${own}"] .row-meta`)).toHaveText('a picture · 2 pins');
+  await expect(page.locator(`[data-map="${own}"] .row-meta`)).toHaveText('2 pins');
+  await expect(page.getByText('Each map is drawn on a picture.')).toBeVisible();
   await openMap(page, own);
   expect(await page.evaluate(() => (window as any).__mapper.scene.frame), 'no size is written: the picture\'s').toEqual({ w: 400, h: 300, from: 'picture' });
   expect(near(await colourAt(page, 200, 150), BLUE), `drawn: ${JSON.stringify(await colourAt(page, 200, 150))}`).toBe(true);
@@ -2267,8 +2269,9 @@ test('M10: a folder of 2,500 files under spatial/ opens in the mapper; its times
   await at.open('salt');
   const salt = join(at.home, 'salt');
   putPicture(salt, 'isles', 'isles.png', await pictureOfColour(at.w.atlas, 2400, 1600, BLUE));
-  const under = (part: string) => readdirSync(join(salt, part), { recursive: true }).map(String).filter((p) => p.endsWith('.json'));
+  const under = (part: string) => readdirSync(join(salt, part), { recursive: true }).map(String).filter((p) => p.endsWith('.json')).sort();
   const files = () => under('spatial').length;
+  expect(under('spatial').filter((p) => !/^(map.isle|zone.reach|marker.corner|pin.pin)-\d+--\d{8}\.json$/.test(p)), 'as they were written').toEqual([]);
   expect({ spatial: files(), beside: under('elements').filter((p) => /^(map|pin|zone|marker)/.test(p)) }).toEqual({ spatial: MAPS + ZONES + MARKERS + PINS, beside: [] });
   const alone = memory(at);
   let from = Date.now();
