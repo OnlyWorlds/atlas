@@ -1,8 +1,9 @@
 /**
  * A press while the map still glides after a flick. The page hears a finger some milliseconds after it came down, and the
- * map has gone on by then: the pin aimed at is missed, or its neighbour taken. So the picture is kept for a moment, and a
- * press in the glide puts the map back to where it stood on the screen when the finger touched it. What lies there is what
- * was pressed: a pin, a name, a zone or the bare map, each by its own press as ever. At rest nothing is touched.
+ * map has gone on by then: the pin aimed at is missed, or its neighbour taken. So the picture is kept for a moment. A press
+ * in the glide puts the map back to where it stood on the screen when the finger touched it, and the click that follows
+ * goes to what lies there: the browser had already named what it found under the finger in the later picture, and hands
+ * the click to neither of the two. At rest nothing is touched.
  */
 import type * as L from 'leaflet';
 
@@ -32,12 +33,28 @@ export function holdTheGlide(map: L.Map): void {
   });
   // A zoom sets the panes anew: a place from before it is no place in this picture.
   map.on('zoomstart zoom viewreset', () => { trail = []; });
-  map.getContainer().addEventListener('pointerdown', e => {
+  const box = map.getContainer();
+  /** What the press in the glide was on, until its click or the next press. */
+  let meant: Element | null = null;
+  box.addEventListener('pointerdown', e => {
+    meant = null;
     if (!m._panAnim?._inProgress) return;
     const then = stoodAt(trail, e.timeStamp);
     map.stop();
     if (!then) return;
     const at = now();
-    if (at.x !== then.x || at.y !== then.y) map.panBy([at.x - then.x, at.y - then.y], { animate: false, noMoveStart: true });
+    if (at.x === then.x && at.y === then.y) return;
+    map.panBy([at.x - then.x, at.y - then.y], { animate: false, noMoveStart: true });
+    meant = document.elementFromPoint(e.clientX, e.clientY);
+  }, { capture: true });
+  box.addEventListener('click', e => {
+    const to = meant;
+    meant = null;
+    if (!to || !e.isTrusted || !box.contains(to) || to === e.target) return;
+    // A hand that went on dragged the map: that is no press.
+    if ((map.dragging as unknown as { moved?: () => boolean }).moved?.()) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    to.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, detail: e.detail, clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey }));
   }, { capture: true });
 }

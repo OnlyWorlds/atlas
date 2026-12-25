@@ -17,8 +17,9 @@ describe('a press on the map', () => {
   function world() {
     const el = document.createElement('div'), heard: Record<string, Array<() => void>> = {}, at = { x: 0, y: 0 };
     let clock = 0; vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    document.elementFromPoint = () => null;
     const map = {
-      _panAnim: { _inProgress: false }, _getMapPanePos: () => ({ ...at }), getContainer: () => el, stop: vi.fn(),
+      _panAnim: { _inProgress: false }, _getMapPanePos: () => ({ ...at }), getContainer: () => el, stop: vi.fn(), dragging: { moved: () => false },
       on: (names: string, f: () => void) => { for (const n of names.split(' ')) (heard[n] ??= []).push(f); },
       panBy: vi.fn(([x, y]: [number, number]) => { at.x -= x; at.y -= y; }),
     };
