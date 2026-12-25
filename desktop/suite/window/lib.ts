@@ -295,6 +295,45 @@ export function viewRects(hwnd: number): { client: { w: number; h: number; dpi: 
 export function setClientSize(hwnd: number, w: number, h: number) {
   ps(`[OwWin]::Client([IntPtr]${hwnd}, ${w}, ${h})`);
 }
+/** A shown window put at the screen's corner over every other, `w` by `h` device pixels with its frame. */
+export function putOnTop(hwnd: number, w: number, h: number) {
+  ps(`[void][OwWin]::SetWindowPos([IntPtr]${hwnd}, [IntPtr]-1, 0, 0, ${w}, ${h}, 0x0040)`);
+}
+/** What the screen shows where a window lies, as a PNG file: what a person sees, and no page's word for it. */
+export function shotOfWindow(hwnd: number, file: string): string {
+  return ps(`Add-Type -AssemblyName System.Drawing; $r = New-Object OwWin+RECT; [void][OwWin]::GetWindowRect([IntPtr]${hwnd}, [ref]$r); $b = New-Object System.Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T); $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($r.L, $r.T, 0, 0, $b.Size); $b.Save('${file.replace(/'/g, "''")}', [System.Drawing.Imaging.ImageFormat]::Png); "$($b.Width) by $($b.Height)"`).trim();
+}
+
+/**
+ * A part of the screen looked at for `ms`, some thirty times a second: each look that shows it lighter or darker than
+ * the one before is kept as a PNG in `dir`. `ready` once it looks; `seen` answers when (the machine's clock), how light
+ * (0 to 255), and the picture's name.
+ */
+export async function filmOf(hwnd: number, r: { x: number; y: number; width: number; height: number }, dir: string, name: string, ms: number): Promise<{ seen: Promise<Array<{ at: number; light: number; file: string }>> }> {
+  const body = `Add-Type -AssemblyName System.Drawing; $o = New-Object OwWin+POINT; [void][OwWin]::ClientToScreen([IntPtr]${hwnd}, [ref]$o);
+$kept = New-Object System.Collections.ArrayList; $last = -100; $t = [Diagnostics.Stopwatch]::StartNew(); [Console]::WriteLine('ready');
+while ($t.ElapsedMilliseconds -lt ${ms}) {
+  $at = [long]([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalMilliseconds;
+  $b = New-Object System.Drawing.Bitmap ${r.width}, ${r.height}; $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($o.X + ${r.x}, $o.Y + ${r.y}, 0, 0, $b.Size); $g.Dispose();
+  $s = 0; foreach ($i in 1..8) { foreach ($j in 1..8) { $c = $b.GetPixel([int](${r.width} * $i / 9), [int](${r.height} * $j / 9)); $s += ($c.R + $c.G + $c.B) / 3 } }; $light = [int]($s / 64);
+  if ([Math]::Abs($light - $last) -gt 2) { [void]$kept.Add(@($at, $light, $b)); $last = $light } else { $b.Dispose() }
+}
+$n = 0; foreach ($k in $kept) { $n++; $f = '${name.replace(/'/g, '')}-' + $n.ToString('00') + '.png'; $k[2].Save((Join-Path '${dir.replace(/'/g, "''")}' $f), [System.Drawing.Imaging.ImageFormat]::Png); [Console]::WriteLine('seen ' + $k[0] + ' ' + $k[1] + ' ' + $f) }`;
+  const p = spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', PS + '[void][OwWin]::SetProcessDpiAwarenessContext([IntPtr]-4); ' + body], { windowsHide: true });
+  let out = '';
+  let ready = () => {};
+  const started = new Promise<void>((res) => { ready = res; });
+  p.stdout.on('data', (d) => { out += d; if (out.includes('ready')) ready(); });
+  p.stderr.on('data', (d) => { out += d; });
+  const seen = new Promise<Array<{ at: number; light: number; file: string }>>((res) => p.on('close', () => {
+    ready();
+    const all = [...out.matchAll(/seen (\d+) (\d+) (\S+)/g)].map((m) => ({ at: Number(m[1]), light: Number(m[2]), file: m[3] }));
+    if (!all.length) console.log(`nothing was filmed: ${out}`);
+    res(all);
+  }));
+  await started;
+  return { seen };
+}
 
 /** Every file under a folder, for a search of its bytes. */
 export function filesUnder(root: string): string[] {

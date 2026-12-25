@@ -8,6 +8,7 @@ struct Counted;
 thread_local! {
     static HELD: Cell<(isize, isize)> = const { Cell::new((0, 0)) };
     static ASKED: RefCell<Vec<PathBuf>> = const { RefCell::new(vec![]) };
+    static LOOKS: Cell<usize> = const { Cell::new(0) };
     static WHEN_WAITED: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
 }
 fn counted(by: isize) {
@@ -52,6 +53,16 @@ pub(crate) fn asked_while<T>(f: impl FnOnce() -> T) -> (T, Vec<PathBuf>) {
 }
 pub(crate) fn asked(p: &Path) {
     ASKED.with(|a| a.borrow_mut().push(p.to_path_buf()));
+}
+
+/// How often a place was looked at for a link while `f` ran.
+fn looks_while<T>(f: impl FnOnce() -> T) -> (T, usize) {
+    LOOKS.with(|l| l.set(0));
+    let out = f();
+    (out, LOOKS.with(|l| l.get()))
+}
+pub(crate) fn looked() {
+    LOOKS.with(|l| l.set(l.get() + 1));
 }
 
 /// Done at the next wait before a file is read once more, in the place of another program's doing.
@@ -132,6 +143,9 @@ pub(crate) fn link_folder(at: &Path, to: &Path) {
 /// A link to a folder of another computer, or to a file there: this computer by its number, and no such folder on it.
 #[cfg(windows)]
 pub(crate) const FAR: &str = r"\\127.0.0.1\ow-no-such-folder\x";
+/// The same folder in the system's own words, with no computer named in them.
+#[cfg(windows)]
+const FAR_BY_THE_SYSTEMS_WORDS: &str = r"\Device\Mup\127.0.0.1\ow-no-such-folder\x";
 /// A real symbolic link; false where the account may not make one, which on a runner is a fault.
 #[cfg(windows)]
 pub(crate) fn symlinked(at: &Path, to: &Path, folder: bool) -> bool {
@@ -317,24 +331,131 @@ fn a_linked_spatial_follows_the_rule_for_elements() {
     assert_eq!(paths(&d.place()), ["spatial/pin/p.json", "world.json"]);
 }
 
+/// A folder nobody may look into, until this is dropped: Windows' own refusal, for whoever runs the test. `whole`:
+/// not even where it leads can be asked; else only its listing is refused.
+struct Shut(PathBuf);
+impl Shut {
+    fn new(at: PathBuf, whole: bool) -> Shut {
+        #[cfg(windows)]
+        Shut::icacls(&at, &["/deny", if whole { "*S-1-1-0:(F)" } else { "*S-1-1-0:(RD)" }]);
+        #[cfg(not(windows))]
+        {
+            let _ = whole;
+            fs::set_permissions(&at, std::os::unix::fs::PermissionsExt::from_mode(0)).unwrap();
+        }
+        let shut = Shut(at);
+        let e = fs::read_dir(&shut.0).expect_err("the control: the folder is refused here");
+        assert_eq!(e.kind(), std::io::ErrorKind::PermissionDenied);
+        shut
+    }
+    #[cfg(windows)]
+    fn icacls(at: &Path, how: &[&str]) {
+        let plain = at.to_string_lossy().trim_start_matches(r"\\?\").to_string();
+        let out = std::process::Command::new("icacls").arg(plain).args(how).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+}
+impl Drop for Shut {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        Shut::icacls(&self.0, &["/remove:d", "*S-1-1-0"]);
+        #[cfg(not(windows))]
+        let _ = fs::set_permissions(&self.0, std::os::unix::fs::PermissionsExt::from_mode(0o755));
+    }
+}
+
+/// A folder that is there and cannot be listed is named, and all else comes; once it can be, it is as it was. One
+/// that is not there, or that a link of the folder's is refused for, is never named.
+#[test]
+fn a_folder_that_cannot_be_listed_is_named_and_one_that_is_not_there_is_not() {
+    let out = Folder::new("unlisted-out");
+    out.put("s.json", "SECRET-OUTSIDE");
+    let d = Folder::new("unlisted");
+    d.put("world.json", "{}").put("elements/character/a.json", ELEMENT).put("elements/location/deep/er/l.json", ELEMENT).put("spatial/pin/p.json", ELEMENT).put("spatial/other/x.json", "x").put("elements/notes/n.txt", "x");
+    link_folder(&d.at("elements/away"), &out.0);
+    let unlisted = || state(&d.place()).get("unlisted").cloned();
+    let whole = (paths(&d.place()), stamp_of(&d.place()));
+    assert_eq!(unlisted(), None, "nothing to name");
+    {
+        let _shut = [Shut::new(d.at("elements/character"), false), Shut::new(d.at("elements/location/deep"), false), Shut::new(d.at("spatial/pin"), false), Shut::new(d.at("spatial/other"), false)];
+        let from = std::time::Instant::now();
+        assert_eq!(unlisted(), Some(json!(["elements/character", "elements/location/deep", "spatial/pin"])));
+        assert!(from.elapsed() >= AGAIN_AFTER && from.elapsed() < AGAIN_AFTER * 10, "one wait for all of them");
+        assert_eq!(paths(&d.place()), ["world.json"]);
+        assert_eq!(state(&d.place())["stamp"], stamp_of(&d.place())["stamp"], "the look and the answer agree");
+        assert_ne!(stamp_of(&d.place()), whole.1);
+    }
+    assert_eq!((paths(&d.place()), stamp_of(&d.place()), unlisted()), (whole.0, whole.1, None), "as it was");
+    // the layout itself, its listing refused and then even the question where it leads
+    for (at, all) in [("elements", false), ("elements", true), ("spatial", true)] {
+        let _shut = Shut::new(d.at(at), all && cfg!(windows));
+        assert_eq!(unlisted(), Some(json!([at])), "{at}, {all}");
+        assert!(paths(&d.place()).iter().all(|p| !p.starts_with(at)) && paths(&d.place()).len() > 1, "the other still comes");
+    }
+    // a file by a folder's name is no folder
+    let e = Folder::new("unlisted-file");
+    e.put("world.json", "{}").put("elements", "x");
+    assert_eq!(state(&e.place()).get("unlisted"), None);
+}
+
+/// It could not be listed; and a minute later it is deleted. The files are the same, none of its, and the answer is not.
+#[test]
+fn a_folder_deleted_after_it_could_not_be_listed_is_another_answer() {
+    let d = Folder::new("unlisted-then-gone");
+    d.put("world.json", "{}").put("spatial/map/m.json", ELEMENT).put("spatial/pin/p.json", ELEMENT);
+    let (unlisted, files) = {
+        let _shut = Shut::new(d.at("spatial/pin"), false);
+        (stamp_of(&d.place()), paths(&d.place()))
+    };
+    fs::remove_file(d.at("spatial/pin/p.json")).unwrap();
+    fs::remove_dir(d.at("spatial/pin")).unwrap();
+    assert_eq!(paths(&d.place()), files, "the same files");
+    assert_ne!(stamp_of(&d.place()), unlisted, "and another stamp, so the tool looks again");
+}
+
+/// A listing that breaks off gives what it had, and is asked no further: the disk would refuse for ever.
+#[test]
+fn a_listing_that_breaks_off_ends_there() {
+    let asked = Cell::new(0);
+    let broken = std::iter::from_fn(|| {
+        asked.set(asked.get() + 1);
+        assert!(asked.get() < 100, "asked for ever");
+        Some(if asked.get() < 3 { Ok(asked.get()) } else { Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)) })
+    });
+    assert_eq!(until_refused(broken), (vec![1, 2], true));
+    assert_eq!(asked.get(), 3);
+    assert_eq!(until_refused([Ok(1), Ok(2)].into_iter()), (vec![1, 2], false));
+}
+
+/// Refused at the first look and listed at the second: nothing is named, and its files come.
+#[test]
+fn a_folder_refused_for_a_moment_is_listed_at_the_second_try() {
+    let d = Folder::new("unlisted-moment");
+    d.put("world.json", "{}").put("elements/character/a.json", ELEMENT);
+    let shut = Shut::new(d.at("elements/character"), false);
+    when_waited(move || drop(shut));
+    let (head, files) = open(&answer(&d.place()));
+    assert_eq!((head.get("unlisted"), files.len()), (None, 2));
+}
+
 /// Windows connects to the computer a link names when it is asked where the link leads: so it is not asked.
 #[cfg(windows)]
 #[test]
 fn a_link_to_another_computer_is_refused_and_never_asked_about() {
     for (at, folder) in [("elements/far", true), ("elements/map/far.json", false), ("elements", true), ("spatial", true), ("spatial/pin", true), ("spatial/zone/far.json", false), ("world.json", false)] {
         // the link itself; and one beside the world's own folders that a link of this folder leads to
-        for by_another in [false, true] {
+        for (by_another, far) in [(false, FAR), (true, FAR), (false, FAR_BY_THE_SYSTEMS_WORDS), (true, FAR_BY_THE_SYSTEMS_WORDS)] {
             let d = Folder::new("far");
             if at != "world.json" {
                 d.put("world.json", "{}");
             }
             let hop = d.at("beside");
-            if by_another && !symlinked(&hop, Path::new(FAR), folder) || !symlinked(&d.at(at), if by_another { &hop } else { Path::new(FAR) }, folder) {
+            if by_another && !symlinked(&hop, Path::new(far), folder) || !symlinked(&d.at(at), if by_another { &hop } else { Path::new(far) }, folder) {
                 return;
             }
             let (answer, asked) = asked_while(|| state(&d.place()));
             assert_eq!(answer["state"], if at == "world.json" { "gone" } else { "open" }, "{at}");
-            assert!(!asked.iter().any(|p| *p == d.at(at)), "{at}, by another: {by_another}: {asked:?}");
+            assert!(!asked.iter().any(|p| *p == d.at(at)), "{at} to {far}, by another: {by_another}: {asked:?}");
             assert!(!answer.to_string().contains("far"), "{at}: {answer}");
         }
     }
@@ -347,6 +468,58 @@ fn a_link_to_another_computer_is_refused_and_never_asked_about() {
     assert_eq!(files.iter().filter(|p| p.ends_with("/s.json")).count(), 1, "{files:?}");
 }
 
+/// Whoever may not look at the link itself can't tell where it leads, and Windows follows it for them all the same:
+/// so it is not asked, and what lies there is said to be unread.
+#[cfg(windows)]
+#[test]
+fn a_link_that_refuses_the_look_is_never_asked_about() {
+    for far in [FAR, FAR_BY_THE_SYSTEMS_WORDS] {
+        let d = Folder::new("far-shut");
+        d.put("world.json", "{}").put("elements/map/m.json", ELEMENT);
+        let at = d.at("elements/map/far.json");
+        if !symlinked(&at, Path::new(far), false) {
+            return;
+        }
+        // `/L`: the link's own list and not that of the place it leads to
+        let own = |how: &[&str]| Shut::icacls(&at, &[how, &["/L"]].concat());
+        own(&["/deny", "*S-1-1-0:(F)"]);
+        let refused = fs::read_link(&at).map_err(|e| e.kind());
+        let ((said, files), asked) = asked_while(|| (state(&d.place()), paths(&d.place())));
+        own(&["/remove:d", "*S-1-1-0"]);
+        assert_eq!(refused, Err(std::io::ErrorKind::PermissionDenied), "the control: the look is refused here");
+        assert!(!asked.contains(&at), "{far}: {asked:?}");
+        assert_eq!((said["unlisted"].clone(), files), (json!(["elements/map"]), vec!["elements/map/m.json".to_string(), "world.json".to_string()]));
+    }
+}
+
+/// A link of the folder's to a place this account may not open leads to nothing of this world: it is passed over, and
+/// never makes the folder it lies in one that could not be listed, which a tool would keep its old elements for.
+#[test]
+fn a_link_to_a_place_nobody_may_open_is_passed_over() {
+    let out = Folder::new("shut-out");
+    out.put("s.json", "SECRET-OUTSIDE");
+    let d = Folder::new("shut-link");
+    d.put("world.json", "{}").put("elements/character/a.json", ELEMENT);
+    link_folder(&d.at("elements/character/out"), &out.0);
+    let _shut = Shut::new(out.0.clone(), true);
+    assert_eq!(state(&d.place()).get("unlisted"), None);
+    assert_eq!(paths(&d.place()), ["elements/character/a.json", "world.json"]);
+}
+
+/// A cloud drive marks each of its files as a link is marked, so a listing asks about each. No link is there, which
+/// one look tells: the road from the drive's root down to it is not walked for every file.
+#[test]
+fn an_entry_that_is_no_link_is_looked_at_once() {
+    let d = Folder::new("looks");
+    d.put("elements/a/deep/er/e.json", ELEMENT);
+    let at = d.at("elements/a/deep/er/e.json");
+    assert_eq!(looks_while(|| leads_to(&d.0, &at)), (Ok(at.clone()), 1));
+    // the control: from a real link the road is walked, part after part, and followed
+    link_folder(&d.at("elements/near"), &d.at("elements/a"));
+    let (to, looks) = looks_while(|| leads_to(&d.0, &d.at("elements/near")));
+    assert!(to == Ok(d.at("elements/a")) && looks > 3, "{to:?} after {looks} looks");
+}
+
 #[cfg(windows)]
 #[test]
 fn another_computer_is_known_by_a_paths_words() {
@@ -355,7 +528,10 @@ fn another_computer_is_known_by_a_paths_words() {
         assert!(on_another_computer(here, Path::new(far)) && on_another_computer(shared, Path::new(far)), "{far}");
     }
     for near in [r"C:\x", r"\\?\C:\x", r"\\?\Volume{0a1b}\x", r"beside\x", r"..\x"] {
-        assert!(!on_another_computer(here, Path::new(near)), "{near}");
+        assert!(!on_another_computer(here, Path::new(near)) && !in_the_systems_words(Path::new(near)), "{near}");
+    }
+    for raw in [r"\Device\Mup\host\share\x", r"\??\UNC\host\share", r"\worlds\x", "/worlds/x"] {
+        assert!(in_the_systems_words(Path::new(raw)), "{raw}");
     }
     // a world on a share of its own: that computer is no other
     assert!(!on_another_computer(shared, Path::new(r"\\desk\worlds\x")) && on_another_computer(here, Path::new(r"\\desk\worlds\x")));

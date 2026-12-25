@@ -145,7 +145,7 @@ jobs:
       # window's cases, so last of the checks, each tried once more before it reads red.
       - name: the tools in tabs
         if: steps.shell.outputs.present == 'yes'
-        timeout-minutes: 15
+        timeout-minutes: 20
         working-directory: desktop
         run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts --retries=1
       # Only on a dispatch that asks for it, after every check above: the shipped installer again,
