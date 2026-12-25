@@ -609,7 +609,7 @@ pub async fn fs_remove(webview: Webview, token: String, name: String, recursive:
     let share = webview.state::<Fs>().share_of(&token);
     let (app, gone) = (webview.app_handle().clone(), PathBuf::from(&name));
     apart_in(share, move || remove(&webview.state::<Fs>(), &token, &name, recursive)).await?;
-    crate::tools::wrote(&app, &gone);
+    crate::tools::atlas_wrote(&app, &gone);
     Ok(())
 }
 
@@ -860,7 +860,7 @@ pub async fn fs_write_close(webview: Webview, writer: String) -> FsResult<()> {
     let share = webview.state::<Fs>().share_of_write(&writer);
     let app = webview.app_handle().clone();
     let written = apart_in(share, move || write_close(&webview.state::<Fs>(), &writer)).await?;
-    crate::tools::wrote(&app, &written);
+    crate::tools::atlas_wrote(&app, &written);
     Ok(())
 }
 

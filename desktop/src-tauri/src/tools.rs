@@ -430,7 +430,7 @@ fn is_of_the_world(p: &std::path::Path) -> bool {
 /// Atlas wrote a file, or removed one, while a tool is on: the tool looks, once the writes have come to rest. The
 /// press waits for the text that Atlas was holding back, and not for a write that was on its way already: a Pin let
 /// go a moment before the press reaches the disk after the tool has looked.
-pub fn wrote(app: &AppHandle, what: &std::path::Path) {
+pub fn atlas_wrote(app: &AppHandle, what: &std::path::Path) {
     {
         let mut c = core(app);
         if c.on.is_none() || !is_of_the_world(what) {
