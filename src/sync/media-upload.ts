@@ -43,8 +43,22 @@ async function edgeError(res: Response): Promise<OwV2Error> {
   return new OwV2Error(res.status, { code, message: code }, '', res.headers.get('Retry-After'));
 }
 
-/** A picture's way up is given up after this: 15 MB over a slow line takes a few minutes, a line gone silent for ever. */
-const UPLOAD_MS = 5 * 60_000;
+/** A picture's way up is given up after this: 15 MB over a very slow line takes ten minutes, a line gone silent for ever. */
+const UPLOAD_MS = 20 * 60_000;
+/** The ticket is one small question. */
+const TICKET_MS = 60_000;
+
+/** `work`, or a rejection when `signal` says stop or `ms` have gone by; the work itself is let run out unheard. */
+function within<T>(work: Promise<T>, ms: number, late: string, signal?: AbortSignal): Promise<T> {
+  return new Promise<T>((ok, no) => {
+    const stop = () => { done(); no(new DOMException('stopped', 'AbortError')); };
+    const timer = setTimeout(() => { done(); no(new PlainError(late)); }, ms);
+    const done = () => { clearTimeout(timer); signal?.removeEventListener('abort', stop); };
+    if (signal?.aborted) { stop(); return; }
+    signal?.addEventListener('abort', stop, { once: true });
+    work.then((v) => { done(); ok(v); }, (err: unknown) => { done(); no(err); });
+  });
+}
 
 async function sendToEdge(ticket: MediaTicket, file: Blob, signal?: AbortSignal): Promise<{ url: string }> {
   let origin: string;
@@ -64,7 +78,7 @@ async function sendToEdge(ticket: MediaTicket, file: Blob, signal?: AbortSignal)
     cache: 'no-store',
     signal: stop.signal,
   }).catch((err: unknown) => {
-    throw stop.signal.aborted && !signal?.aborted ? new PlainError('It took longer than five minutes, so Atlas stopped it.') : err;
+    throw stop.signal.aborted && !signal?.aborted ? new PlainError('It took longer than twenty minutes, so Atlas stopped it.') : err;
   }).finally(() => { clearTimeout(timer); signal?.removeEventListener('abort', giveUp); });
   if (!res.ok) throw await edgeError(res);
   const body = await res.json() as { url?: unknown };
@@ -127,7 +141,7 @@ export async function uploadPicture(
   for (let attempt = 0; ; attempt++) {
     let ticket: MediaTicket;
     try {
-      ticket = await adapter.createMediaTicket();
+      ticket = await within(adapter.createMediaTicket(), TICKET_MS, 'OnlyWorlds did not answer within a minute. Try again later.', signal);
     } catch (err) {
       const s = ticketSentence(err);
       throw s ? new PlainError(s) : err;

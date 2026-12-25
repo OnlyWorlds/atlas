@@ -58,6 +58,7 @@ export function buildMapLocalImageRow(m: WorldMap, toasts: ToastManager): HTMLEl
         // This page was redrawn while its picture is on its way.
         if (pictureUnderway(m.id)) { up.disabled = true; up.textContent = 'Uploading…'; }
         up.dataset.action = 'put-map-picture-online';
+        up.dataset.map = m.id;
         up.title = PICTURE_PUBLIC_LINE;
         value.appendChild(up);
       }
@@ -87,13 +88,18 @@ export function buildMapLocalImageRow(m: WorldMap, toasts: ToastManager): HTMLEl
     btn.textContent = 'Uploading…';
     const done = await putMapPicturesOnline(entry, store, [m]);
     const said = picturesLeftLine(done);
-    if (said) toasts.error(said, done.unset.length > 0 ? 0 : 12_000);
+    // An address nobody else holds stays until it is closed.
+    if (said) toasts.show(said, 'error', 12_000, done.unset.length > 0 ? { sticky: true } : {});
     if (done.put.length > 0) {
       toasts.success('Picture uploaded and set as the image URL.');
       await refreshElementsAfterWrite(store).catch((err) => showProblem(err, { doing: 'reading the Map again', toasts }));
     }
-    btn.disabled = false;
-    btn.textContent = 'Put it online';
+    // This button, and the one of a page redrawn meanwhile.
+    for (const b of new Set([btn, ...document.querySelectorAll<HTMLButtonElement>('[data-action="put-map-picture-online"]')])) {
+      if (b.dataset.map !== m.id) continue;
+      b.disabled = false;
+      b.textContent = 'Put it online';
+    }
   };
 
   const clearImage = async () => {

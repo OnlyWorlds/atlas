@@ -688,7 +688,7 @@ export class MakeOnlineModal extends BaseModal {
       const verb = failed > 0
         ? (m: string) => this.toasts.show(m, 'error', 8000, { actions: newIdsFix(failures, worldId) })
         // What is said of a picture that stayed is read, so it waits to be closed.
-        : (m: string) => this.toasts.show(m, 'success', pictures.line ? 0 : 4000);
+        : (m: string) => this.toasts.show(m, 'success', 4000, pictures.line ? { sticky: true } : {});
       const unmatched = ambiguousLine(mergeResult.ambiguous);
       const spatial = childClashLine(mergeResult.childClashes);
       const hiddenLeft = hiddenOnlineLine(mergeResult.hiddenOnline ?? []);

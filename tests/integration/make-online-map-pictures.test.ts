@@ -202,6 +202,64 @@ describe('Make online and the pictures of Maps', () => {
   });
 });
 
+describe('what is said, and for how long', () => {
+  const later = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it('stopped while OnlyWorlds is still being asked for the ticket: the dialog closes at once', async () => {
+    await drawnWorld(1);
+    mswServer.use(http.post(`${V2}/media/ticket`, () => new Promise<Response>(() => { /* never answers */ })));
+    const modal = dialog();
+    box(modal)!.checked = true;
+    const said = send(modal);
+    const button = await vi.waitFor(() => { const b = modal.querySelector<HTMLButtonElement>('[data-action="stop-pictures"]'); expect(b).not.toBeNull(); return b!; }, { timeout: 5000 });
+    await later(50);
+    button.click();
+    expect(await said).toContain('You stopped it.');
+    expect(document.querySelector('[data-modal="make-online"]')).toBeNull();
+  });
+
+  it("on the Map's page, a picture that is up while its Map does not show it: the address stays on screen; and a redrawn page gets its button back", async () => {
+    await drawnWorld(1);
+    await send(dialog());
+    const toasts = new ToastManager();
+    toasts.init();
+    const now = () => getState().data.elements.find(e => e.id === id(1)) as WorldMap;
+    const button = (r: HTMLElement) => r.querySelector<HTMLButtonElement>('[data-action="put-map-picture-online"]');
+    const first = buildMapLocalImageRow(now(), toasts);
+    document.body.append(first);
+    await vi.waitFor(() => expect(button(first)).not.toBeNull());
+    let answer!: () => void;
+    const gate = new Promise<void>((r) => { answer = r; });
+    let asked = 0;
+    mswServer.use(http.post(EDGE, async () => { asked++; await gate; return HttpResponse.json({ url: `https://media.onlyworlds.com/u/${NEW_WORLD}/lost.png` }, { status: 201 }); }));
+    button(first)!.click();
+    await vi.waitFor(() => expect(asked).toBe(1));
+    const redrawn = buildMapLocalImageRow(now(), toasts);
+    first.replaceWith(redrawn);
+    await vi.waitFor(() => expect(button(redrawn)?.disabled).toBe(true));
+    vi.spyOn(store, 'updateElementWith').mockRejectedValueOnce(new Error('disk'));
+    answer();
+    await vi.waitFor(() => expect(button(redrawn)?.disabled).toBe(false));
+    await later(400);
+    expect([...document.querySelectorAll('.ow-toast')].some((t) => t.textContent!.includes('lost.png')), 'still there a moment later').toBe(true);
+  });
+
+  it('linked to a world that is online already, with the box left alone: what stayed is still said a moment later', async () => {
+    await drawnWorld(1);
+    const modal = dialog();
+    mswServer.use(http.get(`${V2}/me`, () => HttpResponse.json({ scope: 'write', role: 'owner' })));
+    modal.querySelector<HTMLInputElement>('input[name="link-api-key"]')!.value = WORLD_KEY;
+    modal.querySelector<HTMLInputElement>('input[name="link-pin"]')!.value = '1234';
+    modal.querySelector<HTMLFormElement>('[data-form="link-route"]')!.requestSubmit();
+    await vi.waitFor(() => expect(document.querySelector('[data-modal="make-online"]')).toBeNull(), { timeout: 8000 });
+    await later(400);
+    const said = [...document.querySelectorAll('.ow-toast')].map((t) => t.textContent).join(' | ');
+    expect(said).toContain('Linked to');
+    expect(said).toContain('The picture of Skerry 1 stayed here.');
+    expect(up).toEqual([]);
+  }, 15_000);
+});
+
 describe('putMapPicturesOnline, while things change under it', () => {
   /** An online world, its Maps with their pictures still here, and an edge that answers when it is let. */
   async function slowEdge(n: number): Promise<{ entry: WorldRegistryEntry; maps: WorldMap[]; answer: () => void; asked: () => number }> {
