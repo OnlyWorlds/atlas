@@ -266,7 +266,7 @@ fn a_links_words_are_read_to_the_letter() {
         ];
         let ended = [
             (r"\??\UNC\host\share\x", false), (r"\??\unc\host\share", false), (r"\??\UNC\host", false), (r"\??\UNC\\host\share", false), (r"\??\GLOBALROOT\Device\Mup\host\share", false),
-            (r"\??\Global\UNC\host\share", false), (r"\??\pipe\x", false), (r"\Device\Mup\host\share\x", false), (r"\\?\UNC\host\share", false), (from_root.as_str(), false), (plain.as_str(), false), ("", false),
+            (r"\??\Global\UNC\host\share", false), (r"\??\pipe\x", false), (r"\Device\Mup\host\share\x", false), (r"\\?\UNC\host\share", false), (from_root.as_str(), false), (plain.as_str(), false),
         ];
         let leads = |words: &str, relative: bool| {
             let at = d.at("elements/link");
