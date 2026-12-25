@@ -32,7 +32,7 @@
   "src/setup/world-download.ts": 1,
   "src/setup/world-parent.ts": 1,
   "src/sidebar/elements-sidebar.ts": 27,
-  "src/sidebar/worlds-sidebar.ts": 20,
+  "src/sidebar/worlds-sidebar.ts": 19,
   "src/store/fixed-names.ts": 2,
   "src/store/folder-store-fs.ts": 22,
   "src/store/fs-utils.ts": 3,
