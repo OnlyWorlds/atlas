@@ -187,12 +187,10 @@ fn unlinked(p: &Path) -> Option<PathBuf> {
     use windows_sys::Win32::Storage::FileSystem::{GetFinalPathNameByHandleW, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, SYNCHRONIZE};
     const CASE_INSENSITIVE: u32 = 0x40;
     const DONT_REPARSE: u32 = 0x1000;
-    let mut name: Vec<u16> = p.as_os_str().encode_wide().collect();
-    if !name.starts_with(&[u16::from(b'\\'), u16::from(b'\\'), u16::from(b'?'), u16::from(b'\\')]) {
-        return None;
-    }
-    // `\\?\` as the system itself spells it: `\??\`
-    name[1] = u16::from(b'?');
+    // the path in the system's own words. A share's road there (`\??\UNC`) is itself more than a name, and would stop it
+    let p: Vec<u16> = p.as_os_str().encode_wide().collect();
+    let ours = |of: &str, so: &str| p.starts_with(&of.encode_utf16().collect::<Vec<_>>()).then(|| so.encode_utf16().chain(p[of.len()..].iter().copied()).collect());
+    let mut name: Vec<u16> = ours(r"\\?\UNC\", r"\Device\Mup\").or_else(|| ours(r"\\?\", r"\??\"))?;
     let bytes = u16::try_from(name.len() * 2).ok()?;
     let said = UNICODE_STRING { Length: bytes, MaximumLength: bytes, Buffer: name.as_mut_ptr() };
     let what = OBJECT_ATTRIBUTES {

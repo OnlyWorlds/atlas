@@ -109,14 +109,11 @@ pub(crate) const FAR_LINKS: [Form; 13] = [
     (r"\GLOBAL??\UNC", true, |p| raw_link(p, r"\GLOBAL??\UNC\127.0.0.1\ow-no-such-folder\x", false, false, true)),
     ("a link to a link", true, |p| symlinked(&p.with_file_name("hop"), Path::new(FAR), true) && symlinked(p, Path::new("hop"), true)),
     ("a junction to a link", true, |p| {
+        // raw: `mklink` looks at the place it makes a junction to, and connects
         let hop = p.with_file_name("hop");
-        let made = symlinked(&hop, Path::new(FAR), true);
-        if made {
-            link_folder(p, &hop);
-        }
-        made
+        symlinked(&hop, Path::new(FAR), true) && raw_link(p, &hop.to_string_lossy().replacen(r"\\?\", r"\??\", 1), true, false, true)
     }),
-    // Windows refuses these three by themselves
+    // Windows ends these four by itself
     (r"a junction to \??\UNC", false, |p| raw_link(p, r"\??\UNC\127.0.0.1\ow-no-such-folder\x\", true, false, true)),
     (r"a junction to \Device\Mup", false, |p| raw_link(p, r"\Device\Mup\127.0.0.1\ow-no-such-folder\x\", true, false, true)),
     (r"\Device\Mup, from the link's own drive", false, |p| raw_link(p, FAR_BY_THE_SYSTEMS_WORDS, false, true, true)),

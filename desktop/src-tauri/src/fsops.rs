@@ -1264,6 +1264,7 @@ mod tests {
                 }
                 let what = format!("{form}, at {at}");
                 let hears = |by: &str| assert!(!ear.heard(), "{what}: {by} asked the other computer");
+                hears("its making");
                 let (over, name) = at.rsplit_once('/').map_or((lt.clone(), at), |(over, name)| (token_at(&fsx, &lt, over), name));
 
                 // the entry, by the folder it lies in
@@ -1419,8 +1420,24 @@ mod tests {
             let world = Path::new(at).join("world");
             fs::create_dir_all(world.join("elements").join("character")).unwrap();
             let on_disk = fs::canonicalize(world.join("elements").join("character")).unwrap();
-            println!("{at}: {}, opened whole: {}", on_disk.display(), crate::links::tests::is_opened_whole(&on_disk));
+            println!("{at}: {}", on_disk.display());
+            assert!(crate::links::tests::is_opened_whole(&on_disk), "{at}: by the quick road");
             used(&world);
+            // links of the place's own, to `store` beside them: a share's junction, a link to a place on the same computer
+            for near in ["near", "near-by-name"].map(|n| world.join("elements").join(n)).iter().filter(|p| fs::symlink_metadata(p).is_ok()) {
+                let data = folder("used-near");
+                let mut store = Store::open(data.clone(), Guard::default());
+                let t = store.add_grant(fs::canonicalize(&world).unwrap(), GrantKind::Directory, false).unwrap();
+                let f = Fs::new(store, StagingJournal::new(&data));
+                let elements = child(&f, &t, "elements".into(), "directory", false).unwrap().token;
+                let name = file_name_of(near);
+                assert!(list(&f, &elements).unwrap().iter().any(|e| e.name == name && e.kind == "directory"), "{}", near.display());
+                let near = child(&f, &elements, name, "directory", false).unwrap().token;
+                let kept = child(&f, &near, "kept.json".into(), "file", false).unwrap().token;
+                assert_eq!(stat(&f, &kept).unwrap().size, 4);
+                println!("  through {:?}", place(&f, &kept).unwrap());
+                clean(&data);
+            }
         }
     }
 
