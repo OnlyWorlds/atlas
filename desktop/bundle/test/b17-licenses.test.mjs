@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -11,7 +12,7 @@ import { gzipSync } from 'node:zlib';
 import { DESKTOP, OUT, TEMP, read } from '../lib.mjs';
 import { removeFolder } from '../../service/test/lib/links.mjs';
 
-const { CRATE_TEXTS, aroundIt, chosenFiles, cratesOf, headOf, standardLibrary, toolLicences } = await import(pathToFileURL(join(DESKTOP, 'scripts', 'licenses.mjs')).href);
+const { CRATE_TEXTS, aroundIt, chosenFiles, cratesOf, headOf, nodeLicence, standardLibrary, toolLicences } = await import(pathToFileURL(join(DESKTOP, 'scripts', 'licenses.mjs')).href);
 const { TOOLS, variableOf } = await import(pathToFileURL(join(DESKTOP, 'scripts', 'tools.mjs')).href);
 
 test('the shipped page carries both lists, and the second names what the program is made of', () => {
@@ -63,6 +64,24 @@ test("a tool in a tab brings its own licence texts, read from its archive; one t
     await assert.rejects(toolLicences([lens, bare], from), /Bare Tool is carried in a tab of the app, and its archive \(https:\/\/example\.com\/bare\.tar\.gz\) holds no licenses\.txt/);
     await assert.rejects(toolLicences([{ ...lens, sha256: 'another' }], from), /is not the one desktop\/tools\.json names/);
   } finally { removeFolder(dir); }
+});
+
+test("Node's licence is asked for again when a server fails once, and is taken only as the one kept by its hash", async () => {
+  const cache = join(TEMP, 'ow-bundle', `licenses-node-${process.pid}`);
+  removeFolder(cache);
+  const words = 'words of Node', sha256 = createHash('sha256').update(words).digest('hex');
+  let asked = 0;
+  const s = createServer((_, res) => { asked += 1; if (asked === 1) res.writeHead(503).end(); else res.end(words); });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  const from = { cache, url: `http://127.0.0.1:${s.address().port}/LICENSE`, waits: [1, 1] };
+  try {
+    await assert.rejects(nodeLicence({ ...from, sha256: 'another' }), /not the kept NODE_LICENSE_SHA256 another/);
+    asked = 0;
+    assert.equal((await nodeLicence({ ...from, sha256 })).files[0].text, words);
+    assert.equal(asked, 2);
+    await nodeLicence({ ...from, sha256 });
+    assert.equal(asked, 2, 'then it is kept');
+  } finally { s.close(); removeFolder(cache); }
 });
 
 test('a crate with no licence text is refused by name; a build dependency and a macro\'s own parser are left out', () => {

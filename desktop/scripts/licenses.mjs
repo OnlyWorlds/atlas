@@ -15,7 +15,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checked, hasLicence, isLicence, licenceFiles, mitText, packagesOf, renderLicenses, tidy } from '../../scripts/licenses.mjs';
 import { CACHE_DIR, NODE_LICENSE_SHA256, NODE_VERSION } from '../service/scripts/fetch-node.mjs';
-import { TOOLS, archiveOf, filesOf } from './tools.mjs';
+import { TOOLS, archiveOf, fetched, filesOf } from './tools.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DESKTOP = resolve(here, '..');
@@ -257,19 +257,18 @@ export function standardLibrary(html, licence, version, held) {
   return [std, ...inside.map(checked)];
 }
 
-/** Node's own licence file, which names all that is inside node.exe: fetched once for its version, and held to a kept hash. */
-async function nodeLicence() {
-  const at = join(CACHE_DIR, 'LICENSE');
-  const url = `https://raw.githubusercontent.com/nodejs/node/${NODE_VERSION}/LICENSE`;
+/** Node's own licence file, which names all that is inside node.exe: fetched once for its version, in three tries as the tools' archives are, and held to a kept hash. */
+export async function nodeLicence({ cache = CACHE_DIR, url = `https://raw.githubusercontent.com/nodejs/node/${NODE_VERSION}/LICENSE`, sha256 = NODE_LICENSE_SHA256, waits = [2000, 10000] } = {}) {
+  const at = join(cache, 'LICENSE');
   let bytes = existsSync(at) ? readFileSync(at) : null;
   if (!bytes) {
-    const r = await fetch(url);
-    if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-    bytes = Buffer.from(await r.arrayBuffer());
+    const r = await fetched(url, waits);
+    if (!r.bytes) throw new Error(`${url}: HTTP ${r.status}`);
+    bytes = r.bytes;
   }
   const got = createHash('sha256').update(bytes).digest('hex');
-  if (got !== NODE_LICENSE_SHA256) throw new Error(`licences: Node's LICENSE for ${NODE_VERSION} has SHA-256 ${got}, not the kept NODE_LICENSE_SHA256 ${NODE_LICENSE_SHA256}`);
-  mkdirSync(CACHE_DIR, { recursive: true });
+  if (got !== sha256) throw new Error(`licences: Node's LICENSE for ${NODE_VERSION} has SHA-256 ${got}, not the kept NODE_LICENSE_SHA256 ${sha256}`);
+  mkdirSync(cache, { recursive: true });
   writeFileSync(at, bytes);
   return { name: 'Node.js', version: NODE_VERSION, license: 'MIT, and the licences of what is inside it', source: url, files: [{ file: 'LICENSE', text: bytes.toString('utf8').replace(/\r\n/g, '\n').trim() }] };
 }
