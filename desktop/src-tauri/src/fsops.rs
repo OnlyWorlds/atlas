@@ -607,7 +607,10 @@ pub(crate) fn frame(head: &[u8], body: &[u8]) -> Vec<u8> {
 pub async fn fs_remove(webview: Webview, token: String, name: String, recursive: bool) -> FsResult<()> {
     atlas_only(&webview)?;
     let share = webview.state::<Fs>().share_of(&token);
-    apart_in(share, move || remove(&webview.state::<Fs>(), &token, &name, recursive)).await
+    let (app, gone) = (webview.app_handle().clone(), PathBuf::from(&name));
+    apart_in(share, move || remove(&webview.state::<Fs>(), &token, &name, recursive)).await?;
+    crate::tools::wrote(&app, &gone);
+    Ok(())
 }
 
 fn remove(fsx: &Fs, token: &str, name: &str, recursive: bool) -> FsResult<()> {
@@ -855,10 +858,14 @@ fn write_abort(fsx: &Fs, writer: &str) -> FsResult<()> {
 pub async fn fs_write_close(webview: Webview, writer: String) -> FsResult<()> {
     atlas_only(&webview)?;
     let share = webview.state::<Fs>().share_of_write(&writer);
-    apart_in(share, move || write_close(&webview.state::<Fs>(), &writer)).await
+    let app = webview.app_handle().clone();
+    let written = apart_in(share, move || write_close(&webview.state::<Fs>(), &writer)).await?;
+    crate::tools::wrote(&app, &written);
+    Ok(())
 }
 
-fn write_close(fsx: &Fs, writer: &str) -> FsResult<()> {
+/// Answers the file it wrote.
+fn write_close(fsx: &Fs, writer: &str) -> FsResult<PathBuf> {
     let w = fsx.writer(writer, true)?;
     let mut w = w.lock().unwrap().take().ok_or_else(closed)?;
     let result = (|| -> FsResult<()> {
@@ -873,7 +880,7 @@ fn write_close(fsx: &Fs, writer: &str) -> FsResult<()> {
     } else {
         fsx.journal.settle(&w.rec);
     }
-    result
+    result.map(|()| w.dest)
 }
 
 #[cfg(test)]

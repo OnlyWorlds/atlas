@@ -257,6 +257,36 @@ test('a save that hangs is said beside the tabs past its second, and once it lan
   await expect.poll(async () => (await counted(lens)).all).toBe(ELEMENTS.length + 1);
 });
 
+test('what Atlas writes after the tab was pressed comes in too, many at once by a look or two', async () => {
+  const at = await start('late-write', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  await at.press('atlas');
+  await isShown(at, 'atlas');
+  await at.press('little-lens');
+  await isShown(at, 'tool');
+  await lens.waitForTimeout(700);
+  const reads = async () => (await panelState(at.w.chrome)).reads as number;
+  const was = await reads();
+  // the press is over and the tool has looked: a write that was slow to land, by Atlas's own store
+  await at.w.atlas.evaluate(() => (window as any).__atlasTestApi.getActiveStore().createElement('character', { name: 'Late Comer' }));
+  await expect.poll(async () => (await counted(lens)).all, { timeout: 5000 }).toBe(ELEMENTS.length + 1);
+  const one = await reads();
+  expect(one).toBeGreaterThan(was);
+  await at.w.atlas.evaluate(async () => { const s = (window as any).__atlasTestApi.getActiveStore(); for (let i = 0; i < 30; i++) await s.createElement('character', { name: `Comer ${i}` }); });
+  await expect.poll(async () => (await counted(lens)).all, { timeout: 10_000 }).toBe(ELEMENTS.length + 31);
+  await lens.waitForTimeout(1500);
+  const many = (await reads()) - one;
+  console.log(`thirty elements written one after another while the tool is on: read again ${many} times`);
+  expect(many, 'not once for each').toBeLessThan(15);
+  // Atlas's own notes beside the world are no news
+  const then = await reads();
+  await lens.waitForTimeout(3000);
+  expect(await reads()).toBe(then);
+});
+
 /**
  * A function run in the page as a script of its own, no person's press behind it: Playwright's `evaluate`
  * counts as a press for the five seconds after it, so those are waited out first.
@@ -2195,8 +2225,9 @@ test('M7: a Pin moved in Atlas, the tab pressed at once: it stands where it was 
   };
   await expect.poll(onDisk, { timeout: 5000, intervals: [20], message: 'the drag moved it in the folder' }).not.toEqual(was.pins);
   const written = Date.now() - from;
+  console.log(`M7: in the folder ${written} ms after the press`);
   await expect.poll(async () => (await stands()).pins, { timeout: 10_000, intervals: [20], message: 'the Pin has moved on the mapper\'s page' }).not.toEqual(was.pins);
-  console.log(`M7: the Pin stood at its new place ${Date.now() - from} ms after the press (in the folder by ${written} ms): ${JSON.stringify(onDisk())}`);
+  console.log(`M7: the Pin stood at its new place ${Date.now() - from} ms after the press: ${JSON.stringify(onDisk())}`);
   const now = await stands();
   expect(now.pins).toEqual(onDisk());
   expect(Math.hypot(now.pins[0][0] - 100, now.pins[0][1] - 75), 'the control: it was moved').toBeGreaterThan(20);

@@ -225,6 +225,8 @@ struct Core {
     save: Option<Save>,
     /// The shell's own name for each of Atlas's entries that was open.
     worlds: HashMap<String, String>,
+    /// Atlas's writes since the last look they led to; none: no look is on its way.
+    wrote: u64,
     /// The tools that have been handed a world: the next is a reading again.
     handed: HashSet<&'static str>,
     /// The tool that stopped while the window was not in front: its tab gets the keyboard when it is, unless a
@@ -414,6 +416,49 @@ pub fn look_again(app: &AppHandle) {
         look(app, t);
     }
 }
+/// How long Atlas's writes are let come to rest before a tool looks, and for how long at most while they go on.
+const WRITES_REST: Duration = Duration::from_millis(100);
+const WRITES_MOST: Duration = Duration::from_secs(1);
+
+/// Whether a file Atlas wrote or removed is one a tool may be given: a `.json` file, and none of Atlas's own notes
+/// beside the world, which it writes all the time.
+fn is_of_the_world(p: &std::path::Path) -> bool {
+    let own = |n: &std::ffi::OsStr| n.to_string_lossy().starts_with('.');
+    p.extension().is_some_and(|x| x == "json") && !p.file_name().is_some_and(own) && !p.parent().and_then(|d| d.file_name()).is_some_and(own)
+}
+
+/// Atlas wrote a file, or removed one, while a tool is on: the tool looks, once the writes have come to rest. The
+/// press waits for the text that Atlas was holding back, and not for a write that was on its way already: a Pin let
+/// go a moment before the press reaches the disk after the tool has looked.
+pub fn wrote(app: &AppHandle, what: &std::path::Path) {
+    {
+        let mut c = core(app);
+        if c.on.is_none() || !is_of_the_world(what) {
+            return;
+        }
+        c.wrote += 1;
+        if c.wrote > 1 {
+            return;
+        }
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let from = Instant::now();
+        let mut known = 1;
+        loop {
+            tokio::time::sleep(WRITES_REST).await;
+            let now = core(&app).wrote;
+            if now == known || from.elapsed() >= WRITES_MOST {
+                break;
+            }
+            known = now;
+        }
+        // before the look: a write that lands during it leads to the next
+        core(&app).wrote = 0;
+        look_again(&app);
+    });
+}
+
 /// The window came to the front: a tool that is on looks, and one that stopped meanwhile has its tab focused.
 pub fn came_to_front(app: &AppHandle) {
     look_again(app);
@@ -1096,6 +1141,16 @@ mod tests {
         // one that was not numbered on its way is the newest
         let n = c.begin("a");
         assert!(n == 5 && c.newest(n));
+    }
+
+    #[test]
+    fn a_write_of_atlas_is_one_of_the_worlds_by_its_name() {
+        for yes in ["elements/pin/a.json", "spatial/pin/a.json", "world.json", "a.json"] {
+            assert!(is_of_the_world(std::path::Path::new(yes)), "{yes}");
+        }
+        for no in [".atlas/index.json", ".atlas/lock", "elements/pin/.a.json", "elements/pin", "media/of/default/p.png", ""] {
+            assert!(!is_of_the_world(std::path::Path::new(no)), "{no}");
+        }
     }
 
     #[test]
