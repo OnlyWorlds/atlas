@@ -231,8 +231,13 @@ export function licensesPlugin({ head, own = [], texts = TEXTS, file = 'licenses
   return {
     name: 'atlas-licenses',
     apply: 'build',
-    // a worker is a bundle of its own, with plugins of its own
-    config: () => ({ worker: { plugins: () => [{ name: 'atlas-licenses-worker', generateBundle(_o, bundle) { take(bundle); } }] } }),
+    config: () => ({
+      // a file written into a stylesheet or script as data leaves no trace in the output: a font, and any file of a
+      // package, stays a file. For the rest Vite's own limit stands.
+      build: { assetsInlineLimit: (path) => (FONT.test(path) || slashes(path).includes('/node_modules/') || isOutside(path, config.root) ? false : undefined) },
+      // a worker is a bundle of its own, with plugins of its own
+      worker: { plugins: () => [{ name: 'atlas-licenses-worker', generateBundle(_o, bundle) { take(bundle); } }] },
+    }),
     configResolved(c) { config = c; },
     generateBundle(_o, bundle) {
       take(bundle);

@@ -5,7 +5,7 @@
  * after the real build.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { build } from 'vite';
@@ -35,7 +35,7 @@ beforeEach(() => {
 afterEach(() => { rmSync(root, { recursive: true, force: true }); });
 
 async function list(o: { own?: OwnFont[]; texts?: Record<string, string> } = {}): Promise<string> {
-  await build({ root, configFile: false, logLevel: 'silent', build: { assetsInlineLimit: 0, modulePreload: false }, plugins: [licensesPlugin({ head: 'The head', ...o })] });
+  await build({ root, configFile: false, logLevel: 'silent', build: { modulePreload: false }, plugins: [licensesPlugin({ head: 'The head', ...o })] });
   return readFileSync(join(root, 'dist/licenses.txt'), 'utf8');
 }
 
@@ -94,6 +94,21 @@ describe('licenses.txt', () => {
     const text = await list({ own });
     expect(text).toContain('  Face (OFL-1.1)\n');
     expect(text).toContain('Copyright (c) The Face Authors');
+  });
+
+  it('sees a file small enough to be written into a stylesheet as data: a font, and a picture of a package', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+    put('src/own.svg', svg);
+    put('src/main.js', "import './main.css';");
+    put('src/main.css', "body { background: url('./own.svg'); }");
+    await list();
+    expect(existsSync(join(root, 'dist/assets')) && readdirSync(join(root, 'dist/assets')).filter((f) => f.endsWith('.svg')), "the project's own is data still").toEqual([]);
+    pack('pictures', { 'a.svg': svg });
+    put('src/main.css', "body { background: url('../node_modules/pictures/a.svg'); }");
+    await expect(list()).rejects.toThrow(/pictures 1\.2\.3 is in the build and has no licence text/);
+    put('src/face.woff2', 'a very small font');
+    put('src/main.css', "@font-face { font-family: Face; src: url('./face.woff2'); } body { font-family: Face; }");
+    await expect(list()).rejects.toThrow(/the font src\/face\.woff2/);
   });
 
   it('stops the build for a font in public/, which no bundle holds', async () => {
