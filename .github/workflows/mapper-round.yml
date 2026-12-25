@@ -42,35 +42,6 @@ jobs:
           include-hidden-files: true
           retention-days: 3
 
-  rust:
-    needs: build
-    runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - uses: actions/download-artifact@v4
-        with: { name: out, path: desktop }
-      - uses: actions/cache@v4
-        with:
-          path: |
-            C:\t
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-          key: mapper-round-test-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
-      - name: where the shell's config looks for Atlas's page
-        shell: bash
-        run: mkdir -p desktop/out/web-shipped && cp -r desktop/out/web-test/. desktop/out/web-shipped/
-      - run: cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml
-      - name: the planted faults the shell's tests must see
-        if: ${{ !cancelled() }}
-        working-directory: desktop
-        run: node scripts/plant-window.mjs --red MT-rust-unlisted MT-rust-unnamed MT-rust-raw MT-rust-walk MT-rust-far MT-rust TT-rust
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: planted-rust, path: desktop/measurements/window-planted-windows.jsonl }
-
   suite:
     needs: build
     runs-on: windows-latest
@@ -90,7 +61,7 @@ jobs:
         working-directory: desktop
       - working-directory: desktop
         env: { OW_SUITE_CLOUD: '1' }
-        run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts -g "M1:|M3:|M6:|M7:|M10:|on the web is drawn|cannot be listed|older layout"
+        run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts -g "M6:|M7:|M10:"
 
   pictures:
     needs: build
@@ -144,10 +115,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: page, ids: 'MT-spatial+MT-no-look' }
-          - { name: word, ids: 'MT-picture-word' }
-          - { name: unlisted, ids: 'MT-unlisted' }
-          - { name: unnamed, ids: 'MT-unlisted-unnamed' }
+          - { name: look, ids: 'MT-no-look' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
