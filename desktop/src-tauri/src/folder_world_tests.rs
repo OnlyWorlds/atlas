@@ -1,4 +1,58 @@
 use super::*;
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::{Cell, RefCell};
+
+/// What this thread holds of the heap, and the most it held since `most_held` began: whether a file is built, or
+/// only read, shows in nothing else.
+struct Counted;
+thread_local! {
+    static HELD: Cell<(isize, isize)> = const { Cell::new((0, 0)) };
+    static WHEN_WAITED: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
+}
+fn counted(by: isize) {
+    let _ = HELD.try_with(|h| {
+        let (now, most) = h.get();
+        h.set((now + by, most.max(now + by)));
+    });
+}
+unsafe impl GlobalAlloc for Counted {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        counted(l.size() as isize);
+        System.alloc(l)
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        counted(-(l.size() as isize));
+        System.dealloc(p, l)
+    }
+}
+#[global_allocator]
+static HEAP: Counted = Counted;
+/// The most bytes this thread held at once while `f` ran, over what it held before.
+pub(crate) fn most_held<T>(f: impl FnOnce() -> T) -> (T, usize) {
+    let from = HELD.with(|h| {
+        let (now, _) = h.get();
+        h.set((now, now));
+        now
+    });
+    let out = f();
+    (out, (HELD.with(|h| h.get().1) - from) as usize)
+}
+/// A JSON list of lists in lists, `n` times a hundred deep: small as a text, 64 times larger once it is built.
+pub(crate) fn lists(n: usize) -> String {
+    let one = format!("{}{}", "[".repeat(100), "]".repeat(100));
+    format!("[{}]", vec![one; n].join(","))
+}
+
+/// Done at the next wait before a file is read once more, in the place of another program's doing.
+pub(crate) fn when_waited(f: impl FnOnce() + 'static) {
+    WHEN_WAITED.with(|w| *w.borrow_mut() = Some(Box::new(f)));
+}
+pub(crate) fn waited() {
+    let f = WHEN_WAITED.with(|w| w.borrow_mut().take());
+    if let Some(f) = f {
+        f();
+    }
+}
 
 pub(crate) struct Folder(pub PathBuf);
 impl Folder {
@@ -105,6 +159,38 @@ fn a_byte_order_mark_is_taken_off_and_depth_is_bounded() {
     d.put("world.json", &nested(200));
     assert_eq!(state(&d.place()), json!({"state": "unreadable"}));
     assert_eq!(stamp_of(&d.place()), json!({"state": "unreadable"}));
+}
+
+#[test]
+fn a_world_json_is_handed_on_without_its_api_block_however_it_is_written() {
+    let d = Folder::new("api");
+    let of = |text: &str| {
+        d.put("world.json", text);
+        let (head, files) = open(&answer(&d.place()));
+        (head["state"].as_str().unwrap().to_string(), files.first().map(|f| String::from_utf8(f.1.clone().unwrap()).unwrap()))
+    };
+    for (text, want) in [
+        (r#"{"id":"w","\u0061pi":{"key":"SECRET"},"api":{"key":"SECRET"},"name":"x"}"#, r#"{"id":"w","name":"x"}"#),
+        (r#" { "api" : {"key":"SECRET"} , "a" : [ 1, {"api":"kept"} ] } "#, r#"{"a":[ 1, {"api":"kept"} ]}"#),
+        (r#"{"api":1}"#, "{}"),
+        // half an emoji, as `JSON.stringify` writes a text cut in two
+        (r#"{"id":"w","name":"Isles \ud83c"}"#, r#"{"id":"w","name":"Isles \ud83c"}"#),
+    ] {
+        assert_eq!(of(text), ("open".into(), Some(want.into())), "{text}");
+    }
+    for text in [r#"{"id":"w"} x"#, r#"{"id":"w",}"#, r#"{"id" "w"}"#, r#"{"a":[}"#] {
+        assert_eq!(of(text), ("unreadable".into(), None), "{text}");
+    }
+}
+
+#[test]
+fn a_world_json_is_never_built_however_it_is_nested() {
+    let d = Folder::new("built-world");
+    let text = format!(r#"{{"id":"w","pad":{},"api":{{"key":"SECRET"}}}}"#, lists(10_000));
+    d.put("world.json", &text);
+    let (a, most) = most_held(|| answer(&d.place()));
+    assert!(holds(&a, r#""open""#) && !holds(&a, "SECRET"));
+    assert!(most < 8 * text.len(), "{most} bytes held for a text of {}", text.len());
 }
 
 #[test]

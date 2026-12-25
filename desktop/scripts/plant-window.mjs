@@ -122,6 +122,10 @@ PLANTS.push(
     also: [{ file: MAP_PICTURE, find: 'u64::from(w) * u64::from(h) <= MOST_PIXELS', put: 'u64::from(w) * u64::from(h) < u64::MAX' }, { file: MAP_PICTURE, find: 'said.unwrap_or(folder) == "map"', put: 'said.map_or(folder, |_| folder) == "map"' },
       { file: FOLDER_WORLD, find: '.filter(|to| plainly_inside(root, to))?;', put: '?;' }, { file: FOLDER_WORLD, find: ' && !in_another_part(folder, p, own)', put: '' }, { file: TOOLS, find: '"https" if picture && self.shows_pictures()', put: '"https" if self.shows_pictures()' }],
     cargo: ['a_name_that_is_a_road_elsewhere', 'a_picture_of_another_kind_or_too_large', 'a_map_is_found_as_the_sdk', 'a_linked_spatial_follows', 'a_link_that_leaves_media', 'a_tool_asks_for_its_own_files'] },
+  { id: 'MT-rust-read', check: 'a stranger\'s files: the shell\'s own tests', says: 'a file built whole before a field of it is read, one empty or held for a moment not read again, a PNG\'s own word on its side passed over', file: FOLDER_WORLD,
+    find: '    let mut json = serde_json::Deserializer::from_str(text);\n', put: '    let _: Value = serde_json::from_str(text).ok()?;\n    let mut json = serde_json::Deserializer::from_str(text);\n',
+    also: [{ file: FOLDER_WORLD, find: '            wait();\n            read_up_to(p, most)\n', put: '            read_up_to(p, most)\n' }, { file: MAP_PICTURE, find: 'let on_its_side = b.get(i + 8..end)', put: 'let on_its_side = b.get(i..i)' }],
+    cargo: ['a_file_is_never_built', 'a_world_json_is_never_built', 'a_world_json_is_handed_on_without', 'a_map_is_found_as_the_sdk', 'a_picture_or_its_sidecar_is_read_once_more', 'a_pictures_kind_and_size'] },
 );
 
 function build() {

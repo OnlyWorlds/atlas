@@ -25,7 +25,8 @@ tauri = { version = "=2.12.7", features = ["unstable"] }
 tauri-plugin-single-instance = "=2.5.5"
 tauri-plugin-updater = "=2.14.1"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# `raw_value`: Tauri builds it in already; a part of a file is then kept as its text, and not built
+serde_json = { version = "1", features = ["raw_value"] }
 rfd = { version = "0.15", default-features = false, features = ["common-controls-v6"] }
 getrandom = "0.2"
 percent-encoding = "2"

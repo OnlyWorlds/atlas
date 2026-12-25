@@ -8,6 +8,8 @@
 use crate::fsops::{frame, is_link};
 use crate::grants::{within, Guard};
 use crate::names::is_staging_name;
+use serde::de::{Deserializer as _, MapAccess, Visitor};
+use serde_json::value::RawValue;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;
@@ -170,13 +172,14 @@ pub(crate) enum Read {
     Bytes(Vec<u8>),
     /// Not there any more since the listing.
     Left,
-    /// There, and another program holds it (or the disk refuses it, or it is larger than its bound).
+    /// There, and another program holds it (or the disk refuses it).
     Held,
+    TooLarge,
 }
 
 /// The whole file, never more than `most` of it: one that is larger, or grows past it meanwhile, is refused.
 fn bytes_of(p: &Path, most: u64) -> std::io::Result<Vec<u8>> {
-    let too_large = || std::io::Error::other("too large");
+    let too_large = || std::io::Error::from(std::io::ErrorKind::FileTooLarge);
     let f = fs::File::open(p)?;
     let len = f.metadata()?.len();
     if len > most {
@@ -190,37 +193,128 @@ fn bytes_of(p: &Path, most: u64) -> std::io::Result<Vec<u8>> {
 pub(crate) fn read(p: &Path) -> Read {
     read_up_to(p, MOST)
 }
-pub(crate) fn read_up_to(p: &Path, most: u64) -> Read {
+fn read_up_to(p: &Path, most: u64) -> Read {
     match bytes_of(p, most) {
         Ok(b) => Read::Bytes(b),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Read::Left,
+        Err(e) if e.kind() == std::io::ErrorKind::FileTooLarge => Read::TooLarge,
         Err(_) => Read::Held,
     }
 }
 
+/// The wait before a file is read once more.
+fn wait() {
+    std::thread::sleep(AGAIN_AFTER);
+    #[cfg(test)]
+    tests::waited();
+}
+
 /// A file read, and read once more after the wait when it was empty, held or just replaced.
 pub(crate) fn settled(p: &Path) -> Read {
-    match read(p) {
+    settled_up_to(p, MOST)
+}
+pub(crate) fn settled_up_to(p: &Path, most: u64) -> Read {
+    match read_up_to(p, most) {
         Read::Bytes(b) if !b.is_empty() => Read::Bytes(b),
+        Read::TooLarge => Read::TooLarge,
         _ => {
-            std::thread::sleep(AGAIN_AFTER);
-            read(p)
+            wait();
+            read_up_to(p, most)
         }
     }
 }
 
-/// A file's JSON, a byte order mark before it taken off. `None`: no JSON, or nested past the 128 levels the
-/// shell's reader takes.
-pub(crate) fn json_of(bytes: &[u8]) -> Option<Value> {
-    serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes)).ok()
+/// How deep `world.json` may be nested, and an element's file; the second is the SDK's own bound.
+const WORLD_DEEPEST: usize = 128;
+const ELEMENT_DEEPEST: usize = 200;
+
+/// Whether a JSON text opens more than `most` objects and lists inside one another.
+fn deeper_than(text: &str, most: usize) -> bool {
+    let (mut depth, mut in_string, mut escaped) = (0usize, false, false);
+    for b in text.bytes() {
+        match b {
+            _ if escaped => escaped = false,
+            b'\\' if in_string => escaped = true,
+            b'"' => in_string = !in_string,
+            _ if in_string => {}
+            b'[' | b'{' => {
+                depth += 1;
+                if depth > most {
+                    return true;
+                }
+            }
+            b']' | b'}' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    false
 }
 
-/// `world.json` as it leaves the shell: its byte order mark and its `api` block taken off. `None`: no
-/// JSON object.
+struct Fields<F>(F);
+impl<'de, F: FnMut(&'de str, &'de str)> Visitor<'de> for Fields<F> {
+    type Value = ();
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a JSON object")
+    }
+    fn visit_map<A: MapAccess<'de>>(mut self, mut map: A) -> Result<(), A::Error> {
+        while let Some((name, value)) = map.next_entry::<&'de RawValue, &'de RawValue>()? {
+            (self.0)(name.get(), value.get());
+        }
+        Ok(())
+    }
+}
+
+/// Each field of a file's JSON object, its name and its value as their own text, in their order; a byte order
+/// mark before it is passed over. `None`: no JSON object, or nested deeper than `deepest`. Nothing of it is
+/// built, whatever it holds: a built value takes up to 64 times its text (`[[[...]]]`), and the folder may be a
+/// stranger's. Half of a surrogate pair in a text (`"\ud83c"`, an emoji cut in two) is taken, as the SDK's reader
+/// takes it. A number past a double's range is taken too, where that reader refuses the file: no harm here, since
+/// what a tool is served is that reader's word.
+fn fields<'a>(bytes: &'a [u8], deepest: usize, each: impl FnMut(&'a str, &'a str)) -> Option<()> {
+    let text = std::str::from_utf8(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes)).ok()?;
+    if deeper_than(text, deepest) {
+        return None;
+    }
+    let mut json = serde_json::Deserializer::from_str(text);
+    json.deserialize_map(Fields(each)).ok()?;
+    json.end().ok()
+}
+
+/// The string a JSON text is; none when it is anything else.
+fn string(json: &str) -> Option<String> {
+    serde_json::from_str(json).ok()
+}
+
+/// These fields of a file's JSON object, each when it is a string. Of two fields of one name the last holds, as in
+/// `JSON.parse`.
+pub(crate) fn strings_of<const N: usize>(bytes: &[u8], names: [&str; N]) -> Option<[Option<String>; N]> {
+    let mut out = std::array::from_fn(|_| None);
+    fields(bytes, ELEMENT_DEEPEST, |name, value| {
+        let name = string(name);
+        if let Some(i) = names.iter().position(|n| name.as_deref() == Some(*n)) {
+            out[i] = string(value);
+        }
+    })?;
+    Some(out)
+}
+
+/// `world.json` as it leaves the shell: its byte order mark and its `api` block taken off, however that name is
+/// written, and every other field as it stands. `None`: no JSON object, or nested past 128 levels.
 fn without_api(bytes: &[u8]) -> Option<Vec<u8>> {
-    let mut v = json_of(bytes)?;
-    v.as_object_mut()?.remove("api");
-    serde_json::to_vec(&v).ok()
+    let mut out = Vec::with_capacity(bytes.len() + 2);
+    out.push(b'{');
+    fields(bytes, WORLD_DEEPEST, |name, value| {
+        if string(name).as_deref() != Some("api") {
+            if out.len() > 1 {
+                out.push(b',');
+            }
+            for part in [name, ":", value] {
+                out.extend_from_slice(part.as_bytes());
+            }
+        }
+    })?;
+    out.push(b'}');
+    Some(out)
 }
 
 /// The answer being packed: each file's place in `body` by its path.
@@ -270,7 +364,7 @@ fn answer_with(place: &Place, mut at: impl FnMut(Moment)) -> Vec<u8> {
             let clean = match settled(&f.disk) {
                 Read::Bytes(b) => without_api(&b),
                 Read::Left => return only("gone"),
-                Read::Held => None,
+                Read::Held | Read::TooLarge => None,
             };
             let Some(clean) = clean else { return only("unreadable") };
             pack.put(&f.path, &clean);
@@ -283,12 +377,12 @@ fn answer_with(place: &Place, mut at: impl FnMut(Moment)) -> Vec<u8> {
     }
     at(Moment::ReadOnce);
     if !again.is_empty() {
-        std::thread::sleep(AGAIN_AFTER);
+        wait();
     }
     for f in again {
         match read(&f.disk) {
             Read::Bytes(b) if !b.is_empty() => pack.put(&f.path, &b),
-            Read::Held => pack.heads.push(json!({ "path": f.path, "unreadable": true })),
+            Read::Held | Read::TooLarge => pack.heads.push(json!({ "path": f.path, "unreadable": true })),
             _ => {}
         }
     }

@@ -13,6 +13,7 @@ import { chromium } from 'playwright/test';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { crc32 } from 'node:zlib';
 import { spawn, spawnSync } from 'node:child_process';
 import { closeWindowOf, MAPPER_PORT, NEEDS_VISIBLE, PORT, PORT_MAX_MS, sleep, TOOLS_PORT, VISIBLE } from '../lib/app';
 import { holdFile } from '../lib/hold';
@@ -1476,6 +1477,8 @@ async function mapperOn(at: At, name = 'Saltmere Isles'): Promise<Page> {
   return page;
 }
 
+/** What each listener leaves with its answer, to be told by when it is asked again. */
+const COOKIE = 'met=before';
 /** An address on this computer that writes down each request and each connection made to it; `https` with a certificate of its own. */
 async function listener(secure: boolean, answer?: (url: string) => { status?: number; headers: Record<string, string>; body?: Buffer }) {
   const heard: Array<{ url: string; referer?: string; origin?: string; cookie?: string }> = [];
@@ -1483,7 +1486,7 @@ async function listener(secure: boolean, answer?: (url: string) => { status?: nu
   const hear = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => {
     heard.push({ url: req.url!, referer: req.headers.referer, origin: req.headers.origin, cookie: req.headers.cookie });
     const a = answer?.(req.url!) ?? { headers: {}, body: Buffer.from('x') };
-    res.writeHead(a.status ?? 200, { 'Access-Control-Allow-Origin': '*', ...a.headers }).end(a.body);
+    res.writeHead(a.status ?? 200, { 'Access-Control-Allow-Origin': '*', 'Set-Cookie': COOKIE + '; Secure; SameSite=None; Path=/', ...a.headers }).end(a.body);
   };
   const server = secure ? createSecureServer(ownCertificate(), hear) : createServer(hear);
   server.on('connection', () => { at.connected++; });
@@ -1568,6 +1571,9 @@ test('M1: what a tool is given is what the SDK reads from the folder, the older 
       // passed over: no JSON before a whole one, a file deeper down, a folder of no type
       putFile(w, 'elements/map/e-1.json', '{');
       put(w, 'elements/map/e-2.json', { id: e, type: 'map' });
+      // half an emoji in a text, as a script writes one cut in two; nested as deep as few readers go
+      put(w, 'elements/map/half.json', { id: id(107), type: 'map', description: 'Isles \ud83c' });
+      put(w, 'elements/map/nested.json', { id: id(108), type: 'map', x_nested: JSON.parse('['.repeat(190) + ']'.repeat(190)) });
       put(w, 'elements/map/deeper/g.json', { id: g, type: 'map' });
       put(w, 'elements/chart/g.json', { id: g, type: 'map' });
     },
@@ -1591,7 +1597,7 @@ test('M1: what a tool is given is what the SDK reads from the folder, the older 
       else expect(said, el.path).toEqual({ state: 'none' });
     }
     if (folder === 'both') {
-      expect(disk.served.filter((x) => x.type === 'map').map((x) => x.id).sort()).toEqual([a, b, c, e, id(201), id(211)].sort());
+      expect(disk.served.filter((x) => x.type === 'map').map((x) => x.id).sort()).toEqual([a, b, c, e, id(107), id(108), id(201), id(211)].sort());
       expect(await pictureOf(page, g)).toEqual({ state: 'none' });
     }
   }
@@ -1810,7 +1816,8 @@ for (const [who, name] of [['mapper', 'the mapper'], ['little-lens', 'Little Len
   // it leaves then, with no page named and no cookie of the app's
   const prefetch = (h: { url: string }) => who === 'mapper' && /^\/\?PREFETCH-(open|form|link|press)$/.test(h.url);
   expect(secure.heard.filter((h) => !prefetch(h)), 'at https').toEqual([]);
-  for (const h of secure.heard) expect(h).toEqual({ url: h.url });
+  // the listener's own cookie comes back to it, and nothing else does
+  for (const h of secure.heard) expect({ ...h, cookie: h.cookie ?? COOKIE }).toEqual({ url: h.url, cookie: COOKIE });
   if (who !== 'mapper') expect([plain.connected, secure.connected], 'and no connection').toEqual([0, 0]);
 });
 
@@ -1859,6 +1866,7 @@ test('M2: a picture at an https address is shown in the mapper, its host told no
   // and the mapper shows one still
   await at.press('mapper');
   expect(await shows(page, secure.site + '/AGAIN.png')).toBe('3 by 2');
+  expect(secure.heard.at(-1), 'the cookie its host left goes along, and nothing else').toEqual({ url: '/AGAIN.png', cookie: COOKIE });
   plain.close();
   secure.close();
 });
@@ -1910,6 +1918,10 @@ test('M4 and M5: a picture out of the folder, its size as the browser shows it; 
   const whole = Object.fromEntries(Object.entries(made).map(([k, v]) => [k, Buffer.from(v)]));
   // a photograph taken on its side: an Exif part with the orientation 6, put before the rest
   whole['turned.jpg'] = Buffer.concat([whole.jpg.subarray(0, 2), Buffer.from('ffe10022457869660000' + '4d4d002a00000008' + '0001' + '011200030000000100060000' + '00000000', 'hex'), whole.jpg.subarray(2)]);
+  // and a PNG that says the same: its `eXIf` part, with its checksum, right after the first
+  const lies = Buffer.concat([Buffer.from('eXIf'), Buffer.from('4d4d002a00000008' + '0001' + '011200030000000100060000' + '00000000', 'hex')]);
+  const four = (v: number) => { const b = Buffer.alloc(4); b.writeUInt32BE(v); return b; };
+  whole['turned.png'] = Buffer.concat([whole.png.subarray(0, 33), four(lies.length - 4), lies, four(crc32(lies)), whole.png.subarray(33)]);
   whole.gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
   let n = 400;
   const map = (world: string, media: unknown) => { const i = id(++n); putFile(world, `elements/map/m-${n}.json`, { id: i, type: 'map', name: `Map ${n}`, image_media_id: media }); return i; };
@@ -1919,7 +1931,8 @@ test('M4 and M5: a picture out of the folder, its size as the browser shows it; 
   writeFileSync(join(at.home, 'outside.png'), pngHead(9, 9));
   writeFileSync(join(salt, 'beside.png'), pngHead(9, 9));
   const bad: Record<string, string> = {};
-  for (const road of ['..', '..\\..\\..\\beside.png', '../../../../outside.png', join(at.home, 'outside.png'), '\\\\127.0.0.1\\share\\x.png']) {
+  // first the one that leads to a picture outside: with the names let through, that is the one the page is then given
+  for (const road of ['../../../../outside.png', '..', '..\\..\\..\\beside.png', join(at.home, 'outside.png'), '\\\\127.0.0.1\\share\\x.png']) {
     putPicture(salt, `r-${n}`, 'x.png', null, road);
     bad[`a file named ${road}`] = map(salt, `r-${n}`);
     bad[`a media id of ${road}`] = map(salt, road);

@@ -4,21 +4,23 @@
 //! stranger's, so each is held to be one plain name before the disk is asked. The picture's kind and size are
 //! read from its first bytes, and nothing here decodes it.
 
-use crate::folder_world::{inside, json_of, list, part, read, read_up_to, settled, Place, Read, World};
+use crate::folder_world::{inside, list, part, read, settled, settled_up_to, strings_of, Place, Read, World};
 use crate::fsops::frame;
 use crate::names::valid_child_name;
-use serde_json::{json, Value};
+use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 /// A larger file is refused, by the size the open file says and by the bytes that come.
 const MOST: u64 = 40 << 20;
+/// What names it is a few hundred bytes.
+const MOST_SIDECAR: u64 = 64 << 10;
 /// A picture of more pixels is refused before anything decodes it: a small file can claim any size.
 const MOST_PIXELS: u64 = 100_000_000;
 
 /// No such Map, a Map with no picture in the folder, or another world.
 const NONE: &str = "none";
-/// The Map names a picture whose file is not there.
+/// The Map names a picture whose file is not there, or cannot be read now: another program holds it.
 const GONE: &str = "gone";
 /// There, and not to be shown: another kind, too large, a name that is a path, a link that leads out.
 const REFUSED: &str = "refused";
@@ -43,9 +45,8 @@ fn found(place: &Place, world: &str, id: &str) -> Result<(&'static str, u32, u32
     if w.world != world {
         return Err(NONE);
     }
-    let map = map_of(w, id).ok_or(NONE)?;
-    let media = map["image_media_id"].as_str().filter(|m| !m.is_empty()).ok_or(NONE)?;
-    let bytes = media_file(w, media)?;
+    let media = map_of(w, id).filter(|m| !m.is_empty()).ok_or(NONE)?;
+    let bytes = media_file(w, &media)?;
     let (kind, width, height) = kind_and_size(&bytes).filter(|&(_, w, h)| w > 0 && h > 0 && u64::from(w) * u64::from(h) <= MOST_PIXELS).ok_or(REFUSED)?;
     Ok((kind, width, height, bytes))
 }
@@ -53,8 +54,8 @@ fn found(place: &Place, world: &str, id: &str) -> Result<(&'static str, u32, u32
 /// The Map an id names, found as the SDK's folder reader finds it (`@onlyworlds/sdk/folder`): the files directly
 /// in a type's folder, `elements/` before `spatial/` and each in the code point order of its path; the first
 /// that holds the id, written the same, is the element, and no later one; and what it is, its body says when
-/// that is one of the 22 types, else its folder.
-fn map_of(w: &World, id: &str) -> Option<Value> {
+/// that is one of the 22 types, else its folder. Answers the Map's `image_media_id`, empty when it has none.
+fn map_of(w: &World, id: &str) -> Option<String> {
     if id.is_empty() {
         return None;
     }
@@ -72,12 +73,12 @@ fn map_of(w: &World, id: &str) -> Option<Value> {
             other => other,
         };
         let Read::Bytes(bytes) = had else { continue };
-        let Some(body) = json_of(&bytes) else { continue };
-        if body["id"].as_str() != Some(id) {
+        let Some([own, said, media]) = strings_of(&bytes, ["id", "type", "image_media_id"]) else { continue };
+        if own.as_deref() != Some(id) {
             continue;
         }
-        let said = body["type"].as_str().filter(|t| TYPES.contains(t));
-        return if said.unwrap_or(folder) == "map" { Some(body) } else { None };
+        let said = said.as_deref().filter(|t| TYPES.contains(t));
+        return if said.unwrap_or(folder) == "map" { Some(media.unwrap_or_default()) } else { None };
     }
     None
 }
@@ -114,20 +115,25 @@ fn media_file(w: &World, id: &str) -> Result<Vec<u8>, &'static str> {
                 Err(GONE) => continue,
                 Err(state) => return Err(state),
             };
-            let Read::Bytes(said) = settled(&said) else { return Err(GONE) };
-            let said = json_of(&said).ok_or(GONE)?;
-            let name = said["filename"].as_str().ok_or(GONE)?;
-            if !plain(name) {
+            let said = whole(&said, MOST_SIDECAR)?;
+            let [name] = strings_of(&said, ["filename"]).ok_or(GONE)?;
+            let name = name.ok_or(GONE)?;
+            if !plain(&name) {
                 return Err(REFUSED);
             }
-            return match read_up_to(&file_in(w, &media, of.join(name))?, MOST) {
-                Read::Bytes(b) => Ok(b),
-                Read::Left => Err(GONE),
-                Read::Held => Err(REFUSED),
-            };
+            return whole(&file_in(w, &media, of.join(name))?, MOST);
         }
     }
     Err(if leads_out { REFUSED } else { GONE })
+}
+
+/// A file's bytes, read once more after a moment when it is empty or held; one that stays held cannot be reached now.
+fn whole(p: &Path, most: u64) -> Result<Vec<u8>, &'static str> {
+    match settled_up_to(p, most) {
+        Read::Bytes(b) => Ok(b),
+        Read::Left | Read::Held => Err(GONE),
+        Read::TooLarge => Err(REFUSED),
+    }
 }
 
 /// The folders directly in `dir`, by name; `leads_out` when one is a link out of `media/`, which is not followed.
@@ -148,7 +154,7 @@ fn folders(w: &World, media: &Path, dir: &Path, leads_out: &mut bool) -> Vec<Pat
 
 /// Where a file in `media/` is on disk; a link is followed to a file of `media/` alone.
 fn file_in(w: &World, media: &Path, p: PathBuf) -> Result<PathBuf, &'static str> {
-    let m = fs::symlink_metadata(&p).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { GONE } else { REFUSED })?;
+    let m = fs::symlink_metadata(&p).map_err(|_| GONE)?;
     match inside(w, media, p, m) {
         Some((p, m)) if m.is_file() => Ok(p),
         _ => Err(REFUSED),
@@ -184,11 +190,26 @@ fn kind_and_size(b: &[u8]) -> Option<(&'static str, u32, u32)> {
     Some((kind, w, h))
 }
 
+/// The first part, and an `eXIf` part before the picture's own data: its sides change about as a photograph's do.
 fn png(b: &[u8]) -> Option<(u32, u32)> {
     if at(b, 8) != Some(*b"\0\0\0\x0dIHDR") {
         return None;
     }
-    Some((u32::from_be_bytes(at(b, 16)?), u32::from_be_bytes(at(b, 20)?)))
+    let (w, h) = (u32::from_be_bytes(at(b, 16)?), u32::from_be_bytes(at(b, 20)?));
+    let mut i = 8usize;
+    while let (Some(len), Some(kind)) = (at(b, i).map(u32::from_be_bytes), at::<4>(b, i + 4)) {
+        let end = (i + 8).checked_add(len as usize)?;
+        match &kind {
+            b"eXIf" => {
+                let on_its_side = b.get(i + 8..end).and_then(tiff_on_its_side) == Some(true);
+                return Some(if on_its_side { (h, w) } else { (w, h) });
+            }
+            b"IDAT" => break,
+            // its checksum, then the next part
+            _ => i = end.checked_add(4)?,
+        }
+    }
+    Some((w, h))
 }
 
 /// The frame's own header, found from part to part as a decoder walks them. A photograph that says it was taken
@@ -233,16 +254,21 @@ fn jpeg(b: &[u8]) -> Option<(u32, u32)> {
 
 /// Whether an Exif part says the picture is shown turned by a quarter; none when it is no Exif part, or says nothing.
 fn exif_on_its_side(of: &[u8]) -> Option<bool> {
-    let t = of.strip_prefix(b"Exif\0")?.get(1..)?;
+    tiff_on_its_side(of.strip_prefix(b"Exif\0")?.get(1..)?)
+}
+
+/// The same of what an Exif part holds. The orientation is one unsigned short (kind 3), or it is none.
+fn tiff_on_its_side(t: &[u8]) -> Option<bool> {
     let big = match at(t, 0)? {
         [b'M', b'M'] => true,
         [b'I', b'I'] => false,
         _ => return None,
     };
     let two = |i| if big { be16(t, i) } else { le16(t, i) };
-    let first = at(t, 4).map(|x| if big { u32::from_be_bytes(x) } else { u32::from_le_bytes(x) })? as usize;
+    let four = |i| at(t, i).map(|x| if big { u32::from_be_bytes(x) } else { u32::from_le_bytes(x) });
+    let first = four(4)? as usize;
     let entries = first.checked_add(2)?;
-    (0..two(first)? as usize).map(|n| entries.saturating_add(n * 12)).find(|&e| two(e) == Some(0x0112)).and_then(|e| two(e.checked_add(8)?)).map(|o| (5..=8).contains(&o))
+    (0..two(first)? as usize).map(|n| entries.saturating_add(n * 12)).find(|&e| two(e) == Some(0x0112)).filter(|&e| two(e + 2) == Some(3) && four(e + 4) == Some(1)).and_then(|e| two(e + 8)).map(|o| (5..=8).contains(&o))
 }
 
 /// The logical screen, or the first frame where that is larger: a browser makes the room for it.
