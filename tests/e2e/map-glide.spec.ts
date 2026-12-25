@@ -6,6 +6,9 @@ import { test, expect, type Page } from './engine';
 
 const TRIES = 10, BUSY_MS = 60;
 
+/** On a phone the map is in the drawer at the right. */
+const toMap = (page: Page) => page.evaluate(async () => { (await import('/src/layout/narrow-layout.ts' as string)).openDrawer('right'); });
+
 async function field(page: Page): Promise<void> {
   await page.goto('/');
   await page.waitForFunction(() => Boolean((window as any).__atlasTestApi));
@@ -34,6 +37,7 @@ async function field(page: Page): Promise<void> {
     (window as any).__map = `#/w/${api.getState().active.worldId}/map/${map.id}`;
     window.location.hash = (window as any).__map;
   });
+  await toMap(page);
   await expect(page.locator('.leaflet-marker-icon').first()).toBeVisible();
   for (let i = 0; i < 3; i++) { await page.waitForTimeout(400); await page.evaluate(() => (document.querySelector('.leaflet-control-zoom-in') as HTMLElement).click()); }
   await page.waitForTimeout(700);
@@ -51,6 +55,7 @@ async function finger(page: Page): Promise<Hand> {
 /** Flicks the map, takes the pin nearest the middle as it stands on the screen, presses there. What was meant, what opened, how fast it went. */
 async function pressOnce(page: Page, hand: Hand, n: number, flick: boolean): Promise<{ meant: string; got: string | null; went: number }> {
   await page.evaluate(() => { if (location.hash !== (window as any).__map) location.hash = (window as any).__map; });
+  await toMap(page);
   await page.waitForTimeout(500);
   const box = (await page.locator('.leaflet-container').boundingBox())!, cx = box.x + box.width / 2, cy = box.y + box.height / 2, way = n % 2 ? 1 : -1;
   if (flick) {
