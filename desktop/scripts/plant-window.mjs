@@ -103,6 +103,18 @@ const WIDE = `"default-src * data: blob: 'unsafe-inline'; connect-src http: http
 const PICTURES_PASS = '            "https" if picture && self.shows_pictures() => true,\n';
 const ANY_TOOL = { file: 'src-tauri/capabilities/tool-mapper.json', find: '    "tool-mapper"\n', put: '    "tool-*"\n' };
 const PLAIN = { file: MAP_PICTURE, find: "    valid_child_name(name) && !name.starts_with('.')\n", put: '    !name.is_empty() || valid_child_name(name)\n' };
+// Windows hides a cloud drive's marks from a program unless it asks to be shown them, so in the app a marked file is as
+// any other. Asked for here, at the start: what a listing costs then, and with each file's road walked as well.
+const MARKS_SHOWN = { file: 'src-tauri/src/main.rs', find: 'fn main() {\n', put: `fn main() {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
+        let set = GetProcAddress(GetModuleHandleA(b"ntdll.dll\\0".as_ptr()), b"RtlSetProcessPlaceholderCompatibilityMode\\0".as_ptr()).expect("the call");
+        let set: unsafe extern "system" fn(i8) -> i8 = std::mem::transmute(set);
+        set(2);
+    }
+` };
+const NOT_WALKED = { file: FOLDER_WORLD, find: '    if link_at(p).is_none() {\n        return asked(p);\n    }\n', put: '' };
 // ---- the mapper's own road (tools.spec.ts, its last part) ----
 PLANTS.push(
   { id: 'MT-spatial', check: 'M1', says: 'spatial/ left out of what a tool is given', file: FOLDER_WORLD, find: 'const LAYOUTS: [&str; 2] = ["elements", "spatial"];', put: 'const LAYOUTS: [&str; 1] = ["elements"];', spec: 'tools', grep: 'M1: what a tool is given' },
@@ -110,7 +122,7 @@ PLANTS.push(
     also: [{ file: TOOLS, find: PICTURES_PASS, put: '            "https" | "http" if self.shows_pictures() => true,\n' }], spec: 'tools', grep: 'M2: from the mapper' },
   // the policy out, sockets aside: the shell's own 403 is tried alone, with no new window and but for a sandboxed frame's navigation
   { id: 'MT-policy-wide', check: 'M2', says: 'the mapper\'s policy wide open, the shell\'s own refusal still there', file: TOOLS, find: MAPPER_POLICY, put: `const MAPPER_CSP: &str = ${WIDE}`, holds: true, env: { OW_TOOLS_POLICY_WIDE: '1' }, spec: 'tools', grep: 'M2: from the mapper' },
-  { id: 'MT-window', check: 'M2', says: 'the mapper\'s policy wide open, a new window asked for before a fetch', file: TOOLS, find: MAPPER_POLICY, put: `const MAPPER_CSP: &str = ${WIDE}`, spec: 'tools', grep: 'new window, in the mapper' },
+  { id: 'MT-window', check: 'M2', says: 'the mapper\'s policy wide open, a new window asked for before a fetch', file: TOOLS, find: MAPPER_POLICY, put: `const MAPPER_CSP: &str = ${WIDE}`, spec: 'tools', grep: 'new window, in the mapper.s place' },
   { id: 'MT-window-lens-rule', check: 'M2', says: 'Little Lens\'s policy wide open: its browser finds no address', file: TOOLS, find: LENS_POLICY, put: `const TOOL_CSP: &str = ${WIDE}`, holds: true, spec: 'tools', grep: 'new window, in Little Lens' },
   { id: 'MT-window-lens', check: 'M2', says: 'Little Lens\'s policy wide open, and its browser looks addresses up', file: TOOLS, find: LENS_POLICY, put: `const TOOL_CSP: &str = ${WIDE}`, also: [{ file: 'src-tauri/src/shell.rs', find: 'format!("{BROWSER_ARGS} --host-resolver-rules=\\"MAP * ~NOTFOUND\\"")', put: 'BROWSER_ARGS.to_string()' }], spec: 'tools', grep: 'new window, in Little Lens' },
   { id: 'MT-picture-shut', check: 'M2', says: 'no request of the mapper\'s let through, a picture\'s neither', file: TOOLS, find: PICTURES_PASS, put: '', spec: 'tools', grep: 'M2: a picture at an https' },
@@ -118,6 +130,9 @@ PLANTS.push(
   { id: 'MT-any-tool', check: 'M3', says: 'a Map\'s picture answered to any tool', file: TOOLS, find: '    if !tool_only(&webview)?.shows_pictures() {', put: '    if tool_only(&webview).is_err() {', also: [ANY_TOOL], spec: 'tools', grep: 'M3: a Map' },
   { id: 'MT-capability-wide', check: 'M3', says: 'the mapper\'s capability given to every tool, the command\'s own refusal still there', ...ANY_TOOL, holds: true, spec: 'tools', grep: 'M3: a Map' },
   { id: 'MT-plain', check: 'M4', says: 'a name out of the folder joined to a path whatever it is', ...PLAIN, spec: 'tools', grep: 'M4 and M5' },
+  // the mapper's own page
+  { id: 'MT-picture-word', check: 'M6', says: 'a Map\'s picture in the folder never found', file: MAP_PICTURE, find: '["id", "type", "image_media_id"]', put: '["id", "type", "image_media"]', spec: 'tools', grep: 'M6: a Map' },
+  { id: 'MT-no-look', check: 'M7', says: 'a tool that is not told to look again at its tab\'s press', file: TOOLS, find: '        if !first && still(&app, press) {', put: '        if false && !first && still(&app, press) {', spec: 'tools', grep: 'M7: a Pin moved' },
   { id: 'MT-rust', check: 'M4, M5: the shell\'s own tests', says: 'a name out of the folder joined whatever it is, no bound on the pixels, a link followed wherever it leads, a Map known by its folder and not its own word, a linked spatial/ let into the world\'s other folders, any request of the mapper\'s let through', ...PLAIN,
     also: [{ file: MAP_PICTURE, find: 'u64::from(w) * u64::from(h) <= MOST_PIXELS', put: 'u64::from(w) * u64::from(h) < u64::MAX' }, { file: MAP_PICTURE, find: 'said.unwrap_or(folder) == "map"', put: 'said.map_or(folder, |_| folder) == "map"' },
       { file: FOLDER_WORLD, find: '.filter(|to| plainly_inside(root, to))?;', put: '?;' }, { file: FOLDER_WORLD, find: ' && !in_another_part(folder, p, own)', put: '' }, { file: TOOLS, find: '"https" if picture && self.shows_pictures()', put: '"https" if self.shows_pictures()' }],
@@ -126,8 +141,10 @@ PLANTS.push(
     cargo: ['a_link_to_another_computer_is_refused', 'a_picture_on_another_computer_is_refused'] },
   { id: 'MT-rust-raw', check: 'a link to another computer: the shell\'s own tests', says: 'a link in the system\'s own words taken for one on this computer', file: FOLDER_WORLD, find: '        if in_the_systems_words(&says) || ', put: '        let _ = (&says, in_the_systems_words);\n        if ',
     cargo: ['a_link_to_another_computer_is_refused'] },
-  { id: 'MT-rust-walk', check: 'a listing: the shell\'s own tests', says: 'the road to each marked file walked from the drive\'s root', file: FOLDER_WORLD, find: '    if link_at(p).is_none() {\n        return asked(p);\n    }\n', put: '',
+  { id: 'MT-rust-walk', check: 'a listing: the shell\'s own tests', says: 'the road to each marked file walked from the drive\'s root', ...NOT_WALKED,
     cargo: ['an_entry_that_is_no_link_is_looked_at_once'] },
+  { id: 'MT-marks-shown', check: 'a listing', says: 'a cloud drive\'s marks shown to the app: the time is in the row', ...MARKS_SHOWN, holds: true, env: { OW_SUITE_CLOUD: '1' }, spec: 'tools', grep: 'cloud drive' },
+  { id: 'MT-marks-walked', check: 'a listing', says: 'a cloud drive\'s marks shown to the app, and the road to each marked file walked: the time is in the row', ...MARKS_SHOWN, also: [NOT_WALKED], holds: true, env: { OW_SUITE_CLOUD: '1' }, spec: 'tools', grep: 'cloud drive' },
   { id: 'MT-rust-read', check: 'a stranger\'s files: the shell\'s own tests', says: 'a file built whole before a field of it is read, one empty or held for a moment not read again, a PNG\'s own word on its side passed over', file: FOLDER_WORLD,
     find: '    let mut json = serde_json::Deserializer::from_str(text);\n', put: '    let _: Value = serde_json::from_str(text).ok()?;\n    let mut json = serde_json::Deserializer::from_str(text);\n',
     also: [{ file: FOLDER_WORLD, find: '            wait();\n            read_up_to(p, most)\n', put: '            read_up_to(p, most)\n' }, { file: MAP_PICTURE, find: 'let on_its_side = b.get(i + 8..end)', put: 'let on_its_side = b.get(i..i)' }],
@@ -167,7 +184,7 @@ function check(p) {
 }
 /** What a run says of its cases, and of the first thing each expected. */
 function said(r) {
-  const lines = (r.stdout + r.stderr).split(/\r?\n/).filter((l) => /✓|✘|passed|failed|^\s+Error:|Expected|Received|^the /.test(l));
+  const lines = (r.stdout + r.stderr).split(/\r?\n/).filter((l) => /✓|✘|passed|failed|^\s+Error:|Expected|Received|^the |^a listing of /.test(l));
   return lines.slice(0, 12).map((l) => l.trim().slice(0, 600)).join(' | ');
 }
 

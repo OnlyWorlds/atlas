@@ -21,13 +21,16 @@ import { DESKTOP, readLaunch } from '../lib/launch-md';
 import { logLines } from '../lib/log-lines';
 import { ownCertificate } from '../lib/own-cert';
 import { freshAtlas, gotoWriting } from '../lib/world';
-import { cleanupAll, endView, frontWindow, homeFolder, keyboardAt, leaveTools, nativeImport, openWindow, panelState, ready, realKey, sandbox, setClientSize, toFront, toolsBrowser, viewRects, watchTurns, windowHandle, type Win } from './lib';
+import { cleanupAll, endView, frontWindow, homeFolder, keyboardAt, leaveTools, nativeImport, openWindow, panelState, putOnTop, ready, realKey, sandbox, setClientSize, shotOfWindow, toFront, toolsBrowser, viewRects, watchTurns, windowHandle, type Win } from './lib';
 
 test.beforeAll(ready);
 test.afterEach(cleanupAll);
 
 const LENS = 'http://owtool-little-lens.localhost';
 const MAPPER = 'http://owtool-mapper.localhost';
+/** A tool of the suite's own, in the test build and there only when a start asks for it: let do what the mapper is let do. */
+const PLANTED = 'http://owtool-planted.localhost';
+const WITH_PLANTED = { OW_DESKTOP_TEST_PLANTED: '1' };
 const PRACTICE = join(DESKTOP, 'service', 'test', 'fixtures', 'practice-world');
 /** The types Little Lens never draws: map space. A Zone is drawn. */
 const MAP_TYPES = ['map', 'pin', 'marker'];
@@ -54,7 +57,7 @@ function writeWorld(folder: string, worldId: string, name: string, elements = EL
 }
 
 /** The window, its home folder holding these worlds, each opened in Atlas by its folder's name. */
-interface At { w: Win; home: string; open(folder: string): Promise<string>; press(tab: string): Promise<void>; lens(ms?: number): Promise<Page>; mapper(): Promise<Page> }
+interface At { w: Win; home: string; open(folder: string): Promise<string>; press(tab: string): Promise<void>; lens(ms?: number): Promise<Page>; mapper(): Promise<Page>; planted(): Promise<Page> }
 async function start(name: string, worlds: Record<string, (folder: string) => void>, extra: Record<string, string> = {}): Promise<At> {
   const sb = sandbox(name);
   const grant = homeFolder(sb);
@@ -85,6 +88,7 @@ async function start(name: string, worlds: Record<string, (folder: string) => vo
     async press(tab) { await w.chrome.locator(`#row [role="tab"][data-v="${tab}"]`).click(); },
     lens: (ms) => toolPage(w, LENS, ms),
     mapper: () => toolPage(w, MAPPER),
+    planted: () => toolPage(w, PLANTED),
   };
 }
 
@@ -97,7 +101,7 @@ async function toolPage(w: Win, origin: string, ms = PORT_MAX_MS): Promise<Page>
   const from = Date.now();
   while (Date.now() - from < ms) {
     // their own browser; the other two views' as well, for a build that puts the tools there
-    for (const p of [...((await toolsBrowser(origin === MAPPER ? MAPPER_PORT : TOOLS_PORT))?.contexts() ?? []), ...w.app.browser.contexts()].flatMap((c) => c.pages())) if (p.url().startsWith(origin) && !p.isClosed()) {
+    for (const p of [...((await toolsBrowser(origin === LENS ? TOOLS_PORT : MAPPER_PORT))?.contexts() ?? []), ...w.app.browser.contexts()].flatMap((c) => c.pages())) if (p.url().startsWith(origin) && !p.isClosed()) {
       if (Date.now() - from > 5000) console.log(`the tool's page came ${Date.now() - from} ms after the press: a slow one, not a lost one`);
       return p;
     }
@@ -1499,14 +1503,14 @@ test('a listing of 2,500 files in a cloud drive\'s folder: its time is written d
   }
 });
 
-// ---- the mapper ----
-// Its page here is the suite's own (suite/planted/mapper), in the test build alone: what the shell lets the
-// mapper do, and nothing more, is tried from it.
+// ---- what the mapper is let do ----
+// Tried from a page of the suite's own (suite/planted/tool), a tool of the test build's alone that has the mapper's
+// policy, its browser and its fourth command, by the same lines of tools.rs. The mapper's own page: further down.
 
-/** The mapper on, its page with this world. */
-async function mapperOn(at: At, name = 'Saltmere Isles'): Promise<Page> {
-  await at.press('mapper');
-  const page = await at.mapper();
+/** The suite's own tool on, its page with this world. The start must ask for it (`WITH_PLANTED`). */
+async function plantedOn(at: At, name = 'Saltmere Isles'): Promise<Page> {
+  await at.press('planted');
+  const page = await at.planted();
   await expect(page.locator('h1')).toHaveText(name, { timeout: PORT_MAX_MS });
   return page;
 }
@@ -1557,7 +1561,7 @@ type Asked = { state: string; type?: string; w?: number; h?: number; length?: nu
 /** What `owHost.picture` answers, with the number of its bytes in their place; of the world the page was given, or another. */
 const pictureOf = (p: Page, map: string, world?: string): Promise<Asked> => p.evaluate(async ([map, world]) => {
   const w = window as any;
-  const { bytes, ...said } = await w.owHost.picture(world ?? w.given.world, map);
+  const { bytes, ...said } = await w.owHost.picture(world ?? w.given?.world ?? (await w.owHost.world()).world, map);
   return bytes ? { ...said, length: bytes.length } : said;
 }, [map, world] as const);
 /** The files the page was given, as bytes by path. */
@@ -1566,7 +1570,8 @@ async function given(p: Page): Promise<Array<{ path: string; data: Uint8Array }>
   return files.map((f) => ({ path: f.path, data: new TextEncoder().encode(f.text) }));
 }
 
-test('M1: what a tool is given is what the SDK reads from the folder, the older layout with it, and a Map\'s picture is that of the file the SDK serves', async () => {
+test('M1: what a tool is given is what the SDK reads from the folder, the older layout with it; the mapper holds the same; and a Map\'s picture is that of the file the SDK serves', async () => {
+  test.setTimeout(360_000);
   const sdk = await nativeImport(pathToFileURL(join(DESKTOP, '..', 'node_modules', '@onlyworlds', 'sdk', 'dist', 'folder.js')).href);
   const report = async (entries: Array<{ path: string; data: Uint8Array }>) => {
     let said: any;
@@ -1577,7 +1582,7 @@ test('M1: what a tool is given is what the SDK reads from the folder, the older 
     first: (f) => writeWorld(f, 'w-first', 'Elements alone'),
     second: (f) => writeWorld(f, 'w-second', 'Spatial alone', []),
     both: (f) => writeWorld(f, 'w-both', 'Both layouts'),
-  });
+  }, WITH_PLANTED);
   // each file's own picture, told apart by its width; written once Atlas has the world open, so as they are
   let n = 0;
   const widths = new Map<string, number>();
@@ -1618,12 +1623,17 @@ test('M1: what a tool is given is what the SDK reads from the folder, the older 
     await at.open(folder);
     const world = join(at.home, folder);
     cases[folder](world);
-    page = await mapperOn(at, name);
+    page = await plantedOn(at, name);
     const [disk, told] = [await report(await sdk.entriesFromDirectory(world)), await report(await given(page))];
-    expect({ served: told.served, skipped: told.skipped, legacy: told.legacy }, folder).toEqual({ served: disk.served, skipped: disk.skipped, legacy: disk.legacy });
-    const counts = Object.fromEntries(['map', 'pin', 'zone', 'marker'].map((t) => [t, told.served.filter((x) => x.type === t).length]));
-    console.log(`M1, ${folder}: ${told.served.length} elements, ${told.legacy} of them from spatial/, ${told.skipped.length} files passed over; ${JSON.stringify(counts)}`);
+    expect.soft({ served: told.served, skipped: told.skipped, legacy: told.legacy }, folder).toEqual({ served: disk.served, skipped: disk.skipped, legacy: disk.legacy });
+    const counts = Object.fromEntries(['map', 'pin', 'zone', 'marker'].map((t) => [t, disk.served.filter((x) => x.type === t).length]));
     expect(counts.map, 'the control: there are Maps').toBeGreaterThan(0);
+    // the mapper's own page, on the same folder: each of the four types counted as its reader served it and as the page holds it
+    await at.press('mapper');
+    const own = await at.mapper();
+    const held = () => own.evaluate(() => (window as any).__mapper?.folder ?? null);
+    await expect.configure({ soft: true }).poll(held, { timeout: 60_000, message: `${folder}: the mapper's Maps, Pins, Zones and Markers` }).toEqual(Object.fromEntries(Object.entries(counts).map(([t, n]) => [t, { served: n, held: n }])));
+    console.log(`M1, ${folder}: ${told.served.length} elements, ${told.legacy} of them from spatial/, ${told.skipped.length} files passed over; ${JSON.stringify(counts)}; the mapper holds ${JSON.stringify(await held())}`);
     // each id of the folder's: a Map's picture is that of the file the SDK serves it from, and nothing else has one
     for (const el of disk.served) {
       const said = await pictureOf(page, el.id);
@@ -1677,9 +1687,9 @@ test('Little Lens counts the Zones of the older layout as the web tool does, and
 });
 
 test('M2: from the mapper\'s page nothing is asked of a web address by any road that is not a picture\'s, nor a picture at http', async () => {
-  const at = await start('m2', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  const at = await start('m2', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, WITH_PLANTED);
   await at.open('salt');
-  const page = await mapperOn(at);
+  const page = await plantedOn(at);
   await takeAnyCertificate(page);
   const plain = await listener(false), secure = await listener(true);
   // the roads on which the browser may open a bare connection before anyone is asked: they have addresses of their own
@@ -1758,7 +1768,7 @@ test('M2: from the mapper\'s page nothing is asked of a web address by any road 
   // as it is, it is held to nothing like the others.
   expect(reached.filter((r) => !alone || r.road !== 'boxed frame sent on').flatMap((r) => r.requests), 'by a frame, a link or a navigation: no request').toEqual([]);
   expect(asked().filter((l) => /-let /.test(l)).map(kinds), 'let through: the picture alone').toEqual(['asked-3-let https/CONTROL.png']);
-  expect(page.url().startsWith(MAPPER + '/')).toBe(true);
+  expect(page.url().startsWith(PLANTED + '/')).toBe(true);
   expect(logLines(join(at.w.app.dataDir, 'opened.log')), 'nothing opened').toEqual([]);
   // a script may be told of the shell's own answer, its 403
   if (alone) return;
@@ -1768,9 +1778,9 @@ test('M2: from the mapper\'s page nothing is asked of a web address by any road 
 });
 
 test('M2: a prefetch line of the mapper\'s page asks nothing of a web address', async () => {
-  const at = await start('m2-prefetch', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  const at = await start('m2-prefetch', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, WITH_PLANTED);
   await at.open('salt');
-  const page = await mapperOn(at);
+  const page = await plantedOn(at);
   await takeAnyCertificate(page);
   const plain = await listener(false), secure = await listener(true);
   const refused = await unpressed(page, async (sites: string[]) => {
@@ -1799,11 +1809,11 @@ test('M2: a prefetch line of the mapper\'s page asks nothing of a web address', 
  * about a sandboxed frame's navigation. There the page's policy stands alone, and beside it, in every tool's browser
  * but the mapper's, the rule that finds no address.
  */
-for (const [who, name] of [['mapper', 'the mapper'], ['little-lens', 'Little Lens']] as const) test(`M2: a fetch, a prefetch and a sandboxed frame right after a new window, in ${name}`, async () => {
-  const at = await start(`m2-window-${who}`, { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+for (const [who, name] of [['planted', 'the mapper\'s place'], ['little-lens', 'Little Lens']] as const) test(`M2: a fetch, a prefetch and a sandboxed frame right after a new window, in ${name}`, async () => {
+  const at = await start(`m2-window-${who}`, { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, WITH_PLANTED);
   await at.open('salt');
   await at.press(who);
-  const page = who === 'mapper' ? await mapperOn(at) : await at.lens();
+  const page = who === 'planted' ? await plantedOn(at) : await at.lens();
   await takeAnyCertificate(page);
   const plain = await listener(false), secure = await listener(true);
   // `none`: no new window. The https address first there and after a press, the http one first in the others
@@ -1848,17 +1858,17 @@ for (const [who, name] of [['mapper', 'the mapper'], ['little-lens', 'Little Len
   expect(plain.heard, 'at http').toEqual([]);
   // the mapper's policy lets a picture come from an https address, and a prefetch line passes where any one kind may:
   // it leaves then, with no page named and no cookie of the app's
-  const prefetch = (h: { url: string }) => who === 'mapper' && /^\/\?PREFETCH-(open|form|link|press)$/.test(h.url);
+  const prefetch = (h: { url: string }) => who === 'planted' && /^\/\?PREFETCH-(open|form|link|press)$/.test(h.url);
   expect(secure.heard.filter((h) => !prefetch(h)), 'at https').toEqual([]);
   // the listener's own cookie comes back to it, and nothing else does
   for (const h of secure.heard) expect({ ...h, cookie: h.cookie ?? COOKIE }).toEqual({ url: h.url, cookie: COOKIE });
-  if (who !== 'mapper') expect([plain.connected, secure.connected], 'and no connection').toEqual([0, 0]);
+  if (who !== 'planted') expect([plain.connected, secure.connected], 'and no connection').toEqual([0, 0]);
 });
 
 test('M2: a picture at an https address is shown in the mapper, its host told no page; in Little Lens it is not asked for', async () => {
-  const at = await start('m2-picture', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  const at = await start('m2-picture', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, WITH_PLANTED);
   await at.open('salt');
-  const page = await mapperOn(at);
+  const page = await plantedOn(at);
   await takeAnyCertificate(page);
   const png = Buffer.from(await at.w.atlas.evaluate(async () => {
     const c = new OffscreenCanvas(3, 2);
@@ -1897,8 +1907,8 @@ test('M2: a picture at an https address is shown in the mapper, its host told no
   for (const src of [secure.site + '/LENS.png', named + '/LENS-NAMED.png']) expect(await shows(lens, src), src).toBe('nothing');
   expect({ heard: secure.heard.length, connected: secure.connected }, 'nothing of Little Lens\'s').toEqual(was);
   console.log(`M2: memory with both tools open, in MB: ${JSON.stringify(memory(at))}`);
-  // and the mapper shows one still
-  await at.press('mapper');
+  // and the first tool shows one still
+  await at.press('planted');
   expect(await shows(page, secure.site + '/AGAIN.png')).toBe('3 by 2');
   expect(secure.heard.at(-1), 'the cookie its host left goes along, and nothing else').toEqual({ url: '/AGAIN.png', cookie: COOKIE });
   plain.close();
@@ -1910,13 +1920,16 @@ test('M3: a Map\'s picture is asked for from the mapper\'s view and from no othe
   await at.open('salt');
   putFile(join(at.home, 'salt'), 'elements/map/isles.json', { id: id(101), type: 'map', name: 'The Isles', image_media_id: 'm1' });
   putPicture(join(at.home, 'salt'), 'm1', 'isles.png', pngHead(800, 600));
+  putFile(join(at.home, 'salt'), 'elements/map/marsh.json', { id: id(102), type: 'map', name: 'The Marsh' });
   const page = await mapperOn(at);
   expect(await pictureOf(page, id(101))).toEqual({ state: 'ok', type: 'image/png', w: 800, h: 600, length: 29 });
-  expect((await panelState(at.w.chrome)).tools.find((t: any) => t.id === 'mapper')).toEqual({ id: 'mapper', title: 'Mapper', line: 'Look around the Maps in this folder' });
+  const { tools } = await panelState(at.w.chrome);
+  expect(tools.map((t: any) => t.id), 'the tabs of the shipped app, and no other').toEqual(['little-lens', 'mapper']);
+  expect(tools[1]).toEqual({ id: 'mapper', title: 'Mapper', line: 'Look around the Maps in this folder' });
   await at.press('little-lens');
   const lens = await at.lens();
   await expect(worldName(lens)).toHaveText('Saltmere Isles');
-  const world = await page.evaluate(() => (window as any).given.world as string);
+  const world = await page.evaluate(async () => (await (window as any).owHost.world()).world as string);
   const ask = (p: Page, names: string[]) => p.evaluate(async ([names, args]) => {
     const out: Record<string, string> = {};
     for (const n of names) out[n] = await (window as any).__TAURI_INTERNALS__.invoke(n, args).then(() => 'answered', (e: any) => String(e?.message ?? e));
@@ -1936,7 +1949,7 @@ test('M3: a Map\'s picture is asked for from the mapper\'s view and from no othe
 });
 
 test('M4 and M5: a picture out of the folder, its size as the browser shows it; no other world\'s, no road out, and nothing too large or of another kind', async () => {
-  const at = await start('m4', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles'), twin: (f) => writeWorld(f, 'w-twin', 'The Twin') });
+  const at = await start('m4', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles'), twin: (f) => writeWorld(f, 'w-twin', 'The Twin') }, WITH_PLANTED);
   await at.open('salt');
   const salt = join(at.home, 'salt');
   // whole pictures, 40 by 30, as a browser writes them
@@ -1978,7 +1991,7 @@ test('M4 and M5: a picture out of the folder, its size as the browser shows it; 
   putPicture(salt, 'away', 'away.png', null);
   const gone = [map(salt, 'away'), map(salt, 'no-such-media')];
 
-  const page = await mapperOn(at);
+  const page = await plantedOn(at);
   for (const [name, m] of Object.entries(good)) {
     const said = await page.evaluate(async (m) => {
       const w = window as any;
@@ -2002,12 +2015,345 @@ test('M4 and M5: a picture out of the folder, its size as the browser shows it; 
   await at.open('twin');
   putPicture(twin, 'other', 'other.png', pngHead(11, 12));
   putFile(twin, 'elements/map/m.json', { id: good.png, type: 'map', name: 'Its copy', image_media_id: 'other' });
-  await mapperOn(at, 'The Twin');
+  await plantedOn(at, 'The Twin');
   expect(await pictureOf(page, good.png, before), 'the world before').toEqual({ state: 'none' });
   expect(await pictureOf(page, good.png), 'the control: the one that is open').toMatchObject({ state: 'ok', w: 11, h: 12 });
   await at.press('atlas');
   await at.open('salt');
-  await mapperOn(at);
+  await plantedOn(at);
   expect(await page.evaluate(() => (window as any).given.world)).toBe(before);
   expect(await pictureOf(page, good.png)).toMatchObject({ state: 'ok', w: 40, h: 30 });
+});
+
+// ---- the mapper's own page ----
+
+/** The mapper on, its own page with this world's list of Maps (a world with one Map opens on that Map, so give it two). */
+async function mapperOn(at: At, name = 'Saltmere Isles'): Promise<Page> {
+  await at.press('mapper');
+  const page = await at.mapper();
+  await expect(page.locator('.world-name')).toHaveText(name, { timeout: PORT_MAX_MS });
+  return page;
+}
+/** A Map read whole on the mapper's page, its picture drawn or given up. */
+async function drawnWhole(page: Page): Promise<void> {
+  await page.waitForFunction(() => (window as any).__mapper.scene?.complete && !/is being|Reading/.test(document.querySelector('.status')?.textContent ?? ''), null, { timeout: 60_000 });
+  await page.waitForTimeout(400);
+}
+/** A Map opened from the list by its row, the way back to the list pressed first where a Map is open. */
+async function openMap(page: Page, map: string): Promise<void> {
+  if (!(await page.locator(`[data-map="${map}"]`).count())) await page.locator('.bar .back').click();
+  await page.locator(`[data-map="${map}"]`).click();
+  await drawnWhole(page);
+}
+/** What the page says over the map. */
+const saidOverMap = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.status p')].map((p) => p.textContent!.trim()).filter(Boolean));
+/** The colour drawn at a place of the Map, read from the page's own canvas; `sealed` where a picture without leave for its pixels is on it. */
+const colourAt = (page: Page, x: number, y: number) => page.evaluate(([x, y]) => {
+  const c = document.querySelector<HTMLCanvasElement>('canvas.surface-flat')!;
+  const box = c.getBoundingClientRect(), p = (window as any).__mapper.pointOf(x, y, 0), k = c.width / box.width;
+  try { return [...c.getContext('2d')!.getImageData(Math.round((p.x - box.left) * k), Math.round((p.y - box.top) * k), 1, 1).data].slice(0, 3); } catch (e: any) { return e.name === 'SecurityError' ? 'sealed' : String(e); }
+}, [x, y] as const);
+const near = (got: unknown, want: number[]) => Array.isArray(got) && got.every((v, i) => Math.abs(v - want[i]) < 12);
+/** Where each Pin stands on the Map's picture, from its left and its top in parts of its sides, left to right: on the mapper's page, and in Atlas. */
+const pinsOnPicture = (page: Page): Promise<number[][]> => page.evaluate(() => {
+  const m = (window as any).__mapper;
+  const [x, y, w, h] = m.pictures()[0].rect;
+  return m.pins().map((p: any) => [(p.x - x) / w, 1 - (p.y - y) / h].map((v) => Math.round(v * 1000) / 1000)).sort((a: number[], b: number[]) => a[0] - b[0]);
+});
+const pinsInAtlas = (atlas: Page): Promise<number[][]> => atlas.evaluate(() => {
+  const img = document.querySelector<any>('.atlas-map-tab-wrapper img.leaflet-image-layer');
+  const [w, h] = [parseFloat(img.style.width), parseFloat(img.style.height)];
+  return [...document.querySelectorAll<any>('.atlas-map-tab-wrapper .leaflet-marker-icon.leaflet-interactive')].map((m) => [(m._leaflet_pos.x - img._leaflet_pos.x) / w, (m._leaflet_pos.y - img._leaflet_pos.y) / h].map((v) => Math.round(v * 1000) / 1000)).sort((a, b) => a[0] - b[0]);
+});
+/** A picture of one colour, as a browser writes one. */
+const pictureOfColour = async (p: Page, w: number, h: number, colour: number[]) => Buffer.from(await p.evaluate(async ([w, h, colour]) => {
+  const c = new OffscreenCanvas(w as number, h as number);
+  const g = c.getContext('2d')!;
+  g.fillStyle = `rgb(${(colour as number[]).join(',')})`;
+  g.fillRect(0, 0, w as number, h as number);
+  return [...new Uint8Array(await (await c.convertToBlob()).arrayBuffer())];
+}, [w, h, colour] as const));
+/** A Map open in Atlas, by its address there. */
+async function mapInAtlas(at: At, map: string): Promise<void> {
+  await at.w.atlas.evaluate((map) => { location.hash = `#/w/${(window as any).__atlasTestApi.getState().active.worldId}/map/${map}`; }, map);
+  await expect(at.w.atlas.locator('.atlas-map-tab-wrapper .leaflet-marker-icon.leaflet-interactive').first()).toBeAttached({ timeout: 30_000 });
+  await at.w.atlas.waitForTimeout(600); // the fit's own movement
+}
+/** What a case's Maps are made of, by Atlas's own store: a Map, a picture of its own in `media/`, Pins on it. */
+async function inAtlas(at: At, maps: Array<{ name: string; fields?: Record<string, unknown>; picture?: Buffer; pins?: number[][] }>): Promise<string[]> {
+  return at.w.atlas.evaluate(async ({ maps, place }) => {
+    const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+    const out: string[] = [];
+    for (const m of maps) {
+      const map = await store.createElement('map', { name: m.name, ...m.fields });
+      if (m.picture) {
+        const kept = await store.addMedia(map.id, new File([new Uint8Array(m.picture)], `${m.name}.png`, { type: 'image/png' }), 'base-image');
+        await store.updateMap(map.id, { image_media_id: kept.id });
+      }
+      for (const [x, y] of m.pins ?? []) await store.createPin({ map_id: map.id, element_id: place, element_type: 'location', x, y });
+      out.push(map.id);
+    }
+    api.patchData(await store.listElements());
+    return out;
+  }, { maps: maps.map((m) => ({ ...m, picture: m.picture && [...m.picture] })), place: id(10) });
+}
+const [RED, BLUE] = [[200, 60, 60], [60, 60, 200]];
+
+test('M6: a Map\'s picture in the folder is drawn, gives the Map its size, and its Pins stand on it as in Atlas; an address wins while it can be reached', async () => {
+  const at = await start('m6', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const [red, blue] = [await pictureOfColour(at.w.atlas, 160, 120, RED), await pictureOfColour(at.w.atlas, 400, 300, BLUE)];
+  const web = await listener(true, () => ({ headers: { 'Content-Type': 'image/png' }, body: red }));
+  await takeAnyCertificate(at.w.atlas);
+  const [own, both, far] = await inAtlas(at, [
+    { name: 'Harbour', picture: blue, pins: [[100, 75], [300, 250]] },
+    { name: 'Marsh', fields: { image_url: web.site + '/marsh.png' }, picture: blue, pins: [[40, 30]] },
+    { name: 'Far shore', fields: { image_url: web.site + '/far.png' }, pins: [[40, 30]] },
+  ]);
+  let page = await mapperOn(at);
+  await takeAnyCertificate(page);
+  await expect(page.locator(`[data-map="${own}"] .row-meta`)).toHaveText('a picture · 2 pins');
+  await openMap(page, own);
+  expect(await page.evaluate(() => (window as any).__mapper.scene.frame), 'no size is written: the picture\'s').toEqual({ w: 400, h: 300, from: 'picture' });
+  expect(near(await colourAt(page, 200, 150), BLUE), `drawn: ${JSON.stringify(await colourAt(page, 200, 150))}`).toBe(true);
+  const pins = await pinsOnPicture(page);
+  expect(pins).toEqual([[0.25, 0.75], [0.75, 0.167]]);
+  expect(web.heard, 'and nothing asked of the web').toEqual([]);
+
+  // an address and a file: the address, as Atlas has it
+  await openMap(page, both);
+  expect(near(await colourAt(page, 80, 60), RED), `the address: ${JSON.stringify(await colourAt(page, 80, 60))}`).toBe(true);
+  expect(web.heard.map((h) => h.url)).toEqual(['/marsh.png']);
+  await at.press('atlas');
+  await isShown(at, 'atlas');
+  await mapInAtlas(at, own);
+  await expect.poll(() => pinsInAtlas(at.w.atlas), { message: 'the Pins as Atlas has them' }).toEqual(pins);
+  await mapInAtlas(at, both);
+  await expect(at.w.atlas.locator('.atlas-map-tab-wrapper img.leaflet-image-layer[src]').last(), 'Atlas shows the address too').toHaveAttribute('src', web.site + '/marsh.png');
+
+  // nobody answers at the address any more: the file, and it is said; with no file, that is said
+  web.close();
+  await at.press('mapper');
+  page = await at.mapper();
+  await page.reload();
+  await drawnWhole(page);
+  expect(near(await colourAt(page, 200, 150), BLUE), `the file: ${JSON.stringify(await colourAt(page, 200, 150))}`).toBe(true);
+  expect(await saidOverMap(page)).toContain('The picture on the web can\'t be reached. This is the one in the folder.');
+  await openMap(page, far);
+  expect((await saidOverMap(page)).join(' ')).toContain('This picture is on the web, and can\'t be reached now.');
+  // and with no connection at all
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await page.reload();
+  await drawnWhole(page);
+  expect((await saidOverMap(page)).join(' ')).toContain('This picture is on the web, and there\'s no connection now.');
+});
+
+test('M7: a Pin moved in Atlas, the tab pressed at once: it stands where it was put, with the camera as it was', async () => {
+  const at = await start('m7', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const blue = await pictureOfColour(at.w.atlas, 400, 300, BLUE);
+  const [map] = await inAtlas(at, [{ name: 'Harbour', picture: blue, pins: [[100, 75]] }, { name: 'Marsh', picture: blue }]);
+  const page = await mapperOn(at);
+  await openMap(page, map);
+  // the person's own camera, and the Pin chosen
+  const pin = await page.evaluate(() => { const m = (window as any).__mapper, [p] = m.pins(); return { id: p.id, x: p.x, y: p.y, at: m.screenOf(p.id) }; });
+  await page.mouse.click(pin.at.x, pin.at.y);
+  await page.mouse.move(500, 300);
+  await page.mouse.wheel(0, -300);
+  await page.waitForTimeout(600);
+  const stands = () => page.evaluate(() => { const m = (window as any).__mapper; return { camera: m.camera, selection: m.selection, pins: m.pins().map((p: any) => [p.x, p.y]) }; });
+  const was = await stands();
+  expect([was.selection, was.pins]).toEqual([[pin.id], [[100, 75]]]);
+
+  // dragged in Atlas by the mouse, and the tab pressed with nothing waited for
+  await at.press('atlas');
+  await isShown(at, 'atlas');
+  await mapInAtlas(at, map);
+  const marker = at.w.atlas.locator('.atlas-map-tab-wrapper .leaflet-marker-icon.leaflet-interactive').first();
+  const box = (await marker.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await at.w.atlas.mouse.move(x, y);
+  await at.w.atlas.mouse.down();
+  await at.w.atlas.mouse.move(x + 90, y - 60, { steps: 6 });
+  await at.w.atlas.mouse.up();
+  const from = Date.now();
+  await at.press('mapper');
+  const onDisk = () => {
+    const dir = join(at.home, 'salt', 'elements', 'pin');
+    const p = JSON.parse(readFileSync(join(dir, readdirSync(dir).find((f) => f.endsWith('.json'))!), 'utf8'));
+    return [[p.x, p.y]];
+  };
+  await expect.poll(async () => JSON.stringify((await stands()).pins) !== JSON.stringify(was.pins), { timeout: 10_000, intervals: [20], message: 'the Pin has moved on the mapper\'s page' }).toBe(true);
+  console.log(`M7: the Pin stood at its new place ${Date.now() - from} ms after the press: ${JSON.stringify(onDisk())}`);
+  const now = await stands();
+  expect(now.pins).toEqual(onDisk());
+  expect(Math.hypot(now.pins[0][0] - 100, now.pins[0][1] - 75), 'the control: it was moved').toBeGreaterThan(20);
+  expect({ camera: now.camera, selection: now.selection }).toEqual({ camera: was.camera, selection: was.selection });
+});
+
+test('a picture on the web is drawn flat and in 3D; one whose host gives no leave for its pixels flat alone, and the page says so', async () => {
+  const at = await start('web-picture', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const red = await pictureOfColour(at.w.atlas, 160, 120, RED);
+  const plain = await listener(false);
+  const web = await listener(true, (url) => ({ headers: { 'Content-Type': 'image/png', ...(url.startsWith('/kept') ? { 'Access-Control-Allow-Origin': 'https://nobody.invalid' } : {}) }, body: red }));
+  const size = { width: 160, height: 120 };
+  const [open, kept, unsafe] = await inAtlas(at, [
+    { name: 'Isle', fields: { ...size, image_url: web.site + '/open.png' }, pins: [[40, 30]] },
+    { name: 'Marsh', fields: { ...size, image_url: web.site + '/kept.png' }, pins: [[40, 30]] },
+    { name: 'Old chart', fields: { ...size, image_url: plain.site + '/old.png' }, pins: [[40, 30]] },
+  ]);
+  const deep = (ground: string) => ({ ...size, depth: 100, x_layout: { method: 'force', settings: { ground: { map: ground } } } });
+  const [over, overKept] = await inAtlas(at, [{ name: 'Kin', fields: deep(open), pins: [[40, 30], [120, 90]] }, { name: 'Ties', fields: deep(kept), pins: [[40, 30], [120, 90]] }]);
+  const page = await mapperOn(at);
+  await takeAnyCertificate(page);
+  await openMap(page, open);
+  expect(near(await colourAt(page, 80, 60), RED), JSON.stringify(await colourAt(page, 80, 60))).toBe(true);
+  expect(web.heard).toEqual([{ url: '/open.png', referer: undefined, cookie: undefined, origin: MAPPER }]);
+  await openMap(page, kept);
+  expect(await colourAt(page, 80, 60), 'drawn, and its pixels sealed').toBe('sealed');
+  console.log(`a picture without leave for its pixels, flat: asked for ${JSON.stringify(web.heard.slice(1).map((h) => [h.url, h.origin ?? 'no origin']))}; the page says ${JSON.stringify(await saidOverMap(page))}`);
+  // in 3D: the ground of a layout with a depth
+  const in3d = async (map: string) => {
+    await openMap(page, map);
+    await page.waitForFunction(() => ['on', 'failed'].includes((window as any).__mapper.view3d?.state), null, { timeout: 60_000 });
+    await page.waitForTimeout(1500);
+    return page.evaluate(() => { const v = (window as any).__mapper.view3d; return { state: v.state, picture: v.picture }; });
+  };
+  const seen = await in3d(over);
+  console.log(`in 3D: ${JSON.stringify(seen)}; the page says ${JSON.stringify(await saidOverMap(page))}`);
+  expect(seen).toEqual({ state: 'on', picture: true });
+  const sealed = await in3d(overKept);
+  const words = await saidOverMap(page);
+  console.log(`in 3D, without leave: ${JSON.stringify(sealed)}; the page says ${JSON.stringify(words)}`);
+  expect(sealed).toEqual({ state: 'on', picture: false });
+  expect(words).toContain('The ground\'s picture cannot be drawn in 3D (its host does not allow it); Flat draws it.');
+  await page.getByRole('button', { name: 'Draw this map flat' }).click();
+  await drawnWhole(page);
+  expect(await colourAt(page, 80, 60), 'Flat draws it').toBe('sealed');
+  // an address that is not a secure one is not asked for, and from this page nothing but a picture is
+  await openMap(page, unsafe);
+  expect(await saidOverMap(page)).toContain('This picture\'s address isn\'t a secure one, so it isn\'t shown here.');
+  const heard = web.heard.length;
+  expect(await page.evaluate((u) => fetch(u).then(() => 'sent', () => 'refused'), web.site + '/?FETCH')).toBe('refused');
+  expect([web.heard.length, plain.heard, plain.connected]).toEqual([heard, [], 0]);
+  web.close();
+  plain.close();
+});
+
+test('M10: a folder of 2,500 files under spatial/ opens in the mapper; its times and what it holds in memory are written down', async () => {
+  test.setTimeout(420_000);
+  // named as Atlas names them, and there before Atlas opens the world, as a person's folder is
+  const file = (of: string, n: number, name: string) => `spatial/${of}/${name.toLowerCase().replace(/ /g, '-')}--${id(n).slice(-8)}.json`;
+  const [MAPS, ZONES, MARKERS, PINS, PLACES] = [10, 50, 440, 2000, 300];
+  const pin = (i: number, x: number) => [file('pin', 5000 + i, `Pin ${i}`), { id: id(5000 + i), type: 'pin', name: `Pin ${i}`, map: id(i < 1900 ? 2000 : 2001 + (i % 9)), element_type: 'location', element_id: id(1000 + (i % PLACES)), x, y: 40 + (i * 53) % 1520 }] as const;
+  const places = Array.from({ length: PLACES }, (_, i): [string, El] => ['location', { id: id(1000 + i), name: `Harbour ${i}` }]);
+  const at = await start('m10', { salt: (f) => {
+    writeWorld(f, 'w-salt', 'Saltmere Isles', [...ELEMENTS, ...places]);
+    for (let i = 0; i < MAPS; i++) putFile(f, file('map', 2000 + i, `Isle ${i}`), { id: id(2000 + i), type: 'map', name: `Isle ${i}`, width: 2400, height: 1600, ...(i === 0 ? { image_media_id: 'isles' } : {}) });
+    for (let i = 0; i < ZONES; i++) putFile(f, file('zone', 3000 + i, `Reach ${i}`), { id: id(3000 + i), type: 'zone', name: `Reach ${i}`, shape: 'polygon' });
+    for (let i = 0; i < MARKERS; i++) putFile(f, file('marker', 4000 + i, `Corner ${i}`), { id: id(4000 + i), type: 'marker', name: '', map: id(2000), zone: id(3000 + (i % ZONES)), x: (i * 71) % 2400, y: (i * 37) % 1600, order: Math.floor(i / ZONES) });
+    for (let i = 0; i < PINS; i++) putFile(f, ...pin(i, 40 + (i * 97) % 2320));
+  } });
+  await at.open('salt');
+  const salt = join(at.home, 'salt');
+  putPicture(salt, 'isles', 'isles.png', await pictureOfColour(at.w.atlas, 2400, 1600, BLUE));
+  const files = () => ['map', 'zone', 'marker', 'pin'].reduce((n, t) => n + readdirSync(join(salt, 'spatial', t)).length, 0);
+  expect(files()).toBe(MAPS + ZONES + MARKERS + PINS);
+  const alone = memory(at);
+  let from = Date.now();
+  const page = await mapperOn(at);
+  const list = Date.now() - from;
+  await expect.poll(() => page.evaluate(() => (window as any).__mapper.folder)).toEqual({ map: { served: MAPS, held: MAPS }, pin: { served: PINS, held: PINS }, zone: { served: ZONES, held: ZONES }, marker: { served: MARKERS, held: MARKERS } });
+  from = Date.now();
+  await page.locator(`[data-map="${id(2000)}"]`).click();
+  await page.waitForFunction(() => { const m = (window as any).__mapper; return m.scene?.complete && m.pins().length === 1900; }, null, { timeout: 120_000 });
+  const opened = Date.now() - from;
+  await drawnWhole(page);
+  expect(near(await colourAt(page, 20, 20), BLUE), JSON.stringify(await colourAt(page, 20, 20))).toBe(true);
+  const ms = await page.evaluate(async ({ world, map }) => {
+    const w = window as any, took = async (f: () => Promise<unknown>) => { const all: number[] = []; for (let i = 0; i < 5; i++) { const from = performance.now(); await f(); all.push(Math.round(performance.now() - from)); } return all; };
+    const said = world ?? (await w.owHost.world()).world;
+    return { stamp: await took(() => w.__TAURI_INTERNALS__.invoke('tool_stamp')), answer: await took(() => w.__TAURI_INTERNALS__.invoke('tool_world')), picture: await took(() => w.owHost.picture(said, map)) };
+  }, { world: null as string | null, map: id(2000) });
+  const both = memory(at);
+  await at.press('atlas');
+  await isShown(at, 'atlas');
+  putFile(salt, ...pin(7, 1234));
+  from = Date.now();
+  await at.press('mapper');
+  await page.waitForFunction((i) => (window as any).__mapper.pins().some((p: any) => p.id === `pin:${i}` && p.x === 1234), id(5007), { timeout: 60_000 });
+  const again = Date.now() - from;
+  console.log(`M10: ${files()} files under spatial/ and ${readdirSync(join(salt, 'elements', 'location')).length + 5} elements beside them: the list ${list} ms after the first press; a Map of 1,900 Pins ${opened} ms after its row's; a moved Pin ${again} ms after the tab's\nM10: the shell's stamp ${ms.stamp} ms, one whole answer ${ms.answer} ms, the Map's picture ${ms.picture} ms\nM10: memory in MB before the tab ${JSON.stringify(alone)}, with it ${JSON.stringify(both)}`);
+  expect(files(), 'no file moved or added').toBe(MAPS + ZONES + MARKERS + PINS);
+});
+
+test('pictures of the mapper\'s tab as a person sees it (OW_SUITE_PICTURES names the folder they go to)', async () => {
+  const to = process.env.OW_SUITE_PICTURES;
+  test.skip(!to || !VISIBLE, 'OW_SUITE_PICTURES names no folder, or the window is not shown');
+  test.setTimeout(420_000);
+  const [w, h] = (process.env.OW_SUITE_PICTURES_SIZE ?? '1366x728').split('x').map(Number);
+  mkdirSync(to!, { recursive: true });
+  const [ISLAND, SPACE] = ['01a19e63-0a35-712c-8df2-750ebdbbd704', '01a19e63-0a35-712c-8df2-750fa638b44f'];
+  const at = await start('pictures', { practice: (f) => {
+    cpSync(PRACTICE, f, { recursive: true });
+    const of = (type: string) => readdirSync(join(f, 'elements', type)).map((n) => JSON.parse(readFileSync(join(f, 'elements', type, n), 'utf8')) as El);
+    const put = (type: string, n: number, name: string, more: object) => putFile(f, `elements/${type}/${(name || type).toLowerCase().replace(/ /g, '-')}--${id(n).slice(-8)}.json`, { id: id(n), type, name, ...more });
+    const pins = (map: number, from: number, els: Array<[string, El]>, z: boolean) => els.forEach(([type, el], i) => {
+      const turn = (i / els.length) * Math.PI * 2, far = i % 3 === 0 ? 0.25 : 0.42;
+      put('pin', from + i, el.name, { map: id(map), element_type: type, element_id: el.id, x: Math.round(1200 + Math.cos(turn) * far * 2400), y: Math.round(800 + Math.sin(turn) * far * 1600), ...(z ? { z: 60 + (i * 137) % 620 } : {}) });
+    });
+    // one whose picture cannot come, and a layout with a depth, over the map of space
+    put('map', 9001, 'The Old Chart', { width: 2400, height: 1600, image_url: 'https://pictures.invalid/the-old-chart.webp' });
+    pins(9001, 9100, of('location').slice(0, 9).map((el) => ['location', el]), false);
+    put('map', 9002, 'Who Sails Where', { width: 2400, height: 1600, depth: 700, x_layout: { method: 'force', settings: { ground: { map: SPACE } } } });
+    pins(9002, 9200, [...of('character').slice(0, 12).map((el): [string, El] => ['character', el]), ...of('location').slice(0, 8).map((el): [string, El] => ['location', el]), ...of('object').slice(0, 4).map((el): [string, El] => ['object', el])], true);
+  } });
+  const hwnd = windowHandle(at.w.app.pid);
+  putOnTop(hwnd, w, h);
+  await at.open('practice');
+  const { dpi } = viewRects(hwnd).client;
+  let n = 0;
+  const shot = async (name: string, page: Page) => {
+    await page.waitForTimeout(1500);
+    const file = join(to!, `${w}x${h}-at-${Math.round((dpi / 96) * 100)}-${String(++n).padStart(2, '0')}-${name}.png`);
+    console.log(`${file}: ${shotOfWindow(hwnd, file)}; the page says ${JSON.stringify(page === at.w.atlas ? '' : await saidOverMap(page))}`);
+  };
+  await at.press('mapper');
+  const page = await at.mapper();
+  await page.locator('.world-name').waitFor({ timeout: 60_000 });
+  await shot('the-list', page);
+  await openMap(page, SPACE);
+  await shot('a-map-with-its-picture', page);
+  const pin = await page.evaluate(() => { const m = (window as any).__mapper; return m.screenOf(m.pins().find((p: any) => p.element)?.id); });
+  await page.mouse.click(pin.x, pin.y);
+  await shot('a-pin-pressed', page);
+  await openMap(page, ISLAND);
+  await shot('a-tall-map', page);
+  await openMap(page, id(9002));
+  await page.waitForFunction(() => ['on', 'failed'].includes((window as any).__mapper.view3d?.state), null, { timeout: 60_000 });
+  await shot('in-3d', page);
+  await openMap(page, id(9001));
+  await shot('a-picture-that-cannot-come', page);
+  await page.locator('.bar .back').click();
+  await page.getByRole('button', { name: /Draw one now/ }).or(page.getByRole('link', { name: /Draw one now/ })).first().click();
+  await page.waitForFunction(() => (window as any).__mapper.links3d, null, { timeout: 120_000 });
+  await shot('laid-out-by-links', page);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await shot('laid-out-by-links-dark', page);
+  await openMap(page, SPACE);
+  await shot('a-map-dark', page);
+  await page.locator('.bar .back').click();
+  await shot('the-list-dark', page);
+  // beside it, the same map in Atlas, and the other tool
+  await at.press('atlas');
+  await isShown(at, 'atlas');
+  await mapInAtlas(at, SPACE);
+  await shot('the-same-map-in-atlas', at.w.atlas);
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Practice', { timeout: 60_000 });
+  await shot('little-lens', lens);
 });

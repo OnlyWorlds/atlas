@@ -295,6 +295,14 @@ export function viewRects(hwnd: number): { client: { w: number; h: number; dpi: 
 export function setClientSize(hwnd: number, w: number, h: number) {
   ps(`[OwWin]::Client([IntPtr]${hwnd}, ${w}, ${h})`);
 }
+/** A shown window put at the screen's corner over every other, `w` by `h` device pixels with its frame. */
+export function putOnTop(hwnd: number, w: number, h: number) {
+  ps(`[void][OwWin]::SetWindowPos([IntPtr]${hwnd}, [IntPtr]-1, 0, 0, ${w}, ${h}, 0x0040)`);
+}
+/** What the screen shows where a window lies, as a PNG file: what a person sees, and no page's word for it. */
+export function shotOfWindow(hwnd: number, file: string): string {
+  return ps(`Add-Type -AssemblyName System.Drawing; $r = New-Object OwWin+RECT; [void][OwWin]::GetWindowRect([IntPtr]${hwnd}, [ref]$r); $b = New-Object System.Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T); $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($r.L, $r.T, 0, 0, $b.Size); $b.Save('${file.replace(/'/g, "''")}', [System.Drawing.Imaging.ImageFormat]::Png); "$($b.Width) by $($b.Height)"`).trim();
+}
 
 /** Every file under a folder, for a search of its bytes. */
 export function filesUnder(root: string): string[] {

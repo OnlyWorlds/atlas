@@ -2,7 +2,7 @@
 
 Paths are relative to `desktop/`. Build first: `npm run build:shipped` and `npm run build:test` (in `desktop/`). Each build's folder also holds the service's matching build (`onlyworlds-service.exe`, `node.exe`, `onlyworlds-service.mjs`, from `desktop/service/out/<kind>/`).
 The tools in tabs: `desktop/tools.json` names each tool the app carries, with the address and the SHA-256 of its built page's archive, a release of the tool's own repository. Both builds fetch it on Windows and stop when it is not there or is another one (`scripts/tools.mjs`). To build with a local copy instead, name it in `OW_TOOL_ARCHIVE_LITTLE_LENS=<path>`: its hash is still checked. No other build variable changes what is carried.
-The mapper has no row there yet. Until it has, the test build carries a small page of the suite's in its place (`suite/planted/mapper`, the tool `mapper`), from which what the shell lets the mapper do is tried; the shipped build holds none of it (`bundle/test/b14-tools.test.mjs`).
+The test build carries one tool more, of the suite's own (`suite/planted/tool`, the tool `planted`): a small page with the mapper's policy, browser and commands, from which what the shell lets the mapper do is tried. It has a tab only when a start asks for it (`OW_DESKTOP_TEST_PLANTED=1`). The shipped build holds neither the page, nor the switch, nor its capability (`bundle/test/b14-tools.test.mjs`).
 
 shipped exe: out/shipped/OnlyWorlds.exe
 test exe: out/test/OnlyWorlds-test.exe
@@ -12,7 +12,7 @@ hidden start: OW_DESKTOP_HIDDEN=1
 attach shipped: WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>
 
 The shipped exe is started in place with no arguments. The test exe is what `npm run start:test` starts, with the environment it is given:
-`OW_DESKTOP_TEST_GRANT` (the one fixture folder), `OW_DESKTOP_DEBUG_PORT` (the web views' debugging port; the tools' own browser takes the next one, and the mapper's the one after it), `OW_DESKTOP_TEST_NET_LOG` (a file: the tools' browser writes its own network log there), `OW_DESKTOP_TEST_FAKE_MEDIA=1` (a tool's browser has a camera and a microphone of its own making), `OW_DESKTOP_DATA_DIR` (grants, vault and web view data),
+`OW_DESKTOP_TEST_GRANT` (the one fixture folder), `OW_DESKTOP_DEBUG_PORT` (the web views' debugging port; the tools' own browser takes the next one, and the mapper's the one after it), `OW_DESKTOP_TEST_NET_LOG` (a file: the tools' browser writes its own network log there), `OW_DESKTOP_TEST_FAKE_MEDIA=1` (a tool's browser has a camera and a microphone of its own making), `OW_DESKTOP_TEST_PLANTED=1` (the suite's own tool has a tab too), `OW_DESKTOP_DATA_DIR` (grants, vault and web view data),
 `OW_DESKTOP_ONE_BY_ONE=1` (each file read in a call of its own, to measure `fs_read_many` against), `OW_DESKTOP_HIDDEN=1` (the hidden start: the whole window, both views), `OW_DESKTOP_OPEN_LOG_ONLY=1` (a link that leaves, Show folder and Show the file write a line to `opened.log` in the data folder and open nothing),
 `OW_DESKTOP_SERVICE_EXE` (job 2: another program file to start as the service, and the one whose identity the shell checks the door against), `OW_DESKTOP_TEST_DRAWN` (a file holding `0` or `1`: the hidden window counted as minimized or restored, each change taken as a minimize or a restore is), `OW_DESKTOP_TEST_WORK_AREA` (`x,y,width,height` in device pixels: the work area the first window is fitted to, in place of its monitor's), `OW_DESKTOP_TEST_HOLD_HELLO` (a file holding a number of ms: each new connection to the service waits that long before its hello is queued, so a press can be pressed into a hand-over), `OW_DESKTOP_TEST_REFUSE_CONNECT` (a file holding a count: while it is above 0, each connect to the service takes one off and fails as a pipe that cannot be opened), `OW_DESKTOP_TEST_HOLD_CONNECT` (a file holding a number of ms: each connect to the service waits that long before it opens the pipe), `OW_DESKTOP_TEST_NO_MONITOR` (`1`: the monitor's read taken as failed, so the first window is not fitted, and `OW_DESKTOP_TEST_WORK_AREA` is not taken either), `OW_DESKTOP_TEST_HIDDEN_YES` (`1`: with the hidden start, a question of the shell's, written to `dialogs.log`, is answered with its yes, the answer that closes, in place of its no), `OW_DESKTOP_TEST_OFFER` (a version: the update's offer dialog for it is shown at the start, hidden start or not, with no feed and no update, and its answer written to `update.log` as `test offer: restart` or `test offer: later`; Restart starts the update's close gate, with nothing to install). The shipped build reads none of them.
 Job 2: the test build keeps the service's data folder in `OW_DESKTOP_DATA_DIR`'s `service` (without it, in the data folder's `service`) and gives the service's pipe the suffix `desktop-test`, unless `OW_SERVICE_DATA_DIR` and `OW_SERVICE_PIPE` are set; every `OW_SERVICE_*` switch of its environment reaches the service it starts.
@@ -138,7 +138,7 @@ command: panel_show_file(path: path)
 view: panel_show_file chrome
 command: panel_focus_atlas()
 view: panel_focus_atlas chrome
-command: panel_tab(id: string(atlas|little-lens))
+command: panel_tab(id: string(atlas|little-lens|mapper))
 view: panel_tab chrome
 command: tool_world()
 view: tool_world tool

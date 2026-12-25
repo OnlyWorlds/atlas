@@ -5,5 +5,12 @@
     "line": "Follow connections in this folder",
     "archive": "https://github.com/OnlyWorlds/little-lens/releases/download/app-1/little-lens-app.tar.gz",
     "sha256": "d299265f255d3dc5066608643625228fbe21637ca7fe82f234025f1db55580f4"
+  },
+  {
+    "id": "mapper",
+    "title": "Mapper",
+    "line": "Look around the Maps in this folder",
+    "archive": "https://github.com/OnlyWorlds/mapper/releases/download/app-1/mapper-app.tar.gz",
+    "sha256": "4781f2b8c67667e412490de356da3564841e724a9d8166109c7691de70236b14"
   }
 ]

@@ -90,6 +90,15 @@ export function checkLogoStill(mp4, want = LOGO_STILL_SOURCE_SHA256) {
 const BASE = JSON.parse(readFileSync(join(TAURI_DIR, 'tauri.conf.json'), 'utf8'));
 /** keel's test site (round B §7.2): the test build's only added origin. */
 export const TEST_SITE = 'https://keel-staging.onrender.com';
+/**
+ * What the test build's views may do: the shell's own capabilities, and the mapper's once more for the suite's own
+ * tool (tools.rs, `planted`), which no other build has. Named here and not in a file of capabilities/, which every
+ * build carries.
+ */
+const TEST_CAPABILITIES = () => {
+  const own = readdirSync(join(TAURI_DIR, 'capabilities')).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(TAURI_DIR, 'capabilities', f), 'utf8')));
+  return [...own.map((c) => c.identifier), { identifier: 'tool-planted', description: 'The suite\'s own tool, in the mapper\'s place', webviews: ['tool-planted'], permissions: own.find((c) => c.identifier === 'tool-mapper').permissions }];
+};
 
 /** Job 2: the app's page (desktop/window), built by Vite into desktop/out/window, which the shell carries. */
 export function buildWindow() {
@@ -142,7 +151,7 @@ export function buildShell(kind, { version, bundle = false, updater = false, ide
     ...(version ? { version } : {}),
     ...(identifier ? { identifier } : {}),
     // the test build talks to keel's test site (round B, P12, P15): its policy gains that origin and nothing else
-    ...(test ? { app: { security: { csp: { ...BASE.app.security.csp, 'connect-src': BASE.app.security.csp['connect-src'] + ' ' + TEST_SITE } } } } : {}),
+    ...(test ? { app: { security: { csp: { ...BASE.app.security.csp, 'connect-src': BASE.app.security.csp['connect-src'] + ' ' + TEST_SITE }, capabilities: TEST_CAPABILITIES() } } } : {}),
     ...(updater ? { bundle: { ...resources, createUpdaterArtifacts: true, ...(nsisTemplate ? { windows: { nsis: { installMode: 'currentUser', template: nsisTemplate } } } : {}) }, plugins: { updater: { pubkey: process.env.OW_DESKTOP_UPDATE_PUBKEY ?? '', endpoints: [], dangerousInsecureTransportProtocol: true, windows: { installMode: 'quiet' } } } } : (bundle ? { bundle: resources } : {})),
   };
   mkdirSync(OUT, { recursive: true });

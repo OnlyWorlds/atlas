@@ -46,7 +46,7 @@ pub fn tools() -> &'static [Tool] {
         #[allow(unused_mut)]
         let mut all: Vec<Tool> = serde_json::from_str(include_str!("../../tools.json")).expect("tools.json");
         #[cfg(feature = "test-build")]
-        if !all.iter().any(|t| t.id == MAPPER) {
+        if shell::test_env("OW_DESKTOP_TEST_PLANTED").as_deref() == Some("1") {
             all.push(planted());
         }
         all.into_iter().filter(|t| cfg!(windows) && t.file("/").is_some()).collect()
@@ -56,17 +56,19 @@ pub fn tools() -> &'static [Tool] {
 /// The tool that shows a Map's picture, by its id.
 const MAPPER: &str = "mapper";
 
-/// The test build alone: a small page of the suite's in the mapper's place, for as long as `tools.json` has no
-/// row for it. What the shell lets the mapper do, and nothing more, is tried from that page.
+/// The test build alone, and there only when it is asked for (`OW_DESKTOP_TEST_PLANTED=1`): a tool of the suite's
+/// own, let do what the mapper is let do and nothing more. The suite tries that from its small page.
+#[cfg(feature = "test-build")]
+const OF_THE_SUITE: &str = "planted";
 #[cfg(feature = "test-build")]
 fn planted() -> Tool {
-    Tool { id: MAPPER.into(), title: "Mapper".into(), line: "Look around the Maps in this folder".into() }
+    Tool { id: OF_THE_SUITE.into(), title: "Planted".into(), line: "The suite's own page".into() }
 }
 #[cfg(feature = "test-build")]
 const PLANTED: &[(&str, &[u8])] = &[
-    ("mapper/index.html", include_bytes!("../../suite/planted/mapper/index.html")),
-    ("mapper/page.js", include_bytes!("../../suite/planted/mapper/page.js")),
-    ("mapper/worker.js", include_bytes!("../../suite/planted/mapper/worker.js")),
+    ("planted/index.html", include_bytes!("../../suite/planted/tool/index.html")),
+    ("planted/page.js", include_bytes!("../../suite/planted/tool/page.js")),
+    ("planted/worker.js", include_bytes!("../../suite/planted/tool/worker.js")),
 ];
 #[cfg(not(feature = "test-build"))]
 const PLANTED: &[(&str, &[u8])] = &[];
@@ -96,6 +98,10 @@ impl Tool {
     /// Whether this is the tool that shows a Map's picture: from the web by its page's own asking, and from the
     /// folder by `tool_picture`. Everything it is let do beyond the others hangs on this.
     fn shows_pictures(&self) -> bool {
+        #[cfg(feature = "test-build")]
+        if self.id == OF_THE_SUITE {
+            return true;
+        }
         self.id == MAPPER
     }
     fn policy(&self) -> &'static str {
@@ -988,11 +994,14 @@ pub fn tool_focus_out(app: AppHandle, webview: Webview) -> FsResult<()> {
 mod tests {
     use super::*;
 
+    fn row(id: &str) -> Tool {
+        serde_json::from_str::<Vec<Tool>>(include_str!("../../tools.json")).unwrap().into_iter().find(|t| t.id == id).unwrap()
+    }
     fn mapper() -> Tool {
-        serde_json::from_value(json!({ "id": MAPPER, "title": "Mapper", "line": "x" })).unwrap()
+        row(MAPPER)
     }
     fn lens() -> Tool {
-        serde_json::from_str::<Vec<Tool>>(include_str!("../../tools.json")).unwrap().into_iter().next().unwrap()
+        row("little-lens")
     }
 
     #[test]
@@ -1005,6 +1014,7 @@ mod tests {
             assert!(!js.replace(TOOL_ORIGIN_MARK, &t.origin()).contains(TOOL_ORIGIN_MARK));
         }
         let m = mapper();
+        assert_eq!((m.title.as_str(), m.line.as_str()), ("Mapper", "Look around the Maps in this folder"));
         assert_eq!((m.label().as_str(), m.origin().as_str()), ("tool-mapper", if cfg!(windows) { "http://owtool-mapper.localhost" } else { "owtool-mapper://localhost" }));
         for (t, says) in [(&t, "'no' === 'yes'"), (&m, "'yes' === 'yes'")] {
             let js = t.script();
@@ -1028,14 +1038,18 @@ mod tests {
         }
     }
 
-    /// The suite's page in the mapper's place is the test build's, and no other build's.
+    /// The suite's own tool is the test build's, and no other build's: there with the mapper's rights, and only when asked for.
     #[test]
     fn the_planted_page_is_in_the_test_build_alone() {
-        let own = include_str!("../../tools.json").contains("\"mapper\"");
         assert_eq!(PLANTED.is_empty(), !cfg!(feature = "test-build"));
-        assert_eq!(tools().iter().any(|t| t.id == MAPPER), cfg!(windows) && (cfg!(feature = "test-build") || own));
-        if !own {
-            assert_eq!(mapper().file("/").is_some(), cfg!(feature = "test-build"));
+        let rows: Vec<Tool> = serde_json::from_str(include_str!("../../tools.json")).unwrap();
+        assert!(tools().iter().all(|t| rows.iter().any(|r| r.id == t.id)), "a tool nobody asked for");
+        #[cfg(feature = "test-build")]
+        {
+            let (p, m) = (planted(), mapper());
+            assert!(p.file("/").is_some() && p.file("/worker.js").is_some() && rows.iter().all(|r| r.id != p.id && r.file("/worker.js").is_none()));
+            assert_eq!((p.shows_pictures(), p.policy(), p.browser()), (m.shows_pictures(), m.policy(), m.browser()));
+            assert_eq!(p.asset("/").headers()["Referrer-Policy"], m.asset("/").headers()["Referrer-Policy"]);
         }
     }
 
@@ -1249,11 +1263,18 @@ mod tests {
 
     #[test]
     fn a_carried_tool_is_served_with_its_policy_and_nothing_else_is() {
-        let t = lens();
+        for (t, policy) in [(lens(), TOOL_CSP), (mapper(), MAPPER_CSP)] {
+            served_with(t, policy);
+        }
+        for (p, _) in TOOL_ASSETS {
+            assert_ne!(crate::mime_of(p), "application/octet-stream", "{p} has a type");
+        }
+    }
+    fn served_with(t: Tool, policy: &str) {
         for missing in ["/_headers", "/_redirects", "/../tools.json", "/window/index.html", "", "/assets/"] {
             let r = t.asset(missing);
             assert_eq!((r.status().as_u16(), r.body().len()), (404, 0), "{missing}");
-            assert_eq!(r.headers()["Content-Security-Policy"], TOOL_CSP);
+            assert_eq!(r.headers()["Content-Security-Policy"], policy);
             assert_eq!(r.headers()["Permissions-Policy"], TOOL_PERMISSIONS);
         }
         // only where the build had the tool's page: a tool with none is no tool of this build
@@ -1272,8 +1293,5 @@ mod tests {
         asks.insert("Service-Worker", "script".parse().unwrap());
         let r = t.served("/", &asks);
         assert_eq!((r.status().as_u16(), r.body().len()), (404, 0));
-        for (p, _) in TOOL_ASSETS {
-            assert_ne!(crate::mime_of(p), "application/octet-stream", "{p} has a type");
-        }
     }
 }

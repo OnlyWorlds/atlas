@@ -168,16 +168,23 @@ test('B14: no variable names another folder for the build to carry tools from', 
   assert.deepEqual([...rs.matchAll(/env::var\("(\w+)"\)|"(OW_\w+)"/g)].map((m) => m[1] ?? m[2]).filter((v) => /TOOL/.test(v)), []);
 });
 
-test('B14: the suite\'s own page in a tool\'s place is in the test build, and not in the shipped one', () => {
-  const words = 'The suite\'s page in the mapper\'s place';
-  assert.ok(readFileSync(join(DESKTOP, 'suite', 'planted', 'mapper', 'index.html'), 'utf8').includes(words));
-  const holds = (...exe) => {
-    const at = join(DESKTOP, 'out', ...exe);
+test('B14: the suite\'s own tool is in the test build, and nothing of it in the shipped one: its page, its switch, its capability', () => {
+  const page = 'The suite\'s own page, in a tab of its own';
+  assert.ok(readFileSync(join(DESKTOP, 'suite', 'planted', 'tool', 'index.html'), 'utf8').includes(page));
+  const exe = (...of) => {
+    const at = join(DESKTOP, 'out', ...of);
     assert.ok(existsSync(at), `${at} is not built: run \`npm run build:shipped\` and \`npm run build:test\` first`);
-    return readFileSync(at).includes(words);
+    return readFileSync(at);
   };
-  assert.equal(holds('test', 'OnlyWorlds-test.exe'), true, 'the control: the test build holds it');
-  assert.equal(holds('shipped', 'OnlyWorlds.exe'), false);
+  const [test, shipped] = [exe('test', 'OnlyWorlds-test.exe'), exe('shipped', 'OnlyWorlds.exe')];
+  for (const words of [page, 'OW_DESKTOP_TEST_PLANTED']) {
+    assert.equal(test.includes(words), true, `the control: the test build holds "${words}"`);
+    assert.equal(shipped.includes(words), false, words);
+  }
+  // what each build was told of its views' rights, on top of the shell's own files
+  const told = (kind) => readFileSync(join(DESKTOP, 'out', `tauri.${kind}.conf.json`), 'utf8').includes('tool-planted');
+  assert.deepEqual([told('test'), told('shipped')], [true, false]);
+  assert.ok(!readdirSync(join(DESKTOP, 'src-tauri', 'capabilities')).some((f) => readFileSync(join(DESKTOP, 'src-tauri', 'capabilities', f), 'utf8').includes('planted')));
 });
 
 test('B14: the step the build runs exits 1 on an archive that is another one', () => {
