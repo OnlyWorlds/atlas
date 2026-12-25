@@ -187,6 +187,24 @@ test('B14: the suite\'s own tool is in the test build, and nothing of it in the 
   assert.ok(!readdirSync(join(DESKTOP, 'src-tauri', 'capabilities')).some((f) => readFileSync(join(DESKTOP, 'src-tauri', 'capabilities', f), 'utf8').includes('planted')));
 });
 
+test('B14: every file of each tool is in the shipped program as its archive holds it, its licence texts with it', () => {
+  const shipped = readFileSync(join(DESKTOP, 'out', 'shipped', 'OnlyWorlds.exe'));
+  for (const t of TOOLS) {
+    const at = join(DESKTOP, 'out', 'tools', t.id);
+    const files = readdirSync(at, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name));
+    assert.ok(files.length > 3, `${t.id}: ${files.length} files`);
+    for (const f of files) {
+      const bytes = readFileSync(f);
+      assert.ok(shipped.includes(bytes), f);
+      // the control: the same with its last byte another
+      bytes[bytes.length - 1] ^= 0xff;
+      assert.ok(!shipped.includes(bytes), `${f}, altered`);
+    }
+  }
+  // what the mapper's page is made of asks for its words to go along
+  for (const text of ['licenses.txt', 'licenses-icons.txt']) assert.ok(existsSync(join(DESKTOP, 'out', 'tools', 'mapper', text)), text);
+});
+
 test('B14: the step the build runs exits 1 on an archive that is another one', () => {
   const env = { ...process.env };
   for (const t of TOOLS) env[variableOf(t.id)] = join(dir, 'step.tar.gz');

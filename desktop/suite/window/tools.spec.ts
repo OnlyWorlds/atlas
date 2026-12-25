@@ -21,7 +21,7 @@ import { DESKTOP, readLaunch } from '../lib/launch-md';
 import { logLines } from '../lib/log-lines';
 import { ownCertificate } from '../lib/own-cert';
 import { freshAtlas, gotoWriting } from '../lib/world';
-import { cleanupAll, endView, frontWindow, homeFolder, keyboardAt, leaveTools, nativeImport, openWindow, panelState, putOnTop, ready, realKey, sandbox, setClientSize, shotOfWindow, toFront, toolsBrowser, viewRects, watchTurns, windowHandle, type Win } from './lib';
+import { cleanupAll, endView, filmOf, frontWindow, homeFolder, keyboardAt, leaveTools, nativeImport, openWindow, panelState, putOnTop, ready, realKey, sandbox, setClientSize, shotOfWindow, toFront, toolsBrowser, viewRects, watchTurns, windowHandle, type Win } from './lib';
 
 test.beforeAll(ready);
 test.afterEach(cleanupAll);
@@ -2143,7 +2143,8 @@ test('M6: a Map\'s picture in the folder is drawn, gives the Map its size, and i
   page = await at.mapper();
   await page.reload();
   await drawnWhole(page);
-  expect(near(await colourAt(page, 200, 150), BLUE), `the file: ${JSON.stringify(await colourAt(page, 200, 150))}`).toBe(true);
+  // (Atlas has written the size of the picture at the address on the Map by now: 160 by 120)
+  expect(near(await colourAt(page, 80, 60), BLUE), `the file: ${JSON.stringify(await colourAt(page, 80, 60))}`).toBe(true);
   expect(await saidOverMap(page)).toContain('The picture on the web can\'t be reached. This is the one in the folder.');
   await openMap(page, far);
   expect((await saidOverMap(page)).join(' ')).toContain('This picture is on the web, and can\'t be reached now.');
@@ -2255,7 +2256,7 @@ test('a picture on the web is drawn flat and in 3D; one whose host gives no leav
 test('M10: a folder of 2,500 files under spatial/ opens in the mapper; its times and what it holds in memory are written down', async () => {
   test.setTimeout(420_000);
   // named as Atlas names them, and there before Atlas opens the world, as a person's folder is
-  const file = (of: string, n: number, name: string) => `spatial/${of}/${name.toLowerCase().replace(/ /g, '-')}--${id(n).slice(-8)}.json`;
+  const file = (of: string, n: number, name: string) => `spatial/${of}/${name ? `${name.toLowerCase().replace(/ /g, '-')}--${id(n).slice(-8)}` : id(n)}.json`;
   const [MAPS, ZONES, MARKERS, PINS, PLACES] = [10, 50, 440, 2000, 1000];
   const pin = (i: number, x: number) => [file('pin', 5000 + i, `Pin ${i}`), { id: id(5000 + i), type: 'pin', name: `Pin ${i}`, map: id(i < PLACES ? 2000 : 2001 + (i % 9)), element_type: 'location', element_id: id(100_000 + (i % PLACES)), x, y: 40 + (i * 53) % 1520 }] as const;
   const places = Array.from({ length: PLACES }, (_, i): [string, El] => ['location', { id: id(100_000 + i), name: `Harbour ${i}` }]);
@@ -2263,7 +2264,7 @@ test('M10: a folder of 2,500 files under spatial/ opens in the mapper; its times
     writeWorld(f, 'w-salt', 'Saltmere Isles', [...ELEMENTS, ...places]);
     for (let i = 0; i < MAPS; i++) putFile(f, file('map', 2000 + i, `Isle ${i}`), { id: id(2000 + i), type: 'map', name: `Isle ${i}`, width: 2400, height: 1600, ...(i === 0 ? { image_media_id: 'isles' } : {}) });
     for (let i = 0; i < ZONES; i++) putFile(f, file('zone', 3000 + i, `Reach ${i}`), { id: id(3000 + i), type: 'zone', name: `Reach ${i}`, shape: 'polygon' });
-    for (let i = 0; i < MARKERS; i++) putFile(f, file('marker', 4000 + i, `Corner ${i}`), { id: id(4000 + i), type: 'marker', name: '', map: id(2000), zone: id(3000 + (i % ZONES)), x: (i * 71) % 2400, y: (i * 37) % 1600, order: Math.floor(i / ZONES) });
+    for (let i = 0; i < MARKERS; i++) putFile(f, file('marker', 4000 + i, ''), { id: id(4000 + i), type: 'marker', name: '', map: id(2000), zone: id(3000 + (i % ZONES)), x: (i * 71) % 2400, y: (i * 37) % 1600, order: Math.floor(i / ZONES) });
     for (let i = 0; i < PINS; i++) putFile(f, ...pin(i, 40 + (i * 97) % 2320));
   } });
   await at.open('salt');
@@ -2271,7 +2272,7 @@ test('M10: a folder of 2,500 files under spatial/ opens in the mapper; its times
   putPicture(salt, 'isles', 'isles.png', await pictureOfColour(at.w.atlas, 2400, 1600, BLUE));
   const under = (part: string) => readdirSync(join(salt, part), { recursive: true }).map(String).filter((p) => p.endsWith('.json')).sort();
   const files = () => under('spatial').length;
-  expect(under('spatial').filter((p) => !/^(map.isle|zone.reach|marker.corner|pin.pin)-\d+--\d{8}\.json$/.test(p)), 'as they were written').toEqual([]);
+  expect(under('spatial').filter((p) => !/^((map.isle|zone.reach|pin.pin)-\d+--\d{8}|marker.[\d-]{36})\.json$/.test(p)), 'as they were written').toEqual([]);
   expect({ spatial: files(), beside: under('elements').filter((p) => /^(map|pin|zone|marker)/.test(p)) }).toEqual({ spatial: MAPS + ZONES + MARKERS + PINS, beside: [] });
   const alone = memory(at);
   let from = Date.now();
@@ -2377,9 +2378,21 @@ test('pictures of the mapper\'s tab as a person sees it (OW_SUITE_PICTURES names
     const file = join(to!, `${w}x${h}-at-${Math.round((dpi / 96) * 100)}-${String(++n).padStart(2, '0')}-${name}.png`);
     console.log(`${file}: ${shotOfWindow(hwnd, file)}; the page says ${JSON.stringify(page === at.w.atlas ? '' : await saidOverMap(page))}`);
   };
-  await at.press('mapper');
-  const page = await at.mapper();
-  await page.locator('.world-name').waitFor({ timeout: 60_000 });
+  // what the tab shows from the press on, until its first page stands
+  const { rect } = await panelState(at.w.chrome);
+  const film = async (name: string, until: () => Promise<unknown>) => {
+    const { seen } = await filmOf(hwnd, rect, to!, `${w}x${h}-at-${Math.round((dpi / 96) * 100)}-${name}`, 6000);
+    const from = Date.now();
+    await at.press('mapper');
+    await until();
+    const stood = Date.now() - from;
+    console.log(`${name}: the page stood ${stood} ms after the press; how light the tab was: ${(await seen).map((s) => `${s.at - from} ms ${s.light}`).join(', ')}`);
+  };
+  let page!: Page;
+  await film('the-first-press', async () => { page = await at.mapper(); await page.locator('.world-name').waitFor({ timeout: 60_000 }); });
+  await at.press('atlas');
+  await isShown(at, 'atlas');
+  await film('the-second-press', () => isShown(at, 'tool'));
   await shot('the-list', page);
   await openMap(page, SPACE);
   await shot('a-map-with-its-picture', page);
