@@ -26,6 +26,7 @@ import { isNarrowSidebar, openDrawer } from '../layout/narrow-layout';
 import { isCoarsePointer } from '../core/pointer';
 import { DESKTOP_PAGE, lanternLineHtml, offerDesktop } from '../core/ow-site';
 import { appWords } from '../core/app-words';
+import { BROWSER_WILL_ASK } from '../ui/directory-picker';
 import { landingAccountWorldsHtml, landingWorldsListShown } from './landing-account-worlds';
 import { handleSignInEndedClick } from '../ui/sign-in-ended-ways';
 import { openAccountWorld, refreshAccountWorlds, remoteAccountWorlds } from '../sync/account-worlds';
@@ -461,6 +462,7 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
             <span class="material-symbols-outlined atlas-grounded-detail-icon">folder_open</span>
             <h3>Open a world folder</h3>
             <p>Already have a world as files on your drive, from Atlas or another OnlyWorlds tool? Point at its folder and Atlas opens it in place. Nothing is copied or moved.</p>
+            ${BROWSER_WILL_ASK && `<p>${BROWSER_WILL_ASK}</p>`}
             <p class="atlas-grounded-detail-hint">Click the icon to start</p>`,
         };
         const onPathHover = (e: Event): void => {

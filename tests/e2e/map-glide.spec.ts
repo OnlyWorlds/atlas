@@ -5,6 +5,8 @@
 import { test, expect, type Page } from './engine';
 
 const TRIES = 10, BUSY_MS = 100;
+// The recorder writes at every move, and a hand that slow never sets the map gliding (Leaflet wants two moves within 50 ms).
+test.use({ trace: 'off' });
 
 /** On a phone the map is in the drawer at the right. */
 const toMap = (page: Page) => page.evaluate(async () => { (await import('/src/layout/narrow-layout.ts' as string)).openDrawer('right'); });
