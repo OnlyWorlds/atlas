@@ -11,6 +11,13 @@ vi.mock('../../src/core/capabilities', async (orig) => ({
   browserStorageDoorOpen: () => true,
 }));
 
+// jsdom draws no map: when Leaflet has loaded before the example page is left again, its circles find nothing to
+// draw on and throw after the test has passed. Nothing here is about the map, so it gets one that does nothing.
+vi.mock('leaflet', () => {
+  const nothing: unknown = new Proxy(function () { /* any call, any name */ }, { get: (_, name) => (name === 'then' ? undefined : nothing), apply: () => nothing });
+  return { default: nothing };
+});
+
 import { ensureAtlasRoot, openAddWorldChooser } from '../../src/setup/world-doors';
 import { BROWSER_WILL_ASK, PICKER_CANCELLED_HINT } from '../../src/ui/directory-picker';
 import { bringInWays } from '../../src/middle/home-guide';
