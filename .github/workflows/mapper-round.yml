@@ -1,0 +1,116 @@
+# Working checks of the mapper-together branch, on Windows. They leave the branch before it is merged.
+name: mapper-round
+on:
+  push:
+    branches: [mapper-together]
+permissions:
+  contents: read
+env:
+  CARGO_TARGET_DIR: C:\t
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm ci
+        working-directory: desktop/service
+      - uses: actions/cache@v4
+        with:
+          path: |
+            C:\t
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: mapper-round-release-${{ hashFiles('desktop/src-tauri/Cargo.lock', 'desktop/service/Cargo.lock') }}
+      - run: npm run build:test
+        working-directory: desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out
+          path: |
+            desktop/out/test
+            desktop/out/web-test
+            desktop/out/window
+            desktop/out/tools
+            desktop/out/tauri.test.conf.json
+            desktop/service/out/test
+          include-hidden-files: true
+          retention-days: 3
+
+  rust:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: out, path: desktop }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            C:\t
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: mapper-round-test-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - name: where the shell's config looks for Atlas's page
+        shell: bash
+        run: mkdir -p desktop/out/web-shipped && cp -r desktop/out/web-test/. desktop/out/web-shipped/
+      - run: cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml
+      - name: the planted faults the shell's tests must see
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+        run: node scripts/plant-window.mjs --red MT-rust-raw MT-rust-walk MT-rust-far
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: planted-rust, path: desktop/measurements/window-planted-windows.jsonl }
+
+  listing:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm ci
+        working-directory: desktop/service
+      - uses: actions/download-artifact@v4
+        with: { name: out, path: desktop }
+      - run: node scripts/link-fixtures.mjs
+        working-directory: desktop
+      - working-directory: desktop
+        env: { OW_SUITE_CLOUD: '1' }
+        run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts -g "cloud drive"
+
+  listing-before:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: the shell's own source as it is on master
+        run: git checkout origin/master -- desktop/src-tauri/src
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm ci
+        working-directory: desktop/service
+      - run: npm run build:test
+        working-directory: desktop
+      - run: node scripts/link-fixtures.mjs
+        working-directory: desktop
+      - working-directory: desktop
+        env: { OW_SUITE_CLOUD: '1' }
+        run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts -g "cloud drive"
