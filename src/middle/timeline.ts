@@ -11,6 +11,7 @@
  */
 
 import { getState, subscribe, patchSlice } from '../core/state';
+import { NOW_AT_ZERO, worldNowOf } from '../core/world-now';
 import { entryIsViewOnly, worldIsViewOnly } from '../core/view-only';
 import { navigate, elementHash, timelineHash, parseHash, onHashChange, type Route } from '../core/router';
 import { ToastManager } from '../ui/toast-manager';
@@ -176,7 +177,7 @@ export function mountTimeline(target: HTMLElement, toasts: ToastManager): () => 
   // The world's "now" (Act 1) — `World.time_current`, drawn as the now-line and
   // the forward-half seam. Synced via the world-meta step: the engine's
   // pull-applies land back in this slice through refreshMetaCache.
-  const nowValue = (): number | null => getState().active?.meta?.time_current ?? null;
+  const nowValue = (): number | null => worldNowOf(getState().active?.meta);
 
   /** Persist the now to world.json + mirror into state so the room re-renders.
    *  A cleared now writes undefined on disk; the meta step's canonicalization
@@ -187,6 +188,8 @@ export function mountTimeline(target: HTMLElement, toasts: ToastManager): () => 
     const store = getActiveStore();
     const active = getState().active;
     if (!store || !active) return;
+    // A 0 is what a world holds that nobody set, so a now put there would be none (core/world-now.ts): said, not written.
+    if (value === 0) { toasts.info(NOW_AT_ZERO); render(); return; }
     // The write is REPORTED on failure. Every call site fires this as
     // `void setNow(...)`, so a rejected meta write used to vanish entirely: the
     // clock stayed unset, the room re-rendered identically, and the user saw a
@@ -325,7 +328,7 @@ export function mountTimeline(target: HTMLElement, toasts: ToastManager): () => 
       btn.dataset.action = 'set-now';
       btn.title = "Set the world's current point in time. Everything after it becomes the forward half (drag the line to move it).";
       btn.innerHTML = `<span class="material-symbols-outlined">flag</span><span>Set now time</span>`;
-      btn.addEventListener('click', () => void setNow(suggestNow(allNodes)));
+      btn.addEventListener('click', () => void setNow(suggestNow(allNodes) || 1)); // no now stands at 0
       nowWrap.appendChild(btn);
     } else {
       const chip = document.createElement('span');

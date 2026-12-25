@@ -101,6 +101,13 @@ test('a map shows its zones as of a date: the now by default, a slider, Now and 
   await expect(nowBtn).toBeHidden();
   await expect(allBtn).toHaveAttribute('aria-pressed', 'true');
 
+  // A clock at 0 is one nobody set (what a new world on onlyworlds.com holds): the same as no now, and nothing is hidden.
+  await setNow(page, 0);
+  await page.waitForTimeout(300);
+  await expect(label).toHaveText('All dates');
+  await shows(4);
+  await expect(nowBtn).toBeHidden();
+
   // The world's now arrives: the map follows it. At 150 the first era and the road (ending at 150, half-open) part ways.
   await setNow(page, 150);
   await expect(label).toHaveText('150');

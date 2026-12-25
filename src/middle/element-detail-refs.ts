@@ -36,7 +36,8 @@ import { getEditorSettings } from '../registry/registry';
 import { foldBacklinks, markerFoldLabel } from '../core/spatial-backlinks';
 import { pageLore } from '../core/parlor-room';
 import { incomingOf } from '../core/world-links';
-import { atHome, homesOf, locationTies, tiePairs, worldNowOf } from '../core/location-ties';
+import { atHome, homesOf, locationTies, tiePairs } from '../core/location-ties';
+import { worldNowOf } from '../core/world-now';
 import { trimAndFold } from '@onlyworlds/sdk';
 
 /**
