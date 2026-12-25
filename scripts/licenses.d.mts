@@ -10,6 +10,7 @@ export declare function tidy(text: string): string;
 export declare function isLicence(name: string): boolean;
 export declare function licenceFiles(dir: string): LicenceFile[];
 export declare function packageDir(name: string, from: string): string | null;
+export declare function isOutside(file: string, root: string): boolean;
 export declare function readPackage(dir: string, texts?: Record<string, string>): Licensed;
 export declare function checked(p: Licensed): Licensed;
 export declare function packagesOf(ids: Iterable<string>, o: { root: string; own?: OwnFont[]; texts?: Record<string, string> }): Licensed[];

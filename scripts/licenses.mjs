@@ -11,7 +11,7 @@
  *
  * desktop/scripts/licenses.mjs writes the desktop app's second list with the same functions.
  */
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 const FILE = /^(licen[cs]e|copying|copyright|notice|unlicense|third[-_]?party)/i;
@@ -109,6 +109,19 @@ export function checked(p) {
   return p;
 }
 
+const real = (path) => slashes(realpathSync.native(path));
+/** Is this file outside the project, links followed on both sides? A package linked in from elsewhere is. */
+export const isOutside = (file, root) => existsSync(file) && !real(file).startsWith(real(root).replace(/\/$/, '') + '/');
+
+/** The package a file outside the project belongs to: the folder of the nearest package.json that names one. */
+function packageAbove(file) {
+  for (let d = dirname(real(file)); ; d = dirname(d)) {
+    const at = join(d, 'package.json');
+    if (existsSync(at) && JSON.parse(readFileSync(at, 'utf8')).name) return d;
+    if (dirname(d) === d) throw new Error(`licences: ${slashes(file)} is in the build, from outside the project, and no package.json above it says whose it is.`);
+  }
+}
+
 /**
  * The packages behind a build's module ids and asset sources. `root` is the project's folder;
  * `own` names the fonts kept as files in the repository: { at, name, version, license, source, file }.
@@ -139,6 +152,7 @@ export function packagesOf(ids, { root, own = [], texts = TEXTS }) {
       continue;
     }
     const path = id.startsWith(base) ? id.slice(base.length) : id;
+    if (isOutside(resolve(root, path), root)) { addDir(packageAbove(resolve(root, path))); continue; }
     const face = own.find((o) => o.at.test(path));
     if (face) {
       add(checked({ name: face.name, version: face.version, license: face.license, source: face.source, files: [{ file: 'OFL.txt', text: tidy(readFileSync(resolve(root, face.file), 'utf8')) }] }));

@@ -5,7 +5,7 @@
  * after the real build.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { build } from 'vite';
@@ -66,6 +66,22 @@ describe('licenses.txt', () => {
     await expect(list()).rejects.toThrow(/without 1\.2\.3 is in the build and has no licence text/);
     expect(existsSync(join(root, 'dist/licenses.txt'))).toBe(false);
     expect(await list({ texts: { without: 'Copyright (c) Found elsewhere' } })).toContain('Copyright (c) Found elsewhere');
+  });
+
+  it('reads a package linked in from outside the project as the package it is', async () => {
+    const beside = realpathSync(mkdtempSync(join(tmpdir(), 'atlas-licenses-beside-')));
+    try {
+      mkdirSync(join(beside, 'src'));
+      writeFileSync(join(beside, 'package.json'), JSON.stringify({ name: 'linked', version: '4.5.6', license: 'MIT', type: 'module', main: 'src/index.js' }));
+      // a package.json that only says how its folder is read names no package
+      writeFileSync(join(beside, 'src/package.json'), JSON.stringify({ type: 'module' }));
+      writeFileSync(join(beside, 'src/index.js'), "export const say = () => console.log('from linked');");
+      symlinkSync(beside, join(root, 'node_modules/linked'), 'junction');
+      put('src/main.js', "import { say } from 'linked'; say();");
+      await expect(list()).rejects.toThrow(/linked 4\.5\.6 is in the build and has no licence text/);
+      writeFileSync(join(beside, 'LICENSE'), 'Copyright (c) The Linked');
+      expect(await list()).toContain('Copyright (c) The Linked');
+    } finally { rmSync(beside, { recursive: true, force: true }); }
   });
 
   it('stops the build for a font of the repository that no licence is named for', async () => {
