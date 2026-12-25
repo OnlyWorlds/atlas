@@ -1,6 +1,7 @@
 use super::*;
 use crate::folder_world::tests::Folder;
 use std::cell::{Cell, RefCell};
+use std::path::{Component, Prefix};
 
 const ELEMENT: &str = r#"{"id":"e1","name":"Ostrand Vale"}"#;
 thread_local! {
