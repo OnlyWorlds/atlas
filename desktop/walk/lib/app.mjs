@@ -185,7 +185,9 @@ export async function launchApp(opts = {}) {
       await s.switchTo(atlas);
       const until = Date.now() + 20000;
       while (Date.now() < until) {
-        for (const el of await s.findAll('css selector', css)) {
+        // and a list that renders again while it is being found answers with a stale row of its own: the next pass finds the new ones
+        const found = await s.findAll('css selector', css).catch(e => { if (!/stale element/.test(String(e && e.message))) throw e; say(`finding ${css}: stale element, found again`); return []; });
+        for (const el of found) {
           const t = text === undefined ? '' : (await s.text(el).catch(() => '')).trim();
           if (text === undefined || (exact ? t === text : t.includes(text))) {
             // a list that renders again between the find and the click leaves the element stale, or
