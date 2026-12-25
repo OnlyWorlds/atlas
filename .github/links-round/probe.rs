@@ -137,8 +137,29 @@ fn roads() -> Vec<(&'static str, Road)> {
 
 fn contacts() {
     let heard: Arc<Mutex<BTreeMap<Ipv4Addr, (usize, String)>>> = Default::default();
-    let l = TcpListener::bind("0.0.0.0:445").expect("port 445 is ours");
     let h = heard.clone();
+    if std::env::args().nth(2).as_deref() == Some("table") {
+        // this machine's own file sharing answers; who was connected to is read from the system's list of connections
+        std::thread::spawn(move || loop {
+            let o = std::process::Command::new("netstat").args(["-n", "-p", "TCP"]).output().unwrap();
+            for line in String::from_utf8_lossy(&o.stdout).lines() {
+                let w: Vec<&str> = line.split_whitespace().collect();
+                if let Some(ip) = w.get(2).and_then(|a| a.strip_suffix(":445")).and_then(|a| a.parse().ok()) {
+                    *h.lock().unwrap().entry(ip).or_default() = (1, "netstat".into());
+                }
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        });
+    } else {
+    let from = Instant::now();
+    let l = loop {
+        match TcpListener::bind("0.0.0.0:445") {
+            Ok(l) => break l,
+            Err(e) if from.elapsed() > Duration::from_secs(90) => panic!("port 445 is not let go: {e}"),
+            Err(_) => std::thread::sleep(Duration::from_secs(1)),
+        }
+    };
+    println!("port 445 is ours after {:?}", from.elapsed());
     std::thread::spawn(move || {
         for s in l.incoming().flatten() {
             let h = h.clone();
@@ -154,13 +175,14 @@ fn contacts() {
             });
         }
     });
+    }
     let base = std::env::temp_dir().canonicalize().unwrap().join("ow-links-probe");
     let base = PathBuf::from(base.to_string_lossy().trim_start_matches(r"\\?\").to_string());
     fs::create_dir_all(&base).unwrap();
     // the control: the listener hears a path that names the computer outright
     let from = Instant::now();
     let r = said(fs::metadata(r"\\127.200.0.1\share\x"));
-    std::thread::sleep(Duration::from_millis(700));
+    std::thread::sleep(Duration::from_millis(1200));
     println!("control: metadata of \\\\127.200.0.1\\share\\x: {r}, {:?}, heard {:?}", from.elapsed(), heard.lock().unwrap().get(&Ipv4Addr::new(127, 200, 0, 1)));
     let (forms, roads) = (forms(), roads());
     let rows: Vec<_> = forms.iter().enumerate().map(|(fi, (form, _, make))| {
@@ -183,7 +205,7 @@ fn contacts() {
                 let from = Instant::now();
                 let r = road(&at);
                 let took = from.elapsed().as_millis();
-                std::thread::sleep(Duration::from_millis(700));
+                std::thread::sleep(Duration::from_millis(1200));
                 let got = heard.lock().unwrap().get(&ip).cloned();
                 out.push(format!("{} ({r}; {took} ms){}", got.map(|(n, w)| format!("CONTACT x{n} [{w}]")).unwrap_or_else(|| "none".into()), if early { " EARLY" } else { "" }));
             }
