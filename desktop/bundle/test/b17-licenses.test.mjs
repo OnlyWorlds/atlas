@@ -22,7 +22,7 @@ test('the shipped page carries both lists, and the second names what the program
   for (const name of ['tauri', 'wry', 'tokio', 'webview2-com-sys', 'toml_edit', '@onlyworlds/sdk', 'Node.js', 'NSIS', 'nsis-tauri-utils', "Rust's standard library", 'Source Serif 4']) {
     assert.ok(list.split('\n').some((l) => l.startsWith(`  ${name} `)), `${name} is in the list`);
   }
-  for (const words of ['Copyright Node.js contributors', 'Copyright (C) Microsoft Corporation', 'Mozilla Public License Version 2.0', 'The Source Serif 4 Project Authors']) assert.ok(text.includes(words), words);
+  for (const words of ['Copyright Node.js contributors', 'Copyright (C) Microsoft Corporation', 'Mozilla Public License Version 2.0', 'the fiat-crypto authors', 'UNICODE, INC. LICENSE AGREEMENT', 'The Source Serif 4 Project Authors']) assert.ok(text.includes(words), words);
   assert.ok(!text.includes('\r'), 'one kind of line ending');
   // each tool in a tab, with the texts the build unpacked for it
   for (const t of TOOLS) {
@@ -86,6 +86,29 @@ test('a crate with no licence text is refused by name; a build dependency and a 
     assert.deepEqual(cratesOf(meta(true), { deep: { as: 'used' } }).find((c) => c.name === 'deep').files[0].text, 'words of used');
     writeFileSync(join(dir, 'deep', 'LICENSE'), 'words of deep');
     assert.deepEqual(cratesOf(meta(false), {}).map((c) => c.name).sort(), ['deep', 'macro', 'used']);
+  } finally { removeFolder(dir); }
+});
+
+test('a licence file deeper inside a crate goes along with it when it is named, and stops the build when it is not', () => {
+  const dir = join(TEMP, 'ow-bundle', `licenses-deeper-${process.pid}`);
+  removeFolder(dir);
+  try {
+    const put = (path) => { mkdirSync(join(dir, 'ring', path, '..'), { recursive: true }); writeFileSync(join(dir, 'ring', path), `words of ${path}`); };
+    const meta = {
+      packages: [{ id: 'app', name: 'app', targets: [] }, { id: 'ring', name: 'ring', version: '1.0.0', license: 'MIT OR Apache-2.0', manifest_path: join(dir, 'ring', 'Cargo.toml'), targets: [{ kind: ['lib'] }] }],
+      resolve: { root: 'app', nodes: [{ id: 'app', deps: [{ pkg: 'ring', dep_kinds: [{ kind: null }] }] }, { id: 'ring', deps: [] }] },
+    };
+    const files = (more, notInIt) => cratesOf(meta, {}, more, notInIt)[0].files.map((f) => f.file);
+    for (const f of ['LICENSE-MIT', 'LICENSE-APACHE', 'src/lib.rs', 'src/license.rs', 'tests/data/LICENSE', 'benches/COPYING', 'examples/a/LICENSE', 'fuzz/LICENSE']) put(f);
+    assert.deepEqual(files({}, {}), ['LICENSE-MIT'], 'what is plainly not compiled in is passed over');
+    put('third_party/fiat/LICENSE');
+    assert.throws(() => files({}, {}), /ring 1\.0\.0 has a licence of its own for a part of it, third_party\/fiat\/LICENSE\./);
+    assert.deepEqual(files({ ring: ['third_party/fiat/LICENSE'] }, {}), ['LICENSE-MIT', 'third_party/fiat/LICENSE']);
+    assert.deepEqual(files({}, { ring: ['third_party/'] }), ['LICENSE-MIT']);
+    assert.throws(() => files({}, { ring: ['third_party'] }), /third_party\/fiat/, 'a folder is named with its slash');
+    assert.throws(() => files({ ring: ['third_party/fiat/LICENSE', 'src/LICENSE'] }, {}), /ring 1\.0\.0 no longer has src\/LICENSE/);
+    put('src/tables/licenses/words.txt');
+    assert.throws(() => files({}, { ring: ['third_party/'] }), /src\/tables\/licenses\/words\.txt/);
   } finally { removeFolder(dir); }
 });
 

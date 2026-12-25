@@ -6,11 +6,12 @@
 // The crates are the ones cargo resolves for this system, by its own word (`cargo metadata`), and
 // the texts are the files each crate ships in cargo's registry, so nothing new is installed. Left
 // out is what only builds the program: build and test dependencies, and what a macro crate itself
-// depends on. A crate with no text stops the build and is named (CRATE_TEXTS holds the answer).
+// depends on. A crate with no text stops the build and is named (CRATE_TEXTS holds the answer), and so
+// does one with a licence file deeper inside it that no table names (MORE_TEXTS, NOT_IN_IT).
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checked, isLicence, licenceFiles, mitText, packagesOf, renderLicenses, tidy } from '../../scripts/licenses.mjs';
 import { CACHE_DIR, NODE_LICENSE_SHA256, NODE_VERSION } from '../service/scripts/fetch-node.mjs';
@@ -76,6 +77,45 @@ export const CRATE_TEXTS = {
   'webview2-com-sys': { text: `${WEBVIEW2}\n[Microsoft's WebView2 loader, which this crate carries]\n\n${BSD3_MICROSOFT}` },
 };
 
+/**
+ * Code or tables from elsewhere that a crate carries deeper inside itself, with their own licence file
+ * there: compiled into the program, so the file goes along with the crate's own.
+ */
+export const MORE_TEXTS = {
+  // the field arithmetic crypto/curve25519/curve25519.c includes; what src/polyfill.rs has from once_cell
+  ring: ['third_party/fiat/LICENSE', 'src/polyfill/once_cell/LICENSE-MIT'],
+  // the Unicode tables its features compile in
+  'regex-syntax': ['src/unicode_tables/LICENSE-UNICODE'],
+};
+/** The other licence files found deeper inside a crate, and why each is passed over; a folder ends in "/". */
+export const NOT_IN_IT = {
+  ring: ['src/polyfill/once_cell/LICENSE-APACHE'], // the other half of a choice whose MIT half is taken
+  'tracing-core': ['src/spin/'], // compiled only without its `std` feature, which is on
+  'libdbus-sys': ['vendor/'], // compiled only with its `vendored` feature, which is off
+};
+/** Folders of a crate that no program holds. */
+const ASIDE = /^(tests?|benches|examples?|fuzz)$/i;
+
+/**
+ * The licence files deeper inside a crate that go along with it, from MORE_TEXTS. One that neither table
+ * names stops the build, and so does a named one that is gone: what the crate carries has changed.
+ */
+function deeperFiles(p, more, notInIt) {
+  const dir = dirname(p.manifest_path);
+  const [wanted, passed] = [more[p.name] ?? [], notInIt[p.name] ?? []];
+  const found = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
+    .map((e) => relative(dir, join(e.parentPath, e.name)).replaceAll('\\', '/'))
+    .filter((f) => {
+      const [name, ...folders] = f.split('/').reverse();
+      return folders.length && !folders.some((d) => ASIDE.test(d)) && (isLicence(name) || folders.some((d) => /^licen[cs]es?$/i.test(d)));
+    });
+  const gone = wanted.find((f) => !found.includes(f));
+  if (gone) throw new Error(`licences: ${p.name} ${p.version} no longer has ${gone}, which goes along with it (MORE_TEXTS). See what it carries now.`);
+  const unknown = found.find((f) => !wanted.includes(f) && !passed.some((q) => f === q || (q.endsWith('/') && f.startsWith(q))));
+  if (unknown) throw new Error(`licences: ${p.name} ${p.version} has a licence of its own for a part of it, ${unknown}. See whether that part is compiled into the program, and name the file in MORE_TEXTS or NOT_IN_IT.`);
+  return wanted.map((file) => ({ file, text: tidy(readFileSync(join(dir, file), 'utf8')) }));
+}
+
 const kept = (file) => readFileSync(join(here, 'licenses', file), 'utf8');
 /**
  * What the toolchain's own notices leave out of the standard library, though it is in it: the files in
@@ -125,7 +165,7 @@ export function chosenFiles(license, files) {
 }
 
 /** The crates in a program, from what `cargo metadata` says: its normal dependencies, all the way down. */
-export function cratesOf(meta, texts = CRATE_TEXTS) {
+export function cratesOf(meta, texts = CRATE_TEXTS, more = MORE_TEXTS, notInIt = NOT_IN_IT) {
   const byId = new Map(meta.packages.map((p) => [p.id, p]));
   const deps = new Map(meta.resolve.nodes.map((n) => [n.id, n.deps.filter((d) => d.dep_kinds.some((k) => k.kind === null)).map((d) => d.pkg)]));
   const macro = (p) => p.targets.some((t) => t.kind.includes('proc-macro'));
@@ -147,7 +187,7 @@ export function cratesOf(meta, texts = CRATE_TEXTS) {
       const like = t.as && crates.find((c) => c.name === t.as);
       files = t.text ? [{ file: 'LICENSE', text: t.text.trim() }] : like ? own(like) : [];
     }
-    return checked({ name: p.name, version: p.version, license: p.license, source: `https://crates.io/crates/${p.name}/${p.version}`, files: chosenFiles(p.license ?? '', files) });
+    return checked({ name: p.name, version: p.version, license: p.license, source: `https://crates.io/crates/${p.name}/${p.version}`, files: [...chosenFiles(p.license ?? '', files), ...deeperFiles(p, more, notInIt)] });
   });
 }
 
