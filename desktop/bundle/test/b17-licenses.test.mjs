@@ -11,7 +11,7 @@ import { gzipSync } from 'node:zlib';
 import { DESKTOP, OUT, TEMP, read } from '../lib.mjs';
 import { removeFolder } from '../../service/test/lib/links.mjs';
 
-const { chosenFiles, cratesOf, standardLibrary, toolLicences } = await import(pathToFileURL(join(DESKTOP, 'scripts', 'licenses.mjs')).href);
+const { CRATE_TEXTS, chosenFiles, cratesOf, standardLibrary, toolLicences } = await import(pathToFileURL(join(DESKTOP, 'scripts', 'licenses.mjs')).href);
 const { TOOLS, variableOf } = await import(pathToFileURL(join(DESKTOP, 'scripts', 'tools.mjs')).href);
 
 test('the shipped page carries both lists, and the second names what the program is made of', () => {
@@ -87,6 +87,10 @@ test('a crate with no licence text is refused by name; a build dependency and a 
     writeFileSync(join(dir, 'deep', 'LICENSE'), 'words of deep');
     assert.deepEqual(cratesOf(meta(false), {}).map((c) => c.name).sort(), ['deep', 'macro', 'used']);
   } finally { removeFolder(dir); }
+});
+
+test('the text kept for dlopen2 has every copyright line of its own file', () => {
+  for (const name of ['dlopen2', 'dlopen2_derive']) for (const who of ['2017 Szymon Wieloch', '2019 Ahmed Masud <ahmed.masud@saf.ai>', '2022 OpenByte <development.openbyte@gmail.com>']) assert.ok(CRATE_TEXTS[name].text.includes(who), `${name}: ${who}`);
 });
 
 test("Rust's standard library: the crates compiled into it are listed, the page's others are not, and one with no text is refused", () => {

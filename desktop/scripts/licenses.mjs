@@ -49,7 +49,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.`;
 
 const OBJC2 = mitText('Copyright 2026 Mads Marquart');
-const DLOPEN2 = mitText('Copyright (c) 2017 Szymon Wieloch\nCopyright (C) 2019 Ahmed Masud <ahmed.masud@saf.ai>');
+const DLOPEN2 = mitText('Copyright (c) 2017 Szymon Wieloch\nCopyright (C) 2019 Ahmed Masud <ahmed.masud@saf.ai>\nCopyright (C) 2022 OpenByte <development.openbyte@gmail.com>');
 const WEBVIEW2 = mitText('Copyright (c) 2021 Bill Avery');
 
 /**
