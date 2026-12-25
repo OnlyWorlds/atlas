@@ -66,7 +66,7 @@ jobs:
       - name: the planted faults the shell's tests must see
         if: ${{ !cancelled() }}
         working-directory: desktop
-        run: node scripts/plant-window.mjs --red MT-rust-for-ever
+        run: node scripts/plant-window.mjs --red MT-rust-for-ever TT-writes-rust
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: planted-rust, path: desktop/measurements/window-planted-windows.jsonl }
@@ -94,6 +94,10 @@ jobs:
       - working-directory: desktop
         if: ${{ !cancelled() }}
         run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts -g "M7:" --repeat-each=8
+      - working-directory: desktop
+        if: ${{ !cancelled() }}
+        env: { OW_SUITE_WRITES: '2500' }
+        run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts -g "M10:"
 
   faults:
     needs: build
@@ -103,7 +107,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: look, ids: 'MT-no-look TT-late-write' }
+          - { name: look, ids: 'MT-no-look TT-late-write TT-told-when-off' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
