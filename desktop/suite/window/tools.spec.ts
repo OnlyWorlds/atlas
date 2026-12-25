@@ -1884,80 +1884,55 @@ test('M4 and M5: a picture out of the folder, its size as the browser shows it; 
   expect(await pictureOf(page, good.png)).toMatchObject({ state: 'ok', w: 40, h: 30 });
 });
 
-// PROBE, for one run of this branch: with the policy wide open, which requests are not shown to the shell?
-const PROBED = process.env.OW_TOOLS_PROBE;
-async function probed(name: string): Promise<{ at: At; page: Page; log(): string[] }> {
-  const at = await start(name, { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
-  await at.open('salt');
-  let page: Page;
-  if (PROBED === 'lens') { await at.press('little-lens'); page = await at.lens(); await expect(worldName(page)).toHaveText('Saltmere Isles'); } else page = await mapperOn(at);
-  await takeAnyCertificate(page);
-  return { at, page, log: () => logLines(join(at.w.app.dataDir, 'navigation.log')) };
-}
-const probeSaid = (what: string, urls: string[], heard: string[], log: string[]) => console.log(`PROBE ${PROBED}, ${what}: ${urls.map((u) => `${u}${log.some((l) => l.startsWith('asked-') && l.endsWith('/?' + u)) ? '' : ' NOT ASKED'}${heard.includes('/?' + u) ? ' HEARD' : ''}`).join('; ')}`);
-
-test('PROBE: fetches around a new window', async () => {
-  test.skip(!PROBED, 'one run of the branch');
+// PROBE, for one run of this branch: the build as it is. What leaves after a new window was asked for, and with what?
+for (const who of ['mapper', 'little-lens']) test(`PROBE: with the real policy, after a new window, ${who}`, async () => {
+  test.skip(!process.env.OW_TOOLS_PROBE, 'one run of the branch');
   test.setTimeout(900_000);
-  const { page, log } = await probed('probe-window');
-  const l = await listener(true);
-  for (let round = 1; round <= 5; round++) for (const act of ['nothing', 'open', 'form', 'link']) {
-    const urls = await unpressed(page, async ({ site, act, tag }: Record<string, string>) => {
-      const all: string[] = [];
-      const ask = (n: string) => { all.push(`${tag}-${n}`); return fetch(`${site}/?${tag}-${n}`).catch(() => {}); };
-      const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-      const going = [ask('before')];
-      if (act === 'open') window.open(site + '/?NEW');
-      if (act === 'form') { const f = document.body.appendChild(document.createElement('form')); f.action = site + '/?NEW'; f.target = '_blank'; f.submit(); f.remove(); }
-      if (act === 'link') { const x = document.body.appendChild(document.createElement('a')); x.href = site + '/?NEW'; x.target = '_blank'; x.click(); x.remove(); }
-      for (const n of ['at-once-1', 'at-once-2', 'at-once-3', 'at-once-4']) going.push(ask(n));
-      for (const ms of [5, 15, 30, 50, 100, 300]) { await wait(ms); going.push(ask(`after-${ms}-more`)); }
-      await Promise.all(going);
-      await wait(300);
-      return all;
-    }, { site: l.site, act, tag: `${act}${round}` });
-    probeSaid(`${act}, round ${round}`, urls, l.heard.map((h) => h.url), log());
+  const at = await start(`probe-${who}`, { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press(who);
+  const page = who === 'mapper' ? await mapperOn(at) : await at.lens();
+  await takeAnyCertificate(page);
+  const heard: Array<{ url: string; headers: Record<string, unknown> }> = [];
+  const hear = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => {
+    heard.push({ url: req.url!, headers: req.headers });
+    res.writeHead(200, { 'Access-Control-Allow-Origin': '*', 'Set-Cookie': 'met=before; Secure; SameSite=None; Path=/' }).end('x');
+  };
+  const secure = createSecureServer(ownCertificate(), hear), plain = createServer(hear);
+  let connected = 0;
+  for (const s of [secure, plain]) { s.on('connection', () => { connected++; }); await new Promise<void>((r) => s.listen(0, '127.0.0.1', r)); }
+  const [https, http] = [secure, plain].map((s, i) => `${i ? 'http' : 'https'}://127.0.0.1:${(s.address() as { port: number }).port}`);
+  const count: Record<string, number> = {};
+  for (let round = 1; round <= 10; round++) for (const act of ['nothing', 'open', 'form', 'link', 'a link the person presses']) {
+    const from = heard.length;
+    await page.reload();
+    await sleep(1000);
+    if (act === 'a link the person presses') {
+      await page.evaluate((u) => { const x = document.body.appendChild(document.createElement('a')); x.id = 'out'; x.href = u; x.target = '_blank'; x.textContent = 'out'; x.style.cssText = 'position:fixed;left:0;top:0;z-index:9999'; }, https + '/?NEW');
+      await page.locator('#out').click();
+    }
+    await (act === 'a link the person presses' ? page.evaluate.bind(page) : (f: any, a: any) => unpressed(page, f, a))(async ({ https, http, act }: Record<string, string>) => {
+      if (act === 'open') window.open(https + '/?NEW');
+      if (act === 'form') { const f = document.body.appendChild(document.createElement('form')); f.action = https + '/?NEW'; f.target = '_blank'; f.submit(); f.remove(); }
+      if (act === 'link') { const x = document.body.appendChild(document.createElement('a')); x.href = https + '/?NEW'; x.target = '_blank'; x.click(); x.remove(); }
+      for (const site of [https, http]) {
+        void fetch(site + '/?FETCH').catch(() => {});
+        for (const n of ['', '-LATER']) {
+          const x = document.createElement('link'); x.rel = 'prefetch'; x.href = `${site}/?PREFETCH${n}`; document.head.appendChild(x);
+          await new Promise((r) => setTimeout(r, 300));
+        }
+      }
+      await new Promise((r) => setTimeout(r, 500));
+    }, { https, http, act });
+    for (const h of heard.slice(from)) { const k = `${act}: ${h.url} at ${String(h.headers.host).endsWith(https.split(':')[2]) ? 'https' : 'http'}`; count[k] = (count[k] ?? 0) + 1; }
   }
-  l.close();
-});
-
-for (const act of ['nothing', 'half a second', 'fetch', 'open', 'form', 'form in a new window', 'assign', 'video', 'script', 'style', 'frame', 'frame of words', 'boxed frame', 'object', 'socket', 'beacon', 'image', 'typeface', 'shared worker', 'worker', 'own worker', 'events', 'preconnect', 'reload']) test(`PROBE: a prefetch in a fresh app after ${act}`, async () => {
-  test.skip(!PROBED, 'one run of the branch');
-  const { page, log } = await probed('probe-prefetch');
-  const other = await listener(false), l = await listener(true);
-  const lines = (tag: string) => unpressed(page, async ({ act, tag, other, site }: Record<string, string>) => {
-    const put = (of: string, set: Record<string, string>) => { const x = document.createElement(of); for (const [k, v] of Object.entries(set)) x.setAttribute(k, v); document.body.appendChild(x); return x; };
-    const acting: Record<string, () => unknown> = {
-      'half a second': () => new Promise((r) => setTimeout(r, 500)),
-      fetch: () => fetch(other + '/?A').catch(() => {}),
-      open: () => { window.open(other + '/?A'); },
-      form: () => (put('form', { action: other + '/?A', method: 'post' }) as HTMLFormElement).submit(),
-      'form in a new window': () => (put('form', { action: other + '/?A', target: '_blank' }) as HTMLFormElement).submit(),
-      assign: () => location.assign(other + '/?A'),
-      video: () => { put('video', { src: other + '/?A', preload: 'auto' }); }, script: () => { put('script', { src: other + '/?A' }); }, style: () => { put('link', { rel: 'stylesheet', href: other + '/?A' }); },
-      frame: () => { put('iframe', { src: other + '/?A' }); }, 'frame of words': () => { put('iframe', { srcdoc: `<script src="${other}/?A"></script>` }); },
-      'boxed frame': () => { put('iframe', { sandbox: 'allow-scripts allow-top-navigation', srcdoc: `<meta http-equiv="refresh" content="0;url=${other}/?A">` }); },
-      object: () => { put('object', { data: other + '/?A' }); }, preconnect: () => { put('link', { rel: 'preconnect', href: other }); },
-      socket: () => { new WebSocket(other.replace('http', 'ws')); }, beacon: () => { navigator.sendBeacon(other + '/?A', 'x'); }, image: () => { new Image().src = other + '/?A'; },
-      typeface: () => { new FontFace('Far', `url(${other}/?A)`).load().catch(() => {}); }, 'shared worker': () => { new SharedWorker(other + '/?A'); }, worker: () => { new Worker(other + '/?A'); },
-      'own worker': () => { new Worker('/worker.js'); }, events: () => { const s = new EventSource(other + '/?A'); setTimeout(() => s.close(), 1000); },
-    };
-    if (tag === 'FIRST') { try { await acting[act]?.(); } catch { /* refused at once */ } }
-    const all: string[] = [];
-    const line = (n: string) => { const x = document.createElement('link'); x.rel = 'prefetch'; x.href = `${site}/?${tag}-${n}`; document.head.appendChild(x); all.push(`${tag}-${n}`); };
-    line('a');
-    line('b');
-    await new Promise((r) => setTimeout(r, 800));
-    line('later');
-    await new Promise((r) => setTimeout(r, 800));
-    return all;
-  }, { act, tag, other: other.site, site: l.site });
-  if (act === 'reload') { await page.reload(); await sleep(1500); }
-  const urls = await lines('FIRST');
-  await page.reload();
-  await sleep(1500);
-  urls.push(...await lines('RELOADED'));
-  probeSaid(`a prefetch after ${act}`, urls, l.heard.map((h) => h.url), log());
-  other.close();
-  l.close();
+  const log = logLines(join(at.w.app.dataDir, 'navigation.log')).filter((l) => l.startsWith('asked-')).map((l) => l.replace(https, 'https').replace(http, 'http'));
+  const asked: Record<string, number> = {};
+  for (const l of log) asked[l] = (asked[l] ?? 0) + 1;
+  console.log(`PROBE real, ${who}, ten rounds of each act: heard ${JSON.stringify(count)}; ${connected} connections; the shell was asked ${JSON.stringify(asked)}`);
+  const first = heard.find((h) => h.url.startsWith('/?PREFETCH')), last = heard.filter((h) => h.url.startsWith('/?PREFETCH')).at(-1);
+  if (first) console.log(`PROBE real, ${who}, what a prefetch carries: the first ${JSON.stringify(first)}, the last ${JSON.stringify(last)}`);
+  await page.evaluate((u) => new Promise<void>((r) => { const i = new Image(); i.onload = i.onerror = () => r(); i.src = u; }), https + '/PICTURE.png');
+  console.log(`PROBE real, ${who}, what a picture carries: ${JSON.stringify(heard.find((h) => h.url === '/PICTURE.png') ?? 'nothing heard')}`);
+  for (const s of [secure, plain]) { s.close(); s.closeAllConnections(); }
 });

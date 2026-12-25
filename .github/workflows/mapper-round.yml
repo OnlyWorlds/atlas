@@ -47,6 +47,7 @@ jobs:
           retention-days: 3
 
   rust:
+    if: false
     needs: build
     runs-on: windows-latest
     timeout-minutes: 45
@@ -84,6 +85,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { name: probe, probe: '1', specs: 'window/tools.spec.ts -g "PROBE"' }
           - { name: mapper, specs: 'window/tools.spec.ts -g "M[0-9].*:|older layout"' }
           - { name: tools, specs: 'window/tools.spec.ts --grep-invert "M[0-9].*:|older layout"' }
     steps:
@@ -101,7 +103,7 @@ jobs:
         working-directory: desktop
       - shell: bash
         working-directory: desktop
-        env: { OW_SUITE_CLOUD: '1' }
+        env: { OW_SUITE_CLOUD: '1', OW_TOOLS_PROBE: '${{ matrix.probe }}' }
         run: npx playwright test -c suite/playwright.window.config.ts ${{ matrix.specs }} 2>&1 | tee run.log; exit ${PIPESTATUS[0]}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -112,6 +114,7 @@ jobs:
             desktop/test-results
 
   faults:
+    if: false
     needs: build
     runs-on: windows-latest
     timeout-minutes: 60
@@ -119,10 +122,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: probe, ids: 'MT-probe' }
-          - { name: probe-at-once, ids: 'MT-probe-at-once' }
-          - { name: probe-lens, ids: 'MT-probe-lens' }
-          - { name: probe-lens-names, ids: 'MT-probe-lens-names' }
+          - { name: open, ids: 'MT-spatial+MT-web-open+MT-referrer+MT-any-tool+MT-plain' }
+          - { name: shut, ids: 'MT-picture-shut' }
+          - { name: held, ids: 'MT-policy-wide+MT-capability-wide' }
     env: { OW_SUITE_CLOUD: '1' }
     steps:
       - uses: actions/checkout@v4
