@@ -347,7 +347,7 @@ describe('REF_SECTION_SPLITS - Located here', () => {
     const here = renderLocatedHere(city)!;
     expect(names(here)).toBe(HERE_SHOWN); expect(here.querySelector('.atlas-refs-count')!.textContent).toBe('100');
     const more = here.querySelector<HTMLButtonElement>('.atlas-refs-more')!;
-    expect(more.textContent).toBe('and 88 more');
+    expect(more.textContent).toBe('Show 88 more');
     more.click();
     expect(names(here)).toBe(100); expect(here.querySelector('.atlas-refs-more')).toBeNull();
     expect(renderReferencedBy(city)!.querySelectorAll('.atlas-link-chip-name')).toHaveLength(100); // below, as ever, all of them

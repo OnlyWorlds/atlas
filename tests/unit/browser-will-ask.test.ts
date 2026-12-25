@@ -13,6 +13,8 @@ vi.mock('../../src/core/capabilities', async (orig) => ({
 
 import { ensureAtlasRoot, openAddWorldChooser } from '../../src/setup/world-doors';
 import { BROWSER_WILL_ASK } from '../../src/ui/directory-picker';
+import { renderStorageTab } from '../../src/middle/settings-storage';
+import { getState, patchSlice } from '../../src/core/state';
 
 const toasts = { info: vi.fn(), error: vi.fn(), success: vi.fn() } as never;
 afterEach(() => { document.body.innerHTML = ''; });
@@ -36,5 +38,16 @@ describe('before the browser asks about a folder', () => {
     expect(line.compareDocumentPosition(document.querySelector('[data-action="choose"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     document.querySelector<HTMLButtonElement>('[data-modal="home-folder"] [data-action="cancel"]')!.click();
     expect(await answered).toBe(false);
+  });
+
+  it('Settings says it beside every button that leads to a folder, set up or not', () => {
+    const was = getState().atlasRoot;
+    for (const root of [null, { folderName: 'OnlyWorlds' }]) {
+      patchSlice('atlasRoot', root as never);
+      const html = renderStorageTab(getState().registry);
+      expect(html).toContain('data-action="change-atlas-root"');
+      expect(html.split(BROWSER_WILL_ASK).length - 1, root ? 'a folder is set up' : 'none yet').toBe(1);
+    }
+    patchSlice('atlasRoot', was);
   });
 });

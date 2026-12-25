@@ -156,6 +156,7 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
             <button class="atlas-btn-entry" data-action="recover-atlas">Re-link OnlyWorlds folder</button>
           </div>
           <p class="atlas-welcome-hint"><button class="atlas-btn-link" data-action="setup-atlas">Or set up a different folder</button></p>
+          ${BROWSER_WILL_ASK && `<p class="atlas-welcome-hint">${BROWSER_WILL_ASK}</p>`}
         </div>
       `;
       // The second door (Titus): after a storage clear this screen

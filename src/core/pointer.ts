@@ -22,6 +22,11 @@ export function isHeldFinger(e: Event | undefined): boolean {
   return isCoarsePointer();
 }
 
+/** Said once a Pin stands on the map: a finger that only swipes it moves the map, so it says here how one is moved. */
+export function pinPlacedLine(): string {
+  return forPointer('Pin placed', 'Pin placed. To move it, hold it until a ring shows.');
+}
+
 /** The mouse line, or the touch line on a touch screen. */
 export function forPointer<T>(mouse: T, touch: T): T {
   return isCoarsePointer() ? touch : mouse;
