@@ -51,16 +51,17 @@
   const LOOK_AFTER = [2_000, 8_000, HELD_MS + 1_000];
   /** The answer being looked at again: once each, so that nothing which stays held keeps the disk busy. */
   let missing = { key: null, timer: 0 };
+  /** Whether this tool's tab is on, by the shell's word: a hidden view is told nothing by the browser (`visibilityState`
+   *  stays `visible` in WebView2), so its own timers would go on reading. */
+  let on = true;
   const lookLater = (a) => {
     const key = a.state === 'unreadable' || !whole(a) ? keyOf(a) : null;
     if (key !== null && key === missing.key) return;
     clearTimeout(missing.timer);
     const mine = missing = { key, timer: 0 };
-    if (key === null) return;
+    if (key === null || !on) return;
     const wait = (n) => {
       mine.timer = setTimeout(() => {
-        // not on: nothing is read, and the tab's next press looks and begins this anew
-        if (document.visibilityState === 'hidden') { missing = { key: null, timer: 0 }; return; }
         if (n + 1 < LOOK_AFTER.length) wait(n + 1);
         void look();
       }, LOOK_AFTER[n] - (LOOK_AFTER[n - 1] ?? 0));
@@ -121,7 +122,9 @@
 
   const define = (name, value) => Object.defineProperty(window, name, { value, writable: false, configurable: false, enumerable: false });
   define('owHost', Object.freeze({ world, onLook(cb) { if (typeof cb === 'function') onLook = cb; }, ...(PICTURES ? { picture } : {}) }));
-  define('__owToolLook', () => { void look(); });
+  define('__owToolLook', () => { on = true; void look(); });
+  // the tab's next press looks, and begins the looking again anew
+  define('__owToolOff', () => { on = false; clearTimeout(missing.timer); missing = { key: null, timer: 0 }; });
   define('__owFocusBack', () => {
     const el = lastFocus && lastFocus.isConnected ? lastFocus : document.querySelector('button, a[href], input, [tabindex]:not([tabindex="-1"])');
     if (el && typeof el.focus === 'function') el.focus();

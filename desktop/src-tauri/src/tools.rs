@@ -286,6 +286,8 @@ fn on_main(app: &AppHandle, press: u64, f: impl FnOnce(&AppHandle) + Send + 'sta
 fn hide_tools(app: &AppHandle, but: Option<&'static Tool>) {
     for (v, _) in views(app) {
         if but.map(Tool::label).as_deref() != Some(v.label()) {
+            // told as well: its page can't see that it is hidden, and would go on looking at the folder by itself
+            let _ = v.eval("window.__owToolOff && window.__owToolOff()");
             let _ = v.hide();
         }
     }

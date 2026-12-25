@@ -22,7 +22,6 @@ function packed(f: Folder): ArrayBuffer {
 }
 
 interface Asked { world: number; stamp: number }
-let shown: 'visible' | 'hidden';
 
 /** The script in a window of its own with a tool that reads whenever it is called back, as Little Lens and the mapper do. */
 async function tool(folder: Folder) {
@@ -34,19 +33,20 @@ async function tool(folder: Folder) {
   };
   const page: any = { __TAURI_INTERNALS__: { invoke }, addEventListener() {} };
   page.top = page;
-  const doc = { addEventListener() {}, get visibilityState() { return shown; } };
+  // as in WebView2: a hidden view's page is told nothing of it
+  const doc = { addEventListener() {}, visibilityState: 'visible' };
   new Function('window', 'document', SCRIPT)(page, doc);
   let last: any = null;
   const read = async () => { last = await page.owHost.world(); };
   page.owHost.onLook(() => void read());
   void read();
   await vi.advanceTimersByTimeAsync(0);
-  return { asked, last: () => last, look: async () => { page.__owToolLook(); await vi.advanceTimersByTimeAsync(0); } };
+  return { asked, last: () => last, off: () => page.__owToolOff(), look: async () => { page.__owToolLook(); await vi.advanceTimersByTimeAsync(0); } };
 }
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const folder = (over: Partial<Folder> = {}): Folder => ({ state: 'open', stamp: 's1', held: [], unlisted: [], ...over });
 
-beforeEach(() => { vi.useFakeTimers(); shown = 'visible'; });
+beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('a tool in a tab looks again by itself', () => {
@@ -111,14 +111,25 @@ describe('a tool in a tab looks again by itself', () => {
   it('one that is not on asks for nothing, and begins again when its tab is pressed', async () => {
     const f = folder({ held: ['elements/pin/a.json'] });
     const t = await tool(f);
-    shown = 'hidden';
+    t.off();
     await pass(3_600_000);
     expect(t.asked).toEqual({ world: 1, stamp: 0 });
-    shown = 'visible';
     await t.look();
     expect(t.asked.world).toBe(2);
     f.held = [];
     await pass(2_100);
     expect(t.last().files[1].bytes).not.toBeNull();
+  });
+
+  it('its tab left while an answer is on its way: that answer begins nothing', async () => {
+    const f = folder({ held: ['elements/pin/a.json'] });
+    const t = await tool(f);
+    f.stamp = 's2';
+    const looked = t.look();
+    t.off();
+    await looked;
+    const { world, stamp } = t.asked;
+    await pass(3_600_000);
+    expect(t.asked).toEqual({ world, stamp });
   });
 });
