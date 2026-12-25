@@ -9,24 +9,18 @@ jobs:
   contacts:
     runs-on: windows-latest
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { hears: [listener, table] } }
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh
         run: rustc --version; rustc -O --edition 2021 -o probe.exe .github/links-round/probe.rs
-      - name: port 445 is let go by this machine's own file sharing
-        if: matrix.hears == 'listener'
+      - name: an address of its own for each case
         shell: pwsh
         run: |
-          Set-Service LanmanServer -StartupType Disabled
-          Stop-Service LanmanServer -Force
-          foreach ($d in 'srv2', 'srvnet') { sc.exe stop $d | Out-Null }
-          foreach ($i in 1..30) { if ((sc.exe query srvnet) -match 'STOPPED') { break }; Start-Sleep 1 }
-          "waited $i s"; sc.exe query srvnet; sc.exe enumdepend srvnet
-          Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 445, 139 | Format-Table
-          fsutil behavior query SymlinkEvaluation
-          exit 0
-      - run: .\probe.exe contacts ${{ matrix.hears }}
+          netsh interface ipv4 set interface "Loopback Pseudo-Interface 1" dadtransmits=0
+          foreach ($f in (0..14) + 99) { foreach ($r in 1..20) { netsh interface ipv4 add address "Loopback Pseudo-Interface 1" 10.200.$f.$r 255.255.255.255 | Out-Null } }
+          (Get-NetIPAddress -AddressFamily IPv4 | Where-Object IPAddress -like '10.200.*').Count
+          Start-Sleep 3
+      - run: .\probe.exe contacts table
         shell: pwsh
   shapes:
     runs-on: windows-latest

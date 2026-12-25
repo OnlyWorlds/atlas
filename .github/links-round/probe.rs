@@ -1,5 +1,6 @@
 // What Windows does on each road when a link to another computer lies on it. One file, no crates.
-// A listener stands on port 445, and each case has an address of its own (127.x.y.z), so what is heard names its case.
+// Each case has an address of its own, given to this machine beforehand, and its file sharing answers there: so the
+// list of connections says which cases reached it. (Port 445 is not let go to a listener on a runner.)
 use std::collections::BTreeMap;
 use std::ffi::c_void;
 use std::fs;
@@ -241,11 +242,15 @@ fn contacts() {
     let base = std::env::temp_dir().canonicalize().unwrap().join("ow-links-probe");
     let base = PathBuf::from(base.to_string_lossy().trim_start_matches(r"\\?\").to_string());
     fs::create_dir_all(&base).unwrap();
-    // the control: the listener hears a path that names the computer outright
-    let from = Instant::now();
-    let r = said(fs::metadata(r"\\127.200.0.1\share\x"));
-    std::thread::sleep(Duration::from_millis(1200));
-    println!("control: metadata of \\\\127.200.0.1\\share\\x: {r}, {:?}, heard {:?}", from.elapsed(), heard.lock().unwrap().get(&Ipv4Addr::new(127, 200, 0, 1)));
+    // the control: a path that names the computer outright is heard
+    for ip in [Ipv4Addr::new(10, 200, 99, 1), Ipv4Addr::LOCALHOST] {
+        let from = Instant::now();
+        let early = heard.lock().unwrap().contains_key(&ip);
+        let r = said(fs::metadata(format!(r"\\{ip}\share\x")));
+        let took = from.elapsed();
+        std::thread::sleep(Duration::from_millis(1200));
+        println!("control: metadata of {ip}: {r}, {took:?}, heard before {early}, after {:?}", heard.lock().unwrap().get(&ip));
+    }
     let (forms, roads) = (forms(), roads());
     let rows: Vec<_> = forms.iter().enumerate().map(|(fi, (form, _, make))| {
         let (make, base, heard) = (*make, base.clone(), heard.clone());
@@ -254,7 +259,7 @@ fn contacts() {
         std::thread::spawn(move || {
             let mut out = vec![];
             for (ri, (_, road)) in roads.iter().enumerate() {
-                let ip = Ipv4Addr::new(127, 100 + fi as u8, ri as u8, 7);
+                let ip = Ipv4Addr::new(10, 200, fi as u8, 1 + ri as u8);
                 let d = base.join(format!("{fi}-{ri}"));
                 fs::create_dir_all(&d).unwrap();
                 let at = d.join("far");
