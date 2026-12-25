@@ -2,7 +2,8 @@
  * The shell's own script in a tool's view, before the tool's code runs, on the tool's own origin and
  * in its main frame only:
  * - window.owHost, the one thing the tool sees of the app: `world()` answers the folder world Atlas
- *   has open, `onLook(cb)` calls back when another answer would be given now. A tool with no owHost
+ *   has open (`unlisted`: the folders of it that are there and could not be listed, when there are any),
+ *   `onLook(cb)` calls back when another answer would be given now. A tool with no owHost
  *   is the web tool it was. The mapper's has one thing more, `picture(world, id)`: the picture that a
  *   Map keeps in the folder. In any other tool there is no such name;
  * - F6, which goes to the app's page, and the focus it gives back here.
@@ -30,11 +31,11 @@
 
   // ---- the open world ----
   const keyOf = (a) => JSON.stringify([a.state, a.world ?? null, a.stamp ?? null]);
-  /** Whether every file came with its bytes. A file let go again leaves the stamp as it was, so an answer
-   *  with one missing is read again at the next look, until it was read three times and the first of them is
+  /** Whether every file came with its bytes and every folder could be listed. A file let go again leaves the stamp
+   *  as it was, so an answer with one missing is read again at the next look, until it was read three times and the first of them is
    *  a minute old: a file held for a while comes in, and one that can never be read does not make every look
    *  read the whole world for ever. */
-  const whole = (a) => !a.files || a.files.every((f) => f.bytes);
+  const whole = (a) => !a.unlisted?.length && (!a.files || a.files.every((f) => f.bytes));
   const READINGS = 3;
   const HELD_MS = 60_000;
   /** The readings one after another that ended with this stamp and a file missing, and when the first did. */
@@ -54,7 +55,7 @@
     const n = new DataView(buf).getUint32(0, true);
     return { said: JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), body: 4 + n };
   };
-  /** The header, then each file's own bytes; a file another program holds has none. */
+  /** The header as it came, `unlisted` with it, then each file's own bytes; a file another program holds has none. */
   const unpack = (buf) => {
     const { said: { files, ...head }, body } = opened(buf);
     if (!files) return head;

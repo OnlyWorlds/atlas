@@ -84,7 +84,7 @@ PLANTS.push(
   { id: 'TT-no-way-out', check: 'T10', says: 'a tool refused the command F6 goes by', file: 'src-tauri/capabilities/tools.json', find: '    "allow-tool-stamp",\n    "allow-tool-focus-out"\n', put: '    "allow-tool-stamp"\n', spec: 'tools', grep: 'T10: F6' },
   { id: 'TT-rust', check: 'the shell\'s own tests', says: 'a world.json that leads elsewhere followed, elements/ let into the folders kept back, no bound on a file, a link to this computer\'s numbers let out, a command taken from any page, a view\'s end that takes the next one\'s place, one given up while it is made kept, a file refused for its name\'s case, a service worker served', file: FOLDER_WORLD,
     find: '        if !leads_to_itself(world) {\n            return None;\n        }\n', put: '',
-    also: [{ file: FOLDER_WORLD, find: ' && !in_another_part(folder, p, own)', put: '' }, { file: FOLDER_WORLD, find: '    if len > most {', put: '    if false {' }, { file: FOLDER_WORLD, find: '    if b.len() as u64 > most {', put: '    if false {' },
+    also: [{ file: FOLDER_WORLD, find: ' && !in_another_part(folder, &p, own)', put: '' }, { file: FOLDER_WORLD, find: '    if len > most {', put: '    if false {' }, { file: FOLDER_WORLD, find: '    if b.len() as u64 > most {', put: '    if false {' },
       { file: TOOLS, find: '        url::Host::Ipv4(a) => v4(a),', put: '        url::Host::Ipv4(_) => false,' }, { file: TOOLS, find: '    let Some(origin) = origin else { return true };\n', put: '    let Some(origin) = origin else { return true };\n    if origin.len() > 0 { return true; }\n' },
       { file: TOOLS, find: '        if self.made.get(t.id.as_str()).is_some_and(|m| m.0 == making) {\n            self.made.remove', put: '        if making > 0 {\n            self.made.remove' }, { file: TOOLS, find: ' && !self.given_up.contains(&making);', put: ';' },
       { file: FOLDER_WORLD, find: 'within(&to, p) && within(p, &to)', put: 'to == p' }, { file: TOOLS, find: 'headers.contains_key("Service-Worker")', put: 'headers.contains_key("Not-That")' }],
@@ -103,6 +103,18 @@ const WIDE = `"default-src * data: blob: 'unsafe-inline'; connect-src http: http
 const PICTURES_PASS = '            "https" if picture && self.shows_pictures() => true,\n';
 const ANY_TOOL = { file: 'src-tauri/capabilities/tool-mapper.json', find: '    "tool-mapper"\n', put: '    "tool-*"\n' };
 const PLAIN = { file: MAP_PICTURE, find: "    valid_child_name(name) && !name.starts_with('.')\n", put: '    !name.is_empty() || valid_child_name(name)\n' };
+// Windows hides a cloud drive's marks from a program unless it asks to be shown them, so in the app a marked file is as
+// any other. Asked for here, at the start: what a listing costs then, and with each file's road walked as well.
+const MARKS_SHOWN = { file: 'src-tauri/src/main.rs', find: 'fn main() {\n', put: `fn main() {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
+        let set = GetProcAddress(GetModuleHandleA(b"ntdll.dll\\0".as_ptr()), b"RtlSetProcessPlaceholderCompatibilityMode\\0".as_ptr()).expect("the call");
+        let set: unsafe extern "system" fn(i8) -> i8 = std::mem::transmute(set);
+        set(2);
+    }
+` };
+const NOT_WALKED = { file: FOLDER_WORLD, find: '    if link_at(p)?.is_none() {\n        return asked(p);\n    }\n', put: '' };
 // ---- the mapper's own road (tools.spec.ts, its last part) ----
 PLANTS.push(
   { id: 'MT-spatial', check: 'M1', says: 'spatial/ left out of what a tool is given', file: FOLDER_WORLD, find: 'const LAYOUTS: [&str; 2] = ["elements", "spatial"];', put: 'const LAYOUTS: [&str; 1] = ["elements"];', spec: 'tools', grep: 'M1: what a tool is given' },
@@ -110,7 +122,7 @@ PLANTS.push(
     also: [{ file: TOOLS, find: PICTURES_PASS, put: '            "https" | "http" if self.shows_pictures() => true,\n' }], spec: 'tools', grep: 'M2: from the mapper' },
   // the policy out, sockets aside: the shell's own 403 is tried alone, with no new window and but for a sandboxed frame's navigation
   { id: 'MT-policy-wide', check: 'M2', says: 'the mapper\'s policy wide open, the shell\'s own refusal still there', file: TOOLS, find: MAPPER_POLICY, put: `const MAPPER_CSP: &str = ${WIDE}`, holds: true, env: { OW_TOOLS_POLICY_WIDE: '1' }, spec: 'tools', grep: 'M2: from the mapper' },
-  { id: 'MT-window', check: 'M2', says: 'the mapper\'s policy wide open, a new window asked for before a fetch', file: TOOLS, find: MAPPER_POLICY, put: `const MAPPER_CSP: &str = ${WIDE}`, spec: 'tools', grep: 'new window, in the mapper' },
+  { id: 'MT-window', check: 'M2', says: 'the mapper\'s policy wide open, a new window asked for before a fetch', file: TOOLS, find: MAPPER_POLICY, put: `const MAPPER_CSP: &str = ${WIDE}`, spec: 'tools', grep: 'new window, in the mapper.s place' },
   { id: 'MT-window-lens-rule', check: 'M2', says: 'Little Lens\'s policy wide open: its browser finds no address', file: TOOLS, find: LENS_POLICY, put: `const TOOL_CSP: &str = ${WIDE}`, holds: true, spec: 'tools', grep: 'new window, in Little Lens' },
   { id: 'MT-window-lens', check: 'M2', says: 'Little Lens\'s policy wide open, and its browser looks addresses up', file: TOOLS, find: LENS_POLICY, put: `const TOOL_CSP: &str = ${WIDE}`, also: [{ file: 'src-tauri/src/shell.rs', find: 'format!("{BROWSER_ARGS} --host-resolver-rules=\\"MAP * ~NOTFOUND\\"")', put: 'BROWSER_ARGS.to_string()' }], spec: 'tools', grep: 'new window, in Little Lens' },
   { id: 'MT-picture-shut', check: 'M2', says: 'no request of the mapper\'s let through, a picture\'s neither', file: TOOLS, find: PICTURES_PASS, put: '', spec: 'tools', grep: 'M2: a picture at an https' },
@@ -118,12 +130,37 @@ PLANTS.push(
   { id: 'MT-any-tool', check: 'M3', says: 'a Map\'s picture answered to any tool', file: TOOLS, find: '    if !tool_only(&webview)?.shows_pictures() {', put: '    if tool_only(&webview).is_err() {', also: [ANY_TOOL], spec: 'tools', grep: 'M3: a Map' },
   { id: 'MT-capability-wide', check: 'M3', says: 'the mapper\'s capability given to every tool, the command\'s own refusal still there', ...ANY_TOOL, holds: true, spec: 'tools', grep: 'M3: a Map' },
   { id: 'MT-plain', check: 'M4', says: 'a name out of the folder joined to a path whatever it is', ...PLAIN, spec: 'tools', grep: 'M4 and M5' },
+  // the mapper's own page
+  { id: 'MT-picture-word', check: 'M6', says: 'a Map\'s picture in the folder never found', file: MAP_PICTURE, find: '["id", "type", "image_media_id"]', put: '["id", "type", "image_media"]', spec: 'tools', grep: 'M6: a Map' },
+  { id: 'TT-late-write', check: 'a write that lands late', says: 'nothing told of what Atlas writes while a tool is on', file: TOOLS, find: '        if c.on.is_none() || !is_of_the_world(what) {', put: '        if true || c.on.is_none() || !is_of_the_world(what) {', spec: 'tools', grep: 'what Atlas writes after' },
+  { id: 'TT-told-when-off', check: 'a write that lands late', says: 'a tool told of Atlas\'s writes while Atlas\'s own tab is on', file: TOOLS, find: '        if c.on.is_none() || !is_of_the_world(what) {', put: '        if !is_of_the_world(what) {', also: [{ file: TOOLS, find: '        look_again(&app);\n    });\n}\n', put: '        for t in tools() { look(&app, t); }\n    });\n}\n' }], spec: 'tools', grep: 'what Atlas writes after' },
+  { id: 'TT-removed-unsaid', check: 'an element deleted in Atlas', says: 'nothing told of a file that Atlas removed', file: 'src-tauri/src/fsops.rs', find: '    crate::tools::atlas_wrote(&app, &gone);\n', put: '    let _ = (&app, &gone);\n', spec: 'tools', grep: 'what Atlas writes after' },
+  { id: 'MT-rust-shut', check: 'a link nobody may look at, or whose place nobody may open: the shell\'s own tests', says: 'the refused look taken for no link, and the refused place for a folder that could not be listed', file: FOLDER_WORLD, find: ' => Err(Not::Reached),\n        Err(_) => Ok(None),', put: ' => Ok(None),\n        Err(_) => Ok(None),',
+    also: [{ file: FOLDER_WORLD, find: 'if why == Not::Reached && matches!(link_at(&p), Ok(Some(_)))', put: 'if false && matches!(link_at(&p), Ok(Some(_)))' }],
+    cargo: ['a_link_that_refuses_the_look', 'a_link_to_a_place_nobody_may_open'] },
+  { id: 'TT-writes-rust', check: 'a long run of writes: the shell\'s own tests', says: 'a look each second for as long as the writes go on', file: TOOLS, find: '        let by = 1u32 << self.looks.min(8);', put: '        let by = 1u32 << self.looks.min(0);', cargo: ['a_long_run_of_writes'] },
+  { id: 'MT-no-look', check: 'M7', says: 'a tool never told to look again, at its tab\'s press or at any other moment', file: TOOLS, find: '        let _ = v.eval("window.__owToolLook && window.__owToolLook()");', put: '        let _ = v;', spec: 'tools', grep: 'M7: a Pin moved' },
   { id: 'MT-rust', check: 'M4, M5: the shell\'s own tests', says: 'a name out of the folder joined whatever it is, no bound on the pixels, a link followed wherever it leads, a Map known by its folder and not its own word, a linked spatial/ let into the world\'s other folders, any request of the mapper\'s let through', ...PLAIN,
     also: [{ file: MAP_PICTURE, find: 'u64::from(w) * u64::from(h) <= MOST_PIXELS', put: 'u64::from(w) * u64::from(h) < u64::MAX' }, { file: MAP_PICTURE, find: 'said.unwrap_or(folder) == "map"', put: 'said.map_or(folder, |_| folder) == "map"' },
-      { file: FOLDER_WORLD, find: '.filter(|to| plainly_inside(root, to))?;', put: '?;' }, { file: FOLDER_WORLD, find: ' && !in_another_part(folder, p, own)', put: '' }, { file: TOOLS, find: '"https" if picture && self.shows_pictures()', put: '"https" if self.shows_pictures()' }],
+      { file: FOLDER_WORLD, find: '        if !plainly_inside(root, &to) {', put: '        if false {' }, { file: FOLDER_WORLD, find: ' && !in_another_part(folder, &p, own)', put: '' }, { file: TOOLS, find: '"https" if picture && self.shows_pictures()', put: '"https" if self.shows_pictures()' }],
     cargo: ['a_name_that_is_a_road_elsewhere', 'a_picture_of_another_kind_or_too_large', 'a_map_is_found_as_the_sdk', 'a_linked_spatial_follows', 'a_link_that_leaves_media', 'a_tool_asks_for_its_own_files'] },
-  { id: 'MT-rust-far', check: 'a link to another computer: the shell\'s own tests', says: 'Windows asked where such a link leads', file: FOLDER_WORLD, find: '        if on_another_computer(home, &next) {', put: '        if false && on_another_computer(home, &next) {',
+  { id: 'MT-rust-far', check: 'a link to another computer: the shell\'s own tests', says: 'Windows asked where such a link leads', file: FOLDER_WORLD, find: ' || on_another_computer(home, &next) {', put: ' || false && on_another_computer(home, &next) {',
     cargo: ['a_link_to_another_computer_is_refused', 'a_picture_on_another_computer_is_refused'] },
+  { id: 'MT-rust-raw', check: 'a link to another computer: the shell\'s own tests', says: 'a link in the system\'s own words taken for one on this computer', file: FOLDER_WORLD, find: '        if in_the_systems_words(&says) || ', put: '        let _ = (&says, in_the_systems_words);\n        if ',
+    cargo: ['a_link_to_another_computer_is_refused'] },
+  { id: 'MT-rust-walk', check: 'a listing: the shell\'s own tests', says: 'the road to each marked file walked from the drive\'s root', ...NOT_WALKED,
+    cargo: ['an_entry_that_is_no_link_is_looked_at_once'] },
+  { id: 'MT-rust-unlisted', check: 'a folder that cannot be listed: the shell\'s own tests', says: 'its name left out of the stamp, and no second try', file: FOLDER_WORLD, find: '        ("unlisted", folder).hash(&mut h);\n', put: '        let _ = folder;\n',
+    also: [{ file: FOLDER_WORLD, find: '    wait();\n    list_once(w)\n', put: '    Some(once)\n' }],
+    cargo: ['a_folder_deleted_after_it_could_not_be_listed', 'a_folder_refused_for_a_moment'] },
+  { id: 'MT-rust-for-ever', check: 'a folder that cannot be listed: the shell\'s own tests', says: 'a listing that broke off asked on and on', file: FOLDER_WORLD, find: '            Err(_) => return (out, true),\n', put: '            Err(_) => {}\n',
+    cargo: ['a_listing_that_breaks_off_ends_there'] },
+  { id: 'MT-rust-unnamed', check: 'a folder that cannot be listed: the shell\'s own tests', says: 'passed over with no word', file: FOLDER_WORLD, find: '                    if Not::from(e) == Not::Reached {', put: '                    if false && Not::from(e) == Not::Reached {',
+    cargo: ['a_folder_that_cannot_be_listed_is_named'] },
+  { id: 'MT-unlisted', check: 'a folder that cannot be listed', says: 'an answer with a folder missing taken as the last word', file: 'bridge/tool.js', find: '!a.unlisted?.length && ', put: '', spec: 'tools', grep: 'cannot be listed' },
+  { id: 'MT-unlisted-unnamed', check: 'a folder that cannot be listed', says: 'the folder not named in the answer', file: FOLDER_WORLD, find: '    if !listing.unlisted.is_empty() {', put: '    if false {', spec: 'tools', grep: 'cannot be listed' },
+  { id: 'MT-marks-shown', check: 'a listing', says: 'a cloud drive\'s marks shown to the app: the time is in the row', ...MARKS_SHOWN, holds: true, env: { OW_SUITE_CLOUD: '1' }, spec: 'tools', grep: 'cloud drive' },
+  { id: 'MT-marks-walked', check: 'a listing', says: 'a cloud drive\'s marks shown to the app, and the road to each marked file walked: the time is in the row', ...MARKS_SHOWN, also: [NOT_WALKED], holds: true, env: { OW_SUITE_CLOUD: '1' }, spec: 'tools', grep: 'cloud drive' },
   { id: 'MT-rust-read', check: 'a stranger\'s files: the shell\'s own tests', says: 'a file built whole before a field of it is read, one empty or held for a moment not read again, a PNG\'s own word on its side passed over', file: FOLDER_WORLD,
     find: '    let mut json = serde_json::Deserializer::from_str(text);\n', put: '    let _: Value = serde_json::from_str(text).ok()?;\n    let mut json = serde_json::Deserializer::from_str(text);\n',
     also: [{ file: FOLDER_WORLD, find: '            wait();\n            read_up_to(p, most)\n', put: '            read_up_to(p, most)\n' }, { file: MAP_PICTURE, find: 'let on_its_side = b.get(i + 8..end)', put: 'let on_its_side = b.get(i..i)' }],
@@ -163,7 +200,7 @@ function check(p) {
 }
 /** What a run says of its cases, and of the first thing each expected. */
 function said(r) {
-  const lines = (r.stdout + r.stderr).split(/\r?\n/).filter((l) => /✓|✘|passed|failed|^\s+Error:|Expected|Received|^the /.test(l));
+  const lines = (r.stdout + r.stderr).split(/\r?\n/).filter((l) => /✓|✘|passed|failed|^\s+Error:|Expected|Received|^the |^a listing of /.test(l));
   return lines.slice(0, 12).map((l) => l.trim().slice(0, 600)).join(' | ');
 }
 
