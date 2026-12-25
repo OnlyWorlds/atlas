@@ -72,6 +72,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'On a touch screen, with the first one you put down: hold it until a ring shows, then slide it.',
         tags: ['maps'],
       },
+      {
+        id: 'example-page-fits-a-phone',
+        title: 'The example page fits a phone',
+        body: 'Its cards ran past the right edge of a narrow screen, and their longer lines were cut off there.',
+        tags: ['pages'],
+      },
     ],
   },
   {
