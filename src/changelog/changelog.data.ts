@@ -56,6 +56,37 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.140.0',
+    date: '2026-12-25',
+    theme: 'Maps in the app',
+    entries: [
+      {
+        id: 'mapper-tab-in-the-app',
+        title: 'The desktop app has a third tab, Mapper',
+        body: 'On Windows: look around the Maps in your folder, flat or in 3D, with their pictures, Pins and Zones. And a change you make in Atlas a moment before you turn to another tab now shows there every time.',
+        tags: ['desktop', 'maps'],
+      },
+      {
+        id: 'pin-placed-says-how',
+        title: 'On a touch screen, a Pin just placed says how to move it',
+        body: 'Hold it until a ring shows, then slide it. Keep holding without sliding, and you see who is at that Location. Help on a map says both.',
+        tags: ['maps'],
+      },
+      {
+        id: 'browser-will-ask-everywhere',
+        title: 'Every way to pick a folder says that your browser will ask',
+        body: 'Settings, Welcome back and the small folder sign beside your worlds say it too now: the browser will ask whether Atlas may edit files in the folder you pick, and Allow is how it saves your world.',
+        tags: ['worlds'],
+      },
+      {
+        id: 'licences-in-the-build',
+        title: 'The licences of what Atlas is made with',
+        body: 'Settings, under About, links the licences of the code and fonts Atlas uses, each with its full text. The desktop app carries a second list for the program around Atlas, and both open offline there.',
+        tags: ['settings'],
+      },
+    ],
+  },
+  {
     version: '1.139.1',
     date: '2026-12-25',
     theme: 'Before the browser asks',
@@ -75,20 +106,20 @@ export const CHANGELOG: ChangelogRelease[] = [
     entries: [
       {
         id: 'hold-to-move-a-pin',
-        title: 'On a touch screen, a swipe moves the map and never a pin',
-        body: 'A finger is broad, and a swipe begun beside a pin could take the pin along and leave it somewhere else. A swipe moves the map now, wherever it begins. To move a pin, hold it until a ring shows around it, then slide it.',
+        title: 'On a touch screen, a swipe moves the map and never a Pin',
+        body: 'A finger is broad, and a swipe begun beside a Pin could take the Pin along and leave it somewhere else. A swipe moves the map now, wherever it begins. To move a Pin, hold it until a ring shows around it, then slide it.',
         tags: ['maps', 'fix'],
       },
       {
         id: 'pin-pressed-in-the-glide',
-        title: 'A pin pressed while the map still glides is the pin that opens',
-        body: 'Flick a map and press a pin before it has come to rest, and on a busy page its neighbour could open. The press counts where your finger or the mouse came down now.',
+        title: 'A Pin pressed while the map still glides is the Pin that opens',
+        body: 'Flick a map and press a Pin before it has come to rest, and on a busy page its neighbour could open. The press counts where your finger or the mouse came down now.',
         tags: ['maps', 'fix'],
       },
       {
         id: 'located-here-first',
         title: 'Who is at a Location stands at the top of its page',
-        body: 'Open a house, and the Characters, Creatures and Objects that are there come before its fields. They stood at the foot, below every empty field. A city shows its first twelve names and the rest at a press.',
+        body: 'Open a house, and the Characters, Creatures and Objects that are there come before its fields. They stood at the foot, below every empty field. A city shows the first twelve of each kind, and the rest at a press.',
         tags: ['editor'],
       },
       {

@@ -97,6 +97,7 @@ function renderStorageDeviceSection(): string {
   const state = getState();
   const ar = state.atlasRoot;
   const recoverable = state.atlasRootRecoverable;
+  const browserAsks = BROWSER_WILL_ASK && `<p class="atlas-settings-hint-sub">${BROWSER_WILL_ASK}</p>`;
   return `
     <section class="atlas-settings-section">
       <h3>On this device</h3>
@@ -107,19 +108,21 @@ function renderStorageDeviceSection(): string {
           </dl>
           <div class="atlas-settings-actions">
             <button class="atlas-btn-ghost" data-action="change-atlas-root">Change folder</button>
-          </div>`
+          </div>
+          ${browserAsks}`
         : recoverable
           ? `<p>A previous OnlyWorlds folder can be re-linked: <code>${escapeText(recoverable.folderName)}</code>.</p>
              <div class="atlas-settings-actions">
                <button class="atlas-btn-primary" data-action="recover-atlas-root">Re-link folder</button>
              </div>
-             <p class="atlas-settings-hint-sub"><button class="atlas-btn-link" data-action="change-atlas-root">Or set up a different folder</button></p>`
+             <p class="atlas-settings-hint-sub"><button class="atlas-btn-link" data-action="change-atlas-root">Or set up a different folder</button></p>
+             ${browserAsks}`
           : hasFolderMode()
             ? `<p>Not set up yet.</p>
              <div class="atlas-settings-actions">
                <button class="atlas-btn-primary" data-action="change-atlas-root">Set up OnlyWorlds folder</button>
              </div>
-             ${BROWSER_WILL_ASK && `<p class="atlas-settings-hint-sub">${BROWSER_WILL_ASK}</p>`}`
+             ${browserAsks}`
             : `<p>Keeping worlds in a folder on your drive needs a desktop Chromium browser: Chrome, Edge or Brave.</p>`}
     </section>
     ${showBrowserStorageSection() ? renderBrowserStorageSection() : ''}

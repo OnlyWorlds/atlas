@@ -60,6 +60,7 @@ import { isTourFlagActive } from '../tour/tour-flag';
 import { loadWorldStyles, resetWorldStyles } from '../core/world-styles-state';
 import { loadMutedTypes } from '../core/type-mutes';
 import { flushBeforeLeavingWorld } from '../core/leave-flush';
+import { BROWSER_WILL_ASK } from '../ui/directory-picker';
 
 /**
  * Guided tour running. The tour OWNS the sidebar while it runs, whether or
@@ -133,7 +134,7 @@ export function mountWorldsBody(mount: WorldsBodyMount): () => void {
       // would otherwise read the glyphs' ligature text ("add folder_open").
       const icons = state.registry.worlds_add_icons === false ? '' : `<div class="atlas-worlds-add-icons">
         ${addIconButton('create-local', newWorldGlyph(), hasFolderMode() ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('add.createFolder') : 'Create a world: in a folder on your drive or in this browser') : (import.meta.env.VITE_ATLAS_SHELL ? appWords('add.createInside') : 'Create a world: kept in this browser'))}
-        ${hasFolderMode() ? addIconButton('open-folder', 'folder_open', 'Open a world folder you already have. It opens where it is; nothing is copied.') : ''}
+        ${hasFolderMode() ? addIconButton('open-folder', 'folder_open', `Open a world folder you already have. It opens where it is; nothing is copied.${BROWSER_WILL_ASK && ` ${BROWSER_WILL_ASK}`}`) : ''}
         ${addIconButton('new-api', 'cloud_upload', hasFolderMode() ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('add.onlineFolder') : 'New world on OnlyWorlds: made on onlyworlds.com and on your drive or in this browser') : (import.meta.env.VITE_ATLAS_SHELL ? appWords('add.onlineInside') : 'New world on OnlyWorlds: made on onlyworlds.com and in this browser'))}
         ${addIconButton('link-api', 'link', 'Download a world from OnlyWorlds with its API key')}
         ${addIconButton('view-api', 'visibility', 'View a shared world with a read key, view only')}
