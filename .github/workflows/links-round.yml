@@ -1,0 +1,49 @@
+# Working checks of the links-atlas branch, on Windows. They leave the branch before it is merged.
+name: links-round
+on:
+  push:
+    branches: [links-atlas]
+permissions:
+  contents: read
+jobs:
+  contacts:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: rustc --version; rustc -O --edition 2021 -o probe.exe .github/links-round/probe.rs
+      - name: port 445 is let go by this machine's own file sharing
+        shell: pwsh
+        run: |
+          Stop-Service LanmanServer -Force
+          foreach ($d in 'srv2', 'srvnet') { sc.exe stop $d }
+          Start-Sleep 2
+          Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 445, 139 | Format-Table
+          fsutil behavior query SymlinkEvaluation
+          exit 0
+      - run: .\probe.exe contacts
+        shell: pwsh
+  shapes:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: rustc -O --edition 2021 -o probe.exe .github/links-round/probe.rs
+      - run: .\probe.exe cost
+        shell: pwsh
+      - run: .\probe.exe rooted
+        shell: pwsh
+      - name: a disk of each plain kind, a share, a drive letter for a folder
+        shell: pwsh
+        run: |
+          foreach ($k in @(@('FAT32','P'), @('exFAT','Q'))) {
+            "create vdisk file=C:\$($k[0]).vhd maximum=200 type=expandable`nselect vdisk file=C:\$($k[0]).vhd`nattach vdisk`ncreate partition primary`nformat fs=$($k[0]) quick`nassign letter=$($k[1])" | Set-Content d.txt
+            diskpart /s d.txt
+          }
+          mkdir C:\shared | Out-Null
+          New-SmbShare -Name owshared -Path C:\shared -FullAccess Everyone
+          net use S: \\localhost\owshared
+          subst T: C:\shared
+          .\probe.exe shapes P:\ Q:\ \\localhost\owshared S:\ T:\
