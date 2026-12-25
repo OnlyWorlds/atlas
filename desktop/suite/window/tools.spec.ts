@@ -1584,13 +1584,15 @@ test('M1: what a tool is given is what the SDK reads from the folder, the older 
 
 test('Little Lens counts the Zones of the older layout as the web tool does, and reads again when a Pin there has moved', async () => {
   const PINS = 1000;
-  const at = await start('older', { salt: (f) => {
-    writeWorld(f, 'w-salt', 'Saltmere Isles');
-    putFile(f, 'spatial/map/isles.json', { id: id(301), type: 'map', name: 'The Isles' });
-    putFile(f, 'spatial/zone/harbour.json', { id: id(302), type: 'zone', name: 'The Harbour', map: id(301) });
-    for (let i = 0; i < PINS; i++) putFile(f, `spatial/pin/pin-${i}.json`, { id: id(1000 + i), type: 'pin', name: `Pin ${i}`, map: id(301), x: i, y: i });
-  } });
+  const at = await start('older', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
   await at.open('salt');
+  // named as Atlas names them, and put there once it has the world open: a file it renames meanwhile is gone
+  // from under the web tool, which reads them one after another
+  const salt = join(at.home, 'salt');
+  const pin = (i: number, x: number) => putFile(salt, `spatial/pin/pin-${i}--${id(1000 + i).slice(-8)}.json`, { id: id(1000 + i), type: 'pin', name: `Pin ${i}`, map: id(301), x, y: i });
+  putFile(salt, `spatial/map/the-isles--${id(301).slice(-8)}.json`, { id: id(301), type: 'map', name: 'The Isles' });
+  putFile(salt, `spatial/zone/the-harbour--${id(302).slice(-8)}.json`, { id: id(302), type: 'zone', name: 'The Harbour', map: id(301) });
+  for (let i = 0; i < PINS; i++) pin(i, i);
   await at.press('little-lens');
   const lens = await at.lens();
   await expect(worldName(lens)).toHaveText('Saltmere Isles', { timeout: 60000 });
@@ -1600,7 +1602,7 @@ test('Little Lens counts the Zones of the older layout as the web tool does, and
   expect(c.all, 'the Zone is counted with the rest').toBe(ELEMENTS.length + 1);
   const reads = async () => (await panelState(at.w.chrome)).reads as number;
   const was = await reads();
-  putFile(join(at.home, 'salt'), 'spatial/pin/pin-7.json', { id: id(1007), type: 'pin', name: 'Pin 7', map: id(301), x: 4096, y: 7 });
+  pin(7, 4096);
   const ms = await lens.evaluate(async () => {
     const w = window as any, from = performance.now();
     const took: Record<string, number> = {};
@@ -1880,4 +1882,58 @@ test('M4 and M5: a picture out of the folder, its size as the browser shows it; 
   await mapperOn(at);
   expect(await page.evaluate(() => (window as any).given.world)).toBe(before);
   expect(await pictureOf(page, good.png)).toMatchObject({ state: 'ok', w: 40, h: 30 });
+});
+
+// PROBE, for one run of this branch: with the policy wide open, after which act is a fetch not shown to the shell?
+test('PROBE: when is a fetch not asked of the shell', async () => {
+  test.skip(process.env.OW_TOOLS_PROBE !== '1', 'one run of the branch');
+  test.setTimeout(1_800_000);
+  const at = await start('probe', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const page = await mapperOn(at);
+  await takeAnyCertificate(page);
+  const log = () => logLines(join(at.w.app.dataDir, 'navigation.log'));
+  const acts = ['all', 'frame of words', 'boxed frame', 'nothing', 'nothing, no cors', 'open', 'form', 'form in a new window', 'assign', 'video', 'audio', 'script', 'style', 'frame', 'socket', 'secure socket', 'beacon', 'image', 'typeface', 'shared worker', 'worker', 'events'];
+  for (const round of [1, 2]) for (const act of acts) for (const kind of ['https', 'http'] as const) for (const subject of ['fetch', 'prefetch']) {
+    const other = await listener(false), asked = await listener(kind === 'https');
+    const from = log().length;
+    const said = await unpressed(page, async ({ act, other, asked, subject }: Record<string, string>) => {
+      const put = (tag: string, set: Record<string, string>) => { const x = document.createElement(tag); for (const [k, v] of Object.entries(set)) x.setAttribute(k, v); document.body.appendChild(x); setTimeout(() => x.remove(), 1500); return x; };
+      const acting: Record<string, () => unknown> = {
+        open: () => window.open(other + '/?A'),
+        form: () => (put('form', { action: other + '/?A', method: 'post' }) as HTMLFormElement).submit(),
+        'form in a new window': () => (put('form', { action: other + '/?A', target: '_blank' }) as HTMLFormElement).submit(),
+        assign: () => location.assign(other + '/?A'),
+        video: () => put('video', { src: other + '/?A', preload: 'auto' }), audio: () => put('audio', { src: other + '/?A', preload: 'auto' }),
+        script: () => put('script', { src: other + '/?A' }), style: () => put('link', { rel: 'stylesheet', href: other + '/?A' }), frame: () => put('iframe', { src: other + '/?A' }),
+        socket: () => { new WebSocket(other.replace('http', 'ws')); }, 'secure socket': () => { new WebSocket(asked.replace('http', 'ws')); },
+        beacon: () => navigator.sendBeacon(other + '/?A', 'x'), image: () => { new Image().src = other + '/?A'; },
+        typeface: () => { new FontFace('Far', `url(${other}/?A)`).load().catch(() => {}); },
+        'shared worker': () => { new SharedWorker(other + '/?A'); }, worker: () => { new Worker(other + '/?A'); }, events: () => { const s = new EventSource(other + '/?A'); setTimeout(() => s.close(), 1000); },
+      };
+      acting['frame of words'] = () => put('iframe', { srcdoc: `<script src="${other}/?A"></script>` });
+      acting['boxed frame'] = () => put('iframe', { sandbox: 'allow-scripts allow-top-navigation', srcdoc: `<meta http-equiv="refresh" content="0;url=${other}/?A">` });
+      for (const a of act === 'all' ? Object.keys(acting) : [act]) { try { acting[a]?.(); } catch { /* refused at once */ } }
+      const out: string[] = [];
+      if (subject === 'prefetch') {
+        const line = (n: string) => { const l = document.createElement('link'); l.rel = 'prefetch'; l.href = `${asked}/?${n}`; document.head.appendChild(l); };
+        line('FIRST'); line('SECOND');
+        await new Promise((r) => setTimeout(r, 700));
+        line('LATER');
+        await new Promise((r) => setTimeout(r, 700));
+        return out;
+      }
+      const one = async (n: string, how: RequestInit = {}) => { out.push(n + ' ' + await fetch(`${asked}/?${n}`, how).then((r) => `${r.type} ${r.status}`, () => 'refused')); };
+      if (act === 'nothing, no cors') await one('FIRST', { mode: 'no-cors' }); else await one('FIRST');
+      await one('SECOND');
+      await one('THIRD', { cache: 'no-store' });
+      await new Promise((r) => setTimeout(r, 700));
+      await one('LATER');
+      return out;
+    }, { act, other: other.site, asked: asked.site, subject });
+    const lines = log().slice(from).map((l) => l.replace(other.site, 'OTHER').replace(asked.site, 'ASKED'));
+    console.log(`PROBE ${round} ${kind} ${subject} after ${act}: ${JSON.stringify(said)}; heard ${JSON.stringify(asked.heard.map((h) => h.url))} by ${asked.connected}; the shell ${JSON.stringify(lines)}`);
+    other.close();
+    asked.close();
+  }
 });

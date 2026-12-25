@@ -122,7 +122,7 @@ jobs:
           - { name: open, ids: 'MT-spatial+MT-web-open+MT-referrer+MT-any-tool+MT-plain' }
           - { name: shut, ids: 'MT-picture-shut' }
           - { name: held, ids: 'MT-policy-wide+MT-capability-wide' }
-          - { name: profile, ids: 'TT-one-profile' }
+          - { name: probe, ids: 'MT-probe' }
     env: { OW_SUITE_CLOUD: '1' }
     steps:
       - uses: actions/checkout@v4

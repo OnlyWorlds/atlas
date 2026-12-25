@@ -862,13 +862,13 @@ fn own_rules(view: &Webview, t: &'static Tool, making: u64) -> bool {
         let refuse = WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
             let Some(args) = args else { return Ok(()) };
             let mut uri = windows_core::PWSTR::null();
-            args.Request()?.Uri(&mut uri)?;
+            // a request that cannot be read is refused with the rest: one left without an answer goes on its way
+            let address = args.Request().and_then(|r| r.Uri(&mut uri)).map(|()| webview2_com::take_pwstr(uri)).unwrap_or_default();
             let mut of = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
             let picture = args.ResourceContext(&mut of).is_ok() && of == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE;
-            let address = webview2_com::take_pwstr(uri);
             let may = t.may_ask(&address, picture);
             // what WebView2 said each request of a web address was for, and what became of it, for the suite to read
-            if let Some(u) = Url::parse(&address).ok().filter(|u| !may || u.scheme() == "https") {
+            if let Some(u) = Url::parse(&address).or_else(|_| Url::parse("about:blank")).ok().filter(|u| !may || u.scheme() == "https") {
                 shell::log_navigation(&format!("asked-{}-{}", of.0, if may { "let" } else { "refused" }), &u);
             }
             if !may {
