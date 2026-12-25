@@ -39,14 +39,16 @@ import {
   type MergePolicy,
   type MergeProgress,
 } from '../sync/make-online';
-import { mapsWithPictureHere, putMapPicturesOnline, picturesLeftLine } from '../sync/map-pictures';
-import { escapeAttr } from '../core/dom-utils';
+import { mapNames, mapsWithPictureHere, putMapPicturesOnline, picturesLeftLine, picturesStayedLine } from '../sync/map-pictures';
+import { isHiddenMark } from '../core/hidden-mark';
+import { escapeAttr, escapeText } from '../core/dom-utils';
 import { owWorldUrl } from '../core/ow-site';
 import { signInFieldsHtml, signedInLineHtml, missingSignIn, signInInputs, signInFromFields, PIN_REASON_HTML } from './sign-in-fields';
 import { wireOnlyWorldsSignIn } from './onlyworlds-sign-in-button';
 
 import { classifyFailure, describeFailures, failureToastOnce } from '../sync/sync-failure-copy';
 import { resolveFixes } from './problem-fixes';
+import type { WorldMap } from '../core/types';
 import type { PerElementFailure } from '../core/types';
 import { filesWhereOf } from '../core/browser-worlds';
 import { PlainError, problemFor } from '../core/problems';
@@ -83,16 +85,20 @@ type Route = 'create' | 'link';
 
 /**
  * Asked when Maps of this world have their picture in its files alone: without it they arrive online empty, and
- * nobody but the maker sees why. Never ticked beforehand, since an uploaded picture is open to anyone with its link.
+ * nobody but the maker sees why. Never ticked beforehand, since an uploaded picture is open to anyone with its
+ * link, and the Maps are named, since what is ticked is what goes up.
  */
-function mapPicturesFieldHtml(n: number): string {
-  if (n === 0) return '';
+function mapPicturesFieldHtml(maps: readonly WorldMap[], route: Route): string {
+  if (maps.length === 0) return '';
+  const one = maps.length === 1, hidden = maps.filter((m) => isHiddenMark(m));
   return `
           <label class="atlas-modal-checkbox-row">
             <input type="checkbox" name="map-pictures" />
             <span>
-              <strong>${n === 1 ? "Put the Map's picture online too" : `Put the pictures of ${n} Maps online too`}</strong>
-              <em>Anyone with ${n === 1 ? 'its link' : 'their links'} can see ${n === 1 ? 'it' : 'them'}, even in a private world. If you don't, the ${n === 1 ? 'Map stands' : 'Maps stand'} online without ${n === 1 ? 'its picture' : 'their pictures'}.</em>
+              <strong>Put the picture${one ? '' : 's'} of ${escapeText(mapNames(maps))} online too</strong>
+              <em>Anyone with ${one ? 'its link can see it' : 'their links can see them'}, even in a private world.${hidden.length > 0 ? ` Hidden: ${escapeText(mapNames(hidden))}.` : ''} ${route === 'create'
+                ? `If you don't, ${one ? 'the Map stands online without its picture' : 'the Maps stand online without their pictures'}.`
+                : `If you don't, ${one ? 'it stays' : 'they stay'} here.`}</em>
             </span>
           </label>`;
 }
@@ -105,6 +111,8 @@ function alreadyLinkedLine(otherName: string): string {
 export class MakeOnlineModal extends BaseModal {
   private toasts: ToastManager;
   private route: Route = 'create';
+  /** The Maps the picture question named, as they stood when it was asked. */
+  private askedMaps: WorldMap[] = [];
   /**
    * A route is running. The runner makes the app behind the
    * modal inert, but the modal is outside it: without this the other tab's
@@ -179,7 +187,7 @@ export class MakeOnlineModal extends BaseModal {
     // The world is made on the account (createApiWorld): signed in, the PIN alone
     // (the journey's A7 frame); signed out, the form signs in first.
     const signedIn = Boolean(reg.account_token);
-    const picturesField = mapPicturesFieldHtml(mapsWithPictureHere(getState().data.elements).length);
+    this.askedMaps = mapsWithPictureHere(getState().data.elements);
     const accountLine = signedIn ? signedInLineHtml(reg.account_username) : '';
     const signInFields = signedIn ? '' : signInFieldsHtml(reg.email ?? '');
 
@@ -203,7 +211,7 @@ export class MakeOnlineModal extends BaseModal {
             <span>World PIN</span>
             <input class="atlas-input" type="password" name="create-pin" value="${escapeAttr(prefilledPin)}" placeholder="Four-digit World PIN" maxlength="64" autocomplete="off" />
             ${PIN_REASON_HTML}
-          </label>${picturesField}
+          </label>${mapPicturesFieldHtml(this.askedMaps, 'create')}
           ${accountLine}
           <div class="atlas-modal-error" data-role="create-error" hidden></div>
           <div class="atlas-modal-progress" data-role="create-progress" hidden></div>
@@ -250,7 +258,7 @@ export class MakeOnlineModal extends BaseModal {
               <strong>Treat same-name elements as duplicates</strong>
               <em>Uncheck to allow same-name elements to coexist as separate items.</em>
             </span>
-          </label>${picturesField}
+          </label>${mapPicturesFieldHtml(this.askedMaps, 'link')}
           <div class="atlas-modal-error" data-role="link-error" hidden></div>
           <div class="atlas-modal-progress" data-role="link-progress" hidden></div>
           <div class="atlas-modal-actions">
@@ -310,26 +318,37 @@ export class MakeOnlineModal extends BaseModal {
   }
 
   /**
-   * The Maps' pictures, once the world is online: up when the box was ticked, and what is to be said of them after
-   * either answer. It never fails the route, which is done by now: what did not go up is said, and each Map's page
-   * offers it again.
+   * The Maps' pictures, once the world is online: those named in the question go up when its box was ticked, and
+   * nothing else ever does. It never fails the route, which is done by now, and it can be stopped; what did not go
+   * up is said, and each Map's page offers it again. `offline`: elements that did not go online themselves.
+   * `moved`: ids the link route changed.
    */
-  private async mapPictures(form: HTMLFormElement, progressBox: HTMLElement, worldId: string): Promise<{ put: number; line: string }> {
+  private async mapPictures(form: HTMLFormElement, progressBox: HTMLElement, worldId: string, name: string, offline: ReadonlySet<string>, moved?: ReadonlyMap<string, string>): Promise<{ put: number; line: string }> {
     const store = getActiveStore();
     const entry = getState().registry.worlds.find((w) => w.id === worldId);
-    const maps = mapsWithPictureHere(getState().data.elements);
-    if (!store || !entry || maps.length === 0) return { put: 0, line: '' };
-    if (!form.querySelector<HTMLInputElement>('input[name="map-pictures"]')?.checked) {
-      return { put: 0, line: maps.length === 1
-        ? "The Map's picture stayed here. To put it online later, open the Map's page."
-        : `The pictures of ${maps.length} Maps stayed here. To put one online later, open the Map's page.` };
-    }
-    const { put, left } = await putMapPicturesOnline(entry, store, maps, (nth, of) => {
-      progressBox.textContent = of === 1 ? "Putting the Map's picture online…" : `Putting picture ${nth} of ${of} online…`;
-      progressBox.hidden = false;
-    });
-    if (put.length > 0) await refreshElementsAfterWrite(store).catch((err) => console.warn('[make-online] the pictures are up, the refresh failed:', err));
-    return { put: put.length, line: picturesLeftLine(left) };
+    if (!store || !entry) return { put: 0, line: '' };
+    const asked = this.askedMaps.map((m) => ({ ...m, id: moved?.get(m.id) ?? m.id }) as WorldMap);
+    const ticked = form.querySelector<HTMLInputElement>('input[name="map-pictures"]')?.checked ?? false;
+    const here = mapsWithPictureHere(await store.listElements().catch(() => getState().data.elements));
+    if (!ticked) return { put: 0, line: picturesStayedLine(here) };
+    const stop = new AbortController();
+    const words = document.createElement('span');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'atlas-btn-ghost';
+    button.dataset.action = 'stop-pictures';
+    button.textContent = 'Stop here';
+    button.addEventListener('click', () => { button.disabled = true; stop.abort(); });
+    words.textContent = `${name} is online. Its pictures are next.`;
+    progressBox.replaceChildren(words, ' ', button);
+    progressBox.hidden = false;
+    const done = await putMapPicturesOnline(entry, store, asked.filter((m) => !offline.has(m.id)), (nth, of) => {
+      words.textContent = `${name} is online. ${of === 1 ? 'Its picture is on the way…' : `Picture ${nth} of ${of} is on the way…`}`;
+    }, stop.signal);
+    for (const map of asked) if (offline.has(map.id)) done.left.push({ map, why: 'The Map itself is not online.' });
+    if (done.put.length > 0) await refreshElementsAfterWrite(store).catch((err) => console.warn('[make-online] the pictures are up, the refresh failed:', err));
+    const since = here.filter((m) => !asked.some((a) => a.id === m.id));
+    return { put: done.put.length, line: [picturesLeftLine(done), picturesStayedLine(since)].filter(Boolean).join(' ') };
   }
 
   // -----------------------------------------------------------------------
@@ -472,7 +491,7 @@ export class MakeOnlineModal extends BaseModal {
       const updatedEntry = reg.worlds.find((w) => w.id === active.worldId)!;
       attachSyncEngine(updatedEntry, folder, { justLinked: true });
 
-      const pictures = await this.mapPictures(form, progressBox, active.worldId);
+      const pictures = await this.mapPictures(form, progressBox, active.worldId, name, new Set(pushResult.failures.map((f) => f.element_id)));
 
       // 8. Toast + close.
       const failures = pushResult.failures.length;
@@ -651,7 +670,8 @@ export class MakeOnlineModal extends BaseModal {
         },
       });
 
-      const pictures = await this.mapPictures(form, progressBox, worldId);
+      const pictures = await this.mapPictures(form, progressBox, worldId, world.name || 'This world',
+        new Set([...mergeResult.failures.map((f) => f.element_id), ...(mergeResult.hiddenOnline ?? []).map((h) => h.id)]), mergeResult.rekeyed);
 
       // 6. Toast.
       const { creates, updates, skipped, downloaded, proposed, failures } = mergeResult;
@@ -667,7 +687,8 @@ export class MakeOnlineModal extends BaseModal {
       const summary = parts.length ? parts.join(', ') : 'Nothing to merge';
       const verb = failed > 0
         ? (m: string) => this.toasts.show(m, 'error', 8000, { actions: newIdsFix(failures, worldId) })
-        : this.toasts.success.bind(this.toasts);
+        // What is said of a picture that stayed is read, so it waits to be closed.
+        : (m: string) => this.toasts.show(m, 'success', pictures.line ? 0 : 4000);
       const unmatched = ambiguousLine(mergeResult.ambiguous);
       const spatial = childClashLine(mergeResult.childClashes);
       const hiddenLeft = hiddenOnlineLine(mergeResult.hiddenOnline ?? []);

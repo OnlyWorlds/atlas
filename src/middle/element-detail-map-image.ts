@@ -16,7 +16,7 @@ import { refreshElementsAfterWrite } from '../sync/sync-attach';
 import { escapeText } from '../core/dom-utils';
 import { readImageDimsFromFile, smallMapImageHint, IMAGELESS_MAP_SIZE } from '../ui/image-dims';
 import { countSpatialOnMap, spatialPhrase, rescaleSketchOntoImage } from './map-attach-scale';
-import { putMapPicturesOnline, picturesLeftLine } from '../sync/map-pictures';
+import { putMapPicturesOnline, picturesLeftLine, pictureUnderway } from '../sync/map-pictures';
 import { PICTURE_PUBLIC_LINE, pictureWorld } from './element-detail-picture';
 import type { WorldMap } from '../core/types';
 // view-only-ok: the element page builds this row only on a world that can change (element-detail.ts) (conv. 149).
@@ -55,6 +55,8 @@ export function buildMapLocalImageRow(m: WorldMap, toasts: ToastManager): HTMLEl
       // Online, a Map whose picture is only this file stands with none: the same file goes up, not picked again.
       if (pictureWorld() && !m.image_url) {
         const up = actionBtn('Put it online', () => { void putOnline(up); });
+        // This page was redrawn while its picture is on its way.
+        if (pictureUnderway(m.id)) { up.disabled = true; up.textContent = 'Uploading…'; }
         up.dataset.action = 'put-map-picture-online';
         up.title = PICTURE_PUBLIC_LINE;
         value.appendChild(up);
@@ -83,10 +85,11 @@ export function buildMapLocalImageRow(m: WorldMap, toasts: ToastManager): HTMLEl
     if (!store || !entry) return;
     btn.disabled = true;
     btn.textContent = 'Uploading…';
-    const { put, left } = await putMapPicturesOnline(entry, store, [m]);
-    if (left.length > 0) toasts.error(picturesLeftLine(left), 12_000);
-    if (put.length > 0) {
-      toasts.success("The Map's picture is online.");
+    const done = await putMapPicturesOnline(entry, store, [m]);
+    const said = picturesLeftLine(done);
+    if (said) toasts.error(said, done.unset.length > 0 ? 0 : 12_000);
+    if (done.put.length > 0) {
+      toasts.success('Picture uploaded and set as the image URL.');
       await refreshElementsAfterWrite(store).catch((err) => showProblem(err, { doing: 'reading the Map again', toasts }));
     }
     btn.disabled = false;
@@ -154,7 +157,8 @@ export function buildMapLocalImageRow(m: WorldMap, toasts: ToastManager): HTMLEl
         if (scaled > 0) toasts.info(`${spatialPhrase(spatialCounts)} scaled onto the image`);
       }
       await refreshElementsAfterWrite(store);
-      toasts.success(`Map image set: ${file.name}`);
+      // An online picture wins over the file (DESIGN_MAPS.md §4), so nothing on screen changes: say why.
+      toasts.success(m.image_url ? `${file.name} is kept with this world. The Map goes on showing the picture at its image URL.` : `Map image set: ${file.name}`);
       const hint = dims ? smallMapImageHint(dims) : null;
       if (hint) toasts.info(hint);
     } catch (err) {

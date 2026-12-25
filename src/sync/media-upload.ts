@@ -43,19 +43,29 @@ async function edgeError(res: Response): Promise<OwV2Error> {
   return new OwV2Error(res.status, { code, message: code }, '', res.headers.get('Retry-After'));
 }
 
-async function sendToEdge(ticket: MediaTicket, file: Blob): Promise<{ url: string }> {
+/** A picture's way up is given up after this: 15 MB over a slow line takes a few minutes, a line gone silent for ever. */
+const UPLOAD_MS = 5 * 60_000;
+
+async function sendToEdge(ticket: MediaTicket, file: Blob, signal?: AbortSignal): Promise<{ url: string }> {
   let origin: string;
   try { origin = new URL(ticket.upload_url).origin; } catch { origin = ''; }
   if (!(edgeOriginsForTests ?? EDGE_ORIGINS).includes(origin)) {
     throw new Error('media upload: the ticket named an upload address Atlas does not know');
   }
+  const stop = new AbortController();
+  const giveUp = () => stop.abort();
+  const timer = setTimeout(giveUp, UPLOAD_MS);
+  if (signal?.aborted) giveUp(); else signal?.addEventListener('abort', giveUp, { once: true });
   const res = await fetch(ticket.upload_url, {
     method: 'POST',
     headers: { Authorization: `Bearer ${ticket.ticket}` },
     body: file,
     referrerPolicy: 'no-referrer',
     cache: 'no-store',
-  });
+    signal: stop.signal,
+  }).catch((err: unknown) => {
+    throw stop.signal.aborted && !signal?.aborted ? new PlainError('It took longer than five minutes, so Atlas stopped it.') : err;
+  }).finally(() => { clearTimeout(timer); signal?.removeEventListener('abort', giveUp); });
   if (!res.ok) throw await edgeError(res);
   const body = await res.json() as { url?: unknown };
   if (typeof body.url !== 'string' || !/^https:\/\//.test(body.url)) {
@@ -98,6 +108,7 @@ export async function uploadPicture(
   entry: WorldRegistryEntry,
   reg: WorldsRegistry,
   file: Blob,
+  signal?: AbortSignal,
 ): Promise<string> {
   if (!entry.api || entry.state !== 'api-linked') throw new PlainError('Pictures are hosted on OnlyWorlds: use Make online first.');
   if (entry.api.read_only) throw new PlainError('This world is view-only here, so it cannot take a new picture.');
@@ -125,7 +136,7 @@ export async function uploadPicture(
       throw new PlainError(`This picture is ${mb(file.size)}, and OnlyWorlds takes pictures up to ${mb(ticket.max_bytes)}${ticket.max_bytes < 15 * 1024 * 1024 ? ' (what is left of your account\'s picture storage)' : ''}.`);
     }
     try {
-      return (await sendToEdge(ticket, file)).url;
+      return (await sendToEdge(ticket, file, signal)).url;
     } catch (err) {
       if (attempt === 0 && isTicketSpent(err)) continue;
       const s = edgeSentence(err, file, ticket.max_bytes);

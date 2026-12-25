@@ -65,6 +65,11 @@ export function sourceKey(map: WorldMap): string {
 
 /** Each tab's latest background apply: an apply that awaited a picture draws nothing once a newer one began. */
 const applyGen = new WeakMap<MapTabCacheEntry, number>();
+
+/** The tab is closed: a picture still being read for it draws nothing and leaves no address behind. */
+export function forgetBackground(entry: MapTabCacheEntry): void {
+  applyGen.set(entry, (applyGen.get(entry) ?? 0) + 1);
+}
 /** The object URL of each tab's drawn local ground picture, released when the next one replaces it. */
 const underlayUrl = new WeakMap<MapTabCacheEntry, string>();
 
@@ -104,7 +109,7 @@ export async function applyMapBackground(
   applyGen.set(entry, gen);
 
   // A prior apply's failure chip is stale the moment we re-apply.
-  container.querySelector('.atlas-map-imgfail-hint')?.remove();
+  container.querySelectorAll('.atlas-map-imgfail-hint').forEach((h) => h.remove());
 
   // The flat-canvas paint (imageless maps AND the broken-image fallback):
   // background_color when set, quiet default otherwise, app-dark surround —
@@ -123,26 +128,53 @@ export async function applyMapBackground(
     else manager.setBackgroundFlat(bg);
   };
 
-  const applyImage = (url: string, dims: { w: number; h: number }, kept?: () => Promise<string | null>) => {
-    const say = (words: string) => {
-      const hint = document.createElement('div');
-      hint.className = 'atlas-map-loading-hint atlas-map-imgfail-hint';
-      hint.textContent = words;
-      container.appendChild(hint);
-    };
+  const say = (words: string) => {
+    container.querySelectorAll('.atlas-map-imgfail-hint').forEach((h) => h.remove());
+    const hint = document.createElement('div');
+    hint.className = 'atlas-map-loading-hint atlas-map-imgfail-hint';
+    hint.textContent = words;
+    container.appendChild(hint);
+  };
+  /** The file this world keeps of a Map's picture, as an address for the page; null when there is none or this apply is past. */
+  const fileKept = async (mediaId: string | null | undefined): Promise<string | null> => {
+    const store = getActiveStore();
+    if (!mediaId || !store || getState().active?.worldId !== entry.worldId) return null;
+    const blob = await store.getMediaBlob(mediaId).catch(() => null);
+    if (!blob || applyGen.get(entry) !== gen) return null;
+    const url = URL.createObjectURL(blob);
+    entry.objectUrls.push(url);
+    return url;
+  };
+  const tint = (url: string) => {
+    extractEdgeColor(url).then(color => {
+      if (color) {
+        container.style.backgroundColor = color;
+        const leafEl = container.querySelector('.leaflet-container') as HTMLElement | null;
+        if (leafEl) leafEl.style.backgroundColor = color;
+      }
+    });
+  };
+
+  const applyImage = (url: string, dims: { w: number; h: number }, kept?: string | null) => {
     // Load failed (404, CORS, dead host): fall back to the flat canvas
     // with an honest chip instead of Leaflet's broken-image void.
     // The stored dims keep the coordinate space; pins stay where they are.
-    const failed = () => { applyFlat(); say('Map image did not load; check it in Configure map'); };
+    const failed = () => {
+      if (applyGen.get(entry) !== gen) return;
+      applyFlat();
+      say('Map image did not load; check it in Configure map');
+    };
     manager.setBackgroundImage(url, dims.w, dims.h, () => {
       if (!kept) { failed(); return; }
       // The address can't be reached (offline, most often): the file kept with the world stands in, and says so,
-      // since nothing here knows whether the two are the same picture.
-      void kept().catch(() => null).then((here) => {
+      // since nothing here knows whether the two are the same picture. The picture alone is changed: the size is
+      // the same, and where the person was looking is theirs.
+      void fileKept(kept).then((here) => {
         if (applyGen.get(entry) !== gen) return;
         if (!here) { failed(); return; }
-        applyImage(here, dims);
+        manager.setBackgroundImage(here, dims.w, dims.h, failed);
         say('The online picture did not load. This is the one kept with this world.');
+        tint(here);
       });
     });
     backgroundApplied = true;
@@ -163,13 +195,7 @@ export async function applyMapBackground(
       lMap.setMaxBounds(bounds.pad(0.15));
       lMap.fitBounds(bounds, { padding: [20, 20], animate: false });
     }
-    extractEdgeColor(url).then(color => {
-      if (color) {
-        container.style.backgroundColor = color;
-        const leafEl = container.querySelector('.leaflet-container') as HTMLElement | null;
-        if (leafEl) leafEl.style.backgroundColor = color;
-      }
-    });
+    tint(url);
   };
 
   if (source.kind === 'url') {
@@ -208,15 +234,7 @@ export async function applyMapBackground(
         frameStale = frameMeasured(entry, map);
       }
     }
-    applyImage(source.url, dims, async () => {
-      const store = getActiveStore();
-      if (!map.image_media_id || !store || getState().active?.worldId !== entry.worldId) return null;
-      const blob = await store.getMediaBlob(map.image_media_id);
-      if (!blob) return null;
-      const url = URL.createObjectURL(blob);
-      entry.objectUrls.push(url);
-      return url;
-    });
+    applyImage(source.url, dims, map.image_media_id);
   } else if (source.kind === 'local') {
     try {
       const store = getActiveStore();
@@ -253,7 +271,13 @@ export async function applyMapBackground(
         container.appendChild(hint);
       };
       if (under.source?.kind === 'url') {
-        manager.addBackgroundUnderlay(under.source.url, under.sw, under.ne, failed);
+        manager.addBackgroundUnderlay(under.source.url, under.sw, under.ne, () => {
+          // Offline: the ground's own file stands in, as it does on the ground's own tab.
+          void fileKept(under.ground.image_media_id).then((here) => {
+            if (applyGen.get(entry) !== gen) return;
+            if (here) manager.addBackgroundUnderlay(here, under.sw, under.ne, failed); else failed();
+          });
+        });
       } else if (under.source?.kind === 'local') {
         try {
           const store = getActiveStore();

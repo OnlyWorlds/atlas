@@ -7,15 +7,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { mswServer } from '../setup';
 import { world, putEl } from './route2-gate/harness';
-import { mountKeel, openLocalWorld, setUp, tearDown, NEW_WORLD, V2, WORLD_KEY, type Keel } from './make-online-create-harness';
+import { mountKeel, openLocalWorld, setUp, tearDown, refuseBulkAsForeign, NEW_WORLD, V2, WORLD_KEY, type Keel } from './make-online-create-harness';
 import { MakeOnlineModal } from '../../src/ui/make-online-modal';
 import { ToastManager } from '../../src/ui/toast-manager';
 import { getState, patchSlice } from '../../src/core/state';
 import { setEdgeOriginsForTests } from '../../src/sync/media-upload';
-import { mapsWithPictureHere } from '../../src/sync/map-pictures';
+import { mapsWithPictureHere, putMapPicturesOnline, picturesLeftLine } from '../../src/sync/map-pictures';
 import { buildMapLocalImageRow } from '../../src/middle/element-detail-map-image';
 import type { FsFolderStore } from '../../src/store/folder-store-fs';
-import type { WorldMap } from '../../src/core/types';
+import type { WorldMap, WorldRegistryEntry } from '../../src/core/types';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const EDGE = 'https://edge.test/v1/upload';
@@ -94,14 +94,14 @@ describe('Make online and the pictures of Maps', () => {
     const modal = dialog();
     for (const pane of ['create', 'link']) expect(box(modal, pane)!.checked, pane).toBe(false);
     const words = box(modal)!.closest('label')!.textContent!.replace(/\s+/g, ' ');
-    expect(words).toContain("Put the Map's picture online too");
+    expect(words).toContain('Put the picture of Skerry 1 online too');
     expect(words).toContain('Anyone with its link can see it, even in a private world.');
   });
 
   it('ticked: the file goes up, the Map has its address here and online, and keeps its file', async () => {
     await drawnWorld(2);
     const modal = dialog();
-    expect(box(modal)!.closest('label')!.textContent).toContain('Put the pictures of 2 Maps online too');
+    expect(box(modal)!.closest('label')!.textContent).toContain('Put the pictures of Skerry 1 and Skerry 2 online too');
     box(modal)!.checked = true;
     expect(await send(modal)).toMatch(/4 elements and 2 pictures uploaded/);
     expect(up).toEqual(['file1', 'file2']);
@@ -117,7 +117,7 @@ describe('Make online and the pictures of Maps', () => {
 
   it('not ticked: nothing goes up, and the way to do it later is said', async () => {
     await drawnWorld(1);
-    expect(await send(dialog())).toContain("The Map's picture stayed here. To put it online later, open the Map's page.");
+    expect(await send(dialog())).toContain("The picture of Skerry 1 stayed here. To put it online later, open the Map's page.");
     expect(up).toEqual([]);
     expect(await urlHere(1)).toBeNull();
   });
@@ -161,5 +161,114 @@ describe('Make online and the pictures of Maps', () => {
     const after = row();
     await vi.waitFor(() => expect(after.textContent).toContain('skerry-1.png'));
     expect(button(after), 'nothing left to put online').toBeNull();
+  });
+
+  it('only the Maps named in the question go up: one that got its picture since stays, and is said', async () => {
+    await drawnWorld(1);
+    const modal = dialog();
+    box(modal)!.checked = true;
+    const m = await store.addMedia(id(91), new File(['late'], 'late.png', { type: 'image/png' }), 'base-image');
+    await store.updateMap(id(91), { image_media_id: m.id });
+    patchSlice('data', { ...getState().data, elements: await store.listElements() });
+    const said = await send(modal);
+    expect(up).toEqual(['file1']);
+    expect(said).toContain('The picture of Bare stayed here.');
+    expect(await urlHere(91)).toBeNull();
+  });
+
+  it('a Map that did not go online itself keeps its picture here', async () => {
+    await drawnWorld(2);
+    refuseBulkAsForeign(new Set([id(1)]));
+    const modal = dialog();
+    box(modal)!.checked = true;
+    const said = await send(modal);
+    expect(up).toHaveLength(1);
+    expect(await urlHere(1)).toBeNull();
+    expect(await urlHere(2)).not.toBeNull();
+    expect(said).toContain('The picture of Skerry 1 did not go online. The Map itself is not online.');
+  });
+
+  it('a stalled upload can be stopped: the world is online, and what stayed is said', async () => {
+    await drawnWorld(2);
+    mswServer.use(http.post(EDGE, () => new Promise<Response>(() => { /* never answers */ })));
+    const modal = dialog();
+    box(modal)!.checked = true;
+    const said = send(modal);
+    const button = await vi.waitFor(() => { const b = modal.querySelector<HTMLButtonElement>('[data-action="stop-pictures"]'); expect(b).not.toBeNull(); return b!; }, { timeout: 5000 });
+    await vi.waitFor(() => expect(modal.textContent).toContain('Moppetopia is online. Picture 1 of 2 is on the way'));
+    button.click();
+    expect(await said).toContain('The pictures of Skerry 1 and Skerry 2 did not go online. You stopped it.');
+    expect(document.querySelector('[data-modal="make-online"]')).toBeNull();
+  });
+});
+
+describe('putMapPicturesOnline, while things change under it', () => {
+  /** An online world, its Maps with their pictures still here, and an edge that answers when it is let. */
+  async function slowEdge(n: number): Promise<{ entry: WorldRegistryEntry; maps: WorldMap[]; answer: () => void; asked: () => number }> {
+    await drawnWorld(n);
+    await send(dialog());
+    let open!: () => void;
+    const gate = new Promise<void>((r) => { open = r; });
+    let asked = 0;
+    mswServer.use(http.post(EDGE, async () => { const nth = ++asked; await gate; return HttpResponse.json({ url: `https://media.onlyworlds.com/u/${NEW_WORLD}/late${nth}.png` }, { status: 201 }); }));
+    return { entry: getState().registry.worlds[0], maps: mapsWithPictureHere(await store.listElements()), answer: () => open(), asked: () => asked };
+  }
+
+  it('the file replaced meanwhile: the old picture never covers it, and its address is said', async () => {
+    const { entry, maps, answer, asked } = await slowEdge(1);
+    const run = putMapPicturesOnline(entry, store, maps);
+    await vi.waitFor(() => expect(asked()).toBe(1));
+    const m = await store.addMedia(id(1), new File(['new'], 'new.png', { type: 'image/png' }), 'base-image');
+    await store.updateMap(id(1), { image_media_id: m.id });
+    answer();
+    const done = await run;
+    expect(await urlHere(1)).toBeNull();
+    expect(done.put).toEqual([]);
+    expect(picturesLeftLine(done)).toMatch(/The picture of Skerry 1 is online at https:\/\/media\S+late1\.png, but the Map does not show it yet\. Its picture changed in the meantime\./);
+  });
+
+  it('a write that fails after the upload says the address, never that it did not go online', async () => {
+    const { entry, maps, answer } = await slowEdge(1);
+    vi.spyOn(store, 'updateElementWith').mockRejectedValueOnce(new Error('disk'));
+    answer();
+    const said = picturesLeftLine(await putMapPicturesOnline(entry, store, maps));
+    expect(said).toContain('late1.png');
+    expect(said).not.toContain('did not go online');
+  });
+
+  it('another world opened: no further picture goes up', async () => {
+    const { entry, maps, answer, asked } = await slowEdge(3);
+    const run = putMapPicturesOnline(entry, store, maps);
+    await vi.waitFor(() => expect(asked()).toBe(1));
+    patchSlice('active', { worldId: 'w2', meta: { id: 'w2', name: 'Other' }, opened: true } as never);
+    answer();
+    const done = await run;
+    expect(asked()).toBe(1);
+    expect(done.left.map((l) => l.why)).toEqual(['Another world was opened.', 'Another world was opened.']);
+  });
+
+  it('pressed twice, sent once; and a page redrawn meanwhile does not offer it again', async () => {
+    const { entry, maps, answer, asked } = await slowEdge(1);
+    const first = putMapPicturesOnline(entry, store, maps);
+    await vi.waitFor(() => expect(asked()).toBe(1));
+    const row = buildMapLocalImageRow(getState().data.elements.find(e => e.id === id(1)) as WorldMap, new ToastManager());
+    await vi.waitFor(() => expect(row.querySelector<HTMLButtonElement>('[data-action="put-map-picture-online"]')?.disabled).toBe(true));
+    expect((await putMapPicturesOnline(entry, store, maps)).put).toEqual([]);
+    answer();
+    expect((await first).put).toHaveLength(1);
+    expect(asked()).toBe(1);
+  });
+
+  it('a Map deleted before its turn is not sent; a Map with no size gets its picture\'s, so its Pins stay when the address is dead', async () => {
+    const { entry, maps, answer, asked } = await slowEdge(2);
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 640, height: 480, close() {} }));
+    await store.deleteElement(id(1));
+    await store.updateMap(id(2), { width: null, height: null } as never);
+    answer();
+    const done = await putMapPicturesOnline(entry, store, [maps[0], { ...maps[1], width: undefined, height: undefined } as unknown as WorldMap]);
+    vi.unstubAllGlobals();
+    expect(asked()).toBe(1);
+    expect(done.left).toEqual([]);
+    expect(await store.getElement(id(2))).toMatchObject({ width: 640, height: 480 });
   });
 });
