@@ -57,7 +57,7 @@ export function filesOf(archive) {
  * What an address answers: its bytes, or its status when that is a no. A connection that fails, on the way
  * too, and a server's own fault (5xx) are tried again after each of `waits`, in ms.
  */
-async function fetched(address, waits) {
+export async function fetched(address, waits) {
   for (let i = 0; ; i++) {
     let r, failed;
     try {

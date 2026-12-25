@@ -376,7 +376,7 @@ function buildSection(opts: SectionOpts): HTMLElement {
         const more = document.createElement('button');
         more.type = 'button';
         more.className = 'atlas-btn-ghost atlas-refs-more';
-        more.textContent = `and ${rest.length} more`;
+        more.textContent = `Show ${rest.length} more`;
         more.setAttribute('aria-label', `Show ${rest.length} more of ${group.label}, ${headerLabel}`);
         more.addEventListener('click', e => {
           const made = rest.map(chipOf);

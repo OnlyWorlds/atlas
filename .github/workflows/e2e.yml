@@ -65,6 +65,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox
       - run: npm run build
+      # the build carries the licences of the code and fonts in it
+      - run: node scripts/check-licenses.mjs dist
       - run: node scripts/check-update-banner.mjs dist chromium
       - if: success() || failure()
         run: node scripts/check-update-banner.mjs dist firefox

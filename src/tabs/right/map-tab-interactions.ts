@@ -15,6 +15,7 @@
 import { typeName } from '../../core/type-words';
 import { getState, patchSlice } from '../../core/state';
 import { getActiveStore, patchElementsFrom } from '../../core/active-store';
+import { pinPlacedLine } from '../../core/pointer';
 import { worldIsViewOnly } from '../../core/view-only';
 import { navigate, elementHash } from '../../core/router';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../../sync/sync-attach';
@@ -169,7 +170,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
       if (!here) return; // the world switched during the write: the push and the toast belong to the world on screen now
       setLayerHidden(entry, 'pins', false); // one just placed is seen
       requestPushIfLinked();
-      toasts.success('Pin placed');
+      toasts.success(pinPlacedLine());
       // (The bespoke `notifyTourPinPlaced()` call was removed: the
       // tour bar subscribes to core state now, so the `patchSlice('data')`
       // above re-renders it like any other world change. That coupling was
@@ -270,7 +271,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
       onCreated: async (elementId, elementType) => {
         try {
           await writePin(elementId, elementType);
-          toasts.success('Pin placed');
+          toasts.success(pinPlacedLine());
         } catch (err) {
           reportPinFailure(err, toasts, 'contextual pin create failed');
         }
@@ -278,7 +279,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
       onPlaceExisting: async (elementId, elementType) => {
         try {
           await writePin(elementId, elementType);
-          toasts.success('Pin placed');
+          toasts.success(pinPlacedLine());
         } catch (err) {
           reportPinFailure(err, toasts, 'place existing pin failed');
         }
@@ -393,7 +394,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
         ...(bake ?? {}),
       });
       await refreshElementsAfterWrite(store);
-      toasts.success('Pin placed');
+      toasts.success(pinPlacedLine());
     } catch (err) {
       reportPinFailure(err, toasts, 'drag-drop create pin failed');
     }

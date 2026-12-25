@@ -3,6 +3,11 @@ Copyright (c) 2021-2026 Titus Oosting
 
 The code in this repository is licensed under the MIT License (see LICENSE).
 
+Every build also holds other people's code and fonts: `licenses.txt` in the
+build (https://atlas.onlyworlds.com/licenses.txt) names each with its licence's
+text, and the desktop app carries a second list, `licenses-desktop.txt`, for the
+program around Atlas.
+
 The licence covers the code. It does not grant use of the OnlyWorlds name or
 logo, of Atlas as the name of an OnlyWorlds product, or of the OnlyWorlds look
 (its icons, colours and visual identity). A fork is welcome: give it its own
