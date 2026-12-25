@@ -26,6 +26,7 @@ import { getState, patchSlice } from './state';
 import { saveRegistry } from '../registry/registry';
 import { isRoomElement } from './parlor-room';
 import { isHiddenMark } from './hidden-mark';
+import { worldNowOf } from './world-now';
 import { worldIsViewOnly } from './view-only';
 import { isMoppetopiaOpen } from './moppetopia';
 import { isTourFlagActive } from '../tour/tour-flag';
@@ -79,8 +80,7 @@ export function chosenLens(elements: readonly Element[], id: string | null | und
 
 /** The world as the lens reader takes it: every element Atlas holds, and the world's own now. */
 export function lensWorld(elements: readonly Element[] = getState().data.elements): OwLensWorld {
-  const now = getState().active?.meta?.time_current;
-  return { elements, now: typeof now === 'number' ? now : null };
+  return { elements, now: worldNowOf(getState().active?.meta) };
 }
 
 export interface LensPicture {

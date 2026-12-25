@@ -32,6 +32,7 @@ import { showTourPane, tourPaneFor } from './tour-pane';
 import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../core/constants';
 import { typeName } from '../core/type-words';
 import { getState, subscribe } from '../core/state';
+import { worldNowOf } from '../core/world-now';
 import type { ElementType } from '../core/types';
 import {
   capabilitiesUpTo, finaleMeta, previewRefsFor,
@@ -222,7 +223,7 @@ function buildView(): TourWorldView {
     elements: state.data.elements,
     worldExists: tourWorldExists(),
     tourIsLive: tourWorldIsActive(),
-    timeCurrent: state.active?.meta?.time_current ?? null,
+    timeCurrent: worldNowOf(state.active?.meta),
     refToId: refToIdSync,
   });
 }

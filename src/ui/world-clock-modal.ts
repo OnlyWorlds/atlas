@@ -19,6 +19,7 @@ import { ToastManager } from './toast-manager';
 import { showProblem } from './problem-fixes';
 import { getState, patchActiveMeta, patchSlice } from '../core/state';
 import { getActiveStore } from '../core/active-store';
+import { NOW_AT_ZERO, worldNowOf } from '../core/world-now';
 import { requestPushIfLinked } from '../sync/sync-attach';
 import { escapeText } from '../core/dom-utils';
 // view-only-ok: opened only from the Charts calendar menu, which a view-only world does not show (timeline.ts) (conv. 149).
@@ -38,7 +39,7 @@ export class WorldClockModal extends BaseModal {
   open(): void {
     const meta = (getState().active?.meta ?? {}) as Record<string, unknown>;
     const unit = typeof meta.time_basic_unit === 'string' ? meta.time_basic_unit : '';
-    const now = typeof meta.time_current === 'number' ? String(meta.time_current) : '';
+    const now = String(worldNowOf(meta) ?? '');
     const min = typeof meta.time_range_min === 'number' ? String(meta.time_range_min) : '';
     const max = typeof meta.time_range_max === 'number' ? String(meta.time_range_max) : '';
 
@@ -104,9 +105,12 @@ export class WorldClockModal extends BaseModal {
 
     const unit = val('unit');
     if (!unit) return;
+    const now = numOr(val('now'));
+    if (now === 0) { this.toasts.info(NOW_AT_ZERO); (form.querySelector('[name="now"]') as HTMLInputElement).focus(); return; }
     const patch: Record<string, unknown> = {
       time_basic_unit: unit,
-      time_current: numOr(val('now')),
+      // Left empty over a stored 0, which says the same, the 0 stays: saving the unit is no change to the now.
+      ...(now === undefined && active.meta?.time_current === 0 ? {} : { time_current: now }),
       time_range_min: numOr(val('min')),
       time_range_max: numOr(val('max')),
     };

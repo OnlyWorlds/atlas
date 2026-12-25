@@ -38,12 +38,6 @@ const named = (v: unknown): v is string => typeof v === 'string' && v !== '';
 const ids = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter(named))] : []);
 const whole = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) ? v : null);
 
-/** The world's now, as the calendar page says it: a whole number other than 0, else the world does not say when it is. */
-export function worldNowOf(meta: unknown): number | null {
-  const m = (meta ?? {}) as Raw;
-  return whole(m.time_current) || whole(m.time_range_current) || null;
-}
-
 /** The ties that count at `now`. A hidden Relation and one still a proposal are none. */
 export function locationTies(world: readonly Element[], now: number | null): LocationTie[] {
   const out: LocationTie[] = [];

@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.143.0',
+    date: '2026-12-25',
+    theme: 'A clock nobody set',
+    entries: [
+      {
+        id: 'now-at-zero',
+        title: "A map shows its dated zones when your world's clock was never set",
+        body: "A world made on onlyworlds.com starts with its current time at 0. Atlas took that for a date: a map opened at year 0 and hid every zone and pin that begins later, and a chart drew its now-line there. A 0 now counts as no time set, as OnlyWorlds means it, so the map opens on all dates and the chart offers Set now time. If your story's present really is year 0, choose the step before or after it.",
+        tags: ['maps', 'charts'],
+      },
+    ],
+  },
+  {
     version: '1.142.0',
     date: '2026-12-25',
     theme: 'Who lives here',

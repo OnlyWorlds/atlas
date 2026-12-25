@@ -1,6 +1,7 @@
 /** The standard's page on ties to a Location, by its own fixture (schema-dist dist.174). */
 import { describe, expect, it } from 'vitest';
-import { atHome, homesOf, locationTies, tiePairs, worldNowOf } from '../../src/core/location-ties';
+import { atHome, homesOf, locationTies, tiePairs } from '../../src/core/location-ties';
+import { worldNowOf } from '../../src/core/world-now';
 import type { Element } from '../../src/core/types';
 import raw from '../fixtures/location-ties.fixture.json';
 

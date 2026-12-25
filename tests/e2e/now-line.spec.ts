@@ -89,3 +89,23 @@ test('Set now establishes time_current and toggles to a now chip; clear resets',
   await expect(page.locator('.atlas-chart-now-chip')).toHaveCount(0);
   expect(await timeCurrent(page)).toBeNull();
 });
+
+test('a clock at 0 is no now: the chart offers Set now, which never puts it at 0', async ({ page }) => {
+  await setupWorld(page);
+  await createElement(page, 'event', { name: 'Founding', start_date: -20 });
+  await createElement(page, 'event', { name: 'Year nought', start_date: 0 });
+  await page.evaluate(async () => {
+    const api = (window as any).__atlasTestApi;
+    await api.getActiveStore().writeWorldMeta({ time_current: 0 });
+    const active = api.getState().active;
+    api.patchSlice('active', { ...active, meta: { ...active.meta, time_current: 0 } });
+  });
+  await openCharts(page);
+  await expect(page.locator('.atlas-chart-now-set')).toBeVisible();
+  await expect(page.locator('.atlas-chart-now-chip')).toHaveCount(0);
+
+  // The newest thing stands at 0, and no now can: the step after it.
+  await page.locator('.atlas-chart-now-set').click();
+  await expect(page.locator('.atlas-chart-now-chip')).toBeVisible();
+  expect(await timeCurrent(page)).toBe(1);
+});

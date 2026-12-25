@@ -9,6 +9,7 @@
  */
 
 import { getState } from '../../core/state';
+import { worldNowOf } from '../../core/world-now';
 import { worldDateText } from '../../core/world-date-text';
 import { effectiveZoneDate, elementSpan, spanDateRange, spanShownAt, zoneShownAt, zoneSpan } from '../../core/zone-dates';
 import { partitionZonesAndMarkers, listZonesOnMap } from './zone-derived';
@@ -16,10 +17,9 @@ import L from 'leaflet';
 import type { MapTabCacheEntry } from './map-tab-cache';
 import type { Element, Pin, Zone } from '../../core/types';
 
-/** The world's now (`World.time_current`), or null when none is set. */
+/** The open world's now, or null when none is set. */
 export function worldNow(): number | null {
-  const n = getState().active?.meta?.time_current;
-  return typeof n === 'number' && Number.isFinite(n) ? n : null;
+  return worldNowOf(getState().active?.meta);
 }
 
 /** The date zones are filtered by on this map tab; null = every zone shows. */
