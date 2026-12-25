@@ -33,6 +33,7 @@ import { BROWSER_STORAGE_FULL_LINE, NO_BROWSER_STORAGE_LINE, hasFolderMode, hasO
 import { isBrowserWorld } from '../core/browser-worlds';
 import { staleBrowserCopies } from '../core/browser-home';
 import { appWords } from '../core/app-words';
+import { BROWSER_WILL_ASK } from '../ui/directory-picker';
 
 const CADENCE_OPTIONS: Array<{ label: string; ms: number | null }> = [
   { label: 'Off', ms: null },
@@ -117,7 +118,8 @@ function renderStorageDeviceSection(): string {
             ? `<p>Not set up yet.</p>
              <div class="atlas-settings-actions">
                <button class="atlas-btn-primary" data-action="change-atlas-root">Set up OnlyWorlds folder</button>
-             </div>`
+             </div>
+             ${BROWSER_WILL_ASK && `<p class="atlas-settings-hint-sub">${BROWSER_WILL_ASK}</p>`}`
             : `<p>Keeping worlds in a folder on your drive needs a desktop Chromium browser: Chrome, Edge or Brave.</p>`}
     </section>
     ${showBrowserStorageSection() ? renderBrowserStorageSection() : ''}

@@ -32,6 +32,12 @@ declare global {
 export const NO_FOLDER_PICKER_LINE =
   'This browser cannot open folders. Worlds here live in this browser instead.';
 
+/**
+ * Said before the picker opens, on every door that leads to it: the browser's own question ("Allow this
+ * site to edit files?") reads like a warning, and somebody who says no there is stuck. The app asks nothing.
+ */
+export const BROWSER_WILL_ASK = import.meta.env.VITE_ATLAS_SHELL ? '' : 'Your browser asks whether Atlas may edit files in that folder. Choose Allow: that is how Atlas saves your world.';
+
 export const PICKER_CANCELLED_HINT =
   import.meta.env.VITE_ATLAS_SHELL ? appWords('picker.cancelled') : 'No folder chosen. If the picker refused one, choose a subfolder: the browser does not open the top of Desktop, Documents or Downloads.';
 

@@ -23,7 +23,7 @@ import { getState, patchSlice } from '../core/state';
 import { saveRegistry, deleteWorldEntry } from '../registry/registry';
 import { deleteHandle } from '../store/handle-vault';
 import { BaseModal } from '../ui/modal-base';
-import { NO_FOLDER_PICKER_LINE, PICKER_CANCELLED_HINT } from '../ui/directory-picker';
+import { BROWSER_WILL_ASK, NO_FOLDER_PICKER_LINE, PICKER_CANCELLED_HINT } from '../ui/directory-picker';
 import { browserStorageDoorOpen, hasFolderMode } from '../core/capabilities';
 import { pickWorldFile, openWorldFileFrom, openDemoWorld } from '../ui/open-world-file';
 import { PlainError } from '../core/plain-error';
@@ -303,7 +303,7 @@ export function newWorldGlyph(): string {
 /** The chooser's rows: the icon row's five, said in words. */
 const CHOICES: Array<{ action: AddWorldAction; icon: string; title: string; line: string; /** Said instead without the folder picker. */ browserOnlyLine?: string }> = [
   { action: 'create-local', get icon() { return newWorldGlyph(); }, title: 'Create a world', line: import.meta.env.VITE_ATLAS_SHELL ? appWords('doors.createLine') : 'Plain files, in a folder on your drive or in this browser. Works offline; take it online any time.', browserOnlyLine: import.meta.env.VITE_ATLAS_SHELL ? appWords('doors.createInsideLine') : 'Plain files, in this browser. Works offline; take it online any time.' },
-  { action: 'open-folder', icon: 'folder_open', title: 'Open a world folder', line: 'One you already have, from Atlas, another tool, or your AI. It opens where it is; nothing is copied.' },
+  { action: 'open-folder', icon: 'folder_open', title: 'Open a world folder', line: `One you already have, from Atlas, another tool, or your AI. It opens where it is; nothing is copied.${BROWSER_WILL_ASK && ` ${BROWSER_WILL_ASK}`}` },
   { action: 'new-api', icon: 'cloud_upload', title: 'New world on OnlyWorlds', line: 'Created on onlyworlds.com and here, synced from the start. Needs a free account.' },
   { action: 'link-api', icon: 'link', title: 'Download a world from OnlyWorlds', line: 'Its API key and your World PIN or seat secret: Atlas downloads a full copy and keeps the two in sync.' },
   { action: 'view-api', icon: 'visibility', title: 'View a shared world', line: 'Someone gave you a read key: browse their world, view only. No World PIN needed.' },
@@ -371,6 +371,7 @@ class HomeFolderModal extends BaseModal {
       body.innerHTML = `
         <p class="atlas-modal-hint" data-role="purpose"></p>
         <p class="atlas-modal-hint">Atlas keeps each world it makes or downloads in one folder you choose, inside an <code>onlyworlds-atlas</code> folder there. Worlds you opened from their own folder stay put.</p>
+        ${BROWSER_WILL_ASK && `<p class="atlas-modal-hint" data-role="browser-asks">${BROWSER_WILL_ASK}</p>`}
         <div class="atlas-modal-actions">
           <button type="button" class="atlas-btn-ghost" data-action="cancel">Cancel</button>
           <button type="button" class="atlas-btn-primary" data-action="choose">Choose a folder</button>

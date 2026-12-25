@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.139.1',
+    date: '2026-12-25',
+    theme: 'Before the browser asks',
+    entries: [
+      {
+        id: 'browser-will-ask',
+        title: 'Atlas says beforehand that your browser will ask about the folder',
+        body: 'When you pick a folder for your worlds, the browser asks whether Atlas may edit files in it, and that can read like a warning. Atlas now says so before you pick: choose Allow, that is how it saves your world.',
+        tags: ['worlds'],
+      },
+    ],
+  },
+  {
     version: '1.139.0',
     date: '2026-12-25',
     theme: 'Who is in',
