@@ -6,6 +6,7 @@
 
 use crate::errors::{map_io, FsError, FsResult, Op};
 use crate::grants::{disk, random_hex, within, Entry, GrantKind, Guard, StagingJournal, Store, Unresolved};
+use crate::links;
 use crate::names::{is_staging_name, valid_child_name};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -167,10 +168,16 @@ impl Asked {
         &self.guard
     }
 
+    /// Where an entry of the grant is on disk; none when that cannot be told, or a link leads to another computer,
+    /// which is not asked.
+    fn leads(&self, p: &Path) -> Option<PathBuf> {
+        links::road(self.at.root(), p).ok()
+    }
+
     /// A reparse point (junction, link, mount point) is followed only to see where
     /// it leads: an entry that leads out of its grant is never given a token.
-    fn leads_inside(&self, p: &Path) -> bool {
-        fs::canonicalize(disk(p)).is_ok_and(|c| within(self.at.root(), &c))
+    fn leads_inside(&self, p: &Path) -> Option<PathBuf> {
+        self.leads(p).filter(|c| within(self.at.root(), c))
     }
 
     /// The folder the token names, as a directory on disk.
@@ -344,15 +351,13 @@ fn child(fsx: &Fs, token: &str, name: String, kind: &str, create: bool) -> FsRes
         lm = fs::symlink_metadata(disk(&child));
     }
     let lm = lm.map_err(|e| map_io(Op::List, &e))?;
-    if is_link(&lm) && !asked.leads_inside(&child) {
-        return Err(FsError::outside());
-    }
-    let m = fs::metadata(disk(&child)).map_err(|e| map_io(Op::List, &e))?;
+    let there = if is_link(&lm) { asked.leads_inside(&child).ok_or_else(FsError::outside)? } else { child.clone() };
+    let m = fs::metadata(disk(&there)).map_err(|e| map_io(Op::List, &e))?;
     if m.is_dir() != want_dir || !plain(&m) {
         return Err(FsError::type_mismatch());
     }
     // the disk's spelling of the name (another case may have been asked for)
-    let disk_name = if is_link(&lm) { name } else { fs::canonicalize(disk(&child)).map(|c| file_name_of(&c)).unwrap_or(name) };
+    let disk_name = if is_link(&lm) { name } else { asked.leads(&child).map(|c| file_name_of(&c)).unwrap_or(name) };
     let mut rel = asked.entry.rel.clone();
     rel.push(disk_name.clone());
     let kind = GrantKind::of(&m);
@@ -386,10 +391,9 @@ fn list(fsx: &Fs, token: &str) -> FsResult<Vec<Desc>> {
             continue; // off Windows: a FIFO, a socket or a device is not listed
         }
         let kind = if is_link(&lm) {
-            if !asked.leads_inside(&p) {
-                continue; // a link that leads out of the grant is not listed
-            }
-            match fs::metadata(disk(&p)) { Ok(m) if plain(&m) => GrantKind::of(&m), _ => continue }
+            // a link that leads out of the grant is not listed
+            let Some(there) = asked.leads_inside(&p) else { continue };
+            match fs::metadata(disk(&there)) { Ok(m) if plain(&m) => GrantKind::of(&m), _ => continue }
         } else {
             GrantKind::of(&lm)
         };
@@ -621,7 +625,7 @@ fn remove(fsx: &Fs, token: &str, name: &str, recursive: bool) -> FsResult<()> {
     let child = asked.dir()?.join(name);
     // the app's own folders: never removed, nor anything that holds one (MUST-1)
     {
-        let on_disk = crate::grants::resolve_on_disk(&child).unwrap_or_else(|_| child.clone());
+        let on_disk = asked.leads(&child).unwrap_or_else(|| child.clone());
         if asked.guard.touches_app(&on_disk) || asked.guard.holds_app(&on_disk) {
             return Err(FsError::outside());
         }
@@ -632,7 +636,7 @@ fn remove(fsx: &Fs, token: &str, name: &str, recursive: bool) -> FsResult<()> {
     }
     let lm = fs::symlink_metadata(disk(&child)).map_err(|e| map_io(Op::Remove, &e))?;
     // a link that leads out of the grant is not the page's to name (it is never listed either)
-    if is_link(&lm) && !asked.leads_inside(&child) {
+    if is_link(&lm) && asked.leads_inside(&child).is_none() {
         return Err(FsError::outside());
     }
     remove_entry(&child, &lm, recursive)
@@ -759,8 +763,7 @@ pub async fn fs_write_open(webview: Webview, token: String, keep_existing: bool)
 fn write_open(fsx: &Fs, token: &str, keep_existing: bool) -> FsResult<String> {
     let asked = fsx.asked(token)?;
     let dest = asked.on_disk()?.0;
-    let on_disk = crate::grants::resolve_on_disk(&dest).unwrap_or_else(|_| dest.clone());
-    if asked.guard.guards_beside_exe(&on_disk) {
+    if asked.guard.guards_beside_exe(&dest) {
         return Err(FsError::beside_exe()); // nothing replaced beside the exe (P18)
     }
     let m = fs::metadata(disk(&dest)).map_err(|e| map_io(Op::Stage, &e))?;
@@ -1205,6 +1208,334 @@ mod tests {
             assert_eq!(go(&lt, &"ow1.nobody".to_string()).await.unwrap().unwrap_err().name, FsError::unknown_token().name);
         });
         clean(&d);
+    }
+
+    /// A token for a place in the grant, as one made before anything there changed.
+    fn token_at(f: &Fs, grant: &str, path: &str) -> String {
+        let e = f.asked(grant).unwrap().entry;
+        let rel = e.rel.iter().cloned().chain(path.split('/').map(str::to_string)).collect();
+        f.mint(&e.grant, vec![(rel, GrantKind::File)]).remove(0)
+    }
+    /// Every command that takes a token, tried on one, by its name: what each answers.
+    #[cfg(windows)]
+    fn commands_on(f: &Fs, t: &str) -> Vec<(&'static str, Result<(), &'static str>)> {
+        let of = |r: FsResult<()>| r.map_err(|e| e.name);
+        let many = |t: &str| {
+            let asked = f.asked(t).unwrap();
+            let row = read_many(1, move |_| Ok((asked.on_disk().map_err(Row::Failed)?.0, None)), 1 << 20, LONG, LONG).remove(0);
+            match row { Row::Read(..) => Ok(()), Row::Failed(e) => Err(e.name), _ => Err("not read") }
+        };
+        vec![
+            ("list", of(list(f, t).map(|_| ()))),
+            ("child", of(child(f, t, "a.json".into(), "file", false).map(|_| ()))),
+            ("a new file", of(child(f, t, "new.json".into(), "file", true).map(|_| ()))),
+            ("a new folder", of(child(f, t, "new".into(), "directory", true).map(|_| ()))),
+            ("remove", of(remove(f, t, "a.json", false))),
+            ("stat", of(stat(f, t).map(|_| ()))),
+            ("read", of(f.asked(t).and_then(|a| read_onto(&a.on_disk()?.0, &mut vec![], || false)).map(|_| ()))),
+            ("read many", many(t)),
+            ("open a write", of(write_open(f, t, true).and_then(|w| write_abort(f, &w)))),
+            ("resolve, same", of(place(f, t).map(|_| ()))),
+        ]
+    }
+
+    /// A folder somebody else made, a link to another computer in it, in every form there is and at every depth: each
+    /// command refuses it, and nobody is asked. What hears is the system's own list of connections.
+    #[cfg(windows)]
+    #[test]
+    fn a_link_to_another_computer_is_refused_by_every_command_and_nobody_is_asked() {
+        use crate::folder_world::{answer, Place, World};
+        use crate::links::tests::{Ear, FAR_LINKS};
+        let mode = crate::links::tests::Mode::new(false);
+        let ear = Ear::new();
+        let refused = Err(FsError::outside().name);
+        let forms = || FAR_LINKS.into_iter().chain([("one whose own list refuses the look", true, FAR_LINKS[1].2)]);
+        // and on a Windows that can't be told to stop at links
+        for (older, (form, connects, make)) in forms().map(|f| (false, f)).chain(forms().map(|f| (true, f))) {
+            mode.be(older);
+            for at in ["far", "elements", "elements/character", "elements/character/far.json", "media/m/far.png"] {
+                let Two { d, lt, fsx, .. } = two("far");
+                let world = d.join("live");
+                let link = at.split('/').fold(world.clone(), |p, n| p.join(n));
+                if !make(&link) {
+                    clean(&d);
+                    return;
+                }
+                let shut = form.starts_with("one whose");
+                let icacls = |how: &[&str]| assert!(std::process::Command::new("icacls").arg(crate::shell::plain_path(&link.to_string_lossy())).args(how).arg("/L").output().unwrap().status.success());
+                if shut {
+                    icacls(&["/deny", "*S-1-1-0:(F)"]);
+                }
+                let what = format!("{form}, at {at}{}", if older { ", an older Windows" } else { "" });
+                let hears = |by: &str| assert!(!ear.heard(), "{what}: {by} asked the other computer");
+                hears("its making");
+                let (over, name) = at.rsplit_once('/').map_or((lt.clone(), at), |(over, name)| (token_at(&fsx, &lt, over), name));
+
+                // the entry, by the folder it lies in
+                assert!(list(&fsx, &over).unwrap().iter().all(|e| e.name != name), "{what}: listed");
+                hears("a listing");
+                for (kind, create) in [("file", false), ("directory", false), ("file", true), ("directory", true)] {
+                    assert_eq!(child(&fsx, &over, name.into(), kind, create).map(|c| c.name).map_err(|e| e.name), Err(FsError::outside().name), "{what}: child, {kind}, {create}");
+                }
+                hears("a child's look-up");
+                assert_eq!(remove(&fsx, &over, name, true).map_err(|e| e.name), refused, "{what}: removed");
+                hears("a remove");
+                // tokens from before the link was there: of itself, and of a name under it
+                for path in [at.to_string(), format!("{at}/a.json"), format!("{at}/deep/er/a.json")] {
+                    for (command, said) in commands_on(&fsx, &token_at(&fsx, &lt, &path)) {
+                        assert!(!connects || said == refused, "{what}: {command} of {path}: {said:?}");
+                    }
+                    hears(&format!("a command on {path}"));
+                }
+                // a tool in a tab, Show the file, and a save by the picker over its name
+                fs::write(world.join("world.json"), "{}").unwrap();
+                answer(&Place::At(World { world: "w".into(), name: "w".into(), folder: world.clone(), guard: Guard::default() }));
+                hears("a tool's reading");
+                for file in [link.clone(), link.join("a.json")] {
+                    assert_eq!(crate::panel::file_of(&[&world], &file), None, "{what}");
+                }
+                hears("Show the file");
+                assert!(!connects || crate::links::road(link.parent().unwrap(), &link).is_err(), "{what}");
+                hears("a save over it");
+                // a folder that holds it goes whole, the link alone with it
+                if shut {
+                    icacls(&["/remove:d", "*S-1-1-0"]);
+                } else if at.contains('/') {
+                    remove(&fsx, &lt, at.split('/').next().unwrap(), true).unwrap();
+                    assert!(fs::symlink_metadata(&link).is_err(), "{what}");
+                    hears("a remove of its folder");
+                }
+                clean(&d);
+            }
+        }
+        ear.hears();
+    }
+
+    include!("links_shapes_tests.rs");
+
+    #[cfg(windows)]
+    #[test]
+    fn a_road_that_two_readers_read_differently_reaches_nobody() {
+        for older in [false, true] {
+            let _mode = crate::links::tests::Mode::new(older);
+            shapes_reach_nobody();
+        }
+    }
+
+    /// A folder or a file that was granted, and has been replaced by a link since; and a staging file an earlier run
+    /// left in such a folder.
+    #[cfg(windows)]
+    #[test]
+    fn a_granted_place_that_became_a_link_is_not_asked_about() {
+        use crate::links::tests::{symlinked, Ear, Mode, FAR};
+        let mode = Mode::new(false);
+        let ear = Ear::new();
+        for older in [false, true] {
+            mode.be(older);
+            let Two { d, dead, lt, fsx, .. } = two("became");
+            let live = d.join("live");
+            let file = {
+                let mut store = fsx.store.lock().unwrap();
+                let saved = d.join("saved.owworld");
+                fs::write(&saved, b"x").unwrap();
+                store.add_grant(saved, GrantKind::File, false).unwrap()
+            };
+            let staging = live.join(".a.json.owstage-0123456789abcdef");
+            fsx.journal.record(&staging).unwrap();
+            fs::rename(&live, d.join("moved")).unwrap();
+            fs::rename(d.join("saved.owworld"), d.join("moved.owworld")).unwrap();
+            if !symlinked(&live, Path::new(FAR), true) || !symlinked(&d.join("saved.owworld"), Path::new(FAR), false) {
+                return;
+            }
+            let of_file = [("stat", stat(&fsx, &file).map(|_| ())), ("open a write", write_open(&fsx, &file, true).map(|_| ())), ("read", place(&fsx, &file).map(|_| ()))].map(|(c, r)| (c, r.map_err(|e| e.name)));
+            for (command, said) in commands_on(&fsx, &lt).into_iter().chain(commands_on(&fsx, &token_at(&fsx, &lt, "a.json"))).chain(of_file) {
+                assert_eq!(said, Err(FsError::outside().name), "{command}, {older}");
+                assert!(!ear.heard(), "{command}, {older}");
+            }
+            // Show the file, and the panel's look for the open world: the service names a folder as people do
+            let named = |p: &Path| crate::shell::plain_path(&p.to_string_lossy());
+            for live in [live.clone(), named(&live).into()] {
+                assert_eq!(crate::panel::file_of(&[&live], &live.join("a.json")), None, "Show the file, {older}");
+                assert!(!ear.heard(), "Show the file, {older}");
+            }
+            assert!(!crate::panel::same_folder(&named(&live), &named(&dead)) && !ear.heard(), "the look for the open world, {older}");
+            assert_eq!((fsx.journal.sweep(&fsx.journal.left()), fsx.journal.left().len()), (0, 1), "the record stays");
+            assert!(!ear.heard(), "the sweep, {older}");
+            // its folder moved by its owner, and a link of theirs in its place: the file is found, and goes
+            fs::remove_dir(&live).unwrap();
+            crate::links::tests::link_folder(&live, &dead);
+            fs::write(dead.join(staging.file_name().unwrap()), b"half").unwrap();
+            assert_eq!((fsx.journal.sweep(&fsx.journal.left()), fsx.journal.left().len()), (1, 0));
+            clean(&d);
+        }
+        ear.hears();
+    }
+
+    /// Every kind of link that stays in the world is followed as ever, and one that leads out of it refused.
+    #[test]
+    fn a_link_that_stays_in_the_world_is_followed() {
+        use crate::links::tests::link_folder;
+        type Make = fn(&Path, &Path) -> bool;
+        let mut forms: Vec<(&str, Make)> = vec![("a folder's link that needs no right", |at, to| {
+            link_folder(at, to);
+            true
+        })];
+        #[cfg(windows)]
+        {
+            use crate::links::tests::{raw_link, symlinked};
+            let symbolic: Vec<(&str, Make)> = vec![
+                ("a symbolic link", |at, to| symlinked(at, Path::new(&crate::shell::plain_path(&to.to_string_lossy())), true)),
+                ("a verbatim one", |at, to| symlinked(at, to, true)),
+                ("one from its own place", |at, to| symlinked(at, &Path::new("..").join(to.file_name().unwrap()), true)),
+                ("one from its drive's root", |at, to| symlinked(at, Path::new(&crate::shell::plain_path(&to.to_string_lossy())[2..]), true)),
+                ("the same, raw", |at, to| raw_link(at, &crate::shell::plain_path(&to.to_string_lossy())[2..], false, true, true)),
+                ("a link to a link", |at, to| symlinked(&at.with_file_name("hop"), to, true) && symlinked(at, Path::new("hop"), true)),
+            ];
+            forms.extend(symbolic);
+        }
+        for (form, make) in forms {
+            let Two { d, lt, fsx, .. } = two("near");
+            let world = d.join("live");
+            for (folder, text) in [(world.join("store"), "inside"), (d.join("dead"), "out")] {
+                fs::create_dir_all(&folder).unwrap();
+                fs::write(folder.join("Ana.json"), text).unwrap();
+            }
+            fs::create_dir_all(world.join("elements")).unwrap();
+            if !make(&world.join("elements").join("near"), &world.join("store")) {
+                clean(&d);
+                return;
+            }
+            let elements = child(&fsx, &lt, "elements".into(), "directory", false).unwrap().token;
+            assert!(list(&fsx, &elements).unwrap().iter().any(|e| (e.name.as_str(), e.kind) == ("near", "directory")), "{form}");
+            let near = child(&fsx, &elements, "near".into(), "directory", false).unwrap().token;
+            assert_eq!(list(&fsx, &near).unwrap().into_iter().map(|e| e.name).collect::<Vec<_>>(), ["Ana.json"], "{form}");
+            let ana = child(&fsx, &near, "Ana.json".into(), "file", false).unwrap();
+            assert_eq!(stat(&fsx, &ana.token).unwrap().size, 6, "{form}");
+            let w = write_open(&fsx, &ana.token, false).unwrap();
+            write_at(&fsx, &w, 0, b"written").unwrap();
+            write_close(&fsx, &w).unwrap();
+            assert_eq!(fs::read(world.join("store").join("Ana.json")).unwrap(), b"written", "{form}");
+            child(&fsx, &near, "new.json".into(), "file", true).unwrap();
+            assert!(world.join("store").join("new.json").exists(), "{form}");
+            assert_eq!(way(&place(&fsx, &lt).unwrap(), &place(&fsx, &ana.token).unwrap()), Some(vec!["store".into(), "Ana.json".into()]), "{form}");
+            assert_eq!(crate::panel::file_of(&[&world], &world.join("elements").join("near").join("Ana.json")), Some(world.join("store").join("Ana.json")), "{form}");
+            let named = PathBuf::from(crate::shell::plain_path(&world.to_string_lossy()));
+            assert_eq!(crate::panel::file_of(&[&named], &named.join("elements").join("near").join("Ana.json")), Some(world.join("store").join("Ana.json")), "{form}, its folder named as people do");
+            remove(&fsx, &elements, "near", true).unwrap();
+            assert!(world.join("store").join("Ana.json").exists(), "{form}: the link alone");
+            // the control: out of the world
+            if !["one from its own place", "a link to a link"].contains(&form) && make(&world.join("elements").join("away"), &d.join("dead")) {
+                assert_eq!(child(&fsx, &elements, "away".into(), "directory", false).map(|c| c.name).map_err(|e| e.name), Err(FsError::outside().name), "{form}");
+                assert!(crate::panel::file_of(&[&world], &world.join("elements").join("away").join("Ana.json")).is_none(), "{form}");
+            }
+            clean(&d);
+        }
+    }
+
+    /// A file in a folder that Explorer would read as another one is used as ever, and not shown there.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_that_explorer_would_look_for_elsewhere_is_not_shown() {
+        let Two { d, lt, fsx, .. } = two("alike");
+        let world = d.join("live");
+        for of in ["store", "store."] {
+            fs::create_dir_all(world.join(of)).unwrap();
+            fs::write(world.join(of).join("a.json"), of).unwrap();
+        }
+        assert_eq!(stat(&fsx, &token_at(&fsx, &lt, "store./a.json")).unwrap().size, 6);
+        let shown = ["store", "store."].map(|of| crate::panel::file_of(&[&world], &world.join(of).join("a.json")));
+        assert_eq!(shown, [Some(world.join("store").join("a.json")), None]);
+        clean(&d);
+    }
+
+    /// A world's folder used as Atlas uses it: listed, a file read, written, made and removed, and a name that is not there.
+    fn used(world: &Path) {
+        let data = folder("used");
+        let mut store = Store::open(data.clone(), Guard::default());
+        let t = store.add_grant(fs::canonicalize(world).unwrap(), GrantKind::Directory, false).unwrap();
+        let f = Fs::new(store, StagingJournal::new(&data));
+        let elements = child(&f, &t, "elements".into(), "directory", true).unwrap().token;
+        let of = child(&f, &elements, "character".into(), "directory", true).unwrap().token;
+        for (name, text) in [("a.json", b"first".as_slice()), ("a.json", b"and the second")] {
+            let a = child(&f, &of, name.into(), "file", true).unwrap().token;
+            let w = write_open(&f, &a, true).unwrap();
+            truncate(&f, &w, 0).unwrap();
+            write_at(&f, &w, 0, text).unwrap();
+            write_close(&f, &w).unwrap();
+            let mut bytes = vec![];
+            read_onto(&f.asked(&a).unwrap().on_disk().unwrap().0, &mut bytes, || false).unwrap();
+            assert_eq!(bytes, text);
+            assert_eq!(way(&place(&f, &t).unwrap(), &place(&f, &a).unwrap()), Some(vec!["elements".into(), "character".into(), "a.json".into()]));
+        }
+        assert!(list(&f, &of).unwrap().iter().any(|e| e.name == "a.json"));
+        // the disk's own spelling, for a name asked for in another case
+        #[cfg(windows)]
+        assert_eq!(child(&f, &of, "A.JSON".into(), "file", false).unwrap().name, "a.json");
+        assert_eq!(child(&f, &of, "none.json".into(), "file", false).map(|c| c.name).map_err(|e| e.name), Err("NotFoundError"));
+        for gone in ["elements/character/none.json", "elements/none/none.json"] {
+            assert_eq!(stat(&f, &token_at(&f, &t, gone)).map(|_| ()).map_err(|e| e.name), Err("NotFoundError"), "{gone}");
+        }
+        remove(&f, &of, "a.json", false).unwrap();
+        assert!(list(&f, &of).unwrap().iter().all(|e| e.name != "a.json"));
+        clean(&data);
+    }
+
+    #[test]
+    fn a_world_reached_by_a_link_or_lying_very_deep_is_used_as_ever() {
+        let d = fs::canonicalize(folder("reached")).unwrap();
+        let deep = (0..12).fold(d.join("deep"), |p, i| p.join(format!("a-rather-long-name-{i:02}")));
+        fs::create_dir_all(&deep).unwrap();
+        used(&deep);
+        fs::create_dir_all(d.join("world")).unwrap();
+        crate::links::tests::link_folder(&d.join("way"), &d);
+        used(&d.join("way").join("world"));
+        clean(&d);
+    }
+
+    /// The folders named in `OW_TEST_PLACES`, each on a disk or a road of its own (a stick's file system, a share, a
+    /// mapped letter, one that stands for a folder, a cloud drive's folder), hold a world as any other does.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "it needs such places"]
+    fn a_world_on_any_kind_of_disk_is_used_as_ever() {
+        for at in std::env::var("OW_TEST_PLACES").expect("the places").split(';') {
+            let world = Path::new(at).join("world");
+            fs::create_dir_all(world.join("elements").join("character")).unwrap();
+            let on_disk = fs::canonicalize(world.join("elements").join("character")).unwrap();
+            println!("{at}: {}", on_disk.display());
+            assert!(crate::links::tests::is_opened_whole(&on_disk), "{at}: by the quick road");
+            // and by the slow one: a disk that knows no links says so in words of its own, and that is no refusal
+            let grant = fs::canonicalize(&world).unwrap();
+            {
+                let _mode = crate::links::tests::Mode::new(true);
+                assert_eq!(links::road(&grant, &on_disk).ok(), Some(on_disk), "{at}: name by name");
+            }
+            used(&world);
+            // links of the place's own, to `store` beside them: a share's junction, a link to a place on the same computer
+            fs::create_dir_all(world.join("elements").join("store")).unwrap();
+            fs::write(world.join("elements").join("store").join("kept.json"), b"kept").unwrap();
+            let back = world.join("elements").join("store").join("back");
+            if world.join("elements").join("near").exists() && fs::symlink_metadata(&back).is_err() {
+                assert!(crate::links::tests::symlinked(&back, Path::new("kept.json"), false));
+            }
+            for near in ["near", "near-by-name"].map(|n| world.join("elements").join(n)).iter().filter(|p| fs::symlink_metadata(p).is_ok()) {
+                let data = folder("used-near");
+                let mut store = Store::open(data.clone(), Guard::default());
+                let t = store.add_grant(fs::canonicalize(&world).unwrap(), GrantKind::Directory, false).unwrap();
+                let f = Fs::new(store, StagingJournal::new(&data));
+                let elements = child(&f, &t, "elements".into(), "directory", false).unwrap().token;
+                let name = file_name_of(near);
+                assert!(list(&f, &elements).unwrap().iter().any(|e| e.name == name && e.kind == "directory"), "{}", near.display());
+                let near = child(&f, &elements, name, "directory", false).unwrap().token;
+                let kept = child(&f, &near, "kept.json".into(), "file", false).unwrap().token;
+                assert_eq!(stat(&f, &kept).unwrap().size, 4);
+                println!("  through {:?}", place(&f, &kept).unwrap());
+                // and a link that lies behind that one
+                let back = child(&f, &near, "back".into(), "file", false).unwrap().token;
+                assert_eq!(place(&f, &back).unwrap(), place(&f, &kept).unwrap());
+                clean(&data);
+            }
+        }
     }
 
     /// A file whose own name is as long as names go: its staging file's is too long, so none is made, and no

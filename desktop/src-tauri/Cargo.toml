@@ -64,6 +64,8 @@ webkit2gtk = "=2.0.2"
 webview2-com = "=0.39.1"
 windows-core = "=0.62.2"
 windows-sys = { version = "0.59", features = [
+  "Wdk_Foundation",
+  "Wdk_Storage_FileSystem",
   "Win32_Foundation",
   "Win32_Security",
   "Win32_Security_Authorization",

@@ -15,6 +15,9 @@ const LOG = join(DESKTOP, 'measurements', 'planted.json');
 
 /** One fault: the file and the exact text it replaces, what to build, what must read red. */
 const FAULTS = [
+  { id: 'save-over-a-link', row: 'P20: a save over a link to another computer', file: 'desktop/src-tauri/src/shell.rs',
+    find: 'let c = match crate::links::road(&parent, &chosen) {', put: 'let c = match fs::canonicalize(&chosen).map_err(crate::links::Stopped::Unread) { // PLANTED: Windows asked where the link leads',
+    build: ['shell-test'], specs: ['specs/round-b.spec.ts'], grep: 'P20: a save over a link' },
   { id: 'silent-write', row: 'adapter checks; the 34 copied cases', file: 'desktop/src-tauri/src/fsops.rs',
     find: '        crate::winfs::replace(&w.staging, &w.dest)\n', put: '        let _ = (&w.staging, &w.dest); Ok(()) // PLANTED: reports success, writes nothing\n',
     build: ['shell-test'], specs: ['specs/adapter.spec.ts', 'copied/folder-store-fs.spec.ts'] },

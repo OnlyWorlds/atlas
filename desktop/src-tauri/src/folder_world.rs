@@ -7,6 +7,7 @@
 
 use crate::fsops::{frame, is_link};
 use crate::grants::{within, Guard};
+use crate::links::{self, Stopped};
 use crate::names::is_staging_name;
 use serde::de::{Deserializer as _, MapAccess, Visitor};
 use serde_json::value::RawValue;
@@ -15,7 +16,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::io::Read as _;
-use std::path::{Component, Path, PathBuf, Prefix};
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
 /// The open world, as the shell knows it before its folder is read.
@@ -75,84 +76,6 @@ fn in_another_part(folder: &Path, p: &Path, own: &str) -> bool {
     p.strip_prefix(folder).ok().and_then(|r| r.components().next()).is_some_and(|c| PARTS.iter().any(|k| *k != own && c.as_os_str().eq_ignore_ascii_case(k)))
 }
 
-/// How many links one road may go through.
-const MOST_LINKS: usize = 40;
-
-/// Whether a path names another computer, by its words alone; the one `home` lies on is none.
-fn on_another_computer(home: &Path, p: &Path) -> bool {
-    let host_of = |p: &Path| match p.components().next() {
-        Some(Component::Prefix(x)) => match x.kind() {
-            Prefix::UNC(host, _) | Prefix::VerbatimUNC(host, _) => Some(host.to_ascii_lowercase()),
-            _ => None,
-        },
-        _ => None,
-    };
-    let Some(Component::Prefix(to)) = p.components().next() else { return false };
-    match to.kind() {
-        Prefix::UNC(..) | Prefix::VerbatimUNC(..) => host_of(p) != host_of(home),
-        Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => host_of(home).is_none() && is_mapped(letter),
-        // a volume by its own name is this computer's; the system's other words may be a road to the network
-        Prefix::Verbatim(name) => !name.to_string_lossy().starts_with("Volume{"),
-        Prefix::DeviceNS(_) => true,
-    }
-}
-
-/// Whether a link says where it leads in the system's own words: a root, and neither a drive nor a computer before
-/// it. `\Device\Mup\host\share` is a road to another computer, and names none. A link written by hand as `\worlds\x`
-/// reads the same, and is ended too.
-fn in_the_systems_words(to: &Path) -> bool {
-    cfg!(windows) && to.has_root() && !matches!(to.components().next(), Some(Component::Prefix(_)))
-}
-
-/// Whether a drive's letter stands for a folder of another computer; asked of Windows alone, not of that computer.
-#[cfg(windows)]
-fn is_mapped(letter: u8) -> bool {
-    const DRIVE_REMOTE: u32 = 4;
-    let root = [u16::from(letter), u16::from(b':'), u16::from(b'\\'), 0];
-    // SAFETY: the root ends in a zero, and lives until the call returns
-    unsafe { windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(root.as_ptr()) == DRIVE_REMOTE }
-}
-#[cfg(not(windows))]
-fn is_mapped(_letter: u8) -> bool {
-    false
-}
-
-/// What the link at `p` says; none when no link is there: a cloud drive's own mark on a file is none. Read and not followed.
-/// Where the disk refuses the look itself, a link may well be there, and Windows would follow it all the same: `Reached`.
-/// Any other answer is none, since a stick's plain file system knows no links and says so in words of its own.
-fn link_at(p: &Path) -> Result<Option<PathBuf>, Not> {
-    #[cfg(test)]
-    tests::looked();
-    const HELD: i32 = 32;
-    match fs::read_link(p) {
-        Ok(to) => Ok(Some(to)),
-        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied || (cfg!(windows) && e.raw_os_error() == Some(HELD)) => Err(Not::Reached),
-        Err(_) => Ok(None),
-    }
-}
-
-/// The first link on a path: what it says, and the path with that put for it; none when no link is on it. A folder
-/// above `home` that nobody may look at is no matter: `home` is known by its own place on disk, past every link.
-fn past_a_link(home: &Path, p: &Path) -> Result<Option<(PathBuf, PathBuf)>, Not> {
-    let mut at = PathBuf::new();
-    let mut parts = p.components();
-    while let Some(c) = parts.next() {
-        at.push(c);
-        if matches!(c, Component::Normal(_)) {
-            let to = match link_at(&at) {
-                Err(_) if at != p && home.starts_with(&at) => None,
-                look => look?,
-            };
-            if let Some(to) = to {
-                at.pop();
-                let next = at.join(&to).join(parts.as_path());
-                return Ok(Some((to, next)));
-            }
-        }
-    }
-    Ok(None)
-}
-
 /// Why a place is not handed on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Not {
@@ -171,38 +94,20 @@ impl From<std::io::Error> for Not {
     }
 }
 
-/// Where a path leads, asked of Windows.
-fn asked(p: &Path) -> Result<PathBuf, Not> {
-    #[cfg(test)]
-    tests::asked(p);
-    Ok(fs::canonicalize(p)?)
-}
-
-/// Where `p`, a name in a folder that is known by its own place on disk, leads on this computer, or on the one `home`
-/// lies on; or why it does not: nothing is there, it leads to another, or the disk refuses it.
-/// Windows connects to the computer a link names as soon as it is asked where the link leads, and may offer it the
-/// person's sign-in. So each link of the road is read for its own words first, and one to another computer ends it.
-fn leads_to(home: &Path, p: &Path) -> Result<PathBuf, Not> {
-    // no link stands before `p` itself, so one look at it tells whether there is a road to walk: a cloud drive marks
-    // each of its files as a link is marked, and a road walked for each makes a listing of thousands take seconds
-    if link_at(p)?.is_none() {
-        return asked(p);
-    }
-    let mut road = p.to_path_buf();
-    for _ in 0..MOST_LINKS {
-        let Some((says, next)) = past_a_link(home, &road)? else { return asked(p) };
-        if in_the_systems_words(&says) || on_another_computer(home, &next) {
-            return Err(Not::Allowed);
+impl From<Stopped> for Not {
+    fn from(why: Stopped) -> Not {
+        match why {
+            Stopped::Elsewhere => Not::Allowed,
+            Stopped::Missing { .. } => Not::There,
+            Stopped::Unread(_) => Not::Reached,
         }
-        road = next;
     }
-    Err(Not::Allowed)
 }
 
 /// Where one of the world's own folders is on disk. A link is followed to a place inside the world's folder
 /// that is not another of them.
 pub(crate) fn part(folder: &Path, own: &str) -> Result<PathBuf, Not> {
-    let p = leads_to(folder, &folder.join(own))?;
+    let p = links::road(folder, &folder.join(own))?;
     let ours = plainly_inside(folder, &p) && p != folder && !in_another_part(folder, &p, own);
     if ours { Ok(p) } else { Err(Not::Allowed) }
 }
@@ -212,8 +117,8 @@ pub(crate) fn part(folder: &Path, own: &str) -> Result<PathBuf, Not> {
 /// open (whatever this answer could hold there is listed by itself), and anything of the app's own.
 pub(crate) fn inside(w: &World, root: &Path, p: PathBuf, m: fs::Metadata) -> Result<(PathBuf, fs::Metadata), Not> {
     let (disk, m) = if is_link(&m) {
-        let past = |why: Not| if why == Not::Reached && matches!(link_at(&p), Ok(Some(_))) { Not::Allowed } else { why };
-        let to = leads_to(root, &p).map_err(past)?;
+        let past = |why: Not| if why == Not::Reached && links::is_a_link(&p) { Not::Allowed } else { why };
+        let to = links::road(root, &p).map_err(|e| past(e.into()))?;
         if !plainly_inside(root, &to) {
             return Err(Not::Allowed);
         }
@@ -232,7 +137,7 @@ fn goes_into(at: &str, name: &str) -> bool {
 
 /// Whether a path leads nowhere but to itself, in whatever case the disk spells it.
 fn leads_to_itself(p: &Path) -> bool {
-    leads_to(p, p).is_ok_and(|to| within(&to, p) && within(p, &to))
+    links::road(p, p).is_ok_and(|to| within(&to, p) && within(p, &to))
 }
 
 /// `world.json`'s own metadata; none when it is not a file of this folder. A cloud drive marks the files
@@ -288,7 +193,7 @@ pub(crate) fn list(w: &World) -> Option<Listing> {
 }
 
 fn list_once(w: &World) -> Option<Listing> {
-    let folder = fs::canonicalize(&w.folder).ok()?;
+    let folder = links::road(&w.folder, &w.folder).ok()?;
     let world = folder.join("world.json");
     let m = world_file(&world)?;
     let mut out = vec![listed("world.json".into(), world, &m)];

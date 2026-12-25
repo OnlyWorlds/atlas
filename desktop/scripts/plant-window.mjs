@@ -96,6 +96,8 @@ PLANTS.push(
 );
 
 const MAP_PICTURE = 'src-tauri/src/map_picture.rs';
+const LINKS = 'src-tauri/src/links.rs';
+const FSOPS = 'src-tauri/src/fsops.rs';
 const POLICY = "img-src 'self' https:; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'\";";
 const MAPPER_POLICY = `const MAPPER_CSP: &str = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; ${POLICY}`;
 const LENS_POLICY = MAPPER_POLICY.replace('MAPPER_CSP', 'TOOL_CSP').replace("'self' https:", "'self'");
@@ -114,7 +116,7 @@ const MARKS_SHOWN = { file: 'src-tauri/src/main.rs', find: 'fn main() {\n', put:
         set(2);
     }
 ` };
-const NOT_WALKED = { file: FOLDER_WORLD, find: '    if link_at(p)?.is_none() {\n        return asked(p);\n    }\n', put: '' };
+const NOT_WALKED = { file: LINKS, find: '                Ok(there) => return Ok(there),\n                Err(Halt::Said(e)) => return', put: '                Ok(there) => {\n                    let _ = Way::of(&at).map(|w| past_a_link(&w, &w));\n                    return Ok(there);\n                }\n                Err(Halt::Said(e)) => return' };
 // ---- the mapper's own road (tools.spec.ts, its last part) ----
 PLANTS.push(
   { id: 'MT-spatial', check: 'M1', says: 'spatial/ left out of what a tool is given', file: FOLDER_WORLD, find: 'const LAYOUTS: [&str; 2] = ["elements", "spatial"];', put: 'const LAYOUTS: [&str; 1] = ["elements"];', spec: 'tools', grep: 'M1: what a tool is given' },
@@ -135,21 +137,61 @@ PLANTS.push(
   { id: 'TT-late-write', check: 'a write that lands late', says: 'nothing told of what Atlas writes while a tool is on', file: TOOLS, find: '        if c.on.is_none() || !is_of_the_world(what) {', put: '        if true || c.on.is_none() || !is_of_the_world(what) {', spec: 'tools', grep: 'what Atlas writes after' },
   { id: 'TT-told-when-off', check: 'a write that lands late', says: 'a tool told of Atlas\'s writes while Atlas\'s own tab is on', file: TOOLS, find: '        if c.on.is_none() || !is_of_the_world(what) {', put: '        if !is_of_the_world(what) {', also: [{ file: TOOLS, find: '        look_again(&app);\n    });\n}\n', put: '        for t in tools() { look(&app, t); }\n    });\n}\n' }], spec: 'tools', grep: 'what Atlas writes after' },
   { id: 'TT-removed-unsaid', check: 'an element deleted in Atlas', says: 'nothing told of a file that Atlas removed', file: 'src-tauri/src/fsops.rs', find: '    crate::tools::atlas_wrote(&app, &gone);\n', put: '    let _ = (&app, &gone);\n', spec: 'tools', grep: 'what Atlas writes after' },
-  { id: 'MT-rust-shut', check: 'a link nobody may look at, or whose place nobody may open: the shell\'s own tests', says: 'the refused look taken for no link, and the refused place for a folder that could not be listed', file: FOLDER_WORLD, find: ' => Err(Not::Reached),\n        Err(_) => Ok(None),', put: ' => Ok(None),\n        Err(_) => Ok(None),',
-    also: [{ file: FOLDER_WORLD, find: 'if why == Not::Reached && matches!(link_at(&p), Ok(Some(_)))', put: 'if false && matches!(link_at(&p), Ok(Some(_)))' }],
-    cargo: ['a_link_that_refuses_the_look', 'a_link_to_a_place_nobody_may_open'] },
+  { id: 'MT-rust-shut', check: 'a link to a place nobody may open: the shell\'s own tests', says: 'taken for a folder that could not be listed', file: FOLDER_WORLD, find: 'if why == Not::Reached && links::is_a_link(&p)', put: 'if false && links::is_a_link(&p)',
+    cargo: ['a_link_to_a_place_nobody_may_open'] },
   { id: 'TT-writes-rust', check: 'a long run of writes: the shell\'s own tests', says: 'a look each second for as long as the writes go on', file: TOOLS, find: '        let by = 1u32 << self.looks.min(8);', put: '        let by = 1u32 << self.looks.min(0);', cargo: ['a_long_run_of_writes'] },
   { id: 'MT-no-look', check: 'M7', says: 'a tool never told to look again, at its tab\'s press or at any other moment', file: TOOLS, find: '        let _ = v.eval("window.__owToolLook && window.__owToolLook()");', put: '        let _ = v;', spec: 'tools', grep: 'M7: a Pin moved' },
   { id: 'MT-rust', check: 'M4, M5: the shell\'s own tests', says: 'a name out of the folder joined whatever it is, no bound on the pixels, a link followed wherever it leads, a Map known by its folder and not its own word, a linked spatial/ let into the world\'s other folders, any request of the mapper\'s let through', ...PLAIN,
     also: [{ file: MAP_PICTURE, find: 'u64::from(w) * u64::from(h) <= MOST_PIXELS', put: 'u64::from(w) * u64::from(h) < u64::MAX' }, { file: MAP_PICTURE, find: 'said.unwrap_or(folder) == "map"', put: 'said.map_or(folder, |_| folder) == "map"' },
       { file: FOLDER_WORLD, find: '        if !plainly_inside(root, &to) {', put: '        if false {' }, { file: FOLDER_WORLD, find: ' && !in_another_part(folder, &p, own)', put: '' }, { file: TOOLS, find: '"https" if picture && self.shows_pictures()', put: '"https" if self.shows_pictures()' }],
     cargo: ['a_name_that_is_a_road_elsewhere', 'a_picture_of_another_kind_or_too_large', 'a_map_is_found_as_the_sdk', 'a_linked_spatial_follows', 'a_link_that_leaves_media', 'a_tool_asks_for_its_own_files'] },
-  { id: 'MT-rust-far', check: 'a link to another computer: the shell\'s own tests', says: 'Windows asked where such a link leads', file: FOLDER_WORLD, find: ' || on_another_computer(home, &next) {', put: ' || false && on_another_computer(home, &next) {',
-    cargo: ['a_link_to_another_computer_is_refused', 'a_picture_on_another_computer_is_refused'] },
-  { id: 'MT-rust-raw', check: 'a link to another computer: the shell\'s own tests', says: 'a link in the system\'s own words taken for one on this computer', file: FOLDER_WORLD, find: '        if in_the_systems_words(&says) || ', put: '        let _ = (&says, in_the_systems_words);\n        if ',
-    cargo: ['a_link_to_another_computer_is_refused'] },
+  { id: 'MT-rust-far', check: 'a link to another computer: the shell\'s own tests', says: 'followed all the same', file: LINKS, find: 'Some(mut next) if !next.root.is_another(&home.root) => {', put: 'Some(mut next) => {',
+    also: [{ file: LINKS, find: '.filter(|to| !to.root.is_another(&home.root))', put: '' }],
+    cargo: ['a_link_to_another_computer_is_refused_and_never', 'a_picture_on_another_computer_is_refused', 'a_link_to_another_computer_is_refused_by_every_command'] },
+  { id: 'LK-resolve', check: 'links in a world\'s folder: the shell\'s own tests', says: 'where a token leads asked of Windows outright', file: 'src-tauri/src/grants.rs', find: 'match links::road(&self.grant, &p) {', put: 'match fs::canonicalize(disk(&p)).map_err(Stopped::Unread) {',
+    cargo: ['a_link_to_another_computer_is_refused_by_every_command', 'a_road_that_two_readers_read'] },
+  { id: 'LK-entry', check: 'links in a world\'s folder: the shell\'s own tests', says: 'where an entry of a folder leads asked of Windows outright', file: FSOPS, find: '        links::road(self.at.root(), p).ok()\n', put: '        fs::canonicalize(disk(p)).ok()\n',
+    cargo: ['a_link_to_another_computer_is_refused_by_every_command'] },
+  { id: 'LK-remove', check: 'links in a world\'s folder: the shell\'s own tests', says: 'a remove that looks its place up with every link followed', file: FSOPS, find: 'let on_disk = asked.leads(&child).unwrap_or_else(|| child.clone());', put: 'let on_disk = fs::canonicalize(&child).unwrap_or_else(|_| child.clone());',
+    cargo: ['a_link_to_another_computer_is_refused_by_every_command'] },
+  { id: 'LK-whole', check: 'links in a world\'s folder: the shell\'s own tests', says: 'a path opened with its links followed', file: LINKS, find: 'CASE_INSENSITIVE | DONT_REPARSE', put: 'CASE_INSENSITIVE | (DONT_REPARSE & 0)',
+    cargo: ['a_link_to_another_computer_is_refused_by_every_command', 'a_road_that_two_readers_read', 'a_road_with_no_link_is_opened_whole'] },
+  { id: 'LK-original', check: 'links in a world\'s folder: the shell\'s own tests', says: 'the path that was asked for put back in the place of the road that was walked', file: LINKS, find: '(None, Halt::Unable) => return place(&at).map_err', put: '(None, Halt::Unable) => return place(p).map_err',
+    cargo: ['a_road_that_two_readers_read'] },
+  { id: 'LK-to-be', check: 'links in a world\'s folder: the shell\'s own tests', says: 'what is not there yet looked up by the path that was asked for', file: 'src-tauri/src/grants.rs', find: 'links::to_be(&road).map_err', put: 'fs::canonicalize(&p).or_else(|_| links::to_be(&road)).map_err',
+    cargo: ['a_road_that_two_readers_read'] },
+  { id: 'LK-unread', check: 'links in a world\'s folder: the shell\'s own tests', says: 'a link nobody may look at taken for none', file: LINKS, find: '{ Err(Stopped::Unread(e)) } else { Ok(None) };', put: '{ Ok(None) } else { Ok(None) };',
+    cargo: ['a_link_to_another_computer_is_refused_by_every_command'] },
+  { id: 'LK-home', check: 'links in a world\'s folder: the shell\'s own tests', says: 'the granted folder itself never looked at', file: LINKS, find: 'for n in 1..=way.names.len() {', put: 'for n in (home.names.len() + 1)..=way.names.len() {',
+    cargo: ['a_granted_place_that_became'] },
+  { id: 'LK-sweep', check: 'links in a world\'s folder: the shell\'s own tests', says: 'a staging file of an earlier run removed by its stored path', file: 'src-tauri/src/grants.rs', find: 'Some(t) => match links::road(&t, &t) {', put: 'Some(t) => match Ok::<_, Stopped>(t.clone()) {',
+    cargo: ['a_granted_place_that_became'] },
+  { id: 'LK-show', check: 'links in a world\'s folder: the shell\'s own tests', says: 'Show the file asks where any path in a world leads', file: 'src-tauri/src/panel.rs', find: 'crate::links::road(&folder, &folder.join(names.iter().collect::<PathBuf>())).ok()?', put: 'std::fs::canonicalize(folder.join(names.iter().collect::<PathBuf>())).ok()?',
+    cargo: ['a_link_to_another_computer_is_refused_by_every_command'] },
+  { id: 'LK-rooted', check: 'links in a world\'s folder: the shell\'s own tests', says: 'a link from its drive\'s root taken for one in the system\'s own words', file: LINKS, find: '=> Says::FromRoot(words),', put: '=> Says::Unknown,',
+    cargo: ['a_link_that_stays_in_the_world', 'a_links_words_are_read'] },
+  { id: 'LK-raw', check: 'links in a world\'s folder: the shell\'s own tests', says: 'a link in the system\'s own words taken for one from its drive\'s root', file: LINKS, find: '(false, None) => Says::Unknown,', put: '(false, None) => Says::FromRoot(words),',
+    cargo: ['a_links_words_are_read'] },
+  { id: 'LK-none-followed', check: 'links in a world\'s folder: the shell\'s own tests', says: 'every link refused, wherever it leads', file: LINKS, find: '(Some(next), _) => at = next.path(),', put: '(Some(_), _) => return Err(Stopped::Elsewhere),',
+    cargo: ['a_link_that_stays_in_the_world', 'a_road_with_no_link_is_opened_whole'] },
+  { id: 'LK-chain', check: 'links in a world\'s folder: the shell\'s own tests', says: 'a road given up after forty links', file: LINKS, find: 'const MOST_LINKS: usize = 63;', put: 'const MOST_LINKS: usize = 40;',
+    cargo: ['a_chain_of_links_is_followed'] },
+  { id: 'LK-above', check: 'links in a world\'s folder: the shell\'s own tests', says: 'a folder over the world that refuses the look ends the road', file: LINKS, find: 'Err(_) if above_home => None,', put: 'Err(_) if above_home && false => None,',
+    cargo: ['a_folder_over_the_world'] },
+  { id: 'LK-mapped', check: 'links in a world\'s folder: the shell\'s own tests', says: 'a share\'s letter taken for a drive of this computer', file: LINKS, find: '(Root::Letter(l), _) => is_mapped(*l),', put: '(Root::Letter(l), _) => is_mapped(*l) && false,',
+    cargo: ['a_letter_is_read'] },
+  { id: 'LK-letter', check: 'links in a world\'s folder: the shell\'s own tests', says: 'a letter that stands for a folder not read', file: LINKS, find: 'if let Some(folder) = stands_for(&way.root) {', put: 'if let Some(folder) = stands_for(&way.root).filter(|_| false) {',
+    cargo: ['a_letter_is_read'] },
+  { id: 'LK-stream', check: 'links in a world\'s folder: the shell\'s own tests', says: 'a stream\'s name on a link looked at, and taken for no link', file: LINKS, find: 'if way.names[n - 1].contains(&u16::from(b\':\')) {', put: 'if way.names[n - 1].contains(&u16::from(b\':\')) && false {',
+    cargo: ['a_road_that_two_readers_read'] },
+  { id: 'LK-show-home', check: 'links in a world\'s folder: the shell\'s own tests', says: 'Show the file asks Windows where the world\'s folder lies', file: 'src-tauri/src/panel.rs', find: 'let folder = crate::links::chosen(spelled_in).ok()?;', put: 'let folder = std::fs::canonicalize(spelled_in).ok()?;',
+    cargo: ['a_granted_place_that_became'] },
+  { id: 'LK-look-home', check: 'links in a world\'s folder: the shell\'s own tests', says: 'the look for the open world asks Windows where a held folder lies', file: 'src-tauri/src/panel.rs', find: 'match (crate::links::chosen(Path::new(a)), crate::links::chosen(Path::new(b))) {', put: 'match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {',
+    cargo: ['a_granted_place_that_became'] },
+  { id: 'LK-chosen-letter', check: 'links in a world\'s folder: the shell\'s own tests', says: 'a folder chosen by a share\'s letter not read', file: LINKS, find: 'if matches!(way.root, Root::Letter(l) if is_mapped(l)) {', put: 'if matches!(way.root, Root::Letter(l) if is_mapped(l) && false) {',
+    cargo: ['a_letter_is_read'] },
   { id: 'MT-rust-walk', check: 'a listing: the shell\'s own tests', says: 'the road to each marked file walked from the drive\'s root', ...NOT_WALKED,
-    cargo: ['an_entry_that_is_no_link_is_looked_at_once'] },
+    cargo: ['an_entry_that_is_no_link_is_not_looked_at'] },
   { id: 'MT-rust-unlisted', check: 'a folder that cannot be listed: the shell\'s own tests', says: 'its name left out of the stamp, and no second try', file: FOLDER_WORLD, find: '        ("unlisted", folder).hash(&mut h);\n', put: '        let _ = folder;\n',
     also: [{ file: FOLDER_WORLD, find: '    wait();\n    list_once(w)\n', put: '    Some(once)\n' }],
     cargo: ['a_folder_deleted_after_it_could_not_be_listed', 'a_folder_refused_for_a_moment'] },

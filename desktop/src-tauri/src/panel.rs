@@ -1317,32 +1317,28 @@ impl Panel {
     }
 
     /// Whether `path` lies, by its identity on disk after links, inside a held world's folder (§2b).
-    /// First by its words alone: a path not spelled inside a held world's folder (case aside) is refused
-    /// before anything on disk is opened, so a UNC path or a pipe's name is never reached (gate 1, A-N1).
     pub fn in_held_world(&self, path: &Path) -> Option<PathBuf> {
         let c = self.core.lock().unwrap();
         let worlds = c.door.as_ref()?.get("worlds")?.as_array()?.clone();
         drop(c);
-        let spelled = worlds.iter().filter_map(|w| w["folder"].as_str()).any(|f| {
-            let f = Path::new(f);
-            crate::grants::within(f, path) && !crate::grants::same_path(f, path)
-        });
-        if !spelled {
-            return None;
-        }
-        let file = std::fs::canonicalize(path).ok()?;
-        if !file.is_file() {
-            return None;
-        }
-        for w in worlds {
-            let Some(f) = w["folder"].as_str() else { continue };
-            let Ok(folder) = std::fs::canonicalize(f) else { continue };
-            if file.starts_with(&folder) && file != folder {
-                return Some(file);
-            }
-        }
-        None
+        file_of(&worlds.iter().filter_map(|w| w["folder"].as_str()).map(Path::new).collect::<Vec<_>>(), path)
     }
+}
+
+/// The file `path` names inside one of these folders, by its place on disk.
+/// First by its words alone: a path not spelled inside one of them (case aside) is refused before anything on disk is
+/// opened, so a UNC path or a pipe's name is never reached (gate 1, A-N1); nor is another computer that a link in the
+/// folder names, or that a link put in the folder's place does (`links`). Explorer is given the path, so one it would read as another's is refused.
+pub(crate) fn file_of(folders: &[&Path], path: &Path) -> Option<PathBuf> {
+    let spelled_in = folders.iter().find(|f| crate::grants::within(f, path) && !crate::grants::same_path(f, path))?;
+    let names: Vec<_> = path.components().skip(spelled_in.components().count()).collect();
+    if !names.iter().all(|n| matches!(n, std::path::Component::Normal(_))) {
+        return None;
+    }
+    let folder = crate::links::chosen(spelled_in).ok()?;
+    let file = crate::links::road(&folder, &folder.join(names.iter().collect::<PathBuf>())).ok()?;
+    let held = |f: &&Path| crate::links::chosen(f).is_ok_and(|f| file.starts_with(&f) && file != f);
+    (file.is_file() && crate::names::read_alike(&file) && folders.iter().any(held)).then_some(file)
 }
 
 enum Reach {
@@ -1351,8 +1347,8 @@ enum Reach {
 }
 
 /// One folder, spelled two ways: the same on disk, or (where either cannot be read) the same path, case aside.
-fn same_folder(a: &str, b: &str) -> bool {
-    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+pub(crate) fn same_folder(a: &str, b: &str) -> bool {
+    match (crate::links::chosen(Path::new(a)), crate::links::chosen(Path::new(b))) {
         (Ok(x), Ok(y)) => x == y,
         _ => crate::grants::same_path(Path::new(a), Path::new(b)),
     }
@@ -1680,7 +1676,12 @@ async fn folder_of(app: AppHandle, vault: Option<String>) -> Option<String> {
     let share = app.state::<crate::fsops::Fs>().share_of(&vault);
     let found = crate::fsops::apart_in(share, move || {
         let asked = app.state::<crate::fsops::Fs>().asked_of_vault(&vault).ok_or_else(crate::errors::FsError::unknown_token)?;
-        Ok(crate::shell::plain_path(&asked.on_disk()?.0.to_string_lossy()))
+        let folder = asked.on_disk()?.0;
+        // spelled plainly, one that another program would read as its neighbour's is no folder to name
+        if !crate::names::read_alike(&folder) {
+            return Err(crate::errors::FsError::outside());
+        }
+        Ok(crate::shell::plain_path(&folder.to_string_lossy()))
     });
     found.await.ok()
 }

@@ -1,4 +1,7 @@
 use super::*;
+use crate::links::tests::link_folder;
+#[cfg(windows)]
+use crate::links::tests::{asked_another, asked_while, far_link, symlinked, FAR, FAR_BY_THE_SYSTEMS_WORDS};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::{Cell, RefCell};
 
@@ -7,8 +10,6 @@ use std::cell::{Cell, RefCell};
 struct Counted;
 thread_local! {
     static HELD: Cell<(isize, isize)> = const { Cell::new((0, 0)) };
-    static ASKED: RefCell<Vec<PathBuf>> = const { RefCell::new(vec![]) };
-    static LOOKS: Cell<usize> = const { Cell::new(0) };
     static WHEN_WAITED: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
 }
 fn counted(by: isize) {
@@ -43,26 +44,6 @@ pub(crate) fn most_held<T>(f: impl FnOnce() -> T) -> (T, usize) {
 pub(crate) fn lists(n: usize) -> String {
     let one = format!("{}{}", "[".repeat(100), "]".repeat(100));
     format!("[{}]", vec![one; n].join(","))
-}
-
-/// The paths Windows was asked about, where each leads, while `f` ran.
-pub(crate) fn asked_while<T>(f: impl FnOnce() -> T) -> (T, Vec<PathBuf>) {
-    ASKED.with(|a| a.borrow_mut().clear());
-    let out = f();
-    (out, ASKED.with(|a| a.take()))
-}
-pub(crate) fn asked(p: &Path) {
-    ASKED.with(|a| a.borrow_mut().push(p.to_path_buf()));
-}
-
-/// How often a place was looked at for a link while `f` ran.
-fn looks_while<T>(f: impl FnOnce() -> T) -> (T, usize) {
-    LOOKS.with(|l| l.set(0));
-    let out = f();
-    (out, LOOKS.with(|l| l.get()))
-}
-pub(crate) fn looked() {
-    LOOKS.with(|l| l.set(l.get() + 1));
 }
 
 /// Done at the next wait before a file is read once more, in the place of another program's doing.
@@ -129,34 +110,6 @@ fn paths(place: &Place) -> Vec<String> {
 }
 pub(crate) fn holds(bytes: &[u8], text: &str) -> bool {
     bytes.windows(text.len()).any(|w| w == text.as_bytes())
-}
-
-/// A folder link that needs no right of its own: a junction on Windows, a symbolic link elsewhere.
-pub(crate) fn link_folder(at: &Path, to: &Path) {
-    let plain = |p: &Path| p.to_string_lossy().trim_start_matches(r"\\?\").to_string();
-    #[cfg(windows)]
-    assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J", &plain(at), &plain(to)]).output().unwrap().status.success());
-    #[cfg(not(windows))]
-    std::os::unix::fs::symlink(plain(to), at).unwrap();
-}
-
-/// A link to a folder of another computer, or to a file there: this computer by its number, and no such folder on it.
-#[cfg(windows)]
-pub(crate) const FAR: &str = r"\\127.0.0.1\ow-no-such-folder\x";
-/// The same folder in the system's own words, with no computer named in them.
-#[cfg(windows)]
-const FAR_BY_THE_SYSTEMS_WORDS: &str = r"\Device\Mup\127.0.0.1\ow-no-such-folder\x";
-/// A real symbolic link; false where the account may not make one, which on a runner is a fault.
-#[cfg(windows)]
-pub(crate) fn symlinked(at: &Path, to: &Path, folder: bool) -> bool {
-    use std::os::windows::fs::{symlink_dir, symlink_file};
-    fs::create_dir_all(at.parent().unwrap()).unwrap();
-    let made = if folder { symlink_dir(to, at) } else { symlink_file(to, at) };
-    if let Err(e) = &made {
-        assert!(std::env::var("CI").is_err(), "the link could not be made on a runner: {e}");
-        eprintln!("not run here: a symbolic link needs a right this account has not ({e})");
-    }
-    made.is_ok()
 }
 
 const ELEMENT: &str = r#"{"id":"e1","name":"Ostrand Vale"}"#;
@@ -450,21 +403,21 @@ fn a_link_to_another_computer_is_refused_and_never_asked_about() {
                 d.put("world.json", "{}");
             }
             let hop = d.at("beside");
-            if by_another && !symlinked(&hop, Path::new(far), folder) || !symlinked(&d.at(at), if by_another { &hop } else { Path::new(far) }, folder) {
+            let made = if by_another { far_link(&hop, far, folder) && symlinked(&d.at(at), &hop, folder) } else { far_link(&d.at(at), far, folder) };
+            if !made {
                 return;
             }
             let (answer, asked) = asked_while(|| state(&d.place()));
             assert_eq!(answer["state"], if at == "world.json" { "gone" } else { "open" }, "{at}");
-            assert!(!asked.iter().any(|p| *p == d.at(at)), "{at} to {far}, by another: {by_another}: {asked:?}");
+            assert!(!asked_another(&asked, &d.at(at)), "{at} to {far}, by another: {by_another}: {asked:?}");
             assert!(!answer.to_string().contains("far"), "{at}: {answer}");
         }
     }
-    // the control: a link of the same kind that stays inside is asked about, and followed
+    // the control: a link of the same kind that stays inside is followed
     let d = Folder::new("near");
     d.put("world.json", "{}").put("elements/store/s.json", ELEMENT).put("elements/map/m.json", ELEMENT);
     assert!(symlinked(&d.at("elements/near"), &d.at("elements/store"), true));
-    let (files, asked) = asked_while(|| paths(&d.place()));
-    assert!(asked.contains(&d.at("elements/near")), "{asked:?}");
+    let files = paths(&d.place());
     assert_eq!(files.iter().filter(|p| p.ends_with("/s.json")).count(), 1, "{files:?}");
 }
 
@@ -477,7 +430,7 @@ fn a_link_that_refuses_the_look_is_never_asked_about() {
         let d = Folder::new("far-shut");
         d.put("world.json", "{}").put("elements/map/m.json", ELEMENT);
         let at = d.at("elements/map/far.json");
-        if !symlinked(&at, Path::new(far), false) {
+        if !far_link(&at, far, false) {
             return;
         }
         // `/L`: the link's own list and not that of the place it leads to
@@ -487,7 +440,7 @@ fn a_link_that_refuses_the_look_is_never_asked_about() {
         let ((said, files), asked) = asked_while(|| (state(&d.place()), paths(&d.place())));
         own(&["/remove:d", "*S-1-1-0"]);
         assert_eq!(refused, Err(std::io::ErrorKind::PermissionDenied), "the control: the look is refused here");
-        assert!(!asked.contains(&at), "{far}: {asked:?}");
+        assert!(!asked_another(&asked, &at), "{far}: {asked:?}");
         assert_eq!((said["unlisted"].clone(), files), (json!(["elements/map"]), vec!["elements/map/m.json".to_string(), "world.json".to_string()]));
     }
 }
@@ -504,37 +457,6 @@ fn a_link_to_a_place_nobody_may_open_is_passed_over() {
     let _shut = Shut::new(out.0.clone(), true);
     assert_eq!(state(&d.place()).get("unlisted"), None);
     assert_eq!(paths(&d.place()), ["elements/character/a.json", "world.json"]);
-}
-
-/// A cloud drive marks each of its files as a link is marked, so a listing asks about each. No link is there, which
-/// one look tells: the road from the drive's root down to it is not walked for every file.
-#[test]
-fn an_entry_that_is_no_link_is_looked_at_once() {
-    let d = Folder::new("looks");
-    d.put("elements/a/deep/er/e.json", ELEMENT);
-    let at = d.at("elements/a/deep/er/e.json");
-    assert_eq!(looks_while(|| leads_to(&d.0, &at)), (Ok(at.clone()), 1));
-    // the control: from a real link the road is walked, part after part, and followed
-    link_folder(&d.at("elements/near"), &d.at("elements/a"));
-    let (to, looks) = looks_while(|| leads_to(&d.0, &d.at("elements/near")));
-    assert!(to == Ok(d.at("elements/a")) && looks > 3, "{to:?} after {looks} looks");
-}
-
-#[cfg(windows)]
-#[test]
-fn another_computer_is_known_by_a_paths_words() {
-    let (here, shared) = (Path::new(r"\\?\C:\worlds\salt"), Path::new(r"\\?\UNC\Desk\worlds\salt"));
-    for far in [r"\\host\share\x", r"\\?\UNC\host\share\x", "//host/share/x", r"\\host@80\share", r"\\?\GLOBALROOT\Device\Mup\host\share", r"\\.\UNC\host\share"] {
-        assert!(on_another_computer(here, Path::new(far)) && on_another_computer(shared, Path::new(far)), "{far}");
-    }
-    for near in [r"C:\x", r"\\?\C:\x", r"\\?\Volume{0a1b}\x", r"beside\x", r"..\x"] {
-        assert!(!on_another_computer(here, Path::new(near)) && !in_the_systems_words(Path::new(near)), "{near}");
-    }
-    for raw in [r"\Device\Mup\host\share\x", r"\??\UNC\host\share", r"\worlds\x", "/worlds/x"] {
-        assert!(in_the_systems_words(Path::new(raw)), "{raw}");
-    }
-    // a world on a share of its own: that computer is no other
-    assert!(!on_another_computer(shared, Path::new(r"\\desk\worlds\x")) && on_another_computer(here, Path::new(r"\\desk\worlds\x")));
 }
 
 /// `world.json` as a real link to another file is refused, wherever that file is.

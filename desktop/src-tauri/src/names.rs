@@ -18,6 +18,12 @@ pub fn valid_child_name(name: &str) -> bool {
     !is_device_name(name)
 }
 
+/// Whether every program reads this path as this one does: on Windows most drop a dot or a space at a name's end, and
+/// take `aux` for a device, so `evil.` shown to one of them is the folder `evil` beside it.
+pub fn read_alike(p: &std::path::Path) -> bool {
+    cfg!(not(windows)) || p.components().all(|c| !matches!(c, std::path::Component::Normal(n) if !valid_child_name(&n.to_string_lossy())))
+}
+
 /// CON, PRN, AUX, NUL, COM0-9, LPT0-9 (and the superscript digits), with or without an extension.
 fn is_device_name(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
@@ -47,6 +53,18 @@ pub fn is_staging_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_path_is_read_alike_when_each_of_its_names_is_plain() {
+        let alike = |p: &str| read_alike(std::path::Path::new(p));
+        #[cfg(windows)]
+        {
+            assert!(alike(r"\\?\C:\worlds\two words\a.json") && alike(r"\\?\UNC\desk\worlds\salt"));
+            assert!([r"\\?\C:\worlds\evil.\a.json", r"\\?\C:\worlds\evil ", r"\\?\C:\aux\a.json"].iter().all(|p| !alike(p)));
+        }
+        #[cfg(not(windows))]
+        assert!(alike("/worlds/evil./aux"));
+    }
+
     #[test]
     fn names() {
         for bad in ["", ".", "..", "a/b", "a\\b", "x:s", "C:", "t.", "t ", "CON", "nul.txt", "COM1", "LPT9.json", "a\u{0}b", "q?"] {
