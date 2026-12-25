@@ -2304,7 +2304,8 @@ test('a picture on the web is drawn flat and in 3D; one whose host gives no leav
   const words = await saidOverMap(page);
   console.log(`in 3D, without leave: ${JSON.stringify(sealed)}; the page says ${JSON.stringify(words)}`);
   expect(sealed).toEqual({ state: 'on', picture: false });
-  expect(words).toContain('The ground\'s picture cannot be drawn in 3D (its host does not allow it); Flat draws it.');
+  // the page may say its sentences in one line
+  expect(words.join(' ')).toContain('The ground\'s picture cannot be drawn in 3D (its host does not allow it); Flat draws it.');
   await page.getByRole('button', { name: 'Draw this map flat' }).click();
   await drawnWhole(page);
   expect(await colourAt(page, 80, 60), 'Flat draws it').toBe('sealed');
