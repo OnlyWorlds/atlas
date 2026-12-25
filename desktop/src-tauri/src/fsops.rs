@@ -1422,8 +1422,13 @@ mod tests {
             let on_disk = fs::canonicalize(world.join("elements").join("character")).unwrap();
             println!("{at}: {}", on_disk.display());
             assert!(crate::links::tests::is_opened_whole(&on_disk), "{at}: by the quick road");
+            // and by the slow one: a disk that knows no links says so in words of its own, and that is no refusal
+            let grant = fs::canonicalize(&world).unwrap();
+            assert_eq!(links::leads_to(&grant, &grant, &on_disk).ok(), Some(on_disk), "{at}: link by link");
             used(&world);
             // links of the place's own, to `store` beside them: a share's junction, a link to a place on the same computer
+            fs::create_dir_all(world.join("elements").join("store")).unwrap();
+            fs::write(world.join("elements").join("store").join("kept.json"), b"kept").unwrap();
             for near in ["near", "near-by-name"].map(|n| world.join("elements").join(n)).iter().filter(|p| fs::symlink_metadata(p).is_ok()) {
                 let data = folder("used-near");
                 let mut store = Store::open(data.clone(), Guard::default());

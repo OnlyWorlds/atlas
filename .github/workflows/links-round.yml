@@ -13,19 +13,23 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: stand-in web folders (the shell carries both)
+      - &standin
+        name: stand-in web folders (the shell carries both)
         shell: bash
         run: |
           mkdir -p desktop/out/web-shipped desktop/out/window
           cp desktop/scripts/port-run/index.html desktop/scripts/port-run/probe.js desktop/out/web-shipped/
           echo '<!doctype html><title>stand-in</title>' > desktop/out/window/index.html
-      - uses: actions/cache@v4
+      - &cache
+        uses: actions/cache@v4
         with:
           path: |
             C:\t
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
           key: links-round-test-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - run: cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml
+      - run: cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
       - name: a world on each kind of disk
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -40,7 +44,7 @@ jobs:
           fsutil behavior set SymlinkEvaluation R2R:1
           foreach ($w in 'by-name', 'by-letter') {
             mkdir C:\shared\$w\world\elements\store | Out-Null
-            Set-Content -NoNewline C:\shared\$w\world\elements\store\kept.json 'kept'
+            Set-Content -NoNewline C:\shared\$w\world\elements\store\kept.json 'kept'; Get-ChildItem C:\shared\$w\world\elements\store
             cmd /c mklink /J C:\shared\$w\world\elements\near C:\shared\$w\world\elements\store
             cmd /c mklink /D C:\shared\$w\world\elements\near-by-name \\localhost\owshared\$w\world\elements\store
           }
@@ -52,5 +56,26 @@ jobs:
           $env:OW_TEST_PLACES = 'P:\;Q:\;\\localhost\owshared\by-name;S:\by-letter;T:\;C:\cloud'
           cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml -- --ignored --nocapture a_world_on_any_kind_of_disk
           $was = $LASTEXITCODE
+          "== planted: any answer that is not understood taken for a refusal"
+          node -e 'const f="desktop/src-tauri/src/links.rs",r=require("fs"),s=r.readFileSync(f,"utf8"),a="Err(_) => Ok(None),";if(!s.includes(a))throw 1;r.writeFileSync(f,s.replace(a,"Err(e) if e.raw_os_error() == Some(4390) => Ok(None),\n        Err(e) => Err(Stopped::Unread(e)),"))'
+          cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml -- --ignored --nocapture a_world_on_any_kind_of_disk
+          if ($LASTEXITCODE -eq 0) { "the planted fault was not seen"; $was = 1 }
           powershell -NoProfile -ExecutionPolicy Bypass -File desktop\suite\lib\cloud-placeholder.ps1 -Root C:\cloud -Action unregister
           exit $was
+
+  planted:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        ids: [MT-rust-shut MT-rust-far MT-rust-raw MT-rust-walk LK-whole]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - *standin
+      - *cache
+      - run: node scripts/plant-window.mjs --red ${{ matrix.ids }}
+        shell: pwsh
+        working-directory: desktop
