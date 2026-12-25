@@ -58,7 +58,7 @@ describe('a delete that waited in a copy brought back', () => {
     expect(await w.livesAt()).toEqual([w.mill.id, w.mill.id]);
     expect([await w.pinsThere(), (await w.folder.listElements('pin')).length, await w.waiting()]).toEqual([3, 3, 0]);
     expect([r.pushed.deletes, r.conflicts.length, r.failures.length]).toEqual([0, 0, 0]);
-    expect(deletePutBackLine(r.delete_put_back!)).toBe('The mill is back. It was deleted in this copy before you brought it back, and it still stands on OnlyWorlds. Delete it again if you mean it.');
+    expect(deletePutBackLine(r.delete_put_back!)).toBe('The mill is back: deleted in the older copy you opened, but still on OnlyWorlds. Delete it again if you want it gone there too.');
   });
 
   it('nor when nobody has touched the element since; what was deleted with it comes too', async () => {
@@ -209,5 +209,5 @@ it('a pull does not end the review while an old delete still waits', async () =>
 
 it('the line names one, and counts the rest without the pins', () => {
   const pin = { type: 'pin', name: '' }, mill = { type: 'location', name: 'The mill' }, ellen = { type: 'character', name: '' };
-  expect(deletePutBackLine([pin, mill, ellen] as never)).toBe('The mill and 1 more are back. They were deleted in this copy before you brought it back, and they still stand on OnlyWorlds. Delete them again if you mean it.');
+  expect(deletePutBackLine([pin, mill, ellen] as never)).toBe('The mill and 1 more are back: deleted in the older copy you opened, but still on OnlyWorlds. Delete them again if you want them gone there too.');
 });

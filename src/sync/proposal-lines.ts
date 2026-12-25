@@ -31,8 +31,8 @@ export function deletePutBackLine(back: Nameable[]): string {
   const named = back.filter(b => b.type !== 'pin' && b.type !== 'marker');
   const [first, ...more] = named.length > 0 ? named : back;
   const name = nameOrUnnamed(first, { start: true });
-  if (more.length === 0) return `${name} is back. It was deleted in this copy before you brought it back, and it still stands on OnlyWorlds. Delete it again if you mean it.`;
-  return `${name} and ${more.length} more are back. They were deleted in this copy before you brought it back, and they still stand on OnlyWorlds. Delete them again if you mean it.`;
+  if (more.length === 0) return `${name} is back: deleted in the older copy you opened, but still on OnlyWorlds. Delete it again if you want it gone there too.`;
+  return `${name} and ${more.length} more are back: deleted in the older copy you opened, but still on OnlyWorlds. Delete them again if you want them gone there too.`;
 }
 
 /** The element page's sync mark while a proposal waits. */

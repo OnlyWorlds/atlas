@@ -70,7 +70,8 @@ export function pressedBesideMap(entry: MapTabCacheEntry, p: Point, s: Size, toa
   const words = document.createElement('span');
   words.setAttribute('data-role', 'map-edge');
   words.setAttribute('role', 'status');
-  words.textContent = 'The map ends here.';
+  // Below and to the left nothing can be offered: the places count from that corner, and every one of them would move.
+  words.textContent = at.other && mayGrow(entry) ? 'The map ends here. It can grow above and to the right.' : 'The map ends here.';
   const said = hint.querySelector('.atlas-map-placement-hint-text');
   if (said) said.after(words); else hint.append(words);
   if (!at.other && mayGrow(entry)) {

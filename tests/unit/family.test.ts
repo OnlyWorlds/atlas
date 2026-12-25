@@ -198,7 +198,7 @@ describe('what can be added, and who is offered', () => {
   it('says why of each', () => {
     const rows = [person('a', 'Ada'), person('b', 'Bo'), person('c', 'Cy'), person('d', 'Dee'), person('e', 'Eve'), person('f', 'Fay'), parent('a', ['b']), parent('b', ['c']), parent('d', ['f']), parent('e', ['f']), marriage('b', 'd')];
     const why = (word: string, kind: 'parent' | 'marriage' | 'child') => kinBarWords(kinLeftOut(rows as unknown as Element[], idOf('b'), kind).get(idOf(word)), kind, 'Bo');
-    expect(why('b', 'child')).toBe('is the one whose family this is.');
+    expect(why('b', 'child')).toBe('is the one this family is drawn for, so cannot be picked.');
     expect(why('c', 'child')).toBe("is Bo's child already.");
     expect(why('f', 'child')).toBe('has two parents already.');
     expect(why('a', 'child')).toBe('is among the ancestors of Bo, so cannot be a child here.');

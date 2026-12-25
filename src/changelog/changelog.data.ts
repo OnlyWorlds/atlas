@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.138.1',
+    date: '2026-12-25',
+    theme: 'Said better',
+    entries: [
+      {
+        id: 'map-edge-other-sides',
+        title: 'Beside the left or the lower side of a map, Atlas says where it can grow',
+        body: 'Press there while you are putting something on the map, and the line says that it can grow above and to the right. Before, it said only that the map ends here.',
+        tags: ['maps'],
+      },
+      {
+        id: 'delete-put-back-said',
+        title: 'What came back after a delete in an older copy is said in fewer words',
+        body: 'It says that the element was deleted in the older copy you opened, that it is still on OnlyWorlds, and that you can delete it again if you want it gone there too.',
+        tags: ['sync'],
+      },
+    ],
+  },
+  {
     version: '1.138.0',
     date: '2026-12-24',
     theme: 'Rough spots',
@@ -119,7 +138,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'map-name-opens',
         title: 'On a map, a name opens what it names',
-        body: 'Only the sign on the map opened a Location; a press on the name beside it did nothing. The name opens it too now, and a zone\'s name beside the zone opens the zone. While you are putting something on the map, a press on a name still lands on the map.',
+        body: 'Only the sign on the map opened a Location; a press on the name beside it did nothing. The name opens it too now, and a Zone\'s name beside the Zone opens the Zone. While you are putting something on the map, a press on a name still lands on the map.',
         tags: ['maps'],
       },
       {
@@ -131,13 +150,13 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'put-words-on-a-phone',
         title: 'Put a Location keeps its words on a phone',
-        body: 'With pins or zones on the map, a narrow screen left only a sign for it. It has a row of its own under the tools now, with its words.',
+        body: 'With Pins or Zones on the map, a narrow screen left only a sign for it. It has a row of its own under the tools now, with its words.',
         tags: ['maps'],
       },
       {
         id: 'draw-over-a-zone',
-        title: 'A zone can be drawn over another zone',
-        body: 'While you were drawing a zone, a press inside one that stood there opened that one and put no point. It puts the point now.',
+        title: 'A Zone can be drawn over another Zone',
+        body: 'While you were drawing a Zone, a press inside one that stood there opened that one and put no point. It puts the point now.',
         tags: ['maps', 'fix'],
       },
       {
