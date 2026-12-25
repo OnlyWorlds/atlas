@@ -68,6 +68,16 @@ describe('licenses.txt', () => {
     expect(await list({ texts: { without: 'Copyright (c) Found elsewhere' } })).toContain('Copyright (c) Found elsewhere');
   });
 
+  it('takes no copyright line, and no path of a file elsewhere, for the licence', async () => {
+    put('src/main.js', "import { say } from 'half'; say();");
+    pack('half', { COPYRIGHT: 'Copyright (c) Half' }, { license: 'SEE LICENSE IN EULA.txt' });
+    await expect(list()).rejects.toThrow(/half 1\.2\.3 is in the build and has no licence text/);
+    put('node_modules/half/LICENSE', '../../LICENSE\n');
+    await expect(list()).rejects.toThrow(/half 1\.2\.3 is in the build and has no licence text/);
+    put('node_modules/half/LICENSE', 'The words of half.');
+    expect(await list()).toContain('[COPYRIGHT]\n\nCopyright (c) Half\n\n[LICENSE]\n\nThe words of half.');
+  });
+
   it('reads a package linked in from outside the project as the package it is', async () => {
     const beside = realpathSync(mkdtempSync(join(tmpdir(), 'atlas-licenses-beside-')));
     try {

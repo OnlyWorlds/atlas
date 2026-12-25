@@ -22,7 +22,7 @@ test('the shipped page carries both lists, and the second names what the program
   for (const name of ['tauri', 'wry', 'tokio', 'webview2-com-sys', 'toml_edit', '@onlyworlds/sdk', 'Node.js', 'NSIS', 'nsis-tauri-utils', "Rust's standard library", 'Source Serif 4']) {
     assert.ok(list.split('\n').some((l) => l.startsWith(`  ${name} `)), `${name} is in the list`);
   }
-  for (const words of ['Copyright Node.js contributors', 'Copyright (C) Microsoft Corporation', 'Mozilla Public License Version 2.0', 'the fiat-crypto authors', 'UNICODE, INC. LICENSE AGREEMENT', 'The Source Serif 4 Project Authors']) assert.ok(text.includes(words), words);
+  for (const words of ['Copyright Node.js contributors', 'Copyright (C) Microsoft Corporation', 'Mozilla Public License Version 2.0', 'the fiat-crypto authors', 'UNICODE, INC. LICENSE AGREEMENT', 'The Source Serif 4 Project Authors', 'Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name']) assert.ok(text.includes(words), words);
   assert.ok(!text.includes('\r'), 'one kind of line ending');
   // each tool in a tab, with the texts the build unpacked for it
   for (const t of TOOLS) {

@@ -9,6 +9,7 @@ export declare function mitText(copyright: string): string;
 export declare function tidy(text: string): string;
 export declare function isLicence(name: string): boolean;
 export declare function licenceFiles(dir: string): LicenceFile[];
+export declare function hasLicence(files: LicenceFile[]): boolean;
 export declare function packageDir(name: string, from: string): string | null;
 export declare function isOutside(file: string, root: string): boolean;
 export declare function readPackage(dir: string, texts?: Record<string, string>): Licensed;

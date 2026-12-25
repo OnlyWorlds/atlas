@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checked, isLicence, licenceFiles, mitText, packagesOf, renderLicenses, tidy } from '../../scripts/licenses.mjs';
+import { checked, hasLicence, isLicence, licenceFiles, mitText, packagesOf, renderLicenses, tidy } from '../../scripts/licenses.mjs';
 import { CACHE_DIR, NODE_LICENSE_SHA256, NODE_VERSION } from '../service/scripts/fetch-node.mjs';
 import { TOOLS, archiveOf, filesOf } from './tools.mjs';
 
@@ -216,9 +216,9 @@ export function cratesOf(meta, texts = CRATE_TEXTS, more = MORE_TEXTS, notInIt =
   return crates.map((p) => {
     let files = own(p);
     const t = texts[p.name];
-    if (!files.length && t) {
+    if (!hasLicence(files) && t) {
       const like = t.as && crates.find((c) => c.name === t.as);
-      files = t.text ? [{ file: 'LICENSE', text: t.text.trim() }] : like ? own(like) : [];
+      files = [...(t.text ? [{ file: 'LICENSE', text: t.text.trim() }] : like ? own(like) : []), ...files];
     }
     return checked({ name: p.name, version: p.version, license: p.license, source: `https://crates.io/crates/${p.name}/${p.version}`, files: [...chosenFiles(p.license ?? '', files), ...deeperFiles(p, more, notInIt)] });
   });

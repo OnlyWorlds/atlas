@@ -72,14 +72,17 @@ export const tidy = (text) => text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'
 /** Is this the name of a licence or a notice? */
 export const isLicence = (name) => FILE.test(name) && !/\.(js|mjs|cjs|ts|rs)$/i.test(name);
 
-/** The licence and notice files of a folder, as { file, text }, by name. */
+/** The licence and notice files of a folder, as { file, text }, by name. One word is the path of a link, not a text. */
 export function licenceFiles(dir) {
   return readdirSync(dir, { withFileTypes: true })
     .filter((e) => e.isFile() && isLicence(e.name))
     .map((e) => e.name).sort()
     .map((file) => ({ file, text: tidy(readFileSync(join(dir, file), 'utf8')) }))
-    .filter((t) => t.text !== '');
+    .filter((t) => /\s/.test(t.text));
 }
+
+/** Is there a licence among them? A NOTICE or a COPYRIGHT goes beside one and never stands for it. */
+export const hasLicence = (files) => files.some((f) => !/^(notice|copyright)/i.test(f.file));
 
 /** A package's folder as Node finds it from `from`: the nearest node_modules that holds it, upwards. */
 export function packageDir(name, from) {
@@ -95,8 +98,7 @@ export function readPackage(dir, texts = TEXTS) {
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
   const license = typeof pkg.license === 'string' ? pkg.license : pkg.license?.type ?? pkg.licenses?.map((l) => l.type).join(' OR ') ?? '';
   const files = licenceFiles(dir);
-  // a NOTICE goes beside a licence and never stands for one
-  if (!files.some((f) => !/^notice/i.test(f.file)) && texts[pkg.name]) files.unshift({ file: 'LICENSE', text: tidy(texts[pkg.name]) });
+  if (!hasLicence(files) && texts[pkg.name]) files.unshift({ file: 'LICENSE', text: tidy(texts[pkg.name]) });
   if (CUT[pkg.name]) for (const f of files) f.text = tidy(f.text.replace(CUT[pkg.name], ''));
   return checked({ name: pkg.name, version: pkg.version, license, source: `https://www.npmjs.com/package/${pkg.name}/v/${pkg.version}`, files });
 }
@@ -104,7 +106,7 @@ export function readPackage(dir, texts = TEXTS) {
 /** Throws, naming the package, unless it has a licence and its text. */
 export function checked(p) {
   const who = `${p.name} ${p.version ?? ''}`.trim();
-  if (!p.files.some((f) => !/^notice/i.test(f.file))) throw new Error(`licences: ${who} is in the build and has no licence text to be found. Find it, and add it to the table of texts with where it was read.`);
+  if (!hasLicence(p.files)) throw new Error(`licences: ${who} is in the build and has no licence text to be found. Find it, and add it to the table of texts with where it was read.`);
   if (!p.license) throw new Error(`licences: ${who} is in the build and names no licence.`);
   return p;
 }
