@@ -20,6 +20,7 @@ import { getState } from '../core/state';
 import { hasFolderMode } from '../core/capabilities';
 import type { PagePayload, PayloadElementEntry } from '../core/share-payload';
 import { escapeText } from '../core/dom-utils';
+import { BROWSER_WILL_ASK } from '../ui/directory-picker';
 
 interface DemoData {
   payload: PagePayload;
@@ -63,10 +64,11 @@ export function mountDemo(): void {
         <p class="atlas-demo-intro-sub">A page like this is what Atlas publishes: blocks built from a real world. Zoom the map, click any pin. Below it: a dozen highlights from <span data-role="demo-element-count">its</span> elements.</p>
       </div>
       <div class="atlas-demo-map" data-role="demo-map"></div>
-      <p class="atlas-demo-map-hint">Drag to pan · scroll to zoom · click a pin to read about the place</p>
+      <p class="atlas-demo-map-hint">Drag to pan · scroll to zoom · click a Pin to read about its Location</p>
       <div class="atlas-demo-cards" data-role="demo-cards"></div>
       <div class="atlas-demo-footer">
         <p>Compose your own in the pages room: pick blocks, preview, publish.</p>
+        <p data-role="browser-asks">${BROWSER_WILL_ASK}</p>
         <button type="button" class="atlas-btn-primary" data-action="demo-exit-setup">Set up a local folder</button>
         <button type="button" class="atlas-btn-primary" data-action="demo-exit-back">Back to Atlas</button>
       </div>
@@ -90,24 +92,26 @@ export function mountDemo(): void {
   // user-cancel). No folder mode -> no folder CTA; the back door stays.
   // "Has worlds" is the question, not "has a home folder": a world opened in
   // place on a first visit has no root and needs no setup offer.
-  if (isAtlasGrounded() || !hasFolderMode()) setupBtn.remove();
-  else backBtn.remove();
+  const offersFolder = !isAtlasGrounded() && hasFolderMode();
+  if (offersFolder) backBtn.remove();
+  else setupBtn.remove();
+  if (!offersFolder || !BROWSER_WILL_ASK) overlay.querySelector('[data-role="browser-asks"]')!.remove();
   backBtn.addEventListener('click', exit);
   setupBtn.addEventListener('click', async () => {
     setupBtn.disabled = true;
     try {
       const { setupAtlasRoot } = await import('../setup/atlas-root-flow');
       const result = await setupAtlasRoot();
-      if (result) {
-        exit();
-        // A world pick opens in place; a folder pick says what it found.
-        const [{ finishSetupDoor }, { toastManager }] = await Promise.all([
-          import('../setup/world-doors'), import('../ui/toast-manager'),
-        ]);
-        await finishSetupDoor(result, toastManager);
-      }
-    } catch {
-      // Cancelled or failed — stay in the demo; the welcome page offers it again.
+      if (result) exit();
+      // A world pick opens in place, a folder pick says what it found, and a cancel says so; after a cancel the demo stays.
+      const [{ finishSetupDoor }, { toastManager }] = await Promise.all([
+        import('../setup/world-doors'), import('../ui/toast-manager'),
+      ]);
+      await finishSetupDoor(result, toastManager);
+    } catch (err) {
+      console.warn('[demo] home folder setup failed:', err);
+      const [{ showProblem }, { toastManager }] = await Promise.all([import('../ui/problem-fixes'), import('../ui/toast-manager')]);
+      showProblem(err, { doing: 'setting up your OnlyWorlds folder', folder: 'picked', toasts: toastManager });
     } finally {
       setupBtn.disabled = false;
     }

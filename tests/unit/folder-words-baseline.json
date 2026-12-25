@@ -7,7 +7,7 @@
   "src/core/strand-journey.ts": 1,
   "src/core/waypoints.ts": 3,
   "src/core/world-prefs.ts": 1,
-  "src/demo/demo-view.ts": 1,
+  "src/demo/demo-view.ts": 3,
   "src/main.ts": 2,
   "src/middle/element-detail-header.ts": 1,
   "src/middle/home-grow.ts": 1,

@@ -27,6 +27,11 @@ export function pinPlacedLine(): string {
   return forPointer('Pin placed', 'Pin placed. To move it, hold it until a ring shows.');
 }
 
+/** The same of a Location put down by its name; null for a mouse, which can drag a Pin at once. */
+export function putDownLine(name: string): string | null {
+  return forPointer(null, `${name} is on the map. To move its Pin, hold it until a ring shows.`);
+}
+
 /** The mouse line, or the touch line on a touch screen. */
 export function forPointer<T>(mouse: T, touch: T): T {
   return isCoarsePointer() ? touch : mouse;

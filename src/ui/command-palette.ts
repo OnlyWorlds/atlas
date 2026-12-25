@@ -32,6 +32,7 @@ import { filesWhereOf } from '../core/browser-worlds';
 import { isTourFlagActive } from '../tour/tour-flag';
 import type { Element, ElementType } from '../core/types';
 import { forPointer } from '../core/pointer';
+import { BROWSER_WILL_ASK } from './directory-picker';
 import { currentLore } from '../core/parlor-room';
 import { proposedMarkOf, proposedWord } from '../core/review-mark';
 import { hiddenMarkLine } from '../core/hidden-mark';
@@ -462,12 +463,15 @@ async function openCreateWithName(name: string): Promise<void> {
   openCreateDoor(toastManager, { initialName: name });
 }
 
-/** Ctrl+K's world doors: the same runner as the Worlds list's buttons. */
+/**
+ * Ctrl+K's world doors: the same runner as the Worlds list's buttons. A folder goes by "Add a world" where the
+ * browser is about to ask, since only its row says so beforehand; the app asks nothing and picks at once.
+ */
 async function openWorldDoor(id: 'add-world' | 'open-world-folder' | 'open-world-file'): Promise<void> {
   const [{ openAddWorldChooser, runAddWorldAction }, { toastManager }] = await Promise.all([
     import('../setup/world-doors'), import('./toast-manager'),
   ]);
-  if (id === 'add-world') openAddWorldChooser(toastManager);
+  if (id === 'add-world' || (id === 'open-world-folder' && BROWSER_WILL_ASK)) openAddWorldChooser(toastManager, id === 'open-world-folder' ? 'open-folder' : undefined);
   else await runAddWorldAction(id === 'open-world-file' ? 'open-file' : 'open-folder', toastManager);
 }
 

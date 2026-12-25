@@ -1147,7 +1147,7 @@ async function doActivateWorld(
     // restores this entry's handle (`openWorldFolder` re-stores a missing one).
     if (!silent) {
       toasts.show(
-        `Atlas lost access to the folder of "${entry.name}". Your files are safe. Open the folder and pick it again to reconnect.`,
+        `Atlas lost access to the folder of "${entry.name}". Your files are safe. Open the folder and pick it again to reconnect${BROWSER_WILL_ASK ? ', and choose Allow when your browser asks' : ''}.`,
         'error', 8000,
         // The fix is a folder pick, which only a folder-mode browser has.
         hasFolderMode() ? { actions: [{ label: 'Open the folder', run: () => runAddWorldAction('open-folder', toasts) }] } : undefined,
