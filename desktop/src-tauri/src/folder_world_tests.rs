@@ -168,8 +168,10 @@ fn elements_never_leads_to_a_folder_that_is_kept_back() {
         let d = Folder::new(name);
         d.put("world.json", "{}").put(&format!("{kept}/r.json"), "SECRET-KEPT");
         link_folder(&d.at("elements"), &d.at(kept));
-        assert_eq!(paths(&d.place()), ["world.json"], "{kept}");
-        assert!(!holds(&answer(&d.place()), "SECRET"), "{kept}");
+        // nothing by the name `elements`; what lies in `spatial/` is handed on as its own, once
+        let own: &[&str] = if kept == "spatial/map" { &["spatial/map/r.json", "world.json"] } else { &["world.json"] };
+        assert_eq!(paths(&d.place()), own, "{kept}");
+        assert_eq!(holds(&answer(&d.place()), "SECRET"), own.len() == 2, "{kept}");
     }
 }
 

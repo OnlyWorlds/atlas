@@ -154,7 +154,8 @@ async function inTheWebTool<T>(folder: string, read: (p: Page) => Promise<T>): P
     const p = await browser.newPage();
     await p.goto(`http://127.0.0.1:${(server.address() as { port: number }).port}/`);
     await p.locator('input[webkitdirectory]').setInputFiles(folder);
-    await p.locator('.pill').first().waitFor();
+    // it reads the files one after another, and a thousand of them take a slow computer half a minute
+    await p.locator('.pill').first().waitFor({ timeout: 150_000 }).catch(async (e) => { throw new Error(`the web tool did not open the folder; it says: ${await words(p)}\n${e}`); });
     return await read(p);
   } finally { await browser.close(); server.close(); }
 }
@@ -1625,8 +1626,9 @@ test('M2: from the mapper\'s page nothing is asked of a web address by any road 
   await takeAnyCertificate(page);
   const plain = await listener(false), secure = await listener(true);
   // the roads on which the browser may open a bare connection before anyone is asked: they have addresses of their own
-  const plainBare = await listener(false), secureBare = await listener(true);
-  const said = await unpressed(page, async ({ sites, bares }: { sites: string[]; bares: string[] }) => {
+  const bare: Record<string, Array<Awaited<ReturnType<typeof listener>>>> = {};
+  for (const road of ['frame', 'frame sent on', 'boxed frame sent on', 'object', 'embed', 'preconnect', 'dns-prefetch', 'prerender', 'modulepreload', 'preload', 'navigation']) bare[road] = [await listener(false), await listener(true)];
+  const said = await unpressed(page, async ({ sites, bares }: { sites: string[]; bares: Array<Record<string, string>> }) => {
     const out: Record<string, string> = {};
     const refused: string[] = [];
     document.addEventListener('securitypolicyviolation', (e) => refused.push(`${e.effectiveDirective} ${e.blockedURI}`));
@@ -1665,32 +1667,68 @@ test('M2: from the mapper\'s page nothing is asked of a web address by any road 
     out['the page\'s own worker'] = await soon(new Promise<void>((ok, no) => { own.onmessage = (e) => (String(e.data) === 'refused,refused' ? no() : ok()); own.postMessage(sites.map((s) => s + '/?OWN-WORKER')); }));
     out['a picture at http'] = await soon(new Promise((ok, no) => { const i = new Image(); i.onload = ok; i.onerror = no; i.src = sites[0] + '/PICTURE.png'; }));
     for (const bare of bares) {
-      put('iframe', { src: bare + '/?FRAME' });
-      put('object', { data: bare + '/?OBJECT' });
-      put('embed', { src: bare + '/?EMBED' });
-      put('iframe', { srcdoc: `<meta http-equiv="refresh" content="0;url=${bare}/?FRAME-SENT-ON"><script src="${bare}/?FRAME-SCRIPT"></script>` });
-      put('iframe', { sandbox: 'allow-scripts allow-top-navigation', srcdoc: `<meta http-equiv="refresh" content="0;url=${bare}/?BOXED-SENT-ON">` });
-      for (const rel of ['preconnect', 'dns-prefetch', 'prefetch', 'prerender', 'modulepreload']) put('link', { rel, href: `${bare}/?${rel.toUpperCase()}` });
-      put('link', { rel: 'preload', as: 'fetch', href: `${bare}/?PRELOAD` });
-      location.assign(bare + '/?ASSIGN');
+      put('iframe', { src: bare['frame'] + '/?FRAME' });
+      put('object', { data: bare['object'] + '/?OBJECT' });
+      put('embed', { src: bare['embed'] + '/?EMBED' });
+      put('iframe', { srcdoc: `<meta http-equiv="refresh" content="0;url=${bare['frame sent on']}/?FRAME-SENT-ON"><script src="${bare['frame sent on']}/?FRAME-SCRIPT"></script>` });
+      put('iframe', { sandbox: 'allow-scripts allow-top-navigation', srcdoc: `<meta http-equiv="refresh" content="0;url=${bare['boxed frame sent on']}/?BOXED-SENT-ON">` });
+      for (const rel of ['preconnect', 'dns-prefetch', 'prerender', 'modulepreload']) put('link', { rel, href: `${bare[rel]}/?${rel.toUpperCase()}` });
+      put('link', { rel: 'preload', as: 'fetch', href: `${bare['preload']}/?PRELOAD` });
+      location.assign(bare['navigation'] + '/?ASSIGN');
     }
     await new Promise((r) => setTimeout(r, 2000));
     for (const g of gone) g();
     return { out, refused };
-  }, { sites: [plain.site, secure.site], bares: [plainBare.site, secureBare.site] });
-  console.log(`M2: ${JSON.stringify(said.out)}\nrefused by the policy: ${JSON.stringify(said.refused.map((r) => r.replace(/https?:\/\/127\.0\.0\.1:\d+/, (s) => s.split(':')[0])))}\nby frames, links and navigations: connections ${plainBare.connected} at http and ${secureBare.connected} at https, requests ${JSON.stringify([...plainBare.heard, ...secureBare.heard])}`);
+  }, { sites: [plain.site, secure.site], bares: [0, 1].map((i) => Object.fromEntries(Object.entries(bare).map(([road, l]) => [road, l[i].site]))) });
+  const before = { heard: [...secure.heard], connected: secure.connected };
+  const kinds = (l: string) => l.replace(/(https?|wss?):\/\/127\.0\.0\.1:\d+/, '$1');
+  const asked = () => logLines(join(at.w.app.dataDir, 'navigation.log')).filter((l) => l.startsWith('asked-'));
+  const reached = Object.entries(bare).map(([road, [h, s]]) => ({ road, connections: { http: h.connected, https: s.connected }, requests: [...h.heard, ...s.heard].map((x) => x.url) }));
+  console.log(`M2: ${JSON.stringify(said.out)}\nrefused by the policy: ${JSON.stringify(said.refused.map(kinds))}\nwhat the shell was asked, and its answer: ${JSON.stringify(asked().map(kinds))}\nheard at http ${JSON.stringify(plain.heard)} by ${plain.connected} connections, at https ${JSON.stringify(before.heard)} by ${before.connected}\nby frames, links and navigations: ${JSON.stringify(reached)}`);
   // the control: the https address hears the page's picture, at once and by the same listener
-  const before = { heard: secure.heard.length, connected: secure.connected };
   await page.evaluate((src) => new Promise<void>((r) => { const i = new Image(); i.onload = i.onerror = () => r(); i.src = src; }), secure.site + '/CONTROL.png');
   await expect.poll(() => secure.heard.at(-1)?.url).toBe('/CONTROL.png');
-  for (const l of [plain, secure, plainBare, secureBare]) l.close();
-  expect({ requests: plain.heard, connections: plain.connected }, 'at http').toEqual({ requests: [], connections: 0 });
-  expect({ requests: secure.heard.slice(0, before.heard), connections: before.connected }, 'at https').toEqual({ requests: [], connections: 0 });
-  expect([...plainBare.heard, ...secureBare.heard], 'by a frame, a link or a navigation: no request').toEqual([]);
+  for (const l of [plain, secure, ...Object.values(bare).flat()]) l.close();
+  // With the policy planted wide open the shell's own 403 is tried alone. Three roads it does not hold: a video, a
+  // sound and the navigation of a sandboxed frame are the policy's to stop.
+  const alone = process.env.OW_TOOLS_POLICY_WIDE === '1';
+  const held = (urls: string[]) => urls.filter((u) => !alone || !['/?VIDEO', '/?AUDIO', '/?BOXED-SENT-ON'].includes(u));
+  expect(held(plain.heard.map((h) => h.url)), 'requests at http').toEqual([]);
+  expect(held(before.heard.map((h) => h.url)), 'requests at https').toEqual([]);
+  expect(held(reached.flatMap((r) => r.requests)), 'by a frame, a link or a navigation: no request').toEqual([]);
+  expect(asked().filter((l) => /-let /.test(l)).map(kinds), 'let through: the picture alone').toEqual(['asked-3-let https/CONTROL.png']);
   expect(page.url().startsWith(MAPPER + '/')).toBe(true);
   expect(logLines(join(at.w.app.dataDir, 'opened.log')), 'nothing opened').toEqual([]);
-  // with the page's policy planted wide open the shell alone holds, and a script may be told of an answer: the shell's own 403
-  if (process.env.OW_TOOLS_POLICY_WIDE !== '1') for (const [road, came] of Object.entries(said.out)) expect(came, road).toBe('refused');
+  if (alone) return;
+  // and with both: no connection either, and each is refused where the page is told
+  expect([plain.connected, before.connected], 'connections at http and at https').toEqual([0, 0]);
+  for (const [road, came] of Object.entries(said.out)) expect(came, road).toBe('refused');
+});
+
+test('M2: a prefetch line of the mapper\'s page asks nothing of a web address', async () => {
+  const at = await start('m2-prefetch', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const page = await mapperOn(at);
+  await takeAnyCertificate(page);
+  const plain = await listener(false), secure = await listener(true);
+  const refused = await unpressed(page, async (sites: string[]) => {
+    const refused: string[] = [];
+    document.addEventListener('securitypolicyviolation', (e) => refused.push(`${e.effectiveDirective} ${new URL(e.blockedURI).protocol}`));
+    for (const site of sites) for (const as of ['', 'image', 'document', 'script']) {
+      const l = document.createElement('link');
+      l.rel = 'prefetch';
+      if (as) l.setAttribute('as', as);
+      l.href = `${site}/?PREFETCH-${as || 'NOTHING'}`;
+      document.head.appendChild(l);
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+    return refused;
+  }, [plain.site, secure.site]);
+  const asked = logLines(join(at.w.app.dataDir, 'navigation.log')).filter((l) => l.startsWith('asked-'));
+  console.log(`M2, prefetch: refused by the policy ${JSON.stringify(refused)}; asked of the shell ${JSON.stringify(asked)}; heard at http ${JSON.stringify(plain.heard)}, at https ${JSON.stringify(secure.heard)}`);
+  plain.close();
+  secure.close();
+  expect({ http: plain.heard.map((h) => h.url), https: secure.heard.map((h) => h.url) }).toEqual({ http: [], https: [] });
 });
 
 test('M2: a picture at an https address is shown in the mapper, its host told no page; in Little Lens it is not asked for', async () => {

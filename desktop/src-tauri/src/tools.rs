@@ -865,7 +865,13 @@ fn own_rules(view: &Webview, t: &'static Tool, making: u64) -> bool {
             args.Request()?.Uri(&mut uri)?;
             let mut of = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
             let picture = args.ResourceContext(&mut of).is_ok() && of == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE;
-            if !t.may_ask(&webview2_com::take_pwstr(uri), picture) {
+            let address = webview2_com::take_pwstr(uri);
+            let may = t.may_ask(&address, picture);
+            // what WebView2 said each request of a web address was for, and what became of it, for the suite to read
+            if let Some(u) = Url::parse(&address).ok().filter(|u| !may || u.scheme() == "https") {
+                shell::log_navigation(&format!("asked-{}-{}", of.0, if may { "let" } else { "refused" }), &u);
+            }
+            if !may {
                 args.SetResponse(&env.CreateWebResourceResponse(None, 403, w!("Refused"), w!(""))?)?;
             }
             Ok(())
