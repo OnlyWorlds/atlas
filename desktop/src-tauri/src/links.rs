@@ -26,7 +26,8 @@ pub(crate) enum Stopped {
     Elsewhere,
     /// The disk refuses it, or is away; or something is on the road that stops Windows as a link does, and nobody can read it.
     Unread(io::Error),
-    /// Nothing is there. `road` is the way as it was walked, with no link on it: what is to be made there is made by
+    /// Nothing is there. `road` is the way as it was walked, with no link on it but what a
+    /// share's own server follows by itself: what is to be made there is made by
     /// this road (`to_be`), never by the path that was asked for.
     Missing { road: PathBuf, why: io::Error },
 }
@@ -57,9 +58,9 @@ pub(crate) fn to_be(road: &Path) -> io::Result<PathBuf> {
 }
 
 #[cfg(windows)]
-pub(crate) use on_windows::{is_a_link, place, road};
+pub(crate) use on_windows::{chosen, is_a_link, place, road};
 #[cfg(not(windows))]
-pub(crate) use elsewhere::{is_a_link, place, road};
+pub(crate) use elsewhere::{chosen, is_a_link, place, road};
 
 /// Off Windows a link names no computer: another one's folder is a mounted folder like any other, and the system is
 /// asked outright.
@@ -68,6 +69,9 @@ mod elsewhere {
     use super::*;
     pub(crate) fn road(_home: &Path, p: &Path) -> Result<PathBuf, Stopped> {
         place(p).map_err(|e| stopped(p, e))
+    }
+    pub(crate) fn chosen(folder: &Path) -> Result<PathBuf, Stopped> {
+        road(folder, folder)
     }
     pub(crate) fn place(p: &Path) -> io::Result<PathBuf> {
         fs::canonicalize(disk(p))
@@ -113,6 +117,30 @@ mod on_windows {
             }
         }
         Err(Stopped::Elsewhere)
+    }
+
+    /// Where a folder the person chose lies, named as people name it (`C:\...`, `\\server\share\...`) or as the disk does.
+    /// It is walked as any road is, since a link may have been put in its place. A letter the person gave to another
+    /// computer's folder is theirs, and it alone is asked about: a drive's root is no link.
+    pub(crate) fn chosen(folder: &Path) -> Result<PathBuf, Stopped> {
+        let unread = |e: io::Error| Stopped::Unread(e);
+        // by its words alone; what is in the system's words already stays as it is
+        let named: Vec<u16> = std::path::absolute(folder).map_err(unread)?.as_os_str().encode_wide().collect();
+        let words = match named.as_slice() {
+            w if w.starts_with(&wide(r"\\?\")) => w[4..].to_vec(),
+            w if w.starts_with(&wide(r"\\.\")) => vec![],
+            w if w.starts_with(&wide(r"\\")) => [wide(r"UNC\").as_slice(), &w[2..]].concat(),
+            w => w.to_vec(),
+        };
+        let mut way = Way::told(&words).ok_or_else(|| unread(io::ErrorKind::InvalidInput.into()))?;
+        if matches!(way.root, Root::Letter(l) if is_mapped(l)) {
+            let drive = fs::canonicalize(disk(&way.up_to(0).path())).map_err(unread)?;
+            let mut there = Way::of(&drive).ok_or_else(|| unread(io::ErrorKind::InvalidInput.into()))?;
+            there.names.append(&mut way.names);
+            way = there;
+        }
+        let p = way.path();
+        road(&p, &p)
     }
 
     /// Where a road with no link on it lies. A Windows that can't be told to stop at links is asked outright: this road
@@ -255,6 +283,11 @@ mod on_windows {
             return led(Way::told(&folder), &way.names);
         }
         for n in 1..=way.names.len() {
+            // a stream's name on a link (`f:s`) is looked at as no link, and followed when it is opened. No file's own
+            // name can hold a `:`
+            if way.names[n - 1].contains(&u16::from(b':')) {
+                return Err(Stopped::Unread(halted()));
+            }
             // a folder above `home` that nobody may look at is no matter by itself: a link there stops the opening
             let above_home = way.root == home.root && n < home.names.len() && way.names[..n] == home.names[..n];
             let at = way.up_to(n).path();

@@ -345,8 +345,11 @@ fn a_letter_is_read_for_what_it_stands_for() {
     let share = free(&folder);
     let shared = run("net", &["use", &share, &format!(r"\\localhost\{}$", &plain[..1])]);
     let mut said = vec![];
+    let mut homes = vec![];
     for older in [false, true] {
         mode.be(older);
+        // the folder itself, chosen by a letter
+        homes.push([format!(r"{folder}\near"), format!("{share}{}", &plain[2..])].map(|p| (chosen(Path::new(&p)).ok(), fs::canonicalize(&p).ok())));
         for (letter, rest) in [(&folder, r"\near"), (&share, &plain[2..])] {
             let at = d.at("elements/link");
             let made = raw_link(&at, &format!(r"\??\{letter}{rest}"), false, false, true);
@@ -357,6 +360,10 @@ fn a_letter_is_read_for_what_it_stands_for() {
     run("net", &["use", &share, "/delete", "/y"]);
     run("subst", &[&folder, "/d"]);
     assert!(shared || std::env::var("CI").is_err(), "the share's letter");
+    for [by_folder, by_share] in homes {
+        assert_eq!(by_folder, (Some(d.at("near")), Some(d.at("near"))), "chosen by a folder's letter");
+        assert!(by_share.0 == by_share.1 && by_share.0.is_some() == shared, "chosen by a share's letter: {by_share:?}");
+    }
     for (n, to) in said.into_iter().enumerate() {
         match to {
             None => return,

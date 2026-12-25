@@ -78,6 +78,11 @@ fn shapes() -> Vec<Shape> {
         }),
         ("a folder by its stream", |d| far(behind(d, r"far::$INDEX_ALLOCATION\x").join("far")).then(|| REL.to_vec())),
         ("a folder by its stream's whole name", |d| far(behind(d, r"far:$I30:$INDEX_ALLOCATION\x").join("far")).then(|| REL.to_vec())),
+        ("a stream's name on a link", |d| {
+            const NAMED: [(&str, &str); 7] = [("s0", "f:s"), ("s1", "f:s:$DATA"), ("s2", "f::$REPARSE_POINT"), ("s3", "g:s"), ("s4", "g:$I30:$BITMAP"), ("s5", "g::$REPARSE_POINT"), ("s6", "g::$ATTRIBUTE_LIST")];
+            let made = symlinked(&d.join("f"), Path::new(FAR), false) && far(d.join("g"));
+            (made && NAMED.iter().all(|(l, w)| raw_link(&d.join(l), w, false, true, w.starts_with('g')))).then(|| [NAMED.map(|(l, _)| l).as_slice(), &["s3/a.json"]].concat())
+        }),
         ("a slash in a link's words", |d| {
             behind(d, "../evil/x");
             far(d.join("evil")).then(|| REL.to_vec())

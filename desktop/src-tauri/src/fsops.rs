@@ -1352,6 +1352,13 @@ mod tests {
                 assert_eq!(said, Err(FsError::outside().name), "{command}, {older}");
                 assert!(!ear.heard(), "{command}, {older}");
             }
+            // Show the file, and the panel's look for the open world: the service names a folder as people do
+            let named = |p: &Path| crate::shell::plain_path(&p.to_string_lossy());
+            for live in [live.clone(), named(&live).into()] {
+                assert_eq!(crate::panel::file_of(&[&live], &live.join("a.json")), None, "Show the file, {older}");
+                assert!(!ear.heard(), "Show the file, {older}");
+            }
+            assert!(!crate::panel::same_folder(&named(&live), &named(&dead)) && !ear.heard(), "the look for the open world, {older}");
             assert_eq!((fsx.journal.sweep(&fsx.journal.left()), fsx.journal.left().len()), (0, 1), "the record stays");
             assert!(!ear.heard(), "the sweep, {older}");
             // its folder moved by its owner, and a link of theirs in its place: the file is found, and goes
@@ -1412,6 +1419,8 @@ mod tests {
             assert!(world.join("store").join("new.json").exists(), "{form}");
             assert_eq!(way(&place(&fsx, &lt).unwrap(), &place(&fsx, &ana.token).unwrap()), Some(vec!["store".into(), "Ana.json".into()]), "{form}");
             assert_eq!(crate::panel::file_of(&[&world], &world.join("elements").join("near").join("Ana.json")), Some(world.join("store").join("Ana.json")), "{form}");
+            let named = PathBuf::from(crate::shell::plain_path(&world.to_string_lossy()));
+            assert_eq!(crate::panel::file_of(&[&named], &named.join("elements").join("near").join("Ana.json")), Some(world.join("store").join("Ana.json")), "{form}, its folder named as people do");
             remove(&fsx, &elements, "near", true).unwrap();
             assert!(world.join("store").join("Ana.json").exists(), "{form}: the link alone");
             // the control: out of the world
