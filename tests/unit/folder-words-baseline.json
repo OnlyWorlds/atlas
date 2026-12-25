@@ -45,6 +45,7 @@
   "src/tour/tour-bar.ts": 4,
   "src/tour/tour-data.ts": 5,
   "src/tour/tour-keep.ts": 2,
+  "src/ui/browser-asks.ts": 3,
   "src/ui/command-palette.ts": 10,
   "src/ui/create-world-modal.ts": 1,
   "src/ui/directory-picker.ts": 3,

@@ -15,7 +15,7 @@
 import { typeName } from '../../core/type-words';
 import { getState, patchSlice } from '../../core/state';
 import { getActiveStore, patchElementsFrom } from '../../core/active-store';
-import { pinPlacedLine } from '../../core/pointer';
+import { HOW_TO_MOVE_MS, isCoarsePointer, pinPlacedLine } from '../../core/pointer';
 import { worldIsViewOnly } from '../../core/view-only';
 import { navigate, elementHash } from '../../core/router';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../../sync/sync-attach';
@@ -35,6 +35,9 @@ import { setLayerHidden } from './map-layer-switches';
 import { putLocationAt, reportPinFailure, writePinAt } from './map-put-location';
 import { startDrawing, placeMarkerAt, getActiveDraft, cancelDrawing } from './zone-drawing';
 import { isEditing, getEditingMapId, isMidDragSuppression } from './zone-edit-mode';
+
+/** A Pin stands: on a touch screen with how to move it, long enough to read. */
+const sayPinPlaced = (toasts: ToastManager): void => toasts.success(pinPlacedLine(), isCoarsePointer() ? HOW_TO_MOVE_MS : undefined);
 
 export interface MapInteractionDeps {
   entry: MapTabCacheEntry;
@@ -170,7 +173,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
       if (!here) return; // the world switched during the write: the push and the toast belong to the world on screen now
       setLayerHidden(entry, 'pins', false); // one just placed is seen
       requestPushIfLinked();
-      toasts.success(pinPlacedLine());
+      sayPinPlaced(toasts);
       // (The bespoke `notifyTourPinPlaced()` call was removed: the
       // tour bar subscribes to core state now, so the `patchSlice('data')`
       // above re-renders it like any other world change. That coupling was
@@ -271,7 +274,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
       onCreated: async (elementId, elementType) => {
         try {
           await writePin(elementId, elementType);
-          toasts.success(pinPlacedLine());
+          sayPinPlaced(toasts);
         } catch (err) {
           reportPinFailure(err, toasts, 'contextual pin create failed');
         }
@@ -279,7 +282,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
       onPlaceExisting: async (elementId, elementType) => {
         try {
           await writePin(elementId, elementType);
-          toasts.success(pinPlacedLine());
+          sayPinPlaced(toasts);
         } catch (err) {
           reportPinFailure(err, toasts, 'place existing pin failed');
         }
@@ -394,7 +397,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
         ...(bake ?? {}),
       });
       await refreshElementsAfterWrite(store);
-      toasts.success(pinPlacedLine());
+      sayPinPlaced(toasts);
     } catch (err) {
       reportPinFailure(err, toasts, 'drag-drop create pin failed');
     }

@@ -1161,7 +1161,7 @@ async function doActivateWorld(
     ? true
     : permissionMode === 'query'
       ? await queryWritable(handle)
-      : await ensureWritable(handle);
+      : await ensureWritable(handle, silent ? undefined : 'world');
   if (!granted) {
     // Worded as a disk-permission problem, whose fix is Allow access:
     // it asks for this world's folder inside the click, then opens it again.

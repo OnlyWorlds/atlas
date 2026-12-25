@@ -22,6 +22,9 @@ export function isHeldFinger(e: Event | undefined): boolean {
   return isCoarsePointer();
 }
 
+/** How long the two lines below stand on a touch screen: they are read with the eyes still on the map. */
+export const HOW_TO_MOVE_MS = 8_000;
+
 /** Said once a Pin stands on the map: a finger that only swipes it moves the map, so it says here how one is moved. */
 export function pinPlacedLine(): string {
   return forPointer('Pin placed', 'Pin placed. To move it, hold it until a ring shows.');

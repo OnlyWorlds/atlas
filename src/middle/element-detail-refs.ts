@@ -36,6 +36,8 @@ import { getEditorSettings } from '../registry/registry';
 import { foldBacklinks, markerFoldLabel } from '../core/spatial-backlinks';
 import { pageLore } from '../core/parlor-room';
 import { incomingOf } from '../core/world-links';
+import { atHome, homesOf, locationTies, tiePairs, worldNowOf } from '../core/location-ties';
+import { trimAndFold } from '@onlyworlds/sdk';
 
 /**
  * REF SECTION SPLITS (Titus): named sections that pull specific
@@ -128,10 +130,56 @@ function splitSections(el: Element, others: Element[], world: readonly Element[]
 /** Names a group at the top of a page shows; the rest come at a press, so a city's page still begins with the city. */
 export const HERE_SHOWN = 12;
 
-/** Who and what is at a Location, for the top of its page: null when nothing is, or on another type's page. */
+/**
+ * The ties to a Location that Relations say (`core/location-ties.ts`): on its own page who is at home there, holds it
+ * and works there; on a Character's or an Institution's page their home, and the Locations they hold or work at.
+ * Each names the other end, never the Relation, whose name may tell nothing; it stands under Linked from as before.
+ */
+function tieSection(el: Element, world: readonly Element[]): HTMLElement | null {
+  if (el.type !== 'location' && el.type !== 'character' && el.type !== 'institution') return null;
+  const ties = locationTies(world, worldNowOf(getState().active?.meta));
+  if (ties.length === 0) return null;
+  const byId = new Map(world.map(e => [e.id, e] as const));
+  const here = el.type === 'location';
+  const groups: RefGroup[] = [];
+  const shown = new Set<string>();
+  const add = (label: string, ends: readonly string[]): void => {
+    // An end this world does not hold has no name to show and no page to open.
+    const sources = [...new Set(ends)].map(id => byId.get(id)).filter((e): e is Element => e !== undefined);
+    for (const e of sources) shown.add(e.id);
+    if (sources.length > 0) groups.push({ label, sources });
+  };
+  add(here ? 'At home here' : 'Home', el.type === 'location' ? atHome(ties, el.id) : homesOf(ties, el.id, el.type));
+  for (const [kind, plain] of [['holding', here ? 'Holds it' : 'Holds'], ['staff', here ? 'Works here' : 'Works at']] as const) {
+    // One group for a word however its capitals are written, the first writing shown.
+    const byWord = new Map<string, { word: string | null; ends: string[] }>();
+    for (const [end, word] of tiePairs(ties, kind, el.id, here ? 'location' : 'who')) {
+      const key = word === null ? '' : trimAndFold(word);
+      const group = byWord.get(key) ?? { word, ends: [] };
+      group.ends.push(end);
+      byWord.set(key, group);
+    }
+    for (const { word, ends } of byWord.values()) add(word === null ? plain : here ? word : `${word} of`, ends);
+  }
+  if (groups.length === 0) return null;
+  return buildSection({
+    headerLabel: here ? 'Home, holders and staff' : 'Home and Locations',
+    count: shown.size,
+    groups,
+    navigateTo: 'element',
+    sectionClass: 'atlas-detail-section atlas-detail-refs-split',
+    most: HERE_SHOWN,
+  });
+}
+
+/** Who and what is at a Location, and the ties to one, for the top of a page: null when there are none. */
 export function renderLocatedHere(el: Element): HTMLElement | null {
-  if (!REF_SECTION_SPLITS.some(s => s.targetTypes.includes(el.type))) return null;
-  const { sections } = splitSections(el, findIncomingReferences(el.id).filter(src => src.type !== 'narrative'), pageLore(el), HERE_SHOWN);
+  const world = pageLore(el);
+  const sections = REF_SECTION_SPLITS.some(s => s.targetTypes.includes(el.type))
+    ? splitSections(el, findIncomingReferences(el.id).filter(src => src.type !== 'narrative'), world, HERE_SHOWN).sections
+    : [];
+  const ties = tieSection(el, world);
+  if (ties) sections.push(ties);
   if (sections.length === 0) return null;
   const wrap = document.createElement('div');
   wrap.className = 'atlas-detail-here';
