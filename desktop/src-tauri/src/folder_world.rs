@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::io::Read as _;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::time::{Duration, UNIX_EPOCH};
 
 /// The open world, as the shell knows it before its folder is read.
@@ -75,17 +75,87 @@ fn in_another_part(folder: &Path, p: &Path, own: &str) -> bool {
     p.strip_prefix(folder).ok().and_then(|r| r.components().next()).is_some_and(|c| PARTS.iter().any(|k| *k != own && c.as_os_str().eq_ignore_ascii_case(k)))
 }
 
+/// How many links one road may go through.
+const MOST_LINKS: usize = 40;
+
+/// Whether a path names another computer, by its words alone; the one `home` lies on is none.
+fn on_another_computer(home: &Path, p: &Path) -> bool {
+    let host_of = |p: &Path| match p.components().next() {
+        Some(Component::Prefix(x)) => match x.kind() {
+            Prefix::UNC(host, _) | Prefix::VerbatimUNC(host, _) => Some(host.to_ascii_lowercase()),
+            _ => None,
+        },
+        _ => None,
+    };
+    let Some(Component::Prefix(to)) = p.components().next() else { return false };
+    match to.kind() {
+        Prefix::UNC(..) | Prefix::VerbatimUNC(..) => host_of(p) != host_of(home),
+        Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => host_of(home).is_none() && is_mapped(letter),
+        // a volume by its own name is this computer's; the system's other words may be a road to the network
+        Prefix::Verbatim(name) => !name.to_string_lossy().starts_with("Volume{"),
+        Prefix::DeviceNS(_) => true,
+    }
+}
+
+/// Whether a drive's letter stands for a folder of another computer; asked of Windows alone, not of that computer.
+#[cfg(windows)]
+fn is_mapped(letter: u8) -> bool {
+    const DRIVE_REMOTE: u32 = 4;
+    let root = [u16::from(letter), u16::from(b':'), u16::from(b'\\'), 0];
+    // SAFETY: the root ends in a zero, and lives until the call returns
+    unsafe { windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(root.as_ptr()) == DRIVE_REMOTE }
+}
+#[cfg(not(windows))]
+fn is_mapped(_letter: u8) -> bool {
+    false
+}
+
+/// A path with the first link on it put for what that link says; none when no link is on it. Read and not followed.
+fn past_a_link(p: &Path) -> Option<PathBuf> {
+    let mut at = PathBuf::new();
+    let mut parts = p.components();
+    while let Some(c) = parts.next() {
+        at.push(c);
+        if matches!(c, Component::Normal(_)) {
+            if let Ok(to) = fs::read_link(&at) {
+                at.pop();
+                return Some(at.join(to).join(parts.as_path()));
+            }
+        }
+    }
+    None
+}
+
+/// Where a path leads on this computer, or on the one `home` lies on; none when it leads nowhere, or to another.
+/// Windows connects to the computer a link names as soon as it is asked where the link leads, and may offer it the
+/// person's sign-in. So each link of the road is read for its own words first, and one to another computer ends it.
+fn leads_to(home: &Path, p: &Path) -> Option<PathBuf> {
+    let mut road = p.to_path_buf();
+    for _ in 0..MOST_LINKS {
+        let Some(next) = past_a_link(&road) else {
+            #[cfg(test)]
+            tests::asked(p);
+            return fs::canonicalize(p).ok();
+        };
+        if on_another_computer(home, &next) {
+            return None;
+        }
+        road = next;
+    }
+    None
+}
+
 /// Where one of the world's own folders is on disk. A link is followed to a place inside the world's folder
 /// that is not another of them.
 pub(crate) fn part(folder: &Path, own: &str) -> Option<PathBuf> {
-    fs::canonicalize(folder.join(own)).ok().filter(|p| plainly_inside(folder, p) && p != folder && !in_another_part(folder, p, own))
+    leads_to(folder, &folder.join(own)).filter(|p| plainly_inside(folder, p) && p != folder && !in_another_part(folder, p, own))
 }
 
 /// An entry of a folder under `root`, `m` its own metadata: where it is on disk, and what is there. None for a
-/// link that leads out of `root`, and for anything of the app's own.
+/// link that leads out of `root` (one to another computer is not asked where), and for anything of the app's own.
 pub(crate) fn inside(w: &World, root: &Path, p: PathBuf, m: fs::Metadata) -> Option<(PathBuf, fs::Metadata)> {
     let (disk, m) = if is_link(&m) {
-        let to = fs::canonicalize(&p).ok().filter(|to| plainly_inside(root, to))?;
+        let to = leads_to(root, &p).filter(|to| plainly_inside(root, to))?;
         let there = fs::metadata(&to).ok()?;
         (to, there)
     } else {
@@ -101,7 +171,7 @@ fn goes_into(at: &str, name: &str) -> bool {
 
 /// Whether a path leads nowhere but to itself, in whatever case the disk spells it.
 fn leads_to_itself(p: &Path) -> bool {
-    fs::canonicalize(p).is_ok_and(|to| within(&to, p) && within(p, &to))
+    leads_to(p, p).is_some_and(|to| within(&to, p) && within(p, &to))
 }
 
 /// `world.json`'s own metadata; none when it is not a file of this folder. A cloud drive marks the files

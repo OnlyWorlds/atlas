@@ -276,6 +276,24 @@ fn a_link_that_leaves_media_is_not_followed() {
     assert_eq!(state(&d, "a"), "ok");
 }
 
+/// Nor is Windows asked where a link to another computer leads (`a_link_to_another_computer_is_refused_and_never_asked_about`).
+#[cfg(windows)]
+#[test]
+fn a_picture_on_another_computer_is_refused_and_never_asked_about() {
+    use crate::folder_world::tests::{asked_while, symlinked, FAR};
+    for (at, folder) in [("media", true), ("media/a", true), ("media/a/default", true), ("media/a/default/m.meta.json", false), ("media/a/default/isles.png", false)] {
+        let d = with_a_map("picture-far");
+        let p = d.at(at);
+        if folder { fs::remove_dir_all(&p).unwrap() } else { fs::remove_file(&p).unwrap() }
+        if !symlinked(&p, Path::new(FAR), folder) {
+            return;
+        }
+        let (said, asked) = asked_while(|| state(&d, "a"));
+        assert_eq!(said, "refused", "{at}");
+        assert!(!asked.contains(&p), "{at}: {asked:?}");
+    }
+}
+
 /// The file itself a link, where the account may make one (`a_world_json_that_leads_elsewhere_is_no_world`).
 #[test]
 fn a_picture_that_is_a_link_out_is_refused() {
