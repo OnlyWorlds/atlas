@@ -16,7 +16,7 @@ test('the shipped page carries both lists, and the second names what the program
   assert.match(read(join(web, 'licenses.txt')), /^ {2}leaflet /m);
   const text = read(join(web, 'licenses-desktop.txt'));
   const list = text.slice(0, text.indexOf('='.repeat(80)));
-  for (const name of ['tauri', 'wry', 'tokio', 'webview2-com-sys', 'toml_edit', '@onlyworlds/sdk', 'Node.js', "Rust's standard library", 'Source Serif 4']) {
+  for (const name of ['tauri', 'wry', 'tokio', 'webview2-com-sys', 'toml_edit', '@onlyworlds/sdk', 'Node.js', 'NSIS', 'nsis-tauri-utils', "Rust's standard library", 'Source Serif 4']) {
     assert.ok(list.split('\n').some((l) => l.startsWith(`  ${name} `)), `${name} is in the list`);
   }
   for (const words of ['Copyright Node.js contributors', 'Copyright (C) Microsoft Corporation', 'Mozilla Public License Version 2.0', 'The Source Serif 4 Project Authors']) assert.ok(text.includes(words), words);

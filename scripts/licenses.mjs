@@ -199,6 +199,10 @@ export function renderLicenses(head, packages) {
  * The Vite plugin: writes `licenses.txt` into the build's folder, last. One thing it cannot see: a
  * package's stylesheet brought in by an `@import` inside another stylesheet, which is no module of
  * its own. Import a package's stylesheet from a script, as src/main.ts does.
+ *
+ * Vite's own `build.license` lists the packages of the chunks alone: no worker, service worker, font or
+ * build tool's helper, no NOTICE, and a package with no text passes in silence. The walk here is needed
+ * for all of those, and once it is there the chunks are one more line of it.
  */
 export function licensesPlugin({ head, own = [], texts = TEXTS, file = 'licenses.txt' }) {
   const ids = new Set();
@@ -225,6 +229,9 @@ export function licensesPlugin({ head, own = [], texts = TEXTS, file = 'licenses
         if (!written) return; // the build failed before it had an output, and says why itself
         const { root } = config;
         const outDir = resolve(root, config.build.outDir);
+        // public/ is copied as it stands, past every bundle
+        const { publicDir } = config;
+        if (publicDir && existsSync(publicDir)) for (const f of readdirSync(publicDir, { recursive: true })) if (FONT.test(f)) ids.add(join(publicDir, f));
         const packages = [...packagesOf(ids, { root, own, texts }), ...workerPackages(outDir, { root, texts })];
         const text = renderLicenses(head, packages);
         writeFileSync(join(outDir, file), text, 'utf8');

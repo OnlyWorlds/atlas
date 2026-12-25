@@ -80,6 +80,11 @@ describe('licenses.txt', () => {
     expect(text).toContain('Copyright (c) The Face Authors');
   });
 
+  it('stops the build for a font in public/, which no bundle holds', async () => {
+    put('public/deep/face.woff2', 'not a real font');
+    await expect(list()).rejects.toThrow(/the font public\/deep\/face\.woff2/);
+  });
+
   it("finds a service worker's packages by the names they leave in it, and what those depend on", () => {
     pack('workbox-core', { LICENSE: 'Copyright (c) Workbox' });
     pack('workbox-expiration', { LICENSE: 'Copyright (c) Workbox' }, { dependencies: { idb: '7', 'workbox-core': '7' } });

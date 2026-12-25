@@ -25,7 +25,7 @@ Atlas is made by OnlyWorlds under the MIT License
 (https://github.com/OnlyWorlds/atlas). It is built with the work of others:
 each package and font in it is named here, with its licence.`,
   own: [{
-    at: /^src\/assets\/fonts\/lato-/, name: 'Lato', version: '', license: 'OFL-1.1',
+    at: /^(src\/assets\/fonts|public\/desktop)\/lato-/, name: 'Lato', version: '', license: 'OFL-1.1',
     source: 'https://fonts.google.com/specimen/Lato', file: 'src/assets/fonts/OFL.txt',
   }],
 });

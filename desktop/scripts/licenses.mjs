@@ -93,6 +93,17 @@ export const STD_TEXTS = {
   // https://github.com/rust-lang/rust/tree/1.101.0/library/compiler-builtins, LICENSE.txt
   compiler_builtins: { license: 'MIT AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0)', source: 'https://github.com/rust-lang/rust/tree/main/library/compiler-builtins', text: kept('compiler-builtins.txt') },
 };
+/**
+ * What the Windows installer brings that no tool can name, so it is written here by hand (each read on
+ * 2026-12-25): its script, src-tauri/nsis/installer.nsi, is Tauri's own with changes of ours; the
+ * helper Tauri's bundler puts beside it; and NSIS, whose programs unpack the app and later remove it.
+ */
+export const INSTALLER = [
+  { name: "Tauri's installer script", version: '', license: 'MIT OR Apache-2.0', source: 'https://github.com/tauri-apps/tauri/tree/dev/crates/tauri-bundler/src/bundle/windows/nsis', files: [{ file: 'LICENSE_MIT', text: mitText('Copyright (c) 2017 - Present Tauri Apps Contributors').trim() }] },
+  { name: 'nsis-tauri-utils', version: '', license: 'MIT OR Apache-2.0', source: 'https://github.com/tauri-apps/nsis-tauri-utils', files: [{ file: 'LICENSE_MIT', text: mitText('Copyright (c) 2019 - 2022 Tauri Programme within The Commons Conservancy').trim() }] },
+  // COPYING of the NSIS that Tauri's bundler fetches
+  { name: 'NSIS', version: '', license: 'Zlib, bzip2 and CPL-1.0', source: 'https://nsis.sourceforge.io/License', files: [{ file: 'COPYING', text: kept('nsis.txt').replace(/\r\n/g, '\n').replace(/[ \t]+$/gm, '').trim() }] },
+];
 /** The standard library's own crates, under the licence it has itself. */
 const STD_OWN = /^(alloc|core|std|std_detect|panic_abort|panic_unwind|proc_macro|profiler_builtins|sysroot|test|unwind|rustc_std_workspace_\w+)$/;
 
@@ -203,12 +214,12 @@ export async function writeDesktopLicenses(webDir) {
     ...standardLibrary(readFileSync(join(doc, 'COPYRIGHT-library.html'), 'utf8'), (n) => readFileSync(join(doc, 'licenses', `${n}.txt`), 'utf8'), out('rustc', ['-V']).split(' ')[1], held),
     { name: 'Source Serif 4', version: '', license: 'OFL-1.1', source: 'https://github.com/adobe-fonts/source-serif', files: licenceFont() },
   ];
-  // the service, and what it runs, are in the Windows app alone
+  // the service, what it runs, and the installer are in the Windows app alone
   if (windows) {
     // the bundler is installed where the service is built, so it is asked for only here
     const { bundledModules } = await import('../service/scripts/bundle-glue.mjs');
     const service = join(DESKTOP, 'service');
-    packages.push(...crates('service'), ...packagesOf(await bundledModules(), { root: service }), await nodeLicence());
+    packages.push(...crates('service'), ...packagesOf(await bundledModules(), { root: service }), await nodeLicence(), ...INSTALLER);
   }
   const text = renderLicenses(`Licences of the code in the OnlyWorlds desktop app
 
