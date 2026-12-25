@@ -3,8 +3,9 @@
 # (CfRegisterSyncRoot), and converts a folder, a folder in it and a file in that to placeholders
 # (CfConvertToPlaceholder): each then carries IO_REPARSE_TAG_CLOUD_6 (0x9000601A), as OneDrive's do.
 # -Action make | mark | unregister (the suite always unregisters after). `mark`: a folder that is there
-# already, registered, and every file and folder in it converted as it stands.
-param([string]$Root, [string]$Action = 'make')
+# already, registered, and every file and folder in it converted as it stands. -Quiet: how many were, and each
+# that was not, in place of a line for each.
+param([string]$Root, [string]$Action = 'make', [switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices;
@@ -27,15 +28,18 @@ $reg.SyncRootIdentity = $id; $reg.SyncRootIdentityLength = 24; $reg.ProviderId =
 $pol = New-Object Cf+POL; $pol.StructSize = [Runtime.InteropServices.Marshal]::SizeOf($pol); $pol.HydPrimary = 2; $pol.PopPrimary = 3
 "register: 0x{0:X8}" -f [Cf]::CfRegisterSyncRoot($Root, [ref]$reg, [ref]$pol, 0)
 if ($Action -eq 'mark') {
+  $marked = 0
   foreach ($i in Get-ChildItem -Recurse -Force $Root | Sort-Object { $_.FullName.Length } -Descending) {
     $h = [Cf]::CreateFileW($i.FullName, [uint32]3221225472, 7, [IntPtr]::Zero, 3, 0x02000000, [IntPtr]::Zero)
     if ($h -eq [IntPtr](-1)) { "open $($i.Name) failed: " + [Runtime.InteropServices.Marshal]::GetLastWin32Error(); continue }
     $fid = [Text.Encoding]::UTF8.GetBytes($i.Name)
     $r = [Cf]::CfConvertToPlaceholder($h, $fid, $fid.Length, 1, [IntPtr]::Zero, [IntPtr]::Zero)
     [void][Cf]::CloseHandle($h)
+    if ($Quiet) { if ($r -eq 0) { $marked++ } else { "{0}: 0x{1:X8}" -f $i.Name, $r }; continue }
     # the attributes as this program is shown them
     "{0}: 0x{1:X8} attributes=0x{3:X} tag={2}" -f $i.Name, $r, ((fsutil reparsepoint query $i.FullName 2>&1 | Select-String 'Reparse Tag Value') -join ''), [int](Get-Item -Force $i.FullName).Attributes
   }
+  if ($Quiet) { "marked: $marked" }
   exit 0
 }
 foreach ($rel in @('Home Of Worlds', 'Home Of Worlds\full', 'Home Of Worlds\full\one.json')) {

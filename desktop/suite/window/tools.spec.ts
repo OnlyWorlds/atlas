@@ -1441,14 +1441,16 @@ test('a file that can never be read is asked for at every look for a minute, and
   } finally { await release(); }
 });
 
+/** A cloud drive's own mark put on each file and folder of a world, or its registering undone. */
+const cloud = (root: string, action: 'mark' | 'unregister', ...more: string[]) => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(DESKTOP, 'suite', 'lib', 'cloud-placeholder.ps1'), '-Root', root, '-Action', action, ...more], { encoding: 'utf8', windowsHide: true });
+
 test('a world in a cloud drive\'s folder, each file with the drive\'s own mark, opens in the tool', async () => {
   // registers a sync root on a folder of the suite's own (no administrator, no sign-in), so it runs only when asked
   test.skip(process.env.OW_SUITE_CLOUD !== '1', 'OW_SUITE_CLOUD=1 runs it (it registers, then unregisters, a Cloud Files sync root)');
   const at = await start('cloud', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
   await at.open('salt');
   const root = join(at.home, 'salt');
-  const script = (action: string) => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(DESKTOP, 'suite', 'lib', 'cloud-placeholder.ps1'), '-Root', root, '-Action', action], { encoding: 'utf8', windowsHide: true });
-  const marked = script('mark');
+  const marked = cloud(root, 'mark');
   console.log(marked.stdout.trim() + marked.stderr.trim());
   try {
     expect(marked.stdout, 'world.json carries the mark').toMatch(/^world\.json: 0x00000000 attributes=\S+ tag=.*0x9000[0-9a-f]01a/m);
@@ -1461,7 +1463,39 @@ test('a world in a cloud drive\'s folder, each file with the drive\'s own mark, 
   } finally {
     await leaveTools();
     await at.w.app.kill();
-    console.log(script('unregister').stdout.trim());
+    console.log(cloud(root, 'unregister').stdout.trim());
+  }
+});
+
+test('a listing of 2,500 files in a cloud drive\'s folder: its time is written down, with the drive\'s marks and without', async () => {
+  test.skip(process.env.OW_SUITE_CLOUD !== '1', 'OW_SUITE_CLOUD=1 runs it (it registers, then unregisters, a Cloud Files sync root)');
+  test.setTimeout(300_000);
+  const FILES = 2500;
+  const at = await start('cloud-large', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  const root = join(at.home, 'salt');
+  for (let i = 0; i < FILES; i++) putFile(root, `spatial/pin/pin-${i}--${id(1000 + i).slice(-8)}.json`, { id: id(1000 + i), type: 'pin', name: `Pin ${i}` });
+  // the look the tool makes at each press, each answered from the folder as it is
+  const looked = () => lens.evaluate(async () => {
+    const ms: number[] = [];
+    let stamp = '';
+    for (let i = 0; i < 7; i++) { const from = performance.now(); stamp = (await (window as any).__TAURI_INTERNALS__.invoke('tool_stamp')).stamp; ms.push(Math.round(performance.now() - from)); }
+    return { files: Number(stamp.split('-').pop()), middle: [...ms].sort((a, b) => a - b)[3], ms };
+  });
+  const plain = await looked();
+  const marked = cloud(root, 'mark', '-Quiet');
+  try {
+    expect(Number(/^marked: (\d+)/m.exec(marked.stdout)?.[1]), marked.stdout + marked.stderr).toBeGreaterThanOrEqual(FILES);
+    const drives = await looked();
+    console.log(`a listing of ${plain.files} files: ${plain.middle} ms as plain files (${plain.ms}), ${drives.middle} ms with a cloud drive's marks (${drives.ms})`);
+    expect([plain.files, drives.files], 'each file listed').toEqual([FILES + ELEMENTS.length + 1, FILES + ELEMENTS.length + 1]);
+  } finally {
+    await leaveTools();
+    await at.w.app.kill();
+    console.log(cloud(root, 'unregister').stdout.trim());
   }
 });
 

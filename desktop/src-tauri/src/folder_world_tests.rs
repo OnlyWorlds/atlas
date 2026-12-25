@@ -8,6 +8,7 @@ struct Counted;
 thread_local! {
     static HELD: Cell<(isize, isize)> = const { Cell::new((0, 0)) };
     static ASKED: RefCell<Vec<PathBuf>> = const { RefCell::new(vec![]) };
+    static LOOKS: Cell<usize> = const { Cell::new(0) };
     static WHEN_WAITED: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
 }
 fn counted(by: isize) {
@@ -52,6 +53,16 @@ pub(crate) fn asked_while<T>(f: impl FnOnce() -> T) -> (T, Vec<PathBuf>) {
 }
 pub(crate) fn asked(p: &Path) {
     ASKED.with(|a| a.borrow_mut().push(p.to_path_buf()));
+}
+
+/// How often a place was looked at for a link while `f` ran.
+fn looks_while<T>(f: impl FnOnce() -> T) -> (T, usize) {
+    LOOKS.with(|l| l.set(0));
+    let out = f();
+    (out, LOOKS.with(|l| l.get()))
+}
+pub(crate) fn looked() {
+    LOOKS.with(|l| l.set(l.get() + 1));
 }
 
 /// Done at the next wait before a file is read once more, in the place of another program's doing.
@@ -132,6 +143,9 @@ pub(crate) fn link_folder(at: &Path, to: &Path) {
 /// A link to a folder of another computer, or to a file there: this computer by its number, and no such folder on it.
 #[cfg(windows)]
 pub(crate) const FAR: &str = r"\\127.0.0.1\ow-no-such-folder\x";
+/// The same folder in the system's own words, with no computer named in them.
+#[cfg(windows)]
+const FAR_BY_THE_SYSTEMS_WORDS: &str = r"\Device\Mup\127.0.0.1\ow-no-such-folder\x";
 /// A real symbolic link; false where the account may not make one, which on a runner is a fault.
 #[cfg(windows)]
 pub(crate) fn symlinked(at: &Path, to: &Path, folder: bool) -> bool {
@@ -323,18 +337,18 @@ fn a_linked_spatial_follows_the_rule_for_elements() {
 fn a_link_to_another_computer_is_refused_and_never_asked_about() {
     for (at, folder) in [("elements/far", true), ("elements/map/far.json", false), ("elements", true), ("spatial", true), ("spatial/pin", true), ("spatial/zone/far.json", false), ("world.json", false)] {
         // the link itself; and one beside the world's own folders that a link of this folder leads to
-        for by_another in [false, true] {
+        for (by_another, far) in [(false, FAR), (true, FAR), (false, FAR_BY_THE_SYSTEMS_WORDS), (true, FAR_BY_THE_SYSTEMS_WORDS)] {
             let d = Folder::new("far");
             if at != "world.json" {
                 d.put("world.json", "{}");
             }
             let hop = d.at("beside");
-            if by_another && !symlinked(&hop, Path::new(FAR), folder) || !symlinked(&d.at(at), if by_another { &hop } else { Path::new(FAR) }, folder) {
+            if by_another && !symlinked(&hop, Path::new(far), folder) || !symlinked(&d.at(at), if by_another { &hop } else { Path::new(far) }, folder) {
                 return;
             }
             let (answer, asked) = asked_while(|| state(&d.place()));
             assert_eq!(answer["state"], if at == "world.json" { "gone" } else { "open" }, "{at}");
-            assert!(!asked.iter().any(|p| *p == d.at(at)), "{at}, by another: {by_another}: {asked:?}");
+            assert!(!asked.iter().any(|p| *p == d.at(at)), "{at} to {far}, by another: {by_another}: {asked:?}");
             assert!(!answer.to_string().contains("far"), "{at}: {answer}");
         }
     }
@@ -347,6 +361,20 @@ fn a_link_to_another_computer_is_refused_and_never_asked_about() {
     assert_eq!(files.iter().filter(|p| p.ends_with("/s.json")).count(), 1, "{files:?}");
 }
 
+/// A cloud drive marks each of its files as a link is marked, so a listing asks about each. No link is there, which
+/// one look tells: the road from the drive's root down to it is not walked for every file.
+#[test]
+fn an_entry_that_is_no_link_is_looked_at_once() {
+    let d = Folder::new("looks");
+    d.put("elements/a/deep/er/e.json", ELEMENT);
+    let at = d.at("elements/a/deep/er/e.json");
+    assert_eq!(looks_while(|| leads_to(&d.0, &at)), (Some(at.clone()), 1));
+    // the control: from a real link the road is walked, part after part, and followed
+    link_folder(&d.at("elements/near"), &d.at("elements/a"));
+    let (to, looks) = looks_while(|| leads_to(&d.0, &d.at("elements/near")));
+    assert!(to == Some(d.at("elements/a")) && looks > 3, "{to:?} after {looks} looks");
+}
+
 #[cfg(windows)]
 #[test]
 fn another_computer_is_known_by_a_paths_words() {
@@ -355,7 +383,10 @@ fn another_computer_is_known_by_a_paths_words() {
         assert!(on_another_computer(here, Path::new(far)) && on_another_computer(shared, Path::new(far)), "{far}");
     }
     for near in [r"C:\x", r"\\?\C:\x", r"\\?\Volume{0a1b}\x", r"beside\x", r"..\x"] {
-        assert!(!on_another_computer(here, Path::new(near)), "{near}");
+        assert!(!on_another_computer(here, Path::new(near)) && !in_the_systems_words(Path::new(near)), "{near}");
+    }
+    for raw in [r"\Device\Mup\host\share\x", r"\??\UNC\host\share", r"\worlds\x", "/worlds/x"] {
+        assert!(in_the_systems_words(Path::new(raw)), "{raw}");
     }
     // a world on a share of its own: that computer is no other
     assert!(!on_another_computer(shared, Path::new(r"\\desk\worlds\x")) && on_another_computer(here, Path::new(r"\\desk\worlds\x")));

@@ -97,6 +97,13 @@ fn on_another_computer(home: &Path, p: &Path) -> bool {
     }
 }
 
+/// Whether a link says where it leads in the system's own words: a root, and neither a drive nor a computer before
+/// it. `\Device\Mup\host\share` is a road to another computer, and names none. A link written by hand as `\worlds\x`
+/// reads the same, and is ended too.
+fn in_the_systems_words(to: &Path) -> bool {
+    cfg!(windows) && to.has_root() && !matches!(to.components().next(), Some(Component::Prefix(_)))
+}
+
 /// Whether a drive's letter stands for a folder of another computer; asked of Windows alone, not of that computer.
 #[cfg(windows)]
 fn is_mapped(letter: u8) -> bool {
@@ -110,34 +117,51 @@ fn is_mapped(_letter: u8) -> bool {
     false
 }
 
-/// A path with the first link on it put for what that link says; none when no link is on it. Read and not followed.
-fn past_a_link(p: &Path) -> Option<PathBuf> {
+/// What the link at `p` says; none when no link is there: a cloud drive's own mark on a file is none. Read and not followed.
+fn link_at(p: &Path) -> Option<PathBuf> {
+    #[cfg(test)]
+    tests::looked();
+    fs::read_link(p).ok()
+}
+
+/// The first link on a path: what it says, and the path with that put for it; none when no link is on it.
+fn past_a_link(p: &Path) -> Option<(PathBuf, PathBuf)> {
     let mut at = PathBuf::new();
     let mut parts = p.components();
     while let Some(c) = parts.next() {
         at.push(c);
         if matches!(c, Component::Normal(_)) {
-            if let Ok(to) = fs::read_link(&at) {
+            if let Some(to) = link_at(&at) {
                 at.pop();
-                return Some(at.join(to).join(parts.as_path()));
+                let next = at.join(&to).join(parts.as_path());
+                return Some((to, next));
             }
         }
     }
     None
 }
 
-/// Where a path leads on this computer, or on the one `home` lies on; none when it leads nowhere, or to another.
+/// Where a path leads, asked of Windows.
+fn asked(p: &Path) -> Option<PathBuf> {
+    #[cfg(test)]
+    tests::asked(p);
+    fs::canonicalize(p).ok()
+}
+
+/// Where `p`, a name in a folder that is known by its own place on disk, leads on this computer, or on the one `home`
+/// lies on; none when it leads nowhere, or to another.
 /// Windows connects to the computer a link names as soon as it is asked where the link leads, and may offer it the
 /// person's sign-in. So each link of the road is read for its own words first, and one to another computer ends it.
 fn leads_to(home: &Path, p: &Path) -> Option<PathBuf> {
+    // no link stands before `p` itself, so one look at it tells whether there is a road to walk: a cloud drive marks
+    // each of its files as a link is marked, and a road walked for each makes a listing of thousands take seconds
+    if link_at(p).is_none() {
+        return asked(p);
+    }
     let mut road = p.to_path_buf();
     for _ in 0..MOST_LINKS {
-        let Some(next) = past_a_link(&road) else {
-            #[cfg(test)]
-            tests::asked(p);
-            return fs::canonicalize(p).ok();
-        };
-        if on_another_computer(home, &next) {
+        let Some((says, next)) = past_a_link(&road) else { return asked(p) };
+        if in_the_systems_words(&says) || on_another_computer(home, &next) {
             return None;
         }
         road = next;
