@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'mapper-tab-in-the-app',
         title: 'The desktop app has a third tab, Mapper',
-        body: 'On Windows: look around the Maps in your folder, flat or in 3D, with their pictures, Pins and Zones. And a change you make in Atlas a moment before you turn to another tab now shows there every time.',
+        body: 'On Windows: look around the Maps in your folder, flat or in 3D, with their pictures, Pins and Zones. And a change you make in Atlas a moment before you turn to another tab now shows there too.',
         tags: ['desktop', 'maps'],
       },
       {
