@@ -442,18 +442,20 @@ pub fn browser_args() -> String {
 }
 
 /// The tools' browser is another one, with a data folder of its own (`tools.rs`): these arguments let it
-/// look up no name, so none leaves the computer in a question to a name server. The test build's port is
-/// the next one, `OW_DESKTOP_TEST_NET_LOG` names a file for this browser's own network log, and
-/// `OW_DESKTOP_TEST_FAKE_MEDIA` gives it a camera and a microphone of its own making.
-pub fn tools_browser_args() -> String {
+/// look up no name, so none leaves the computer in a question to a name server. The mapper's is a third
+/// (`reaches_the_web`), without that rule, since it shows a Map's picture from the web. The test build's
+/// ports are the next one and the one after it, `OW_DESKTOP_TEST_NET_LOG` names a file for the tools'
+/// browser's own network log, and `OW_DESKTOP_TEST_FAKE_MEDIA` gives a tool a camera and a microphone of the
+/// browser's own making.
+pub fn tools_browser_args(reaches_the_web: bool) -> String {
     #[allow(unused_mut)]
-    let mut args = tools_args();
+    let mut args = tools_args(reaches_the_web);
     #[cfg(feature = "test-build")]
     {
         if let Some(p) = boot().debug_port {
-            args.push_str(&format!(" --remote-debugging-port={}", p + 1));
+            args.push_str(&format!(" --remote-debugging-port={}", p + if reaches_the_web { 2 } else { 1 }));
         }
-        if let Some(f) = test_env("OW_DESKTOP_TEST_NET_LOG") {
+        if let Some(f) = test_env("OW_DESKTOP_TEST_NET_LOG").filter(|_| !reaches_the_web) {
             args.push_str(&format!(" --log-net-log=\"{f}\""));
         }
         if test_env("OW_DESKTOP_TEST_FAKE_MEDIA").as_deref() == Some("1") {
@@ -462,7 +464,10 @@ pub fn tools_browser_args() -> String {
     }
     args
 }
-fn tools_args() -> String {
+fn tools_args(reaches_the_web: bool) -> String {
+    if reaches_the_web {
+        return BROWSER_ARGS.to_string();
+    }
     format!("{BROWSER_ARGS} --host-resolver-rules=\"MAP * ~NOTFOUND\"")
 }
 
@@ -1684,7 +1689,9 @@ mod tests {
 
     #[test]
     fn the_tools_browser_has_the_shells_arguments_and_looks_up_no_name() {
-        assert_eq!(tools_args(), format!("{BROWSER_ARGS} --host-resolver-rules=\"MAP * ~NOTFOUND\""));
+        assert_eq!(tools_args(false), format!("{BROWSER_ARGS} --host-resolver-rules=\"MAP * ~NOTFOUND\""));
+        // the mapper's: the shell's arguments, and that rule left out
+        assert_eq!(tools_args(true), BROWSER_ARGS);
     }
 
     #[test]

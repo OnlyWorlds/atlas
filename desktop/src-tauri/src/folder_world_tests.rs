@@ -1,22 +1,22 @@
 use super::*;
 
-struct Folder(PathBuf);
+pub(crate) struct Folder(pub PathBuf);
 impl Folder {
-    fn new(name: &str) -> Folder {
+    pub(crate) fn new(name: &str) -> Folder {
         let d = std::env::temp_dir().join(format!("ow-folder-world-{name}-{}", crate::grants::random_hex(4)));
         fs::create_dir_all(&d).unwrap();
         Folder(fs::canonicalize(d).unwrap())
     }
-    fn at(&self, path: &str) -> PathBuf {
+    pub(crate) fn at(&self, path: &str) -> PathBuf {
         path.split('/').fold(self.0.clone(), |p, n| p.join(n))
     }
-    fn put(&self, path: &str, text: &str) -> &Folder {
+    pub(crate) fn put(&self, path: &str, text: impl AsRef<[u8]>) -> &Folder {
         let p = self.at(path);
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, text).unwrap();
         self
     }
-    fn place(&self) -> Place {
+    pub(crate) fn place(&self) -> Place {
         self.place_of(self.0.clone())
     }
     fn place_of(&self, folder: PathBuf) -> Place {
@@ -51,12 +51,12 @@ fn paths(place: &Place) -> Vec<String> {
     p.sort();
     p
 }
-fn holds(bytes: &[u8], text: &str) -> bool {
+pub(crate) fn holds(bytes: &[u8], text: &str) -> bool {
     bytes.windows(text.len()).any(|w| w == text.as_bytes())
 }
 
 /// A folder link that needs no right of its own: a junction on Windows, a symbolic link elsewhere.
-fn link_folder(at: &Path, to: &Path) {
+pub(crate) fn link_folder(at: &Path, to: &Path) {
     let plain = |p: &Path| p.to_string_lossy().trim_start_matches(r"\\?\").to_string();
     #[cfg(windows)]
     assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J", &plain(at), &plain(to)]).output().unwrap().status.success());
@@ -74,13 +74,18 @@ fn the_answer_is_world_json_and_the_elements_and_no_key_or_private_file() {
     d.put("elements/location/.hidden.json", "SECRET-DOT-FILE").put("elements/.trash/x.json", "SECRET-DOT-FOLDER");
     d.put("elements/location/notes.txt", "SECRET-TXT").put("elements/location/.a.json.owstage-0123456789abcdef", "SECRET-STAGED");
     d.put(".env", "SECRET-ENV").put(".atlas/index.json", "SECRET-ATLAS").put("records/r.json", "SECRET-RECORD");
-    d.put("media/m.json", "SECRET-MEDIA").put("spatial/map/s.json", "SECRET-SPATIAL").put("other.json", "SECRET-OTHER");
+    d.put("media/m.json", "SECRET-MEDIA").put("other.json", "SECRET-OTHER");
+    // of `spatial/`, its four folders and the files directly in them
+    for (of, name) in [("map", "The Isles"), ("pin", "A Pin"), ("zone", "A Zone"), ("marker", "A Marker")] {
+        d.put(&format!("spatial/{of}/s.json"), format!(r#"{{"name":"{name}"}}"#));
+    }
+    d.put("spatial/other/s.json", "SECRET-SPATIAL").put("spatial/s.json", "SECRET-SPATIAL").put("spatial/map/deep/s.json", "SECRET-SPATIAL").put("spatial/.map/s.json", "SECRET-SPATIAL").put("spatial/map/.s.json", "SECRET-SPATIAL").put("spatial/map/s.txt", "SECRET-SPATIAL");
     let a = answer(&d.place());
     let (head, files) = open(&a);
     assert_eq!((head["state"].as_str(), head["world"].as_str(), head["name"].as_str()), (Some("open"), Some("w-1"), Some("Saltmere")));
-    assert_eq!(paths(&d.place()), ["elements/deep/er/still.json", "elements/location/ostrand-vale--e1.json", "world.json"]);
+    assert_eq!(paths(&d.place()), ["elements/deep/er/still.json", "elements/location/ostrand-vale--e1.json", "spatial/map/s.json", "spatial/marker/s.json", "spatial/pin/s.json", "spatial/zone/s.json", "world.json"]);
     // searched as bytes, with strings that must be found
-    assert!(holds(&a, "FIND-ME-WORLD") && holds(&a, "Ostrand Vale") && holds(&a, "kept, not the block"));
+    assert!(holds(&a, "FIND-ME-WORLD") && holds(&a, "Ostrand Vale") && holds(&a, "kept, not the block") && holds(&a, "The Isles") && holds(&a, "A Marker"));
     assert!(!holds(&a, "SECRET"), "{}", String::from_utf8_lossy(&a));
     // nor the folder's own path, nor a token
     assert!(!holds(&a, "ow-folder-world") && !holds(&a, "ow1.") && !holds(&a, "owv1."));
@@ -166,6 +171,35 @@ fn elements_never_leads_to_a_folder_that_is_kept_back() {
         assert_eq!(paths(&d.place()), ["world.json"], "{kept}");
         assert!(!holds(&answer(&d.place()), "SECRET"), "{kept}");
     }
+}
+
+/// `spatial` is linked by the rule for `elements`: to a place inside the folder, and never into another of the
+/// world's own folders, `elements` with them, whose files would then come twice.
+#[test]
+fn a_linked_spatial_follows_the_rule_for_elements() {
+    let d = Folder::new("spatial-in");
+    d.put("world.json", "{}").put("kept/pin/p.json", ELEMENT).put("kept/other/x.json", "SECRET-OTHER");
+    link_folder(&d.at("spatial"), &d.at("kept"));
+    assert_eq!(paths(&d.place()), ["spatial/pin/p.json", "world.json"]);
+    for of in ["records", "Media", "elements"] {
+        let d = Folder::new(&format!("spatial-{of}"));
+        d.put("world.json", "{}").put(&format!("{of}/map/r.json"), "SECRET-KEPT");
+        link_folder(&d.at("spatial"), &d.at(of));
+        assert!(!paths(&d.place()).iter().any(|p| p.starts_with("spatial/")), "{of}");
+        assert_eq!(holds(&answer(&d.place()), "SECRET"), of == "elements", "{of}");
+    }
+    let out = Folder::new("spatial-outside");
+    out.put("map/s.json", "SECRET-OUTSIDE").put("s.json", "SECRET-OUTSIDE");
+    let d = Folder::new("spatial-out");
+    d.put("world.json", "{}");
+    link_folder(&d.at("spatial"), &out.0);
+    assert_eq!(paths(&d.place()), ["world.json"]);
+    // and one of its four that leads out, or into another of the world's folders
+    let d = Folder::new("spatial-four");
+    d.put("world.json", "{}").put("spatial/pin/p.json", ELEMENT).put("records/r.json", "SECRET-RECORD");
+    link_folder(&d.at("spatial/map"), &out.at("map"));
+    link_folder(&d.at("spatial/zone"), &d.at("records"));
+    assert_eq!(paths(&d.place()), ["spatial/pin/p.json", "world.json"]);
 }
 
 /// `world.json` as a real link to another file is refused, wherever that file is.
@@ -271,6 +305,12 @@ fn the_stamp_is_taken_before_the_first_byte_and_moves_with_every_change() {
     d.put("world.json", r#"{"name":"renamed"}"#);
     let fifth = stamp_of(&d.place());
     assert_ne!(fifth["stamp"], fourth["stamp"]);
+    // a Pin that lies in the older layout, moved
+    d.put("spatial/pin/p.json", r#"{"id":"p","x":1}"#);
+    let sixth = stamp_of(&d.place());
+    assert_ne!(sixth["stamp"], fifth["stamp"]);
+    d.put("spatial/pin/p.json", r#"{"id":"p","x":1024}"#);
+    assert_ne!(stamp_of(&d.place())["stamp"], sixth["stamp"]);
     assert_eq!((&fourth["world"], &fifth["world"]), (&json!("w-1"), &json!("w-1")), "renamed, the same world");
 }
 

@@ -10,8 +10,8 @@ const COMMANDS: &[&str] = &[
     "panel_state", "panel_record", "panel_problems", "panel_disconnect", "panel_answer", "panel_allow_reset",
     "panel_reread", "panel_stop", "panel_start", "panel_connect", "panel_unconnect", "panel_connect_status",
     "panel_setup", "panel_show_file", "panel_focus_atlas",
-    // the tools in tabs: the press, for the `chrome` view alone, and a tool's own three
-    "panel_tab", "tool_world", "tool_stamp", "tool_focus_out",
+    // the tools in tabs: the press, for the `chrome` view alone, a tool's own three, and the mapper's one more
+    "panel_tab", "tool_world", "tool_stamp", "tool_focus_out", "tool_picture",
 ];
 
 /// The app's page (desktop/window), built into desktop/out/window by scripts/build.mjs, carried in

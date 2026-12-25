@@ -168,6 +168,18 @@ test('B14: no variable names another folder for the build to carry tools from', 
   assert.deepEqual([...rs.matchAll(/env::var\("(\w+)"\)|"(OW_\w+)"/g)].map((m) => m[1] ?? m[2]).filter((v) => /TOOL/.test(v)), []);
 });
 
+test('B14: the suite\'s own page in a tool\'s place is in the test build, and not in the shipped one', () => {
+  const words = 'The suite\'s page in the mapper\'s place';
+  assert.ok(readFileSync(join(DESKTOP, 'suite', 'planted', 'mapper', 'index.html'), 'utf8').includes(words));
+  const holds = (...exe) => {
+    const at = join(DESKTOP, 'out', ...exe);
+    assert.ok(existsSync(at), `${at} is not built: run \`npm run build:shipped\` and \`npm run build:test\` first`);
+    return readFileSync(at).includes(words);
+  };
+  assert.equal(holds('test', 'OnlyWorlds-test.exe'), true, 'the control: the test build holds it');
+  assert.equal(holds('shipped', 'OnlyWorlds.exe'), false);
+});
+
 test('B14: the step the build runs exits 1 on an archive that is another one', () => {
   const env = { ...process.env };
   for (const t of TOOLS) env[variableOf(t.id)] = join(dir, 'step.tar.gz');

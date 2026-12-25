@@ -14,6 +14,8 @@ import { postClose } from './windows';
 export const PORT = 9333;
 /** The tools in tabs have a browser of their own, and its debugging port is the next one. It is open once a tool was pressed. */
 export const TOOLS_PORT = PORT + 1;
+/** The mapper's own browser, open once its tab was pressed. */
+export const MAPPER_PORT = PORT + 2;
 export const APP_ORIGIN = 'http://tauri.localhost';
 
 /**
@@ -233,7 +235,7 @@ async function isAux(p: Page): Promise<boolean> {
 /** The last run's web views let go of their debugging ports a moment after its app exits. */
 export async function portClosed(ms = 20000): Promise<void> {
   const until = Date.now() + ms;
-  for (const port of [PORT, TOOLS_PORT]) {
+  for (const port of [PORT, TOOLS_PORT, MAPPER_PORT]) {
     for (;;) {
       try { await fetch(`http://127.0.0.1:${port}/json/version`); } catch { break; }
       if (Date.now() >= until) throw new Error(`port ${port} still answers ${ms} ms after the app exited`);
