@@ -1,0 +1,156 @@
+# Working checks of the links-atlas branch, on Windows. They leave the branch before it is merged.
+name: links-round
+on:
+  push:
+    branches: [links-atlas]
+permissions:
+  contents: read
+env:
+  CARGO_TARGET_DIR: C:\t
+jobs:
+  rust:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - &standin
+        name: stand-in web folders (the shell carries both)
+        shell: bash
+        run: |
+          mkdir -p desktop/out/web-shipped desktop/out/window
+          cp desktop/scripts/port-run/index.html desktop/scripts/port-run/probe.js desktop/out/web-shipped/
+          echo '<!doctype html><title>stand-in</title>' > desktop/out/window/index.html
+      - &cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            C:\t
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: links-round-test-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - run: cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml
+      - name: each shape, and where it led
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml -- --nocapture a_road_that_two_readers_read
+      - run: cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
+        if: ${{ !cancelled() }}
+      - name: a world on each kind of disk
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          foreach ($k in @(@('FAT32','P'), @('exFAT','Q'))) {
+            "create vdisk file=C:\$($k[0]).vhd maximum=200 type=expandable`nselect vdisk file=C:\$($k[0]).vhd`nattach vdisk`ncreate partition primary`nformat fs=$($k[0]) quick`nassign letter=$($k[1])" | Set-Content d.txt
+            diskpart /s d.txt | Out-Null
+          }
+          mkdir C:\shared, C:\sub, C:\cloud\world\elements\character, C:\cloud\world\elements\location | Out-Null
+          'x' | Set-Content C:\cloud\world\elements\character\b.json
+          New-SmbShare -Name owshared -Path C:\shared -FullAccess Everyone | Out-Null
+          fsutil behavior set SymlinkEvaluation R2R:1
+          foreach ($w in 'by-name', 'by-letter') {
+            mkdir C:\shared\$w\world\elements\store | Out-Null
+            Set-Content -NoNewline C:\shared\$w\world\elements\store\kept.json 'kept'
+            cmd /c mklink /J C:\shared\$w\world\elements\near C:\shared\$w\world\elements\store
+            cmd /c mklink /D C:\shared\$w\world\elements\near-by-name \\localhost\owshared\$w\world\elements\store
+          }
+          net use S: \\localhost\owshared
+          subst T: C:\sub
+          powershell -NoProfile -ExecutionPolicy Bypass -File desktop\suite\lib\cloud-placeholder.ps1 -Root C:\cloud -Action mark
+          $env:OW_TEST_PLACES = 'P:\;Q:\;\\localhost\owshared\by-name;S:\by-letter;T:\;C:\cloud'
+          cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml -- --ignored --nocapture a_world_on_any_kind_of_disk
+          $was = $LASTEXITCODE
+          "== planted: any answer that is not understood taken for a refusal"
+          node -e 'const f="desktop/src-tauri/src/links.rs",r=require("fs"),s=r.readFileSync(f,"utf8"),a="{ Err(Stopped::Unread(e)) } else { Ok(None) };";if(!s.includes(a))throw 1;r.writeFileSync(f,s.replace(a,"{ Err(Stopped::Unread(e)) } else if e.raw_os_error() == Some(4390) { Ok(None) } else { Err(Stopped::Unread(e)) };"))'
+          cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml -- --ignored --nocapture a_world_on_any_kind_of_disk
+          if ($LASTEXITCODE -eq 0) { "the planted fault was not seen"; $was = 1 }
+          git checkout -q desktop/src-tauri/src/links.rs
+          "== planted: a share's junction not left to its server"
+          node -e 'const f="desktop/src-tauri/src/links.rs",r=require("fs"),s=r.readFileSync(f,"utf8"),a=".or_else(|| served(way, &at))";if(!s.includes(a))throw 1;r.writeFileSync(f,s.replace(a,""))'
+          cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml -- --ignored --nocapture a_world_on_any_kind_of_disk
+          if ($LASTEXITCODE -eq 0) { "the planted fault was not seen"; $was = 1 }
+          git checkout -q desktop/src-tauri/src/links.rs
+          powershell -NoProfile -ExecutionPolicy Bypass -File desktop\suite\lib\cloud-placeholder.ps1 -Root C:\cloud -Action unregister
+          exit $was
+
+  before:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: new }
+      - uses: actions/checkout@v4
+        with: { path: old, ref: eaf928a12f8337fac85a918b19afff45d7c31f24 }
+      - name: the shapes on the code before, where some must be heard
+        shell: bash
+        run: |
+          mkdir -p old/desktop/out/web-shipped old/desktop/out/window
+          cp old/desktop/scripts/port-run/index.html old/desktop/scripts/port-run/probe.js old/desktop/out/web-shipped/
+          echo '<!doctype html><title>stand-in</title>' > old/desktop/out/window/index.html
+          cp new/desktop/src-tauri/src/links_shapes_tests.rs old/desktop/src-tauri/src/
+          node new/.github/links-round/before.mjs old/desktop/src-tauri/src/fsops.rs
+          if cargo test --locked --features test-build --manifest-path old/desktop/src-tauri/Cargo.toml -- --nocapture the_shapes_before; then echo "nothing was heard on the code before"; exit 1; fi
+
+  planted:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        ids: [LK-resolve LK-entry LK-remove LK-whole LK-original LK-to-be LK-unread, LK-home LK-sweep LK-show LK-rooted LK-raw LK-none-followed LK-chain, LK-above LK-mapped LK-letter MT-rust-shut MT-rust-far MT-rust-walk]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - *standin
+      - *cache
+      - run: node scripts/plant-window.mjs --red ${{ matrix.ids }}
+        shell: pwsh
+        working-directory: desktop
+
+  picker:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm ci
+        working-directory: desktop/service
+      - run: npm run build:test
+        working-directory: desktop
+      - run: npx playwright test -c suite/playwright.config.ts specs/round-b.spec.ts -g "P20|P16"
+        working-directory: desktop
+      - run: node scripts/plant.mjs save-over-a-link
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+
+  cost:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_TEST_OPT_LEVEL: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: new }
+      - uses: actions/checkout@v4
+        with: { path: old, ref: f4bc623c94f699c1c28d30d8bf12c618ac4edbbe }
+      - name: both built with the same measure at the end of the same file
+        shell: bash
+        run: |
+          for t in old new; do
+            mkdir -p $t/desktop/out/web-shipped $t/desktop/out/window
+            cp $t/desktop/scripts/port-run/index.html $t/desktop/scripts/port-run/probe.js $t/desktop/out/web-shipped/
+            echo '<!doctype html><title>stand-in</title>' > $t/desktop/out/window/index.html
+            cat new/.github/links-round/bench.rs >> $t/desktop/src-tauri/src/fsops.rs
+            cargo test --locked --features test-build --no-run --message-format=json --manifest-path $t/desktop/src-tauri/Cargo.toml > $t.json
+            cp "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").split("\n").filter(x=>x.startsWith("{")).map(JSON.parse).filter(x=>x.executable&&x.profile?.test);console.log(l.at(-1).executable)' $t.json)" $t.exe
+          done
+      - name: seven of each, turn about
+        shell: bash
+        run: |
+          for i in 1 2 3 4 5 6 7; do for t in old new; do echo "$t $(./$t.exe --ignored --nocapture a_world_of_2500_files | grep -o 'BENCH.*')"; done; done | tee all.txt
+          node -e '
+            const rows = require("fs").readFileSync("all.txt", "utf8").trim().split("\n").map((l) => l.split(" "));
+            for (const i of [3, 5, 7, 9]) { const mid = (t) => rows.filter((r) => r[0] === t).map((r) => +r[i]).sort((a, b) => a - b)[3]; console.log(rows[0][i - 1], "old", mid("old"), "new", mid("new"), "us,", (100 * mid("new") / mid("old") - 100).toFixed(1) + "%"); }'

@@ -763,8 +763,7 @@ pub async fn fs_write_open(webview: Webview, token: String, keep_existing: bool)
 fn write_open(fsx: &Fs, token: &str, keep_existing: bool) -> FsResult<String> {
     let asked = fsx.asked(token)?;
     let dest = asked.on_disk()?.0;
-    let on_disk = crate::grants::resolve_on_disk(&dest).unwrap_or_else(|_| dest.clone());
-    if asked.guard.guards_beside_exe(&on_disk) {
+    if asked.guard.guards_beside_exe(&dest) {
         return Err(FsError::beside_exe()); // nothing replaced beside the exe (P18)
     }
     let m = fs::metadata(disk(&dest)).map_err(|e| map_io(Op::Stage, &e))?;
@@ -1247,9 +1246,13 @@ mod tests {
     fn a_link_to_another_computer_is_refused_by_every_command_and_nobody_is_asked() {
         use crate::folder_world::{answer, Place, World};
         use crate::links::tests::{Ear, FAR_LINKS};
+        let mode = crate::links::tests::Mode::new(false);
         let ear = Ear::new();
         let refused = Err(FsError::outside().name);
-        for (form, connects, make) in FAR_LINKS.into_iter().chain([("one whose own list refuses the look", true, FAR_LINKS[1].2)]) {
+        let forms = || FAR_LINKS.into_iter().chain([("one whose own list refuses the look", true, FAR_LINKS[1].2)]);
+        // and on a Windows that can't be told to stop at links
+        for (older, (form, connects, make)) in forms().map(|f| (false, f)).chain(forms().map(|f| (true, f))) {
+            mode.be(older);
             for at in ["far", "elements", "elements/character", "elements/character/far.json", "media/m/far.png"] {
                 let Two { d, lt, fsx, .. } = two("far");
                 let world = d.join("live");
@@ -1263,7 +1266,7 @@ mod tests {
                 if shut {
                     icacls(&["/deny", "*S-1-1-0:(F)"]);
                 }
-                let what = format!("{form}, at {at}");
+                let what = format!("{form}, at {at}{}", if older { ", an older Windows" } else { "" });
                 let hears = |by: &str| assert!(!ear.heard(), "{what}: {by} asked the other computer");
                 hears("its making");
                 let (over, name) = at.rsplit_once('/').map_or((lt.clone(), at), |(over, name)| (token_at(&fsx, &lt, over), name));
@@ -1292,7 +1295,7 @@ mod tests {
                     assert_eq!(crate::panel::file_of(&[&world], &file), None, "{what}");
                 }
                 hears("Show the file");
-                assert!(!(connects && crate::links::may_be_asked(link.parent().unwrap(), &link)), "{what}");
+                assert!(!connects || crate::links::road(link.parent().unwrap(), &link).is_err(), "{what}");
                 hears("a save over it");
                 // a folder that holds it goes whole, the link alone with it
                 if shut {
@@ -1304,6 +1307,59 @@ mod tests {
                 }
                 clean(&d);
             }
+        }
+        ear.hears();
+    }
+
+    include!("links_shapes_tests.rs");
+
+    #[cfg(windows)]
+    #[test]
+    fn a_road_that_two_readers_read_differently_reaches_nobody() {
+        for older in [false, true] {
+            let _mode = crate::links::tests::Mode::new(older);
+            shapes_reach_nobody();
+        }
+    }
+
+    /// A folder or a file that was granted, and has been replaced by a link since; and a staging file an earlier run
+    /// left in such a folder.
+    #[cfg(windows)]
+    #[test]
+    fn a_granted_place_that_became_a_link_is_not_asked_about() {
+        use crate::links::tests::{symlinked, Ear, Mode, FAR};
+        let mode = Mode::new(false);
+        let ear = Ear::new();
+        for older in [false, true] {
+            mode.be(older);
+            let Two { d, dead, lt, fsx, .. } = two("became");
+            let live = d.join("live");
+            let file = {
+                let mut store = fsx.store.lock().unwrap();
+                let saved = d.join("saved.owworld");
+                fs::write(&saved, b"x").unwrap();
+                store.add_grant(saved, GrantKind::File, false).unwrap()
+            };
+            let staging = live.join(".a.json.owstage-0123456789abcdef");
+            fsx.journal.record(&staging).unwrap();
+            fs::rename(&live, d.join("moved")).unwrap();
+            fs::rename(d.join("saved.owworld"), d.join("moved.owworld")).unwrap();
+            if !symlinked(&live, Path::new(FAR), true) || !symlinked(&d.join("saved.owworld"), Path::new(FAR), false) {
+                return;
+            }
+            let of_file = [("stat", stat(&fsx, &file).map(|_| ())), ("open a write", write_open(&fsx, &file, true).map(|_| ())), ("read", place(&fsx, &file).map(|_| ()))].map(|(c, r)| (c, r.map_err(|e| e.name)));
+            for (command, said) in commands_on(&fsx, &lt).into_iter().chain(commands_on(&fsx, &token_at(&fsx, &lt, "a.json"))).chain(of_file) {
+                assert_eq!(said, Err(FsError::outside().name), "{command}, {older}");
+                assert!(!ear.heard(), "{command}, {older}");
+            }
+            assert_eq!((fsx.journal.sweep(&fsx.journal.left()), fsx.journal.left().len()), (0, 1), "the record stays");
+            assert!(!ear.heard(), "the sweep, {older}");
+            // its folder moved by its owner, and a link of theirs in its place: the file is found, and goes
+            fs::remove_dir(&live).unwrap();
+            crate::links::tests::link_folder(&live, &dead);
+            fs::write(dead.join(staging.file_name().unwrap()), b"half").unwrap();
+            assert_eq!((fsx.journal.sweep(&fsx.journal.left()), fsx.journal.left().len()), (1, 0));
+            clean(&d);
         }
         ear.hears();
     }
@@ -1425,11 +1481,18 @@ mod tests {
             assert!(crate::links::tests::is_opened_whole(&on_disk), "{at}: by the quick road");
             // and by the slow one: a disk that knows no links says so in words of its own, and that is no refusal
             let grant = fs::canonicalize(&world).unwrap();
-            assert_eq!(links::leads_to(&grant, &grant, &on_disk).ok(), Some(on_disk), "{at}: link by link");
+            {
+                let _mode = crate::links::tests::Mode::new(true);
+                assert_eq!(links::road(&grant, &on_disk).ok(), Some(on_disk), "{at}: name by name");
+            }
             used(&world);
             // links of the place's own, to `store` beside them: a share's junction, a link to a place on the same computer
             fs::create_dir_all(world.join("elements").join("store")).unwrap();
             fs::write(world.join("elements").join("store").join("kept.json"), b"kept").unwrap();
+            let back = world.join("elements").join("store").join("back");
+            if world.join("elements").join("near").exists() && fs::symlink_metadata(&back).is_err() {
+                assert!(crate::links::tests::symlinked(&back, Path::new("kept.json"), false));
+            }
             for near in ["near", "near-by-name"].map(|n| world.join("elements").join(n)).iter().filter(|p| fs::symlink_metadata(p).is_ok()) {
                 let data = folder("used-near");
                 let mut store = Store::open(data.clone(), Guard::default());
@@ -1442,6 +1505,9 @@ mod tests {
                 let kept = child(&f, &near, "kept.json".into(), "file", false).unwrap().token;
                 assert_eq!(stat(&f, &kept).unwrap().size, 4);
                 println!("  through {:?}", place(&f, &kept).unwrap());
+                // and a link that lies behind that one
+                let back = child(&f, &near, "back".into(), "file", false).unwrap().token;
+                assert_eq!(place(&f, &back).unwrap(), place(&f, &kept).unwrap());
                 clean(&data);
             }
         }

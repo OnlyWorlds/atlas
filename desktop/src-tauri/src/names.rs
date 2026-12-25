@@ -18,6 +18,12 @@ pub fn valid_child_name(name: &str) -> bool {
     !is_device_name(name)
 }
 
+/// Whether every program reads this path as this one does: on Windows most drop a dot or a space at a name's end, and
+/// take `aux` for a device, so `evil.` shown to one of them is the folder `evil` beside it.
+pub fn read_alike(p: &std::path::Path) -> bool {
+    cfg!(not(windows)) || p.components().all(|c| !matches!(c, std::path::Component::Normal(n) if !valid_child_name(&n.to_string_lossy())))
+}
+
 /// CON, PRN, AUX, NUL, COM0-9, LPT0-9 (and the superscript digits), with or without an extension.
 fn is_device_name(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();

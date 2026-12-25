@@ -7,7 +7,7 @@
 
 use crate::fsops::{frame, is_link};
 use crate::grants::{within, Guard};
-use crate::links::{self, link_at, Stopped};
+use crate::links::{self, Stopped};
 use crate::names::is_staging_name;
 use serde::de::{Deserializer as _, MapAccess, Visitor};
 use serde_json::value::RawValue;
@@ -98,22 +98,16 @@ impl From<Stopped> for Not {
     fn from(why: Stopped) -> Not {
         match why {
             Stopped::Elsewhere => Not::Allowed,
+            Stopped::Missing { .. } => Not::There,
             Stopped::Unread(_) => Not::Reached,
-            Stopped::Disk(e) => e.into(),
         }
     }
-}
-
-/// Where `p`, a name in a folder that is known by its own place on disk, leads on this computer, or on the one `home`
-/// lies on; or why it does not: nothing is there, it leads to another, or the disk refuses it (`links`).
-fn leads_to(home: &Path, p: &Path) -> Result<PathBuf, Not> {
-    Ok(links::leads_to(home, p.parent().unwrap_or(p), p)?)
 }
 
 /// Where one of the world's own folders is on disk. A link is followed to a place inside the world's folder
 /// that is not another of them.
 pub(crate) fn part(folder: &Path, own: &str) -> Result<PathBuf, Not> {
-    let p = leads_to(folder, &folder.join(own))?;
+    let p = links::road(folder, &folder.join(own))?;
     let ours = plainly_inside(folder, &p) && p != folder && !in_another_part(folder, &p, own);
     if ours { Ok(p) } else { Err(Not::Allowed) }
 }
@@ -123,8 +117,8 @@ pub(crate) fn part(folder: &Path, own: &str) -> Result<PathBuf, Not> {
 /// open (whatever this answer could hold there is listed by itself), and anything of the app's own.
 pub(crate) fn inside(w: &World, root: &Path, p: PathBuf, m: fs::Metadata) -> Result<(PathBuf, fs::Metadata), Not> {
     let (disk, m) = if is_link(&m) {
-        let past = |why: Not| if why == Not::Reached && matches!(link_at(&p), Ok(Some(_))) { Not::Allowed } else { why };
-        let to = leads_to(root, &p).map_err(past)?;
+        let past = |why: Not| if why == Not::Reached && links::is_a_link(&p) { Not::Allowed } else { why };
+        let to = links::road(root, &p).map_err(|e| past(e.into()))?;
         if !plainly_inside(root, &to) {
             return Err(Not::Allowed);
         }
@@ -143,7 +137,7 @@ fn goes_into(at: &str, name: &str) -> bool {
 
 /// Whether a path leads nowhere but to itself, in whatever case the disk spells it.
 fn leads_to_itself(p: &Path) -> bool {
-    leads_to(p, p).is_ok_and(|to| within(&to, p) && within(p, &to))
+    links::road(p, p).is_ok_and(|to| within(&to, p) && within(p, &to))
 }
 
 /// `world.json`'s own metadata; none when it is not a file of this folder. A cloud drive marks the files
@@ -199,7 +193,7 @@ pub(crate) fn list(w: &World) -> Option<Listing> {
 }
 
 fn list_once(w: &World) -> Option<Listing> {
-    let folder = fs::canonicalize(&w.folder).ok()?;
+    let folder = links::road(&w.folder, &w.folder).ok()?;
     let world = folder.join("world.json");
     let m = world_file(&world)?;
     let mut out = vec![listed("world.json".into(), world, &m)];

@@ -298,31 +298,19 @@ pub fn disk(p: &Path) -> &Path {
     p
 }
 
-/// The disk's answer for the deepest part of `p` that exists, the rest joined as named. It follows any link: for a
-/// path that may hold one of a stranger's, `links` is asked first.
-pub fn resolve_on_disk(p: &Path) -> std::io::Result<PathBuf> {
-    match fs::canonicalize(disk(p)) {
-        Ok(c) => Ok(c),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !is_away(&e) => {
-            let parent = p.parent().ok_or(e)?;
-            let name = p.file_name().ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))?;
-            Ok(resolve_on_disk(parent)?.join(name))
-        }
-        Err(e) => Err(e),
-    }
-}
-
 /// A grant's folder is not where it stood: is that its drive? Windows answers "path not found" for a drive
 /// letter nobody has as for a folder that was deleted, so what the folder stood in is asked, up to its root.
 /// Where it cannot be told, no: the folder is then not found, and the page says that it may be either.
 fn drive_away(grant: &Path) -> bool {
     for p in grant.ancestors() {
-        match fs::metadata(disk(p)) {
-            Ok(m) => return p != grant && nothing_mounted(grant, p, &m),
-            Err(e) if is_away(&e) => return true,
-            // its name is there and leads nowhere: a drive mounted in a folder, or a link to one
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound && fs::symlink_metadata(disk(p)).is_err() => {}
-            Err(e) => return e.kind() == std::io::ErrorKind::NotFound,
+        match links::road(p, p) {
+            Ok(there) => return p != grant && fs::metadata(disk(&there)).is_ok_and(|m| nothing_mounted(grant, p, &m)),
+            Err(Stopped::Unread(e)) => return is_away(&e),
+            Err(Stopped::Elsewhere) => return false,
+            // its name is there and leads nowhere: a drive mounted in a folder, or a link to one. On Windows the road
+            // that was walked says so; off it none is walked, and the name itself is looked at
+            Err(Stopped::Missing { road, .. }) if road != p || (cfg!(not(windows)) && fs::symlink_metadata(disk(p)).is_ok()) => return true,
+            Err(Stopped::Missing { .. }) => {}
         }
     }
     true // not even its root is there
@@ -424,13 +412,12 @@ impl Unresolved {
             Ok(c) => c,
             Err(Stopped::Elsewhere) => return Err(FsError::outside()),
             Err(Stopped::Unread(e)) => return Err(map_io(Op::List, &e)),
-            Err(Stopped::Disk(e)) => {
-                let e = map_io(Op::List, &e);
-                if e.name == FsError::not_found().name && drive_away(&self.grant) {
+            Err(Stopped::Missing { road, why }) => {
+                if drive_away(&self.grant) {
                     return Err(FsError::unreachable());
                 }
-                // what is not there yet, or no more, is still a place in its folder
-                resolve_on_disk(&p).map_err(|_| e)?
+                // what is not there yet, or no more, is still a place in its folder: by the road that was walked
+                links::to_be(&road).map_err(|_| map_io(Op::List, &why))?
             }
         };
         let inside = match self.kind {
@@ -658,7 +645,13 @@ impl StagingJournal {
         for rec in left {
             let named = fs::read_to_string(rec).ok().map(|t| PathBuf::from(t.trim()));
             match named.filter(|t| t.file_name().is_some_and(|s| crate::names::is_staging_name(&s.to_string_lossy()))) {
-                Some(t) => n += usize::from(self.clear(&t, rec)),
+                Some(t) => match links::road(&t, &t) {
+                    Ok(there) | Err(Stopped::Missing { road: there, .. }) => n += usize::from(self.clear(&there, rec)),
+                    // a name no file can have: it was never made
+                    Err(Stopped::Unread(e)) if e.kind() == std::io::ErrorKind::InvalidFilename => self.settle(rec),
+                    // its folder is away, or has become a link to another computer: not followed, and the record stays
+                    Err(_) => {}
+                },
                 None => self.settle(rec), // half written, or no staging file's name: nothing to find by it
             }
         }

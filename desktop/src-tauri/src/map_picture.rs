@@ -104,7 +104,7 @@ fn media_file(w: &World, id: &str) -> Result<Vec<u8>, &'static str> {
     if !plain(id) || !plain(&sidecar) {
         return Err(REFUSED);
     }
-    let folder = fs::canonicalize(&w.folder).map_err(|_| GONE)?;
+    let folder = crate::links::road(&w.folder, &w.folder).map_err(|_| GONE)?;
     fs::symlink_metadata(folder.join("media")).map_err(|_| GONE)?;
     let media = part(&folder, "media").map_err(|_| REFUSED)?;
     let mut leads_out = false;

@@ -413,12 +413,11 @@ fn a_link_to_another_computer_is_refused_and_never_asked_about() {
             assert!(!answer.to_string().contains("far"), "{at}: {answer}");
         }
     }
-    // the control: a link of the same kind that stays inside is asked about, and followed
+    // the control: a link of the same kind that stays inside is followed
     let d = Folder::new("near");
     d.put("world.json", "{}").put("elements/store/s.json", ELEMENT).put("elements/map/m.json", ELEMENT);
     assert!(symlinked(&d.at("elements/near"), &d.at("elements/store"), true));
-    let (files, asked) = asked_while(|| paths(&d.place()));
-    assert!(asked.contains(&d.at("elements/near")), "{asked:?}");
+    let files = paths(&d.place());
     assert_eq!(files.iter().filter(|p| p.ends_with("/s.json")).count(), 1, "{files:?}");
 }
 

@@ -1328,7 +1328,7 @@ impl Panel {
 /// The file `path` names inside one of these folders, by its place on disk.
 /// First by its words alone: a path not spelled inside one of them (case aside) is refused before anything on disk is
 /// opened, so a UNC path or a pipe's name is never reached (gate 1, A-N1); nor is another computer that a link in the
-/// folder names (`links`).
+/// folder names (`links`). Explorer is given the path, so one it would read as another's is refused.
 pub(crate) fn file_of(folders: &[&Path], path: &Path) -> Option<PathBuf> {
     let spelled_in = folders.iter().find(|f| crate::grants::within(f, path) && !crate::grants::same_path(f, path))?;
     let names: Vec<_> = path.components().skip(spelled_in.components().count()).collect();
@@ -1338,7 +1338,7 @@ pub(crate) fn file_of(folders: &[&Path], path: &Path) -> Option<PathBuf> {
     let folder = std::fs::canonicalize(spelled_in).ok()?;
     let file = crate::links::road(&folder, &folder.join(names.iter().collect::<PathBuf>())).ok()?;
     let held = |f: &&Path| std::fs::canonicalize(f).is_ok_and(|f| file.starts_with(&f) && file != f);
-    (file.is_file() && folders.iter().any(held)).then_some(file)
+    (file.is_file() && crate::names::read_alike(&file) && folders.iter().any(held)).then_some(file)
 }
 
 enum Reach {

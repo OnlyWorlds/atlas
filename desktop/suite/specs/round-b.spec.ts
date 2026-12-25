@@ -14,7 +14,8 @@
  * - P20: a save refused in the app's own data folder writes nothing there.
  */
 import { test, expect } from 'playwright/test';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { createConnection } from 'node:net';
 import { freshDir, launchApp, sleep, testExe, type App } from '../lib/app';
@@ -510,4 +511,42 @@ test('P20 (the twin): OW_DESKTOP_SAVE_TO outside the app\'s folders answers that
     expect(readFileSync(target, 'utf8')).toBe('{"ok":true}');
     expect(dialogs(app)).toEqual([]);
   } finally { await app.close(); }
+});
+
+/** This computer's connections to its own file sharing, by their own ends: a link to it stands for one to another computer. */
+const talks = () => spawnSync('netstat', ['-n', '-p', 'TCP'], { encoding: 'utf8', windowsHide: true }).stdout.split(/\r?\n/).map(l => l.trim().split(/\s+/)).filter(w => w[2] === '127.0.0.1:445').map(w => w[1]);
+/** What the save picker answers over this path, and what is written to the file it grants. */
+async function savedOver(target: string): Promise<string> {
+  const app = await launchApp({ env: { OW_DESKTOP_SAVE_TO: target } });
+  try {
+    return await app.page.evaluate(async () => {
+      try {
+        const h = await (window as any).showSaveFilePicker({ suggestedName: 'x.json' });
+        const w = await h.createWritable();
+        await w.write('{"ok":true}');
+        await w.close();
+        return h.name;
+      } catch (e: any) { return e?.name ?? 'error'; }
+    });
+  } finally { await app.close(); }
+}
+
+test('P20: a save over a link to another computer is refused, and that computer is not asked', async () => {
+  test.skip(process.platform !== 'win32', 'off Windows a link names no computer');
+  const out = freshDir('saves');
+  const far = '\\\\127.0.0.1\\ow-no-such-folder\\x.json';
+  try { symlinkSync(far, join(out, 'far.json'), 'file'); } catch (e) { test.skip(!process.env.CI, `a file link needs a right this account has not (${e})`); throw e; }
+  const before = talks();
+  const now = () => talks().filter(t => !before.includes(t));
+  expect(await savedOver(join(out, 'far.json'))).toBe('AbortError');
+  expect(now(), 'nobody was asked').toEqual([]);
+  // the twin: a link to a file beside it is saved through, and stays a link
+  writeFileSync(join(out, 'near.json'), 'before');
+  symlinkSync('near.json', join(out, 'link.json'), 'file');
+  expect(await savedOver(join(out, 'link.json'))).toBe('near.json');
+  expect(readFileSync(join(out, 'near.json'), 'utf8')).toBe('{"ok":true}');
+  expect(lstatSync(join(out, 'link.json')).isSymbolicLink()).toBe(true);
+  // the control: a contact is seen
+  existsSync(far);
+  expect(now().length > 0 || !process.env.CI, 'the control: a contact is seen').toBe(true);
 });

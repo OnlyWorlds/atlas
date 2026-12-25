@@ -4,7 +4,7 @@
 
 use crate::errors::{FsError, FsResult};
 use crate::fsops::{atlas_only, Desc, Fs};
-use crate::grants::{resolve_on_disk, GrantKind};
+use crate::grants::GrantKind;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -1545,24 +1545,19 @@ pub fn pick_save_file(app: AppHandle, webview: Webview, fsx: State<'_, Fs>, sugg
     // P20: refused before anything is written, the folder resolved on disk (links and case included)
     let name = picked.file_name().map(|s| s.to_string_lossy().to_string()).filter(|n| crate::names::valid_child_name(n)).ok_or_else(FsError::abort)?;
     let parent = picked.parent().and_then(|p| fs::canonicalize(p).ok()).ok_or_else(FsError::abort)?;
-    if save_refused(&parent.join(&name)) {
+    let chosen = parent.join(&name);
+    // an existing file, or a link that came with the folder: refused by where it leads as by its own name, and one that
+    // leads to another computer isn't asked about. One that is not there yet has the place it will be made at
+    let c = match crate::links::road(&parent, &chosen) {
+        Ok(c) => c,
+        Err(crate::links::Stopped::Missing { road, .. }) => crate::links::to_be(&road).map_err(|_| FsError::abort())?,
+        Err(_) => return Err(FsError::abort()),
+    };
+    if save_refused(&chosen) || save_refused(&c) {
         return Err(FsError::abort());
     }
-    if fs::symlink_metadata(&picked).is_ok() {
-        // a link that came with the folder may lead to another computer: refused, and that one is not asked
-        if !crate::links::may_be_asked(&parent, &parent.join(&name)) {
-            return Err(FsError::abort());
-        }
-        // an existing file (or a link): where the disk resolves it is refused the same way
-        if resolve_on_disk(&picked).map(|p| save_refused(&p)).unwrap_or(true) {
-            return Err(FsError::abort());
-        }
-    } else {
-        fs::write(&picked, b"").map_err(|e| crate::errors::map_io(crate::errors::Op::Create, &e))?;
-    }
-    let c = resolve_on_disk(&picked).map_err(|_| FsError::abort())?;
-    if save_refused(&c) {
-        return Err(FsError::abort());
+    if fs::symlink_metadata(&chosen).is_err() {
+        fs::write(&c, b"").map_err(|e| crate::errors::map_io(crate::errors::Op::Create, &e))?;
     }
     let name = c.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let token = fsx.store.lock().unwrap().add_grant(c, GrantKind::File, false)?;
@@ -1616,14 +1611,14 @@ pub fn reveal_folder(webview: Webview, fsx: State<'_, Fs>, token: String) -> FsR
         if gk == GrantKind::File && is_root {
             return Err(FsError::type_mismatch());
         }
-        let on_disk = resolve_on_disk(&p).map_err(|e| crate::errors::map_io(crate::errors::Op::List, &e))?;
-        if !on_disk.is_dir() {
+        if !p.is_dir() {
             return Err(FsError::type_mismatch());
         }
-        if asked.guard().touches_app(&on_disk) || asked.guard().holds_app(&on_disk) {
+        // Explorer reads a name by rules of its own (`evil.` is `evil` to it): one it would read as another's is refused
+        if asked.guard().touches_app(&p) || asked.guard().holds_app(&p) || !crate::names::read_alike(&p) {
             return Err(FsError::outside());
         }
-        on_disk
+        p
     };
     let shown = explorer_path(&p.to_string_lossy());
     let b = boot();
