@@ -85,8 +85,10 @@ async function walk(seed: number): Promise<{ steps: string[]; wrong: string[] }>
     if (start) window.location.hash = `#/w/${ID[i]}`;
     picks.push({ i, over: sidebar.activateWorld(ID[i], toasts, start ? { silent: true, preserveSelection: true, permissionMode: 'query', sayLockHeld: true } : {}) });
   };
+  /** Eight seconds, told off in short sleeps: a machine that stands still for three (a runner did, PR 231) uses up one of them, not the wait. */
+  const patience = async (): Promise<void> => { for (let n = 0; n < 80; n++) await sleep(100); };
   const inTime = async (what: Promise<unknown>, else_: string): Promise<void> => {
-    if (!await Promise.race([what.then(() => true), sleep(3_000).then(() => false)]) && !wrong.includes(else_)) wrong.push(else_);
+    if (!await Promise.race([what.then(() => true), patience().then(() => false)]) && !wrong.includes(else_)) wrong.push(else_);
   };
   /** Every open is over but those that wait for a silent drive. */
   const quiet = async (): Promise<void> => {
@@ -101,10 +103,20 @@ async function walk(seed: number): Promise<{ steps: string[]; wrong: string[] }>
     if (said().filter(l => l.startsWith('Waiting for')).length > 1) no('two lines say that a drive is waited for');
     if (registry.worlds.length !== NAMES.length) no('a world left the list');
   };
-  const settled = (when: string): void => {
+  /** What stands wrong once all has settled. A busy machine settles later, so it is asked again until nothing is wrong, for up to five seconds. */
+  const settled = async (when: string): Promise<void> => {
     check(when);
+    for (let n = 0; ; n++) {
+      const now = unsettled(when);
+      if (now.length === 0) return;
+      if (n === 200) { wrong.push(...now); return; }
+      await sleep(25);
+    }
+  };
+  const unsettled = (when: string): string[] => {
+    const found: string[] = [];
     const id = open(), { data, waitingDrive } = getState(), lines = said();
-    const no = (what: string): void => { wrong.push(`${what} (${when})`); };
+    const no = (what: string): void => { found.push(`${what} (${when})`); };
     if (data.loading) no('loading for good');
     if (!!id !== !!getActiveStore()) no('a store without its world, or a world without its store');
     if (id && !window.location.hash.includes(id)) no(`the address names another world than ${nameOf(id)}`);
@@ -113,6 +125,7 @@ async function walk(seed: number): Promise<{ steps: string[]; wrong: string[] }>
     // the lines that stand until something ends them; others go by themselves
     if (id && lines.some(l => l.includes(`"${nameOf(id)}"`) && /^(Waiting for|The drive that holds|Atlas cannot find)/.test(l))) no(`a line about ${nameOf(id)}, which is open: ${lines}`);
     if (last && id !== last && waitingDrive !== last && !lines.some(l => l.includes(`"${nameOf(last)}"`) || l.includes('opening this world'))) no(`the newest press, ${nameOf(last)}, has no word: ${lines}`);
+    return found;
   };
 
   if (r() < 0.4) {
@@ -157,13 +170,13 @@ async function walk(seed: number): Promise<{ steps: string[]; wrong: string[] }>
   await sleep(LINE * 2 + 40);
   setFakeFsJitter(null);
   await quiet();
-  settled('the silent ones still silent');
+  await settled('the silent ones still silent');
   shell.answerAll();
   silent.clear();
   await sleep(LINE + 30);
   await quiet();
   if (pickPending()) wrong.push('a pick never ended');
-  settled('all answered');
+  await settled('all answered');
   unmount();
   return { steps, wrong };
 }
