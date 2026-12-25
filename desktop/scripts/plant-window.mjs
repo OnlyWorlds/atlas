@@ -114,7 +114,7 @@ const MARKS_SHOWN = { file: 'src-tauri/src/main.rs', find: 'fn main() {\n', put:
         set(2);
     }
 ` };
-const NOT_WALKED = { file: FOLDER_WORLD, find: '    if link_at(p).is_none() {\n        return asked(p);\n    }\n', put: '' };
+const NOT_WALKED = { file: FOLDER_WORLD, find: '    if link_at(p)?.is_none() {\n        return asked(p);\n    }\n', put: '' };
 // ---- the mapper's own road (tools.spec.ts, its last part) ----
 PLANTS.push(
   { id: 'MT-spatial', check: 'M1', says: 'spatial/ left out of what a tool is given', file: FOLDER_WORLD, find: 'const LAYOUTS: [&str; 2] = ["elements", "spatial"];', put: 'const LAYOUTS: [&str; 1] = ["elements"];', spec: 'tools', grep: 'M1: what a tool is given' },
@@ -134,6 +134,11 @@ PLANTS.push(
   { id: 'MT-picture-word', check: 'M6', says: 'a Map\'s picture in the folder never found', file: MAP_PICTURE, find: '["id", "type", "image_media_id"]', put: '["id", "type", "image_media"]', spec: 'tools', grep: 'M6: a Map' },
   { id: 'TT-late-write', check: 'a write that lands late', says: 'nothing told of what Atlas writes while a tool is on', file: TOOLS, find: '        if c.on.is_none() || !is_of_the_world(what) {', put: '        if true || c.on.is_none() || !is_of_the_world(what) {', spec: 'tools', grep: 'what Atlas writes after' },
   { id: 'TT-told-when-off', check: 'a write that lands late', says: 'a tool told of Atlas\'s writes while Atlas\'s own tab is on', file: TOOLS, find: '        if c.on.is_none() || !is_of_the_world(what) {', put: '        if !is_of_the_world(what) {', also: [{ file: TOOLS, find: '        look_again(&app);\n    });\n}\n', put: '        for t in tools() { look(&app, t); }\n    });\n}\n' }], spec: 'tools', grep: 'what Atlas writes after' },
+  { id: 'TT-left-opening', check: 'a tool left while it was opening', says: 'no look at its next press, since it never drew', file: TOOLS, find: '        if still(&app, press) {\n            look(&app, t);', put: '        if !first && still(&app, press) {\n            look(&app, t);', spec: 'tools', grep: 'left before it drew' },
+  { id: 'TT-removed-unsaid', check: 'an element deleted in Atlas', says: 'nothing told of a file that Atlas removed', file: 'src-tauri/src/fsops.rs', find: '    crate::tools::atlas_wrote(&app, &gone);\n', put: '    let _ = (&app, &gone);\n', spec: 'tools', grep: 'what Atlas writes after' },
+  { id: 'MT-rust-shut', check: 'a link nobody may look at, or whose place nobody may open: the shell\'s own tests', says: 'the refused look taken for no link, and the refused place for a folder that could not be listed', file: FOLDER_WORLD, find: ' => Err(Not::Reached),\n        Err(_) => Ok(None),', put: ' => Ok(None),\n        Err(_) => Ok(None),',
+    also: [{ file: FOLDER_WORLD, find: 'if why == Not::Reached && matches!(link_at(&p), Ok(Some(_)))', put: 'if false && matches!(link_at(&p), Ok(Some(_)))' }],
+    cargo: ['a_link_that_refuses_the_look', 'a_link_to_a_place_nobody_may_open'] },
   { id: 'TT-writes-rust', check: 'a long run of writes: the shell\'s own tests', says: 'a look each second for as long as the writes go on', file: TOOLS, find: '        let by = 1u32 << self.looks.min(8);', put: '        let by = 1u32 << self.looks.min(0);', cargo: ['a_long_run_of_writes'] },
   { id: 'MT-no-look', check: 'M7', says: 'a tool never told to look again, at its tab\'s press or at any other moment', file: TOOLS, find: '        let _ = v.eval("window.__owToolLook && window.__owToolLook()");', put: '        let _ = v;', spec: 'tools', grep: 'M7: a Pin moved' },
   { id: 'MT-rust', check: 'M4, M5: the shell\'s own tests', says: 'a name out of the folder joined whatever it is, no bound on the pixels, a link followed wherever it leads, a Map known by its folder and not its own word, a linked spatial/ let into the world\'s other folders, any request of the mapper\'s let through', ...PLAIN,

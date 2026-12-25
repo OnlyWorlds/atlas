@@ -290,6 +290,10 @@ test('what Atlas writes after the tab was pressed comes in too, many at once by 
   const many = (await reads()) - one;
   console.log(`thirty elements written one after another while the tool is on: read again ${many} times`);
   expect(many, 'not once for each').toBeLessThan(8);
+  // one that Atlas deletes is gone here too, with no press
+  await at.w.atlas.evaluate(async () => { const s = (window as any).__atlasTestApi.getActiveStore(); await s.deleteElement((await s.listElements()).find((e: any) => e.name === 'Late Comer').id); });
+  await expect.poll(async () => (await counted(lens)).all, { timeout: 10_000, message: 'the deleted one is gone' }).toBe(ELEMENTS.length + 30);
+  await lens.waitForTimeout(1500);
   // Atlas's own notes beside the world are no news
   const looks = await looksOf(lens);
   await lens.waitForTimeout(3000);
@@ -301,7 +305,7 @@ test('what Atlas writes after the tab was pressed comes in too, many at once by 
   await lens.waitForTimeout(2500);
   expect(looks(), 'no look while it is not on').toBe(0);
   await at.press('little-lens');
-  await expect.poll(async () => (await counted(lens)).all, { timeout: 5000 }).toBe(ELEMENTS.length + 32);
+  await expect.poll(async () => (await counted(lens)).all, { timeout: 5000 }).toBe(ELEMENTS.length + 31);
   expect(looks(), 'the control: a look is heard').toBeGreaterThan(0);
 });
 
@@ -1432,9 +1436,16 @@ test('a tool left before it drew is hidden, not only put outside the window, and
   await sleep(1500);
   expect(await standing(at)).toEqual({ on: 1, shownOutside: 0, views: 3 });
   expect(await tabOf(at)).toBe('atlas');
+  // it read the world behind Atlas's back; what is written now it is told of at its press, though it never drew
+  const lens = await at.lens();
+  await expect.poll(async () => (await counted(lens).catch(() => null))?.all, { timeout: 30_000 }).toBe(ELEMENTS.length);
+  await at.w.atlas.evaluate(() => (window as any).__atlasTestApi.getActiveStore().createElement('character', { name: 'Late Comer' }));
+  await sleep(1500);
+  expect((await counted(lens)).all, 'the control: it is told of nothing before').toBe(ELEMENTS.length);
   await at.press('little-lens');
-  await expect(worldName(await at.lens())).toHaveText('Saltmere Isles', { timeout: 30000 });
+  await expect(worldName(lens)).toHaveText('Saltmere Isles', { timeout: 30000 });
   await isShown(at, 'tool');
+  await expect.poll(async () => (await counted(lens)).all, { timeout: 10_000, message: 'and now it has it' }).toBe(ELEMENTS.length + 1);
 });
 
 /** Looks as the shell asks for them, one after another, each waited out; how many of them read the world again. */

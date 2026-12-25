@@ -702,7 +702,8 @@ async fn to_tool(app: &AppHandle, t: &'static Tool, press: u64) -> Result<(), Va
     tauri::async_runtime::spawn(async move {
         // Atlas goes on at its full pace until its save has ended or the wait has, then is hidden
         saved(&app).await;
-        if !first && still(&app, press) {
+        // at a first press too: a tool left while it was opening may have read the world long ago
+        if still(&app, press) {
             look(&app, t);
         }
         on_main(&app, press, move |a| {
