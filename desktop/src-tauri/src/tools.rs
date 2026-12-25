@@ -46,7 +46,7 @@ pub fn tools() -> &'static [Tool] {
         #[allow(unused_mut)]
         let mut all: Vec<Tool> = serde_json::from_str(include_str!("../../tools.json")).expect("tools.json");
         #[cfg(feature = "test-build")]
-        if !all.iter().any(|t| t.id == MAPPER) {
+        if shell::test_env("OW_DESKTOP_TEST_PLANTED").as_deref() == Some("1") {
             all.push(planted());
         }
         all.into_iter().filter(|t| cfg!(windows) && t.file("/").is_some()).collect()
@@ -56,17 +56,19 @@ pub fn tools() -> &'static [Tool] {
 /// The tool that shows a Map's picture, by its id.
 const MAPPER: &str = "mapper";
 
-/// The test build alone: a small page of the suite's in the mapper's place, for as long as `tools.json` has no
-/// row for it. What the shell lets the mapper do, and nothing more, is tried from that page.
+/// The test build alone, and there only when it is asked for (`OW_DESKTOP_TEST_PLANTED=1`): a tool of the suite's
+/// own, let do what the mapper is let do and nothing more. The suite tries that from its small page.
+#[cfg(feature = "test-build")]
+const OF_THE_SUITE: &str = "planted";
 #[cfg(feature = "test-build")]
 fn planted() -> Tool {
-    Tool { id: MAPPER.into(), title: "Mapper".into(), line: "Look around the Maps in this folder".into() }
+    Tool { id: OF_THE_SUITE.into(), title: "Planted".into(), line: "The suite's own page".into() }
 }
 #[cfg(feature = "test-build")]
 const PLANTED: &[(&str, &[u8])] = &[
-    ("mapper/index.html", include_bytes!("../../suite/planted/mapper/index.html")),
-    ("mapper/page.js", include_bytes!("../../suite/planted/mapper/page.js")),
-    ("mapper/worker.js", include_bytes!("../../suite/planted/mapper/worker.js")),
+    ("planted/index.html", include_bytes!("../../suite/planted/tool/index.html")),
+    ("planted/page.js", include_bytes!("../../suite/planted/tool/page.js")),
+    ("planted/worker.js", include_bytes!("../../suite/planted/tool/worker.js")),
 ];
 #[cfg(not(feature = "test-build"))]
 const PLANTED: &[(&str, &[u8])] = &[];
@@ -96,6 +98,10 @@ impl Tool {
     /// Whether this is the tool that shows a Map's picture: from the web by its page's own asking, and from the
     /// folder by `tool_picture`. Everything it is let do beyond the others hangs on this.
     fn shows_pictures(&self) -> bool {
+        #[cfg(feature = "test-build")]
+        if self.id == OF_THE_SUITE {
+            return true;
+        }
         self.id == MAPPER
     }
     fn policy(&self) -> &'static str {
@@ -219,6 +225,8 @@ struct Core {
     save: Option<Save>,
     /// The shell's own name for each of Atlas's entries that was open.
     worlds: HashMap<String, String>,
+    /// Atlas's writes while a tool is on, and the looks they lead to.
+    writes: Writes,
     /// The tools that have been handed a world: the next is a reading again.
     handed: HashSet<&'static str>,
     /// The tool that stopped while the window was not in front: its tab gets the keyboard when it is, unless a
@@ -408,6 +416,82 @@ pub fn look_again(app: &AppHandle) {
         look(app, t);
     }
 }
+/// How long Atlas's writes are let come to rest before a tool looks, and for how long at most while they go on.
+/// Each look of one run of writes doubles both, up to here: a world of thousands of files that is brought in is read
+/// a handful of times, and not once a second.
+const WRITES_REST: Duration = Duration::from_millis(100);
+const WRITES_REST_LONGEST: Duration = Duration::from_secs(1);
+const WRITES_MOST: Duration = Duration::from_secs(1);
+const WRITES_MOST_LONGEST: Duration = Duration::from_secs(32);
+/// A write this long after the last look they led to begins another run.
+const WRITES_OVER: Duration = Duration::from_secs(3);
+
+#[derive(Default)]
+struct Writes {
+    /// Since the last look they led to; none: no look is on its way.
+    n: u64,
+    /// The looks this run of writes has led to so far, and when the last was.
+    looks: u32,
+    looked: Option<Instant>,
+}
+impl Writes {
+    /// One write more; whether a look is to be sent for it, and with what waits. None when one is on its way.
+    fn one_more(&mut self, now: Instant) -> Option<(Duration, Duration)> {
+        self.n += 1;
+        if self.n > 1 {
+            return None;
+        }
+        if self.looked.is_none_or(|at| now.duration_since(at) > WRITES_OVER) {
+            self.looks = 0;
+        }
+        let by = 1u32 << self.looks.min(8);
+        Some(((WRITES_REST * by).min(WRITES_REST_LONGEST), (WRITES_MOST * by).min(WRITES_MOST_LONGEST)))
+    }
+    /// A look goes out: a write that lands during it leads to the next.
+    fn looking(&mut self, now: Instant) {
+        self.n = 0;
+        self.looks += 1;
+        self.looked = Some(now);
+    }
+}
+
+/// Whether a file Atlas wrote or removed is one a tool may be given: a `.json` file, and none of Atlas's own notes
+/// beside the world, which it writes all the time.
+fn is_of_the_world(p: &std::path::Path) -> bool {
+    let own = |n: &std::ffi::OsStr| n.to_string_lossy().starts_with('.');
+    p.extension().is_some_and(|x| x == "json") && !p.file_name().is_some_and(own) && !p.parent().and_then(|d| d.file_name()).is_some_and(own)
+}
+
+/// Atlas wrote a file, or removed one, while a tool is on: the tool looks, once the writes have come to rest. One
+/// that is not on is told nothing: it looks at its tab's next press. The
+/// press waits for the text that Atlas was holding back, and not for a write that was on its way already: a Pin let
+/// go a moment before the press reaches the disk after the tool has looked.
+pub fn atlas_wrote(app: &AppHandle, what: &std::path::Path) {
+    let (rest, most) = {
+        let mut c = core(app);
+        if c.on.is_none() || !is_of_the_world(what) {
+            return;
+        }
+        let Some(waits) = c.writes.one_more(Instant::now()) else { return };
+        waits
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let from = Instant::now();
+        let mut known = 1;
+        loop {
+            tokio::time::sleep(rest).await;
+            let now = core(&app).writes.n;
+            if now == known || from.elapsed() >= most {
+                break;
+            }
+            known = now;
+        }
+        core(&app).writes.looking(Instant::now());
+        look_again(&app);
+    });
+}
+
 /// The window came to the front: a tool that is on looks, and one that stopped meanwhile has its tab focused.
 pub fn came_to_front(app: &AppHandle) {
     look_again(app);
@@ -618,7 +702,8 @@ async fn to_tool(app: &AppHandle, t: &'static Tool, press: u64) -> Result<(), Va
     tauri::async_runtime::spawn(async move {
         // Atlas goes on at its full pace until its save has ended or the wait has, then is hidden
         saved(&app).await;
-        if !first && still(&app, press) {
+        // at a first press too: a tool left while it was opening may have read the world long ago
+        if still(&app, press) {
             look(&app, t);
         }
         on_main(&app, press, move |a| {
@@ -988,11 +1073,14 @@ pub fn tool_focus_out(app: AppHandle, webview: Webview) -> FsResult<()> {
 mod tests {
     use super::*;
 
+    fn row(id: &str) -> Tool {
+        serde_json::from_str::<Vec<Tool>>(include_str!("../../tools.json")).unwrap().into_iter().find(|t| t.id == id).unwrap()
+    }
     fn mapper() -> Tool {
-        serde_json::from_value(json!({ "id": MAPPER, "title": "Mapper", "line": "x" })).unwrap()
+        row(MAPPER)
     }
     fn lens() -> Tool {
-        serde_json::from_str::<Vec<Tool>>(include_str!("../../tools.json")).unwrap().into_iter().next().unwrap()
+        row("little-lens")
     }
 
     #[test]
@@ -1005,6 +1093,7 @@ mod tests {
             assert!(!js.replace(TOOL_ORIGIN_MARK, &t.origin()).contains(TOOL_ORIGIN_MARK));
         }
         let m = mapper();
+        assert_eq!((m.title.as_str(), m.line.as_str()), ("Mapper", "Look around the Maps in this folder"));
         assert_eq!((m.label().as_str(), m.origin().as_str()), ("tool-mapper", if cfg!(windows) { "http://owtool-mapper.localhost" } else { "owtool-mapper://localhost" }));
         for (t, says) in [(&t, "'no' === 'yes'"), (&m, "'yes' === 'yes'")] {
             let js = t.script();
@@ -1028,14 +1117,18 @@ mod tests {
         }
     }
 
-    /// The suite's page in the mapper's place is the test build's, and no other build's.
+    /// The suite's own tool is the test build's, and no other build's: there with the mapper's rights, and only when asked for.
     #[test]
     fn the_planted_page_is_in_the_test_build_alone() {
-        let own = include_str!("../../tools.json").contains("\"mapper\"");
         assert_eq!(PLANTED.is_empty(), !cfg!(feature = "test-build"));
-        assert_eq!(tools().iter().any(|t| t.id == MAPPER), cfg!(windows) && (cfg!(feature = "test-build") || own));
-        if !own {
-            assert_eq!(mapper().file("/").is_some(), cfg!(feature = "test-build"));
+        let rows: Vec<Tool> = serde_json::from_str(include_str!("../../tools.json")).unwrap();
+        assert!(tools().iter().all(|t| rows.iter().any(|r| r.id == t.id)), "a tool nobody asked for");
+        #[cfg(feature = "test-build")]
+        {
+            let (p, m) = (planted(), mapper());
+            assert!(p.file("/").is_some() && p.file("/worker.js").is_some() && rows.iter().all(|r| r.id != p.id && r.file("/worker.js").is_none()));
+            assert_eq!((p.shows_pictures(), p.policy(), p.browser()), (m.shows_pictures(), m.policy(), m.browser()));
+            assert_eq!(p.asset("/").headers()["Referrer-Policy"], m.asset("/").headers()["Referrer-Policy"]);
         }
     }
 
@@ -1082,6 +1175,38 @@ mod tests {
         // one that was not numbered on its way is the newest
         let n = c.begin("a");
         assert!(n == 5 && c.newest(n));
+    }
+
+    #[test]
+    fn a_write_of_atlas_is_one_of_the_worlds_by_its_name() {
+        for yes in ["elements/pin/a.json", "spatial/pin/a.json", "world.json", "a.json"] {
+            assert!(is_of_the_world(std::path::Path::new(yes)), "{yes}");
+        }
+        for no in [".atlas/index.json", ".atlas/lock", "elements/pin/.a.json", "elements/pin", "media/of/default/p.png", ""] {
+            assert!(!is_of_the_world(std::path::Path::new(no)), "{no}");
+        }
+    }
+
+    #[test]
+    fn a_long_run_of_writes_leads_to_ever_fewer_looks_and_one_alone_to_one_at_once() {
+        let mut w = Writes::default();
+        let from = Instant::now();
+        let ms = Duration::from_millis;
+        assert_eq!(w.one_more(from), Some((ms(100), ms(1000))));
+        assert_eq!(w.one_more(from), None, "one is on its way");
+        // a write every 20 ms for ten minutes, each look at the longest it may wait
+        let (mut now, mut looks) = (from + ms(1000), 1);
+        w.looking(now);
+        while now < from + ms(600_000) {
+            let (rest, most) = w.one_more(now + ms(20)).unwrap();
+            assert!(rest >= ms(200) && rest <= WRITES_REST_LONGEST && most >= ms(2000));
+            now += ms(20) + most;
+            w.looking(now);
+            looks += 1;
+        }
+        assert!(looks < 30, "{looks} looks");
+        // over, and the next one is answered as the first was
+        assert_eq!(w.one_more(now + WRITES_OVER + ms(1)), Some((ms(100), ms(1000))));
     }
 
     #[test]
@@ -1249,11 +1374,18 @@ mod tests {
 
     #[test]
     fn a_carried_tool_is_served_with_its_policy_and_nothing_else_is() {
-        let t = lens();
+        for (t, policy) in [(lens(), TOOL_CSP), (mapper(), MAPPER_CSP)] {
+            served_with(t, policy);
+        }
+        for (p, _) in TOOL_ASSETS {
+            assert_ne!(crate::mime_of(p), "application/octet-stream", "{p} has a type");
+        }
+    }
+    fn served_with(t: Tool, policy: &str) {
         for missing in ["/_headers", "/_redirects", "/../tools.json", "/window/index.html", "", "/assets/"] {
             let r = t.asset(missing);
             assert_eq!((r.status().as_u16(), r.body().len()), (404, 0), "{missing}");
-            assert_eq!(r.headers()["Content-Security-Policy"], TOOL_CSP);
+            assert_eq!(r.headers()["Content-Security-Policy"], policy);
             assert_eq!(r.headers()["Permissions-Policy"], TOOL_PERMISSIONS);
         }
         // only where the build had the tool's page: a tool with none is no tool of this build
@@ -1272,8 +1404,5 @@ mod tests {
         asks.insert("Service-Worker", "script".parse().unwrap());
         let r = t.served("/", &asks);
         assert_eq!((r.status().as_u16(), r.body().len()), (404, 0));
-        for (p, _) in TOOL_ASSETS {
-            assert_ne!(crate::mime_of(p), "application/octet-stream", "{p} has a type");
-        }
     }
 }
