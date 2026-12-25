@@ -166,6 +166,7 @@ async function mountDemoMap(
 ): Promise<() => void> {
   const { default: L } = await import('leaflet');
   await import('leaflet/dist/leaflet.css');
+  if (!mount.isConnected) return () => {}; // the page was left while the map's code loaded
   const { width: W, height: H } = data.map;
 
   const map = L.map(mount, {
