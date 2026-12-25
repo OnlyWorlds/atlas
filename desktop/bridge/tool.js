@@ -46,6 +46,27 @@
     short = short.key === key ? { ...short, n: short.n + 1 } : { key, n: 1, since: Date.now() };
     return short.n >= READINGS && Date.now() - short.since >= HELD_MS ? key : null;
   };
+  /** An answer with something missing is looked at again by itself, these long after it: a file let go, or a folder that
+   *  can be listed again, comes in with no press and no write of Atlas's. The last is past the minute above, and so ends it. */
+  const LOOK_AFTER = [2_000, 8_000, HELD_MS + 1_000];
+  /** The answer being looked at again: once each, so that nothing which stays held keeps the disk busy. */
+  let missing = { key: null, timer: 0 };
+  const lookLater = (a) => {
+    const key = a.state === 'unreadable' || !whole(a) ? keyOf(a) : null;
+    if (key !== null && key === missing.key) return;
+    clearTimeout(missing.timer);
+    const mine = missing = { key, timer: 0 };
+    if (key === null) return;
+    const wait = (n) => {
+      mine.timer = setTimeout(() => {
+        // not on: nothing is read, and the tab's next press looks and begins this anew
+        if (document.visibilityState === 'hidden') { missing = { key: null, timer: 0 }; return; }
+        if (n + 1 < LOOK_AFTER.length) wait(n + 1);
+        void look();
+      }, LOOK_AFTER[n] - (LOOK_AFTER[n - 1] ?? 0));
+    };
+    wait(0);
+  };
   /** The last answer the tool was given that stands, as `tool_stamp` would name it; null when it has none. */
   let given = null;
   let asking = null;
@@ -63,7 +84,7 @@
   };
   const world = () => {
     const mine = invoke('tool_world').then(unpack).then(
-      (a) => { if (asking === mine) given = settles(a); return a; },
+      (a) => { if (asking === mine) { given = settles(a); lookLater(a); } return a; },
       (e) => { if (asking === mine) given = null; throw e; },
     );
     asking = mine;
@@ -82,7 +103,7 @@
   let onLook = null;
   let looking = false;
   let again = false;
-  /** Asked by the shell: the stamp is read, and the tool is called back only when it is another one. */
+  /** Asked by the shell, or by `lookLater`: the stamp is read, and the tool is called back only when it is another one. */
   const look = async () => {
     if (!onLook) return; // the tool has not started: it asks for the world itself
     if (looking) { again = true; return; }
