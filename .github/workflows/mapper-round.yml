@@ -119,10 +119,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: open, ids: 'MT-spatial+MT-web-open+MT-referrer+MT-any-tool+MT-plain' }
-          - { name: shut, ids: 'MT-picture-shut' }
-          - { name: held, ids: 'MT-policy-wide+MT-capability-wide' }
           - { name: probe, ids: 'MT-probe' }
+          - { name: probe-at-once, ids: 'MT-probe-at-once' }
+          - { name: probe-lens, ids: 'MT-probe-lens' }
+          - { name: probe-lens-names, ids: 'MT-probe-lens-names' }
     env: { OW_SUITE_CLOUD: '1' }
     steps:
       - uses: actions/checkout@v4
