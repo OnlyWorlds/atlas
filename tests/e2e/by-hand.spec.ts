@@ -110,8 +110,12 @@ for (const size of SIZES) {
       // What the line said is what the Location's page shows.
       await act(page, 'Open Low Mill').click();
       await expect(heading(page)).toHaveText('Low Mill');
-      await expect(page.locator('.atlas-detail-refs-wrap')).toContainText('Located here');
-      for (const who of ['Bram Tolley', 'Cora Tolley', 'Dov Tolley']) await expect(page.locator('.atlas-detail-refs-wrap')).toContainText(who);
+      const here = page.locator('.atlas-detail-here');
+      await expect(here).toContainText('Located here');
+      for (const who of ['Bram Tolley', 'Cora Tolley', 'Dov Tolley']) await expect(here).toContainText(who);
+      // Before its fields, in the window as it opens: nobody turns a wheel to see who is in.
+      await expect(here).toBeInViewport({ ratio: 1 });
+      expect((await here.boundingBox())!.y).toBeLessThan((await page.locator('.atlas-detail-section[data-section="Base"]').boundingBox())!.y);
 
       // One person left without, and the next one is offered again.
       await make(page, 'The lodger', 'character');
