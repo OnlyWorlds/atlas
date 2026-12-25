@@ -1714,7 +1714,7 @@ test('M2: from the mapper\'s page nothing is asked of a web address by any road 
   expect(plain.heard.map((h) => h.url), 'requests at http').toEqual([]);
   expect(before.heard.map((h) => h.url), 'requests at https').toEqual([]);
   // One road is left out by name while the shell stands alone: WebView2 does not always ask it about the navigation of
-  // a sandboxed frame (in this case at https it got out 5 times of 5), so there the page's policy is the one wall. With the policy
+  // a sandboxed frame (in this case at https it got out 5 times of 6), so there the page's policy is the one wall. With the policy
   // as it is, it is held to nothing like the others.
   expect(reached.filter((r) => !alone || r.road !== 'boxed frame sent on').flatMap((r) => r.requests), 'by a frame, a link or a navigation: no request').toEqual([]);
   expect(asked().filter((l) => /-let /.test(l)).map(kinds), 'let through: the picture alone').toEqual(['asked-3-let https/CONTROL.png']);
