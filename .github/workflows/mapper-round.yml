@@ -90,7 +90,7 @@ jobs:
         working-directory: desktop
       - working-directory: desktop
         env: { OW_SUITE_CLOUD: '1' }
-        run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts -g "what Atlas writes after|a file held|never be read|looks again only|T2:|a save that|T11:"
+        run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts -g "cannot be listed|T1:|T3:|what Atlas writes after|a file held|never be read|looks again only|T2:|a save that|T11:"
       - working-directory: desktop
         if: ${{ !cancelled() }}
         run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts -g "M7:" --repeat-each=8
