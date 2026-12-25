@@ -201,8 +201,8 @@ test('B14: every file of each tool is in the shipped program as its archive hold
       assert.ok(!shipped.includes(bytes), `${f}, altered`);
     }
   }
-  // what the mapper's page is made of asks for its words to go along
-  for (const text of ['licenses.txt', 'licenses-icons.txt']) assert.ok(existsSync(join(DESKTOP, 'out', 'tools', 'mapper', text)), text);
+  // what a tool's page is made of asks for its words to go along
+  for (const t of TOOLS) for (const text of ['licenses.txt', 'licenses-icons.txt']) assert.ok(existsSync(join(DESKTOP, 'out', 'tools', t.id, text)), `${t.id}: ${text}`);
 });
 
 test('B14: the step the build runs exits 1 on an archive that is another one', () => {

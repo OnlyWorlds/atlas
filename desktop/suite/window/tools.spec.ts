@@ -2333,6 +2333,45 @@ test('M10: a folder of 2,500 files under spatial/ opens in the mapper; its times
   expect(files(), 'no file moved or added').toBe(MAPS + ZONES + MARKERS + PINS);
 });
 
+/** While `f` runs, the disk refuses to list this folder, to the app and to this account alike. */
+async function refused(folder: string, f: () => Promise<void>): Promise<void> {
+  const icacls = (...how: string[]) => { const r = spawnSync('icacls', [folder, ...how], { encoding: 'utf8', windowsHide: true }); expect(r.status, r.stdout + r.stderr).toBe(0); };
+  icacls('/deny', '*S-1-1-0:(RD)');
+  try {
+    expect(() => readdirSync(folder), 'the control: the disk refuses it').toThrow(/EPERM|EACCES/);
+    await f();
+  } finally { icacls('/remove:d', '*S-1-1-0'); }
+}
+
+test('a folder that cannot be listed: Little Lens keeps its elements, or says so where it had none', async () => {
+  const at = await start('unlisted-lens', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  const all = async () => (await counted(lens)).all;
+  expect(await all()).toBe(ELEMENTS.length);
+  const reads = async () => (await panelState(at.w.chrome)).reads as number;
+  await refused(join(at.home, 'salt', 'elements', 'character'), async () => {
+    const was = await reads();
+    await at.press('atlas');
+    await isShown(at, 'atlas');
+    await at.press('little-lens');
+    await expect.poll(reads, { timeout: 5000 }).toBeGreaterThan(was);
+    await lens.waitForTimeout(700);
+    expect(await all(), 'its Characters are kept').toBe(ELEMENTS.length);
+    await lens.reload();
+    await expect(worldName(lens)).toHaveText('Saltmere Isles');
+    await expect.poll(() => words(lens)).toContain('1 folder could not be read');
+    expect(await all(), 'a first reading has none').toBe(ELEMENTS.filter(([type]) => type !== 'character').length);
+  });
+  await at.press('atlas');
+  await isShown(at, 'atlas');
+  await at.press('little-lens');
+  await expect.poll(all, { timeout: 5000, message: 'listed again, all is there' }).toBe(ELEMENTS.length);
+  expect(await words(lens)).not.toContain('could not be read');
+});
+
 test('a folder that cannot be listed: the mapper keeps what it had, or says so where it had nothing; listed again, everything is there', async () => {
   const at = await start('unlisted', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
   await at.open('salt');
@@ -2350,11 +2389,7 @@ test('a folder that cannot be listed: the mapper keeps what it had, or says so w
     await expect.poll(reads, { timeout: 5000, message }).toBeGreaterThan(was);
     await page.waitForTimeout(700);
   };
-  const folder = join(at.home, 'salt', 'elements', 'map');
-  const icacls = (...how: string[]) => { const r = spawnSync('icacls', [folder, ...how], { encoding: 'utf8', windowsHide: true }); expect(r.status, r.stdout + r.stderr).toBe(0); };
-  icacls('/deny', '*S-1-1-0:(RD)');
-  try {
-    expect(() => readdirSync(folder), 'the control: the disk refuses it, to this account too').toThrow(/EPERM|EACCES/);
+  await refused(join(at.home, 'salt', 'elements', 'map'), async () => {
     await again('read at the next look');
     expect(await page.evaluate(async () => (await (window as any).owHost.world()).unlisted)).toEqual(['elements/map']);
     await expect(maps, 'both Maps are kept').toHaveCount(2);
@@ -2372,7 +2407,7 @@ test('a folder that cannot be listed: the mapper keeps what it had, or says so w
     const lens = await at.lens();
     await expect(worldName(lens), 'Little Lens opens as before').toHaveText('Saltmere Isles');
     expect((await counted(lens)).all).toBe(ELEMENTS.length);
-  } finally { icacls('/remove:d', '*S-1-1-0'); }
+  });
   await at.press('mapper');
   await expect(maps, 'listed again, all is there').toHaveCount(2, { timeout: 5000 });
   expect(await words(page)).not.toContain('could not be read');
