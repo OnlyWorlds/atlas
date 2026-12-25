@@ -146,6 +146,8 @@ PLANTS.push(
   { id: 'MT-rust-unlisted', check: 'a folder that cannot be listed: the shell\'s own tests', says: 'its name left out of the stamp, and no second try', file: FOLDER_WORLD, find: '        ("unlisted", folder).hash(&mut h);\n', put: '        let _ = folder;\n',
     also: [{ file: FOLDER_WORLD, find: '    wait();\n    list_once(w)\n', put: '    Some(once)\n' }],
     cargo: ['a_folder_deleted_after_it_could_not_be_listed', 'a_folder_refused_for_a_moment'] },
+  { id: 'MT-rust-for-ever', check: 'a folder that cannot be listed: the shell\'s own tests', says: 'a listing that broke off asked on and on', file: FOLDER_WORLD, find: '            Err(_) => return (out, true),\n', put: '            Err(_) => {}\n',
+    cargo: ['a_listing_that_breaks_off_ends_there'] },
   { id: 'MT-rust-unnamed', check: 'a folder that cannot be listed: the shell\'s own tests', says: 'passed over with no word', file: FOLDER_WORLD, find: '                    if Not::from(e) == Not::Reached {', put: '                    if false && Not::from(e) == Not::Reached {',
     cargo: ['a_folder_that_cannot_be_listed_is_named'] },
   { id: 'MT-unlisted', check: 'a folder that cannot be listed', says: 'an answer with a folder missing taken as the last word', file: 'bridge/tool.js', find: '!a.unlisted?.length && ', put: '', spec: 'tools', grep: 'cannot be listed' },

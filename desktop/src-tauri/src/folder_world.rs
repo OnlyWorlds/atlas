@@ -237,6 +237,19 @@ fn world_file(world: &Path) -> Option<fs::Metadata> {
     m.is_file().then_some(m)
 }
 
+/// What a listing gives up to its end, or up to where the disk refuses it: then also true. Windows repeats that
+/// refusal at each further asking and never comes to an end, so the first one is the last asked for.
+fn until_refused<T>(listing: impl Iterator<Item = std::io::Result<T>>) -> (Vec<T>, bool) {
+    let mut out = vec![];
+    for one in listing {
+        match one {
+            Ok(one) => out.push(one),
+            Err(_) => return (out, true),
+        }
+    }
+    (out, false)
+}
+
 /// What a folder world is made of on disk now.
 pub(crate) struct Listing {
     /// Sorted by path.
@@ -289,13 +302,12 @@ fn list_once(w: &World) -> Option<Listing> {
                     continue;
                 }
             };
-            for de in rd {
-                // broken off: Windows gives the same refusal at each further asking, so it ends here; what was listed
-                // still counts
-                let Ok(de) = de else {
-                    unlisted.insert(at.clone());
-                    break;
-                };
+            // one that broke off is named, and what it gave still counts
+            let (entries, refused) = until_refused(rd);
+            if refused {
+                unlisted.insert(at.clone());
+            }
+            for de in entries {
                 let name = de.file_name().to_string_lossy().to_string();
                 if name.starts_with('.') || is_staging_name(&name) || (at == "spatial" && !goes_into(&at, &name)) {
                     continue;

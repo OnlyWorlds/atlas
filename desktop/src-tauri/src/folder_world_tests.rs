@@ -413,6 +413,20 @@ fn a_folder_deleted_after_it_could_not_be_listed_is_another_answer() {
     assert_ne!(stamp_of(&d.place()), unlisted, "and another stamp, so the tool looks again");
 }
 
+/// A listing that breaks off gives what it had, and is asked no further: the disk would refuse for ever.
+#[test]
+fn a_listing_that_breaks_off_ends_there() {
+    let asked = Cell::new(0);
+    let broken = std::iter::from_fn(|| {
+        asked.set(asked.get() + 1);
+        assert!(asked.get() < 100, "asked for ever");
+        Some(if asked.get() < 3 { Ok(asked.get()) } else { Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)) })
+    });
+    assert_eq!(until_refused(broken), (vec![1, 2], true));
+    assert_eq!(asked.get(), 3);
+    assert_eq!(until_refused([Ok(1), Ok(2)].into_iter()), (vec![1, 2], false));
+}
+
 /// Refused at the first look and listed at the second: nothing is named, and its files come.
 #[test]
 fn a_folder_refused_for_a_moment_is_listed_at_the_second_try() {
