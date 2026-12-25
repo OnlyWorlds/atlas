@@ -28,3 +28,26 @@ jobs:
           exit 0
       - run: .\probe.exe contacts ${{ matrix.hears }}
         shell: pwsh
+  shapes:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: rustc -O --edition 2021 -o probe.exe .github/links-round/probe.rs
+      - run: .\probe.exe cost
+        shell: pwsh
+      - run: .\probe.exe rooted
+        shell: pwsh
+      - name: a disk of each plain kind, a share, a drive letter for a folder
+        shell: pwsh
+        run: |
+          foreach ($k in @(@('FAT32','P'), @('exFAT','Q'))) {
+            "create vdisk file=C:\$($k[0]).vhd maximum=200 type=expandable`nselect vdisk file=C:\$($k[0]).vhd`nattach vdisk`ncreate partition primary`nformat fs=$($k[0]) quick`nassign letter=$($k[1])" | Set-Content d.txt
+            diskpart /s d.txt
+          }
+          mkdir C:\shared | Out-Null
+          New-SmbShare -Name owshared -Path C:\shared -FullAccess Everyone
+          net use S: \\localhost\owshared
+          subst T: C:\shared
+          .\probe.exe shapes P:\ Q:\ \\localhost\owshared S:\ T:\

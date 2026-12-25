@@ -20,6 +20,66 @@ extern "system" {
     fn GetDriveTypeW(n: *const u16) -> u32;
     fn MoveFileExW(a: *const u16, b: *const u16, f: u32) -> i32;
 }
+#[link(name = "kernel32")]
+extern "system" {
+    fn QueryDosDeviceW(n: *const u16, o: *mut u16, l: u32) -> u32;
+    fn GetFinalPathNameByHandleW(h: H, o: *mut u16, l: u32, f: u32) -> u32;
+}
+#[link(name = "ntdll")]
+extern "system" {
+    fn NtCreateFile(h: *mut H, a: u32, oa: *const Attr, io: *mut [usize; 2], size: *const i64, fa: u32, share: u32, disp: u32, opt: u32, ea: *const c_void, eal: u32) -> i32;
+}
+#[repr(C)]
+struct Name {
+    len: u16,
+    most: u16,
+    buf: *const u16,
+}
+#[repr(C)]
+struct Attr {
+    len: u32,
+    root: H,
+    name: *const Name,
+    flags: u32,
+    sd: *const c_void,
+    qos: *const c_void,
+}
+/// The whole path opened in one, with the system told to stop at the first link of any kind on it.
+fn open_unlinked(nt: &str) -> Result<H, u32> {
+    let w: Vec<u16> = nt.encode_utf16().collect();
+    let name = Name { len: (w.len() * 2) as u16, most: (w.len() * 2) as u16, buf: w.as_ptr() };
+    let at = Attr { len: std::mem::size_of::<Attr>() as u32, root: std::ptr::null_mut(), name: &name, flags: 0x40 | 0x1000, sd: std::ptr::null(), qos: std::ptr::null() };
+    let (mut h, mut io) = (std::ptr::null_mut(), [0usize; 2]);
+    let st = unsafe { NtCreateFile(&mut h, 0x0010_0080, &at, &mut io, std::ptr::null(), 0, 7, 1, 0x4020, std::ptr::null(), 0) };
+    if st == 0 { Ok(h) } else { Err(st as u32) }
+}
+fn device_of(p: &Path) -> Option<String> {
+    let s = p.to_string_lossy().trim_start_matches(r"\\?\").to_string();
+    let drive: Vec<u16> = s[..2].encode_utf16().chain([0]).collect();
+    let mut b = [0u16; 512];
+    let n = unsafe { QueryDosDeviceW(drive.as_ptr(), b.as_mut_ptr(), 512) } as usize;
+    if n == 0 { return None }
+    let end = b.iter().position(|c| *c == 0)?;
+    Some(format!("{}{}", String::from_utf16_lossy(&b[..end]), &s[2..]))
+}
+fn unlinked(p: &Path) -> String {
+    let s = p.to_string_lossy();
+    by(&format!(r"\??\{}", s.trim_start_matches(r"\\?\")))
+}
+fn by_device(p: &Path) -> String {
+    device_of(p).map(|nt| by(&nt)).unwrap_or_else(|| "no device".into())
+}
+fn by(nt: &str) -> String {
+    match open_unlinked(nt) {
+        Ok(h) => {
+            let mut b = vec![0u16; 1024];
+            let n = unsafe { GetFinalPathNameByHandleW(h, b.as_mut_ptr(), 1024, 0) } as usize;
+            unsafe { CloseHandle(h) };
+            format!("ok {}", String::from_utf16_lossy(&b[..n]))
+        }
+        Err(st) => format!("{st:#x}"),
+    }
+}
 fn wide(p: &Path) -> Vec<u16> {
     p.as_os_str().encode_wide().chain([0]).collect()
 }
@@ -122,6 +182,8 @@ fn roads() -> Vec<(&'static str, Road)> {
         ("metadata", |p| said(fs::metadata(p))),
         ("File::open", |p| said(fs::File::open(p))),
         ("read_dir through it", |p| said(fs::read_dir(p))),
+        ("opened whole, stopping at links", |p| unlinked(p)),
+        ("a name in it, stopping at links", |p| unlinked(&p.join("a.json"))),
         ("create_new at it", |p| said(w().open(p))),
         ("create_dir at it", |p| said(fs::create_dir(p))),
         ("symlink_metadata of a name in it", |p| said(fs::symlink_metadata(p.join("a.json")))),
@@ -221,6 +283,10 @@ fn contacts() {
     }
 }
 
+fn unlinked_share(p: &Path) -> String {
+    let s = p.to_string_lossy().to_string();
+    open_unlinked(&format!(r"\Device\Mup{}", &s[1..])).map(|_| "ok".to_string()).unwrap_or_else(|e| format!("{e:#x}"))
+}
 fn shapes() {
     // plain file systems and shares: what a look at a link answers where there is none
     for at in std::env::args().skip(2) {
@@ -232,7 +298,7 @@ fn shapes() {
         println!("  canonicalize {:?}", fs::canonicalize(&d).map_err(|e| e.raw_os_error()));
         for (what, p) in [("file", f), ("folder", g), ("missing", d.join("no")), ("under missing", d.join("no").join("x")), ("under a file", d.join("plain.txt").join("x"))] {
             let a = unsafe { GetFileAttributesW(wide(&p).as_ptr()) };
-            println!("  {what}: read_link {}, attributes {}, canonicalize {}, made a link here {:?}", said(fs::read_link(&p)), if a == u32::MAX { last() } else { format!("{a:#x}") }, said(fs::canonicalize(&p)), lnk(&d.join(format!("l-{}", what.replace(' ', "-"))), "plain.txt", false));
+            println!("  {what}: read_link {}, attributes {}, canonicalize {}, whole {}, made a link here {:?}", said(fs::read_link(&p)), if a == u32::MAX { last() } else { format!("{a:#x}") }, said(fs::canonicalize(&p)), if at.starts_with(r"\\") { unlinked_share(&p) } else { unlinked(&p) }, lnk(&d.join(format!("l-{}", what.replace(' ', "-"))), "plain.txt", false));
         }
     }
 }
@@ -251,18 +317,27 @@ fn rooted() {
 }
 
 fn cost() {
+    let t = std::env::temp_dir().canonicalize().unwrap();
+    println!("by its device: {:?} {}", device_of(&t), unlinked(&t));
+    println!("by its letter: {:?}", open_unlinked(&format!(r"\??\{}", t.to_string_lossy().trim_start_matches(r"\\?\"))).map(|_| "ok").map_err(|e| format!("{e:#x}")));
     let d = std::env::temp_dir().canonicalize().unwrap().join("ow-cost").join("elements").join("character");
     fs::create_dir_all(&d).unwrap();
     let all: Vec<PathBuf> = (0..2500).map(|i| d.join(format!("name-{i}.json"))).collect();
     for p in &all {
         fs::write(p, vec![b'x'; 1500]).unwrap();
     }
+    let t2 = t.join("ow-cost");
+    let _ = fs::remove_dir(t2.join("j"));
+    println!("a junction in it: made {:?}; at it {}, under it {}, by its device {}", raw(&t2.join("j"), &format!(r"\??\{}\", t2.join("elements").to_string_lossy().trim_start_matches(r"\\?\")), true, 0, true), unlinked(&t2.join("j")), unlinked(&t2.join("j").join("character")), by_device(&t2.join("j").join("character")));
     let looks: Vec<(&str, fn(&Path))> = vec![
         ("canonicalize", |p| { fs::canonicalize(p).unwrap(); }),
         ("metadata", |p| { fs::metadata(p).unwrap(); }),
         ("symlink_metadata", |p| { fs::symlink_metadata(p).unwrap(); }),
         ("read_link", |p| { fs::read_link(p).unwrap_err(); }),
         ("GetFileAttributesW", |p| { assert!(unsafe { GetFileAttributesW(wide(p).as_ptr()) } != u32::MAX); }),
+        ("opened whole, stopping at links", |p| { let r = unlinked(p); assert!(r.starts_with("ok"), "{r}"); }),
+        ("the same by its device", |p| { let r = by_device(p); assert!(r.starts_with("ok"), "{r}"); }),
+        ("three looks at attributes", |p| { for q in [p.parent().unwrap().parent().unwrap(), p.parent().unwrap(), p] { assert!(unsafe { GetFileAttributesW(wide(q).as_ptr()) } & 0x400 == 0); } }),
         ("open and read", |p| { fs::read(p).unwrap(); }),
     ];
     for (name, look) in looks {
