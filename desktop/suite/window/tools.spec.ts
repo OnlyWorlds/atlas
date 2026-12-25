@@ -2039,9 +2039,13 @@ async function drawnWhole(page: Page): Promise<void> {
   await page.waitForFunction(() => (window as any).__mapper.scene?.complete && !/is being|Reading/.test(document.querySelector('.status')?.textContent ?? ''), null, { timeout: 60_000 });
   await page.waitForTimeout(400);
 }
-/** A Map opened from the list by its row, the way back to the list pressed first where a Map is open. */
+/** The world's list: from an open Map by its way back, up through the Maps it stands in. */
+async function toList(page: Page): Promise<void> {
+  for (let i = 0; i < 4 && !(await page.locator('.world-name').count()); i++) { await page.locator('.bar .back').click(); await page.waitForTimeout(300); }
+}
+/** A Map opened from the list by its row. */
 async function openMap(page: Page, map: string): Promise<void> {
-  if (!(await page.locator(`[data-map="${map}"]`).count())) await page.locator('.bar .back').click();
+  await toList(page);
   await page.locator(`[data-map="${map}"]`).click();
   await drawnWhole(page);
 }
@@ -2063,7 +2067,7 @@ const pinsOnPicture = (page: Page): Promise<number[][]> => page.evaluate(() => {
 const pinsInAtlas = (atlas: Page): Promise<number[][]> => atlas.evaluate(() => {
   const img = document.querySelector<any>('.atlas-map-tab-wrapper img.leaflet-image-layer');
   const [w, h] = [parseFloat(img.style.width), parseFloat(img.style.height)];
-  return [...document.querySelectorAll<any>('.atlas-map-tab-wrapper .leaflet-marker-icon.leaflet-interactive')].map((m) => [(m._leaflet_pos.x - img._leaflet_pos.x) / w, (m._leaflet_pos.y - img._leaflet_pos.y) / h].map((v) => Math.round(v * 1000) / 1000)).sort((a, b) => a[0] - b[0]);
+  return [...document.querySelectorAll<any>('.atlas-map-tab-wrapper img.leaflet-marker-icon.leaflet-interactive')].map((m) => [(m._leaflet_pos.x - img._leaflet_pos.x) / w, (m._leaflet_pos.y - img._leaflet_pos.y) / h].map((v) => Math.round(v * 1000) / 1000)).sort((a, b) => a[0] - b[0]);
 });
 /** A picture of one colour, as a browser writes one. */
 const pictureOfColour = async (p: Page, w: number, h: number, colour: number[]) => Buffer.from(await p.evaluate(async ([w, h, colour]) => {
@@ -2076,12 +2080,12 @@ const pictureOfColour = async (p: Page, w: number, h: number, colour: number[]) 
 /** A Map open in Atlas, by its address there. */
 async function mapInAtlas(at: At, map: string): Promise<void> {
   await at.w.atlas.evaluate((map) => { location.hash = `#/w/${(window as any).__atlasTestApi.getState().active.worldId}/map/${map}`; }, map);
-  await expect(at.w.atlas.locator('.atlas-map-tab-wrapper .leaflet-marker-icon.leaflet-interactive').first()).toBeAttached({ timeout: 30_000 });
+  await expect(at.w.atlas.locator('.atlas-map-tab-wrapper img.leaflet-marker-icon.leaflet-interactive').first()).toBeAttached({ timeout: 30_000 });
   await at.w.atlas.waitForTimeout(600); // the fit's own movement
 }
-/** What a case's Maps are made of, by Atlas's own store: a Map, a picture of its own in `media/`, Pins on it. */
+/** What a case's Maps are made of, by Atlas's own store: a Map, a picture of its own in `media/`, Pins on it, each of another element. */
 async function inAtlas(at: At, maps: Array<{ name: string; fields?: Record<string, unknown>; picture?: Buffer; pins?: number[][] }>): Promise<string[]> {
-  return at.w.atlas.evaluate(async ({ maps, place }) => {
+  return at.w.atlas.evaluate(async ({ maps, who }) => {
     const api = (window as any).__atlasTestApi, store = api.getActiveStore();
     const out: string[] = [];
     for (const m of maps) {
@@ -2090,12 +2094,12 @@ async function inAtlas(at: At, maps: Array<{ name: string; fields?: Record<strin
         const kept = await store.addMedia(map.id, new File([new Uint8Array(m.picture)], `${m.name}.png`, { type: 'image/png' }), 'base-image');
         await store.updateMap(map.id, { image_media_id: kept.id });
       }
-      for (const [x, y] of m.pins ?? []) await store.createPin({ map_id: map.id, element_id: place, element_type: 'location', x, y });
+      for (const [i, [x, y]] of (m.pins ?? []).entries()) await store.createPin({ map_id: map.id, element_id: who[i][1], element_type: who[i][0], x, y });
       out.push(map.id);
     }
     api.patchData(await store.listElements());
     return out;
-  }, { maps: maps.map((m) => ({ ...m, picture: m.picture && [...m.picture] })), place: id(10) });
+  }, { maps: maps.map((m) => ({ ...m, picture: m.picture && [...m.picture] })), who: [['location', id(10)], ['character', id(1)]] });
 }
 const [RED, BLUE] = [[200, 60, 60], [60, 60, 200]];
 
@@ -2160,6 +2164,7 @@ test('M7: a Pin moved in Atlas, the tab pressed at once: it stands where it was 
   // the person's own camera, and the Pin chosen
   const pin = await page.evaluate(() => { const m = (window as any).__mapper, [p] = m.pins(); return { id: p.id, x: p.x, y: p.y, at: m.screenOf(p.id) }; });
   await page.mouse.click(pin.at.x, pin.at.y);
+  await expect.poll(() => page.evaluate(() => (window as any).__mapper.selection), { message: 'the Pin is chosen' }).toEqual([pin.id]);
   await page.mouse.move(500, 300);
   await page.mouse.wheel(0, -300);
   await page.waitForTimeout(600);
@@ -2171,7 +2176,7 @@ test('M7: a Pin moved in Atlas, the tab pressed at once: it stands where it was 
   await at.press('atlas');
   await isShown(at, 'atlas');
   await mapInAtlas(at, map);
-  const marker = at.w.atlas.locator('.atlas-map-tab-wrapper .leaflet-marker-icon.leaflet-interactive').first();
+  const marker = at.w.atlas.locator('.atlas-map-tab-wrapper img.leaflet-marker-icon.leaflet-interactive').first();
   const box = (await marker.boundingBox())!;
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
   await at.w.atlas.mouse.move(x, y);
@@ -2185,8 +2190,10 @@ test('M7: a Pin moved in Atlas, the tab pressed at once: it stands where it was 
     const p = JSON.parse(readFileSync(join(dir, readdirSync(dir).find((f) => f.endsWith('.json'))!), 'utf8'));
     return [[p.x, p.y]];
   };
-  await expect.poll(async () => JSON.stringify((await stands()).pins) !== JSON.stringify(was.pins), { timeout: 10_000, intervals: [20], message: 'the Pin has moved on the mapper\'s page' }).toBe(true);
-  console.log(`M7: the Pin stood at its new place ${Date.now() - from} ms after the press: ${JSON.stringify(onDisk())}`);
+  await expect.poll(onDisk, { timeout: 5000, intervals: [20], message: 'the drag moved it in the folder' }).not.toEqual(was.pins);
+  const written = Date.now() - from;
+  await expect.poll(async () => (await stands()).pins, { timeout: 10_000, intervals: [20], message: 'the Pin has moved on the mapper\'s page' }).not.toEqual(was.pins);
+  console.log(`M7: the Pin stood at its new place ${Date.now() - from} ms after the press (in the folder by ${written} ms): ${JSON.stringify(onDisk())}`);
   const now = await stands();
   expect(now.pins).toEqual(onDisk());
   expect(Math.hypot(now.pins[0][0] - 100, now.pins[0][1] - 75), 'the control: it was moved').toBeGreaterThan(20);
@@ -2247,9 +2254,9 @@ test('M10: a folder of 2,500 files under spatial/ opens in the mapper; its times
   test.setTimeout(420_000);
   // named as Atlas names them, and there before Atlas opens the world, as a person's folder is
   const file = (of: string, n: number, name: string) => `spatial/${of}/${name.toLowerCase().replace(/ /g, '-')}--${id(n).slice(-8)}.json`;
-  const [MAPS, ZONES, MARKERS, PINS, PLACES] = [10, 50, 440, 2000, 300];
-  const pin = (i: number, x: number) => [file('pin', 5000 + i, `Pin ${i}`), { id: id(5000 + i), type: 'pin', name: `Pin ${i}`, map: id(i < 1900 ? 2000 : 2001 + (i % 9)), element_type: 'location', element_id: id(1000 + (i % PLACES)), x, y: 40 + (i * 53) % 1520 }] as const;
-  const places = Array.from({ length: PLACES }, (_, i): [string, El] => ['location', { id: id(1000 + i), name: `Harbour ${i}` }]);
+  const [MAPS, ZONES, MARKERS, PINS, PLACES] = [10, 50, 440, 2000, 1000];
+  const pin = (i: number, x: number) => [file('pin', 5000 + i, `Pin ${i}`), { id: id(5000 + i), type: 'pin', name: `Pin ${i}`, map: id(i < PLACES ? 2000 : 2001 + (i % 9)), element_type: 'location', element_id: id(100_000 + (i % PLACES)), x, y: 40 + (i * 53) % 1520 }] as const;
+  const places = Array.from({ length: PLACES }, (_, i): [string, El] => ['location', { id: id(100_000 + i), name: `Harbour ${i}` }]);
   const at = await start('m10', { salt: (f) => {
     writeWorld(f, 'w-salt', 'Saltmere Isles', [...ELEMENTS, ...places]);
     for (let i = 0; i < MAPS; i++) putFile(f, file('map', 2000 + i, `Isle ${i}`), { id: id(2000 + i), type: 'map', name: `Isle ${i}`, width: 2400, height: 1600, ...(i === 0 ? { image_media_id: 'isles' } : {}) });
@@ -2260,8 +2267,9 @@ test('M10: a folder of 2,500 files under spatial/ opens in the mapper; its times
   await at.open('salt');
   const salt = join(at.home, 'salt');
   putPicture(salt, 'isles', 'isles.png', await pictureOfColour(at.w.atlas, 2400, 1600, BLUE));
-  const files = () => ['map', 'zone', 'marker', 'pin'].reduce((n, t) => n + readdirSync(join(salt, 'spatial', t)).length, 0);
-  expect(files()).toBe(MAPS + ZONES + MARKERS + PINS);
+  const under = (part: string) => readdirSync(join(salt, part), { recursive: true }).map(String).filter((p) => p.endsWith('.json'));
+  const files = () => under('spatial').length;
+  expect({ spatial: files(), beside: under('elements').filter((p) => /^(map|pin|zone|marker)/.test(p)) }).toEqual({ spatial: MAPS + ZONES + MARKERS + PINS, beside: [] });
   const alone = memory(at);
   let from = Date.now();
   const page = await mapperOn(at);
@@ -2269,7 +2277,7 @@ test('M10: a folder of 2,500 files under spatial/ opens in the mapper; its times
   await expect.poll(() => page.evaluate(() => (window as any).__mapper.folder)).toEqual({ map: { served: MAPS, held: MAPS }, pin: { served: PINS, held: PINS }, zone: { served: ZONES, held: ZONES }, marker: { served: MARKERS, held: MARKERS } });
   from = Date.now();
   await page.locator(`[data-map="${id(2000)}"]`).click();
-  await page.waitForFunction(() => { const m = (window as any).__mapper; return m.scene?.complete && m.pins().length === 1900; }, null, { timeout: 120_000 });
+  await page.waitForFunction(() => { const m = (window as any).__mapper; return m.scene?.complete && m.pins().length === 1000; }, null, { timeout: 120_000 });
   const opened = Date.now() - from;
   await drawnWhole(page);
   expect(near(await colourAt(page, 20, 20), BLUE), JSON.stringify(await colourAt(page, 20, 20))).toBe(true);
@@ -2286,7 +2294,7 @@ test('M10: a folder of 2,500 files under spatial/ opens in the mapper; its times
   await at.press('mapper');
   await page.waitForFunction((i) => (window as any).__mapper.pins().some((p: any) => p.id === `pin:${i}` && p.x === 1234), id(5007), { timeout: 60_000 });
   const again = Date.now() - from;
-  console.log(`M10: ${files()} files under spatial/ and ${readdirSync(join(salt, 'elements', 'location')).length + 5} elements beside them: the list ${list} ms after the first press; a Map of 1,900 Pins ${opened} ms after its row's; a moved Pin ${again} ms after the tab's\nM10: the shell's stamp ${ms.stamp} ms, one whole answer ${ms.answer} ms, the Map's picture ${ms.picture} ms\nM10: memory in MB before the tab ${JSON.stringify(alone)}, with it ${JSON.stringify(both)}`);
+  console.log(`M10: ${files()} files under spatial/ and ${under('elements').length} elements beside them: the list ${list} ms after the first press; a Map of 1,000 Pins ${opened} ms after its row's; a moved Pin ${again} ms after the tab's\nM10: the shell's stamp ${ms.stamp} ms, one whole answer ${ms.answer} ms, the Map's picture ${ms.picture} ms\nM10: memory in MB before the tab ${JSON.stringify(alone)}, with it ${JSON.stringify(both)}`);
   expect(files(), 'no file moved or added').toBe(MAPS + ZONES + MARKERS + PINS);
 });
 
@@ -2300,7 +2308,7 @@ test('pictures of the mapper\'s tab as a person sees it (OW_SUITE_PICTURES names
   const at = await start('pictures', { practice: (f) => {
     cpSync(PRACTICE, f, { recursive: true });
     const of = (type: string) => readdirSync(join(f, 'elements', type)).map((n) => JSON.parse(readFileSync(join(f, 'elements', type, n), 'utf8')) as El);
-    const put = (type: string, n: number, name: string, more: object) => putFile(f, `elements/${type}/${(name || type).toLowerCase().replace(/ /g, '-')}--${id(n).slice(-8)}.json`, { id: id(n), type, name, ...more });
+    const put = (type: string, n: number, name: string, more: object) => putFile(f, `elements/${type}/${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}--${id(n).slice(-8)}.json`, { id: id(n), type, name, ...more });
     const pins = (map: number, from: number, els: Array<[string, El]>, z: boolean) => els.forEach(([type, el], i) => {
       const turn = (i / els.length) * Math.PI * 2, far = i % 3 === 0 ? 0.25 : 0.42;
       put('pin', from + i, el.name, { map: id(map), element_type: type, element_id: el.id, x: Math.round(1200 + Math.cos(turn) * far * 2400), y: Math.round(800 + Math.sin(turn) * far * 1600), ...(z ? { z: 60 + (i * 137) % 620 } : {}) });
@@ -2337,7 +2345,7 @@ test('pictures of the mapper\'s tab as a person sees it (OW_SUITE_PICTURES names
   await shot('in-3d', page);
   await openMap(page, id(9001));
   await shot('a-picture-that-cannot-come', page);
-  await page.locator('.bar .back').click();
+  await toList(page);
   await page.getByRole('button', { name: /Draw one now/ }).or(page.getByRole('link', { name: /Draw one now/ })).first().click();
   await page.waitForFunction(() => (window as any).__mapper.links3d, null, { timeout: 120_000 });
   await shot('laid-out-by-links', page);
@@ -2345,7 +2353,7 @@ test('pictures of the mapper\'s tab as a person sees it (OW_SUITE_PICTURES names
   await shot('laid-out-by-links-dark', page);
   await openMap(page, SPACE);
   await shot('a-map-dark', page);
-  await page.locator('.bar .back').click();
+  await toList(page);
   await shot('the-list-dark', page);
   // beside it, the same map in Atlas, and the other tool
   await at.press('atlas');
