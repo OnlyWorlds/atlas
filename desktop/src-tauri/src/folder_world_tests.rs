@@ -468,6 +468,44 @@ fn a_link_to_another_computer_is_refused_and_never_asked_about() {
     assert_eq!(files.iter().filter(|p| p.ends_with("/s.json")).count(), 1, "{files:?}");
 }
 
+/// Whoever may not look at the link itself can't tell where it leads, and Windows follows it for them all the same:
+/// so it is not asked, and what lies there is said to be unread.
+#[cfg(windows)]
+#[test]
+fn a_link_that_refuses_the_look_is_never_asked_about() {
+    for far in [FAR, FAR_BY_THE_SYSTEMS_WORDS] {
+        let d = Folder::new("far-shut");
+        d.put("world.json", "{}").put("elements/map/m.json", ELEMENT);
+        let at = d.at("elements/map/far.json");
+        if !symlinked(&at, Path::new(far), false) {
+            return;
+        }
+        // `/L`: the link's own list and not that of the place it leads to
+        let own = |how: &[&str]| Shut::icacls(&at, &[how, &["/L"]].concat());
+        own(&["/deny", "*S-1-1-0:(F)"]);
+        let refused = fs::read_link(&at).map_err(|e| e.kind());
+        let ((said, files), asked) = asked_while(|| (state(&d.place()), paths(&d.place())));
+        own(&["/remove:d", "*S-1-1-0"]);
+        assert_eq!(refused, Err(std::io::ErrorKind::PermissionDenied), "the control: the look is refused here");
+        assert!(!asked.contains(&at), "{far}: {asked:?}");
+        assert_eq!((said["unlisted"].clone(), files), (json!(["elements/map"]), vec!["elements/map/m.json".to_string(), "world.json".to_string()]));
+    }
+}
+
+/// A link of the folder's to a place this account may not open leads to nothing of this world: it is passed over, and
+/// never makes the folder it lies in one that could not be listed, which a tool would keep its old elements for.
+#[test]
+fn a_link_to_a_place_nobody_may_open_is_passed_over() {
+    let out = Folder::new("shut-out");
+    out.put("s.json", "SECRET-OUTSIDE");
+    let d = Folder::new("shut-link");
+    d.put("world.json", "{}").put("elements/character/a.json", ELEMENT);
+    link_folder(&d.at("elements/character/out"), &out.0);
+    let _shut = Shut::new(out.0.clone(), true);
+    assert_eq!(state(&d.place()).get("unlisted"), None);
+    assert_eq!(paths(&d.place()), ["elements/character/a.json", "world.json"]);
+}
+
 /// A cloud drive marks each of its files as a link is marked, so a listing asks about each. No link is there, which
 /// one look tells: the road from the drive's root down to it is not walked for every file.
 #[test]

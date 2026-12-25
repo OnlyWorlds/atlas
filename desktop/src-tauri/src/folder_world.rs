@@ -118,27 +118,39 @@ fn is_mapped(_letter: u8) -> bool {
 }
 
 /// What the link at `p` says; none when no link is there: a cloud drive's own mark on a file is none. Read and not followed.
-fn link_at(p: &Path) -> Option<PathBuf> {
+/// Where the disk refuses the look itself, a link may well be there, and Windows would follow it all the same: `Reached`.
+/// Any other answer is none, since a stick's plain file system knows no links and says so in words of its own.
+fn link_at(p: &Path) -> Result<Option<PathBuf>, Not> {
     #[cfg(test)]
     tests::looked();
-    fs::read_link(p).ok()
+    const HELD: i32 = 32;
+    match fs::read_link(p) {
+        Ok(to) => Ok(Some(to)),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied || (cfg!(windows) && e.raw_os_error() == Some(HELD)) => Err(Not::Reached),
+        Err(_) => Ok(None),
+    }
 }
 
-/// The first link on a path: what it says, and the path with that put for it; none when no link is on it.
-fn past_a_link(p: &Path) -> Option<(PathBuf, PathBuf)> {
+/// The first link on a path: what it says, and the path with that put for it; none when no link is on it. A folder
+/// above `home` that nobody may look at is no matter: `home` is known by its own place on disk, past every link.
+fn past_a_link(home: &Path, p: &Path) -> Result<Option<(PathBuf, PathBuf)>, Not> {
     let mut at = PathBuf::new();
     let mut parts = p.components();
     while let Some(c) = parts.next() {
         at.push(c);
         if matches!(c, Component::Normal(_)) {
-            if let Some(to) = link_at(&at) {
+            let to = match link_at(&at) {
+                Err(_) if at != p && home.starts_with(&at) => None,
+                look => look?,
+            };
+            if let Some(to) = to {
                 at.pop();
                 let next = at.join(&to).join(parts.as_path());
-                return Some((to, next));
+                return Ok(Some((to, next)));
             }
         }
     }
-    None
+    Ok(None)
 }
 
 /// Why a place is not handed on.
@@ -173,12 +185,12 @@ fn asked(p: &Path) -> Result<PathBuf, Not> {
 fn leads_to(home: &Path, p: &Path) -> Result<PathBuf, Not> {
     // no link stands before `p` itself, so one look at it tells whether there is a road to walk: a cloud drive marks
     // each of its files as a link is marked, and a road walked for each makes a listing of thousands take seconds
-    if link_at(p).is_none() {
+    if link_at(p)?.is_none() {
         return asked(p);
     }
     let mut road = p.to_path_buf();
     for _ in 0..MOST_LINKS {
-        let Some((says, next)) = past_a_link(&road) else { return asked(p) };
+        let Some((says, next)) = past_a_link(home, &road)? else { return asked(p) };
         if in_the_systems_words(&says) || on_another_computer(home, &next) {
             return Err(Not::Allowed);
         }
@@ -196,14 +208,16 @@ pub(crate) fn part(folder: &Path, own: &str) -> Result<PathBuf, Not> {
 }
 
 /// An entry of a folder under `root`, `m` its own metadata: where it is on disk, and what is there. Not allowed: a
-/// link that leads out of `root` (one to another computer is not asked where), and anything of the app's own.
+/// link that leads out of `root` (one to another computer is not asked where), a link to a place this account may not
+/// open (whatever this answer could hold there is listed by itself), and anything of the app's own.
 pub(crate) fn inside(w: &World, root: &Path, p: PathBuf, m: fs::Metadata) -> Result<(PathBuf, fs::Metadata), Not> {
     let (disk, m) = if is_link(&m) {
-        let to = leads_to(root, &p)?;
+        let past = |why: Not| if why == Not::Reached && matches!(link_at(&p), Ok(Some(_))) { Not::Allowed } else { why };
+        let to = leads_to(root, &p).map_err(past)?;
         if !plainly_inside(root, &to) {
             return Err(Not::Allowed);
         }
-        let there = fs::metadata(&to)?;
+        let there = fs::metadata(&to).map_err(|e| past(e.into()))?;
         (to, there)
     } else {
         (p, m)
