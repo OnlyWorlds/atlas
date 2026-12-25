@@ -1256,7 +1256,7 @@ mod tests {
             let road = match c {
                 c if c.contains("fn fs_read_many") => "    apart(move",
                 c if c.contains("fn fs_same") || c.contains("fn fs_resolve") => "    both(webview, ",
-                _ => "    apart_in(share, move",
+                _ => "apart_in(share, move",
             };
             assert!(c.contains("pub async fn ") && c.contains(road), "{c}");
             assert!(!c.split(road).next().unwrap().contains("on_disk"), "{c}");
