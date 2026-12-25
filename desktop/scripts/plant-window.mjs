@@ -98,6 +98,8 @@ PLANTS.push(
 const MAP_PICTURE = 'src-tauri/src/map_picture.rs';
 const POLICY = "img-src 'self' https:; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'\";";
 const MAPPER_POLICY = `const MAPPER_CSP: &str = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; ${POLICY}`;
+const LENS_POLICY = MAPPER_POLICY.replace('MAPPER_CSP', 'TOOL_CSP').replace("'self' https:", "'self'");
+const WIDE = `"default-src * data: blob: 'unsafe-inline'; connect-src http: https: ipc:";`;
 const PICTURES_PASS = '            "https" if picture && self.shows_pictures() => true,\n';
 const ANY_TOOL = { file: 'src-tauri/capabilities/tool-mapper.json', find: '    "tool-mapper"\n', put: '    "tool-*"\n' };
 const PLAIN = { file: MAP_PICTURE, find: "    valid_child_name(name) && !name.starts_with('.')\n", put: '    !name.is_empty() || valid_child_name(name)\n' };
@@ -106,8 +108,11 @@ PLANTS.push(
   { id: 'MT-spatial', check: 'M1', says: 'spatial/ left out of what a tool is given', file: FOLDER_WORLD, find: 'const LAYOUTS: [&str; 2] = ["elements", "spatial"];', put: 'const LAYOUTS: [&str; 1] = ["elements"];', spec: 'tools', grep: 'M1: what a tool is given' },
   { id: 'MT-web-open', check: 'M2', says: 'the mapper\'s policy wide open, and every request of its view to a web address let through', file: TOOLS, find: MAPPER_POLICY, put: 'const MAPPER_CSP: &str = "default-src * data: blob: \'unsafe-inline\'; connect-src * ipc: http://ipc.localhost";',
     also: [{ file: TOOLS, find: PICTURES_PASS, put: '            "https" | "http" if self.shows_pictures() => true,\n' }], spec: 'tools', grep: 'M2: from the mapper' },
-  // the policy out, sockets aside: the shell's own 403 is tried alone, on the roads it holds (the case names the three it does not)
-  { id: 'MT-policy-wide', check: 'M2', says: 'the mapper\'s policy wide open, the shell\'s own answer to every request still there', file: TOOLS, find: MAPPER_POLICY, put: 'const MAPPER_CSP: &str = "default-src * data: blob: \'unsafe-inline\'; connect-src http: https: ipc:";', holds: true, env: { OW_TOOLS_POLICY_WIDE: '1' }, spec: 'tools', grep: 'M2: from the mapper' },
+  // the policy out, sockets aside: the shell's own 403 is tried alone, with no new window
+  { id: 'MT-policy-wide', check: 'M2', says: 'the mapper\'s policy wide open, the shell\'s own answer to every request still there', file: TOOLS, find: MAPPER_POLICY, put: `const MAPPER_CSP: &str = ${WIDE}`, holds: true, env: { OW_TOOLS_POLICY_WIDE: '1' }, spec: 'tools', grep: 'M2: from the mapper' },
+  { id: 'MT-window', check: 'M2', says: 'the mapper\'s policy wide open, a new window asked for before a fetch', file: TOOLS, find: MAPPER_POLICY, put: `const MAPPER_CSP: &str = ${WIDE}`, spec: 'tools', grep: 'new window, in the mapper' },
+  { id: 'MT-window-lens-rule', check: 'M2', says: 'Little Lens\'s policy wide open: its browser finds no address', file: TOOLS, find: LENS_POLICY, put: `const TOOL_CSP: &str = ${WIDE}`, holds: true, spec: 'tools', grep: 'new window, in Little Lens' },
+  { id: 'MT-window-lens', check: 'M2', says: 'Little Lens\'s policy wide open, and its browser looks addresses up', file: TOOLS, find: LENS_POLICY, put: `const TOOL_CSP: &str = ${WIDE}`, also: [{ file: 'src-tauri/src/shell.rs', find: 'format!("{BROWSER_ARGS} --host-resolver-rules=\\"MAP * ~NOTFOUND\\"")', put: 'BROWSER_ARGS.to_string()' }], spec: 'tools', grep: 'new window, in Little Lens' },
   { id: 'MT-picture-shut', check: 'M2', says: 'no request of the mapper\'s let through, a picture\'s neither', file: TOOLS, find: PICTURES_PASS, put: '', spec: 'tools', grep: 'M2: a picture at an https' },
   { id: 'MT-referrer', check: 'M2', says: 'the mapper\'s page served with no Referrer-Policy', file: TOOLS, find: '            r = r.header("Referrer-Policy", "no-referrer");\n', put: '', spec: 'tools', grep: 'M2: a picture at an https' },
   { id: 'MT-any-tool', check: 'M3', says: 'a Map\'s picture answered to any tool', file: TOOLS, find: '    if !tool_only(&webview)?.shows_pictures() {', put: '    if tool_only(&webview).is_err() {', also: [ANY_TOOL], spec: 'tools', grep: 'M3: a Map' },

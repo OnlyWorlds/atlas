@@ -125,8 +125,8 @@ impl Tool {
         u.origin() == self.page().origin() && matches!(u.path(), "/" | "/index.html")
     }
     /// A request the tool's view may make: its own files, the shell's channel, or bytes the page holds
-    /// itself; and the mapper's, an `https:` address that is asked for a `picture`. Every other is answered by
-    /// the shell and never leaves (`own_rules`).
+    /// itself; and the mapper's, an `https:` address that is asked for a `picture`. Every other that
+    /// WebView2 asks about is answered by the shell and never leaves (`own_rules`).
     fn may_ask(&self, address: &str, picture: bool) -> bool {
         let Ok(u) = Url::parse(address) else { return false };
         match u.scheme() {
@@ -794,6 +794,8 @@ fn link_out(address: &str, pressed: bool) -> Option<Url> {
 /// navigation the shell refuses is still asked of its address while WebView2 waits for the refusal
 /// ("GET HTTP requests may happen, while the host is responding"), which no policy of the page's stops.
 /// The mapper's request of an `https:` address goes on when WebView2 says it is for a picture, and only then.
+/// Around a new window WebView2 does not ask about every request, and what it does not ask about is the page's
+/// policy's to stop (`LAUNCH.md`); refusing the window at once, with no deferral, does not mend that.
 /// And no program of this computer is ever started: an address of another program's is cancelled where
 /// WebView2 would ask the person about it.
 /// A view whose page's process ended, or its browser's, is given up (`lost`); WebView2 starts its other

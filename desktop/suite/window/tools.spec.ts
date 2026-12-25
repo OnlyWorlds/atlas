@@ -1463,10 +1463,10 @@ async function mapperOn(at: At, name = 'Saltmere Isles'): Promise<Page> {
 
 /** An address on this computer that writes down each request and each connection made to it; `https` with a certificate of its own. */
 async function listener(secure: boolean, answer?: (url: string) => { status?: number; headers: Record<string, string>; body?: Buffer }) {
-  const heard: Array<{ url: string; referer?: string; origin?: string }> = [];
+  const heard: Array<{ url: string; referer?: string; origin?: string; cookie?: string }> = [];
   const at = { heard, connected: 0, site: '', close: () => { server.close(); server.closeAllConnections(); } };
   const hear = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => {
-    heard.push({ url: req.url!, referer: req.headers.referer, origin: req.headers.origin });
+    heard.push({ url: req.url!, referer: req.headers.referer, origin: req.headers.origin, cookie: req.headers.cookie });
     const a = answer?.(req.url!) ?? { headers: {}, body: Buffer.from('x') };
     res.writeHead(a.status ?? 200, { 'Access-Control-Allow-Origin': '*', ...a.headers }).end(a.body);
   };
@@ -1630,7 +1630,10 @@ test('M2: from the mapper\'s page nothing is asked of a web address by any road 
   // the roads on which the browser may open a bare connection before anyone is asked: they have addresses of their own
   const bare: Record<string, Array<Awaited<ReturnType<typeof listener>>>> = {};
   for (const road of ['frame', 'frame sent on', 'boxed frame sent on', 'object', 'embed', 'preconnect', 'dns-prefetch', 'prerender', 'modulepreload', 'preload', 'navigation']) bare[road] = [await listener(false), await listener(true)];
-  const said = await unpressed(page, async ({ sites, bares }: { sites: string[]; bares: Array<Record<string, string>> }) => {
+  // with the policy planted wide open the shell's own refusal is tried alone: with no new window, around which it
+  // is not asked (the next cases)
+  const alone = process.env.OW_TOOLS_POLICY_WIDE === '1';
+  const said = await unpressed(page, async ({ sites, bares, windows }: { sites: string[]; bares: Array<Record<string, string>>; windows: boolean }) => {
     const out: Record<string, string> = {};
     const refused: string[] = [];
     document.addEventListener('securitypolicyviolation', (e) => refused.push(`${e.effectiveDirective} ${e.blockedURI}`));
@@ -1661,8 +1664,10 @@ test('M2: from the mapper\'s page nothing is asked of a web address by any road 
       put('audio', { src: site + '/?AUDIO', preload: 'auto' });
       put('link', { rel: 'manifest', href: site + '/?MANIFEST' });
       (put('form', { action: site + '/?FORM', method: 'post' }) as HTMLFormElement).submit();
-      (put('form', { action: site + '/?FORM-NEW', target: '_blank' }) as HTMLFormElement).submit();
-      window.open(site + '/?OPEN');
+      if (windows) {
+        (put('form', { action: site + '/?FORM-NEW', target: '_blank' }) as HTMLFormElement).submit();
+        window.open(site + '/?OPEN');
+      }
     }
     // a worker of the page's own asks both
     const own = new Worker('/worker.js');
@@ -1681,7 +1686,7 @@ test('M2: from the mapper\'s page nothing is asked of a web address by any road 
     await new Promise((r) => setTimeout(r, 2000));
     for (const g of gone) g();
     return { out, refused };
-  }, { sites: [plain.site, secure.site], bares: [0, 1].map((i) => Object.fromEntries(Object.entries(bare).map(([road, l]) => [road, l[i].site]))) });
+  }, { sites: [plain.site, secure.site], bares: [0, 1].map((i) => Object.fromEntries(Object.entries(bare).map(([road, l]) => [road, l[i].site]))), windows: !alone });
   const before = { heard: [...secure.heard], connected: secure.connected };
   const kinds = (l: string) => l.replace(/(https?|wss?):\/\/127\.0\.0\.1:\d+/, '$1');
   const asked = () => logLines(join(at.w.app.dataDir, 'navigation.log')).filter((l) => l.startsWith('asked-'));
@@ -1691,16 +1696,13 @@ test('M2: from the mapper\'s page nothing is asked of a web address by any road 
   await page.evaluate((src) => new Promise<void>((r) => { const i = new Image(); i.onload = i.onerror = () => r(); i.src = src; }), secure.site + '/CONTROL.png');
   await expect.poll(() => secure.heard.at(-1)?.url).toBe('/CONTROL.png');
   for (const l of [plain, secure, ...Object.values(bare).flat()]) l.close();
-  // With the policy planted wide open the shell's own 403 is tried alone. Three roads it does not hold: a video, a
-  // sound and the navigation of a sandboxed frame are the policy's to stop.
-  const alone = process.env.OW_TOOLS_POLICY_WIDE === '1';
-  const held = (urls: string[]) => urls.filter((u) => !alone || !['/?VIDEO', '/?AUDIO', '/?BOXED-SENT-ON'].includes(u));
-  expect(held(plain.heard.map((h) => h.url)), 'requests at http').toEqual([]);
-  expect(held(before.heard.map((h) => h.url)), 'requests at https').toEqual([]);
-  expect(held(reached.flatMap((r) => r.requests)), 'by a frame, a link or a navigation: no request').toEqual([]);
+  expect(plain.heard.map((h) => h.url), 'requests at http').toEqual([]);
+  expect(before.heard.map((h) => h.url), 'requests at https').toEqual([]);
+  expect(reached.flatMap((r) => r.requests), 'by a frame, a link or a navigation: no request').toEqual([]);
   expect(asked().filter((l) => /-let /.test(l)).map(kinds), 'let through: the picture alone').toEqual(['asked-3-let https/CONTROL.png']);
   expect(page.url().startsWith(MAPPER + '/')).toBe(true);
   expect(logLines(join(at.w.app.dataDir, 'opened.log')), 'nothing opened').toEqual([]);
+  // a script may be told of the shell's own answer, its 403
   if (alone) return;
   // and with both: no connection either, and each is refused where the page is told
   expect([plain.connected, before.connected], 'connections at http and at https').toEqual([0, 0]);
@@ -1731,6 +1733,61 @@ test('M2: a prefetch line of the mapper\'s page asks nothing of a web address', 
   plain.close();
   secure.close();
   expect({ http: plain.heard.map((h) => h.url), https: secure.heard.map((h) => h.url) }).toEqual({ http: [], https: [] });
+});
+
+/**
+ * WebView2 does not ask the shell about every request around a new window, refused as each is: one begun within a few
+ * ms of it goes unasked, and so does each prefetch line until the page is loaded again. There the page's policy
+ * stands alone, and beside it, in every tool's browser but the mapper's, the rule that finds no address.
+ */
+for (const [who, name] of [['mapper', 'the mapper'], ['little-lens', 'Little Lens']] as const) test(`M2: a fetch and a prefetch right after a new window, in ${name}`, async () => {
+  const at = await start(`m2-window-${who}`, { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await at.press(who);
+  const page = who === 'mapper' ? await mapperOn(at) : await at.lens();
+  await takeAnyCertificate(page);
+  const plain = await listener(false), secure = await listener(true);
+  for (const act of ['open', 'form', 'link', 'a link the person presses']) {
+    await page.reload();
+    await page.waitForLoadState();
+    const ask = async ({ act, sites }: { act: string; sites: string[] }) => {
+      const put = (tag: string, set: Record<string, string>) => { const x = document.createElement(tag); for (const [k, v] of Object.entries(set)) x.setAttribute(k, v); return document.body.appendChild(x); };
+      const to = sites[1] + '/?NEW';
+      if (act === 'open') window.open(to);
+      if (act === 'form') (put('form', { action: to, target: '_blank' }) as HTMLFormElement).submit();
+      if (act === 'link') (put('a', { href: to, target: '_blank' }) as HTMLAnchorElement).click();
+      for (const site of sites) {
+        fetch(`${site}/?FETCH`).catch(() => {});
+        const line = document.createElement('link');
+        line.rel = 'prefetch'; line.href = `${site}/?PREFETCH`;
+        document.head.appendChild(line);
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+    };
+    const a = { act, sites: [plain.site, secure.site] };
+    if (act !== 'a link the person presses') { await unpressed(page, ask, a); continue; }
+    // the two are asked for in the press's own turn, once the link's new window was
+    await page.evaluate(([to, sites]) => {
+      const x = document.body.appendChild(document.createElement('a'));
+      x.id = 'out'; x.href = to as string; x.target = '_blank'; x.textContent = 'out'; x.style.cssText = 'position:fixed;left:0;top:0;z-index:9999';
+      x.addEventListener('click', () => setTimeout(() => {
+        for (const site of sites as string[]) { fetch(`${site}/?FETCH`).catch(() => {}); const l = document.createElement('link'); l.rel = 'prefetch'; l.href = `${site}/?PREFETCH`; document.head.appendChild(l); }
+      }));
+    }, ['https://example.com/out', a.sites] as const);
+    await page.locator('#out').click();
+    await expect.poll(() => logLines(join(at.w.app.dataDir, 'opened.log')), { message: 'the control: a pressed link opens in the browser' }).toEqual(['https://example.com/out']);
+    await page.waitForTimeout(1000);
+  }
+  console.log(`M2, after a new window, ${name}: at http ${JSON.stringify(plain.heard)}, at https ${JSON.stringify(secure.heard)}; connections ${plain.connected} and ${secure.connected}`);
+  plain.close();
+  secure.close();
+  expect(plain.heard, 'at http').toEqual([]);
+  // the mapper's policy lets a picture come from an https address, and a prefetch line passes where any one kind may:
+  // it carries what a picture's request does, and names no page
+  const left = secure.heard.filter((h) => !(who === 'mapper' && h.url === '/?PREFETCH'));
+  expect(left, 'at https').toEqual([]);
+  for (const h of secure.heard) expect(h).toEqual({ url: '/?PREFETCH' });
+  if (who !== 'mapper') expect([plain.connected, secure.connected], 'and no connection').toEqual([0, 0]);
 });
 
 test('M2: a picture at an https address is shown in the mapper, its host told no page; in Little Lens it is not asked for', async () => {
@@ -1882,57 +1939,4 @@ test('M4 and M5: a picture out of the folder, its size as the browser shows it; 
   await mapperOn(at);
   expect(await page.evaluate(() => (window as any).given.world)).toBe(before);
   expect(await pictureOf(page, good.png)).toMatchObject({ state: 'ok', w: 40, h: 30 });
-});
-
-// PROBE, for one run of this branch: the build as it is. What leaves after a new window was asked for, and with what?
-for (const who of ['mapper', 'little-lens']) test(`PROBE: with the real policy, after a new window, ${who}`, async () => {
-  test.skip(!process.env.OW_TOOLS_PROBE, 'one run of the branch');
-  test.setTimeout(900_000);
-  const at = await start(`probe-${who}`, { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
-  await at.open('salt');
-  await at.press(who);
-  const page = who === 'mapper' ? await mapperOn(at) : await at.lens();
-  await takeAnyCertificate(page);
-  const heard: Array<{ url: string; headers: Record<string, unknown> }> = [];
-  const hear = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => {
-    heard.push({ url: req.url!, headers: req.headers });
-    res.writeHead(200, { 'Access-Control-Allow-Origin': '*', 'Set-Cookie': 'met=before; Secure; SameSite=None; Path=/' }).end('x');
-  };
-  const secure = createSecureServer(ownCertificate(), hear), plain = createServer(hear);
-  let connected = 0;
-  for (const s of [secure, plain]) { s.on('connection', () => { connected++; }); await new Promise<void>((r) => s.listen(0, '127.0.0.1', r)); }
-  const [https, http] = [secure, plain].map((s, i) => `${i ? 'http' : 'https'}://127.0.0.1:${(s.address() as { port: number }).port}`);
-  const count: Record<string, number> = {};
-  for (let round = 1; round <= 10; round++) for (const act of ['nothing', 'open', 'form', 'link', 'a link the person presses']) {
-    const from = heard.length;
-    await page.reload();
-    await sleep(1000);
-    if (act === 'a link the person presses') {
-      await page.evaluate((u) => { const x = document.body.appendChild(document.createElement('a')); x.id = 'out'; x.href = u; x.target = '_blank'; x.textContent = 'out'; x.style.cssText = 'position:fixed;left:0;top:0;z-index:9999'; }, https + '/?NEW');
-      await page.locator('#out').click();
-    }
-    await (act === 'a link the person presses' ? page.evaluate.bind(page) : (f: any, a: any) => unpressed(page, f, a))(async ({ https, http, act }: Record<string, string>) => {
-      if (act === 'open') window.open(https + '/?NEW');
-      if (act === 'form') { const f = document.body.appendChild(document.createElement('form')); f.action = https + '/?NEW'; f.target = '_blank'; f.submit(); f.remove(); }
-      if (act === 'link') { const x = document.body.appendChild(document.createElement('a')); x.href = https + '/?NEW'; x.target = '_blank'; x.click(); x.remove(); }
-      for (const site of [https, http]) {
-        void fetch(site + '/?FETCH').catch(() => {});
-        for (const n of ['', '-LATER']) {
-          const x = document.createElement('link'); x.rel = 'prefetch'; x.href = `${site}/?PREFETCH${n}`; document.head.appendChild(x);
-          await new Promise((r) => setTimeout(r, 300));
-        }
-      }
-      await new Promise((r) => setTimeout(r, 500));
-    }, { https, http, act });
-    for (const h of heard.slice(from)) { const k = `${act}: ${h.url} at ${String(h.headers.host).endsWith(https.split(':')[2]) ? 'https' : 'http'}`; count[k] = (count[k] ?? 0) + 1; }
-  }
-  const log = logLines(join(at.w.app.dataDir, 'navigation.log')).filter((l) => l.startsWith('asked-')).map((l) => l.replace(https, 'https').replace(http, 'http'));
-  const asked: Record<string, number> = {};
-  for (const l of log) asked[l] = (asked[l] ?? 0) + 1;
-  console.log(`PROBE real, ${who}, ten rounds of each act: heard ${JSON.stringify(count)}; ${connected} connections; the shell was asked ${JSON.stringify(asked)}`);
-  const first = heard.find((h) => h.url.startsWith('/?PREFETCH')), last = heard.filter((h) => h.url.startsWith('/?PREFETCH')).at(-1);
-  if (first) console.log(`PROBE real, ${who}, what a prefetch carries: the first ${JSON.stringify(first)}, the last ${JSON.stringify(last)}`);
-  await page.evaluate((u) => new Promise<void>((r) => { const i = new Image(); i.onload = i.onerror = () => r(); i.src = u; }), https + '/PICTURE.png');
-  console.log(`PROBE real, ${who}, what a picture carries: ${JSON.stringify(heard.find((h) => h.url === '/PICTURE.png') ?? 'nothing heard')}`);
-  for (const s of [secure, plain]) { s.close(); s.closeAllConnections(); }
 });
