@@ -344,6 +344,10 @@ test('general tab: a "Help and feedback" group, and the footer version opens the
   // The GitHub tracker link was replaced by Send feedback.
   await expect(page.locator('.atlas-settings a[href*="github.com/OnlyWorlds/feedback"]')).toHaveCount(0);
 
+  // written by the build (scripts/licenses.mjs), so here only the address is read
+  await expect(page.locator('.atlas-settings [data-link="licenses"]')).toHaveAttribute('href', 'licenses.txt');
+  await expect(page.locator('.atlas-settings [data-link="licenses-desktop"]')).toHaveCount(0);
+
   const version = page.locator('.atlas-settings-version [data-link="version-changelog"]');
   await expect(version).toHaveText(/^Atlas v\d/);
   await expect(version).toHaveAttribute('href', 'changelog.html');

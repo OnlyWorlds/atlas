@@ -13,6 +13,9 @@ export const NODE_VERSION = 'v26.14.0'; // Lithium, the LTS line current at 2026
 // win-x64/node.exe of NODE_VERSION, as https://nodejs.org/dist/v26.14.0/SHASUMS256.txt gives it
 // (read 2026-12-07); the bundle job's report names where it was read.
 export const NODE_SHA256 = '14c768f33959dd5678c37be4d8c31784f6821dedd3b7fe49831858d6d1345623';
+// LICENSE of the same tag in https://github.com/nodejs/node (read 2026-12-25), which the app's list of
+// licences carries whole (desktop/scripts/licenses.mjs); a new NODE_VERSION needs its own
+export const NODE_LICENSE_SHA256 = '8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c';
 const here = dirname(fileURLToPath(import.meta.url));
 export const CACHE_DIR = join(here, '..', 'out', 'node-cache', NODE_VERSION);
 
