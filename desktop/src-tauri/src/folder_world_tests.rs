@@ -1,7 +1,7 @@
 use super::*;
 use crate::links::tests::link_folder;
 #[cfg(windows)]
-use crate::links::tests::{asked_while, far_link, symlinked, FAR, FAR_BY_THE_SYSTEMS_WORDS};
+use crate::links::tests::{asked_another, asked_while, far_link, symlinked, FAR, FAR_BY_THE_SYSTEMS_WORDS};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::{Cell, RefCell};
 
@@ -409,7 +409,7 @@ fn a_link_to_another_computer_is_refused_and_never_asked_about() {
             }
             let (answer, asked) = asked_while(|| state(&d.place()));
             assert_eq!(answer["state"], if at == "world.json" { "gone" } else { "open" }, "{at}");
-            assert!(!asked.iter().any(|p| *p == d.at(at)), "{at} to {far}, by another: {by_another}: {asked:?}");
+            assert!(!asked_another(&asked, &d.at(at)), "{at} to {far}, by another: {by_another}: {asked:?}");
             assert!(!answer.to_string().contains("far"), "{at}: {answer}");
         }
     }
@@ -441,7 +441,7 @@ fn a_link_that_refuses_the_look_is_never_asked_about() {
         let ((said, files), asked) = asked_while(|| (state(&d.place()), paths(&d.place())));
         own(&["/remove:d", "*S-1-1-0"]);
         assert_eq!(refused, Err(std::io::ErrorKind::PermissionDenied), "the control: the look is refused here");
-        assert!(!asked.contains(&at), "{far}: {asked:?}");
+        assert!(!asked_another(&asked, &at), "{far}: {asked:?}");
         assert_eq!((said["unlisted"].clone(), files), (json!(["elements/map"]), vec!["elements/map/m.json".to_string(), "world.json".to_string()]));
     }
 }

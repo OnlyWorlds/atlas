@@ -69,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ids: [MT-rust-shut MT-rust-far MT-rust-raw MT-rust-walk LK-whole]
+        ids: [LK-resolve LK-entry LK-remove LK-whole LK-unread LK-show, LK-save LK-rooted LK-none-followed MT-rust-shut MT-rust-far MT-rust-raw MT-rust-walk, MT-rust TT-rust]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

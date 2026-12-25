@@ -281,7 +281,7 @@ fn a_link_that_leaves_media_is_not_followed() {
 #[cfg(windows)]
 #[test]
 fn a_picture_on_another_computer_is_refused_and_never_asked_about() {
-    use crate::links::tests::{asked_while, symlinked, FAR};
+    use crate::links::tests::{asked_another, asked_while, symlinked, FAR};
     for (at, folder) in [("media", true), ("media/a", true), ("media/a/default", true), ("media/a/default/m.meta.json", false), ("media/a/default/isles.png", false)] {
         let d = with_a_map("picture-far");
         let p = d.at(at);
@@ -291,7 +291,7 @@ fn a_picture_on_another_computer_is_refused_and_never_asked_about() {
         }
         let (said, asked) = asked_while(|| state(&d, "a"));
         assert_eq!(said, "refused", "{at}");
-        assert!(!asked.contains(&p), "{at}: {asked:?}");
+        assert!(!asked_another(&asked, &p), "{at}: {asked:?}");
     }
 }
 

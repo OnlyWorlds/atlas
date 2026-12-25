@@ -1218,6 +1218,7 @@ mod tests {
         f.mint(&e.grant, vec![(rel, GrantKind::File)]).remove(0)
     }
     /// Every command that takes a token, tried on one, by its name: what each answers.
+    #[cfg(windows)]
     fn commands_on(f: &Fs, t: &str) -> Vec<(&'static str, Result<(), &'static str>)> {
         let of = |r: FsResult<()>| r.map_err(|e| e.name);
         let many = |t: &str| {

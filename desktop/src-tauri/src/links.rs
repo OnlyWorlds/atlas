@@ -90,7 +90,7 @@ fn is_mapped(_letter: u8) -> bool {
 /// Any other answer is none, since a stick's plain file system knows no links and says so in words of its own.
 pub(crate) fn link_at(p: &Path) -> Result<Option<PathBuf>, Stopped> {
     #[cfg(test)]
-    tests::looked();
+    tests::looked(p);
     const HELD: i32 = 32;
     match fs::read_link(disk(p)) {
         Ok(to) => Ok(Some(to)),

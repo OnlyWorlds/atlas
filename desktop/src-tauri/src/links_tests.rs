@@ -24,8 +24,20 @@ pub(crate) fn looks_while<T>(f: impl FnOnce() -> T) -> (T, usize) {
     let out = f();
     (out, LOOKS.with(|l| l.get()))
 }
-pub(crate) fn looked() {
+pub(crate) fn looked(p: &Path) {
     LOOKS.with(|l| l.set(l.get() + 1));
+    // a look at a path on another computer connects to it as well as any asking does
+    if names_a_computer(p) {
+        asked(p);
+    }
+}
+fn names_a_computer(p: &Path) -> bool {
+    matches!(p.components().next(), Some(Component::Prefix(x)) if matches!(x.kind(), Prefix::UNC(..) | Prefix::VerbatimUNC(..)))
+}
+/// Whether another computer was asked, by the link at `link` or by a path on that computer.
+#[cfg(windows)]
+pub(crate) fn asked_another(asked: &[PathBuf], link: &Path) -> bool {
+    asked.iter().any(|p| p == link || names_a_computer(p))
 }
 
 /// A folder link that needs no right of its own: a junction on Windows, a symbolic link elsewhere.
@@ -164,6 +176,7 @@ impl Ear {
 }
 
 /// Whether `p` is opened whole, no link on it.
+#[cfg(windows)]
 pub(crate) fn is_opened_whole(p: &Path) -> bool {
     unlinked(p).is_some()
 }
