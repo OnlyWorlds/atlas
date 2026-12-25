@@ -5,6 +5,11 @@
 import { test, expect, type Page } from './engine';
 
 const TRIES = 10, BUSY_MS = 100;
+// How often a flick sets the map gliding is the machine's: on a slow one the hand is too slow in half the tries or more. So the
+// glide's run goes on until this many presses met a moving map, within a bound.
+const MOVING = 8, MOST_TRIES = 40;
+/** Did this press meet a map on the move (px a ms)? */
+const moved = (x: { went: number }) => x.went > 0.1;
 // The recorder writes at every move, and a hand that slow never sets the map gliding (Leaflet wants two moves within 50 ms).
 test.use({ trace: 'off' });
 
@@ -89,16 +94,20 @@ async function pressOnce(page: Page, hand: Hand, n: number, flick: boolean): Pro
 
 for (const by of ['mouse', 'finger'] as const) {
   test(`a pin pressed in the glide is the pin that opens, by a ${by}`, async ({ browser }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     const context = await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: by === 'finger' });
     const page = await context.newPage();
     await field(page);
     const hand = by === 'mouse' ? mouse(page) : await finger(page);
-    const run = async (flick: boolean) => { const out = []; for (let n = 0; n < TRIES; n++) out.push(await pressOnce(page, hand, n, flick)); return out; };
+    const run = async (flick: boolean) => {
+      const out: Awaited<ReturnType<typeof pressOnce>>[] = [];
+      while (flick ? out.length < MOST_TRIES && out.filter(moved).length < MOVING : out.length < TRIES) out.push(await pressOnce(page, hand, out.length, flick));
+      return out;
+    };
     const rest = await run(false), glide = await run(true);
-    const right = (xs: typeof rest) => xs.filter(x => x.got === x.meant).length, moving = glide.filter(x => x.went > 0.1);
+    const right = (xs: typeof rest) => xs.filter(x => x.got === x.meant).length, moving = glide.filter(moved);
     console.log(`GLIDE ${by}: at rest ${right(rest)} of ${rest.length}; in the glide ${right(moving)} of ${moving.length}, another ${moving.filter(x => x.got && x.got !== x.meant).length}; px a ms ${moving.map(x => x.went.toFixed(2)).join(' ')}`);
-    console.log(`GLIDE ${by} wrong: ${JSON.stringify([...rest.filter(x => x.got !== x.meant).map(x => ['rest', rest.indexOf(x), x]), ...glide.filter(x => x.got !== x.meant || x.went <= 0.1).map(x => ['glide', glide.indexOf(x), x])])}`);
+    console.log(`GLIDE ${by} wrong: ${JSON.stringify([...rest.filter(x => x.got !== x.meant).map(x => ['rest', rest.indexOf(x), x]), ...glide.filter(x => x.got !== x.meant || !moved(x)).map(x => ['glide', glide.indexOf(x), x])])}`);
     expect(right(rest), 'at rest').toBe(rest.length);
     expect(moving.length, 'the map did glide').toBeGreaterThanOrEqual(6);
     expect(right(moving), 'in the glide').toBeGreaterThanOrEqual(moving.length - 1);
