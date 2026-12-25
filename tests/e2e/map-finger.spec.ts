@@ -71,7 +71,7 @@ test('a pin held until its ring shows goes with the finger, and the map stays', 
   await expect.poll(() => pins(page)).not.toEqual(were);
   expect(await mapY(page)).toBe(from);
   const now = await pins(page);
-  expect(now.map((p: number[]) => p[0])).toEqual(were.map((p: number[]) => p[0]));
+  for (const [i, p] of now.entries()) expect(Math.abs(p[0] - were[i][0])).toBeLessThanOrEqual(2); // straight up, to a rounding
   // The next swipe is the map's again, and the pin stays where it was put.
   const [x2, y2] = await pin(page);
   await hand.down(x2, y2); await hand.slide(x2, y2, 100); await hand.up();

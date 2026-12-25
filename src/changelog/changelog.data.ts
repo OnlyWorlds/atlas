@@ -67,6 +67,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['maps', 'fix'],
       },
       {
+        id: 'pin-pressed-in-the-glide',
+        title: 'A pin pressed while the map still glides is the pin that opens',
+        body: 'Flick a map and press a pin before it has come to rest, and on a busy page its neighbour could open. The press counts where your finger or the mouse came down now.',
+        tags: ['maps', 'fix'],
+      },
+      {
         id: 'located-here-first',
         title: 'Who is at a Location stands at the top of its page',
         body: 'Open a house, and the Characters, Creatures and Objects that are there come before its fields. They stood at the foot, below every empty field. A city shows its first twelve names and the rest at a press.',
