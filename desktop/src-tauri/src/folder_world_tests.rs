@@ -331,6 +331,99 @@ fn a_linked_spatial_follows_the_rule_for_elements() {
     assert_eq!(paths(&d.place()), ["spatial/pin/p.json", "world.json"]);
 }
 
+/// A folder nobody may look into, until this is dropped: Windows' own refusal, for whoever runs the test. `whole`:
+/// not even where it leads can be asked; else only its listing is refused.
+struct Shut(PathBuf);
+impl Shut {
+    fn new(at: PathBuf, whole: bool) -> Shut {
+        #[cfg(windows)]
+        Shut::icacls(&at, &["/deny", if whole { "*S-1-1-0:(F)" } else { "*S-1-1-0:(RD)" }]);
+        #[cfg(not(windows))]
+        {
+            let _ = whole;
+            fs::set_permissions(&at, std::os::unix::fs::PermissionsExt::from_mode(0)).unwrap();
+        }
+        let shut = Shut(at);
+        let e = fs::read_dir(&shut.0).expect_err("the control: the folder is refused here");
+        assert_eq!(e.kind(), std::io::ErrorKind::PermissionDenied);
+        shut
+    }
+    #[cfg(windows)]
+    fn icacls(at: &Path, how: &[&str]) {
+        let plain = at.to_string_lossy().trim_start_matches(r"\\?\").to_string();
+        let out = std::process::Command::new("icacls").arg(plain).args(how).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+}
+impl Drop for Shut {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        Shut::icacls(&self.0, &["/remove:d", "*S-1-1-0"]);
+        #[cfg(not(windows))]
+        let _ = fs::set_permissions(&self.0, std::os::unix::fs::PermissionsExt::from_mode(0o755));
+    }
+}
+
+/// A folder that is there and cannot be listed is named, and all else comes; once it can be, it is as it was. One
+/// that is not there, or that a link of the folder's is refused for, is never named.
+#[test]
+fn a_folder_that_cannot_be_listed_is_named_and_one_that_is_not_there_is_not() {
+    let out = Folder::new("unlisted-out");
+    out.put("s.json", "SECRET-OUTSIDE");
+    let d = Folder::new("unlisted");
+    d.put("world.json", "{}").put("elements/character/a.json", ELEMENT).put("elements/location/deep/er/l.json", ELEMENT).put("spatial/pin/p.json", ELEMENT).put("spatial/other/x.json", "x").put("elements/notes/n.txt", "x");
+    link_folder(&d.at("elements/away"), &out.0);
+    let unlisted = || state(&d.place()).get("unlisted").cloned();
+    let whole = (paths(&d.place()), stamp_of(&d.place()));
+    assert_eq!(unlisted(), None, "nothing to name");
+    {
+        let _shut = [Shut::new(d.at("elements/character"), false), Shut::new(d.at("elements/location/deep"), false), Shut::new(d.at("spatial/pin"), false), Shut::new(d.at("spatial/other"), false)];
+        let from = std::time::Instant::now();
+        assert_eq!(unlisted(), Some(json!(["elements/character", "elements/location/deep", "spatial/pin"])));
+        assert!(from.elapsed() >= AGAIN_AFTER && from.elapsed() < AGAIN_AFTER * 10, "one wait for all of them");
+        assert_eq!(paths(&d.place()), ["world.json"]);
+        assert_eq!(state(&d.place())["stamp"], stamp_of(&d.place())["stamp"], "the look and the answer agree");
+        assert_ne!(stamp_of(&d.place()), whole.1);
+    }
+    assert_eq!((paths(&d.place()), stamp_of(&d.place()), unlisted()), (whole.0, whole.1, None), "as it was");
+    // the layout itself, its listing refused and then even the question where it leads
+    for (at, all) in [("elements", false), ("elements", true), ("spatial", true)] {
+        let _shut = Shut::new(d.at(at), all && cfg!(windows));
+        assert_eq!(unlisted(), Some(json!([at])), "{at}, {all}");
+        assert!(paths(&d.place()).iter().all(|p| !p.starts_with(at)) && paths(&d.place()).len() > 1, "the other still comes");
+    }
+    // a file by a folder's name is no folder
+    let e = Folder::new("unlisted-file");
+    e.put("world.json", "{}").put("elements", "x");
+    assert_eq!(state(&e.place()).get("unlisted"), None);
+}
+
+/// It could not be listed; and a minute later it is deleted. The files are the same, none of its, and the answer is not.
+#[test]
+fn a_folder_deleted_after_it_could_not_be_listed_is_another_answer() {
+    let d = Folder::new("unlisted-then-gone");
+    d.put("world.json", "{}").put("spatial/map/m.json", ELEMENT).put("spatial/pin/p.json", ELEMENT);
+    let (unlisted, files) = {
+        let _shut = Shut::new(d.at("spatial/pin"), false);
+        (stamp_of(&d.place()), paths(&d.place()))
+    };
+    fs::remove_file(d.at("spatial/pin/p.json")).unwrap();
+    fs::remove_dir(d.at("spatial/pin")).unwrap();
+    assert_eq!(paths(&d.place()), files, "the same files");
+    assert_ne!(stamp_of(&d.place()), unlisted, "and another stamp, so the tool looks again");
+}
+
+/// Refused at the first look and listed at the second: nothing is named, and its files come.
+#[test]
+fn a_folder_refused_for_a_moment_is_listed_at_the_second_try() {
+    let d = Folder::new("unlisted-moment");
+    d.put("world.json", "{}").put("elements/character/a.json", ELEMENT);
+    let shut = Shut::new(d.at("elements/character"), false);
+    when_waited(move || drop(shut));
+    let (head, files) = open(&answer(&d.place()));
+    assert_eq!((head.get("unlisted"), files.len()), (None, 2));
+}
+
 /// Windows connects to the computer a link names when it is asked where the link leads: so it is not asked.
 #[cfg(windows)]
 #[test]
@@ -368,11 +461,11 @@ fn an_entry_that_is_no_link_is_looked_at_once() {
     let d = Folder::new("looks");
     d.put("elements/a/deep/er/e.json", ELEMENT);
     let at = d.at("elements/a/deep/er/e.json");
-    assert_eq!(looks_while(|| leads_to(&d.0, &at)), (Some(at.clone()), 1));
+    assert_eq!(looks_while(|| leads_to(&d.0, &at)), (Ok(at.clone()), 1));
     // the control: from a real link the road is walked, part after part, and followed
     link_folder(&d.at("elements/near"), &d.at("elements/a"));
     let (to, looks) = looks_while(|| leads_to(&d.0, &d.at("elements/near")));
-    assert!(to == Some(d.at("elements/a")) && looks > 3, "{to:?} after {looks} looks");
+    assert!(to == Ok(d.at("elements/a")) && looks > 3, "{to:?} after {looks} looks");
 }
 
 #[cfg(windows)]

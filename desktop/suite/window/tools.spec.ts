@@ -2301,6 +2301,51 @@ test('M10: a folder of 2,500 files under spatial/ opens in the mapper; its times
   expect(files(), 'no file moved or added').toBe(MAPS + ZONES + MARKERS + PINS);
 });
 
+test('a folder that cannot be listed: the mapper keeps what it had, or says so where it had nothing; listed again, everything is there', async () => {
+  const at = await start('unlisted', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  await inAtlas(at, [{ name: 'Harbour', fields: { width: 400, height: 300 }, pins: [[100, 75]] }, { name: 'Marsh', fields: { width: 400, height: 300 } }]);
+  const page = await mapperOn(at);
+  const maps = page.locator('[data-map]');
+  await expect(maps).toHaveCount(2);
+  const reads = async () => (await panelState(at.w.chrome)).reads as number;
+  /** The tab left and pressed again, and the tool's next reading waited for. */
+  const again = async (message: string) => {
+    const was = await reads();
+    await at.press('atlas');
+    await isShown(at, 'atlas');
+    await at.press('mapper');
+    await expect.poll(reads, { timeout: 5000, message }).toBeGreaterThan(was);
+    await page.waitForTimeout(700);
+  };
+  const folder = join(at.home, 'salt', 'elements', 'map');
+  const icacls = (...how: string[]) => { const r = spawnSync('icacls', [folder, ...how], { encoding: 'utf8', windowsHide: true }); expect(r.status, r.stdout + r.stderr).toBe(0); };
+  icacls('/deny', '*S-1-1-0:(RD)');
+  try {
+    expect(() => readdirSync(folder), 'the control: the disk refuses it, to this account too').toThrow(/EPERM|EACCES/);
+    await again('read at the next look');
+    expect(await page.evaluate(async () => (await (window as any).owHost.world()).unlisted)).toEqual(['elements/map']);
+    await expect(maps, 'both Maps are kept').toHaveCount(2);
+    console.log(`unlisted, with the Maps read before: ${(await words(page)).slice(0, 400)}`);
+    await again('nothing changed, and the answer was short: read again');
+    await expect(maps).toHaveCount(2);
+    // a first reading, with nothing kept
+    await page.reload();
+    await expect(page.locator('.world-name')).toHaveText('Saltmere Isles');
+    await expect.poll(() => words(page)).toContain('1 folder could not be read.');
+    expect(await words(page)).toContain('No maps in what could be read.');
+    await expect(maps).toHaveCount(0);
+    console.log(`unlisted, at a first reading: ${(await words(page)).slice(0, 400)}`);
+    await at.press('little-lens');
+    const lens = await at.lens();
+    await expect(worldName(lens), 'Little Lens opens as before').toHaveText('Saltmere Isles');
+    expect((await counted(lens)).all).toBe(ELEMENTS.length);
+  } finally { icacls('/remove:d', '*S-1-1-0'); }
+  await at.press('mapper');
+  await expect(maps, 'listed again, all is there').toHaveCount(2, { timeout: 5000 });
+  expect(await words(page)).not.toContain('could not be read');
+});
+
 test('pictures of the mapper\'s tab as a person sees it (OW_SUITE_PICTURES names the folder they go to)', async () => {
   const to = process.env.OW_SUITE_PICTURES;
   test.skip(!to || !VISIBLE, 'OW_SUITE_PICTURES names no folder, or the window is not shown');

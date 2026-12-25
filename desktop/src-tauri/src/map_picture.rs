@@ -62,7 +62,7 @@ fn map_of(w: &World, id: &str) -> Option<String> {
     // a file that is empty or held for a moment is waited for once, not each of many that stay so
     let mut waited = false;
     // `list` answers by path in this very order: `elements/` sorts before `spatial/`, and UTF-8 as code points do
-    for f in list(w)? {
+    for f in list(w)?.files {
         let Some(folder) = type_folder(&f.path) else { continue };
         let had = match read(&f.disk) {
             Read::Bytes(b) if !b.is_empty() => Read::Bytes(b),
@@ -106,7 +106,7 @@ fn media_file(w: &World, id: &str) -> Result<Vec<u8>, &'static str> {
     }
     let folder = fs::canonicalize(&w.folder).map_err(|_| GONE)?;
     fs::symlink_metadata(folder.join("media")).map_err(|_| GONE)?;
-    let media = part(&folder, "media").ok_or(REFUSED)?;
+    let media = part(&folder, "media").map_err(|_| REFUSED)?;
     let mut leads_out = false;
     for element in folders(w, &media, &media, &mut leads_out) {
         for of in folders(w, &media, &element, &mut leads_out) {
@@ -144,9 +144,9 @@ fn folders(w: &World, media: &Path, dir: &Path, leads_out: &mut bool) -> Vec<Pat
     for d in all {
         let Ok(m) = d.metadata() else { continue };
         match inside(w, media, d.path(), m) {
-            Some((p, m)) if m.is_dir() => out.push(p),
-            Some(_) => {}
-            None => *leads_out = true,
+            Ok((p, m)) if m.is_dir() => out.push(p),
+            Ok(_) => {}
+            Err(_) => *leads_out = true,
         }
     }
     out
@@ -156,7 +156,7 @@ fn folders(w: &World, media: &Path, dir: &Path, leads_out: &mut bool) -> Vec<Pat
 fn file_in(w: &World, media: &Path, p: PathBuf) -> Result<PathBuf, &'static str> {
     let m = fs::symlink_metadata(&p).map_err(|_| GONE)?;
     match inside(w, media, p, m) {
-        Some((p, m)) if m.is_file() => Ok(p),
+        Ok((p, m)) if m.is_file() => Ok(p),
         _ => Err(REFUSED),
     }
 }

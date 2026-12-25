@@ -141,18 +141,36 @@ fn past_a_link(p: &Path) -> Option<(PathBuf, PathBuf)> {
     None
 }
 
+/// Why a place is not handed on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Not {
+    /// Nothing is there.
+    There,
+    /// It leads where this answer never goes: out of the folder, to a part kept back, to another computer.
+    Allowed,
+    /// It is there, or may be, and the disk refuses it now.
+    Reached,
+}
+impl From<std::io::Error> for Not {
+    fn from(e: std::io::Error) -> Not {
+        // Rust calls a computer or a share that does not answer not found as well: that says nothing of the place itself
+        let gone = if cfg!(windows) { matches!(e.raw_os_error(), Some(2 | 3)) } else { e.kind() == std::io::ErrorKind::NotFound };
+        if gone { Not::There } else { Not::Reached }
+    }
+}
+
 /// Where a path leads, asked of Windows.
-fn asked(p: &Path) -> Option<PathBuf> {
+fn asked(p: &Path) -> Result<PathBuf, Not> {
     #[cfg(test)]
     tests::asked(p);
-    fs::canonicalize(p).ok()
+    Ok(fs::canonicalize(p)?)
 }
 
 /// Where `p`, a name in a folder that is known by its own place on disk, leads on this computer, or on the one `home`
-/// lies on; none when it leads nowhere, or to another.
+/// lies on; or why it does not: nothing is there, it leads to another, or the disk refuses it.
 /// Windows connects to the computer a link names as soon as it is asked where the link leads, and may offer it the
 /// person's sign-in. So each link of the road is read for its own words first, and one to another computer ends it.
-fn leads_to(home: &Path, p: &Path) -> Option<PathBuf> {
+fn leads_to(home: &Path, p: &Path) -> Result<PathBuf, Not> {
     // no link stands before `p` itself, so one look at it tells whether there is a road to walk: a cloud drive marks
     // each of its files as a link is marked, and a road walked for each makes a listing of thousands take seconds
     if link_at(p).is_none() {
@@ -162,30 +180,35 @@ fn leads_to(home: &Path, p: &Path) -> Option<PathBuf> {
     for _ in 0..MOST_LINKS {
         let Some((says, next)) = past_a_link(&road) else { return asked(p) };
         if in_the_systems_words(&says) || on_another_computer(home, &next) {
-            return None;
+            return Err(Not::Allowed);
         }
         road = next;
     }
-    None
+    Err(Not::Allowed)
 }
 
 /// Where one of the world's own folders is on disk. A link is followed to a place inside the world's folder
 /// that is not another of them.
-pub(crate) fn part(folder: &Path, own: &str) -> Option<PathBuf> {
-    leads_to(folder, &folder.join(own)).filter(|p| plainly_inside(folder, p) && p != folder && !in_another_part(folder, p, own))
+pub(crate) fn part(folder: &Path, own: &str) -> Result<PathBuf, Not> {
+    let p = leads_to(folder, &folder.join(own))?;
+    let ours = plainly_inside(folder, &p) && p != folder && !in_another_part(folder, &p, own);
+    if ours { Ok(p) } else { Err(Not::Allowed) }
 }
 
-/// An entry of a folder under `root`, `m` its own metadata: where it is on disk, and what is there. None for a
-/// link that leads out of `root` (one to another computer is not asked where), and for anything of the app's own.
-pub(crate) fn inside(w: &World, root: &Path, p: PathBuf, m: fs::Metadata) -> Option<(PathBuf, fs::Metadata)> {
+/// An entry of a folder under `root`, `m` its own metadata: where it is on disk, and what is there. Not allowed: a
+/// link that leads out of `root` (one to another computer is not asked where), and anything of the app's own.
+pub(crate) fn inside(w: &World, root: &Path, p: PathBuf, m: fs::Metadata) -> Result<(PathBuf, fs::Metadata), Not> {
     let (disk, m) = if is_link(&m) {
-        let to = leads_to(root, &p).filter(|to| plainly_inside(root, to))?;
-        let there = fs::metadata(&to).ok()?;
+        let to = leads_to(root, &p)?;
+        if !plainly_inside(root, &to) {
+            return Err(Not::Allowed);
+        }
+        let there = fs::metadata(&to)?;
         (to, there)
     } else {
         (p, m)
     };
-    (!w.guard.touches_app(&disk)).then_some((disk, m))
+    if w.guard.touches_app(&disk) { Err(Not::Allowed) } else { Ok((disk, m)) }
 }
 
 /// Whether the folder `name` of `at` is gone into: under `spatial/` its four alone.
@@ -195,7 +218,7 @@ fn goes_into(at: &str, name: &str) -> bool {
 
 /// Whether a path leads nowhere but to itself, in whatever case the disk spells it.
 fn leads_to_itself(p: &Path) -> bool {
-    leads_to(p, p).is_some_and(|to| within(&to, p) && within(p, &to))
+    leads_to(p, p).is_ok_and(|to| within(&to, p) && within(p, &to))
 }
 
 /// `world.json`'s own metadata; none when it is not a file of this folder. A cloud drive marks the files
@@ -214,30 +237,82 @@ fn world_file(world: &Path) -> Option<fs::Metadata> {
     m.is_file().then_some(m)
 }
 
-/// The files a tool is given, sorted by path; `None` when the folder cannot be reached or holds no
-/// `world.json`. A link is followed only to what this answer could hold anyway: `elements` and `spatial` to
+/// What a folder world is made of on disk now.
+pub(crate) struct Listing {
+    /// Sorted by path.
+    pub files: Vec<Listed>,
+    /// The folders that are there and could not be listed, or not whole, sorted; each stands for all that lies
+    /// under it. So a tool can tell a file that is gone from one nobody could look for.
+    unlisted: Vec<String>,
+}
+
+/// The files a tool is given, and what of the folder could not be listed at a second try either; `None` when the
+/// folder cannot be reached or holds no `world.json`. A link is followed only to what this answer could hold anyway: `elements` and `spatial` to
 /// a place inside the world's folder that is none of its other own folders, anything under them to a place
 /// inside the same one, `world.json` never. So no link hands on another folder's file, nor one of this
 /// folder's own that is left out by name.
-pub(crate) fn list(w: &World) -> Option<Vec<Listed>> {
+pub(crate) fn list(w: &World) -> Option<Listing> {
+    let once = list_once(w)?;
+    if once.unlisted.is_empty() {
+        return Some(once);
+    }
+    wait();
+    list_once(w)
+}
+
+fn list_once(w: &World) -> Option<Listing> {
     let folder = fs::canonicalize(&w.folder).ok()?;
     let world = folder.join("world.json");
     let m = world_file(&world)?;
     let mut out = vec![listed("world.json".into(), world, &m)];
+    let mut unlisted = std::collections::BTreeSet::new();
     // each folder once, by its place on disk: a link back up the tree would never end
     let mut seen = HashSet::new();
     for layout in LAYOUTS {
-        let Some(root) = part(&folder, layout).filter(|r| seen.insert(r.clone())) else { continue };
+        let root = match part(&folder, layout) {
+            // a file of that name is no folder of the world's
+            Ok(r) if !fs::metadata(&r).is_ok_and(|m| m.is_file()) && seen.insert(r.clone()) => r,
+            Err(Not::Reached) => {
+                unlisted.insert(layout.to_string());
+                continue;
+            }
+            _ => continue,
+        };
         let mut stack = vec![(root.clone(), layout.to_string())];
         while let Some((dir, at)) = stack.pop() {
-            let Ok(rd) = fs::read_dir(&dir) else { continue };
-            for de in rd.flatten() {
-                let name = de.file_name().to_string_lossy().to_string();
-                if name.starts_with('.') || is_staging_name(&name) {
+            let rd = match fs::read_dir(&dir) {
+                Ok(rd) => rd,
+                Err(e) => {
+                    if Not::from(e) == Not::Reached {
+                        unlisted.insert(at);
+                    }
                     continue;
                 }
-                let Ok(m) = de.metadata() else { continue };
-                let Some((disk, m)) = inside(w, &root, de.path(), m) else { continue };
+            };
+            for de in rd {
+                // broken off: Windows gives the same refusal at each further asking, so it ends here; what was listed
+                // still counts
+                let Ok(de) = de else {
+                    unlisted.insert(at.clone());
+                    break;
+                };
+                let name = de.file_name().to_string_lossy().to_string();
+                if name.starts_with('.') || is_staging_name(&name) || (at == "spatial" && !goes_into(&at, &name)) {
+                    continue;
+                }
+                let own = de.metadata().map_err(Not::from);
+                if own.as_ref().is_ok_and(|m| m.is_file()) && !name.ends_with(".json") {
+                    continue;
+                }
+                let (disk, m) = match own.and_then(|m| inside(w, &root, de.path(), m)) {
+                    Ok(there) => there,
+                    // there, and nobody can look at it: a file or a folder of this one's is missing
+                    Err(Not::Reached) => {
+                        unlisted.insert(at.clone());
+                        continue;
+                    }
+                    Err(_) => continue,
+                };
                 let path = format!("{at}/{name}");
                 if m.is_dir() {
                     if goes_into(&at, &name) && seen.insert(disk.clone()) {
@@ -250,16 +325,20 @@ pub(crate) fn list(w: &World) -> Option<Vec<Listed>> {
         }
     }
     out.sort_by(|a, b| a.path.cmp(&b.path));
-    Some(out)
+    Some(Listing { files: out, unlisted: unlisted.into_iter().collect() })
 }
 
-/// Made from the listing alone: each file's path, size and last-changed time.
-fn stamp(files: &[Listed]) -> String {
+/// Made from the listing alone: each file's path, size and last-changed time, and the folders that could not be
+/// listed: one of those that is deleted later leaves the same files, and is another answer.
+fn stamp(of: &Listing) -> String {
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    for f in files {
+    for f in &of.files {
         (&f.path, f.size, f.changed).hash(&mut h);
     }
-    format!("{:016x}-{}", h.finish(), files.len())
+    for folder in &of.unlisted {
+        ("unlisted", folder).hash(&mut h);
+    }
+    format!("{:016x}-{}", h.finish(), of.files.len())
 }
 
 pub(crate) enum Read {
@@ -425,7 +504,8 @@ impl Pack {
 }
 
 /// `tool_world`'s answer, framed as `fs_read` frames its own: a header of JSON, then the bytes the
-/// header's offsets name. A file another program holds is named with no bytes, so the tool can count it.
+/// header's offsets name. A file another program holds is named with no bytes, so the tool can count it; a folder
+/// that could not be listed is named in `unlisted`, which is there only then.
 pub fn answer(place: &Place) -> Vec<u8> {
     answer_with(place, |_| {})
 }
@@ -446,14 +526,14 @@ fn answer_with(place: &Place, mut at: impl FnMut(Moment)) -> Vec<u8> {
         Place::Gone => return only("gone"),
         Place::At(w) => w,
     };
-    let Some(files) = list(w) else { return only("gone") };
+    let Some(listing) = list(w) else { return only("gone") };
     // before the first byte is read: a save that lands during the read leaves an older stamp here, so
     // the next look finds another
-    let stamp = stamp(&files);
+    let stamp = stamp(&listing);
     at(Moment::Listed);
     let mut pack = Pack::default();
     let mut again = vec![];
-    for f in &files {
+    for f in &listing.files {
         if f.path == "world.json" {
             let clean = match settled(&f.disk) {
                 Read::Bytes(b) => without_api(&b),
@@ -480,7 +560,10 @@ fn answer_with(place: &Place, mut at: impl FnMut(Moment)) -> Vec<u8> {
             _ => {}
         }
     }
-    let head = json!({ "state": "open", "world": w.world, "name": w.name, "stamp": stamp, "files": pack.heads });
+    let mut head = json!({ "state": "open", "world": w.world, "name": w.name, "stamp": stamp, "files": pack.heads });
+    if !listing.unlisted.is_empty() {
+        head["unlisted"] = json!(listing.unlisted);
+    }
     frame(&serde_json::to_vec(&head).unwrap(), &pack.body)
 }
 
@@ -491,9 +574,9 @@ pub fn stamp_of(place: &Place) -> Value {
         Place::Gone => return json!({ "state": "gone" }),
         Place::At(w) => w,
     };
-    let Some(files) = list(w) else { return json!({ "state": "gone" }) };
-    match files.iter().find(|f| f.path == "world.json").map(|f| settled(&f.disk)) {
-        Some(Read::Bytes(b)) if without_api(&b).is_some() => json!({ "state": "open", "world": w.world, "stamp": stamp(&files) }),
+    let Some(listing) = list(w) else { return json!({ "state": "gone" }) };
+    match listing.files.iter().find(|f| f.path == "world.json").map(|f| settled(&f.disk)) {
+        Some(Read::Bytes(b)) if without_api(&b).is_some() => json!({ "state": "open", "world": w.world, "stamp": stamp(&listing) }),
         Some(Read::Left) | None => json!({ "state": "gone" }),
         _ => json!({ "state": "unreadable" }),
     }
