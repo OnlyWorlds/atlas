@@ -9,13 +9,14 @@
 // depends on. A crate with no text stops the build and is named (CRATE_TEXTS holds the answer).
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checked, licenceFiles, mitText, packagesOf, renderLicenses } from '../../scripts/licenses.mjs';
 import { CACHE_DIR, NODE_LICENSE_SHA256, NODE_VERSION } from '../service/scripts/fetch-node.mjs';
 
-const DESKTOP = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const here = dirname(fileURLToPath(import.meta.url));
+const DESKTOP = resolve(here, '..');
 export const DESKTOP_LICENSES = 'licenses-desktop.txt';
 
 const BSD3_MICROSOFT = `Copyright (C) Microsoft Corporation. All rights reserved.
@@ -74,8 +75,18 @@ export const CRATE_TEXTS = {
   'webview2-com-sys': { text: `${WEBVIEW2}\n[Microsoft's WebView2 loader, which this crate carries]\n\n${BSD3_MICROSOFT}` },
 };
 
-/** Crates of the standard library's list that no build of this app holds (other systems), listed there with no text. */
-const STD_ELSEWHERE = new Set(['fortanix-sgx-abi', 'vex-sdk']);
+const kept = (file) => readFileSync(join(here, 'licenses', file), 'utf8');
+/**
+ * What the toolchain's own notices leave out of the standard library (rust 1.101.0, read 2026-12-25):
+ * the files in desktop/scripts/licenses/, from https://github.com/gimli-rs/addr2line (LICENSE-MIT) and
+ * from https://github.com/rust-lang/rust/tree/1.101.0/library/compiler-builtins (LICENSE.txt).
+ */
+export const STD_TEXTS = {
+  addr2line: { license: 'Apache-2.0 OR MIT', source: 'https://crates.io/crates/addr2line', text: kept('addr2line.txt') },
+  compiler_builtins: { license: 'MIT AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0)', source: 'https://github.com/rust-lang/rust/tree/main/library/compiler-builtins', text: kept('compiler-builtins.txt') },
+};
+/** The standard library's own crates, under the licence it has itself. */
+const STD_OWN = /^(alloc|core|std|std_detect|panic_abort|panic_unwind|proc_macro|profiler_builtins|sysroot|test|unwind|rustc_std_workspace_\w+)$/;
 
 function out(cmd, args) {
   const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
@@ -124,9 +135,11 @@ const plain = (html) => html.replace(/<[^>]*>/g, '').replace(/&#(\d+);/g, (_, n)
 
 /**
  * Rust's standard library, which every Rust program holds: the notices the toolchain ships for it
- * (share/doc/rust/COPYRIGHT-library.html), its own part and each crate inside it.
+ * (share/doc/rust/COPYRIGHT-library.html), its own part and each crate inside it. That page lists the
+ * crates of every system and of the library's own tests; `held` names the ones compiled into the
+ * library for this system (its .rlib files), and each of those must have its text.
  */
-export function standardLibrary(html, licence, version) {
+export function standardLibrary(html, licence, version, held) {
   const [inTree, outOfTree] = html.split('<h2 id="out-of-tree-dependencies">');
   const own = inTree.split('<h2 id="in-tree-files">')[1];
   if (!outOfTree || !own) throw new Error('licences: the notices of Rust\'s standard library have another shape than the one read here.');
@@ -135,14 +148,20 @@ export function standardLibrary(html, licence, version) {
   const std = checked({ name: "Rust's standard library", version, license: 'MIT OR Apache-2.0', source, files: [
     { file: 'COPYRIGHT', text: notices }, ...['MIT', 'BSD-2-Clause', 'Unicode-3.0'].map((n) => ({ file: n, text: licence(n).replace(/\r\n/g, '\n').trim() })),
   ] });
-  const inside = outOfTree.split('<h3>').slice(1).map((part) => {
+  const listed = outOfTree.split('<h3>').slice(1).map((part) => {
     const [, name, v] = /^\S+ (.+?)-(\d+\.\d+\.\d+[^<]*)<\/h3>/.exec(part) ?? [];
     if (!name) throw new Error(`licences: a crate of Rust's standard library could not be read: ${part.slice(0, 80)}`);
     const license = plain(/<b>License:<\/b>([^\n]*)/.exec(part)?.[1] ?? '').trim();
     const files = [...part.matchAll(/<summary><code>([^<]*)<\/code><\/summary>\s*<pre>([\s\S]*?)<\/pre>/g)].map((m) => ({ file: plain(m[1]), text: plain(m[2]).split('\n').map((l) => l.trimEnd()).join('\n').replace(/^\n+|\n+$/g, '') }));
     return { name, version: v, license, source: `https://crates.io/crates/${name}/${v}`, files: chosenFiles(license, files) };
-  }).filter((p) => p.files.length || !STD_ELSEWHERE.has(p.name)).map(checked);
-  return [std, ...inside];
+  });
+  const inside = [...held].filter((crate) => !STD_OWN.test(crate)).flatMap((crate) => {
+    const found = listed.filter((p) => p.name.replaceAll('-', '_') === crate);
+    if (found.length) return found;
+    const t = STD_TEXTS[crate];
+    return [{ name: crate, version: '', license: t?.license ?? '', source: t?.source ?? source, files: t ? [{ file: 'LICENSE', text: t.text.trim() }] : [] }];
+  });
+  return [std, ...inside.map(checked)];
 }
 
 /** Node's own licence file, which names all that is inside node.exe: fetched once for its version, and held to a kept hash. */
@@ -167,10 +186,13 @@ export async function writeDesktopLicenses(webDir) {
   const windows = process.platform === 'win32';
   const triple = /^host: (.+)$/m.exec(out('rustc', ['-vV']))[1].trim();
   const crates = (dir) => cratesOf(JSON.parse(out('cargo', ['metadata', '--locked', '--format-version', '1', '--filter-platform', triple, '--manifest-path', join(DESKTOP, dir, 'Cargo.toml')])));
-  const doc = join(out('rustc', ['--print', 'sysroot']).trim(), 'share', 'doc', 'rust');
+  const sysroot = out('rustc', ['--print', 'sysroot']).trim();
+  const doc = join(sysroot, 'share', 'doc', 'rust');
+  const held = new Set(readdirSync(join(sysroot, 'lib', 'rustlib', triple, 'lib')).flatMap((f) => /^lib(\w+)-[0-9a-f]+\.rlib$/.exec(f)?.[1] ?? []));
+  if (!held.has('std')) throw new Error(`licences: no standard library for ${triple} in ${sysroot}`);
   const packages = [
     ...crates('src-tauri'),
-    ...standardLibrary(readFileSync(join(doc, 'COPYRIGHT-library.html'), 'utf8'), (n) => readFileSync(join(doc, 'licenses', `${n}.txt`), 'utf8'), out('rustc', ['-V']).split(' ')[1]),
+    ...standardLibrary(readFileSync(join(doc, 'COPYRIGHT-library.html'), 'utf8'), (n) => readFileSync(join(doc, 'licenses', `${n}.txt`), 'utf8'), out('rustc', ['-V']).split(' ')[1], held),
     { name: 'Source Serif 4', version: '', license: 'OFL-1.1', source: 'https://github.com/adobe-fonts/source-serif', files: licenceFont() },
   ];
   // the service, and what it runs, are in the Windows app alone

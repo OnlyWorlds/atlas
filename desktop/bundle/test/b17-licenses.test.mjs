@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { DESKTOP, OUT, TEMP, read } from '../lib.mjs';
 import { removeFolder } from '../../service/test/lib/links.mjs';
 
-const { chosenFiles, cratesOf } = await import(pathToFileURL(join(DESKTOP, 'scripts', 'licenses.mjs')).href);
+const { chosenFiles, cratesOf, standardLibrary } = await import(pathToFileURL(join(DESKTOP, 'scripts', 'licenses.mjs')).href);
 
 test('the shipped page carries both lists, and the second names what the program is made of', () => {
   const web = join(OUT, 'web-shipped');
@@ -45,6 +45,17 @@ test('a crate with no licence text is refused by name; a build dependency and a 
     writeFileSync(join(dir, 'deep', 'LICENSE'), 'words of deep');
     assert.deepEqual(cratesOf(meta(false), {}).map((c) => c.name).sort(), ['deep', 'macro', 'used']);
   } finally { removeFolder(dir); }
+});
+
+test("Rust's standard library: the crates compiled into it are listed, the page's others are not, and one with no text is refused", () => {
+  const part = (name, text) => `<h3>\u{1F4E6} ${name}</h3><p><b>License:</b> MIT</p>\n${text ? `<details><summary><code>LICENSE</code></summary>\n<pre>\n${text}\n</pre></details>` : ''}`;
+  const page = `<h2 id="in-tree-files">In-tree files</h2><p>its own part</p><h2 id="out-of-tree-dependencies">Others</h2>${part('in-it-1.0.0', 'words &#60;of&#62; in-it')}${part('elsewhere-2.0.0+x', '')}`;
+  const names = (...held) => standardLibrary(page, (n) => `words of ${n}`, '1.0.0', new Set(held));
+  const got = names('std', 'core', 'in_it', 'addr2line');
+  assert.deepEqual(got.map((p) => p.name), ["Rust's standard library", 'in-it', 'addr2line']);
+  assert.equal(got[1].files[0].text, 'words <of> in-it');
+  assert.throws(() => names('std', 'elsewhere'), /elsewhere 2\.0\.0\+x is in the build and has no licence text/);
+  assert.throws(() => names('std', 'newcomer'), /newcomer is in the build and has no licence text/);
 });
 
 test('MIT is taken where a choice offers it, with the notices beside it, and never where the licences are joined', () => {
