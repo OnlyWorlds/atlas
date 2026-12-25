@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.141.0',
+    date: '2026-12-25',
+    theme: 'Your drawn map, online',
+    entries: [
+      {
+        id: 'make-online-asks-about-map-pictures',
+        title: "Make online asks whether your Map's picture goes too",
+        body: 'A Map drawn on a picture from your computer used to arrive online with no picture, and only you saw one. Make online now asks, and says that anyone with its link can see it. For a world that is online already, the Map\'s page has Put it online beside its local image.',
+        tags: ['maps', 'worlds'],
+      },
+      {
+        id: 'map-picture-offline',
+        title: 'A Map whose online picture does not load shows the one kept with the world',
+        body: 'Offline, for instance. It says so on the map. Before, the map was empty even with the file right there.',
+        tags: ['maps'],
+      },
+      {
+        id: 'tab-reads-a-held-file',
+        title: 'In the desktop app, Little Lens and the mapper read a file that was busy by themselves',
+        body: 'If another program held a file at the moment they looked, they kept what they had until you turned to another tab and back. Now they look again after a moment.',
+        tags: ['desktop'],
+      },
+    ],
+  },
+  {
     version: '1.140.1',
     date: '2026-12-25',
     theme: 'Said before it is asked',

@@ -32,7 +32,7 @@ import { mapTabCache, type MapTabCacheEntry } from './map-tab-cache';
 import { syncPins, refreshActiveMapPins, applyPinScale, refreshPinDates } from './map-tab-pins';
 import { scheduleLabelDensity } from './map-label-density';
 import { enablePinDrag } from './map-tab-pin-drag';
-import { applyMapBackground, refreshCachedBackgrounds } from './map-tab-backgrounds';
+import { applyMapBackground, forgetBackground, refreshCachedBackgrounds } from './map-tab-backgrounds';
 import { buildCanvasToolbar, wireCanvasToolbar } from './map-tab-toolbar';
 import { openOnMap, openPin, pinNamedUnder, wireMapInteractions } from './map-tab-interactions';
 import { renderStaleMapPane } from './map-tab-stale';
@@ -373,6 +373,7 @@ export function disposeMapTab(mapId: string): void {
   try { entry.zoneOverlay?.dispose(); } catch { /* noop */ }
   entry.zoneOverlay = null;
   try { entry.manager.destroy(); } catch { /* noop */ }
+  forgetBackground(entry);
   for (const url of entry.objectUrls) {
     try { URL.revokeObjectURL(url); } catch { /* noop */ }
   }

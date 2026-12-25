@@ -1477,6 +1477,36 @@ test('a file held at the tool\'s reading is read again once it is let go, though
   expect(await looks(at, lens, 1)).toBe(0);
 });
 
+test('a file held at the tool\'s reading comes in by itself once it is let go: no press, no write, no look asked for', async () => {
+  const at = await start('let-go', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
+  await at.open('salt');
+  const dir = join(at.home, 'salt', 'elements', 'character');
+  const release = await holdFile(join(dir, readdirSync(dir).find((f) => f.startsWith('cleo'))!));
+  const reads = async () => (await panelState(at.w.chrome)).reads as number;
+  let lens: Page;
+  try {
+    await at.press('little-lens');
+    lens = await at.lens();
+    await expect(worldName(lens)).toHaveText('Saltmere Isles');
+    expect(await counted(lens)).toMatchObject({ all: ELEMENTS.length - 1, files: '1 file could not be read' });
+  } finally { await release(); }
+  await expect.poll(async () => { const c = await counted(lens); return [c.all, c.files]; }, { timeout: 12_000 }).toEqual([ELEMENTS.length, null]);
+  // held again and the tab left: nothing is read while Atlas's own is on
+  const again = await holdFile(join(dir, readdirSync(dir).find((f) => f.startsWith('cleo'))!));
+  try {
+    writeFileSync(join(dir, 'new--one.json'), readFileSync(join(dir, readdirSync(dir).find((f) => f.startsWith('bram'))!), 'utf8').replace(/"id":\s*"[^"]+"/, '"id": "0190a0a0-0000-7000-8000-00000000771a"'));
+    await lens.evaluate(() => (window as any).__owToolLook());
+    await sleep(700);
+    await at.press('atlas');
+    await isShown(at, 'atlas');
+    const left = await reads();
+    const looksMade = await looksOf(lens);
+    await sleep(10_000);
+    expect(looksMade(), 'no look while it is not on').toBe(0);
+    expect(await reads()).toBe(left);
+  } finally { await again(); }
+});
+
 test('a file that can never be read is asked for at every look for a minute, and then left until the folder changes', async () => {
   const at = await start('never-read', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
   await at.open('salt');
@@ -1489,13 +1519,17 @@ test('a file that can never be read is asked for at every look for a minute, and
     await expect(worldName(lens)).toHaveText('Saltmere Isles');
     // the page's own clock, put on by a minute
     const aMinute = () => lens.evaluate(() => { const now = Date.now; Date.now = () => now() + 61_000; });
-    await sleep(1000);
+    // past the two looks it makes by itself, at two seconds and at eight; its last comes after a minute
+    const byItself = () => sleep(9500);
+    await byItself();
     expect(await looks(at, lens, 4)).toBe(4);
     await aMinute();
     expect(await looks(at, lens, 4), 'the last reading, and no more').toBe(1);
     expect(await counted(lens)).toMatchObject({ all: ELEMENTS.length - 1, files: '1 file could not be read' });
     // another file changes: read, with the held one asked for as before, its minute begun anew
     writeFileSync(file('bram'), readFileSync(file('bram'), 'utf8').replace('Bram Holt', 'Bram Holt the Elder'));
+    expect(await looks(at, lens, 1)).toBe(1);
+    await byItself();
     expect(await looks(at, lens, 4)).toBe(4);
     await aMinute();
     expect(await looks(at, lens, 4)).toBe(1);
