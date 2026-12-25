@@ -22,6 +22,7 @@ import type {
   StoragePoint
 } from './types';
 import { leafletToStorage, storageToLeaflet, generateId } from './CoordinateUtils';
+import { holdTheGlide } from './glide';
 // view-only-ok: its updatePin is the manager's own marker redraw, not a store write (conv. 149).
 
 /**
@@ -161,6 +162,7 @@ export class Leaflet2DManager {
     }
 
     this.map = L.map(this.config.containerId, mapOptions);
+    holdTheGlide(this.map);
 
     // Add zoom control at bottom-right (unless fixedZoom disables zooming
     // entirely). Bottom-right avoids the top-left chip-strip collision.
