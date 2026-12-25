@@ -3,9 +3,11 @@
  * in its main frame only:
  * - window.owHost, the one thing the tool sees of the app: `world()` answers the folder world Atlas
  *   has open, `onLook(cb)` calls back when another answer would be given now. A tool with no owHost
- *   is the web tool it was;
+ *   is the web tool it was. The mapper's has one thing more, `picture(world, id)`: the picture that a
+ *   Map keeps in the folder. In any other tool there is no such name;
  * - F6, which goes to the app's page, and the focus it gives back here.
- * The two commands behind it take no argument, so a tool can name no folder and no world.
+ * The two commands behind `world` and `onLook` take no argument, so a tool can name no folder and no
+ * world. The mapper's one names a world it was given and a Map's id, and never a file.
  */
 (() => {
   'use strict';
@@ -47,12 +49,15 @@
   let given = null;
   let asking = null;
 
+  /** An answer's header, and where the bytes after it begin. */
+  const opened = (buf) => {
+    const n = new DataView(buf).getUint32(0, true);
+    return { said: JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), body: 4 + n };
+  };
   /** The header, then each file's own bytes; a file another program holds has none. */
   const unpack = (buf) => {
-    const n = new DataView(buf).getUint32(0, true);
-    const { files, ...head } = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+    const { said: { files, ...head }, body } = opened(buf);
     if (!files) return head;
-    const body = 4 + n;
     return { ...head, files: files.map((f) => ({ path: f.path, bytes: f.unreadable ? null : new Uint8Array(buf.slice(body + f.offset, body + f.offset + f.len)) })) };
   };
   const world = () => {
@@ -63,6 +68,15 @@
     asking = mine;
     return mine;
   };
+
+  // ---- a Map's picture out of the folder, for the mapper alone ----
+  // `yes` or `no`, written here by the shell, which refuses the command to every other tool all the same
+  const PICTURES = '__OW_TOOL_PICTURES__' === 'yes';
+  /** `world` as `world()` gave it: `{ state: 'ok', type, w, h, bytes }`, or a state alone: `none`, `gone`, `refused`. */
+  const picture = (world, id) => invoke('tool_picture', { world, id }).then((buf) => {
+    const { said, body } = opened(buf);
+    return said.state === 'ok' ? { ...said, bytes: new Uint8Array(buf.slice(body)) } : said;
+  });
 
   let onLook = null;
   let looking = false;
@@ -84,7 +98,7 @@
   };
 
   const define = (name, value) => Object.defineProperty(window, name, { value, writable: false, configurable: false, enumerable: false });
-  define('owHost', Object.freeze({ world, onLook(cb) { if (typeof cb === 'function') onLook = cb; } }));
+  define('owHost', Object.freeze({ world, onLook(cb) { if (typeof cb === 'function') onLook = cb; }, ...(PICTURES ? { picture } : {}) }));
   define('__owToolLook', () => { void look(); });
   define('__owFocusBack', () => {
     const el = lastFocus && lastFocus.isConnected ? lastFocus : document.querySelector('button, a[href], input, [tabindex]:not([tabindex="-1"])');

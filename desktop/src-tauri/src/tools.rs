@@ -5,12 +5,17 @@
 //! commands, none with an argument, and its policy lets no request out. The tools share a browser of
 //! their own, apart from Atlas's and the app's page's, and it looks up no name.
 //!
+//! One tool is let do more, the mapper (`shows_pictures`): it shows a Map's picture. One on the web it asks
+//! for itself, at the `https:` address the Map names, as Atlas does; one in the folder it is handed by a
+//! fourth command, by the Map's id (`map_picture.rs`). So its policy is its own, and its browser too.
+//!
 //! Windows only: Linux's overlay holds exactly two views, and a link's "did the person press it" is
 //! WebView2's. Elsewhere `tools()` is empty: no scheme, no view, and the row is drawn as it was.
 #![cfg_attr(not(windows), allow(dead_code))]
 
 use crate::errors::{FsError, FsResult};
 use crate::folder_world::{answer, stamp_of, Place, World};
+use crate::map_picture::picture;
 use crate::panel::{chrome_only, Panel, ATLAS, CHROME};
 use crate::shell::{self, boot, served_origin, WINDOW};
 use serde::Deserialize;
@@ -38,13 +43,39 @@ pub struct Tool {
 pub fn tools() -> &'static [Tool] {
     static T: OnceLock<Vec<Tool>> = OnceLock::new();
     T.get_or_init(|| {
-        let all: Vec<Tool> = serde_json::from_str(include_str!("../../tools.json")).expect("tools.json");
+        #[allow(unused_mut)]
+        let mut all: Vec<Tool> = serde_json::from_str(include_str!("../../tools.json")).expect("tools.json");
+        #[cfg(feature = "test-build")]
+        if !all.iter().any(|t| t.id == MAPPER) {
+            all.push(planted());
+        }
         all.into_iter().filter(|t| cfg!(windows) && t.file("/").is_some()).collect()
     })
 }
 
+/// The tool that shows a Map's picture, by its id.
+const MAPPER: &str = "mapper";
+
+/// The test build alone: a small page of the suite's in the mapper's place, for as long as `tools.json` has no
+/// row for it. What the shell lets the mapper do, and nothing more, is tried from that page.
+#[cfg(feature = "test-build")]
+fn planted() -> Tool {
+    Tool { id: MAPPER.into(), title: "Mapper".into(), line: "Look around the Maps in this folder".into() }
+}
+#[cfg(feature = "test-build")]
+const PLANTED: &[(&str, &[u8])] = &[
+    ("mapper/index.html", include_bytes!("../../suite/planted/mapper/index.html")),
+    ("mapper/page.js", include_bytes!("../../suite/planted/mapper/page.js")),
+    ("mapper/worker.js", include_bytes!("../../suite/planted/mapper/worker.js")),
+];
+#[cfg(not(feature = "test-build"))]
+const PLANTED: &[(&str, &[u8])] = &[];
+
 /// A tool's page's policy, whole: its own files and the shell's own channel, and no other address.
 const TOOL_CSP: &str = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+
+/// The mapper's: the same, and a picture at an `https:` address.
+const MAPPER_CSP: &str = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https:; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
 
 /// What a tool's page may not even ask the browser for: these bring a window or a chooser of the browser's or
 /// of Windows' own, and not each passes the view's permission handler.
@@ -55,10 +86,29 @@ const TOOL_JS: &str = include_str!("../../bridge/tool.js");
 /// And in every frame of it: no WebRTC, no navigation off the tool's page, no closing of its own window.
 const SHUT_JS: &str = include_str!("../../bridge/shut.js");
 const TOOL_ORIGIN_MARK: &str = "__OW_TOOL_ORIGIN__";
+/// `yes` where the tool has `owHost.picture`.
+const TOOL_PICTURES_MARK: &str = "__OW_TOOL_PICTURES__";
 
 impl Tool {
     pub fn label(&self) -> String {
         format!("tool-{}", self.id)
+    }
+    /// Whether this is the tool that shows a Map's picture: from the web by its page's own asking, and from the
+    /// folder by `tool_picture`. Everything it is let do beyond the others hangs on this.
+    fn shows_pictures(&self) -> bool {
+        self.id == MAPPER
+    }
+    fn policy(&self) -> &'static str {
+        if self.shows_pictures() { MAPPER_CSP } else { TOOL_CSP }
+    }
+    /// The data folder of its browser, in the app's: the tools share one that looks up no name, and the mapper,
+    /// whose pictures are on the web, has one of its own.
+    fn browser(&self) -> &'static str {
+        if self.shows_pictures() { "tools-mapper" } else { "tools" }
+    }
+    /// The shell's script in its view.
+    fn script(&self) -> String {
+        TOOL_JS.replace(TOOL_ORIGIN_MARK, &self.origin()).replace(TOOL_PICTURES_MARK, if self.shows_pictures() { "yes" } else { "no" })
     }
     fn scheme(&self) -> String {
         format!("owtool-{}", self.id)
@@ -75,17 +125,19 @@ impl Tool {
         u.origin() == self.page().origin() && matches!(u.path(), "/" | "/index.html")
     }
     /// A request the tool's view may make: its own files, the shell's channel, or bytes the page holds
-    /// itself. Every other is answered by the shell and never leaves (`own_rules`).
-    fn may_ask(&self, address: &str) -> bool {
+    /// itself; and the mapper's, an `https:` address that is asked for a `picture`. Every other that
+    /// WebView2 asks about is refused by the shell (`own_rules`).
+    fn may_ask(&self, address: &str, picture: bool) -> bool {
         let Ok(u) = Url::parse(address) else { return false };
         match u.scheme() {
             "data" | "blob" | "about" => true,
+            "https" if picture && self.shows_pictures() => true,
             _ => u.origin() == self.page().origin() || (u.scheme() == "http" && u.host_str() == Some("ipc.localhost") && u.port().is_none()),
         }
     }
     fn file(&self, path: &str) -> Option<(&'static str, &'static [u8])> {
         let rel = if path == "/" { "index.html" } else { path.strip_prefix('/')? };
-        TOOL_ASSETS.iter().find(|(p, _)| p.strip_prefix(self.id.as_str()).and_then(|p| p.strip_prefix('/')) == Some(rel)).copied()
+        TOOL_ASSETS.iter().chain(PLANTED).find(|(p, _)| p.strip_prefix(self.id.as_str()).and_then(|p| p.strip_prefix('/')) == Some(rel)).copied()
     }
     /// What a request to the tool's origin gets. A service worker's script is not found, so none is ever
     /// installed: it would outlive this version of the app, and could answer for the page with no policy.
@@ -97,12 +149,16 @@ impl Tool {
         let found = self.file(path);
         let mut r = tauri::http::Response::builder()
             .status(if found.is_some() { 200 } else { 404 })
-            .header("Content-Security-Policy", TOOL_CSP)
+            .header("Content-Security-Policy", self.policy())
             .header("Permissions-Policy", TOOL_PERMISSIONS)
             .header("X-Content-Type-Options", "nosniff")
             .header("Cache-Control", "no-store")
             // no look-up of a link's host before it is pressed
             .header("X-DNS-Prefetch-Control", "off");
+        if self.shows_pictures() {
+            // whoever keeps the picture hears that somebody asked, and not from which page
+            r = r.header("Referrer-Policy", "no-referrer");
+        }
         if let Some((p, _)) = found {
             r = r.header("Content-Type", crate::mime_of(p));
         }
@@ -684,12 +740,12 @@ fn make(app: &AppHandle, t: &'static Tool, making: u64) -> tauri::Result<()> {
     let view = tauri::webview::WebviewBuilder::new(t.label(), WebviewUrl::External(Url::parse("about:blank").expect("the empty page")))
         .initialization_script_for_all_frames(shell::STRIP_JS)
         .initialization_script_for_all_frames(SHUT_JS.replace(TOOL_ORIGIN_MARK, &t.origin()))
-        .initialization_script(TOOL_JS.replace(TOOL_ORIGIN_MARK, &t.origin()))
+        .initialization_script(t.script())
         .disable_drag_drop_handler()
         // a browser of the tools' own, never the other two views': WebView2 raises a worker's request on any
         // view of its profile, so in a shared one a tool's worker could be heard by Atlas's view or the app's page
-        .data_directory(boot().data_dir.join("tools"))
-        .additional_browser_args(&shell::tools_browser_args())
+        .data_directory(boot().data_dir.join(t.browser()))
+        .additional_browser_args(&shell::tools_browser_args(t.shows_pictures()))
         // the app's own ground until the page has drawn, never white
         .background_color(tauri::webview::Color(4, 6, 10, 255))
         .focused(false)
@@ -737,6 +793,10 @@ fn link_out(address: &str, pressed: bool) -> Option<Url> {
 /// view from outside reaches the page. And every request but the tool's own is answered here: a
 /// navigation the shell refuses is still asked of its address while WebView2 waits for the refusal
 /// ("GET HTTP requests may happen, while the host is responding"), which no policy of the page's stops.
+/// The mapper's request of an `https:` address goes on when WebView2 says it is for a picture, and only then.
+/// Around a new window, and of a sandboxed frame's navigation, WebView2 does not ask about every request, and what
+/// it does not ask about is the page's policy's to stop (`LAUNCH.md`); refusing the window at once, with no deferral,
+/// does not mend that.
 /// And no program of this computer is ever started: an address of another program's is cancelled where
 /// WebView2 would ask the person about it.
 /// A view whose page's process ended, or its browser's, is given up (`lost`); WebView2 starts its other
@@ -745,7 +805,7 @@ fn link_out(address: &str, pressed: bool) -> Option<Url> {
 #[cfg(windows)]
 fn own_rules(view: &Webview, t: &'static Tool, making: u64) -> bool {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2Controller4, ICoreWebView2_18, ICoreWebView2_22, COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+        ICoreWebView2Controller4, ICoreWebView2_18, ICoreWebView2_22, COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
     };
     use webview2_com::{LaunchingExternalUriSchemeEventHandler, NewWindowRequestedEventHandler, ProcessFailedEventHandler, WebResourceRequestedEventHandler};
     use windows_core::{w, Interface};
@@ -805,8 +865,16 @@ fn own_rules(view: &Webview, t: &'static Tool, making: u64) -> bool {
         let refuse = WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
             let Some(args) = args else { return Ok(()) };
             let mut uri = windows_core::PWSTR::null();
-            args.Request()?.Uri(&mut uri)?;
-            if !t.may_ask(&webview2_com::take_pwstr(uri)) {
+            // a request that cannot be read is refused with the rest: one left without an answer goes on its way
+            let address = args.Request().and_then(|r| r.Uri(&mut uri)).map(|()| webview2_com::take_pwstr(uri)).unwrap_or_default();
+            let mut of = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
+            let picture = args.ResourceContext(&mut of).is_ok() && of == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE;
+            let may = t.may_ask(&address, picture);
+            // what WebView2 said each request of a web address was for, and what became of it, for the suite to read
+            if let Some(u) = Url::parse(&address).or_else(|_| Url::parse("about:blank")).ok().filter(|u| !may || u.scheme() == "https") {
+                shell::log_navigation(&format!("asked-{}-{}", of.0, if may { "let" } else { "refused" }), &u);
+            }
+            if !may {
                 args.SetResponse(&env.CreateWebResourceResponse(None, 403, w!("Refused"), w!(""))?)?;
             }
             Ok(())
@@ -818,7 +886,7 @@ fn own_rules(view: &Webview, t: &'static Tool, making: u64) -> bool {
     held.recv().unwrap_or(false)
 }
 
-// ---- a tool's three commands: none takes an argument ----
+// ---- a tool's three commands, none with an argument, and the mapper's one more ----
 
 /// Only a tool's own view, on its own page, reaches these.
 fn tool_only(w: &Webview) -> FsResult<&'static Tool> {
@@ -866,9 +934,9 @@ async fn of_the_open<W: PartialEq, T, F: std::future::Future<Output = T>>(open: 
 }
 
 /// What `say` makes of the open world's folder, in that folder's share of the threads that wait for a disk.
-async fn of_its_folder<T: Send + 'static>(app: &AppHandle, say: fn(&Place) -> T) -> FsResult<T> {
+async fn of_its_folder<T: Send + 'static>(app: &AppHandle, say: impl Fn(&Place) -> T + Clone + Send + Sync + 'static) -> FsResult<T> {
     let ask = |open: &InAtlas| {
-        let (open, at) = (open.clone(), app.clone());
+        let (open, at, say) = (open.clone(), app.clone(), say.clone());
         let vault = open.as_ref().and_then(|(_, _, vault)| vault.as_deref());
         let share = vault.and_then(|v| app.state::<crate::fsops::Fs>().share_of(v));
         crate::fsops::apart_in(share, move || Ok(say(&place(&at, open))))
@@ -897,6 +965,17 @@ pub async fn tool_stamp(app: AppHandle, webview: Webview) -> FsResult<Value> {
     of_its_folder(&app, stamp_of).await
 }
 
+/// The mapper's alone, by its own capability and here: the picture a Map of the open folder keeps in `media/`.
+/// `world` is the value `tool_world` gave, so a page still on the world before is answered `none`, never of
+/// another folder that holds the same ids.
+#[tauri::command]
+pub async fn tool_picture(app: AppHandle, webview: Webview, world: String, id: String) -> FsResult<tauri::ipc::Response> {
+    if !tool_only(&webview)?.shows_pictures() {
+        return Err(FsError::not_allowed("This view has no access to the folder's pictures."));
+    }
+    of_its_folder(&app, move |place: &Place| picture(place, &world, &id)).await.map(tauri::ipc::Response::new)
+}
+
 /// `F6` in a tool: focus to the app's page, where it last was.
 #[tauri::command(async)]
 pub fn tool_focus_out(app: AppHandle, webview: Webview) -> FsResult<()> {
@@ -909,6 +988,9 @@ pub fn tool_focus_out(app: AppHandle, webview: Webview) -> FsResult<()> {
 mod tests {
     use super::*;
 
+    fn mapper() -> Tool {
+        serde_json::from_value(json!({ "id": MAPPER, "title": "Mapper", "line": "x" })).unwrap()
+    }
     fn lens() -> Tool {
         serde_json::from_str::<Vec<Tool>>(include_str!("../../tools.json")).unwrap().into_iter().next().unwrap()
     }
@@ -921,6 +1003,39 @@ mod tests {
         for js in [TOOL_JS, SHUT_JS] {
             assert!(js.contains(TOOL_ORIGIN_MARK));
             assert!(!js.replace(TOOL_ORIGIN_MARK, &t.origin()).contains(TOOL_ORIGIN_MARK));
+        }
+        let m = mapper();
+        assert_eq!((m.label().as_str(), m.origin().as_str()), ("tool-mapper", if cfg!(windows) { "http://owtool-mapper.localhost" } else { "owtool-mapper://localhost" }));
+        for (t, says) in [(&t, "'no' === 'yes'"), (&m, "'yes' === 'yes'")] {
+            let js = t.script();
+            assert!(js.contains(says) && js.contains(&t.origin()) && !js.contains(TOOL_ORIGIN_MARK) && !js.contains(TOOL_PICTURES_MARK), "{}", t.id);
+        }
+    }
+
+    /// What the mapper is let do beyond the others, and that nothing of it came to them.
+    #[test]
+    fn the_mapper_alone_has_a_policy_and_a_browser_of_its_own() {
+        let (l, m) = (lens(), mapper());
+        assert_eq!((l.shows_pictures(), l.policy(), l.browser()), (false, TOOL_CSP, "tools"));
+        assert_eq!((m.shows_pictures(), m.policy(), m.browser()), (true, MAPPER_CSP, "tools-mapper"));
+        // the one word more, and every other as it was
+        assert_eq!(TOOL_CSP.replace("img-src 'self'", "img-src 'self' https:"), MAPPER_CSP);
+        assert_ne!(TOOL_CSP, MAPPER_CSP);
+        for missing in ["/_headers", ""] {
+            assert_eq!(m.asset(missing).headers()["Content-Security-Policy"], MAPPER_CSP);
+            assert_eq!(m.asset(missing).headers()["Referrer-Policy"], "no-referrer");
+            assert!(l.asset(missing).headers().get("Referrer-Policy").is_none());
+        }
+    }
+
+    /// The suite's page in the mapper's place is the test build's, and no other build's.
+    #[test]
+    fn the_planted_page_is_in_the_test_build_alone() {
+        let own = include_str!("../../tools.json").contains("\"mapper\"");
+        assert_eq!(PLANTED.is_empty(), !cfg!(feature = "test-build"));
+        assert_eq!(tools().iter().any(|t| t.id == MAPPER), cfg!(windows) && (cfg!(feature = "test-build") || own));
+        if !own {
+            assert_eq!(mapper().file("/").is_some(), cfg!(feature = "test-build"));
         }
     }
 
@@ -948,7 +1063,7 @@ mod tests {
     fn a_tool_reads_the_open_world_in_its_folders_share() {
         let source = include_str!("tools.rs").replace("\r\n", "\n");
         let part = |from: &str| source.split(from).nth(1).unwrap().split("\n}\n").next().unwrap().to_string();
-        for c in ["pub async fn tool_world(", "pub async fn tool_stamp("] {
+        for c in ["pub async fn tool_world(", "pub async fn tool_stamp(", "pub async fn tool_picture("] {
             assert!(part(c).contains("    of_its_folder(&app, ") && !part(c).contains("spawn_blocking"), "{c}");
         }
         assert!(part("async fn of_its_folder<").contains("apart_in(share, move"));
@@ -1085,14 +1200,19 @@ mod tests {
         let t = lens();
         let o = t.origin();
         for own in ["/", "/index.html", "/assets/x.js", "/x?y"] {
-            assert!(t.may_ask(&format!("{o}{own}")), "{own}");
+            assert!(t.may_ask(&format!("{o}{own}"), false), "{own}");
         }
         for own in ["http://ipc.localhost/tool_world", "data:image/png;base64,AA", "blob:http://owtool-little-lens.localhost/1"] {
-            assert!(t.may_ask(own), "{own}");
+            assert!(t.may_ask(own, false), "{own}");
         }
         for other in ["https://onlyworlds.com/", "http://onlyworlds.com/?x", "ws://onlyworlds.com/", "http://127.0.0.1:5557/", "http://tauri.localhost/index.html", "http://owwindow.localhost/window/index.html", "http://owtool-little-lens.localhost.example.com/", "http://owtool-little-lens.localhost:8080/", "http://ipc.localhost.example.com/", "http://ipc.localhost:81/", "https://ipc.localhost/", "file:///C:/x", "", "x"] {
-            assert!(!t.may_ask(other), "{other}");
+            assert!(!t.may_ask(other, false) && !t.may_ask(other, true), "{other}");
+            // the mapper: an https address, for a picture, and nothing else of these
+            let m = mapper();
+            assert!(!m.may_ask(other, false), "{other}");
+            assert_eq!(m.may_ask(other, true), other.starts_with("https://"), "{other}");
         }
+        assert!(!mapper().may_ask(&format!("{o}/index.html"), true), "another tool's files");
     }
 
     #[test]

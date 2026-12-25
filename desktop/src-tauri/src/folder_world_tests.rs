@@ -1,22 +1,87 @@
 use super::*;
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::{Cell, RefCell};
 
-struct Folder(PathBuf);
+/// What this thread holds of the heap, and the most it held since `most_held` began: whether a file is built, or
+/// only read, shows in nothing else.
+struct Counted;
+thread_local! {
+    static HELD: Cell<(isize, isize)> = const { Cell::new((0, 0)) };
+    static ASKED: RefCell<Vec<PathBuf>> = const { RefCell::new(vec![]) };
+    static WHEN_WAITED: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
+}
+fn counted(by: isize) {
+    let _ = HELD.try_with(|h| {
+        let (now, most) = h.get();
+        h.set((now + by, most.max(now + by)));
+    });
+}
+unsafe impl GlobalAlloc for Counted {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        counted(l.size() as isize);
+        System.alloc(l)
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        counted(-(l.size() as isize));
+        System.dealloc(p, l)
+    }
+}
+#[global_allocator]
+static HEAP: Counted = Counted;
+/// The most bytes this thread held at once while `f` ran, over what it held before.
+pub(crate) fn most_held<T>(f: impl FnOnce() -> T) -> (T, usize) {
+    let from = HELD.with(|h| {
+        let (now, _) = h.get();
+        h.set((now, now));
+        now
+    });
+    let out = f();
+    (out, (HELD.with(|h| h.get().1) - from) as usize)
+}
+/// A JSON list of lists in lists, `n` times a hundred deep: small as a text, 64 times larger once it is built.
+pub(crate) fn lists(n: usize) -> String {
+    let one = format!("{}{}", "[".repeat(100), "]".repeat(100));
+    format!("[{}]", vec![one; n].join(","))
+}
+
+/// The paths Windows was asked about, where each leads, while `f` ran.
+pub(crate) fn asked_while<T>(f: impl FnOnce() -> T) -> (T, Vec<PathBuf>) {
+    ASKED.with(|a| a.borrow_mut().clear());
+    let out = f();
+    (out, ASKED.with(|a| a.take()))
+}
+pub(crate) fn asked(p: &Path) {
+    ASKED.with(|a| a.borrow_mut().push(p.to_path_buf()));
+}
+
+/// Done at the next wait before a file is read once more, in the place of another program's doing.
+pub(crate) fn when_waited(f: impl FnOnce() + 'static) {
+    WHEN_WAITED.with(|w| *w.borrow_mut() = Some(Box::new(f)));
+}
+pub(crate) fn waited() {
+    let f = WHEN_WAITED.with(|w| w.borrow_mut().take());
+    if let Some(f) = f {
+        f();
+    }
+}
+
+pub(crate) struct Folder(pub PathBuf);
 impl Folder {
-    fn new(name: &str) -> Folder {
+    pub(crate) fn new(name: &str) -> Folder {
         let d = std::env::temp_dir().join(format!("ow-folder-world-{name}-{}", crate::grants::random_hex(4)));
         fs::create_dir_all(&d).unwrap();
         Folder(fs::canonicalize(d).unwrap())
     }
-    fn at(&self, path: &str) -> PathBuf {
+    pub(crate) fn at(&self, path: &str) -> PathBuf {
         path.split('/').fold(self.0.clone(), |p, n| p.join(n))
     }
-    fn put(&self, path: &str, text: &str) -> &Folder {
+    pub(crate) fn put(&self, path: &str, text: impl AsRef<[u8]>) -> &Folder {
         let p = self.at(path);
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, text).unwrap();
         self
     }
-    fn place(&self) -> Place {
+    pub(crate) fn place(&self) -> Place {
         self.place_of(self.0.clone())
     }
     fn place_of(&self, folder: PathBuf) -> Place {
@@ -51,17 +116,33 @@ fn paths(place: &Place) -> Vec<String> {
     p.sort();
     p
 }
-fn holds(bytes: &[u8], text: &str) -> bool {
+pub(crate) fn holds(bytes: &[u8], text: &str) -> bool {
     bytes.windows(text.len()).any(|w| w == text.as_bytes())
 }
 
 /// A folder link that needs no right of its own: a junction on Windows, a symbolic link elsewhere.
-fn link_folder(at: &Path, to: &Path) {
+pub(crate) fn link_folder(at: &Path, to: &Path) {
     let plain = |p: &Path| p.to_string_lossy().trim_start_matches(r"\\?\").to_string();
     #[cfg(windows)]
     assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J", &plain(at), &plain(to)]).output().unwrap().status.success());
     #[cfg(not(windows))]
     std::os::unix::fs::symlink(plain(to), at).unwrap();
+}
+
+/// A link to a folder of another computer, or to a file there: this computer by its number, and no such folder on it.
+#[cfg(windows)]
+pub(crate) const FAR: &str = r"\\127.0.0.1\ow-no-such-folder\x";
+/// A real symbolic link; false where the account may not make one, which on a runner is a fault.
+#[cfg(windows)]
+pub(crate) fn symlinked(at: &Path, to: &Path, folder: bool) -> bool {
+    use std::os::windows::fs::{symlink_dir, symlink_file};
+    fs::create_dir_all(at.parent().unwrap()).unwrap();
+    let made = if folder { symlink_dir(to, at) } else { symlink_file(to, at) };
+    if let Err(e) = &made {
+        assert!(std::env::var("CI").is_err(), "the link could not be made on a runner: {e}");
+        eprintln!("not run here: a symbolic link needs a right this account has not ({e})");
+    }
+    made.is_ok()
 }
 
 const ELEMENT: &str = r#"{"id":"e1","name":"Ostrand Vale"}"#;
@@ -74,13 +155,18 @@ fn the_answer_is_world_json_and_the_elements_and_no_key_or_private_file() {
     d.put("elements/location/.hidden.json", "SECRET-DOT-FILE").put("elements/.trash/x.json", "SECRET-DOT-FOLDER");
     d.put("elements/location/notes.txt", "SECRET-TXT").put("elements/location/.a.json.owstage-0123456789abcdef", "SECRET-STAGED");
     d.put(".env", "SECRET-ENV").put(".atlas/index.json", "SECRET-ATLAS").put("records/r.json", "SECRET-RECORD");
-    d.put("media/m.json", "SECRET-MEDIA").put("spatial/map/s.json", "SECRET-SPATIAL").put("other.json", "SECRET-OTHER");
+    d.put("media/m.json", "SECRET-MEDIA").put("other.json", "SECRET-OTHER");
+    // of `spatial/`, its four folders and the files directly in them
+    for (of, name) in [("map", "The Isles"), ("pin", "A Pin"), ("zone", "A Zone"), ("marker", "A Marker")] {
+        d.put(&format!("spatial/{of}/s.json"), format!(r#"{{"name":"{name}"}}"#));
+    }
+    d.put("spatial/other/s.json", "SECRET-SPATIAL").put("spatial/s.json", "SECRET-SPATIAL").put("spatial/map/deep/s.json", "SECRET-SPATIAL").put("spatial/.map/s.json", "SECRET-SPATIAL").put("spatial/map/.s.json", "SECRET-SPATIAL").put("spatial/map/s.txt", "SECRET-SPATIAL");
     let a = answer(&d.place());
     let (head, files) = open(&a);
     assert_eq!((head["state"].as_str(), head["world"].as_str(), head["name"].as_str()), (Some("open"), Some("w-1"), Some("Saltmere")));
-    assert_eq!(paths(&d.place()), ["elements/deep/er/still.json", "elements/location/ostrand-vale--e1.json", "world.json"]);
+    assert_eq!(paths(&d.place()), ["elements/deep/er/still.json", "elements/location/ostrand-vale--e1.json", "spatial/map/s.json", "spatial/marker/s.json", "spatial/pin/s.json", "spatial/zone/s.json", "world.json"]);
     // searched as bytes, with strings that must be found
-    assert!(holds(&a, "FIND-ME-WORLD") && holds(&a, "Ostrand Vale") && holds(&a, "kept, not the block"));
+    assert!(holds(&a, "FIND-ME-WORLD") && holds(&a, "Ostrand Vale") && holds(&a, "kept, not the block") && holds(&a, "The Isles") && holds(&a, "A Marker"));
     assert!(!holds(&a, "SECRET"), "{}", String::from_utf8_lossy(&a));
     // nor the folder's own path, nor a token
     assert!(!holds(&a, "ow-folder-world") && !holds(&a, "ow1.") && !holds(&a, "owv1."));
@@ -100,6 +186,38 @@ fn a_byte_order_mark_is_taken_off_and_depth_is_bounded() {
     d.put("world.json", &nested(200));
     assert_eq!(state(&d.place()), json!({"state": "unreadable"}));
     assert_eq!(stamp_of(&d.place()), json!({"state": "unreadable"}));
+}
+
+#[test]
+fn a_world_json_is_handed_on_without_its_api_block_however_it_is_written() {
+    let d = Folder::new("api");
+    let of = |text: &str| {
+        d.put("world.json", text);
+        let (head, files) = open(&answer(&d.place()));
+        (head["state"].as_str().unwrap().to_string(), files.first().map(|f| String::from_utf8(f.1.clone().unwrap()).unwrap()))
+    };
+    for (text, want) in [
+        (r#"{"id":"w","\u0061pi":{"key":"SECRET"},"api":{"key":"SECRET"},"name":"x"}"#, r#"{"id":"w","name":"x"}"#),
+        (r#" { "api" : {"key":"SECRET"} , "a" : [ 1, {"api":"kept"} ] } "#, r#"{"a":[ 1, {"api":"kept"} ]}"#),
+        (r#"{"api":1}"#, "{}"),
+        // half an emoji, as `JSON.stringify` writes a text cut in two
+        (r#"{"id":"w","name":"Isles \ud83c"}"#, r#"{"id":"w","name":"Isles \ud83c"}"#),
+    ] {
+        assert_eq!(of(text), ("open".into(), Some(want.into())), "{text}");
+    }
+    for text in [r#"{"id":"w"} x"#, r#"{"id":"w",}"#, r#"{"id" "w"}"#, r#"{"a":[}"#] {
+        assert_eq!(of(text), ("unreadable".into(), None), "{text}");
+    }
+}
+
+#[test]
+fn a_world_json_is_never_built_however_it_is_nested() {
+    let d = Folder::new("built-world");
+    let text = format!(r#"{{"id":"w","pad":{},"api":{{"key":"SECRET"}}}}"#, lists(10_000));
+    d.put("world.json", &text);
+    let (a, most) = most_held(|| answer(&d.place()));
+    assert!(holds(&a, r#""open""#) && !holds(&a, "SECRET"));
+    assert!(most < 8 * text.len(), "{most} bytes held for a text of {}", text.len());
 }
 
 #[test]
@@ -163,9 +281,84 @@ fn elements_never_leads_to_a_folder_that_is_kept_back() {
         let d = Folder::new(name);
         d.put("world.json", "{}").put(&format!("{kept}/r.json"), "SECRET-KEPT");
         link_folder(&d.at("elements"), &d.at(kept));
-        assert_eq!(paths(&d.place()), ["world.json"], "{kept}");
-        assert!(!holds(&answer(&d.place()), "SECRET"), "{kept}");
+        // nothing by the name `elements`; what lies in `spatial/` is handed on as its own, once
+        let own: &[&str] = if kept == "spatial/map" { &["spatial/map/r.json", "world.json"] } else { &["world.json"] };
+        assert_eq!(paths(&d.place()), own, "{kept}");
+        assert_eq!(holds(&answer(&d.place()), "SECRET"), own.len() == 2, "{kept}");
     }
+}
+
+/// `spatial` is linked by the rule for `elements`: to a place inside the folder, and never into another of the
+/// world's own folders, `elements` with them, whose files would then come twice.
+#[test]
+fn a_linked_spatial_follows_the_rule_for_elements() {
+    let d = Folder::new("spatial-in");
+    d.put("world.json", "{}").put("kept/pin/p.json", ELEMENT).put("kept/other/x.json", "SECRET-OTHER");
+    link_folder(&d.at("spatial"), &d.at("kept"));
+    assert_eq!(paths(&d.place()), ["spatial/pin/p.json", "world.json"]);
+    for of in ["records", "Media", "elements"] {
+        let d = Folder::new(&format!("spatial-{of}"));
+        d.put("world.json", "{}").put(&format!("{of}/map/r.json"), "SECRET-KEPT");
+        link_folder(&d.at("spatial"), &d.at(of));
+        assert!(!paths(&d.place()).iter().any(|p| p.starts_with("spatial/")), "{of}");
+        assert_eq!(holds(&answer(&d.place()), "SECRET"), of == "elements", "{of}");
+    }
+    let out = Folder::new("spatial-outside");
+    out.put("map/s.json", "SECRET-OUTSIDE").put("s.json", "SECRET-OUTSIDE");
+    let d = Folder::new("spatial-out");
+    d.put("world.json", "{}");
+    link_folder(&d.at("spatial"), &out.0);
+    assert_eq!(paths(&d.place()), ["world.json"]);
+    // and one of its four that leads out, or into another of the world's folders
+    let d = Folder::new("spatial-four");
+    d.put("world.json", "{}").put("spatial/pin/p.json", ELEMENT).put("records/r.json", "SECRET-RECORD");
+    link_folder(&d.at("spatial/map"), &out.at("map"));
+    link_folder(&d.at("spatial/zone"), &d.at("records"));
+    assert_eq!(paths(&d.place()), ["spatial/pin/p.json", "world.json"]);
+}
+
+/// Windows connects to the computer a link names when it is asked where the link leads: so it is not asked.
+#[cfg(windows)]
+#[test]
+fn a_link_to_another_computer_is_refused_and_never_asked_about() {
+    for (at, folder) in [("elements/far", true), ("elements/map/far.json", false), ("elements", true), ("spatial", true), ("spatial/pin", true), ("spatial/zone/far.json", false), ("world.json", false)] {
+        // the link itself; and one beside the world's own folders that a link of this folder leads to
+        for by_another in [false, true] {
+            let d = Folder::new("far");
+            if at != "world.json" {
+                d.put("world.json", "{}");
+            }
+            let hop = d.at("beside");
+            if by_another && !symlinked(&hop, Path::new(FAR), folder) || !symlinked(&d.at(at), if by_another { &hop } else { Path::new(FAR) }, folder) {
+                return;
+            }
+            let (answer, asked) = asked_while(|| state(&d.place()));
+            assert_eq!(answer["state"], if at == "world.json" { "gone" } else { "open" }, "{at}");
+            assert!(!asked.iter().any(|p| *p == d.at(at)), "{at}, by another: {by_another}: {asked:?}");
+            assert!(!answer.to_string().contains("far"), "{at}: {answer}");
+        }
+    }
+    // the control: a link of the same kind that stays inside is asked about, and followed
+    let d = Folder::new("near");
+    d.put("world.json", "{}").put("elements/store/s.json", ELEMENT).put("elements/map/m.json", ELEMENT);
+    assert!(symlinked(&d.at("elements/near"), &d.at("elements/store"), true));
+    let (files, asked) = asked_while(|| paths(&d.place()));
+    assert!(asked.contains(&d.at("elements/near")), "{asked:?}");
+    assert_eq!(files.iter().filter(|p| p.ends_with("/s.json")).count(), 1, "{files:?}");
+}
+
+#[cfg(windows)]
+#[test]
+fn another_computer_is_known_by_a_paths_words() {
+    let (here, shared) = (Path::new(r"\\?\C:\worlds\salt"), Path::new(r"\\?\UNC\Desk\worlds\salt"));
+    for far in [r"\\host\share\x", r"\\?\UNC\host\share\x", "//host/share/x", r"\\host@80\share", r"\\?\GLOBALROOT\Device\Mup\host\share", r"\\.\UNC\host\share"] {
+        assert!(on_another_computer(here, Path::new(far)) && on_another_computer(shared, Path::new(far)), "{far}");
+    }
+    for near in [r"C:\x", r"\\?\C:\x", r"\\?\Volume{0a1b}\x", r"beside\x", r"..\x"] {
+        assert!(!on_another_computer(here, Path::new(near)), "{near}");
+    }
+    // a world on a share of its own: that computer is no other
+    assert!(!on_another_computer(shared, Path::new(r"\\desk\worlds\x")) && on_another_computer(here, Path::new(r"\\desk\worlds\x")));
 }
 
 /// `world.json` as a real link to another file is refused, wherever that file is.
@@ -271,6 +464,12 @@ fn the_stamp_is_taken_before_the_first_byte_and_moves_with_every_change() {
     d.put("world.json", r#"{"name":"renamed"}"#);
     let fifth = stamp_of(&d.place());
     assert_ne!(fifth["stamp"], fourth["stamp"]);
+    // a Pin that lies in the older layout, moved
+    d.put("spatial/pin/p.json", r#"{"id":"p","x":1}"#);
+    let sixth = stamp_of(&d.place());
+    assert_ne!(sixth["stamp"], fifth["stamp"]);
+    d.put("spatial/pin/p.json", r#"{"id":"p","x":1024}"#);
+    assert_ne!(stamp_of(&d.place())["stamp"], sixth["stamp"]);
     assert_eq!((&fourth["world"], &fifth["world"]), (&json!("w-1"), &json!("w-1")), "renamed, the same world");
 }
 

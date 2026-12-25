@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "tool-mapper",
+  "description": "The mapper's web view, and no other tool's, reaches one command more than the tools' three: the picture a Map of the open folder keeps in the folder's own `media/`, asked for by the world's value and the Map's id, never by a path.",
+  "webviews": [
+    "tool-mapper"
+  ],
+  "permissions": [
+    "allow-tool-picture"
+  ]
+}

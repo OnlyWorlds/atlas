@@ -22,6 +22,7 @@ mod errors;
 mod folder_world;
 mod fsops;
 mod grants;
+mod map_picture;
 mod names;
 mod panel;
 mod shell;
@@ -191,6 +192,7 @@ fn main() {
             tools::panel_tab,
             tools::tool_world,
             tools::tool_stamp,
+            tools::tool_picture,
             tools::tool_focus_out
         ]))
         .setup(|app| {

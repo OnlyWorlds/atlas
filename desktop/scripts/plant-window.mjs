@@ -48,8 +48,8 @@ const PLANTS = [
 const TOOLS = 'src-tauri/src/tools.rs';
 const FOLDER_WORLD = 'src-tauri/src/folder_world.rs';
 const ONE_PROFILE = [
-  { file: TOOLS, find: '.data_directory(boot().data_dir.join("tools"))', put: '.data_directory(boot().data_dir.clone())' },
-  { file: TOOLS, find: '.additional_browser_args(&shell::tools_browser_args())', put: '.additional_browser_args(&shell::browser_args())' },
+  { file: TOOLS, find: '.data_directory(boot().data_dir.join(t.browser()))', put: '.data_directory(boot().data_dir.clone())' },
+  { file: TOOLS, find: '.additional_browser_args(&shell::tools_browser_args(t.shows_pictures()))', put: '.additional_browser_args(&shell::browser_args())' },
 ];
 const CLOSES = { file: 'bridge/shut.js', find: "  Object.defineProperty(window, 'close',", put: "  void ({}, 'close'," };
 // ---- the tools in tabs (tools.spec.ts) ----
@@ -84,7 +84,7 @@ PLANTS.push(
   { id: 'TT-no-way-out', check: 'T10', says: 'a tool refused the command F6 goes by', file: 'src-tauri/capabilities/tools.json', find: '    "allow-tool-stamp",\n    "allow-tool-focus-out"\n', put: '    "allow-tool-stamp"\n', spec: 'tools', grep: 'T10: F6' },
   { id: 'TT-rust', check: 'the shell\'s own tests', says: 'a world.json that leads elsewhere followed, elements/ let into the folders kept back, no bound on a file, a link to this computer\'s numbers let out, a command taken from any page, a view\'s end that takes the next one\'s place, one given up while it is made kept, a file refused for its name\'s case, a service worker served', file: FOLDER_WORLD,
     find: '        if !leads_to_itself(world) {\n            return None;\n        }\n', put: '',
-    also: [{ file: FOLDER_WORLD, find: ' && !kept_back(&folder, e)', put: '' }, { file: FOLDER_WORLD, find: '    if len > MOST {', put: '    if false {' }, { file: FOLDER_WORLD, find: '    if b.len() as u64 > MOST {', put: '    if false {' },
+    also: [{ file: FOLDER_WORLD, find: ' && !in_another_part(folder, p, own)', put: '' }, { file: FOLDER_WORLD, find: '    if len > most {', put: '    if false {' }, { file: FOLDER_WORLD, find: '    if b.len() as u64 > most {', put: '    if false {' },
       { file: TOOLS, find: '        url::Host::Ipv4(a) => v4(a),', put: '        url::Host::Ipv4(_) => false,' }, { file: TOOLS, find: '    let Some(origin) = origin else { return true };\n', put: '    let Some(origin) = origin else { return true };\n    if origin.len() > 0 { return true; }\n' },
       { file: TOOLS, find: '        if self.made.get(t.id.as_str()).is_some_and(|m| m.0 == making) {\n            self.made.remove', put: '        if making > 0 {\n            self.made.remove' }, { file: TOOLS, find: ' && !self.given_up.contains(&making);', put: ';' },
       { file: FOLDER_WORLD, find: 'within(&to, p) && within(p, &to)', put: 'to == p' }, { file: TOOLS, find: 'headers.contains_key("Service-Worker")', put: 'headers.contains_key("Not-That")' }],
@@ -93,6 +93,41 @@ PLANTS.push(
   { id: 'TT-page-unsaved', check: 'the row\'s words', says: 'a save that failed not said', file: 'window/src/view.ts', find: '  if (st.unsaved) return SAY.notSaved;\n', put: '', page: ['tabs.spec.ts', 'what the shell knows'] },
   { id: 'TT-page-open', check: 'the row\'s words', says: 'a tool opened by the keyboard never said open', file: 'window/src/main.ts', find: ' ui.tabOpened = id;', put: ' ui.tabOpened = null;', page: ['tabs.spec.ts', 'by the keyboard is said'] },
   { id: 'TT-page-dim', check: 'a dim tab', says: 'a dim tab\'s hover says what the tool does, not why it cannot be pressed', file: 'window/src/view.ts', find: 'title: dim(t) ? SAY.openFolderFirst : t.line', put: 'title: t.line', page: ['tabs.spec.ts', 'a tool is dim'] },
+);
+
+const MAP_PICTURE = 'src-tauri/src/map_picture.rs';
+const POLICY = "img-src 'self' https:; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'\";";
+const MAPPER_POLICY = `const MAPPER_CSP: &str = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; ${POLICY}`;
+const LENS_POLICY = MAPPER_POLICY.replace('MAPPER_CSP', 'TOOL_CSP').replace("'self' https:", "'self'");
+const WIDE = `"default-src * data: blob: 'unsafe-inline'; connect-src http: https: ipc:";`;
+const PICTURES_PASS = '            "https" if picture && self.shows_pictures() => true,\n';
+const ANY_TOOL = { file: 'src-tauri/capabilities/tool-mapper.json', find: '    "tool-mapper"\n', put: '    "tool-*"\n' };
+const PLAIN = { file: MAP_PICTURE, find: "    valid_child_name(name) && !name.starts_with('.')\n", put: '    !name.is_empty() || valid_child_name(name)\n' };
+// ---- the mapper's own road (tools.spec.ts, its last part) ----
+PLANTS.push(
+  { id: 'MT-spatial', check: 'M1', says: 'spatial/ left out of what a tool is given', file: FOLDER_WORLD, find: 'const LAYOUTS: [&str; 2] = ["elements", "spatial"];', put: 'const LAYOUTS: [&str; 1] = ["elements"];', spec: 'tools', grep: 'M1: what a tool is given' },
+  { id: 'MT-web-open', check: 'M2', says: 'the mapper\'s policy wide open, and every request of its view to a web address let through', file: TOOLS, find: MAPPER_POLICY, put: 'const MAPPER_CSP: &str = "default-src * data: blob: \'unsafe-inline\'; connect-src * ipc: http://ipc.localhost";',
+    also: [{ file: TOOLS, find: PICTURES_PASS, put: '            "https" | "http" if self.shows_pictures() => true,\n' }], spec: 'tools', grep: 'M2: from the mapper' },
+  // the policy out, sockets aside: the shell's own 403 is tried alone, with no new window and but for a sandboxed frame's navigation
+  { id: 'MT-policy-wide', check: 'M2', says: 'the mapper\'s policy wide open, the shell\'s own refusal still there', file: TOOLS, find: MAPPER_POLICY, put: `const MAPPER_CSP: &str = ${WIDE}`, holds: true, env: { OW_TOOLS_POLICY_WIDE: '1' }, spec: 'tools', grep: 'M2: from the mapper' },
+  { id: 'MT-window', check: 'M2', says: 'the mapper\'s policy wide open, a new window asked for before a fetch', file: TOOLS, find: MAPPER_POLICY, put: `const MAPPER_CSP: &str = ${WIDE}`, spec: 'tools', grep: 'new window, in the mapper' },
+  { id: 'MT-window-lens-rule', check: 'M2', says: 'Little Lens\'s policy wide open: its browser finds no address', file: TOOLS, find: LENS_POLICY, put: `const TOOL_CSP: &str = ${WIDE}`, holds: true, spec: 'tools', grep: 'new window, in Little Lens' },
+  { id: 'MT-window-lens', check: 'M2', says: 'Little Lens\'s policy wide open, and its browser looks addresses up', file: TOOLS, find: LENS_POLICY, put: `const TOOL_CSP: &str = ${WIDE}`, also: [{ file: 'src-tauri/src/shell.rs', find: 'format!("{BROWSER_ARGS} --host-resolver-rules=\\"MAP * ~NOTFOUND\\"")', put: 'BROWSER_ARGS.to_string()' }], spec: 'tools', grep: 'new window, in Little Lens' },
+  { id: 'MT-picture-shut', check: 'M2', says: 'no request of the mapper\'s let through, a picture\'s neither', file: TOOLS, find: PICTURES_PASS, put: '', spec: 'tools', grep: 'M2: a picture at an https' },
+  { id: 'MT-referrer', check: 'M2', says: 'the mapper\'s page served with no Referrer-Policy', file: TOOLS, find: '            r = r.header("Referrer-Policy", "no-referrer");\n', put: '', spec: 'tools', grep: 'M2: a picture at an https' },
+  { id: 'MT-any-tool', check: 'M3', says: 'a Map\'s picture answered to any tool', file: TOOLS, find: '    if !tool_only(&webview)?.shows_pictures() {', put: '    if tool_only(&webview).is_err() {', also: [ANY_TOOL], spec: 'tools', grep: 'M3: a Map' },
+  { id: 'MT-capability-wide', check: 'M3', says: 'the mapper\'s capability given to every tool, the command\'s own refusal still there', ...ANY_TOOL, holds: true, spec: 'tools', grep: 'M3: a Map' },
+  { id: 'MT-plain', check: 'M4', says: 'a name out of the folder joined to a path whatever it is', ...PLAIN, spec: 'tools', grep: 'M4 and M5' },
+  { id: 'MT-rust', check: 'M4, M5: the shell\'s own tests', says: 'a name out of the folder joined whatever it is, no bound on the pixels, a link followed wherever it leads, a Map known by its folder and not its own word, a linked spatial/ let into the world\'s other folders, any request of the mapper\'s let through', ...PLAIN,
+    also: [{ file: MAP_PICTURE, find: 'u64::from(w) * u64::from(h) <= MOST_PIXELS', put: 'u64::from(w) * u64::from(h) < u64::MAX' }, { file: MAP_PICTURE, find: 'said.unwrap_or(folder) == "map"', put: 'said.map_or(folder, |_| folder) == "map"' },
+      { file: FOLDER_WORLD, find: '.filter(|to| plainly_inside(root, to))?;', put: '?;' }, { file: FOLDER_WORLD, find: ' && !in_another_part(folder, p, own)', put: '' }, { file: TOOLS, find: '"https" if picture && self.shows_pictures()', put: '"https" if self.shows_pictures()' }],
+    cargo: ['a_name_that_is_a_road_elsewhere', 'a_picture_of_another_kind_or_too_large', 'a_map_is_found_as_the_sdk', 'a_linked_spatial_follows', 'a_link_that_leaves_media', 'a_tool_asks_for_its_own_files'] },
+  { id: 'MT-rust-far', check: 'a link to another computer: the shell\'s own tests', says: 'Windows asked where such a link leads', file: FOLDER_WORLD, find: '        if on_another_computer(home, &next) {', put: '        if false && on_another_computer(home, &next) {',
+    cargo: ['a_link_to_another_computer_is_refused', 'a_picture_on_another_computer_is_refused'] },
+  { id: 'MT-rust-read', check: 'a stranger\'s files: the shell\'s own tests', says: 'a file built whole before a field of it is read, one empty or held for a moment not read again, a PNG\'s own word on its side passed over', file: FOLDER_WORLD,
+    find: '    let mut json = serde_json::Deserializer::from_str(text);\n', put: '    let _: Value = serde_json::from_str(text).ok()?;\n    let mut json = serde_json::Deserializer::from_str(text);\n',
+    also: [{ file: FOLDER_WORLD, find: '            wait();\n            read_up_to(p, most)\n', put: '            read_up_to(p, most)\n' }, { file: MAP_PICTURE, find: 'let on_its_side = b.get(i + 8..end)', put: 'let on_its_side = b.get(i..i)' }],
+    cargo: ['a_file_is_never_built', 'a_world_json_is_never_built', 'a_world_json_is_handed_on_without', 'a_map_is_found_as_the_sdk', 'a_picture_or_its_sidecar_is_read_once_more', 'a_pictures_kind_and_size'] },
 );
 
 function build() {

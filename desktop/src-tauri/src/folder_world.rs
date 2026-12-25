@@ -1,17 +1,21 @@
 //! What a tool in a tab is handed of the open world: its folder as it is on disk at the moment it is
-//! asked. `world.json` and the `.json` files under `elements/`, and nothing else: no dot file or
-//! folder, no `media/`, no `records/`, no `spatial/`. `world.json` leaves without its `api` block (a
-//! linked folder keeps its key there). Nothing here writes, and no path or token is handed on.
+//! asked. `world.json`, the `.json` files under `elements/` and those of `spatial/`'s four folders (the
+//! older layout of Maps, Pins, Zones and Markers), and nothing else: no dot file or folder, no `media/`,
+//! no `records/`. `world.json` leaves without its `api` block (a linked folder keeps its key there).
+//! Nothing here writes, and no path or token is handed on. One picture out of `media/`, by its Map:
+//! `map_picture.rs`.
 
 use crate::fsops::{frame, is_link};
 use crate::grants::{within, Guard};
 use crate::names::is_staging_name;
+use serde::de::{Deserializer as _, MapAccess, Visitor};
+use serde_json::value::RawValue;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::io::Read as _;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::time::{Duration, UNIX_EPOCH};
 
 /// The open world, as the shell knows it before its folder is read.
@@ -40,13 +44,18 @@ const AGAIN_AFTER: Duration = Duration::from_millis(100);
 /// many gigabytes, read whole, would end the app and Atlas with it.
 const MOST: u64 = 64 << 20;
 
-/// The world's own folders that are never handed on, wherever a link leads.
-const KEPT: [&str; 3] = ["records", "media", "spatial"];
+/// The two folders the elements lie in, in the order the folder format reads them.
+const LAYOUTS: [&str; 2] = ["elements", "spatial"];
+/// What `spatial/` is read for: the files directly in these four, and nothing else of it.
+const SPATIAL: [&str; 4] = ["map", "pin", "zone", "marker"];
+/// The world's own folders. A link of one of them never leads into another: so nothing of `records/` or
+/// `media/` is handed on under another name, and nothing twice.
+const PARTS: [&str; 4] = ["elements", "spatial", "media", "records"];
 
-struct Listed {
+pub(crate) struct Listed {
     /// From the world's folder, with forward slashes.
-    path: String,
-    disk: PathBuf,
+    pub path: String,
+    pub disk: PathBuf,
     size: u64,
     changed: u128,
 }
@@ -61,14 +70,108 @@ fn plainly_inside(root: &Path, p: &Path) -> bool {
     within(root, p) && p.components().skip(root.components().count()).all(|c| matches!(c, Component::Normal(n) if !n.to_string_lossy().starts_with('.')))
 }
 
-/// Whether `p`, inside `root`, lies in one of the folders that are kept back.
-fn kept_back(root: &Path, p: &Path) -> bool {
-    p.strip_prefix(root).ok().and_then(|r| r.components().next()).is_some_and(|c| KEPT.iter().any(|k| c.as_os_str().eq_ignore_ascii_case(k)))
+/// Whether `p`, inside `folder`, lies in one of the world's own folders other than `own`.
+fn in_another_part(folder: &Path, p: &Path, own: &str) -> bool {
+    p.strip_prefix(folder).ok().and_then(|r| r.components().next()).is_some_and(|c| PARTS.iter().any(|k| *k != own && c.as_os_str().eq_ignore_ascii_case(k)))
+}
+
+/// How many links one road may go through.
+const MOST_LINKS: usize = 40;
+
+/// Whether a path names another computer, by its words alone; the one `home` lies on is none.
+fn on_another_computer(home: &Path, p: &Path) -> bool {
+    let host_of = |p: &Path| match p.components().next() {
+        Some(Component::Prefix(x)) => match x.kind() {
+            Prefix::UNC(host, _) | Prefix::VerbatimUNC(host, _) => Some(host.to_ascii_lowercase()),
+            _ => None,
+        },
+        _ => None,
+    };
+    let Some(Component::Prefix(to)) = p.components().next() else { return false };
+    match to.kind() {
+        Prefix::UNC(..) | Prefix::VerbatimUNC(..) => host_of(p) != host_of(home),
+        Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => host_of(home).is_none() && is_mapped(letter),
+        // a volume by its own name is this computer's; the system's other words may be a road to the network
+        Prefix::Verbatim(name) => !name.to_string_lossy().starts_with("Volume{"),
+        Prefix::DeviceNS(_) => true,
+    }
+}
+
+/// Whether a drive's letter stands for a folder of another computer; asked of Windows alone, not of that computer.
+#[cfg(windows)]
+fn is_mapped(letter: u8) -> bool {
+    const DRIVE_REMOTE: u32 = 4;
+    let root = [u16::from(letter), u16::from(b':'), u16::from(b'\\'), 0];
+    // SAFETY: the root ends in a zero, and lives until the call returns
+    unsafe { windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(root.as_ptr()) == DRIVE_REMOTE }
+}
+#[cfg(not(windows))]
+fn is_mapped(_letter: u8) -> bool {
+    false
+}
+
+/// A path with the first link on it put for what that link says; none when no link is on it. Read and not followed.
+fn past_a_link(p: &Path) -> Option<PathBuf> {
+    let mut at = PathBuf::new();
+    let mut parts = p.components();
+    while let Some(c) = parts.next() {
+        at.push(c);
+        if matches!(c, Component::Normal(_)) {
+            if let Ok(to) = fs::read_link(&at) {
+                at.pop();
+                return Some(at.join(to).join(parts.as_path()));
+            }
+        }
+    }
+    None
+}
+
+/// Where a path leads on this computer, or on the one `home` lies on; none when it leads nowhere, or to another.
+/// Windows connects to the computer a link names as soon as it is asked where the link leads, and may offer it the
+/// person's sign-in. So each link of the road is read for its own words first, and one to another computer ends it.
+fn leads_to(home: &Path, p: &Path) -> Option<PathBuf> {
+    let mut road = p.to_path_buf();
+    for _ in 0..MOST_LINKS {
+        let Some(next) = past_a_link(&road) else {
+            #[cfg(test)]
+            tests::asked(p);
+            return fs::canonicalize(p).ok();
+        };
+        if on_another_computer(home, &next) {
+            return None;
+        }
+        road = next;
+    }
+    None
+}
+
+/// Where one of the world's own folders is on disk. A link is followed to a place inside the world's folder
+/// that is not another of them.
+pub(crate) fn part(folder: &Path, own: &str) -> Option<PathBuf> {
+    leads_to(folder, &folder.join(own)).filter(|p| plainly_inside(folder, p) && p != folder && !in_another_part(folder, p, own))
+}
+
+/// An entry of a folder under `root`, `m` its own metadata: where it is on disk, and what is there. None for a
+/// link that leads out of `root` (one to another computer is not asked where), and for anything of the app's own.
+pub(crate) fn inside(w: &World, root: &Path, p: PathBuf, m: fs::Metadata) -> Option<(PathBuf, fs::Metadata)> {
+    let (disk, m) = if is_link(&m) {
+        let to = leads_to(root, &p).filter(|to| plainly_inside(root, to))?;
+        let there = fs::metadata(&to).ok()?;
+        (to, there)
+    } else {
+        (p, m)
+    };
+    (!w.guard.touches_app(&disk)).then_some((disk, m))
+}
+
+/// Whether the folder `name` of `at` is gone into: under `spatial/` its four alone.
+fn goes_into(at: &str, name: &str) -> bool {
+    at.split('/').next() != Some("spatial") || (at == "spatial" && SPATIAL.contains(&name))
 }
 
 /// Whether a path leads nowhere but to itself, in whatever case the disk spells it.
 fn leads_to_itself(p: &Path) -> bool {
-    fs::canonicalize(p).is_ok_and(|to| within(&to, p) && within(p, &to))
+    leads_to(p, p).is_some_and(|to| within(&to, p) && within(p, &to))
 }
 
 /// `world.json`'s own metadata; none when it is not a file of this folder. A cloud drive marks the files
@@ -88,43 +191,37 @@ fn world_file(world: &Path) -> Option<fs::Metadata> {
 }
 
 /// The files a tool is given, sorted by path; `None` when the folder cannot be reached or holds no
-/// `world.json`. A link is followed only to what this answer could hold anyway: `elements` to a place
-/// inside the world's folder that is not kept back, anything under it to a place inside `elements`,
-/// `world.json` never. So no link hands on another folder's file, nor one of this folder's own that is
-/// left out by name.
-fn list(w: &World) -> Option<Vec<Listed>> {
+/// `world.json`. A link is followed only to what this answer could hold anyway: `elements` and `spatial` to
+/// a place inside the world's folder that is none of its other own folders, anything under them to a place
+/// inside the same one, `world.json` never. So no link hands on another folder's file, nor one of this
+/// folder's own that is left out by name.
+pub(crate) fn list(w: &World) -> Option<Vec<Listed>> {
     let folder = fs::canonicalize(&w.folder).ok()?;
     let world = folder.join("world.json");
     let m = world_file(&world)?;
     let mut out = vec![listed("world.json".into(), world, &m)];
-    let Some(elements) = fs::canonicalize(folder.join("elements")).ok().filter(|e| plainly_inside(&folder, e) && *e != folder && !kept_back(&folder, e)) else { return Some(out) };
     // each folder once, by its place on disk: a link back up the tree would never end
-    let mut seen = HashSet::from([elements.clone()]);
-    let mut stack = vec![(elements.clone(), "elements".to_string())];
-    while let Some((dir, at)) = stack.pop() {
-        let Ok(rd) = fs::read_dir(&dir) else { continue };
-        for de in rd.flatten() {
-            let name = de.file_name().to_string_lossy().to_string();
-            if name.starts_with('.') || is_staging_name(&name) {
-                continue;
-            }
-            let mut disk = de.path();
-            let Ok(mut m) = de.metadata() else { continue };
-            if is_link(&m) {
-                let Some(to) = fs::canonicalize(&disk).ok().filter(|to| plainly_inside(&elements, to)) else { continue };
-                let Ok(there) = fs::metadata(&to) else { continue };
-                (disk, m) = (to, there);
-            }
-            if w.guard.touches_app(&disk) {
-                continue;
-            }
-            let path = format!("{at}/{name}");
-            if m.is_dir() {
-                if seen.insert(disk.clone()) {
-                    stack.push((disk, path));
+    let mut seen = HashSet::new();
+    for layout in LAYOUTS {
+        let Some(root) = part(&folder, layout).filter(|r| seen.insert(r.clone())) else { continue };
+        let mut stack = vec![(root.clone(), layout.to_string())];
+        while let Some((dir, at)) = stack.pop() {
+            let Ok(rd) = fs::read_dir(&dir) else { continue };
+            for de in rd.flatten() {
+                let name = de.file_name().to_string_lossy().to_string();
+                if name.starts_with('.') || is_staging_name(&name) {
+                    continue;
                 }
-            } else if m.is_file() && name.ends_with(".json") {
-                out.push(listed(path, disk, &m));
+                let Ok(m) = de.metadata() else { continue };
+                let Some((disk, m)) = inside(w, &root, de.path(), m) else { continue };
+                let path = format!("{at}/{name}");
+                if m.is_dir() {
+                    if goes_into(&at, &name) && seen.insert(disk.clone()) {
+                        stack.push((disk, path));
+                    }
+                } else if m.is_file() && name.ends_with(".json") && at != "spatial" {
+                    out.push(listed(path, disk, &m));
+                }
             }
         }
     }
@@ -141,52 +238,153 @@ fn stamp(files: &[Listed]) -> String {
     format!("{:016x}-{}", h.finish(), files.len())
 }
 
-enum Read {
+pub(crate) enum Read {
     Bytes(Vec<u8>),
     /// Not there any more since the listing.
     Left,
-    /// There, and another program holds it (or the disk refuses it, or it is larger than `MOST`).
+    /// There, and another program holds it (or the disk refuses it).
     Held,
+    TooLarge,
 }
 
-/// The whole file, never more than `MOST` of it: one that is larger, or grows past it meanwhile, is refused.
-fn bytes_of(p: &Path) -> std::io::Result<Vec<u8>> {
-    let too_large = || std::io::Error::other("too large");
+/// The whole file, never more than `most` of it: one that is larger, or grows past it meanwhile, is refused.
+fn bytes_of(p: &Path, most: u64) -> std::io::Result<Vec<u8>> {
+    let too_large = || std::io::Error::from(std::io::ErrorKind::FileTooLarge);
     let f = fs::File::open(p)?;
     let len = f.metadata()?.len();
-    if len > MOST {
+    if len > most {
         return Err(too_large());
     }
     let mut b = Vec::with_capacity(len as usize);
-    f.take(MOST + 1).read_to_end(&mut b)?;
-    if b.len() as u64 > MOST { Err(too_large()) } else { Ok(b) }
+    f.take(most + 1).read_to_end(&mut b)?;
+    if b.len() as u64 > most { Err(too_large()) } else { Ok(b) }
 }
 
-fn read(p: &Path) -> Read {
-    match bytes_of(p) {
+pub(crate) fn read(p: &Path) -> Read {
+    read_up_to(p, MOST)
+}
+fn read_up_to(p: &Path, most: u64) -> Read {
+    match bytes_of(p, most) {
         Ok(b) => Read::Bytes(b),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Read::Left,
+        Err(e) if e.kind() == std::io::ErrorKind::FileTooLarge => Read::TooLarge,
         Err(_) => Read::Held,
     }
 }
 
+/// The wait before a file is read once more.
+fn wait() {
+    std::thread::sleep(AGAIN_AFTER);
+    #[cfg(test)]
+    tests::waited();
+}
+
 /// A file read, and read once more after the wait when it was empty, held or just replaced.
-fn settled(p: &Path) -> Read {
-    match read(p) {
+pub(crate) fn settled(p: &Path) -> Read {
+    settled_up_to(p, MOST)
+}
+pub(crate) fn settled_up_to(p: &Path, most: u64) -> Read {
+    match read_up_to(p, most) {
         Read::Bytes(b) if !b.is_empty() => Read::Bytes(b),
+        Read::TooLarge => Read::TooLarge,
         _ => {
-            std::thread::sleep(AGAIN_AFTER);
-            read(p)
+            wait();
+            read_up_to(p, most)
         }
     }
 }
 
-/// `world.json` as it leaves the shell: its byte order mark and its `api` block taken off. `None`: no
-/// JSON object, or nested past the 128 levels the shell's reader takes.
+/// How deep `world.json` may be nested, and an element's file; the second is the SDK's own bound.
+const WORLD_DEEPEST: usize = 128;
+const ELEMENT_DEEPEST: usize = 200;
+
+/// Whether a JSON text opens more than `most` objects and lists inside one another.
+fn deeper_than(text: &str, most: usize) -> bool {
+    let (mut depth, mut in_string, mut escaped) = (0usize, false, false);
+    for b in text.bytes() {
+        match b {
+            _ if escaped => escaped = false,
+            b'\\' if in_string => escaped = true,
+            b'"' => in_string = !in_string,
+            _ if in_string => {}
+            b'[' | b'{' => {
+                depth += 1;
+                if depth > most {
+                    return true;
+                }
+            }
+            b']' | b'}' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    false
+}
+
+struct Fields<F>(F);
+impl<'de, F: FnMut(&'de str, &'de str)> Visitor<'de> for Fields<F> {
+    type Value = ();
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a JSON object")
+    }
+    fn visit_map<A: MapAccess<'de>>(mut self, mut map: A) -> Result<(), A::Error> {
+        while let Some((name, value)) = map.next_entry::<&'de RawValue, &'de RawValue>()? {
+            (self.0)(name.get(), value.get());
+        }
+        Ok(())
+    }
+}
+
+/// Each field of a file's JSON object, its name and its value as their own text, in their order; a byte order
+/// mark before it is passed over. `None`: no JSON object, or nested deeper than `deepest`. Nothing of it is
+/// built, whatever it holds: a built value takes up to 64 times its text (`[[[...]]]`), and the folder may be a
+/// stranger's. Half of a surrogate pair in a text (`"\ud83c"`, an emoji cut in two) is taken, as the SDK's reader
+/// takes it. A number past a double's range is taken too, where that reader refuses the file: no harm here, since
+/// what a tool is served is that reader's word.
+fn fields<'a>(bytes: &'a [u8], deepest: usize, each: impl FnMut(&'a str, &'a str)) -> Option<()> {
+    let text = std::str::from_utf8(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes)).ok()?;
+    if deeper_than(text, deepest) {
+        return None;
+    }
+    let mut json = serde_json::Deserializer::from_str(text);
+    json.deserialize_map(Fields(each)).ok()?;
+    json.end().ok()
+}
+
+/// The string a JSON text is; none when it is anything else.
+fn string(json: &str) -> Option<String> {
+    serde_json::from_str(json).ok()
+}
+
+/// These fields of a file's JSON object, each when it is a string. Of two fields of one name the last holds, as in
+/// `JSON.parse`.
+pub(crate) fn strings_of<const N: usize>(bytes: &[u8], names: [&str; N]) -> Option<[Option<String>; N]> {
+    let mut out = std::array::from_fn(|_| None);
+    fields(bytes, ELEMENT_DEEPEST, |name, value| {
+        let name = string(name);
+        if let Some(i) = names.iter().position(|n| name.as_deref() == Some(*n)) {
+            out[i] = string(value);
+        }
+    })?;
+    Some(out)
+}
+
+/// `world.json` as it leaves the shell: its byte order mark and its `api` block taken off, however that name is
+/// written, and every other field as it stands. `None`: no JSON object, or nested past 128 levels.
 fn without_api(bytes: &[u8]) -> Option<Vec<u8>> {
-    let mut v: Value = serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes)).ok()?;
-    v.as_object_mut()?.remove("api");
-    serde_json::to_vec(&v).ok()
+    let mut out = Vec::with_capacity(bytes.len() + 2);
+    out.push(b'{');
+    fields(bytes, WORLD_DEEPEST, |name, value| {
+        if string(name).as_deref() != Some("api") {
+            if out.len() > 1 {
+                out.push(b',');
+            }
+            for part in [name, ":", value] {
+                out.extend_from_slice(part.as_bytes());
+            }
+        }
+    })?;
+    out.push(b'}');
+    Some(out)
 }
 
 /// The answer being packed: each file's place in `body` by its path.
@@ -236,7 +434,7 @@ fn answer_with(place: &Place, mut at: impl FnMut(Moment)) -> Vec<u8> {
             let clean = match settled(&f.disk) {
                 Read::Bytes(b) => without_api(&b),
                 Read::Left => return only("gone"),
-                Read::Held => None,
+                Read::Held | Read::TooLarge => None,
             };
             let Some(clean) = clean else { return only("unreadable") };
             pack.put(&f.path, &clean);
@@ -249,12 +447,12 @@ fn answer_with(place: &Place, mut at: impl FnMut(Moment)) -> Vec<u8> {
     }
     at(Moment::ReadOnce);
     if !again.is_empty() {
-        std::thread::sleep(AGAIN_AFTER);
+        wait();
     }
     for f in again {
         match read(&f.disk) {
             Read::Bytes(b) if !b.is_empty() => pack.put(&f.path, &b),
-            Read::Held => pack.heads.push(json!({ "path": f.path, "unreadable": true })),
+            Read::Held | Read::TooLarge => pack.heads.push(json!({ "path": f.path, "unreadable": true })),
             _ => {}
         }
     }
@@ -279,4 +477,4 @@ pub fn stamp_of(place: &Place) -> Value {
 
 #[cfg(test)]
 #[path = "folder_world_tests.rs"]
-mod tests;
+pub(crate) mod tests;

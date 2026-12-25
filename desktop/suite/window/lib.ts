@@ -20,7 +20,7 @@ import { pathToFileURL } from 'node:url';
  * into CommonJS): each spec calls `ready()` first.
  */
 export const H: any = {};
-const nativeImport = new Function('u', 'return import(u)') as (u: string) => Promise<any>;
+export const nativeImport = new Function('u', 'return import(u)') as (u: string) => Promise<any>;
 export async function ready() {
   if (!H.sandbox) Object.assign(H, await nativeImport(pathToFileURL(join(DESKTOP, 'service', 'test', 'lib', 'harness.mjs')).href));
 }
@@ -44,20 +44,21 @@ export function sandbox(name: string, extra: Record<string, string | undefined> 
 }
 
 /** What a run started, so a run cut by its time limit still stops everything (each spec's afterEach). */
-const live: { sandboxes: Sandbox[]; wins: Win[]; tools: Browser | null } = { sandboxes: [], wins: [], tools: null };
-/** The tools' own browser, reached over its own port; null until a tool was pressed. Reached anew when that browser is another one. */
-export async function toolsBrowser(): Promise<Browser | null> {
-  if (live.tools?.isConnected()) return live.tools;
-  live.tools = null;
+const live: { sandboxes: Sandbox[]; wins: Win[]; tools: Map<number, Browser> } = { sandboxes: [], wins: [], tools: new Map() };
+/** The tools' own browser (the mapper's by its port), reached over its own port; null until a tool was pressed. Reached anew when that browser is another one. */
+export async function toolsBrowser(port = TOOLS_PORT): Promise<Browser | null> {
+  const had = live.tools.get(port);
+  if (had?.isConnected()) return had;
+  live.tools.delete(port);
   try {
-    if (!(await fetch(`http://127.0.0.1:${TOOLS_PORT}/json/version`)).ok) return null;
-    live.tools = await chromium.connectOverCDP(`http://127.0.0.1:${TOOLS_PORT}`, { timeout: 15000 });
+    if (!(await fetch(`http://127.0.0.1:${port}/json/version`)).ok) return null;
+    live.tools.set(port, await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 15000 }));
   } catch { /* not there yet */ }
-  return live.tools;
+  return live.tools.get(port) ?? null;
 }
 export async function leaveTools() {
-  await live.tools?.close().catch(() => {});
-  live.tools = null;
+  for (const b of live.tools.values()) await b.close().catch(() => {});
+  live.tools.clear();
 }
 export async function cleanupAll() {
   await leaveTools();
