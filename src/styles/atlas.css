@@ -8639,6 +8639,12 @@ svg .atlas-zone-ink.atlas-zone-hovered {
 /* Centroid drag handle (ZC7 — bulk-move). Larger ring than vertex handles
    with an inner "move" glyph so it reads as "grab to drag the whole zone."
    Renders above vertices via zIndexOffset on the L.Marker. */
+/* A pin a finger has held: it goes along with the finger now (hold-to-move.ts). */
+.atlas-map-pane .leaflet-marker-pane .leaflet-marker-icon.is-lifted {
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px #22d3ee, 0 6px 14px rgba(0, 0, 0, 0.55);
+}
+
 .leaflet-marker-icon.atlas-zone-centroid-handle {
   display: flex;
   align-items: center;

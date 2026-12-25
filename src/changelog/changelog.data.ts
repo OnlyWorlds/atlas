@@ -61,6 +61,12 @@ export const CHANGELOG: ChangelogRelease[] = [
     theme: 'Who is in',
     entries: [
       {
+        id: 'hold-to-move-a-pin',
+        title: 'On a touch screen, a swipe moves the map and never a pin',
+        body: 'A finger is broad, and a swipe begun beside a pin could take the pin along and leave it somewhere else. A swipe moves the map now, wherever it begins. To move a pin, hold it until a ring shows around it, then slide it.',
+        tags: ['maps', 'fix'],
+      },
+      {
         id: 'located-here-first',
         title: 'Who is at a Location stands at the top of its page',
         body: 'Open a house, and the Characters, Creatures and Objects that are there come before its fields. They stood at the foot, below every empty field. A city shows its first twelve names and the rest at a press.',

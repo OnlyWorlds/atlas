@@ -401,7 +401,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
         body:
           'Drag the pin onto the zone, so that the Consul can observe the saurians below.',
         touchBody:
-          'Slide the pin onto the zone with your finger, so that the Consul can observe the saurians below.',
+          'Hold the pin until a ring shows around it, then slide it onto the zone, so that the Consul can observe the saurians below.',
         meta: 'Maps also support a 3D coordinate system: pins and markers have x, y, optional z fields. A 3D map editor is coming to Atlas.',
 
       },

@@ -180,7 +180,7 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
       'create a map with no image at all and sketch on a blank canvas; attach a picture later and your pins and zones scale to fit it',
       {
         mouse: 'place an element with the + pin button on its header, then click the map (drag a pin to move it, and click one any time to travel back to the element)',
-        touch: 'place an element with the + pin button on its header, then tap the map (slide a pin with your finger to move it, and tap one any time to travel back to the element)',
+        touch: 'place an element with the + pin button on its header, then tap the map (to move a pin, hold it until a ring shows around it, then slide it; tap one any time to travel back to the element)',
       },
       { mouse: "right-click a Location's pin to see who is there, or another pin to see who shares its Location: each character, creature and object at that Location with no pin of its own on this map stands beside it as a faint pin until you right-click the pin again", touch: "hold a finger on a Location's pin to see who is there, or on another pin to see who shares its Location: each character, creature and object at that Location with no pin of its own on this map stands beside it as a faint pin until you hold the pin again" },
       { mouse: 'draw a zone with the polygon or line tool, then double-click it to reshape it by its handles', touch: null },
