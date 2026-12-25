@@ -2228,6 +2228,7 @@ test('M7: a Pin moved in Atlas, the tab pressed at once: it stands where it was 
   await isShown(at, 'atlas');
   await mapInAtlas(at, map);
   const marker = at.w.atlas.locator('.atlas-map-tab-wrapper img.leaflet-marker-icon.leaflet-interactive').first();
+  await at.w.atlas.evaluate(() => addEventListener('mousedown', (e) => { (window as any).__pressed = `${(e.target as Element).tagName} ${(e.target as Element).className}`; }, { capture: true }));
   const box = (await marker.boundingBox())!;
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
   await at.w.atlas.mouse.move(x, y);
@@ -2241,7 +2242,11 @@ test('M7: a Pin moved in Atlas, the tab pressed at once: it stands where it was 
     const p = JSON.parse(readFileSync(join(dir, readdirSync(dir).find((f) => f.endsWith('.json'))!), 'utf8'));
     return [[p.x, p.y]];
   };
-  await expect.poll(onDisk, { timeout: 5000, intervals: [20], message: 'the drag moved it in the folder' }).not.toEqual(was.pins);
+  // Not in the folder: whether the drag never took hold (the press met something else) or Atlas has it and did not write it.
+  await expect.poll(onDisk, { timeout: 5000, intervals: [20], message: 'the drag moved it in the folder' }).not.toEqual(was.pins).catch(async (e) => {
+    const said = await at.w.atlas.evaluate((id) => { const p = (window as any).__atlasTestApi.getState().data.elements.find((x: any) => x.id === id); return { pressed: (window as any).__pressed, held: [p?.x, p?.y] }; }, pin.id);
+    throw new Error(`${e.message}\nin Atlas: ${JSON.stringify({ ...said, box, now: await marker.boundingBox() })}`);
+  });
   const written = Date.now() - from;
   console.log(`M7: in the folder ${written} ms after the press`);
   await expect.poll(async () => (await stands()).pins, { timeout: 10_000, intervals: [20], message: 'the Pin has moved on the mapper\'s page' }).not.toEqual(was.pins);
