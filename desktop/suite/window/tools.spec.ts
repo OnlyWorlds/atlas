@@ -257,7 +257,16 @@ test('a save that hangs is said beside the tabs past its second, and once it lan
   await expect.poll(async () => (await counted(lens)).all).toBe(ELEMENTS.length + 1);
 });
 
-test('what Atlas writes after the tab was pressed comes in too, many at once by a look or two', async () => {
+/** How often this tool's page asked the shell for the folder's stamp since: each look is one, whether or not anything had changed. */
+async function looksOf(p: Page): Promise<() => number> {
+  let n = 0;
+  const cdp = await p.context().newCDPSession(p);
+  cdp.on('Network.requestWillBeSent', (m) => { if (m.request.method !== 'OPTIONS' && m.request.url.endsWith('/tool_stamp')) n++; });
+  await cdp.send('Network.enable');
+  return () => n;
+}
+
+test('what Atlas writes after the tab was pressed comes in too, many at once by a look or two; a tool that is not on is told nothing', async () => {
   const at = await start('late-write', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
   await at.open('salt');
   await at.press('little-lens');
@@ -280,11 +289,20 @@ test('what Atlas writes after the tab was pressed comes in too, many at once by 
   await lens.waitForTimeout(1500);
   const many = (await reads()) - one;
   console.log(`thirty elements written one after another while the tool is on: read again ${many} times`);
-  expect(many, 'not once for each').toBeLessThan(15);
+  expect(many, 'not once for each').toBeLessThan(8);
   // Atlas's own notes beside the world are no news
-  const then = await reads();
+  const looks = await looksOf(lens);
   await lens.waitForTimeout(3000);
-  expect(await reads()).toBe(then);
+  expect(looks()).toBe(0);
+  // Atlas's own tab on: the tool is told of nothing, and has it all at its next press
+  await at.press('atlas');
+  await isShown(at, 'atlas');
+  await at.w.atlas.evaluate(() => (window as any).__atlasTestApi.getActiveStore().createElement('character', { name: 'Unseen' }));
+  await lens.waitForTimeout(2500);
+  expect(looks(), 'no look while it is not on').toBe(0);
+  await at.press('little-lens');
+  await expect.poll(async () => (await counted(lens)).all, { timeout: 5000 }).toBe(ELEMENTS.length + 32);
+  expect(looks(), 'the control: a look is heard').toBeGreaterThan(0);
 });
 
 /**
@@ -2331,6 +2349,21 @@ test('M10: a folder of 2,500 files under spatial/ opens in the mapper; its times
   const again = Date.now() - from;
   console.log(`M10: ${files()} files under spatial/ and ${under('elements').length} elements beside them: the list ${list} ms after the first press; a Map of 1,000 Pins ${opened} ms after its row's; a moved Pin ${again} ms after the tab's\nM10: the shell's stamp ${ms.stamp} ms, one whole answer ${ms.answer} ms, the Map's picture ${ms.picture} ms\nM10: memory in MB before the tab ${JSON.stringify(alone)}, with it ${JSON.stringify(both)}`);
   expect(files(), 'no file moved or added').toBe(MAPS + ZONES + MARKERS + PINS);
+  // a long run of Atlas's writes while the tab is on (OW_SUITE_WRITES of them; a world brought in is thousands)
+  const WRITES = Number(process.env.OW_SUITE_WRITES ?? 200);
+  test.setTimeout(420_000 + WRITES * 300);
+  const reads = async () => (await panelState(at.w.chrome)).reads as number;
+  const was = await reads();
+  from = Date.now();
+  await at.w.atlas.evaluate(async (n) => { const s = (window as any).__atlasTestApi.getActiveStore(); for (let i = 0; i < n; i++) await s.createElement('character', { name: `Sailor ${i}` }); }, WRITES);
+  const run = Date.now() - from;
+  // at rest: the last look has everything
+  await expect.poll(() => page.evaluate(async () => (await (window as any).__TAURI_INTERNALS__.invoke('tool_stamp')).stamp.split('-').pop()), { timeout: 10_000 }).toBe(String(1 + under('elements').length + files()));
+  await page.waitForTimeout(3000);
+  const read = (await reads()) - was;
+  console.log(`M10: ${WRITES} elements written by Atlas in ${run} ms with the tab on: the page read the folder again ${read} times`);
+  expect(read).toBeGreaterThan(0);
+  expect(read, 'a handful').toBeLessThan(15);
 });
 
 /** While `f` runs, the disk refuses to list this folder, to the app and to this account alike. */

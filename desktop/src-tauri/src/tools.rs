@@ -225,8 +225,8 @@ struct Core {
     save: Option<Save>,
     /// The shell's own name for each of Atlas's entries that was open.
     worlds: HashMap<String, String>,
-    /// Atlas's writes since the last look they led to; none: no look is on its way.
-    wrote: u64,
+    /// Atlas's writes while a tool is on, and the looks they lead to.
+    writes: Writes,
     /// The tools that have been handed a world: the next is a reading again.
     handed: HashSet<&'static str>,
     /// The tool that stopped while the window was not in front: its tab gets the keyboard when it is, unless a
@@ -417,8 +417,43 @@ pub fn look_again(app: &AppHandle) {
     }
 }
 /// How long Atlas's writes are let come to rest before a tool looks, and for how long at most while they go on.
+/// Each look of one run of writes doubles both, up to here: a world of thousands of files that is brought in is read
+/// a handful of times, and not once a second.
 const WRITES_REST: Duration = Duration::from_millis(100);
+const WRITES_REST_LONGEST: Duration = Duration::from_secs(1);
 const WRITES_MOST: Duration = Duration::from_secs(1);
+const WRITES_MOST_LONGEST: Duration = Duration::from_secs(32);
+/// A write this long after the last look they led to begins another run.
+const WRITES_OVER: Duration = Duration::from_secs(3);
+
+#[derive(Default)]
+struct Writes {
+    /// Since the last look they led to; none: no look is on its way.
+    n: u64,
+    /// The looks this run of writes has led to so far, and when the last was.
+    looks: u32,
+    looked: Option<Instant>,
+}
+impl Writes {
+    /// One write more; whether a look is to be sent for it, and with what waits. None when one is on its way.
+    fn one_more(&mut self, now: Instant) -> Option<(Duration, Duration)> {
+        self.n += 1;
+        if self.n > 1 {
+            return None;
+        }
+        if self.looked.is_none_or(|at| now.duration_since(at) > WRITES_OVER) {
+            self.looks = 0;
+        }
+        let by = 1u32 << self.looks.min(8);
+        Some(((WRITES_REST * by).min(WRITES_REST_LONGEST), (WRITES_MOST * by).min(WRITES_MOST_LONGEST)))
+    }
+    /// A look goes out: a write that lands during it leads to the next.
+    fn looking(&mut self, now: Instant) {
+        self.n = 0;
+        self.looks += 1;
+        self.looked = Some(now);
+    }
+}
 
 /// Whether a file Atlas wrote or removed is one a tool may be given: a `.json` file, and none of Atlas's own notes
 /// beside the world, which it writes all the time.
@@ -427,34 +462,32 @@ fn is_of_the_world(p: &std::path::Path) -> bool {
     p.extension().is_some_and(|x| x == "json") && !p.file_name().is_some_and(own) && !p.parent().and_then(|d| d.file_name()).is_some_and(own)
 }
 
-/// Atlas wrote a file, or removed one, while a tool is on: the tool looks, once the writes have come to rest. The
+/// Atlas wrote a file, or removed one, while a tool is on: the tool looks, once the writes have come to rest. One
+/// that is not on is told nothing: it looks at its tab's next press. The
 /// press waits for the text that Atlas was holding back, and not for a write that was on its way already: a Pin let
 /// go a moment before the press reaches the disk after the tool has looked.
 pub fn atlas_wrote(app: &AppHandle, what: &std::path::Path) {
-    {
+    let (rest, most) = {
         let mut c = core(app);
         if c.on.is_none() || !is_of_the_world(what) {
             return;
         }
-        c.wrote += 1;
-        if c.wrote > 1 {
-            return;
-        }
-    }
+        let Some(waits) = c.writes.one_more(Instant::now()) else { return };
+        waits
+    };
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let from = Instant::now();
         let mut known = 1;
         loop {
-            tokio::time::sleep(WRITES_REST).await;
-            let now = core(&app).wrote;
-            if now == known || from.elapsed() >= WRITES_MOST {
+            tokio::time::sleep(rest).await;
+            let now = core(&app).writes.n;
+            if now == known || from.elapsed() >= most {
                 break;
             }
             known = now;
         }
-        // before the look: a write that lands during it leads to the next
-        core(&app).wrote = 0;
+        core(&app).writes.looking(Instant::now());
         look_again(&app);
     });
 }
@@ -1151,6 +1184,28 @@ mod tests {
         for no in [".atlas/index.json", ".atlas/lock", "elements/pin/.a.json", "elements/pin", "media/of/default/p.png", ""] {
             assert!(!is_of_the_world(std::path::Path::new(no)), "{no}");
         }
+    }
+
+    #[test]
+    fn a_long_run_of_writes_leads_to_ever_fewer_looks_and_one_alone_to_one_at_once() {
+        let mut w = Writes::default();
+        let from = Instant::now();
+        let ms = Duration::from_millis;
+        assert_eq!(w.one_more(from), Some((ms(100), ms(1000))));
+        assert_eq!(w.one_more(from), None, "one is on its way");
+        // a write every 20 ms for ten minutes, each look at the longest it may wait
+        let (mut now, mut looks) = (from + ms(1000), 1);
+        w.looking(now);
+        while now < from + ms(600_000) {
+            let (rest, most) = w.one_more(now + ms(20)).unwrap();
+            assert!(rest >= ms(200) && rest <= WRITES_REST_LONGEST && most >= ms(2000));
+            now += ms(20) + most;
+            w.looking(now);
+            looks += 1;
+        }
+        assert!(looks < 30, "{looks} looks");
+        // over, and the next one is answered as the first was
+        assert_eq!(w.one_more(now + WRITES_OVER + ms(1)), Some((ms(100), ms(1000))));
     }
 
     #[test]
