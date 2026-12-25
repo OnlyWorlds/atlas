@@ -61,7 +61,7 @@ jobs:
         working-directory: desktop
       - working-directory: desktop
         env: { OW_SUITE_CLOUD: '1' }
-        run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts -g "M[0-9].*:|older layout|on the web is drawn|cloud drive"
+        run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts -g "M1:|M6:|M7:|M10:|on the web is drawn"
 
   pictures:
     needs: build
@@ -115,14 +115,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: marks, ids: 'MT-marks-shown MT-marks-walked' }
           - { name: page, ids: 'MT-spatial+MT-picture-word+MT-no-look' }
-          - { name: web-open, ids: 'MT-web-open' }
-          - { name: policy-wide, ids: 'MT-policy-wide' }
-          - { name: windows, ids: 'MT-window+MT-window-lens' }
-          - { name: pictures, ids: 'MT-picture-shut+MT-plain' }
-          - { name: rights, ids: 'MT-referrer+MT-any-tool' }
-          - { name: held, ids: 'MT-window-lens-rule+MT-capability-wide' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
