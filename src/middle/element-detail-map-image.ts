@@ -16,6 +16,8 @@ import { refreshElementsAfterWrite } from '../sync/sync-attach';
 import { escapeText } from '../core/dom-utils';
 import { readImageDimsFromFile, smallMapImageHint, IMAGELESS_MAP_SIZE } from '../ui/image-dims';
 import { countSpatialOnMap, spatialPhrase, rescaleSketchOntoImage } from './map-attach-scale';
+import { putMapPicturesOnline, picturesLeftLine } from '../sync/map-pictures';
+import { PICTURE_PUBLIC_LINE, pictureWorld } from './element-detail-picture';
 import type { WorldMap } from '../core/types';
 // view-only-ok: the element page builds this row only on a world that can change (element-detail.ts) (conv. 149).
 
@@ -50,6 +52,13 @@ export function buildMapLocalImageRow(m: WorldMap, toasts: ToastManager): HTMLEl
       value.appendChild(chip);
       value.appendChild(actionBtn('Replace', () => input.click()));
       value.appendChild(actionBtn('Clear', () => clearImage()));
+      // Online, a Map whose picture is only this file stands with none: the same file goes up, not picked again.
+      if (pictureWorld() && !m.image_url) {
+        const up = actionBtn('Put it online', () => { void putOnline(up); });
+        up.dataset.action = 'put-map-picture-online';
+        up.title = PICTURE_PUBLIC_LINE;
+        value.appendChild(up);
+      }
     } else {
       const empty = document.createElement('span');
       empty.className = 'atlas-map-localimage-empty';
@@ -66,6 +75,22 @@ export function buildMapLocalImageRow(m: WorldMap, toasts: ToastManager): HTMLEl
     b.textContent = text;
     b.addEventListener('click', onClick);
     return b;
+  };
+
+  const putOnline = async (btn: HTMLButtonElement) => {
+    const store = getActiveStore();
+    const entry = pictureWorld();
+    if (!store || !entry) return;
+    btn.disabled = true;
+    btn.textContent = 'Uploading…';
+    const { put, left } = await putMapPicturesOnline(entry, store, [m]);
+    if (left.length > 0) toasts.error(picturesLeftLine(left), 12_000);
+    if (put.length > 0) {
+      toasts.success("The Map's picture is online.");
+      await refreshElementsAfterWrite(store).catch((err) => showProblem(err, { doing: 'reading the Map again', toasts }));
+    }
+    btn.disabled = false;
+    btn.textContent = 'Put it online';
   };
 
   const clearImage = async () => {

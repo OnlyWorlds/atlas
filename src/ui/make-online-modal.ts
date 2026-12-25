@@ -28,7 +28,7 @@ import { getState, patchSlice } from '../core/state';
 import { attachApi, saveRegistry, setPin, findLinkedWorld } from '../registry/registry';
 import { isSeatSecret } from '../core/seat';
 import { getActiveStore } from '../core/active-store';
-import { attachSyncEngine, detachSyncEngine } from '../sync/sync-attach';
+import { attachSyncEngine, detachSyncEngine, refreshElementsAfterWrite } from '../sync/sync-attach';
 import { runRoute2, ambiguousLine, childClashLine, hiddenOnlineLine } from '../sync/make-online-run';
 import { SyncEngine } from '../sync/sync-engine';
 import {
@@ -39,6 +39,7 @@ import {
   type MergePolicy,
   type MergeProgress,
 } from '../sync/make-online';
+import { mapsWithPictureHere, putMapPicturesOnline, picturesLeftLine } from '../sync/map-pictures';
 import { escapeAttr } from '../core/dom-utils';
 import { owWorldUrl } from '../core/ow-site';
 import { signInFieldsHtml, signedInLineHtml, missingSignIn, signInInputs, signInFromFields, PIN_REASON_HTML } from './sign-in-fields';
@@ -79,6 +80,22 @@ function activeFilesWhere(): 'folder' | 'browser' {
 }
 
 type Route = 'create' | 'link';
+
+/**
+ * Asked when Maps of this world have their picture in its files alone: without it they arrive online empty, and
+ * nobody but the maker sees why. Never ticked beforehand, since an uploaded picture is open to anyone with its link.
+ */
+function mapPicturesFieldHtml(n: number): string {
+  if (n === 0) return '';
+  return `
+          <label class="atlas-modal-checkbox-row">
+            <input type="checkbox" name="map-pictures" />
+            <span>
+              <strong>${n === 1 ? "Put the Map's picture online too" : `Put the pictures of ${n} Maps online too`}</strong>
+              <em>Anyone with ${n === 1 ? 'its link' : 'their links'} can see ${n === 1 ? 'it' : 'them'}, even in a private world. If you don't, the ${n === 1 ? 'Map stands' : 'Maps stand'} online without ${n === 1 ? 'its picture' : 'their pictures'}.</em>
+            </span>
+          </label>`;
+}
 
 /** Make online refuses a world another local world is already linked to. */
 function alreadyLinkedLine(otherName: string): string {
@@ -162,6 +179,7 @@ export class MakeOnlineModal extends BaseModal {
     // The world is made on the account (createApiWorld): signed in, the PIN alone
     // (the journey's A7 frame); signed out, the form signs in first.
     const signedIn = Boolean(reg.account_token);
+    const picturesField = mapPicturesFieldHtml(mapsWithPictureHere(getState().data.elements).length);
     const accountLine = signedIn ? signedInLineHtml(reg.account_username) : '';
     const signInFields = signedIn ? '' : signInFieldsHtml(reg.email ?? '');
 
@@ -185,7 +203,7 @@ export class MakeOnlineModal extends BaseModal {
             <span>World PIN</span>
             <input class="atlas-input" type="password" name="create-pin" value="${escapeAttr(prefilledPin)}" placeholder="Four-digit World PIN" maxlength="64" autocomplete="off" />
             ${PIN_REASON_HTML}
-          </label>
+          </label>${picturesField}
           ${accountLine}
           <div class="atlas-modal-error" data-role="create-error" hidden></div>
           <div class="atlas-modal-progress" data-role="create-progress" hidden></div>
@@ -232,7 +250,7 @@ export class MakeOnlineModal extends BaseModal {
               <strong>Treat same-name elements as duplicates</strong>
               <em>Uncheck to allow same-name elements to coexist as separate items.</em>
             </span>
-          </label>
+          </label>${picturesField}
           <div class="atlas-modal-error" data-role="link-error" hidden></div>
           <div class="atlas-modal-progress" data-role="link-progress" hidden></div>
           <div class="atlas-modal-actions">
@@ -289,6 +307,29 @@ export class MakeOnlineModal extends BaseModal {
     const input = pane?.querySelector<HTMLInputElement>('input:not([type="radio"])');
     input?.focus();
     input?.select();
+  }
+
+  /**
+   * The Maps' pictures, once the world is online: up when the box was ticked, and what is to be said of them after
+   * either answer. It never fails the route, which is done by now: what did not go up is said, and each Map's page
+   * offers it again.
+   */
+  private async mapPictures(form: HTMLFormElement, progressBox: HTMLElement, worldId: string): Promise<{ put: number; line: string }> {
+    const store = getActiveStore();
+    const entry = getState().registry.worlds.find((w) => w.id === worldId);
+    const maps = mapsWithPictureHere(getState().data.elements);
+    if (!store || !entry || maps.length === 0) return { put: 0, line: '' };
+    if (!form.querySelector<HTMLInputElement>('input[name="map-pictures"]')?.checked) {
+      return { put: 0, line: maps.length === 1
+        ? "The Map's picture stayed here. To put it online later, open the Map's page."
+        : `The pictures of ${maps.length} Maps stayed here. To put one online later, open the Map's page.` };
+    }
+    const { put, left } = await putMapPicturesOnline(entry, store, maps, (nth, of) => {
+      progressBox.textContent = of === 1 ? "Putting the Map's picture online…" : `Putting picture ${nth} of ${of} online…`;
+      progressBox.hidden = false;
+    });
+    if (put.length > 0) await refreshElementsAfterWrite(store).catch((err) => console.warn('[make-online] the pictures are up, the refresh failed:', err));
+    return { put: put.length, line: picturesLeftLine(left) };
   }
 
   // -----------------------------------------------------------------------
@@ -431,6 +472,8 @@ export class MakeOnlineModal extends BaseModal {
       const updatedEntry = reg.worlds.find((w) => w.id === active.worldId)!;
       attachSyncEngine(updatedEntry, folder, { justLinked: true });
 
+      const pictures = await this.mapPictures(form, progressBox, active.worldId);
+
       // 8. Toast + close.
       const failures = pushResult.failures.length;
       if (failures > 0) {
@@ -439,13 +482,13 @@ export class MakeOnlineModal extends BaseModal {
         // Registered as shown: the flush-on-attach
         // round re-sends the same failing set a moment later and must not
         // repeat the paragraph.
-        this.toasts.show(`${name} is online. ${failureToastOnce(pushResult.failures, activeFilesWhere()) ?? describeFailures(pushResult.failures, activeFilesWhere())}`,
+        this.toasts.show(`${name} is online. ${failureToastOnce(pushResult.failures, activeFilesWhere()) ?? describeFailures(pushResult.failures, activeFilesWhere())}${pictures.line ? ` ${pictures.line}` : ''}`,
           'error', 8000, { actions: newIdsFix(pushResult.failures, active.worldId) });
       } else {
         const uploaded = pushResult.pushed.creates + pushResult.pushed.updates;
         // The way back to the site: the world's own page there, where its members, keys and invites live.
         const page = owWorldUrl(world.id);
-        this.toasts.show(`${name} is online · ${uploaded} element${uploaded === 1 ? '' : 's'} uploaded`, 'success', 0, {
+        this.toasts.show(`${name} is online · ${uploaded} element${uploaded === 1 ? '' : 's'}${pictures.put ? ` and ${pictures.put} picture${pictures.put === 1 ? '' : 's'}` : ''} uploaded${pictures.line ? `. ${pictures.line}` : ''}`, 'success', 0, {
           actions: [{ label: 'Open on onlyworlds.com', run: () => { window.open(page, '_blank', 'noopener'); } }],
         });
       }
@@ -608,6 +651,8 @@ export class MakeOnlineModal extends BaseModal {
         },
       });
 
+      const pictures = await this.mapPictures(form, progressBox, worldId);
+
       // 6. Toast.
       const { creates, updates, skipped, downloaded, proposed, failures } = mergeResult;
       const failed = failures.length;
@@ -618,6 +663,7 @@ export class MakeOnlineModal extends BaseModal {
       if (skipped) parts.push(`${skipped} skipped`);
       if (downloaded) parts.push(`${downloaded} downloaded`);
       if (failed) parts.push(`${failed} failed`);
+      if (pictures.put) parts.push(`${pictures.put} picture${pictures.put === 1 ? '' : 's'} put online`);
       const summary = parts.length ? parts.join(', ') : 'Nothing to merge';
       const verb = failed > 0
         ? (m: string) => this.toasts.show(m, 'error', 8000, { actions: newIdsFix(failures, worldId) })
@@ -625,7 +671,7 @@ export class MakeOnlineModal extends BaseModal {
       const unmatched = ambiguousLine(mergeResult.ambiguous);
       const spatial = childClashLine(mergeResult.childClashes);
       const hiddenLeft = hiddenOnlineLine(mergeResult.hiddenOnline ?? []);
-      verb(`Linked to ${world.name || 'world'} · ${summary}${unmatched ? `. ${unmatched}` : ''}${spatial ? `. ${spatial}` : ''}${hiddenLeft ? `. ${hiddenLeft}` : ''}${failureDetail ? `. ${failureDetail}` : ''}`);
+      verb(`Linked to ${world.name || 'world'} · ${summary}${unmatched ? `. ${unmatched}` : ''}${spatial ? `. ${spatial}` : ''}${hiddenLeft ? `. ${hiddenLeft}` : ''}${failureDetail ? `. ${failureDetail}` : ''}${pictures.line ? `. ${pictures.line}` : ''}`);
       // Files the id move could not open keep their old links,
       // said as the Settings re-key says it.
       if (mergeResult.unrewritten.length > 0) {

@@ -123,16 +123,27 @@ export async function applyMapBackground(
     else manager.setBackgroundFlat(bg);
   };
 
-  const applyImage = (url: string, dims: { w: number; h: number }) => {
-    manager.setBackgroundImage(url, dims.w, dims.h, () => {
-      // Load failed (404, CORS, dead host): fall back to the flat canvas
-      // with an honest chip instead of Leaflet's broken-image void.
-      // The stored dims keep the coordinate space; pins stay where they are.
-      applyFlat();
+  const applyImage = (url: string, dims: { w: number; h: number }, kept?: () => Promise<string | null>) => {
+    const say = (words: string) => {
       const hint = document.createElement('div');
       hint.className = 'atlas-map-loading-hint atlas-map-imgfail-hint';
-      hint.textContent = 'Map image did not load; check it in Configure map';
+      hint.textContent = words;
       container.appendChild(hint);
+    };
+    // Load failed (404, CORS, dead host): fall back to the flat canvas
+    // with an honest chip instead of Leaflet's broken-image void.
+    // The stored dims keep the coordinate space; pins stay where they are.
+    const failed = () => { applyFlat(); say('Map image did not load; check it in Configure map'); };
+    manager.setBackgroundImage(url, dims.w, dims.h, () => {
+      if (!kept) { failed(); return; }
+      // The address can't be reached (offline, most often): the file kept with the world stands in, and says so,
+      // since nothing here knows whether the two are the same picture.
+      void kept().catch(() => null).then((here) => {
+        if (applyGen.get(entry) !== gen) return;
+        if (!here) { failed(); return; }
+        applyImage(here, dims);
+        say('The online picture did not load. This is the one kept with this world.');
+      });
     });
     backgroundApplied = true;
     // Recenter camera + reset maxBounds to the new image bounds whenever
@@ -197,7 +208,15 @@ export async function applyMapBackground(
         frameStale = frameMeasured(entry, map);
       }
     }
-    applyImage(source.url, dims);
+    applyImage(source.url, dims, async () => {
+      const store = getActiveStore();
+      if (!map.image_media_id || !store || getState().active?.worldId !== entry.worldId) return null;
+      const blob = await store.getMediaBlob(map.image_media_id);
+      if (!blob) return null;
+      const url = URL.createObjectURL(blob);
+      entry.objectUrls.push(url);
+      return url;
+    });
   } else if (source.kind === 'local') {
     try {
       const store = getActiveStore();

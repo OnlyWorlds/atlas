@@ -426,7 +426,7 @@ Current behavior: right-click → opens element-create modal → new element + d
 **Two slots per map**: `image_url` (string, schema field, canonical, syncs to API) and `image_media_id` (atlas-extension, references a local file in `media/`, never syncs).
 
 **Display precedence** (same in local-only AND api-linked worlds):
-1. If `image_url` is non-empty → load and display it.
+1. If `image_url` is non-empty → load and display it. If it does not load (offline, a dead address) and there is an `image_media_id`, the local file is shown at the stored size, and a chip says so.
 2. Else if `image_media_id` is set → load the local blob and display it.
 3. Else → the sized FLAT CANVAS (§4.2) — imageless maps are first-class (the old grid fallback + view/placement refusals are retired).
 
@@ -441,7 +441,7 @@ Current behavior: right-click → opens element-create modal → new element + d
 
 **Push behavior on api-linked worlds** (already correct in atlas-extension layer): `image_url` syncs. `image_media_id` and the actual media blob stay local. Other machines accessing the same api-linked world only see whatever `image_url` provides.
 
-**Implication**: a user with only `image_media_id` (no URL) on an api-linked world has a map that displays locally but shows as image-less on other machines. We surface this in the maps tab row as a soft hint: *"local-only image — set a URL to share."* Same hint used for orphan loc-bound surfaces — non-blocking, just informational.
+**Implication**: a user with only `image_media_id` (no URL) on an api-linked world has a map that displays locally but shows as image-less on other machines. So Make online asks whether those pictures go up too (`src/sync/map-pictures.ts`; never ticked beforehand, since an uploaded picture is open to anyone with its link), and on an online world the Local image row has "Put it online". Each picture becomes the map's `image_url`; the local file stays.
 
 ### 4.1 Pin coordinates anchor to the stored canvas dims (reshaped)
 
