@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.142.0',
+    date: '2026-12-25',
+    theme: 'Who lives here',
+    entries: [
+      {
+        id: 'ties-to-a-location',
+        title: "A Location's page says who lives there, who holds it and who works there",
+        body: "It reads them from Relations: one with the supertype Home, Holding or Staff, somebody as its actor or among its institutions, and the Location. Its subtype is the word you see, such as Owner or Caretaker. A Character's page shows their home the same way, and an Institution's where it is based; both show the Locations they hold or work at. A tie with an end date behind your world's now is over and is left out.",
+        tags: ['elements'],
+      },
+      {
+        id: 'browser-asks-on-open',
+        title: "When your browser asks about a world's folder, Atlas says what for",
+        body: 'Some browsers ask again when you open a world that lives in a folder, or make a new one there. The question came with no word from Atlas; now a line beside it says to choose Allow.',
+        tags: ['worlds'],
+      },
+      {
+        id: 'touch-lines-stand-longer',
+        title: 'On a touch screen, the line on how to move a Pin stands twice as long',
+        body: 'And the example page says pinch and tap there, no longer scroll and click.',
+        tags: ['maps', 'pages'],
+      },
+    ],
+  },
+  {
     version: '1.141.0',
     date: '2026-12-25',
     theme: 'Your drawn map, online',
@@ -93,8 +118,8 @@ export const CHANGELOG: ChangelogRelease[] = [
       },
       {
         id: 'put-location-says-how-to-move',
-        title: 'Put a Location here says to a finger how its Pin is moved',
-        body: 'On a touch screen, with the first one you put down: hold it until a ring shows, then slide it.',
+        title: 'On a touch screen, Put a Location here says how to move its Pin',
+        body: 'With the first one you put down: hold it until a ring shows, then slide it.',
         tags: ['maps'],
       },
       {

@@ -20,6 +20,7 @@ import { getState } from '../core/state';
 import { hasFolderMode } from '../core/capabilities';
 import type { PagePayload, PayloadElementEntry } from '../core/share-payload';
 import { escapeText } from '../core/dom-utils';
+import { forPointer } from '../core/pointer';
 import { BROWSER_WILL_ASK } from '../ui/directory-picker';
 
 interface DemoData {
@@ -61,10 +62,10 @@ export function mountDemo(): void {
       <div class="atlas-demo-intro">
         <h1>Sikelia</h1>
         <p>Ancient Sicily around 505 BC: <span data-role="demo-pin-count">the settlements</span> on hand-made map art, each one placed, described, and sorted by what kind of place it was, from Greek poleis to native strongholds and Phoenician ports.</p>
-        <p class="atlas-demo-intro-sub">A page like this is what Atlas publishes: blocks built from a real world. Zoom the map, click any pin. Below it: a dozen highlights from <span data-role="demo-element-count">its</span> elements.</p>
+        <p class="atlas-demo-intro-sub">A page like this is what Atlas publishes: blocks built from a real world. Zoom the map, ${forPointer('click', 'tap')} any Pin. Below it: a dozen highlights from <span data-role="demo-element-count">its</span> elements.</p>
       </div>
       <div class="atlas-demo-map" data-role="demo-map"></div>
-      <p class="atlas-demo-map-hint">Drag to pan · scroll to zoom · click a Pin to read about its Location</p>
+      <p class="atlas-demo-map-hint">${forPointer('Drag to pan · scroll to zoom · click a Pin', 'Drag to pan · pinch to zoom · tap a Pin')} to read about its Location</p>
       <div class="atlas-demo-cards" data-role="demo-cards"></div>
       <div class="atlas-demo-footer">
         <p>Compose your own in the pages room: pick blocks, preview, publish.</p>

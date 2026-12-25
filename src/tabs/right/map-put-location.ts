@@ -22,7 +22,7 @@ import { clampToCanvas, mapOnScreen } from './map-tab-pin-drag';
 import { revealPinsOnMap } from './map-tab-pins';
 import { cancelDrawing, getActiveDraft } from './zone-drawing';
 import type { MapTabCacheEntry } from './map-tab-cache';
-import { putDownLine } from '../../core/pointer';
+import { HOW_TO_MOVE_MS, putDownLine } from '../../core/pointer';
 
 export interface MapPoint { x: number; y: number }
 export interface MapSize { width: number; height: number }
@@ -89,7 +89,7 @@ export async function putLocationAt(entry: MapTabCacheEntry, point: MapPoint, si
     try {
       await writePinAt(entry, point, size, id, 'location');
       const how = toldHowToMove ? null : putDownLine(name);
-      if (how) toasts.success(how);
+      if (how) toasts.success(how, HOW_TO_MOVE_MS);
       else sayQuietly(`${name} is on the map`);
       toldHowToMove = true;
     } catch (err) {

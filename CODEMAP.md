@@ -69,6 +69,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 - `src/core/dom-utils.ts`: `escapeText` and the other untrusted-data helpers (conv. 93).
 - `src/core/key-scope.ts`: what a world key can do by its shape (`readsOnlyByShape`) and the PIN that may go beside it (`pinBeside`: none beside a read key, conv. 193).
 - `src/core/seat.ts`: AGENT SEATS (conv. 132): `worldPin` (the one PIN reader for a world's calls), `isSeatSecret`, `seatFromFile`, `diskApiBlock`, `withoutSeatSecret`.
+- `src/core/location-ties.ts`: who lives at a Location, holds it and works there, read from Relations with the supertype Home, Holding or Staff (the standard's `location-ties` page, its fixture in `tests/fixtures/`); the element pages show them at the top (`tieSection`, `src/middle/element-detail-refs.ts`).
 - `src/core/spatial-backlinks.ts`: pins and markers do not vote (conv. 136): `foldBacklinks` splits a backlink list into the story's links, pins named by their other end (`pinBacklink`) and markers folded per zone (`markerFoldLabel`); the Web tab's card, the element page's Referenced by and the graph's pin labels read it.
 - `src/core/join-capture.ts`: the `#/join/` code out of the address bar first (contract R2), held in memory for the door.
 - `src/core/held-seats.ts`: HELD SEATS (conv. 178): a spent link's seat, one localStorage record per world, `holdSeat` at the redeem, `heldSeats` for the list, `settleHeldSeats` (run on every registry change in `src/app.ts`) when its world lands, the `held-<id>` Web Lock. Guard: `tests/integration/held-seats.test.ts`.
@@ -91,7 +92,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 - `src/store/world-file.ts`: the world file: `collectWorldFiles` (the portable copy: no `api`, no sync files, no transient file), `zipWorld`, `portableStamps`/`sameStamps` (the two-walk torn check), `readWorldZip` (the reader that refuses before anything is written). fflate, a lazy chunk.
 - `src/store/rekey.ts`: THE RE-KEY KERNEL: journaled new ids, recovery, `rollbackRekey` (conv. 105).
 - `src/store/rekey-body.ts`: `rekeyBody`, the reference id transform (chips, `ow://`, page blocks; conv. 106).
-- `src/store/handle-vault.ts`: FileSystemDirectoryHandle persistence, over `src/store/idb.ts` (promise-wrapped IDB for the vault; the registry's copy keeps its own calls).
+- `src/store/handle-vault.ts`: FileSystemDirectoryHandle persistence, over `src/store/idb.ts` (promise-wrapped IDB for the vault; the registry's copy keeps its own calls). `ensureWritable(handle, 'world' | 'home')` has the page say that the browser asks, while it asks and only then (`src/ui/browser-asks.ts`); a way to a folder that says it beforehand (`BROWSER_WILL_ASK`) names no folder.
 
 ## src/sync
 

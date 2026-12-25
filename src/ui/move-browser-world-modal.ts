@@ -33,7 +33,7 @@ export async function readyHome(toasts: ToastManager): Promise<{ home: FileSyste
     if (!ok) return null;
   }
   const home = await loadHandle(ATLAS_ROOT_HANDLE_KEY).catch(() => undefined);
-  if (!home || !(await ensureWritable(home).catch(() => false))) {
+  if (!home || !(await ensureWritable(home, 'home').catch(() => false))) {
     toasts.info(import.meta.env.VITE_ATLAS_SHELL ? appWords('move.tryAgain') : 'To move the world there, try again and choose Allow when the browser asks.');
     return null;
   }

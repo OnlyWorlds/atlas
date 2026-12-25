@@ -113,7 +113,7 @@ describe('the question', () => {
       togglePutting(M); await put('Mossdale'); togglePutting(M);
     }
     vi.unstubAllGlobals();
-    const how = (name: string) => [`${name} is on the map. To move its Pin, hold it until a ring shows.`];
+    const how = (name: string) => [`${name} is on the map. To move its Pin, hold it until a ring shows.`, 8_000];
     expect(said.mock.calls).toEqual([how('Beck Side'), how('Mossdale')]);
   });
   it('Enter on a part of a name that stands says what to press, once, till the next letter', async () => {

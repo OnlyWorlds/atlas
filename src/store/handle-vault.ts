@@ -178,21 +178,35 @@ type PermAware = FileSystemDirectoryHandle & {
   requestPermission?: (d: { mode: 'readwrite' }) => Promise<PermissionState>;
 };
 
+/** Whose folder the browser is about to ask about. */
+export type AskedFolder = 'world' | 'home';
+let sayAsking: ((folder: AskedFolder) => () => void) | null = null;
+/** Who says that the browser will ask, while it asks (`ui/browser-asks.ts`): called just before its question, and what it returns once that is answered. */
+export function onBrowserAsks(say: typeof sayAsking): void { sayAsking = say; }
+
 /**
  * Verify and (re-)request read-write permission on a handle. Returns true if
  * the handle is now writable. Must be called inside a user-gesture handler in
- * production; tests can bypass via OPFS (auto-granted).
+ * production; tests can bypass via OPFS (auto-granted). `folder`: the browser's
+ * question comes with nothing said on the page yet, so it is said here, and
+ * only when the browser is going to ask.
  */
-export async function ensureWritable(handle: FileSystemDirectoryHandle): Promise<boolean> {
+export async function ensureWritable(handle: FileSystemDirectoryHandle, folder?: AskedFolder): Promise<boolean> {
   const h = handle as PermAware;
   const opts = { mode: 'readwrite' as const };
+  let willAsk = false;
   if (h.queryPermission) {
     const state = await h.queryPermission(opts);
     if (state === 'granted') return true;
+    willAsk = state === 'prompt';
   }
   if (h.requestPermission) {
-    const state = await h.requestPermission(opts);
-    return state === 'granted';
+    const answered = willAsk && folder ? sayAsking?.(folder) : undefined;
+    try {
+      return await h.requestPermission(opts) === 'granted';
+    } finally {
+      answered?.();
+    }
   }
   // OPFS handles: no permission API; auto-granted.
   return true;

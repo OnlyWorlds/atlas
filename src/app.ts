@@ -29,6 +29,7 @@ import { installContextTabLifecycle } from './tabs/right/context-tab-lifecycle';
 import { openMapTab } from './tabs/right/map-index-tab';
 import { loadPersistedRightTabs } from './tabs/right/right-tabs-persistence';
 import { toastManager, ToastManager } from './ui/toast-manager';
+import { sayWhenBrowserAsks } from './ui/browser-asks';
 import { loadRegistry, adoptStoredRegistry, saveRegistry } from './registry/registry';
 import { enqueueActivationTask } from './core/activation-chain';
 import { hasOpfsMode } from './core/capabilities';
@@ -195,6 +196,7 @@ export function startApp(container: HTMLElement): AppHandle {
 
   // Mount toast surface (uses #toast-container element from index.html)
   toastManager.init();
+  sayWhenBrowserAsks(toastManager);
   const toasts = toastManager;
 
   // A held seat goes when a world of its id lands here, by any

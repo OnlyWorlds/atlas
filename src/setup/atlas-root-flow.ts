@@ -728,7 +728,7 @@ export async function scaffoldWorldInRoot(
       throw new PlainError(HOME_FOLDER_LOST);
     }
     // Re-grant permission on the root (user gesture at click-time is acceptable here).
-    const granted = await ensureWritable(loaded);
+    const granted = await ensureWritable(loaded, 'home');
     if (!granted) {
       throw new PlainError(HOME_FOLDER_DENIED);
     }
@@ -1226,7 +1226,7 @@ export async function linkExistingApiWorldInRoot(
   if (!rootHandle) {
     throw new PlainError(HOME_FOLDER_LOST);
   }
-  const granted = await ensureWritable(rootHandle);
+  const granted = await ensureWritable(rootHandle, 'home');
   if (!granted) {
     throw new PlainError(HOME_FOLDER_DENIED);
   }
@@ -1489,7 +1489,7 @@ export async function deleteWorldFolderUnderRoot(world: { folder: { handle_key: 
   if (reason) throw new PlainError(reason);
   const reg = getState().registry;
   const rootHandle = (await loadHandle(reg.atlas_root!.handle_key))!;
-  const granted = await ensureWritable(rootHandle);
+  const granted = await ensureWritable(rootHandle, 'home');
   if (!granted) {
     throw new PlainError(HOME_FOLDER_DENIED);
   }
