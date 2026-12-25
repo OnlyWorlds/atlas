@@ -77,12 +77,20 @@ export const CRATE_TEXTS = {
 
 const kept = (file) => readFileSync(join(here, 'licenses', file), 'utf8');
 /**
- * What the toolchain's own notices leave out of the standard library (rust 1.101.0, read 2026-12-25):
- * the files in desktop/scripts/licenses/, from https://github.com/gimli-rs/addr2line (LICENSE-MIT) and
- * from https://github.com/rust-lang/rust/tree/1.101.0/library/compiler-builtins (LICENSE.txt).
+ * What the toolchain's own notices leave out of the standard library, though it is in it: the files in
+ * desktop/scripts/licenses/, each read on 2026-12-25. Rust 1.101 names all of them but addr2line and
+ * compiler-builtins; 1.94 to 1.100 leave out more of what reads a backtrace. Where the page has one, the
+ * page is what is taken.
  */
 export const STD_TEXTS = {
+  // https://github.com/gimli-rs/addr2line, LICENSE-MIT
   addr2line: { license: 'Apache-2.0 OR MIT', source: 'https://crates.io/crates/addr2line', text: kept('addr2line.txt') },
+  // the next four: LICENSE-MIT of each, as Rust 1.101.0's page carries it
+  adler2: { license: '0BSD OR MIT OR Apache-2.0', source: 'https://crates.io/crates/adler2', text: kept('adler2.txt') },
+  memchr: { license: 'Unlicense OR MIT', source: 'https://crates.io/crates/memchr', text: kept('memchr.txt') },
+  miniz_oxide: { license: 'MIT OR Zlib OR Apache-2.0', source: 'https://crates.io/crates/miniz_oxide', text: kept('miniz_oxide.txt') },
+  object: { license: 'Apache-2.0 OR MIT', source: 'https://crates.io/crates/object', text: kept('object.txt') },
+  // https://github.com/rust-lang/rust/tree/1.101.0/library/compiler-builtins, LICENSE.txt
   compiler_builtins: { license: 'MIT AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0)', source: 'https://github.com/rust-lang/rust/tree/main/library/compiler-builtins', text: kept('compiler-builtins.txt') },
 };
 /** The standard library's own crates, under the licence it has itself. */
