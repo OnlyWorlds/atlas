@@ -4,7 +4,7 @@
  */
 import { test, expect, type Page } from './engine';
 
-const TRIES = 10, BUSY_MS = 60;
+const TRIES = 10, BUSY_MS = 100;
 
 /** On a phone the map is in the drawer at the right. */
 const toMap = (page: Page) => page.evaluate(async () => { (await import('/src/layout/narrow-layout.ts' as string)).openDrawer('right'); });
@@ -53,17 +53,19 @@ async function finger(page: Page): Promise<Hand> {
 }
 
 /** Flicks the map, takes the pin nearest the middle as it stands on the screen, presses there. What was meant, what opened, how fast it went. */
-async function pressOnce(page: Page, hand: Hand, n: number, flick: boolean): Promise<{ meant: string; got: string | null; went: number }> {
+async function pressOnce(page: Page, hand: Hand, n: number, flick: boolean): Promise<{ meant: string; got: string | null; went: number; dragged: number }> {
+  const pane = () => page.evaluate(() => document.querySelector('.leaflet-map-pane')!.getBoundingClientRect().y);
   await page.evaluate(() => { if (location.hash !== (window as any).__map) location.hash = (window as any).__map; });
   await toMap(page);
   await page.waitForTimeout(500);
   const box = (await page.locator('.leaflet-container').boundingBox())!, cx = box.x + box.width / 2, cy = box.y + box.height / 2, way = n % 2 ? 1 : -1;
+  const from = await pane();
   if (flick) {
-    await hand.down(cx + 7, cy + 40 * way);
-    for (let i = 1; i <= 6; i++) { await hand.move(cx + 7, cy + 40 * way - 14 * i * way); await page.waitForTimeout(6); }
+    await hand.down(cx + 7, cy + 90 * way);
+    for (let i = 1; i <= 8; i++) await hand.move(cx + 7, cy + 90 * way - 22 * i * way);
     await hand.up();
-    await page.waitForTimeout(60);
   }
+  const dragged = await pane() - from;
   const aim = await page.evaluate(async ([x, y, busy]) => {
     const pins = () => [...document.querySelectorAll<HTMLElement>('.leaflet-marker-icon')].filter(m => !m.querySelector('.pin-label-text'));
     const at = (m: HTMLElement) => { const r = m.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
@@ -79,7 +81,7 @@ async function pressOnce(page: Page, hand: Hand, n: number, flick: boolean): Pro
   await hand.down(aim.x, aim.y); await hand.up();
   await page.waitForTimeout(450);
   const got = await page.evaluate(() => { const id = /\/element\/([^/?]+)/.exec(location.hash)?.[1]; return (window as any).__atlasTestApi.getState().data.elements.find((e: any) => e.id === id)?.name ?? null; });
-  return { meant: aim.meant, got, went: aim.went };
+  return { meant: aim.meant, got, went: aim.went, dragged: Math.round(dragged) };
 }
 
 for (const by of ['mouse', 'finger'] as const) {
@@ -93,6 +95,7 @@ for (const by of ['mouse', 'finger'] as const) {
     const rest = await run(false), glide = await run(true);
     const right = (xs: typeof rest) => xs.filter(x => x.got === x.meant).length, moving = glide.filter(x => x.went > 0.1);
     console.log(`GLIDE ${by}: at rest ${right(rest)} of ${rest.length}; in the glide ${right(moving)} of ${moving.length}, another ${moving.filter(x => x.got && x.got !== x.meant).length}; px a ms ${moving.map(x => x.went.toFixed(2)).join(' ')}`);
+    console.log(`GLIDE ${by} wrong: ${JSON.stringify([...rest.filter(x => x.got !== x.meant).map(x => ['rest', rest.indexOf(x), x]), ...glide.filter(x => x.got !== x.meant || x.went <= 0.1).map(x => ['glide', glide.indexOf(x), x])])}`);
     expect(right(rest), 'at rest').toBe(rest.length);
     expect(moving.length, 'the map did glide').toBeGreaterThanOrEqual(6);
     expect(right(moving), 'in the glide').toBeGreaterThanOrEqual(moving.length - 1);
