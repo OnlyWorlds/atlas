@@ -37,6 +37,10 @@ export function renderGeneralTab(): string {
         <a class="atlas-settings-link" href="https://onlyworlds.com" target="_blank" rel="noopener">onlyworlds.com</a>
         <a class="atlas-settings-link" href="https://docs.onlyworlds.com" target="_blank" rel="noopener">Documentation</a>
       </div>
+      <div class="atlas-settings-row">
+        <a class="atlas-settings-link" data-link="licenses" href="licenses.txt" target="_blank" rel="noopener">Licences of the code and fonts Atlas uses</a>${import.meta.env.VITE_ATLAS_SHELL ? `
+        <a class="atlas-settings-link" data-link="licenses-desktop" href="licenses-desktop.txt" target="_blank" rel="noopener">Licences of the code in the desktop app</a>` : ''}
+      </div>
     </section>
     <section class="atlas-settings-section" data-role="help-feedback">
       <h3>Help and feedback</h3>

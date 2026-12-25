@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { licensesPlugin } from './scripts/licenses.mjs';
 
 /** The CSP has one home, public/_headers (what Pages serves, #302); preview serves the same line so a walk runs under it. */
 const CSP = readFileSync('public/_headers', 'utf8').match(/Content-Security-Policy: (.+)/)?.[1]?.trim() ?? '';
@@ -12,6 +13,22 @@ const CSP = readFileSync('public/_headers', 'utf8').match(/Content-Security-Poli
  * uses. The web build never reads the flag.
  */
 const SHELL = Boolean(process.env.VITE_ATLAS_SHELL);
+
+/**
+ * licenses.txt: the licence of every package and font in the build, read from the build itself
+ * (scripts/licenses.mjs); a package without one stops it. Lato is a file here, not a package.
+ */
+const LICENSES = licensesPlugin({
+  head: `Licences of the code and fonts Atlas uses
+
+Atlas is made by OnlyWorlds under the MIT License
+(https://github.com/OnlyWorlds/atlas). It is built with the work of others:
+each package and font in it is named here, with its licence.`,
+  own: [{
+    at: /^src\/assets\/fonts\/lato-/, name: 'Lato', version: '', license: 'OFL-1.1',
+    source: 'https://fonts.google.com/specimen/Lato', file: 'src/assets/fonts/OFL.txt',
+  }],
+});
 
 export default defineConfig({
   ...(SHELL ? { resolve: { alias: { 'virtual:pwa-register': fileURLToPath(new URL('./tests/fixtures/pwa-register-stub.ts', import.meta.url)) } } } : {}),
@@ -49,7 +66,8 @@ export default defineConfig({
       },
     },
   },
-  plugins: SHELL ? [] : [
+  // LICENSES last: it reads the service worker VitePWA writes
+  plugins: SHELL ? [LICENSES] : [
     VitePWA({
       // 'prompt': 'autoUpdate' reloaded the page under a returning
       // visitor the moment a new deploy's worker took over (they saw the old
@@ -89,6 +107,9 @@ export default defineConfig({
         // Vite into /assets and matched by this glob, so the font is offline-
         // available after first load.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // licenses.txt stays out too (no txt in the globs): 100 KB every visitor
+        // would pay for a page few open, and the copy a person holds offline
+        // is one press from the site it came from.
         // og.png is the social card: crawlers fetch it, the app never does,
         // and a visitor should not pay 100 KB of precache for an image their
         // browser will never request. assets/404.html (public/) makes
@@ -118,5 +139,6 @@ export default defineConfig({
         enabled: false,
       },
     }),
+    LICENSES,
   ],
 });
