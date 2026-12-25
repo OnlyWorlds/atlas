@@ -145,6 +145,39 @@ export const INSTALLER = [
   // COPYING of the NSIS that Tauri's bundler fetches
   { name: 'NSIS', version: '', license: 'Zlib, bzip2 and CPL-1.0', source: 'https://nsis.sourceforge.io/License', files: [{ file: 'COPYING', text: kept('nsis.txt').replace(/\r\n/g, '\n').replace(/[ \t]+$/gm, '').trim() }] },
 ];
+/**
+ * What the AppImage has of its own around the app, by hand for the same reason (each read on 2026-12-25):
+ * the program at its head, which opens it; the AppRun inside, which starts the app; and the small scripts
+ * linuxdeploy writes there. The hook of its GStreamer plugin is not here: that repository names no licence.
+ */
+export const APPIMAGE = [
+  // its LICENSE names what is linked into it, and each of those texts follows, read at the address beside it;
+  // mimalloc is in its Makefile and its binary, and not in that LICENSE
+  { name: "The AppImage's runtime", version: '', license: 'MIT, and the licences of what is inside it, LGPL-2.1 for libfuse', source: 'https://github.com/AppImage/type2-runtime', files: [{ file: 'LICENSE', text: tidy(kept('appimage-runtime.txt')) }] },
+  // the head of src/AppRun.c; Tauri's bundler fetches a copy of the built one
+  { name: 'AppRun', version: '', license: 'MIT', source: 'https://github.com/AppImage/AppImageKit/blob/master/src/AppRun.c', files: [{ file: 'AppRun.c', text: tidy(kept('apprun.txt')) }] },
+  // LICENSE.txt there, and of linuxdeploy-plugin-gtk
+  { name: 'linuxdeploy', version: '', license: 'MIT', source: 'https://github.com/linuxdeploy/linuxdeploy', files: [{ file: 'LICENSE.txt', text: tidy(mitText('Copyright 2018 TheAssassin\nCopyright 2018-2019 TheAssassin and the linuxdeploy contributors')) }] },
+];
+/** What comes around the program in its download, by system. */
+export const aroundIt = (platform) => ({ win32: INSTALLER, linux: APPIMAGE })[platform] ?? [];
+
+/** What the list says before its names. */
+export const headOf = (platform) => `Licences of the code in the OnlyWorlds desktop app
+
+The app is made by OnlyWorlds under the MIT License
+(https://github.com/OnlyWorlds/atlas). It is Atlas, whose own list is
+licenses.txt, inside a program built with the work of others: what is
+compiled into that program or placed beside it is named here, with its
+licence and the address of its source. Where a part is offered under a
+choice of licences, MIT is the one taken if the part ships its text; if it
+does not, the texts it ships are here.${platform === 'linux' ? `
+
+The AppImage also carries libraries of the Linux system it was built on
+(WebKitGTK, GTK, GStreamer and what they need). They are not named here:
+they are under licences of their own, and the copyright files of their
+packages are in the AppImage, in usr/share/doc.` : ''}`;
+
 /** The standard library's own crates, under the licence it has itself. */
 const STD_OWN = /^(alloc|core|std|std_detect|panic_abort|panic_unwind|proc_macro|profiler_builtins|sysroot|test|unwind|rustc_std_workspace_\w+)$/;
 
@@ -271,20 +304,15 @@ export async function writeDesktopLicenses(webDir) {
     ...standardLibrary(readFileSync(join(doc, 'COPYRIGHT-library.html'), 'utf8'), (n) => readFileSync(join(doc, 'licenses', `${n}.txt`), 'utf8'), out('rustc', ['-V']).split(' ')[1], held),
     { name: 'Source Serif 4', version: '', license: 'OFL-1.1', source: 'https://github.com/adobe-fonts/source-serif', files: licenceFont() },
   ];
-  // the service, what it runs, the tools in tabs and the installer are in the Windows app alone
+  // the service, what it runs and the tools in tabs are in the Windows app alone
   if (windows) {
     // the bundler is installed where the service is built, so it is asked for only here
     const { bundledModules } = await import('../service/scripts/bundle-glue.mjs');
     const service = join(DESKTOP, 'service');
-    packages.push(...crates('service'), ...packagesOf(await bundledModules(), { root: service }), await nodeLicence(), ...await toolLicences(), ...INSTALLER);
+    packages.push(...crates('service'), ...packagesOf(await bundledModules(), { root: service }), await nodeLicence(), ...await toolLicences());
   }
-  const text = renderLicenses(`Licences of the code in the OnlyWorlds desktop app
-
-The app is made by OnlyWorlds under the MIT License
-(https://github.com/OnlyWorlds/atlas). It is Atlas, whose own list is
-licenses.txt, inside a program built with the work of others: each part of
-that program is named here, with its licence and the address of its source.
-Where a part is offered under a choice of licences, MIT is the one taken.`, packages);
+  packages.push(...aroundIt(process.platform));
+  const text = renderLicenses(headOf(process.platform), packages);
   writeFileSync(join(webDir, DESKTOP_LICENSES), text, 'utf8');
   console.log(`licences: ${new Set(packages.map((p) => `${p.name}@${p.version}`)).size} crates and parts in ${DESKTOP_LICENSES} (${Math.round(Buffer.byteLength(text) / 1024)} KB)`);
 }

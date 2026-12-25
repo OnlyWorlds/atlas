@@ -11,7 +11,7 @@ import { gzipSync } from 'node:zlib';
 import { DESKTOP, OUT, TEMP, read } from '../lib.mjs';
 import { removeFolder } from '../../service/test/lib/links.mjs';
 
-const { CRATE_TEXTS, chosenFiles, cratesOf, standardLibrary, toolLicences } = await import(pathToFileURL(join(DESKTOP, 'scripts', 'licenses.mjs')).href);
+const { CRATE_TEXTS, aroundIt, chosenFiles, cratesOf, headOf, standardLibrary, toolLicences } = await import(pathToFileURL(join(DESKTOP, 'scripts', 'licenses.mjs')).href);
 const { TOOLS, variableOf } = await import(pathToFileURL(join(DESKTOP, 'scripts', 'tools.mjs')).href);
 
 test('the shipped page carries both lists, and the second names what the program is made of', () => {
@@ -125,6 +125,22 @@ test("Rust's standard library: the crates compiled into it are listed, the page'
   assert.equal(got[1].files[0].text, 'words <of> in-it');
   assert.throws(() => names('std', 'elsewhere'), /elsewhere 2\.0\.0\+x is in the build and has no licence text/);
   assert.throws(() => names('std', 'newcomer'), /newcomer is in the build and has no licence text/);
+});
+
+test("what comes around the program is named by system, and the list's head says what it leaves out", () => {
+  const words = (platform) => aroundIt(platform).map((p) => [p.name, p.files.map((f) => f.text).join('\n')]);
+  const linux = new Map(words('linux'));
+  assert.deepEqual([...linux.keys()], ["The AppImage's runtime", 'AppRun', 'linuxdeploy']);
+  // the runtime is one static program: its own notice, and one of each library in it
+  for (const who of ['2004-23 probonopd', 'Rich Felker', 'Dave Vasilevsky', 'Meta Platforms', 'Jean-loup Gailly and Mark Adler', 'Daan Leijen', 'GNU LESSER GENERAL PUBLIC LICENSE']) assert.ok(linux.get("The AppImage's runtime").includes(who), who);
+  assert.ok(linux.get('AppRun').includes('2004-18 Simon Peter'));
+  assert.ok(linux.get('linuxdeploy').includes('2018 TheAssassin'));
+  assert.ok(words('win32').some(([name]) => name === 'NSIS'));
+  assert.deepEqual(words('darwin'), []);
+  const about = /The AppImage also carries libraries of the Linux system/;
+  assert.match(headOf('linux'), about);
+  for (const platform of ['win32', 'darwin']) assert.doesNotMatch(headOf(platform), about);
+  for (const platform of ['linux', 'win32', 'darwin']) assert.match(headOf(platform), /MIT is the one taken if the part ships its text/);
 });
 
 test('MIT is taken where a choice offers it, with the notices beside it, and never where the licences are joined', () => {
