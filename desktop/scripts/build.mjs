@@ -35,6 +35,7 @@ import { dirname, join, resolve } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { removeFolder } from '../service/test/lib/links.mjs';
+import { DESKTOP_LICENSES } from './licenses.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const DESKTOP = resolve(here, '..');
@@ -65,6 +66,9 @@ export function buildWeb(kind) {
   // play (WebKitGTK on Linux). Made from the logo video Atlas carries now, or the build stops.
   checkLogoStill(join(REPO, 'public', 'ow-logo.mp4'));
   if (!existsSync(join(outDir, LOGO_STILL))) throw new Error(`the web build in ${outDir} carries no ${LOGO_STILL} (public/${LOGO_STILL})`);
+  // Atlas's own list is in the build already (vite.config.ts); beside it, the one of the program around it
+  run('node', [JSON.stringify(join(here, 'licenses.mjs')), JSON.stringify(outDir)], { cwd: DESKTOP });
+  for (const f of ['licenses.txt', DESKTOP_LICENSES]) if (!existsSync(join(outDir, f))) throw new Error(`the web build in ${outDir} carries no ${f}`);
   return outDir;
 }
 
