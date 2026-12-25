@@ -46,7 +46,7 @@ describe('a press beside the map', () => {
     expect(press(2100, 5)).toBe(true); expect(offer()).toBe('Make it wider');
     expect(press(2100, 1100)).toBe(true); expect(offer()).toBe('Make it larger');
     expect(document.querySelectorAll('[data-role="map-edge"]')).toHaveLength(1);
-    expect(press(5, -100)).toBe(true); expect([said(), offer()]).toEqual(['The map ends here.', null]);
+    expect(press(5, -100)).toBe(true); expect([said(), offer()]).toEqual(['The map ends here. It can grow above and to the right.', null]);
     expect(press(-100, 1100)).toBe(true); expect(offer()).toBeNull();
     expect(press(5, 5)).toBe(false); expect(said()).toBeNull();
     expect(info).not.toHaveBeenCalled();
@@ -54,6 +54,7 @@ describe('a press beside the map', () => {
   it('a map with a picture has its picture\'s size; somebody else\'s map is not offered', () => {
     world({ image_url: 'https://example.com/m.png' }); press(5, 1100);
     expect([said(), offer()]).toEqual(['The map ends here.', null]);
+    press(5, -100); expect(said()).toBe('The map ends here.'); // nor is it said of a map that cannot grow
     world({ created_by: 'somebody' }, { state: 'api-linked', api: { member_role: 'contributor', membership: 'me' } }); press(5, 1100);
     expect(offer()).toBeNull();
   });

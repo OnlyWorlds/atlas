@@ -12,7 +12,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { humanizeFieldName, formatValue } from '../../src/middle/element-detail-fields';
-import { refersTo, findIncomingReferences, renderReferencedBy } from '../../src/middle/element-detail-refs';
+import { HERE_SHOWN, refersTo, findIncomingReferences, renderLocatedHere, renderReferencedBy } from '../../src/middle/element-detail-refs';
 import { patchSlice } from '../../src/core/state';
 import type { Element } from '../../src/core/types';
 
@@ -316,6 +316,41 @@ describe('REF_SECTION_SPLITS - Located here', () => {
     const labels = [...wrap.querySelectorAll('.atlas-detail-section')].map(s => s.getAttribute('data-section'));
     expect(labels).toContain('Located here');
     expect(labels).not.toContain('Linked from');
+  });
+
+  it('stands on its own for the top of a Location\'s page, and then the rest says it no second time', () => {
+    const mill = mk('m1', 'location', 'Mill Cottage');
+    const agnes = mk('a1', 'character', 'Agnes', { location: 'm1' });
+    const dual = mk('d1', 'character', 'Dual', { location: 'm1', birthplace: 'm1' });
+    patchSlice('data', { elements: [mill, agnes, dual] });
+    const here = renderLocatedHere(mill)!;
+    expect([...here.querySelectorAll('.atlas-link-chip-name')].map(n => n.textContent)).toEqual(['Agnes', 'Dual']);
+    const below = renderReferencedBy(mill, { above: true })!;
+    expect([...below.querySelectorAll('.atlas-detail-section')].map(s => s.getAttribute('data-section'))).toEqual(['Linked from']);
+    expect(below.textContent).toContain('Dual'); expect(below.textContent).not.toContain('Agnes');
+    patchSlice('data', { elements: [mill, agnes] });
+    expect(renderReferencedBy(mill, { above: true })).toBeNull(); // nothing left: no empty box
+    patchSlice('data', { elements: [mill] });
+    expect(renderLocatedHere(mill)).toBeNull();
+    const hero = mk('h2', 'character', 'Hero');
+    patchSlice('data', { elements: [hero, mk('f2', 'character', 'Friend', { friends: ['h2'] })] });
+    expect(renderLocatedHere(hero)).toBeNull();
+  });
+
+  it('a city shows its first names, and the rest at a press', () => {
+    const city = mk('city', 'location', 'Gela');
+    const some = (n: number) => Array.from({ length: n }, (_, i) => mk(`p${i}`, 'character', `Person ${String(i).padStart(3, '0')}`, { location: 'city' }));
+    const names = (el: HTMLElement) => el.querySelectorAll('.atlas-link-chip-name').length;
+    patchSlice('data', { elements: [city, ...some(HERE_SHOWN + 1)] });
+    expect(names(renderLocatedHere(city)!)).toBe(HERE_SHOWN + 1); // one over is shown, never counted
+    patchSlice('data', { elements: [city, ...some(100)] });
+    const here = renderLocatedHere(city)!;
+    expect(names(here)).toBe(HERE_SHOWN); expect(here.querySelector('.atlas-refs-count')!.textContent).toBe('100');
+    const more = here.querySelector<HTMLButtonElement>('.atlas-refs-more')!;
+    expect(more.textContent).toBe('and 88 more');
+    more.click();
+    expect(names(here)).toBe(100); expect(here.querySelector('.atlas-refs-more')).toBeNull();
+    expect(renderReferencedBy(city)!.querySelectorAll('.atlas-link-chip-name')).toHaveLength(100); // below, as ever, all of them
   });
 
   it('non-location pages never grow the section', () => {

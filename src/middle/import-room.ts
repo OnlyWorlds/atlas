@@ -834,7 +834,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       const asked = await askWhere({
         title: 'Create world',
         action: 'Create world',
-        purpose: 'Creating a world makes a new world folder.',
+        purpose: 'A new world is a new folder.',
         toasts,
       });
       if (!asked || !parsed || importing) return;

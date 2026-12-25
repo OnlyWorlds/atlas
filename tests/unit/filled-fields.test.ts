@@ -43,3 +43,10 @@ describe('filledSections', () => {
     expect(r.hidden).toBe(3);
   });
 });
+
+it('a field that held something while the page was open stays when it is emptied, and is not counted as hidden', () => {
+  const sections = [{ fields: [{ name: 'location' }, { name: 'motivations' }] }, { fields: [{ name: 'charisma' }] }];
+  const el = { id: 'e', type: 'character', name: 'Ellen', location: null, motivations: 'Bread' } as never;
+  expect(filledSections(sections, el, { keep: new Set(['location']) })).toEqual({ sections: [sections[0]], hidden: 1 });
+  expect(filledSections(sections, el)).toEqual({ sections: [{ fields: [{ name: 'motivations' }] }], hidden: 2 });
+});

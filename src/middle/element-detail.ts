@@ -32,7 +32,7 @@ import { buildMapLocalImageRow } from './element-detail-map-image';
 import { buildMapStyleRow } from './element-detail-map-style';
 import { buildPictureUploadRow, buildPictureLaterRow, pictureLaterWorld, pictureWorld } from './element-detail-picture';
 import { buildFilesSection, filesWorld } from './element-detail-files';
-import { renderReferencedBy } from './element-detail-refs';
+import { renderLocatedHere, renderReferencedBy } from './element-detail-refs';
 import { buildMessageParties } from './element-detail-message';
 import { buildWorkPacket } from './element-detail-packet';
 import { buildRecordsSection } from './element-detail-records';
@@ -108,6 +108,9 @@ export function mountElementDetail(target: HTMLElement): () => void {
       scrollMemory.set(prevId, prevBody.scrollTop);
     }
   }
+
+  /** The fields that held something since this element's page was opened (Hide empty fields leaves them where they are). */
+  let held: { id: string; fields: Set<string> } = { id: '', fields: new Set() };
 
   // A background tick (a sync publish, a list refresh) during an inline rename or field edit
   // is deferred, not dropped: it runs once focus leaves the input, after the
@@ -392,10 +395,15 @@ export function mountElementDetail(target: HTMLElement): () => void {
     const touring = isTourFlagActive();
     const hideEmpty = touring || getEditorSettings(getState().registry).hide_empty_fields;
     let hiddenCount = 0;
+    if (held.id !== el.id) held = { id: el.id, fields: new Set() };
+    for (const s of sections) for (const f of s.fields) if (isFieldFilled(el, f.name)) held.fields.add(f.name);
+    // Who is at a Location comes before what can be written about it. In the tour it stays among what links here, where its step points.
+    const here = touring ? null : renderLocatedHere(el);
+    if (here) detail.appendChild(here);
     const allFieldCount = sections.reduce((n, s) => n + s.fields.length, 0);
     if (hideEmpty) {
       const baseFull = touring && document.body.classList.contains('atlas-tour-basefull');
-      const filled = filledSections(sections, el, { keepFirstWhole: baseFull });
+      const filled = filledSections(sections, el, { keepFirstWhole: baseFull, keep: held.fields });
       sections = filled.sections;
       hiddenCount = filled.hidden;
     }
@@ -471,7 +479,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     const records = buildRecordsSection(el);
     if (records) detail.appendChild(records);
 
-    const refs = renderReferencedBy(el);
+    const refs = renderReferencedBy(el, { above: here !== null });
     if (refs) detail.appendChild(refs);
 
     detail.appendChild(renderFooter(el));

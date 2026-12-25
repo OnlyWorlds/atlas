@@ -216,7 +216,7 @@ export interface EarnedNote {
  * action): never the store, sync, import, a world file, the demo or the tour.
  */
 export type Gesture =
-  | { kind: 'created'; id: string }
+  | { kind: 'created'; id: string; /** The Location whose page was open when it was begun: offered before the one last used. */ on?: string }
   | { kind: 'location-set'; character: string }
   | { kind: 'date-set'; event: string };
 
@@ -368,7 +368,7 @@ export function noteEarned(gesture: Gesture, all: readonly Element[], speaksCale
   switch (made.type) {
     case 'character':
       if (locations.length === 0) return { id: 'someone', character: made.id };
-      return unplacedCharacters([made]).length ? placeOffer(made, locationToOffer(els, memory), true) : null;
+      return unplacedCharacters([made]).length ? placeOffer(made, locationToOffer(els, gesture.on && byId.has(gesture.on) ? { ...memory, last: gesture.on } : memory), true) : null;
     case 'location':
       return placeOffer(characterToOffer(els, memory), made);
     case 'event': {

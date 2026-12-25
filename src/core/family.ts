@@ -287,7 +287,7 @@ export type KinBar = 'self' | 'held' | 'ring' | 'two-parents';
 
 /** Said after the name of somebody who cannot be picked. */
 export function kinBarWords(bar: KinBar | undefined, kind: KinKind, me: string): string {
-  if (bar === 'self') return 'is the one whose family this is.';
+  if (bar === 'self') return 'is the one this family is drawn for, so cannot be picked.';
   if (bar === 'held') return kind === 'marriage' ? `is married to ${me} already.` : `is ${me}'s ${kind} already.`;
   if (bar === 'two-parents') return 'has two parents already.';
   if (bar === 'ring') return kind === 'parent' ? `descends from ${me}, so cannot be a parent here.` : `is among the ancestors of ${me}, so cannot be a child here.`;

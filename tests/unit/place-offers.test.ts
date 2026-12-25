@@ -9,7 +9,7 @@ import { getState, patchSlice } from '../../src/core/state';
 import { setActiveStore } from '../../src/core/active-store';
 import { guideNoteFocus, noteHand, reportGesture, resetGuideNoteForTests, setGuideHomeSeat } from '../../src/ui/guide-note';
 import { placeIn, resetJustNowForTests, undoJustNow } from '../../src/ui/home-grid-place';
-import { characterToOffer, locationToOffer, namesToSay } from '../../src/core/guide';
+import { characterToOffer, locationToOffer, namesToSay, noteEarned } from '../../src/core/guide';
 import { placeMemory, rekeyPlaceMemory } from '../../src/core/place-offers';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -420,6 +420,14 @@ describe('Home\'s own seat for the line, on a narrow window', () => {
 });
 
 describe('the choices and the names', () => {
+  it('somebody begun on a Location\'s own page is offered that one, before the one last used', () => {
+    const [mill, head, ann] = [el('location', 'Mill Cottage'), el('location', 'Keld Head'), el('character', 'Agnes')];
+    const all = [mill, head, ann], offered = (on?: string) => noteEarned({ kind: 'created', id: ann.id, on }, all, false, { last: head.id })?.location;
+    expect(offered(mill.id)).toBe(mill.id);
+    expect(offered()).toBe(head.id);
+    expect(offered('gone')).toBe(head.id);
+  });
+
   it('the memory\'s Location gone: the one there is, or none', () => {
     const [a, b] = [el('location', 'A'), el('location', 'B')];
     expect(locationToOffer([a], { last: 'gone' })?.id).toBe(a.id);

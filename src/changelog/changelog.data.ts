@@ -56,6 +56,55 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.139.0',
+    date: '2026-12-25',
+    theme: 'Who is in',
+    entries: [
+      {
+        id: 'hold-to-move-a-pin',
+        title: 'On a touch screen, a swipe moves the map and never a pin',
+        body: 'A finger is broad, and a swipe begun beside a pin could take the pin along and leave it somewhere else. A swipe moves the map now, wherever it begins. To move a pin, hold it until a ring shows around it, then slide it.',
+        tags: ['maps', 'fix'],
+      },
+      {
+        id: 'pin-pressed-in-the-glide',
+        title: 'A pin pressed while the map still glides is the pin that opens',
+        body: 'Flick a map and press a pin before it has come to rest, and on a busy page its neighbour could open. The press counts where your finger or the mouse came down now.',
+        tags: ['maps', 'fix'],
+      },
+      {
+        id: 'located-here-first',
+        title: 'Who is at a Location stands at the top of its page',
+        body: 'Open a house, and the Characters, Creatures and Objects that are there come before its fields. They stood at the foot, below every empty field. A city shows its first twelve names and the rest at a press.',
+        tags: ['editor'],
+      },
+      {
+        id: 'offer-the-open-location',
+        title: 'Somebody made from a Location\'s page is offered that Location',
+        body: 'Atlas offered the Location used last, even with another one open. The one whose page you press New on comes first now.',
+        tags: ['editor'],
+      },
+      {
+        id: 'emptied-field-stays',
+        title: 'With empty fields hidden, a field you empty stays until you leave the page',
+        body: 'Take somebody\'s Location away to give them another, and the line went with it. It stays where it was while the page is open.',
+        tags: ['editor', 'fix'],
+      },
+      {
+        id: 'map-edge-other-sides',
+        title: 'Beside the left or the lower side of a map, Atlas says where it can grow',
+        body: 'Press there while you are putting something on the map, and the line says that it can grow above and to the right. Before, it said only that the map ends here.',
+        tags: ['maps'],
+      },
+      {
+        id: 'delete-put-back-said',
+        title: 'What came back after a delete in an older copy is said in fewer words',
+        body: 'It says that the element was deleted in the older copy you opened, that it is still on OnlyWorlds, and that you can delete it again if you want it gone there too.',
+        tags: ['sync'],
+      },
+    ],
+  },
+  {
     version: '1.138.0',
     date: '2026-12-24',
     theme: 'Rough spots',
@@ -119,7 +168,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'map-name-opens',
         title: 'On a map, a name opens what it names',
-        body: 'Only the sign on the map opened a Location; a press on the name beside it did nothing. The name opens it too now, and a zone\'s name beside the zone opens the zone. While you are putting something on the map, a press on a name still lands on the map.',
+        body: 'Only the sign on the map opened a Location; a press on the name beside it did nothing. The name opens it too now, and a Zone\'s name beside the Zone opens the Zone. While you are putting something on the map, a press on a name still lands on the map.',
         tags: ['maps'],
       },
       {
@@ -131,13 +180,13 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'put-words-on-a-phone',
         title: 'Put a Location keeps its words on a phone',
-        body: 'With pins or zones on the map, a narrow screen left only a sign for it. It has a row of its own under the tools now, with its words.',
+        body: 'With Pins or Zones on the map, a narrow screen left only a sign for it. It has a row of its own under the tools now, with its words.',
         tags: ['maps'],
       },
       {
         id: 'draw-over-a-zone',
-        title: 'A zone can be drawn over another zone',
-        body: 'While you were drawing a zone, a press inside one that stood there opened that one and put no point. It puts the point now.',
+        title: 'A Zone can be drawn over another Zone',
+        body: 'While you were drawing a Zone, a press inside one that stood there opened that one and put no point. It puts the point now.',
         tags: ['maps', 'fix'],
       },
       {
