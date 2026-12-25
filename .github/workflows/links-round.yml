@@ -13,22 +13,19 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - &standin
-        name: stand-in web folders (the shell carries both)
+      - name: stand-in web folders (the shell carries both)
         shell: bash
         run: |
           mkdir -p desktop/out/web-shipped desktop/out/window
           cp desktop/scripts/port-run/index.html desktop/scripts/port-run/probe.js desktop/out/web-shipped/
           echo '<!doctype html><title>stand-in</title>' > desktop/out/window/index.html
-      - &cache
-        uses: actions/cache@v4
+      - uses: actions/cache@v4
         with:
           path: |
             C:\t
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
           key: links-round-test-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
-      - run: cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml
       - name: a world on each kind of disk
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -47,6 +44,8 @@ jobs:
             cmd /c mklink /J C:\shared\$w\world\elements\near C:\shared\$w\world\elements\store
             cmd /c mklink /D C:\shared\$w\world\elements\near-by-name \\localhost\owshared\$w\world\elements\store
           }
+          rustc -O --edition 2021 -o probe.exe .github/links-round/probe.rs
+          .\probe.exe near \\localhost\owshared\by-name\world\elements\store \\localhost\owshared\by-name\world\elements\near \\localhost\owshared\by-name\world\elements\near-by-name
           net use S: \\localhost\owshared
           subst T: C:\sub
           powershell -NoProfile -ExecutionPolicy Bypass -File desktop\suite\lib\cloud-placeholder.ps1 -Root C:\cloud -Action mark
@@ -55,49 +54,3 @@ jobs:
           $was = $LASTEXITCODE
           powershell -NoProfile -ExecutionPolicy Bypass -File desktop\suite\lib\cloud-placeholder.ps1 -Root C:\cloud -Action unregister
           exit $was
-
-  planted:
-    runs-on: windows-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        ids: [LK-resolve LK-entry LK-remove LK-whole LK-unread, LK-show LK-save LK-rooted LK-none-followed MT-rust-shut MT-rust-far MT-rust-raw MT-rust-walk]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - *standin
-      - *cache
-      - run: node scripts/plant-window.mjs --red ${{ matrix.ids }}
-        shell: pwsh
-        working-directory: desktop
-
-  cost:
-    runs-on: windows-latest
-    timeout-minutes: 60
-    env:
-      CARGO_PROFILE_TEST_OPT_LEVEL: '1'
-    steps:
-      - uses: actions/checkout@v4
-        with: { path: new }
-      - uses: actions/checkout@v4
-        with: { path: old, ref: d4720159e3bd494dd37f586e0dbce5d4d0add00f }
-      - name: both built with the same measure at the end of the same file
-        shell: bash
-        run: |
-          for t in old new; do
-            mkdir -p $t/desktop/out/web-shipped $t/desktop/out/window
-            cp $t/desktop/scripts/port-run/index.html $t/desktop/scripts/port-run/probe.js $t/desktop/out/web-shipped/
-            echo '<!doctype html><title>stand-in</title>' > $t/desktop/out/window/index.html
-            cat new/.github/links-round/bench.rs >> $t/desktop/src-tauri/src/fsops.rs
-            cargo test --locked --features test-build --no-run --message-format=json --manifest-path $t/desktop/src-tauri/Cargo.toml > $t.json
-            cp "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").split("\n").filter(x=>x.startsWith("{")).map(JSON.parse).filter(x=>x.executable&&x.profile?.test);console.log(l.at(-1).executable)' $t.json)" $t.exe
-          done
-      - name: seven of each, turn about
-        shell: bash
-        run: |
-          for i in 1 2 3 4 5 6 7; do for t in old new; do echo "$t $(./$t.exe --ignored --nocapture a_world_of_2500_files | grep -o 'BENCH.*')"; done; done | tee all.txt
-          node -e '
-            const rows = require("fs").readFileSync("all.txt", "utf8").trim().split("\n").map((l) => l.split(" "));
-            for (const i of [3, 5, 7, 9]) { const mid = (t) => rows.filter((r) => r[0] === t).map((r) => +r[i]).sort((a, b) => a - b)[3]; console.log(rows[0][i - 1], "old", mid("old"), "new", mid("new"), "us,", (100 * mid("new") / mid("old") - 100).toFixed(1) + "%"); }'

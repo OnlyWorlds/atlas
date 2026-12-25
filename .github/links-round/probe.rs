@@ -309,6 +309,16 @@ fn shapes() {
 }
 
 /// A link written with a root and no drive, by the two marks it can bear: where it leads.
+fn near() {
+    let show = |r: std::io::Result<PathBuf>| r.map(|p| p.display().to_string()).unwrap_or_else(|e| format!("error {:?}", e.raw_os_error()));
+    for at in std::env::args().skip(2) {
+        let p = PathBuf::from(&at);
+        for q in [p.clone(), p.join("kept.json")] {
+            let whole = q.to_string_lossy().strip_prefix(r"\\").map(|r| by(&format!(r"\Device\Mup\{r}"))).unwrap_or_default();
+            println!("{}\n  link {} symlink_metadata {} canonicalize {} whole {whole} metadata {} read_dir {:?}", q.display(), show(fs::read_link(&q)), said(fs::symlink_metadata(&q)), show(fs::canonicalize(&q)), said(fs::metadata(&q)), fs::read_dir(&q).map(|d| d.map(|e| e.unwrap().file_name()).collect::<Vec<_>>()).map_err(|e| e.raw_os_error()));
+        }
+    }
+}
 fn rooted() {
     let d = std::env::temp_dir().canonicalize().unwrap().join("ow-rooted");
     let d = PathBuf::from(d.to_string_lossy().trim_start_matches(r"\\?\").to_string());
@@ -357,6 +367,7 @@ fn main() {
         Some("contacts") => contacts(),
         Some("shapes") => shapes(),
         Some("rooted") => rooted(),
+        Some("near") => near(),
         _ => cost(),
     }
 }
