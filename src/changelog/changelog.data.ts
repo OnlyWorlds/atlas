@@ -56,10 +56,28 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    version: '1.138.1',
+    version: '1.139.0',
     date: '2026-12-25',
-    theme: 'Said better',
+    theme: 'Who is in',
     entries: [
+      {
+        id: 'located-here-first',
+        title: 'Who is at a Location stands at the top of its page',
+        body: 'Open a house, and the Characters, Creatures and Objects that are there come before its fields. They stood at the foot, below every empty field. A city shows its first twelve names and the rest at a press.',
+        tags: ['editor'],
+      },
+      {
+        id: 'offer-the-open-location',
+        title: 'Somebody made from a Location\'s page is offered that Location',
+        body: 'Atlas offered the Location used last, even with another one open. The one whose page you press New on comes first now.',
+        tags: ['editor'],
+      },
+      {
+        id: 'emptied-field-stays',
+        title: 'With empty fields hidden, a field you empty stays until you leave the page',
+        body: 'Take somebody\'s Location away to give them another, and the line went with it. It stays where it was while the page is open.',
+        tags: ['editor', 'fix'],
+      },
       {
         id: 'map-edge-other-sides',
         title: 'Beside the left or the lower side of a map, Atlas says where it can grow',

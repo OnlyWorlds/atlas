@@ -84,11 +84,66 @@ interface RefGroup {
   chips?: HTMLElement[];
 }
 
+/** The split sections of a page, and what is left of its sources for Linked from. `most`: names a group shows before it counts. */
+function splitSections(el: Element, others: Element[], world: readonly Element[], most?: number): {
+  sections: HTMLElement[]; remaining: Element[]; shownAbove: Map<string, readonly string[]>;
+} {
+  const sections: HTMLElement[] = [];
+  let remaining = others;
+  // The fields a split section already shows, by source id: Linked from
+  // groups a source only under its other fields (N12, the 1.118.0 gate).
+  const shownAbove = new Map<string, readonly string[]>();
+  for (const split of REF_SECTION_SPLITS) {
+    if (!split.targetTypes.includes(el.type)) continue;
+    const qualified = remaining.filter(src =>
+      split.sourceTypes.includes(src.type)
+      && matchingFields(src, el.id, world).some(f => split.viaFields.includes(f)));
+    if (qualified.length === 0) continue;
+    for (const src of qualified) shownAbove.set(src.id, [...(shownAbove.get(src.id) ?? []), ...split.viaFields]);
+    const groups: RefGroup[] = [];
+    for (const type of split.sourceTypes) {
+      const sources = qualified.filter(src => src.type === type);
+      if (sources.length > 0) {
+        // Same label style as the generic type grouping (titleCaseFirst).
+        groups.push({ label: typeNameStart(type, { many: true }), sources });
+      }
+    }
+    sections.push(buildSection({
+      headerLabel: split.headerLabel,
+      count: qualified.length,
+      groups,
+      navigateTo: 'element',
+      sectionClass: 'atlas-detail-section atlas-detail-refs-split',
+      most,
+    }));
+    // Keep a source in Referenced by only for its OTHER referencing fields.
+    remaining = remaining.filter(src => {
+      if (!qualified.includes(src)) return true;
+      return matchingFields(src, el.id, world).some(f => !split.viaFields.includes(f));
+    });
+  }
+  return { sections, remaining, shownAbove };
+}
+
+/** Names a group at the top of a page shows; the rest come at a press, so a city's page still begins with the city. */
+export const HERE_SHOWN = 12;
+
+/** Who and what is at a Location, for the top of its page: null when nothing is, or on another type's page. */
+export function renderLocatedHere(el: Element): HTMLElement | null {
+  if (!REF_SECTION_SPLITS.some(s => s.targetTypes.includes(el.type))) return null;
+  const { sections } = splitSections(el, findIncomingReferences(el.id).filter(src => src.type !== 'narrative'), pageLore(el), HERE_SHOWN);
+  if (sections.length === 0) return null;
+  const wrap = document.createElement('div');
+  wrap.className = 'atlas-detail-here';
+  wrap.append(...sections);
+  return wrap;
+}
+
 /**
  * Render the incoming-references panel for an element. Returns null when
  * nothing references it.
  */
-export function renderReferencedBy(el: Element): HTMLElement | null {
+export function renderReferencedBy(el: Element, opts: { /** The split sections stand at the top of the page already (`renderLocatedHere`). */ above?: boolean } = {}): HTMLElement | null {
   const world = pageLore(el);
   const incoming = findIncomingReferences(el.id);
   if (incoming.length === 0) return null;
@@ -158,38 +213,8 @@ export function renderReferencedBy(el: Element): HTMLElement | null {
   // Split sections — "Located here" and future kin — render ABOVE the
   // generic bucket. A qualified source leaves Referenced by unless it also
   // references the target through non-split fields.
-  let remaining = others;
-  // The fields a split section above already shows, by source id: Linked from
-  // groups a source only under its other fields (N12, the 1.118.0 gate).
-  const shownAbove = new Map<string, readonly string[]>();
-  for (const split of REF_SECTION_SPLITS) {
-    if (!split.targetTypes.includes(el.type)) continue;
-    const qualified = remaining.filter(src =>
-      split.sourceTypes.includes(src.type)
-      && matchingFields(src, el.id, world).some(f => split.viaFields.includes(f)));
-    if (qualified.length === 0) continue;
-    for (const src of qualified) shownAbove.set(src.id, [...(shownAbove.get(src.id) ?? []), ...split.viaFields]);
-    const groups: RefGroup[] = [];
-    for (const type of split.sourceTypes) {
-      const sources = qualified.filter(src => src.type === type);
-      if (sources.length > 0) {
-        // Same label style as the generic type grouping (titleCaseFirst).
-        groups.push({ label: typeNameStart(type, { many: true }), sources });
-      }
-    }
-    wrap.appendChild(buildSection({
-      headerLabel: split.headerLabel,
-      count: qualified.length,
-      groups,
-      navigateTo: 'element',
-      sectionClass: 'atlas-detail-section atlas-detail-refs-split',
-    }));
-    // Keep a source in Referenced by only for its OTHER referencing fields.
-    remaining = remaining.filter(src => {
-      if (!qualified.includes(src)) return true;
-      return matchingFields(src, el.id, world).some(f => !split.viaFields.includes(f));
-    });
-  }
+  const { sections: splits, remaining, shownAbove } = splitSections(el, others, world);
+  if (!opts.above) for (const s of splits) wrap.appendChild(s);
 
   if (remaining.length > 0) {
     const groupByField = getEditorSettings(getState().registry).refs_group_by_field;
@@ -223,7 +248,7 @@ export function renderReferencedBy(el: Element): HTMLElement | null {
     }));
   }
 
-  return wrap;
+  return wrap.childElementCount > 0 ? wrap : null;
 }
 
 // ====== Grouping strategies ======
@@ -307,10 +332,12 @@ interface SectionOpts {
   groups: RefGroup[];
   navigateTo: NavTarget;
   sectionClass: string;
+  /** Names a group shows before a press shows the rest. */
+  most?: number;
 }
 
 function buildSection(opts: SectionOpts): HTMLElement {
-  const { headerLabel, count, groups, navigateTo, sectionClass } = opts;
+  const { headerLabel, count, groups, navigateTo, sectionClass, most = Infinity } = opts;
   const section = document.createElement('div');
   section.className = sectionClass;
   // Same hook the field sections carry (element-detail-fields stamps
@@ -340,8 +367,23 @@ function buildSection(opts: SectionOpts): HTMLElement {
       for (const chip of group.chips) chips.appendChild(chip);
     } else {
       const sorted = group.sources.slice().sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''));
-      for (const src of sorted) {
-        chips.appendChild(buildRefChip(src, group.navigateTo ?? navigateTo));
+      const chipOf = (src: Element): HTMLElement => buildRefChip(src, group.navigateTo ?? navigateTo);
+      // One more than the bound is shown: a press that brings one name costs as much room as the name.
+      const first = sorted.length > most + 1 ? sorted.slice(0, most) : sorted;
+      chips.append(...first.map(chipOf));
+      const rest = sorted.slice(first.length);
+      if (rest.length > 0) {
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'atlas-btn-ghost atlas-refs-more';
+        more.textContent = `and ${rest.length} more`;
+        more.setAttribute('aria-label', `Show ${rest.length} more of ${group.label}, ${headerLabel}`);
+        more.addEventListener('click', e => {
+          const made = rest.map(chipOf);
+          more.replaceWith(...made);
+          if (e.detail === 0) made[0].querySelector<HTMLElement>('a, button, [tabindex]')?.focus();
+        });
+        chips.appendChild(more);
       }
     }
     wrap.appendChild(chips);

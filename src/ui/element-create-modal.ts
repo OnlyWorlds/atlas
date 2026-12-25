@@ -16,7 +16,7 @@ import { BaseModal } from './modal-base';
 import { ToastManager } from './toast-manager';
 import { problemFor } from '../core/problems';
 import { getState, patchSlice } from '../core/state';
-import { navigate, elementHash } from '../core/router';
+import { navigate, elementHash, parseHash } from '../core/router';
 import { findUnlinkedMentions, createdToastText } from '../core/unlinked-mentions';
 import { getActiveStore, patchElementsFrom } from '../core/active-store';
 import { noteHand, reportGesture } from './guide-note';
@@ -25,6 +25,7 @@ import { ELEMENT_ICONS } from '../core/constants';
 import { aTypeName, typeName } from '../core/type-words';
 import { escapeText } from '../core/dom-utils';
 import { requestPushIfLinked } from '../sync/sync-attach';
+import { isKnownOf } from '../sync/known-of';
 import { setSidebarModePref } from '../core/ui-prefs';
 import { createMapDialog } from './map-create-modal';
 import { findExistingNameMatch } from './element-name-match';
@@ -205,6 +206,8 @@ export class ElementCreateModal extends BaseModal {
   /** The preselected type is the one made last, not the caller's and not the setting. */
   private asLast = false;
   private titleText: ChildNode | null = null;
+  /** The Location whose page this was opened from: whoever is made there is offered that one. */
+  private begunOn: string | null = null;
 
   constructor(toasts: ToastManager, opts: ElementCreateOptions = {}) {
     super();
@@ -255,6 +258,9 @@ export class ElementCreateModal extends BaseModal {
       this.toasts.error('This world is not open. Open it from the sidebar, then try again.');
       return;
     }
+    const page = parseHash(window.location.hash);
+    const on = page.mode === 'element' ? getState().data.elements.find(e => e.id === page.elementId) : undefined;
+    this.begunOn = on?.type === 'location' && !isKnownOf(on) ? on.id : null;
     this.modal = this.buildModal();
     this.show();
     queueMicrotask(() => {
@@ -614,7 +620,7 @@ export class ElementCreateModal extends BaseModal {
         // The guide hears the create last: after the dialog closed, its
         // callbacks ran and the page moved, so a note lands where the person is.
         // A contextual create says nothing, and is still made by hand (the next offer of a Location reads it).
-        if (!this.opts.onCreated && !this.opts.reportsOwnGesture) reportGesture({ kind: 'created', id: el.id });
+        if (!this.opts.onCreated && !this.opts.reportsOwnGesture) reportGesture({ kind: 'created', id: el.id, ...(this.begunOn ? { on: this.begunOn } : {}) });
         else noteHand({ kind: 'created', id: el.id });
       } catch (err) {
         console.error('[element-create] failed:', err);
