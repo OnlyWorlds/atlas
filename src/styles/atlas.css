@@ -5667,7 +5667,7 @@ body:not(.leaflet-dragging) .atlas-map-pane .is-over-pin-name .leaflet-interacti
    Narrow screens collapse back to one column via auto-fit. */
 .atlas-demo-cards .atlas-share-page-view {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
   gap: 16px;
   align-items: start;
   max-width: 100%;

@@ -56,13 +56,38 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.140.1',
+    date: '2026-12-25',
+    theme: 'Said before it is asked',
+    entries: [
+      {
+        id: 'folder-question-the-last-doors',
+        title: 'The last ways to a folder say that your browser will ask, too',
+        body: 'Open a folder on Home, the example page, Ctrl+K, and the line that says a folder was lost. And if you pick no folder on the example page, it says so now, where it said nothing.',
+        tags: ['worlds'],
+      },
+      {
+        id: 'put-location-says-how-to-move',
+        title: 'Put a Location here says to a finger how its Pin is moved',
+        body: 'On a touch screen, with the first one you put down: hold it until a ring shows, then slide it.',
+        tags: ['maps'],
+      },
+      {
+        id: 'example-page-fits-a-phone',
+        title: 'The example page fits a phone',
+        body: 'Its cards ran past the right edge of a narrow screen, and their longer lines were cut off there.',
+        tags: ['pages'],
+      },
+    ],
+  },
+  {
     version: '1.140.0',
     date: '2026-12-25',
     theme: 'Maps in the app',
     entries: [
       {
         id: 'mapper-tab-in-the-app',
-        title: 'The desktop app has a third tab, Mapper',
+        title: 'The desktop app gets a third tab, Mapper',
         body: 'On Windows: look around the Maps in your folder, flat or in 3D, with their pictures, Pins and Zones. And a change you make in Atlas a moment before you turn to another tab now shows there too.',
         tags: ['desktop', 'maps'],
       },

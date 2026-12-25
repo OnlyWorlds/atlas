@@ -12,7 +12,10 @@ vi.mock('../../src/core/capabilities', async (orig) => ({
 }));
 
 import { ensureAtlasRoot, openAddWorldChooser } from '../../src/setup/world-doors';
-import { BROWSER_WILL_ASK } from '../../src/ui/directory-picker';
+import { BROWSER_WILL_ASK, PICKER_CANCELLED_HINT } from '../../src/ui/directory-picker';
+import { bringInWays } from '../../src/middle/home-guide';
+import { isDemoMounted, mountDemo, unmountDemo } from '../../src/demo/demo-view';
+import { toastManager } from '../../src/ui/toast-manager';
 import { renderStorageTab } from '../../src/middle/settings-storage';
 import { getState, patchSlice } from '../../src/core/state';
 
@@ -38,6 +41,27 @@ describe('before the browser asks about a folder', () => {
     expect(line.compareDocumentPosition(document.querySelector('[data-action="choose"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     document.querySelector<HTMLButtonElement>('[data-modal="home-folder"] [data-action="cancel"]')!.click();
     expect(await answered).toBe(false);
+  });
+
+  it('Home says it under Open a folder, and Ctrl+K goes by the row that does', async () => {
+    expect(bringInWays('w', toasts).querySelector('[data-bring-action="folder"]')!.nextElementSibling!.textContent).toContain(BROWSER_WILL_ASK);
+    openAddWorldChooser(toasts, 'open-folder');
+    await Promise.resolve();
+    expect(document.activeElement!.getAttribute('data-choice')).toBe('open-folder');
+  });
+
+  it('the example page says it above its button, and says so when no folder was picked', async () => {
+    const pick = vi.fn(async () => null);
+    (window as unknown as { __atlasTestApi?: unknown }).__atlasTestApi = { pickDirectory: pick };
+    mountDemo();
+    const button = document.querySelector<HTMLButtonElement>('[data-action="demo-exit-setup"]')!;
+    expect(button.previousElementSibling!.textContent).toBe(BROWSER_WILL_ASK);
+    const said = vi.spyOn(toastManager, 'info');
+    button.click();
+    await vi.waitFor(() => expect(said).toHaveBeenCalledWith(PICKER_CANCELLED_HINT));
+    expect([pick.mock.calls.length, isDemoMounted()]).toEqual([1, true]);
+    unmountDemo();
+    delete (window as unknown as { __atlasTestApi?: unknown }).__atlasTestApi;
   });
 
   it('Settings says it beside every button that leads to a folder, set up or not', () => {

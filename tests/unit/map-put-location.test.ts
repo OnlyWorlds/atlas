@@ -102,6 +102,20 @@ describe('the question', () => {
     expect(rows.slice(4).map(r => [r.type, r.name ?? r.element_id])).toEqual([['location', 'Beck Side'], ['pin', 'pin901']]);
     expect(rows[5].element_id).toBe(rows[4].id);
   });
+  it('a finger is told with the first one how its Pin is moved, a mouse never; the rest are only heard', async () => {
+    const said = vi.fn(), t = { ...(toasts as object), success: said } as never;
+    const put = async (name: string) => { const p = putLocationAt({ mapId: M, worldId: A } as never, { x: 5, y: 5 }, { width: 10, height: 10 }, t); await wait(); enter(type(name)); await p; };
+    for (const coarse of [true, false]) {
+      vi.stubGlobal('matchMedia', () => ({ matches: coarse }));
+      const rows: any[] = [{ id: M, type: 'map', name: 'm' }, el(1, 'location', { name: 'Skerrow' })];
+      world(A, [...rows]); tabs(); setActiveStore(fakeStore(rows) as never);
+      togglePutting(M); await put('Beck Side'); await put('Keld Head'); togglePutting(M);
+      togglePutting(M); await put('Mossdale'); togglePutting(M);
+    }
+    vi.unstubAllGlobals();
+    const how = (name: string) => [`${name} is on the map. To move its Pin, hold it until a ring shows.`];
+    expect(said.mock.calls).toEqual([how('Beck Side'), how('Mossdale')]);
+  });
   it('Enter on a part of a name that stands says what to press, once, till the next letter', async () => {
     const rows: any[] = [{ id: M, type: 'map', name: 'm' }, el(1, 'location', { name: 'Skerrow churchyard' })];
     world(A, [...rows]); tabs(); const s = fakeStore(rows); setActiveStore(s as never);

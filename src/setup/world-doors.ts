@@ -321,19 +321,19 @@ export function addWorldLabel(action: AddWorldAction): string {
   return CHOICES.find(c => c.action === action)?.title ?? 'Add a world';
 }
 
-/** "Add a world": the five ways in, as plain rows. */
-export function openAddWorldChooser(toasts: ToastManager): void {
+/** "Add a world": the ways in, as plain rows; `at`, the row that has the focus (the first by itself). */
+export function openAddWorldChooser(toasts: ToastManager, at?: AddWorldAction): void {
   if (isTourFlagActive()) {
     toasts.info('That is yours to use after the tour.');
     return;
   }
-  new AddWorldChooser(toasts).open();
+  new AddWorldChooser(toasts).open(at);
 }
 
 class AddWorldChooser extends BaseModal {
   constructor(private readonly toasts: ToastManager) { super(); }
 
-  open(): void {
+  open(at?: AddWorldAction): void {
     const { overlay, body } = this.buildModalShell({ title: 'Add a world', dataModal: 'add-world' });
     const needsStorage = (a: AddWorldAction): boolean => a === 'open-file' || a === 'try-demo';
     // Bring in can make its world in a folder too, so it shows like Create (#856).
@@ -353,7 +353,7 @@ class AddWorldChooser extends BaseModal {
     });
     this.modal = overlay;
     this.show();
-    queueMicrotask(() => body.querySelector<HTMLButtonElement>('[data-choice]')?.focus());
+    queueMicrotask(() => body.querySelector<HTMLButtonElement>(at ? `[data-choice="${at}"]` : '[data-choice]')?.focus());
   }
 }
 

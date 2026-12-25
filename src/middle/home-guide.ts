@@ -38,6 +38,7 @@ import { ElementCreateModal } from '../ui/element-create-modal';
 import { labelStoryFromCard, placeFromCard, stampPathNotesSeen, wereThereFromCard } from '../ui/guide-note';
 import type { ToastManager } from '../ui/toast-manager';
 import { appWords } from '../core/app-words';
+import { BROWSER_WILL_ASK } from '../ui/directory-picker';
 
 /** What the block shows: the doors, a door's content, or the path at a step. */
 export type BlockState =
@@ -280,7 +281,7 @@ export function bringInWays(worldId: string, toasts: ToastManager, quiet = false
       navigate(importHash(worldId));
     });
   if (hasFolderMode()) {
-    way('folder', 'Open a folder', 'Opens a world folder where it is, from Atlas, another tool or your AI. Nothing is copied.', () => {
+    way('folder', 'Open a folder', `Opens a world folder where it is, from Atlas, another tool or your AI. Nothing is copied.${BROWSER_WILL_ASK && ` ${BROWSER_WILL_ASK}`}`, () => {
       void import('../setup/world-doors').then(m => m.pickAndOpenWorldFolder(toasts));
     });
   }

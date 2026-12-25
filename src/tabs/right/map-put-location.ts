@@ -22,6 +22,7 @@ import { clampToCanvas, mapOnScreen } from './map-tab-pin-drag';
 import { revealPinsOnMap } from './map-tab-pins';
 import { cancelDrawing, getActiveDraft } from './zone-drawing';
 import type { MapTabCacheEntry } from './map-tab-cache';
+import { putDownLine } from '../../core/pointer';
 
 export interface MapPoint { x: number; y: number }
 export interface MapSize { width: number; height: number }
@@ -60,9 +61,13 @@ export const isPutting = (mapId: string): boolean => {
   return p !== null && p.elementId === null && p.mapId === mapId;
 };
 
+/** Whether a finger has been told, since the map was armed, how a Pin is moved: once is enough for a row of Locations. */
+let toldHowToMove = false;
+
 export function togglePutting(mapId: string): void {
   if (worldIsViewOnly()) return;
   const on = !isPutting(mapId);
+  if (on) toldHowToMove = false;
   if (on && getActiveDraft()) cancelDrawing();
   patchSlice('ui', { ...getState().ui, pinPlacement: on ? { elementId: null, mapId, worldId: getState().active?.worldId ?? '' } : null });
 }
@@ -83,7 +88,10 @@ export async function putLocationAt(entry: MapTabCacheEntry, point: MapPoint, si
     if (!here()) return;
     try {
       await writePinAt(entry, point, size, id, 'location');
-      sayQuietly(`${name} is on the map`);
+      const how = toldHowToMove ? null : putDownLine(name);
+      if (how) toasts.success(how);
+      else sayQuietly(`${name} is on the map`);
+      toldHowToMove = true;
     } catch (err) {
       reportPinFailure(err, toasts, 'putting a Location failed');
     }
