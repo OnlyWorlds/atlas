@@ -22,6 +22,7 @@ mod errors;
 mod folder_world;
 mod fsops;
 mod grants;
+mod links;
 mod map_picture;
 mod names;
 mod panel;

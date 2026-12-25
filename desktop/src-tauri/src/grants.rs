@@ -5,11 +5,12 @@
 //! as the disk spells each name. Tokens are minted only from a handle the
 //! adapter already holds plus one checked child name: never from a path the
 //! page spells. Every operation resolves its path through the disk
-//! (`canonicalize`, reparse points included) and refuses what is not inside its
-//! grant. The vault is the set of tokens Atlas stored (S1): they and the grants
+//! (reparse points included, but none that leads to another computer: `links`)
+//! and refuses what is not inside its grant. The vault is the set of tokens Atlas stored (S1): they and the grants
 //! they name reach the data folder before `storeHandle` resolves.
 
 use crate::errors::{is_away, map_io, FsError, FsResult, Op};
+use crate::links::{self, Stopped};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -297,7 +298,8 @@ pub fn disk(p: &Path) -> &Path {
     p
 }
 
-/// The disk's answer for the deepest part of `p` that exists, the rest joined as named.
+/// The disk's answer for the deepest part of `p` that exists, the rest joined as named. It follows any link: for a
+/// path that may hold one of a stranger's, `links` is asked first.
 pub fn resolve_on_disk(p: &Path) -> std::io::Result<PathBuf> {
     match fs::canonicalize(disk(p)) {
         Ok(c) => Ok(c),
@@ -418,9 +420,11 @@ impl Unresolved {
         for n in &self.rel {
             p.push(n);
         }
-        let on_disk = match fs::canonicalize(disk(&p)) {
+        let on_disk = match links::road(&self.grant, &p) {
             Ok(c) => c,
-            Err(e) => {
+            Err(Stopped::Elsewhere) => return Err(FsError::outside()),
+            Err(Stopped::Unread(e)) => return Err(map_io(Op::List, &e)),
+            Err(Stopped::Disk(e)) => {
                 let e = map_io(Op::List, &e);
                 if e.name == FsError::not_found().name && drive_away(&self.grant) {
                     return Err(FsError::unreachable());

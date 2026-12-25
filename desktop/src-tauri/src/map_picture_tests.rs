@@ -1,5 +1,6 @@
 use super::*;
-use crate::folder_world::tests::{holds, link_folder, lists, most_held, when_waited, Folder};
+use crate::folder_world::tests::{holds, lists, most_held, when_waited, Folder};
+use crate::links::tests::link_folder;
 use serde_json::Value;
 
 // ---- pictures of the tests' own: a head as each format writes it, and no picture after it ----
@@ -280,7 +281,7 @@ fn a_link_that_leaves_media_is_not_followed() {
 #[cfg(windows)]
 #[test]
 fn a_picture_on_another_computer_is_refused_and_never_asked_about() {
-    use crate::folder_world::tests::{asked_while, symlinked, FAR};
+    use crate::links::tests::{asked_while, symlinked, FAR};
     for (at, folder) in [("media", true), ("media/a", true), ("media/a/default", true), ("media/a/default/m.meta.json", false), ("media/a/default/isles.png", false)] {
         let d = with_a_map("picture-far");
         let p = d.at(at);

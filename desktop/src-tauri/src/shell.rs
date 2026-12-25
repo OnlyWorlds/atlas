@@ -1549,6 +1549,10 @@ pub fn pick_save_file(app: AppHandle, webview: Webview, fsx: State<'_, Fs>, sugg
         return Err(FsError::abort());
     }
     if fs::symlink_metadata(&picked).is_ok() {
+        // a link that came with the folder may lead to another computer: refused, and that one is not asked
+        if !crate::links::may_be_asked(&parent, &parent.join(&name)) {
+            return Err(FsError::abort());
+        }
         // an existing file (or a link): where the disk resolves it is refused the same way
         if resolve_on_disk(&picked).map(|p| save_refused(&p)).unwrap_or(true) {
             return Err(FsError::abort());

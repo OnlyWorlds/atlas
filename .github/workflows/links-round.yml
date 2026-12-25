@@ -5,43 +5,46 @@ on:
     branches: [links-atlas]
 permissions:
   contents: read
+env:
+  CARGO_TARGET_DIR: C:\t
 jobs:
-  contacts:
+  rust:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - shell: pwsh
-        run: rustc --version; rustc -O --edition 2021 -o probe.exe .github/links-round/probe.rs
-      - name: an address of its own for each case
-        shell: pwsh
+      - &standin
+        name: stand-in web folders (the shell carries both)
+        shell: bash
         run: |
-          netsh interface ipv4 set interface "Loopback Pseudo-Interface 1" dadtransmits=0
-          foreach ($f in (0..14) + 99) { foreach ($r in 1..20) { netsh interface ipv4 add address "Loopback Pseudo-Interface 1" 10.200.$f.$r 255.255.255.255 | Out-Null } }
-          (Get-NetIPAddress -AddressFamily IPv4 | Where-Object IPAddress -like '10.200.*').Count
-          Start-Sleep 3
-      - run: .\probe.exe contacts table
-        shell: pwsh
-  shapes:
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - shell: pwsh
-        run: rustc -O --edition 2021 -o probe.exe .github/links-round/probe.rs
-      - run: .\probe.exe cost
-        shell: pwsh
-      - run: .\probe.exe rooted
-        shell: pwsh
-      - name: a disk of each plain kind, a share, a drive letter for a folder
+          mkdir -p desktop/out/web-shipped desktop/out/window
+          cp desktop/scripts/port-run/index.html desktop/scripts/port-run/probe.js desktop/out/web-shipped/
+          echo '<!doctype html><title>stand-in</title>' > desktop/out/window/index.html
+      - &cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            C:\t
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: links-round-test-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - run: cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml
+      - name: a world on each kind of disk
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           foreach ($k in @(@('FAT32','P'), @('exFAT','Q'))) {
             "create vdisk file=C:\$($k[0]).vhd maximum=200 type=expandable`nselect vdisk file=C:\$($k[0]).vhd`nattach vdisk`ncreate partition primary`nformat fs=$($k[0]) quick`nassign letter=$($k[1])" | Set-Content d.txt
-            diskpart /s d.txt
+            diskpart /s d.txt | Out-Null
           }
-          mkdir C:\shared | Out-Null
-          New-SmbShare -Name owshared -Path C:\shared -FullAccess Everyone
+          mkdir C:\shared, C:\sub, C:\cloud\world\elements\character, C:\cloud\world\elements\location | Out-Null
+          'x' | Set-Content C:\cloud\world\elements\character\b.json
+          New-SmbShare -Name owshared -Path C:\shared -FullAccess Everyone | Out-Null
           net use S: \\localhost\owshared
-          subst T: C:\shared
-          .\probe.exe shapes P:\ Q:\ \\localhost\owshared S:\ T:\
+          subst T: C:\sub
+          powershell -NoProfile -ExecutionPolicy Bypass -File desktop\suite\lib\cloud-placeholder.ps1 -Root C:\cloud -Action mark
+          $env:OW_TEST_PLACES = 'P:\;Q:\;\\localhost\owshared\by-name;S:\by-letter;T:\;C:\cloud'
+          cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml -- --ignored --nocapture a_world_on_any_kind_of_disk
+          $was = $LASTEXITCODE
+          powershell -NoProfile -ExecutionPolicy Bypass -File desktop\suite\lib\cloud-placeholder.ps1 -Root C:\cloud -Action unregister
+          exit $was

@@ -1317,32 +1317,28 @@ impl Panel {
     }
 
     /// Whether `path` lies, by its identity on disk after links, inside a held world's folder (§2b).
-    /// First by its words alone: a path not spelled inside a held world's folder (case aside) is refused
-    /// before anything on disk is opened, so a UNC path or a pipe's name is never reached (gate 1, A-N1).
     pub fn in_held_world(&self, path: &Path) -> Option<PathBuf> {
         let c = self.core.lock().unwrap();
         let worlds = c.door.as_ref()?.get("worlds")?.as_array()?.clone();
         drop(c);
-        let spelled = worlds.iter().filter_map(|w| w["folder"].as_str()).any(|f| {
-            let f = Path::new(f);
-            crate::grants::within(f, path) && !crate::grants::same_path(f, path)
-        });
-        if !spelled {
-            return None;
-        }
-        let file = std::fs::canonicalize(path).ok()?;
-        if !file.is_file() {
-            return None;
-        }
-        for w in worlds {
-            let Some(f) = w["folder"].as_str() else { continue };
-            let Ok(folder) = std::fs::canonicalize(f) else { continue };
-            if file.starts_with(&folder) && file != folder {
-                return Some(file);
-            }
-        }
-        None
+        file_of(&worlds.iter().filter_map(|w| w["folder"].as_str()).map(Path::new).collect::<Vec<_>>(), path)
     }
+}
+
+/// The file `path` names inside one of these folders, by its place on disk.
+/// First by its words alone: a path not spelled inside one of them (case aside) is refused before anything on disk is
+/// opened, so a UNC path or a pipe's name is never reached (gate 1, A-N1); nor is another computer that a link in the
+/// folder names (`links`).
+pub(crate) fn file_of(folders: &[&Path], path: &Path) -> Option<PathBuf> {
+    let spelled_in = folders.iter().find(|f| crate::grants::within(f, path) && !crate::grants::same_path(f, path))?;
+    let names: Vec<_> = path.components().skip(spelled_in.components().count()).collect();
+    if !names.iter().all(|n| matches!(n, std::path::Component::Normal(_))) {
+        return None;
+    }
+    let folder = std::fs::canonicalize(spelled_in).ok()?;
+    let file = crate::links::road(&folder, &folder.join(names.iter().collect::<PathBuf>())).ok()?;
+    let held = |f: &&Path| std::fs::canonicalize(f).is_ok_and(|f| file.starts_with(&f) && file != f);
+    (file.is_file() && folders.iter().any(held)).then_some(file)
 }
 
 enum Reach {
