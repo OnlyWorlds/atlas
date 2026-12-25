@@ -1909,6 +1909,7 @@ button.atlas-map-tree-name {
 .atlas-message-parties a:hover, .atlas-message-parties a:focus-visible { text-decoration: underline; }
 .atlas-known-of-description { margin: 0 0 14px; font-size: 14px; line-height: 1.5; color: var(--atlas-text); white-space: pre-wrap; overflow-wrap: anywhere; }
 
+.atlas-refs-note { font-size: 13px; line-height: 1.45; color: var(--atlas-text-soft); overflow-wrap: anywhere; }
 .atlas-refs-more {
   padding: 2px 8px;
   font-size: 12px;

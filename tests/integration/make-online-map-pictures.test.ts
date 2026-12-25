@@ -98,6 +98,15 @@ describe('Make online and the pictures of Maps', () => {
     expect(words).toContain('Anyone with its link can see it, even in a private world.');
   });
 
+  it('names every Map whose picture goes, however many, and says which of them are hidden', async () => {
+    await drawnWorld(6);
+    await store.updateMap(id(5), { hidden: true } as never);
+    patchSlice('data', { ...getState().data, elements: await store.listElements() });
+    const asked = box(dialog())!.closest('label')!.textContent!.replace(/\s+/g, ' ');
+    expect(asked).toContain('Put the pictures of Skerry 1, Skerry 2, Skerry 3, Skerry 4, Skerry 5 and Skerry 6 online too');
+    expect(asked).toContain('That includes Skerry 5, which is hidden.');
+  });
+
   it('ticked: the file goes up, the Map has its address here and online, and keeps its file', async () => {
     await drawnWorld(2);
     const modal = dialog();

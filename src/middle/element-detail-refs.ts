@@ -36,7 +36,7 @@ import { getEditorSettings } from '../registry/registry';
 import { foldBacklinks, markerFoldLabel } from '../core/spatial-backlinks';
 import { pageLore } from '../core/parlor-room';
 import { incomingOf } from '../core/world-links';
-import { atHome, homesOf, locationTies, tiePairs } from '../core/location-ties';
+import { atHome, homesOf, homesUnsettled, locationTies, tiePairs } from '../core/location-ties';
 import { worldNowOf } from '../core/world-now';
 import { trimAndFold } from '@onlyworlds/sdk';
 
@@ -151,6 +151,15 @@ function tieSection(el: Element, world: readonly Element[]): HTMLElement | null 
     if (sources.length > 0) groups.push({ label, sources });
   };
   add(here ? 'At home here' : 'Home', el.type === 'location' ? atHome(ties, el.id) : homesOf(ties, el.id, el.type));
+  if (el.type === 'character') {
+    const homes = homesUnsettled(ties, el.id).map(id => byId.get(id)).filter((e): e is Element => e !== undefined);
+    if (homes.length > 1) {
+      const line = document.createElement('span');
+      line.className = 'atlas-refs-note';
+      line.textContent = `More than one Home is written (${homes.map(e => nameOrUnnamed(e)).join(', ')}) and the dates don't say which is the later, so none is shown. A house that is only owned is a Holding; after a move, give the old Home an end date.`;
+      groups.push({ label: 'Home', sources: [], chips: [line] });
+    }
+  }
   for (const [kind, plain] of [['holding', here ? 'Holds it' : 'Holds'], ['staff', here ? 'Works here' : 'Works at']] as const) {
     // One group for a word however its capitals are written, the first writing shown.
     const byWord = new Map<string, { word: string | null; ends: string[] }>();
@@ -396,7 +405,7 @@ function buildSection(opts: SectionOpts): HTMLElement {
 
   const header = document.createElement('div');
   header.className = 'atlas-detail-section-header no-toggle';
-  header.innerHTML = `<span>${headerLabel}</span><span class="atlas-refs-count">${count}</span>`;
+  header.innerHTML = `<span>${headerLabel}</span>${count > 0 ? `<span class="atlas-refs-count">${count}</span>` : ''}`;
   section.appendChild(header);
 
   const body = document.createElement('div');
