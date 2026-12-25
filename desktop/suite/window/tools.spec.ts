@@ -1359,7 +1359,22 @@ test('a tool whose page draws nothing for two minutes is closed, and Atlas is ba
 test('a tool left before it drew is hidden, not only put outside the window, and opens at its next press', async () => {
   const at = await start('left', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') });
   await at.open('salt');
-  await at.w.chrome.evaluate(() => Promise.all(['little-lens', 'atlas'].map((id, i) => (window as any).__TAURI_INTERNALS__.invoke('panel_tab', { id, page: 1, turn: i + 1 }))));
+  // presses begin in any order when they come together, and one that begins after a later one does nothing: no view is made
+  await at.w.chrome.evaluate(async () => {
+    for (const [id, turn] of [['atlas', 2], ['little-lens', 1]]) await (window as any).__TAURI_INTERNALS__.invoke('panel_tab', { id, page: 1, turn });
+  });
+  expect((await standing(at)).views, 'the tool\'s press came after Atlas\'s later one').toBe(2);
+  // so Atlas is pressed once the shell says the tool's press has begun, and before the tool has drawn
+  const opening = await at.w.chrome.evaluate(async () => {
+    const { invoke } = (window as any).__TAURI_INTERNALS__;
+    const tool = invoke('panel_tab', { id: 'little-lens', page: 1, turn: 3 });
+    const until = Date.now() + 30_000;
+    let said = await invoke('panel_state');
+    while (said.tab !== 'little-lens' && Date.now() < until) said = await invoke('panel_state');
+    await Promise.all([tool, invoke('panel_tab', { id: 'atlas', page: 1, turn: 4 })]);
+    return [said.tab, said.opening];
+  });
+  expect(opening, 'left while it was opening').toEqual(['little-lens', true]);
   await expect.poll(async () => (await standing(at)).views, { timeout: PORT_MAX_MS, message: 'its view was made' }).toBe(3);
   await sleep(1500);
   expect(await standing(at)).toEqual({ on: 1, shownOutside: 0, views: 3 });
@@ -1699,7 +1714,7 @@ test('M2: from the mapper\'s page nothing is asked of a web address by any road 
   expect(plain.heard.map((h) => h.url), 'requests at http').toEqual([]);
   expect(before.heard.map((h) => h.url), 'requests at https').toEqual([]);
   // One road is left out by name while the shell stands alone: WebView2 does not always ask it about the navigation of
-  // a sandboxed frame (at https it got out 4 times of 4), so there the page's policy is the one wall. With the policy
+  // a sandboxed frame (in this case at https it got out 5 times of 5), so there the page's policy is the one wall. With the policy
   // as it is, it is held to nothing like the others.
   expect(reached.filter((r) => !alone || r.road !== 'boxed frame sent on').flatMap((r) => r.requests), 'by a frame, a link or a navigation: no request').toEqual([]);
   expect(asked().filter((l) => /-let /.test(l)).map(kinds), 'let through: the picture alone').toEqual(['asked-3-let https/CONTROL.png']);

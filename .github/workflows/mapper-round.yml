@@ -122,6 +122,7 @@ jobs:
           - { name: open, ids: 'MT-spatial+MT-web-open+MT-referrer+MT-any-tool+MT-plain' }
           - { name: window, ids: 'MT-window+MT-window-lens' }
           - { name: window-rule, ids: 'MT-window-lens-rule' }
+          - { name: left, ids: 'TT-outside' }
           - { name: shut, ids: 'MT-picture-shut' }
           - { name: held, ids: 'MT-policy-wide+MT-capability-wide' }
     env: { OW_SUITE_CLOUD: '1' }
