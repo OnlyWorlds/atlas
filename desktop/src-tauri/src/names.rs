@@ -54,6 +54,18 @@ pub fn is_staging_name(name: &str) -> bool {
 mod tests {
     use super::*;
     #[test]
+    fn a_path_is_read_alike_when_each_of_its_names_is_plain() {
+        let alike = |p: &str| read_alike(std::path::Path::new(p));
+        #[cfg(windows)]
+        {
+            assert!(alike(r"\\?\C:\worlds\two words\a.json") && alike(r"\\?\UNC\desk\worlds\salt"));
+            assert!([r"\\?\C:\worlds\evil.\a.json", r"\\?\C:\worlds\evil ", r"\\?\C:\aux\a.json"].iter().all(|p| !alike(p)));
+        }
+        #[cfg(not(windows))]
+        assert!(alike("/worlds/evil./aux"));
+    }
+
+    #[test]
     fn names() {
         for bad in ["", ".", "..", "a/b", "a\\b", "x:s", "C:", "t.", "t ", "CON", "nul.txt", "COM1", "LPT9.json", "a\u{0}b", "q?"] {
             assert!(!valid_child_name(bad), "{bad:?}");

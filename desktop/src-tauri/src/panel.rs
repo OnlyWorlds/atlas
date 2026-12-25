@@ -1676,7 +1676,12 @@ async fn folder_of(app: AppHandle, vault: Option<String>) -> Option<String> {
     let share = app.state::<crate::fsops::Fs>().share_of(&vault);
     let found = crate::fsops::apart_in(share, move || {
         let asked = app.state::<crate::fsops::Fs>().asked_of_vault(&vault).ok_or_else(crate::errors::FsError::unknown_token)?;
-        Ok(crate::shell::plain_path(&asked.on_disk()?.0.to_string_lossy()))
+        let folder = asked.on_disk()?.0;
+        // spelled plainly, one that another program would read as its neighbour's is no folder to name
+        if !crate::names::read_alike(&folder) {
+            return Err(crate::errors::FsError::outside());
+        }
+        Ok(crate::shell::plain_path(&folder.to_string_lossy()))
     });
     found.await.ok()
 }

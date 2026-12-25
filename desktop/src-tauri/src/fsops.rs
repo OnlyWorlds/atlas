@@ -1423,6 +1423,22 @@ mod tests {
         }
     }
 
+    /// A file in a folder that Explorer would read as another one is used as ever, and not shown there.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_that_explorer_would_look_for_elsewhere_is_not_shown() {
+        let Two { d, lt, fsx, .. } = two("alike");
+        let world = d.join("live");
+        for of in ["store", "store."] {
+            fs::create_dir_all(world.join(of)).unwrap();
+            fs::write(world.join(of).join("a.json"), of).unwrap();
+        }
+        assert_eq!(stat(&fsx, &token_at(&fsx, &lt, "store./a.json")).unwrap().size, 6);
+        let shown = ["store", "store."].map(|of| crate::panel::file_of(&[&world], &world.join(of).join("a.json")));
+        assert_eq!(shown, [Some(world.join("store").join("a.json")), None]);
+        clean(&d);
+    }
+
     /// A world's folder used as Atlas uses it: listed, a file read, written, made and removed, and a name that is not there.
     fn used(world: &Path) {
         let data = folder("used");
