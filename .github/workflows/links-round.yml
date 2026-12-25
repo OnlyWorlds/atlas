@@ -1,0 +1,50 @@
+# Working checks of the links-atlas branch, on Windows, on a branch of their own that is never merged.
+name: links-round
+on:
+  push:
+    branches: [links-round]
+permissions:
+  contents: read
+env:
+  CARGO_TARGET_DIR: C:\t
+jobs:
+  rust:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - &standin
+        name: stand-in web folders (the shell carries both)
+        shell: bash
+        run: |
+          mkdir -p desktop/out/web-shipped desktop/out/window
+          cp desktop/scripts/port-run/index.html desktop/scripts/port-run/probe.js desktop/out/web-shipped/
+          echo '<!doctype html><title>stand-in</title>' > desktop/out/window/index.html
+      - &cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            C:\t
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: links-round-test-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - run: cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml
+      - name: each shape, and where it led
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --features test-build --manifest-path desktop/src-tauri/Cargo.toml -- --nocapture a_road_that_two_readers_read a_granted_place a_letter_is_read
+  planted:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        ids: [LK-stream LK-show-home, LK-look-home LK-chosen-letter, LK-home LK-show]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - *standin
+      - *cache
+      - run: node scripts/plant-window.mjs --red ${{ matrix.ids }}
+        shell: pwsh
+        working-directory: desktop
