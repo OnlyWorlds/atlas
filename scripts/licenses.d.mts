@@ -6,6 +6,8 @@ export interface Licensed { name: string; version: string; license: string; sour
 export interface OwnFont { at: RegExp; name: string; version: string; license: string; source: string; file: string }
 export declare const TEXTS: Record<string, string>;
 export declare function mitText(copyright: string): string;
+export declare function tidy(text: string): string;
+export declare function isLicence(name: string): boolean;
 export declare function licenceFiles(dir: string): LicenceFile[];
 export declare function packageDir(name: string, from: string): string | null;
 export declare function readPackage(dir: string, texts?: Record<string, string>): Licensed;

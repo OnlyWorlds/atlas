@@ -3,13 +3,16 @@
 // licence text stops the build and is named, and what only builds the program is not in the list.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { DESKTOP, OUT, TEMP, read } from '../lib.mjs';
 import { removeFolder } from '../../service/test/lib/links.mjs';
 
-const { chosenFiles, cratesOf, standardLibrary } = await import(pathToFileURL(join(DESKTOP, 'scripts', 'licenses.mjs')).href);
+const { chosenFiles, cratesOf, standardLibrary, toolLicences } = await import(pathToFileURL(join(DESKTOP, 'scripts', 'licenses.mjs')).href);
+const { TOOLS, variableOf } = await import(pathToFileURL(join(DESKTOP, 'scripts', 'tools.mjs')).href);
 
 test('the shipped page carries both lists, and the second names what the program is made of', () => {
   const web = join(OUT, 'web-shipped');
@@ -21,6 +24,45 @@ test('the shipped page carries both lists, and the second names what the program
   }
   for (const words of ['Copyright Node.js contributors', 'Copyright (C) Microsoft Corporation', 'Mozilla Public License Version 2.0', 'The Source Serif 4 Project Authors']) assert.ok(text.includes(words), words);
   assert.ok(!text.includes('\r'), 'one kind of line ending');
+  // each tool in a tab, with the texts the build unpacked for it
+  for (const t of TOOLS) {
+    assert.ok(list.includes(`\n  ${t.title} (`), `${t.title} is in the list`);
+    const own = read(join(OUT, 'tools', t.id, 'licenses.txt')).replace(/\r\n/g, '\n').trim();
+    assert.ok(own.length > 200 && text.includes(own), `${t.title}'s own texts`);
+  }
+});
+
+test("a tool in a tab brings its own licence texts, read from its archive; one that has none is refused by name", async () => {
+  const dir = join(TEMP, 'ow-bundle', `licenses-tools-${process.pid}`);
+  removeFolder(dir);
+  mkdirSync(dir, { recursive: true });
+  try {
+    const from = { env: {}, cache: join(dir, 'cache') };
+    const tool = (id, title, files) => {
+      const blocks = Object.entries(files).flatMap(([name, text]) => {
+        const head = Buffer.alloc(512), body = Buffer.from(text);
+        head.write(name, 0);
+        head.write(body.length.toString(8).padStart(11, '0') + '\0', 124);
+        head.write('0', 156);
+        return [head, body, Buffer.alloc((512 - (body.length % 512)) % 512)];
+      });
+      const bytes = gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)]));
+      from.env[variableOf(id)] = join(dir, `${id}.tar.gz`);
+      writeFileSync(from.env[variableOf(id)], bytes);
+      return { id, title, archive: `https://example.com/${id}.tar.gz`, sha256: createHash('sha256').update(bytes).digest('hex') };
+    };
+    const page = { 'index.html': '<!doctype html>', 'assets/a.js': '1;' };
+    const lens = tool('a-lens', 'A Lens', { ...page, 'licenses.txt': 'words of its packages\r\n', 'licenses-icons.txt': 'words of its icons' });
+    const map = tool('a-map', 'A Map', { ...page, 'licenses.txt': 'words of the map' });
+    const got = await toolLicences([lens, map], from);
+    assert.deepEqual(got.map((p) => [p.name, p.files]), [
+      ['A Lens', [{ file: 'licenses.txt', text: 'words of its packages' }, { file: 'licenses-icons.txt', text: 'words of its icons' }]],
+      ['A Map', [{ file: 'licenses.txt', text: 'words of the map' }]],
+    ]);
+    const bare = tool('bare', 'Bare Tool', { ...page, 'licenses-icons.txt': 'words of its icons' });
+    await assert.rejects(toolLicences([lens, bare], from), /Bare Tool is carried in a tab of the app, and its archive \(https:\/\/example\.com\/bare\.tar\.gz\) holds no licenses\.txt/);
+    await assert.rejects(toolLicences([{ ...lens, sha256: 'another' }], from), /is not the one desktop\/tools\.json names/);
+  } finally { removeFolder(dir); }
 });
 
 test('a crate with no licence text is refused by name; a build dependency and a macro\'s own parser are left out', () => {

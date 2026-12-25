@@ -1,7 +1,7 @@
 // The desktop app's second list of licences, licenses-desktop.txt, beside Atlas's own licenses.txt
 // in the page the app carries: the Rust crates of the shell, and on Windows of the service, with
 // Rust's standard library; the packages in the service's script; Node's own file, for the node.exe
-// beside it; the face the window's bar is set in. The tools in tabs bring their own page and notices.
+// beside it; the face the window's bar is set in; and the texts each tool in a tab brings in its archive.
 //
 // The crates are the ones cargo resolves for this system, by its own word (`cargo metadata`), and
 // the texts are the files each crate ships in cargo's registry, so nothing new is installed. Left
@@ -12,8 +12,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checked, licenceFiles, mitText, packagesOf, renderLicenses } from '../../scripts/licenses.mjs';
+import { checked, isLicence, licenceFiles, mitText, packagesOf, renderLicenses, tidy } from '../../scripts/licenses.mjs';
 import { CACHE_DIR, NODE_LICENSE_SHA256, NODE_VERSION } from '../service/scripts/fetch-node.mjs';
+import { TOOLS, archiveOf, filesOf } from './tools.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DESKTOP = resolve(here, '..');
@@ -200,6 +201,22 @@ async function nodeLicence() {
   return { name: 'Node.js', version: NODE_VERSION, license: 'MIT, and the licences of what is inside it', source: url, files: [{ file: 'LICENSE', text: bytes.toString('utf8').replace(/\r\n/g, '\n').trim() }] };
 }
 
+/**
+ * The tools the app carries in tabs (tools.json), each with the licence texts its own page brings: the
+ * files of its archive so named, read from the archive itself, which is had and checked by its hash as
+ * the build's later step does (tools.mjs), since this list is written before that step unpacks it. A
+ * new archive brings its new texts; one with no licenses.txt stops the build and is named.
+ */
+export async function toolLicences(tools = TOOLS, from = {}) {
+  const list = [];
+  for (const tool of tools) {
+    const files = [...filesOf(await archiveOf(tool, from))].filter(([name]) => isLicence(name.split('/').pop())).map(([file, bytes]) => ({ file, text: tidy(bytes.toString('utf8')) }));
+    if (!files.some((f) => f.file === 'licenses.txt' && f.text)) throw new Error(`licences: ${tool.title} is carried in a tab of the app, and its archive (${tool.archive}) holds no licenses.txt for what its page is made of. Its own build writes one; carry a release that has it.`);
+    list.push(checked({ name: tool.title, version: '', license: 'the licences of what its page is made of', source: tool.archive, files }));
+  }
+  return list;
+}
+
 /** Writes licenses-desktop.txt into the web build the app carries. */
 export async function writeDesktopLicenses(webDir) {
   const windows = process.platform === 'win32';
@@ -214,12 +231,12 @@ export async function writeDesktopLicenses(webDir) {
     ...standardLibrary(readFileSync(join(doc, 'COPYRIGHT-library.html'), 'utf8'), (n) => readFileSync(join(doc, 'licenses', `${n}.txt`), 'utf8'), out('rustc', ['-V']).split(' ')[1], held),
     { name: 'Source Serif 4', version: '', license: 'OFL-1.1', source: 'https://github.com/adobe-fonts/source-serif', files: licenceFont() },
   ];
-  // the service, what it runs, and the installer are in the Windows app alone
+  // the service, what it runs, the tools in tabs and the installer are in the Windows app alone
   if (windows) {
     // the bundler is installed where the service is built, so it is asked for only here
     const { bundledModules } = await import('../service/scripts/bundle-glue.mjs');
     const service = join(DESKTOP, 'service');
-    packages.push(...crates('service'), ...packagesOf(await bundledModules(), { root: service }), await nodeLicence(), ...INSTALLER);
+    packages.push(...crates('service'), ...packagesOf(await bundledModules(), { root: service }), await nodeLicence(), ...await toolLicences(), ...INSTALLER);
   }
   const text = renderLicenses(`Licences of the code in the OnlyWorlds desktop app
 

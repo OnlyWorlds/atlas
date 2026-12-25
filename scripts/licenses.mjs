@@ -67,12 +67,15 @@ const VIRTUAL = [
 
 const slashes = (p) => p.replaceAll('\\', '/');
 /** One newline, no byte order mark, no blank lines around it. */
-const tidy = (text) => text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').replace(/^\n+|\n+$/g, '');
+export const tidy = (text) => text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').replace(/^\n+|\n+$/g, '');
+
+/** Is this the name of a licence or a notice? */
+export const isLicence = (name) => FILE.test(name) && !/\.(js|mjs|cjs|ts|rs)$/i.test(name);
 
 /** The licence and notice files of a folder, as { file, text }, by name. */
 export function licenceFiles(dir) {
   return readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.isFile() && FILE.test(e.name) && !/\.(js|mjs|cjs|ts|rs)$/i.test(e.name))
+    .filter((e) => e.isFile() && isLicence(e.name))
     .map((e) => e.name).sort()
     .map((file) => ({ file, text: tidy(readFileSync(join(dir, file), 'utf8')) }))
     .filter((t) => t.text !== '');
