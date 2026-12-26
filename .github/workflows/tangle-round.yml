@@ -66,7 +66,7 @@ jobs:
         working-directory: desktop
         env:
           OW_SUITE_VISIBLE: '1'
-          OW_SUITE_PICTURES: ${{ github.workspace }}\pictures
+          OW_SUITE_PICTURES: ${{ runner.temp }}\pictures
         run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts -g "with no debugging port open|a fourth tab fits"
       - name: the new cases, each three times
         if: ${{ !cancelled() }}
@@ -80,7 +80,7 @@ jobs:
         if: always()
         with:
           name: pictures
-          path: pictures
+          path: ${{ runner.temp }}\pictures
           if-no-files-found: ignore
           retention-days: 14
 
@@ -92,9 +92,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: one, ids: 'TG-after-the-save+TG-policy-first+TG-close' }
+          - { name: one, ids: 'TG-after-the-save+TG-policy-first+TG-close TG-close-unwaited' }
           - { name: two, ids: 'TG-after-the-making+TG-policy-wide+TG-late-callback' }
-          - { name: three, ids: 'TG-twice+TG-page-load+TG-stays TG-rust' }
+          - { name: three, ids: 'TG-page-load+TG-stays TG-twice TG-rust' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
