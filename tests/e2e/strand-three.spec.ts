@@ -347,7 +347,8 @@ test('a small world with no mark is offered what it holds, and the press writes 
   await put(page, 'character', C, 'Mara');
   await put(page, 'location', L, 'Grey Harbour');
   await openFresh(page, wid);
-  await page.locator('[data-role="home-tabs"] [data-tab="strand"]').click();
+  // Home opens on the strand the first time, where the offer stands.
+  await expect(page.locator('[data-role="home-tabs"] [data-tab="strand"]')).toHaveAttribute('aria-selected', 'true');
   const offer = page.locator('[data-role="strand-first"]');
   await expect(offer).toContainText('Your world already has The Founding, Mara and Grey Harbour.');
   await offer.getByRole('button', { name: 'Make them your first' }).click();

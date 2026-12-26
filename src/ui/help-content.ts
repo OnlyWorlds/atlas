@@ -50,7 +50,7 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
         touch: 'on a small world\'s Picture, tap the + square to make something, then tap one square and then another to put it there',
       },
       'a new world opens on its strand and asks for three things, one at a time: a story or something that happened, a Character and a Location; begin with any of them, and tick how each belongs to the ones that are there',
-      'a small world that has no strand yet is offered what it holds: Make them your first, above the first question on its strand',
+      'a small world that has no strand yet is offered what it holds: Make them your first, above the first question on its strand; a world on OnlyWorlds once it has synced',
       'already have notes or a file? While the world is empty, Bring it in, under the strand',
       'in a world on OnlyWorlds, press the OnlyWorlds mark beside its name to open it on onlyworlds.com (signed in there) or in another tool, or to copy its link',
       'opened from onlyworlds.com, your world asks for your World PIN when you first change it: press Add PIN at the bottom, give the four digits you chose on onlyworlds.com, and your changes save there; until then they are kept here',

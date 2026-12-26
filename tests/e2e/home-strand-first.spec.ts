@@ -112,11 +112,14 @@ test('a new world opens on the strand alone: no tab head, the story\'s card and 
   await goHome(page);
   await expect(tabs(page)).toHaveCount(2);
   expect(await tabs(page).evaluateAll(els => els.map(e => e.getAttribute('data-tab')))).toEqual(['picture', 'strand']);
+  // One Character and one Event, no mark: Home opens where they are offered as the first ones (1.144.0).
+  await expect(tabs(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-role="strand-first"]')).toContainText('Your world already has The Founding and Mira.');
   // Home's tabs draw a keyboard ring when reached by Tab (`.atlas-home-tab:focus-visible`).
-  await tabs(page).nth(1).focus();
-  await page.keyboard.press('Shift+Tab');
-  await expect(tabs(page).first()).toBeFocused();
-  expect(await tabs(page).first().evaluate(e => {
+  await tabs(page).first().focus();
+  await page.keyboard.press('Tab');
+  await expect(tabs(page).nth(1)).toBeFocused();
+  expect(await tabs(page).nth(1).evaluate(e => {
     const s = getComputedStyle(e);
     return [e.matches(':focus-visible'), s.outlineStyle, s.outlineWidth, s.outlineOffset];
   })).toEqual([true, 'solid', '2px', '1px']);
@@ -172,8 +175,9 @@ test('the first Tab offers Skip to the strand while the strand asks; Enter lands
   await page.keyboard.press('Enter');
   await expect(card(page).locator('[data-field="name"]')).toBeFocused();
 
-  // A world with more than its strand opens on Picture: no asking card, no ways in, no skip.
+  // A world with more than a strand could hold opens on Picture: no asking card, no ways in, no skip.
   await createViaStore(page, 'character', { name: 'Mira' });
+  await createViaStore(page, 'character', { name: 'Ilse' });
   await createViaStore(page, 'event', { name: 'The Founding' });
   await page.evaluate(() => {
     const s = (window as any).__atlasTestApi.getState();

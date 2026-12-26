@@ -248,6 +248,7 @@ test('the ⋯ menu\'s Use another: the promise first, the second press writes, t
 test('an established world\'s first Home is as before: the head, the Picture tab, its picture', async ({ page }) => {
   const wid = await setupWorld(page);
   await put(page, 'character', C1, 'Mira');
+  await put(page, 'character', C2, 'Ilse');
   await put(page, 'location', L1, 'The Harbour');
   await put(page, 'event', E1, 'The Fire');
   await page.evaluate(async () => { ((await import('/src/middle/home-strand.ts')) as any).resetStrandTabForTests(); });
@@ -256,10 +257,10 @@ test('an established world\'s first Home is as before: the head, the Picture tab
   await expect(tab(page, 'picture')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#atlas-home-tabpanel [data-role="home-grow-picture"], #atlas-home-tabpanel [data-role="home-picture"]')).toHaveCount(1);
   await expect(page.locator('[data-role="home-strand"]')).toHaveCount(0);
-  // Strand pressed: the first question, what the world holds offered over it (1.144.0), nothing written.
+  // Strand pressed: the first question, nothing written; with two Characters nothing is offered for them.
   await tab(page, 'strand').click();
   await expect(cardTitle(page)).toHaveText('Start with a story, or something that happened.');
-  await expect(page.locator('[data-role="strand-first"]')).toContainText('Your world already has The Fire, Mira and The Harbour.');
+  await expect(page.locator('[data-role="strand-first"]')).toHaveCount(0);
   expect(await markOnDisk(page)).toBeNull();
 });
 
