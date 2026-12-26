@@ -113,7 +113,8 @@ export interface Editing {
 /** What a three's card holds: its fields as typed, the opener's kind, the ticks touched, and a pick with its own. */
 export interface ThreeDraft {
   values: CardValues;
-  kind: OpenerKind;
+  /** Null until somebody chooses: the card then starts on the kind its box holds, else on a story. */
+  kind: OpenerKind | null;
   ticks: TieTicks;
   pick: string | null;
   pickTicks: TieTicks;
@@ -207,15 +208,10 @@ export function dropEditDraftsNotOn(worldId: string, slot: StrandSlot, id: strin
 
 // ---- A three's cards ----
 
-const EMPTY_DRAFT: ThreeDraft = { values: EMPTY_VALUES, kind: 'narrative', ticks: {}, pick: null, pickTicks: {} };
+const EMPTY_DRAFT: ThreeDraft = { values: EMPTY_VALUES, kind: null, ticks: {}, pick: null, pickTicks: {} };
 
 export function threeDraftOf(worldId: string, slot: ThreeSlot): ThreeDraft {
   return memory.threeDrafts.get(draftKey(worldId, slot)) ?? EMPTY_DRAFT;
-}
-
-/** Has anybody typed, chosen or ticked anything on this card? */
-export function hasThreeDraft(worldId: string, slot: ThreeSlot): boolean {
-  return memory.threeDrafts.has(draftKey(worldId, slot));
 }
 
 export function keepThreeDraft(worldId: string, slot: ThreeSlot, patch: Partial<ThreeDraft>): void {

@@ -314,6 +314,7 @@ test('a pick writes nothing before Use, and a Location somebody has is taken onl
   await card(page).locator('[data-role="strand-filter"]').fill('Grey');
   await card(page).locator('[role="option"]', { hasText: 'Grey Harbour' }).click();
   await expect(card(page).locator('[data-role="strand-picked"]')).toHaveText('Grey Harbour');
+  await expect(title(page)).toHaveText('A Location from your world');
   await expect(card(page).locator('[data-act="use"]')).toBeFocused();
   expect(await markOnDisk(page)).toEqual({ narrative: S, character: C, location: null });
   await expect(tick(page, 'here')).not.toBeChecked();

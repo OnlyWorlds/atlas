@@ -35,9 +35,9 @@ function leaveHome(): void {
   leave();
   target.innerHTML = '<div class="another-room"></div>';
 }
-async function open(mark?: unknown): Promise<void> {
+async function open(mark?: unknown, entry: Partial<WorldRegistryEntry> = {}): Promise<void> {
   if (mark !== undefined) await store.writeWorldMeta({ x_strand: mark } as unknown as Partial<WorldMeta>);
-  patchSlice('registry', { ...defaultRegistry(), worlds: [{ id: W, name: 'W', state: 'local-only' } as WorldRegistryEntry] });
+  patchSlice('registry', { ...defaultRegistry(), worlds: [{ id: W, name: 'W', state: 'local-only', ...entry } as WorldRegistryEntry] });
   patchSlice('active', { worldId: W, meta: await store.readWorldMeta(), opened: true } as never);
   patchSlice('data', { elements: await store.listElements(), loading: false } as never);
   openHome();
@@ -164,6 +164,46 @@ describe('Home left while a write runs', () => {
     await settle();
     expect(await mark()).toEqual({ narrative: S, character: C, location: null });
     expect(q('[data-role="strand-card"]').getAttribute('data-card-slot')).toBe('location');
+    expect(held()).toBe(0);
+  });
+
+  it('a strand of five: a press on its card, Home left and opened again, and the panel is not left held', async () => {
+    await put('narrative', S, 'The salt winter', { supertype: 'Book' });
+    await open({ narrative: S, event: null, location: null });
+    const name = q<HTMLInputElement>('[data-field="name"]');
+    name.value = 'Mara';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    let release!: () => void;
+    const gate = new Promise<void>(r => { release = r; });
+    const update = store.updateElementWith.bind(store);
+    store.updateElementWith = async (id, m) => { await gate; return update(id, m); };
+    q<HTMLFormElement>('[data-role="strand-card"]').requestSubmit();
+    await settle();
+    leaveHome();
+    openHome();
+    expect(held()).toBeGreaterThan(0);
+    release();
+    await settle();
+    expect(q('[data-box="character"] .atlas-home-strand-name').textContent).toBe('Mara');
+    expect(held()).toBe(0);
+  });
+
+  it('Write it in the writing room, refused meanwhile: said on the Home open now, and the panel is not left held', async () => {
+    await put('narrative', S, 'The salt winter');
+    await put('character', C, 'Mara');
+    await open({ narrative: S, character: C, location: null }, { writing_initialized: true } as never);
+    let release!: () => void;
+    const gate = new Promise<void>(r => { release = r; });
+    const update = store.updateElementWith.bind(store);
+    store.updateElementWith = async (id, m) => { await gate; return update(id, m); };
+    q<HTMLButtonElement>('[data-line-link="write"]').click();
+    await store.updateElement(S, { supertype: 'Song' } as Partial<Element>);
+    leaveHome();
+    openHome();
+    expect(held()).toBeGreaterThan(0);
+    release();
+    await settle();
+    expect(q('[data-role="strand-say"]').textContent).toBe('The salt winter changed meanwhile. It was not put in the writing room.');
     expect(held()).toBe(0);
   });
 });

@@ -236,6 +236,8 @@ describe('how they belong: the lines, and which are ticked to begin with', () =>
     expect(at({ birthplace: ['O'] })[1]).toBe('Mara was born in Old Quay. Grey Harbour takes its place.');
     expect(at({ location: { id: 'L', name: 'Grey Harbour' } })[0]).toBeNull();
     expect(at({ location: { name: 'Old Quay' } })[0]).toBe("Where Mara is now is written in a way Atlas can't read. Grey Harbour takes its place.");
+    // Two in a single link: naming the first alone would lose the second unsaid.
+    for (const two of [['O', 'L'], ['L', 'O']]) expect(at({ location: two })[0]).toBe("Where Mara is now is written in a way Atlas can't read. Grey Harbour takes its place.");
     expect(at({ birthplace: 7 })[1]).toBe("Where Mara was born is written in a way Atlas can't read. Grey Harbour takes its place.");
     expect(at({ location: 'nobody' })[0]).toBe("Mara is somewhere this copy doesn't hold. Grey Harbour takes its place.");
     const by = index(el('narrative', 'S', { protagonist: 'D' }), el('character', 'D', { name: 'Odile' }), C);

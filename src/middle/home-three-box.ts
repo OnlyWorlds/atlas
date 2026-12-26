@@ -16,7 +16,7 @@ import { hiddenRowWord } from '../core/hidden-mark';
 import { mayChange } from '../core/may-change';
 import { boxTextOf, editOpening } from '../core/strand-journey';
 import {
-  otherWords, otherWordsLine, threeName, threeNameIn, threeSlot, tieViews, tieWords, type OpenerKind, type ThreeSlot, type TieView,
+  otherWords, otherWordsLine, threeName, threeNameIn, threeSlot, tieViews, tieWords, type ThreeSlot, type TieView,
 } from '../core/strand-ties';
 import { typeNameStart } from '../core/type-words';
 import { isKnownOf } from '../sync/known-of';
@@ -26,9 +26,9 @@ import { openWebOn } from '../ui/open-web';
 import { toastManager } from '../ui/toast-manager';
 import { bornOrFounded, moreMenu, wholeLink } from './home-strand-box';
 import { buildBoxDoors, type MenuItem } from './home-strand-room';
-import { act, quietPanel, type StrandPanelOptions } from './home-strand-acts';
-import { flightKey, flying, hasThreeDraft, keepThreeDraft, memory, type StrandContext } from './home-strand-model';
-import { askFor, askRow, idsWith, isKeeper, kindOf, linkPromises, mayTie, namesWith, redrawAfter, runThree, sayThenRun } from './home-three-acts';
+import { act, quietPanel, redrawAfter, type StrandPanelOptions } from './home-strand-acts';
+import { flightKey, flying, memory, type StrandContext } from './home-strand-model';
+import { askFor, askRow, idsWith, isKeeper, kindOf, linkPromises, mayTie, namesWith, runThree, sayThenRun } from './home-three-acts';
 import { tieTicks } from './home-three-card';
 import { openerOf } from '../core/strand';
 
@@ -114,7 +114,7 @@ async function clearIt(slot: ThreeSlot, c: StrandContext, opts: StrandPanelOptio
   const key = flightKey(c.worldId, slot);
   memory.inFlight.add(key);
   quietPanel();
-  const redraw = redrawAfter(opts);
+  const redraw = redrawAfter(opts.redraw);
   let out: Awaited<ReturnType<typeof clearStrand>>;
   try {
     out = await clearStrand(c.worldId, c.mark);
@@ -183,8 +183,6 @@ export function buildThreeBox(slot: ThreeSlot, c: StrandContext, order: readonly
     items.push({ label: `Use another ${slot === 'opener' ? 'story or Event' : typeNameStart(type)}`, key: `${type}:another`, run: () => {
       memory.said = null;
       memory.ask = null;
-      // What was typed here before comes back: only a card nobody touched starts on the kind the box holds.
-      if (slot === 'opener' && !hasThreeDraft(c.worldId, slot)) keepThreeDraft(c.worldId, slot, { kind: type as OpenerKind });
       memory.another = { worldId: c.worldId, slot, id: filled.id };
       memory.askFocus = { worldId: c.worldId, key: `card:${slot}:name` };
       opts.redraw();

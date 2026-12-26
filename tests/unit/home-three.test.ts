@@ -291,6 +291,23 @@ describe('nothing typed, chosen or ticked is lost', () => {
     expect(q<HTMLInputElement>('[data-kind-choice="narrative"]')!.checked).toBe(true);
   });
 
+  it('by Use another on an Event, though a name was once typed on the opener\'s card and went along to another start', async () => {
+    await open();
+    typeIn('name', 'Mara');
+    press('start:character');
+    card().requestSubmit();
+    await settle();
+    const c = await named('Mara');
+    // The opener comes from elsewhere, so its own card was never answered here.
+    await put('event', E, { name: 'The Founding' });
+    await store.writeWorldMeta({ x_strand: { event: E, character: c.id, location: null } } as unknown as Partial<WorldMeta>);
+    await refresh();
+    draw();
+    q<HTMLButtonElement>('[data-strand-key="event:another"]')!.click();
+    expect(q<HTMLInputElement>('[data-kind-choice="event"]')!.checked).toBe(true);
+    expect(card().getAttribute('data-kind')).toBe('event');
+  });
+
   it('by another start: a card with a name of its own keeps it, and the other name stays where it was typed', async () => {
     await put('narrative', S);
     await open({ narrative: S, character: null, location: null });
@@ -379,7 +396,10 @@ describe('a pick', () => {
     expect(q('[data-role="strand-picked"]')!.textContent).toBe('Mara');
     expect(ways()).toEqual(['x Mara takes the lead.', '- Mara plays a part.']);
     expect(q('[data-act="use"]')!.textContent).toBe('Use Mara');
+    // Nothing is created here, so the title does not ask to.
+    expect(title()).toBe('A Character from your world');
     press('card:character:unpick');
+    expect(title()).toBe('Create a Character who was involved.');
     expect(card().querySelector<HTMLInputElement>('[data-field="name"]')!.value).toBe('Somebody');
     expect(ways().map(w => w[0]).join('')).toBe('xx');
     pick('Mara');
@@ -398,6 +418,7 @@ describe('a pick', () => {
     expect([...host.querySelectorAll('.atlas-home-strand-group, [role="option"]')].map(x => x.textContent)).toEqual(['Narratives', 'The salt winter', 'Events', 'The Founding']);
     [...host.querySelectorAll<HTMLElement>('[role="option"]')][1].click();
     expect(ways()).toEqual(['x Mara was involved.']);
+    expect(title()).toBe('An Event from your world');
     card().requestSubmit();
     await settle();
     expect(await mark()).toEqual({ event: E, character: C, location: null });
@@ -822,6 +843,19 @@ describe('from five to three', () => {
     press('narrative:confirm');
     await settle();
     expect(await mark()).toEqual({ narrative: S2, character: D, location: null });
+  });
+
+  it('both stories stand apart in its first sentence where they read right to left', async () => {
+    await five();
+    const [was, next] = ['\u05D7\u05D5\u05E8\u05E3', '\u05D4\u05E4\u05E9\u05E8\u05D4'];
+    await store.updateElement(S, { name: was } as Partial<Element>);
+    await store.updateElement(S2, { name: next } as Partial<Element>);
+    await refresh();
+    draw();
+    q<HTMLButtonElement>('[data-strand-key="narrative:another"]')!.click();
+    q<HTMLButtonElement>('[data-strand-key="narrative:pick"]')!.click();
+    [...host.querySelectorAll<HTMLElement>('[role="option"]')].find(o => o.textContent === next)!.click();
+    expect(q('[data-role="strand-promise"]')!.textContent).toBe(`\u2068${next}\u2069 will be the story in place of \u2068${was}\u2069. ${words}`);
   });
 
   it('from a page: said before the second press; an Event\'s page offers it too, and a three keeps its other two', async () => {

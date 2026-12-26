@@ -21,7 +21,7 @@ import { buildStrandLine } from './home-strand-room';
 import {
   askSlot, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, startWith, topFor, type StrandContext,
 } from './home-strand-model';
-import { heldFirst, isKeeper, runThree } from './home-three-acts';
+import { firstIds, heldFirst, isKeeper, runThree } from './home-three-acts';
 import { buildThreeCard } from './home-three-card';
 import { buildThreeBox, buildThreeWhole } from './home-three-box';
 
@@ -52,8 +52,7 @@ function heldOffer(c: StrandContext, opts: StrandPanelOptions): HTMLElement | nu
       opener: first.opener ? { type: first.opener.type as 'narrative' | 'event', id: first.opener.id } : undefined,
       character: first.character?.id ?? null, location: first.location?.id ?? null,
     });
-    const needs = [first.opener, first.character, first.location].flatMap(e => (e ? [e.id] : []));
-    void runThree({ next, needs }, { slot: 'opener', card: false, names: {}, then: 'next:opener', back: 'first:make' }, c, opts);
+    void runThree({ next, needs: firstIds(first) }, { slot: 'opener', card: false, names: {}, then: 'next:opener', back: 'first:make' }, c, opts);
   }));
   return wrap;
 }

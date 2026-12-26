@@ -202,9 +202,19 @@ describe('the tab (S3, G16)', () => {
     expect(chosenTab(W)).toBe('picture');
     world(more, full);
     expect(chosenTab(W)).toBe('picture');
-    // A small world offered what it holds opens where the offer stands (1.144.0); a reader it is not offered to, on Picture.
+    // A small world offered all it holds opens where the offer stands (1.144.0); a reader it is not offered to, on Picture.
     resetStrandTabForTests();
     world([el('narrative', N), el('character', X)]);
+    expect(chosenTab(W)).toBe('strand');
+    // One that holds anything beside what it is offered opens on its Picture, in this session and every other.
+    for (const beside of [el('object', 'o1'), el('map', 'm1'), el('narrative', 'k1', { subtype: 'knowledge' })]) {
+      resetStrandTabForTests();
+      world([el('narrative', N), el('character', X), beside]);
+      expect(chosenTab(W)).toBe('picture');
+    }
+    // A pin is no element of its own here, as in the tab head's count.
+    resetStrandTabForTests();
+    world([el('character', X), el('pin', 'p1')]);
     expect(chosenTab(W)).toBe('strand');
     resetStrandTabForTests();
     world([el('narrative', N), el('character', X)], undefined, contributor);

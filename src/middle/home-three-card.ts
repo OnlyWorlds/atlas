@@ -20,7 +20,7 @@ import { escapeOwned, markEscapeOwned } from '../core/escape-mark';
 import { offerable, storedMark, strandBegun } from '../core/strand';
 import { badWhenWords, parseWhen, whenOf } from '../core/strand-journey';
 import {
-  isTicked, KIND_CHOICES, KIND_HELP, KIND_QUESTION, markPromises, THREE_TEXT, threeNameIn, threeQuestion, threeSlot, threeType,
+  isTicked, KIND_CHOICES, KIND_HELP, KIND_QUESTION, markPromises, pickedTitle, THREE_TEXT, threeNameIn, threeQuestion, threeSlot, threeType,
   tieChanges, tieGroup, tieLine, tieQuestion, TIE_UNDER, type OpenerKind, type ThreeNames, type ThreeSlot, type TieView,
 } from '../core/strand-ties';
 import { nextFor } from '../ui/strand-three-write';
@@ -101,7 +101,9 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   const pickedEl = draft.pick ? c.byId.get(draft.pick) : undefined;
   const fits = (e: Element): boolean => (slot === 'opener' ? offerable(e, 'narrative') || offerable(e, 'event') : offerable(e, slot));
   const picked = pickedEl && fits(pickedEl) && !c.kept(pickedEl.id) && pickedEl.id !== held?.id ? pickedEl : null;
-  const kind: OpenerKind = picked && slot === 'opener' ? (picked.type as OpenerKind) : draft.kind;
+  // The picked element's own, else the one chosen, else the one the box holds.
+  const from = picked ? picked.type : draft.kind ? draft.kind : held?.type;
+  const kind: OpenerKind = slot === 'opener' && from === 'event' ? 'event' : 'narrative';
   const type = threeType(slot, kind);
 
   const form = document.createElement('form');
@@ -117,7 +119,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   h.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">${escapeText(ELEMENT_ICONS[type] ?? 'category')}</span><span></span>`;
   h.querySelector('span:last-child')!.textContent = held
     ? `Use another ${slot === 'opener' ? 'story, or something that happened' : slot === 'character' ? 'Character' : 'Location'} in place of ${threeNameIn(c.strand, slot)}.`
-    : threeQuestion(slot, c.strand, top);
+    : picked ? pickedTitle(type) : threeQuestion(slot, c.strand, top);
   form.appendChild(h);
   const letGo = holdWhileFocused(form, worldId);
   /** The card drawn again with the focus on `key`, its own hold let go first. */

@@ -145,6 +145,11 @@ export function strandWhole(s: OwStrand): boolean {
 export function countedOutsideStrand(all: readonly Element[], kept: (id: string) => boolean, s: OwStrand): boolean {
   const bodies = new Set<string>();
   for (const slot of STRAND_SLOTS) { const f = slot === 'now' && isThree(s) ? null : s[slot]; if (f) bodies.add(f.id); }
+  return countedBeside(all, kept, bodies);
+}
+
+/** Does the world hold a counted element (as above) beside these? */
+export function countedBeside(all: readonly Element[], kept: (id: string) => boolean, bodies: ReadonlySet<string>): boolean {
   for (const el of guideElements(all)) {
     if (el.type === 'pin' || el.type === 'marker' || el.type === 'zone') continue;
     if (bodies.has(el.id) || kept(el.id) || isKnownOf(el) || isMessage(el) || aidKind(el) !== null) continue;

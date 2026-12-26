@@ -20,9 +20,8 @@ import { worldWasRead } from '../sync/sync-attach';
 import {
   clearThreeDraft, flightKey, flying, keepThreeDraft, memory, threeDraftOf, type StrandContext, type ThreeAsk,
 } from './home-strand-model';
-import { STRAND_SETTLED } from './home-grid-kinds';
-import { act, quietPanel, type PickOffer, type StrandPanelOptions } from './home-strand-acts';
-import { EMPTY_VALUES } from '../core/strand-journey';
+import { act, quietPanel, redrawAfter, type PickOffer, type StrandPanelOptions } from './home-strand-acts';
+import { countedBeside, EMPTY_VALUES } from '../core/strand-journey';
 import { markEscapeOwned } from '../core/escape-mark';
 
 export const isKeeper = (c: StrandContext): boolean => isStrandKeeper(c.entry, c.meta);
@@ -71,6 +70,15 @@ export function cardViews(c: StrandContext, slot: ThreeSlot, id: string | null, 
 export function heldFirst(c: StrandContext): FirstThree | null {
   if (c.mark !== null || !isKeeper(c) || !worldWasRead(c.worldId)) return null;
   return firstThreeOf(c.all, c.kept);
+}
+
+/** The ids a small world is offered as its first ones. */
+export const firstIds = (f: FirstThree): string[] => [f.opener, f.character, f.location].flatMap(e => (e ? [e.id] : []));
+
+/** Is a small world offered everything it holds? Then its Home opens where the offer stands; else on its Picture. */
+export function holdsOnlyFirst(c: StrandContext): boolean {
+  const first = heldFirst(c);
+  return !!first && !countedBeside(c.all, c.kept, new Set(firstIds(first)));
 }
 
 /** Could this element fill the slot in place of what it holds? */
@@ -154,20 +162,6 @@ export interface ThreeRun {
   back: string;
 }
 
-/**
- * After a write: the Home it was pressed on draws again, and where that one was left meanwhile, the Home open
- * now, which drew the panel held. Call it before the write's first await, and what it answers after the write.
- */
-export function redrawAfter(opts: StrandPanelOptions): () => void {
-  const home = (): HTMLElement | null => document.querySelector<HTMLElement>('.atlas-world-home');
-  const pressedOn = home();
-  return () => {
-    opts.redraw();
-    const now = home();
-    if (now !== pressedOn) now?.dispatchEvent(new Event(STRAND_SETTLED));
-  };
-}
-
 /** Run a press and say what came of it. */
 export async function runThree(press: Omit<ThreePress, 'worldId' | 'mark'>, how: ThreeRun, c: StrandContext, opts: StrandPanelOptions): Promise<void> {
   if (flying(c.worldId)) return;
@@ -176,7 +170,7 @@ export async function runThree(press: Omit<ThreePress, 'worldId' | 'mark'>, how:
   memory.pickAtPress.set(key, anyPick(how.slot, c));
   if (!memory.tabs.has(c.worldId)) memory.tabs.set(c.worldId, 'strand');
   quietPanel();
-  const redraw = redrawAfter(opts);
+  const redraw = redrawAfter(opts.redraw);
   let out: Awaited<ReturnType<typeof pressThree>> = { result: 'nothing', missed: [] };
   try {
     out = await pressThree({ ...press, worldId: c.worldId, mark: c.mark });

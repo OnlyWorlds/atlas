@@ -104,6 +104,11 @@ export function threeQuestion(slot: ThreeSlot, s: OwStrand, top: ThreeSlot | nul
   return first ? 'Create a Location.' : 'Define a physical space in your world: a Location.';
 }
 
+/** The title once one is picked: nothing is created there. */
+export function pickedTitle(type: OpenerKind | 'character' | 'location'): string {
+  return { narrative: 'A story from your world', event: 'An Event from your world', character: 'A Character from your world', location: 'A Location from your world' }[type];
+}
+
 /** The text field's label. */
 export const THREE_TEXT: Record<ThreeSlot, string> = { opener: 'About it', character: 'About them', location: 'About it' };
 
@@ -266,7 +271,8 @@ export function otherWordsLine(field: 'antagonist' | 'narrator', box: ThreeSlot,
  */
 export function replacesWords(view: TieView, n: ThreeNames, byId: ReadonlyMap<string, Element>): string | null {
   if (!view.single || !isFilled(view.raw)) return null;
-  const id = linkIdOf(view.raw);
+  // A list of more than one holds more than a line could name: said as what it is, never by its first alone.
+  const id = Array.isArray(view.raw) && view.raw.length > 1 ? null : linkIdOf(view.raw);
   if (id !== null && id === view.toId) return null;
   const el = id === null ? undefined : byId.get(id);
   const old = (start: boolean): string => (el ? nameIn(el, start) : '');

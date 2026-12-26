@@ -9,8 +9,8 @@
  *   The tab head ("Picture" / "Strand") is decided once per Home opening (`StrandHeadLatch`): today's
  *   `strandTabShows`, and the world holds a counted element outside the strand's five bodies or the
  *   strand is whole. Nothing made during the visit adds or removes it. With no head the strand draws
- *   alone. With a head, the default is Strand when it holds anything, or when a small world is offered what
- *   it has (1.144.0), else Picture, and a world's
+ *   alone. With a head, the default is Strand when it holds anything, or when a small world is offered all
+ *   it holds (1.144.0), else Picture, and a world's
  *   first draw in a session records its tab as if pressed (kept per world in memory, never stored).
  *
  *   The reveal (R2): a five asks only its Character and one Location (1.144.0, `fiveAsks`); the asked slot
@@ -35,7 +35,7 @@ import { buildEditCard, buildMakeCard } from './home-strand-card';
 import { buildFilledBox, buildSameLine, buildWholeLine } from './home-strand-box';
 import { buildStrandLine, holdStrandLines, resetLineHold } from './home-strand-room';
 import { buildThreePanel } from './home-three';
-import { heldFirst } from './home-three-acts';
+import { holdsOnlyFirst } from './home-three-acts';
 
 export { SLOT_WORD } from '../core/strand-journey';
 export { strandContext, type HomeTab, type StrandContext } from './home-strand-model';
@@ -115,8 +115,8 @@ export function chosenTab(worldId: string, c: StrandContext | null = strandConte
     // elsewhere, the next draw reads it afresh; a press on a tab is recorded as always.
     const begun = !!c && strandBegun(c.strand);
     if (!begun && worldEmptyForPath()) return 'strand';
-    // A small world offered what it holds opens where the offer stands (1.144.0), or nobody would read it.
-    t = begun || (c && heldFirst(c)) ? 'strand' : 'picture';
+    // A small world offered all it holds opens where the offer stands (1.144.0); one that holds more, on its Picture.
+    t = begun || (c && holdsOnlyFirst(c)) ? 'strand' : 'picture';
     memory.tabs.set(worldId, t);
   }
   return t;

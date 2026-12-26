@@ -11,6 +11,7 @@
  */
 
 import type { Element } from '../core/types';
+import { inText } from '../core/bidi';
 import { escapeText } from '../core/dom-utils';
 import { handsOnAsProposed } from '../core/review-mark';
 import { isHiddenMark } from '../core/hidden-mark';
@@ -20,7 +21,7 @@ import { fiveToThreeWords, keptFromFive } from '../core/strand-ties';
 import { EMPTY_VALUES, SLOT_PHRASE, SLOT_WORD, slotName, strandWord, type CardValues } from '../core/strand-journey';
 import { canonicalExtValue } from '../sync/world-meta-sync';
 import { nameOrUnnamed, ownName, typeName, type Nameable } from '../core/type-words';
-import { GRID_OPEN_ATTR, afterPress, gridClosed, watchLeave } from './home-grid-kinds';
+import { GRID_OPEN_ATTR, STRAND_SETTLED, afterPress, gridClosed, watchLeave } from './home-grid-kinds';
 import { makeStrandSlot, writeStrandSlot, STRAND_MOVED, type StrandDrawn, type StrandWriteResult } from '../ui/strand-write';
 import { nextFromFive, pressThree } from '../ui/strand-three-write';
 import { clearDraft, draftOf, flightKey, memory, type Opened, type StrandContext } from './home-strand-model';
@@ -135,8 +136,9 @@ function holdsWords(slot: StrandSlot, c: StrandContext): string {
  */
 export function promiseLine(slot: StrandSlot, c: StrandContext, o: Pick<Opened, 'name' | 'pick'>): string {
   const next = o.name ?? nameOf((o.pick ? c.byId.get(o.pick) : undefined) ?? { type: SLOT_TYPE[slot] }, { start: true });
-  const line = `${next} will be ${SLOT_PHRASE[slot]} in place of ${holdsWords(slot, c)}.`;
-  return slot === 'narrative' ? [line, ...fiveToThreeWords(c.strand, storedMark(c.meta), o.pick ?? '', c.byId)].join(' ') : line;
+  if (slot !== 'narrative') return `${next} will be ${SLOT_PHRASE[slot]} in place of ${holdsWords(slot, c)}.`;
+  const line = `${inText(next)} will be ${SLOT_PHRASE[slot]} in place of ${inText(holdsWords(slot, c))}.`;
+  return [line, ...fiveToThreeWords(c.strand, storedMark(c.meta), o.pick ?? '', c.byId)].join(' ');
 }
 
 // ---- Buttons and the hold on a write ----
@@ -182,6 +184,20 @@ export interface RunHow {
   fromCard?: boolean;
 }
 
+/**
+ * After a write: the Home it was pressed on draws again, and where that one was left meanwhile, the Home open
+ * now, which drew the panel held. Call it before the write's first await, and what it answers after the write.
+ */
+export function redrawAfter(redraw: () => void): () => void {
+  const home = (): HTMLElement | null => document.querySelector<HTMLElement>('.atlas-world-home');
+  const pressedOn = home();
+  return () => {
+    redraw();
+    const now = home();
+    if (now !== pressedOn) now?.dispatchEvent(new Event(STRAND_SETTLED));
+  };
+}
+
 /** Run the slot's write and say what came of it; the focus then follows the journey (S10). */
 export async function run(slot: StrandSlot, c: StrandContext, drawn: StrandDrawn, how: RunHow, opts: StrandPanelOptions): Promise<void> {
   // One write per slot at a time (C1): a second Enter or press while this one runs is dropped, never a
@@ -195,6 +211,7 @@ export async function run(slot: StrandSlot, c: StrandContext, drawn: StrandDrawn
   // would otherwise be read afresh on the redraw between the make and the mark.
   if (!memory.tabs.has(c.worldId)) memory.tabs.set(c.worldId, 'strand');
   quietPanel();
+  const redraw = redrawAfter(opts.redraw);
   let result: StrandWriteResult = 'nothing';
   let made: Element | undefined;
   try {
@@ -223,7 +240,7 @@ export async function run(slot: StrandSlot, c: StrandContext, drawn: StrandDrawn
     if (memory.forced?.worldId === c.worldId && memory.forced.slot === slot) memory.forced = null;
     memory.askFocus = { worldId: c.worldId, key: `next:${slot}` };
   } else memory.askFocus = { worldId: c.worldId, key: how.fromCard ? `card:${slot}:name` : `box:${slot}` };
-  opts.redraw();
+  redraw();
 }
 
 // ---- Use another: the acts and the promise (today's Change flow) ----
