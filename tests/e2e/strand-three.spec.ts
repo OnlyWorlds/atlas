@@ -106,6 +106,19 @@ async function answer(page: Page, slot: string, type: string, name: string): Pro
   return idByName(page, name);
 }
 
+// Another page of OnlyWorlds quotes these three, letter for letter (tests/unit/quoted-words.test.ts says why).
+test('the words another page quotes: Create a world, Start with a story, Character', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => Boolean((window as any).__atlasTestApi));
+  await page.evaluate(async () => { await (window as any).__atlasTestApi.resetAll(); });
+  await page.goto('/');
+  await expect(page.locator('.atlas-landing-btn[data-action="start-world"]')).toHaveText('Create a world');
+  await setupWorld(page);
+  await expect(title(page)).toHaveText(/^Start with a story/);
+  await page.locator('[data-role="strand-starts"]').getByRole('button', { name: 'Character', exact: true }).click();
+  await expect(card(page)).toHaveAttribute('data-card-slot', 'character');
+});
+
 const SIZES = [{ name: 'desk', width: 1366, height: 768 }, { name: 'phone', width: 390, height: 844 }] as const;
 
 for (const size of SIZES) {
