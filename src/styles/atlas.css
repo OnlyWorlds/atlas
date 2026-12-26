@@ -15560,6 +15560,35 @@ a.atlas-share-map-pin { cursor: pointer; }
   max-width: 110px;
 }
 
+/* A name no element has: nothing to open, so nothing that looks pressed. The name is what one has to recognise, so it
+   is never cut: it wraps, and how often it stands there is small under it. */
+.atlas-context-pane-row.is-name,
+.atlas-context-pane-row.is-name:hover {
+  background: transparent;
+  color: var(--atlas-text-muted);
+  cursor: default;
+}
+.atlas-context-pane-row.is-name .atlas-context-pane-row-name {
+  color: var(--atlas-text);
+}
+.atlas-context-pane-row.is-name { flex-wrap: wrap; gap: 0 6px; }
+.atlas-context-pane-row.is-name .atlas-context-pane-row-name {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.atlas-context-pane-row.is-name .atlas-context-pane-row-reason {
+  flex: 1 0 100%;
+  max-width: none;
+  margin: 0;
+  padding-left: 20px;
+}
+/* Create is a guess taken up, Link a fact: the word alone, in the same colour, no box. */
+.atlas-context-pane-row-wrap > .atlas-context-pane-row-link.is-quiet {
+  border-color: transparent;
+}
+
 /* A row with actions: its button and the actions side by side, so no button
    sits inside another (1.124.20). */
 .atlas-context-pane-row-wrap {
@@ -15624,6 +15653,35 @@ a.atlas-share-map-pin { cursor: pointer; }
 
 .atlas-context-pane-row-link:hover {
   background: var(--atlas-cyan-tint);
+}
+
+/* For a finger: Link, Create and the x are 40 px high, the x as wide (they were 20 and 14). */
+@media (pointer: coarse) {
+  .atlas-context-pane-row-wrap > .atlas-context-pane-row-link,
+  .atlas-context-pane-row-wrap > .atlas-context-pane-row-dismiss {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  .atlas-context-pane-row-wrap > .atlas-context-pane-row-link {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  .atlas-context-pane-row-wrap > .atlas-context-pane-row-dismiss {
+    font-size: 18px;
+    margin: 0;
+  }
+}
+/* A narrow column (a phone's, or the pane dragged small): every name wraps and its reason stands under it, beside the
+   presses, or the presses squeeze the name out. */
+.atlas-context-pane-list-suggested .atlas-context-pane-list-body {
+  container: potentials / inline-size;
+}
+@container potentials (max-width: 170px) {
+  .atlas-context-pane-row-wrap > .atlas-context-pane-row { flex-wrap: wrap; gap: 0 4px; padding: 4px; }
+  .atlas-context-pane-row-wrap .atlas-context-pane-row-icon { display: none; }
+  .atlas-context-pane-row-wrap .atlas-context-pane-row-name { flex: 1 1 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .atlas-context-pane-row-wrap > .atlas-context-pane-row .atlas-context-pane-row-reason { flex: 1 0 100%; max-width: none; margin: 0; padding: 0; }
+  .atlas-context-pane-row-wrap > .atlas-context-pane-row-link { padding: 0 6px; }
 }
 
 /* Element preview — fills the post-graph slot when active.

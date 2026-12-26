@@ -37,7 +37,7 @@ Before the v2 port (2026-07-12) the zone visuals were local-only because the old
 | `image_media_id` | Map (the only user today) | binding to a local media file used when there is no `image_url` | maybe, if the schema ever holds local media |
 | `atlas_richtext_json` | Narrative | the TipTap document behind `story`; every atlas write keeps `story === serialize(sidecar)` (conv. 116) | maybe, if the schema grows rich text |
 | `atlas_aliases` | any element | `string[]` of alternate names for linking, the picker and search | **yes**: writers, pickers and search all want it |
-| `atlas_dismissed_suggestions` | Narrative | element ids dismissed from the context pane's Potentials | no, UI state |
+| `atlas_dismissed_suggestions` | Narrative | element ids dismissed from the context pane's Potentials, and names no element has (`name:<name>`) | no, UI state |
 | `atlas_page_blocks` | Narrative, subtype `page` | the page's block stack, the source of truth (heading, prose, element card, circle, collection, map, chart; `src/core/sharing.ts`) | no, composition is presentation |
 | `atlas_page_refs` | page | the flat element-id mirror of the blocks' bindings, so a re-key (the Settings re-key or Route 2, both on the kernel) can follow them (`blocksOf()` heals nested ids) | no, mechanics |
 | `atlas_page_intent` | page | show / reference / publish (kept in the model, hidden in the UI) | probably not |

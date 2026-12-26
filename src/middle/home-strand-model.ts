@@ -15,6 +15,7 @@
 
 import type { Element, WorldMeta, WorldRegistryEntry } from '../core/types';
 import { getState, subscribe } from '../core/state';
+import { worldIsWholeHere } from '../core/world-copy';
 import { elementIndex, storedMark, strandBegun, strandMarkKey, strandView, type OwStrand, type StrandSlot } from '../core/strand';
 import { drawnForm, markUnseen, topOf, type OpenerKind, type ThreeSlot, type TieTicks } from '../core/strand-ties';
 import { isKeptHere, keptSetOf } from '../sync/sync-attach';
@@ -46,6 +47,8 @@ export interface StrandContext {
   mark: string | null;
   /** The mark holds something drawn as no strand here: the first write says so and asks. */
   unseen: boolean;
+  /** Nothing of the world lies anywhere but here (`worldIsWholeHere`). */
+  whole: boolean;
 }
 
 /** The kept-filtered index, once per elements array and kept set (rare: a member's kept copies). */
@@ -80,6 +83,7 @@ export function strandContext(worldId: string): StrandContext | null {
     form: drawnForm(stored, strand),
     mark: strandMarkKey(s.active.meta),
     unseen: markUnseen(stored, strand),
+    whole: worldIsWholeHere(s.registry.worlds.find(w => w.id === worldId)),
   };
 }
 

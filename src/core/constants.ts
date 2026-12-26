@@ -303,7 +303,8 @@ export const ATLAS_LOCAL_ONLY_FIELDS = [
   'atlas_aliases',
   // Per-narrative suggestion dismissals for the writing-context pane. Writer
   // ×-dismisses a suggested element in the Suggested list → its id is added
-  // to this array on the narrative. Surfaces NOT to suggest again for this
+  // to this array on the narrative (a name no element has, as `name:<name>`).
+  // Surfaces NOT to suggest again for this
   // narrative. Atlas-local; never pushed.
   'atlas_dismissed_suggestions',
   // Sharing page composition (DESIGN_SHARING.md, core/sharing.ts). Stored on

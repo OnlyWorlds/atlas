@@ -12,7 +12,8 @@
  *
  * Per-narrative dismissal (Suggested only): × on a row stores the dismissal
  * in `atlas_dismissed_suggestions` on the narrative, and the row stays hidden.
- * A dismissal is never a link (conv. 185).
+ * A dismissal is never a link (conv. 185). A name no element has (`core/text-names.ts`) is kept there as
+ * `name:<name>`.
  *
  * Empty state: when both lists are empty, a single inline hint suggests
  * starting with `@` in prose. Hidden when the narrative is brand-new.
@@ -30,6 +31,9 @@ import { currentLore, pageLore } from '../../core/parlor-room';
 import { readerLinksOf } from './context-pane-graph';
 import { findOwLinks, namedId, type HeldId } from '../../core/ow-links';
 import { nameOrUnnamed } from '../../core/type-words';
+import { dismissedNameKey, isUntaken, namesUsedIn, takenNames, type TakenNames, type TextName } from '../../core/text-names';
+import { ElementCreateModal } from '../../ui/element-create-modal';
+import { toastManager } from '../../ui/toast-manager';
 
 export interface ContextListsHandle {
   /** Visually emphasize a row whose element id matches (or clear). */
@@ -233,11 +237,12 @@ export function mountContextLists(opts: ContextListsOpts): ContextListsHandle {
   // "Potentials" reads more openly than "Suggested" — these aren't system
   // recommendations, they're elements the writer might pull into the scene.
   sugHeader.textContent = 'Potentials';
-  // Two kinds (#24): elements the text NAMES but does not link yet (the
-  // dotted mentions in the prose, first), then elements linked to the cast
-  // or to nearby narratives' casts. Before #24 only the second kind showed,
+  // Three kinds (#24): elements the text NAMES but does not link yet
+  // (the dotted mentions in the prose, first), names the text keeps using that
+  // no element has, then elements linked to the cast or to nearby narratives'
+  // casts. Before #24 only the second kind showed,
   // and "No potentials" beside dotted names read as a contradiction.
-  sugHeader.title = 'Elements the text names but does not link yet, then elements linked to your cast or to nearby parts of the story';
+  sugHeader.title = 'Elements the text names but does not link yet, names it keeps using that no element has, then elements linked to your cast or to nearby parts of the story';
   sugCol.appendChild(sugHeader);
 
   const sugBody = document.createElement('div');
@@ -256,9 +261,13 @@ export function mountContextLists(opts: ContextListsOpts): ContextListsHandle {
     rowEls.set(el.id, row);
   }
 
+  // A name wants a page made, so a world nothing can be added to says none.
+  const names = viewOnly ? [] : namesWithoutPage(narrative, elements, dismissed);
+  for (const n of names) sugBody.appendChild(buildNameRow(n, narrative.id));
+
   const namedIds = new Set(named.map(e => e.id));
   const suggested = buildSuggested(narrative, dismissed).filter(s => !namedIds.has(s.el.id));
-  if (suggested.length === 0 && named.length === 0) {
+  if (suggested.length === 0 && named.length === 0 && names.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'atlas-context-pane-empty';
     empty.textContent = 'No potentials yet.';
@@ -268,7 +277,7 @@ export function mountContextLists(opts: ContextListsOpts): ContextListsHandle {
       const row = buildRow(s.el, {
         reason: s.reason,
         onClick: () => onSelect(s.el.id),
-        onDismiss: viewOnly ? undefined : () => dismissSuggestion(narrative.id, s.el.id),
+        onDismiss: viewOnly ? undefined : async () => { await dismissSuggestion(narrative.id, s.el.id); },
       });
       sugBody.appendChild(row);
       rowEls.set(s.el.id, row);
@@ -392,6 +401,84 @@ function buildRow(el: Element, opts: RowOpts): HTMLElement {
   return wrap;
 }
 
+/** At most this many names at once: a list to glance at, the most used first. */
+const MOST_NAMES = 8;
+const takenCache = new WeakMap<readonly Element[], TakenNames>();
+/** The names of the last text read: the pane redraws often, and only a change to the text changes them. */
+let lastRead: { story: string; names: TextName[] } = { story: '', names: [] };
+/** Called after somebody or something as often as not: "Margot comes home" gives Margot no element. */
+const TITLED: ReadonlySet<string> = new Set(['narrative', 'event', 'relation', 'map', 'pin', 'marker']);
+
+/**
+ * The names a narrative's text keeps using that no element has, by name or alias, and that were not
+ * sent away here (`core/text-names.ts` says what counts as one). `elements` is everything the world holds, the
+ * room and what is hidden too: a name somebody has is never said to have no element.
+ */
+export function namesWithoutPage(narrative: Element, elements: readonly Element[], dismissed: ReadonlySet<string>): TextName[] {
+  const story = typeof narrative.story === 'string' ? narrative.story : '';
+  if (!story) return [];
+  if (lastRead.story !== story) lastRead = { story, names: namesUsedIn(story) };
+  if (lastRead.names.length === 0) return [];
+  let taken = takenCache.get(elements);
+  if (!taken) {
+    const called = (titled: boolean): string[] => elements.filter(e => TITLED.has(e.type) === titled)
+      .flatMap(e => [e.name, ...(Array.isArray(e.atlas_aliases) ? e.atlas_aliases : [])]).filter((n): n is string => typeof n === 'string');
+    taken = takenNames(called(false), called(true));
+    takenCache.set(elements, taken);
+  }
+  return lastRead.names.filter(n => isUntaken(n.name, taken) && !dismissed.has(dismissedNameKey(n.name))).slice(0, MOST_NAMES);
+}
+
+/** A name no element has: what it is and how often it stands there, Create, and × to send it away. No row to press: there is nothing to open yet. */
+function buildNameRow(n: TextName, narrativeId: string): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'atlas-context-pane-row-wrap';
+  wrap.dataset.textName = n.name;
+  const row = document.createElement('div');
+  row.className = 'atlas-context-pane-row is-name';
+  // Where focus lands when a row beside it goes (`keepFocusNear`); no stop of its own.
+  row.tabIndex = -1;
+  row.title = `${n.count} times in this text, no element yet`;
+  row.innerHTML = '<span class="material-symbols-outlined atlas-context-pane-row-icon" aria-hidden="true">format_quote</span><span class="atlas-context-pane-row-name"></span><span class="atlas-context-pane-row-reason"></span>';
+  row.querySelector('.atlas-context-pane-row-name')!.textContent = n.name;
+  row.querySelector('.atlas-context-pane-row-reason')!.textContent = `${n.count} times`;
+  wrap.appendChild(row);
+  const act = (cls: string, action: string, title: string, text: string, run: () => void): void => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = cls;
+    b.dataset.action = action;
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    b.textContent = text;
+    b.addEventListener('click', run);
+    wrap.appendChild(b);
+  };
+  // The dialog asks what it is, and the writer stays in the room; a Character or a Location is then a row above, with
+  // Link. An answer about this one name, so it doesn't go through the create door (its head says why).
+  act('atlas-context-pane-row-link is-quiet', 'create-named', `Create an element named ${n.name}`, 'Create',
+    () => new ElementCreateModal(toastManager, { initialName: n.name, suppressNavigate: true }).open());
+  act('atlas-context-pane-row-dismiss', 'dismiss-name', `Dismiss ${n.name} as a suggestion for this narrative`, '×',
+    () => {
+      const back = keepFocusNear(wrap);
+      const key = dismissedNameKey(n.name);
+      // Nothing else brings a name back: no element to find it by. Said by the retry of a failed × too.
+      void dismissSuggestion(narrativeId, key, true, () => {
+        toastManager.show(`${n.name} is no longer suggested for this narrative`, 'info', 8000, { actions: [{ label: 'Undo', run: () => { void bringBack(n.name, narrativeId); } }] });
+      }).finally(back);
+    });
+  return wrap;
+}
+
+/** Undo of a name sent away. The message outlives a switch to another world, where there is nothing to bring back: say so. */
+async function bringBack(name: string, narrativeId: string): Promise<void> {
+  if (!getState().data.elements.some(e => e.id === narrativeId)) {
+    toastManager.show(`${name} stays dismissed: its story is not in the world that is open now`, 'info');
+    return;
+  }
+  await dismissSuggestion(narrativeId, dismissedNameKey(name), false);
+}
+
 /**
  * An action that takes its row away (Link, dismiss) leaves focus in the list:
  * on the row now in its place, or the one before, after the list redraws.
@@ -466,25 +553,30 @@ async function linkNamed(narrativeId: string, elementId: string, row: HTMLElemen
   }
 }
 
-async function dismissSuggestion(narrativeId: string, suggestedId: string): Promise<void> {
+/** Keep `suggestedId` among the narrative's dismissed, or with `away` false take it out again. True once it is written. */
+async function dismissSuggestion(narrativeId: string, suggestedId: string, away = true, onWritten?: () => void): Promise<boolean> {
   const store = getActiveStore();
-  if (!store) return;
-  const state = getState();
-  const narrative = state.data.elements.find(e => e.id === narrativeId);
-  if (!narrative) return;
-  const existing = (narrative as Element & { atlas_dismissed_suggestions?: string[] }).atlas_dismissed_suggestions;
-  const list = new Set<string>(Array.isArray(existing) ? existing : []);
-  if (list.has(suggestedId)) return;
-  list.add(suggestedId);
+  if (!store) return false;
+  let written = false;
   try {
-    await store.updateElement(narrativeId, {
-      atlas_dismissed_suggestions: Array.from(list),
-    } as Partial<Element>);
+    // Read inside the write chain: a second × pressed before the first is written would take the first one's name back.
+    await store.updateElementWith(narrativeId, onDisk => {
+      const kept = (onDisk as Element & { atlas_dismissed_suggestions?: unknown }).atlas_dismissed_suggestions;
+      const list = new Set<string>(Array.isArray(kept) ? kept : []);
+      if (list.has(suggestedId) === away) return null;
+      if (away) list.add(suggestedId);
+      else list.delete(suggestedId);
+      written = true;
+      return { atlas_dismissed_suggestions: Array.from(list) } as Partial<Element>;
+    });
+    if (written) onWritten?.();
     await refreshElementsAfterWrite(store);
-    requestPushIfLinked();
+    if (written) requestPushIfLinked();
+    return written;
   } catch (err) {
     console.error('[context-lists] dismiss failed', err);
-    // Safe to run again: it re-reads the list and adds the one id.
-    showProblem(err, { doing: 'dismissing the suggestion', retry: () => dismissSuggestion(narrativeId, suggestedId) });
+    // Safe to run again: it re-reads the list and changes the one id.
+    showProblem(err, { doing: away ? 'dismissing the suggestion' : 'bringing the suggestion back', retry: async () => { await dismissSuggestion(narrativeId, suggestedId, away, onWritten); } });
+    return false;
   }
 }

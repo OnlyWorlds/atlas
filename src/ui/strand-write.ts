@@ -43,6 +43,9 @@ import { toastManager } from './toast-manager';
 
 /** The line a refused write says. */
 export const STRAND_MOVED = 'The strand changed meanwhile.';
+/** The same where the press wrote nothing at all, and what a card still holds then. */
+export const STRAND_MOVED_UNSAVED = 'The strand changed meanwhile, so nothing was saved.';
+export const TYPED_KEPT = 'What you typed is still here.';
 
 /** The boxes of a five a press here fills: all but its story (`replaceFive`, `strand-three-write.ts`). */
 export type FiveWrite = Exclude<StrandSlot, 'narrative'>;
@@ -193,7 +196,7 @@ export async function clearStrand(worldId: string, mark: string | null): Promise
     if (moved) return 'refused';
     if (out === null) return 'nothing';
   } catch (err) {
-    showProblem(err, { doing: 'taking the strand off this story', toasts: toastManager });
+    showProblem(err, { doing: 'clearing the strand', toasts: toastManager });
     return 'failed';
   }
   patchActiveMeta(worldId, { [STRAND_KEY]: undefined } as unknown as Partial<WorldMeta>);

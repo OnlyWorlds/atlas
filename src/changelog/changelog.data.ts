@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.145.0',
+    date: '2026-12-27',
+    theme: 'The names you keep writing',
+    entries: [
+      {
+        id: 'names-without-an-element',
+        title: 'Atlas sees a name you keep writing that has no element yet',
+        body: 'A name a story keeps using stands under Potentials beside it, with how often you wrote it: Margot, 6 times. Create opens a new element with her name in it and leaves you in the story; × sends the name away for that story, and Undo brings it back. Atlas only counts: no AI reads your text, and nothing in it is changed. So it can miss a name, or take another word for one. It knows English best; German, where every noun has a capital, it mostly leaves alone.',
+        tags: ['writing'],
+      },
+      {
+        id: 'potentials-for-a-finger',
+        title: 'Link and × beside a story are big enough for a finger',
+        body: 'Under Potentials on a phone or tablet they were half the size a finger needs. Where the column is narrow, names wrap and are no longer cut.',
+        tags: ['writing'],
+      },
+      {
+        id: 'strand-after-a-delete',
+        title: 'A strand that lost one of its elements says what happened',
+        body: "Delete the Character of your first three and make another, and the new one simply takes the place. A strand whose story was deleted is no longer called one Atlas can't read: it says that the story is gone, and names what leaves the strand. And where the strand changed while you were typing, Atlas says that nothing was saved and that your words are still there.",
+        tags: ['home'],
+      },
+    ],
+  },
+  {
     version: '1.144.0',
     date: '2026-12-26',
     theme: 'The first three',

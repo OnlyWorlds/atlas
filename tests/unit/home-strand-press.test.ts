@@ -266,7 +266,7 @@ describe('W2 (1.122.0): no card puts the main character into a five\'s Event', (
     await store.updateElement(N, { protagonist: D } as Partial<Element>);
     card().requestSubmit();
     await settle();
-    expect(said()).toBe('The strand changed meanwhile.');
+    expect(said()).toBe('The strand changed meanwhile, so nothing was saved. What you typed is still here.');
     expect(card().getAttribute('data-card-slot')).toBe('character');
     expect(card().querySelector<HTMLInputElement>('[data-field="name"]')!.value).toBe('Odile');
     expect(card().querySelector<HTMLTextAreaElement>('[data-field="text"]')!.value).toBe('Kept.');
@@ -505,7 +505,7 @@ describe('the page and the bar after a press that did not land (D2)', () => {
     await settle();
     expect([...page.querySelectorAll<HTMLButtonElement>('button')].some(b => b.disabled)).toBe(false);
     expect(live('[data-action="strand-clear"]')).not.toBeNull();
-    expect(toastManager.info).toHaveBeenCalledWith('The strand changed meanwhile.');
+    expect(toastManager.info).toHaveBeenCalledWith('The strand changed meanwhile, so nothing was saved.');
   });
 
   it('the bar redrawn mid-press: the button drawn now is live again after a refusal', async () => {
