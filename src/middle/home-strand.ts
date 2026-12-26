@@ -1,6 +1,7 @@
 /**
- * Home's Strand tab (the strand profile; Atlas 1.114, the journey since 1.120.0): the world's strand as
- * a short journey in the designer's grid. The story across the top; the Event and the main character on the
+ * Home's Strand tab (the strand profile; Atlas 1.114, the journey since 1.120.0): the tab head, the focus
+ * and the rows' hold for a strand of either form, and the panel of a strand of five (a three's, and the
+ * empty world's, is `home-three.ts`): a short journey in the designer's grid. The story across the top; the Event and the main character on the
  * left, their places on the right, the joining words between. A filled box is always drawn; the one
  * slot asked for next is drawn as its card (a name and a text, `home-strand-card.ts`); the story's box
  * says in two lines how the parts join (`home-strand-box.ts`).
@@ -11,8 +12,8 @@
  *   alone. With a head, the default is Strand when the story is filled, else Picture, and a world's
  *   first draw in a session records its tab as if pressed (kept per world in memory, never stored).
  *
- *   The reveal (R2): the asked slot is the first empty slot, in the story's order, this reader may write
- *   and has not set aside with "Skip for now" (a skipped slot's cell offers "Add <slot>"); the frame's
+ *   The reveal (R2): a five asks only its Character and one Location (1.144.0, `fiveAsks`); the asked slot
+ *   is the first of them this reader may write and has not set aside with "Skip for now" (a skipped slot's cell offers "Add <slot>"); the frame's
  *   Pick on Home asks its slot out of order. Every write is `ui/strand-write.ts`, through `run`.
  *
  *   After a write the focus goes to the next card's Name, else the box written, else the whole line,
@@ -21,17 +22,18 @@
 
 import { navigate, worldHash } from '../core/router';
 import { getState } from '../core/state';
-import { anySlotWritable, maySetSlot, STRAND_SLOTS, type StrandSlot } from '../core/strand';
-import { askedSlot, countedOutsideStrand, strandWhole, JOIN_NOW, JOIN_PLACE, SLOT_WORD } from '../core/strand-journey';
+import { anySlotWritable, isStrandKeeper, maySetSlot, strandBegun, STRAND_SLOTS, type StrandSlot } from '../core/strand';
+import { askedSlot, countedOutsideStrand, fiveAsks, strandWhole, JOIN_NOW, JOIN_PLACE, SLOT_WORD } from '../core/strand-journey';
 import { worldEmptyForPath } from '../core/guide-path';
 import {
   askSlot, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, resetStrandMemoryForTests, strandContext,
-  type HomeTab, type StrandContext,
+  type AnySlot, type HomeTab, type StrandContext,
 } from './home-strand-model';
 import { act, holdActs, stampOf as stampNow, type StrandPanelOptions } from './home-strand-acts';
 import { buildEditCard, buildMakeCard } from './home-strand-card';
 import { buildFilledBox, buildSameLine, buildWholeLine } from './home-strand-box';
 import { buildStrandLine, holdStrandLines, resetLineHold } from './home-strand-room';
+import { buildThreePanel } from './home-three';
 
 export { SLOT_WORD } from '../core/strand-journey';
 export { strandContext, type HomeTab, type StrandContext } from './home-strand-model';
@@ -39,10 +41,10 @@ export { drawnFor, pickRows, rawHeld, rawWords, type StrandPanelOptions } from '
 
 export const READ_ONLY_LINE = 'The owner and co-builders choose the strand.';
 
-/** S3, G16: a tab when the strand has a story, or when some slot is writable here. */
+/** S3, G16: a tab when the world has a strand, whatever it began with, or when some slot is writable here. */
 export function strandTabShows(worldId: string, c: StrandContext | null = strandContext(worldId)): boolean {
   if (!c) return false;
-  return !!c.strand.narrative || anySlotWritable(c.entry, c.meta, c.strand, c.byId);
+  return strandBegun(c.strand) || anySlotWritable(c.entry, c.meta, c.strand, c.byId);
 }
 
 /**
@@ -92,6 +94,7 @@ let currentLatch: StrandHeadLatch | null = null;
 export function openHeadLatch(onReveal: () => void): StrandHeadLatch {
   currentLatch = new StrandHeadLatch(onReveal);
   rowHold = null;
+  memory.threeTop = null;
   resetLineHold();
   return currentLatch;
 }
@@ -108,8 +111,9 @@ export function chosenTab(worldId: string, c: StrandContext | null = strandConte
   if (!t) {
     // A world with nothing in it yet opens on Strand. Not recorded: once the world holds something made
     // elsewhere, the next draw reads it afresh; a press on a tab is recorded as always.
-    if (!c?.strand.narrative && worldEmptyForPath()) return 'strand';
-    t = c?.strand.narrative ? 'strand' : 'picture';
+    const begun = !!c && strandBegun(c.strand);
+    if (!begun && worldEmptyForPath()) return 'strand';
+    t = begun ? 'strand' : 'picture';
     memory.tabs.set(worldId, t);
   }
   return t;
@@ -131,7 +135,7 @@ export function notePictureShown(worldId: string): void {
 }
 
 /** Home on the Strand tab (S7's Open it, S8's Pick on Home): with `slot`, that slot asked, the focus in its Name. */
-export function openStrandTab(worldId: string, slot?: StrandSlot): void {
+export function openStrandTab(worldId: string, slot?: AnySlot): void {
   memory.tabs.set(worldId, 'strand');
   if (slot) {
     askSlot(worldId, slot);
@@ -155,10 +159,17 @@ const cssEscape = (s: string): string => (typeof CSS !== 'undefined' && CSS.esca
 const panelFirst = (root: ParentNode): HTMLElement | null =>
   root.querySelector<HTMLElement>('[data-role="home-strand"] input:not([type="hidden"]), [data-role="home-strand"] textarea, [data-role="home-strand"] button');
 
+/** A slot's cell: a three keeps its story or its Event in the one cell `opener`. */
+function slotCell(root: ParentNode, slot: string): HTMLElement | null {
+  const at = (s: string): HTMLElement | null => root.querySelector<HTMLElement>(`[data-role="home-strand"] [data-slot="${cssEscape(s)}"]`);
+  return at(slot) ?? (slot === 'narrative' || slot === 'event' ? at('opener') : null);
+}
+
 /** The journey's next stop after a write on `slot` (S10): the asked card's Name, else the box, else the whole line. */
 function nextStop(root: ParentNode, slot: string): HTMLElement | null {
   return root.querySelector<HTMLElement>('[data-role="strand-card"][data-mode="make"] [data-field="name"]')
     ?? root.querySelector<HTMLElement>(`[data-strand-key="${cssEscape(slot)}:open"]`)
+    ?? slotCell(root, slot)?.querySelector<HTMLElement>('[data-box] [data-strand-key$=":open"]')
     ?? root.querySelector<HTMLElement>('[data-role="strand-whole"]')
     // Skip for now on the last card it could ask: the slot's own "Add" that just appeared (the code gate's C5).
     ?? root.querySelector<HTMLElement>(`[data-strand-key="${cssEscape(slot)}:add"]`)
@@ -173,7 +184,7 @@ export function settleStrandFocus(root: HTMLElement, kept: string | null): void 
   const key = ask ?? kept;
   if (!key) return;
   const firstIn = (slot: string): HTMLElement | null => {
-    const cell = root.querySelector<HTMLElement>(`[data-role="home-strand"] [data-slot="${cssEscape(slot)}"]`);
+    const cell = slotCell(root, slot);
     return cell ? cell.querySelector<HTMLElement>('[data-strand-key]') ?? null : null;
   };
   let target: HTMLElement | null;
@@ -280,12 +291,16 @@ export function buildStrandPanel(worldId: string, opts: StrandPanelOptions): HTM
   const level: 2 | 3 = opts.alone && opts.heading === false ? 2 : 3;
   const may = (slot: StrandSlot): boolean => maySetSlot(slot, c.entry, c.meta, c.strand, c.byId);
   const writable = STRAND_SLOTS.filter(may);
-  if (writable.length === 0) {
+  if (c.form === 'three' ? !isStrandKeeper(c.entry, c.meta) : writable.length === 0) {
     const p = document.createElement('p');
     p.className = 'atlas-home-strand-note';
     p.setAttribute('data-role', 'strand-read-only');
     p.textContent = READ_ONLY_LINE;
     section.appendChild(p);
+  }
+  if (c.form === 'three') {
+    buildThreePanel(section, c, opts, level);
+    return section;
   }
   // An open change lets go once its slot moved (a pull, another tab, a write elsewhere).
   const o = memory.opened;
@@ -295,7 +310,8 @@ export function buildStrandPanel(worldId: string, opts: StrandPanelOptions): HTM
   if (ed && (ed.worldId !== worldId || c.strand[ed.slot]?.id !== ed.id || !c.byId.get(ed.id))) memory.editing = null;
   // An Edit draft lives only while its slot holds that element (the code gate's C2).
   for (const slot of STRAND_SLOTS) dropEditDraftsNotOn(worldId, slot, c.strand[slot]?.id ?? null);
-  const asked = askedSlot(c.strand, may, s => isSkipped(worldId, s), forcedSlot(worldId));
+  const forced = forcedSlot(worldId);
+  const asked = askedSlot(c.strand, may, s => isSkipped(worldId, s), forced === 'opener' ? null : forced);
 
   const grid = document.createElement('ol');
   grid.className = 'atlas-home-strand-grid';
@@ -342,7 +358,7 @@ function cell(slot: StrandSlot, c: StrandContext, opts: StrandPanelOptions, aske
     li.appendChild(buildMakeCard(slot, c, opts, level));
     return li;
   }
-  if (writable && isSkipped(c.worldId, slot)) {
+  if (writable && isSkipped(c.worldId, slot) && fiveAsks(c.strand).includes(slot)) {
     li.classList.add('is-add');
     li.appendChild(act(`Add ${SLOT_WORD[slot].toLowerCase()}`, `${slot}:add`, () => {
       askSlot(c.worldId, slot);

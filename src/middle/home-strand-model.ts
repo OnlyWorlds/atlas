@@ -5,7 +5,8 @@
  * and clear the same memory.
  *
  *   - The cards' fields (R3): what was typed in each card, per world and slot (an Edit card's apart),
- *     restored by every draw; cleared by a Make or Save that wrote, by Escape, or a world switch.
+ *     restored by every draw; cleared by a Make or Save that wrote, by Escape, or a world switch. A
+ *     three's cards keep more (the kind, the ticks touched, a pick) and are kept across a world switch.
  *   - The skips (R2): the slots "Skip for now" set aside, per world, until Add or a world switch.
  *   - The slot asked for out of order (the frame's Pick on Home, an Add press) and the box being edited.
  *   - The tab chosen per world, the focus asked for after the next draw, the change opened on a box, the
@@ -14,12 +15,16 @@
 
 import type { Element, WorldMeta, WorldRegistryEntry } from '../core/types';
 import { getState, subscribe } from '../core/state';
-import { elementIndex, strandView, type OwStrand, type StrandSlot } from '../core/strand';
+import { elementIndex, storedMark, strandBegun, strandMarkKey, strandView, type OwStrand, type StrandSlot } from '../core/strand';
+import { drawnForm, markUnseen, topOf, type OpenerKind, type ThreeSlot, type TieTicks } from '../core/strand-ties';
 import { isKeptHere, keptSetOf } from '../sync/sync-attach';
 import { EMPTY_VALUES, type CardValues } from '../core/strand-journey';
 import type { StrandDrawn } from '../ui/strand-write';
 
 export type HomeTab = 'picture' | 'strand';
+
+/** A slot of either form, as the memory keys it: a three's opener is one slot whatever its kind. */
+export type AnySlot = StrandSlot | ThreeSlot;
 
 // ---- The reading ----
 
@@ -34,6 +39,12 @@ export interface StrandContext {
   /** This copy's elements by id, less the kept-here copies; the array's own index when none is kept (C7). */
   byId: ReadonlyMap<string, Element>;
   strand: OwStrand;
+  /** The form drawn: a five only while its story is here, else a three (`drawnForm`). */
+  form: 'three' | 'five';
+  /** The whole stored mark as canonical JSON (null: none): what every write of a three is guarded by. */
+  mark: string | null;
+  /** The mark holds something drawn as no strand here: the first write says so and asks. */
+  unseen: boolean;
 }
 
 /** The kept-filtered index, once per elements array and kept set (rare: a member's kept copies). */
@@ -55,6 +66,8 @@ export function strandContext(worldId: string): StrandContext | null {
   if (!s.active || s.active.worldId !== worldId) return null;
   noteWorld(worldId);
   const kept = (id: string) => isKeptHere(worldId, id);
+  const strand = strandView(s.active.meta, s.data.elements, kept);
+  const stored = storedMark(s.active.meta);
   return {
     worldId,
     entry: s.registry.worlds.find(w => w.id === worldId),
@@ -62,7 +75,10 @@ export function strandContext(worldId: string): StrandContext | null {
     all: s.data.elements,
     kept,
     byId: byIdLessKept(s.data.elements, keptSetOf(worldId)),
-    strand: strandView(s.active.meta, s.data.elements, kept),
+    strand,
+    form: drawnForm(stored, strand),
+    mark: strandMarkKey(s.active.meta),
+    unseen: markUnseen(stored, strand),
   };
 }
 
@@ -93,6 +109,31 @@ export interface Editing {
   raw: Record<string, unknown>;
 }
 
+/** What a three's card holds: its fields as typed, the opener's kind, the ticks touched, and a pick with its own. */
+export interface ThreeDraft {
+  values: CardValues;
+  kind: OpenerKind;
+  ticks: TieTicks;
+  pick: string | null;
+  pickTicks: TieTicks;
+}
+
+/** A three's promise waiting for its second press: what it says, and the write as the first press read it. */
+export interface ThreeAsk {
+  worldId: string;
+  slot: ThreeSlot;
+  lines: string[];
+  /** The confirming button's words. */
+  press: string;
+  /** Said on the slot's card, on a tick in its box, or for Clear the strand. */
+  where: 'card' | 'tie' | 'clear';
+  /** The mark when it was said: it lets go once that moved. */
+  mark: string | null;
+  /** The focus a Cancel gives back. */
+  back: string;
+  go: () => void;
+}
+
 export const memory = {
   tabs: new Map<string, HomeTab>(),
   /** A control to focus after the next draw (a tab press, a write). */
@@ -103,8 +144,19 @@ export const memory = {
   drafts: new Map<string, CardValues>(),
   /** An Edit card's typed fields, keyed by world, slot and the element's id: only what the person typed (C1, C2). */
   editDrafts: new Map<string, Partial<CardValues>>(),
-  skips: new Map<string, Set<StrandSlot>>(),
-  forced: null as { worldId: string; slot: StrandSlot } | null,
+  skips: new Map<string, Set<AnySlot>>(),
+  forced: null as { worldId: string; slot: AnySlot } | null,
+  /** A three's cards, by world and slot. Kept across a world switch: nothing chosen or typed is lost by one. */
+  threeDrafts: new Map<string, ThreeDraft>(),
+  /** The start chosen in a world whose strand is still empty. */
+  threeStart: new Map<string, ThreeSlot>(),
+  /** What stands on top of a three, for this visit to Home. */
+  threeTop: null as { worldId: string; slot: ThreeSlot } | null,
+  /** The box whose Make card is open for another element, and the element it held then. */
+  another: null as { worldId: string; slot: ThreeSlot; id: string } | null,
+  /** The box whose lines are open as ticks. */
+  tiesOpen: null as { worldId: string; slot: ThreeSlot } | null,
+  ask: null as ThreeAsk | null,
   editing: null as Editing | null,
   /** The slots with a write under way (C1): set before the write's first await, cleared after its redraw. */
   inFlight: new Set<string>(),
@@ -114,7 +166,7 @@ export const memory = {
   openClosers: new Set<() => void>(),
 };
 
-const draftKey = (worldId: string, slot: StrandSlot): string => `${worldId}\u0000${slot}`;
+const draftKey = (worldId: string, slot: AnySlot): string => `${worldId}\u0000${slot}`;
 
 /** A Make card's fields as last typed (empty when none). */
 export function draftOf(worldId: string, slot: StrandSlot): CardValues {
@@ -151,11 +203,47 @@ export function dropEditDraftsNotOn(worldId: string, slot: StrandSlot, id: strin
   for (const key of [...memory.editDrafts.keys()]) if (key.startsWith(head) && key !== `${head}${id ?? ''}`) memory.editDrafts.delete(key);
 }
 
-export function isSkipped(worldId: string, slot: StrandSlot): boolean {
+// ---- A three's cards ----
+
+const EMPTY_DRAFT: ThreeDraft = { values: EMPTY_VALUES, kind: 'narrative', ticks: {}, pick: null, pickTicks: {} };
+
+export function threeDraftOf(worldId: string, slot: ThreeSlot): ThreeDraft {
+  return memory.threeDrafts.get(draftKey(worldId, slot)) ?? EMPTY_DRAFT;
+}
+
+export function keepThreeDraft(worldId: string, slot: ThreeSlot, patch: Partial<ThreeDraft>): void {
+  memory.threeDrafts.set(draftKey(worldId, slot), { ...threeDraftOf(worldId, slot), ...patch });
+}
+
+export function clearThreeDraft(worldId: string, slot: ThreeSlot): void {
+  memory.threeDrafts.delete(draftKey(worldId, slot));
+}
+
+/** Start with another of the three: the name and the text come along, the rest waits on its own card. */
+export function startWith(worldId: string, from: ThreeSlot, to: ThreeSlot): void {
+  const { name, text } = threeDraftOf(worldId, from).values;
+  if (name !== '' || text !== '') {
+    keepThreeDraft(worldId, to, { values: { ...threeDraftOf(worldId, to).values, name, text } });
+    keepThreeDraft(worldId, from, { values: { ...threeDraftOf(worldId, from).values, name: '', text: '' } });
+  }
+  memory.threeStart.set(worldId, to);
+}
+
+/**
+ * What stands on top for this visit: decided at the visit's first draw that has anything, so no press moves a
+ * filled box; an emptied strand decides again.
+ */
+export function topFor(c: StrandContext): ThreeSlot | null {
+  if (!strandBegun(c.strand)) { memory.threeTop = null; return null; }
+  if (memory.threeTop?.worldId !== c.worldId) memory.threeTop = { worldId: c.worldId, slot: topOf(c.strand)! };
+  return memory.threeTop.slot;
+}
+
+export function isSkipped(worldId: string, slot: AnySlot): boolean {
   return memory.skips.get(worldId)?.has(slot) ?? false;
 }
 
-export function skip(worldId: string, slot: StrandSlot): void {
+export function skip(worldId: string, slot: AnySlot): void {
   let set = memory.skips.get(worldId);
   if (!set) { set = new Set(); memory.skips.set(worldId, set); }
   set.add(slot);
@@ -163,16 +251,16 @@ export function skip(worldId: string, slot: StrandSlot): void {
 }
 
 /** Ask a slot now, out of order if need be: it is un-skipped and drawn as its card. */
-export function askSlot(worldId: string, slot: StrandSlot): void {
+export function askSlot(worldId: string, slot: AnySlot): void {
   memory.skips.get(worldId)?.delete(slot);
   memory.forced = { worldId, slot };
 }
 
-export function forcedSlot(worldId: string): StrandSlot | null {
+export function forcedSlot(worldId: string): AnySlot | null {
   return memory.forced?.worldId === worldId ? memory.forced.slot : null;
 }
 
-export const flightKey = (worldId: string, slot: StrandSlot): string => `${worldId}\u0000${slot}`;
+export const flightKey = (worldId: string, slot: AnySlot): string => `${worldId}\u0000${slot}`;
 
 export function flying(worldId: string): boolean {
   for (const k of memory.inFlight) if (k.startsWith(`${worldId}\u0000`)) return true;
@@ -197,6 +285,9 @@ export function clearJourney(): void {
   memory.editing = null;
   memory.opened = null;
   memory.said = null;
+  memory.another = null;
+  memory.tiesOpen = null;
+  memory.ask = null;
 }
 
 // A world switch anywhere in the app (the sidebar, a room's link) clears the journey's memory, not only
@@ -210,6 +301,9 @@ export function resetStrandMemoryForTests(): void {
   memory.inFlight.clear();
   memory.pickAtPress.clear();
   memory.openClosers.clear();
+  memory.threeDrafts.clear();
+  memory.threeStart.clear();
+  memory.threeTop = null;
   clearJourney();
   lastWorld = null;
 }

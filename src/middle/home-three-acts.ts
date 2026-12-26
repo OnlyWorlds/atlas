@@ -1,0 +1,172 @@
+/**
+ * What the cards and the boxes of a strand of three share (Atlas 1.144.0): who fills each slot, the names in
+ * its lines, the lines a person may change here, the promise a write says first, and `runThree`, the one
+ * path every press writes through. One write at a time in the panel, every button, tick and choice held
+ * while it runs (`quietPanel`), as a five's `run` does it.
+ */
+
+import type { Element } from '../core/types';
+import { mayChange } from '../core/may-change';
+import { offerable, isStrandKeeper } from '../core/strand';
+import {
+  replacesWords, threeName, threeSlot, tieLine, tieViews, THREE_SLOTS,
+  type OpenerKind, type ThreeIds, type ThreeNames, type ThreeSlot, type TieView,
+} from '../core/strand-ties';
+import { nameOrUnnamed, ownName, typeNameStart } from '../core/type-words';
+import { pressThree, type ThreePress, type TieChange } from '../ui/strand-three-write';
+import { STRAND_MOVED } from '../ui/strand-write';
+import {
+  clearThreeDraft, flightKey, flying, keepThreeDraft, memory, threeDraftOf, type StrandContext, type ThreeAsk,
+} from './home-strand-model';
+import { act, quietPanel, type PickOffer, type StrandPanelOptions } from './home-strand-acts';
+import { EMPTY_VALUES } from '../core/strand-journey';
+import { markEscapeOwned } from '../core/escape-mark';
+
+export const isKeeper = (c: StrandContext): boolean => isStrandKeeper(c.entry, c.meta);
+
+/** The opener's kind as read, or `made` while a card makes one. */
+export const kindOf = (c: StrandContext, made: OpenerKind): OpenerKind => (c.strand.narrative ? 'narrative' : c.strand.event ? 'event' : made);
+
+/** Who stands in each slot, with `slot` taken by `id` (null: the one being made). */
+export function idsWith(c: StrandContext, slot: ThreeSlot, id: string | null, among: readonly ThreeSlot[] = THREE_SLOTS): ThreeIds {
+  const ids: ThreeIds = {};
+  for (const s of among) { const f = threeSlot(c.strand, s); if (f) ids[s] = f.id; }
+  ids[slot] = id;
+  return ids;
+}
+
+/** The names in the lines, with `slot` named `own` (null: no name yet). */
+export function namesWith(c: StrandContext, slot: ThreeSlot, own: { start: string; mid: string } | null): ThreeNames {
+  const out: ThreeNames = {};
+  for (const s of THREE_SLOTS) {
+    if (s === slot) { if (own) out[s] = own; continue; }
+    const mid = threeName(c.strand, s);
+    if (mid) out[s] = { start: threeName(c.strand, s, true)!, mid };
+  }
+  return out;
+}
+
+export const elementNames = (el: Element): { start: string; mid: string } => ({ start: nameOrUnnamed(el, { start: true }), mid: nameOrUnnamed(el) });
+
+/** The lines this reader may change: asked of the element that holds the field; one being made is theirs. */
+export function mayTie(v: TieView, c: StrandContext): boolean {
+  if (v.onId === null) return true;
+  const on = c.byId.get(v.onId);
+  return !!on && mayChange(c.entry, on);
+}
+
+/** The lines of a card for `slot`, taken by `id` (null: being made) as a `kind`. */
+export function cardViews(c: StrandContext, slot: ThreeSlot, id: string | null, kind: OpenerKind): TieView[] {
+  return tieViews(slot, idsWith(c, slot, id), slot === 'opener' ? kind : kindOf(c, kind), c.byId).filter(v => mayTie(v, c));
+}
+
+/** What a slot may be filled with from the world, less what it holds: the opener's list holds both kinds. */
+export function threePicks(slot: ThreeSlot, c: StrandContext): PickOffer {
+  const holds = threeSlot(c.strand, slot)?.id;
+  const of = (type: string): Element[] => c.all.filter(e => offerable(e, type) && e.id !== holds && !c.kept(e.id))
+    .sort((a, b) => ownName(a).localeCompare(ownName(b), undefined, { sensitivity: 'base' }));
+  if (slot !== 'opener') return { groups: [{ word: null, els: of(slot) }], pick: `Pick a ${typeNameStart(slot)}`, list: typeNameStart(slot) };
+  const groups = (['narrative', 'event'] as const).map(t => ({ word: typeNameStart(t, { many: true }), els: of(t) }));
+  return { groups, pick: 'Pick a story, or something that happened', list: 'A story, or something that happened' };
+}
+
+export const anyPick = (o: PickOffer): boolean => o.groups.some(g => g.els.length > 0);
+
+/** The promises of the single links a press would change, each once. */
+export const linkPromises = (changes: readonly TieChange[], names: ThreeNames, c: StrandContext): string[] =>
+  changes.filter(ch => ch.set).map(ch => replacesWords(ch.view, names, c.byId)).filter((w): w is string => w !== null);
+
+/** Say `lines` first and wait for the second press, or write at once where there is nothing to say. */
+export function sayThenRun(ask: Omit<ThreeAsk, 'worldId' | 'mark'>, c: StrandContext, opts: StrandPanelOptions): void {
+  memory.said = null;
+  if (ask.lines.length === 0) { ask.go(); return; }
+  memory.ask = { ...ask, worldId: c.worldId, mark: c.mark };
+  memory.askFocus = { worldId: c.worldId, key: `${ask.slot}:confirm` };
+  opts.redraw();
+}
+
+/** The open promise for this slot in this place, if it still stands. */
+export function askFor(slot: ThreeSlot, where: ThreeAsk['where'], c: StrandContext): ThreeAsk | null {
+  const a = memory.ask;
+  return a && a.worldId === c.worldId && a.slot === slot && a.where === where ? a : null;
+}
+
+/** A promise's row: every line of it, the press that keeps it, and Cancel. */
+export function askRow(a: ThreeAsk, opts: StrandPanelOptions): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'atlas-home-strand-promise';
+  row.setAttribute('data-role', 'strand-promise');
+  for (const line of a.lines) {
+    const p = document.createElement('p');
+    p.className = 'atlas-home-strand-promise-line';
+    p.textContent = line;
+    row.appendChild(p);
+  }
+  const go = act(a.press, `${a.slot}:confirm`, () => {
+    if (go.disabled) return;
+    go.disabled = true;
+    memory.ask = null;
+    a.go();
+  }, 'atlas-btn-primary');
+  const cancel = (): void => {
+    memory.ask = null;
+    memory.askFocus = { worldId: a.worldId, key: a.back };
+    opts.redraw();
+  };
+  row.append(go, act('Cancel', `${a.slot}:cancel`, cancel));
+  row.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    markEscapeOwned(e);
+    cancel();
+  });
+  return row;
+}
+
+export interface ThreeRun {
+  slot: ThreeSlot;
+  /** Pressed on the slot's card: a write that landed clears its draft, a refusal keeps all of it. */
+  card: boolean;
+  /** The names the press was read with, for the line that says which tie did not land. */
+  names: ThreeNames;
+  /** The focus after a write that landed, and after one that did not. */
+  then: string;
+  back: string;
+}
+
+/** Run a press and say what came of it. */
+export async function runThree(press: Omit<ThreePress, 'worldId' | 'mark'>, how: ThreeRun, c: StrandContext, opts: StrandPanelOptions): Promise<void> {
+  if (flying(c.worldId)) return;
+  const key = flightKey(c.worldId, how.slot);
+  memory.inFlight.add(key);
+  memory.pickAtPress.set(key, anyPick(threePicks(how.slot, c)));
+  if (!memory.tabs.has(c.worldId)) memory.tabs.set(c.worldId, 'strand');
+  quietPanel();
+  let out: Awaited<ReturnType<typeof pressThree>> = { result: 'nothing', missed: [] };
+  try {
+    out = await pressThree({ ...press, worldId: c.worldId, mark: c.mark });
+  } finally {
+    memory.inFlight.delete(key);
+    memory.pickAtPress.delete(key);
+  }
+  const { result, made, missed } = out;
+  const lines: string[] = [];
+  if (result === 'refused' && missed.length === 0) lines.push(STRAND_MOVED);
+  if (made && result !== 'wrote') lines.push(`${nameOrUnnamed(made, { start: true })} was made and stays in the world.`);
+  if (missed.length > 0) lines.push(`Not saved: ${missed.map(k => tieLine(k, how.names)).join(' ')}`);
+  memory.said = lines.length > 0 ? { worldId: c.worldId, text: lines.join(' ') } : null;
+  if (how.card) {
+    if (result === 'wrote') {
+      clearThreeDraft(c.worldId, how.slot);
+      memory.threeStart.delete(c.worldId);
+      if (memory.forced?.worldId === c.worldId && memory.forced.slot === how.slot) memory.forced = null;
+      if (memory.another?.worldId === c.worldId) memory.another = null;
+    } else if (made) {
+      // Made and not named by the strand: the card comes back with it picked and the ticks as they were, so
+      // nothing chosen is lost and a second press makes no twin.
+      keepThreeDraft(c.worldId, how.slot, { values: EMPTY_VALUES, ticks: {}, pick: made.id, pickTicks: threeDraftOf(c.worldId, how.slot).ticks });
+    }
+  }
+  memory.askFocus = { worldId: c.worldId, key: result === 'wrote' ? how.then : made ? `card:${how.slot}:use` : how.back };
+  opts.redraw();
+}

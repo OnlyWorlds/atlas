@@ -76,7 +76,7 @@ export function holdWhileFocused(card: HTMLElement, worldId: string): () => void
 
 let fieldSeq = 0;
 
-function field(label: string, control: HTMLInputElement | HTMLTextAreaElement): HTMLElement {
+export function field(label: string, control: HTMLInputElement | HTMLTextAreaElement): HTMLElement {
   const wrap = document.createElement('div');
   wrap.className = 'atlas-home-strand-field';
   const id = `atlas-strand-field-${++fieldSeq}`;
@@ -88,7 +88,7 @@ function field(label: string, control: HTMLInputElement | HTMLTextAreaElement): 
   return wrap;
 }
 
-function textInput(key: string, fieldName: keyof CardValues, value: string): HTMLInputElement {
+export function textInput(key: string, fieldName: keyof CardValues, value: string): HTMLInputElement {
   const i = document.createElement('input');
   i.type = 'text';
   i.className = 'atlas-input';
@@ -121,7 +121,7 @@ function frame(slot: StrandSlot, mode: 'make' | 'edit', title: string, level: 2 
  * The card's date field and its calendar reading (the world's calendar, when it has one): When on an
  * Event, Born on a Character, Founded on a Location (`whenOf`, 1.122.0).
  */
-function whenField(c: StrandContext, type: string, key: string, value: string, onInput: () => void): { wrap: HTMLElement; input: HTMLInputElement } {
+export function whenField(c: StrandContext, type: string, key: string, value: string, onInput: () => void): { wrap: HTMLElement; input: HTMLInputElement } {
   const w = whenOf(type) ?? { field: 'start_date', label: 'When' };
   const input = document.createElement('input');
   input.type = 'number';
@@ -170,7 +170,7 @@ function fieldValue(form: HTMLElement, f: keyof CardValues): string | undefined 
   return control.value;
 }
 
-const valuesIn = (form: HTMLElement, base: CardValues): CardValues => {
+export const valuesIn = (form: HTMLElement, base: CardValues): CardValues => {
   const get = (f: keyof CardValues): string => fieldValue(form, f) ?? base[f];
   return { name: get('name'), text: get('text'), when: get('when') };
 };
