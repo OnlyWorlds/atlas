@@ -47,6 +47,11 @@ const whole = (): Element[] => [
 /** A story and its main character, no event yet: the Event card is the one asked (1.121.0). */
 const withHero = (...more: Element[]): Element[] => [el('narrative', N, { protagonist: C }), el('character', C, { name: 'Odile' }), ...more];
 
+/** The same with its Event, which has no Location yet: where it happened is the one asked. */
+const withEvent = (extra: Record<string, unknown> = {}, ...more: Element[]): Element[] =>
+  [el('narrative', N, { protagonist: C, events: [E] }), el('character', C, { name: 'Odile' }), el('event', E, { name: 'The Flood', ...extra }), ...more];
+const eventMark = { narrative: N, event: E, location: null };
+
 let host: HTMLElement;
 function draw(): HTMLElement {
   if (!host) { host = document.createElement('div'); document.body.appendChild(host); }
@@ -192,29 +197,32 @@ describe('the tab (S3, G16)', () => {
     world([el('narrative', N), el('character', X)], full);
     expect(chosenTab(W)).toBe('strand');
     resetStrandTabForTests();
-    world([el('narrative', N), el('character', X)]);
+    const more = [el('narrative', N), el('character', X), el('character', C)];
+    world(more);
     expect(chosenTab(W)).toBe('picture');
-    world([el('narrative', N), el('character', X)], full);
+    world(more, full);
+    expect(chosenTab(W)).toBe('picture');
+    // A small world offered all it holds opens where the offer stands (1.144.0); a reader it is not offered to, on Picture.
+    resetStrandTabForTests();
+    world([el('narrative', N), el('character', X)]);
+    expect(chosenTab(W)).toBe('strand');
+    // One that holds anything beside what it is offered opens on its Picture, in this session and every other.
+    for (const beside of [el('object', 'o1'), el('map', 'm1'), el('narrative', 'k1', { subtype: 'knowledge' })]) {
+      resetStrandTabForTests();
+      world([el('narrative', N), el('character', X), beside]);
+      expect(chosenTab(W)).toBe('picture');
+    }
+    // A pin is no element of its own here, as in the tab head's count.
+    resetStrandTabForTests();
+    world([el('character', X), el('pin', 'p1')]);
+    expect(chosenTab(W)).toBe('strand');
+    resetStrandTabForTests();
+    world([el('narrative', N), el('character', X)], undefined, contributor);
     expect(chosenTab(W)).toBe('picture');
   });
 });
 
 describe('R2: the reveal', () => {
-  it('an owner\'s empty world: the story\'s card alone; every other cell empty, hidden from the reader, in its place', () => {
-    world([]);
-    const panel = draw();
-    expect([...panel.querySelectorAll('[data-slot]')].map(b => b.getAttribute('data-slot'))).toEqual(['narrative', 'event', 'location', 'character', 'now']);
-    expect(cards().map(c => c.getAttribute('data-card-slot'))).toEqual(['narrative']);
-    expect(cards()[0].querySelector('.atlas-home-strand-card-title > span:last-child')?.textContent).toBe('Start with a story');
-    for (const s of ['event', 'location', 'character', 'now']) {
-      expect(cellOf(s).getAttribute('aria-hidden')).toBe('true');
-      expect(cellOf(s).childElementCount).toBe(0);
-    }
-    // The story's card has no Skip, and no Pick where nothing can be picked (S8).
-    expect([...cards()[0].querySelectorAll('[data-act]')].map(b => b.getAttribute('data-act'))).toEqual(['make']);
-    for (const icon of panel.querySelectorAll('.material-symbols-outlined')) expect(icon.getAttribute('aria-hidden')).toBe('true');
-  });
-
   it('with a story: the main character asked next (1.121.0), the Event not yet drawn', () => {
     world([el('narrative', N, { name: 'The Ferry' })], full);
     draw();
@@ -225,12 +233,24 @@ describe('R2: the reveal', () => {
     expect([...cards()[0].querySelectorAll('[data-act]')].map(b => b.getAttribute('data-act'))).toEqual(['make', 'skip']);
   });
 
-  it('with a story and its main character: the Event asked next, in the story\'s words (W1)', () => {
+  it('with a story and its main character: where they are now, never the Event (1.144.0)', () => {
     world(withHero(), full);
     draw();
-    expect(cards().map(c => c.getAttribute('data-card-slot'))).toEqual(['event']);
-    expect(cards()[0].querySelector('.atlas-home-strand-card-title > span:last-child')?.textContent).toBe('What happens in narrative-01?');
+    expect(cards().map(c => c.getAttribute('data-card-slot'))).toEqual(['now']);
+    expect(cellOf('event').childElementCount).toBe(0);
     expect(cellOf('location').childElementCount).toBe(0);
+  });
+
+  it('with its Event too: where it happened, and with that nothing more, and the whole line (1.144.0)', () => {
+    world(withEvent(), eventMark);
+    draw();
+    expect(cards().map(c => c.getAttribute('data-card-slot'))).toEqual(['location']);
+    expect(cellOf('now').childElementCount).toBe(0);
+    world(withEvent({ locations: [L] }).concat(el('location', L)), { ...eventMark, location: L });
+    draw();
+    expect(cards()).toHaveLength(0);
+    expect(cellOf('now').childElementCount).toBe(0);
+    expect(host.querySelector('[data-role="strand-whole"]')).not.toBeNull();
   });
 
   it('a contributor on a strand: the main character asked, in words with no event', () => {
@@ -241,37 +261,22 @@ describe('R2: the reveal', () => {
   });
 
   it('Skip for now sets a slot aside behind "Add <slot>", and Add asks it again', () => {
-    world([el('narrative', N)], full);
+    const els = [el('narrative', N, { events: [E] }), el('event', E, { name: 'The Flood' })];
+    world(els, eventMark);
     draw();
     expect(cards().map(c => c.getAttribute('data-card-slot'))).toEqual(['character']);
     cards()[0].querySelector<HTMLButtonElement>('[data-act="skip"]')!.click();
-    // The main character skipped: the Event is asked, in words with no character.
-    expect(cards().map(c => c.getAttribute('data-card-slot'))).toEqual(['event']);
-    expect(cards()[0].querySelector('.atlas-home-strand-card-title > span:last-child')?.textContent).toBe('What happens in narrative-01?');
-    const add = cellOf('character').querySelector<HTMLButtonElement>('[data-act="add"]')!;
-    expect(add.textContent).toBe('Add character');
-    expect(cellOf('location').childElementCount).toBe(0);
+    expect(cards().map(c => c.getAttribute('data-card-slot'))).toEqual(['location']);
+    expect(cellOf('character').querySelector<HTMLButtonElement>('[data-act="add"]')!.textContent).toBe('Add character');
     cards()[0].querySelector<HTMLButtonElement>('[data-act="skip"]')!.click();
-    // The place needs the event, where they are now the character: nothing more to ask.
     expect(cards()).toHaveLength(0);
-    expect(cellOf('event').querySelector('[data-act="add"]')!.textContent).toBe('Add event');
-    cellOf('event').querySelector<HTMLButtonElement>('[data-act="add"]')!.click();
-    expect(cards().map(c => c.getAttribute('data-card-slot'))).toEqual(['event']);
-    add.isConnected ? add.click() : cellOf('character').querySelector<HTMLButtonElement>('[data-act="add"]')!.click();
+    // C5: on the last card it can ask, the focus goes to that slot's Add, never the page.
+    settleStrandFocus(host, null);
+    expect(document.activeElement).toBe(cellOf('location').querySelector('[data-act="add"]'));
+    cellOf('location').querySelector<HTMLButtonElement>('[data-act="add"]')!.click();
+    expect(cards().map(c => c.getAttribute('data-card-slot'))).toEqual(['location']);
+    cellOf('character').querySelector<HTMLButtonElement>('[data-act="add"]')!.click();
     expect(cards().map(c => c.getAttribute('data-card-slot'))).toEqual(['character']);
-  });
-
-  it('C5: Skip for now on the last card it can ask: the focus goes to that slot\'s Add, never the page', () => {
-    world([el('narrative', N)], full);
-    draw();
-    cards()[0].querySelector<HTMLButtonElement>('[data-act="skip"]')!.click();
-    settleStrandFocus(host, null);
-    expect(document.activeElement).toBe(cards()[0].querySelector('[data-field="name"]'));
-    cards()[0].querySelector<HTMLButtonElement>('[data-act="skip"]')!.click();
-    expect(cards()).toHaveLength(0);
-    settleStrandFocus(host, null);
-    // The last card asked is the Event's (1.121.0): the focus goes to Add event.
-    expect(document.activeElement).toBe(cellOf('event').querySelector('[data-act="add"]'));
   });
 
   it('the frame\'s Pick on Home asks its slot out of order, its Name the focus asked for', () => {
@@ -295,14 +300,14 @@ describe('R2: the reveal', () => {
 
 describe('R3: the cards and their memory', () => {
   it('what was typed survives every redraw; Escape empties the card, keeps the focus in Name and is owned', () => {
-    world(withHero(), full);
+    world(withEvent(), eventMark);
     draw();
-    expect(cards()[0].getAttribute('data-card-slot')).toBe('event');
+    expect(cards()[0].getAttribute('data-card-slot')).toBe('location');
     typeIn(cards()[0].querySelector<HTMLInputElement>('[data-field="name"]')!, 'The night crossing');
     typeIn(cards()[0].querySelector<HTMLTextAreaElement>('[data-field="text"]')!, 'A storm.\nThe ferry went.');
     typeIn(cards()[0].querySelector<HTMLInputElement>('[data-field="when"]')!, '1142');
     // A pull: a new elements array, the panel built again.
-    world(withHero(el('character', X)), full);
+    world(withEvent({}, el('character', X)), eventMark);
     draw();
     const card = cards()[0];
     expect(card.querySelector<HTMLInputElement>('[data-field="name"]')!.value).toBe('The night crossing');
@@ -339,24 +344,24 @@ describe('R3: the cards and their memory', () => {
     expect(card.hasAttribute(GRID_OPEN_ATTR)).toBe(false);
   });
 
-  it('an empty name is asked for; a When that is not a whole number is said', () => {
-    world(withHero(), full);
+  it('an empty name is asked for; a date that is not a whole number is said', () => {
+    world(withEvent(), eventMark);
     draw();
     const card = cards()[0] as HTMLFormElement;
-    expect(card.getAttribute('data-card-slot')).toBe('event');
+    expect(card.getAttribute('data-card-slot')).toBe('location');
     card.requestSubmit();
     expect(card.querySelector('[data-role="strand-card-note"]')!.textContent).toBe('Type a name first');
     typeIn(card.querySelector<HTMLInputElement>('[data-field="name"]')!, 'X');
     card.querySelector<HTMLInputElement>('[data-field="when"]')!.value = '1.5';
     card.requestSubmit();
-    expect(card.querySelector('[data-role="strand-card-note"]')!.textContent).toBe('When is a whole number.');
+    expect(card.querySelector('[data-role="strand-card-note"]')!.textContent).toBe('Founded is a whole number.');
     // C9: a letter in a number input reads '' in the browser; its validity says it was no number.
     card.querySelector<HTMLElement>('[data-role="strand-card-note"]')!.textContent = '';
     const when = card.querySelector<HTMLInputElement>('[data-field="when"]')!;
     when.value = '';
     Object.defineProperty(when, 'validity', { value: { badInput: true }, configurable: true });
     card.requestSubmit();
-    expect(card.querySelector('[data-role="strand-card-note"]')!.textContent).toBe('When is a whole number.');
+    expect(card.querySelector('[data-role="strand-card-note"]')!.textContent).toBe('Founded is a whole number.');
   });
 
   it('a held Character field: the card says what it holds, and Make says its promise first', () => {
@@ -399,24 +404,25 @@ describe('R5, R7, R8: the boxes', () => {
 
   it('the story\'s one line keeps the second\'s room only while it can still come (the code gate\'s C7)', () => {
     const room = () => host.querySelectorAll('[data-role="strand-lines"] .atlas-home-strand-lines-room').length;
-    // The owner, the event still to ask: kept.
-    world(withHero(), full);
+    const half = [el('narrative', N, { events: [E] }), el('event', E, { name: 'The Flood' })];
+    // The Event and no Character yet, the owner: kept for the Character's line.
+    world(half, eventMark);
     draw();
     expect(host.querySelectorAll('[data-role="strand-lines"] p:not([aria-hidden])').length).toBe(1);
     expect(room()).toBe(1);
-    // The same strand, its event skipped: no room kept for a line that will not come.
+    // Skipped: no room kept for a line that will not come.
     cards()[0].querySelector<HTMLButtonElement>('[data-act="skip"]')!.click();
     draw();
     expect(room()).toBe(0);
     resetStrandTabForTests();
     // A view-only reader of the same half strand: none either.
-    world(withHero(), full, {}, viewOnly);
+    world(half, eventMark, {}, viewOnly);
     draw();
     expect(room()).toBe(0);
-    // A 1.120 half (the event, no character yet), the owner: kept for the character's line.
-    world([el('narrative', N, { events: [E] }), el('event', E, { name: 'The Flood' })], { narrative: N, event: E, location: GONE2 });
+    // Its Character and no Event: an Event is asked no more, so no line of it is waited for (1.144.0).
+    world(withHero(), full);
     draw();
-    expect(room()).toBe(1);
+    expect(room()).toBe(0);
   });
 
   it('two places: "now in or at", the join word in the Now cell, the Now box with its own ⋯', () => {
@@ -545,9 +551,9 @@ describe('the words', () => {
 describe('Make this the world\'s strand (S7)', () => {
   it('a keeper on a story: make; "instead of" another; "is" on the strand\'s own', () => {
     world([el('narrative', N), el('narrative', N2, { name: 'Second' })]);
-    expect(strandOfferFor(el('narrative', N), W)).toEqual({ kind: 'make', instead: null });
+    expect(strandOfferFor(el('narrative', N), W)).toEqual({ kind: 'make', instead: null, lines: [] });
     world([el('narrative', N, { name: 'First' }), el('narrative', N2)], full);
-    expect(strandOfferFor(el('narrative', N2), W)).toEqual({ kind: 'make', instead: 'First' });
+    expect(strandOfferFor(el('narrative', N2), W)).toEqual({ kind: 'make', instead: 'First', lines: ["It also names something this copy doesn't hold, and lets go of it."] });
     expect(strandOfferFor(el('narrative', N), W)).toEqual({ kind: 'is' });
   });
 
@@ -556,8 +562,11 @@ describe('Make this the world\'s strand (S7)', () => {
     expect(strandOfferFor(el('narrative', N, { x_review_proposed: { by: 'm', evidence: 'seat' } }), W)).toBeNull();
     expect(strandOfferFor(el('narrative', N, { known_of: true }), W)).toBeNull();
     expect(strandOfferFor(el('narrative', N, { supertype: 'Message', x_room_of: 'w' }), W)).toBeNull();
-    expect(strandOfferFor(el('event', E), W)).toBeNull();
-    expect(strandOfferFor(el('narrative', N, { parent_narrative: N2 }), W)).toEqual({ kind: 'make', instead: null });
+    expect(strandOfferFor(el('character', C), W)).toBeNull();
+    expect(strandOfferFor(el('event', E, { x_review_proposed: { by: 'm', evidence: 'seat' } }), W)).toBeNull();
+    // An Event may begin a strand too (1.144.0).
+    expect(strandOfferFor(el('event', E), W)).toEqual({ kind: 'make', instead: null, lines: [] });
+    expect(strandOfferFor(el('narrative', N, { parent_narrative: N2 }), W)).toEqual({ kind: 'make', instead: null, lines: [] });
     world([], undefined, contributor);
     expect(strandOfferFor(el('narrative', N), W)).toBeNull();
     world([], undefined, {}, viewOnly);
@@ -583,7 +592,10 @@ describe('the frame beside the story', () => {
     expect(frame.querySelector('[data-slot="character"] [data-action="strand-open"]')!.textContent).toContain('Ana');
     expect(frame.querySelector('[data-slot="character"] [data-role="hidden-word"]')).not.toBeNull();
     expect(frame.querySelector('[data-slot="character"]')!.textContent).toContain('Character');
-    expect(frame.querySelector('[data-slot="event"] [data-action="strand-pick-on-home"]')!.textContent).toBe('Pick on Home');
+    // Only what a five still asks is offered (1.144.0): one Location, never an Event.
+    expect(frame.querySelector('[data-slot="now"] [data-action="strand-pick-on-home"]')!.textContent).toBe('Pick on Home');
+    expect([...frame.querySelectorAll('[data-action="strand-pick-on-home"]')]).toHaveLength(1);
+    expect(frame.querySelector('[data-slot="event"]')!.textContent).toBe('EventEmpty');
     expect(buildStrandFrame(el('narrative', N2))).toBeNull();
   });
 });

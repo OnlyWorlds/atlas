@@ -63,7 +63,7 @@ import { isNarrow, openDrawer } from '../layout/narrow-layout';
 import { createMapDialog } from '../ui/map-create-modal';
 import { toastManager } from '../ui/toast-manager';
 import { flightKey, memory, type StrandContext } from './home-strand-model';
-import { act, quietPanel } from './home-strand-acts';
+import { act, quietPanel, redrawAfter } from './home-strand-acts';
 import { fileStoryToWrite } from '../ui/strand-write';
 import { playNarrativeIds } from '../core/records';
 import { nameOrUnnamed } from '../core/type-words';
@@ -156,6 +156,7 @@ export async function writeHere(el: Element, c: StrandContext, focusKey: string,
   if (!label || memory.inFlight.has(key)) return;
   memory.inFlight.add(key);
   quietPanel();
+  const again = redrawAfter(redraw);
   const at = window.location.hash;
   let out: Awaited<ReturnType<typeof fileStoryToWrite>>;
   try {
@@ -175,7 +176,7 @@ export async function writeHere(el: Element, c: StrandContext, focusKey: string,
       return;
     }
   }
-  redraw();
+  again();
 }
 
 /** What a filled box knows for its line, read from this draw's world. */

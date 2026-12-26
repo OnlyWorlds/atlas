@@ -44,6 +44,7 @@ import { keptEditsLine, keptLine, roleChangeLine } from './role-change';
 import { hiddenHeldLine, hiddenShownLine } from '../core/hidden-mark';
 import { deletePutBackLine, deleteRefusedLine, proposalAcceptedLine, proposalSentLine } from './proposal-lines';
 import type { SyncResult } from '../core/types';
+import type { InitialDownloadResult } from './initial-download';
 import { recordPinState } from '../registry/pin-proof';
 import { rateWaitLine, waitWords } from './rate-wait';
 import { appWords } from '../core/app-words';
@@ -185,6 +186,7 @@ export function attachSyncEngine(
           patchSlice('registry', next);
         }).catch(() => {});
       }
+      if (currentEngine === engine) void noteWorldRead(entry, phase, result, () => currentEngine === engine);
       // A role that moved, and what this key no longer sees (conv. 151).
       if (currentEngine === engine) void noteRoleNews(entry.id, folder, result);
       // The right to change the played Character (keel D387) can be taken back with nothing in the feed, and a
@@ -1165,8 +1167,46 @@ function answeredKey(entry: WorldRegistryEntry): string {
   return `${entry.id}|${entry.api?.world_id ?? ''}`;
 }
 
+/**
+ * The worlds a round has read from OnlyWorlds in this window, by the same key: a pull, or a sync's pull half,
+ * that ran to its end, or the download that brought the world here. A push alone answers and reads nothing, so
+ * `answeredAt` cannot say it.
+ */
+const readWhole = new Set<string>();
+
+/**
+ * Note that a world's first download read it whole: every element and its own settings. Called before the world
+ * is the open one, whose elements and settings come from that download. One stopped early, or missing an element
+ * or the settings, waits for a round.
+ */
+export function noteWorldDownloaded(entry: WorldRegistryEntry, result: InitialDownloadResult, settingsRead: boolean): void {
+  if (settingsRead && result.failures.length === 0 && !result.stoppedEarly) readWhole.add(answeredKey(entry));
+}
+
+/** Note that this round read the world, once what it brought is in the open world's state: what waits for it reads that. */
+async function noteWorldRead(entry: WorldRegistryEntry, phase: 'push' | 'pull' | 'sync', result: SyncResult, live: () => boolean): Promise<void> {
+  const key = answeredKey(entry);
+  if (phase === 'push' || readWhole.has(key) || result.auth_blocked || result.transient_blocked) return;
+  // A file held by another program stops the walk where it stands: the rest is still to come. And the world's own
+  // settings, its strand among them, are a read of their own, which can fail while the elements come down.
+  if (result.failures.some(f => f.source === 'disk' || f.type === 'world')) return;
+  await Promise.all([refreshElementsCache(), refreshMetaCache()]);
+  if (!live()) return;
+  readWhole.add(key);
+  patchSlice('sync', { ...getState().sync });
+}
+
+/**
+ * Has this world been read from OnlyWorlds in this window, by a round or by its first download? True for a world that syncs with none: nothing
+ * of it is still on its way. A question about what the whole world holds waits for it.
+ */
+export function worldWasRead(worldId: string): boolean {
+  const entry = getState().registry.worlds.find(w => w.id === worldId);
+  return !!entry && (entry.state !== 'api-linked' || readWhole.has(answeredKey(entry)));
+}
+
 /** Tests: a new window, no round answered yet. */
-export function __resetAnsweredAtForTests(): void { answeredAt.clear(); }
+export function __resetAnsweredAtForTests(): void { answeredAt.clear(); readWhole.clear(); }
 export function __resetGrantChecksForTests(): void { grantChecks.clear(); grantCheckedAt.clear(); }
 
 function publishSyncState(worldId: string, engineState: SyncEngineState, answered?: string): void {

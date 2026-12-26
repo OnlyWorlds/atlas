@@ -56,6 +56,37 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.144.0',
+    date: '2026-12-26',
+    theme: 'The first three',
+    entries: [
+      {
+        id: 'strand-in-three',
+        title: 'A new world asks for three things, and you choose where to begin',
+        body: "A story or something that happened, a Character and a Location: start with any of them, and what you typed comes along when you change your mind. The first may be an Event now, not only a story. This takes the place of the five questions a new world asked, and of the field for somebody's name under them.",
+        tags: ['home'],
+      },
+      {
+        id: 'strand-how-it-belongs',
+        title: 'You say how they belong together, and only that is written',
+        body: 'Mara takes the lead, was born here, founded Grey Harbour: each card has a line for each, ticked where it is likely, and yours to change. Each box on the strand says it too, and a press there changes it later. Where a link already names somebody or somewhere else, Atlas says so before it takes its place.',
+        tags: ['home', 'elements'],
+      },
+      {
+        id: 'strand-first-ones-offered',
+        title: 'A small world without a strand is offered the ones it has',
+        body: 'With no more than one story or Event, one Character and one Location in it, the strand names them, and one press makes them the strand. No link is made for you. Where the world holds nothing else, Home opens there. A world on OnlyWorlds is offered them once Atlas has read it from there, on its Strand tab.',
+        tags: ['home'],
+      },
+      {
+        id: 'strand-of-five-stays',
+        title: 'A strand you already have stays as it is',
+        body: 'It shows everything it did. It asks for a Character and for one Location, and no longer for an Event or a second Location. If you make another story, or an Event, the strand, it becomes one of three, and Atlas first says which elements it keeps and which leave it. All of them stay in your world.',
+        tags: ['home'],
+      },
+    ],
+  },
+  {
     version: '1.143.1',
     date: '2026-12-25',
     theme: 'Said as it is',

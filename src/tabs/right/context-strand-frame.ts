@@ -1,23 +1,26 @@
 /**
  * The strand's frame beside its story (Atlas's contract S8): in the writing room, while the open
  * Narrative is the world's strand's story, the right pane's writing context leads with one block,
- * "This story is the world's strand", with Character, Event, Where it happened and Where they are
- * now, each a chip that opens its element. An empty one offers "Pick on Home" (Home asking that slot) where
- * this person may fill it, and says "Empty" otherwise, or while the path shows (Home draws no tab
+ * "This story is the world's strand", with its Character and its Location; for a strand of five its
+ * Character, Event, Where it happened and Where they are now. Each is a chip that opens its element. An
+ * empty one offers "Pick on Home" (Home asking that slot) where the strand still asks for it (a five: a
+ * Character, then one Location: 1.144.0) and this person may fill it, and says "Empty" otherwise, or while the path shows (Home draws no tab
  * then: G5). The context tab redraws on the mark (`strandMarkKey` among its inputs, G4).
  */
 
 import type { Element } from '../../core/types';
-import { nameOrUnnamed } from '../../core/type-words';
+import { nameOrUnnamed, typeNameStart } from '../../core/type-words';
 import { getState } from '../../core/state';
 import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../../core/constants';
 import { openElementTarget } from '../../core/element-room';
 import { pathShowing } from '../../core/guide-path';
 import { hiddenRowWord } from '../../core/hidden-mark';
-import { maySetSlot, SLOT_TYPE, type StrandSlot } from '../../core/strand';
+import { isStrandKeeper, maySetSlot, SLOT_TYPE, type StrandSlot } from '../../core/strand';
+import { fiveAsks } from '../../core/strand-journey';
 import { openStrandTab, strandContext, SLOT_WORD } from '../../middle/home-strand';
 
-const FRAME_SLOTS: readonly StrandSlot[] = ['character', 'event', 'location', 'now'];
+const FIVE_SLOTS: readonly StrandSlot[] = ['character', 'event', 'location', 'now'];
+const THREE_FRAME: readonly StrandSlot[] = ['character', 'location'];
 
 /** The frame for `narrative`, or null when it is not the strand's story. */
 export function buildStrandFrame(narrative: Element): HTMLElement | null {
@@ -28,6 +31,10 @@ export function buildStrandFrame(narrative: Element): HTMLElement | null {
   const { strand, entry, byId, meta } = c;
   if (strand.narrative?.id !== narrative.id) return null;
   const path = pathShowing(worldId);
+  const three = c.form === 'three';
+  const asks = fiveAsks(strand);
+  const slots = three ? THREE_FRAME : FIVE_SLOTS;
+  const may = (slot: StrandSlot): boolean => (three ? isStrandKeeper(entry, meta) : asks.includes(slot) && maySetSlot(slot, entry, meta, strand, byId));
 
   const block = document.createElement('section');
   block.className = 'atlas-context-strand';
@@ -38,7 +45,9 @@ export function buildStrandFrame(narrative: Element): HTMLElement | null {
   block.appendChild(title);
   const list = document.createElement('ul');
   list.className = 'atlas-context-strand-slots';
-  for (const slot of FRAME_SLOTS) {
+  for (const slot of slots) {
+    // An empty slot may be an element this reader may not see, so nobody but a keeper is told it is empty.
+    if (three && !strand[slot] && !isStrandKeeper(entry, meta)) continue;
     const type = SLOT_TYPE[slot];
     const li = document.createElement('li');
     li.className = 'atlas-context-strand-slot';
@@ -46,7 +55,7 @@ export function buildStrandFrame(narrative: Element): HTMLElement | null {
     li.style.setProperty('--type-color', ELEMENT_TYPE_COLORS[type]);
     const word = document.createElement('span');
     word.className = 'atlas-context-strand-word';
-    word.textContent = SLOT_WORD[slot];
+    word.textContent = three ? typeNameStart(type) : SLOT_WORD[slot];
     li.appendChild(word);
     const filled = strand[slot];
     const el = filled ? byId.get(filled.id) : undefined;
@@ -63,7 +72,7 @@ export function buildStrandFrame(narrative: Element): HTMLElement | null {
       // Hidden here: others read this slot empty (G23, the code gate's C10).
       const hidden = hiddenRowWord(el, entry?.state);
       if (hidden) li.insertAdjacentHTML('beforeend', hidden);
-    } else if (!path && maySetSlot(slot, entry, meta, strand, byId)) {
+    } else if (!path && may(slot)) {
       const pick = document.createElement('button');
       pick.type = 'button';
       pick.className = 'atlas-btn-link atlas-context-strand-pick';

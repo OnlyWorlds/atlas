@@ -8,8 +8,8 @@
  * no row of buttons.
  * The story's box says in two lines how the parts join, each part a chip that brings its box into view.
  * The line above each box is its cell's, never the box's (`buildStrandLine`). Where they are now, when
- * it is where it happened, is one line in its cell with its own ⋯. Once all five are filled, one line
- * says the strand is whole.
+ * it is where it happened, is one line in its cell with its own ⋯. Once it has its Character and one
+ * Location (1.144.0), one line says the strand is whole.
  */
 
 import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../core/constants';
@@ -21,7 +21,7 @@ import { mayChange } from '../core/may-change';
 import { isKnownOf } from '../sync/known-of';
 import { maySetSlot, SLOT_TYPE, type StrandSlot } from '../core/strand';
 import {
-  boxTextOf, editOpening, sameCellWords, slotName, storyLines, whenOf, SLOT_OTHER, SLOT_WORD,
+  boxTextOf, editOpening, fiveAsks, sameCellWords, slotName, storyLines, whenOf, SLOT_OTHER, SLOT_WORD,
 } from '../core/strand-journey';
 import type { Element } from '../core/types';
 import { resolveCalendarLens } from '../core/calendar-lens';
@@ -58,7 +58,7 @@ function keepInView(list: HTMLElement): void {
  * while open, closed by a press outside or the focus leaving, Escape owned with the focus back on ⋯.
  * Each item's `data-act` is its key's last word (edit, room, another), so a write in flight holds it.
  */
-function moreMenu(slot: StrandSlot, label: string, items: MenuItem[]): HTMLElement {
+export function moreMenu(slot: StrandSlot, label: string, items: MenuItem[]): HTMLElement {
   const wrap = document.createElement('div');
   wrap.className = 'atlas-home-strand-more';
   const btn = document.createElement('button');
@@ -180,7 +180,7 @@ function linesOf(c: StrandContext): HTMLElement | null {
   // chip), so the make that brings it moves nothing below; only while that line can still come (this
   // reader may set its slot and has not skipped it).
   const missing: StrandSlot = c.strand.event ? 'character' : 'event';
-  if (lines.length === 1 && !isSkipped(c.worldId, missing) && maySetSlot(missing, c.entry, c.meta, c.strand, c.byId)) {
+  if (lines.length === 1 && fiveAsks(c.strand).includes(missing) && !isSkipped(c.worldId, missing) && maySetSlot(missing, c.entry, c.meta, c.strand, c.byId)) {
     const room = document.createElement('p');
     room.className = 'atlas-home-strand-lines-room';
     room.setAttribute('aria-hidden', 'true');
@@ -304,30 +304,32 @@ export function buildSameLine(c: StrandContext, opts: StrandPanelOptions): HTMLE
   return wrap;
 }
 
-/** R8: the strand is whole. Picture and the Web as links; the line takes the focus after the last write. */
+/** A link of the whole line. */
+export function wholeLink(label: string, role: string, run: () => void): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'atlas-btn-link atlas-home-strand-whole-link';
+  b.setAttribute('data-role', role);
+  b.setAttribute('role', 'link');
+  b.textContent = label;
+  b.addEventListener('click', run);
+  return b;
+}
+
+/** R8: a strand of five is whole. Picture and the Web as links; the line takes the focus after the last write. */
 export function buildWholeLine(c: StrandContext, opts: StrandPanelOptions): HTMLElement {
   const p = document.createElement('p');
   p.className = 'atlas-home-strand-whole';
   p.setAttribute('data-role', 'strand-whole');
   p.tabIndex = -1;
   const story = c.strand.narrative!;
-  const link = (label: string, role: string, run: () => void): HTMLButtonElement => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'atlas-btn-link atlas-home-strand-whole-link';
-    b.setAttribute('data-role', role);
-    b.setAttribute('role', 'link');
-    b.textContent = label;
-    b.addEventListener('click', run);
-    return b;
-  };
   // No tab is named: Home shows its Picture and Strand tabs only from its next opening, so the
   // sentence offers the picture itself (a stranger read "the Picture tab" with none on screen).
   p.append(
     document.createTextNode(`${slotName('narrative', c.strand, true)} is whole. See it in your world's `),
-    link('picture', 'strand-whole-picture', () => opts.showPicture?.()),
+    wholeLink('picture', 'strand-whole-picture', () => opts.showPicture?.()),
     document.createTextNode(', or on '),
-    link('the Web', 'strand-whole-web', () => openWebOn(c.worldId, story.id)),
+    wholeLink('the Web', 'strand-whole-web', () => openWebOn(c.worldId, story.id)),
     document.createTextNode(', which draws these links among everything else you make.'),
   );
   return p;

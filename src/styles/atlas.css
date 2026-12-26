@@ -18640,12 +18640,6 @@ body.atlas-narrow-sidebar .atlas-tour-bar:not(.is-opener) .atlas-tour-extras {
   outline-offset: -2px;
 }
 
-/* One name on a new world's first page (1.129.0): one line under the story's card, quieter than it. */
-.atlas-home-one { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; max-width: 760px; margin: 12px 0 0; padding: 10px 16px; border: 1px solid var(--atlas-divider-strong); border-radius: 8px; box-sizing: border-box; }
-.atlas-home-one-label { color: var(--atlas-text); font-size: 0.92rem; }
-.atlas-home-one > .atlas-input { flex: 1 1 180px; min-width: 0; min-height: 34px; font-size: 0.9rem; box-sizing: border-box; }
-.atlas-home-one-note { flex: 1 1 100%; margin: 0; color: var(--atlas-text); font-size: 0.86rem; }
-.atlas-home-one-note:empty { display: none; }
 /* #972: the first Tab stop while Home's strand asks (a card in make mode, or a new world's ways in); unseen until focused, gone with them. */
 .atlas-guide-skip {
   position: fixed;
@@ -19207,6 +19201,42 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-strand-menu[hidden] { display: none; }
 .atlas-home-strand-menu-item { min-height: 32px; padding: 0 10px; border: 0; border-radius: 4px; background: none; color: var(--atlas-text); font: inherit; font-size: 0.88rem; text-align: left; cursor: pointer; }
 .atlas-home-strand-menu-item:hover, .atlas-home-strand-menu-item:focus-visible { background: var(--atlas-bg-hover); }
+/* A strand of three (1.144.0, home-three.ts): what stands on top is wide, the other two side by side under it. */
+.atlas-home-strand-cell.is-top { grid-column: 1 / -1; }
+.atlas-home-strand-cell.is-left { grid-column: 1; margin-top: 12px; }
+.atlas-home-strand-cell.is-right { grid-column: 3; margin-top: 12px; }
+.atlas-home-strand-cell.is-left.is-empty, .atlas-home-strand-cell.is-right.is-empty { margin-top: 0; min-height: 0; }
+@container (max-width: 560px) { .atlas-home-strand-cell.is-left, .atlas-home-strand-cell.is-right { grid-column: 1; } }
+/* What a small world holds already, over its first card; the other two starts, under it, as large as the words around them. */
+.atlas-home-strand-first { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 12px; padding: 10px 16px; border: 1px solid var(--atlas-divider-strong); border-radius: 8px; }
+.atlas-home-strand-first > p { margin: 0; color: var(--atlas-text); font-size: 0.92rem; overflow-wrap: anywhere; }
+.atlas-home-strand-starts { margin: 10px 0 0; color: var(--atlas-text-soft); font-size: 0.92rem; line-height: 1.6; }
+.atlas-home-strand .atlas-home-strand-starts > .atlas-btn-link { padding: 0; font-size: inherit; line-height: inherit; vertical-align: baseline; }
+/* How it belongs, and which of the two kinds: each line a row that is all pressable. */
+.atlas-home-strand-ways { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 4px; }
+.atlas-home-strand-ways > legend { margin: 0 0 4px; padding: 0; color: var(--atlas-text-soft); font-size: 0.86rem; overflow-wrap: anywhere; }
+.atlas-home-strand-way { display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 7px 10px; border: 1px solid var(--atlas-divider-strong); border-radius: 6px; color: var(--atlas-text); font-size: 0.92rem; cursor: pointer; }
+.atlas-home-strand-way:hover { background: var(--atlas-bg-hover); }
+.atlas-home-strand-way:has(input:checked) { border-color: var(--atlas-accent); background: var(--atlas-row-selected); }
+.atlas-home-strand-way:has(input:focus-visible) { outline: 2px solid var(--atlas-accent); outline-offset: 1px; }
+.atlas-home-strand-way:has(input:disabled) { cursor: default; }
+.atlas-home-strand-way > input { flex: 0 0 auto; margin: 0.22em 0 0; accent-color: var(--atlas-accent); }
+.atlas-home-strand-way-text { min-width: 0; display: flex; flex-direction: column; }
+.atlas-home-strand-way-words { overflow-wrap: anywhere; }
+.atlas-home-strand-way-under, .atlas-home-strand-way-help { color: var(--atlas-text-soft); font-size: 0.82rem; }
+.atlas-home-strand-way-help { margin: 2px 0 0; }
+.atlas-home-strand-picked { margin: 0; color: var(--atlas-text); font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
+/* A box's own: how it belongs, in one press, its lines opening under it as ticks. */
+.atlas-home-strand-ties { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.atlas-home-strand-ties-words { margin: 0; color: var(--atlas-text-soft); font-size: 0.86rem; overflow-wrap: anywhere; }
+.atlas-home-strand-ties-press { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-height: 28px; padding: 2px 4px 2px 10px; border: 1px solid var(--atlas-divider-strong); border-radius: 14px; background: transparent; color: var(--atlas-text); font: inherit; font-size: 0.86rem; text-align: left; cursor: pointer; }
+.atlas-home-strand-ties-press:hover { background: var(--atlas-bg-hover); }
+.atlas-home-strand-ties-press:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: 1px; }
+.atlas-home-strand-ties-press > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.atlas-home-strand-ties-press > .material-symbols-outlined { flex: 0 0 auto; font-size: 18px; }
+.atlas-home-strand-ties-list { display: grid; gap: 8px; width: 100%; }
+.atlas-home-strand-whole.is-three { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.atlas-home-strand-whole.is-three > p { margin: 0; }
 .atlas-home-strand-same { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
 .atlas-home-strand-same-line { margin: 0; padding: 1px 10px; border: 1px solid var(--atlas-divider-strong); border-radius: 12px; color: var(--atlas-text-soft); font-size: 0.8rem; overflow-wrap: anywhere; }
 .atlas-home-strand-same > .atlas-home-strand-more { margin-left: 0; }
@@ -19249,7 +19279,9 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 @media (pointer: coarse) {
   .atlas-home-tabs .atlas-home-tab, .atlas-home-strand .atlas-home-strand-act, .atlas-home-strand .atlas-home-strand-name,
   .atlas-home-strand .atlas-home-strand-option, .atlas-home-strand .atlas-home-strand-chip, .atlas-home-strand .atlas-home-strand-menu-item,
-  .atlas-home-strand .atlas-home-strand-whole-link, .atlas-home-strand .atlas-home-strand-lines-strut { min-height: 44px; }
+  .atlas-home-strand .atlas-home-strand-whole-link, .atlas-home-strand .atlas-home-strand-lines-strut, .atlas-home-strand .atlas-home-strand-way { min-height: 44px; box-sizing: border-box; }
+  .atlas-home-strand-way { align-items: center; }
+  .atlas-home-strand-way > input { margin-top: 0; }
   .atlas-home-strand .atlas-home-strand-more-btn { min-width: 44px; }
   .atlas-home-strand .atlas-home-strand-whole-link { display: inline-flex; align-items: center; }
   .atlas-home-strand .atlas-home-strand-line .atlas-home-strand-line-link { display: inline-block; min-height: 0; line-height: 20px; padding: 12px 4px; margin: -12px -4px; }

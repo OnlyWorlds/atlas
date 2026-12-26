@@ -205,6 +205,8 @@ test.describe('the OnlyWorlds mark beside a name', () => {
     await expect(page.locator('[data-role="element-name"] input, .atlas-middle-header input:not(.ow-waymark *)').first()).toBeVisible();
 
     await goHome(page);
+    // On its Picture, whichever tab a world of one Character opened on (1.144.0).
+    await page.locator('[data-role="home-tabs"] [data-tab="picture"]').click();
     await mark(page).click();
     await expect(pop(page)).toBeVisible();
     await pulledElement(page, DEE, 'Dee');

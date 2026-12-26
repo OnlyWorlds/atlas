@@ -58,6 +58,7 @@ import { DownloadCancelledError } from '../../src/sync/initial-download';
 import { downloadNoPin, leftSomethingBehind } from '../../src/core/problems';
 import { deleteHandle } from '../../src/store/handle-vault';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
+import { __resetAnsweredAtForTests, worldWasRead } from '../../src/sync/sync-attach';
 
 const SERVER_WORLD = '068e5012-d77c-799d-8000-95548fbae700';
 let opened: MockFolderStore[] = [];
@@ -171,5 +172,18 @@ describe('a folder link that fails before its commit point', () => {
     await link();
     expect(opened.length).toBe(1);
     expect(opened[0].__debug_isOpen()).toBe(true);
+  });
+});
+
+// 1.144.0: what asks about the whole world waits until it was read, and a download that ran to its end read it.
+describe('a folder link that goes through', () => {
+  it('has read the world, but not when its settings did not come', async () => {
+    __resetAnsweredAtForTests();
+    const r = await link();
+    expect(worldWasRead(r.entry.id)).toBe(true);
+    __resetAnsweredAtForTests();
+    patchSlice('registry', { ...defaultRegistry(), worlds: [], atlas_root: { handle_key: 'home-root', folder_name: 'OnlyWorlds', set_at: '2026-01-01T00:00:00.000Z' } });
+    vi.spyOn(OwV2ClientAdapter.prototype, 'getWorldMeta').mockRejectedValue(new Error('server error'));
+    expect(worldWasRead((await link()).entry.id)).toBe(false);
   });
 });

@@ -65,16 +65,14 @@ import { proposedCount, proposedRowWord, settledOf } from '../core/review-mark';
 import { hiddenRowWord } from '../core/hidden-mark';
 import { isMoppetopiaOpen } from '../core/moppetopia';
 import { buildHomePicture, type HomePicture } from './home-picture';
-import { GRID_CLOSED, GRID_OPEN_ATTR } from './home-grid-kinds';
+import { GRID_CLOSED, GRID_OPEN_ATTR, STRAND_SETTLED } from './home-grid-kinds';
 import { focusWaymark, waymarkHasFocus, waymarkOpenIn, waymarkSlot, type WaymarkSlot } from './waymark-slot';
 import {
   buildStrandHead, buildStrandPanel, choosePicture, chosenTab, holdStrandRows, notePictureShown, openHeadLatch,
   settleStrandFocus, strandContext, strandFocusKey, tabPanel,
 } from './home-strand';
-import { buildOnePerson } from './home-one-person';
 import { guideNoteFocus, setGuideHomeSeat } from '../ui/guide-note';
-import { mayAdd } from '../core/may-change';
-import { keptSetOf } from '../sync/sync-attach';
+import { keptSetOf, worldWasRead } from '../sync/sync-attach';
 import { keepSafeStrand } from './keepsafe-strand';
 import { homeScrollKeeper, type HomeDraw } from './home-scroll';
 import { appWords } from '../core/app-words';
@@ -155,6 +153,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
   let owed = false;
   const onGridClosed = (): void => { if (owed) { owed = false; render(); } };
   root.addEventListener(GRID_CLOSED, onGridClosed);
+  root.addEventListener(STRAND_SETTLED, () => { lastInputs = null; render(); });
   // The OnlyWorlds mark beside the world's name (Waymark R7): its open fan-out holds a redraw the same way.
   let marks: WaymarkSlot[] = [];
   const dropMarks = (all: boolean): void => {
@@ -229,7 +228,9 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     // patches a fresh array that changed nothing, and a rebuild then swallowed
     // a press on the guide's marks straddling it (conv. 146, the guide's code gate C3).
     const inputs = [s.active, elementsSaid(s.data.elements), s.ui.hideRoom, aidsHidden(), s.data.loading, s.data.loadingProgress?.done, s.registry,
-      savedCharts, isTourFlagActive(), s.active ? doorOf(s.active.worldId) : undefined, s.active ? keptSetOf(s.active.worldId) : undefined];
+      savedCharts, isTourFlagActive(), s.active ? doorOf(s.active.worldId) : undefined, s.active ? keptSetOf(s.active.worldId) : undefined,
+      // A first round read this world from OnlyWorlds: what waits for the whole world may be asked now.
+      s.active ? worldWasRead(s.active.worldId) : false];
     if (lastInputs && inputs.every((v, i) => v === lastInputs![i])) return { drew: false };
     if (root.querySelector(`[${GRID_OPEN_ATTR}]`) || waymarkOpenIn(root)) { owed = true; return { drew: false }; }
     if (root.hasChildNodes() && pressHeld()) { afterPress(render); return { drew: false }; }
@@ -389,12 +390,8 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
       // The head as this opening decided it; without one, the strand alone, its card the first heading.
       if (headLatch.read(strandNow) === 'head') drawWithStrand();
       else root.appendChild(buildStrandPanel(worldId, { alone: true, heading: false, redraw: redrawNow, context: strandNow, showPicture }));
-      // One name for whoever would not start with a story (1.129.0): under the first question, before the ways in.
-      if (!viewOnly && worldEmptyForPath() && mayAdd(getState().registry.worlds.find(w => w.id === worldId))) {
-        root.appendChild(buildOnePerson(worldId));
-      }
       // A world with nothing yet keeps its way in from what someone already has (the retired path's
-      // second door, #964), Quiet under the boxes: the strand's Make one is the screen's main act.
+      // second door, #964), Quiet under the boxes: the strand's card is the screen's main act.
       if (!viewOnly && worldEmptyForPath()) {
         const have = document.createElement('section');
         have.className = 'atlas-home-have';

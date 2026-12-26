@@ -11,16 +11,19 @@
  */
 
 import type { Element } from '../core/types';
+import { inText } from '../core/bidi';
 import { escapeText } from '../core/dom-utils';
 import { handsOnAsProposed } from '../core/review-mark';
 import { isHiddenMark } from '../core/hidden-mark';
 import { markEscapeOwned } from '../core/escape-mark';
 import { memberIds, offerable, rawSingle, storedMark, SLOT_TYPE, type StrandSlot } from '../core/strand';
-import { SLOT_PHRASE, SLOT_WORD, slotName, strandWord, type CardValues } from '../core/strand-journey';
+import { fiveToThreeWords, keptFromFive } from '../core/strand-ties';
+import { EMPTY_VALUES, SLOT_PHRASE, SLOT_WORD, slotName, strandWord, type CardValues } from '../core/strand-journey';
 import { canonicalExtValue } from '../sync/world-meta-sync';
 import { nameOrUnnamed, ownName, typeName, type Nameable } from '../core/type-words';
-import { GRID_OPEN_ATTR, afterPress, gridClosed, watchLeave } from './home-grid-kinds';
+import { GRID_OPEN_ATTR, STRAND_SETTLED, afterPress, gridClosed, watchLeave } from './home-grid-kinds';
 import { makeStrandSlot, writeStrandSlot, STRAND_MOVED, type StrandDrawn, type StrandWriteResult } from '../ui/strand-write';
+import { nextFromFive, pressThree } from '../ui/strand-three-write';
 import { clearDraft, draftOf, flightKey, memory, type Opened, type StrandContext } from './home-strand-model';
 
 export interface StrandPanelOptions {
@@ -44,6 +47,10 @@ export const nameOf = (el: Nameable, opts: { start?: boolean } = {}): string =>
 export function drawnFor(slot: StrandSlot, c: StrandContext): StrandDrawn {
   const ids = memberIds(storedMark(c.meta));
   const base: StrandDrawn = { worldId: c.worldId, narrative: ids.narrative ?? null, event: ids.event ?? null, location: ids.location ?? null };
+  if (slot === 'narrative') {
+    const kept = keptFromFive(c.strand);
+    return { ...base, mark: c.mark, kept: { character: kept.character?.id ?? null, location: kept.location?.id ?? null } };
+  }
   if (slot === 'character') {
     const on = c.strand.narrative?.id ?? null;
     return { ...base, on, raw: rawSingle(on ? c.byId.get(on) : undefined, 'protagonist') };
@@ -55,10 +62,10 @@ export function drawnFor(slot: StrandSlot, c: StrandContext): StrandDrawn {
   return base;
 }
 
-/** The slot's state as a string: an open change lets go once it moves. */
+/** The slot's state as a string: an open change lets go once it moves, and with it what a story's promise says is kept. */
 export function stampOf(slot: StrandSlot, c: StrandContext): string {
   const d = drawnFor(slot, c);
-  return `${canonicalExtValue(storedMark(c.meta)) ?? ''}|${canonicalExtValue(d.raw ?? null) ?? ''}|${c.strand[slot]?.id ?? ''}`;
+  return `${canonicalExtValue(storedMark(c.meta)) ?? ''}|${canonicalExtValue(d.raw ?? null) ?? ''}|${c.strand[slot]?.id ?? ''}|${canonicalExtValue(d.kept ?? null) ?? ''}`;
 }
 
 /** A kind word with its article: "a location", "an event". */
@@ -123,18 +130,24 @@ function holdsWords(slot: StrandSlot, c: StrandContext): string {
   return f ? slotName(slot, c.strand) : rawHeld(slot, c)?.phrase ?? 'nothing';
 }
 
-/** The promise's line: "Odile will be the main character in place of the proposed Mira." */
+/**
+ * The promise's line: "Odile will be the main character in place of the proposed Mira." Another story makes
+ * a strand of three of a five, so its line also says what the strand keeps and what leaves it.
+ */
 export function promiseLine(slot: StrandSlot, c: StrandContext, o: Pick<Opened, 'name' | 'pick'>): string {
   const next = o.name ?? nameOf((o.pick ? c.byId.get(o.pick) : undefined) ?? { type: SLOT_TYPE[slot] }, { start: true });
-  return `${next} will be ${SLOT_PHRASE[slot]} in place of ${holdsWords(slot, c)}.`;
+  if (slot !== 'narrative') return `${next} will be ${SLOT_PHRASE[slot]} in place of ${holdsWords(slot, c)}.`;
+  const line = `${inText(next)} will be ${SLOT_PHRASE[slot]} in place of ${inText(holdsWords(slot, c))}.`;
+  return [line, ...fiveToThreeWords(c.strand, storedMark(c.meta), o.pick ?? '', c.byId)].join(' ');
 }
 
 // ---- Buttons and the hold on a write ----
 
-/** Every act in `panel` disabled, every field read-only. */
+/** Every act in `panel` disabled, every field read-only, every tick and choice disabled (read-only does nothing on them). */
 export function holdActs(panel: ParentNode): void {
   for (const b of panel.querySelectorAll<HTMLButtonElement>('[data-act]')) b.disabled = true;
   for (const f of panel.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-role="strand-card"] input, [data-role="strand-card"] textarea')) f.readOnly = true;
+  for (const t of panel.querySelectorAll<HTMLInputElement>('input[type="checkbox"], input[type="radio"]')) t.disabled = true;
 }
 
 /**
@@ -171,6 +184,20 @@ export interface RunHow {
   fromCard?: boolean;
 }
 
+/**
+ * After a write: the Home it was pressed on draws again, and where that one was left meanwhile, the Home open
+ * now, which drew the panel held. Call it before the write's first await, and what it answers after the write.
+ */
+export function redrawAfter(redraw: () => void): () => void {
+  const home = (): HTMLElement | null => document.querySelector<HTMLElement>('.atlas-world-home');
+  const pressedOn = home();
+  return () => {
+    redraw();
+    const now = home();
+    if (now !== pressedOn) now?.dispatchEvent(new Event(STRAND_SETTLED));
+  };
+}
+
 /** Run the slot's write and say what came of it; the focus then follows the journey (S10). */
 export async function run(slot: StrandSlot, c: StrandContext, drawn: StrandDrawn, how: RunHow, opts: StrandPanelOptions): Promise<void> {
   // One write per slot at a time (C1): a second Enter or press while this one runs is dropped, never a
@@ -184,10 +211,17 @@ export async function run(slot: StrandSlot, c: StrandContext, drawn: StrandDrawn
   // would otherwise be read afresh on the redraw between the make and the mark.
   if (!memory.tabs.has(c.worldId)) memory.tabs.set(c.worldId, 'strand');
   quietPanel();
+  const redraw = redrawAfter(opts.redraw);
   let result: StrandWriteResult = 'nothing';
   let made: Element | undefined;
   try {
-    if (how.name !== undefined) {
+    if (slot === 'narrative') {
+      // Another story: the five becomes a three, with the Character and the Location its promise named.
+      const make = how.name !== undefined ? { type: 'narrative' as const, values: { ...EMPTY_VALUES, ...how.values, name: how.name } } : undefined;
+      const out = await pressThree({ worldId: c.worldId, mark: drawn.mark ?? null, make, pick: how.pick, next: nextFromFive('narrative', drawn.kept ?? { character: null, location: null }) });
+      result = out.result;
+      made = out.made;
+    } else if (how.name !== undefined) {
       const out = await makeStrandSlot(slot, drawn, how.name, how.values);
       result = out.result;
       made = out.made;
@@ -206,7 +240,7 @@ export async function run(slot: StrandSlot, c: StrandContext, drawn: StrandDrawn
     if (memory.forced?.worldId === c.worldId && memory.forced.slot === slot) memory.forced = null;
     memory.askFocus = { worldId: c.worldId, key: `next:${slot}` };
   } else memory.askFocus = { worldId: c.worldId, key: how.fromCard ? `card:${slot}:name` : `box:${slot}` };
-  opts.redraw();
+  redraw();
 }
 
 // ---- Use another: the acts and the promise (today's Change flow) ----
@@ -340,10 +374,20 @@ export function openNameBox(row: HTMLElement, slot: StrandSlot, back: HTMLElemen
 
 let listSeq = 0;
 
-/** That kind's elements by name, filterable, the parent's own first; Enter or a press picks. */
-export function openPickList(row: HTMLElement, slot: StrandSlot, c: StrandContext, back: HTMLElement, done: (id: string) => void): void {
-  if (row.querySelector('.atlas-home-strand-pick')) return;
+/** What a pick list offers: its elements in groups, each under its word, and the list's own names. */
+export interface PickOffer { groups: Array<{ word: string | null; els: Element[] }>; pick: string; list: string }
+
+/** A five's slot as a pick list: that kind's elements, the parent's own first. */
+function slotOffer(slot: StrandSlot, c: StrandContext): PickOffer {
   const { own, rest, ownWord } = pickRows(slot, c);
+  const split = own.length > 0 && !!ownWord;
+  return { groups: [{ word: split ? ownWord : null, els: own }, { word: split ? 'In the world' : null, els: rest }], pick: `Pick ${SLOT_PHRASE[slot]}`, list: SLOT_WORD[slot] };
+}
+
+/** The offer's elements by name, filterable; Enter or a press picks. */
+export function openPickList(row: HTMLElement, from: StrandSlot | PickOffer, c: StrandContext, back: HTMLElement, done: (id: string) => void): void {
+  if (row.querySelector('.atlas-home-strand-pick')) return;
+  const offer = typeof from === 'string' ? slotOffer(from, c) : from;
   const wrap = document.createElement('div');
   wrap.className = 'atlas-home-strand-pick';
   wrap.setAttribute(GRID_OPEN_ATTR, '');
@@ -356,13 +400,13 @@ export function openPickList(row: HTMLElement, slot: StrandSlot, c: StrandContex
   input.setAttribute('aria-expanded', 'true');
   input.setAttribute('aria-controls', id);
   input.setAttribute('aria-autocomplete', 'list');
-  input.setAttribute('aria-label', `Pick ${SLOT_PHRASE[slot]}`);
+  input.setAttribute('aria-label', offer.pick);
   input.setAttribute('data-role', 'strand-filter');
   const list = document.createElement('ul');
   list.className = 'atlas-home-strand-options';
   list.id = id;
   list.setAttribute('role', 'listbox');
-  list.setAttribute('aria-label', SLOT_WORD[slot]);
+  list.setAttribute('aria-label', offer.list);
   wrap.append(input, list);
 
   let options: HTMLElement[] = [];
@@ -403,13 +447,12 @@ export function openPickList(row: HTMLElement, slot: StrandSlot, c: StrandContex
         options.push(o);
       }
     };
-    group(own.length && ownWord ? ownWord : null, own);
-    group(own.length && ownWord ? 'In the world' : null, rest);
+    for (const g of offer.groups) group(g.word, g.els);
     if (options.length === 0) {
       const none = document.createElement('li');
       none.className = 'atlas-home-strand-none';
       none.setAttribute('role', 'presentation');
-      none.textContent = own.length + rest.length === 0 ? 'Nothing of this kind yet' : 'No name matches';
+      none.textContent = offer.groups.every(g => g.els.length === 0) ? 'Nothing of this kind yet' : 'No name matches';
       list.appendChild(none);
     }
     setActive(0);

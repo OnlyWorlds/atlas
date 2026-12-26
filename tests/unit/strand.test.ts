@@ -1,15 +1,15 @@
 /**
  * The strand's pure core (`src/core/strand.ts`): the reading at the owner rung over this copy, checked
- * against the profile's own fixture (schema-dist `profiles/strand.fixture.json`, vendored whole from
- * release v0.34.1-dist.145, the SDK 4.190.0 pin, whose slots say their `type`); who may write which box;
+ * against the profile's own fixture (schema-dist `profiles/strand.fixture.json`, vendored whole, the
+ * strand of three's cases among it); who may write which box;
  * each box's write plan.
  */
 import { describe, it, expect } from 'vitest';
-import { strandOf } from '@onlyworlds/sdk';
+import { strandOf } from '../../src/core/strand-three';
 import fixture from '../fixtures/strand.fixture.json';
 import {
   strandView, strandBodies, isStrandKeeper, maySetSlot, anySlotWritable, offerable, appendId, listed,
-  markForStory, markForEvent, markForPlace, markStillDrawn, rawSingle, singleStillDrawn, EMPTY_STRAND,
+  markForEvent, markForPlace, markStillDrawn, rawSingle, singleStillDrawn, EMPTY_STRAND,
   guardFor, heroStillDrawn,
 } from '../../src/core/strand';
 import type { Element, WorldMeta, WorldRegistryEntry } from '../../src/core/types';
@@ -21,7 +21,8 @@ const metaOf = (w: FixtureWorld) => ({ id: w.id, name: w.name, x_strand: w.x_str
 
 describe('strandView: the fixture, read by the owner of this copy', () => {
   it('has the owner cases to read', () => {
-    expect(ownerCases.length).toBeGreaterThanOrEqual(17);
+    expect(ownerCases.length).toBe(73);
+    expect(ownerCases.filter(c => c.name.startsWith('three-')).length).toBe(37);
   });
 
   for (const c of ownerCases) {
@@ -32,7 +33,7 @@ describe('strandView: the fixture, read by the owner of this copy', () => {
   }
 
   for (const c of ownerCases) {
-    it(`${c.name}: the five bodies answer as the whole world does`, () => {
+    it(`${c.name}: the bodies picked answer as the whole world does`, () => {
       const w = worlds[c.world];
       const whole = strandOf({ elements: w.elements, x_strand: w.x_strand } as never, { rung: 'owner' });
       const byId = new Map(w.elements.map(e => [e.id, e]));
@@ -129,19 +130,6 @@ describe('the writes', () => {
     expect(appendId(undefined, 'b')).toEqual(['b']);
     expect(appendId([{ id: 'b', name: 'B' }], 'b')).toEqual([{ id: 'b', name: 'B' }, 'b']);
     expect(listed([{ id: 'b' }], 'b')).toBe(false);
-  });
-
-  it('a story change keeps the happening only when the new story lists it, and the place only with it', () => {
-    const els = byId([
-      { id: 'n2', type: 'narrative', events: ['e1'] },
-      { id: 'n3', type: 'narrative', events: [] },
-      { id: 'e1', type: 'event', locations: ['l1'] },
-    ]);
-    const mark = { narrative: 'n1', event: 'e1', location: 'l1' };
-    expect(markForStory(mark, filled('n1'), 'n2', els)).toEqual({ narrative: 'n2', event: 'e1', location: 'l1' });
-    expect(markForStory(mark, filled('n1'), 'n3', els)).toEqual({ narrative: 'n3', event: null, location: null });
-    // A mark the SDK reads as none starts fresh.
-    expect(markForStory(mark, EMPTY_STRAND, 'n2', els)).toEqual({ narrative: 'n2', event: null, location: null });
   });
 
   it('a happening change keeps the place only when the new happening lists it; a place needs a happening', () => {

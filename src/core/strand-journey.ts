@@ -1,5 +1,6 @@
 /**
- * The strand as a journey (Atlas 1.120.0): the pure rules behind Home's Strand tab, so the surfaces only
+ * The strand as a journey (Atlas 1.120.0), for a strand of five (a three's rules are `strand-ties.ts`), and
+ * the cards' fields both forms share: the pure rules behind Home's Strand tab, so the surfaces only
  * draw and press. The words for each slot, which slot is asked next (the reveal), each card's question
  * read from what is filled, the story card's two lines, whether Home opens with its tab head, each card's
  * date (When, Born, Founded: 1.122.0) and an Edit's changed fields.
@@ -10,7 +11,7 @@
 import { DATE_FIELD } from '@onlyworlds/sdk';
 import { unescapePunct } from './markdown-link-label';
 import type { Element } from './types';
-import { SLOT_TYPE, STRAND_SLOTS, type OwStrand, type StrandSlot } from './strand';
+import { isThree, SLOT_TYPE, STRAND_SLOTS, type OwStrand, type StrandSlot } from './strand';
 import { nameOrUnnamed } from './type-words';
 import { guideElements } from './guide';
 import { aidKind } from './charter';
@@ -99,9 +100,22 @@ export function cardCopy(slot: StrandSlot, s: OwStrand): CardCopy {
 // ---- The reveal (R2) ----
 
 /**
- * The slot asked for now: the slot `forced` when it is empty and writable (the frame's Pick on Home, an
- * Add press), else the first empty slot in the story's order this reader may write and has not skipped.
- * Null: nothing to ask.
+ * What a strand of five still asks (1.144.0): its Character when there is none, then one Location when it
+ * has neither (where it happened when there is an Event, else where they are now). Never its Event, never a
+ * second Location, whatever the frame or an Add press asks for.
+ */
+export function fiveAsks(s: OwStrand): StrandSlot[] {
+  if (!s.narrative) return [];
+  const out: StrandSlot[] = [];
+  if (!s.character) out.push('character');
+  if (!s.location && !s.now) out.push(s.event ? 'location' : 'now');
+  return out;
+}
+
+/**
+ * The slot asked for now, of what a five still asks: the slot `forced` when this reader may write it (the
+ * frame's Pick on Home, an Add press), else the first one they may write and have not skipped. Null:
+ * nothing to ask.
  */
 export function askedSlot(
   s: OwStrand,
@@ -109,29 +123,33 @@ export function askedSlot(
   skipped: (slot: StrandSlot) => boolean,
   forced: StrandSlot | null = null,
 ): StrandSlot | null {
-  if (forced && !s[forced] && may(forced)) return forced;
-  for (const slot of ASK_ORDER) if (!s[slot] && may(slot) && !skipped(slot)) return slot;
-  return null;
+  const asks = fiveAsks(s);
+  if (forced && asks.includes(forced) && may(forced)) return forced;
+  return asks.find(slot => may(slot) && !skipped(slot)) ?? null;
 }
 
-/** The order the journey asks in (1.121.0): the story, who it is about, what happens to them, where, and where they are now. */
-export const ASK_ORDER: readonly StrandSlot[] = ['narrative', 'character', 'event', 'location', 'now'];
-
-/** All five slots filled. */
+/** Nothing left to ask: a three with all three, a five with its Character and one Location (1.144.0). */
 export function strandWhole(s: OwStrand): boolean {
-  return STRAND_SLOTS.every(slot => !!s[slot]);
+  if (isThree(s)) return !!(s.narrative || s.event) && !!s.character && !!s.location;
+  return !!s.narrative && fiveAsks(s).length === 0;
 }
 
 // ---- The tab head (R1) ----
 
 /**
- * Does the world hold a counted element outside the strand's five bodies? Counted: the guide's elements
+ * Does the world hold a counted element outside the strand's own bodies (in a three, where its Character is
+ * now is no part of it)? Counted: the guide's elements
  * (no room or proposed ones) less pins, markers and zones, reading aids, Messages, known-of stubs and the
  * kept-here copies. Only such an element earns Home its tab head while the strand is not whole.
  */
 export function countedOutsideStrand(all: readonly Element[], kept: (id: string) => boolean, s: OwStrand): boolean {
   const bodies = new Set<string>();
-  for (const slot of STRAND_SLOTS) { const f = s[slot]; if (f) bodies.add(f.id); }
+  for (const slot of STRAND_SLOTS) { const f = slot === 'now' && isThree(s) ? null : s[slot]; if (f) bodies.add(f.id); }
+  return countedBeside(all, kept, bodies);
+}
+
+/** Does the world hold a counted element (as above) beside these? */
+export function countedBeside(all: readonly Element[], kept: (id: string) => boolean, bodies: ReadonlySet<string>): boolean {
   for (const el of guideElements(all)) {
     if (el.type === 'pin' || el.type === 'marker' || el.type === 'zone') continue;
     if (bodies.has(el.id) || kept(el.id) || isKnownOf(el) || isMessage(el) || aidKind(el) !== null) continue;

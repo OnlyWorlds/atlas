@@ -245,6 +245,20 @@ describe('noteStrandOpened: only the strand\'s own story and main character', ()
     expect(linesOf(getState().registry.worlds[0]).opened).toContain(lineKey('narrative', 'other-story'));
   });
 
+  // 1.144.0: a three names its Character in the mark, whatever it began with, and whoever a story's lead is.
+  it('a strand of three: the Character the mark names, with a story and without one; its lead is not', async () => {
+    open();
+    const mark = (x_strand: unknown) => patchSlice('active', { worldId: W, meta: { id: W, name: 'W', x_strand } } as never);
+    mark({ narrative: N, character: 'other', location: null });
+    noteStrandOpened(W, 'character', C);
+    await settle();
+    expect(linesOf(getState().registry.worlds[0]).opened).toEqual([]);
+    mark({ character: 'other', location: null });
+    noteStrandOpened(W, 'character', 'other');
+    await settle();
+    expect(linesOf(getState().registry.worlds[0]).opened).toEqual([lineKey('character', 'other')]);
+  });
+
   it('a world still loading is asked again on the next draw', async () => {
     open();
     patchSlice('data', { ...getState().data, loading: true } as never);

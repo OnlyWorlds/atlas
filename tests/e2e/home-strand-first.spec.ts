@@ -1,6 +1,6 @@
 /**
  * A new world's Home with the first steps retired (1.115.0): no card, ever. Since 1.120.0 a world
- * with nothing in it is the strand alone, no tab head, asking for its story, and under it the Quiet
+ * with nothing in it is the strand alone, no tab head, asking for its first element (since 1.144.0 a story or an Event), and under it the Quiet
  * ways to bring a world in. Once the world holds more than its strand, Home's next opening has the
  * two tabs. Bring in a file lands in the Data room.
  */
@@ -81,13 +81,13 @@ const card = (page: Page) => page.locator('[data-role="strand-card"][data-mode="
 
 test('a new world opens on the strand alone: no tab head, the story\'s card and the ways in, never a first-steps card; with two elements, Home opened again has both tabs', async ({ page }) => {
   await setupWorld(page);
-  // No tab head (1.120.0, R1): an empty world's Home is the strand, asking for its story.
+  // No tab head (1.120.0, R1): an empty world's Home is the strand, asking for its first element.
   await expect(page.locator('[data-role="home-tabs"]')).toHaveCount(0);
-  await expect(card(page)).toHaveAttribute('data-card-slot', 'narrative');
-  // The grid's five cells, in the strand's order; only the story's is drawn.
+  await expect(card(page)).toHaveAttribute('data-card-slot', 'opener');
+  // The three cells (1.144.0), the one asked on top; the other two empty.
   const slots = page.locator('[data-role="home-strand"] [data-slot]');
-  await expect(slots).toHaveCount(5);
-  expect(await slots.evaluateAll(els => els.map(e => e.getAttribute('data-slot')))).toEqual(['narrative', 'event', 'location', 'character', 'now']);
+  await expect(slots).toHaveCount(3);
+  expect(await slots.evaluateAll(els => els.map(e => e.getAttribute('data-slot')))).toEqual(['opener', 'character', 'location']);
   // Under it, the ways in from what someone already has: Quiet, the card's Make the main act.
   await expect(bringIn(page)).toHaveCount(1);
   await expect(bringIn(page)).toContainText('Already have a world file or notes?');
@@ -112,11 +112,14 @@ test('a new world opens on the strand alone: no tab head, the story\'s card and 
   await goHome(page);
   await expect(tabs(page)).toHaveCount(2);
   expect(await tabs(page).evaluateAll(els => els.map(e => e.getAttribute('data-tab')))).toEqual(['picture', 'strand']);
+  // One Character and one Event, no mark: Home opens where they are offered as the first ones (1.144.0).
+  await expect(tabs(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-role="strand-first"]')).toContainText('Your world already has The Founding and Mira.');
   // Home's tabs draw a keyboard ring when reached by Tab (`.atlas-home-tab:focus-visible`).
-  await tabs(page).nth(1).focus();
-  await page.keyboard.press('Shift+Tab');
-  await expect(tabs(page).first()).toBeFocused();
-  expect(await tabs(page).first().evaluate(e => {
+  await tabs(page).first().focus();
+  await page.keyboard.press('Tab');
+  await expect(tabs(page).nth(1)).toBeFocused();
+  expect(await tabs(page).nth(1).evaluate(e => {
     const s = getComputedStyle(e);
     return [e.matches(':focus-visible'), s.outlineStyle, s.outlineWidth, s.outlineOffset];
   })).toEqual([true, 'solid', '2px', '1px']);
@@ -134,7 +137,7 @@ test('an empty world\'s Bring in a file lands in the Data room', async ({ page }
   await goHome(page);
   // Back with nothing brought in: the same Home, the story's card and its ways in.
   await expect(page.locator('[data-role="home-tabs"]')).toHaveCount(0);
-  await expect(card(page)).toHaveAttribute('data-card-slot', 'narrative');
+  await expect(card(page)).toHaveAttribute('data-card-slot', 'opener');
   await expect(bringIn(page)).toHaveCount(1);
   expect(await cardsDrawn(page)).toBe(0);
 });
@@ -143,11 +146,11 @@ test('an empty world\'s story made on the strand keeps Home on the strand, after
   await setupWorld(page);
   await card(page).locator('[data-field="name"]').fill('A Tale');
   await card(page).locator('[data-field="name"]').press('Enter');
-  const story = page.locator('[data-role="home-strand"] [data-slot="narrative"]');
+  const story = page.locator('[data-role="home-strand"] [data-slot="opener"]');
   await expect(story.locator('.atlas-home-strand-name')).toHaveText('A Tale');
   // The redraw between the make and the mark saw one element and no strand: it must not leave the strand.
   await expect(page.locator('[data-role="home-tabs"]')).toHaveCount(0);
-  // The next question is who the story is about (1.121.0).
+  // The next question is a Character.
   await expect(card(page)).toHaveAttribute('data-card-slot', 'character');
   await page.evaluate(() => {
     const s = (window as any).__atlasTestApi.getState();
@@ -172,8 +175,9 @@ test('the first Tab offers Skip to the strand while the strand asks; Enter lands
   await page.keyboard.press('Enter');
   await expect(card(page).locator('[data-field="name"]')).toBeFocused();
 
-  // A world with more than its strand opens on Picture: no asking card, no ways in, no skip.
+  // A world with more than a strand could hold opens on Picture: no asking card, no ways in, no skip.
   await createViaStore(page, 'character', { name: 'Mira' });
+  await createViaStore(page, 'character', { name: 'Ilse' });
   await createViaStore(page, 'event', { name: 'The Founding' });
   await page.evaluate(() => {
     const s = (window as any).__atlasTestApi.getState();

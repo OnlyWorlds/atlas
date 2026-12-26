@@ -27,7 +27,7 @@ export interface KeepSafeCard {
   reduced: 'online' | 'export' | null;
 }
 
-/** The strand's part in the ask: its story's id, and whether all five slots are filled. */
+/** The strand's part in the ask: its story's id, and whether it is whole (`strandWhole`: all three, or a five's Character and one Location). */
 export interface KeepSafeStrand {
   story: string | null;
   whole: boolean;

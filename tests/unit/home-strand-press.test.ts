@@ -3,8 +3,8 @@
  * page's Make this the world's strand, each pressed twice before the first write lands, make one write
  * and never say "The strand changed meanwhile" about the person's own first press. And the journey's
  * presses through the panel (1.120.0): a card's memory cleared only by a Make that wrote, Edit's Save.
- * From 1.122.0 (W2) neither the Character card nor the Event card writes the Event's `characters`, in
- * either order; and the cards' Born and Founded (G9).
+ * From 1.122.0 (W2) the Character card never writes the Event's `characters`; and the cards' Born and
+ * Founded (G9). A strand of five throughout; a three's presses are home-three.test.ts.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { getState, patchSlice } from '../../src/core/state';
@@ -12,6 +12,7 @@ import { setActiveStore } from '../../src/core/active-store';
 import { defaultRegistry, type Element, type WorldMeta, type WorldRegistryEntry } from '../../src/core/types';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
 import { buildStrandPanel, resetStrandTabForTests } from '../../src/middle/home-strand';
+import { strandMarkKey } from '../../src/core/strand';
 import { draftOf } from '../../src/middle/home-strand-model';
 import { buildBarStrandOffer, buildPageStrandOffer, makeThisTheStrand, resetStrandOfferForTests } from '../../src/middle/strand-offer';
 import { toastManager } from '../../src/ui/toast-manager';
@@ -89,71 +90,24 @@ afterEach(() => {
 });
 
 describe('a press twice writes once (C1)', () => {
-  it('the Event card\'s Create, Enter twice: one Event made, listed once, no one put in it, and nothing said', async () => {
-    // The main character is asked before the Event (1.121.0): a story that names one asks the Event next.
-    await put('narrative', N, { events: [], protagonist: C });
+  it('the Location card\'s Create, Enter twice: one Location made, listed once, and nothing said', async () => {
+    await put('narrative', N, { events: [E], protagonist: C });
     await put('character', C, { name: 'Odile' });
-    await open({ narrative: N, event: GONE_E, location: GONE_L });
-    expect(card().getAttribute('data-card-slot')).toBe('event');
-    typeIn('name', 'The Flood');
+    await put('event', E);
+    await open({ narrative: N, event: E, location: null });
+    expect(card().getAttribute('data-card-slot')).toBe('location');
+    typeIn('name', 'The Quay');
     const form = card();
     form.requestSubmit();
     form.requestSubmit();
     await settle();
-    const events = (await store.listElements()).filter(e => e.type === 'event');
-    expect(events.map(e => e.name)).toEqual(['The Flood']);
-    expect((await disk(N)).events).toEqual([events[0].id]);
-    expect((await disk(events[0].id)).characters).toBeUndefined();
+    const made = (await store.listElements()).filter(e => e.type === 'location');
+    expect(made.map(e => e.name)).toEqual(['The Quay']);
+    expect((await disk(E)).locations).toEqual([made[0].id]);
     expect(metaWrites).toBe(1);
+    // A five stays a five: its mark has no `character`.
+    expect(((await store.readWorldMeta()) as unknown as Record<string, unknown>).x_strand).toEqual({ narrative: N, event: E, location: made[0].id });
     expect(said()).toBe('');
-  });
-
-  it('Still at pressed twice before the first lands: one write', async () => {
-    await put('narrative', N, { events: [E], protagonist: C });
-    await put('event', E, { locations: [L] });
-    await put('location', L, { name: 'The Quay' });
-    await put('character', C);
-    await open({ narrative: N, event: E, location: L });
-    const same = card().querySelector<HTMLButtonElement>('[data-act="same"]')!;
-    expect(same.textContent).toBe('Still at The Quay');
-    let writes = 0;
-    const update = store.updateElementWith.bind(store);
-    store.updateElementWith = async (id, mutate) => update(id, ex => { const p = mutate(ex); if (p) writes++; return p; });
-    same.click();
-    same.click();
-    await settle();
-    expect(writes).toBe(1);
-    expect((await disk(C)).location).toBe(L);
-    expect(said()).toBe('');
-  });
-
-  it('the Now card answers its question both ways: Still at, then "Or somewhere else:" before the form', async () => {
-    await put('narrative', N, { events: [E], protagonist: C });
-    await put('event', E, { locations: [L] });
-    await put('location', L, { name: 'The Quay' });
-    await put('character', C);
-    await open({ narrative: N, event: E, location: L });
-    const kids = [...card().children];
-    const same = kids.findIndex(k => k.querySelector('[data-act="same"]'));
-    const other = kids.findIndex(k => k.getAttribute('data-role') === 'strand-card-else');
-    const name = kids.findIndex(k => k.querySelector('[data-field="name"]'));
-    expect(kids[other].textContent).toBe('Or somewhere else:');
-    expect(same).toBeLessThan(other);
-    expect(other).toBeLessThan(name);
-  });
-
-  it('the Now card with no place to be still at asks only where: no "Or somewhere else:"', async () => {
-    await put('narrative', N, { events: [E], protagonist: C });
-    await put('event', E, {});
-    await put('character', C);
-    await open({ narrative: N, event: E, location: GONE_L });
-    // Where it happened skipped: the Now card asks only where they are.
-    expect(card().getAttribute('data-card-slot')).toBe('location');
-    card().querySelector<HTMLButtonElement>('[data-strand-key="card:location:skip"]')!.click();
-    expect(card().getAttribute('data-card-slot')).toBe('now');
-    expect(title()).toBe('Where is character 01 now?');
-    expect(card().querySelector('[data-act="same"]')).toBeNull();
-    expect(card().querySelector('[data-role="strand-card-else"]')).toBeNull();
   });
 
   it('Use another\'s promise pressed twice: one write, and never "changed meanwhile"', async () => {
@@ -186,7 +140,7 @@ describe('the page\'s press twice writes once (C1)', () => {
     vi.spyOn(toastManager, 'show').mockImplementation(() => {});
     vi.spyOn(toastManager, 'success').mockImplementation(() => {});
     const n2 = getState().data.elements.find(e => e.id === N2)!;
-    const drawn = { worldId: W, narrative: N, event: GONE_E, location: GONE_L };
+    const drawn = { mark: strandMarkKey(getState().active!.meta), five: { character: null, location: null } };
     await Promise.all([makeThisTheStrand(n2, W, drawn), makeThisTheStrand(n2, W, drawn)]);
     expect(metaWrites).toBe(1);
     expect(info).not.toHaveBeenCalled();
@@ -196,19 +150,20 @@ describe('the page\'s press twice writes once (C1)', () => {
 
 describe('a write starting holds the whole panel (D1)', () => {
   it('every act disabled and every field read-only before the first await; what was typed kept, nothing "changed meanwhile"', async () => {
-    await put('narrative', N, { events: [], protagonist: C });
+    await put('narrative', N, { events: [E], protagonist: C });
     await put('character', C, { name: 'Odile' });
     await put('event', E, { name: 'The Fire' });
-    await open({ narrative: N, event: GONE_E, location: GONE_L });
-    expect(card().getAttribute('data-card-slot')).toBe('event');
-    typeIn('name', 'The Flood');
-    // The story's link waits until let go.
+    await put('location', L, { name: 'The Quay' });
+    await open({ narrative: N, event: E, location: null });
+    expect(card().getAttribute('data-card-slot')).toBe('location');
+    typeIn('name', 'The Weir');
+    // The Event's link waits until let go.
     let release!: () => void;
     const gate = new Promise<void>(r => { release = r; });
     const update = store.updateElementWith.bind(store);
     store.updateElementWith = async (id, mutate) => { await gate; return update(id, mutate); };
     card().querySelector<HTMLButtonElement>('[data-act="pick"]')!.click();
-    pickIn(card(), 'The Fire');
+    pickIn(card(), 'The Quay');
     // At once, before any await: the panel is still for this press alone.
     const acts = [...host.querySelectorAll<HTMLButtonElement>('[data-act]')];
     expect(acts.length).toBeGreaterThan(0);
@@ -219,21 +174,21 @@ describe('a write starting holds the whole panel (D1)', () => {
     expect([...host.querySelectorAll<HTMLButtonElement>('[data-act]')].every(b => b.disabled)).toBe(true);
     release();
     await settle();
-    expect((await disk(N)).events).toEqual([E]);
-    expect((await store.listElements()).filter(e => e.type === 'event').map(e => e.name)).toEqual(['The Fire']);
-    expect((await disk(E)).characters).toBeUndefined();
+    expect((await disk(E)).locations).toEqual([L]);
+    expect((await store.listElements()).filter(e => e.type === 'location').map(e => e.name)).toEqual(['The Quay']);
     expect(said()).toBe('');
     expect([...host.querySelectorAll<HTMLButtonElement>('[data-act]')].some(b => b.disabled)).toBe(false);
   });
 
-  // W5 (1.121.2): the Event just made is pickable before the strand names it; a Pick drawn for it on a
+  // W5 (1.121.2): the Location just made is pickable before the strand names it; a Pick drawn for it on a
   // redraw while the write runs made the card a line taller for those frames, moving the boxes below.
   it('a card redrawn while its own write runs offers Pick only as it did when pressed', async () => {
-    await put('narrative', N, { events: [], protagonist: C });
+    await put('narrative', N, { events: [E], protagonist: C });
     await put('character', C, { name: 'Odile' });
-    await open({ narrative: N, event: GONE_E, location: GONE_L });
+    await put('event', E, { name: 'The Fire' });
+    await open({ narrative: N, event: E, location: null });
     expect(card().querySelector('[data-act="pick"]')).toBeNull();
-    typeIn('name', 'The Flood');
+    typeIn('name', 'The Weir');
     // The mark's write waits, the Event already made: Home redraws from the store meanwhile.
     let release!: () => void;
     const gate = new Promise<void>(r => { release = r; });
@@ -242,17 +197,17 @@ describe('a write starting holds the whole panel (D1)', () => {
     card().requestSubmit();
     await settle();
     patchSlice('data', { elements: await store.listElements(), loading: false } as never);
-    expect((await store.listElements()).some(e => e.name === 'The Flood')).toBe(true);
+    expect((await store.listElements()).some(e => e.name === 'The Weir')).toBe(true);
     draw();
-    expect(card().getAttribute('data-card-slot')).toBe('event');
+    expect(card().getAttribute('data-card-slot')).toBe('location');
     expect(card().querySelector('[data-act="pick"]')).toBeNull();
     release();
     await settle();
-    expect(card().getAttribute('data-card-slot')).toBe('location');
+    expect(host.querySelector('[data-role="strand-whole"]')).not.toBeNull();
   });
 });
 
-describe('W2 (1.122.0): no card puts the main character into the strand\'s Event, in either order', () => {
+describe('W2 (1.122.0): no card puts the main character into a five\'s Event', () => {
   /** Every element id an update reached, in order. */
   function updatesSeen(): string[] {
     const seen: string[] = [];
@@ -267,13 +222,6 @@ describe('W2 (1.122.0): no card puts the main character into the strand\'s Event
     await open({ narrative: N, event: E, location: L });
     expect(card().getAttribute('data-card-slot')).toBe('character');
   }
-  async function storyWithHero(): Promise<void> {
-    await put('narrative', N, { events: [], name: 'The Ferry', protagonist: C });
-    await put('character', C, { name: 'Odile' });
-    await open({ narrative: N, event: GONE_E, location: GONE_L });
-    expect(card().getAttribute('data-card-slot')).toBe('event');
-  }
-
   it('the Character card\'s Create after its event: the story names them, the Event untouched; its Born written; the card\'s memory cleared', async () => {
     await storyWithEvent({ characters: [{ id: D, name: 'Ana' }] });
     expect(title()).toBe('Who is the story about?');
@@ -290,7 +238,9 @@ describe('W2 (1.122.0): no card puts the main character into the strand\'s Event
     expect(seen).not.toContain(E);
     expect(await disk(odile.id)).toMatchObject({ description: 'A cartographer.', birth_date: 1119 });
     expect(said()).toBe('');
-    expect(card().getAttribute('data-card-slot')).toBe('now');
+    // Its Character and one Location: whole, and where they are now is not asked (1.144.0).
+    expect(card()).toBeNull();
+    expect(host.querySelector('[data-role="strand-whole"]')).not.toBeNull();
     expect(draftOf(W, 'character')).toEqual({ name: '', text: '', when: '' });
   });
 
@@ -306,35 +256,6 @@ describe('W2 (1.122.0): no card puts the main character into the strand\'s Event
     expect((await disk(E)).characters).toBeUndefined();
     expect(seen).not.toContain(E);
     expect((await disk(C)).birth_date).toBeUndefined();
-  });
-
-  it('the Event card\'s Create with a main character: the story lists the Event, which lists no one', async () => {
-    await storyWithHero();
-    expect(title()).toBe('What happens in The Ferry?');
-    const seen = updatesSeen();
-    typeIn('name', 'The Flood');
-    card().requestSubmit();
-    await settle();
-    const flood = (await store.listElements()).find(e => e.name === 'The Flood')!;
-    expect((await disk(N)).events).toEqual([flood.id]);
-    expect((await disk(flood.id)).characters).toBeUndefined();
-    expect(seen).not.toContain(flood.id);
-    expect(((await store.readWorldMeta()) as unknown as Record<string, { event: string }>).x_strand.event).toBe(flood.id);
-    expect(said()).toBe('');
-    expect(card().getAttribute('data-card-slot')).toBe('location');
-  });
-
-  it('the Event card\'s Pick: the story lists it, the Event untouched', async () => {
-    await put('event', E, { name: 'The night crossing', characters: [] });
-    await storyWithHero();
-    const seen = updatesSeen();
-    card().querySelector<HTMLButtonElement>('[data-act="pick"]')!.click();
-    pickIn(card(), 'The night crossing');
-    await settle();
-    expect((await disk(N)).events).toEqual([E]);
-    expect((await disk(E)).characters).toEqual([]);
-    expect(seen).not.toContain(E);
-    expect(said()).toBe('');
   });
 
   it('a refused Make keeps what was typed, and the focus asked for the card\'s Name', async () => {
@@ -404,11 +325,6 @@ describe('G9: Born and Founded on the cards', () => {
     expect(card().querySelector('[data-role="strand-when-reading"]')).not.toBeNull();
   });
 
-  it('the story\'s card asks no date', async () => {
-    await open(null);
-    expect(card().getAttribute('data-card-slot')).toBe('narrative');
-    expect(card().querySelector('[data-field="when"]')).toBeNull();
-  });
 });
 
 describe('a Make refused after its create (C14)', () => {
@@ -595,12 +511,12 @@ describe('the page and the bar after a press that did not land (D2)', () => {
   it('the bar redrawn mid-press: the button drawn now is live again after a refusal', async () => {
     await put('narrative', N);
     await put('narrative', N2);
-    await open({ narrative: N, event: GONE_E, location: GONE_L });
+    await open({ narrative: N, event: null, location: null });
     const bar = document.createElement('div');
     document.body.appendChild(bar);
     const n2 = getState().data.elements.find(e => e.id === N2)!;
     bar.appendChild(buildBarStrandOffer(n2, W)!);
-    await store.writeWorldMeta({ x_strand: { narrative: N2, event: GONE_E, location: GONE_L } } as unknown as Partial<WorldMeta>);
+    await store.writeWorldMeta({ x_strand: { narrative: N2, character: null, location: null } } as unknown as Partial<WorldMeta>);
     bar.querySelector<HTMLButtonElement>('[data-action="strand-make"]')!.click();
     // The writing room redraws its bar while the press runs.
     bar.innerHTML = '';

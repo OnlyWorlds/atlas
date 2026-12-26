@@ -1,14 +1,17 @@
 /**
- * The world's strand (schema-dist `profiles/strand.md`): one story, one of its happenings and where it
- * happened, the story's hero and where the hero is now. Pure: the reading, who may write which box, and
+ * The world's strand (schema-dist `profiles/strand.md`), of either form. A strand of three: a story or
+ * something that happened, a Character and a Location, each chosen by a person and named by the mark. The
+ * older strand of five: one story, one of its happenings and where it happened, the story's hero and where
+ * the hero is now. Pure: which form a mark has, the reading, and for a five who may write which box and
  * each box's write as a plan (the element patch and the mark mutation), so the surfaces (Home's Strand
- * tab, Make this the strand, the writing room's frame) only draw and press.
+ * tab, Make this the strand, the writing room's frame) only draw and press. A three's own rules are
+ * `strand-ties.ts`; no strand of five is begun any more (1.144.0).
  *
  * Whether a slot is filled is the SDK's `strandOf` alone, at the owner rung over what this copy holds
  * (as `charterOf` and the Web read it, web-lens.ts), never a decoding of the mark here. The mark itself
  * (`x_strand` on world.json) moves through `strand-mark.ts`.
  */
-import { strandOf, type OwStrand } from '@onlyworlds/sdk';
+import { hasCharacter, strandOf, threeMarkOf, type OwStrand } from './strand-three';
 import type { Element, WorldMeta, WorldRegistryEntry } from './types';
 import { entryIsViewOnly } from './view-only';
 import { mayChange } from './may-change';
@@ -21,6 +24,7 @@ import { canonicalExtValue } from '../sync/world-meta-sync';
 import { STRAND_KEY } from './strand-mark';
 
 export type { OwStrand };
+export type { StrandTie } from './strand-three';
 
 /** A box, in the story's order. */
 export type StrandSlot = 'narrative' | 'event' | 'location' | 'character' | 'now';
@@ -51,17 +55,54 @@ export function strandMarkKey(meta: WorldMeta | null | undefined): string | null
   return canonicalExtValue(storedMark(meta));
 }
 
+/** Which form a stored value has: a strand of three, one of five, or neither. */
+export type StrandForm = 'three' | 'five' | 'none';
+
+/**
+ * The form of a stored mark (the profile's rule: the member `character`, null included, tells a three).
+ * A value that is no mark of either form is `none`: it draws the empty three, and what it holds is never
+ * written over unsaid (`unreadMark`).
+ */
+export function strandForm(mark: unknown): StrandForm {
+  if (threeMarkOf(mark)) return 'three';
+  if (!mark || typeof mark !== 'object' || Array.isArray(mark) || hasCharacter(mark)) return 'none';
+  const m = mark as Record<string, unknown>;
+  const rest = (v: unknown) => v === undefined || v === null || (typeof v === 'string' && v !== '');
+  return typeof m.narrative === 'string' && m.narrative !== '' && rest(m.event) && rest(m.location) ? 'five' : 'none';
+}
+
+/** Something is stored under the key and it is a mark of neither form: a first write says so and asks. */
+export function unreadMark(mark: unknown): boolean {
+  return mark !== undefined && mark !== null && strandForm(mark) === 'none';
+}
+
+/** Is there a strand to show: any slot filled, whichever the world began with. */
+export function strandBegun(s: OwStrand): boolean {
+  return !!(s.narrative || s.event || s.character || s.location);
+}
+
+/** The strand as read is one of three (its answer alone carries `ties`). */
+export function isThree(s: OwStrand): boolean {
+  return s.ties !== undefined;
+}
+
+/** The opener as read: the story, or the Event of a three begun with one. */
+export function openerOf(s: OwStrand): NonNullable<OwStrand['narrative']> | null {
+  return s.narrative ?? (isThree(s) ? s.event : null);
+}
+
 /** The mark's members as plain ids, for picking bodies and planning writes; never a reading. */
-export function memberIds(mark: unknown): { narrative?: string; event?: string; location?: string } {
+export function memberIds(mark: unknown): { narrative?: string; event?: string; location?: string; character?: string } {
   if (!mark || typeof mark !== 'object' || Array.isArray(mark)) return {};
   const m = mark as Record<string, unknown>;
   const s = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
-  return { narrative: s(m.narrative), event: s(m.event), location: s(m.location) };
+  return { narrative: s(m.narrative), event: s(m.event), location: s(m.location), character: s(m.character) };
 }
 
 /**
- * The bodies the answer depends on at the owner rung: the story, the mark's other two ids, the story's
- * `protagonist` and that one's `location` (G19: constant cost, the same answer as the whole world).
+ * The bodies the answer depends on at the owner rung: the mark's own ids and, for a three, its
+ * Character's `location`; for a five the story's `protagonist` and that one's `location` (G19: constant
+ * cost, the same answer as the whole world).
  */
 export function strandBodies(mark: unknown, byId: ReadonlyMap<string, Element>, kept: (id: string) => boolean = () => false): Element[] {
   const ids = memberIds(mark);
@@ -75,7 +116,8 @@ export function strandBodies(mark: unknown, byId: ReadonlyMap<string, Element>, 
   const story = take(ids.narrative);
   take(ids.event);
   take(ids.location);
-  const hero = story ? take((story as Record<string, unknown>).protagonist) : undefined;
+  const hero = strandForm(mark) === 'three' ? take(ids.character)
+    : story ? take((story as Record<string, unknown>).protagonist) : undefined;
   if (hero) take((hero as Record<string, unknown>).location);
   return [...out.values()];
 }
@@ -202,6 +244,7 @@ export function appendId(list: unknown, id: string): unknown[] | null {
   return [...(Array.isArray(list) ? list : []), id];
 }
 
+/** A five's mark. */
 export interface MarkMembers {
   narrative: string;
   event: string | null;
@@ -216,19 +259,6 @@ function startFrom(mark: unknown, strandNow: OwStrand): Partial<MarkMembers> {
   if (!strandNow.narrative) return {};
   const ids = memberIds(mark);
   return { narrative: ids.narrative, event: ids.event ?? null, location: ids.location ?? null };
-}
-
-/**
- * The mark after a story change: the happening kept only when the new story lists it, the place only when
- * the kept happening lists it (G9).
- */
-export function markForStory(mark: unknown, strandNow: OwStrand, storyId: string, byId: ReadonlyMap<string, Element>): MarkMembers {
-  const was = startFrom(mark, strandNow);
-  const story = byId.get(storyId) as Record<string, unknown> | undefined;
-  const event = was.event && listed(story?.events, was.event) ? was.event : null;
-  const ev = event ? (byId.get(event) as Record<string, unknown> | undefined) : undefined;
-  const location = event && was.location && listed(ev?.locations, was.location) ? was.location : null;
-  return { narrative: storyId, event, location };
 }
 
 /** The mark after a happening change: the place kept only when the new happening lists it (G9). */

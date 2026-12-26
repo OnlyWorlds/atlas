@@ -86,14 +86,15 @@ export class DownloadCancelledError extends PlainError {
  * folder: every setting the server holds, its x_ keys and its origin written
  * as served, and both baselines taken, so the next round has nothing to send.
  * A failed read leaves the seed to that first round, as before.
+ * Answers whether the settings were read and written here.
  */
-export async function seedLinkedWorldMeta(folder: FolderStore, adapter: OwApiClient): Promise<void> {
+export async function seedLinkedWorldMeta(folder: FolderStore, adapter: OwApiClient): Promise<boolean> {
   let meta;
   try {
     meta = await adapter.getWorldMeta();
   } catch (err) {
     console.warn('[atlas:link] world settings not read at download; the first sync round brings them', err);
-    return;
+    return false;
   }
   // A disk failure here never costs the download: the first
   // round seeds again over whatever landed, equal values included.
@@ -110,8 +111,10 @@ export async function seedLinkedWorldMeta(folder: FolderStore, adapter: OwApiCli
       meta_ext_baseline: pickExtensionBaseline(rec),
       meta_server_updated_at: meta.updated_at || null,
     }));
+    return true;
   } catch (err) {
     console.warn('[atlas:link] world settings not written at download; the first sync round brings them', err);
+    return false;
   }
 }
 

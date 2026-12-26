@@ -418,8 +418,8 @@ test('the Start-page links: #/start opens straight on a new world\'s Strand; #/b
   await page.fill('input[name="world-name"]', 'From the site');
   await dialog.locator('[data-action="pick"]').click();
   await expect(page.locator('.atlas-world-home')).toBeVisible();
-  // Answered on onlyworlds.com: the world's Home is its strand alone, asking for its story (1.120.0), and no door or card ever drawn.
-  await expect(page.locator('[data-role="home-strand"] [data-role="strand-card"][data-card-slot="narrative"]')).toBeVisible();
+  // Answered on onlyworlds.com: the world's Home is its strand alone, asking for its first element (1.144.0), and no door or card ever drawn.
+  await expect(page.locator('[data-role="home-strand"] [data-role="strand-card"][data-card-slot="opener"]')).toBeVisible();
   await expect(page.locator('[data-role="home-tabs"]')).toHaveCount(0);
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => (window as any).__sawDoors)).toBe(0);

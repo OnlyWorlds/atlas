@@ -1,11 +1,13 @@
 /**
- * Make this the world's strand (the strand profile; Atlas's contract S7): a keeper's offer on a story
- * Narrative's page (under its name, beside the charter's Mark) and in the writing room's sticky bar.
+ * Make this the world's strand (the strand profile; Atlas's contract S7): a keeper's offer on a
+ * Narrative's or an Event's page (under its name, beside the charter's Mark) and, for a Narrative, in the
+ * writing room's sticky bar. It becomes the strand's opener: a three keeps its Character and its Location,
+ * a five becomes a three (1.144.0) and says first what it keeps and what leaves it, before a second press.
  * One predicate with the Strand tab's Pick (`offerable`): never a proposed Narrative, a known-of stub,
  * a room element or a reading aid; a chapter may be the story.
  *
  *   Clear the strand: "Make this the world's strand" ("…instead of <name>" when another story is), one
- *   press writes the story change and says "The world's strand · Open it" (Home on the Strand tab;
+ *   press writes the change and says "The world's strand · Open it" (Home on the Strand tab;
  *   no Open it while the path shows, where Home draws no tab).
  *   Already the strand: the page says "This is the world's strand · Open it · Clear the strand", Not the
  *   strand after a promise line and a second press; the sticky bar shows nothing.
@@ -13,35 +15,48 @@
 
 import type { Element } from '../core/types';
 import { getState } from '../core/state';
-import { isStrandKeeper, memberIds, offerable, storedMark, strandView } from '../core/strand';
+import { elementIndex, isStrandKeeper, isThree, offerable, openerOf, storedMark, strandMarkKey, strandView } from '../core/strand';
+import { drawnForm, fiveToThreeWords, keptFromFive, markPromises, nameIn, threeNameIn } from '../core/strand-ties';
 import { worldIsViewOnly } from '../core/view-only';
 import { pathShowing } from '../core/guide-path';
 import { isKeptHere } from '../sync/sync-attach';
-import { clearStrand, writeStrandSlot, STRAND_MOVED, type StrandDrawn, type StrandWriteResult } from '../ui/strand-write';
+import { clearStrand, STRAND_MOVED, type StrandWriteResult } from '../ui/strand-write';
+import { nextFor, nextFromFive, pressThree } from '../ui/strand-three-write';
+import { StrandChangeModal } from '../ui/strand-change-modal';
 import { toastManager } from '../ui/toast-manager';
 import { openStrandTab } from './home-strand';
-import { slotName, strandWord } from '../core/strand-journey';
+import { strandWord } from '../core/strand-journey';
 import { nameOrUnnamed } from '../core/type-words';
+import { inText } from '../core/bidi';
 
-export type StrandOffer = { kind: 'make'; instead: string | null } | { kind: 'is' };
+/** `lines`: what the press lets go of, said before a second press (none: one press writes). */
+export type StrandOffer = { kind: 'make'; instead: string | null; lines: string[] } | { kind: 'is' };
 
+/** What a press writes against: the whole mark as stored when the offer was drawn, and what a five keeps. */
+export interface OfferDrawn { mark: string | null; five: { character: string | null; location: string | null } | null }
 
-/** What this Narrative's page or bar offers the person here, or null. */
+/** What this Narrative's or Event's page or bar offers the person here, or null. */
 export function strandOfferFor(el: Element, worldId: string): StrandOffer | null {
   const s = getState();
   if (!s.active || s.active.worldId !== worldId || worldIsViewOnly(worldId)) return null;
   const entry = s.registry.worlds.find(w => w.id === worldId);
   // A kept-here copy is outside the key's view: a strand on it would read empty here (C9).
-  if (!isStrandKeeper(entry, s.active.meta) || !offerable(el, 'narrative') || isKeptHere(worldId, el.id)) return null;
+  if (!isStrandKeeper(entry, s.active.meta) || !(offerable(el, 'narrative') || offerable(el, 'event')) || isKeptHere(worldId, el.id)) return null;
   const strand = strandView(s.active.meta, s.data.elements, id => isKeptHere(worldId, id));
-  if (strand.narrative?.id === el.id) return { kind: 'is' };
-  return { kind: 'make', instead: strand.narrative ? slotName('narrative', strand) : null };
+  if (openerOf(strand)?.id === el.id) return { kind: 'is' };
+  const mark = storedMark(s.active.meta);
+  const byId = elementIndex(s.data.elements);
+  const lines = drawnForm(mark, strand) === 'five' ? fiveToThreeWords(strand, mark, el.id, byId)
+    : markPromises(mark, strand, 'opener', { name: nameIn(el, true), type: el.type, id: el.id }, byId, true);
+  return { kind: 'make', instead: threeNameIn(strand, 'opener'), lines };
 }
 
-/** The drawn state a press writes against: the mark's ids as stored now. */
-function drawnNow(worldId: string): StrandDrawn {
-  const ids = memberIds(storedMark(getState().active?.meta));
-  return { worldId, narrative: ids.narrative ?? null, event: ids.event ?? null, location: ids.location ?? null };
+/** The drawn state a press writes against. */
+function drawnNow(worldId: string): OfferDrawn {
+  const s = getState();
+  const strand = strandView(s.active?.meta, s.data.elements, id => isKeptHere(worldId, id));
+  const kept = drawnForm(storedMark(s.active?.meta), strand) === 'five' ? keptFromFive(strand) : null;
+  return { mark: strandMarkKey(s.active?.meta), five: kept && { character: kept.character?.id ?? null, location: kept.location?.id ?? null } };
 }
 
 /**
@@ -87,12 +102,15 @@ function drawAgain(el: Element, worldId: string): void {
   for (const b of document.querySelectorAll<HTMLButtonElement>('.atlas-writing-workspace-strand[data-action="strand-make"]')) b.disabled = false;
 }
 
-/** The press: S4's story change, then the line that says it. */
-export async function makeThisTheStrand(el: Element, worldId: string, drawn: StrandDrawn = drawnNow(worldId)): Promise<StrandWriteResult | 'held'> {
+/** The press: this element the strand's opener, then the line that says it. */
+export async function makeThisTheStrand(el: Element, worldId: string, drawn: OfferDrawn = drawnNow(worldId)): Promise<StrandWriteResult | 'held'> {
   // The offer was drawn before the press, and a page can hold its picture for a press (conv. 146): a
   // copy kept here since then, outside the key's view, is no strand online (C9), so it asks again.
   if (isKeptHere(worldId, el.id)) { drawAgain(el, worldId); return 'nothing'; }
-  const result = await hold(worldId, el, () => writeStrandSlot('narrative', drawn, el.id));
+  const type = el.type === 'event' ? 'event' : 'narrative';
+  const result = await hold(worldId, el, async () => (await pressThree({
+    worldId, mark: drawn.mark, pick: el.id, next: drawn.five ? nextFromFive(type, drawn.five) : nextFor('opener', type),
+  })).result);
   if (result === 'held') return result;
   if (result !== 'wrote') drawAgain(el, worldId);
   else for (const b of document.querySelectorAll<HTMLButtonElement>('[data-action="strand-make"]')) b.disabled = false;
@@ -103,13 +121,25 @@ export async function makeThisTheStrand(el: Element, worldId: string, drawn: Str
   return result;
 }
 
-/** Clear the strand's promise, waiting for its second press: this tab's memory, by element. */
+/** Clear the strand's promise, or a change's, waiting for its second press: this tab's memory, by element. */
 let confirming: string | null = null;
+
+/** A promise's row: its words, the press that keeps it, and Cancel. */
+function promiseBlock(role: string, words: string, go: HTMLElement, cancel: HTMLElement): HTMLElement[] {
+  const promise = document.createElement('p');
+  promise.className = 'atlas-strand-offer-line';
+  promise.dataset.role = role;
+  promise.textContent = words;
+  const row = document.createElement('div');
+  row.className = 'atlas-strand-offer-acts';
+  row.append(go, cancel);
+  return [promise, row];
+}
 
 /** The page's block under the name, or null. */
 export function buildPageStrandOffer(el: Element, worldId: string): HTMLElement | null {
   const offer = strandOfferFor(el, worldId);
-  if (confirming && (!offer || offer.kind !== 'is' || confirming !== el.id)) confirming = null;
+  if (confirming && (!offer || (offer.kind === 'make' && offer.lines.length === 0) || confirming !== el.id)) confirming = null;
   if (!offer) return null;
   const box = document.createElement('div');
   box.className = 'atlas-strand-offer';
@@ -132,8 +162,28 @@ export function buildPageStrandOffer(el: Element, worldId: string): HTMLElement 
     s.textContent = '·';
     return s;
   };
+  /** The block drawn again with the promise open or closed, the focus on `action`. */
+  const again = (open: boolean, action: string): void => {
+    confirming = open ? el.id : null;
+    const next = buildPageStrandOffer(el, worldId);
+    if (box.parentElement && next) { box.replaceWith(next); next.querySelector<HTMLElement>(`[data-action="${action}"]`)?.focus(); }
+  };
   if (offer.kind === 'make') {
     const drawn = drawnNow(worldId);
+    if (offer.lines.length > 0) {
+      if (confirming !== el.id) {
+        box.appendChild(btn(makeLabel(offer), 'strand-make', () => again(true, 'strand-make-confirm'), 'atlas-btn-primary'));
+        return box;
+      }
+      const go = btn(makeLabel(offer), 'strand-make-confirm', () => {
+        if (strandPressing(worldId, el)) return;
+        for (const b of box.querySelectorAll<HTMLButtonElement>('button')) b.disabled = true;
+        confirming = null;
+        void makeThisTheStrand(el, worldId, drawn);
+      }, 'atlas-btn-primary');
+      box.append(...promiseBlock('strand-make-promise', offer.lines.join(' '), go, btn('Cancel', 'strand-make-cancel', () => again(false, 'strand-make'), 'atlas-btn-ghost')));
+      return box;
+    }
     const b = btn(makeLabel(offer), 'strand-make', () => { b.disabled = true; void makeThisTheStrand(el, worldId, drawn); }, 'atlas-btn-primary');
     box.appendChild(b);
     return box;
@@ -149,43 +199,28 @@ export function buildPageStrandOffer(el: Element, worldId: string): HTMLElement 
     line.append(sep(), open);
   }
   if (confirming !== el.id) {
-    line.append(sep(), btn('Clear the strand', 'strand-clear', () => {
-      confirming = el.id;
-      const now = box.parentElement;
-      const next = buildPageStrandOffer(el, worldId);
-      if (now && next) { box.replaceWith(next); next.querySelector<HTMLElement>('[data-action="strand-clear-confirm"]')?.focus(); }
-    }));
+    line.append(sep(), btn('Clear the strand', 'strand-clear', () => again(true, 'strand-clear-confirm')));
     box.appendChild(line);
     return box;
   }
   box.appendChild(line);
-  const promise = document.createElement('p');
-  promise.className = 'atlas-strand-offer-line';
-  promise.dataset.role = 'strand-clear-promise';
-  promise.textContent = `${nameOrUnnamed(el, { start: true, word: strandWord(el.type) })} will no longer be the world's strand, and the world will have none. The story and its links stay as they are.`;
-  box.appendChild(promise);
+  const three = isThree(strandView(getState().active?.meta, getState().data.elements, id => isKeptHere(worldId, id)));
+  const words = `${inText(nameOrUnnamed(el, { start: true, word: strandWord(el.type) }))} will no longer be the world's strand, and the world will have none. ${three ? 'The elements and their links stay.' : 'The story and its links stay as they are.'}`;
   const drawn = drawnNow(worldId);
-  const row = document.createElement('div');
-  row.className = 'atlas-strand-offer-acts';
-  row.append(
+  box.append(...promiseBlock('strand-clear-promise', words,
     btn('Clear the strand', 'strand-clear-confirm', () => {
       if (strandPressing(worldId, el)) return;
-      for (const b of row.querySelectorAll<HTMLButtonElement>('button')) b.disabled = true;
+      for (const b of box.querySelectorAll<HTMLButtonElement>('button')) b.disabled = true;
       confirming = null;
-      void hold(worldId, el, () => clearStrand(drawn)).then(r => {
+      void hold(worldId, el, () => clearStrand(worldId, drawn.mark)).then(r => {
         if (r === 'held' || r === 'wrote') return;
         // Refused or failed: the block is drawn again, Clear the strand and Cancel live (D2).
         drawAgain(el, worldId);
         if (r === 'refused') toastManager.info(STRAND_MOVED);
       });
     }, 'atlas-btn-primary'),
-    btn('Cancel', 'strand-clear-cancel', () => {
-      confirming = null;
-      const next = buildPageStrandOffer(el, worldId);
-      if (next) { box.replaceWith(next); next.querySelector<HTMLElement>('[data-action="strand-clear"]')?.focus(); }
-    }, 'atlas-btn-ghost'),
-  );
-  box.appendChild(row);
+    btn('Cancel', 'strand-clear-cancel', () => again(false, 'strand-clear'), 'atlas-btn-ghost'),
+  ));
   return box;
 }
 
@@ -201,7 +236,12 @@ export function buildBarStrandOffer(el: Element, worldId: string): HTMLElement |
   b.textContent = makeLabel(offer);
   b.title = makeLabel(offer);
   if (strandPressing(worldId, el)) b.disabled = true;
-  b.addEventListener('click', () => { b.disabled = true; void makeThisTheStrand(el, worldId, drawn); });
+  b.addEventListener('click', () => {
+    if (offer.lines.length === 0) { b.disabled = true; void makeThisTheStrand(el, worldId, drawn); return; }
+    void new StrandChangeModal().ask(makeLabel(offer), offer.lines).then(go => {
+      if (go) { b.disabled = true; void makeThisTheStrand(el, worldId, drawn); }
+    });
+  });
   return b;
 }
 

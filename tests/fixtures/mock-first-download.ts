@@ -19,19 +19,19 @@ export async function downloadIntoMemory(
   meta: Partial<WorldMeta>,
   adapter: OwApiClient,
   opts: FirstDownloadOpts = {},
-): Promise<{ dir: FileSystemDirectoryHandle; result: InitialDownloadResult }> {
+): Promise<{ dir: FileSystemDirectoryHandle; result: InitialDownloadResult; settings: boolean }> {
   const scratch = new MockFolderStore();
   await scratch.open(null);
   await scratch.writeWorldMeta(meta);
   const result = await initialDownloadAll(scratch, adapter, opts.onProgress, opts.shouldStop, { stopOnQuota: true });
-  await seedLinkedWorldMeta(scratch, adapter);
+  const settings = await seedLinkedWorldMeta(scratch, adapter);
   await scratch.close();
   if (opts.shouldStop?.() === 'cancel') {
     const { DownloadCancelledError } = await import('../../src/sync/initial-download');
     throw new DownloadCancelledError();
   }
   opts.onProgress?.({ done: 0, total: 0, phase: 'open' });
-  return { dir: { scratch } as unknown as FileSystemDirectoryHandle, result };
+  return { dir: { scratch } as unknown as FileSystemDirectoryHandle, result, settings };
 }
 
 export async function landAndOpen(make: Pick<BrowserMake, 'dir' | 'handle'>, mem: FileSystemDirectoryHandle, store: { open(h: unknown): Promise<void> }): Promise<Landing> {
