@@ -72,6 +72,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'Under Potentials on a phone or tablet they were half the size a finger needs. Where the column is narrow, names wrap and are no longer cut.',
         tags: ['writing'],
       },
+      {
+        id: 'strand-after-a-delete',
+        title: 'A strand that lost one of its elements says what happened',
+        body: "Delete the Character of your first three and make another, and the new one simply takes the place. A strand whose story was deleted is no longer called one Atlas can't read: it says that the story is gone, and names what leaves the strand. And where the strand changed while you were typing, Atlas says that nothing was saved and that your words are still there.",
+        tags: ['home'],
+      },
     ],
   },
   {

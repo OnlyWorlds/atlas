@@ -553,7 +553,8 @@ describe('Make this the world\'s strand (S7)', () => {
     world([el('narrative', N), el('narrative', N2, { name: 'Second' })]);
     expect(strandOfferFor(el('narrative', N), W)).toEqual({ kind: 'make', instead: null, lines: [] });
     world([el('narrative', N, { name: 'First' }), el('narrative', N2)], full);
-    expect(strandOfferFor(el('narrative', N2), W)).toEqual({ kind: 'make', instead: 'First', lines: ["It also names something this copy doesn't hold, and lets go of it."] });
+    // All of this world is here: what the mark names and nobody finds was deleted, and is not said.
+    expect(strandOfferFor(el('narrative', N2), W)).toEqual({ kind: 'make', instead: 'First', lines: [] });
     expect(strandOfferFor(el('narrative', N), W)).toEqual({ kind: 'is' });
   });
 

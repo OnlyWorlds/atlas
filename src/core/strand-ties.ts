@@ -58,9 +58,14 @@ export function drawnForm(mark: unknown, s: OwStrand): 'three' | 'five' {
   return strandForm(mark) === 'five' && s.narrative ? 'five' : 'three';
 }
 
+/** A mark of five whose story isn't here: it can be read, and draws as no strand. */
+function storyGone(mark: unknown, s: OwStrand): boolean {
+  return strandForm(mark) === 'five' && !s.narrative;
+}
+
 /** The mark holds something that draws as no strand here: said, and asked, before a first write takes its place. */
 export function markUnseen(mark: unknown, s: OwStrand): boolean {
-  return unreadMark(mark) || (strandForm(mark) === 'five' && !s.narrative);
+  return unreadMark(mark) || storyGone(mark, s);
 }
 
 export const UNREAD_WORDS = "This world has a strand Atlas can't read. Yours takes its place.";
@@ -332,8 +337,9 @@ const listWords = (xs: readonly string[]): string => (xs.length < 2 ? xs.join(''
  * What a five's change into a three keeps and lets go of, said before the second press. The story it
  * replaces is named by whoever asks; `mark` is the stored one, whose Event or Location may be named and
  * not shown (the story lists it no more, or this copy does not hold it): those leave too, and are said.
+ * `whole`: nothing of the world can lie anywhere but here, so what is not here was deleted, and is not said.
  */
-export function fiveToThreeWords(s: OwStrand, mark: unknown, openerId: string, byId: ReadonlyMap<string, Element>): string[] {
+export function fiveToThreeWords(s: OwStrand, mark: unknown, openerId: string, byId: ReadonlyMap<string, Element>, whole = false): string[] {
   const kept = keptFromFive(s);
   const stay = [kept.character, kept.location].filter((f): f is ThreeFilled => !!f);
   const m = (mark && typeof mark === 'object' ? mark : {}) as Record<string, unknown>;
@@ -350,7 +356,7 @@ export function fiveToThreeWords(s: OwStrand, mark: unknown, openerId: string, b
   const left = listWords([...gone.values()].map((el, i) => nameIn(el, i === 0)));
   if (gone.size === 1) out.push(`${left} stays in the world, but leaves the strand.`);
   else if (gone.size > 1) out.push(`${left} stay in the world, but leave the strand.`);
-  if (unseen) out.push("It also names something this copy doesn't hold, and lets go of it.");
+  if (unseen && !whole) out.push("It also names something this copy doesn't hold, and lets go of it.");
   return out;
 }
 
@@ -385,14 +391,19 @@ export function inPlaceWords(next: string, type: string, old: string): string {
   return `${next} will be the strand's ${typeNameStart(type)} in place of ${old}.`;
 }
 
-/** What a three's mark names for a slot that reads empty here, as the middle of a sentence; null for nothing. */
-export function heldByMark(mark: unknown, s: OwStrand, slot: ThreeSlot, byId: ReadonlyMap<string, Element>): string | null {
+/** The element a three's mark names for a slot that reads empty here. */
+function heldId(mark: unknown, s: OwStrand, slot: ThreeSlot): string | null {
   const m = threeMarkOf(mark);
   if (!m || threeSlot(s, slot)) return null;
-  const id = slot === 'opener' ? m.narrative ?? m.event : m[slot];
+  return (slot === 'opener' ? m.narrative ?? m.event : m[slot]) ?? null;
+}
+
+/** What a three's mark names for a slot that reads empty here, as the middle of a sentence; null for nothing. */
+export function heldByMark(mark: unknown, s: OwStrand, slot: ThreeSlot, byId: ReadonlyMap<string, Element>): string | null {
+  const id = heldId(mark, s, slot);
   if (!id) return null;
   const el = byId.get(id);
-  return el ? nameIn(el) : "an element this copy doesn't hold";
+  return el ? nameIn(el) : "one Atlas can't find here";
 }
 
 /**
@@ -400,17 +411,20 @@ export function heldByMark(mark: unknown, s: OwStrand, slot: ThreeSlot, byId: Re
  * strand unsaid: a stored value nobody can read, the element whose slot is taken (`filledSaid`: the press
  * named it already), one the mark names that does not show here, and a second opener the mark should not have
  * (but for the one that opener is made the strand's own: then it is the story whose place is taken).
+ * In a world that is `whole` here, an element that is not here was deleted: a new one takes its place unsaid.
  */
-export function markPromises(mark: unknown, s: OwStrand, slot: ThreeSlot, next: { name: string; type: string; id?: string }, byId: ReadonlyMap<string, Element>, filledSaid = false): string[] {
-  if (markUnseen(mark, s)) return [UNREAD_WORDS];
+export function markPromises(mark: unknown, s: OwStrand, slot: ThreeSlot, next: { name: string; type: string; id?: string }, byId: ReadonlyMap<string, Element>, filledSaid = false, whole = false): string[] {
+  if (unreadMark(mark)) return [UNREAD_WORDS];
+  if (storyGone(mark, s)) return [whole ? "The strand's story is gone." : "Atlas can't find the strand's story here.", ...fiveToThreeWords(s, mark, next.id ?? '', byId, whole)];
   const out: string[] = [];
   const old = filledSaid ? null : threeNameIn(s, slot);
-  const held = old ?? heldByMark(mark, s, slot, byId);
+  const id = heldId(mark, s, slot);
+  const held = old ?? (id && whole && !byId.has(id) ? null : heldByMark(mark, s, slot, byId));
   if (held) out.push(inPlaceWords(next.name, next.type, held));
   const m = threeMarkOf(mark);
   if (m?.narrative && m.event && !(slot === 'opener' && next.id === m.event)) {
     const el = byId.get(m.event);
-    out.push(`${el ? nameIn(el, true) : "An element this copy doesn't hold"} leaves the strand: it begins with one of the two.`);
+    if (el || !whole) out.push(`${el ? nameIn(el, true) : "One Atlas can't find here"} leaves the strand: it begins with one of the two.`);
   }
   return out;
 }

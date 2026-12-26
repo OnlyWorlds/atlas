@@ -233,7 +233,7 @@ describe('nothing typed, chosen or ticked is lost', () => {
     await store.writeWorldMeta({ x_strand: { narrative: S, character: null, location: L } } as unknown as Partial<WorldMeta>);
     card().requestSubmit();
     await settle();
-    expect(said()).toBe('The strand changed meanwhile.');
+    expect(said()).toBe('The strand changed meanwhile, so nothing was saved. What you typed is still here.');
     expect(card().querySelector<HTMLInputElement>('[data-field="name"]')!.value).toBe('Mara');
     expect(card().querySelector<HTMLTextAreaElement>('[data-field="text"]')!.value).toBe('Kept.');
     expect(ways().map(w => w[0]).join('')).toBe('-x');
@@ -740,6 +740,31 @@ describe('a mark Atlas cannot draw, and a world with none', () => {
     expect(belongs('character')).toBe('How does Mara belong?');
   });
 
+  it('one of the three deleted here: the next one is made at the first press; in a linked world it is asked', async () => {
+    await put('narrative', S, { name: 'The salt winter' });
+    await open({ narrative: S, character: C, location: null });
+    expect(asked()).toBe('character');
+    await create('Odile');
+    expect(promise()).toEqual([]);
+    expect(await mark()).toEqual({ narrative: S, character: (await named('Odile')).id, location: null });
+    await open({ narrative: S, character: C, location: null }, { state: 'api-linked', api: { world_id: 'x', api_key: 'k' } } as never);
+    typeIn('name', 'Wren');
+    card().requestSubmit();
+    expect(promise()).toEqual(["Wren will be the strand's Character in place of one Atlas can't find here."]);
+  });
+
+  it('a five whose story was deleted says so and names what leaves', async () => {
+    await put('event', E, { name: 'The Founding' });
+    await put('location', O, { name: 'Old Quay' });
+    await open({ narrative: S, event: E, location: O });
+    typeIn('name', 'The thaw');
+    card().requestSubmit();
+    expect(promise()).toEqual(["The strand's story is gone.", 'The Founding and Old Quay stay in the world, but leave the strand.']);
+    press('opener:confirm');
+    await settle();
+    expect(await mark()).toEqual({ narrative: (await named('The thaw')).id, character: null, location: null });
+  });
+
   it('the offer names only what is still there: an element gone since the draw, and nothing is written', async () => {
     await put('narrative', S, { name: 'The salt winter' });
     await put('character', C, { name: 'Mara' });
@@ -748,7 +773,7 @@ describe('a mark Atlas cannot draw, and a world with none', () => {
     press('first:make');
     await settle();
     expect(await mark()).toBeUndefined();
-    expect(said()).toBe('The strand changed meanwhile.');
+    expect(said()).toBe('The strand changed meanwhile, so nothing was saved.');
   });
 
   it('a world on OnlyWorlds is offered nothing until a round has finished, and Home does not open on the strand for it', async () => {

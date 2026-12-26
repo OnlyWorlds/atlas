@@ -118,7 +118,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   h.className = 'atlas-home-strand-card-title';
   h.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">${escapeText(ELEMENT_ICONS[type] ?? 'category')}</span><span></span>`;
   h.querySelector('span:last-child')!.textContent = held
-    ? `Use another ${slot === 'opener' ? 'story, or something that happened' : slot === 'character' ? 'Character' : 'Location'} in place of ${threeNameIn(c.strand, slot)}.`
+    ? `Use another ${slot === 'opener' ? 'story or Event' : slot === 'character' ? 'Character' : 'Location'} in place of ${threeNameIn(c.strand, slot)}.`
     : picked ? pickedTitle(type) : threeQuestion(slot, c.strand, top);
   form.appendChild(h);
   const letGo = holdWhileFocused(form, worldId);
@@ -156,7 +156,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     const word = picked ? `Use ${inText(own()!.mid)}` : 'Create';
     const back = picked ? `card:${slot}:use` : `card:${slot}:name`;
     const lines = [
-      ...markPromises(storedMark(c.meta), c.strand, slot, { name: inText(own()!.start), type, id: picked?.id }, c.byId),
+      ...markPromises(storedMark(c.meta), c.strand, slot, { name: inText(own()!.start), type, id: picked?.id }, c.byId, false, c.whole),
       ...linkPromises(changes, names, c),
     ];
     letGo();

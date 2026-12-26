@@ -14,6 +14,7 @@
  */
 
 import { appWords } from './app-words';
+import type { WorldRegistryEntry } from './types';
 
 export interface CopyOf {
   /** The world this is a copy of (`snapshot_of`), when the file says. */
@@ -34,6 +35,14 @@ export function copyOfMeta(meta: unknown): CopyOf | null {
     ...(isId(m.snapshot_of) ? { world_id: m.snapshot_of } : {}),
     ...(isTime(m.snapshot_at) ? { at: m.snapshot_at } : {}),
   };
+}
+
+/**
+ * Is all of this world here, so that an element missing from it was deleted? Not where it is linked, was linked
+ * once, or is a copy of another: there it may lie on OnlyWorlds, hidden from this key or not read yet.
+ */
+export function worldIsWholeHere(entry: WorldRegistryEntry | undefined): boolean {
+  return !!entry && entry.state !== 'api-linked' && !entry.api && !entry.copy_of && !entry.former_api_world_id;
 }
 
 /**

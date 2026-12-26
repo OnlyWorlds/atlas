@@ -20,7 +20,7 @@ import {
 } from '../core/strand-ties';
 import { typeNameStart } from '../core/type-words';
 import { isKnownOf } from '../sync/known-of';
-import { clearStrand, STRAND_MOVED } from '../ui/strand-write';
+import { clearStrand, STRAND_MOVED_UNSAVED } from '../ui/strand-write';
 import { openCreateDoor } from '../ui/create-element-door';
 import { openWebOn } from '../ui/open-web';
 import { toastManager } from '../ui/toast-manager';
@@ -121,7 +121,7 @@ async function clearIt(slot: ThreeSlot, c: StrandContext, opts: StrandPanelOptio
   } finally {
     memory.inFlight.delete(key);
   }
-  memory.said = out === 'refused' ? { worldId: c.worldId, text: STRAND_MOVED } : null;
+  memory.said = out === 'refused' ? { worldId: c.worldId, text: STRAND_MOVED_UNSAVED } : null;
   if (out === 'wrote') { memory.skips.delete(c.worldId); memory.forced = null; memory.tiesOpen = null; }
   memory.askFocus = { worldId: c.worldId, key: out === 'wrote' ? `next:${slot}` : `box:${slot}` };
   redraw();

@@ -270,7 +270,7 @@ test.describe('the Strand tab', () => {
     await put(page, 'narrative', N2, 'The Short Road', { supertype: 'Book' });
     await setMark(page, { narrative: N2, event: GONE_E, location: GONE_L }, false);
     await card(page).locator('[role="option"]', { hasText: 'The Harbour' }).click();
-    await expect(page.locator('[data-role="strand-say"]')).toHaveText('The strand changed meanwhile.');
+    await expect(page.locator('[data-role="strand-say"]')).toHaveText('The strand changed meanwhile, so nothing was saved.');
     expect(await fieldOf(page, E1, 'locations')).toEqual([]);
     expect(await markOnDisk(page)).toEqual({ narrative: N2, event: GONE_E, location: GONE_L });
   });
