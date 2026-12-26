@@ -523,6 +523,15 @@ test('T4: a key, a .env and the folders that are not the world\'s are in no answ
   expect(r.paths).toHaveLength(ELEMENTS.length + 1);
 });
 
+/** When a tab that is not on is pressed next, and when the row has marked it: watched for from now on. */
+const markOf = (at: At, tab: string) => at.w.chrome.evaluate((t) => new Promise<{ from: number; at: number }>((res) => {
+  const el = document.querySelector<HTMLElement>(`#row [data-v="${t}"]`)!;
+  let from = 0;
+  el.addEventListener('click', () => { from = Date.now(); }, { capture: true, once: true });
+  const o = new MutationObserver(() => { if (el.getAttribute('aria-selected') === 'true') { o.disconnect(); requestAnimationFrame(() => res({ from, at: Date.now() })); } });
+  o.observe(el, { attributes: true });
+}), tab);
+
 /**
  * A press, timed on the machine's one clock: the tab marked, and the view drawn under it. The tool's view
  * lies over Atlas's, so a turn is the moment it is shown or hidden, read from outside: over the debugging
@@ -538,13 +547,7 @@ async function timed(at: At, tab: string, view: Page): Promise<{ marked: number;
     requestAnimationFrame(go);
     setTimeout(() => res(all), 2500);
   }));
-  const marked = at.w.chrome.evaluate((t) => new Promise<{ from: number; at: number }>((res) => {
-    const el = document.querySelector<HTMLElement>(`#row [data-v="${t}"]`)!;
-    let from = 0;
-    el.addEventListener('click', () => { from = Date.now(); }, { capture: true, once: true });
-    const o = new MutationObserver(() => { if (el.getAttribute('aria-selected') === 'true') { o.disconnect(); requestAnimationFrame(() => res({ from, at: Date.now() })); } });
-    o.observe(el, { attributes: true });
-  }), tab);
+  const marked = markOf(at, tab);
   await at.press(tab);
   const m = await marked;
   const turn = (await turns).filter((t) => t.shown === (tab !== 'atlas'));
@@ -2532,32 +2535,54 @@ test('a tool is told that its tab goes off before Atlas is asked to save, and th
     (window as any).__owShell.setLeaveFlush(async () => { asked.push(Date.now()); await new Promise((r) => setTimeout(r, 600)); return true; });
   });
   const asked = () => at.w.atlas.evaluate(() => (window as any).__asked as number[]);
-  const rounds: Array<{ off: number; asked: number }> = [];
+  /** How long the shell waited for the page to have heard, at each press so far, and whether it had. */
+  const waits = () => logLines(join(at.w.app.dataDir, 'heard.log'));
+  const rounds: Array<{ marked: number; off: number; asked: number; waited: string }> = [];
   for (let i = 0; i < 6; i++) {
     const from = Date.now();
     await at.press('planted-game');
     await expect.poll(async () => (await wordsOf(game)).at(-1)?.on).toBe(true);
     expect((await wordsOf(game)).at(-1)!.at, 'on after the press').toBeGreaterThanOrEqual(from);
     await sleep(900);
-    const [had, pressed] = [(await asked()).length, Date.now()];
+    const had = (await asked()).length;
+    const mark = markOf(at, 'little-lens');
     await at.press('little-lens');
     await expect.poll(async () => (await asked()).length).toBe(had + 1);
     await expect.poll(async () => (await wordsOf(game)).at(-1)?.on).toBe(false);
-    rounds.push({ off: (await wordsOf(game)).at(-1)!.at - pressed, asked: (await asked()).at(-1)! - pressed });
+    const { from: pressed, at: marked } = await mark;
+    rounds.push({ marked: marked - pressed, off: (await wordsOf(game)).at(-1)!.at - pressed, asked: (await asked()).at(-1)! - pressed, waited: waits().at(-1)! });
     await sleep(900);
   }
-  console.log(`ms after the press, told that its tab is off and Atlas asked to save: ${JSON.stringify(rounds)}`);
+  console.log(`ms after the press: the tab marked, the tool told that it is off, Atlas asked to save; and how long the shell waited: ${JSON.stringify(rounds)}`);
   for (const r of rounds) expect(r.off, JSON.stringify(rounds)).toBeLessThanOrEqual(r.asked);
+  // a page too busy to hear: the tab is marked as ever, the wait ends by itself, and the word is heard once it can be
+  await at.press('planted-game');
+  await expect.poll(async () => (await wordsOf(game)).at(-1)?.on).toBe(true);
+  await sleep(900);
+  const had = (await asked()).length;
+  const mark = markOf(at, 'little-lens');
+  await game.evaluate(() => { setTimeout(() => { const from = Date.now(); while (Date.now() - from < 2500); (window as any).__idle = Date.now(); }); });
+  await at.press('little-lens');
+  await expect.poll(async () => (await asked()).length).toBe(had + 1);
+  await expect.poll(async () => (await wordsOf(game)).at(-1)?.on).toBe(false);
+  const { from: pressed, at: marked } = await mark;
+  const busy = { marked: marked - pressed, asked: (await asked()).at(-1)! - pressed, off: (await wordsOf(game)).at(-1)!.at - pressed, idle: (await game.evaluate(() => (window as any).__idle)) - pressed, waited: waits().at(-1) };
+  console.log(`the same with the tool's page held in a loop: ${JSON.stringify(busy)}`);
+  expect(busy.off, 'the control: it could not hear before').toBeGreaterThanOrEqual(busy.idle);
+  expect(busy.asked, 'waited for, and not for longer than the tenth of a second').toBeLessThan(busy.idle);
+  expect(busy.marked, 'the mark waits for nothing').toBeLessThan(busy.asked);
+  await sleep(900);
   // Atlas's own tab says the same, and a second press on it nothing more
   await at.press('planted-game');
   await expect.poll(async () => (await wordsOf(game)).at(-1)?.on).toBe(true);
   await at.press('atlas');
   await at.press('atlas');
-  await isShown(at, 'atlas');
+  // three views lie here, so the row says which is on
+  await expect.poll(() => tabOf(at)).toBe('atlas');
   await sleep(500);
   const all = await onsOf(game);
   expect(all, 'off and on by turns').toEqual(all.map((_, i) => i % 2 === 1));
-  expect(all.length).toBe(15);
+  expect(all.length).toBe(17);
   // one more callback, set while the tab is off: it hears so; and once more the same: nothing
   const late = await game.evaluate(async () => {
     const heard: boolean[] = (window as any).late = [];
@@ -2642,7 +2667,10 @@ test('closing the app with a tool on: it is told while it can still write to its
   await at.w.app.detach();
   const from = Date.now();
   closeWindowOf(proc.pid!);
+  const asked = Date.now();
   expect(await Promise.race([exited, sleep(15_000).then(() => 'still running')])).toBe(0);
+  const took = Date.now() - asked;
+  expect(took).toBeLessThan(5000);
   const w = await openWindow(at.w.sb, { grant, dataDir, waitService: false, env: WITH_GAME });
   await waitWorld(w.atlas, world, 60_000);
   await expect.poll(async () => (await panelState(w.chrome)).open?.kind, { timeout: 30_000 }).toBe('folder');
@@ -2650,8 +2678,20 @@ test('closing the app with a tool on: it is told while it can still write to its
   console.log(`written at the close, and there at the next start: ${JSON.stringify(kept)}; the close was asked for at ${from}`);
   expect(kept.local?.on, 'its last word was off').toBe(false);
   expect(kept.local!.at).toBeGreaterThanOrEqual(from);
+  // a page that can hear nothing any more: the app waits its second for it, and is gone within the five all the same
+  const hung = await toolPage(w, GAME);
+  const cdp = await hung.context().newCDPSession(hung);
+  void cdp.send('Runtime.evaluate', { expression: 'for (;;) {}' }).catch(() => {});
+  await sleep(500);
   await leaveTools();
-  await w.app.kill();
+  await w.app.detach();
+  closeWindowOf(w.app.pid);
+  const again = Date.now();
+  expect(await Promise.race([w.app.exited, sleep(15_000).then(() => 'still running')])).toBe(0);
+  const tookHung = Date.now() - again;
+  console.log(`the app gone ${took} ms after its close with a tool on, and ${tookHung} ms after with that tool's page held in a loop`);
+  expect(tookHung, 'the control: it was waited for').toBeGreaterThan(500);
+  expect(tookHung).toBeLessThan(5000);
 });
 
 test('G2: from a page with Tangle\'s policy nothing is asked of a web address; a style and a sound of its own work there, and not in Little Lens', async () => {
@@ -2722,15 +2762,23 @@ test('G2: from a page with Tangle\'s policy nothing is asked of a web address; a
   console.log(`G2: ${JSON.stringify(said)}; heard ${JSON.stringify(heard)}; let through by the shell ${JSON.stringify(let_)}`);
   // the control: both addresses hear Atlas's page, which may show a picture from the web
   await takeAnyCertificate(at.w.atlas);
-  await at.w.atlas.evaluate((sites) => Promise.all(sites.map((s) => new Promise<void>((r) => { const i = new Image(); i.onload = i.onerror = () => r(); i.src = s + '/CONTROL.png'; }))), [plain.site, secure.site]);
-  await expect.poll(() => [plain.heard.at(-1)?.url, secure.heard.at(-1)?.url]).toEqual(['/CONTROL.png', '/CONTROL.png']);
+  const control = await at.w.atlas.evaluate((sites) => Promise.all(sites.map((s) => new Promise<string>((r) => {
+    document.addEventListener('securitypolicyviolation', (e) => r(`refused by ${e.effectiveDirective}`));
+    const i = new Image();
+    const from = Date.now();
+    i.onload = i.onerror = (e) => r(`${(e as Event).type} after ${Date.now() - from} ms`);
+    i.src = s + '/CONTROL.png';
+  }))), [plain.site, secure.site]);
+  console.log(`G2, the control, from Atlas's page: ${JSON.stringify(control)}; this process itself hears from ${plain.site}: ${await fetch(plain.site + '/ITSELF').then((r) => r.status, (e) => String(e.cause ?? e))}`);
+  await expect.poll(() => [plain, secure].map((l) => l.heard.some((h) => h.url === '/CONTROL.png')), { message: 'both addresses hear Atlas' }).toEqual([true, true]);
   plain.close();
   secure.close();
   expect(heard, 'no request, and no connection').toEqual({ http: [], https: [], connections: [0, 0] });
   expect(let_, 'nothing let through').toEqual([]);
   for (const [road, came] of Object.entries(said.out)) expect(came, road).toBe('refused');
-  // refused by the policy itself, each kind by its own word, and not only by the browser that finds no address
-  expect(said.refused).toEqual(expect.arrayContaining(['connect-src', 'font-src', 'form-action', 'frame-src', 'img-src', 'media-src', 'script-src-elem', 'style-src-elem']));
+  // refused by the policy itself, each kind by its own word, and not only by the browser that finds no address. A form
+  // says no such word: its navigation is stopped before the policy is asked (`bridge/shut.js`)
+  expect(said.refused).toEqual(expect.arrayContaining(['connect-src', 'font-src', 'frame-src', 'img-src', 'media-src', 'object-src', 'script-src-elem', 'style-src-elem']));
   expect(game.url().startsWith(GAME + '/')).toBe(true);
   expect(logLines(join(at.w.app.dataDir, 'opened.log')), 'nothing opened').toEqual([]);
 
@@ -2792,7 +2840,7 @@ test('with no debugging port open: what a tool\'s hidden view does with its fram
   const press = join(at.w.sb.dir, 'press');
   const log = join(dataDir, 'said.log');
   const old = logLines(log).length;
-  const said = () => logLines(log).slice(old).map((l) => JSON.parse(decodeURIComponent(l.slice(l.indexOf(' ') + 1))) as { at: number; started?: boolean; word?: boolean; beats?: Array<[number, [number, number]]>; visibility?: string });
+  const said = () => logLines(log).slice(old).map((l) => JSON.parse(decodeURIComponent(l.slice(l.indexOf(' ') + 1))) as { at: number; started?: boolean; word?: boolean; beats?: Array<[number, [number, number]]>; seen?: string });
   const app = launchClosed({ dataDir, grant: grant!, env: { ...at.w.sb.env, ...WITH_GAME, OW_DESKTOP_TEST_PRESS: press } });
   try {
     let n = 0;
@@ -2824,11 +2872,20 @@ test('with no debugging port open: what a tool\'s hidden view does with its fram
     // from three seconds after the press: the view is hidden once Atlas's save has ended, a second at most
     const off = spans.map((s) => ({ to: s.to, ...rate(s.left + 3000, s.back - 500) }));
     const words = all.filter((s) => s.word !== undefined).map((s) => ({ on: s.word!, at: s.at }));
-    console.log(`MEASURED with no port: on ${JSON.stringify(on)}; its tab off ${JSON.stringify(off)}; visibility ${JSON.stringify([...new Set(all.map((s) => s.visibility).filter(Boolean))])}`);
+    console.log(`MEASURED with no port: on ${JSON.stringify(on)}; its tab off ${JSON.stringify(off)}`);
+    // what the browser itself tells the page of being hidden, and when
+    const seen = spans.map((s, i) => all.filter((x) => x.seen && x.at >= s.left && x.at < (spans[i + 1]?.left ?? Infinity)).map((x) => `${x.seen} ${x.at >= s.back ? `${x.at - s.back} ms after the press back` : `${x.at - s.left} ms after the press`}`));
+    console.log(`the browser's own word to the page: ${JSON.stringify(seen)}`);
     console.log(`the words of its tab, in ms after the press: ${JSON.stringify(spans.map((s, i) => ({ to: s.to, off: words[i * 2]?.at - s.left, on: words[i * 2 + 1]?.at - s.back })))}`);
     console.log(`second by second: ${JSON.stringify([...beats].map(([s, [f, t]]) => [s - Math.floor(started / 1000), f, t]))}`);
     expect(on.frames, 'the control: frames are counted while it is on').toBeGreaterThan(on.seconds * 5);
     expect(on.timers).toBeGreaterThan(on.seconds * 5);
+    // what is measured is held too: the day a hidden view draws, or its timers run on, this says so
+    for (const s of off) {
+      expect(s.frames, `no frame while it is hidden behind ${s.to}`).toBe(0);
+      expect(s.timers, 'a timer turns, once a second').toBeGreaterThan(s.seconds / 2);
+      expect(s.timers).toBeLessThan(s.seconds * 1.5);
+    }
     expect(words.map((w) => w.on)).toEqual([false, true, false, true]);
     spans.forEach((s, i) => {
       expect(words[i * 2].at - s.left, `told at the press on ${s.to}`).toBeLessThan(1000);

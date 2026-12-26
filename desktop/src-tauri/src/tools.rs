@@ -226,13 +226,18 @@ pub fn serve(mut b: tauri::Builder<Wry>) -> tauri::Builder<Wry> {
 /// port open, which would change what is measured.
 #[cfg(feature = "test-build")]
 fn said(t: &Tool, asked: &tauri::http::Uri) {
-    use std::io::Write;
     if t.id != GAME_OF_THE_SUITE || asked.path() != "/said" {
         return;
     }
     let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(boot().data_dir.join("said.log")) {
-        let _ = writeln!(f, "{ms} {}", asked.query().unwrap_or(""));
+    test_line("said.log", &format!("{ms} {}", asked.query().unwrap_or("")));
+}
+/// The test build: a line more in a log of the data folder.
+#[cfg(feature = "test-build")]
+fn test_line(log: &str, line: &str) {
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(boot().data_dir.join(log)) {
+        let _ = writeln!(f, "{line}");
     }
 }
 
@@ -539,7 +544,11 @@ async fn wrote(app: &AppHandle, press: u64, nth: u32, until: Instant) -> Option<
 /// the wait is said beside the tabs until it ends, and followed by a second look. One that fails is said there
 /// too, and asked for again until it lands or another press comes; the tool then looks.
 async fn save(app: AppHandle, t: &'static Tool, press: u64, until: Instant, left: Heard) {
+    #[cfg(feature = "test-build")]
+    let from = Instant::now();
     left.within(HEARD_AT_A_PRESS).await;
+    #[cfg(feature = "test-build")]
+    test_line("heard.log", &format!("{} ms, {}", from.elapsed().as_millis(), if left.is() { "heard" } else { "not heard" }));
     let Some(mut landed) = wrote(&app, press, 0, until).await else { return };
     let late = Instant::now() > until;
     if let Some(s) = core(&app).save.as_mut().filter(|s| s.press == press) {

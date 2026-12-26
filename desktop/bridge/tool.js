@@ -52,8 +52,8 @@
   const LOOK_AFTER = [2_000, 8_000, HELD_MS + 1_000];
   /** The answer being looked at again: once each, so that nothing which stays held keeps the disk busy. */
   let missing = { key: null, timer: 0 };
-  /** Whether this tool's tab is on, by the shell's word: a hidden view is told nothing by the browser (`visibilityState`
-   *  stays `visible` in WebView2), so its own timers would go on reading. */
+  /** Whether this tool's tab is on, by the shell's word: its timers go on in a hidden view, once a second, and would
+   *  go on reading. (`visibilityState` says it too, but never while a debugging port is open.) */
   let on = true;
   const lookLater = (a) => {
     const key = a.state === 'unreadable' || !whole(a) ? keyOf(a) : null;

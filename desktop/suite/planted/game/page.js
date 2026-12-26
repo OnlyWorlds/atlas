@@ -18,10 +18,11 @@ const sayBeats = () => {
   const now = second();
   const over = [...beats].filter(([s]) => s >= from && s < now);
   from = now;
-  if (over.length) say({ beats: over, visibility: document.visibilityState });
+  if (over.length) say({ beats: over });
 };
 const frame = () => { count(0); requestAnimationFrame(frame); };
 requestAnimationFrame(frame);
+document.addEventListener('visibilitychange', () => say({ seen: document.visibilityState }));
 setInterval(() => { count(1); if (second() > from) sayBeats(); }, 100);
 
 // ---- its own store: what the last word found time to write ----
