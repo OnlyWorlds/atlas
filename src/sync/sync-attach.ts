@@ -1176,8 +1176,9 @@ const readWhole = new Set<string>();
 async function noteWorldRead(entry: WorldRegistryEntry, phase: 'push' | 'pull' | 'sync', result: SyncResult, live: () => boolean): Promise<void> {
   const key = answeredKey(entry);
   if (phase === 'push' || readWhole.has(key) || result.auth_blocked || result.transient_blocked) return;
-  // A file held by another program stops the walk where it stands: the rest is still to come.
-  if (result.failures.some(f => f.source === 'disk')) return;
+  // A file held by another program stops the walk where it stands: the rest is still to come. And the world's own
+  // settings, its strand among them, are a read of their own, which can fail while the elements come down.
+  if (result.failures.some(f => f.source === 'disk' || f.type === 'world')) return;
   await Promise.all([refreshElementsCache(), refreshMetaCache()]);
   if (!live()) return;
   readWhole.add(key);

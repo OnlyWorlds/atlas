@@ -119,6 +119,41 @@ describe('the strand over the wire', () => {
     expect(offered()).toBeNull();
   });
 
+  // The last read of the code, S1: a pull can end as any other though a part of the world was not read.
+  const held = () => Object.assign(new Error('held by another program'), { name: 'NoModificationAllowedError' });
+  const once = <T extends object>(on: T, method: keyof T, err: () => Error): (() => boolean) => {
+    const real = (on[method] as unknown as (...a: unknown[]) => Promise<unknown>).bind(on);
+    let thrown = false;
+    (on as Record<keyof T, unknown>)[method] = async (...a: unknown[]) => { if (!thrown) { thrown = true; throw err(); } return real(...a); };
+    return () => thrown;
+  };
+  const PARTS: Array<[string, () => () => boolean]> = [
+    ['its settings, a server error', () => once(client, 'getWorldMeta', () => Object.assign(new Error('server error'), { status: 500 }))],
+    ['its settings, world.json held by another program', () => once(folder, 'writeWorldMeta', held)],
+    ['an element, its file held by another program', () => once(folder, 'applyServerRecord', held)],
+  ];
+  for (const [what, breakIt] of PARTS) {
+    it(`a pull that could not read or keep ${what}, is no reading of the world; the next one is`, async () => {
+      const engine = attachSyncEngine(entryNow(), folder)!;
+      await settle();
+      await settle();
+      __resetAnsweredAtForTests();
+      await client.createElement('narrative', { id: N, name: 'The Long Road' });
+      client.__server_mutate_world_meta({ x_strand: { narrative: N, character: null, location: null } } as never);
+      const thrown = breakIt();
+      const result = await engine.pullNow();
+      await settle();
+      await settle();
+      expect(thrown()).toBe(true);
+      // It ended as an ordinary round does: only its failures say what is missing.
+      expect(result.auth_blocked || result.transient_blocked).toBeFalsy();
+      expect(engine.getState().kind).toBe('idle');
+      expect(worldWasRead('w1')).toBe(false);
+      await engine.pullNow();
+      await vi.waitFor(() => expect(worldWasRead('w1')).toBe(true));
+    });
+  }
+
   it('a mark pulled from onlyworlds.com reaches world.json and the open world\'s mirror, and reads as the strand', async () => {
     await client.createElement('narrative', { id: N, name: 'The Long Road', events: [E] });
     await client.createElement('event', { id: E, name: 'The Fire' });
