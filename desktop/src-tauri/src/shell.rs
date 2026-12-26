@@ -1085,6 +1085,12 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
     if !close && for_terminate {
         crate::menu_mac::reply_terminate(false);
     }
+    // The tool that is on has its second to hear while this gate still runs: a second X in it is then
+    // ignored, and a Restart counts as Later. Freed first, either would start a gate whose exit could
+    // cut an update's install short.
+    if close {
+        crate::tools::left(app);
+    }
     // Off Windows a gate that passed stays running into what follows it, the install of an update
     // and the app's end (NIT-2): a quit in between starts no second gate whose exit would cut the
     // install short (macOS's `terminate:` reads it, `menu_mac.rs`). `gate_answered` frees it when
@@ -1124,16 +1130,12 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
             gate_log(waited_close_line(took));
             return;
         }
-        if close {
-            crate::tools::left(app);
-        }
         crate::update::gate_answered(app, close, outcome);
         // the app goes on: the gate held, or there was nothing to install, or it was not installed
         crate::tools::stays(app, gen);
         return;
     }
     if close {
-        crate::tools::left(app);
         gate.allowed.store(true, Ordering::SeqCst);
         app.state::<Fs>().abandon_all();
         // an update put off with Later installs now, and the app stays closed (P19)

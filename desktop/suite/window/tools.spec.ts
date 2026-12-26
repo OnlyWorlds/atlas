@@ -2555,6 +2555,7 @@ test('a tool is told that its tab goes off before Atlas is asked to save, and th
   }
   console.log(`ms after the press: the tab marked, the tool told that it is off, Atlas asked to save; and how long the shell waited: ${JSON.stringify(rounds)}`);
   for (const r of rounds) expect(r.off, JSON.stringify(rounds)).toBeLessThanOrEqual(r.asked);
+  for (const r of rounds) expect(r.waited, 'the shell waited until the page had heard').toMatch(/^\d+ ms, heard$/);
   // a page too busy to hear: the tab is marked as ever, the wait ends by itself, and the word is heard once it can be
   await at.press('planted-game');
   await expect.poll(async () => (await wordsOf(game)).at(-1)?.on).toBe(true);
@@ -2571,6 +2572,8 @@ test('a tool is told that its tab goes off before Atlas is asked to save, and th
   expect(busy.off, 'the control: it could not hear before').toBeGreaterThanOrEqual(busy.idle);
   expect(busy.asked, 'waited for, and not for longer than the tenth of a second').toBeLessThan(busy.idle);
   expect(busy.marked, 'the mark waits for nothing').toBeLessThan(busy.asked);
+  expect(busy.waited, 'the shell gave the wait up').toMatch(/^\d+ ms, not heard$/);
+  expect(parseInt(busy.waited!, 10), 'and not before its tenth of a second').toBeGreaterThanOrEqual(95);
   await sleep(900);
   // Atlas's own tab says the same, and a second press on it nothing more
   await at.press('planted-game');
