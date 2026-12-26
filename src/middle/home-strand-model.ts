@@ -213,6 +213,11 @@ export function threeDraftOf(worldId: string, slot: ThreeSlot): ThreeDraft {
   return memory.threeDrafts.get(draftKey(worldId, slot)) ?? EMPTY_DRAFT;
 }
 
+/** Has anybody typed, chosen or ticked anything on this card? */
+export function hasThreeDraft(worldId: string, slot: ThreeSlot): boolean {
+  return memory.threeDrafts.has(draftKey(worldId, slot));
+}
+
 export function keepThreeDraft(worldId: string, slot: ThreeSlot, patch: Partial<ThreeDraft>): void {
   memory.threeDrafts.set(draftKey(worldId, slot), { ...threeDraftOf(worldId, slot), ...patch });
 }
@@ -221,11 +226,15 @@ export function clearThreeDraft(worldId: string, slot: ThreeSlot): void {
   memory.threeDrafts.delete(draftKey(worldId, slot));
 }
 
-/** Start with another of the three: the name and the text come along, the rest waits on its own card. */
+/**
+ * Start with another of the three: the name and the text come along, the rest waits on its own card. A card
+ * that holds a name or a text of its own keeps it, and what would have come along stays where it was typed.
+ */
 export function startWith(worldId: string, from: ThreeSlot, to: ThreeSlot): void {
   const { name, text } = threeDraftOf(worldId, from).values;
-  if (name !== '' || text !== '') {
-    keepThreeDraft(worldId, to, { values: { ...threeDraftOf(worldId, to).values, name, text } });
+  const there = threeDraftOf(worldId, to).values;
+  if ((name !== '' || text !== '') && there.name === '' && there.text === '') {
+    keepThreeDraft(worldId, to, { values: { ...there, name, text } });
     keepThreeDraft(worldId, from, { values: { ...threeDraftOf(worldId, from).values, name: '', text: '' } });
   }
   memory.threeStart.set(worldId, to);

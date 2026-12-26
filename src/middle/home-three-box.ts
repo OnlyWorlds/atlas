@@ -27,7 +27,7 @@ import { toastManager } from '../ui/toast-manager';
 import { bornOrFounded, moreMenu, wholeLink } from './home-strand-box';
 import { buildBoxDoors, type MenuItem } from './home-strand-room';
 import { act, quietPanel, type StrandPanelOptions } from './home-strand-acts';
-import { clearThreeDraft, flightKey, flying, keepThreeDraft, memory, type StrandContext } from './home-strand-model';
+import { flightKey, flying, hasThreeDraft, keepThreeDraft, memory, type StrandContext } from './home-strand-model';
 import { askFor, askRow, idsWith, isKeeper, kindOf, linkPromises, mayTie, namesWith, redrawAfter, runThree, sayThenRun } from './home-three-acts';
 import { tieTicks } from './home-three-card';
 import { openerOf } from '../core/strand';
@@ -183,8 +183,8 @@ export function buildThreeBox(slot: ThreeSlot, c: StrandContext, order: readonly
     items.push({ label: `Use another ${slot === 'opener' ? 'story or Event' : typeNameStart(type)}`, key: `${type}:another`, run: () => {
       memory.said = null;
       memory.ask = null;
-      clearThreeDraft(c.worldId, slot);
-      if (slot === 'opener') keepThreeDraft(c.worldId, slot, { kind: type as OpenerKind });
+      // What was typed here before comes back: only a card nobody touched starts on the kind the box holds.
+      if (slot === 'opener' && !hasThreeDraft(c.worldId, slot)) keepThreeDraft(c.worldId, slot, { kind: type as OpenerKind });
       memory.another = { worldId: c.worldId, slot, id: filled.id };
       memory.askFocus = { worldId: c.worldId, key: `card:${slot}:name` };
       opts.redraw();

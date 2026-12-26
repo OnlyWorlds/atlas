@@ -249,6 +249,59 @@ describe('nothing typed, chosen or ticked is lost', () => {
     expect(q<HTMLInputElement>('[data-kind-choice="event"]')!.checked).toBe(true);
   });
 
+  it('by the way back into a card: Use another after a world switch, and after a pull changed whom the box holds', async () => {
+    await put('narrative', S);
+    await put('character', C, { name: 'Mara' });
+    await put('character', D, { name: 'Odile' });
+    await open({ narrative: S, character: C, location: null });
+    const another = () => q<HTMLButtonElement>('[data-strand-key="character:another"]')!.click();
+    another();
+    typeIn('name', 'Ilse');
+    tick('part');
+    patchSlice('active', { worldId: W2, meta: { id: W2, name: 'W2' } } as never);
+    await refresh();
+    draw();
+    expect(box('character')).not.toBeNull();
+    another();
+    expect(card().querySelector<HTMLInputElement>('[data-field="name"]')!.value).toBe('Ilse');
+    expect(card().querySelector<HTMLInputElement>('[data-tie="part"]')!.checked).toBe(true);
+    await store.writeWorldMeta({ x_strand: { narrative: S, character: D, location: null } } as unknown as Partial<WorldMeta>);
+    await refresh();
+    draw();
+    another();
+    expect(title()).toBe('Use another Character in place of Odile.');
+    expect(card().querySelector<HTMLInputElement>('[data-field="name"]')!.value).toBe('Ilse');
+  });
+
+  it('by Use another on the opener: the kind chosen there before stays, and an untouched card starts on the box\'s own', async () => {
+    await put('event', E);
+    await open({ event: E, character: null, location: null });
+    const another = () => q<HTMLButtonElement>('[data-strand-key="event:another"]')!.click();
+    another();
+    expect(q<HTMLInputElement>('[data-kind-choice="event"]')!.checked).toBe(true);
+    q<HTMLInputElement>('[data-kind-choice="narrative"]')!.click();
+    patchSlice('active', { worldId: W2, meta: { id: W2, name: 'W2' } } as never);
+    await refresh();
+    draw();
+    another();
+    expect(q<HTMLInputElement>('[data-kind-choice="narrative"]')!.checked).toBe(true);
+  });
+
+  it('by another start: a card with a name of its own keeps it, and the other name stays where it was typed', async () => {
+    await put('narrative', S);
+    await open({ narrative: S, character: null, location: null });
+    typeIn('name', 'Mara');
+    // Another tab clears the strand, and the first question is asked again.
+    await store.writeWorldMeta({ x_strand: undefined } as unknown as Partial<WorldMeta>);
+    await refresh();
+    draw();
+    typeIn('name', 'The thaw');
+    press('start:character');
+    expect(card().querySelector<HTMLInputElement>('[data-field="name"]')!.value).toBe('Mara');
+    press('start:opener');
+    expect(card().querySelector<HTMLInputElement>('[data-field="name"]')!.value).toBe('The thaw');
+  });
+
   it('by a mark that moved after the make: the card comes back with the element picked and the ticks as they were', async () => {
     await put('narrative', S);
     await open({ narrative: S, character: null, location: null });
