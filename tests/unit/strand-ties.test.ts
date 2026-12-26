@@ -276,12 +276,28 @@ describe('the mark', () => {
     expect(extraMembers({ hero: 'x' })).toEqual({});
   });
 
+  it('a five whose story is gone is said to be that, and names what leaves; only what no one can read is called unreadable', () => {
+    const five = { narrative: 'gone', event: 'E', location: 'L' };
+    const next = { name: 'The thaw', type: 'narrative' };
+    const at = (whole: boolean, id?: string, ...els: Element[]): string[] => markPromises(five, view(five, ...els), 'opener', { ...next, id }, index(...els), false, whole);
+    expect(at(true, undefined, E, L)).toEqual(["The strand's story is gone.", 'The Founding and Grey Harbour stay in the world, but leave the strand.']);
+    expect(at(false, undefined, E, L)).toEqual(["Atlas can't find the strand's story here.", 'The Founding and Grey Harbour stay in the world, but leave the strand.']);
+    // The one that is picked stays in it, and one that was deleted too is not spoken of.
+    expect(at(true, 'E', E, L)).toEqual(["The strand's story is gone.", 'Grey Harbour stays in the world, but leaves the strand.']);
+    expect(at(true, undefined, E)).toEqual(["The strand's story is gone.", 'The Founding stays in the world, but leaves the strand.']);
+    expect(at(true)).toEqual(["The strand's story is gone."]);
+    expect(markPromises({ hero: 'x' }, EMPTY_STRAND, 'opener', next, index(E, L), false, true)).toEqual([UNREAD_WORDS]);
+  });
+
   it('says whom a new element takes the place of, one the mark names and does not show, and a second opener', () => {
     const next = { name: 'Odile', type: 'character' };
     const full = { narrative: 'S', character: 'C', location: 'L' };
     expect(markPromises(full, view(full, S, C, L), 'character', next, index(S, C, L))).toEqual(["Odile will be the strand's Character in place of Mara."]);
     const gone = { narrative: 'S', character: 'nobody', location: null };
-    expect(markPromises(gone, view(gone, S), 'character', next, index(S))).toEqual(["Odile will be the strand's Character in place of an element this copy doesn't hold."]);
+    expect(markPromises(gone, view(gone, S), 'character', next, index(S))).toEqual(["Odile will be the strand's Character in place of one Atlas can't find here."]);
+    // Where the whole world is here it was deleted, by the person themselves: a new one is made without a word.
+    expect(markPromises(gone, view(gone, S), 'character', next, index(S), false, true)).toEqual([]);
+    expect(markPromises(full, view(full, S, C, L), 'character', next, index(S, C, L), false, true)).toEqual(["Odile will be the strand's Character in place of Mara."]);
     const both = { narrative: 'S', event: 'E', character: null };
     expect(markPromises(both, view(both, S, E), 'character', next, index(S, E))).toEqual(['The Founding leaves the strand: it begins with one of the two.']);
     expect(markPromises(undefined, EMPTY_STRAND, 'character', next, index())).toEqual([]);

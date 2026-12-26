@@ -22,7 +22,7 @@ import { EMPTY_VALUES, SLOT_PHRASE, SLOT_WORD, slotName, strandWord, type CardVa
 import { canonicalExtValue } from '../sync/world-meta-sync';
 import { nameOrUnnamed, ownName, typeName, type Nameable } from '../core/type-words';
 import { GRID_OPEN_ATTR, STRAND_SETTLED, afterPress, gridClosed, watchLeave } from './home-grid-kinds';
-import { makeStrandSlot, writeStrandSlot, STRAND_MOVED, type StrandDrawn, type StrandWriteResult } from '../ui/strand-write';
+import { makeStrandSlot, writeStrandSlot, STRAND_MOVED, STRAND_MOVED_UNSAVED, TYPED_KEPT, type StrandDrawn, type StrandWriteResult } from '../ui/strand-write';
 import { nextFromFive, pressThree } from '../ui/strand-three-write';
 import { clearDraft, draftOf, flightKey, memory, type Opened, type StrandContext } from './home-strand-model';
 
@@ -138,7 +138,7 @@ export function promiseLine(slot: StrandSlot, c: StrandContext, o: Pick<Opened, 
   const next = o.name ?? nameOf((o.pick ? c.byId.get(o.pick) : undefined) ?? { type: SLOT_TYPE[slot] }, { start: true });
   if (slot !== 'narrative') return `${next} will be ${SLOT_PHRASE[slot]} in place of ${holdsWords(slot, c)}.`;
   const line = `${inText(next)} will be ${SLOT_PHRASE[slot]} in place of ${inText(holdsWords(slot, c))}.`;
-  return [line, ...fiveToThreeWords(c.strand, storedMark(c.meta), o.pick ?? '', c.byId)].join(' ');
+  return [line, ...fiveToThreeWords(c.strand, storedMark(c.meta), o.pick ?? '', c.byId, c.whole)].join(' ');
 }
 
 // ---- Buttons and the hold on a write ----
@@ -231,7 +231,7 @@ export async function run(slot: StrandSlot, c: StrandContext, drawn: StrandDrawn
     memory.pickAtPress.delete(key);
   }
   const kept = made && result !== 'wrote' ? ` ${nameOf(made, { start: true })} was made and stays in the world.` : '';
-  if (result === 'refused') memory.said = { worldId: c.worldId, text: `${STRAND_MOVED}${kept}` };
+  if (result === 'refused') memory.said = { worldId: c.worldId, text: kept ? `${STRAND_MOVED}${kept}` : how.name !== undefined ? `${STRAND_MOVED_UNSAVED} ${TYPED_KEPT}` : STRAND_MOVED_UNSAVED };
   else if (kept) memory.said = { worldId: c.worldId, text: kept.trim() };
   // Made and kept after a refusal: the card's name is spent, so a second Make never makes a twin (C14).
   if (made && result !== 'wrote') clearDraft(c.worldId, slot);

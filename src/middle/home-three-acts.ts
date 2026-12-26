@@ -15,7 +15,7 @@ import {
 import { nameOrUnnamed, ownName, typeNameStart } from '../core/type-words';
 import { inText } from '../core/bidi';
 import { pressThree, type ThreePress, type TieChange } from '../ui/strand-three-write';
-import { STRAND_MOVED } from '../ui/strand-write';
+import { STRAND_MOVED, STRAND_MOVED_UNSAVED, TYPED_KEPT } from '../ui/strand-write';
 import { worldWasRead } from '../sync/sync-attach';
 import {
   clearThreeDraft, flightKey, flying, keepThreeDraft, memory, threeDraftOf, type StrandContext, type ThreeAsk,
@@ -180,7 +180,7 @@ export async function runThree(press: Omit<ThreePress, 'worldId' | 'mark'>, how:
   }
   const { result, made, missed } = out;
   const lines: string[] = [];
-  if (result === 'refused' && missed.length === 0) lines.push(STRAND_MOVED);
+  if (result === 'refused' && missed.length === 0) lines.push(...(made ? [STRAND_MOVED] : press.make ? [STRAND_MOVED_UNSAVED, TYPED_KEPT] : [STRAND_MOVED_UNSAVED]));
   if (made && result !== 'wrote') lines.push(`${nameIn(made, true)} was made and stays in the world.`);
   // A tick that did not land and an untick that did not are two things: the second still stands in the world.
   const words = (set: boolean): string => missed.filter(m => m.set === set).map(m => tieLine(m.key, how.names)).join(' ');

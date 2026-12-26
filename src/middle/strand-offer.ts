@@ -15,12 +15,13 @@
 
 import type { Element } from '../core/types';
 import { getState } from '../core/state';
+import { worldIsWholeHere } from '../core/world-copy';
 import { elementIndex, isStrandKeeper, isThree, offerable, openerOf, storedMark, strandMarkKey, strandView } from '../core/strand';
 import { drawnForm, fiveToThreeWords, keptFromFive, markPromises, nameIn, threeNameIn } from '../core/strand-ties';
 import { worldIsViewOnly } from '../core/view-only';
 import { pathShowing } from '../core/guide-path';
 import { isKeptHere } from '../sync/sync-attach';
-import { clearStrand, STRAND_MOVED, type StrandWriteResult } from '../ui/strand-write';
+import { clearStrand, STRAND_MOVED_UNSAVED, type StrandWriteResult } from '../ui/strand-write';
 import { nextFor, nextFromFive, pressThree } from '../ui/strand-three-write';
 import { StrandChangeModal } from '../ui/strand-change-modal';
 import { toastManager } from '../ui/toast-manager';
@@ -46,8 +47,9 @@ export function strandOfferFor(el: Element, worldId: string): StrandOffer | null
   if (openerOf(strand)?.id === el.id) return { kind: 'is' };
   const mark = storedMark(s.active.meta);
   const byId = elementIndex(s.data.elements);
-  const lines = drawnForm(mark, strand) === 'five' ? fiveToThreeWords(strand, mark, el.id, byId)
-    : markPromises(mark, strand, 'opener', { name: nameIn(el, true), type: el.type, id: el.id }, byId, true);
+  const whole = worldIsWholeHere(entry);
+  const lines = drawnForm(mark, strand) === 'five' ? fiveToThreeWords(strand, mark, el.id, byId, whole)
+    : markPromises(mark, strand, 'opener', { name: nameIn(el, true), type: el.type, id: el.id }, byId, true, whole);
   return { kind: 'make', instead: threeNameIn(strand, 'opener'), lines };
 }
 
@@ -114,7 +116,7 @@ export async function makeThisTheStrand(el: Element, worldId: string, drawn: Off
   if (result === 'held') return result;
   if (result !== 'wrote') drawAgain(el, worldId);
   else for (const b of document.querySelectorAll<HTMLButtonElement>('[data-action="strand-make"]')) b.disabled = false;
-  if (result === 'refused') { toastManager.info(STRAND_MOVED); return result; }
+  if (result === 'refused') { toastManager.info(STRAND_MOVED_UNSAVED); return result; }
   if (result !== 'wrote') return result;
   if (pathShowing(worldId)) toastManager.success("The world's strand");
   else toastManager.show("The world's strand", 'success', 6000, { actions: [{ label: 'Open it', run: () => openStrandTab(worldId) }], dedupeKey: 'strand-made' });
@@ -216,7 +218,7 @@ export function buildPageStrandOffer(el: Element, worldId: string): HTMLElement 
         if (r === 'held' || r === 'wrote') return;
         // Refused or failed: the block is drawn again, Clear the strand and Cancel live (D2).
         drawAgain(el, worldId);
-        if (r === 'refused') toastManager.info(STRAND_MOVED);
+        if (r === 'refused') toastManager.info(STRAND_MOVED_UNSAVED);
       });
     }, 'atlas-btn-primary'),
     btn('Cancel', 'strand-clear-cancel', () => again(false, 'strand-clear'), 'atlas-btn-ghost'),
