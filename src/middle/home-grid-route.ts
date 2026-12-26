@@ -132,7 +132,11 @@ export function gapRoute(a: GridCell, b: GridCell, f: Frame, gx: number): Pt[] {
   return [[rightOf(l, f), yl], [gx, yl], [gx, enter], [leftOf(r, f), enter]];
 }
 
-/** Two block squares (both pinned), by the block's rules. */
+/**
+ * Two block squares (both pinned), by the block's rules. A three's block is the first two rows: its opener
+ * straight down to its Character, the Character straight across to its Location, and the opener to the
+ * Location through the gap, so no pair of it takes the bow.
+ */
 export function blockRoute(a: GridCell, b: GridCell, f: Frame): Pt[] {
   const [u, l] = a.row <= b.row ? [a, b] : [b, a];
   if (a.pos === b.pos && l.row - u.row === 1) return verticalMark(u, l, f);

@@ -19,7 +19,7 @@
 
 import { worldGraph } from '@onlyworlds/sdk';
 import type { Element } from '../core/types';
-import { gridOf, strandPinsOf, STRAND_CELL, STRAND_COLS, type Grid, type GridPins } from '../core/home-grid';
+import { gridOf, slotCell, strandPinsOf, STRAND_COLS, type Grid, type GridPins } from '../core/home-grid';
 import { looseIds, MAP_SPACE_TYPES as MAP_SPACE } from '../core/world-links';
 import { drawGrid, geometryFor, gridHeight, withoutPlusLine, type GridGeometry, type PlusSquare } from './home-grid-view';
 import { missingWords, nameOrUnnamed } from '../core/type-words';
@@ -81,7 +81,7 @@ export function gridInput(lore: readonly Element[], all: readonly Element[], pin
   const loose = looseIds(all);
   const memo = new Map<number, Grid>();
   const pinnedNow = strandPinsOf(nodes, pins);
-  const blockRows = Math.max(0, ...[...pinnedNow.values()].map(slot => STRAND_CELL[slot].row + 1));
+  const blockRows = Math.max(0, ...[...pinnedNow.values()].map(slot => slotCell(slot, pins).row + 1));
   return {
     grid: perLine => {
       let g = memo.get(perLine);

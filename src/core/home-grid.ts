@@ -23,7 +23,9 @@
  *   at pos 0 row 0, the event under it, the event's place beside the event,
  *   the main character under the event, where they are now beside them. A
  *   slot draws only when its element is a node of this read; an empty one
- *   keeps its cell. Everything else flows from pos 2 under the rules above.
+ *   keeps its cell. A strand of three (1.144.0) takes the first three of
+ *   those cells instead (`THREE_CELL`): its opener, its Character under it
+ *   and its Location beside the Character. Everything else flows from pos 2 under the rules above.
  *   A pinned square is never held: an edge with a pinned end is a line.
  *
  * Pure: nodes and edges as the SDK's `worldGraph` answers them.
@@ -62,10 +64,18 @@ export interface GridPins {
   character?: string | null;
   now?: string | null;
   same?: boolean | null;
+  /** A strand of three: its own cells, whichever of the three it began with. */
+  three?: boolean;
 }
 
-/** The strand as read (the SDK's `strandOf` shape), as the grid pins it: each slot's id, and whether now is the event's place. */
-export function pinsOf(s: { [K in GridSlot]: { id: string } | null } & { same: boolean | null }): GridPins {
+/**
+ * The strand as read (the SDK's `strandOf` shape), as the grid pins it: each slot's id, and whether now is the
+ * event's place. A three pins the three it names; where its Character is now is no part of its block.
+ */
+export function pinsOf(s: { [K in GridSlot]: { id: string } | null } & { same: boolean | null; ties?: unknown }): GridPins {
+  if (s.ties !== undefined) {
+    return { narrative: s.narrative?.id ?? null, event: s.event?.id ?? null, character: s.character?.id ?? null, location: s.location?.id ?? null, three: true };
+  }
   return {
     narrative: s.narrative?.id ?? null, event: s.event?.id ?? null, location: s.location?.id ?? null,
     character: s.character?.id ?? null, now: s.now?.id ?? null, same: s.same === true,
@@ -80,6 +90,19 @@ export const STRAND_CELL: Record<GridSlot, { pos: number; row: number }> = {
   character: { pos: 0, row: 2 },
   now: { pos: 1, row: 2 },
 };
+
+/** A three's cells: the block's first three. Its opener is a story or an Event, never both. */
+export const THREE_CELL: Record<Exclude<GridSlot, 'now'>, { pos: number; row: number }> = {
+  narrative: { pos: 0, row: 0 },
+  event: { pos: 0, row: 0 },
+  character: { pos: 0, row: 1 },
+  location: { pos: 1, row: 1 },
+};
+
+/** The cell a slot takes in this strand's block. */
+export function slotCell(slot: GridSlot, pins: GridPins | null | undefined): { pos: number; row: number } {
+  return pins?.three && slot !== 'now' ? THREE_CELL[slot] : STRAND_CELL[slot];
+}
 
 /** The columns the strand's block takes on line 0; the rest starts after them. */
 export const STRAND_COLS = 2;
@@ -184,15 +207,15 @@ const byCodePoint = compareCodePoints;
 const HOLDER_RANK: Record<string, number> = { location: 0, zone: 1 };
 
 /**
- * The strand's pinned squares: each filled slot whose element is a node, at its fixed cell. None unless the
- * story itself is a node (a mark with no story drawn is today's grid). An element pins once, at its first
+ * The strand's pinned squares: each filled slot whose element is a node, at its fixed cell. For a five none
+ * unless the story itself is a node (a mark with no story drawn is today's grid); a three may have no opener. An element pins once, at its first
  * slot: where they are now, when it is the event's place, stays at the place's cell.
  */
 export function strandPinsOf(nodes: readonly GridNode[], pins: GridPins | null | undefined): Map<string, GridSlot> {
   const out = new Map<string, GridSlot>();
-  if (!pins?.narrative) return out;
+  if (!pins || (!pins.three && !pins.narrative)) return out;
   const ids = new Set(nodes.map(n => n.id));
-  if (!ids.has(pins.narrative)) return out;
+  if (!pins.three && !ids.has(pins.narrative!)) return out;
   for (const slot of SLOT_ORDER) {
     const id = pins[slot];
     if (!id || !ids.has(id) || out.has(id)) continue;
@@ -275,7 +298,7 @@ export function gridOf(
   // The block: each pinned slot at its own cell; line 0 at least as tall as the block's lowest filled row.
   let blockRows = 0;
   for (const [id, slot] of pinned) {
-    const { pos, row } = STRAND_CELL[slot];
+    const { pos, row } = slotCell(slot, pins);
     cells.push({ id, col: pos, line: 0, pos, row, depth: 0, holder: null, slot });
     blockRows = Math.max(blockRows, row + 1);
   }

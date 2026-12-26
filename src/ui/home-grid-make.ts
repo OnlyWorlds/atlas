@@ -2,8 +2,7 @@
  * The + square's make (the home that grows): a name typed in place, Enter
  * keeps it. The same write the create dialog makes (the store's create, the
  * list refreshed, a push asked for a synced world) and the same gesture
- * reported to the guide. The square stays on Home; the first page's one name
- * (`middle/home-one-person.ts`) opens the page of what it made.
+ * reported to the guide. The square stays on Home.
  */
 
 import type { Element, ElementType } from '../core/types';
@@ -13,16 +12,14 @@ import { requestPushIfLinked } from '../sync/sync-attach';
 import { TEMPORAL_TYPE_FIELDS } from '../visualization/timeline/temporal-fields';
 import { reportGesture } from './guide-note';
 import { worldIsViewOnly } from '../core/view-only';
-import { elementHash, navigate } from '../core/router';
-import { elementPageHeading, focusArrival } from './focus-arrival';
 
 export interface Made { id: string; type: ElementType }
 
 /**
  * Make an element of `type` named `name`; an Event takes `year` in its start field when given. Null when no
- * world is open. `open`: its page opens, before the guide hears of it, so a note lands where the person is.
+ * world is open.
  */
-export async function makeFromSquare(type: ElementType, name: string, year?: number | null, opts: { open?: boolean } = {}): Promise<Made | null> {
+export async function makeFromSquare(type: ElementType, name: string, year?: number | null): Promise<Made | null> {
   const store = getActiveStore();
   const worldId = getState().active?.worldId;
   // A view-only world draws no + square; this is the write's own refusal too.
@@ -37,11 +34,6 @@ export async function makeFromSquare(type: ElementType, name: string, year?: num
   if (!here()) return null;
   patchSlice('data', { elements });
   requestPushIfLinked();
-  if (opts.open) {
-    patchSlice('ui', { ...getState().ui, selectedElementId: el.id });
-    navigate(elementHash(worldId, el.id));
-    focusArrival(elementPageHeading(el.id));
-  }
   reportGesture({ kind: 'created', id: el.id });
   return { id: el.id, type };
 }

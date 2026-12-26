@@ -495,3 +495,41 @@ describe('the hand-over with the block', () => {
     }
   });
 });
+
+describe('a strand of three in the block (1.144.0): its opener, Character and Location in the first three cells', () => {
+  const EDGES = [
+    edge(S, 'protagonist', C), edge(S, 'characters', C), edge(C, 'location', L), edge(C, 'birthplace', L), edge(L, 'founders', C), edge(S, 'locations', L),
+  ];
+  const three = (over: Partial<GridPins> = {}): GridPins => ({ narrative: S, event: null, character: C, location: L, three: true, ...over });
+
+  it('pinsOf reads a three, where its Character is now no part of it', () => {
+    const one = (id: string) => ({ id, name: id });
+    expect(pinsOf({ narrative: null, event: one(E), location: one(L), character: one(C), now: one(N), same: false, ties: [] }))
+      .toEqual({ narrative: null, event: E, character: C, location: L, three: true });
+  });
+
+  it('each at its cell, two rows, the Location where they are now flowing with the rest', () => {
+    const g = gridOf(nodes([S, L, C, N]), [...EDGES, edge(ODILE, 'location', N)], 5, three());
+    expect(at(g, S)).toEqual({ line: 0, pos: 0, row: 0 });
+    expect(at(g, C)).toEqual({ line: 0, pos: 0, row: 1 });
+    expect(at(g, L)).toEqual({ line: 0, pos: 1, row: 1 });
+    expect(at(g, N)).toEqual({ line: 0, pos: 2, row: 0 });
+    expect(g.blockRows).toBe(2);
+  });
+
+  it('begun with an Event, or with no opener yet: the same cells', () => {
+    const e = gridOf(nodes([E, C]), [], 5, three({ narrative: null, event: E, location: null }));
+    expect(at(e, E)).toEqual({ line: 0, pos: 0, row: 0 });
+    expect(at(e, C)).toEqual({ line: 0, pos: 0, row: 1 });
+    const alone = gridOf(nodes([L]), [], 5, three({ narrative: null, character: null }));
+    expect(at(alone, L)).toEqual({ line: 0, pos: 1, row: 1 });
+  });
+
+  for (const w of WIDTHS) {
+    it(`every tie the three can have, and lines from the rest, cross no square and no name at ${w}`, () => {
+      const more = [...EDGES, edge(ODILE, 'location', L), edge(S, 'characters', ODILE, 1), edge(C, 'location', MARSH), edge(THAW, 'characters', C)];
+      expect(crossings(gridOf(nodes([S, L, C]), EDGES, geometryFor(w).perLine, three()), w)).toEqual([]);
+      expect(crossings(gridOf(nodes([S, L, C, ODILE, THAW, MARSH, HEN]), more, geometryFor(w).perLine, three()), w)).toEqual([]);
+    });
+  }
+});

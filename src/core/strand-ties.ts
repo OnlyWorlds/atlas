@@ -198,10 +198,13 @@ export function tieChanges(views: readonly TieView[], touched: TieTicks): Array<
 /** The names in a line: each slot's, for a line's start and for its middle; absent for one still without a name. */
 export type ThreeNames = Partial<Record<ThreeSlot, { start: string; mid: string }>>;
 
+/** The one being made, until its name is typed: it has no name to miss yet. */
+const YET = { character: { start: 'They' }, opener: { start: 'It', mid: 'it' }, location: { start: 'This Location', mid: 'this Location' } } as const;
+
 /** The question over a group of lines: what the Character does in the opener, or how the Location belongs. */
 export function tieQuestion(group: 'do' | 'belong', n: ThreeNames): string {
   if (group === 'do') return n.character ? `What does ${n.character.mid} do in it?` : 'What do they do in it?';
-  return `How does ${n.location?.mid ?? 'this Location'} belong? Tick all that fit.`;
+  return `How does ${n.location?.mid ?? YET.location.mid} belong? Tick all that fit.`;
 }
 
 export const tieGroup = (key: TieKey): 'do' | 'belong' => (key === 'lead' || key === 'part' || key === 'involved' ? 'do' : 'belong');
@@ -215,8 +218,8 @@ export function tieLine(key: TieKey, n: ThreeNames): string {
     case 'involved': return who ? `${who} was involved.` : 'They were involved.';
     case 'here': return who ? `${who} is here now.` : 'They are here now.';
     case 'born': return who ? `${who} was born here.` : 'They were born here.';
-    case 'founded': return `${who ?? 'They'} founded ${n.location?.mid ?? 'this Location'}.`;
-    case 'placed': return `${n.opener?.start ?? 'It'} takes place here.`;
+    case 'founded': return `${who ?? YET.character.start} founded ${n.location?.mid ?? YET.location.mid}.`;
+    case 'placed': return `${n.opener?.start ?? YET.opener.start} takes place here.`;
   }
 }
 
@@ -225,8 +228,8 @@ export const TIE_UNDER: Partial<Record<TieKey, string>> = { lead: 'The story fol
 
 /** A tie as the box it stands on says it: `box` is the later of its two in drawn order. */
 export function tieWords(key: TieKey, box: ThreeSlot, n: ThreeNames): string {
-  const who = n.character?.start ?? 'They';
-  const loc = n.location?.mid ?? 'this Location';
+  const who = n.character?.start ?? YET.character.start;
+  const loc = n.location?.mid ?? YET.location.mid;
   const own = box === 'character';
   switch (key) {
     case 'lead': return own ? 'takes the lead' : `${who} takes the lead`;
@@ -235,12 +238,12 @@ export function tieWords(key: TieKey, box: ThreeSlot, n: ThreeNames): string {
     case 'here': return own ? `is in ${loc} now` : `${who} is here now`;
     case 'born': return own ? `was born in ${loc}` : `${who} was born here`;
     case 'founded': return own ? `founded ${loc}` : `${who} founded it`;
-    case 'placed': return box === 'opener' ? `takes place in ${loc}` : `${n.opener?.start ?? 'It'} takes place here`;
+    case 'placed': return box === 'opener' ? `takes place in ${loc}` : `${n.opener?.start ?? YET.opener.start} takes place here`;
   }
 }
 
 export function otherWordsLine(field: 'antagonist' | 'narrator', box: ThreeSlot, n: ThreeNames): string {
-  return box === 'character' ? `is the ${field}` : `${n.character?.start ?? 'They'} is the ${field}`;
+  return box === 'character' ? `is the ${field}` : `${n.character?.start ?? YET.character.start} is the ${field}`;
 }
 
 /** What a single link's change would replace, in words; null when it replaces nothing. */
@@ -248,9 +251,9 @@ export function replacesWords(view: TieView, n: ThreeNames, byId: ReadonlyMap<st
   if (!view.single || view.raw === null) return null;
   const el = typeof view.raw === 'string' ? byId.get(view.raw) : undefined;
   const old = (start: boolean): string => (el ? nameOrUnnamed(el, { start }) : `${start ? 'An' : 'an'} id that names nothing here`);
-  const who = n.character?.start ?? 'They';
-  const loc = n.location?.start ?? 'This Location';
-  if (view.key === 'lead') return `${old(true)} takes the lead in ${n.opener?.mid ?? 'it'} now. ${who} takes their place.`;
+  const who = n.character?.start ?? YET.character.start;
+  const loc = n.location?.start ?? YET.location.start;
+  if (view.key === 'lead') return `${old(true)} takes the lead in ${n.opener?.mid ?? YET.opener.mid} now. ${who} takes their place.`;
   const was = view.key === 'here' ? (el ? `${who} is in ${old(false)} now.` : `${who} is somewhere this copy doesn't hold.`)
     : el ? `${who} was born in ${old(false)}.` : `${who} was born somewhere this copy doesn't hold.`;
   return `${was} ${loc} takes its place.`;

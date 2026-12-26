@@ -18,7 +18,7 @@
 
 import type { WorldRegistryEntry } from './types';
 import type { StrandSlot } from './strand';
-import { elementIndex, memberIds, storedMark } from './strand';
+import { elementIndex, memberIds, storedMark, strandForm } from './strand';
 import { getState, patchSlice } from './state';
 import { saveRegistry, storedWorldEntry, updateWorldEntry } from '../registry/registry';
 import { pluralize, type WritingLabels, type WritingTier } from '../middle/writing-helpers';
@@ -140,8 +140,8 @@ export function noteStrandLine(worldId: string, list: keyof StrandLines, key: st
 }
 
 /**
- * What was last checked, per world, with what it was checked against (the strand's story and main
- * character then): a room's every redraw asks once, and asks again once the strand names someone else
+ * What was last checked, per world, with what it was checked against (the strand's story and its
+ * Character then: in a three the one the mark names, in a five the story's main character): a room's every redraw asks once, and asks again once the strand names someone else
  * (the code gate's C1: a page opened before it was the main character's is noted when it is opened
  * after it became theirs).
  */
@@ -159,12 +159,14 @@ export function noteStrandOpened(worldId: string, slot: 'narrative' | 'character
   const s = getState();
   // Not yet readable (another world, still loading): asked again on the next draw.
   if (s.active?.worldId !== worldId || s.data.loading) return;
-  const story = memberIds(storedMark(s.active.meta)).narrative ?? '';
-  const hero = slot === 'character' && story ? idOf((elementIndex(s.data.elements).get(story) as unknown as Record<string, unknown> | undefined)?.protagonist) : '';
+  const mark = storedMark(s.active.meta);
+  const story = memberIds(mark).narrative ?? '';
+  // A three names its Character itself, whatever it began with.
+  const hero = slot !== 'character' ? '' : strandForm(mark) === 'three' ? memberIds(mark).character ?? '' : story ? idOf((elementIndex(s.data.elements).get(story) as unknown as Record<string, unknown> | undefined)?.protagonist) : '';
   const seen = `${slot}:${id}:${story}:${hero}`;
   if (lastOpened.get(worldId) === seen) return;
   lastOpened.set(worldId, seen);
-  if (!story || (slot === 'narrative' ? id !== story : hero !== id)) return;
+  if (id !== (slot === 'narrative' ? story : hero)) return;
   queueMicrotask(() => {
     if (getState().active?.worldId === worldId) noteStrandLine(worldId, 'opened', lineKey(slot, id));
   });

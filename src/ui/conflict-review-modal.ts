@@ -25,7 +25,7 @@ import { patchElementsFrom } from '../core/active-store';
 import type { Conflict } from '../core/types';
 import { escapeText } from '../core/dom-utils';
 import { proposalReviewLine } from '../sync/proposal-lines';
-import { memberIds, storedMark } from '../core/strand';
+import { memberIds, storedMark, strandForm } from '../core/strand';
 import { STRAND_KEY } from '../core/strand-mark';
 import { META_FIELD_WORDS } from '../sync/world-meta-sync';
 
@@ -112,7 +112,7 @@ export class ConflictReviewModal extends BaseModal {
         ${keepButtons("Send this copy's setting to OnlyWorlds", "Replace this copy's setting with the one on OnlyWorlds", !this.viewOnly)}
       </div>
     `;
-    // The world's strand (S9): each side's story by name, the server's read once the row is drawn.
+    // The world's strand (S9): each side's elements by name, the server's read once the row is drawn.
     if (field === STRAND_KEY) void this.nameStrandSides(row);
     row.querySelectorAll<HTMLButtonElement>('button[data-action]').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -149,7 +149,7 @@ export class ConflictReviewModal extends BaseModal {
     return row;
   }
 
-  /** The strand's row says which story each side names: here from world.json's mirror, the server's by a read. */
+  /** The strand's row says whom each side names: here from world.json's mirror, the server's by a read. */
   private async nameStrandSides(row: HTMLElement): Promise<void> {
     const line = row.querySelector<HTMLElement>('.atlas-conflict-fields');
     if (!line) return;
@@ -386,12 +386,21 @@ export function metaFieldWord(field: string): string {
   return META_FIELD_WORDS[field] ?? field;
 }
 
-/** The story a strand mark names, by name where this copy holds it. */
+/**
+ * Every element a strand mark names, by name where this copy holds it: a press here replaces the whole mark,
+ * so whoever only one side names is seen before it goes. A stored value of neither form says it is there.
+ */
 export function strandStoryWord(mark: unknown): string {
-  const id = memberIds(mark).narrative;
-  if (!id) return 'no strand';
-  const name = lookupName(id);
-  return name && name.trim() ? name.trim() : 'a story not in this copy';
+  if (mark === undefined || mark === null) return 'no strand';
+  if (strandForm(mark) === 'none') return "a strand Atlas can't read";
+  const m = memberIds(mark);
+  const kinds = [['narrative', 'a story'], ['event', 'an Event'], ['character', 'a Character'], ['location', 'a Location']] as const;
+  return kinds.flatMap(([member, word]) => {
+    const id = m[member];
+    if (!id) return [];
+    const name = lookupName(id);
+    return [name && name.trim() ? name.trim() : `${word} not in this copy`];
+  }).join(', ');
 }
 
 
