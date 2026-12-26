@@ -32,7 +32,7 @@ import { readerLinksOf } from './context-pane-graph';
 import { findOwLinks, namedId, type HeldId } from '../../core/ow-links';
 import { nameOrUnnamed } from '../../core/type-words';
 import { dismissedNameKey, isUntaken, namesUsedIn, takenNames, type TakenNames, type TextName } from '../../core/text-names';
-import { openCreateDoor } from '../../ui/create-element-door';
+import { ElementCreateModal } from '../../ui/element-create-modal';
 import { toastManager } from '../../ui/toast-manager';
 
 export interface ContextListsHandle {
@@ -242,7 +242,7 @@ export function mountContextLists(opts: ContextListsOpts): ContextListsHandle {
   // no element has, then elements linked to the cast or to nearby narratives'
   // casts. Before #24 only the second kind showed,
   // and "No potentials" beside dotted names read as a contradiction.
-  sugHeader.title = 'Elements the text names but does not link yet, names it uses three times or more that no element has, then elements linked to your cast or to nearby parts of the story';
+  sugHeader.title = 'Elements the text names but does not link yet, names it keeps using that no element has, then elements linked to your cast or to nearby parts of the story';
   sugCol.appendChild(sugHeader);
 
   const sugBody = document.createElement('div');
@@ -406,9 +406,11 @@ const MOST_NAMES = 8;
 const takenCache = new WeakMap<readonly Element[], TakenNames>();
 /** The names of the last text read: the pane redraws often, and only a change to the text changes them. */
 let lastRead: { story: string; names: TextName[] } = { story: '', names: [] };
+/** Called after somebody or something as often as not: "Margot comes home" gives Margot no element. */
+const TITLED: ReadonlySet<string> = new Set(['narrative', 'event', 'relation', 'map', 'pin', 'marker']);
 
 /**
- * The names a narrative's text uses three times or more that no element has, by name or alias, and that were not
+ * The names a narrative's text keeps using that no element has, by name or alias, and that were not
  * sent away here (`core/text-names.ts` says what counts as one). `elements` is everything the world holds, the
  * room and what is hidden too: a name somebody has is never said to have no element.
  */
@@ -419,7 +421,9 @@ export function namesWithoutPage(narrative: Element, elements: readonly Element[
   if (lastRead.names.length === 0) return [];
   let taken = takenCache.get(elements);
   if (!taken) {
-    taken = takenNames(elements.flatMap(e => [e.name, ...(Array.isArray(e.atlas_aliases) ? e.atlas_aliases : [])]).filter((n): n is string => typeof n === 'string'));
+    const called = (titled: boolean): string[] => elements.filter(e => TITLED.has(e.type) === titled)
+      .flatMap(e => [e.name, ...(Array.isArray(e.atlas_aliases) ? e.atlas_aliases : [])]).filter((n): n is string => typeof n === 'string');
+    taken = takenNames(called(false), called(true));
     takenCache.set(elements, taken);
   }
   return lastRead.names.filter(n => isUntaken(n.name, taken) && !dismissed.has(dismissedNameKey(n.name))).slice(0, MOST_NAMES);
@@ -450,19 +454,29 @@ function buildNameRow(n: TextName, narrativeId: string): HTMLElement {
     b.addEventListener('click', run);
     wrap.appendChild(b);
   };
-  // The dialog asks what it is. The writer stays in the room, and the new element is the row above, with Link.
+  // The dialog asks what it is, and the writer stays in the room; a Character or a Location is then a row above, with
+  // Link. An answer about this one name, so it doesn't go through the create door (its head says why).
   act('atlas-context-pane-row-link is-quiet', 'create-named', `Create an element named ${n.name}`, 'Create',
-    () => openCreateDoor(toastManager, { initialName: n.name, suppressNavigate: true }));
+    () => new ElementCreateModal(toastManager, { initialName: n.name, suppressNavigate: true }).open());
   act('atlas-context-pane-row-dismiss', 'dismiss-name', `Dismiss ${n.name} as a suggestion for this narrative`, '×',
     () => {
       const back = keepFocusNear(wrap);
       const key = dismissedNameKey(n.name);
       void dismissSuggestion(narrativeId, key).then(gone => {
         // Nothing else brings a name back: no element to find it by.
-        if (gone) toastManager.show(`${n.name} is no longer suggested for this narrative`, 'info', 8000, { actions: [{ label: 'Undo', run: () => { void dismissSuggestion(narrativeId, key, false); } }] });
+        if (gone) toastManager.show(`${n.name} is no longer suggested for this narrative`, 'info', 8000, { actions: [{ label: 'Undo', run: () => { void bringBack(n.name, narrativeId); } }] });
       }).finally(back);
     });
   return wrap;
+}
+
+/** Undo of a name sent away. The message outlives a switch to another world, where there is nothing to bring back: say so. */
+async function bringBack(name: string, narrativeId: string): Promise<void> {
+  if (!getState().data.elements.some(e => e.id === narrativeId)) {
+    toastManager.show(`${name} stays dismissed: its story is not in the world that is open now`, 'info');
+    return;
+  }
+  await dismissSuggestion(narrativeId, dismissedNameKey(name), false);
 }
 
 /**
@@ -543,18 +557,19 @@ async function linkNamed(narrativeId: string, elementId: string, row: HTMLElemen
 async function dismissSuggestion(narrativeId: string, suggestedId: string, away = true): Promise<boolean> {
   const store = getActiveStore();
   if (!store) return false;
-  const state = getState();
-  const narrative = state.data.elements.find(e => e.id === narrativeId);
-  if (!narrative) return false;
-  const existing = (narrative as Element & { atlas_dismissed_suggestions?: string[] }).atlas_dismissed_suggestions;
-  const list = new Set<string>(Array.isArray(existing) ? existing : []);
-  if (list.has(suggestedId) === away) return false;
-  if (away) list.add(suggestedId);
-  else list.delete(suggestedId);
+  let written = false;
   try {
-    await store.updateElement(narrativeId, {
-      atlas_dismissed_suggestions: Array.from(list),
-    } as Partial<Element>);
+    // Read inside the write chain: a second × pressed before the first is written would take the first one's name back.
+    await store.updateElementWith(narrativeId, onDisk => {
+      const kept = (onDisk as Element & { atlas_dismissed_suggestions?: unknown }).atlas_dismissed_suggestions;
+      const list = new Set<string>(Array.isArray(kept) ? kept : []);
+      if (list.has(suggestedId) === away) return null;
+      if (away) list.add(suggestedId);
+      else list.delete(suggestedId);
+      written = true;
+      return { atlas_dismissed_suggestions: Array.from(list) } as Partial<Element>;
+    });
+    if (!written) return false;
     await refreshElementsAfterWrite(store);
     requestPushIfLinked();
     return true;

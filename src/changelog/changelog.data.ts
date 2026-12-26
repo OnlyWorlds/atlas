@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'names-without-an-element',
         title: 'Atlas sees a name you keep writing that has no element yet',
-        body: 'Write Margot three times in a story, and she stands under Potentials beside it with how often you wrote her. Create opens a new element with her name in it and leaves you in the story; × sends the name away for that story, and Undo brings it back. Atlas only counts: no AI reads your text, and nothing in it is changed. In German, where every noun has a capital, it says nothing.',
+        body: 'A name a story keeps using stands under Potentials beside it, with how often you wrote it: Margot, 6 times. Create opens a new element with her name in it and leaves you in the story; × sends the name away for that story, and Undo brings it back. Atlas only counts: no AI reads your text, and nothing in it is changed. So it can miss a name, or take another word for one. German, where every noun has a capital, it leaves alone.',
         tags: ['writing'],
       },
       {

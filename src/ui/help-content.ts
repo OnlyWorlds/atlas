@@ -93,7 +93,7 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
       { mouse: 'find a word with Ctrl+F and link every match to one element; on a chapter or book this reaches every scene inside', touch: 'find a word with the search button over the text, and link every match to one element; on a chapter or book this reaches every scene inside' },
       { mouse: 'create a chapter or scene inside a row with its hover +', touch: 'create a chapter or scene inside a row with its +' },
       'split a long piece into siblings at the cursor',
-      'see under Potentials, beside the story, a name you have written three times or more that no element has: Create makes one, × sends the name away',
+      'see under Potentials, beside the story, a name you keep writing that no element has: Create makes one, × sends the name away',
       "make the story you are writing the world's strand from the bar above it, and keep its Character and its Location in view beside it; an Event can be the world's strand too, from its page",
     ],
   },

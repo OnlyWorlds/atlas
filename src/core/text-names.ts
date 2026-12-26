@@ -2,16 +2,17 @@
  * The names a text uses again and again that no element has: what the writing room's Potentials says of
  * the open story. Counting, no word list and no guess at what a name is: only what the text itself shows.
  *
- * A name here is a run of capitalised words whose own word stands inside sentences (never only at their
- * start), is never written small in the same text, takes no article, and stands on its own at least twice
- * (before punctuation, an 's or a plain verb), written three times or more. That is what tells "Margot"
- * from "Syracusan", "Country Bosses" and the first word of a sentence. A longer form counts for the
- * shorter ("Empress Laseen" for "Laseen").
+ * A name here is a run of capitalised words whose own word stands inside a sentence at least once (never only at
+ * their start), is never written small in the same text, takes no article, and stands on its own at least twice
+ * (before punctuation, an 's or a verb), written three times or more. That is what tells "Margot" from "Syracusan",
+ * "Country Bosses" and the first word of a sentence. A longer form counts for the shorter ("Empress Laseen" for
+ * "Laseen"), once the shorter one is a name by itself.
  *
- * Measured before it was built: twenty novels, 4,000 words of each, 101 names, about five of them wrong.
- * A text that writes every noun with a capital (German) would answer with its nouns, so above
- * {@link MOST_CAPITALS} of the words inside its sentences it answers nothing; a script without capitals
- * answers nothing by itself.
+ * Measured on thirty novels the rule had not seen, 4,000 words of each: 169 names, about nine of them wrong; on 1,000
+ * words of each, 68 and two. Four kinds of those were mended afterwards (New York cut to York, Father, Missis, a
+ * Count), and not counted on new books again.
+ * German writes every noun with a capital and would answer with its nouns, so it is known by its small words and
+ * answers nothing; a script without capitals answers nothing by itself.
  *
  * Linear in the text: one walk, no pattern that can start over.
  */
@@ -26,8 +27,10 @@ export interface TextName {
 
 /** Written fewer times than this, a name is not said. */
 export const LEAST_USES = 3;
-/** The share of capitalised words inside sentences above which capitals say nothing (novels: 2 to 9 in 100, German 18 and more). */
-export const MOST_CAPITALS = 0.12;
+/** The share of capitalised words inside sentences above which capitals say nothing: a text all in Title Case. */
+export const MOST_CAPITALS = 0.5;
+/** The share of {@link GERMAN} words among the small ones above which a text is German (novels: 0.2 to 0.36 there, 0.06 at most in Dutch, French, Spanish, Italian and English). */
+const MOST_GERMAN = 0.12;
 /** Below this many words inside sentences the share is not asked: a few names would pass for a language. */
 const SHARE_FROM = 200;
 /** A longer text than this (characters) is not read: it is read again after every save, and a novel in one piece costs a tenth of a second. */
@@ -37,16 +40,26 @@ const LONGEST_RUN = 6;
 
 const words = (list: string): ReadonlySet<string> => new Set(list.split(' '));
 /** Never a name by themselves, however they are capitalised. */
-const COMMON = words('a an and are as at be been but by for from had has have he her hers his how i if in into is it its just me my no nor not now of off on one or our out over she so some that the their them then there these they this those to too under until up was we were what when where which while who whom why will with yes yet you your all any both each few more most other such only own same than very can could should would may might must here after before again once also still never ever every first last next new old either neither perhaps maybe however though although because since during between through about against above below down back even much many another later soon today tonight tomorrow yesterday mr mrs ms miss dr sir lady lord god ok oh ah well come go let look see say said tell yes hello thank thanks please chapter part act scene book volume monday tuesday wednesday thursday friday saturday sunday january february march april june july august september october november december north south east west');
+const COMMON = words('a an and are as at be been but by for from had has have he her hers his how i if in into is it its just me my no nor not now of off on one or our out over she so some that the their them then there these they this those to too under until up was we were what when where which while who whom why will with yes yet you your all any both each few more most other such only own same than very can could should would may might must here after before again once also still never ever every first last next new old either neither perhaps maybe however though although because since during between through about against above below down back even much many another later soon today tonight tomorrow yesterday mr mrs ms miss dr sir lady lord god ok oh ah well come go let look see say said tell yes hello thank thanks please chapter part act scene book volume monday tuesday wednesday thursday friday saturday sunday january february march april june july august september october november december north south east west st missis father mother papa mamma mama dad mom mum count countess monsignor dieu dios');
+/** Common at the start of a sentence, a part of the name inside one: New York, West Egg. */
+const PART_OF_NAME = words('new old north south east west great');
 /** The kinds an element can be: a world's own notes name them with a capital. */
 const KINDS = words('character creature species family collective institution location object construct ability trait title language law event narrative phenomenon relation map pin marker zone');
 const ARTICLE = words('a an the this that these those some every each no any another my your his her its our their one two three four five six seven eight nine ten first second third');
-const VERB = words('was is had has said says will would could did does went came looked asked answered cried and who whose');
+const VERB = words('was is had has said says will would could should might must did does went came looked asked answered cried and who whose '
+  + 'began bent bit blew broke brought built bought caught chose cut drank drew drove ate fell felt fought found flew forgot froze gave got grew heard held hid hit hung kept knew laid led left lent let lay lost made meant met paid put ran rang read rode rose sang sat saw sent set shook shot shut slept slid spoke spent stood stole struck swam swore swung thought threw told took tore understood woke wept won wore wrote '
+  + 'asks begins brings calls closes comes cries does falls feels finds follows gets gives goes grabs hears holds keeps knows laughs leans leaves lets lies lifts likes looks loves makes moves needs nods opens picks points pulls pushes puts reaches reads runs sees seems shakes shouts shrugs sighs sits sleeps smiles speaks stands stares starts stays steps stops takes talks tells thinks tries turns waits walks wants watches whispers wonders writes');
+/** A plain past tense: what follows a name more often than it follows an adjective. */
+const PAST = /^\p{Ll}{2,}ed$/u;
+/** Words German can hardly do without and its neighbours don't have: it writes every noun with a capital. */
+const GERMAN = words('und das nicht ist ein eine einen einem einer sich auf dem ich auch wie aber wenn oder zu zum zur im von mit für nach bei aus noch nur schon');
 /** May stand inside a name between two capitalised words. */
 const JOINER = words('of the von van de du la le del al el da di der den');
 /** A full stop after one of these ends no sentence. */
 const SHORTENED = words('mr mrs ms dr st prof capt col gen lt rev hon esq');
 
+/** A capital and small letters, once or in parts: Margot, Bo, O'Brien, T'Pol, McGregor, DeVito, Jean-Luc. Not NPCs, IV, USS. */
+const NAME_SHAPE = /^(?:\p{Lu}['’])?(?:\p{Lu}[\p{Ll}\p{M}\p{N}]+)+(?:[-'’](?:\p{Lu}['’])?(?:\p{Lu}?[\p{Ll}\p{M}\p{N}]+)+)*$/u;
 const WORD = /\p{L}(?:[\p{L}\p{M}\p{N}]|['’-](?=\p{L}))*/gu;
 const POSSESSIVE = /['’]s?$/;
 const CONTRACTION = /['’](?:d|ll|ve|re|m|t)$/i;
@@ -57,7 +70,7 @@ const capital = (word: string): boolean => {
   return c.toLowerCase() !== c && c.toUpperCase() === c;
 };
 const wordsOf = (text: string): string[] => text.match(WORD) ?? [];
-const fold = (name: string): string => small(name).replace(/’/g, '\'').trim();
+const fold = (name: string): string => small(name.normalize('NFC')).replace(/’/g, '\'').trim();
 
 interface Token { text: string; base: string; low: string; start: number; end: number; capital: boolean }
 interface Sentence { text: string; tokens: Token[]; heading: boolean }
@@ -94,7 +107,10 @@ function sentencesOf(prose: string): Sentence[] {
     let from = 0;
     for (const m of text.matchAll(/[.!?:;]["'”’)\]]* |--+|[—–]/g)) {
       const end = m.index + m[0].length;
-      if (m[0][0] === '.' && SHORTENED.has(small(text.slice(text.lastIndexOf(' ', m.index) + 1, m.index)))) continue;
+      if (m[0][0] === '.') {
+        const last = text.slice(text.lastIndexOf(' ', m.index) + 1, m.index);
+        if (SHORTENED.has(small(last)) || (/^\p{Lu}$/u.test(last) && last !== 'I')) continue;
+      }
       add(text.slice(from, end), marked);
       from = end;
     }
@@ -109,29 +125,31 @@ function sentencesOf(prose: string): Sentence[] {
   return out;
 }
 
-interface Use { all: number; own: number; article: number; alone: number }
+interface Use { own: number; article: number; alone: number }
 
 /** Every name the text uses {@link LEAST_USES} times or more, whoever they are, most used first. */
 export function namesUsedIn(story: string): TextName[] {
   if (story.length > LONGEST_TEXT) return [];
-  const sentences = sentencesOf(proseOf(story));
+  const sentences = sentencesOf(proseOf(story.normalize('NFC')));
   const written = new Set<string>();
   const inside = new Map<string, number>();
   let within = 0;
   let raised = 0;
+  let german = 0;
+  let lows = 0;
   for (const s of sentences) {
     s.tokens.forEach((t, k) => {
       if (k > 0) { within++; if (t.capital) raised++; }
-      if (!t.capital) { written.add(t.low); return; }
+      if (!t.capital) { written.add(t.low); lows++; if (GERMAN.has(t.low)) german++; return; }
       if (k > 0 && !s.heading && !'"\'“‘('.includes(s.text[t.start - 1])) inside.set(t.low, (inside.get(t.low) ?? 0) + 1);
     });
   }
+  if (lows > 0 && german / lows > MOST_GERMAN) return [];
   if (within >= SHARE_FROM && raised / within > MOST_CAPITALS) return [];
 
   const named = (t: Token): boolean => {
-    const rest = t.base.replace(/^(?:Mc|Mac|[OD]['’])/, '').slice(1);
-    return [...t.base].length >= 3 && !COMMON.has(t.low) && !KINDS.has(t.low) && !written.has(t.low)
-      && (inside.get(t.low) ?? 0) >= 2 && rest === small(rest) && !CONTRACTION.test(t.base);
+    return NAME_SHAPE.test(t.base) && !COMMON.has(t.low) && !KINDS.has(t.low) && !written.has(t.low)
+      && (inside.get(t.low) ?? 0) >= 1 && !CONTRACTION.test(t.base);
   };
   const uses = new Map<string, Use>();
   for (const s of sentences) {
@@ -143,10 +161,11 @@ export function namesUsedIn(story: string): TextName[] {
       while (end + 1 < tokens.length && text.slice(tokens[end].end, tokens[end + 1].start) === ' ' && tokens[end].text === tokens[end].base) {
         if (tokens[end + 1].capital) end++;
         else if (JOINER.has(tokens[end + 1].low) && tokens[end + 2]?.capital) end += 2;
+        else if (JOINER.has(tokens[end + 1].low) && tokens[end + 2] && JOINER.has(tokens[end + 2].low) && tokens[end + 3]?.capital) end += 3;
         else break;
       }
       let first = k;
-      while (first <= end && (COMMON.has(tokens[first].low) || !tokens[first].capital)) first++;
+      while (first <= end && ((COMMON.has(tokens[first].low) && !(first > 0 && first < end && PART_OF_NAME.has(tokens[first].low))) || !tokens[first].capital)) first++;
       if (first === 0 && end > 0 && written.has(tokens[0].low)) first = 1;
       while (first <= end && !tokens[first].capital) first++;
       k = end + 1;
@@ -155,51 +174,61 @@ export function namesUsedIn(story: string): TextName[] {
       const after = text.slice(tokens[end].end);
       if (!run.some(named)) continue;
       const name = text.slice(run[0].start, tokens[end].end).replace(POSSESSIVE, '');
-      const u = uses.get(name) ?? { all: 0, own: 0, article: 0, alone: 0 };
-      u.all++;
+      const u = uses.get(name) ?? { own: 0, article: 0, alone: 0 };
       u.own++;
       if (first > 0 && ARTICLE.has(tokens[first - 1].low)) u.article++;
       const next = after.trimStart();
-      if (tokens[end].text !== tokens[end].base || next === '' || '.,;:!?)"”’\u2014\u2013-'.includes(next[0]) || VERB.has(tokens[end + 1]?.text ?? '')) u.alone++;
+      if (tokens[end].text !== tokens[end].base || next === '' || '.,;:!?)"”’\u2014\u2013-'.includes(next[0]) || VERB.has(tokens[end + 1]?.text ?? '') || PAST.test(tokens[end + 1]?.text ?? '')) u.alone++;
       uses.set(name, u);
     }
   }
 
-  // A longer form is the shorter one's: the shortest name first, then every run of words inside the longer.
-  const names = [...uses.keys()].sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
-  const kept = new Set<string>();
-  for (const name of names) {
-    const parts = name.split(' ');
-    let short: string | null = null;
-    for (let n = 1; n < parts.length && !short; n++) {
-      for (let i = 0; i + n <= parts.length && !short; i++) {
-        const piece = parts.slice(i, i + n).join(' ');
-        if (kept.has(piece)) short = piece;
+  // A name has to hold by itself. Then a longer form is the shorter one's ("Empress Laseen" for "Laseen"), unless
+  // two longer ones share it and are written more: John and Mary Smith are two people, and Smith is neither.
+  const holds = (u: Use): boolean => u.own >= 2 && u.article * 3 <= u.own && u.alone >= 2;
+  const good = [...uses].filter(([, u]) => holds(u)).map(([name]) => name);
+  const pieces = new Map<string, string[]>();
+  for (const name of good) for (const piece of piecesOf(name)) pieces.set(piece, [...(pieces.get(piece) ?? []), name]);
+  const shared = (name: string): boolean => {
+    const longer = pieces.get(name) ?? [];
+    return longer.length > 1 && longer.reduce((n, l) => n + uses.get(l)!.own, 0) > uses.get(name)!.own;
+  };
+  const kept = new Set(good.filter(name => !piecesOf(name).some(p => uses.has(p) && holds(uses.get(p)!) && !shared(p))));
+  // How often: wherever it stands, a heading and a shout included, and inside every longer form.
+  const count = new Map<string, number>();
+  for (const { tokens } of sentences) {
+    for (let k = 0; k < tokens.length; k++) {
+      if (!tokens[k].capital) continue;
+      let run = '';
+      for (let n = 0; n < LONGEST_RUN && k + n < tokens.length; n++) {
+        run += (n ? ' ' : '') + tokens[k + n].base.replace(CONTRACTION, '');
+        if (kept.has(run)) count.set(run, (count.get(run) ?? 0) + 1);
+        if (tokens[k + n].text !== tokens[k + n].base) break;
       }
     }
-    if (short) uses.get(short)!.all += uses.get(name)!.all;
-    else kept.add(name);
   }
-  const out: TextName[] = [];
-  for (const name of kept) {
-    const u = uses.get(name)!;
-    if (u.all >= LEAST_USES && u.own >= 2 && u.article * 3 <= u.own && u.alone >= 2) out.push({ name, count: u.all });
-  }
-  return out.sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : 1));
+  return [...kept].map(name => ({ name, count: count.get(name) ?? 0 })).filter(n => n.count >= LEAST_USES)
+    .sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : 1));
+}
+
+/** Every shorter run of words inside a name. */
+function piecesOf(name: string): string[] {
+  const parts = name.split(' ');
+  const out: string[] = [];
+  for (let n = 1; n < parts.length; n++) for (let i = 0; i + n <= parts.length; i++) out.push(parts.slice(i, i + n).join(' '));
+  return out;
 }
 
 /** What the world's elements are called: their names whole, and the words in them. */
 export interface TakenNames { whole: ReadonlySet<string>; parts: ReadonlySet<string> }
 
-export function takenNames(names: Iterable<string>): TakenNames {
+/** `titles` are the names of what is called after somebody (a story, an Event, a Map): taken whole, their words are free. */
+export function takenNames(names: Iterable<string>, titles: Iterable<string> = []): TakenNames {
   const whole = new Set<string>();
   const parts = new Set<string>();
-  for (const n of names) {
-    const f = fold(n);
-    whole.add(f);
-    whole.add(f.replace(/^the /, ''));
-    for (const w of wordsOf(f)) parts.add(w);
-  }
+  const add = (n: string): string => { const f = fold(n); whole.add(f); whole.add(f.replace(/^the /, '')); return f; };
+  for (const n of names) for (const w of wordsOf(add(n))) parts.add(w);
+  for (const t of titles) add(t);
   return { whole, parts };
 }
 
@@ -208,8 +237,9 @@ export function dismissedNameKey(name: string): string {
   return `name:${fold(name)}`;
 }
 
-/** Does no element answer to this name: neither whole nor piece by piece (a first name whose bearer has a page). */
+/** Does no element answer to this name: neither whole, nor piece by piece (a first name whose bearer has a page), nor as its plural (the Harkonnens of Harkonnen). */
 export function isUntaken(name: string, taken: TakenNames): boolean {
   const f = fold(name);
-  return !taken.whole.has(f) && !wordsOf(f).every(w => taken.parts.has(w) || JOINER.has(w));
+  const has = (n: string): boolean => taken.whole.has(n) || wordsOf(n).every(w => taken.parts.has(w) || JOINER.has(w));
+  return !has(f) && !(f.endsWith('s') && has(f.slice(0, -1)));
 }

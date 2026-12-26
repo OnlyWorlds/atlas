@@ -7,7 +7,7 @@ import { dismissedNameKey, isUntaken, namesUsedIn, takenNames } from '../../src/
 import { mountContextLists, namesWithoutPage } from '../../src/tabs/right/context-pane-lists';
 import { patchSlice } from '../../src/core/state';
 import { setActiveStore } from '../../src/core/active-store';
-import * as door from '../../src/ui/create-element-door';
+import { ElementCreateModal } from '../../src/ui/element-create-modal';
 import { toastManager } from '../../src/ui/toast-manager';
 import type { Element } from '../../src/core/types';
 
@@ -56,8 +56,9 @@ describe('namesUsedIn', () => {
     expect(names('We asked for Margot. They came to Margot. She thinks of Margot. He spoke of Margot.')).toEqual(['Margot 4']);
   });
 
-  it('a heading and a list\'s mark are read as such', () => {
-    expect(names('# We left Margot there\n\nWe met Margot. We like Margot.')).toEqual([]);
+  it('a heading alone makes no name, and counts once there is one; a list\'s mark is none of the text', () => {
+    expect(names('# We left Margot there\n\n# We met Margot here\n\nWe like Margot.')).toEqual([]);
+    expect(names('# Margot\n\n"Margot!" "Margot?" We met Margot. We like Margot.')).toEqual(['Margot 5']);
     expect(names('- we met Margot\n- they left Margot\n- we miss Margot')).toEqual(['Margot 3']);
   });
 
@@ -72,9 +73,35 @@ describe('namesUsedIn', () => {
 
   it('a text that writes every noun with a capital answers nothing; the same names in one that does not are said', () => {
     const nouns = 'Er ging in das Zimmer, sie sah die Mutter, und in dem Zimmer war die Mutter. ';
-    expect(names(nouns.repeat(3))).toEqual(['Mutter 6', 'Zimmer 6']); // too short to tell a language by
-    expect(names(nouns.repeat(20))).toEqual([]);
+    for (const n of [1, 3, 20]) expect(names(nouns.repeat(n))).toEqual([]);
+    expect(names('Der Regen fiel auf die Stadt. Anna nahm den Brief, und der Regen hörte nicht auf. Der Brief war von ihrer Mutter. Regen, Regen, dachte sie. Am Fenster lag noch ein Brief.')).toEqual([]);
     expect(names(`${'and so it went on for a long time, as it does. '.repeat(20)}${MARGOT}`)).toEqual(['Margot 3']);
+  });
+
+  it('who mostly starts the sentences is found, in the past and in the present', () => {
+    expect(names('Margot lit the lamp. Pip watched Margot. Margot smiled at him.')).toEqual(['Margot 3']);
+    expect(names('I follow Margot down the stairs. Margot moves fast. I call out, but Margot keeps going. At the bottom Margot stops. I see what Margot sees.')).toEqual(['Margot 5']);
+  });
+
+  it('a recap full of names keeps them as it grows', () => {
+    const recap = 'We met Vane at the keep. Vane wants the stone. Kessa stole the stone from Vane and hid it with Aldous. Aldous told Kessa that Vane was coming. ';
+    for (const n of [2, 12]) expect(names(recap.repeat(n)).map(x => x.split(' ')[0])).toEqual(['Vane', 'Aldous', 'Kessa']);
+  });
+
+  it('a first name said once does not take the whole name away; two people of one name are both said', () => {
+    expect(names('We met Ilsa Brandt. They like Ilsa Brandt. He asked Ilsa Brandt. "Call me Ilsa," she said.')).toEqual(['Ilsa Brandt 3']);
+    expect(names('We met John Smith. We like John Smith. We left John Smith. We met Mary Smith. We like Mary Smith. We left Mary Smith. We asked Smith. They saw Smith.')).toEqual(['Smith 8', 'John Smith 3', 'Mary Smith 3']);
+  });
+
+  it('names in parts, short ones, and those with small words inside are whole', () => {
+    for (const n of ['Jean-Luc', 'Al-Rashid', 'DeVito', 'T\'Pol', 'Bo', 'Jean de la Tour', 'Piet van der Berg', 'New York']) {
+      expect(names(`We asked for ${n}. They came to ${n}. She thinks of ${n}.`)).toEqual([`${n} 3`]);
+    }
+    expect(names('We asked J. R. Poole. They like J. R. Poole. It was J. R. Poole.')).toEqual(['Poole 3']);
+  });
+
+  it('one name with its accent stored in two ways is one', () => {
+    expect(names('We met Zoë. We like Zoe\u0308. We left Zoë.')).toEqual(['Zoë 3']);
   });
 
   it('a script without capitals answers nothing', () => {
@@ -103,6 +130,14 @@ describe('isUntaken', () => {
     expect(isUntaken('Margot', taken)).toBe(true);
     expect(isUntaken('Mara Quill', taken)).toBe(true);
   });
+  it('an accent stored the other way, and the plural of a family, are taken', () => {
+    const t = takenNames(['Zoe\u0308', 'Harkonnen']);
+    expect(['Zoë', 'Harkonnens'].map(n => isUntaken(n, t))).toEqual([false, false]);
+  });
+  it('a title takes its whole name and none of the words in it', () => {
+    const t = takenNames([], ['Margot comes home', 'Hollin']);
+    expect(['Margot', 'Margot comes home', 'Hollin'].map(n => isUntaken(n, t))).toEqual([true, false, false]);
+  });
 });
 
 describe('the rows under Potentials', () => {
@@ -114,6 +149,21 @@ describe('the rows under Potentials', () => {
     document.body.appendChild(host);
     mountContextLists({ host, narrative, onSelect: () => {} });
     return host;
+  };
+  /** A store as slow as a disk whose writes to one element wait for each other, as the folder store's do. */
+  const diskOf = (n: Element) => {
+    let now = n as Element & { atlas_dismissed_suggestions?: string[] };
+    let chain: Promise<unknown> = Promise.resolve();
+    let writes = 0;
+    const updateElementWith = (id: string, mutate: (e: Element) => Partial<Element> | null) => (chain = chain.then(async () => {
+      if (id !== n.id) return null;
+      const patch = mutate(now);
+      await new Promise(done => setTimeout(done, 5));
+      if (patch) { now = { ...now, ...patch } as typeof now; writes++; }
+      return now;
+    }));
+    setActiveStore({ updateElementWith, listElements: async () => [now] } as never);
+    return { kept: () => now.atlas_dismissed_suggestions, writes: () => writes };
   };
   const rows = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('[data-text-name]')];
   beforeEach(() => { document.body.innerHTML = ''; });
@@ -127,11 +177,11 @@ describe('the rows under Potentials', () => {
   });
 
   it('Create opens the dialog with the name in it, and stays in the room', () => {
-    const open = vi.spyOn(door, 'openCreateDoor').mockImplementation(() => {});
+    const open = vi.spyOn(ElementCreateModal.prototype, 'open').mockImplementation(() => {});
     const n = scene();
     rows(mount(n, [n]))[0].querySelector<HTMLElement>('[data-action="create-named"]')!.click();
     expect(open).toHaveBeenCalledTimes(1);
-    expect(open.mock.calls[0][1]).toEqual({ initialName: 'Margot', suppressNavigate: true });
+    expect((open.mock.contexts[0] as unknown as { opts: unknown }).opts).toEqual({ initialName: 'Margot', suppressNavigate: true });
   });
 
   it('once an element has the name, by name or alias, it is a row with Link and no longer said here', () => {
@@ -147,16 +197,45 @@ describe('the rows under Potentials', () => {
     const n = scene({ atlas_dismissed_suggestions: ['c9'] });
     const said = vi.spyOn(toastManager, 'show').mockImplementation(() => {});
     const host = mount(n, [n]);
-    const updateElement = vi.fn(async () => {});
-    setActiveStore({ updateElement, listElements: async () => [n] } as never);
+    const disk = diskOf(n);
     rows(host)[0].querySelector<HTMLElement>('[data-action="dismiss-name"]')!.click();
-    await vi.waitFor(() => expect(updateElement).toHaveBeenCalledWith('n1', { atlas_dismissed_suggestions: ['c9', 'name:margot'] }));
     await vi.waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+    expect(disk.kept()).toEqual(['c9', 'name:margot']);
     expect(said.mock.calls[0][0]).toBe('Margot is no longer suggested for this narrative');
-    patchSlice('data', { elements: [scene({ atlas_dismissed_suggestions: ['c9', 'name:margot'] })] });
     void said.mock.calls[0][3]!.actions![0].run();
-    await vi.waitFor(() => expect(updateElement).toHaveBeenLastCalledWith('n1', { atlas_dismissed_suggestions: ['c9'] }));
+    await vi.waitFor(() => expect(disk.kept()).toEqual(['c9']));
     expect(namesWithoutPage(n, [n], new Set([dismissedNameKey('Margot')]))).toEqual([]);
+  });
+
+  it('two × pressed before the first is written are both kept', async () => {
+    const n = scene({ story: `${MARGOT} They looked at Pip. They waited for Pip.` });
+    vi.spyOn(toastManager, 'show').mockImplementation(() => {});
+    const host = mount(n, [n]);
+    const disk = diskOf(n);
+    expect(rows(host).map(r => r.dataset.textName)).toEqual(['Margot', 'Pip']);
+    for (const r of rows(host)) r.querySelector<HTMLElement>('[data-action="dismiss-name"]')!.click();
+    await vi.waitFor(() => expect(disk.kept()).toEqual(['name:margot', 'name:pip']));
+  });
+
+  it('Undo in another world writes nothing and says so', async () => {
+    const n = scene();
+    const said = vi.spyOn(toastManager, 'show').mockImplementation(() => {});
+    const host = mount(n, [n]);
+    diskOf(n);
+    rows(host)[0].querySelector<HTMLElement>('[data-action="dismiss-name"]')!.click();
+    await vi.waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+    const other = diskOf(el('n2', 'narrative', 'Elsewhere'));
+    patchSlice('data', { elements: [el('n2', 'narrative', 'Elsewhere')] });
+    void said.mock.calls[0][3]!.actions![0].run();
+    await vi.waitFor(() => expect(said).toHaveBeenCalledTimes(2));
+    expect(said.mock.calls[1][0]).toContain('Margot stays dismissed');
+    expect(other.writes()).toBe(0);
+  });
+
+  it('a story called after her does not give Margot an element', () => {
+    const n = scene({ name: 'Margot comes home' });
+    expect(namesWithoutPage(n, [n, el('e1', 'event', 'Death of Margot')], new Set()).map(x => x.name)).toEqual(['Margot']);
+    expect(namesWithoutPage(n, [n, el('c1', 'character', 'Margot Vane')], new Set())).toEqual([]);
   });
 
   it('eight at most, the most used first', () => {
