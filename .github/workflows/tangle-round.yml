@@ -1,0 +1,129 @@
+# Working checks of the tangle-tab branch, on Windows. They live on a branch of their own that is never merged.
+name: tangle-round
+on:
+  push:
+    branches: [tangle-tab-round]
+permissions:
+  contents: read
+concurrency:
+  group: tangle-round
+  cancel-in-progress: true
+env:
+  CARGO_TARGET_DIR: C:\t
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm ci
+        working-directory: desktop/service
+      - uses: actions/cache@v4
+        with:
+          path: |
+            C:\t
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: tangle-round-release-${{ hashFiles('desktop/src-tauri/Cargo.lock', 'desktop/service/Cargo.lock') }}
+      - run: npm run build:test
+        working-directory: desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out
+          path: |
+            desktop/out/test
+            desktop/out/web-test
+            desktop/out/window
+            desktop/out/tools
+            desktop/out/tauri.test.conf.json
+            desktop/service/out/test
+          include-hidden-files: true
+          retention-days: 3
+
+  suite:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm ci
+        working-directory: desktop/service
+      - uses: actions/download-artifact@v4
+        with: { name: out, path: desktop }
+      - run: node scripts/link-fixtures.mjs
+        working-directory: desktop
+      - name: the measurement, the window shown and no debugging port
+        working-directory: desktop
+        env:
+          OW_SUITE_VISIBLE: '1'
+          OW_SUITE_PICTURES: ${{ github.workspace }}\pictures
+        run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts -g "with no debugging port open|a fourth tab fits"
+      - name: the new cases, each three times
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+        run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts -g "a tool is told|a tool left before its page|closing the app with a tool on|G2:" --repeat-each=3
+      - name: the cases beside them
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+        run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts -g "T2:|T5:|T9:|a save that|left before it drew|comes in by itself|pressing fast ends"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: pictures
+          if-no-files-found: ignore
+          retention-days: 14
+
+  faults:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: one, ids: 'TG-after-the-save+TG-policy-first+TG-close' }
+          - { name: two, ids: 'TG-after-the-making+TG-policy-wide+TG-late-callback' }
+          - { name: three, ids: 'TG-twice+TG-page-load+TG-stays TG-rust' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm ci
+        working-directory: desktop/service
+      - uses: actions/download-artifact@v4
+        with: { name: out, path: desktop }
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            C:\t
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: tangle-round-release-${{ hashFiles('desktop/src-tauri/Cargo.lock', 'desktop/service/Cargo.lock') }}
+      - run: node scripts/link-fixtures.mjs
+        working-directory: desktop
+      - name: where the shell's config looks for Atlas's page
+        shell: bash
+        run: mkdir -p desktop/out/web-shipped && cp -r desktop/out/web-test/. desktop/out/web-shipped/
+      - working-directory: desktop
+        run: node scripts/plant-window.mjs --red ${{ matrix.ids }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: faults-${{ matrix.name }}
+          path: |
+            desktop/measurements/window-planted-windows.jsonl
+            desktop/test-results-planted
