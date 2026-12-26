@@ -11,7 +11,7 @@
  * (as `charterOf` and the Web read it, web-lens.ts), never a decoding of the mark here. The mark itself
  * (`x_strand` on world.json) moves through `strand-mark.ts`.
  */
-import { strandOf, threeMarkOf, type OwStrand } from './strand-three';
+import { hasCharacter, strandOf, threeMarkOf, type OwStrand } from './strand-three';
 import type { Element, WorldMeta, WorldRegistryEntry } from './types';
 import { entryIsViewOnly } from './view-only';
 import { mayChange } from './may-change';
@@ -65,7 +65,7 @@ export type StrandForm = 'three' | 'five' | 'none';
  */
 export function strandForm(mark: unknown): StrandForm {
   if (threeMarkOf(mark)) return 'three';
-  if (!mark || typeof mark !== 'object' || Array.isArray(mark) || Object.prototype.hasOwnProperty.call(mark, 'character')) return 'none';
+  if (!mark || typeof mark !== 'object' || Array.isArray(mark) || hasCharacter(mark)) return 'none';
   const m = mark as Record<string, unknown>;
   const rest = (v: unknown) => v === undefined || v === null || (typeof v === 'string' && v !== '');
   return typeof m.narrative === 'string' && m.narrative !== '' && rest(m.event) && rest(m.location) ? 'five' : 'none';

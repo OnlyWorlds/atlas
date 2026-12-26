@@ -22,7 +22,7 @@ import { defaultRegistry, type Element, type WorldRegistryEntry } from '../../sr
 import { setPin } from '../../src/registry/registry';
 import { __resetLiveFolderForTests } from '../../src/core/live-folder';
 import { toastManager } from '../../src/ui/toast-manager';
-import { writeStrandSlot } from '../../src/ui/strand-write';
+import { nextFor, pressThree } from '../../src/ui/strand-three-write';
 import { strandView } from '../../src/core/strand';
 
 const N = '0192a000-0000-7000-8000-000000000a01';
@@ -76,11 +76,11 @@ describe('the strand over the wire', () => {
     const engine = attachSyncEngine(entryNow(), folder)!;
     await settle();
     await engine.syncNow();
-    expect(await writeStrandSlot('narrative', { worldId: 'w1', narrative: null, event: null, location: null }, N)).toBe('wrote');
+    expect((await pressThree({ worldId: 'w1', mark: null, pick: N, next: nextFor('opener', 'narrative') })).result).toBe('wrote');
     await engine.syncNow();
     const sent = patchBodies().filter(b => 'x_strand' in b);
-    expect(sent).toEqual([{ x_strand: { narrative: N, event: null, location: null } }]);
-    expect((await client.getWorldMeta() as unknown as Record<string, unknown>).x_strand).toEqual({ narrative: N, event: null, location: null });
+    expect(sent).toEqual([{ x_strand: { narrative: N, character: null, location: null } }]);
+    expect((await client.getWorldMeta() as unknown as Record<string, unknown>).x_strand).toEqual({ narrative: N, character: null, location: null });
   });
 
   it('a mark pulled from onlyworlds.com reaches world.json and the open world\'s mirror, and reads as the strand', async () => {

@@ -9,7 +9,7 @@ import type { Element } from '../../src/core/types';
 import { EMPTY_STRAND, type OwStrand, type StrandSlot } from '../../src/core/strand';
 import {
   askedSlot, badWhenWords, boxTextOf, cardCopy, changedFields, countedOutsideStrand, createFields, editOpening, parseWhen,
-  sameCellWords, storyForWritingRoom, storyLines, strandWhole, whenOf, type LinePart,
+  sameCellWords, storyForWritingRoom, storyLines, whenOf, type LinePart,
 } from '../../src/core/strand-journey';
 
 // A slot says its element's type since SDK 4.177.0 (`OwStrandSlot.type`).
@@ -68,45 +68,29 @@ describe('R3: each card asks from what is filled (1.122.0, W1)', () => {
 describe('R2: the asked slot', () => {
   const all = () => true;
   const none = () => false;
-  it('the first empty slot in the journey\'s order (story, character, event, location, now) this reader may write', () => {
-    expect(askedSlot(EMPTY_STRAND, all, none)).toBe('narrative');
-    expect(askedSlot(strand({ narrative: S }), all, none)).toBe('character');
-    expect(askedSlot(strand({ narrative: S, character: CH }), all, none)).toBe('event');
-    expect(askedSlot(strand({ narrative: S, character: CH, event: EV }), all, none)).toBe('location');
-    expect(askedSlot(strand({ narrative: S, event: EV, location: PL, character: CH }), all, none)).toBe('now');
-    expect(askedSlot(strand({ narrative: S, event: EV, location: PL, character: CH, now: NOW }), all, none)).toBeNull();
-  });
-
   it('a slot this reader may not write is passed over (a contributor: the Character first)', () => {
     const contributor = (k: StrandSlot) => k === 'character';
     expect(askedSlot(strand({ narrative: S }), contributor, none)).toBe('character');
     expect(askedSlot(strand({ narrative: S }), none, none)).toBeNull();
   });
 
-  it('a skipped slot is passed over; a forced slot is asked out of order while it is empty and writable', () => {
-    const skipped = (k: StrandSlot) => k === 'event';
-    expect(askedSlot(strand({ narrative: S, character: CH }), k => k !== 'location', skipped)).toBe('now');
-    expect(askedSlot(strand({ narrative: S }), all, none, 'event')).toBe('event');
-    expect(askedSlot(strand({ narrative: S, event: EV }), all, none, 'event')).toBe('character');
-    expect(askedSlot(strand({ narrative: S }), k => k !== 'now', none, 'now')).toBe('character');
-  });
-
-  it('the character is asked before the event; with the character skipped, the event next (1.121.0)', () => {
-    expect(askedSlot(strand({ narrative: S }), all, none)).toBe('character');
-    expect(askedSlot(strand({ narrative: S }), all, k => k === 'character')).toBe('event');
-    // A half-made strand from 1.120 (the story and its event, no character) asks the character next.
-    expect(askedSlot(strand({ narrative: S, event: EV }), all, none)).toBe('character');
-    expect(askedSlot(strand({ narrative: S, event: EV, location: PL }), all, none)).toBe('character');
-  });
-
-  it('whole only with all five', () => {
-    expect(strandWhole(strand({ narrative: S, event: EV, location: PL, character: CH }))).toBe(false);
-    expect(strandWhole(strand({ narrative: S, event: EV, location: PL, character: CH, now: PL }))).toBe(true);
+  // What a five asks for each filled subset is written out in strand-ties.test.ts (1.144.0).
+  it('a skipped slot is passed over, and one asked for goes first, of the ones a five still asks', () => {
+    expect(askedSlot(strand({ narrative: S, event: EV }), all, k => k === 'character')).toBe('location');
+    expect(askedSlot(strand({ narrative: S, event: EV }), all, none, 'location')).toBe('location');
+    expect(askedSlot(strand({ narrative: S, event: EV }), k => k !== 'location', none, 'location')).toBe('character');
+    expect(askedSlot(EMPTY_STRAND, all, none)).toBeNull();
   });
 });
 
 describe('R1: what counts toward the tab head', () => {
   const kept = () => false;
+  it('in a three, where its Character is now is no part of the strand', () => {
+    const three = strand({ character: CH, now: NOW, ties: [] });
+    expect(countedOutsideStrand([el('character', 'c'), el('location', 'm')], kept, three)).toBe(true);
+    expect(countedOutsideStrand([el('character', 'c')], kept, three)).toBe(false);
+  });
+
   it('nothing, or the strand\'s own bodies only: nothing counted', () => {
     expect(countedOutsideStrand([], kept, EMPTY_STRAND)).toBe(false);
     expect(countedOutsideStrand([el('narrative', 'n'), el('event', 'e')], kept, strand({ narrative: S, event: EV }))).toBe(false);

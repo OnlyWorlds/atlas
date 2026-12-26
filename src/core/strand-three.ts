@@ -25,12 +25,17 @@ function member(value: unknown): string | null | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined;
 }
 
+/** The member that tells a three: an own `character`, whatever it holds. */
+export function hasCharacter(value: unknown): boolean {
+  return !!value && typeof value === 'object' && !Array.isArray(value) && Object.prototype.hasOwnProperty.call(value, 'character');
+}
+
 /**
  * The stored value as a mark of three, or null: an object with its own member `character` (null counts),
  * each of the four members a non-empty string, null or absent, and at least one of them set.
  */
 export function threeMarkOf(value: unknown): ThreeMark | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.prototype.hasOwnProperty.call(value, 'character')) return null;
+  if (!hasCharacter(value)) return null;
   const v = value as Record<string, unknown>;
   const [narrative, event, character, location] = [member(v.narrative), member(v.event), member(v.character), member(v.location)];
   if (narrative === undefined || event === undefined || character === undefined || location === undefined) return null;
@@ -63,7 +68,8 @@ type Reader = Parameters<typeof strandOfFive>[1];
 /** The world's strand, of either form, at the owner's rung. */
 export function strandOf(world: World, reader: Reader): OwStrand {
   const mark = threeMarkOf(world.x_strand);
-  if (!mark) return strandOfFive(world, reader);
+  // A value with the member `character` that is no mark of three is no mark at all, never one of five.
+  if (!mark) return strandOfFive(hasCharacter(world.x_strand) ? { ...world, x_strand: undefined } : world, reader);
   const elements = world.elements as unknown as ReadonlyArray<Record<string, unknown>>;
   const ask = (probes: Array<Record<string, unknown>>, x_strand: unknown): SdkStrand =>
     strandOfFive({ ...world, elements: [...elements, ...probes], x_strand } as never, reader);

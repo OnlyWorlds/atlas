@@ -9,6 +9,7 @@ import { setActiveStore } from '../../src/core/active-store';
 import { defaultRegistry } from '../../src/core/types';
 import type { Element, WorldMeta, WorldRegistryEntry } from '../../src/core/types';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
+import { strandMarkKey } from '../../src/core/strand';
 import { changedFields, editOpening } from '../../src/core/strand-journey';
 import { clearStrand, editStrandElement, makeStrandSlot, writeStrandSlot, type StrandDrawn } from '../../src/ui/strand-write';
 import { toastManager } from '../../src/ui/toast-manager';
@@ -74,35 +75,17 @@ afterEach(() => {
   patchSlice('data', { elements: [] } as never);
 });
 
-describe('the story', () => {
-  it('a pick on an empty strand writes the mark alone, the story id and two nulls', async () => {
-    await put('narrative', N);
-    await open(undefined);
-    expect(await writeStrandSlot('narrative', drawn(), N)).toBe('wrote');
-    expect(log).toEqual([{ kind: 'mark', value: { narrative: N, event: null, location: null } }]);
-    expect(await markOnDisk()).toEqual({ narrative: N, event: null, location: null });
-    expect((getState().active!.meta as unknown as Record<string, unknown>).x_strand).toEqual({ narrative: N, event: null, location: null });
-  });
-
-  it('a change keeps the happening and its place only where the new story lists them', async () => {
-    await put('narrative', N, { events: [E] });
-    await put('narrative', N2, { events: [E] });
-    await put('event', E, { locations: [L] });
-    await put('location', L);
-    await open({ narrative: N, event: E, location: L });
-    expect(await writeStrandSlot('narrative', drawn(), N2)).toBe('wrote');
-    expect(await markOnDisk()).toEqual({ narrative: N2, event: E, location: L });
-  });
-
-  it('Make one: the guard first, then a story with the first writing label and the mark naming it', async () => {
-    await open(undefined);
-    const out = await makeStrandSlot('narrative', drawn(), 'The Long Road');
-    expect(out.result).toBe('wrote');
-    const made = await onDisk(out.made!.id);
-    expect(made.name).toBe('The Long Road');
-    expect(typeof made.supertype).toBe('string');
-    expect((made.supertype as string).length).toBeGreaterThan(0);
-    expect(await markOnDisk()).toEqual({ narrative: out.made!.id, event: null, location: null });
+describe('a five made a three meanwhile', () => {
+  it('no box of a five is written into a mark of three that names the same story', async () => {
+    await put('narrative', N, { events: [] });
+    await put('character', C);
+    await open({ narrative: N, event: null, location: null });
+    const box = drawn({ on: N, raw: null });
+    await store.writeWorldMeta({ x_strand: { narrative: N, character: null, location: null } } as unknown as Partial<WorldMeta>);
+    expect(await writeStrandSlot('character', box, C)).toBe('refused');
+    expect(await makeStrandSlot('event', drawn(), 'The Fire')).toEqual({ result: 'refused' });
+    expect((await onDisk(N)).protagonist).toBeUndefined();
+    expect(await markOnDisk()).toEqual({ narrative: N, character: null, location: null });
   });
 });
 
@@ -358,14 +341,6 @@ describe('the journey\'s Make (1.120.0, R4)', () => {
     expect('start_date' in weir).toBe(false);
   });
 
-  it('a story\'s text goes to its `story`', async () => {
-    await open(undefined);
-    const out = await makeStrandSlot('narrative', drawn(), 'A Tale', { name: 'A Tale', text: 'Once, *there* was a ferry.', when: '' });
-    const made = await onDisk(out.made!.id);
-    expect(made.story).toBe('Once, *there* was a ferry.');
-    expect('description' in made).toBe(false);
-  });
-
   it('S3: a world switched while the make runs takes none of the old world\'s list', async () => {
     await put('narrative', N, { events: [] });
     await open({ narrative: N, event: GONE_E, location: GONE_L });
@@ -442,15 +417,16 @@ describe('Edit (R7): only what changed, against what the card opened with', () =
 });
 
 describe('Clear the strand, and where nothing is written', () => {
-  it('removes the key while the mark still names the story drawn; refused once it moved', async () => {
+  it('removes the key while the whole mark is the one drawn; refused once any of it moved', async () => {
     await put('narrative', N);
     await open({ narrative: N, event: GONE_E, location: GONE_L });
-    const box = drawn();
-    await store.writeWorldMeta({ x_strand: { narrative: N2, event: null, location: null } } as unknown as Partial<WorldMeta>);
-    expect(await clearStrand(box)).toBe('refused');
-    expect(await markOnDisk()).toEqual({ narrative: N2, event: null, location: null });
+    const box = strandMarkKey(getState().active!.meta);
+    // The same story, another tab's Event: the whole mark is compared, not the story alone.
+    await store.writeWorldMeta({ x_strand: { narrative: N, event: E, location: null } } as unknown as Partial<WorldMeta>);
+    expect(await clearStrand(W, box)).toBe('refused');
+    expect(await markOnDisk()).toEqual({ narrative: N, event: E, location: null });
     await open({ narrative: N, event: null, location: null });
-    expect(await clearStrand(drawn())).toBe('wrote');
+    expect(await clearStrand(W, strandMarkKey(getState().active!.meta))).toBe('wrote');
     expect(await markOnDisk()).toBeUndefined();
     expect((getState().active!.meta as unknown as Record<string, unknown>).x_strand).toBeUndefined();
   });
@@ -458,8 +434,8 @@ describe('Clear the strand, and where nothing is written', () => {
   it('a view-only world writes nothing', async () => {
     await put('narrative', N);
     await open(undefined, { copy_of: { world_id: 'x' } } as never);
-    expect(await writeStrandSlot('narrative', drawn(), N)).toBe('nothing');
-    expect(await makeStrandSlot('narrative', drawn(), 'X')).toEqual({ result: 'nothing' });
+    expect(await writeStrandSlot('event', drawn(), N)).toBe('nothing');
+    expect(await makeStrandSlot('event', drawn(), 'X')).toEqual({ result: 'nothing' });
     expect(log).toEqual([]);
   });
 });

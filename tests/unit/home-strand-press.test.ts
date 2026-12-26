@@ -12,6 +12,7 @@ import { setActiveStore } from '../../src/core/active-store';
 import { defaultRegistry, type Element, type WorldMeta, type WorldRegistryEntry } from '../../src/core/types';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
 import { buildStrandPanel, resetStrandTabForTests } from '../../src/middle/home-strand';
+import { strandMarkKey } from '../../src/core/strand';
 import { draftOf } from '../../src/middle/home-strand-model';
 import { buildBarStrandOffer, buildPageStrandOffer, makeThisTheStrand, resetStrandOfferForTests } from '../../src/middle/strand-offer';
 import { toastManager } from '../../src/ui/toast-manager';
@@ -186,7 +187,7 @@ describe('the page\'s press twice writes once (C1)', () => {
     vi.spyOn(toastManager, 'show').mockImplementation(() => {});
     vi.spyOn(toastManager, 'success').mockImplementation(() => {});
     const n2 = getState().data.elements.find(e => e.id === N2)!;
-    const drawn = { worldId: W, narrative: N, event: GONE_E, location: GONE_L };
+    const drawn = { mark: strandMarkKey(getState().active!.meta), five: { character: null, location: null } };
     await Promise.all([makeThisTheStrand(n2, W, drawn), makeThisTheStrand(n2, W, drawn)]);
     expect(metaWrites).toBe(1);
     expect(info).not.toHaveBeenCalled();
