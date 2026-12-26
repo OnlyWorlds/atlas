@@ -9,6 +9,9 @@
 //! for itself, at the `https:` address the Map names, as Atlas does; one in the folder it is handed by a
 //! fourth command, by the Map's id (`map_picture.rs`). So its policy is its own, and its browser too.
 //!
+//! And one has a policy of its own and nothing more, Tangle (`is_a_game`): a game, with sounds of its own and
+//! measures written into its page.
+//!
 //! Windows only: Linux's overlay holds exactly two views, and a link's "did the person press it" is
 //! WebView2's. Elsewhere `tools()` is empty: no scheme, no view, and the row is drawn as it was.
 #![cfg_attr(not(windows), allow(dead_code))]
@@ -55,6 +58,8 @@ pub fn tools() -> &'static [Tool] {
 
 /// The tool that shows a Map's picture, by its id.
 const MAPPER: &str = "mapper";
+/// The battle game, by its id.
+const TANGLE: &str = "tangle";
 
 /// The test build alone, and there only when it is asked for (`OW_DESKTOP_TEST_PLANTED=1`): a tool of the suite's
 /// own, let do what the mapper is let do and nothing more. The suite tries that from its small page.
@@ -78,6 +83,9 @@ const TOOL_CSP: &str = "default-src 'none'; script-src 'self'; worker-src 'self'
 
 /// The mapper's: the same, and a picture at an `https:` address.
 const MAPPER_CSP: &str = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https:; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+
+/// Tangle's: the first, and its own sounds, and styles written into its page. No address more.
+const TANGLE_CSP: &str = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; media-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
 
 /// What a tool's page may not even ask the browser for: these bring a window or a chooser of the browser's or
 /// of Windows' own, and not each passes the view's permission handler.
@@ -104,8 +112,18 @@ impl Tool {
         }
         self.id == MAPPER
     }
+    /// Whether this is Tangle: its policy hangs on this, and nothing else does.
+    fn is_a_game(&self) -> bool {
+        self.id == TANGLE
+    }
     fn policy(&self) -> &'static str {
-        if self.shows_pictures() { MAPPER_CSP } else { TOOL_CSP }
+        if self.shows_pictures() {
+            MAPPER_CSP
+        } else if self.is_a_game() {
+            TANGLE_CSP
+        } else {
+            TOOL_CSP
+        }
     }
     /// The data folder of its browser, in the app's: the tools share one that looks up no name, and the mapper,
     /// whose pictures are on the web, has one of its own.
@@ -1116,6 +1134,40 @@ mod tests {
             assert_eq!(m.asset(missing).headers()["Content-Security-Policy"], MAPPER_CSP);
             assert_eq!(m.asset(missing).headers()["Referrer-Policy"], "no-referrer");
             assert!(l.asset(missing).headers().get("Referrer-Policy").is_none());
+        }
+    }
+
+    /// Tangle's policy: its own sounds and styles in its page, for that id alone, and the browser that looks up no name.
+    #[test]
+    fn tangle_alone_has_its_sounds_and_styles_in_the_page() {
+        let named = |id: &str| Tool { id: id.into(), title: id.into(), line: id.into() };
+        let t = named("tangle");
+        assert_eq!((t.shows_pictures(), t.policy(), t.browser()), (false, TANGLE_CSP, "tools"));
+        assert_eq!(TOOL_CSP.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'").replace("img-src 'self'", "img-src 'self'; media-src 'self'"), TANGLE_CSP);
+        assert!(t.asset("").headers().get("Referrer-Policy").is_none());
+        for other in ["little-lens", "tangled", "tangle-2", "Tangle", ""] {
+            assert_eq!(named(other).policy(), TOOL_CSP, "{other}");
+        }
+        // an address of a scheme of its own has no origin to compare: a tool is Windows only
+        #[cfg(windows)]
+        for address in ["https://onlyworlds.com/x.wav", "https://onlyworlds.com/x.png", "http://127.0.0.1:5557/", "http://owtool-little-lens.localhost/"] {
+            assert!(!t.may_ask(address, false) && !t.may_ask(address, true), "{address}");
+        }
+    }
+
+    /// Little Lens's and the mapper's, as they were before Tangle came, to the letter.
+    #[test]
+    fn the_first_two_tools_policies_are_what_they_were() {
+        assert_eq!(lens().policy(), "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'");
+        assert_eq!(mapper().policy(), "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https:; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'");
+    }
+
+    /// A sound and an older font are served by their types; what the shell has no type for stops the build's tests.
+    #[test]
+    fn a_sound_and_a_font_have_a_type() {
+        assert_eq!((crate::mime_of("sounds/horn.wav"), crate::mime_of("assets/icons.woff")), ("audio/wav", "font/woff"));
+        for none in ["sounds/README.md", "x.mp3", "x"] {
+            assert_eq!(crate::mime_of(none), "application/octet-stream", "{none}");
         }
     }
 

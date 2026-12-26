@@ -56,6 +56,8 @@ fn mime_of(p: &str) -> &'static str {
         "js" => "text/javascript; charset=utf-8",
         "css" => "text/css; charset=utf-8",
         "woff2" => "font/woff2",
+        "woff" => "font/woff",
+        "wav" => "audio/wav",
         "svg" => "image/svg+xml",
         "png" => "image/png",
         "ico" => "image/x-icon",
