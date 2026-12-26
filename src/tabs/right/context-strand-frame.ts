@@ -46,6 +46,8 @@ export function buildStrandFrame(narrative: Element): HTMLElement | null {
   const list = document.createElement('ul');
   list.className = 'atlas-context-strand-slots';
   for (const slot of slots) {
+    // An empty slot may be an element this reader may not see, so nobody but a keeper is told it is empty.
+    if (three && !strand[slot] && !isStrandKeeper(entry, meta)) continue;
     const type = SLOT_TYPE[slot];
     const li = document.createElement('li');
     li.className = 'atlas-context-strand-slot';

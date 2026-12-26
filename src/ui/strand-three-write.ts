@@ -3,8 +3,8 @@
  * and a five's change into one. The plans are the pure core's (`core/strand-ties.ts`); this runs them in
  * one order, whatever was pressed:
  *
- *   1. The guard: the whole stored mark is the one drawn, and each single link about to be written still
- *      holds what was drawn. Else nothing is made and nothing written.
+ *   1. The guard: the whole stored mark is the one drawn, each single link about to be written still
+ *      holds what was drawn, and every element the mark will name is still there. Else nothing is made and nothing written.
  *   2. The element, in one create, with the ties that live on it.
  *   3. The mark, inside the store's meta op, the guard asked again there.
  *   4. The ties on others, one element at a time under its lock: a list appends unless it names the other
@@ -38,6 +38,8 @@ export interface ThreePress {
   /** The element to make, or the id of the one picked; neither for a mark alone. */
   make?: { type: 'narrative' | 'event' | 'character' | 'location'; values: CardValues };
   pick?: string;
+  /** Other elements the mark will name: each still in the world, or nothing is written. */
+  needs?: readonly string[];
   /** The ties to write, a null id in a view standing for the element made. */
   changes?: readonly TieChange[];
   /** The mark after it, from the one stored; `id` the element made or picked. Null: the mark is not written. */
@@ -61,6 +63,11 @@ async function linksStillDrawn(store: Store, changes: readonly TieChange[]): Pro
     const on = await store.getElement(view.onId);
     if (!on || !singleStillDrawn(rec(on)[view.field], view.raw)) return false;
   }
+  return true;
+}
+
+async function allThere(store: Store, ids: readonly string[]): Promise<boolean> {
+  for (const id of ids) if (!(await store.getElement(id))) return false;
   return true;
 }
 
@@ -130,7 +137,7 @@ export async function pressThree(p: ThreePress): Promise<ThreeOutcome> {
   // 1. The guard, before anything is made.
   try {
     if (strandMarkKey(await store.readWorldMeta({ strict: true })) !== p.mark || !(await linksStillDrawn(store, changes))
-      || (p.pick !== undefined && !(await store.getElement(p.pick)))) return { result: 'refused', missed: [] };
+      || !(await allThere(store, [...(p.needs ?? []), ...(p.pick !== undefined ? [p.pick] : [])]))) return { result: 'refused', missed: [] };
   } catch (err) {
     showProblem(err, { doing: 'reading the strand', toasts: toastManager });
     return { result: 'failed', missed: [] };

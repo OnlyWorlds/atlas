@@ -16,6 +16,8 @@ import { threeMarkOf } from './strand-three';
 import { slotName } from './strand-journey';
 import { nameOrUnnamed, typeNameStart, type Nameable } from './type-words';
 import { inText } from './bidi';
+import { isStoryNarrative } from './narrative-kind';
+import { playKindOf, playNarrativeIds } from './records';
 import { isFilled, linkIdOf } from './guide';
 
 export type ThreeSlot = 'opener' | 'character' | 'location';
@@ -352,12 +354,16 @@ export interface FirstThree { opener: Element | null; character: Element | null;
 
 /**
  * What a world with no mark already holds, when it is little enough to be nobody's guess: at most one
- * Narrative or Event, one Character and one Location that could stand in a strand, and at least one.
+ * Narrative or Event, one Character and one Location that could stand in a strand, and at least one. A
+ * Narrative that is no story (a knowledge entry, a page) and what a game recorded are neither offered nor counted.
  */
 export function firstThreeOf(elements: readonly Element[], kept: (id: string) => boolean): FirstThree | null {
-  const of = (...types: string[]): Element[] => elements.filter(e => types.some(t => offerable(e, t)) && !kept(e.id));
-  const [openers, characters, locations] = [of('narrative', 'event'), of('character'), of('location')];
-  if (openers.length > 1 || characters.length > 1 || locations.length > 1) return null;
+  const of = (type: string): Element[] => elements.filter(e => offerable(e, type) && !kept(e.id));
+  const [characters, locations] = [of('character'), of('location')];
+  if (characters.length > 1 || locations.length > 1) return null;
+  const played = playNarrativeIds(elements);
+  const openers = [...of('narrative').filter(e => isStoryNarrative(e) && !played.has(e.id)), ...of('event').filter(e => playKindOf(e) === null)];
+  if (openers.length > 1) return null;
   if (openers.length + characters.length + locations.length === 0) return null;
   return { opener: openers[0] ?? null, character: characters[0] ?? null, location: locations[0] ?? null };
 }

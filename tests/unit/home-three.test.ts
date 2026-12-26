@@ -12,7 +12,9 @@ import {
 } from '../../src/middle/home-strand';
 import { buildBarStrandOffer, buildPageStrandOffer, resetStrandOfferForTests, strandOfferFor } from '../../src/middle/strand-offer';
 import { strandContext } from '../../src/middle/home-strand-model';
+import * as acts from '../../src/middle/home-three-acts';
 import { runThree } from '../../src/middle/home-three-acts';
+import * as attach from '../../src/sync/sync-attach';
 import { nextFor } from '../../src/ui/strand-three-write';
 import { keepSafeStrand } from '../../src/middle/keepsafe-strand';
 import { buildStrandFrame } from '../../src/tabs/right/context-strand-frame';
@@ -190,15 +192,17 @@ describe('how it belongs', () => {
     await put('narrative', S);
     await put('character', C, { name: 'Mara' });
     await open({ narrative: S, character: C, location: null });
-    tick('here');
+    // here, born, founded, placed: the first and the last ticked by themselves.
+    const row = () => ways().map(w => w[0]).join('');
+    expect(row()).toBe('x--x');
     tick('born');
     draw();
-    expect(ways().map(w => w[0]).join('')).toBe('-x-x');
-    // The story gets a protagonist meanwhile: only what nobody touched may move with it.
+    expect(row()).toBe('xx-x');
+    // She is somewhere now: nobody touched "is here now", so it is ticked no more; the touched one stays.
     await store.updateElement(C, { location: O } as Partial<Element>);
     await refresh();
     draw();
-    expect(ways().map(w => w[0]).join('')).toBe('-x-x');
+    expect(row()).toBe('-x-x');
   });
 
   it('exactly what is ticked is written', async () => {
@@ -427,6 +431,22 @@ describe('a pick', () => {
   });
 });
 
+describe('the pick list costs nothing until it opens', () => {
+  it('a draw asks only whether there is one; the list is made at the press, by name', async () => {
+    await put('narrative', S);
+    await put('character', C, { name: 'Zeb' });
+    await put('character', D, { name: 'ada' });
+    const listed = vi.spyOn(acts, 'threePicks');
+    await open({ narrative: S, character: null, location: null });
+    draw();
+    expect(card().querySelector('[data-act="pick"]')).not.toBeNull();
+    expect(listed).not.toHaveBeenCalled();
+    card().querySelector<HTMLButtonElement>('[data-act="pick"]')!.click();
+    expect(listed).toHaveBeenCalledTimes(1);
+    expect([...host.querySelectorAll('[role="option"]')].map(o => o.textContent)).toEqual(['ada', 'Zeb']);
+  });
+});
+
 describe('a box of a three', () => {
   const whole = async (extra: Record<string, unknown> = {}): Promise<void> => {
     await put('narrative', S, { name: 'The salt winter', protagonist: C });
@@ -630,6 +650,28 @@ describe('a mark Atlas cannot draw, and a world with none', () => {
     expect(belongs('character')).toBe('How does Mara belong?');
   });
 
+  it('the offer names only what is still there: an element gone since the draw, and nothing is written', async () => {
+    await put('narrative', S, { name: 'The salt winter' });
+    await put('character', C, { name: 'Mara' });
+    await open();
+    await store.deleteElement(C);
+    press('first:make');
+    await settle();
+    expect(await mark()).toBeUndefined();
+    expect(said()).toBe('The strand changed meanwhile.');
+  });
+
+  it('a world on OnlyWorlds is offered nothing until a round has finished, and Home does not open on the strand for it', async () => {
+    const answered = vi.spyOn(attach, 'roundAnswered').mockReturnValue(false);
+    await put('narrative', S, { name: 'The salt winter' });
+    await open(undefined, { state: 'api-linked', api: { world_id: 'a', api_key: 'k' } } as never);
+    expect(q('[data-role="strand-first"]')).toBeNull();
+    expect(chosenTab(W)).toBe('picture');
+    answered.mockReturnValue(true);
+    draw();
+    expect(q('[data-role="strand-first"]')).not.toBeNull();
+  });
+
   it('skipped to the end is not whole; the strand whole asks for a copy', async () => {
     await put('narrative', S);
     await open({ narrative: S, character: null, location: null });
@@ -653,16 +695,11 @@ describe('from five to three', () => {
   };
   const words = 'The strand keeps Mara and Grey Harbour. The Founding and Old Quay stay in the world, but leave the strand.';
 
-  it('a five draws all it has, and an Edit leaves its mark byte for byte', async () => {
+  // That a five's own writes leave its mark alone is strand-write.test.ts's: "Hero: the story's protagonist, one
+  // field, no mark write" and "Make one for where the hero is now: a Location made, then the hero's location".
+  it('a five draws all it has', async () => {
     await five();
     expect([...host.querySelectorAll('[data-box]')].map(b => b.getAttribute('data-box'))).toEqual(['narrative', 'event', 'location', 'character', 'now']);
-    const before = JSON.stringify(await mark());
-    q<HTMLButtonElement>('[data-strand-key="event:edit"]')!.click();
-    typeIn('name', 'The first Founding');
-    card().requestSubmit();
-    await settle();
-    expect((await disk(E)).name).toBe('The first Founding');
-    expect(JSON.stringify(await mark())).toBe(before);
   });
 
   it('Use another on the story says what is kept and what leaves, then writes the three', async () => {
@@ -751,5 +788,14 @@ describe('the frame beside the story', () => {
     draw();
     expect(asked()).toBe('location');
     expect(document.activeElement).toBe(card().querySelector('[data-field="name"]'));
+  });
+
+  it('who may not choose is not told a slot is empty: it may be an element they may not see', async () => {
+    await put('narrative', S);
+    await put('location', O, { name: 'Old Quay' });
+    await open({ narrative: S, character: null, location: O }, {}, { exported_as: { kind: 'member', role: 'contributor' } });
+    const frame = buildStrandFrame(getState().data.elements.find(e => e.id === S)!)!;
+    expect([...frame.querySelectorAll('[data-slot]')].map(r => r.getAttribute('data-slot'))).toEqual(['location']);
+    expect(frame.textContent).not.toContain('Empty');
   });
 });

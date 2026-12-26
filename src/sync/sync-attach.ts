@@ -1165,6 +1165,15 @@ function answeredKey(entry: WorldRegistryEntry): string {
   return `${entry.id}|${entry.api?.world_id ?? ''}`;
 }
 
+/**
+ * Has a round with OnlyWorlds finished for this world in this window? True for a world that syncs with none:
+ * nothing of it is still on its way. A question about what the whole world holds waits for it.
+ */
+export function roundAnswered(worldId: string): boolean {
+  const entry = getState().registry.worlds.find(w => w.id === worldId);
+  return !!entry && (entry.state !== 'api-linked' || answeredAt.has(answeredKey(entry)));
+}
+
 /** Tests: a new window, no round answered yet. */
 export function __resetAnsweredAtForTests(): void { answeredAt.clear(); }
 export function __resetGrantChecksForTests(): void { grantChecks.clear(); grantCheckedAt.clear(); }

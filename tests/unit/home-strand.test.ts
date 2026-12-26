@@ -197,9 +197,17 @@ describe('the tab (S3, G16)', () => {
     world([el('narrative', N), el('character', X)], full);
     expect(chosenTab(W)).toBe('strand');
     resetStrandTabForTests();
-    world([el('narrative', N), el('character', X)]);
+    const more = [el('narrative', N), el('character', X), el('character', C)];
+    world(more);
     expect(chosenTab(W)).toBe('picture');
-    world([el('narrative', N), el('character', X)], full);
+    world(more, full);
+    expect(chosenTab(W)).toBe('picture');
+    // A small world offered what it holds opens where the offer stands (1.144.0); a reader it is not offered to, on Picture.
+    resetStrandTabForTests();
+    world([el('narrative', N), el('character', X)]);
+    expect(chosenTab(W)).toBe('strand');
+    resetStrandTabForTests();
+    world([el('narrative', N), el('character', X)], undefined, contributor);
     expect(chosenTab(W)).toBe('picture');
   });
 });

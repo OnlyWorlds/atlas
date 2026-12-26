@@ -9,13 +9,14 @@ import type { Element } from '../core/types';
 import { mayChange } from '../core/may-change';
 import { offerable, isStrandKeeper } from '../core/strand';
 import {
-  nameIn, replacesWords, threeNameIn, threeSlot, tieLine, tieViews, THREE_SLOTS,
-  type OpenerKind, type ThreeIds, type ThreeNames, type ThreeSlot, type TieView,
+  firstThreeOf, nameIn, replacesWords, threeNameIn, threeSlot, tieLine, tieViews, THREE_SLOTS,
+  type FirstThree, type OpenerKind, type ThreeIds, type ThreeNames, type ThreeSlot, type TieView,
 } from '../core/strand-ties';
 import { nameOrUnnamed, ownName, typeNameStart } from '../core/type-words';
 import { inText } from '../core/bidi';
 import { pressThree, type ThreePress, type TieChange } from '../ui/strand-three-write';
 import { STRAND_MOVED } from '../ui/strand-write';
+import { roundAnswered } from '../sync/sync-attach';
 import {
   clearThreeDraft, flightKey, flying, keepThreeDraft, memory, threeDraftOf, type StrandContext, type ThreeAsk,
 } from './home-strand-model';
@@ -62,17 +63,34 @@ export function cardViews(c: StrandContext, slot: ThreeSlot, id: string | null, 
   return tieViews(slot, idsWith(c, slot, id), slot === 'opener' ? kind : kindOf(c, kind), c.byId).filter(v => mayTie(v, c));
 }
 
-/** What a slot may be filled with from the world, less what it holds: the opener's list holds both kinds. */
-export function threePicks(slot: ThreeSlot, c: StrandContext): PickOffer {
+/**
+ * What a small world with no mark holds already, for whoever may make it the strand; null for nothing to
+ * offer. In a world on OnlyWorlds it waits for a round to finish: until then the copy here may be a part of
+ * the world, and a strand may already be chosen there.
+ */
+export function heldFirst(c: StrandContext): FirstThree | null {
+  if (c.mark !== null || !isKeeper(c) || !roundAnswered(c.worldId)) return null;
+  return firstThreeOf(c.all, c.kept);
+}
+
+/** Could this element fill the slot in place of what it holds? */
+const fillsFor = (slot: ThreeSlot, type: string, c: StrandContext): ((e: Element) => boolean) => {
   const holds = threeSlot(c.strand, slot)?.id;
-  const of = (type: string): Element[] => c.all.filter(e => offerable(e, type) && e.id !== holds && !c.kept(e.id))
-    .sort((a, b) => ownName(a).localeCompare(ownName(b), undefined, { sensitivity: 'base' }));
+  return e => offerable(e, type) && e.id !== holds && !c.kept(e.id);
+};
+const typesOf = (slot: ThreeSlot): readonly string[] => (slot === 'opener' ? ['narrative', 'event'] : [slot]);
+const byName = new Intl.Collator(undefined, { sensitivity: 'base' });
+
+/** Is there anything to pick for the slot? Asked on every draw, so nothing is listed or sorted for it. */
+export const anyPick = (slot: ThreeSlot, c: StrandContext): boolean => typesOf(slot).some(t => c.all.some(fillsFor(slot, t, c)));
+
+/** What a slot may be filled with from the world, less what it holds, as its list opens: the opener's holds both kinds. */
+export function threePicks(slot: ThreeSlot, c: StrandContext): PickOffer {
+  const of = (type: string): Element[] => c.all.filter(fillsFor(slot, type, c)).sort((a, b) => byName.compare(ownName(a), ownName(b)));
   if (slot !== 'opener') return { groups: [{ word: null, els: of(slot) }], pick: `Pick a ${typeNameStart(slot)}`, list: typeNameStart(slot) };
   const groups = (['narrative', 'event'] as const).map(t => ({ word: typeNameStart(t, { many: true }), els: of(t) }));
   return { groups, pick: 'Pick a story, or something that happened', list: 'A story, or something that happened' };
 }
-
-export const anyPick = (o: PickOffer): boolean => o.groups.some(g => g.els.length > 0);
 
 /** The promises of the single links a press would change, each once. */
 export const linkPromises = (changes: readonly TieChange[], names: ThreeNames, c: StrandContext): string[] =>
@@ -155,7 +173,7 @@ export async function runThree(press: Omit<ThreePress, 'worldId' | 'mark'>, how:
   if (flying(c.worldId)) return;
   const key = flightKey(c.worldId, how.slot);
   memory.inFlight.add(key);
-  memory.pickAtPress.set(key, anyPick(threePicks(how.slot, c)));
+  memory.pickAtPress.set(key, anyPick(how.slot, c));
   if (!memory.tabs.has(c.worldId)) memory.tabs.set(c.worldId, 'strand');
   quietPanel();
   const redraw = redrawAfter(opts);

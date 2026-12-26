@@ -326,6 +326,16 @@ describe('a small world with no mark', () => {
     expect(firstThreeWords(firstThreeOf([E, C, L], none)!).line).toBe('Your world already has The Founding, Mara and Grey Harbour.');
     expect(firstThreeWords(firstThreeOf([L], none)!)).toEqual({ line: 'Your world already has Grey Harbour.', press: 'Make it your first' });
   });
+  it('a knowledge entry, a page and what a game recorded are neither offered nor counted', () => {
+    const entry = el('narrative', 'K', { subtype: 'knowledge' });
+    const battle = el('event', 'B', { x_record: { tool: 'tangle', played_at: '2026-11-01T12:00:00Z' } });
+    const chronicle = el('narrative', 'R', { events: ['B'] });
+    const names = (els: Element[]) => { const f = firstThreeOf(els, none); return f && [f.opener?.id ?? null, f.character?.id ?? null, f.location?.id ?? null]; };
+    expect(names([S, C, entry, battle, chronicle])).toEqual(['S', 'C', null]);
+    expect(names([entry, C])).toEqual([null, 'C', null]);
+    expect(names([battle, chronicle, L])).toEqual([null, null, 'L']);
+    expect(names([entry, battle])).toBeNull();
+  });
   it('is not, with two of a kind, a story beside an Event, nothing, or only what no strand may hold', () => {
     expect(firstThreeOf([S, E], none)).toBeNull();
     expect(firstThreeOf([C, el('character', 'D')], none)).toBeNull();

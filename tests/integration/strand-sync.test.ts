@@ -15,7 +15,7 @@ vi.mock('../../src/sync/ow-v2-client-adapter', async (importOriginal) => ({
   OwV2ClientAdapter: vi.fn(function () { return client; }), // a function, so `new` can construct it
 }));
 
-import { attachSyncEngine, detachSyncEngine } from '../../src/sync/sync-attach';
+import { __resetAnsweredAtForTests, attachSyncEngine, detachSyncEngine, roundAnswered } from '../../src/sync/sync-attach';
 import { getState, patchSlice } from '../../src/core/state';
 import { setActiveStore } from '../../src/core/active-store';
 import { defaultRegistry, type Element, type WorldRegistryEntry } from '../../src/core/types';
@@ -75,7 +75,11 @@ describe('the strand over the wire', () => {
     patchSlice('data', { elements: await folder.listElements(), loading: false } as never);
     const engine = attachSyncEngine(entryNow(), folder)!;
     await settle();
+    // What asks about the whole world waits for this (1.144.0).
+    __resetAnsweredAtForTests();
+    expect(roundAnswered('w1')).toBe(false);
     await engine.syncNow();
+    expect(roundAnswered('w1')).toBe(true);
     expect((await pressThree({ worldId: 'w1', mark: null, pick: N, next: nextFor('opener', 'narrative') })).result).toBe('wrote');
     await engine.syncNow();
     const sent = patchBodies().filter(b => 'x_strand' in b);

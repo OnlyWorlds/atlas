@@ -258,9 +258,8 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     make.setAttribute('data-strand-key', `card:${slot}:make`);
     make.textContent = 'Create';
     acts.appendChild(make);
-    const offer = threePicks(slot, c);
-    if (memory.pickAtPress.get(flightKey(worldId, slot)) ?? anyPick(offer)) {
-      const pick = act('Or pick one from your world', `card:${slot}:pick`, () => openPickList(pickHost, offer, c, pick, id => {
+    if (memory.pickAtPress.get(flightKey(worldId, slot)) ?? anyPick(slot, c)) {
+      const pick = act('Or pick one from your world', `card:${slot}:pick`, () => openPickList(pickHost, threePicks(slot, c), c, pick, id => {
         keepThreeDraft(worldId, slot, { pick: id, pickTicks: {} });
         again(`card:${slot}:use`);
       }), 'atlas-btn-link');

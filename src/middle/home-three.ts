@@ -13,7 +13,7 @@ import { mayAdd } from '../core/may-change';
 import { strandBegun } from '../core/strand';
 import { strandWhole } from '../core/strand-journey';
 import {
-  askedThree, firstThreeOf, firstThreeWords, markOfThree, OTHER_STARTS, THREE_SLOTS, threeSlot, type ThreeSlot,
+  askedThree, firstThreeWords, markOfThree, OTHER_STARTS, THREE_SLOTS, threeSlot, type ThreeSlot,
 } from '../core/strand-ties';
 import { act, holdActs, type StrandPanelOptions } from './home-strand-acts';
 import { buildEditCard } from './home-strand-card';
@@ -21,7 +21,7 @@ import { buildStrandLine } from './home-strand-room';
 import {
   askSlot, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, startWith, topFor, type StrandContext,
 } from './home-strand-model';
-import { isKeeper, runThree } from './home-three-acts';
+import { heldFirst, isKeeper, runThree } from './home-three-acts';
 import { buildThreeCard } from './home-three-card';
 import { buildThreeBox, buildThreeWhole } from './home-three-box';
 
@@ -38,7 +38,7 @@ export function askedNow(c: StrandContext): ThreeSlot | null {
 
 /** What a small world with no mark holds already, and the press that makes them the strand: the mark, no link. */
 function heldOffer(c: StrandContext, opts: StrandPanelOptions): HTMLElement | null {
-  const first = c.mark === null ? firstThreeOf(c.all, c.kept) : null;
+  const first = heldFirst(c);
   if (!first) return null;
   const words = firstThreeWords(first);
   const wrap = document.createElement('div');
@@ -52,7 +52,8 @@ function heldOffer(c: StrandContext, opts: StrandPanelOptions): HTMLElement | nu
       opener: first.opener ? { type: first.opener.type as 'narrative' | 'event', id: first.opener.id } : undefined,
       character: first.character?.id ?? null, location: first.location?.id ?? null,
     });
-    void runThree({ next }, { slot: 'opener', card: false, names: {}, then: 'next:opener', back: 'first:make' }, c, opts);
+    const needs = [first.opener, first.character, first.location].flatMap(e => (e ? [e.id] : []));
+    void runThree({ next, needs }, { slot: 'opener', card: false, names: {}, then: 'next:opener', back: 'first:make' }, c, opts);
   }));
   return wrap;
 }
@@ -90,7 +91,7 @@ export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: St
   if (ed && (ed.worldId !== worldId || c.strand[ed.slot]?.id !== ed.id || !c.byId.get(ed.id))) memory.editing = null;
   for (const slot of ['narrative', 'event', 'character', 'location'] as const) dropEditDraftsNotOn(worldId, slot, c.strand[slot]?.id ?? null);
 
-  if (!begun && keeper) {
+  if (!begun) {
     const held = heldOffer(c, opts);
     if (held) section.appendChild(held);
   }

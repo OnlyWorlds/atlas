@@ -3,12 +3,13 @@
  * leaving is kept from the Home open now, and a write still running when Home is left never leaves the panel
  * drawn after it held.
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { patchSlice } from '../../src/core/state';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { getState, patchSlice } from '../../src/core/state';
 import { setActiveStore } from '../../src/core/active-store';
 import { defaultRegistry, type Element, type WorldMeta, type WorldRegistryEntry } from '../../src/core/types';
 import { resetStrandTabForTests } from '../../src/middle/home-strand';
 import { mountWorldHome } from '../../src/middle/world-home';
+import * as attach from '../../src/sync/sync-attach';
 import { toastManager } from '../../src/ui/toast-manager';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
 
@@ -55,6 +56,7 @@ beforeEach(() => {
   document.body.appendChild(target);
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   leave();
   leave = () => {};
   resetStrandTabForTests();
@@ -117,6 +119,31 @@ describe('a promise said, Home left and opened again, then the second press', ()
     await settle();
     expect(await mark()).toBeUndefined();
     expect(held()).toBe(0);
+  });
+});
+
+describe('a small world on OnlyWorlds', () => {
+  it('is offered what it holds once a first round has finished, with Home open', async () => {
+    const answered = vi.spyOn(attach, 'roundAnswered').mockReturnValue(false);
+    await put('narrative', S, 'The salt winter');
+    await put('character', C, 'Mara');
+    await open();
+    expect(q('[data-role="home-strand"]')).not.toBeNull();
+    expect(q('[data-role="strand-first"]')).toBeNull();
+    answered.mockReturnValue(true);
+    patchSlice('sync', { ...getState().sync });
+    expect(q('[data-role="strand-first"]').textContent).toContain('Your world already has The salt winter and Mara.');
+  });
+
+  it('with no round to wait for, Home opens on the strand, where the offer stands', async () => {
+    await put('narrative', S, 'The salt winter');
+    await put('character', C, 'Mara');
+    await open();
+    resetStrandTabForTests();
+    leaveHome();
+    openHome();
+    expect(q('[data-tab="strand"]').getAttribute('aria-selected')).toBe('true');
+    expect(q('[data-role="strand-first"]')).not.toBeNull();
   });
 });
 
