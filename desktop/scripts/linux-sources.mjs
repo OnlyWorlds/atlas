@@ -10,7 +10,7 @@
 // Read from the files, not from a list written by hand: each program or library in the AppImage must
 // belong to an installed package, or the build stops and names it.
 import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
@@ -96,31 +96,28 @@ export const textsNamed = (copyrights) => [...new Set(copyrights.flatMap((c) => 
 
 /** Written beside the finished AppImage; `also`: packages whose files were copied in by another road than linuxdeploy's. */
 export function writeSources(appimage, version, dir, also = []) {
+  // left where it is, in the system's temp folder: the release is built on a machine that is thrown away,
+  // and a folder full of links is nothing to remove whole without need
   const tmp = mkdtempSync(join(tmpdir(), 'ow-sources-'));
-  try {
-    const r = spawnSync(appimage, ['--appimage-extract'], { cwd: tmp, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-    if (r.status !== 0) throw new Error(`${appimage} --appimage-extract failed (${r.status}): ${r.error ?? r.stderr}`);
-    const files = programsIn(join(tmp, 'squashfs-root'));
-    // 1: a name nobody owns, which packagesFor says by name
-    const owners = ownersOf(out('dpkg', ['-S', ...new Set(files.filter((f) => !OURS.has(f)).map((f) => `*/${basename(f)}`))], [0, 1]));
-    const names = [...new Set([...packagesFor(files, owners), ...also])];
-    const packages = out('dpkg-query', ['-W', '-f', '${binary:Package}\\t${Version}\\t${source:Package}\\t${source:Version}\\n', ...names]).trim().split('\n').map((l) => {
-      const [name, v, source, sourceVersion] = l.split('\t');
-      return { name: name.replace(/:amd64$/, ''), version: v, source, sourceVersion };
-    });
-    const copyrights = packages.map((p) => readFileSync(`/usr/share/doc/${p.name}/copyright`, 'utf8'));
-    const common = '/usr/share/common-licenses';
-    const [here, absent] = [true, false].map((is) => textsNamed(copyrights).filter((name) => existsSync(`${common}/${name}`) === is));
-    // a copyright file can point at a name Ubuntu does not keep: said, since the list cannot bring that text
-    if (absent.length) console.log(`sources: named by a copyright file and not in ${common}: ${absent.join(', ')}`);
-    const texts = here.map((name) => ({ name, text: readFileSync(`${common}/${name}`, 'utf8') }));
-    if (!texts.some((t) => t.name.startsWith('LGPL'))) throw new Error('sources: no LGPL text was found for the libraries in the AppImage');
-    const file = join(dir, sourcesName(version));
-    writeFileSync(file, renderSources(version, packages, texts), 'utf8');
-    console.log(`sources: ${files.length} programs and libraries, ${packages.length} packages, ${texts.length} licence texts (${texts.map((t) => t.name).join(', ')}) in ${file}`);
-    return file;
-  } finally {
-    // a folder this call made itself, under the system's own temp folder
-    rmSync(tmp, { recursive: true, force: true });
-  }
+  const r = spawnSync(appimage, ['--appimage-extract'], { cwd: tmp, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (r.status !== 0) throw new Error(`${appimage} --appimage-extract failed (${r.status}): ${r.error ?? r.stderr}`);
+  const files = programsIn(join(tmp, 'squashfs-root'));
+  // 1: a name nobody owns, which packagesFor says by name
+  const owners = ownersOf(out('dpkg', ['-S', ...new Set(files.filter((f) => !OURS.has(f)).map((f) => `*/${basename(f)}`))], [0, 1]));
+  const names = [...new Set([...packagesFor(files, owners), ...also])];
+  const packages = out('dpkg-query', ['-W', '-f', '${binary:Package}\\t${Version}\\t${source:Package}\\t${source:Version}\\n', ...names]).trim().split('\n').map((l) => {
+    const [name, v, source, sourceVersion] = l.split('\t');
+    return { name: name.replace(/:amd64$/, ''), version: v, source, sourceVersion };
+  });
+  const copyrights = packages.map((p) => readFileSync(`/usr/share/doc/${p.name}/copyright`, 'utf8'));
+  const common = '/usr/share/common-licenses';
+  const [here, absent] = [true, false].map((is) => textsNamed(copyrights).filter((name) => existsSync(`${common}/${name}`) === is));
+  // a copyright file can point at a name Ubuntu does not keep: said, since the list cannot bring that text
+  if (absent.length) console.log(`sources: named by a copyright file and not in ${common}: ${absent.join(', ')}`);
+  const texts = here.map((name) => ({ name, text: readFileSync(`${common}/${name}`, 'utf8') }));
+  if (!texts.some((t) => t.name.startsWith('LGPL'))) throw new Error('sources: no LGPL text was found for the libraries in the AppImage');
+  const file = join(dir, sourcesName(version));
+  writeFileSync(file, renderSources(version, packages, texts), 'utf8');
+  console.log(`sources: ${files.length} programs and libraries, ${packages.length} packages, ${texts.length} licence texts (${texts.map((t) => t.name).join(', ')}) in ${file}`);
+  return file;
 }
