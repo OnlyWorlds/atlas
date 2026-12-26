@@ -220,6 +220,7 @@ jobs:
           path: |
             desktop/out/bundle/OnlyWorlds_*_amd64.AppImage
             desktop/out/bundle/OnlyWorlds_*_amd64.deb
+            desktop/out/bundle/OnlyWorlds_*_linux-sources.txt
             desktop/out/bundle/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30

@@ -49,4 +49,12 @@ say "SHA256SUMS.txt:"
 tee -a "$M" <"$BUNDLE/SHA256SUMS.txt"
 check "$( (cd "$BUNDLE" && sha256sum -c SHA256SUMS.txt >/dev/null 2>&1) && echo ok || echo fail)" "SHA256SUMS.txt matches both files"
 check "$([ "$(wc -l <"$BUNDLE/SHA256SUMS.txt")" = 2 ] && echo ok || echo fail)" "SHA256SUMS.txt holds two lines"
+# the sources of the libraries in the AppImage, in a file of their own beside it, at the address the app's list names
+VERSION="$(basename "$IMG" | cut -d_ -f2)"
+SOURCES="$BUNDLE/OnlyWorlds_${VERSION}_linux-sources.txt"
+check "$([ -s "$SOURCES" ] && echo ok || echo fail)" "$(basename "$SOURCES") lies beside the AppImage ($(grep -c '^  https://launchpad.net/ubuntu/+source/' "$SOURCES") sources)"
+for p in webkit2gtk gtk+3.0 glib2.0 gstreamer1.0; do
+  check "$(grep -q "^  https://launchpad.net/ubuntu/+source/$p/" "$SOURCES" && echo ok || echo fail)" "the sources name $p"
+done
+check "$(grep -q 'GNU LESSER GENERAL PUBLIC LICENSE' "$SOURCES" && echo ok || echo fail)" "the sources bring the LGPL's text"
 exit "$fail"

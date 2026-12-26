@@ -15,6 +15,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checked, hasLicence, isLicence, licenceFiles, mitText, packagesOf, renderLicenses, tidy } from '../../scripts/licenses.mjs';
 import { CACHE_DIR, NODE_LICENSE_SHA256, NODE_VERSION } from '../service/scripts/fetch-node.mjs';
+import { sourcesName } from './linux-sources.mjs';
 import { TOOLS, archiveOf, fetched, filesOf } from './tools.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -163,7 +164,7 @@ export const APPIMAGE = [
 export const aroundIt = (platform) => ({ win32: INSTALLER, linux: APPIMAGE })[platform] ?? [];
 
 /** What the list says before its names. */
-export const headOf = (platform) => `Licences of the code in the OnlyWorlds desktop app
+export const headOf = (platform, version) => `Licences of the code in the OnlyWorlds desktop app
 
 The app is made by OnlyWorlds under the MIT License
 (https://github.com/OnlyWorlds/atlas). It is Atlas, whose own list is
@@ -176,7 +177,9 @@ does not, the texts it ships are here.${platform === 'linux' ? `
 The AppImage also carries libraries of the Linux system it was built on
 (WebKitGTK, GTK, GStreamer and what they need). They are not named here:
 they are under licences of their own, and the copyright files of their
-packages are in the AppImage, in usr/share/doc.` : ''}`;
+packages are in the AppImage, in usr/share/doc. Which libraries they are,
+where the source of each one is, and the texts of their licences:
+https://static.onlyworlds.com/desktop/${version}/${sourcesName(version)}` : ''}`;
 
 /** The standard library's own crates, under the licence it has itself. */
 const STD_OWN = /^(alloc|core|std|std_detect|panic_abort|panic_unwind|proc_macro|profiler_builtins|sysroot|test|unwind|rustc_std_workspace_\w+)$/;
@@ -311,7 +314,7 @@ export async function writeDesktopLicenses(webDir) {
     packages.push(...crates('service'), ...packagesOf(await bundledModules(), { root: service }), await nodeLicence(), ...await toolLicences());
   }
   packages.push(...aroundIt(process.platform));
-  const text = renderLicenses(headOf(process.platform), packages);
+  const text = renderLicenses(headOf(process.platform, JSON.parse(readFileSync(join(DESKTOP, '..', 'package.json'), 'utf8')).version), packages);
   writeFileSync(join(webDir, DESKTOP_LICENSES), text, 'utf8');
   console.log(`licences: ${new Set(packages.map((p) => `${p.name}@${p.version}`)).size} crates and parts in ${DESKTOP_LICENSES} (${Math.round(Buffer.byteLength(text) / 1024)} KB)`);
 }
