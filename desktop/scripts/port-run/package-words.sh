@@ -24,6 +24,8 @@ if [ "$(uname)" = Linux ]; then
   say "== the AppImage's menu entry ($(basename "$IMG"))"
   (cd "$TMP" && "$IMG" --appimage-extract >/dev/null 2>&1)
   for d in "$TMP"/squashfs-root/*.desktop; do [ -f "$d" ] && { say "-- $(basename "$d")"; tee -a "$M" <"$d"; }; done
+  say "== the sources of the AppImage's libraries (the file whole, beside this one)"
+  cp "$BUNDLE"/OnlyWorlds_*_linux-sources.txt "$OUT/" && ls -l "$OUT"/OnlyWorlds_*_linux-sources.txt | tee -a "$M"
 else
   ZIP="$(ls "$BUNDLE"/OnlyWorlds_*_aarch64.app.zip)"
   ditto -x -k "$ZIP" "$TMP"

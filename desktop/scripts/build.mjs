@@ -36,6 +36,7 @@ import { homedir, tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { removeFolder } from '../service/test/lib/links.mjs';
 import { DESKTOP_LICENSES } from './licenses.mjs';
+import { writeSources } from './linux-sources.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const DESKTOP = resolve(here, '..');
@@ -333,7 +334,7 @@ export function buildRunFile(version) {
   const dir = join(OUT, 'bundle');
   mkdirSync(dir, { recursive: true });
   for (const n of readdirSync(dir)) {
-    if (/^OnlyWorlds_.*\.(app\.zip|AppImage|deb)$/.test(n)) rmSync(join(dir, n), { force: true });
+    if (/^OnlyWorlds_.*(\.(app\.zip|AppImage|deb)|_linux-sources\.txt)$/.test(n)) rmSync(join(dir, n), { force: true });
   }
   if (mac) {
     const app = join(bundles, 'macos', 'OnlyWorlds.app');
@@ -354,6 +355,8 @@ export function buildRunFile(version) {
   copyFileSync(made, placed);
   chmodSync(placed, 0o755);
   console.log(`built ${placed}`);
+  // the plugins are copied out of the allowlist's folder, so their packages are named here as well
+  writeSources(placed, version, dir, GSTREAMER_PACKAGES);
   const debName = `OnlyWorlds_${version}_amd64.deb`;
   const debMade = join(bundles, 'deb', debName);
   if (!existsSync(debMade)) {
