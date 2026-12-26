@@ -177,7 +177,7 @@ test('B14: the suite\'s own tools are in the test build, and nothing of them in 
     return readFileSync(at);
   };
   const [test, shipped] = [exe('test', 'OnlyWorlds-test.exe'), exe('shipped', 'OnlyWorlds.exe')];
-  for (const words of [...pages.map((p) => p[1]), 'OW_DESKTOP_TEST_PLANTED', 'OW_DESKTOP_TEST_PRESS', 'OW_DESKTOP_TEST_HOLD_MAKE', 'said.log']) {
+  for (const words of [...pages.map((p) => p[1]), 'OW_DESKTOP_TEST_PLANTED', 'OW_DESKTOP_TEST_PRESS', 'OW_DESKTOP_TEST_HOLD_MAKE', 'said.log', 'heard.log']) {
     assert.equal(test.includes(words), true, `the control: the test build holds "${words}"`);
     assert.equal(shipped.includes(words), false, words);
   }
