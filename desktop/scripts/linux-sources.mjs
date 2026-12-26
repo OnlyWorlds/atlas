@@ -10,7 +10,7 @@
 // Read from the files, not from a list written by hand: each program or library in the AppImage must
 // belong to an installed package, or the build stops and names it.
 import { spawnSync } from 'node:child_process';
-import { closeSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
@@ -87,7 +87,7 @@ ${texts.map((t) => `\n${'='.repeat(80)}\n${t.name}\n${'='.repeat(80)}\n\n${t.tex
 }
 
 /** The licences' own texts a set of copyright files points at. */
-export const textsNamed = (copyrights) => [...new Set(copyrights.flatMap((c) => [...c.matchAll(/\/usr\/share\/common-licenses\/([A-Za-z]+(?:-[0-9]+(?:\.[0-9]+)*)?)/g)].map((m) => m[1])))].sort();
+export const textsNamed = (copyrights) => [...new Set(copyrights.flatMap((c) => [...c.matchAll(/\/usr\/share\/common-licenses\/([A-Za-z][A-Za-z0-9]*(?:-[0-9]+(?:\.[0-9]+)*)?)/g)].map((m) => m[1])))].sort();
 
 /** Written beside the finished AppImage; `also`: packages whose files were copied in by another road than linuxdeploy's. */
 export function writeSources(appimage, version, dir, also = []) {
@@ -104,7 +104,11 @@ export function writeSources(appimage, version, dir, also = []) {
       return { name: name.replace(/:amd64$/, ''), version: v, source, sourceVersion };
     });
     const copyrights = packages.map((p) => readFileSync(`/usr/share/doc/${p.name}/copyright`, 'utf8'));
-    const texts = textsNamed(copyrights).map((name) => ({ name, text: readFileSync(`/usr/share/common-licenses/${name}`, 'utf8') }));
+    const common = '/usr/share/common-licenses';
+    const [here, absent] = [true, false].map((is) => textsNamed(copyrights).filter((name) => existsSync(`${common}/${name}`) === is));
+    // a copyright file can point at a name Ubuntu does not keep: said, since the list cannot bring that text
+    if (absent.length) console.log(`sources: named by a copyright file and not in ${common}: ${absent.join(', ')}`);
+    const texts = here.map((name) => ({ name, text: readFileSync(`${common}/${name}`, 'utf8') }));
     if (!texts.some((t) => t.name.startsWith('LGPL'))) throw new Error('sources: no LGPL text was found for the libraries in the AppImage');
     const file = join(dir, sourcesName(version));
     writeFileSync(file, renderSources(version, packages, texts), 'utf8');

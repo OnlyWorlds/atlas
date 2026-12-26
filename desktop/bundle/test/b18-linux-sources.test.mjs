@@ -37,8 +37,8 @@ test('a program is known by its first bytes, not by its name', () => {
 
 test('the list names one source once with the exact version, and brings the texts the copyright files point at', () => {
   const p = (name, source, sourceVersion) => ({ name, version: '1', source, sourceVersion });
-  const names = textsNamed(['see /usr/share/common-licenses/LGPL-2.1.', "`/usr/share/common-licenses/LGPL-2.1' and /usr/share/common-licenses/Apache-2.0,", '/usr/share/common-licenses/GPL']);
-  assert.deepEqual(names, ['Apache-2.0', 'GPL', 'LGPL-2.1']);
+  const names = textsNamed(['see /usr/share/common-licenses/LGPL-2.1.', "`/usr/share/common-licenses/LGPL-2.1' and /usr/share/common-licenses/Apache-2.0,", '/usr/share/common-licenses/GPL', 'in /usr/share/common-licenses/CC0-1.0.']);
+  assert.deepEqual(names, ['Apache-2.0', 'CC0-1.0', 'GPL', 'LGPL-2.1']);
   const text = renderSources('1.2.3', [p('libwebkit2gtk-4.1-0', 'webkit2gtk', '2.50.4-0ubuntu0.22.04.1'), p('libjavascriptcoregtk-4.1-0', 'webkit2gtk', '2.50.4-0ubuntu0.22.04.1'), p('libglib2.0-0', 'glib2.0', '2.72.4-0ubuntu2.6')], [{ name: 'LGPL-2.1', text: 'its words\r\n' }]);
   assert.equal(text.match(/launchpad\.net/g).length, 2);
   assert.match(text, /https:\/\/launchpad\.net\/ubuntu\/\+source\/webkit2gtk\/2\.50\.4-0ubuntu0\.22\.04\.1\n {2}in the AppImage from: libjavascriptcoregtk-4\.1-0, libwebkit2gtk-4\.1-0\n/);
