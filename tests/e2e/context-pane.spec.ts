@@ -735,3 +735,38 @@ test('Potentials: names in the text are listed, and Link chips one in the live s
   await page.keyboard.press('Control+z');
   await expect(prose.locator('.atlas-element-chip')).toHaveCount(0);
 });
+
+test('Potentials: a name the text keeps using that no element has can be made an element from there, or sent away', async ({ page }) => {
+  await freshBoot(page);
+  await setupAtlasRoot(page, 'ctx-names-root');
+  await createWorld(page, 'names world');
+  const story = 'The rain had stopped when Margot came in. Nobody spoke to Margot, and at last Margot sat. She had walked from Hollin. There was nothing left in Hollin, she said. Even the bell of Hollin had been sold.';
+  const scene = await createElement(page, 'narrative', { name: 'Arrival', supertype: 'Book', story });
+  await page.evaluate((id) => {
+    const m = window.location.hash.match(/#\/w\/([^/]+)/);
+    if (!m) throw new Error('no active world in URL');
+    window.location.hash = `#/w/${m[1]}/writing/${id}`;
+  }, scene);
+  await page.waitForSelector('.atlas-writing-workspace');
+  await openContextTab(page);
+
+  const names = page.locator('.atlas-context-pane-list-suggested [data-text-name]');
+  await expect(names).toHaveCount(2);
+  await expect(names.filter({ hasText: 'Margot' })).toContainText('3 times');
+
+  await names.filter({ hasText: 'Margot' }).locator('[data-action="create-named"]').click();
+  const modal = page.locator('[data-modal="create-element"]');
+  await expect(modal.locator('input[name="element-name"]')).toHaveValue('Margot');
+  await modal.locator('.atlas-create-type-btn[data-type="character"]').click();
+  await modal.locator('[data-action="create"]').click();
+  // Still in the story; she is an element the text names, with Link, and no longer a name without one.
+  await expect(page.locator('.atlas-context-pane-list-suggested [data-named]')).toContainText('Margot');
+  await expect(names).toHaveCount(1);
+  expect(page.url()).toContain(`/writing/${scene}`);
+
+  await names.filter({ hasText: 'Hollin' }).locator('[data-action="dismiss-name"]').click();
+  await expect(names).toHaveCount(0);
+  const kept = await page.evaluate(async (id) => (await (window as any).__atlasTestApi.getActiveStore().listElements()).find((e: any) => e.id === id), scene);
+  expect(kept.atlas_dismissed_suggestions).toEqual(['name:hollin']);
+  expect(kept.story).toBe(story);
+});

@@ -15560,6 +15560,20 @@ a.atlas-share-map-pin { cursor: pointer; }
   max-width: 110px;
 }
 
+/* A name no element has: nothing to open, so nothing that looks pressed; how often stays whole beside a long name. */
+.atlas-context-pane-row.is-name,
+.atlas-context-pane-row.is-name:hover {
+  background: transparent;
+  color: var(--atlas-text-muted);
+  cursor: default;
+}
+.atlas-context-pane-row.is-name .atlas-context-pane-row-name {
+  color: var(--atlas-text);
+}
+.atlas-context-pane-row.is-name .atlas-context-pane-row-reason {
+  flex-shrink: 0;
+}
+
 /* A row with actions: its button and the actions side by side, so no button
    sits inside another (1.124.20). */
 .atlas-context-pane-row-wrap {
@@ -15624,6 +15638,38 @@ a.atlas-share-map-pin { cursor: pointer; }
 
 .atlas-context-pane-row-link:hover {
   background: var(--atlas-cyan-tint);
+}
+
+/* For a finger: Link, Create and the x are 40 px high, the x as wide (they were 20 and 14). */
+@media (pointer: coarse) {
+  .atlas-context-pane-row-wrap > .atlas-context-pane-row-link,
+  .atlas-context-pane-row-wrap > .atlas-context-pane-row-dismiss {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  .atlas-context-pane-row-wrap > .atlas-context-pane-row-link {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  .atlas-context-pane-row-wrap > .atlas-context-pane-row-dismiss {
+    font-size: 18px;
+    margin: 0;
+  }
+}
+/* A narrow column (a phone's, or the pane dragged small): the row takes the whole width and its presses stand under
+   it, or the name is squeezed out by them. */
+.atlas-context-pane-list-suggested .atlas-context-pane-list-body {
+  container: potentials / inline-size;
+}
+@container potentials (max-width: 170px) {
+  .atlas-context-pane-row-wrap { flex-wrap: wrap; justify-content: flex-end; }
+  .atlas-context-pane-row-wrap > .atlas-context-pane-row { flex: 1 0 100%; }
+}
+@media (pointer: coarse) {
+  @container potentials (max-width: 260px) {
+    .atlas-context-pane-row-wrap { flex-wrap: wrap; justify-content: flex-end; }
+    .atlas-context-pane-row-wrap > .atlas-context-pane-row { flex: 1 0 100%; }
+  }
 }
 
 /* Element preview — fills the post-graph slot when active.
