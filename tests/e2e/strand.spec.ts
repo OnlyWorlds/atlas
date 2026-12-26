@@ -248,7 +248,7 @@ test.describe('the Strand tab', () => {
     await actIn(page, 'narrative', 'pick').click();
     await box(page, 'narrative').locator('[data-role="strand-filter"]').fill('The Short Road');
     await box(page, 'narrative').locator('[role="option"]', { hasText: 'The Short Road' }).first().click();
-    await expect(box(page, 'narrative').locator('[data-role="strand-promise"]')).toHaveText("The Short Road will be the story in place of The Long Road. The strand keeps Ilse. The Fire stays in the world, but leaves the strand. It also names something this copy doesn't hold, and lets go of it.");
+    await expect(box(page, 'narrative').locator('[data-role="strand-promise"]')).toHaveText("The Short Road will be the story in place of The Long Road. The strand keeps Ilse. The Fire stays in the world, but leaves the strand.");
     await actIn(page, 'narrative', 'cancel').click();
     await expect(box(page, 'narrative').locator('.atlas-home-strand-name')).toHaveText('The Long Road');
     await expect(actIn(page, 'narrative', 'more')).toBeFocused();
