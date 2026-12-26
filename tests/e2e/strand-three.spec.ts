@@ -1,0 +1,460 @@
+/**
+ * A world's strand in three (Atlas 1.144.0): a story or something that happened, a Character and a Location,
+ * begun with any of them. Each start to the end with every field read back from disk, at a desk and at 390;
+ * the same by the keyboard alone; a pick that writes nothing before Use, and a link that is taken only after
+ * it was said; a box's own ticks; what is typed and ticked through a pull; a small world with no mark offered
+ * what it holds; a strand of five, half and whole; and a view-only world begun with an Event.
+ */
+import { test, expect, type Page } from './engine';
+
+const AT = '2026-12-26T00:00:00.000Z';
+const S = '0192a000-0000-7000-8000-000000a00001';
+const E = '0192a000-0000-7000-8000-000000a00011';
+const L = '0192a000-0000-7000-8000-000000a00021';
+const O = '0192a000-0000-7000-8000-000000a00022';
+const C = '0192a000-0000-7000-8000-000000a00031';
+const LONG = 'The Long Harbour Under the Seven Grey Lighthouses of Saltmere-on-the-Outermost-Shoal';
+
+const go = (page: Page, hash: string) => page.evaluate(h => { window.location.hash = h; }, hash);
+
+/** A new browser world, on its Home. */
+async function setupWorld(page: Page): Promise<string> {
+  await page.goto('/');
+  await page.waitForFunction(() => Boolean((window as any).__atlasTestApi));
+  await page.evaluate(async () => { await (window as any).__atlasTestApi.resetAll(); });
+  await page.goto('/');
+  await page.waitForFunction(() => Boolean((window as any).__atlasTestApi));
+  await page.waitForSelector('.atlas-shell');
+  await page.evaluate(async () => {
+    const api = (window as any).__atlasTestApi;
+    const root = await navigator.storage.getDirectory();
+    api.setNextDirectory(await root.getDirectoryHandle('strand-three-root', { create: true }));
+  });
+  await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
+  await page.waitForSelector('[data-action="create-local"]');
+  await page.click('[data-action="create-local"]');
+  const dialog = page.locator('[data-modal="create-world"]');
+  await page.locator('input[name="world-name"]').waitFor();
+  // Firefox has no folder mode, so its dialog draws no choice: a browser world is the only kind there.
+  const where = dialog.locator('input[name="where"][value="browser"]');
+  if (await where.count()) await where.check();
+  await page.fill('input[name="world-name"]', 'Grey Shoal');
+  await dialog.locator('[data-action="pick"]').click();
+  await page.waitForFunction(() => {
+    const s = (window as any).__atlasTestApi.getState();
+    return !!s.active?.worldId && !s.data.loading;
+  });
+  const wid = await page.evaluate(() => (window as any).__atlasTestApi.getState().active.worldId as string);
+  await go(page, `#/w/${wid}/home`);
+  await expect(page.locator('.atlas-world-home')).toBeVisible();
+  return wid;
+}
+
+/** Home opened again: another room, then back. */
+async function reopenHome(page: Page, wid: string): Promise<void> {
+  await go(page, `#/w/${wid}/settings`);
+  await expect(page.locator('.atlas-world-home')).toHaveCount(0);
+  await go(page, `#/w/${wid}`);
+  await expect(page.locator('.atlas-world-home')).toBeVisible();
+}
+
+async function put(page: Page, type: string, id: string, name: string, extra: Record<string, unknown> = {}): Promise<void> {
+  await page.evaluate(async ({ type, id, name, extra, at }) => {
+    const api = (window as any).__atlasTestApi;
+    const store = api.getActiveStore();
+    await store.createElementVerbatim(type, { id, type, name, local_updated_at: at, ...extra });
+    api.patchData(await store.listElements());
+  }, { type, id, name, extra, at: AT });
+}
+async function setMark(page: Page, mark: unknown): Promise<void> {
+  await page.evaluate(async m => {
+    const api = (window as any).__atlasTestApi;
+    await api.getActiveStore().writeWorldMeta({ x_strand: m });
+    const { getState, patchActiveMeta } = await import('/src/core/state.ts');
+    patchActiveMeta(getState().active!.worldId, { x_strand: m } as never);
+  }, mark);
+}
+/** The world built one element at a time under a mounted Home is opened as a person opens it: the tab memory forgotten. */
+async function openFresh(page: Page, wid: string): Promise<void> {
+  await page.evaluate(async () => { ((await import('/src/middle/home-strand.ts')) as any).resetStrandTabForTests(); });
+  await reopenHome(page, wid);
+}
+const markOnDisk = (page: Page): Promise<unknown> =>
+  page.evaluate(async () => ((await (window as any).__atlasTestApi.getActiveStore().readWorldMeta()).x_strand ?? null));
+const onDisk = (page: Page, id: string): Promise<Record<string, unknown>> =>
+  page.evaluate(async i => (await (window as any).__atlasTestApi.getActiveStore().listElements()).find((e: any) => e.id === i) ?? {}, id);
+const idByName = (page: Page, name: string): Promise<string> =>
+  page.evaluate(async n => (await (window as any).__atlasTestApi.getActiveStore().listElements()).find((e: any) => e.name === n)?.id ?? '', name);
+
+const panel = (page: Page) => page.locator('[data-role="home-strand"]');
+const card = (page: Page) => page.locator('[data-role="strand-card"][data-mode="make"]');
+const title = (page: Page) => card(page).locator('.atlas-home-strand-card-title > span:last-child');
+const field = (page: Page, f: 'name' | 'text' | 'when') => card(page).locator(`[data-field="${f}"]`);
+const tick = (page: Page, key: string) => card(page).locator(`[data-tie="${key}"]`);
+const lines = (page: Page) => card(page).locator('[data-ties] .atlas-home-strand-way-words');
+const box = (page: Page, type: string) => panel(page).locator(`[data-box="${type}"]`);
+const boxName = (page: Page, type: string) => box(page, type).locator('.atlas-home-strand-name');
+const belongs = (page: Page, type: string) => box(page, type).locator('[data-act="ties"] > span:first-child');
+const slots = (page: Page) => panel(page).locator('[data-slot]').evaluateAll(els => els.map(e => e.getAttribute('data-slot')));
+const promise = (page: Page) => panel(page).locator('[data-role="strand-promise"]');
+
+async function answer(page: Page, slot: string, type: string, name: string): Promise<string> {
+  await expect(card(page)).toHaveAttribute('data-card-slot', slot);
+  await field(page, 'name').fill(name);
+  await card(page).locator('[data-act="make"]').click();
+  await expect(boxName(page, type)).toHaveText(name);
+  return idByName(page, name);
+}
+
+const SIZES = [{ name: 'desk', width: 1366, height: 768 }, { name: 'phone', width: 390, height: 844 }] as const;
+
+for (const size of SIZES) {
+  for (const tag of ['', ' @firefox']) {
+    test(`begun with a story, ${size.name}: each question, each tie, read back from disk${tag}`, async ({ page }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      const wid = await setupWorld(page);
+      await expect(page.locator('[data-role="home-tabs"]')).toHaveCount(0);
+      await expect(title(page)).toHaveText('Start with a story, or something that happened.');
+      await expect(card(page).locator('[data-act="skip"]')).toHaveCount(0);
+      await expect(page.locator('[data-role="strand-starts"]')).toHaveText('Or start with a Character or Location');
+      const story = await answer(page, 'opener', 'narrative', 'The salt winter');
+      expect(await markOnDisk(page)).toEqual({ narrative: story, character: null, location: null });
+
+      await expect(title(page)).toHaveText('Create a Character who was involved.');
+      await expect(field(page, 'name')).toBeFocused();
+      await expect(lines(page)).toHaveText(['They take the lead.', 'They play a part.']);
+      await field(page, 'name').pressSequentially('Mara');
+      await expect(lines(page)).toHaveText(['Mara takes the lead.', 'Mara plays a part.']);
+      await expect(field(page, 'name')).toBeFocused();
+      const mara = await answer(page, 'character', 'character', 'Mara');
+      expect(await markOnDisk(page)).toEqual({ narrative: story, character: mara, location: null });
+      expect((await onDisk(page, story)).protagonist).toBe(mara);
+      await expect(belongs(page, 'character')).toHaveText('takes the lead');
+
+      await expect(title(page)).toHaveText('Create a Location.');
+      await expect(tick(page, 'here')).toBeChecked();
+      await expect(tick(page, 'born')).not.toBeChecked();
+      await expect(tick(page, 'placed')).toBeChecked();
+      // The whole row is pressable, not the box alone.
+      await card(page).locator('.atlas-home-strand-way', { hasText: 'was born here' }).click();
+      await expect(tick(page, 'born')).toBeChecked();
+      const harbour = await answer(page, 'location', 'location', 'Grey Harbour');
+      expect(await markOnDisk(page)).toEqual({ narrative: story, character: mara, location: harbour });
+      expect(await onDisk(page, mara)).toMatchObject({ location: harbour, birthplace: harbour });
+      expect((await onDisk(page, story)).locations).toEqual([harbour]);
+      await expect(belongs(page, 'location')).toHaveText('Mara is here now, Mara was born here, The salt winter takes place here');
+      await expect(page.locator('[data-role="strand-whole"]')).toContainText('Your world has its first three. Everything else grows from here.');
+      await expect(panel(page).locator('[data-role="strand-lines"], [data-role="strand-join"]')).toHaveCount(0);
+
+      // Home opened again: both tabs, the Strand first, and on the Picture the three in the block's first cells.
+      await reopenHome(page, wid);
+      await expect(page.locator('[data-role="home-tabs"] [data-tab="strand"]')).toHaveAttribute('aria-selected', 'true');
+      await page.locator('[data-role="home-tabs"] [data-tab="picture"]').click();
+      const at = async (id: string) => {
+        const c = page.locator(`[data-role="home-grid"] [data-grid-id="${id}"]`);
+        await expect(c).toBeVisible();
+        return [await c.getAttribute('data-line'), await c.getAttribute('data-pos'), await c.getAttribute('data-row')];
+      };
+      expect(await at(story)).toEqual(['0', '0', '0']);
+      expect(await at(mara)).toEqual(['0', '0', '1']);
+      expect(await at(harbour)).toEqual(['0', '1', '1']);
+    });
+
+    test(`begun with a Character, then something that happened, ${size.name}: what was typed comes along, no filled box moves${tag}`, async ({ page }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      const wid = await setupWorld(page);
+      await field(page, 'name').fill('Mara');
+      await field(page, 'text').fill('Keeps the light.');
+      await panel(page).locator('[data-strand-key="start:character"]').click();
+      await expect(title(page)).toHaveText('Name someone in your world: a Character.');
+      await expect(field(page, 'name')).toHaveValue('Mara');
+      await expect(field(page, 'text')).toHaveValue('Keeps the light.');
+      await expect(field(page, 'name')).toBeFocused();
+      await card(page).locator('[data-act="make"]').click();
+      await expect(boxName(page, 'character')).toHaveText('Mara');
+      const mara = await idByName(page, 'Mara');
+      expect(await markOnDisk(page)).toEqual({ character: mara, location: null });
+      expect((await onDisk(page, mara)).description).toBe('Keeps the light.');
+
+      await expect(title(page)).toHaveText('Create a story, or something that happened with Mara.');
+      await card(page).locator('[data-kind-choice="event"]').click();
+      await expect(card(page)).toHaveAttribute('data-kind', 'event');
+      await expect(card(page).locator('[data-kind-choice="event"]')).toBeFocused();
+      await expect(lines(page)).toHaveText(['Mara was involved.']);
+      await field(page, 'when').fill('12');
+      const founding = await answer(page, 'opener', 'event', 'The Founding');
+      expect(await onDisk(page, founding)).toMatchObject({ type: 'event', start_date: 12, characters: [mara] });
+      expect(await markOnDisk(page)).toEqual({ event: founding, character: mara, location: null });
+      expect(await slots(page)).toEqual(['character', 'opener', 'location']);
+      await expect(title(page)).toHaveText('Create a Location for Mara.');
+      await answer(page, 'location', 'location', 'Grey Harbour');
+      expect(await slots(page)).toEqual(['character', 'opener', 'location']);
+      await reopenHome(page, wid);
+      expect(await slots(page)).toEqual(['opener', 'character', 'location']);
+      await expect(belongs(page, 'character')).toHaveText('was involved');
+    });
+  }
+}
+
+/** Tab until `sel` holds the focus: how many stops a person passes is the page's to say, not this spec's. */
+async function tabTo(page: Page, sel: string): Promise<void> {
+  for (let i = 0; i < 40; i++) {
+    if (await page.locator(sel).first().evaluate(e => e === document.activeElement).catch(() => false)) return;
+    await page.keyboard.press('Tab');
+  }
+  await expect(page.locator(sel).first()).toBeFocused();
+}
+
+for (const tag of ['', ' @firefox']) {
+  test(`begun with a Location, by the keyboard alone${tag}`, async ({ page }) => {
+    await setupWorld(page);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('Tab');
+    await expect(page.locator('[data-role="strand-skip"]')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(field(page, 'name')).toBeFocused();
+    await tabTo(page, '[data-strand-key="start:location"]');
+    await page.keyboard.press('Enter');
+    await expect(title(page)).toHaveText('Define a physical space in your world: a Location.');
+    await expect(field(page, 'name')).toBeFocused();
+    await page.keyboard.type('Grey Harbour');
+    await page.keyboard.press('Enter');
+    await expect(boxName(page, 'location')).toHaveText('Grey Harbour');
+    const harbour = await idByName(page, 'Grey Harbour');
+    expect(await markOnDisk(page)).toEqual({ character: null, location: harbour });
+
+    // The kind by the arrows, its focus kept across the redraw.
+    await expect(field(page, 'name')).toBeFocused();
+    await page.keyboard.type('The Founding');
+    await tabTo(page, '[data-kind-choice="narrative"]');
+    await page.keyboard.press('ArrowDown');
+    await expect(card(page).locator('[data-kind-choice="event"]')).toBeFocused();
+    await expect(field(page, 'name')).toHaveValue('The Founding');
+    await tabTo(page, '[data-strand-key="card:opener:make"]');
+    await page.keyboard.press('Enter');
+    await expect(boxName(page, 'event')).toHaveText('The Founding');
+    const founding = await idByName(page, 'The Founding');
+    expect((await onDisk(page, founding)).locations).toEqual([harbour]);
+
+    await expect(title(page)).toHaveText('Create a Character.');
+    await page.keyboard.type('Mara');
+    await tabTo(page, '[data-tie="here"]');
+    await page.keyboard.press('Space');
+    await expect(tick(page, 'here')).not.toBeChecked();
+    await tabTo(page, '[data-strand-key="card:character:make"]');
+    await page.keyboard.press('Enter');
+    await expect(boxName(page, 'character')).toHaveText('Mara');
+    const mara = await idByName(page, 'Mara');
+    expect((await onDisk(page, mara)).location ?? null).toBeNull();
+    expect((await onDisk(page, founding)).characters).toEqual([mara]);
+
+    // The box's own ticks: the press, a tick, the focus still on it, Escape back to the press.
+    await tabTo(page, '[data-strand-key="ties:character"]');
+    await page.keyboard.press('Enter');
+    await tabTo(page, '[data-strand-key="tie:character:here"]');
+    await page.keyboard.press('Space');
+    await expect(belongs(page, 'character')).toHaveText('was involved, is in Grey Harbour now');
+    await expect(page.locator('[data-strand-key="tie:character:here"]')).toBeFocused();
+    expect((await onDisk(page, mara)).location).toBe(harbour);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-role="strand-ties-list"]')).toHaveCount(0);
+    await expect(page.locator('[data-strand-key="ties:character"]')).toBeFocused();
+  });
+
+  test(`what is typed and ticked stays through a pull and a redraw${tag}`, async ({ page }) => {
+    const wid = await setupWorld(page);
+    await put(page, 'narrative', S, 'The salt winter');
+    await setMark(page, { narrative: S, character: null, location: null });
+    await openFresh(page, wid);
+    await field(page, 'name').fill('Mara');
+    await tick(page, 'lead').uncheck();
+    await tick(page, 'part').check();
+    await field(page, 'text').fill('Keeps the');
+    await put(page, 'object', O, 'A lamp');
+    await page.waitForTimeout(300);
+    await field(page, 'text').pressSequentially(' light.');
+    await expect(field(page, 'text')).toHaveValue('Keeps the light.');
+    // The focus leaves the card, and the next pull builds it again.
+    await box(page, 'narrative').locator('.atlas-home-strand-box-head').click();
+    await put(page, 'object', '0192a000-0000-7000-8000-000000a00099', 'A rope');
+    await page.waitForTimeout(300);
+    await expect(field(page, 'name')).toHaveValue('Mara');
+    await expect(tick(page, 'lead')).not.toBeChecked();
+    await expect(tick(page, 'part')).toBeChecked();
+    await card(page).locator('[data-act="make"]').click();
+    await expect(boxName(page, 'character')).toHaveText('Mara');
+    const story = await onDisk(page, S);
+    expect(story.protagonist ?? null).toBeNull();
+    expect(story.characters).toEqual([await idByName(page, 'Mara')]);
+  });
+}
+
+test('a pick writes nothing before Use, and a Location somebody has is taken only after it was said', async ({ page }) => {
+  const wid = await setupWorld(page);
+  await put(page, 'narrative', S, 'The salt winter', { protagonist: C });
+  await put(page, 'character', C, 'Mara', { location: O });
+  await put(page, 'location', O, 'Old Quay');
+  await put(page, 'location', L, 'Grey Harbour');
+  await setMark(page, { narrative: S, character: C, location: null });
+  await openFresh(page, wid);
+  await card(page).locator('[data-act="pick"]').click();
+  await card(page).locator('[data-role="strand-filter"]').fill('Grey');
+  await card(page).locator('[role="option"]', { hasText: 'Grey Harbour' }).click();
+  await expect(card(page).locator('[data-role="strand-picked"]')).toHaveText('Grey Harbour');
+  await expect(card(page).locator('[data-act="use"]')).toBeFocused();
+  expect(await markOnDisk(page)).toEqual({ narrative: S, character: C, location: null });
+  await expect(tick(page, 'here')).not.toBeChecked();
+  await tick(page, 'here').check();
+  await card(page).locator('[data-act="use"]').click();
+  await expect(promise(page)).toContainText('Mara is in Old Quay now. Grey Harbour takes its place.');
+  expect((await onDisk(page, C)).location).toBe(O);
+  await panel(page).locator('[data-act="confirm"]').click();
+  await expect(boxName(page, 'location')).toHaveText('Grey Harbour');
+  expect((await onDisk(page, C)).location).toBe(L);
+  expect(await markOnDisk(page)).toEqual({ narrative: S, character: C, location: L });
+
+  // Use another says whose place is taken; Clear the strand leaves every element and link.
+  await box(page, 'location').locator('[data-act="more"]').click();
+  await box(page, 'location').locator('[data-act="another"]').click();
+  await expect(title(page)).toHaveText('Use another Location in place of Grey Harbour.');
+  await card(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(box(page, 'location').locator('[data-act="more"]')).toBeFocused();
+  await box(page, 'location').locator('[data-act="more"]').click();
+  await box(page, 'location').locator('[data-act="clear"]').click();
+  await expect(promise(page)).toContainText('The world will have no strand. The elements and their links stay.');
+  await panel(page).locator('[data-act="confirm"]').click();
+  await expect(card(page)).toHaveAttribute('data-card-slot', 'opener');
+  expect(await markOnDisk(page)).toBeNull();
+  expect((await onDisk(page, C)).location).toBe(L);
+});
+
+test('a small world with no mark is offered what it holds, and the press writes the mark and no link', async ({ page }) => {
+  const wid = await setupWorld(page);
+  await put(page, 'event', E, 'The Founding');
+  await put(page, 'character', C, 'Mara');
+  await put(page, 'location', L, 'Grey Harbour');
+  await openFresh(page, wid);
+  await page.locator('[data-role="home-tabs"] [data-tab="strand"]').click();
+  const offer = page.locator('[data-role="strand-first"]');
+  await expect(offer).toContainText('Your world already has The Founding, Mara and Grey Harbour.');
+  await offer.getByRole('button', { name: 'Make them your first' }).click();
+  await expect(page.locator('[data-role="strand-whole"]')).toContainText('Your world has its first three.');
+  expect(await markOnDisk(page)).toEqual({ event: E, character: C, location: L });
+  expect((await onDisk(page, E)).characters ?? null).toBeNull();
+  await expect(belongs(page, 'location')).toHaveText('How does Grey Harbour belong?');
+});
+
+test('a strand of five: half of one asks for a Location and no Event, a whole one asks nothing and keeps its mark', async ({ page }) => {
+  const wid = await setupWorld(page);
+  await put(page, 'narrative', S, 'The salt winter', { events: [], protagonist: C });
+  await put(page, 'character', C, 'Mara');
+  await setMark(page, { narrative: S, event: null, location: null });
+  await openFresh(page, wid);
+  expect(await slots(page)).toEqual(['narrative', 'event', 'location', 'character', 'now']);
+  await expect(card(page)).toHaveAttribute('data-card-slot', 'now');
+  await answer(page, 'now', 'now', 'Old Quay');
+  expect(await markOnDisk(page)).toEqual({ narrative: S, event: null, location: null });
+  await expect(page.locator('[data-role="strand-whole"]')).toContainText('The salt winter is whole.');
+  await expect(card(page)).toHaveCount(0);
+
+  await put(page, 'location', L, 'Grey Harbour');
+  await put(page, 'event', E, 'The Founding', { locations: [L] });
+  await page.evaluate(async ({ s, e }) => {
+    const api = (window as any).__atlasTestApi;
+    await api.getActiveStore().updateElement(s, { events: [e] });
+    api.patchData(await api.getActiveStore().listElements());
+  }, { s: S, e: E });
+  await setMark(page, { narrative: S, event: E, location: L });
+  await openFresh(page, wid);
+  for (const [slot, name] of [['narrative', 'The salt winter'], ['event', 'The Founding'], ['location', 'Grey Harbour'], ['character', 'Mara'], ['now', 'Old Quay']]) {
+    await expect(boxName(page, slot)).toHaveText(name);
+  }
+  await expect(panel(page).locator('[data-role="strand-lines"] p').first()).toContainText('It tells of');
+  await expect(card(page)).toHaveCount(0);
+});
+
+test('a view-only world begun with an Event opens on its strand, with nothing to press but its doors', async ({ page }) => {
+  const wid = await setupWorld(page);
+  await put(page, 'event', E, 'The Founding', { characters: [C] });
+  await put(page, 'character', C, 'Mara');
+  await put(page, 'object', O, 'A lamp');
+  await setMark(page, { event: E, character: C, location: null });
+  await page.evaluate(async () => {
+    const { getState, patchSlice } = await import('/src/core/state.ts');
+    const reg = await import('/src/registry/registry.ts');
+    const s = getState();
+    const next = (reg as any).updateWorldEntry(s.registry, s.active!.worldId, { copy_of: { world_id: 'elsewhere' } });
+    (reg as any).saveRegistry(next);
+    patchSlice('registry', next);
+  });
+  await openFresh(page, wid);
+  await expect(page.locator('[data-role="home-tabs"] [data-tab="strand"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-role="strand-read-only"]')).toBeVisible();
+  await expect(boxName(page, 'event')).toHaveText('The Founding');
+  await expect(box(page, 'character').locator('[data-role="strand-ties-words"]')).toHaveText('was involved');
+  await expect(card(page)).toHaveCount(0);
+  await expect(panel(page).locator('[data-act="ties"], [data-act="another"], [data-act="clear"], [data-act="edit"]')).toHaveCount(0);
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  /** Every control drawn in the panel, by its key, with the height a thumb gets. */
+  const heights = (page: Page) => panel(page).locator('.atlas-home-strand-act, .atlas-home-strand-way, .atlas-home-strand-name, .atlas-home-strand-whole-link, [data-field]')
+    .evaluateAll(els => els.filter(e => (e as HTMLElement).offsetParent !== null).map(e => [e.getAttribute('data-strand-key') ?? e.textContent, Math.round(e.getBoundingClientRect().height)] as [string, number]));
+  const small = async (page: Page) => (await heights(page)).filter(([, h]) => h < 44);
+  const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+  test('one column, no gap for a cell nobody asks, every press a thumb, a long name whole', async ({ page }) => {
+    await setupWorld(page);
+    expect(await small(page)).toEqual([]);
+    // The other two starts are as large as the words around them.
+    const starts = page.locator('[data-role="strand-starts"]');
+    expect(await starts.evaluate(p => [...p.querySelectorAll('button')].every(b => getComputedStyle(b).fontSize === getComputedStyle(p).fontSize))).toBe(true);
+    await answer(page, 'opener', 'narrative', 'The salt winter');
+    const empty = await panel(page).locator('.atlas-home-strand-cell.is-empty').evaluateAll(els => els.map(e => e.getBoundingClientRect().height));
+    expect(empty).toEqual([0]);
+    expect(await small(page)).toEqual([]);
+    await answer(page, 'character', 'character', 'Mara of the Outermost Shoal, Keeper of the Seventh Light');
+    await field(page, 'name').fill(LONG);
+    // The name stands whole in each line: no line is cut, none runs out of its row.
+    const cut = await card(page).locator('.atlas-home-strand-way, legend').evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth + 1).length);
+    expect(cut).toBe(0);
+    await answer(page, 'location', 'location', LONG);
+    await box(page, 'location').locator('[data-act="ties"]').tap();
+    await expect(page.locator('[data-role="strand-ties-list"]')).toBeVisible();
+    expect(await small(page)).toEqual([]);
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
+    const left = await panel(page).locator('.atlas-home-strand-cell').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().left)));
+    expect(new Set(left).size).toBe(1);
+  });
+});
+
+/** Own-eyes pictures, dark and light, with a long name: written only when ATLAS_SNAPS names a folder. */
+test('pictures of the three at 1366 and 390, light and dark', async ({ page }) => {
+  const dir = process.env.ATLAS_SNAPS;
+  test.skip(!dir, 'ATLAS_SNAPS not set');
+  const wid = await setupWorld(page);
+  const shots = async (step: string) => {
+    for (const theme of ['dark', 'light'] as const) {
+      await page.evaluate(t => { if (t === 'light') document.documentElement.setAttribute('data-theme', 'light'); else document.documentElement.removeAttribute('data-theme'); }, theme);
+      for (const width of [1366, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: `${dir}/strand-three-${step}-${width}-${theme}.png`, fullPage: true });
+      }
+    }
+    await page.setViewportSize({ width: 1366, height: 900 });
+  };
+  await shots('1-start');
+  await answer(page, 'opener', 'narrative', 'The salt winter');
+  await answer(page, 'character', 'character', 'Mara');
+  await field(page, 'name').fill(LONG);
+  await shots('2-location');
+  await answer(page, 'location', 'location', LONG);
+  await box(page, 'location').locator('[data-act="ties"]').click();
+  await shots('3-whole');
+  await reopenHome(page, wid);
+  await page.locator('[data-role="home-tabs"] [data-tab="picture"]').click();
+  await shots('4-picture');
+});

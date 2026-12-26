@@ -1,5 +1,5 @@
 /**
- * The world's strand (the strand profile; Atlas 1.114, the journey since 1.120.0, its main character asked
+ * The world's strand of five (the older form since 1.144.0; a three's specs are strand-three.spec.ts; the strand profile; Atlas 1.114, the journey since 1.120.0, its main character asked
  * before its event since 1.121.0): Home's Strand tab beside
  * its picture, each card's write read back from world.json and each element's one field, Use another with
  * its promise, a mark moved by a second tab refused, who is asked which card, Make this
@@ -143,8 +143,6 @@ async function useAnother(page: Page, slot: string): Promise<void> {
   await actIn(page, slot, 'more').click();
   await actIn(page, slot, 'another').click();
 }
-/** The box names its element: the write has landed, so the disk can be read. */
-const filled = (page: Page, slot: string, name: string) => expect(box(page, slot).locator('.atlas-home-strand-name')).toHaveText(name);
 /** The focus is in the next card's Name (S10). */
 async function expectFocusOnCard(page: Page, slot: string): Promise<void> {
   await expect(card(page)).toHaveAttribute('data-card-slot', slot);
@@ -200,7 +198,7 @@ test.describe('the Strand tab', () => {
     await expect(box(page, 'location')).toHaveAttribute('aria-hidden', 'true');
   });
 
-  test('a story and its event (a 1.120 strand): the main character, where it happened and where they are now, by Make, Pick and Still at; each field read back, the focus on the next card', async ({ page }) => {
+  test('a story and its event (a 1.120 strand): the main character by Make and where it happened by Pick, then nothing more (1.144.0); each field read back, the focus on the next card', async ({ page }) => {
     await seeded(page, { narrative: N1, event: E1, location: GONE_L });
     await expect(box(page, 'event').locator('.atlas-home-strand-name')).toHaveText('The Fire');
 
@@ -217,12 +215,11 @@ test.describe('the Strand tab', () => {
     await expect(box(page, 'location').locator('.atlas-home-strand-name')).toHaveText('The Harbour');
     expect(await markOnDisk(page)).toEqual({ narrative: N1, event: E1, location: L1 });
     expect(await fieldOf(page, E1, 'locations')).toEqual([L1]);
-    await expectFocusOnCard(page, 'now');
-
-    await card(page).locator('[data-act="same"]').click();
-    await expect(box(page, 'now').locator('[data-role="strand-same"] p')).toHaveText('is still in or at The Harbour');
-    expect(await fieldOf(page, arden, 'location')).toBe(L1);
-    await expect(page.locator('[data-role="strand-whole"]')).toBeFocused();
+    // A Character and one Location: whole. Where they are now is not asked, and nothing was written on them.
+    await expect(card(page)).toHaveCount(0);
+    await expect(box(page, 'location').locator('.atlas-home-strand-name')).toBeFocused();
+    await expect(page.locator('[data-role="strand-whole"]')).toContainText('The Long Road is whole.');
+    expect(await fieldOf(page, arden, 'location')).toBeNull();
   });
 
   test('Use another on a filled box says what it will do, and only the second press writes', async ({ page }) => {
@@ -245,13 +242,13 @@ test.describe('the Strand tab', () => {
     await expect(box(page, 'character').locator('.atlas-home-strand-name')).toHaveText('Ilse');
     expect(await fieldOf(page, N1, 'protagonist')).toBe(C2);
 
-    // The story: a new one that lists the same event keeps it (and its place).
+    // The story: another one makes the strand one of three, and the promise says what it keeps and what leaves (1.144.0).
     await put(page, 'narrative', N2, 'The Short Road', { supertype: 'Book', events: [E1] });
     await useAnother(page, 'narrative');
     await actIn(page, 'narrative', 'pick').click();
     await box(page, 'narrative').locator('[data-role="strand-filter"]').fill('The Short Road');
     await box(page, 'narrative').locator('[role="option"]', { hasText: 'The Short Road' }).first().click();
-    await expect(box(page, 'narrative').locator('[data-role="strand-promise"]')).toHaveText('The Short Road will be the story in place of The Long Road.');
+    await expect(box(page, 'narrative').locator('[data-role="strand-promise"]')).toHaveText("The Short Road will be the story in place of The Long Road. The strand keeps Ilse. The Fire stays in the world, but leaves the strand. It also names something this copy doesn't hold, and lets go of it.");
     await actIn(page, 'narrative', 'cancel').click();
     await expect(box(page, 'narrative').locator('.atlas-home-strand-name')).toHaveText('The Long Road');
     await expect(actIn(page, 'narrative', 'more')).toBeFocused();
@@ -333,18 +330,23 @@ test.describe('Make this the world\'s strand', () => {
     const offer = page.locator('[data-role="strand-offer"]');
     await expect(offer.locator('[data-action="strand-make"]')).toHaveText("Make this the world's strand instead of The Long Road");
     await offer.locator('[data-action="strand-make"]').click();
+    // A five becomes a three (1.144.0): what stays and what leaves is said, and only the second press writes.
+    await expect(page.locator('[data-role="strand-make-promise"]')).toHaveText('The strand keeps The Harbour. The Fire stays in the world, but leaves the strand.');
+    await expect(offer.locator('[data-action="strand-make-confirm"]')).toBeFocused();
+    expect(await markOnDisk(page)).toEqual({ narrative: N1, event: E1, location: L1 });
+    await offer.locator('[data-action="strand-make-confirm"]').click();
     await expect(offer).toContainText("This is the world's strand");
-    expect(await markOnDisk(page)).toEqual({ narrative: N2, event: E1, location: L1 });
+    expect(await markOnDisk(page)).toEqual({ narrative: N2, character: null, location: L1 });
     const toast = page.locator('.ow-toast', { hasText: "The world's strand" });
     await toast.locator('.ow-toast-action', { hasText: 'Open it' }).click();
     await expect(tab(page, 'strand')).toHaveAttribute('aria-selected', 'true');
-    await expect(box(page, 'narrative').locator('.atlas-home-strand-name')).toHaveText('The Short Road');
+    await expect(box(page, 'opener').locator('.atlas-home-strand-name')).toHaveText('The Short Road');
     await expect(box(page, 'location').locator('.atlas-home-strand-name')).toHaveText('The Harbour');
 
     await go(page, `#/w/${wid}/element/${N2}`);
     await offer.locator('[data-action="strand-clear"]').click();
     await expect(page.locator('[data-role="strand-clear-promise"]')).toContainText('The Short Road will no longer be the world\'s strand');
-    expect(await markOnDisk(page)).toEqual({ narrative: N2, event: E1, location: L1 });
+    expect(await markOnDisk(page)).toEqual({ narrative: N2, character: null, location: L1 });
     await offer.locator('[data-action="strand-clear-confirm"]').click();
     await expect(offer.locator('[data-action="strand-make"]')).toHaveText("Make this the world's strand");
     expect(await markOnDisk(page)).toBeNull();
@@ -353,14 +355,6 @@ test.describe('Make this the world\'s strand', () => {
   test('from the writing room\'s bar: the bar and the frame change without a keystroke, on a press and on a pull', async ({ page }) => {
     const wid = await seeded(page, { narrative: N1, event: E1, location: GONE_L });
     await put(page, 'narrative', N2, 'The Short Road', { supertype: 'Book', events: [E1] });
-    // The event lists the mark's place (an id that names nothing here), so a story change keeps all
-    // three members and the mark reads as a strand on every SDK serial.
-    await page.evaluate(async ({ e1, gone }) => {
-      const api = (window as any).__atlasTestApi;
-      const store = api.getActiveStore();
-      await store.updateElement(e1, { locations: [gone] });
-      api.patchData(await store.listElements());
-    }, { e1: E1, gone: GONE_L });
     await patchEntry(page, { writing_initialized: true });
     await go(page, `#/w/${wid}/writing/${N2}`);
     await page.locator('.atlas-tab[data-tab-kind="context"]').click();
@@ -369,13 +363,22 @@ test.describe('Make this the world\'s strand', () => {
     await expect(bar).toHaveText("Make this the world's strand instead of The Long Road");
     await expect(page.locator('[data-role="strand-frame"]')).toHaveCount(0);
     await bar.click();
+    // A five would let go of its Event: a dialog says so, and closing it changes nothing (1.144.0).
+    const dialog = page.locator('[data-modal="strand-change"]');
+    await expect(dialog).toContainText('The Fire stays in the world, but leaves the strand.');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    expect(await markOnDisk(page)).toEqual({ narrative: N1, event: E1, location: GONE_L });
+    await bar.click();
+    await dialog.locator('[data-action="go-on"]').click();
     await expect(bar).toHaveCount(0);
     const frame = page.locator('[data-role="strand-frame"]');
     await expect(frame).toContainText("This story is the world's strand");
-    await expect(frame.locator('[data-slot="event"] [data-action="strand-open"]')).toHaveText(/The Fire/);
+    await expect(frame.locator('[data-slot]')).toHaveCount(2);
     await expect(frame.locator('[data-slot="character"]')).toContainText('Character');
+    await expect(frame.locator('[data-slot="location"]')).toContainText('Location');
     await expect(frame.locator('[data-slot="character"] [data-action="strand-pick-on-home"]')).toHaveText('Pick on Home');
-    expect(await markOnDisk(page)).toEqual({ narrative: N2, event: E1, location: GONE_L });
+    expect(await markOnDisk(page)).toEqual({ narrative: N2, character: null, location: null });
 
     // A pull takes the strand elsewhere: the bar offers again and the frame goes, with no keystroke.
     await setMark(page, { narrative: N1, event: E1, location: GONE_L });
@@ -394,37 +397,6 @@ test.describe('Make this the world\'s strand', () => {
     await bar.click();
     await expect(bar).toHaveCount(0);
     await expect(page.locator('[data-role="strand-frame"]')).toContainText("This story is the world's strand");
-  });
-});
-
-test.describe('story first to a full strand', () => {
-  test('[half-mark] by each card\'s Or pick one from your world, each press read back', async ({ page }) => {
-    await halfMark(page);
-    await seeded(page, undefined);
-    await tab(page, 'strand').click();
-    await pick(page, 'narrative', 'The Long Road');
-    await filled(page, 'narrative', 'The Long Road');
-    expect(await markOnDisk(page)).toEqual({ narrative: N1, event: null, location: null });
-    // The main character before the event (1.121.0).
-    await expectFocusOnCard(page, 'character');
-    await pick(page, 'character', 'Mira');
-    await filled(page, 'character', 'Mira');
-    expect(await fieldOf(page, N1, 'protagonist')).toBe(C1);
-    await expectFocusOnCard(page, 'event');
-    await pick(page, 'event', 'The Fire');
-    await filled(page, 'event', 'The Fire');
-    expect(await markOnDisk(page)).toEqual({ narrative: N1, event: E1, location: null });
-    expect(await fieldOf(page, N1, 'events')).toEqual([E1]);
-    // W2 (1.122.0): the picked Event is listed by the story and gets no one added.
-    expect(await fieldOf(page, E1, 'characters')).toBeNull();
-    await pick(page, 'location', 'The Harbour');
-    await filled(page, 'location', 'The Harbour');
-    expect(await markOnDisk(page)).toEqual({ narrative: N1, event: E1, location: L1 });
-    expect(await fieldOf(page, E1, 'locations')).toEqual([L1]);
-    await pick(page, 'now', 'The Lighthouse');
-    await filled(page, 'now', 'The Lighthouse');
-    expect(await fieldOf(page, C1, 'location')).toBe(L2);
-    await expect(box(page, 'now').locator('.atlas-home-strand-name')).toBeFocused();
   });
 });
 

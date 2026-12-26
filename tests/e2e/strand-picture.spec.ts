@@ -1,5 +1,6 @@
 /**
- * The strand's picture and the strand's rooms (Atlas 1.121.0). A whole strand on Home's Picture: its five
+ * The strand's picture and the strand's rooms (Atlas 1.121.0), on a strand of five but where a test says
+ * otherwise. A whole strand on Home's Picture: its five
  * squares at their fixed cells (read by data-line, data-pos, data-row), and no drawn line passing through
  * any square (its own two ends aside) or any name, sampled along each SVG path with getPointAtLength
  * against the squares' and names' boxes, at 1440 and 390, in Chromium and Firefox; the same with four more
@@ -9,8 +10,8 @@
  * root font (C2). Each box's doors (1.122.0: the room that edits it, in the box's menu) and the lines'
  * links (the writing room, their page, Charts, the map) land where they say and Back puts the focus on
  * them, or on the menu that holds a door, in both engines and on a phone, where the map opens in its
- * drawer (C3); the story's and the character's lines go once their room was opened. The story's box keeps
- * its second line's room, so the Event make moves nothing (W5). G2 (1.122.0): no filled box moves when a
+ * drawer (C3); the story's and the character's lines go once their room was opened. A make moves
+ * no filled box down (W5, on the three a new world asks). G2 (1.122.0): no filled box moves when a
  * line goes or changes its words (its x, a date saved in Edit here or arriving from elsewhere, a pin) or a
  * map is made, at 1440 and 390. A switch between Picture and Strand keeps Home's scroll, both ways, and
  * (1.122.1) so does every redraw on the same world (a pull on either tab, a line's ×, the last make far
@@ -97,8 +98,8 @@ async function reopenHome(page: Page, wid: string): Promise<void> {
   await expect(page.locator('.atlas-world-home')).toBeVisible();
 }
 
-/** A whole strand, written as the journey writes it; `rest` adds four elements after it; `names` renames its five; `story` adds to the story; `noNow` leaves where they are now unasked (its card the last). */
-async function wholeStrand(page: Page, opts: { rest?: boolean; map?: boolean; names?: string[]; story?: Record<string, unknown>; event?: Record<string, unknown>; noNow?: boolean } = {}): Promise<string> {
+/** A whole strand, written as the journey writes it; `rest` adds four elements after it; `names` renames its five; `story` adds to the story; `unplaced` leaves out where the event happened and where they are now, so the location's card is the one asked, and the last (1.144.0). */
+async function wholeStrand(page: Page, opts: { rest?: boolean; map?: boolean; names?: string[]; story?: Record<string, unknown>; event?: Record<string, unknown>; unplaced?: boolean } = {}): Promise<string> {
   const wid = await setupWorld(page);
   const [sName, eName, lName, cName, nName] = opts.names ?? ['The Lantern Ferry', 'The night crossing', 'Saltmere Quay', 'Odile Varn', 'The Drowned Library'];
   await put(page, 'narrative', S, sName, {
@@ -109,10 +110,10 @@ async function wholeStrand(page: Page, opts: { rest?: boolean; map?: boolean; na
     ...opts.story,
   });
   // An Event that lists the main character: a world made before 1.122.0 keeps the link, and the Picture draws it.
-  await put(page, 'event', E, eName, { locations: opts.rest ? [L, MARSH] : [L], characters: [C], start_date: 1142, ...opts.event });
+  await put(page, 'event', E, eName, { locations: opts.unplaced ? [] : opts.rest ? [L, MARSH] : [L], characters: [C], start_date: 1142, ...opts.event });
   await put(page, 'location', L, lName);
-  await put(page, 'character', C, cName, opts.noNow ? {} : { location: N });
-  if (!opts.noNow) await put(page, 'location', N, nName);
+  await put(page, 'character', C, cName, opts.unplaced ? {} : { location: N });
+  if (!opts.unplaced) await put(page, 'location', N, nName);
   if (opts.rest) {
     await put(page, 'character', BRAM, 'Bram the ferryman', { location: L });
     await put(page, 'event', THAW, 'The thaw', { start_date: 1143 });
@@ -120,7 +121,7 @@ async function wholeStrand(page: Page, opts: { rest?: boolean; map?: boolean; na
     await put(page, 'creature', HEN, 'Marsh hen', { location: MARSH });
   }
   if (opts.map) await put(page, 'map', MAP, 'The Coast');
-  await setMark(page, { narrative: S, event: E, location: L });
+  await setMark(page, { narrative: S, event: E, location: opts.unplaced ? null : L });
   await reopenHome(page, wid);
   return wid;
 }
@@ -589,18 +590,18 @@ for (const tag of ['', ' @firefox']) {
 
   test(`Home keeps its scroll when the last make redraws it far down, and the focus goes to the box made${tag}`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await wholeStrand(page, { rest: true, map: true, noNow: true });
+    await wholeStrand(page, { rest: true, map: true, unplaced: true });
     const card = page.locator('[data-role="strand-card"][data-mode="make"]');
-    await expect(card).toHaveAttribute('data-card-slot', 'now');
+    await expect(card).toHaveAttribute('data-card-slot', 'location');
     await scrollToPut(page, '[data-role="strand-card"][data-mode="make"] [data-act="make"]', 700);
     await card.locator('[data-field="name"]').fill('The Drowned Library');
     const before = await homeScroll(page);
     expect(before.top, 'scrolled before the make').toBeGreaterThan(100);
-    await expectKept(page, 'the Now make', before, async () => {
+    await expectKept(page, 'the location make', before, async () => {
       await card.locator('[data-act="make"]').click();
-      await expect(page.locator('[data-role="home-strand"] [data-box="now"] .atlas-home-strand-name')).toHaveText('The Drowned Library');
+      await expect(page.locator('[data-role="home-strand"] [data-box="location"] .atlas-home-strand-name')).toHaveText('The Drowned Library');
     });
-    const made = page.locator('[data-role="home-strand"] [data-strand-key="now:open"]');
+    const made = page.locator('[data-role="home-strand"] [data-strand-key="location:open"]');
     await expect(made).toBeFocused();
     await expect(made).toBeInViewport();
   });
@@ -806,35 +807,6 @@ test('a whole strand with two-line names at a 20 px root font: no line through a
   if (SNAPS) await snap(page, `${SNAPS}/strand-picture-root20-1440-chromium.png`);
 });
 
-test('W5: the story\'s box keeps room for its second line, so the Event make moves the Event\'s row 0 px at 1440', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await setupWorld(page);
-  const card = page.locator('[data-role="strand-card"][data-mode="make"]');
-  const answer = async (slot: string, name: string, when?: string) => {
-    await expect(card).toHaveAttribute('data-card-slot', slot);
-    await card.locator('[data-field="name"]').fill(name);
-    if (when) await card.locator('[data-field="when"]').fill(when);
-    await card.locator('[data-act="make"]').click();
-    await expect(page.locator(`[data-role="home-strand"] [data-box="${slot}"] .atlas-home-strand-name`)).toHaveText(name);
-  };
-  // The journey's order (1.121.0): the main character first brings the story's one line, its event the second.
-  await answer('narrative', 'The Lantern Ferry');
-  await answer('character', 'Odile Varn');
-  const lines = page.locator('[data-role="home-strand"] [data-box="narrative"] [data-role="strand-lines"] p:not([aria-hidden])');
-  await expect(lines).toHaveCount(1);
-  // The Event cell's top within the Strand panel (the page scrolls to the next card, so never the
-  // viewport's): it holds the Event's card before the make and its box after, under the story's row.
-  const eventTop = () => page.evaluate(() => {
-    const panel = document.querySelector('[data-role="home-strand"]')!;
-    const cell = panel.querySelector('[data-slot="event"]')!;
-    return cell.getBoundingClientRect().top - panel.getBoundingClientRect().top;
-  });
-  const before = await eventTop();
-  await answer('event', 'The night crossing', '1142');
-  await expect(lines).toHaveCount(2);
-  expect(await eventTop() - before).toBe(0);
-});
-
 /** How far each box filled before a make moved: after the make settled, and the most in any frame drawn meanwhile. */
 /** Per make, per box: where it ended against before the press, and how far down and how far up any frame took it. */
 type Moves = Record<string, { end: Record<string, number>; frame: Record<string, { down: number; up: number }>; heldBoxes: string[] }>;
@@ -843,7 +815,7 @@ type Moves = Record<string, { end: Record<string, number>; frame: Record<string,
  * The journey on a new world, each make answered with a name (and a text where the card has one), every
  * filled box's top read within the Strand panel (the page scrolls to the next card, so never the
  * viewport's) before the press, at every animation frame while the write runs, and once it settled.
- * `snapTo` keeps the screen after the Event make. ATLAS_W5_LOG prints the moves.
+ * `snapTo` keeps the screen after the Character make. ATLAS_W5_LOG prints the moves.
  */
 async function movesAtEachMake(page: Page, snapTo?: string): Promise<Moves> {
   await setupWorld(page);
@@ -855,14 +827,13 @@ async function movesAtEachMake(page: Page, snapTo?: string): Promise<Moves> {
   });
   const round = (n: number) => Math.round(n * 100) / 100;
   const moves: Moves = {};
-  const steps: [string, string, string][] = [
-    ['narrative', 'The Lantern Ferry', 'Every night a ferry crosses the black lake.\nThe ferryman never asks why.'],
-    ['character', 'Odile Varn', 'A cartographer who paid in maps.'],
-    ['event', 'The night crossing', 'A storm closed the lake.'],
-    ['location', 'Saltmere Quay', 'The stone landing on the far shore.'],
-    ['now', 'The Drowned Library', ''],
+  // The three a new world asks (1.144.0), each with the box it becomes.
+  const steps: [string, string, string, string][] = [
+    ['opener', 'narrative', 'The Lantern Ferry', 'Every night a ferry crosses the black lake.\nThe ferryman never asks why.'],
+    ['character', 'character', 'Odile Varn', 'A cartographer who paid in maps.'],
+    ['location', 'location', 'Saltmere Quay', 'The stone landing on the far shore.'],
   ];
-  for (const [slot, name, text] of steps) {
+  for (const [slot, box, name, text] of steps) {
     await expect(card).toHaveAttribute('data-card-slot', slot);
     await card.locator('[data-field="name"]').fill(name);
     if (text) await card.locator('[data-field="text"]').fill(text);
@@ -882,9 +853,9 @@ async function movesAtEachMake(page: Page, snapTo?: string): Promise<Moves> {
       requestAnimationFrame(tick);
     });
     await card.locator('[data-act="make"]').click();
-    await expect(page.locator(`[data-role="home-strand"] [data-box="${slot}"] .atlas-home-strand-name`)).toHaveText(name);
+    await expect(page.locator(`[data-role="home-strand"] [data-box="${box}"] .atlas-home-strand-name`)).toHaveText(name);
     // The next card drawn (or the whole line), so the layout read is the settled one.
-    if (slot === 'now') await expect(page.locator('[data-role="strand-whole"]')).toBeVisible();
+    if (slot === 'location') await expect(page.locator('[data-role="strand-whole"]')).toBeVisible();
     else {
       await expect(card).not.toHaveAttribute('data-card-slot', slot);
       // The focus went on to the next card's Name, as always (the hold draws before the focus moves).
@@ -909,7 +880,7 @@ async function movesAtEachMake(page: Page, snapTo?: string): Promise<Moves> {
         return [b, { down: round(Math.max(0, ...ds)), up: round(Math.min(0, ...ds)) }];
       })),
     };
-    if (slot === 'event' && snapTo) await page.screenshot({ path: snapTo, fullPage: true });
+    if (slot === 'character' && snapTo) await page.screenshot({ path: snapTo, fullPage: true });
   }
   if (process.env.ATLAS_W5_LOG) console.log(`W5 moves ${test.info().title}: ${JSON.stringify(moves)}`);
   return moves;
@@ -940,7 +911,7 @@ function expectOnlyClosesUp(moves: Moves, soft = false): void {
 for (const tag of ['', ' @firefox']) {
   test(`W5 at every make: a box below closes up once, in the press's draw, never down; once whole the rows close up to a fresh opening's${tag}`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    const moves = await movesAtEachMake(page, SNAPS ? `${SNAPS}/strand-w5-event-1440${tag ? '-firefox' : '-chromium'}.png` : undefined);
+    const moves = await movesAtEachMake(page, SNAPS ? `${SNAPS}/strand-w5-character-1440${tag ? '-firefox' : '-chromium'}.png` : undefined);
     expectOnlyClosesUp(moves);
     // Whole: once settled, no hold is left and every box stands where a fresh opening of the same world
     // draws it, so no gap between rows is wider than the ordinary spacing (the 1.121.2 band gone).
@@ -973,7 +944,7 @@ for (const tag of ['', ' @firefox']) {
     expect(await tallerHeld()).toEqual([]);
     const wid = await page.evaluate(() => (window as any).__atlasTestApi.getState().active.worldId as string);
     await reopenHome(page, wid);
-    await expect(page.locator('[data-role="home-strand"] [data-box="now"]')).toBeVisible();
+    await expect(page.locator('[data-role="home-strand"] [data-box="location"]')).toBeVisible();
     await page.waitForTimeout(300);
     const fresh = await topsNow();
     for (const [slot, t] of Object.entries(fresh)) expect(Math.abs(settled[slot] - t), `the ${slot} box once whole, against a fresh opening`).toBeLessThan(1);
@@ -1008,10 +979,9 @@ test.describe('W5 with classic scrollbars', () => {
 
 test.describe('W5 on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  // One column holds no row: the Event make draws the Location's card above the main character's box, so
-  // that box moves down there whatever is held, and a held row would leave a gap the column never has.
+  // One column holds no row: a held row would leave a gap the column never has.
   test('W5 at 390: the moves read and reported; no cell held taller than what it holds', async ({ page }) => {
-    await movesAtEachMake(page, SNAPS ? `${SNAPS}/strand-w5-event-390.png` : undefined);
+    await movesAtEachMake(page, SNAPS ? `${SNAPS}/strand-w5-character-390.png` : undefined);
     const held = await page.locator('.atlas-home-strand-cell').evaluateAll(els => els.map(e => getComputedStyle(e).minHeight).filter(h => h !== '0px' && h !== 'auto'));
     expect(held).toEqual([]);
   });

@@ -1,5 +1,5 @@
 /**
- * A world made by hand, one name at a time (1.129.0): a name on the first page, a Location, then people,
+ * A world made by hand, one name at a time (1.129.0): a Character, a Location, then people,
  * each placed with one press; the Location says who it lists; one person left without; the stop and its
  * Undo; Another Location with a new one. At a desk and at a phone's width, in Chromium and Firefox.
  */
@@ -60,21 +60,17 @@ async function make(page: Page, name: string, type: 'character' | 'location'): P
 
 for (const size of SIZES) {
   for (const tag of ['', ' @firefox']) {
-    test(`an evening's people, ${size.name}: a name on the first page, a Location, then one press a head${tag}`, async ({ page, browserName }) => {
+    test(`an evening's people, ${size.name}: a Character, a Location, then one press a head${tag}`, async ({ page, browserName }) => {
       const pic = (n: string) => shot(page, `${size.name}-${browserName}-${n}`);
       await page.setViewportSize({ width: size.width, height: size.height });
       await newWorld(page);
 
-      // The first page: the story's card first, then one name.
-      const first = page.locator('[data-role="home-one-person"]');
-      await expect(first).toContainText("Or start with somebody's name");
-      await expect(page.locator('[data-role="strand-card"]')).toContainText('Start with a story');
+      // The first page: one question, and the other two starts under it (1.144.0; a field for one name stood there before).
+      await expect(page.locator('[data-role="strand-card"]')).toContainText('Start with a story, or something that happened.');
+      await expect(page.locator('[data-role="strand-starts"]')).toHaveText('Or start with a Character or Location');
+      await expect(page.locator('[data-role="home-one-person"]')).toHaveCount(0);
       await pic('1-first-page');
-      const name = first.getByRole('textbox', { name: "Or start with somebody's name" });
-      await expect(name).toHaveAttribute('placeholder', 'A name');
-      await name.fill('Ada Reed');
-      await first.getByRole('button', { name: 'Create' }).click();
-      await expect(heading(page)).toHaveText('Ada Reed');
+      await make(page, 'Ada Reed', 'character');
       expect((await one(page, 'Ada Reed')).type).toBe('character');
       await expect(line(page)).toHaveText('Ada Reed is someone.');
       await pic('2-ada');
@@ -163,28 +159,6 @@ for (const size of SIZES) {
     });
   }
 }
-
-test('one name by the keyboard: an empty one says so, Enter makes it, and the focus lands on the page it opened', async ({ page }) => {
-  await newWorld(page);
-  const name = page.locator('#atlas-home-one-name');
-  await name.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.locator('[data-role="home-one-person"]')).toContainText('Type a name first');
-  await page.keyboard.type('Ada Reed');
-  // A redraw from elsewhere never takes what was typed.
-  await page.evaluate(async () => {
-    const api = (window as any).__atlasTestApi;
-    api.patchData([...(await api.getActiveStore().listElements())]);
-  });
-  await expect(name).toHaveValue('Ada Reed');
-  await page.keyboard.press('Enter');
-  await expect(heading(page)).toHaveText('Ada Reed');
-  await expect(heading(page)).toBeFocused();
-  // The world holds something now: the first page's line is gone.
-  await page.evaluate(() => { window.location.hash = `#/w/${(window as any).__atlasTestApi.getState().active.worldId}/home`; });
-  await expect(page.locator('.atlas-world-home')).toBeVisible();
-  await expect(page.locator('[data-role="home-one-person"]')).toHaveCount(0);
-});
 
 for (const tag of ['', ' @firefox']) {
   test(`on a phone the line covers nothing: the page's fields and Home stand clear of it, and never move under a finger${tag}`, async ({ page, browserName }) => {

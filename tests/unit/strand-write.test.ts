@@ -87,6 +87,20 @@ describe('a five made a three meanwhile', () => {
     expect((await onDisk(N)).protagonist).toBeUndefined();
     expect(await markOnDisk()).toEqual({ narrative: N, character: null, location: null });
   });
+
+  it('nor when it became one between the link and the mark: the mark of three stands', async () => {
+    await put('narrative', N, { events: [] });
+    await put('event', E);
+    await open({ narrative: N, event: null, location: null });
+    const box = drawn();
+    const meta = store.writeWorldMetaWith.bind(store);
+    store.writeWorldMetaWith = async mutate => {
+      await store.writeWorldMeta({ x_strand: { narrative: N, character: C, location: null } } as unknown as Partial<WorldMeta>);
+      return meta(mutate);
+    };
+    expect(await writeStrandSlot('event', box, E)).toBe('refused');
+    expect(await markOnDisk()).toEqual({ narrative: N, character: C, location: null });
+  });
 });
 
 describe('the happening and where it happened', () => {

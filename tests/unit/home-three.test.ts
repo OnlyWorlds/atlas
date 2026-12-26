@@ -459,6 +459,41 @@ describe('a box of a three', () => {
   });
 });
 
+describe('what was open lets go once what it was opened on moved', () => {
+  it('a promise, once the mark moved; Use another, once the box holds somebody else; a pick, once it is gone', async () => {
+    await put('narrative', S, { protagonist: D });
+    await put('character', C, { name: 'Mara' });
+    await put('character', D, { name: 'Odile' });
+    await open({ narrative: S, character: null, location: null });
+    pick('Mara');
+    tick('lead');
+    card().requestSubmit();
+    expect(promise()).toHaveLength(1);
+    await store.writeWorldMeta({ x_strand: { narrative: S, character: null, location: L } } as unknown as Partial<WorldMeta>);
+    await refresh();
+    draw();
+    expect(promise()).toEqual([]);
+    expect(q('[data-role="strand-picked"]')!.textContent).toBe('Mara');
+    await store.deleteElement(C);
+    await refresh();
+    draw();
+    expect(q('[data-role="strand-picked"]')).toBeNull();
+    expect(card().querySelector('[data-field="name"]')).not.toBeNull();
+
+    await put('character', C, { name: 'Mara' });
+    await store.writeWorldMeta({ x_strand: { narrative: S, character: C, location: null } } as unknown as Partial<WorldMeta>);
+    await refresh();
+    draw();
+    q<HTMLButtonElement>('[data-strand-key="character:another"]')!.click();
+    expect(title()).toBe('Use another Character in place of Mara.');
+    await store.writeWorldMeta({ x_strand: { narrative: S, character: D, location: null } } as unknown as Partial<WorldMeta>);
+    await refresh();
+    draw();
+    expect(asked()).toBe('location');
+    expect(box('character').textContent).toContain('Odile');
+  });
+});
+
 describe('who may write', () => {
   const contributor = { state: 'api-linked', api: { world_id: 'a', api_key: 'k', member_role: 'contributor', membership: 'm-1' } } as never;
   it('a contributor: no card, no Use another; only the ties on what they made, the rest in words', async () => {
