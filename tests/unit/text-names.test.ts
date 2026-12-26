@@ -8,6 +8,7 @@ import { mountContextLists, namesWithoutPage } from '../../src/tabs/right/contex
 import { patchSlice } from '../../src/core/state';
 import { setActiveStore } from '../../src/core/active-store';
 import * as door from '../../src/ui/create-element-door';
+import { toastManager } from '../../src/ui/toast-manager';
 import type { Element } from '../../src/core/types';
 
 const names = (text: string): string[] => namesUsedIn(text).map(n => `${n.name} ${n.count}`);
@@ -142,13 +143,19 @@ describe('the rows under Potentials', () => {
     }
   });
 
-  it('× keeps the name among the narrative\'s dismissed, beside what is there; kept, it is not said again', async () => {
+  it('× keeps the name among the narrative\'s dismissed, beside what is there, and Undo takes it out; kept, it is not said again', async () => {
     const n = scene({ atlas_dismissed_suggestions: ['c9'] });
+    const said = vi.spyOn(toastManager, 'show').mockImplementation(() => {});
     const host = mount(n, [n]);
     const updateElement = vi.fn(async () => {});
     setActiveStore({ updateElement, listElements: async () => [n] } as never);
     rows(host)[0].querySelector<HTMLElement>('[data-action="dismiss-name"]')!.click();
     await vi.waitFor(() => expect(updateElement).toHaveBeenCalledWith('n1', { atlas_dismissed_suggestions: ['c9', 'name:margot'] }));
+    await vi.waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+    expect(said.mock.calls[0][0]).toBe('Margot is no longer suggested for this narrative');
+    patchSlice('data', { elements: [scene({ atlas_dismissed_suggestions: ['c9', 'name:margot'] })] });
+    void said.mock.calls[0][3]!.actions![0].run();
+    await vi.waitFor(() => expect(updateElement).toHaveBeenLastCalledWith('n1', { atlas_dismissed_suggestions: ['c9'] }));
     expect(namesWithoutPage(n, [n], new Set([dismissedNameKey('Margot')]))).toEqual([]);
   });
 

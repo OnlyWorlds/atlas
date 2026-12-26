@@ -769,4 +769,6 @@ test('Potentials: a name the text keeps using that no element has can be made an
   const kept = await page.evaluate(async (id) => (await (window as any).__atlasTestApi.getActiveStore().listElements()).find((e: any) => e.id === id), scene);
   expect(kept.atlas_dismissed_suggestions).toEqual(['name:hollin']);
   expect(kept.story).toBe(story);
+  await page.locator('.ow-toast', { hasText: 'Hollin is no longer suggested' }).getByRole('button', { name: 'Undo' }).click();
+  await expect(names.filter({ hasText: 'Hollin' })).toHaveCount(1);
 });

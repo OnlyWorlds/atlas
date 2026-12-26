@@ -277,7 +277,7 @@ export function mountContextLists(opts: ContextListsOpts): ContextListsHandle {
       const row = buildRow(s.el, {
         reason: s.reason,
         onClick: () => onSelect(s.el.id),
-        onDismiss: viewOnly ? undefined : () => dismissSuggestion(narrative.id, s.el.id),
+        onDismiss: viewOnly ? undefined : async () => { await dismissSuggestion(narrative.id, s.el.id); },
       });
       sugBody.appendChild(row);
       rowEls.set(s.el.id, row);
@@ -434,7 +434,7 @@ function buildNameRow(n: TextName, narrativeId: string): HTMLElement {
   row.className = 'atlas-context-pane-row is-name';
   // Where focus lands when a row beside it goes (`keepFocusNear`); no stop of its own.
   row.tabIndex = -1;
-  row.title = `The text uses ${n.name} ${n.count} times, and no element has that name`;
+  row.title = `${n.count} times in this text, no element yet`;
   row.innerHTML = '<span class="material-symbols-outlined atlas-context-pane-row-icon" aria-hidden="true">format_quote</span><span class="atlas-context-pane-row-name"></span><span class="atlas-context-pane-row-reason"></span>';
   row.querySelector('.atlas-context-pane-row-name')!.textContent = n.name;
   row.querySelector('.atlas-context-pane-row-reason')!.textContent = `${n.count} times`;
@@ -451,10 +451,17 @@ function buildNameRow(n: TextName, narrativeId: string): HTMLElement {
     wrap.appendChild(b);
   };
   // The dialog asks what it is. The writer stays in the room, and the new element is the row above, with Link.
-  act('atlas-context-pane-row-link', 'create-named', `Create an element named ${n.name}`, 'Create',
+  act('atlas-context-pane-row-link is-quiet', 'create-named', `Create an element named ${n.name}`, 'Create',
     () => openCreateDoor(toastManager, { initialName: n.name, suppressNavigate: true }));
   act('atlas-context-pane-row-dismiss', 'dismiss-name', `Dismiss ${n.name} as a suggestion for this narrative`, '×',
-    () => { const back = keepFocusNear(wrap); void dismissSuggestion(narrativeId, dismissedNameKey(n.name)).finally(back); });
+    () => {
+      const back = keepFocusNear(wrap);
+      const key = dismissedNameKey(n.name);
+      void dismissSuggestion(narrativeId, key).then(gone => {
+        // Nothing else brings a name back: no element to find it by.
+        if (gone) toastManager.show(`${n.name} is no longer suggested for this narrative`, 'info', 8000, { actions: [{ label: 'Undo', run: () => { void dismissSuggestion(narrativeId, key, false); } }] });
+      }).finally(back);
+    });
   return wrap;
 }
 
@@ -532,25 +539,29 @@ async function linkNamed(narrativeId: string, elementId: string, row: HTMLElemen
   }
 }
 
-async function dismissSuggestion(narrativeId: string, suggestedId: string): Promise<void> {
+/** Keep `suggestedId` among the narrative's dismissed, or with `away` false take it out again. True once it is written. */
+async function dismissSuggestion(narrativeId: string, suggestedId: string, away = true): Promise<boolean> {
   const store = getActiveStore();
-  if (!store) return;
+  if (!store) return false;
   const state = getState();
   const narrative = state.data.elements.find(e => e.id === narrativeId);
-  if (!narrative) return;
+  if (!narrative) return false;
   const existing = (narrative as Element & { atlas_dismissed_suggestions?: string[] }).atlas_dismissed_suggestions;
   const list = new Set<string>(Array.isArray(existing) ? existing : []);
-  if (list.has(suggestedId)) return;
-  list.add(suggestedId);
+  if (list.has(suggestedId) === away) return false;
+  if (away) list.add(suggestedId);
+  else list.delete(suggestedId);
   try {
     await store.updateElement(narrativeId, {
       atlas_dismissed_suggestions: Array.from(list),
     } as Partial<Element>);
     await refreshElementsAfterWrite(store);
     requestPushIfLinked();
+    return true;
   } catch (err) {
     console.error('[context-lists] dismiss failed', err);
-    // Safe to run again: it re-reads the list and adds the one id.
-    showProblem(err, { doing: 'dismissing the suggestion', retry: () => dismissSuggestion(narrativeId, suggestedId) });
+    // Safe to run again: it re-reads the list and changes the one id.
+    showProblem(err, { doing: away ? 'dismissing the suggestion' : 'bringing the suggestion back', retry: async () => { await dismissSuggestion(narrativeId, suggestedId, away); } });
+    return false;
   }
 }

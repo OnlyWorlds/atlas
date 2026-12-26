@@ -63,13 +63,13 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'names-without-an-element',
         title: 'Atlas sees a name you keep writing that has no element yet',
-        body: 'Write Margot three times in a story, and she stands under Potentials beside it with how often you wrote her. Create opens a new element with her name in it and leaves you in the story; × sends the name away for that story. Atlas only counts: no AI reads your text, and nothing in it is changed. In German, where every noun has a capital, it says nothing.',
+        body: 'Write Margot three times in a story, and she stands under Potentials beside it with how often you wrote her. Create opens a new element with her name in it and leaves you in the story; × sends the name away for that story, and Undo brings it back. Atlas only counts: no AI reads your text, and nothing in it is changed. In German, where every noun has a capital, it says nothing.',
         tags: ['writing'],
       },
       {
         id: 'potentials-for-a-finger',
         title: 'Link and × beside a story are big enough for a finger',
-        body: 'Under Potentials on a phone or tablet they were half the size a finger needs. Where the column is narrow, the name now has the whole line and what you can press stands under it.',
+        body: 'Under Potentials on a phone or tablet they were half the size a finger needs. Where the column is narrow, names wrap and are no longer cut.',
         tags: ['writing'],
       },
     ],
