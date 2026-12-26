@@ -44,6 +44,8 @@ test('the list names one source once with the exact version, and brings the text
   assert.match(text, /https:\/\/launchpad\.net\/ubuntu\/\+source\/webkit2gtk\/2\.50\.4-0ubuntu0\.22\.04\.1\n {2}in the AppImage from: libjavascriptcoregtk-4\.1-0, libwebkit2gtk-4\.1-0\n/);
   assert.match(text, /={80}\nLGPL-2\.1\n={80}\n\nits words\n$/);
   assert.ok(!text.includes('\r'));
+  // read on the 1.139.0 AppImage beside Ubuntu's own files: they are not the same bytes, and the list says so
+  assert.match(text, /two changes made by the tools that pack/);
 });
 
 test("the app's own list says where the sources are, by the name the release gives the file", () => {

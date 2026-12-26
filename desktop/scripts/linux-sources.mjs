@@ -69,12 +69,17 @@ export function renderSources(version, packages, texts) {
   const rows = [...bySource.values()].sort((a, b) => (a.source < b.source ? -1 : 1));
   return `Sources of the system libraries in the OnlyWorlds AppImage ${version}
 
-The AppImage carries libraries of Ubuntu 22.04, as Ubuntu built them and
-unchanged. Several of them (WebKitGTK, GTK, GLib and GStreamer among them)
-are under the GNU Lesser General Public License. This is where the source of
-each one is: the very version that is in the AppImage, with Ubuntu's own
-changes to it. The copyright files of the packages are inside the AppImage,
-in usr/share/doc. The texts of the licences they point at follow the list.
+The AppImage carries libraries of Ubuntu 22.04. Several of them (WebKitGTK,
+GTK, GLib and GStreamer among them) are under the GNU Lesser General Public
+License. This is where the source of each one is: the very version that is in
+the AppImage, with Ubuntu's own changes to it. The copyright files of the
+packages are inside the AppImage, in usr/share/doc. The texts of the licences
+they point at follow the list.
+
+They are the files Ubuntu built, with two changes made by the tools that pack
+the AppImage (linuxdeploy and Tauri's bundler), so that they work from inside
+it: each library is told to look for the others beside it (its run path), and
+in WebKitGTK's files /usr in a path is written as ././ instead.
 
 The .deb carries none of these libraries: your system installs its own.
 
