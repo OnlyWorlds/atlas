@@ -61,10 +61,10 @@ export function drawnFor(slot: StrandSlot, c: StrandContext): StrandDrawn {
   return base;
 }
 
-/** The slot's state as a string: an open change lets go once it moves. */
+/** The slot's state as a string: an open change lets go once it moves, and with it what a story's promise says is kept. */
 export function stampOf(slot: StrandSlot, c: StrandContext): string {
   const d = drawnFor(slot, c);
-  return `${canonicalExtValue(storedMark(c.meta)) ?? ''}|${canonicalExtValue(d.raw ?? null) ?? ''}|${c.strand[slot]?.id ?? ''}`;
+  return `${canonicalExtValue(storedMark(c.meta)) ?? ''}|${canonicalExtValue(d.raw ?? null) ?? ''}|${c.strand[slot]?.id ?? ''}|${canonicalExtValue(d.kept ?? null) ?? ''}`;
 }
 
 /** A kind word with its article: "a location", "an event". */

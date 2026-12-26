@@ -612,6 +612,22 @@ describe('from five to three', () => {
     expect((await disk(S)).events).toEqual([E]);
   });
 
+  it('its promise lets go once the Character it named is another: what is said is what is written', async () => {
+    await five();
+    await put('character', D, { name: 'Odile' });
+    await refresh();
+    draw();
+    q<HTMLButtonElement>('[data-strand-key="narrative:another"]')!.click();
+    q<HTMLButtonElement>('[data-strand-key="narrative:pick"]')!.click();
+    [...host.querySelectorAll<HTMLElement>('[role="option"]')].find(o => o.textContent === 'The thaw')!.click();
+    expect(q('[data-role="strand-promise"]')!.textContent).toContain('The strand keeps Mara');
+    await store.updateElement(S, { protagonist: D } as Partial<Element>);
+    await refresh();
+    draw();
+    expect(q('[data-role="strand-promise"]')).toBeNull();
+    expect(await mark()).toEqual({ narrative: S, event: E, location: L });
+  });
+
   it('from a page: said before the second press; an Event\'s page offers it too, and a three keeps its other two', async () => {
     vi.spyOn(toastManager, 'show').mockImplementation(() => {});
     await five();
