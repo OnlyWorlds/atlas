@@ -101,6 +101,7 @@ const MAP_PICTURE = 'src-tauri/src/map_picture.rs';
 const LINKS = 'src-tauri/src/links.rs';
 const FSOPS = 'src-tauri/src/fsops.rs';
 const POLICY = "img-src 'self' https:; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'\";";
+const TELL_LEFT = '    let left = tell_left(app, was);\n';
 const MAPPER_POLICY = `const MAPPER_CSP: &str = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; ${POLICY}`;
 const LENS_POLICY = MAPPER_POLICY.replace('MAPPER_CSP', 'TOOL_CSP').replace("'self' https:", "'self'");
 const WIDE = `"default-src * data: blob: 'unsafe-inline'; connect-src http: https: ipc:";`;
@@ -142,6 +143,19 @@ PLANTS.push(
   { id: 'MT-rust-shut', check: 'a link to a place nobody may open: the shell\'s own tests', says: 'taken for a folder that could not be listed', file: FOLDER_WORLD, find: 'if why == Not::Reached && links::is_a_link(&p)', put: 'if false && links::is_a_link(&p)',
     cargo: ['a_link_to_a_place_nobody_may_open'] },
   { id: 'TT-writes-rust', check: 'a long run of writes: the shell\'s own tests', says: 'a look each second for as long as the writes go on', file: TOOLS, find: '        let by = 1u32 << self.looks.min(8);', put: '        let by = 1u32 << self.looks.min(0);', cargo: ['a_long_run_of_writes'] },
+  // a tool's word of its own tab, and Tangle's policy
+  { id: 'TG-after-the-save', check: 'a tab\'s word', says: 'a tool told that its tab goes off once Atlas\'s save has ended', file: TOOLS, find: TELL_LEFT, put: '    let left = tell_left(app, None);\n    { let a = app.clone(); tauri::async_runtime::spawn(async move { saved(&a).await; tell_left(&a, was); }); }\n', spec: 'tools', grep: 'before Atlas is asked to save' },
+  { id: 'TG-after-the-making', check: 'a tab\'s word', says: 'a tool told that its tab goes off once the other tool\'s view is there', file: TOOLS, find: TELL_LEFT, put: '    let left = tell_left(app, None);\n    { let a = app.clone(); tauri::async_runtime::spawn(async move { while !core(&a).made.get(t.id.as_str()).is_some_and(|m| m.1) { tokio::time::sleep(Duration::from_millis(8)).await; } tell_left(&a, was); }); }\n', spec: 'tools', grep: 'first press, though' },
+  { id: 'TG-twice', check: 'a tab\'s word', says: 'each word of the shell\'s passed on, the same twice too', file: 'bridge/tool.js', find: 'if (!onTab || told === tab) return;', put: 'if (!onTab) return;', spec: 'tools', grep: 'before Atlas is asked to save' },
+  { id: 'TG-late-callback', check: 'a tab\'s word', says: 'a callback set while the tab is off never told so', file: 'bridge/tool.js', find: ' queueMicrotask(tellTab);', put: '', spec: 'tools', grep: 'before Atlas is asked to save' },
+  { id: 'TG-page-load', check: 'a tab\'s word', says: 'a page that was not there yet when its tab went off never told so', file: TOOLS, find: 'if p.event() == PageLoadEvent::Finished {', put: 'if false && p.event() == PageLoadEvent::Finished {', spec: 'tools', grep: 'left before its page was there' },
+  { id: 'TG-close', check: 'a close', says: 'a tool never told that the app closes', file: 'src-tauri/src/shell.rs', find: '    crate::tools::leaving(app, gen);\n', put: '', spec: 'tools', grep: 'closing the app with a tool on' },
+  { id: 'TG-stays', check: 'a close', says: 'a tool not told that a close was held', file: 'src-tauri/src/shell.rs', find: '    } else {\n        crate::tools::stays(app, gen);\n    }\n', put: '    }\n', spec: 'tools', grep: 'closing the app with a tool on' },
+  { id: 'TG-policy-first', check: 'G2', says: 'Tangle given the policy every tool has', file: TOOLS, find: '            TANGLE_CSP\n        } else', put: '            TOOL_CSP\n        } else', spec: 'tools', grep: 'G2: from a page' },
+  { id: 'TG-policy-wide', check: 'G2', says: 'Tangle\'s policy wide open', file: TOOLS, find: '            TANGLE_CSP\n        } else', put: `            ${WIDE.replace(/;\s*$/, '')}\n        } else`, spec: 'tools', grep: 'G2: from a page' },
+  { id: 'TG-rust', check: 'the shell\'s own tests', says: 'Tangle\'s policy given to every tool, no type for a sound, a tool that is back on before it has drawn', file: TOOLS, find: '            TOOL_CSP\n        }\n', put: '            TANGLE_CSP\n        }\n',
+    also: [{ file: 'src-tauri/src/main.rs', find: '        "wav" => "audio/wav",\n', put: '' }, { file: TOOLS, find: '            self.returning = self.made.contains_key(t.id.as_str());', put: '            self.returning = false && self.made.contains_key(t.id.as_str());' }],
+    cargo: ['tangle_alone_has_its_sounds', 'the_first_two_tools_policies', 'a_sound_and_a_font_have_a_type', 'a_tool_is_on_from_its_opening'] },
   { id: 'MT-no-look', check: 'M7', says: 'a tool never told to look again, at its tab\'s press or at any other moment', file: TOOLS, find: '        let _ = v.eval("window.__owToolLook && window.__owToolLook()");', put: '        let _ = v;', spec: 'tools', grep: 'M7: a Pin moved' },
   { id: 'MT-rust', check: 'M4, M5: the shell\'s own tests', says: 'a name out of the folder joined whatever it is, no bound on the pixels, a link followed wherever it leads, a Map known by its folder and not its own word, a linked spatial/ let into the world\'s other folders, any request of the mapper\'s let through', ...PLAIN,
     also: [{ file: MAP_PICTURE, find: 'u64::from(w) * u64::from(h) <= MOST_PIXELS', put: 'u64::from(w) * u64::from(h) < u64::MAX' }, { file: MAP_PICTURE, find: 'said.unwrap_or(folder) == "map"', put: 'said.map_or(folder, |_| folder) == "map"' },

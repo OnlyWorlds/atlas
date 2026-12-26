@@ -295,9 +295,9 @@ export function viewRects(hwnd: number): { client: { w: number; h: number; dpi: 
 export function setClientSize(hwnd: number, w: number, h: number) {
   ps(`[OwWin]::Client([IntPtr]${hwnd}, ${w}, ${h})`);
 }
-/** A shown window put at the screen's corner over every other, `w` by `h` device pixels with its frame. */
-export function putOnTop(hwnd: number, w: number, h: number) {
-  ps(`[void][OwWin]::SetWindowPos([IntPtr]${hwnd}, [IntPtr]-1, 0, 0, ${w}, ${h}, 0x0040)`);
+/** A shown window put at the screen's corner over every other, `w` by `h` device pixels with its frame, or as large as it is. */
+export function putOnTop(hwnd: number, w?: number, h?: number) {
+  ps(`[void][OwWin]::SetWindowPos([IntPtr]${hwnd}, [IntPtr]-1, 0, 0, ${w ?? 0}, ${h ?? 0}, ${w === undefined ? '0x0041' : '0x0040'})`);
 }
 /** What the screen shows where a window lies, as a PNG file: what a person sees, and no page's word for it. */
 export function shotOfWindow(hwnd: number, file: string): string {
