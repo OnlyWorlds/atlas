@@ -27,6 +27,7 @@ import { noteHand } from './guide-note';
 import { showProblem } from './problem-fixes';
 import { toastManager } from './toast-manager';
 import { refreshSaid, stillHere, storeFor, type Store, type StrandWriteResult } from './strand-write';
+// view-only-ok: every write starts at strand-write.ts's storeFor, which asks worldIsViewOnly.
 
 export interface TieChange { view: TieView; set: boolean }
 
