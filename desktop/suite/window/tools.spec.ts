@@ -2038,8 +2038,8 @@ test('M3: a Map\'s picture is asked for from the mapper\'s view and from no othe
   for (const [who, p] of [['Atlas', at.w.atlas], ['the app\'s page', at.w.chrome], ['Little Lens', lens]] as const) {
     expect((await ask(p, ['tool_picture'])).tool_picture, who).toMatch(/not allowed|no access/i);
   }
-  expect(await lens.evaluate(() => Object.keys((window as any).owHost))).toEqual(['world', 'onLook']);
-  expect(await page.evaluate(() => Object.keys((window as any).owHost))).toEqual(['world', 'onLook', 'picture']);
+  expect(await lens.evaluate(() => Object.keys((window as any).owHost))).toEqual(['world', 'onLook', 'onTab']);
+  expect(await page.evaluate(() => Object.keys((window as any).owHost))).toEqual(['world', 'onLook', 'onTab', 'picture']);
   // the control: from the mapper's it is answered, and the tools' three with it; every other command is refused there
   const mine = ['tool_picture', 'tool_world', 'tool_stamp', 'tool_focus_out'];
   expect(await ask(page, mine)).toEqual(Object.fromEntries(mine.map((n) => [n, 'answered'])));
