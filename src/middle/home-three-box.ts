@@ -16,7 +16,7 @@ import { hiddenRowWord } from '../core/hidden-mark';
 import { mayChange } from '../core/may-change';
 import { boxTextOf, editOpening } from '../core/strand-journey';
 import {
-  otherWords, otherWordsLine, threeName, threeSlot, tieViews, tieWords, type OpenerKind, type ThreeSlot, type TieView,
+  otherWords, otherWordsLine, threeName, threeNameIn, threeSlot, tieViews, tieWords, type OpenerKind, type ThreeSlot, type TieView,
 } from '../core/strand-ties';
 import { typeNameStart } from '../core/type-words';
 import { isKnownOf } from '../sync/known-of';
@@ -146,7 +146,7 @@ export function buildThreeBox(slot: ThreeSlot, c: StrandContext, order: readonly
   name.setAttribute('data-strand-key', `${type}:open`);
   name.setAttribute('role', 'link');
   name.textContent = threeName(c.strand, slot, true);
-  name.title = `Open ${threeName(c.strand, slot)}`;
+  name.title = `Open ${threeNameIn(c.strand, slot)}`;
   name.addEventListener('click', () => { if (el) openElementTarget(el, c.worldId); });
   const nameRow = document.createElement('div');
   nameRow.className = 'atlas-home-strand-box-name';
@@ -194,7 +194,7 @@ export function buildThreeBox(slot: ThreeSlot, c: StrandContext, order: readonly
       go: (now, nowOpts) => void clearIt(slot, now, nowOpts),
     }, c, opts) });
   }
-  if (items.length > 0) nameRow.appendChild(moreMenu(type, `More for ${threeName(c.strand, slot)}`, items));
+  if (items.length > 0) nameRow.appendChild(moreMenu(type, `More for ${threeNameIn(c.strand, slot)}`, items));
   return box;
 }
 

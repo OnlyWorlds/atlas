@@ -9,8 +9,9 @@ import {
 } from '../../src/core/strand';
 import { askedSlot, fiveAsks, strandWhole } from '../../src/core/strand-journey';
 import { remapStrandMark } from '../../src/core/strand-mark';
+import { inText } from '../../src/core/bidi';
 import {
-  askedThree, drawnForm, fiveToThreeWords, firstThreeOf, firstThreeWords, isTicked, markOfThree, markPromises, markUnseen,
+  askedThree, drawnForm, extraMembers, fiveToThreeWords, firstThreeOf, firstThreeWords, isTicked, markOfThree, markPromises, markUnseen,
   otherWords, replacesWords, tieChanges, tieLine, tieQuestion, tieViews, tieWords, threeQuestion, topOf, UNREAD_WORDS, THREE_SLOTS,
   type OpenerKind, type ThreeIds, type ThreeSlot, type TieKey,
 } from '../../src/core/strand-ties';
@@ -229,10 +230,23 @@ describe('how they belong: the lines, and which are ticked to begin with', () =>
     expect(at({ location: 'O', birthplace: 'O' })).toEqual([
       'Mara is in Old Quay now. Grey Harbour takes its place.', 'Mara was born in Old Quay. Grey Harbour takes its place.', null,
     ]);
+    // A link another tool wrote as {id, name}, or as a list of one, is read for its words; one that names the
+    // same Location already takes nobody's place.
+    expect(at({ location: { id: 'O', name: 'Old Quay' } })[0]).toBe('Mara is in Old Quay now. Grey Harbour takes its place.');
+    expect(at({ birthplace: ['O'] })[1]).toBe('Mara was born in Old Quay. Grey Harbour takes its place.');
+    expect(at({ location: { id: 'L', name: 'Grey Harbour' } })[0]).toBeNull();
+    expect(at({ location: { name: 'Old Quay' } })[0]).toBe("Where Mara is now is written in a way Atlas can't read. Grey Harbour takes its place.");
+    expect(at({ birthplace: 7 })[1]).toBe("Where Mara was born is written in a way Atlas can't read. Grey Harbour takes its place.");
     expect(at({ location: 'nobody' })[0]).toBe("Mara is somewhere this copy doesn't hold. Grey Harbour takes its place.");
     const by = index(el('narrative', 'S', { protagonist: 'D' }), el('character', 'D', { name: 'Odile' }), C);
     const lead = tieViews('character', { opener: 'S', character: 'C' }, 'narrative', by)[0];
     expect(replacesWords(lead, n, by)).toBe('Odile takes the lead in the salt winter now. Mara takes their place.');
+    const leadOf = (protagonist: unknown) => {
+      const b = index(el('narrative', 'S', { protagonist }), C);
+      return replacesWords(tieViews('character', { opener: 'S', character: 'C' }, 'narrative', b)[0], n, b);
+    };
+    expect(leadOf('nobody')).toBe("Somebody this copy doesn't hold takes the lead in the salt winter now. Mara takes their place.");
+    expect(leadOf({ x: 1 })).toBe("Who takes the lead in the salt winter is written in a way Atlas can't read. Mara takes their place.");
   });
 
   it('the antagonist and the narrator are words', () => {
@@ -256,6 +270,8 @@ describe('the mark', () => {
     expect(markOfThree({ narrative: 'S', event: 'E', character: null }, { character: 'C' })).toEqual({ narrative: 'S', character: 'C', location: null });
     expect(markOfThree({ character: 'C', note: 'kept' }, { location: 'L' })).toEqual({ character: 'C', location: 'L', note: 'kept' });
     expect(markOfThree('S', { location: 'L' })).toEqual({ character: null, location: 'L' });
+    expect(extraMembers({ narrative: 'S', event: 'E', location: null, note: 'kept' })).toEqual({ note: 'kept' });
+    expect(extraMembers({ hero: 'x' })).toEqual({});
   });
 
   it('says whom a new element takes the place of, one the mark names and does not show, and a second opener', () => {
@@ -267,6 +283,11 @@ describe('the mark', () => {
     const both = { narrative: 'S', event: 'E', character: null };
     expect(markPromises(both, view(both, S, E), 'character', next, index(S, E))).toEqual(['The Founding leaves the strand: it begins with one of the two.']);
     expect(markPromises(undefined, EMPTY_STRAND, 'character', next, index())).toEqual([]);
+    // The second opener itself made the opener stays: the story goes, and that is the one line.
+    expect(markPromises(both, view(both, S, E), 'opener', { name: 'The Founding', type: 'event', id: 'E' }, index(S, E))).toEqual(["The Founding will be the strand's Event in place of The salt winter."]);
+    expect(markPromises(both, view(both, S, E), 'opener', { name: 'The thaw', type: 'narrative', id: 'T' }, index(S, E))).toEqual([
+      "The thaw will be the strand's Narrative in place of The salt winter.", 'The Founding leaves the strand: it begins with one of the two.',
+    ]);
   });
 });
 
@@ -283,6 +304,12 @@ describe('from five to three', () => {
     expect(fiveToThreeWords(view(bare, ...world), bare, 'new', index(...world))).toEqual(['The strand keeps Mara and Old Quay.']);
     // Its own Event made the opener stays in the strand.
     expect(fiveToThreeWords(view(five, ...world), five, 'E', index(...world))[1]).toBe('Old Quay stays in the world, but leaves the strand.');
+  });
+  it('a name keeps the case the world wrote it in, at the start of the line too; only an unnamed one takes a capital', () => {
+    const world = (name: string) => [story, el('event', 'E', { name }), el('character', 'C', { name: 'Mara' })];
+    const said = (name: string) => fiveToThreeWords(view({ narrative: 'S', event: 'E' }, ...world(name)), { narrative: 'S', event: 'E' }, 'new', index(...world(name)))[1];
+    expect(said('van Eyck at the bridge')).toBe('van Eyck at the bridge stays in the world, but leaves the strand.');
+    expect(said(' ')).toBe('The unnamed event stays in the world, but leaves the strand.');
   });
   it('an Event the mark names and the story lists no more is said too, and one this copy does not hold', () => {
     const world = [el('narrative', 'S', { name: 'S' }), founding, L];
@@ -306,6 +333,30 @@ describe('a small world with no mark', () => {
     expect(firstThreeOf([el('trait', 'T')], none)).toBeNull();
     expect(firstThreeOf([el('character', 'P', { x_review_proposed: { by: 'm', evidence: 'seat' } })], none)).toBeNull();
     expect(firstThreeOf([C], id => id === 'C')).toBeNull();
+  });
+});
+
+describe('a name that reads right to left', () => {
+  const ILAN = '\u05D0\u05D9\u05DC\u05DF';
+  const apart = `\u2068${ILAN}\u2069`;
+  it('stands apart in every new sentence, and a left-to-right name is written as it is', () => {
+    expect(inText('Mara')).toBe('Mara');
+    expect(inText(ILAN)).toBe(apart);
+    // A control inside the name would end the wrapper early: left out.
+    expect(inText(`Mara\u2069 \u202Eand`)).toBe('\u2068Mara and\u2069');
+    const c = el('character', 'C', { name: ILAN });
+    const world = [el('narrative', 'S', { name: 'S', protagonist: 'C' }), c, L];
+    const all = [
+      firstThreeWords(firstThreeOf(world, () => false)!).line,
+      threeQuestion('opener', view({ character: 'C' }, c), 'character'),
+      threeQuestion('location', view({ character: 'C' }, c), 'character'),
+      fiveToThreeWords(view({ narrative: 'S' }, ...world), { narrative: 'S' }, 'new', index(...world))[0],
+      markPromises({ character: 'C' }, view({ character: 'C' }, c), 'character', { name: 'Mara', type: 'character' }, index(c))[0],
+    ];
+    for (const line of all) {
+      expect(line).toContain(apart);
+      expect(line.split(ILAN)).toHaveLength(2);
+    }
   });
 });
 

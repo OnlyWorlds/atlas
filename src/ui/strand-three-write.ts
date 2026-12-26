@@ -20,7 +20,7 @@ import { patchActiveMeta, patchSlice } from '../core/state';
 import { singleStillDrawn, storedMark, strandMarkKey } from '../core/strand';
 import { createFields, type CardValues } from '../core/strand-journey';
 import { STRAND_KEY } from '../core/strand-mark';
-import { markOfThree, type ThreeSlot, type TieKey, type TieView } from '../core/strand-ties';
+import { extraMembers, markOfThree, type ThreeSlot, type TieKey, type TieView } from '../core/strand-ties';
 import { requestPushIfLinked } from '../sync/sync-attach';
 import { getWritingLabels } from '../middle/writing-helpers';
 import { noteHand } from './guide-note';
@@ -49,7 +49,7 @@ export interface ThreeOutcome {
   /** The element made, kept when a later step refused or failed. */
   made?: Element;
   /** The ties that did not land, the rest standing. */
-  missed: TieKey[];
+  missed: Array<{ key: TieKey; set: boolean }>;
 }
 
 const rec = (el: Element): Record<string, unknown> => el as unknown as Record<string, unknown>;
@@ -69,13 +69,14 @@ export function listChanged(list: unknown, id: string, set: boolean): unknown[] 
   const has = Array.isArray(list) && list.includes(id);
   if (has === set) return null;
   if (!set) return (list as unknown[]).filter(v => v !== id);
-  // A value that is no list is carried as an entry, never written over.
+  // A bare string that is this id is that one entry; any other value that is no list is carried as one, never written over.
+  if (list === id) return [id];
   return [...(Array.isArray(list) ? list : list === undefined || list === null || list === '' ? [] : [list]), id];
 }
 
 /** The ties on elements already in the world, each element once, under its lock. Answers the ones that did not land. */
-async function writeTies(store: Store, changes: readonly TieChange[], id: string): Promise<{ missed: TieKey[]; located: string | null; wrote: boolean }> {
-  const missed: TieKey[] = [];
+async function writeTies(store: Store, changes: readonly TieChange[], id: string): Promise<{ missed: ThreeOutcome['missed']; located: string | null; wrote: boolean }> {
+  const missed: ThreeOutcome['missed'] = [];
   let located: string | null = null;
   let wrote = false;
   const on = new Map<string, TieChange[]>();
@@ -112,7 +113,7 @@ async function writeTies(store: Store, changes: readonly TieChange[], id: string
       landed = [];
       showProblem(err, { doing: 'saving how they belong together', toasts: toastManager });
     }
-    missed.push(...theirs.map(c => c.view.key).filter(k => !landed.includes(k)));
+    missed.push(...theirs.filter(c => !landed.includes(c.view.key)).map(c => ({ key: c.view.key, set: c.set })));
   }
   return { missed, located, wrote };
 }
@@ -186,8 +187,8 @@ export function nextFor(slot: ThreeSlot, type: 'narrative' | 'event' | 'characte
   return (stored, id) => markOfThree(stored, slot === 'opener' ? { opener: { type: type as 'narrative' | 'event', id } } : { [slot]: id });
 }
 
-/** A five made a three by another opener: what it keeps was said and is handed in, read from the strand drawn. */
+/** A five made a three by another opener: what it keeps was said and is handed in, read from the strand drawn; a member no form has goes along. */
 export function nextFromFive(type: 'narrative' | 'event', kept: { character: string | null; location: string | null }): (stored: unknown, id: string) => Record<string, unknown> {
-  return (_stored, id) => markOfThree(null, { opener: { type, id }, ...kept });
+  return (stored, id) => ({ ...markOfThree(null, { opener: { type, id }, ...kept }), ...extraMembers(stored) });
 }
 

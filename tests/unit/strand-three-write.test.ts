@@ -158,6 +158,8 @@ describe('a pick', () => {
     await press({ slot: 'character', type: 'character', pick: C, ticks: { involved: false } });
     expect((await disk(E)).characters).toEqual([odd, D]);
     expect(listChanged('a bare string', 'x', true)).toEqual(['a bare string', 'x']);
+    // The bare string is this very id: one entry, never two.
+    expect(listChanged('x', 'x', true)).toEqual(['x']);
     expect(listChanged(['x'], 'x', true)).toBeNull();
     expect(listChanged('x', 'x', false)).toBeNull();
   });
@@ -247,7 +249,7 @@ describe('each step that can fail', () => {
     const update = store.updateElementWith.bind(store);
     store.updateElementWith = async (id, mutate) => { if (id === C) throw new Error('locked'); return update(id, mutate); };
     const out = await press({ slot: 'location', type: 'location', name: 'Grey Harbour' });
-    expect(out).toMatchObject({ result: 'wrote', missed: ['here'] });
+    expect(out).toMatchObject({ result: 'wrote', missed: [{ key: 'here', set: true }] });
     expect(await mark()).toEqual({ narrative: S, character: C, location: out.made!.id });
     expect((await disk(S)).locations).toEqual([out.made!.id]);
   });
@@ -258,7 +260,7 @@ describe('each step that can fail', () => {
     const meta = store.writeWorldMetaWith.bind(store);
     store.writeWorldMetaWith = async m => { const r = await meta(m); await store.updateElement(C, { location: O } as Partial<Element>); return r; };
     const out = await press({ slot: 'location', type: 'location', name: 'Grey Harbour' });
-    expect(out.missed).toEqual(['here']);
+    expect(out.missed).toEqual([{ key: 'here', set: true }]);
     expect((await disk(C)).location).toBe(O);
   });
 
@@ -302,10 +304,11 @@ describe('a tick, and a five made a three', () => {
   it('another opener in a five: the mark of three with what was kept, no element touched', async () => {
     await put('narrative', S);
     await put('event', E);
-    await open({ narrative: S, event: E, location: L });
+    await open({ narrative: S, event: E, location: L, note: 'another tool' });
     const out = await pressThree({ worldId: W, mark: strandMarkKey(getState().active!.meta), pick: E, next: nextFromFive('event', { character: C, location: L }) });
     expect(out.result).toBe('wrote');
     expect(log).toEqual(['mark']);
-    expect(await mark()).toEqual({ event: E, character: C, location: L });
+    // A member no form has goes along, as it does through every write of a three.
+    expect(await mark()).toEqual({ event: E, character: C, location: L, note: 'another tool' });
   });
 });

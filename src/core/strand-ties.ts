@@ -14,7 +14,9 @@ import {
 } from './strand';
 import { threeMarkOf } from './strand-three';
 import { slotName } from './strand-journey';
-import { nameOrUnnamed, typeNameStart } from './type-words';
+import { nameOrUnnamed, typeNameStart, type Nameable } from './type-words';
+import { inText } from './bidi';
+import { isFilled, linkIdOf } from './guide';
 
 export type ThreeSlot = 'opener' | 'character' | 'location';
 export type OpenerKind = 'narrative' | 'event';
@@ -34,6 +36,15 @@ export function threeName(s: OwStrand, slot: ThreeSlot, start = false): string |
   const f = threeSlot(s, slot);
   return f ? slotName(f.type, s, start) : null;
 }
+
+/** The same name inside a sentence (`inText`). */
+export function threeNameIn(s: OwStrand, slot: ThreeSlot, start = false): string | null {
+  const name = threeName(s, slot, start);
+  return name === null ? null : inText(name);
+}
+
+/** An element's name, or its unnamed form, inside a sentence. */
+export const nameIn = (el: Nameable, start = false): string => inText(nameOrUnnamed(el, { start }));
 
 // ---- The form a world draws ----
 
@@ -79,15 +90,15 @@ export function topOf(s: OwStrand): ThreeSlot | null {
 export function threeQuestion(slot: ThreeSlot, s: OwStrand, top: ThreeSlot | null): string {
   const first = top && threeSlot(s, top) && top !== slot ? top : null;
   if (slot === 'opener') {
-    if (first === 'character') return `Create a story, or something that happened with ${threeName(s, 'character')}.`;
-    if (first === 'location') return `Create a story, or something that happened in ${threeName(s, 'location')}.`;
+    if (first === 'character') return `Create a story, or something that happened with ${threeNameIn(s, 'character')}.`;
+    if (first === 'location') return `Create a story, or something that happened in ${threeNameIn(s, 'location')}.`;
     return 'Start with a story, or something that happened.';
   }
   if (slot === 'character') {
     if (first === 'opener') return 'Create a Character who was involved.';
     return first ? 'Create a Character.' : 'Name someone in your world: a Character.';
   }
-  if (first === 'character') return `Create a Location for ${threeName(s, 'character')}.`;
+  if (first === 'character') return `Create a Location for ${threeNameIn(s, 'character')}.`;
   return first ? 'Create a Location.' : 'Define a physical space in your world: a Location.';
 }
 
@@ -195,7 +206,7 @@ export function tieChanges(views: readonly TieView[], touched: TieTicks): Array<
   return views.filter(v => isTicked(v, touched) !== v.now).map(view => ({ view, set: isTicked(view, touched) }));
 }
 
-/** The names in a line: each slot's, for a line's start and for its middle; absent for one still without a name. */
+/** The names in a line, as a sentence says them (`inText`): each slot's, for a line's start and for its middle; absent for one still without a name. */
 export type ThreeNames = Partial<Record<ThreeSlot, { start: string; mid: string }>>;
 
 /** The one being made, until its name is typed: it has no name to miss yet. */
@@ -246,14 +257,26 @@ export function otherWordsLine(field: 'antagonist' | 'narrator', box: ThreeSlot,
   return box === 'character' ? `is the ${field}` : `${n.character?.start ?? YET.character.start} is the ${field}`;
 }
 
-/** What a single link's change would replace, in words; null when it replaces nothing. */
+/**
+ * What a single link's change would replace, in words; null when it replaces nothing, the same element
+ * written another way included. The link is read for its words by the rule every page reads one
+ * (`linkIdOf`: an id, a list of one, an `{id, name}` from another tool), though only a plain id is a tie.
+ */
 export function replacesWords(view: TieView, n: ThreeNames, byId: ReadonlyMap<string, Element>): string | null {
-  if (!view.single || view.raw === null) return null;
-  const el = typeof view.raw === 'string' ? byId.get(view.raw) : undefined;
-  const old = (start: boolean): string => (el ? nameOrUnnamed(el, { start }) : `${start ? 'An' : 'an'} id that names nothing here`);
+  if (!view.single || !isFilled(view.raw)) return null;
+  const id = linkIdOf(view.raw);
+  if (id !== null && id === view.toId) return null;
+  const el = id === null ? undefined : byId.get(id);
+  const old = (start: boolean): string => (el ? nameIn(el, start) : '');
   const who = n.character?.start ?? YET.character.start;
   const loc = n.location?.start ?? YET.location.start;
-  if (view.key === 'lead') return `${old(true)} takes the lead in ${n.opener?.mid ?? YET.opener.mid} now. ${who} takes their place.`;
+  if (view.key === 'lead') {
+    const story = n.opener?.mid ?? YET.opener.mid;
+    const now = el ? `${old(true)} takes the lead in ${story} now.`
+      : id !== null ? `Somebody this copy doesn't hold takes the lead in ${story} now.` : `Who takes the lead in ${story} is written in a way Atlas can't read.`;
+    return `${now} ${who} takes their place.`;
+  }
+  if (id === null) return `Where ${who} ${view.key === 'here' ? 'is now' : 'was born'} is written in a way Atlas can't read. ${loc} takes its place.`;
   const was = view.key === 'here' ? (el ? `${who} is in ${old(false)} now.` : `${who} is somewhere this copy doesn't hold.`)
     : el ? `${who} was born in ${old(false)}.` : `${who} was born somewhere this copy doesn't hold.`;
   return `${was} ${loc} takes its place.`;
@@ -267,6 +290,12 @@ export interface ThreeChange {
   location?: string | null;
 }
 
+/** The members of a mark that no form has: another tool's, carried through every write. */
+export function extraMembers(stored: unknown): Record<string, unknown> {
+  if (strandForm(stored) === 'none') return {};
+  return Object.fromEntries(Object.entries(stored as object).filter(([k]) => !['narrative', 'event', 'character', 'location'].includes(k)));
+}
+
 /**
  * The mark of three after a change, from the one stored: `{narrative or event, character, location}`, the
  * opener left out while there is none, the other two null while empty, never both openers. Members no form
@@ -274,15 +303,13 @@ export interface ThreeChange {
  */
 export function markOfThree(stored: unknown, change: ThreeChange): Record<string, unknown> {
   const was = threeMarkOf(stored);
-  const extra: Record<string, unknown> = {};
-  if (was) for (const [k, v] of Object.entries(stored as object)) if (!['narrative', 'event', 'character', 'location'].includes(k)) extra[k] = v;
   const opener = change.opener ? { [change.opener.type]: change.opener.id }
     : was?.narrative ? { narrative: was.narrative } : was?.event ? { event: was.event } : {};
   return {
     ...opener,
     character: change.character !== undefined ? change.character : was?.character ?? null,
     location: change.location !== undefined ? change.location : was?.location ?? null,
-    ...extra,
+    ...(was ? extraMembers(stored) : {}),
   };
 }
 
@@ -292,7 +319,6 @@ export function keptFromFive(s: OwStrand): { character: ThreeFilled | null; loca
 }
 
 const listWords = (xs: readonly string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
-const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * What a five's change into a three keeps and lets go of, said before the second press. The story it
@@ -302,19 +328,20 @@ const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 export function fiveToThreeWords(s: OwStrand, mark: unknown, openerId: string, byId: ReadonlyMap<string, Element>): string[] {
   const kept = keptFromFive(s);
   const stay = [kept.character, kept.location].filter((f): f is ThreeFilled => !!f);
-  const nameOf = (f: { id: string; type: string; name?: unknown }): string => nameOrUnnamed({ name: f.name, type: f.type });
   const m = (mark && typeof mark === 'object' ? mark : {}) as Record<string, unknown>;
   const out: string[] = [];
-  if (stay.length > 0) out.push(`The strand keeps ${listWords(stay.map(nameOf))}.`);
-  const gone = new Map<string, string>();
+  if (stay.length > 0) out.push(`The strand keeps ${listWords(stay.map(f => nameIn(f)))}.`);
+  const gone = new Map<string, Element>();
   let unseen = false;
   for (const id of [s.event?.id, m.event, m.location, s.now?.id]) {
     if (typeof id !== 'string' || id === openerId || stay.some(f => f.id === id)) continue;
     const el = byId.get(id);
-    if (el) gone.set(id, nameOf(el)); else unseen = true;
+    if (el) gone.set(id, el); else unseen = true;
   }
-  if (gone.size === 1) out.push(`${capital([...gone.values()][0])} stays in the world, but leaves the strand.`);
-  else if (gone.size > 1) out.push(`${capital(listWords([...gone.values()]))} stay in the world, but leave the strand.`);
+  // Only an unnamed one takes a capital at the start of the line: a name stays as the world wrote it.
+  const left = listWords([...gone.values()].map((el, i) => nameIn(el, i === 0)));
+  if (gone.size === 1) out.push(`${left} stays in the world, but leaves the strand.`);
+  else if (gone.size > 1) out.push(`${left} stay in the world, but leave the strand.`);
   if (unseen) out.push("It also names something this copy doesn't hold, and lets go of it.");
   return out;
 }
@@ -338,7 +365,7 @@ export function firstThreeOf(elements: readonly Element[], kept: (id: string) =>
 export function firstThreeWords(f: FirstThree): { line: string; press: string } {
   const els = [f.opener, f.character, f.location].filter((e): e is Element => !!e);
   const one = els.length === 1 && !f.character;
-  return { line: `Your world already has ${listWords(els.map(e => nameOrUnnamed(e)))}.`, press: one ? 'Make it your first' : 'Make them your first' };
+  return { line: `Your world already has ${listWords(els.map(e => nameIn(e)))}.`, press: one ? 'Make it your first' : 'Make them your first' };
 }
 
 /** "Odile will be the strand's Character in place of Mara." */
@@ -353,24 +380,25 @@ export function heldByMark(mark: unknown, s: OwStrand, slot: ThreeSlot, byId: Re
   const id = slot === 'opener' ? m.narrative ?? m.event : m[slot];
   if (!id) return null;
   const el = byId.get(id);
-  return el ? nameOrUnnamed(el) : "an element this copy doesn't hold";
+  return el ? nameIn(el) : "an element this copy doesn't hold";
 }
 
 /**
  * What a write of the mark says before it is made, so nothing is written over unseen and nothing leaves the
  * strand unsaid: a stored value nobody can read, the element whose slot is taken (`filledSaid`: the press
- * named it already), one the mark names that does not show here, and a second opener the mark should not have.
+ * named it already), one the mark names that does not show here, and a second opener the mark should not have
+ * (but for the one that opener is made the strand's own: then it is the story whose place is taken).
  */
-export function markPromises(mark: unknown, s: OwStrand, slot: ThreeSlot, next: { name: string; type: string }, byId: ReadonlyMap<string, Element>, filledSaid = false): string[] {
+export function markPromises(mark: unknown, s: OwStrand, slot: ThreeSlot, next: { name: string; type: string; id?: string }, byId: ReadonlyMap<string, Element>, filledSaid = false): string[] {
   if (markUnseen(mark, s)) return [UNREAD_WORDS];
   const out: string[] = [];
-  const old = filledSaid ? null : threeName(s, slot);
+  const old = filledSaid ? null : threeNameIn(s, slot);
   const held = old ?? heldByMark(mark, s, slot, byId);
   if (held) out.push(inPlaceWords(next.name, next.type, held));
   const m = threeMarkOf(mark);
-  if (m?.narrative && m.event) {
+  if (m?.narrative && m.event && !(slot === 'opener' && next.id === m.event)) {
     const el = byId.get(m.event);
-    out.push(`${el ? nameOrUnnamed(el, { start: true }) : "An element this copy doesn't hold"} leaves the strand: it begins with one of the two.`);
+    out.push(`${el ? nameIn(el, true) : "An element this copy doesn't hold"} leaves the strand: it begins with one of the two.`);
   }
   return out;
 }

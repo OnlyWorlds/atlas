@@ -9,10 +9,11 @@ import type { Element } from '../core/types';
 import { mayChange } from '../core/may-change';
 import { offerable, isStrandKeeper } from '../core/strand';
 import {
-  replacesWords, threeName, threeSlot, tieLine, tieViews, THREE_SLOTS,
+  nameIn, replacesWords, threeNameIn, threeSlot, tieLine, tieViews, THREE_SLOTS,
   type OpenerKind, type ThreeIds, type ThreeNames, type ThreeSlot, type TieView,
 } from '../core/strand-ties';
 import { nameOrUnnamed, ownName, typeNameStart } from '../core/type-words';
+import { inText } from '../core/bidi';
 import { pressThree, type ThreePress, type TieChange } from '../ui/strand-three-write';
 import { STRAND_MOVED } from '../ui/strand-write';
 import {
@@ -40,9 +41,9 @@ export function idsWith(c: StrandContext, slot: ThreeSlot, id: string | null, am
 export function namesWith(c: StrandContext, slot: ThreeSlot, own: { start: string; mid: string } | null): ThreeNames {
   const out: ThreeNames = {};
   for (const s of THREE_SLOTS) {
-    if (s === slot) { if (own) out[s] = own; continue; }
-    const mid = threeName(c.strand, s);
-    if (mid) out[s] = { start: threeName(c.strand, s, true)!, mid };
+    if (s === slot) { if (own) out[s] = { start: inText(own.start), mid: inText(own.mid) }; continue; }
+    const mid = threeNameIn(c.strand, s);
+    if (mid) out[s] = { start: threeNameIn(c.strand, s, true)!, mid };
   }
   return out;
 }
@@ -168,8 +169,11 @@ export async function runThree(press: Omit<ThreePress, 'worldId' | 'mark'>, how:
   const { result, made, missed } = out;
   const lines: string[] = [];
   if (result === 'refused' && missed.length === 0) lines.push(STRAND_MOVED);
-  if (made && result !== 'wrote') lines.push(`${nameOrUnnamed(made, { start: true })} was made and stays in the world.`);
-  if (missed.length > 0) lines.push(`Not saved: ${missed.map(k => tieLine(k, how.names)).join(' ')}`);
+  if (made && result !== 'wrote') lines.push(`${nameIn(made, true)} was made and stays in the world.`);
+  // A tick that did not land and an untick that did not are two things: the second still stands in the world.
+  const words = (set: boolean): string => missed.filter(m => m.set === set).map(m => tieLine(m.key, how.names)).join(' ');
+  if (words(true)) lines.push(`Not saved: ${words(true)}`);
+  if (words(false)) lines.push(`Not taken away: ${words(false)}`);
   memory.said = lines.length > 0 ? { worldId: c.worldId, text: lines.join(' ') } : null;
   if (how.card) {
     if (result === 'wrote') {

@@ -14,12 +14,13 @@
 
 import type { Element } from '../core/types';
 import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../core/constants';
+import { inText } from '../core/bidi';
 import { escapeText } from '../core/dom-utils';
 import { escapeOwned, markEscapeOwned } from '../core/escape-mark';
 import { offerable, storedMark, strandBegun } from '../core/strand';
 import { badWhenWords, parseWhen, whenOf } from '../core/strand-journey';
 import {
-  isTicked, KIND_CHOICES, KIND_HELP, KIND_QUESTION, markPromises, THREE_TEXT, threeName, threeQuestion, threeSlot, threeType,
+  isTicked, KIND_CHOICES, KIND_HELP, KIND_QUESTION, markPromises, THREE_TEXT, threeNameIn, threeQuestion, threeSlot, threeType,
   tieChanges, tieGroup, tieLine, tieQuestion, TIE_UNDER, type OpenerKind, type ThreeNames, type ThreeSlot, type TieView,
 } from '../core/strand-ties';
 import { nextFor } from '../ui/strand-three-write';
@@ -115,7 +116,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   h.className = 'atlas-home-strand-card-title';
   h.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">${escapeText(ELEMENT_ICONS[type] ?? 'category')}</span><span></span>`;
   h.querySelector('span:last-child')!.textContent = held
-    ? `Use another ${slot === 'opener' ? 'story, or something that happened' : slot === 'character' ? 'Character' : 'Location'} in place of ${threeName(c.strand, slot)}.`
+    ? `Use another ${slot === 'opener' ? 'story, or something that happened' : slot === 'character' ? 'Character' : 'Location'} in place of ${threeNameIn(c.strand, slot)}.`
     : threeQuestion(slot, c.strand, top);
   form.appendChild(h);
   const letGo = holdWhileFocused(form, worldId);
@@ -150,10 +151,10 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   const press = (values: ReturnType<typeof valuesIn> | null): void => {
     const names = namesWith(c, slot, own());
     const changes = tieChanges(views, touched());
-    const word = picked ? `Use ${own()!.mid}` : 'Create';
+    const word = picked ? `Use ${inText(own()!.mid)}` : 'Create';
     const back = picked ? `card:${slot}:use` : `card:${slot}:name`;
     const lines = [
-      ...markPromises(storedMark(c.meta), c.strand, slot, { name: own()!.start, type }, c.byId),
+      ...markPromises(storedMark(c.meta), c.strand, slot, { name: inText(own()!.start), type, id: picked?.id }, c.byId),
       ...linkPromises(changes, names, c),
     ];
     letGo();
@@ -179,7 +180,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
       use.className = 'atlas-btn-primary atlas-home-strand-act';
       use.setAttribute('data-act', 'use');
       use.setAttribute('data-strand-key', `card:${slot}:use`);
-      use.textContent = `Use ${own()!.mid}`;
+      use.textContent = `Use ${inText(own()!.mid)}`;
       acts.append(use, act('Cancel', `card:${slot}:unpick`, () => {
         keepThreeDraft(worldId, slot, { pick: null, pickTicks: {} });
         again(`card:${slot}:name`);

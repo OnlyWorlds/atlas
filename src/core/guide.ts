@@ -50,7 +50,11 @@ export function guideElements(elements: readonly Element[]): Element[] {
 
 /** A Character's place, by the link's first id (a string, a one-item list, or `{id, name}` as another tool may write it). */
 export function placeIdOf(character: Element): string | null {
-  const raw = (character as { location?: unknown }).location;
+  return linkIdOf((character as { location?: unknown }).location);
+}
+
+/** The id a link's stored value names first: a string, a list's first, or `{id, name}`; null for none it can read. */
+export function linkIdOf(raw: unknown): string | null {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     const id = (raw as { id?: unknown }).id;
     return typeof id === 'string' && id ? id : null;

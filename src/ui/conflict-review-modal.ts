@@ -27,6 +27,7 @@ import { escapeText } from '../core/dom-utils';
 import { proposalReviewLine } from '../sync/proposal-lines';
 import { memberIds, storedMark, strandForm } from '../core/strand';
 import { STRAND_KEY } from '../core/strand-mark';
+import { inText } from '../core/bidi';
 import { META_FIELD_WORDS } from '../sync/world-meta-sync';
 
 export class ConflictReviewModal extends BaseModal {
@@ -399,7 +400,7 @@ export function strandStoryWord(mark: unknown): string {
     const id = m[member];
     if (!id) return [];
     const name = lookupName(id);
-    return [name && name.trim() ? name.trim() : `${word} not in this copy`];
+    return [name && name.trim() ? inText(name.trim()) : `${word} not in this copy`];
   }).join(', ');
 }
 

@@ -16,7 +16,7 @@
 import type { Element } from '../core/types';
 import { getState } from '../core/state';
 import { elementIndex, isStrandKeeper, isThree, offerable, openerOf, storedMark, strandMarkKey, strandView } from '../core/strand';
-import { drawnForm, fiveToThreeWords, keptFromFive, markPromises, threeName } from '../core/strand-ties';
+import { drawnForm, fiveToThreeWords, keptFromFive, markPromises, nameIn, threeNameIn } from '../core/strand-ties';
 import { worldIsViewOnly } from '../core/view-only';
 import { pathShowing } from '../core/guide-path';
 import { isKeptHere } from '../sync/sync-attach';
@@ -27,6 +27,7 @@ import { toastManager } from '../ui/toast-manager';
 import { openStrandTab } from './home-strand';
 import { strandWord } from '../core/strand-journey';
 import { nameOrUnnamed } from '../core/type-words';
+import { inText } from '../core/bidi';
 
 /** `lines`: what the press lets go of, said before a second press (none: one press writes). */
 export type StrandOffer = { kind: 'make'; instead: string | null; lines: string[] } | { kind: 'is' };
@@ -46,8 +47,8 @@ export function strandOfferFor(el: Element, worldId: string): StrandOffer | null
   const mark = storedMark(s.active.meta);
   const byId = elementIndex(s.data.elements);
   const lines = drawnForm(mark, strand) === 'five' ? fiveToThreeWords(strand, mark, el.id, byId)
-    : markPromises(mark, strand, 'opener', { name: nameOrUnnamed(el, { start: true }), type: el.type }, byId, true);
-  return { kind: 'make', instead: threeName(strand, 'opener'), lines };
+    : markPromises(mark, strand, 'opener', { name: nameIn(el, true), type: el.type, id: el.id }, byId, true);
+  return { kind: 'make', instead: threeNameIn(strand, 'opener'), lines };
 }
 
 /** The drawn state a press writes against. */
@@ -204,7 +205,7 @@ export function buildPageStrandOffer(el: Element, worldId: string): HTMLElement 
   }
   box.appendChild(line);
   const three = isThree(strandView(getState().active?.meta, getState().data.elements, id => isKeptHere(worldId, id)));
-  const words = `${nameOrUnnamed(el, { start: true, word: strandWord(el.type) })} will no longer be the world's strand, and the world will have none. ${three ? 'The elements and their links stay.' : 'The story and its links stay as they are.'}`;
+  const words = `${inText(nameOrUnnamed(el, { start: true, word: strandWord(el.type) }))} will no longer be the world's strand, and the world will have none. ${three ? 'The elements and their links stay.' : 'The story and its links stay as they are.'}`;
   const drawn = drawnNow(worldId);
   box.append(...promiseBlock('strand-clear-promise', words,
     btn('Clear the strand', 'strand-clear-confirm', () => {

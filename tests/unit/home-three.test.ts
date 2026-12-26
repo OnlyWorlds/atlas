@@ -471,6 +471,19 @@ describe('a box of a three', () => {
     expect(document.activeElement).toBe(q('[data-strand-key="ties:location"]'));
   });
 
+  it('an untick that did not land is said as what it is: the tie still stands', async () => {
+    vi.spyOn(toastManager, 'problem').mockImplementation(() => {});
+    await whole();
+    press('ties:location');
+    const update = store.updateElementWith.bind(store);
+    store.updateElementWith = async (id, m) => { if (id === C) throw new Error('locked'); return update(id, m); };
+    tick('here', q('[data-role="strand-ties-list"]')!);
+    await settle();
+    expect(said()).toBe('Not taken away: Mara is here now.');
+    expect((await disk(C)).location).toBe(L);
+    expect(belongs('location')).toBe('Mara is here now');
+  });
+
   it('a tick that would take a link from another says it first; Cancel leaves the tick as the world has it', async () => {
     await whole({ location: O });
     press('ties:location');

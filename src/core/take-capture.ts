@@ -17,6 +17,7 @@
  * base64 can end on (never 1 modulo 4). A link that fails any of these is held
  * as refused, with nothing of its payload kept.
  */
+import { BIDI_CONTROLS } from './bidi';
 
 /** The longest payload a take link may carry: 512,000 characters, about 375 KiB of world file. */
 export const TAKE_MAX_CHARS = 512_000;
@@ -65,9 +66,6 @@ export function takePendingTake(): CapturedTake | null {
   pending = null;
   return t;
 }
-
-/** The bidi controls a shown name leaves out: ALM, LRM, RLM, the embeddings and overrides, the isolates. */
-const BIDI_CONTROLS = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
 
 /** The where-question's title for a take: fixed, so a world's name never stands in Atlas's own heading. */
 export const TAKE_TITLE = 'Open a world from a link';
