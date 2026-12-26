@@ -462,9 +462,9 @@ function buildNameRow(n: TextName, narrativeId: string): HTMLElement {
     () => {
       const back = keepFocusNear(wrap);
       const key = dismissedNameKey(n.name);
-      void dismissSuggestion(narrativeId, key).then(gone => {
-        // Nothing else brings a name back: no element to find it by.
-        if (gone) toastManager.show(`${n.name} is no longer suggested for this narrative`, 'info', 8000, { actions: [{ label: 'Undo', run: () => { void bringBack(n.name, narrativeId); } }] });
+      // Nothing else brings a name back: no element to find it by. Said by the retry of a failed × too.
+      void dismissSuggestion(narrativeId, key, true, () => {
+        toastManager.show(`${n.name} is no longer suggested for this narrative`, 'info', 8000, { actions: [{ label: 'Undo', run: () => { void bringBack(n.name, narrativeId); } }] });
       }).finally(back);
     });
   return wrap;
@@ -554,7 +554,7 @@ async function linkNamed(narrativeId: string, elementId: string, row: HTMLElemen
 }
 
 /** Keep `suggestedId` among the narrative's dismissed, or with `away` false take it out again. True once it is written. */
-async function dismissSuggestion(narrativeId: string, suggestedId: string, away = true): Promise<boolean> {
+async function dismissSuggestion(narrativeId: string, suggestedId: string, away = true, onWritten?: () => void): Promise<boolean> {
   const store = getActiveStore();
   if (!store) return false;
   let written = false;
@@ -569,14 +569,14 @@ async function dismissSuggestion(narrativeId: string, suggestedId: string, away 
       written = true;
       return { atlas_dismissed_suggestions: Array.from(list) } as Partial<Element>;
     });
-    if (!written) return false;
+    if (written) onWritten?.();
     await refreshElementsAfterWrite(store);
-    requestPushIfLinked();
-    return true;
+    if (written) requestPushIfLinked();
+    return written;
   } catch (err) {
     console.error('[context-lists] dismiss failed', err);
     // Safe to run again: it re-reads the list and changes the one id.
-    showProblem(err, { doing: away ? 'dismissing the suggestion' : 'bringing the suggestion back', retry: async () => { await dismissSuggestion(narrativeId, suggestedId, away); } });
+    showProblem(err, { doing: away ? 'dismissing the suggestion' : 'bringing the suggestion back', retry: async () => { await dismissSuggestion(narrativeId, suggestedId, away, onWritten); } });
     return false;
   }
 }

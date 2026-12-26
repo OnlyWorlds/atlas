@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dismissedNameKey, isUntaken, namesUsedIn, takenNames } from '../../src/core/text-names';
 import { mountContextLists, namesWithoutPage } from '../../src/tabs/right/context-pane-lists';
 import { patchSlice } from '../../src/core/state';
-import { setActiveStore } from '../../src/core/active-store';
+import { getActiveStore, setActiveStore } from '../../src/core/active-store';
 import { ElementCreateModal } from '../../src/ui/element-create-modal';
 import { toastManager } from '../../src/ui/toast-manager';
 import type { Element } from '../../src/core/types';
@@ -100,6 +100,16 @@ describe('namesUsedIn', () => {
     expect(names('We asked J. R. Poole. They like J. R. Poole. It was J. R. Poole.')).toEqual(['Poole 3']);
   });
 
+  it('a name that begins with New is whole at the start of a sentence too, and words with a comma between are two', () => {
+    expect(names('We came to New York in the spring. New York was loud. She had left New York before. New York did not miss her. He loved New York.')).toEqual(['New York 5']);
+    expect(names('We met Mara Vell. They like Mara Vell. It was Mara Vell. He told Mara, Vell and Pip to go.')).toEqual(['Mara Vell 3']);
+  });
+
+  it('a language, a feast and an adjective before a noun in -eed are no names', () => {
+    expect(names('She spoke English. He learned English. They liked English. We came at Christmas. They left at Christmas. It was Christmas.')).toEqual([]);
+    expect(names('He sowed Egyptian seed. They sold Egyptian seed. We ate Egyptian seed.')).toEqual([]);
+  });
+
   it('one name with its accent stored in two ways is one', () => {
     expect(names('We met Zoë. We like Zoe\u0308. We left Zoë.')).toEqual(['Zoë 3']);
   });
@@ -113,7 +123,9 @@ describe('namesUsedIn', () => {
   });
 
   it('a long or hostile text costs its length', () => {
-    for (const text of ['['.repeat(2e5), 'Ab '.repeat(1e5), '<a'.repeat(1e5), '`a'.repeat(1e5), 'Mr. '.repeat(1e5), ' '.repeat(4e5), '-'.repeat(4e5)]) {
+    for (const text of ['['.repeat(2e5), 'Ab '.repeat(1e5), '<a'.repeat(1e5), '`a'.repeat(1e5), 'Mr. '.repeat(1e5), ' '.repeat(4e5), '-'.repeat(4e5),
+      `We met Ab-${'a'.repeat(40)}X.`, `We met Key-${'a1b2'.repeat(10)}Q.`, `We met Ab-${'a'.repeat(3e5)}X.`, `We met ${'Ab-'.repeat(1e5)}X.`, `We met ${'Ab'.repeat(1e5)}CD.`,
+      Array.from({ length: 6000 }, (_, i) => `We met Q${'abcdefghij'[i % 10]}${[...String(i)].map(d => 'klmnopqrst'[+d]).join('')} Smith. `.repeat(2)).join('') + 'We met Smith. We like Smith. '.repeat(3)]) {
       const t = performance.now();
       namesUsedIn(text);
       expect(performance.now() - t).toBeLessThan(1500);
@@ -215,6 +227,24 @@ describe('the rows under Potentials', () => {
     expect(rows(host).map(r => r.dataset.textName)).toEqual(['Margot', 'Pip']);
     for (const r of rows(host)) r.querySelector<HTMLElement>('[data-action="dismiss-name"]')!.click();
     await vi.waitFor(() => expect(disk.kept()).toEqual(['name:margot', 'name:pip']));
+  });
+
+  it('a × that failed and is tried again keeps its Undo', async () => {
+    const n = scene();
+    const host = mount(n, [n]);
+    const disk = diskOf(n);
+    const store = getActiveStore() as unknown as { updateElementWith: (...a: unknown[]) => Promise<unknown> };
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(store, 'updateElementWith').mockRejectedValueOnce(new DOMException('full', 'QuotaExceededError'));
+    const said = vi.spyOn(toastManager, 'show').mockImplementation(() => {});
+    const failed = vi.spyOn(toastManager, 'problem').mockImplementation(() => {});
+    rows(host)[0].querySelector<HTMLElement>('[data-action="dismiss-name"]')!.click();
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(1));
+    expect(said).not.toHaveBeenCalled();
+    void failed.mock.calls[0][1]!.fixes!.find(f => f.label === 'Retry now')!.run();
+    await vi.waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+    expect(disk.kept()).toEqual(['name:margot']);
+    expect(said.mock.calls[0][3]!.actions![0].label).toBe('Undo');
   });
 
   it('Undo in another world writes nothing and says so', async () => {

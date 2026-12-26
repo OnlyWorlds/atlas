@@ -1,6 +1,6 @@
 /**
  * The names a text uses again and again that no element has: what the writing room's Potentials says of
- * the open story. Counting, no word list and no guess at what a name is: only what the text itself shows.
+ * the open story. Counting, with lists of common words (English above all) and no list of names: what is one, the text itself shows.
  *
  * A name here is a run of capitalised words whose own word stands inside a sentence at least once (never only at
  * their start), is never written small in the same text, takes no article, and stands on its own at least twice
@@ -12,9 +12,9 @@
  * words of each, 68 and two. Four kinds of those were mended afterwards (New York cut to York, Father, Missis, a
  * Count), and not counted on new books again.
  * German writes every noun with a capital and would answer with its nouns, so it is known by its small words and
- * answers nothing; a script without capitals answers nothing by itself.
+ * answers nothing, but for a very short text now and then; a script without capitals answers nothing by itself.
  *
- * Linear in the text: one walk, no pattern that can start over.
+ * Linear in the text, whoever wrote it: two walks over its words, and no pattern that can start over.
  */
 import { markdownLinkSpans } from '@onlyworlds/sdk';
 
@@ -29,7 +29,7 @@ export interface TextName {
 export const LEAST_USES = 3;
 /** The share of capitalised words inside sentences above which capitals say nothing: a text all in Title Case. */
 export const MOST_CAPITALS = 0.5;
-/** The share of {@link GERMAN} words among the small ones above which a text is German (novels: 0.2 to 0.36 there, 0.06 at most in Dutch, French, Spanish, Italian and English). */
+/** The share of {@link GERMAN} words among the small ones above which a text is German. By 100 words, whole books: 1,342 of 1,343 German pieces are above it, 3 of 3,130 Danish, Norwegian, Swedish and Dutch ones. */
 const MOST_GERMAN = 0.12;
 /** Below this many words inside sentences the share is not asked: a few names would pass for a language. */
 const SHARE_FROM = 200;
@@ -40,26 +40,28 @@ const LONGEST_RUN = 6;
 
 const words = (list: string): ReadonlySet<string> => new Set(list.split(' '));
 /** Never a name by themselves, however they are capitalised. */
-const COMMON = words('a an and are as at be been but by for from had has have he her hers his how i if in into is it its just me my no nor not now of off on one or our out over she so some that the their them then there these they this those to too under until up was we were what when where which while who whom why will with yes yet you your all any both each few more most other such only own same than very can could should would may might must here after before again once also still never ever every first last next new old either neither perhaps maybe however though although because since during between through about against above below down back even much many another later soon today tonight tomorrow yesterday mr mrs ms miss dr sir lady lord god ok oh ah well come go let look see say said tell yes hello thank thanks please chapter part act scene book volume monday tuesday wednesday thursday friday saturday sunday january february march april june july august september october november december north south east west st missis father mother papa mamma mama dad mom mum count countess monsignor dieu dios');
+const COMMON = words('a an and are as at be been but by for from had has have he her hers his how i if in into is it its just me my no nor not now of off on one or our out over she so some that the their them then there these they this those to too under until up was we were what when where which while who whom why will with yes yet you your all any both each few more most other such only own same than very can could should would may might must here after before again once also still never ever every first last next new old either neither perhaps maybe however though although because since during between through about against above below down back even much many another later soon today tonight tomorrow yesterday mr mrs ms miss dr sir lady lord god ok oh ah well come go let look see say said tell yes hello thank thanks please chapter part act scene book volume monday tuesday wednesday thursday friday saturday sunday january february march april june july august september october november december north south east west st missis father mother papa mamma mama dad mom mum count countess monsignor dieu dios christ '
+  + 'christmas easter halloween thanksgiving english french german spanish italian latin greek russian dutch arabic hebrew chinese japanese');
 /** Common at the start of a sentence, a part of the name inside one: New York, West Egg. */
 const PART_OF_NAME = words('new old north south east west great');
 /** The kinds an element can be: a world's own notes name them with a capital. */
 const KINDS = words('character creature species family collective institution location object construct ability trait title language law event narrative phenomenon relation map pin marker zone');
 const ARTICLE = words('a an the this that these those some every each no any another my your his her its our their one two three four five six seven eight nine ten first second third');
 const VERB = words('was is had has said says will would could should might must did does went came looked asked answered cried and who whose '
-  + 'began bent bit blew broke brought built bought caught chose cut drank drew drove ate fell felt fought found flew forgot froze gave got grew heard held hid hit hung kept knew laid led left lent let lay lost made meant met paid put ran rang read rode rose sang sat saw sent set shook shot shut slept slid spoke spent stood stole struck swam swore swung thought threw told took tore understood woke wept won wore wrote '
-  + 'asks begins brings calls closes comes cries does falls feels finds follows gets gives goes grabs hears holds keeps knows laughs leans leaves lets lies lifts likes looks loves makes moves needs nods opens picks points pulls pushes puts reaches reads runs sees seems shakes shouts shrugs sighs sits sleeps smiles speaks stands stares starts stays steps stops takes talks tells thinks tries turns waits walks wants watches whispers wonders writes');
+  + 'began bent bit blew broke brought built bought caught chose drank drew drove ate fell felt fought found flew forgot froze gave got grew heard held hid hit hung kept knew laid led left lent let lay lost made meant met paid put ran rang read rode rose sang sat saw sent set shook shut slept slid spoke spent stood stole struck swam swore swung thought threw told took tore understood woke wept won wore wrote '
+  + 'asks begins brings calls closes comes cries does falls feels finds follows gets gives goes grabs hears holds keeps knows laughs leans lets lies lifts likes looks loves makes moves needs nods opens picks pulls pushes puts reaches reads runs sees seems shakes shouts shrugs sighs sits sleeps smiles speaks stands stares starts stays steps stops takes talks tells thinks tries turns waits walks wants whispers wonders writes');
 /** A plain past tense: what follows a name more often than it follows an adjective. */
-const PAST = /^\p{Ll}{2,}ed$/u;
+const PAST = /^(?!hundred$|sacred$|wicked$|naked$)\p{Ll}+[^e\P{Ll}]ed$/u;
 /** Words German can hardly do without and its neighbours don't have: it writes every noun with a capital. */
-const GERMAN = words('und das nicht ist ein eine einen einem einer sich auf dem ich auch wie aber wenn oder zu zum zur im von mit für nach bei aus noch nur schon');
+const GERMAN = words('und das nicht ist ein eine einen einem einer sich auf dem ich auch wie aber wenn oder zu zum zur im mit für nach bei aus nur schon sie wir ihr kein hatte sind durch hinter über der den');
 /** May stand inside a name between two capitalised words. */
 const JOINER = words('of the von van de du la le del al el da di der den');
 /** A full stop after one of these ends no sentence. */
 const SHORTENED = words('mr mrs ms dr st prof capt col gen lt rev hon esq');
 
-/** A capital and small letters, once or in parts: Margot, Bo, O'Brien, T'Pol, McGregor, DeVito, Jean-Luc. Not NPCs, IV, USS. */
-const NAME_SHAPE = /^(?:\p{Lu}['’])?(?:\p{Lu}[\p{Ll}\p{M}\p{N}]+)+(?:[-'’](?:\p{Lu}['’])?(?:\p{Lu}?[\p{Ll}\p{M}\p{N}]+)+)*$/u;
+/** A capital and small letters, once or in parts: Margot, Bo, O'Brien, T'Pol, McGregor, DeVito, Jean-Luc. Not NPCs, IV, USS.
+ * A capital marks each new part, so there is one way to read a word: with it optional, forty letters took minutes. */
+const NAME_SHAPE = /^(?:\p{Lu}['’])?(?:\p{Lu}[\p{Ll}\p{M}\p{N}]+)+(?:[-'’](?:\p{Lu}['’])?\p{Lu}?[\p{Ll}\p{M}\p{N}]+(?:\p{Lu}[\p{Ll}\p{M}\p{N}]+)*)*$/u;
 const WORD = /\p{L}(?:[\p{L}\p{M}\p{N}]|['’-](?=\p{L}))*/gu;
 const POSSESSIVE = /['’]s?$/;
 const CONTRACTION = /['’](?:d|ll|ve|re|m|t)$/i;
@@ -125,6 +127,10 @@ function sentencesOf(prose: string): Sentence[] {
   return out;
 }
 
+/** The small words of "Piet van der Berg" are his, and say nothing of the language. */
+const insideName = (tokens: readonly Token[], k: number): boolean => JOINER.has(tokens[k].low)
+  && [tokens[k - 1], tokens[k + 1]].every(t => t && (t.capital || JOINER.has(t.low)));
+
 interface Use { own: number; article: number; alone: number }
 
 /** Every name the text uses {@link LEAST_USES} times or more, whoever they are, most used first. */
@@ -133,6 +139,8 @@ export function namesUsedIn(story: string): TextName[] {
   const sentences = sentencesOf(proseOf(story.normalize('NFC')));
   const written = new Set<string>();
   const inside = new Map<string, number>();
+  /** "new york": what stands so inside a sentence is whole at the start of one too. */
+  const wholes = new Set<string>();
   let within = 0;
   let raised = 0;
   let german = 0;
@@ -140,8 +148,10 @@ export function namesUsedIn(story: string): TextName[] {
   for (const s of sentences) {
     s.tokens.forEach((t, k) => {
       if (k > 0) { within++; if (t.capital) raised++; }
-      if (!t.capital) { written.add(t.low); lows++; if (GERMAN.has(t.low)) german++; return; }
+      if (!t.capital) { written.add(t.low); lows++; if (GERMAN.has(t.low) && !insideName(s.tokens, k)) german++; return; }
       if (k > 0 && !s.heading && !'"\'“‘('.includes(s.text[t.start - 1])) inside.set(t.low, (inside.get(t.low) ?? 0) + 1);
+      const next = s.tokens[k + 1];
+      if (k > 0 && next?.capital && PART_OF_NAME.has(t.low)) wholes.add(`${t.low} ${next.low}`);
     });
   }
   if (lows > 0 && german / lows > MOST_GERMAN) return [];
@@ -165,7 +175,7 @@ export function namesUsedIn(story: string): TextName[] {
         else break;
       }
       let first = k;
-      while (first <= end && ((COMMON.has(tokens[first].low) && !(first > 0 && first < end && PART_OF_NAME.has(tokens[first].low))) || !tokens[first].capital)) first++;
+      while (first <= end && ((COMMON.has(tokens[first].low) && !(first < end && PART_OF_NAME.has(tokens[first].low) && (first > 0 || wholes.has(`${tokens[first].low} ${tokens[first + 1].low}`)))) || !tokens[first].capital)) first++;
       if (first === 0 && end > 0 && written.has(tokens[0].low)) first = 1;
       while (first <= end && !tokens[first].capital) first++;
       k = end + 1;
@@ -187,23 +197,31 @@ export function namesUsedIn(story: string): TextName[] {
   // two longer ones share it and are written more: John and Mary Smith are two people, and Smith is neither.
   const holds = (u: Use): boolean => u.own >= 2 && u.article * 3 <= u.own && u.alone >= 2;
   const good = [...uses].filter(([, u]) => holds(u)).map(([name]) => name);
-  const pieces = new Map<string, string[]>();
-  for (const name of good) for (const piece of piecesOf(name)) pieces.set(piece, [...(pieces.get(piece) ?? []), name]);
+  /** For every piece of a longer name: how many longer ones hold it, and how often those are written. */
+  const longer = new Map<string, { names: number; own: number }>();
+  for (const name of good) {
+    for (const piece of new Set(piecesOf(name))) {
+      const l = longer.get(piece) ?? { names: 0, own: 0 };
+      l.names++;
+      l.own += uses.get(name)!.own;
+      longer.set(piece, l);
+    }
+  }
   const shared = (name: string): boolean => {
-    const longer = pieces.get(name) ?? [];
-    return longer.length > 1 && longer.reduce((n, l) => n + uses.get(l)!.own, 0) > uses.get(name)!.own;
+    const l = longer.get(name);
+    return !!l && l.names > 1 && l.own > uses.get(name)!.own;
   };
   const kept = new Set(good.filter(name => !piecesOf(name).some(p => uses.has(p) && holds(uses.get(p)!) && !shared(p))));
   // How often: wherever it stands, a heading and a shout included, and inside every longer form.
   const count = new Map<string, number>();
-  for (const { tokens } of sentences) {
+  for (const { tokens, text } of sentences) {
     for (let k = 0; k < tokens.length; k++) {
       if (!tokens[k].capital) continue;
       let run = '';
       for (let n = 0; n < LONGEST_RUN && k + n < tokens.length; n++) {
         run += (n ? ' ' : '') + tokens[k + n].base.replace(CONTRACTION, '');
         if (kept.has(run)) count.set(run, (count.get(run) ?? 0) + 1);
-        if (tokens[k + n].text !== tokens[k + n].base) break;
+        if (tokens[k + n].text !== tokens[k + n].base || text[tokens[k + n].end] !== ' ' || tokens[k + n + 1]?.start !== tokens[k + n].end + 1) break;
       }
     }
   }
@@ -237,9 +255,9 @@ export function dismissedNameKey(name: string): string {
   return `name:${fold(name)}`;
 }
 
-/** Does no element answer to this name: neither whole, nor piece by piece (a first name whose bearer has a page), nor as its plural (the Harkonnens of Harkonnen). */
+/** Does no element answer to this name: neither whole, nor piece by piece (a first name whose bearer has a page), nor as its plural (the Harkonnens of Harkonnen; not a short one: Ross is not two of Ros). */
 export function isUntaken(name: string, taken: TakenNames): boolean {
   const f = fold(name);
   const has = (n: string): boolean => taken.whole.has(n) || wordsOf(n).every(w => taken.parts.has(w) || JOINER.has(w));
-  return !has(f) && !(f.endsWith('s') && has(f.slice(0, -1)));
+  return !has(f) && !(f.length > 6 && f.endsWith('s') && has(f.slice(0, -1)));
 }
