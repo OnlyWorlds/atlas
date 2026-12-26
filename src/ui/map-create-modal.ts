@@ -27,6 +27,9 @@ import { showMapTab } from '../tabs/right/map-index-tab';
 import type { WorldMap } from '../core/types';
 import { escapeText, escapeAttr } from '../core/dom-utils';
 import { missingLabel, missingWords, nameOrUnnamed, ownName } from '../core/type-words';
+
+/** Under the picture's file field. The file stays in the world until somebody puts it online (Make online, or the Map's page). */
+const LOCAL_IMAGE_HINT = 'Shown when there is no image URL. It stays with this world until you put it online.';
 // view-only-ok: opened only from +map and New map, both closed on a view-only world (conv. 149).
 
 export interface MapCreateResult {
@@ -220,7 +223,7 @@ class MapCreateModal extends BaseModal {
             <span class="atlas-file-picker-name" data-role="file-pick-name">No file chosen</span>
             <input type="file" name="map-image-file" accept="image/*" hidden />
           </div>
-          <span class="atlas-modal-hint" data-role="local-image-hint">Used as fallback when image URL is empty. Stored locally, never uploaded.</span>
+          <span class="atlas-modal-hint" data-role="local-image-hint">${LOCAL_IMAGE_HINT}</span>
         </div>
 
         <button type="button" class="atlas-modal-advanced-toggle" data-role="advanced-toggle" aria-expanded="${this.advancedOpen}">
@@ -301,7 +304,7 @@ class MapCreateModal extends BaseModal {
         hintEl.textContent = 'Image URL is set; your uploaded file is stored as fallback but the URL displays.';
         hintEl.classList.add('atlas-modal-hint-warn');
       } else {
-        hintEl.textContent = 'Used as fallback when image URL is empty. Stored locally, never uploaded.';
+        hintEl.textContent = LOCAL_IMAGE_HINT;
         hintEl.classList.remove('atlas-modal-hint-warn');
       }
     };

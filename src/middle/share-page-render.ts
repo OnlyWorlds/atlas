@@ -646,8 +646,8 @@ export function renderMapView(
   if (!frozen) {
     const hint = document.createElement('p');
     hint.className = 'atlas-share-hint atlas-share-map-unpublishable';
-    hint.textContent = 'This map can\'t publish yet: it needs an Image URL, since a local image never '
-      + 'leaves the world. On an online world, Put it online on the Map\'s page does that; else set the URL in Configure map.';
+    hint.textContent = 'This map can\'t publish yet: its picture is only in this world. '
+      + 'On an online world, press Put it online on the Map\'s page; else set an image URL in Configure map.';
     return hint;
   }
   const showLabels = frozen.showLabels !== false;

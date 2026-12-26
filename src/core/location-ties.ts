@@ -76,6 +76,15 @@ export function homesOf(ties: readonly LocationTie[], id: string, type: 'charact
   return [...new Set(ties.filter((t) => t.kind === 'home' && !t.byActor && t.who.includes(id)).map((t) => t.location))];
 }
 
+/**
+ * The Locations a Character's running Homes name where the dates choose none of them, else empty. The page's answer stays
+ * "no home"; this is for saying why, since a second house written as a Home would make both go without a word.
+ */
+export function homesUnsettled(ties: readonly LocationTie[], id: string): string[] {
+  if (homesOfCharacters(ties).has(id)) return [];
+  return [...new Set(ties.filter((t) => t.kind === 'home' && t.byActor && t.who[0] === id).map((t) => t.location))];
+}
+
 /** Who is at home at a Location: the Characters who live there, and the Institutions based there. */
 export function atHome(ties: readonly LocationTie[], location: string): string[] {
   const here = [...homesOfCharacters(ties)].filter(([, home]) => home === location).map(([who]) => who);

@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.143.1',
+    date: '2026-12-25',
+    theme: 'Said as it is',
+    entries: [
+      {
+        id: 'two-homes-say-why',
+        title: "A Character with two Homes says why none is shown",
+        body: "Write a second Home for somebody, with no dates to tell which is the later, and both went from every page without a word. The Character's page now names them and says what to do: a house that is only owned is a Holding, and after a move the old Home gets an end date. The help says how to write who lives, holds or works somewhere.",
+        tags: ['elements'],
+      },
+      {
+        id: 'make-online-names-every-picture',
+        title: 'Make online names every Map whose picture would go up',
+        body: 'From five Maps on it named three and a number, though one tick sends them all. It names each one now, and says which of them are hidden. New map and Configure map no longer say that a picture is never uploaded: it stays with your world until you put it online.',
+        tags: ['maps', 'sharing'],
+      },
+    ],
+  },
+  {
     version: '1.143.0',
     date: '2026-12-25',
     theme: 'A clock nobody set',

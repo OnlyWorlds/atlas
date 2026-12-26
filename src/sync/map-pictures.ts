@@ -96,9 +96,9 @@ export async function putMapPicturesOnline(
   return out;
 }
 
-/** Names in a row, a long row cut: "Skerry, Hollin and 3 more". */
-export function mapNames(maps: readonly WorldMap[]): string {
-  const names = maps.map((m) => nameOrUnnamed(m)), shown = names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names;
+/** Names in a row, a long row cut: "Skerry, Hollin, Wren and 3 more". `all`: every name, where somebody says yes to each of them. */
+export function mapNames(maps: readonly WorldMap[], all = false): string {
+  const names = maps.map((m) => nameOrUnnamed(m)), shown = names.length > 4 && !all ? [...names.slice(0, 3), `${names.length - 3} more`] : names;
   return shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
 }
 

@@ -57,6 +57,16 @@ describe('the ties to a Location on the pages of both ends', () => {
     const sword = mk('s', 'object', 'Sword'); show([mill, sword, tie('o', 'Holding', { actor: 's', locations: ['mill'] })]); expect(renderLocatedHere(sword)).toBeNull();
   });
 
+  it('two Homes no date tells apart: none is shown, and the Character\'s page says which and what to write', () => {
+    const two = (a: Record<string, unknown>, b: Record<string, unknown>) => [cottage, hall, mara, tie('a', 'Home', { actor: 'mara', locations: ['cot'], ...a }), tie('b', 'Home', { actor: 'mara', locations: ['hall'], ...b })];
+    for (const [a, b] of [[{}, {}], [{ start_date: 3 }, {}], [{ start_date: 3 }, { start_date: 3 }]]) {
+      show(two(a, b)); expect(read(mara)).toEqual([['Home and Locations', 'Home: ']]); expect(renderLocatedHere(cottage)).toBeNull(); expect(renderLocatedHere(hall)).toBeNull();
+      const said = renderLocatedHere(mara)!.textContent!; expect(said).toContain('More than one Home is written (Mill Cottage, The Guildhall)'); expect(said).toContain('is a Holding'); expect(said).not.toMatch(/Locations0/);
+    }
+    show(two({ start_date: 3 }, { start_date: 4 })); expect(read(mara)).toEqual([['Home and Locations', 'Home: The Guildhall']]); expect(renderLocatedHere(mara)!.textContent).not.toContain('More than one');
+    show([cottage, mara, tie('a', 'Home', { actor: 'mara', locations: ['cot'] }), tie('g', 'Home', { actor: 'mara', locations: ['gone'] })]); expect(renderLocatedHere(mara)).toBeNull();
+  });
+
   it('a town\'s many at home come behind a press', () => {
     const people = Array.from({ length: HERE_SHOWN + 5 }, (_, i) => mk(`c${i}`, 'character', `Person ${i}`));
     show([mill, ...people, ...people.map((p, i) => tie(`t${i}`, 'Home', { actor: p.id, locations: ['mill'] }))]);

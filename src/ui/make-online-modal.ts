@@ -95,8 +95,8 @@ function mapPicturesFieldHtml(maps: readonly WorldMap[], route: Route): string {
           <label class="atlas-modal-checkbox-row">
             <input type="checkbox" name="map-pictures" />
             <span>
-              <strong>Put the picture${one ? '' : 's'} of ${escapeText(mapNames(maps))} online too</strong>
-              <em>Anyone with ${one ? 'its link can see it' : 'their links can see them'}, even in a private world.${hidden.length > 0 ? ` Hidden: ${escapeText(mapNames(hidden))}.` : ''} ${route === 'create'
+              <strong>Put the picture${one ? '' : 's'} of ${escapeText(mapNames(maps, true))} online too</strong>
+              <em>Anyone with ${one ? 'its link can see it' : 'their links can see them'}, even in a private world.${hidden.length > 0 ? ` That includes ${escapeText(mapNames(hidden, true))}, which ${hidden.length === 1 ? 'is' : 'are'} hidden.` : ''} ${route === 'create'
                 ? `If you don't, ${one ? 'the Map stands online without its picture' : 'the Maps stand online without their pictures'}.`
                 : `If you don't, ${one ? 'it stays' : 'they stay'} here.`}</em>
             </span>
