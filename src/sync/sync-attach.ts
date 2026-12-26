@@ -185,6 +185,7 @@ export function attachSyncEngine(
           patchSlice('registry', next);
         }).catch(() => {});
       }
+      if (currentEngine === engine) void noteWorldRead(entry, phase, result, () => currentEngine === engine);
       // A role that moved, and what this key no longer sees (conv. 151).
       if (currentEngine === engine) void noteRoleNews(entry.id, folder, result);
       // The right to change the played Character (keel D387) can be taken back with nothing in the feed, and a
@@ -1166,16 +1167,34 @@ function answeredKey(entry: WorldRegistryEntry): string {
 }
 
 /**
- * Has a round with OnlyWorlds finished for this world in this window? True for a world that syncs with none:
- * nothing of it is still on its way. A question about what the whole world holds waits for it.
+ * The worlds a round has read from OnlyWorlds in this window, by the same key: a pull, or a sync's pull half,
+ * that ran to its end. A push alone answers and reads nothing, so `answeredAt` cannot say it.
  */
-export function roundAnswered(worldId: string): boolean {
+const readWhole = new Set<string>();
+
+/** Note that this round read the world, once what it brought is in the open world's state: what waits for it reads that. */
+async function noteWorldRead(entry: WorldRegistryEntry, phase: 'push' | 'pull' | 'sync', result: SyncResult, live: () => boolean): Promise<void> {
+  const key = answeredKey(entry);
+  if (phase === 'push' || readWhole.has(key) || result.auth_blocked || result.transient_blocked) return;
+  // A file held by another program stops the walk where it stands: the rest is still to come.
+  if (result.failures.some(f => f.source === 'disk')) return;
+  await Promise.all([refreshElementsCache(), refreshMetaCache()]);
+  if (!live()) return;
+  readWhole.add(key);
+  patchSlice('sync', { ...getState().sync });
+}
+
+/**
+ * Has a round read this world from OnlyWorlds in this window? True for a world that syncs with none: nothing
+ * of it is still on its way. A question about what the whole world holds waits for it.
+ */
+export function worldWasRead(worldId: string): boolean {
   const entry = getState().registry.worlds.find(w => w.id === worldId);
-  return !!entry && (entry.state !== 'api-linked' || answeredAt.has(answeredKey(entry)));
+  return !!entry && (entry.state !== 'api-linked' || readWhole.has(answeredKey(entry)));
 }
 
 /** Tests: a new window, no round answered yet. */
-export function __resetAnsweredAtForTests(): void { answeredAt.clear(); }
+export function __resetAnsweredAtForTests(): void { answeredAt.clear(); readWhole.clear(); }
 export function __resetGrantChecksForTests(): void { grantChecks.clear(); grantCheckedAt.clear(); }
 
 function publishSyncState(worldId: string, engineState: SyncEngineState, answered?: string): void {

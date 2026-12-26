@@ -72,7 +72,7 @@ import {
   settleStrandFocus, strandContext, strandFocusKey, tabPanel,
 } from './home-strand';
 import { guideNoteFocus, setGuideHomeSeat } from '../ui/guide-note';
-import { keptSetOf, roundAnswered } from '../sync/sync-attach';
+import { keptSetOf, worldWasRead } from '../sync/sync-attach';
 import { keepSafeStrand } from './keepsafe-strand';
 import { homeScrollKeeper, type HomeDraw } from './home-scroll';
 import { appWords } from '../core/app-words';
@@ -229,8 +229,8 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     // a press on the guide's marks straddling it (conv. 146, the guide's code gate C3).
     const inputs = [s.active, elementsSaid(s.data.elements), s.ui.hideRoom, aidsHidden(), s.data.loading, s.data.loadingProgress?.done, s.registry,
       savedCharts, isTourFlagActive(), s.active ? doorOf(s.active.worldId) : undefined, s.active ? keptSetOf(s.active.worldId) : undefined,
-      // The first round of a world on OnlyWorlds finished: what waits for the whole world may be asked now.
-      s.active ? roundAnswered(s.active.worldId) : false];
+      // A first round read this world from OnlyWorlds: what waits for the whole world may be asked now.
+      s.active ? worldWasRead(s.active.worldId) : false];
     if (lastInputs && inputs.every((v, i) => v === lastInputs![i])) return { drew: false };
     if (root.querySelector(`[${GRID_OPEN_ATTR}]`) || waymarkOpenIn(root)) { owed = true; return { drew: false }; }
     if (root.hasChildNodes() && pressHeld()) { afterPress(render); return { drew: false }; }

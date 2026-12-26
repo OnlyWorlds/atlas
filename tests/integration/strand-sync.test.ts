@@ -15,8 +15,8 @@ vi.mock('../../src/sync/ow-v2-client-adapter', async (importOriginal) => ({
   OwV2ClientAdapter: vi.fn(function () { return client; }), // a function, so `new` can construct it
 }));
 
-import { __resetAnsweredAtForTests, attachSyncEngine, detachSyncEngine, roundAnswered } from '../../src/sync/sync-attach';
-import { getState, patchSlice } from '../../src/core/state';
+import { __resetAnsweredAtForTests, attachSyncEngine, detachSyncEngine, worldWasRead } from '../../src/sync/sync-attach';
+import { getState, patchSlice, subscribe } from '../../src/core/state';
 import { setActiveStore } from '../../src/core/active-store';
 import { defaultRegistry, type Element, type WorldRegistryEntry } from '../../src/core/types';
 import { setPin } from '../../src/registry/registry';
@@ -24,6 +24,8 @@ import { __resetLiveFolderForTests } from '../../src/core/live-folder';
 import { toastManager } from '../../src/ui/toast-manager';
 import { nextFor, pressThree } from '../../src/ui/strand-three-write';
 import { strandView } from '../../src/core/strand';
+import { strandContext } from '../../src/middle/home-strand-model';
+import { heldFirst } from '../../src/middle/home-three-acts';
 
 const N = '0192a000-0000-7000-8000-000000000a01';
 const E = '0192a000-0000-7000-8000-000000000b01';
@@ -77,14 +79,44 @@ describe('the strand over the wire', () => {
     await settle();
     // What asks about the whole world waits for this (1.144.0).
     __resetAnsweredAtForTests();
-    expect(roundAnswered('w1')).toBe(false);
+    expect(worldWasRead('w1')).toBe(false);
     await engine.syncNow();
-    expect(roundAnswered('w1')).toBe(true);
+    await vi.waitFor(() => expect(worldWasRead('w1')).toBe(true));
     expect((await pressThree({ worldId: 'w1', mark: null, pick: N, next: nextFor('opener', 'narrative') })).result).toBe('wrote');
     await engine.syncNow();
     const sent = patchBodies().filter(b => 'x_strand' in b);
     expect(sent).toEqual([{ x_strand: { narrative: N, character: null, location: null } }]);
     expect((await client.getWorldMeta() as unknown as Record<string, unknown>).x_strand).toEqual({ narrative: N, character: null, location: null });
+  });
+
+  // Gate 3, R1: another device chose a strand; a push here answers, reads nothing, and must not open the offer
+  // whose press would write over it.
+  it('a push alone is no reading of the world; a pull is, and by then its strand is here', async () => {
+    __resetAnsweredAtForTests();
+    await folder.createElementVerbatim('narrative', { id: N, type: 'narrative', name: 'The Long Road' } as unknown as Element);
+    patchSlice('data', { elements: await folder.listElements(), loading: false } as never);
+    const engine = attachSyncEngine(entryNow(), folder)!;
+    await settle();
+    await settle();
+    __resetAnsweredAtForTests();
+    client.__server_mutate_world_meta({ x_strand: { event: E, character: null, location: null } } as never);
+    const offered = () => heldFirst(strandContext('w1')!);
+    await folder.updateElement(N, { name: 'The Longer Road' } as Partial<Element>);
+    await engine.pushOnce();
+    await settle();
+    expect(engine.getState().kind).toBe('idle');
+    expect((engine.getState() as { last_sync_at: string | null }).last_sync_at).not.toBeNull();
+    expect(worldWasRead('w1')).toBe(false);
+    expect(offered()).toBeNull();
+    // At the first tick that says the world was read, what the pull brought is in the open world already: Home
+    // draws on that tick, and would else offer what the world's own strand answers.
+    let atOnce: unknown = 'never said';
+    const stop = subscribe(() => { if (atOnce === 'never said' && worldWasRead('w1')) atOnce = (getState().active!.meta as unknown as Record<string, unknown>).x_strand; });
+    await engine.pullNow();
+    await vi.waitFor(() => expect(worldWasRead('w1')).toBe(true));
+    stop();
+    expect(atOnce).toEqual({ event: E, character: null, location: null });
+    expect(offered()).toBeNull();
   });
 
   it('a mark pulled from onlyworlds.com reaches world.json and the open world\'s mirror, and reads as the strand', async () => {

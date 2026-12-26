@@ -16,7 +16,7 @@ import { nameOrUnnamed, ownName, typeNameStart } from '../core/type-words';
 import { inText } from '../core/bidi';
 import { pressThree, type ThreePress, type TieChange } from '../ui/strand-three-write';
 import { STRAND_MOVED } from '../ui/strand-write';
-import { roundAnswered } from '../sync/sync-attach';
+import { worldWasRead } from '../sync/sync-attach';
 import {
   clearThreeDraft, flightKey, flying, keepThreeDraft, memory, threeDraftOf, type StrandContext, type ThreeAsk,
 } from './home-strand-model';
@@ -65,11 +65,11 @@ export function cardViews(c: StrandContext, slot: ThreeSlot, id: string | null, 
 
 /**
  * What a small world with no mark holds already, for whoever may make it the strand; null for nothing to
- * offer. In a world on OnlyWorlds it waits for a round to finish: until then the copy here may be a part of
+ * offer. In a world on OnlyWorlds it waits for a round that read the world: until then the copy here may be a part of
  * the world, and a strand may already be chosen there.
  */
 export function heldFirst(c: StrandContext): FirstThree | null {
-  if (c.mark !== null || !isKeeper(c) || !roundAnswered(c.worldId)) return null;
+  if (c.mark !== null || !isKeeper(c) || !worldWasRead(c.worldId)) return null;
   return firstThreeOf(c.all, c.kept);
 }
 

@@ -731,7 +731,7 @@ describe('a mark Atlas cannot draw, and a world with none', () => {
   });
 
   it('a world on OnlyWorlds is offered nothing until a round has finished, and Home does not open on the strand for it', async () => {
-    const answered = vi.spyOn(attach, 'roundAnswered').mockReturnValue(false);
+    const answered = vi.spyOn(attach, 'worldWasRead').mockReturnValue(false);
     await put('narrative', S, { name: 'The salt winter' });
     await open(undefined, { state: 'api-linked', api: { world_id: 'a', api_key: 'k' } } as never);
     expect(q('[data-role="strand-first"]')).toBeNull();

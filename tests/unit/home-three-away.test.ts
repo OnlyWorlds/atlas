@@ -124,7 +124,7 @@ describe('a promise said, Home left and opened again, then the second press', ()
 
 describe('a small world on OnlyWorlds', () => {
   it('is offered what it holds once a first round has finished, with Home open', async () => {
-    const answered = vi.spyOn(attach, 'roundAnswered').mockReturnValue(false);
+    const answered = vi.spyOn(attach, 'worldWasRead').mockReturnValue(false);
     await put('narrative', S, 'The salt winter');
     await put('character', C, 'Mara');
     await open();
