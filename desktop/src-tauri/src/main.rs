@@ -247,6 +247,8 @@ fn main() {
             the_panel.spawn();
             #[cfg(feature = "test-build")]
             panel::watch_test_drawn(the_panel.clone());
+            #[cfg(feature = "test-build")]
+            tools::watch_test_press(&handle);
             Ok(())
         })
         .on_window_event(|window, event| {
