@@ -163,6 +163,14 @@ describe('a pick', () => {
     expect(listChanged(['x'], 'x', true)).toBeNull();
     expect(listChanged('x', 'x', false)).toBeNull();
   });
+
+  it('an untick where the same id stands twice takes both, and nobody else', async () => {
+    await put('event', E, { characters: [C, D, C] });
+    await put('character', C);
+    await open({ event: E, character: null, location: null });
+    await press({ slot: 'character', type: 'character', pick: C, ticks: { involved: false } });
+    expect((await disk(E)).characters).toEqual([D]);
+  });
 });
 
 describe('the guard', () => {

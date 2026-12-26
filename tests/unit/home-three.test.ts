@@ -447,6 +447,75 @@ describe('the pick list costs nothing until it opens', () => {
   });
 });
 
+describe('what a pick list may offer', () => {
+  it('no element kept here outside the key\'s view and no proposed one, in either list; with only those, no list', async () => {
+    const isKept = (_w: string, id: string) => id === L || id === S2;
+    vi.spyOn(attach, 'isKeptHere').mockImplementation(isKept);
+    const proposed = { x_review_proposed: { by: 'm', evidence: 'seat' } };
+    await put('character', C, { name: 'Mara' });
+    await put('location', L, { name: 'Kept Harbour' });
+    await put('location', O, { name: 'Proposed Quay', ...proposed });
+    await put('narrative', S2, { name: 'A kept story' });
+    await put('event', E, { name: 'A proposed Event', ...proposed });
+    await open({ character: C, location: null });
+    // Every other element of either kind is one or the other: nothing to pick from.
+    expect(asked()).toBe('opener');
+    expect(card().querySelector('[data-act="pick"]')).toBeNull();
+    await put('narrative', S, { name: 'The salt winter' });
+    await put('location', '0192a000-0000-7000-8000-000000000c03', { name: 'Grey Harbour' });
+    await refresh();
+    draw();
+    const options = () => {
+      card().querySelector<HTMLButtonElement>('[data-act="pick"]')!.click();
+      return [...host.querySelectorAll('[role="option"]')].map(o => o.textContent);
+    };
+    expect(options()).toEqual(['The salt winter']);
+    draw();
+    press('card:opener:skip');
+    expect(options()).toEqual(['Grey Harbour']);
+  });
+});
+
+describe('a panel left and mounted again', () => {
+  it('the second press on a promise redraws the panel on screen, not the one it was said on', async () => {
+    await put('character', C, { name: 'Mara', location: O });
+    await put('location', O, { name: 'Old Quay' });
+    await put('location', L, { name: 'Grey Harbour' });
+    await open({ character: C, location: L });
+    /** Each mount draws for itself, and one that was left draws nothing, as Home's own do. */
+    const mount = () => {
+      let gone = false;
+      const root = document.createElement('div');
+      let draws = 0;
+      const drawn = (): void => {
+        if (gone) return;
+        draws++;
+        root.innerHTML = '';
+        root.appendChild(buildStrandPanel(W, { alone: false, redraw: drawn }));
+      };
+      host.replaceChildren(root);
+      drawn();
+      return { leave: () => { gone = true; }, draws: () => draws };
+    };
+    const first = mount();
+    press('ties:location');
+    tick('here', q('[data-role="strand-ties-list"]')!);
+    expect(promise()).toHaveLength(1);
+    const before = first.draws();
+    first.leave();
+    const second = mount();
+    expect(promise()).toHaveLength(1);
+    press('location:confirm');
+    await settle();
+    expect((await disk(C)).location).toBe(L);
+    expect(first.draws()).toBe(before);
+    expect(second.draws()).toBeGreaterThan(1);
+    expect(promise()).toEqual([]);
+    expect(belongs('location')).toBe('Mara is here now');
+    expect([...host.querySelectorAll<HTMLButtonElement | HTMLInputElement>('[data-act], input')].some(b => b.disabled)).toBe(false);
+  });
+});
+
 describe('a box of a three', () => {
   const whole = async (extra: Record<string, unknown> = {}): Promise<void> => {
     await put('narrative', S, { name: 'The salt winter', protagonist: C });
@@ -729,6 +798,30 @@ describe('from five to three', () => {
     draw();
     expect(q('[data-role="strand-promise"]')).toBeNull();
     expect(await mark()).toEqual({ narrative: S, event: E, location: L });
+  });
+
+  it('whatever moved between the two presses, the second writes whom the line on screen names', async () => {
+    await five();
+    await put('character', D, { name: 'Odile' });
+    await refresh();
+    draw();
+    const choose = () => {
+      q<HTMLButtonElement>('[data-strand-key="narrative:another"]')!.click();
+      q<HTMLButtonElement>('[data-strand-key="narrative:pick"]')!.click();
+      [...host.querySelectorAll<HTMLElement>('[role="option"]')].find(o => o.textContent === 'The thaw')!.click();
+    };
+    choose();
+    await store.updateElement(S, { protagonist: D } as Partial<Element>);
+    await store.updateElement(E, { locations: [] } as Partial<Element>);
+    await refresh();
+    draw();
+    // The line may have gone with what it said: then it is asked again.
+    if (!q('[data-role="strand-promise"]')) choose();
+    const line = q('[data-role="strand-promise"]')!.textContent!;
+    expect(line).toContain('The strand keeps Odile.');
+    press('narrative:confirm');
+    await settle();
+    expect(await mark()).toEqual({ narrative: S2, character: D, location: null });
   });
 
   it('from a page: said before the second press; an Event\'s page offers it too, and a three keeps its other two', async () => {
