@@ -79,10 +79,12 @@ async function openFresh(page: Page, wid: string): Promise<void> {
   await page.evaluate(async () => { ((await import('/src/middle/home-strand.ts')) as any).resetStrandTabForTests(); });
   await reopenHome(page, wid);
 }
-const markOnDisk = (page: Page): Promise<unknown> =>
-  page.evaluate(async () => ((await (window as any).__atlasTestApi.getActiveStore().readWorldMeta()).x_strand ?? null));
-const onDisk = (page: Page, id: string): Promise<Record<string, unknown>> =>
-  page.evaluate(async i => (await (window as any).__atlasTestApi.getActiveStore().listElements()).find((e: any) => e.id === i) ?? {}, id);
+/** A press writes the mark first and the ties after it, and the box shows between the two: the disk is read once no write runs. */
+const written = (page: Page) => page.waitForFunction(async () => ((await import('/src/middle/home-strand-model.ts')) as any).memory.inFlight.size === 0);
+const markOnDisk = async (page: Page): Promise<unknown> =>
+  (await written(page)) && page.evaluate(async () => ((await (window as any).__atlasTestApi.getActiveStore().readWorldMeta()).x_strand ?? null));
+const onDisk = async (page: Page, id: string): Promise<Record<string, unknown>> =>
+  (await written(page)) && page.evaluate(async i => (await (window as any).__atlasTestApi.getActiveStore().listElements()).find((e: any) => e.id === i) ?? {}, id);
 const idByName = (page: Page, name: string): Promise<string> =>
   page.evaluate(async n => (await (window as any).__atlasTestApi.getActiveStore().listElements()).find((e: any) => e.name === n)?.id ?? '', name);
 
