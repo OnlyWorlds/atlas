@@ -21,7 +21,8 @@ export const APP_ORIGIN = 'http://tauri.localhost';
 /**
  * The owner's ruling (round B): every case starts the app hidden
  * (`OW_DESKTOP_HIDDEN=1`, LAUNCH.md's hidden start). A case that needs a
- * visible window runs only with `OW_SUITE_VISIBLE=1`, set by the owner alone.
+ * visible window runs only with `OW_SUITE_VISIBLE=1`, set by the owner alone,
+ * or by a workflow on GitHub's runner, whose screen nobody sits at.
  */
 export const VISIBLE = process.env.OW_SUITE_VISIBLE === '1';
 export const NEEDS_VISIBLE = 'needs a visible window: runs only with OW_SUITE_VISIBLE=1 (the owner runs it)';
@@ -244,14 +245,57 @@ export async function portClosed(ms = 20000): Promise<void> {
   }
 }
 
+/** What a start is given, but for its debugging port. */
+function startEnv(dataDir: string, grant: string | null, more: Record<string, string> = {}): Record<string, string> {
+  const env: Record<string, string> = { ...process.env as Record<string, string>, OW_DESKTOP_DATA_DIR: dataDir, OW_DESKTOP_OPEN_LOG_ONLY: '1', ...(VISIBLE ? {} : { OW_DESKTOP_HIDDEN: '1', OW_SERVICE_NO_TRAY: '1' }), ...more };
+  if (grant) env.OW_DESKTOP_TEST_GRANT = grant; else delete env.OW_DESKTOP_TEST_GRANT;
+  return env;
+}
+
+/**
+ * The test build started with no debugging port, as a person's app runs: no page of it can be reached, so a case reads
+ * what its pages left in the data folder, and turns its tabs by a file (`OW_DESKTOP_TEST_PRESS`).
+ */
+export function launchClosed(opts: { dataDir: string; grant: string; env?: Record<string, string> }): { pid: number; kill(): Promise<void> } {
+  const env = startEnv(opts.dataDir, opts.grant, opts.env);
+  delete env.OW_DESKTOP_DEBUG_PORT;
+  recordService(testExe(), env, opts.dataDir);
+  const proc = spawn(testExe(), [], { env, stdio: 'ignore', detached: false, windowsHide: !VISIBLE });
+  const exited = new Promise<void>(res => proc.on('exit', () => res()));
+  return { pid: proc.pid!, async kill() { spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F']); await exited; } };
+}
+
+/**
+ * Whether an app's web views can be looked into from outside, read from outside: how many browser processes it
+ * has, each debugging switch their command lines name, and each port that they or the app listen on.
+ */
+export function debuggingOf(pid: number): { browsers: number; asked: string[]; listening: Array<{ name: string; port: number }> } {
+  const body = [
+    '$all = @(Get-CimInstance Win32_Process)',
+    `$ids = @(${pid})`,
+    'do { $n = $ids.Count; $ids = @($ids + @($all | Where-Object { $ids -contains $_.ParentProcessId } | ForEach-Object { $_.ProcessId }) | Select-Object -Unique) } while ($ids.Count -gt $n)',
+    `$ours = @($all | Where-Object { $ids -contains $_.ProcessId -and ($_.ProcessId -eq ${pid} -or $_.Name -eq 'msedgewebview2.exe') })`,
+    `foreach ($p in $ours) { if ($p.Name -eq 'msedgewebview2.exe' -and $p.CommandLine -and $p.CommandLine -notmatch '--type=') { 'browser' }; foreach ($m in [regex]::Matches([string]$p.CommandLine, '--remote-debugging-[a-z]+[^ "]*')) { 'asked ' + $m.Value } }`,
+    "foreach ($c in @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue)) { $p = $ours | Where-Object { $_.ProcessId -eq $c.OwningProcess }; if ($p) { 'listening ' + $p.Name + ' ' + $c.LocalPort } }",
+    "'whole'",
+  ].join('; ');
+  const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', body], { encoding: 'utf8', timeout: 60_000, windowsHide: true });
+  const lines = (r.stdout ?? '').split(/\r?\n/).filter(Boolean);
+  if (lines.at(-1) !== 'whole') throw new Error('the processes could not be read: ' + (r.stderr || r.error));
+  return {
+    browsers: lines.filter(l => l === 'browser').length,
+    asked: [...new Set(lines.filter(l => l.startsWith('asked ')).map(l => l.slice(6)))],
+    listening: lines.filter(l => l.startsWith('listening ')).map(l => { const [, name, port] = l.split(' '); return { name, port: Number(port) }; }),
+  };
+}
+
 export async function launchApp(opts: LaunchOpts = {}): Promise<App> {
   const exe = opts.exe ?? testExe();
   if (!existsSync(exe)) throw new Error('the test exe is not built: ' + exe);
   await portClosed();
   const dataDir = opts.dataDir ?? freshDir('data');
   const grant = opts.grant === undefined ? freshDir('grant') : opts.grant;
-  const env: Record<string, string> = { ...process.env as Record<string, string>, OW_DESKTOP_DATA_DIR: dataDir, OW_DESKTOP_DEBUG_PORT: String(PORT), OW_DESKTOP_OPEN_LOG_ONLY: '1', ...(VISIBLE ? {} : { OW_DESKTOP_HIDDEN: '1', OW_SERVICE_NO_TRAY: '1' }), ...opts.env };
-  if (grant) env.OW_DESKTOP_TEST_GRANT = grant; else delete env.OW_DESKTOP_TEST_GRANT;
+  const env = startEnv(dataDir, grant, { OW_DESKTOP_DEBUG_PORT: String(PORT), ...opts.env });
   recordService(exe, env, dataDir);
   const proc = spawn(exe, [], { env, stdio: 'ignore', detached: false, windowsHide: !VISIBLE });
   let done = false;

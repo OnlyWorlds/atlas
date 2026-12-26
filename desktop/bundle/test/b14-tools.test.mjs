@@ -168,16 +168,16 @@ test('B14: no variable names another folder for the build to carry tools from', 
   assert.deepEqual([...rs.matchAll(/env::var\("(\w+)"\)|"(OW_\w+)"/g)].map((m) => m[1] ?? m[2]).filter((v) => /TOOL/.test(v)), []);
 });
 
-test('B14: the suite\'s own tool is in the test build, and nothing of it in the shipped one: its page, its switch, its capability', () => {
-  const page = 'The suite\'s own page, in a tab of its own';
-  assert.ok(readFileSync(join(DESKTOP, 'suite', 'planted', 'tool', 'index.html'), 'utf8').includes(page));
+test('B14: the suite\'s own tools are in the test build, and nothing of them in the shipped one: their pages, their switches, the capability', () => {
+  const pages = [['tool', 'The suite\'s own page, in a tab of its own'], ['game', 'The suite\'s own game, in a tab of its own']];
+  for (const [of, page] of pages) assert.ok(readFileSync(join(DESKTOP, 'suite', 'planted', of, 'index.html'), 'utf8').includes(page));
   const exe = (...of) => {
     const at = join(DESKTOP, 'out', ...of);
     assert.ok(existsSync(at), `${at} is not built: run \`npm run build:shipped\` and \`npm run build:test\` first`);
     return readFileSync(at);
   };
   const [test, shipped] = [exe('test', 'OnlyWorlds-test.exe'), exe('shipped', 'OnlyWorlds.exe')];
-  for (const words of [page, 'OW_DESKTOP_TEST_PLANTED']) {
+  for (const words of [...pages.map((p) => p[1]), 'OW_DESKTOP_TEST_PLANTED', 'OW_DESKTOP_TEST_PRESS', 'OW_DESKTOP_TEST_HOLD_MAKE', 'said.log', 'heard.log']) {
     assert.equal(test.includes(words), true, `the control: the test build holds "${words}"`);
     assert.equal(shipped.includes(words), false, words);
   }

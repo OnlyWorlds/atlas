@@ -56,6 +56,8 @@ fn mime_of(p: &str) -> &'static str {
         "js" => "text/javascript; charset=utf-8",
         "css" => "text/css; charset=utf-8",
         "woff2" => "font/woff2",
+        "woff" => "font/woff",
+        "wav" => "audio/wav",
         "svg" => "image/svg+xml",
         "png" => "image/png",
         "ico" => "image/x-icon",
@@ -245,6 +247,8 @@ fn main() {
             the_panel.spawn();
             #[cfg(feature = "test-build")]
             panel::watch_test_drawn(the_panel.clone());
+            #[cfg(feature = "test-build")]
+            tools::watch_test_press(&handle);
             Ok(())
         })
         .on_window_event(|window, event| {

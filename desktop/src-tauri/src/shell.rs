@@ -945,6 +945,8 @@ fn start_gate_for(app: &AppHandle, purpose: &'static str, for_terminate: bool) -
     let gen = gate.gen.fetch_add(1, Ordering::SeqCst) + 1;
     // set before the page is asked: an answer that comes inline (an eval that fails) reads it
     gate.terminate_gen.store(if for_terminate { gen } else { 0 }, Ordering::SeqCst);
+    // a tool whose tab is on hears that it goes off, before Atlas is asked to save
+    crate::tools::leaving(app, gen);
     // the test build: an Objective-C exception thrown here, once, after `running` is held and
     // before the page is asked (`OW_DESKTOP_TEST_GATE_RAISES=1`), as one from WebKit's eval would be
     #[cfg(all(target_os = "macos", feature = "test-build"))]
@@ -1114,6 +1116,7 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
                     close_now(app);
                 } else {
                     gate.running.store(false, Ordering::SeqCst);
+                    crate::tools::stays(app, gen);
                 }
                 return;
             }
@@ -1121,10 +1124,16 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
             gate_log(waited_close_line(took));
             return;
         }
+        if close {
+            crate::tools::left(app);
+        }
         crate::update::gate_answered(app, close, outcome);
+        // the app goes on: the gate held, or there was nothing to install, or it was not installed
+        crate::tools::stays(app, gen);
         return;
     }
     if close {
+        crate::tools::left(app);
         gate.allowed.store(true, Ordering::SeqCst);
         app.state::<Fs>().abandon_all();
         // an update put off with Later installs now, and the app stays closed (P19)
@@ -1136,12 +1145,15 @@ pub fn answer(app: &AppHandle, outcome: &str, gen: u32) {
             return;
         }
         app.exit(0);
+    } else {
+        crate::tools::stays(app, gen);
     }
 }
 
 /// A close the person chose, outside a close gate of its own (the waiting close after an update's
 /// gate that failed): as a passing close gate ends, an update put off with Later installed first.
 fn close_now(app: &AppHandle) {
+    crate::tools::left(app);
     app.state::<Gate>().allowed.store(true, Ordering::SeqCst);
     app.state::<Fs>().abandon_all();
     crate::update::install_on_close(app);

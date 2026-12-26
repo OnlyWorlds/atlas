@@ -9,6 +9,9 @@
 //! for itself, at the `https:` address the Map names, as Atlas does; one in the folder it is handed by a
 //! fourth command, by the Map's id (`map_picture.rs`). So its policy is its own, and its browser too.
 //!
+//! And one has a policy of its own and nothing more, Tangle (`is_a_game`): a game, with sounds of its own and
+//! measures written into its page.
+//!
 //! Windows only: Linux's overlay holds exactly two views, and a link's "did the person press it" is
 //! WebView2's. Elsewhere `tools()` is empty: no scheme, no view, and the row is drawn as it was.
 #![cfg_attr(not(windows), allow(dead_code))]
@@ -21,9 +24,10 @@ use crate::shell::{self, boot, served_origin, WINDOW};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use tauri::webview::{NewWindowResponse, PermissionResponse};
+use tauri::webview::{NewWindowResponse, PageLoadEvent, PermissionResponse};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Url, Webview, WebviewUrl, Wry};
 use tokio::sync::oneshot;
 
@@ -46,8 +50,10 @@ pub fn tools() -> &'static [Tool] {
         #[allow(unused_mut)]
         let mut all: Vec<Tool> = serde_json::from_str(include_str!("../../tools.json")).expect("tools.json");
         #[cfg(feature = "test-build")]
-        if shell::test_env("OW_DESKTOP_TEST_PLANTED").as_deref() == Some("1") {
-            all.push(planted());
+        match shell::test_env("OW_DESKTOP_TEST_PLANTED").as_deref() {
+            Some("1") => all.push(planted()),
+            Some("game") => all.push(planted_game()),
+            _ => {}
         }
         all.into_iter().filter(|t| cfg!(windows) && t.file("/").is_some()).collect()
     })
@@ -55,11 +61,21 @@ pub fn tools() -> &'static [Tool] {
 
 /// The tool that shows a Map's picture, by its id.
 const MAPPER: &str = "mapper";
+/// The battle game, by its id.
+const TANGLE: &str = "tangle";
 
 /// The test build alone, and there only when it is asked for (`OW_DESKTOP_TEST_PLANTED=1`): a tool of the suite's
 /// own, let do what the mapper is let do and nothing more. The suite tries that from its small page.
 #[cfg(feature = "test-build")]
 const OF_THE_SUITE: &str = "planted";
+/// And another (`OW_DESKTOP_TEST_PLANTED=game`), with Tangle's policy, its name and its line in the row: a page that
+/// counts its frames and its timers, and keeps each word of its tab.
+#[cfg(feature = "test-build")]
+const GAME_OF_THE_SUITE: &str = "planted-game";
+#[cfg(feature = "test-build")]
+fn planted_game() -> Tool {
+    Tool { id: GAME_OF_THE_SUITE.into(), title: "Tangle".into(), line: "Lead a battle with the Characters in this folder".into() }
+}
 #[cfg(feature = "test-build")]
 fn planted() -> Tool {
     Tool { id: OF_THE_SUITE.into(), title: "Planted".into(), line: "The suite's own page".into() }
@@ -69,6 +85,10 @@ const PLANTED: &[(&str, &[u8])] = &[
     ("planted/index.html", include_bytes!("../../suite/planted/tool/index.html")),
     ("planted/page.js", include_bytes!("../../suite/planted/tool/page.js")),
     ("planted/worker.js", include_bytes!("../../suite/planted/tool/worker.js")),
+    ("planted-game/index.html", include_bytes!("../../suite/planted/game/index.html")),
+    ("planted-game/page.js", include_bytes!("../../suite/planted/game/page.js")),
+    ("planted-game/worker.js", include_bytes!("../../suite/planted/tool/worker.js")),
+    ("planted-game/horn.wav", include_bytes!("../../suite/planted/game/horn.wav")),
 ];
 #[cfg(not(feature = "test-build"))]
 const PLANTED: &[(&str, &[u8])] = &[];
@@ -78,6 +98,9 @@ const TOOL_CSP: &str = "default-src 'none'; script-src 'self'; worker-src 'self'
 
 /// The mapper's: the same, and a picture at an `https:` address.
 const MAPPER_CSP: &str = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https:; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+
+/// Tangle's: the first, and its own sounds, and styles written into its page. No address more.
+const TANGLE_CSP: &str = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; media-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
 
 /// What a tool's page may not even ask the browser for: these bring a window or a chooser of the browser's or
 /// of Windows' own, and not each passes the view's permission handler.
@@ -104,8 +127,22 @@ impl Tool {
         }
         self.id == MAPPER
     }
+    /// Whether this is Tangle: its policy hangs on this, and nothing else does.
+    fn is_a_game(&self) -> bool {
+        #[cfg(feature = "test-build")]
+        if self.id == GAME_OF_THE_SUITE {
+            return true;
+        }
+        self.id == TANGLE
+    }
     fn policy(&self) -> &'static str {
-        if self.shows_pictures() { MAPPER_CSP } else { TOOL_CSP }
+        if self.shows_pictures() {
+            MAPPER_CSP
+        } else if self.is_a_game() {
+            TANGLE_CSP
+        } else {
+            TOOL_CSP
+        }
     }
     /// The data folder of its browser, in the app's: the tools share one that looks up no name, and the mapper,
     /// whose pictures are on the web, has one of its own.
@@ -175,9 +212,54 @@ impl Tool {
 /// Each tool's own scheme, registered before the app is built.
 pub fn serve(mut b: tauri::Builder<Wry>) -> tauri::Builder<Wry> {
     for t in tools() {
-        b = b.register_uri_scheme_protocol(t.scheme(), move |_ctx, req| t.served(req.uri().path(), req.headers()));
+        b = b.register_uri_scheme_protocol(t.scheme(), move |_ctx, req| {
+            #[cfg(feature = "test-build")]
+            said(t, req.uri());
+            t.served(req.uri().path(), req.headers())
+        });
     }
     b
+}
+
+/// The test build: what the suite's game says of itself, written to `said.log` in the data folder, each line with
+/// the time it came. The page asks for a picture of its own at `/said`, so its numbers come out with no debugging
+/// port open, which would change what is measured.
+#[cfg(feature = "test-build")]
+fn said(t: &Tool, asked: &tauri::http::Uri) {
+    if t.id != GAME_OF_THE_SUITE || asked.path() != "/said" {
+        return;
+    }
+    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    test_line("said.log", &format!("{ms} {}", asked.query().unwrap_or("")));
+}
+/// The test build: a line more in a log of the data folder.
+#[cfg(feature = "test-build")]
+fn test_line(log: &str, line: &str) {
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(boot().data_dir.join(log)) {
+        let _ = writeln!(f, "{line}");
+    }
+}
+
+/// The test build: `OW_DESKTOP_TEST_PRESS` names a file; each change of its words is a press on the tab its last word
+/// names, made in the app's page as a person's click is, so a tab can be turned with no debugging port open.
+#[cfg(feature = "test-build")]
+pub fn watch_test_press(app: &AppHandle) {
+    let Some(file) = shell::test_env("OW_DESKTOP_TEST_PRESS") else { return };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut had = String::new();
+        loop {
+            let now = std::fs::read_to_string(&file).unwrap_or_default();
+            if now != had {
+                if let (Some(tab), Some(v)) = (now.split_whitespace().last(), app.get_webview(CHROME)) {
+                    let _ = v.eval(format!("document.querySelector('#row [role=\"tab\"][data-v={}]')?.click()", json!(tab)));
+                }
+                had = now;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
 }
 
 // ---- which tab is on ----
@@ -193,6 +275,30 @@ const DRAW_LIMIT: Duration = Duration::from_secs(120);
 const FOCUS_WAIT: Duration = Duration::from_millis(150);
 /// How long after a save that failed Atlas is asked to save again.
 const SAVE_AGAIN: Duration = Duration::from_secs(5);
+
+/// How long the shell waits, at a press, for the tool that is left to have heard that its tab goes off, before Atlas
+/// is asked to save and before another tool's view is made. A page that answers has heard within a few ms.
+const HEARD_AT_A_PRESS: Duration = Duration::from_millis(100);
+/// And before the app ends: what the tool then writes into its own store is written once it has heard.
+const HEARD_AT_THE_CLOSE: Duration = Duration::from_secs(1);
+
+/// Whether a tool's page has heard a word: its own callback has run and come back.
+#[derive(Clone, Default)]
+struct Heard(Arc<AtomicBool>);
+impl Heard {
+    fn yes(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+    fn is(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+    async fn within(&self, wait: Duration) {
+        let from = Instant::now();
+        while !self.is() && from.elapsed() < wait {
+            tokio::time::sleep(Duration::from_millis(4)).await;
+        }
+    }
+}
 
 struct Save {
     press: u64,
@@ -223,6 +329,12 @@ struct Core {
     /// The tools that have drawn a frame. One that has not stands outside the window.
     drawn: HashSet<&'static str>,
     save: Option<Save>,
+    /// The tool that is on was left before, and its view has not drawn since: its page has not heard that it is on.
+    returning: bool,
+    /// The number of the close gate that runs, while the app may be about to end, and whether the tool that was on
+    /// when it began has heard of it.
+    leaving: Option<u32>,
+    told: Option<Heard>,
     /// The shell's own name for each of Atlas's entries that was open.
     worlds: HashMap<String, String>,
     /// Atlas's writes while a tool is on, and the looks they lead to.
@@ -249,6 +361,67 @@ fn on(app: &AppHandle) -> Option<&'static Tool> {
 }
 fn still(app: &AppHandle, press: u64) -> bool {
     core(app).press == press
+}
+
+/// Tells a tool's page whether its tab is on (`owHost.onTab`). The word is the one that holds when the main thread
+/// comes to it, so of two the later is the true one, whoever sent them; and the page passes on none that is the same
+/// as the last (`bridge/tool.js`), so one too many does no harm. The answer: whether it was heard.
+fn tell(app: &AppHandle, t: &'static Tool) -> Heard {
+    let heard = Heard::default();
+    let (a, h) = (app.clone(), heard.clone());
+    let _ = app.run_on_main_thread(move || {
+        let on = core(&a).is_on(t);
+        let Some(v) = a.get_webview(&t.label()) else { return h.yes() };
+        let back = h.clone();
+        if v.eval_with_callback(format!("window.__owToolTab && window.__owToolTab({on})"), move |_| back.yes()).is_err() {
+            h.yes();
+        }
+    });
+    heard
+}
+/// The same of the tool that is left at a press; with none, there is nobody to wait for.
+fn tell_left(app: &AppHandle, was: Option<&'static Tool>) -> Heard {
+    was.map(|t| tell(app, t)).unwrap_or_else(|| {
+        let nobody = Heard::default();
+        nobody.yes();
+        nobody
+    })
+}
+
+/// A close gate begins (`gen`, its number): the app may be about to end, so a tool that is on is told that its tab
+/// goes off, before Atlas is asked to save.
+pub fn leaving(app: &AppHandle, gen: u32) {
+    let on = {
+        let mut c = core(app);
+        c.leaving = Some(gen);
+        c.on
+    };
+    let heard = tell_left(app, on);
+    core(app).told = Some(heard);
+}
+/// The app ends now: not before the tool has heard so, or its wait is over. Never called where the main thread is
+/// needed to hear it, but for a gate Atlas's page could not be asked, which then waits the whole second.
+pub fn left(app: &AppHandle) {
+    let told = core(app).told.clone();
+    let from = Instant::now();
+    while told.as_ref().is_some_and(|h| !h.is()) && from.elapsed() < HEARD_AT_THE_CLOSE {
+        std::thread::sleep(Duration::from_millis(4));
+    }
+}
+/// The gate of that number is over and the app goes on: the tool whose tab is on is on again. A gate that began
+/// since says so itself.
+pub fn stays(app: &AppHandle, gen: u32) {
+    let on = {
+        let mut c = core(app);
+        if c.leaving != Some(gen) {
+            return;
+        }
+        c.leaving = None;
+        c.on
+    };
+    if let Some(t) = on {
+        tell(app, t);
+    }
 }
 
 /// The view `F6` goes to from the app's page: the one that is on; none while it has nothing to show.
@@ -367,10 +540,15 @@ async fn wrote(app: &AppHandle, press: u64, nth: u32, until: Instant) -> Option<
     }
 }
 
-/// Atlas's save at a press. One that goes on past the wait is said beside the tabs until it ends, and followed
-/// by a second look. One that fails is said there too, and asked for again until it lands or another press
-/// comes; the tool then looks.
-async fn save(app: AppHandle, t: &'static Tool, press: u64, until: Instant) {
+/// Atlas's save at a press, asked for once the tool that was left has heard so (`left`). One that goes on past
+/// the wait is said beside the tabs until it ends, and followed by a second look. One that fails is said there
+/// too, and asked for again until it lands or another press comes; the tool then looks.
+async fn save(app: AppHandle, t: &'static Tool, press: u64, until: Instant, left: Heard) {
+    #[cfg(feature = "test-build")]
+    let from = Instant::now();
+    left.within(HEARD_AT_A_PRESS).await;
+    #[cfg(feature = "test-build")]
+    test_line("heard.log", &format!("{} ms, {}", from.elapsed().as_millis(), if left.is() { "heard" } else { "not heard" }));
     let Some(mut landed) = wrote(&app, press, 0, until).await else { return };
     let late = Instant::now() > until;
     if let Some(s) = core(&app).save.as_mut().filter(|s| s.press == press) {
@@ -551,6 +729,21 @@ fn from_its_own_page(label: &str, origin: Option<&tauri::http::HeaderValue>) -> 
 }
 
 impl Core {
+    /// The tab turns to this tool, or to Atlas; answers the tool that is left by it.
+    fn turn(&mut self, to: Option<&'static Tool>) -> Option<&'static Tool> {
+        let same = |o: &&'static Tool| to.is_some_and(|t| t.id == o.id);
+        if let Some(t) = to.filter(|_| !self.on.as_ref().is_some_and(same)) {
+            self.returning = self.made.contains_key(t.id.as_str());
+        }
+        let was = self.on.filter(|o| !same(o));
+        self.on = to;
+        was
+    }
+    /// What a tool's page is told of its tab: on from its first opening, off from the press on another tab until its
+    /// view has drawn again, and off while the app may be about to end.
+    fn is_on(&self, t: &Tool) -> bool {
+        self.on.is_some_and(|o| o.id == t.id) && !self.returning && self.leaving.is_none()
+    }
     /// A press that comes after a later one of the same page gets no number of its own: it is older than all.
     fn number(&mut self, id: &str, turn: Option<(f64, u64)>) {
         let late = turn.zip(self.turn).is_some_and(|((page, n), (newest_page, newest))| page == newest_page && n < newest);
@@ -641,21 +834,25 @@ pub async fn panel_tab(app: AppHandle, webview: Webview, id: String) -> Result<V
 
 async fn to_tool(app: &AppHandle, t: &'static Tool, press: u64) -> Result<(), Value> {
     let until = Instant::now() + SAVE_WAIT;
-    let first = {
+    let (first, was) = {
         let mut c = core(app);
         if !c.newest(press) {
             return Ok(());
         }
-        c.on = Some(t);
+        let was = c.turn(Some(t));
         c.opening = !c.drawn.contains(t.id.as_str());
         c.save = Some(Save { press, until, done: false });
-        c.opening
+        (c.opening, was)
     };
+    // the first thing of all: the tool that is left puts down what it has in hand
+    let left = tell_left(app, was);
     panel(app).set_tab(press, &t.id, first, None);
-    tauri::async_runtime::spawn(save(app.clone(), t, press, until));
+    tauri::async_runtime::spawn(save(app.clone(), t, press, until, left.clone()));
     if first {
         // Atlas out of the rectangle, where the app's page shows its line until the tool has drawn
         on_main(app, press, |_| {});
+        // a view being made holds the main thread, for seconds on a busy computer
+        left.within(HEARD_AT_A_PRESS).await;
         if !made(app, t).await {
             if still(app, press) {
                 to_atlas(app, press, Some(t)).await;
@@ -694,8 +891,10 @@ async fn to_tool(app: &AppHandle, t: &'static Tool, press: u64) -> Result<(), Va
             return Ok(());
         }
         c.opening = false;
+        c.returning = false;
         c.drawn.insert(&t.id);
     }
+    tell(app, t);
     if first {
         on_main(app, press, |_| {});
         panel(app).set_tab(press, &t.id, false, None);
@@ -733,15 +932,16 @@ async fn give_up_closed(app: &AppHandle, t: &'static Tool) {
 
 /// `lost`: the tool that did not open, or stopped, which the row then says.
 async fn to_atlas(app: &AppHandle, press: u64, lost: Option<&'static Tool>) {
-    {
+    let was = {
         let mut c = core(app);
         if !c.newest(press) {
             return;
         }
-        c.on = None;
         c.opening = false;
         c.save = None;
-    }
+        c.turn(None)
+    };
+    tell_left(app, was);
     panel(app).set_tab(press, ATLAS, false, lost.map(|t| t.id.as_str()));
     on_main(app, press, |a| {
         if let Some(v) = a.get_webview(ATLAS) {
@@ -799,6 +999,10 @@ async fn made(app: &AppHandle, t: &'static Tool) -> bool {
                     c.makings += 1;
                     let n = c.makings;
                     c.made.insert(&t.id, (n, false));
+                    // a page that is new has nothing to come back to
+                    if c.on.is_some_and(|o| o.id == t.id) {
+                        c.returning = false;
+                    }
                     n
                 };
                 let a = app.clone();
@@ -822,6 +1026,11 @@ pub fn outside(width: i64) -> i32 {
 /// Made on an empty page, and sent to the tool's own only once its rules are set: a filter set after the
 /// first navigation began could miss that page's first requests.
 fn make(app: &AppHandle, t: &'static Tool, making: u64) -> tauri::Result<()> {
+    // the test build: a making held up for as many ms as that file holds, on the main thread, as a busy computer does
+    #[cfg(feature = "test-build")]
+    if let Some(ms) = crate::panel::test_file_n("OW_DESKTOP_TEST_HOLD_MAKE") {
+        let _ = app.run_on_main_thread(move || std::thread::sleep(Duration::from_millis(ms)));
+    }
     let window = app.get_window(WINDOW).ok_or(tauri::Error::WindowNotFound)?;
     let r = panel(app).rect();
     let view = tauri::webview::WebviewBuilder::new(t.label(), WebviewUrl::External(Url::parse("about:blank").expect("the empty page")))
@@ -846,6 +1055,12 @@ fn make(app: &AppHandle, t: &'static Tool, making: u64) -> tauri::Result<()> {
             NewWindowResponse::Deny
         })
         .on_download(|_, _| false)
+        // a page left before it was there to be told, or loaded again while its tab is off, is told once it is
+        .on_page_load(move |v, p| {
+            if p.event() == PageLoadEvent::Finished {
+                tell(v.app_handle(), t);
+            }
+        })
         // no camera, microphone, place, clipboard or notice, and never the browser's own question for one
         .on_permission_request(|_, _| PermissionResponse::Deny);
     let view = window.add_child(view, PhysicalPosition::new(outside(r.width), r.y as i32), PhysicalSize::new(r.width.max(1) as u32, r.height.max(1) as u32))?;
@@ -1119,6 +1334,40 @@ mod tests {
         }
     }
 
+    /// Tangle's policy: its own sounds and styles in its page, for that id alone, and the browser that looks up no name.
+    #[test]
+    fn tangle_alone_has_its_sounds_and_styles_in_the_page() {
+        let named = |id: &str| Tool { id: id.into(), title: id.into(), line: id.into() };
+        let t = named("tangle");
+        assert_eq!((t.shows_pictures(), t.policy(), t.browser()), (false, TANGLE_CSP, "tools"));
+        assert_eq!(TOOL_CSP.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'").replace("img-src 'self'", "img-src 'self'; media-src 'self'"), TANGLE_CSP);
+        assert!(t.asset("").headers().get("Referrer-Policy").is_none());
+        for other in ["little-lens", "tangled", "tangle-2", "Tangle", ""] {
+            assert_eq!(named(other).policy(), TOOL_CSP, "{other}");
+        }
+        // an address of a scheme of its own has no origin to compare: a tool is Windows only
+        #[cfg(windows)]
+        for address in ["https://onlyworlds.com/x.wav", "https://onlyworlds.com/x.png", "http://127.0.0.1:5557/", "http://owtool-little-lens.localhost/"] {
+            assert!(!t.may_ask(address, false) && !t.may_ask(address, true), "{address}");
+        }
+    }
+
+    /// Little Lens's and the mapper's, as they were before Tangle came, to the letter.
+    #[test]
+    fn the_first_two_tools_policies_are_what_they_were() {
+        assert_eq!(lens().policy(), "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'");
+        assert_eq!(mapper().policy(), "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https:; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'");
+    }
+
+    /// A sound and an older font are served by their types; what the shell has no type for stops the build's tests.
+    #[test]
+    fn a_sound_and_a_font_have_a_type() {
+        assert_eq!((crate::mime_of("sounds/horn.wav"), crate::mime_of("assets/icons.woff")), ("audio/wav", "font/woff"));
+        for none in ["sounds/README.md", "x.mp3", "x"] {
+            assert_eq!(crate::mime_of(none), "application/octet-stream", "{none}");
+        }
+    }
+
     /// The suite's own tool is the test build's, and no other build's: there with the mapper's rights, and only when asked for.
     #[test]
     fn the_planted_page_is_in_the_test_build_alone() {
@@ -1131,6 +1380,11 @@ mod tests {
             assert!(p.file("/").is_some() && p.file("/worker.js").is_some() && rows.iter().all(|r| r.id != p.id && r.file("/worker.js").is_none()));
             assert_eq!((p.shows_pictures(), p.policy(), p.browser()), (m.shows_pictures(), m.policy(), m.browser()));
             assert_eq!(p.asset("/").headers()["Referrer-Policy"], m.asset("/").headers()["Referrer-Policy"]);
+            // and its game: what Tangle is given, and the browser that looks up no name
+            let g = planted_game();
+            assert!(g.file("/").is_some() && g.file("/horn.wav").is_some() && rows.iter().all(|r| r.id != g.id));
+            assert_eq!((g.shows_pictures(), g.policy(), g.browser()), (false, TANGLE_CSP, "tools"));
+            assert_eq!(g.asset("/horn.wav").headers()["Content-Type"], "audio/wav");
         }
     }
 
@@ -1177,6 +1431,41 @@ mod tests {
         // one that was not numbered on its way is the newest
         let n = c.begin("a");
         assert!(n == 5 && c.newest(n));
+    }
+
+    /// What each tool's page is told of its tab, over the turns a person makes: off at the press that leaves it, on
+    /// again only once its view has drawn, and off while the app may be about to end.
+    #[test]
+    fn a_tool_is_on_from_its_opening_to_the_press_that_leaves_it() {
+        let (a, b): (&'static Tool, &'static Tool) = (Box::leak(Box::new(lens())), Box::leak(Box::new(mapper())));
+        let is = |c: &Core| (c.is_on(a), c.is_on(b));
+        let left = |t: Option<&'static Tool>| t.map(|t| t.id.as_str());
+        let mut c = Core::default();
+        // its first opening: on from the start, before it has drawn too
+        assert_eq!(left(c.turn(Some(a))), None);
+        c.made.insert(&a.id, (1, true));
+        assert_eq!(is(&c), (true, false));
+        // another tool's press: the first is off at once
+        assert_eq!(left(c.turn(Some(b))), Some("little-lens"));
+        c.made.insert(&b.id, (2, true));
+        assert_eq!(is(&c), (false, true));
+        // back: off until it has drawn, and pressing its tab again changes nothing of that
+        assert_eq!(left(c.turn(Some(a))), Some("mapper"));
+        assert_eq!(is(&c), (false, false));
+        assert_eq!(left(c.turn(Some(a))), None);
+        assert_eq!(is(&c), (false, false));
+        c.returning = false; // drawn
+        assert_eq!(is(&c), (true, false));
+        assert_eq!(left(c.turn(Some(a))), None, "its own tab pressed again");
+        assert_eq!(is(&c), (true, false));
+        // a close gate, and the app goes on
+        c.leaving = Some(1);
+        assert_eq!(is(&c), (false, false));
+        c.leaving = None;
+        assert_eq!(is(&c), (true, false));
+        // Atlas
+        assert_eq!(left(c.turn(None)), Some("little-lens"));
+        assert_eq!((is(&c), left(c.turn(None))), ((false, false), None));
     }
 
     #[test]

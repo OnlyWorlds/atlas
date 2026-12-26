@@ -15,12 +15,12 @@ import { extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { crc32 } from 'node:zlib';
 import { spawn, spawnSync } from 'node:child_process';
-import { closeWindowOf, MAPPER_PORT, NEEDS_VISIBLE, PORT, PORT_MAX_MS, sleep, TOOLS_PORT, VISIBLE } from '../lib/app';
+import { closeWindowOf, debuggingOf, freshDir, launchClosed, MAPPER_PORT, NEEDS_VISIBLE, PORT, PORT_MAX_MS, sleep, TOOLS_PORT, VISIBLE } from '../lib/app';
 import { holdFile } from '../lib/hold';
 import { DESKTOP, readLaunch } from '../lib/launch-md';
 import { logLines } from '../lib/log-lines';
 import { ownCertificate } from '../lib/own-cert';
-import { freshAtlas, gotoWriting } from '../lib/world';
+import { freshAtlas, gotoWriting, waitWorld } from '../lib/world';
 import { cleanupAll, endView, filmOf, frontWindow, homeFolder, keyboardAt, leaveTools, nativeImport, openWindow, panelState, putOnTop, ready, realKey, sandbox, setClientSize, shotOfWindow, toFront, toolsBrowser, viewRects, watchTurns, windowHandle, type Win } from './lib';
 
 test.beforeAll(ready);
@@ -31,6 +31,9 @@ const MAPPER = 'http://owtool-mapper.localhost';
 /** A tool of the suite's own, in the test build and there only when a start asks for it: let do what the mapper is let do. */
 const PLANTED = 'http://owtool-planted.localhost';
 const WITH_PLANTED = { OW_DESKTOP_TEST_PLANTED: '1' };
+/** Another, with Tangle's policy, its name and its line. */
+const GAME = 'http://owtool-planted-game.localhost';
+const WITH_GAME = { OW_DESKTOP_TEST_PLANTED: 'game' };
 const PRACTICE = join(DESKTOP, 'service', 'test', 'fixtures', 'practice-world');
 /** The types Little Lens never draws: map space. A Zone is drawn. */
 const MAP_TYPES = ['map', 'pin', 'marker'];
@@ -57,7 +60,7 @@ function writeWorld(folder: string, worldId: string, name: string, elements = EL
 }
 
 /** The window, its home folder holding these worlds, each opened in Atlas by its folder's name. */
-interface At { w: Win; home: string; open(folder: string): Promise<string>; press(tab: string): Promise<void>; lens(ms?: number): Promise<Page>; mapper(): Promise<Page>; planted(): Promise<Page> }
+interface At { w: Win; home: string; open(folder: string): Promise<string>; press(tab: string): Promise<void>; lens(ms?: number): Promise<Page>; mapper(): Promise<Page>; planted(): Promise<Page>; game(): Promise<Page> }
 async function start(name: string, worlds: Record<string, (folder: string) => void>, extra: Record<string, string> = {}): Promise<At> {
   const sb = sandbox(name);
   const grant = homeFolder(sb);
@@ -89,6 +92,7 @@ async function start(name: string, worlds: Record<string, (folder: string) => vo
     lens: (ms) => toolPage(w, LENS, ms),
     mapper: () => toolPage(w, MAPPER),
     planted: () => toolPage(w, PLANTED),
+    game: () => toolPage(w, GAME),
   };
 }
 
@@ -101,7 +105,7 @@ async function toolPage(w: Win, origin: string, ms = PORT_MAX_MS): Promise<Page>
   const from = Date.now();
   while (Date.now() - from < ms) {
     // their own browser; the other two views' as well, for a build that puts the tools there
-    for (const p of [...((await toolsBrowser(origin === LENS ? TOOLS_PORT : MAPPER_PORT))?.contexts() ?? []), ...w.app.browser.contexts()].flatMap((c) => c.pages())) if (p.url().startsWith(origin) && !p.isClosed()) {
+    for (const p of [...((await toolsBrowser([LENS, GAME].includes(origin) ? TOOLS_PORT : MAPPER_PORT))?.contexts() ?? []), ...w.app.browser.contexts()].flatMap((c) => c.pages())) if (p.url().startsWith(origin) && !p.isClosed()) {
       if (Date.now() - from > 5000) console.log(`the tool's page came ${Date.now() - from} ms after the press: a slow one, not a lost one`);
       return p;
     }
@@ -519,6 +523,15 @@ test('T4: a key, a .env and the folders that are not the world\'s are in no answ
   expect(r.paths).toHaveLength(ELEMENTS.length + 1);
 });
 
+/** When a tab that is not on is pressed next, and when the row has marked it: watched for from now on. */
+const markOf = (at: At, tab: string) => at.w.chrome.evaluate((t) => new Promise<{ from: number; at: number }>((res) => {
+  const el = document.querySelector<HTMLElement>(`#row [data-v="${t}"]`)!;
+  let from = 0;
+  el.addEventListener('click', () => { from = Date.now(); }, { capture: true, once: true });
+  const o = new MutationObserver(() => { if (el.getAttribute('aria-selected') === 'true') { o.disconnect(); requestAnimationFrame(() => res({ from, at: Date.now() })); } });
+  o.observe(el, { attributes: true });
+}), tab);
+
 /**
  * A press, timed on the machine's one clock: the tab marked, and the view drawn under it. The tool's view
  * lies over Atlas's, so a turn is the moment it is shown or hidden, read from outside: over the debugging
@@ -534,13 +547,7 @@ async function timed(at: At, tab: string, view: Page): Promise<{ marked: number;
     requestAnimationFrame(go);
     setTimeout(() => res(all), 2500);
   }));
-  const marked = at.w.chrome.evaluate((t) => new Promise<{ from: number; at: number }>((res) => {
-    const el = document.querySelector<HTMLElement>(`#row [data-v="${t}"]`)!;
-    let from = 0;
-    el.addEventListener('click', () => { from = Date.now(); }, { capture: true, once: true });
-    const o = new MutationObserver(() => { if (el.getAttribute('aria-selected') === 'true') { o.disconnect(); requestAnimationFrame(() => res({ from, at: Date.now() })); } });
-    o.observe(el, { attributes: true });
-  }), tab);
+  const marked = markOf(at, tab);
   await at.press(tab);
   const m = await marked;
   const turn = (await turns).filter((t) => t.shown === (tab !== 'atlas'));
@@ -2031,8 +2038,8 @@ test('M3: a Map\'s picture is asked for from the mapper\'s view and from no othe
   for (const [who, p] of [['Atlas', at.w.atlas], ['the app\'s page', at.w.chrome], ['Little Lens', lens]] as const) {
     expect((await ask(p, ['tool_picture'])).tool_picture, who).toMatch(/not allowed|no access/i);
   }
-  expect(await lens.evaluate(() => Object.keys((window as any).owHost))).toEqual(['world', 'onLook']);
-  expect(await page.evaluate(() => Object.keys((window as any).owHost))).toEqual(['world', 'onLook', 'picture']);
+  expect(await lens.evaluate(() => Object.keys((window as any).owHost))).toEqual(['world', 'onLook', 'onTab']);
+  expect(await page.evaluate(() => Object.keys((window as any).owHost))).toEqual(['world', 'onLook', 'onTab', 'picture']);
   // the control: from the mapper's it is answered, and the tools' three with it; every other command is refused there
   const mine = ['tool_picture', 'tool_world', 'tool_stamp', 'tool_focus_out'];
   expect(await ask(page, mine)).toEqual(Object.fromEntries(mine.map((n) => [n, 'answered'])));
@@ -2495,6 +2502,396 @@ test('a folder that cannot be listed: the mapper keeps what it had, or says so w
   await at.press('mapper');
   await expect(maps, 'listed again, all is there').toHaveCount(2, { timeout: 5000 });
   expect(await words(page)).not.toContain('could not be read');
+});
+
+// ---- a tool's word of its own tab, and Tangle's policy ----
+// Tried from the suite's own game (suite/planted/game), a tool of the test build's alone, with Tangle's policy, its
+// name and its line in the row: it keeps each word of its tab with the time it came, on the machine's own clock.
+
+const wordsOf = (p: Page) => p.evaluate(() => (window as any).words as Array<{ on: boolean; at: number }>);
+const onsOf = async (p: Page) => (await wordsOf(p)).map((w) => w.on);
+/** The suite's own game on, its page with this world. The start must ask for it (`WITH_GAME`). */
+async function gameOn(at: At, name = 'Saltmere Isles'): Promise<Page> {
+  await at.press('planted-game');
+  const page = await at.game();
+  await expect(page.locator('h1')).toHaveText(name, { timeout: PORT_MAX_MS });
+  await page.waitForFunction(() => (window as any).ready);
+  return page;
+}
+
+test('a tool is told that its tab goes off before Atlas is asked to save, and that it is on once it is drawn again; never the same twice', async () => {
+  const at = await start('tab-word', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, WITH_GAME);
+  await at.open('salt');
+  const game = await gameOn(at);
+  await isShown(at, 'tool');
+  await at.press('planted-game');
+  await sleep(500);
+  expect(await wordsOf(game), 'its first opening, and its own tab pressed again: no word').toEqual([]);
+  await at.press('little-lens');
+  await expect(worldName(await at.lens())).toHaveText('Saltmere Isles');
+  // Atlas's save writes down when it is asked for, and takes its time
+  await at.w.atlas.evaluate(() => {
+    const asked: number[] = (window as any).__asked = [];
+    (window as any).__owShell.setLeaveFlush(async () => { asked.push(Date.now()); await new Promise((r) => setTimeout(r, 600)); return true; });
+  });
+  const asked = () => at.w.atlas.evaluate(() => (window as any).__asked as number[]);
+  /** How long the shell waited for the page to have heard, at each press so far, and whether it had. */
+  const waits = () => logLines(join(at.w.app.dataDir, 'heard.log'));
+  const rounds: Array<{ marked: number; off: number; asked: number; waited: string }> = [];
+  for (let i = 0; i < 6; i++) {
+    const from = Date.now();
+    await at.press('planted-game');
+    await expect.poll(async () => (await wordsOf(game)).at(-1)?.on).toBe(true);
+    expect((await wordsOf(game)).at(-1)!.at, 'on after the press').toBeGreaterThanOrEqual(from);
+    await sleep(900);
+    const had = (await asked()).length;
+    const mark = markOf(at, 'little-lens');
+    await at.press('little-lens');
+    await expect.poll(async () => (await asked()).length).toBe(had + 1);
+    await expect.poll(async () => (await wordsOf(game)).at(-1)?.on).toBe(false);
+    const { from: pressed, at: marked } = await mark;
+    rounds.push({ marked: marked - pressed, off: (await wordsOf(game)).at(-1)!.at - pressed, asked: (await asked()).at(-1)! - pressed, waited: waits().at(-1)! });
+    await sleep(900);
+  }
+  console.log(`ms after the press: the tab marked, the tool told that it is off, Atlas asked to save; and how long the shell waited: ${JSON.stringify(rounds)}`);
+  for (const r of rounds) expect(r.off, JSON.stringify(rounds)).toBeLessThanOrEqual(r.asked);
+  // a page too busy to hear: the tab is marked as ever, the wait ends by itself, and the word is heard once it can be
+  await at.press('planted-game');
+  await expect.poll(async () => (await wordsOf(game)).at(-1)?.on).toBe(true);
+  await sleep(900);
+  const had = (await asked()).length;
+  const mark = markOf(at, 'little-lens');
+  await game.evaluate(() => { setTimeout(() => { const from = Date.now(); while (Date.now() - from < 2500); (window as any).__idle = Date.now(); }); });
+  await at.press('little-lens');
+  await expect.poll(async () => (await asked()).length).toBe(had + 1);
+  await expect.poll(async () => (await wordsOf(game)).at(-1)?.on).toBe(false);
+  const { from: pressed, at: marked } = await mark;
+  const busy = { marked: marked - pressed, asked: (await asked()).at(-1)! - pressed, off: (await wordsOf(game)).at(-1)!.at - pressed, idle: (await game.evaluate(() => (window as any).__idle)) - pressed, waited: waits().at(-1) };
+  console.log(`the same with the tool's page held in a loop: ${JSON.stringify(busy)}`);
+  expect(busy.off, 'the control: it could not hear before').toBeGreaterThanOrEqual(busy.idle);
+  expect(busy.asked, 'waited for, and not for longer than the tenth of a second').toBeLessThan(busy.idle);
+  expect(busy.marked, 'the mark waits for nothing').toBeLessThan(busy.asked);
+  await sleep(900);
+  // Atlas's own tab says the same, and a second press on it nothing more
+  await at.press('planted-game');
+  await expect.poll(async () => (await wordsOf(game)).at(-1)?.on).toBe(true);
+  await at.press('atlas');
+  await at.press('atlas');
+  // three views lie here, so the row says which is on
+  await expect.poll(() => tabOf(at)).toBe('atlas');
+  await sleep(500);
+  const all = await onsOf(game);
+  expect(all, 'off and on by turns').toEqual(all.map((_, i) => i % 2 === 1));
+  expect(all.length).toBe(17);
+  // one more callback, set while the tab is off: it hears so; and once more the same: nothing
+  const late = await game.evaluate(async () => {
+    const heard: boolean[] = (window as any).late = [];
+    const cb = (on: boolean) => heard.push(on);
+    (window as any).owHost.onTab(cb);
+    await new Promise((r) => setTimeout(r, 50));
+    (window as any).owHost.onTab(cb);
+    await new Promise((r) => setTimeout(r, 50));
+    return [...heard];
+  });
+  expect(late, 'set while the tab is off').toEqual([false]);
+  await at.press('planted-game');
+  await expect.poll(() => game.evaluate(() => (window as any).late)).toEqual([false, true]);
+  // and one set while it is on: nothing
+  expect(await game.evaluate(async () => {
+    const heard: boolean[] = [];
+    (window as any).owHost.onTab((on: boolean) => heard.push(on));
+    await new Promise((r) => setTimeout(r, 300));
+    return heard;
+  }), 'set while the tab is on').toEqual([]);
+  // every tool has it, and the looking is as it was
+  expect(await (await at.lens()).evaluate(() => [typeof (window as any).owHost.onTab, typeof (window as any).owHost.onLook])).toEqual(['function', 'function']);
+});
+
+test('a tool is told at once at another tool\'s first press, though that one\'s view is long in the making', async () => {
+  const hold = join(freshDir('hold'), 'ms');
+  const at = await start('tab-first', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, { ...WITH_GAME, OW_DESKTOP_TEST_HOLD_MAKE: hold });
+  await at.open('salt');
+  const game = await gameOn(at);
+  writeFileSync(hold, '5000');
+  const from = Date.now();
+  await at.press('little-lens');
+  const lens = await at.lens();
+  const there = Date.now() - from;
+  await expect.poll(async () => (await wordsOf(game)).at(-1)?.on).toBe(false);
+  const off = (await wordsOf(game))[0].at - from;
+  console.log(`another tool's first press, its view held up for 5 s: told ${off} ms after the press, that view there after ${there} ms`);
+  expect(there, 'the control: it was held up').toBeGreaterThan(4500);
+  expect(off).toBeLessThan(1000);
+  await expect(worldName(lens)).toHaveText('Saltmere Isles', { timeout: 30_000 });
+  expect(await onsOf(game)).toEqual([false]);
+});
+
+test('a tool left before its page was there, or loaded again while its tab is off, is told so all the same', async () => {
+  const at = await start('tab-load', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, WITH_GAME);
+  await at.open('salt');
+  await at.w.chrome.evaluate(async () => {
+    const { invoke } = (window as any).__TAURI_INTERNALS__;
+    const tool = invoke('panel_tab', { id: 'planted-game', page: 1, turn: 1 });
+    const until = Date.now() + 30_000;
+    while ((await invoke('panel_state')).tab !== 'planted-game' && Date.now() < until);
+    await Promise.all([tool, invoke('panel_tab', { id: 'atlas', page: 1, turn: 2 })]);
+  });
+  expect(await tabOf(at)).toBe('atlas');
+  const game = await at.game();
+  await expect.poll(() => onsOf(game), { timeout: 30_000, message: 'left while it was opening' }).toEqual([false]);
+  await game.reload();
+  await expect.poll(() => onsOf(game), { message: 'loaded again, its tab still off' }).toEqual([false]);
+  await at.press('planted-game');
+  await expect.poll(() => onsOf(game)).toEqual([false, true]);
+  await game.reload();
+  await game.waitForFunction(() => (window as any).ready);
+  await sleep(1000);
+  expect(await onsOf(game), 'loaded again while it is on').toEqual([]);
+});
+
+test('closing the app with a tool on: it is told while it can still write to its own store; a close that is held gives it its tab back', async () => {
+  const at = await start('tab-close', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, WITH_GAME);
+  const world = await at.open('salt');
+  const game = await gameOn(at);
+  await isShown(at, 'tool');
+  expect(await game.evaluate(() => (window as any).keptBefore), 'nothing kept yet').toEqual({ local: null, base: null });
+  // a save that fails: the shell asks, the hidden start answers its no, and the app goes on
+  await at.w.atlas.evaluate(() => (window as any).__owShell.setLeaveFlush(async () => { await new Promise((r) => setTimeout(r, 500)); return false; }));
+  closeWindowOf(at.w.app.pid);
+  await expect.poll(() => onsOf(game), { message: 'off at the close, on when it is held' }).toEqual([false, true]);
+  expect(at.w.app.proc.exitCode).toBeNull();
+  // nothing waits in Atlas: the shortest time the tool can have
+  await at.w.atlas.evaluate(() => (window as any).__owShell.setLeaveFlush(async () => true));
+  const { proc, dataDir, grant, exited } = at.w.app;
+  await leaveTools();
+  await at.w.app.detach();
+  const from = Date.now();
+  closeWindowOf(proc.pid!);
+  const asked = Date.now();
+  expect(await Promise.race([exited, sleep(15_000).then(() => 'still running')])).toBe(0);
+  const took = Date.now() - asked;
+  expect(took).toBeLessThan(5000);
+  const w = await openWindow(at.w.sb, { grant, dataDir, waitService: false, env: WITH_GAME });
+  await waitWorld(w.atlas, world, 60_000);
+  await expect.poll(async () => (await panelState(w.chrome)).open?.kind, { timeout: 30_000 }).toBe('folder');
+  const kept = await (await gameOn({ ...at, w, press: async (tab) => { await w.chrome.locator(`#row [role="tab"][data-v="${tab}"]`).click(); }, game: () => toolPage(w, GAME) })).evaluate(() => (window as any).keptBefore) as { local: { on: boolean; at: number } | null; base: { on: boolean; at: number } | null };
+  console.log(`written at the close, and there at the next start: ${JSON.stringify(kept)}; the close was asked for at ${from}`);
+  expect(kept.local?.on, 'its last word was off').toBe(false);
+  expect(kept.local!.at).toBeGreaterThanOrEqual(from);
+  // a page that can hear nothing any more: the app waits its second for it, and is gone within the five all the same
+  const hung = await toolPage(w, GAME);
+  const cdp = await hung.context().newCDPSession(hung);
+  void cdp.send('Runtime.evaluate', { expression: 'for (;;) {}' }).catch(() => {});
+  await sleep(500);
+  await leaveTools();
+  await w.app.detach();
+  closeWindowOf(w.app.pid);
+  const again = Date.now();
+  expect(await Promise.race([w.app.exited, sleep(15_000).then(() => 'still running')])).toBe(0);
+  const tookHung = Date.now() - again;
+  console.log(`the app gone ${took} ms after its close with a tool on, and ${tookHung} ms after with that tool's page held in a loop`);
+  expect(tookHung, 'the control: it was waited for').toBeGreaterThan(500);
+  expect(tookHung).toBeLessThan(5000);
+});
+
+test('G2: from a page with Tangle\'s policy nothing is asked of a web address; a style and a sound of its own work there, and not in Little Lens', async () => {
+  const at = await start('g2', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, WITH_GAME);
+  await at.open('salt');
+  const game = await gameOn(at);
+  await takeAnyCertificate(game);
+  const plain = await listener(false), secure = await listener(true);
+  /** What a tool's page may do with what is its own: a style in its markup, a sheet in it, a sound of its archive. */
+  const own = (p: Page) => p.evaluate(async () => {
+    const refused = new Set<string>();
+    const hear = (e: SecurityPolicyViolationEvent) => { refused.add(e.effectiveDirective); };
+    document.addEventListener('securitypolicyviolation', hear);
+    const box = document.body.appendChild(document.createElement('div'));
+    box.innerHTML = '<p style="width: 123px">x</p><style>.of-the-sheet { width: 77px }</style><p class="of-the-sheet">x</p>';
+    const width = (i: number) => getComputedStyle(box.querySelectorAll('p')[i]).width;
+    const sound = await new Promise<string>((r) => { const a = new Audio('/horn.wav'); a.oncanplaythrough = () => r(`${Math.round(a.duration * 1000)} ms`); a.onerror = () => r('refused'); a.load(); setTimeout(() => r('nothing came'), 8000); });
+    const out = { attribute: width(0) === '123px', sheet: width(1) === '77px', sound, refused: [...refused].sort() };
+    box.remove();
+    document.removeEventListener('securitypolicyviolation', hear);
+    return out;
+  });
+  const said = await unpressed(game, async (sites: string[]) => {
+    const out: Record<string, string> = {};
+    const refused = new Set<string>();
+    document.addEventListener('securitypolicyviolation', (e) => refused.add(e.effectiveDirective));
+    const soon = (p: Promise<unknown>) => Promise.race([p.then(() => 'sent', () => 'refused'), new Promise<string>((r) => setTimeout(() => r('nothing came'), 3000))]);
+    const gone: Array<() => void> = [];
+    const put = (tag: string, set: Record<string, string>, text = '') => {
+      const x = document.createElement(tag);
+      for (const [k, v] of Object.entries(set)) x.setAttribute(k, v);
+      x.textContent = text;
+      document.body.appendChild(x);
+      gone.push(() => x.remove());
+      return x;
+    };
+    for (const site of sites) {
+      const of = new URL(site).protocol;
+      out[`${of} fetch`] = await soon(fetch(site + '/?FETCH', { mode: 'no-cors' }));
+      out[`${of} socket`] = await soon(new Promise((ok, no) => { const s = new WebSocket(site.replace('http', 'ws') + '/?SOCKET'); s.onopen = ok; s.onerror = no; }));
+      out[`${of} picture`] = await soon(new Promise((ok, no) => { const i = new Image(); i.onload = ok; i.onerror = no; i.src = site + '/PICTURE.png'; }));
+      out[`${of} sound`] = await soon(new Promise((ok, no) => { const a = new Audio(site + '/SOUND.wav'); a.oncanplay = ok; a.onerror = no; a.load(); }));
+      out[`${of} typeface`] = await soon(new FontFace('Far', `url(${site}/FONT.woff2)`).load());
+      navigator.sendBeacon(site + '/?BEACON', 'x');
+      put('script', { src: site + '/?SCRIPT' });
+      put('link', { rel: 'stylesheet', href: site + '/?SHEET' });
+      put('video', { src: site + '/?VIDEO', preload: 'auto' });
+      // the roads that styles in the page open: what each names is held by its own kind
+      put('style', {}, `@import url(${site}/?IMPORT); @font-face { font-family: Farther; src: url(${site}/?FACE) } .far { background: url(${site}/?GROUND); font-family: Farther }`);
+      put('p', { class: 'far' }, 'x');
+      put('p', { style: `background: url(${site}/?ATTRIBUTE); cursor: url(${site}/?CURSOR), auto` }, 'x');
+      put('iframe', { src: site + '/?FRAME' });
+      put('object', { data: site + '/?OBJECT' });
+      for (const rel of ['preconnect', 'prefetch', 'prerender', 'modulepreload']) put('link', { rel, href: `${site}/?${rel.toUpperCase()}` });
+      (put('form', { action: site + '/?FORM', method: 'post' }) as HTMLFormElement).submit();
+      (put('form', { action: site + '/?FORM-NEW', target: '_blank' }) as HTMLFormElement).submit();
+      window.open(site + '/?OPEN');
+      location.assign(site + '/?ASSIGN');
+    }
+    const worker = new Worker('/worker.js');
+    out['the page\'s own worker'] = await soon(new Promise<void>((ok, no) => { worker.onmessage = (e) => (String(e.data) === 'refused,refused' ? no() : ok()); worker.postMessage(sites.map((s) => s + '/?OWN-WORKER')); }));
+    await new Promise((r) => setTimeout(r, 2000));
+    for (const g of gone) g();
+    return { out, refused: [...refused].sort() };
+  }, [plain.site, secure.site]);
+  const heard = { http: plain.heard.map((h) => h.url), https: secure.heard.map((h) => h.url), connections: [plain.connected, secure.connected] };
+  const let_ = logLines(join(at.w.app.dataDir, 'navigation.log')).filter((l) => /^asked-\d+-let /.test(l));
+  console.log(`G2: ${JSON.stringify(said)}; heard ${JSON.stringify(heard)}; let through by the shell ${JSON.stringify(let_)}`);
+  // the control: both addresses hear Atlas's page, which may show a picture from the web
+  await takeAnyCertificate(at.w.atlas);
+  const control = await at.w.atlas.evaluate((sites) => Promise.all(sites.map((s) => new Promise<string>((r) => {
+    document.addEventListener('securitypolicyviolation', (e) => r(`refused by ${e.effectiveDirective}`));
+    const i = new Image();
+    const from = Date.now();
+    i.onload = i.onerror = (e) => r(`${(e as Event).type} after ${Date.now() - from} ms`);
+    i.src = s + '/CONTROL.png';
+  }))), [plain.site, secure.site]);
+  console.log(`G2, the control, from Atlas's page: ${JSON.stringify(control)}; this process itself hears from ${plain.site}: ${await fetch(plain.site + '/ITSELF').then((r) => r.status, (e) => String(e.cause ?? e))}`);
+  await expect.poll(() => [plain, secure].map((l) => l.heard.some((h) => h.url === '/CONTROL.png')), { message: 'both addresses hear Atlas' }).toEqual([true, true]);
+  plain.close();
+  secure.close();
+  expect(heard, 'no request, and no connection').toEqual({ http: [], https: [], connections: [0, 0] });
+  expect(let_, 'nothing let through').toEqual([]);
+  for (const [road, came] of Object.entries(said.out)) expect(came, road).toBe('refused');
+  // refused by the policy itself, each kind by its own word, and not only by the browser that finds no address. A form
+  // says no such word: its navigation is stopped before the policy is asked (`bridge/shut.js`)
+  expect(said.refused).toEqual(expect.arrayContaining(['connect-src', 'font-src', 'frame-src', 'img-src', 'media-src', 'object-src', 'script-src-elem', 'style-src-elem']));
+  expect(game.url().startsWith(GAME + '/')).toBe(true);
+  expect(logLines(join(at.w.app.dataDir, 'opened.log')), 'nothing opened').toEqual([]);
+
+  // what the policy has beyond the first: styles in the page, and sounds of its own
+  expect(await own(game)).toEqual({ attribute: true, sheet: true, sound: '100 ms', refused: [] });
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  expect(await own(lens), 'Little Lens, as before').toEqual({ attribute: false, sheet: false, sound: 'refused', refused: ['media-src', 'style-src-attr', 'style-src-elem'] });
+});
+
+test('a fourth tab fits at the window\'s narrowest (OW_SUITE_PICTURES names the folder its picture goes to)', async () => {
+  const at = await start('four-tabs', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, WITH_GAME);
+  await at.open('salt');
+  const game = await gameOn(at);
+  const hwnd = windowHandle(at.w.app.pid);
+  const scale = viewRects(hwnd).client.dpi / 96;
+  setClientSize(hwnd, Math.round(680 * scale), Math.round(480 * scale));
+  await expect.poll(() => at.w.chrome.evaluate(() => innerWidth)).toBe(680);
+  const row = () => at.w.chrome.evaluate(() => {
+    const box = (e: Element) => { const r = e.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right) }; };
+    const said = document.querySelector('#row [role="status"]')!;
+    return { row: box(document.querySelector('#row')!), tabs: [...document.querySelectorAll<HTMLElement>('#row [role="tab"]')].map((t) => ({ name: t.dataset.t, line: t.title, ...box(t) })), said: { words: said.textContent, ...box(said) } };
+  });
+  const now = await row();
+  console.log(`the row at 680 px: ${JSON.stringify(now)}`);
+  const to = process.env.OW_SUITE_PICTURES;
+  const shot = async (name: string) => { await sleep(800); if (to && VISIBLE) { mkdirSync(to, { recursive: true }); putOnTop(hwnd); console.log(shotOfWindow(hwnd, join(to, `${name}.png`))); } };
+  await shot('four-tabs-at-680');
+  expect(now.tabs.map((t) => t.name)).toEqual(['Atlas', 'Little Lens', 'Mapper', 'Tangle']);
+  now.tabs.forEach((t, i) => expect(t.left).toBeGreaterThanOrEqual(i ? now.tabs[i - 1].right : now.row.left));
+  expect(now.tabs.at(-1)!.right, 'the last one is whole').toBeLessThanOrEqual(now.row.right);
+  // and the longest words the row says, beside them: written down, since they stood in a narrower row before
+  await at.press('atlas');
+  await at.w.atlas.evaluate(() => (window as any).__owShell.setLeaveFlush(async () => false));
+  await at.press('planted-game');
+  await expect(rowSays(at)).toHaveText(NOT_SAVED);
+  console.log(`with the longest words: ${JSON.stringify((await row()).said)}`);
+  await shot('four-tabs-at-680-not-saved');
+  expect(await onsOf(game)).toEqual([false, true]);
+});
+
+test('with no debugging port open: what a tool\'s hidden view does with its frames and its timers, and when it hears of its tab', async () => {
+  test.skip(!VISIBLE, NEEDS_VISIBLE);
+  test.setTimeout(480_000);
+  // a first start with its port, for the world; and the control: this reading finds the port where there is one
+  const at = await start('no-port', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, WITH_GAME);
+  await at.open('salt');
+  await gameOn(at);
+  const withPort = debuggingOf(at.w.app.pid);
+  console.log(`started with its port: ${JSON.stringify(withPort)}`);
+  expect(withPort.asked.length, 'the control: named to the browsers').toBeGreaterThan(0);
+  expect(withPort.listening.map((l) => l.port)).toEqual(expect.arrayContaining([PORT, TOOLS_PORT]));
+  await at.press('atlas');
+  const { dataDir, grant } = at.w.app;
+  await leaveTools();
+  await at.w.app.close();
+
+  const press = join(at.w.sb.dir, 'press');
+  const log = join(dataDir, 'said.log');
+  const old = logLines(log).length;
+  const said = () => logLines(log).slice(old).map((l) => JSON.parse(decodeURIComponent(l.slice(l.indexOf(' ') + 1))) as { at: number; started?: boolean; word?: boolean; beats?: Array<[number, [number, number]]>; seen?: string });
+  const app = launchClosed({ dataDir, grant: grant!, env: { ...at.w.sb.env, ...WITH_GAME, OW_DESKTOP_TEST_PRESS: press } });
+  try {
+    let n = 0;
+    const turn = (tab: string) => { writeFileSync(press, `${++n} ${tab}`); return Date.now(); };
+    // pressed until the world is open again and the tab can be
+    await expect.poll(() => { if (!said().some((s) => s.started)) turn('planted-game'); return said().some((s) => s.started); }, { timeout: 120_000, intervals: [2000] }).toBe(true);
+    await sleep(6000);
+    const open = debuggingOf(app.pid);
+    console.log(`started without: ${JSON.stringify(open)}`);
+    expect(open.browsers, 'its browsers are there to be read').toBeGreaterThan(1);
+    expect(open.asked, 'no browser of it was asked for a debugging port').toEqual([]);
+    expect(open.listening, 'and nothing of it listens').toEqual([]);
+    const spans: Array<{ to: string; left: number; back: number }> = [];
+    for (const [tab, ms] of [['atlas', 65_000], ['little-lens', 30_000]] as const) {
+      const left = turn(tab);
+      await sleep(ms);
+      spans.push({ to: tab, left, back: turn('planted-game') });
+      await sleep(6000);
+    }
+    const all = said();
+    const beats = new Map(all.flatMap((s) => s.beats ?? []));
+    const rate = (from: number, to: number) => {
+      const seconds = Array.from({ length: Math.max(0, Math.floor(to / 1000) - Math.ceil(from / 1000)) }, (_, i) => beats.get(Math.ceil(from / 1000) + i) ?? [0, 0]);
+      const sum = (i: 0 | 1) => seconds.reduce((t, s) => t + s[i], 0);
+      return { seconds: seconds.length, frames: sum(0), timers: sum(1) };
+    };
+    const started = all.find((s) => s.started)!.at;
+    const on = rate(started + 1000, spans[0].left - 500);
+    // from three seconds after the press: the view is hidden once Atlas's save has ended, a second at most
+    const off = spans.map((s) => ({ to: s.to, ...rate(s.left + 3000, s.back - 500) }));
+    const words = all.filter((s) => s.word !== undefined).map((s) => ({ on: s.word!, at: s.at }));
+    console.log(`MEASURED with no port: on ${JSON.stringify(on)}; its tab off ${JSON.stringify(off)}`);
+    // what the browser itself tells the page of being hidden, and when
+    const seen = spans.map((s, i) => all.filter((x) => x.seen && x.at >= s.left && x.at < (spans[i + 1]?.left ?? Infinity)).map((x) => `${x.seen} ${x.at >= s.back ? `${x.at - s.back} ms after the press back` : `${x.at - s.left} ms after the press`}`));
+    console.log(`the browser's own word to the page: ${JSON.stringify(seen)}`);
+    console.log(`the words of its tab, in ms after the press: ${JSON.stringify(spans.map((s, i) => ({ to: s.to, off: words[i * 2]?.at - s.left, on: words[i * 2 + 1]?.at - s.back })))}`);
+    console.log(`second by second: ${JSON.stringify([...beats].map(([s, [f, t]]) => [s - Math.floor(started / 1000), f, t]))}`);
+    expect(on.frames, 'the control: frames are counted while it is on').toBeGreaterThan(on.seconds * 5);
+    expect(on.timers).toBeGreaterThan(on.seconds * 5);
+    // what is measured is held too: the day a hidden view draws, or its timers run on, this says so
+    for (const s of off) {
+      expect(s.frames, `no frame while it is hidden behind ${s.to}`).toBe(0);
+      expect(s.timers, 'a timer turns, once a second').toBeGreaterThan(s.seconds / 2);
+      expect(s.timers).toBeLessThan(s.seconds * 1.5);
+    }
+    expect(words.map((w) => w.on)).toEqual([false, true, false, true]);
+    spans.forEach((s, i) => {
+      expect(words[i * 2].at - s.left, `told at the press on ${s.to}`).toBeLessThan(1000);
+      expect(words[i * 2 + 1].at, 'and on only after the press back').toBeGreaterThanOrEqual(s.back);
+    });
+  } finally { await app.kill(); }
 });
 
 test('pictures of the mapper\'s tab as a person sees it (OW_SUITE_PICTURES names the folder they go to)', async () => {

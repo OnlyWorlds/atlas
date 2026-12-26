@@ -148,6 +148,24 @@ jobs:
         timeout-minutes: 20
         working-directory: desktop
         run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts --retries=1
+      # The same build with its window shown and no debugging port: over that port a hidden view goes on
+      # drawing, so only without it is a tool's tab what it is for a person. And a picture of the row with
+      # four tabs at the window's narrowest. Nobody sits at this screen.
+      - name: a tool's tab with no debugging port, and the row at its narrowest
+        if: steps.shell.outputs.present == 'yes'
+        timeout-minutes: 10
+        working-directory: desktop
+        env:
+          OW_SUITE_VISIBLE: '1'
+          OW_SUITE_PICTURES: ${{ runner.temp }}\pictures
+        run: npx playwright test -c suite/playwright.window.config.ts window/tools.spec.ts -g "with no debugging port open|a fourth tab fits" --retries=1
+      - if: ${{ !cancelled() && steps.shell.outputs.present == 'yes' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: four-tabs
+          path: ${{ runner.temp }}\pictures
+          if-no-files-found: ignore
+          retention-days: 14
       # Only on a dispatch that asks for it, after every check above: the shipped installer again,
       # with the release line's public half compiled in, and its sha256. Still unsigned, no private
       # key here: the release hand signs it, writes the feed and puts both on the host.
