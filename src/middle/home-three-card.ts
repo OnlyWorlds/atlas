@@ -159,9 +159,9 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     letGo();
     sayThenRun({
       slot, where: 'card', lines, press: word, back,
-      go: () => void runThree(
+      go: (now, nowOpts) => void runThree(
         { make: picked ? undefined : { type, values: values! }, pick: picked?.id, changes, next: nextFor(slot, type) },
-        { slot, card: true, names, then: held ? `${type}:open` : `next:${slot}`, back }, c, opts,
+        { slot, card: true, names, then: held ? `${type}:open` : `next:${slot}`, back }, now, nowOpts,
       ),
     }, c, opts);
   };
@@ -172,7 +172,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     p.setAttribute('data-role', 'strand-picked');
     p.textContent = own()!.start;
     form.append(p, ...ties.groups, note);
-    if (ask) form.appendChild(askRow(ask, opts));
+    if (ask) form.appendChild(askRow(ask, c, opts));
     else {
       const use = document.createElement('button');
       use.type = 'submit';
@@ -248,7 +248,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   form.appendChild(note);
   const pickHost = document.createElement('div');
   pickHost.className = 'atlas-home-strand-card-pick';
-  if (ask) form.appendChild(askRow(ask, opts));
+  if (ask) form.appendChild(askRow(ask, c, opts));
   else {
     const make = document.createElement('button');
     make.type = 'submit';

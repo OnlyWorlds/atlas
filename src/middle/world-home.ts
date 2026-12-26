@@ -65,7 +65,7 @@ import { proposedCount, proposedRowWord, settledOf } from '../core/review-mark';
 import { hiddenRowWord } from '../core/hidden-mark';
 import { isMoppetopiaOpen } from '../core/moppetopia';
 import { buildHomePicture, type HomePicture } from './home-picture';
-import { GRID_CLOSED, GRID_OPEN_ATTR } from './home-grid-kinds';
+import { GRID_CLOSED, GRID_OPEN_ATTR, STRAND_SETTLED } from './home-grid-kinds';
 import { focusWaymark, waymarkHasFocus, waymarkOpenIn, waymarkSlot, type WaymarkSlot } from './waymark-slot';
 import {
   buildStrandHead, buildStrandPanel, choosePicture, chosenTab, holdStrandRows, notePictureShown, openHeadLatch,
@@ -153,6 +153,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
   let owed = false;
   const onGridClosed = (): void => { if (owed) { owed = false; render(); } };
   root.addEventListener(GRID_CLOSED, onGridClosed);
+  root.addEventListener(STRAND_SETTLED, () => { lastInputs = null; render(); });
   // The OnlyWorlds mark beside the world's name (Waymark R7): its open fan-out holds a redraw the same way.
   let marks: WaymarkSlot[] = [];
   const dropMarks = (all: boolean): void => {

@@ -20,6 +20,7 @@ import { drawnForm, markUnseen, topOf, type OpenerKind, type ThreeSlot, type Tie
 import { isKeptHere, keptSetOf } from '../sync/sync-attach';
 import { EMPTY_VALUES, type CardValues } from '../core/strand-journey';
 import type { StrandDrawn } from '../ui/strand-write';
+import type { StrandPanelOptions } from './home-strand-acts';
 
 export type HomeTab = 'picture' | 'strand';
 
@@ -131,7 +132,8 @@ export interface ThreeAsk {
   mark: string | null;
   /** The focus a Cancel gives back. */
   back: string;
-  go: () => void;
+  /** The write, handed the draw its second press was made on: Home may have been left and opened again since. */
+  go: (c: StrandContext, opts: StrandPanelOptions) => void;
 }
 
 export const memory = {

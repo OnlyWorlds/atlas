@@ -20,6 +20,8 @@ import { markEscapeOwned } from '../core/escape-mark';
 
 /** Told (bubbling, on the grid's host) when a name box or the kind list closed: a redraw that waited may run. */
 export const GRID_CLOSED = 'atlas:grid-closed';
+/** Told (on the open Home) when a strand's write ended whose own Home was left meanwhile: it was drawn held, and draws again. */
+export const STRAND_SETTLED = 'atlas:strand-settled';
 /** The attribute an open name box or kind list carries: a redraw skips while one is in the page. */
 export const GRID_OPEN_ATTR = 'data-grid-open';
 

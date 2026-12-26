@@ -28,7 +28,7 @@ import { bornOrFounded, moreMenu, wholeLink } from './home-strand-box';
 import { buildBoxDoors, type MenuItem } from './home-strand-room';
 import { act, quietPanel, type StrandPanelOptions } from './home-strand-acts';
 import { clearThreeDraft, flightKey, flying, keepThreeDraft, memory, type StrandContext } from './home-strand-model';
-import { askFor, askRow, idsWith, isKeeper, kindOf, linkPromises, mayTie, namesWith, runThree, sayThenRun } from './home-three-acts';
+import { askFor, askRow, idsWith, isKeeper, kindOf, linkPromises, mayTie, namesWith, redrawAfter, runThree, sayThenRun } from './home-three-acts';
 import { tieTicks } from './home-three-card';
 import { openerOf } from '../core/strand';
 
@@ -88,7 +88,7 @@ function buildTies(slot: ThreeSlot, c: StrandContext, order: readonly ThreeSlot[
     const key = `tie:${slot}:${v.key}`;
     sayThenRun({
       slot, where: 'tie', lines: linkPromises(changes, names, c), press: 'Change', back: key,
-      go: () => void runThree({ changes, next: null }, { slot, card: false, names, then: key, back: key }, c, opts),
+      go: (now, nowOpts) => void runThree({ changes, next: null }, { slot, card: false, names, then: key, back: key }, now, nowOpts),
     }, c, opts);
   };
   list.append(...tieTicks(mine, v => v.now, v => `tie:${slot}:${v.key}`, names, change).groups);
@@ -96,7 +96,7 @@ function buildTies(slot: ThreeSlot, c: StrandContext, order: readonly ThreeSlot[
   if (ask) {
     for (const t of list.querySelectorAll<HTMLInputElement>('input')) t.disabled = true;
     press.disabled = true;
-    list.appendChild(askRow(ask, opts));
+    list.appendChild(askRow(ask, c, opts));
   }
   wrap.appendChild(list);
   wrap.addEventListener('keydown', e => {
@@ -114,6 +114,7 @@ async function clearIt(slot: ThreeSlot, c: StrandContext, opts: StrandPanelOptio
   const key = flightKey(c.worldId, slot);
   memory.inFlight.add(key);
   quietPanel();
+  const redraw = redrawAfter(opts);
   let out: Awaited<ReturnType<typeof clearStrand>>;
   try {
     out = await clearStrand(c.worldId, c.mark);
@@ -123,7 +124,7 @@ async function clearIt(slot: ThreeSlot, c: StrandContext, opts: StrandPanelOptio
   memory.said = out === 'refused' ? { worldId: c.worldId, text: STRAND_MOVED } : null;
   if (out === 'wrote') { memory.skips.delete(c.worldId); memory.forced = null; memory.tiesOpen = null; }
   memory.askFocus = { worldId: c.worldId, key: out === 'wrote' ? `next:${slot}` : `box:${slot}` };
-  opts.redraw();
+  redraw();
 }
 
 /** A filled slot's box, `order` the slots as drawn. */
@@ -166,7 +167,7 @@ export function buildThreeBox(slot: ThreeSlot, c: StrandContext, order: readonly
   const ties = buildTies(slot, c, order, opts);
   if (ties) box.appendChild(ties);
   const clearing = askFor(slot, 'clear', c);
-  if (clearing) { box.appendChild(askRow(clearing, opts)); return box; }
+  if (clearing) { box.appendChild(askRow(clearing, c, opts)); return box; }
   const items: MenuItem[] = [];
   if (el && !isKnownOf(el) && mayChange(c.entry, el)) {
     items.push({ label: 'Edit here', key: `${type}:edit`, run: () => {
@@ -190,7 +191,7 @@ export function buildThreeBox(slot: ThreeSlot, c: StrandContext, order: readonly
     } }, { label: 'Clear the strand', key: `${type}:clear`, run: () => sayThenRun({
       slot, where: 'clear', press: 'Clear the strand', back: `${type}:more`,
       lines: ['The world will have no strand. The elements and their links stay.'],
-      go: () => void clearIt(slot, c, opts),
+      go: (now, nowOpts) => void clearIt(slot, now, nowOpts),
     }, c, opts) });
   }
   if (items.length > 0) nameRow.appendChild(moreMenu(type, `More for ${threeName(c.strand, slot)}`, items));

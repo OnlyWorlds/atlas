@@ -18,6 +18,7 @@ import { STRAND_MOVED } from '../ui/strand-write';
 import {
   clearThreeDraft, flightKey, flying, keepThreeDraft, memory, threeDraftOf, type StrandContext, type ThreeAsk,
 } from './home-strand-model';
+import { STRAND_SETTLED } from './home-grid-kinds';
 import { act, quietPanel, type PickOffer, type StrandPanelOptions } from './home-strand-acts';
 import { EMPTY_VALUES } from '../core/strand-journey';
 import { markEscapeOwned } from '../core/escape-mark';
@@ -79,7 +80,7 @@ export const linkPromises = (changes: readonly TieChange[], names: ThreeNames, c
 /** Say `lines` first and wait for the second press, or write at once where there is nothing to say. */
 export function sayThenRun(ask: Omit<ThreeAsk, 'worldId' | 'mark'>, c: StrandContext, opts: StrandPanelOptions): void {
   memory.said = null;
-  if (ask.lines.length === 0) { ask.go(); return; }
+  if (ask.lines.length === 0) { ask.go(c, opts); return; }
   memory.ask = { ...ask, worldId: c.worldId, mark: c.mark };
   memory.askFocus = { worldId: c.worldId, key: `${ask.slot}:confirm` };
   opts.redraw();
@@ -92,7 +93,7 @@ export function askFor(slot: ThreeSlot, where: ThreeAsk['where'], c: StrandConte
 }
 
 /** A promise's row: every line of it, the press that keeps it, and Cancel. */
-export function askRow(a: ThreeAsk, opts: StrandPanelOptions): HTMLElement {
+export function askRow(a: ThreeAsk, c: StrandContext, opts: StrandPanelOptions): HTMLElement {
   const row = document.createElement('div');
   row.className = 'atlas-home-strand-promise';
   row.setAttribute('data-role', 'strand-promise');
@@ -106,7 +107,7 @@ export function askRow(a: ThreeAsk, opts: StrandPanelOptions): HTMLElement {
     if (go.disabled) return;
     go.disabled = true;
     memory.ask = null;
-    a.go();
+    a.go(c, opts);
   }, 'atlas-btn-primary');
   const cancel = (): void => {
     memory.ask = null;
@@ -134,6 +135,20 @@ export interface ThreeRun {
   back: string;
 }
 
+/**
+ * After a write: the Home it was pressed on draws again, and where that one was left meanwhile, the Home open
+ * now, which drew the panel held. Call it before the write's first await, and what it answers after the write.
+ */
+export function redrawAfter(opts: StrandPanelOptions): () => void {
+  const home = (): HTMLElement | null => document.querySelector<HTMLElement>('.atlas-world-home');
+  const pressedOn = home();
+  return () => {
+    opts.redraw();
+    const now = home();
+    if (now !== pressedOn) now?.dispatchEvent(new Event(STRAND_SETTLED));
+  };
+}
+
 /** Run a press and say what came of it. */
 export async function runThree(press: Omit<ThreePress, 'worldId' | 'mark'>, how: ThreeRun, c: StrandContext, opts: StrandPanelOptions): Promise<void> {
   if (flying(c.worldId)) return;
@@ -142,6 +157,7 @@ export async function runThree(press: Omit<ThreePress, 'worldId' | 'mark'>, how:
   memory.pickAtPress.set(key, anyPick(threePicks(how.slot, c)));
   if (!memory.tabs.has(c.worldId)) memory.tabs.set(c.worldId, 'strand');
   quietPanel();
+  const redraw = redrawAfter(opts);
   let out: Awaited<ReturnType<typeof pressThree>> = { result: 'nothing', missed: [] };
   try {
     out = await pressThree({ ...press, worldId: c.worldId, mark: c.mark });
@@ -168,5 +184,5 @@ export async function runThree(press: Omit<ThreePress, 'worldId' | 'mark'>, how:
     }
   }
   memory.askFocus = { worldId: c.worldId, key: result === 'wrote' ? how.then : made ? `card:${how.slot}:use` : how.back };
-  opts.redraw();
+  redraw();
 }
