@@ -64,7 +64,7 @@ export function cardViews(c: StrandContext, slot: ThreeSlot, id: string | null, 
 
 /**
  * What a small world with no mark holds already, for whoever may make it the strand; null for nothing to
- * offer. In a world on OnlyWorlds it waits for a round that read the world: until then the copy here may be a part of
+ * offer. In a world on OnlyWorlds it waits until the world was read from there: until then the copy here may be a part of
  * the world, and a strand may already be chosen there.
  */
 export function heldFirst(c: StrandContext): FirstThree | null {

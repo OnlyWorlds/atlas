@@ -44,6 +44,7 @@ import { keptEditsLine, keptLine, roleChangeLine } from './role-change';
 import { hiddenHeldLine, hiddenShownLine } from '../core/hidden-mark';
 import { deletePutBackLine, deleteRefusedLine, proposalAcceptedLine, proposalSentLine } from './proposal-lines';
 import type { SyncResult } from '../core/types';
+import type { InitialDownloadResult } from './initial-download';
 import { recordPinState } from '../registry/pin-proof';
 import { rateWaitLine, waitWords } from './rate-wait';
 import { appWords } from '../core/app-words';
@@ -1168,9 +1169,19 @@ function answeredKey(entry: WorldRegistryEntry): string {
 
 /**
  * The worlds a round has read from OnlyWorlds in this window, by the same key: a pull, or a sync's pull half,
- * that ran to its end. A push alone answers and reads nothing, so `answeredAt` cannot say it.
+ * that ran to its end, or the download that brought the world here. A push alone answers and reads nothing, so
+ * `answeredAt` cannot say it.
  */
 const readWhole = new Set<string>();
+
+/**
+ * Note that a world's first download read it whole: every element and its own settings. Called before the world
+ * is the open one, whose elements and settings come from that download. One stopped early, or missing an element
+ * or the settings, waits for a round.
+ */
+export function noteWorldDownloaded(entry: WorldRegistryEntry, result: InitialDownloadResult, settingsRead: boolean): void {
+  if (settingsRead && result.failures.length === 0 && !result.stoppedEarly) readWhole.add(answeredKey(entry));
+}
 
 /** Note that this round read the world, once what it brought is in the open world's state: what waits for it reads that. */
 async function noteWorldRead(entry: WorldRegistryEntry, phase: 'push' | 'pull' | 'sync', result: SyncResult, live: () => boolean): Promise<void> {
@@ -1186,7 +1197,7 @@ async function noteWorldRead(entry: WorldRegistryEntry, phase: 'push' | 'pull' |
 }
 
 /**
- * Has a round read this world from OnlyWorlds in this window? True for a world that syncs with none: nothing
+ * Has this world been read from OnlyWorlds in this window, by a round or by its first download? True for a world that syncs with none: nothing
  * of it is still on its way. A question about what the whole world holds waits for it.
  */
 export function worldWasRead(worldId: string): boolean {

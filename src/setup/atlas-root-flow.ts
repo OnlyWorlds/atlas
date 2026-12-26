@@ -43,7 +43,7 @@ import { FILE_MAX_DEPTH } from '../store/json-depth';
 import { getActiveStore, patchElementsFrom, setActiveStore } from '../core/active-store';
 import { withinDriveWait, whereFolderIs, type FolderIs } from './folder-away';
 import { askToOpenFromPicked, keptFolder, openFromPicked, OpenHereError, putLinkBack, sayOpenHere, type Found } from './folder-instead';
-import { attachSyncEngine, refreshElementsAfterWrite } from '../sync/sync-attach';
+import { attachSyncEngine, noteWorldDownloaded, refreshElementsAfterWrite } from '../sync/sync-attach';
 import { buildV2Adapter } from '../sync/make-online';
 import { initialDownloadAll, seedLinkedWorldMeta, type InitialDownloadProgress, type DownloadStop } from '../sync/initial-download';
 import { abandonLanding, downloadIntoMemory, landAndOpen } from './browser-first-download';
@@ -1277,6 +1277,7 @@ export async function linkExistingApiWorldInRoot(
   // `server_updated_at`, fetched over the v2 dialect.
   const adapter = buildV2Adapter(apiKey, apiPin);
   let downloadResult;
+  let settingsRead = false;
   let opened = false;
   try {
     await storeHandle(handleKey, worldHandle);
@@ -1287,7 +1288,7 @@ export async function linkExistingApiWorldInRoot(
     }));
     downloadResult = await initialDownloadAll(store, adapter, opts.onProgress, opts.shouldStop);
     // Its settings and own words come down with it.
-    await seedLinkedWorldMeta(store, adapter);
+    settingsRead = await seedLinkedWorldMeta(store, adapter);
   } catch (err) {
     // Any failure before the commit point closes the store, so its heartbeat and its Web Lock end
     // here: left open, this page's own lock would hold the folder until the page closed, and opening
@@ -1343,6 +1344,7 @@ export async function linkExistingApiWorldInRoot(
   // patched between the store and `active`, which world-prefs.ts pairs.
   patchSlice('data', { elements: [], loading: true, loadingProgress: null });
   setActiveStore(store);
+  noteWorldDownloaded(entry, downloadResult, settingsRead);
   patchSlice('active', { worldId: entry.id, meta, opened: true });
 
   // Prime the elements cache from the newly-downloaded folder.
@@ -1387,12 +1389,14 @@ async function linkIntoBrowser(
   let handleKey = `world-${serverWorldId}`;
   for (let n = 2; getState().registry.worlds.some(w => w.folder.handle_key === handleKey); n++) handleKey = `world-${serverWorldId}-${n}`;
   let downloadResult: Awaited<ReturnType<typeof initialDownloadAll>>;
+  let settingsRead: boolean;
   let landing: Landing | null = null;
   try {
     // Into memory, then opened there while its files land behind (`browser-first-download.ts`).
     const adapter = buildV2Adapter(apiKey, apiPin);
     const down = await downloadIntoMemory(linkedWorldMeta({ serverWorldId, displayName, apiKey, serverWorldName: world.name, readOnly, seat }), adapter, opts);
     downloadResult = down.result;
+    settingsRead = down.settings;
     landing = await landAndOpen(make, down.dir, store);
     await releasePriorWorld();
   } catch (err) {
@@ -1423,6 +1427,7 @@ async function linkIntoBrowser(
   // patched between the store and `active`, which world-prefs.ts pairs.
   patchSlice('data', { elements: [], loading: true, loadingProgress: null });
   setActiveStore(store);
+  noteWorldDownloaded(entry, downloadResult, settingsRead);
   patchSlice('active', { worldId: entry.id, meta, opened: true });
   let here: boolean;
   try {

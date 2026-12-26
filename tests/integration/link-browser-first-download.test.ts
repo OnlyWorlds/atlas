@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mswServer } from '../setup';
 import { statefulV2Handlers } from '../msw-handlers';
 import { MonotonicClock } from '../fixtures/monotonic-clock';
-import { patchSlice, getState } from '../../src/core/state';
+import { patchSlice, getState, subscribe } from '../../src/core/state';
 import { defaultRegistry } from '../../src/core/types';
 import { setActiveStore, getActiveStore } from '../../src/core/active-store';
 import { FakeDirHandle, FakeFileHandle } from '../fixtures/fake-fs';
@@ -39,6 +39,7 @@ vi.mock('../../src/sync/sync-attach', async (importOriginal) => ({
 import { linkExistingApiWorldInRoot, BROWSER_STORAGE_FULL } from '../../src/setup/atlas-root-flow';
 import { DownloadCancelledError, type DownloadStop, type InitialDownloadProgress } from '../../src/sync/initial-download';
 import { FsFolderStore } from '../../src/store/folder-store-fs';
+import { __resetAnsweredAtForTests, worldWasRead } from '../../src/sync/sync-attach';
 import { allLandings, liveLanding } from '../../src/store/land-behind';
 
 const SERVER_WORLD = '068e5012-d77c-799d-8000-95548fbae700';
@@ -165,5 +166,50 @@ describe('the browser link door: opened from memory, landed behind', () => {
     await link({ onProgress: p => { if (p.phase === 'open') atOpen.push(getActiveStore() === (prior as never) && prior.close.mock.calls.length === 0); } });
     expect(atOpen[0]).toBe(true);
     expect(prior.close).toHaveBeenCalled();
+  });
+});
+
+// What asks about the whole world (the offer to a small world, 1.144.0) waits until it was read: this download reads it.
+describe('the browser link door: a world downloaded whole has been read', () => {
+  beforeEach(() => { __resetAnsweredAtForTests(); });
+  const read = (r: { entry: { id: string } }) => worldWasRead(r.entry.id);
+
+  it('from the tick it opens, with its settings here by then', async () => {
+    const keel = new OwV2ClientAdapter({ apiKey: 'k', apiPin: '1234', baseUrl: TEST_BASE });
+    await keel.patchWorldMeta({ x_strand: { narrative: null, character: 'c-1', location: null } });
+    let atOpen: unknown = 'never opened';
+    const stop = subscribe(() => {
+      const a = getState().active;
+      if (a && atOpen === 'never opened') atOpen = [worldWasRead(a.worldId), (a.meta as unknown as Record<string, unknown>).x_strand];
+    });
+    await link();
+    stop();
+    expect(atOpen).toEqual([true, { narrative: null, character: 'c-1', location: null }]);
+  });
+
+  it('not when its settings could not be read', async () => {
+    vi.spyOn(OwV2ClientAdapter.prototype, 'getWorldMeta').mockRejectedValue(Object.assign(new Error('server error'), { status: 500 }));
+    const r = await link();
+    expect(r.downloaded).toBe(6);
+    expect(read(r)).toBe(false);
+  });
+
+  it('not when an element could not be kept', async () => {
+    const real = FsFolderStore.prototype.applyServerRecord;
+    let thrown = false;
+    vi.spyOn(FsFolderStore.prototype, 'applyServerRecord').mockImplementation(async function (this: FsFolderStore, ...a) {
+      if (!thrown) { thrown = true; throw new Error('held by another program'); }
+      return real.apply(this, a);
+    });
+    const r = await link();
+    expect(r.failures).toHaveLength(1);
+    expect(read(r)).toBe(false);
+  });
+
+  it('not when it was stopped early and kept', async () => {
+    let stop: DownloadStop = null;
+    const r = await link({ onProgress: p => { if (p.phase === 'write' && p.done === 2) stop = 'finish'; }, shouldStop: () => stop });
+    expect(r.stoppedEarly).toBeTruthy();
+    expect(read(r)).toBe(false);
   });
 });

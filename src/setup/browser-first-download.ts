@@ -34,20 +34,21 @@ export interface FirstDownloadOpts {
   shouldStop?: () => DownloadStop;
 }
 
-/** Download the world into a directory in memory; nothing touches browser storage. */
+/** Download the world into a directory in memory; nothing touches browser storage. `settings`: the world's own came down too. */
 export async function downloadIntoMemory(
   meta: Partial<WorldMeta>,
   adapter: OwApiClient,
   opts: FirstDownloadOpts = {},
-): Promise<{ dir: FileSystemDirectoryHandle; result: InitialDownloadResult }> {
+): Promise<{ dir: FileSystemDirectoryHandle; result: InitialDownloadResult; settings: boolean }> {
   const dir = memoryDirectory('first-download');
   const scratch = new FsFolderStore();
   let result: InitialDownloadResult;
+  let settings: boolean;
   try {
     await scratch.open(dir);
     await scratch.writeWorldMeta(meta);
     result = await initialDownloadAll(scratch, adapter, opts.onProgress, opts.shouldStop, { stopOnQuota: true });
-    await seedLinkedWorldMeta(scratch, adapter); // its settings and own words come down with it
+    settings = await seedLinkedWorldMeta(scratch, adapter); // its settings and own words come down with it
   } finally {
     // Its heartbeat would otherwise hold the whole scratch alive.
     await scratch.close().catch(() => {});
@@ -55,7 +56,7 @@ export async function downloadIntoMemory(
   // The last moment a cancel can undo the door (gate G9): after this it says `open`.
   if (opts.shouldStop?.() === 'cancel') throw new DownloadCancelledError();
   opts.onProgress?.({ done: 0, total: 0, phase: 'open' });
-  return { dir, result };
+  return { dir, result, settings };
 }
 
 /** Start the landing of `mem` into the make's directory and open `store` on it. */
