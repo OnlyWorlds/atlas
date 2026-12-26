@@ -75,7 +75,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'strand-first-ones-offered',
         title: 'A small world without a strand is offered the ones it has',
-        body: 'With no more than one story or Event, one Character and one Location in it, the strand names them, and one press makes them the strand. No link is made for you. Where the world holds nothing else, Home opens there. A world on OnlyWorlds is offered them once it has synced, on its Strand tab.',
+        body: 'With no more than one story or Event, one Character and one Location in it, the strand names them, and one press makes them the strand. No link is made for you. Where the world holds nothing else, Home opens there. A world on OnlyWorlds is offered them once Atlas has read it from there, on its Strand tab.',
         tags: ['home'],
       },
       {
