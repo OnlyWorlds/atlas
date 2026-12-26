@@ -8,8 +8,8 @@
  * no row of buttons.
  * The story's box says in two lines how the parts join, each part a chip that brings its box into view.
  * The line above each box is its cell's, never the box's (`buildStrandLine`). Where they are now, when
- * it is where it happened, is one line in its cell with its own ⋯. Once all five are filled, one line
- * says the strand is whole.
+ * it is where it happened, is one line in its cell with its own ⋯. Once it has its Character and one
+ * Location (1.144.0), one line says the strand is whole.
  */
 
 import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../core/constants';
@@ -21,7 +21,7 @@ import { mayChange } from '../core/may-change';
 import { isKnownOf } from '../sync/known-of';
 import { maySetSlot, SLOT_TYPE, type StrandSlot } from '../core/strand';
 import {
-  boxTextOf, editOpening, sameCellWords, slotName, storyLines, whenOf, SLOT_OTHER, SLOT_WORD,
+  boxTextOf, editOpening, fiveAsks, sameCellWords, slotName, storyLines, whenOf, SLOT_OTHER, SLOT_WORD,
 } from '../core/strand-journey';
 import type { Element } from '../core/types';
 import { resolveCalendarLens } from '../core/calendar-lens';
@@ -180,7 +180,7 @@ function linesOf(c: StrandContext): HTMLElement | null {
   // chip), so the make that brings it moves nothing below; only while that line can still come (this
   // reader may set its slot and has not skipped it).
   const missing: StrandSlot = c.strand.event ? 'character' : 'event';
-  if (lines.length === 1 && !isSkipped(c.worldId, missing) && maySetSlot(missing, c.entry, c.meta, c.strand, c.byId)) {
+  if (lines.length === 1 && fiveAsks(c.strand).includes(missing) && !isSkipped(c.worldId, missing) && maySetSlot(missing, c.entry, c.meta, c.strand, c.byId)) {
     const room = document.createElement('p');
     room.className = 'atlas-home-strand-lines-room';
     room.setAttribute('aria-hidden', 'true');
