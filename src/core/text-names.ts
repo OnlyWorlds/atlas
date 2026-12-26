@@ -160,7 +160,7 @@ export function namesUsedIn(story: string): TextName[] {
       u.own++;
       if (first > 0 && ARTICLE.has(tokens[first - 1].low)) u.article++;
       const next = after.trimStart();
-      if (tokens[end].text !== tokens[end].base || next === '' || '.,;:!?)"”’—–-'.includes(next[0]) || VERB.has(tokens[end + 1]?.text ?? '')) u.alone++;
+      if (tokens[end].text !== tokens[end].base || next === '' || '.,;:!?)"”’\u2014\u2013-'.includes(next[0]) || VERB.has(tokens[end + 1]?.text ?? '')) u.alone++;
       uses.set(name, u);
     }
   }
