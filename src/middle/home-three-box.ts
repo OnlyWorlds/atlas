@@ -24,7 +24,6 @@ import { clearStrand, STRAND_MOVED } from '../ui/strand-write';
 import { openCreateDoor } from '../ui/create-element-door';
 import { openWebOn } from '../ui/open-web';
 import { toastManager } from '../ui/toast-manager';
-import { holdWhileFocused } from './home-strand-card';
 import { bornOrFounded, moreMenu, wholeLink } from './home-strand-box';
 import { buildBoxDoors, type MenuItem } from './home-strand-room';
 import { act, quietPanel, type StrandPanelOptions } from './home-strand-acts';
@@ -59,6 +58,7 @@ function buildTies(slot: ThreeSlot, c: StrandContext, order: readonly ThreeSlot[
     return wrap;
   }
   if (said.length > 0) plain(said.join(', '));
+  // Nothing is typed here, so Home redraws as it likes: the list and the focus come back by their keys.
   const open = memory.tiesOpen?.worldId === c.worldId && memory.tiesOpen.slot === slot;
   const press = document.createElement('button');
   press.type = 'button';
@@ -71,14 +71,12 @@ function buildTies(slot: ThreeSlot, c: StrandContext, order: readonly ThreeSlot[
   press.appendChild(text);
   press.insertAdjacentHTML('beforeend', `<span class="material-symbols-outlined" aria-hidden="true">${open ? 'expand_less' : 'expand_more'}</span>`);
   const toggle = (to: boolean): void => {
-    letGo();
     memory.said = null;
     memory.ask = null;
     memory.tiesOpen = to ? { worldId: c.worldId, slot } : null;
     memory.askFocus = { worldId: c.worldId, key: `ties:${slot}` };
     opts.redraw();
   };
-  const letGo = holdWhileFocused(wrap, c.worldId);
   press.addEventListener('click', () => toggle(!open));
   wrap.appendChild(press);
   if (!open) return wrap;
@@ -88,7 +86,6 @@ function buildTies(slot: ThreeSlot, c: StrandContext, order: readonly ThreeSlot[
   const change = (v: TieView, on: boolean): void => {
     const changes = [{ view: v, set: on }];
     const key = `tie:${slot}:${v.key}`;
-    letGo();
     sayThenRun({
       slot, where: 'tie', lines: linkPromises(changes, names, c), press: 'Change', back: key,
       go: () => void runThree({ changes, next: null }, { slot, card: false, names, then: key, back: key }, c, opts),

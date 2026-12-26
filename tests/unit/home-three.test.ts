@@ -11,6 +11,9 @@ import {
   buildStrandPanel, chosenTab, openHeadLatch, openStrandTab, resetStrandTabForTests, settleStrandFocus, strandTabShows, READ_ONLY_LINE,
 } from '../../src/middle/home-strand';
 import { buildBarStrandOffer, buildPageStrandOffer, resetStrandOfferForTests, strandOfferFor } from '../../src/middle/strand-offer';
+import { strandContext } from '../../src/middle/home-strand-model';
+import { runThree } from '../../src/middle/home-three-acts';
+import { nextFor } from '../../src/ui/strand-three-write';
 import { keepSafeStrand } from '../../src/middle/keepsafe-strand';
 import { buildStrandFrame } from '../../src/tabs/right/context-strand-frame';
 import { toastManager } from '../../src/ui/toast-manager';
@@ -280,6 +283,18 @@ describe('nothing typed, chosen or ticked is lost', () => {
     card().requestSubmit();
     await settle();
     expect((await store.listElements()).filter(e => e.type === 'character')).toHaveLength(1);
+  });
+
+  it('a second press while one runs is dropped, whatever drew it', async () => {
+    await open();
+    const c = strandContext(W)!;
+    const go = () => runThree(
+      { make: { type: 'character', values: { name: 'Mara', text: '', when: '' } }, next: nextFor('character', 'character') },
+      { slot: 'character', card: true, names: {}, then: 'next:character', back: 'card:character:name' }, c, { alone: false, redraw: draw },
+    );
+    await Promise.all([go(), go()]);
+    expect((await store.listElements()).filter(e => e.type === 'character')).toHaveLength(1);
+    expect(said()).toBe('');
   });
 
   it('a tie that did not land is named, the three standing', async () => {

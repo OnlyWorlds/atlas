@@ -94,13 +94,12 @@ export function tieTicks(
 export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot | null, opts: StrandPanelOptions, level: 2 | 3): HTMLElement {
   const worldId = c.worldId;
   const held = threeSlot(c.strand, slot);
-  let draft = threeDraftOf(worldId, slot);
-  // A picked element that is gone, or no longer one to pick, gives the card back.
+  const draft = threeDraftOf(worldId, slot);
+  // A picked element that is gone, or no longer one to pick, gives the card back; the choice is kept with the
+  // draft, so a sync round that brings it back loses nothing.
   const pickedEl = draft.pick ? c.byId.get(draft.pick) : undefined;
   const fits = (e: Element): boolean => (slot === 'opener' ? offerable(e, 'narrative') || offerable(e, 'event') : offerable(e, slot));
   const picked = pickedEl && fits(pickedEl) && !c.kept(pickedEl.id) && pickedEl.id !== held?.id ? pickedEl : null;
-  // While a write runs the element may be on its way into the list: the pick is kept.
-  if (draft.pick && !picked && !flying(worldId)) { keepThreeDraft(worldId, slot, { pick: null, pickTicks: {} }); draft = threeDraftOf(worldId, slot); }
   const kind: OpenerKind = picked && slot === 'opener' ? (picked.type as OpenerKind) : draft.kind;
   const type = threeType(slot, kind);
 
