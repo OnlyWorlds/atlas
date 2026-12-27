@@ -391,7 +391,7 @@ function buildRow(el: Element, opts: RowOpts): HTMLElement {
     dismissBtn.type = 'button';
     dismissBtn.className = 'atlas-context-pane-row-dismiss';
     // One name, as the Link button beside it has: its title is its label.
-    dismissBtn.title = `Dismiss ${name} as a suggestion for this narrative`;
+    dismissBtn.title = `Dismiss ${name} as a suggestion for this story`;
     dismissBtn.setAttribute('aria-label', dismissBtn.title);
     dismissBtn.textContent = '×';
     dismissBtn.addEventListener('click', () => { const back = keepFocusNear(wrap); void Promise.resolve(opts.onDismiss?.()).finally(back); });
@@ -458,7 +458,7 @@ function buildNameRow(n: TextName, narrativeId: string): HTMLElement {
   // Link. An answer about this one name, so it doesn't go through the create door (its head says why).
   act('atlas-context-pane-row-link is-quiet', 'create-named', `Create an element named ${n.name}`, 'Create',
     () => new ElementCreateModal(toastManager, { initialName: n.name, suppressNavigate: true }).open());
-  act('atlas-context-pane-row-dismiss', 'dismiss-name', `Dismiss ${n.name} as a suggestion for this narrative`, '×',
+  act('atlas-context-pane-row-dismiss', 'dismiss-name', `Dismiss ${n.name} as a suggestion for this story`, '×',
     () => {
       const back = keepFocusNear(wrap);
       const key = dismissedNameKey(n.name);
