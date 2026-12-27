@@ -9,11 +9,11 @@
 //   <id>+<id>    these planted together, one build, each one's check run
 // A plant may hold further edits (`also`), and its check may be one of the shell's own tests (`cargo`) or
 // the page suite's (`page`), which need no build of the app. `holds`: a wall taken out behind which another
-// stands; its check is expected green.
+// stands; its check is expected green. `web`: a plant in Atlas itself, whose page is made again with the app.
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
-import { DESKTOP, buildShell, placeExe } from './build.mjs';
+import { DESKTOP, buildShell, buildWeb, placeExe } from './build.mjs';
 
 const LOG = join(DESKTOP, 'measurements', 'window-planted-windows.jsonl');
 
@@ -234,6 +234,7 @@ PLANTS.push(
 const RECORD = 'src-tauri/src/record.rs';
 const ANY_TOOL_RECORDS = { file: 'src-tauri/capabilities/tool-tangle.json', find: '    "tool-tangle"\n', put: '    "tool-*"\n' };
 PLANTS.push(
+  { id: 'RD-no-door', check: 'a battle recorded', says: 'Atlas never sets its door for a record', file: '../src/main.ts', find: "  shell?.setRecord((world, record) => import('./core/record-door').then(m => m.recordIntoFolder(world, record)));\n", put: '', web: true, spec: 'tangle', grep: 'recorded into the folder' },
   { id: 'RD-any-view', check: 'G10', says: 'every tool\'s view let hand a record on', ...ANY_TOOL_RECORDS, also: [{ file: TOOLS, find: '    if !t.is_a_game() {\n        return Err(', put: '    if false && !t.is_a_game() {\n        return Err(' }], spec: 'tools', grep: 'G10: a record' },
   { id: 'RD-capability-wide', check: 'G10', says: 'Tangle\'s capability given to every tool, the command\'s own refusal still there', ...ANY_TOOL_RECORDS, holds: true, spec: 'tools', grep: 'G10: a record' },
   { id: 'RD-tab-off', check: 'G10', says: 'a record taken while the tab is off', file: TOOLS, find: '    if !core(&app).is_on(t) {', put: '    if false && !core(&app).is_on(t) {', spec: 'tools', grep: 'G10: a record' },
@@ -254,7 +255,8 @@ PLANTS.push(
     cargo: ['a_record_is_three_elements', 'written_is_what_the_folders_own'] },
 );
 
-function build() {
+function build(web) {
+  if (web) buildWeb('test');
   const { built, exeName } = buildShell('test');
   placeExe('test', built, exeName, join(DESKTOP, 'service', 'out', 'test'));
 }
@@ -329,12 +331,12 @@ for (const ids of want.length ? want : PLANTS.filter((p) => !p.env?.OW_SUITE_VIS
   const red = new Map();
   const back = plantAll(ps);
   try {
-    if (builds) build();
+    if (builds) build(ps.some((p) => p.web));
     for (const p of ps) red.set(p, check(p));
   } finally {
     back();
   }
-  if (builds && !redOnly) build();
+  if (builds && !redOnly) build(ps.some((p) => p.web));
   for (const p of ps) {
     const r = red.get(p);
     const green = redOnly ? null : check(p);

@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.147.0',
+    date: '2026-12-27',
+    theme: 'A battle goes into your world',
+    entries: [
+      {
+        id: 'battle-into-the-folder',
+        title: 'In the desktop app a battle can be recorded into your world',
+        body: 'At the end of a battle in the Tangle tab, press Record this battle, and it stands in your open folder: an Event with everyone of yours who fought, and its chronicle. You find it under Records on their pages. Without that press nothing is written.',
+        tags: ['desktop'],
+      },
+      {
+        id: 'tangle-says-whose-world',
+        title: 'Tangle\'s tab says which world is open',
+        body: 'Its first screen names your world and how many of its Characters can take the field. The battle in it is the newest: no block of spears stands idle at the edge of a fight any more.',
+        tags: ['desktop'],
+      },
+      {
+        id: 'for-this-story',
+        title: 'Sending a suggested name away says from what',
+        body: 'The × beside a name under Potentials now reads as a suggestion for this story, as the message after it does.',
+        tags: ['writing'],
+      },
+    ],
+  },
+  {
     version: '1.146.0',
     date: '2026-12-27',
     theme: 'A battle with your own Characters',
