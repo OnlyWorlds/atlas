@@ -9,8 +9,8 @@
 //! for itself, at the `https:` address the Map names, as Atlas does; one in the folder it is handed by a
 //! fourth command, by the Map's id (`map_picture.rs`). So its policy is its own, and its browser too.
 //!
-//! And one has a policy of its own and nothing more, Tangle (`is_a_game`): a game, with sounds of its own and
-//! measures written into its page.
+//! And one has a policy of its own and a fourth command, Tangle (`is_a_game`): a game, with sounds of its own and
+//! measures written into its page, which may hand Atlas one battle to write into the folder (`record.rs`).
 //!
 //! Windows only: Linux's overlay holds exactly two views, and a link's "did the person press it" is
 //! WebView2's. Elsewhere `tools()` is empty: no scheme, no view, and the row is drawn as it was.
@@ -113,6 +113,8 @@ const SHUT_JS: &str = include_str!("../../bridge/shut.js");
 const TOOL_ORIGIN_MARK: &str = "__OW_TOOL_ORIGIN__";
 /// `yes` where the tool has `owHost.picture`.
 const TOOL_PICTURES_MARK: &str = "__OW_TOOL_PICTURES__";
+/// And `owHost.record`.
+const TOOL_RECORDS_MARK: &str = "__OW_TOOL_RECORDS__";
 
 impl Tool {
     pub fn label(&self) -> String {
@@ -127,7 +129,7 @@ impl Tool {
         }
         self.id == MAPPER
     }
-    /// Whether this is Tangle: its policy hangs on this, and nothing else does.
+    /// Whether this is Tangle: its policy hangs on this, and that it may hand a battle's record on; nothing else does.
     fn is_a_game(&self) -> bool {
         #[cfg(feature = "test-build")]
         if self.id == GAME_OF_THE_SUITE {
@@ -151,7 +153,8 @@ impl Tool {
     }
     /// The shell's script in its view.
     fn script(&self) -> String {
-        TOOL_JS.replace(TOOL_ORIGIN_MARK, &self.origin()).replace(TOOL_PICTURES_MARK, if self.shows_pictures() { "yes" } else { "no" })
+        let word = |yes: bool| if yes { "yes" } else { "no" };
+        TOOL_JS.replace(TOOL_ORIGIN_MARK, &self.origin()).replace(TOOL_PICTURES_MARK, word(self.shows_pictures())).replace(TOOL_RECORDS_MARK, word(self.is_a_game()))
     }
     fn scheme(&self) -> String {
         format!("owtool-{}", self.id)
@@ -472,7 +475,7 @@ fn show_tool(app: &AppHandle, t: &Tool) {
 }
 
 /// A script asked of a view, its answer as JSON; none when the view does not answer.
-async fn ask(app: &AppHandle, label: &str, js: String) -> Option<String> {
+pub(crate) async fn ask(app: &AppHandle, label: &str, js: String) -> Option<String> {
     let (tx, rx) = oneshot::channel();
     let tx = Mutex::new(Some(tx));
     let sent = app.get_webview(label)?.eval_with_callback(js, move |s| {
@@ -1188,7 +1191,7 @@ fn own_rules(view: &Webview, t: &'static Tool, making: u64) -> bool {
     held.recv().unwrap_or(false)
 }
 
-// ---- a tool's three commands, none with an argument, and the mapper's one more ----
+// ---- a tool's three commands, none with an argument, and the mapper's and Tangle's one more each ----
 
 /// Only a tool's own view, on its own page, reaches these.
 fn tool_only(w: &Webview) -> FsResult<&'static Tool> {
@@ -1201,13 +1204,18 @@ fn tool_only(w: &Webview) -> FsResult<&'static Tool> {
 }
 
 /// The folder world Atlas has open: its entry, its name, and the value of Atlas's own vault that names its folder.
-type InAtlas = Option<(String, String, Option<String>)>;
+pub(crate) type InAtlas = Option<(String, String, Option<String>)>;
+
+/// The shell's own name for an entry of Atlas's, the same for as long as the app runs.
+pub(crate) fn value_of(app: &AppHandle, entry: &str) -> String {
+    core(app).worlds.entry(entry.into()).or_insert_with(|| format!("w-{}", crate::grants::random_hex(8))).clone()
+}
 
 /// The folder of that world, resolved from the vault entry at each asking; the store is let go before the
 /// disk is asked.
-fn place(app: &AppHandle, open: InAtlas) -> Place {
+pub(crate) fn place(app: &AppHandle, open: InAtlas) -> Place {
     let Some((entry, name, vault)) = open else { return Place::None };
-    let world = core(app).worlds.entry(entry).or_insert_with(|| format!("w-{}", crate::grants::random_hex(8))).clone();
+    let world = value_of(app, &entry);
     let fsx = app.state::<crate::fsops::Fs>();
     let Some(asked) = vault.and_then(|v| fsx.asked_of_vault(&v)) else { return Place::Gone };
     match asked.on_disk() {
@@ -1278,6 +1286,20 @@ pub async fn tool_picture(app: AppHandle, webview: Webview, world: String, id: S
     of_its_folder(&app, move |place: &Place| picture(place, &world, &id)).await.map(tauri::ipc::Response::new)
 }
 
+/// Tangle's alone, by its own capability and here, and only while its tab is on: one battle, which Atlas writes into the
+/// open folder (`record.rs`). `world` is the value `tool_world` gave, `record` the three elements as one JSON text.
+#[tauri::command]
+pub async fn tool_record(app: AppHandle, webview: Webview, world: String, record: String) -> FsResult<Value> {
+    let t = tool_only(&webview)?;
+    if !t.is_a_game() {
+        return Err(FsError::not_allowed("This view has no access to a battle's record."));
+    }
+    if !core(&app).is_on(t) {
+        return Err(FsError::not_allowed("A record is not allowed while the tool's tab is off."));
+    }
+    Ok(json!({ "state": crate::record::asked(&app, world, record).await }))
+}
+
 /// `F6` in a tool: focus to the app's page, where it last was.
 #[tauri::command(async)]
 pub fn tool_focus_out(app: AppHandle, webview: Webview) -> FsResult<()> {
@@ -1314,9 +1336,10 @@ mod tests {
         assert_eq!((m.label().as_str(), m.origin().as_str()), ("tool-mapper", if cfg!(windows) { "http://owtool-mapper.localhost" } else { "owtool-mapper://localhost" }));
         let g = row(TANGLE);
         assert_eq!((g.title.as_str(), g.line.as_str(), g.label().as_str()), ("Tangle", "Lead a battle with the Characters in this folder", "tool-tangle"));
-        for (t, says) in [(&t, "'no' === 'yes'"), (&m, "'yes' === 'yes'"), (&g, "'no' === 'yes'")] {
+        for (t, pictures, records) in [(&t, "no", "no"), (&m, "yes", "no"), (&g, "no", "yes")] {
             let js = t.script();
-            assert!(js.contains(says) && js.contains(&t.origin()) && !js.contains(TOOL_ORIGIN_MARK) && !js.contains(TOOL_PICTURES_MARK), "{}", t.id);
+            assert!(js.contains(&format!("PICTURES = '{pictures}' === 'yes'")) && js.contains(&format!("RECORDS = '{records}' === 'yes'")), "{}", t.id);
+            assert!(js.contains(&t.origin()) && !js.contains("__OW_TOOL_"), "{}", t.id);
         }
     }
 

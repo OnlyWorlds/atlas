@@ -230,6 +230,24 @@ PLANTS.push(
     cargo: ['a_file_is_never_built', 'a_world_json_is_never_built', 'a_world_json_is_handed_on_without', 'a_map_is_found_as_the_sdk', 'a_picture_or_its_sidecar_is_read_once_more', 'a_pictures_kind_and_size'] },
 );
 
+// ---- a battle's record out of Tangle's tab (tools.spec.ts, its parts named for a record) ----
+const RECORD = 'src-tauri/src/record.rs';
+const ANY_TOOL_RECORDS = { file: 'src-tauri/capabilities/tool-tangle.json', find: '    "tool-tangle"\n', put: '    "tool-*"\n' };
+PLANTS.push(
+  { id: 'RD-any-view', check: 'G10', says: 'every tool\'s view let hand a record on', ...ANY_TOOL_RECORDS, also: [{ file: TOOLS, find: '    if !t.is_a_game() {\n        return Err(', put: '    if false && !t.is_a_game() {\n        return Err(' }], spec: 'tools', grep: 'G10: a record' },
+  { id: 'RD-capability-wide', check: 'G10', says: 'Tangle\'s capability given to every tool, the command\'s own refusal still there', ...ANY_TOOL_RECORDS, holds: true, spec: 'tools', grep: 'G10: a record' },
+  { id: 'RD-tab-off', check: 'G10', says: 'a record taken while the tab is off', file: TOOLS, find: '    if !core(&app).is_on(t) {', put: '    if false && !core(&app).is_on(t) {', spec: 'tools', grep: 'G10: a record' },
+  { id: 'RD-too-large', check: 'G11', says: 'a record never weighed', file: RECORD, find: '    if record.len() > MOST {', put: '    if false && record.len() > MOST {', spec: 'tools', grep: 'G9 and G11' },
+  { id: 'RD-too-soon', check: 'G11', says: 'a new record at any moment', file: RECORD, find: '            if self.last.is_some_and(', put: '            if false && self.last.is_some_and(', spec: 'tools', grep: 'G9 and G11' },
+  { id: 'RD-other-world', check: 'G11', says: 'a record for another world taken for the one that is open', file: RECORD, find: 'if tools::value_of(app, entry) == world {', put: 'if true || tools::value_of(app, entry) == world {', spec: 'tools', grep: 'G9 and G11' },
+  { id: 'RD-unseen', check: 'a record\'s answer', says: 'written, on Atlas\'s word alone', file: RECORD, find: '    if state == "written" {', put: '    if false && state == "written" {', spec: 'tools', grep: 'Atlas is long about' },
+  { id: 'RD-wait', check: 'a record\'s answer', says: 'an answer waited for longer than its 30 s', file: RECORD, find: 'const ANSWER: Duration = Duration::from_secs(30);', put: 'const ANSWER: Duration = Duration::from_secs(45);', spec: 'tools', grep: 'Atlas is long about' },
+  { id: 'RD-joins', check: 'a record\'s answer', says: 'the same record asked again taken for another', file: RECORD, find: 'r.world == world && r.ids == *ids)', put: 'false && r.world == world && r.ids == *ids)', spec: 'tools', grep: 'Atlas is long about' },
+  { id: 'RD-beside', check: 'a record\'s pace: the shell\'s own tests', says: 'two records at a time, more than thirty in one run, and one counted that was no new one', file: RECORD, find: '        if self.running.is_some() {', put: '        if false && self.running.is_some() {',
+    also: [{ file: RECORD, find: '            if self.known.len() >= IN_ONE_RUN {', put: '            if false && self.known.len() >= IN_ONE_RUN {' }, { file: RECORD, find: 'filter(|_| state == "removed")', put: 'filter(|_| state == "never")' }],
+    cargo: ['one_at_a_time_and_the_same', 'thirty_in_one_run', 'one_that_was_taken_apart'] },
+);
+
 function build() {
   const { built, exeName } = buildShell('test');
   placeExe('test', built, exeName, join(DESKTOP, 'service', 'out', 'test'));

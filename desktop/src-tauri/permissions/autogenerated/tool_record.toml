@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tool-record"
+description = "Enables the tool_record command without any pre-configured scope."
+commands.allow = ["tool_record"]
+
+[[permission]]
+identifier = "deny-tool-record"
+description = "Denies the tool_record command without any pre-configured scope."
+commands.deny = ["tool_record"]

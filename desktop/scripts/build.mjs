@@ -96,13 +96,14 @@ const BASE = JSON.parse(readFileSync(join(TAURI_DIR, 'tauri.conf.json'), 'utf8')
 /** keel's test site (round B §7.2): the test build's only added origin. */
 export const TEST_SITE = 'https://keel-staging.onrender.com';
 /**
- * What the test build's views may do: the shell's own capabilities, and the mapper's once more for the suite's own
- * tool (tools.rs, `planted`), which no other build has. Named here and not in a file of capabilities/, which every
+ * What the test build's views may do: the shell's own capabilities, and the mapper's and Tangle's once more for the
+ * suite's own two tools (tools.rs, `planted` and `planted_game`), which no other build has. Named here and not in a file of capabilities/, which every
  * build carries.
  */
 const TEST_CAPABILITIES = () => {
   const own = readdirSync(join(TAURI_DIR, 'capabilities')).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(TAURI_DIR, 'capabilities', f), 'utf8')));
-  return [...own.map((c) => c.identifier), { identifier: 'tool-planted', description: 'The suite\'s own tool, in the mapper\'s place', webviews: ['tool-planted'], permissions: own.find((c) => c.identifier === 'tool-mapper').permissions }];
+  const as = (id, of, whose) => ({ identifier: id, description: `The suite's own tool, in ${whose} place`, webviews: [id], permissions: own.find((c) => c.identifier === of).permissions });
+  return [...own.map((c) => c.identifier), as('tool-planted', 'tool-mapper', 'the mapper\'s'), as('tool-planted-game', 'tool-tangle', 'Tangle\'s')];
 };
 
 /** Job 2: the app's page (desktop/window), built by Vite into desktop/out/window, which the shell carries. */
