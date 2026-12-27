@@ -189,7 +189,7 @@ describe('a record that is whole', () => {
 });
 
 /**
- * Three records as the game itself prints them (its release 1.15.0's builders), copied whole into
+ * Three records as the game's own builders print them, copied whole into
  * `tests/fixtures/tangle-records/`: a day that was won, one with no turning point, one with nobody of the world in it.
  * They hold the two lists together: a field the game adds, or a line this door draws tighter, is red here.
  */

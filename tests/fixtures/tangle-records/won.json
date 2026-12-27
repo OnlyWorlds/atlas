@@ -1,92 +1,76 @@
 {
   "object": {
     "id": "44444444-4444-4444-8444-000000000003",
-    "name": "The tropaion of The Day Timokrates Fell",
-    "description": "The trophy raised where the battle turned: the enemy's panoply dressed on a stake. Raised by Anna.",
+    "name": "The tropaion of The Breaking of the Megarians",
+    "description": "The trophy raised where the battle turned: the enemy's panoply dressed on a stake. Raised by The Allies.",
     "supertype": "Chronicle",
     "subtype": "Tropaion",
     "x_tangle_trope": {
-      "x": 128.1,
-      "y": 98.4
+      "x": 150,
+      "y": 80.1
     },
     "location": "22222222-2222-4222-8222-000000000020"
   },
   "event": {
     "id": "44444444-4444-4444-8444-000000000001",
-    "name": "The Day Timokrates Fell",
-    "description": "A battle between Anna and The Eginetans. Anna held the field. 153 fell, 96 of them in the pursuit.",
+    "name": "The Breaking of the Megarians",
+    "description": "A battle between The Allies and The Megarians. The Allies held the field. 138 fell, 41 of them in the pursuit.",
     "supertype": "Record",
     "subtype": "Battle",
     "x_tangle_battle": {
-      "engineVersion": "1.15.0-s791",
+      "engineVersion": "0.0.0-contract",
       "seed": 424242,
       "durationSeconds": 78,
-      "winner": "Anna",
+      "winner": "The Allies",
       "sides": [
         {
-          "name": "Anna",
-          "fallen": 21
+          "name": "The Allies",
+          "fallen": 36
         },
         {
-          "name": "The Eginetans",
-          "fallen": 132
+          "name": "The Megarians",
+          "fallen": 102
         }
       ],
       "units": [
         {
           "name": "The Allies",
-          "side": "Anna",
-          "type": "hoplite",
-          "started": 171,
-          "remaining": 167,
-          "outcome": "held"
-        },
-        {
-          "name": "The Sikyonians",
-          "side": "Anna",
-          "type": "hoplite",
-          "started": 171,
-          "remaining": 154,
-          "outcome": "routed"
-        },
-        {
-          "name": "The Epidaurians",
-          "side": "Anna",
-          "type": "light",
-          "started": 90,
-          "remaining": 90,
-          "outcome": "held"
-        },
-        {
-          "name": "The Allies",
-          "side": "The Eginetans",
+          "side": "The Allies",
           "type": "hoplite",
           "started": 160,
           "remaining": 131,
+          "outcome": "held"
+        },
+        {
+          "name": "The Tegeans",
+          "side": "The Allies",
+          "type": "cavalry",
+          "started": 40,
+          "remaining": 33,
+          "outcome": "rode off"
+        },
+        {
+          "name": "The Megarians",
+          "side": "The Megarians",
+          "type": "hoplite",
+          "started": 160,
+          "remaining": 88,
           "outcome": "routed"
         },
         {
-          "name": "The Athenians",
-          "side": "The Eginetans",
-          "type": "hoplite",
-          "started": 160,
-          "remaining": 112,
-          "outcome": "routed"
-        },
-        {
-          "name": "The Plataians",
-          "side": "The Eginetans",
-          "type": "hoplite",
-          "started": 160,
-          "remaining": 106,
-          "outcome": "routed"
+          "name": "The Styrians",
+          "side": "The Megarians",
+          "type": "light",
+          "started": 30,
+          "remaining": 0,
+          "outcome": "shattered"
         }
       ]
     },
     "x_record": {
       "tool": "tangle",
       "played_at": "2026-12-27T08:00:00.000Z",
-      "version": "1.15.0-s791",
+      "version": "0.0.0-contract",
       "seed": "424242",
       "outcome": "won",
       "seats": {
@@ -107,9 +91,9 @@
   },
   "narrative": {
     "id": "44444444-4444-4444-8444-000000000002",
-    "name": "The chronicle of The Day Timokrates Fell",
+    "name": "The chronicle of The Breaking of the Megarians",
     "description": "Battle chronicle recorded from play. Deterministic record: setup and seed 67932 retell the same story.",
-    "story": "Anna took the field at The Ford with 342 hoplites in 2 formations and 90 skirmishers. Across the plain stood The Eginetans with 480 hoplites in 3 formations.\n\nThe Eginetans followed Timokrates onto the field.\n\nJavelins came first: 2 coordinated volleys, then stones to keep the pressure on. The weight fell on The Athenians, whose rear ranks spent the battle watching the sky instead of pushing.\n\nBy 0:10 the hoplites were shield to shield, and the grinding began.\n\nFirst blood went against The Plataians: Phormion fell at 0:10, before the day had chosen a side.\n\nThe Plataians broke first, at 0:17: not from the dead, but from the men who believed the line was already lost.\n\nTimokrates fell in the rout at 1:11: men who will stand against spears do not stand when the wreath goes down, and The Eginetans did not.\n\nThe battle took its officers: Phormion, lochagos of The Plataians; and Hegesistratos, lochagos of The Athenians. The captain's post was the front rank and the closer's the rear file: neither was shelter.\n\nThen the killing began. Men who drop their shields run faster, but not fast enough: 96 of the fallen died in the pursuit, not the battle.\n\nAnna raised the trophy where The Plataians first broke: the turning point, as the custom demands. The battle had lasted 1:18, and 257 men were still standing under arms to see it planted.\n\nAnna lived to see it planted.",
+    "story": "The Allies took the field at The Ford with 160 hoplites in 1 formation and 40 horse. Across the plain stood The Megarians.\n\nThe Megarians broke first, at 0:58: not from the dead, but from the men who believed the line was already lost.",
     "events": [
       "44444444-4444-4444-8444-000000000001"
     ],
