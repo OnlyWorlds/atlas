@@ -12,5 +12,12 @@
     "line": "Look around the Maps in this folder",
     "archive": "https://github.com/OnlyWorlds/mapper/releases/download/app-4/mapper-app.tar.gz",
     "sha256": "3050a520ca24eb292de8ba49f1004ad88c08faa2f43de60f40c3c3e545d59d9d"
+  },
+  {
+    "id": "tangle",
+    "title": "Tangle",
+    "line": "Lead a battle with the Characters in this folder",
+    "archive": "https://github.com/OnlyWorlds/atlas/releases/download/tool-tangle-1/tangle-app.tar.gz",
+    "sha256": "f6ca215d50d4d90d6c172b0e1d4d9c8d8d71951c8c6b01a3283f1140e70ab416"
   }
 ]

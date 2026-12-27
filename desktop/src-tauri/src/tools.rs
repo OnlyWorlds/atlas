@@ -68,13 +68,13 @@ const TANGLE: &str = "tangle";
 /// own, let do what the mapper is let do and nothing more. The suite tries that from its small page.
 #[cfg(feature = "test-build")]
 const OF_THE_SUITE: &str = "planted";
-/// And another (`OW_DESKTOP_TEST_PLANTED=game`), with Tangle's policy, its name and its line in the row: a page that
-/// counts its frames and its timers, and keeps each word of its tab.
+/// And another (`OW_DESKTOP_TEST_PLANTED=game`), with Tangle's policy: a page that counts its frames and its timers,
+/// and keeps each word of its tab.
 #[cfg(feature = "test-build")]
 const GAME_OF_THE_SUITE: &str = "planted-game";
 #[cfg(feature = "test-build")]
 fn planted_game() -> Tool {
-    Tool { id: GAME_OF_THE_SUITE.into(), title: "Tangle".into(), line: "Lead a battle with the Characters in this folder".into() }
+    Tool { id: GAME_OF_THE_SUITE.into(), title: "Planted game".into(), line: "The suite's own game".into() }
 }
 #[cfg(feature = "test-build")]
 fn planted() -> Tool {
@@ -1312,7 +1312,9 @@ mod tests {
         let m = mapper();
         assert_eq!((m.title.as_str(), m.line.as_str()), ("Mapper", "Look around the Maps in this folder"));
         assert_eq!((m.label().as_str(), m.origin().as_str()), ("tool-mapper", if cfg!(windows) { "http://owtool-mapper.localhost" } else { "owtool-mapper://localhost" }));
-        for (t, says) in [(&t, "'no' === 'yes'"), (&m, "'yes' === 'yes'")] {
+        let g = row(TANGLE);
+        assert_eq!((g.title.as_str(), g.line.as_str(), g.label().as_str()), ("Tangle", "Lead a battle with the Characters in this folder", "tool-tangle"));
+        for (t, says) in [(&t, "'no' === 'yes'"), (&m, "'yes' === 'yes'"), (&g, "'no' === 'yes'")] {
             let js = t.script();
             assert!(js.contains(says) && js.contains(&t.origin()) && !js.contains(TOOL_ORIGIN_MARK) && !js.contains(TOOL_PICTURES_MARK), "{}", t.id);
         }

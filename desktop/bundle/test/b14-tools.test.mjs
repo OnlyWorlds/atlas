@@ -201,8 +201,9 @@ test('B14: every file of each tool is in the shipped program as its archive hold
       assert.ok(!shipped.includes(bytes), `${f}, altered`);
     }
   }
-  // what a tool's page is made of asks for its words to go along
-  for (const t of TOOLS) for (const text of ['licenses.txt', 'licenses-icons.txt']) assert.ok(existsSync(join(DESKTOP, 'out', 'tools', t.id, text)), `${t.id}: ${text}`);
+  // what a tool's page is made of asks for its words to go along; Tangle's icons are a font of a package's, in its one list
+  for (const t of TOOLS) for (const text of ['licenses.txt', ...(t.id === 'tangle' ? [] : ['licenses-icons.txt'])]) assert.ok(existsSync(join(DESKTOP, 'out', 'tools', t.id, text)), `${t.id}: ${text}`);
+  assert.match(readFileSync(join(DESKTOP, 'out', 'tools', 'tangle', 'licenses.txt'), 'utf8'), /^ {2}material-icons .*\(Apache-2\.0\)/m);
 });
 
 test('B14: the step the build runs exits 1 on an archive that is another one', () => {
