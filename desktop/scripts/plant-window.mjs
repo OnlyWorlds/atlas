@@ -246,6 +246,9 @@ PLANTS.push(
   { id: 'RD-beside', check: 'a record\'s pace: the shell\'s own tests', says: 'two records at a time, more than thirty in one run, and one counted that was no new one', file: RECORD, find: '        if self.running.is_some() {', put: '        if false && self.running.is_some() {',
     also: [{ file: RECORD, find: '            if self.known.len() >= IN_ONE_RUN {', put: '            if false && self.known.len() >= IN_ONE_RUN {' }, { file: RECORD, find: 'filter(|_| state == "removed")', put: 'filter(|_| state == "never")' }],
     cargo: ['one_at_a_time_and_the_same', 'thirty_in_one_run', 'one_that_was_taken_apart'] },
+  { id: 'RD-no-object', check: 'a day with no turning point: the shell\'s own tests', says: 'an Object asked of every record, and one looked for in the folder whether the record has it or not', file: RECORD, find: 'if three.object.get() == "null" {', put: 'if false {',
+    also: [{ file: RECORD, find: '.filter_map(|(of, id)| Some((of, id.as_ref()?))).all(', put: '.map(|(of, id)| (of, id.as_deref().unwrap_or("none"))).all(' }, { file: RECORD, find: 'own.as_deref() == Some(id.as_str())', put: 'own.as_deref() == Some(id)' }],
+    cargo: ['a_record_is_three_elements', 'written_is_what_the_folders_own'] },
 );
 
 function build() {
