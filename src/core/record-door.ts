@@ -13,7 +13,7 @@ import { recordMarkOf } from '@onlyworlds/sdk';
 import { battleOutcomeLine } from '../middle/tangle-cards';
 import { FolderAwayError } from '../store/folder-store';
 import type { FsFolderStore } from '../store/folder-store-fs';
-import { isNotFound, isUnreachableError } from '../store/fs-utils';
+import { isUnreachableError } from '../store/fs-utils';
 import { refreshElementsAfterWrite } from '../sync/sync-attach';
 import { getActiveStore } from './active-store';
 import { isAtlasOnlyStorage } from './browser-worlds';
@@ -145,8 +145,9 @@ let before: Promise<unknown> = Promise.resolve();
 export function recordIntoFolder(world: string, json: string): Promise<RecordState> {
   const mine = before.then(() => record(world, json)).catch((err: unknown): RecordState => {
     // its name alone: a message can hold a file's name, and that one of the record's own
-    console.warn(`[atlas] a battle's record was not written: ${err instanceof Error ? err.name : typeof err}`);
-    return err instanceof FolderAwayError || isUnreachableError(err) || isNotFound(err) ? 'gone' : 'failed';
+    const name = (err as { name?: unknown } | null)?.name;
+    console.warn(`[atlas] a battle's record was not written: ${typeof name === 'string' ? name : typeof err}`);
+    return err instanceof FolderAwayError || isUnreachableError(err) || name === 'NotFoundError' ? 'gone' : 'failed';
   });
   before = mine;
   return mine;
