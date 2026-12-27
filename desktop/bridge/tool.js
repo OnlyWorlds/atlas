@@ -6,10 +6,12 @@
  *   `onLook(cb)` calls back when another answer would be given now, and `onTab(cb)` when its tab goes off
  *   (`false`) or is on again (`true`). A tool with no owHost
  *   is the web tool it was. The mapper's has one thing more, `picture(world, id)`: the picture that a
- *   Map keeps in the folder. In any other tool there is no such name;
+ *   Map keeps in the folder. And Tangle's has another, `record(world, record)`: one battle, which Atlas writes
+ *   into the folder. In any other tool there is no such name;
  * - F6, which goes to the app's page, and the focus it gives back here.
  * The two commands behind `world` and `onLook` take no argument, so a tool can name no folder and no
- * world. The mapper's one names a world it was given and a Map's id, and never a file.
+ * world. The mapper's one names a world it was given and a Map's id, and never a file; Tangle's, a world it
+ * was given and what is to be written.
  */
 (() => {
   'use strict';
@@ -102,6 +104,18 @@
     return said.state === 'ok' ? { ...said, bytes: new Uint8Array(buf.slice(body)) } : said;
   });
 
+  // ---- a battle's record into the folder, for Tangle alone ----
+  // written here by the shell, which refuses this command too to every other tool
+  const RECORDS = '__OW_TOOL_RECORDS__' === 'yes';
+  /** `world` as `world()` gave it, `what` as `{ object, event, narrative }`: a promise of `{ state }`, never rejected.
+   *  It goes as one text, so the shell can weigh it before anything of it is read. */
+  const record = async (world, what) => {
+    let text;
+    try { text = JSON.stringify(what); } catch (_) { /* a circle: no record */ }
+    if (typeof world !== 'string' || typeof text !== 'string') return { state: 'refused' };
+    try { return await invoke('tool_record', { world, record: text }); } catch (_) { return { state: 'failed' }; }
+  };
+
   // ---- its own tab ----
   let onTab = null;
   /** The shell's last word, and the last that `onTab` was given. A page begins with its tab on, and is told only of
@@ -142,6 +156,7 @@
     // one given while the tab is off hears so, once the script that gave it is done
     onTab(cb) { if (typeof cb === 'function' && cb !== onTab) { onTab = cb; told = true; queueMicrotask(tellTab); } },
     ...(PICTURES ? { picture } : {}),
+    ...(RECORDS ? { record } : {}),
   }));
   define('__owToolTab', (on) => { tab = on; tellTab(); });
   define('__owToolLook', () => { on = true; void look(); });
