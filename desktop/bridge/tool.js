@@ -3,7 +3,8 @@
  * in its main frame only:
  * - window.owHost, the one thing the tool sees of the app: `world()` answers the folder world Atlas
  *   has open (`unlisted`: the folders of it that are there and could not be listed, when there are any),
- *   `onLook(cb)` calls back when another answer would be given now. A tool with no owHost
+ *   `onLook(cb)` calls back when another answer would be given now, and `onTab(cb)` when its tab goes off
+ *   (`false`) or is on again (`true`). A tool with no owHost
  *   is the web tool it was. The mapper's has one thing more, `picture(world, id)`: the picture that a
  *   Map keeps in the folder. In any other tool there is no such name;
  * - F6, which goes to the app's page, and the focus it gives back here.
@@ -51,8 +52,8 @@
   const LOOK_AFTER = [2_000, 8_000, HELD_MS + 1_000];
   /** The answer being looked at again: once each, so that nothing which stays held keeps the disk busy. */
   let missing = { key: null, timer: 0 };
-  /** Whether this tool's tab is on, by the shell's word: a hidden view is told nothing by the browser (`visibilityState`
-   *  stays `visible` in WebView2), so its own timers would go on reading. */
+  /** Whether this tool's tab is on, by the shell's word: its timers go on in a hidden view, once a second, and would
+   *  go on reading. (`visibilityState` says it too, but never while a debugging port is open.) */
   let on = true;
   const lookLater = (a) => {
     const key = a.state === 'unreadable' || !whole(a) ? keyOf(a) : null;
@@ -101,6 +102,20 @@
     return said.state === 'ok' ? { ...said, bytes: new Uint8Array(buf.slice(body)) } : said;
   });
 
+  // ---- its own tab ----
+  let onTab = null;
+  /** The shell's last word, and the last that `onTab` was given. A page begins with its tab on, and is told only of
+   *  another word than the one it has: `false` at the press on another tab and before the app ends, `true` once its view has
+   *  drawn again. Not `on` above, which is about looking: that ends when the view is hidden, up to a second later. */
+  let tab = true;
+  let told = true;
+  const tellTab = () => {
+    if (!onTab || told === tab) return;
+    told = tab;
+    // the shell waits for this to come back: a fault of the tool's own is the tool's, and is said in its console
+    try { onTab(tab); } catch (e) { reportError(e); }
+  };
+
   let onLook = null;
   let looking = false;
   let again = false;
@@ -121,7 +136,14 @@
   };
 
   const define = (name, value) => Object.defineProperty(window, name, { value, writable: false, configurable: false, enumerable: false });
-  define('owHost', Object.freeze({ world, onLook(cb) { if (typeof cb === 'function') onLook = cb; }, ...(PICTURES ? { picture } : {}) }));
+  define('owHost', Object.freeze({
+    world,
+    onLook(cb) { if (typeof cb === 'function') onLook = cb; },
+    // one given while the tab is off hears so, once the script that gave it is done
+    onTab(cb) { if (typeof cb === 'function' && cb !== onTab) { onTab = cb; told = true; queueMicrotask(tellTab); } },
+    ...(PICTURES ? { picture } : {}),
+  }));
+  define('__owToolTab', (on) => { tab = on; tellTab(); });
   define('__owToolLook', () => { on = true; void look(); });
   // the tab's next press looks, and begins the looking again anew
   define('__owToolOff', () => { on = false; clearTimeout(missing.timer); missing = { key: null, timer: 0 }; });

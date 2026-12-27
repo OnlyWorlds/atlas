@@ -1,6 +1,6 @@
-// The tools the app carries in tabs (../tools.json): each one's built page, one .tar.gz that the
-// tool's own repository releases from a tag, fetched as node.exe is fetched (service/scripts/
-// fetch-node.mjs): used only when its SHA-256 is the one tools.json keeps, the cached copy checked the
+// The tools the app carries in tabs (../tools.json): each one's built page, one .tar.gz on a
+// release of the tool's own repository or, for Tangle, of this one, fetched as node.exe is fetched
+// (service/scripts/fetch-node.mjs): used only when its SHA-256 is the one tools.json keeps, the cached copy checked the
 // same way each time, and unpacked into out/tools/<id>/, which the shell's build carries in the program.
 // An archive that cannot be had, in three tries, or is another one, at once, stops the build: no app is built
 // with an empty tab.
@@ -89,7 +89,7 @@ export async function archiveOf(tool, { env = process.env, cache = join(DESKTOP,
   if (existsSync(kept)) return trust(readFileSync(kept), `the cached archive (${kept})`);
   let r;
   try { r = await fetched(tool.archive, waits); } catch (e) { throw stop(`its archive could not be fetched from ${tool.archive} (${e.cause?.code ?? e.message}).`); }
-  if (!r.bytes) throw stop(`its archive is not at ${tool.archive} (HTTP ${r.status}). It is a release of the tool's own repository; to build before that release is out, name a local copy: ${variableOf(tool.id)}=<path>.`);
+  if (!r.bytes) throw stop(`its archive is not at ${tool.archive} (HTTP ${r.status}). It lies on a release; to build before that release is out, name a local copy: ${variableOf(tool.id)}=<path>.`);
   const bytes = trust(r.bytes, `the archive at ${tool.archive}`);
   mkdirSync(cache, { recursive: true });
   writeFileSync(kept + '.part', bytes);

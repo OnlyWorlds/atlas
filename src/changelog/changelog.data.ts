@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.146.0',
+    date: '2026-12-27',
+    theme: 'A battle with your own Characters',
+    entries: [
+      {
+        id: 'tangle-tab-in-the-app',
+        title: 'The desktop app gets a fourth tab, Tangle',
+        body: 'On Windows: lead a battle of ancient hoplites with the Characters in your folder as generals, captains and men in the ranks. No account and no network. Turn to another tab in the middle of it, or close the app, and the battle waits for you where it stood. It reads your world and writes nothing into it.',
+        tags: ['desktop'],
+      },
+    ],
+  },
+  {
     version: '1.145.1',
     date: '2026-12-27',
     theme: 'Said more plainly',

@@ -89,7 +89,7 @@ pub fn watch_test_drawn(p: Arc<Panel>) {
 /// The test build: the number held by the file a switch names, read at each use; None when the
 /// switch is unset, the file absent or not a number.
 #[cfg(feature = "test-build")]
-fn test_file_n(var: &str) -> Option<u64> {
+pub fn test_file_n(var: &str) -> Option<u64> {
     let f = std::env::var_os(var).filter(|s| !s.is_empty())?;
     std::fs::read_to_string(f).ok()?.trim().parse().ok()
 }
