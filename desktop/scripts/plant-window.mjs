@@ -234,6 +234,7 @@ PLANTS.push(
 const RECORD = 'src-tauri/src/record.rs';
 const ANY_TOOL_RECORDS = { file: 'src-tauri/capabilities/tool-tangle.json', find: '    "tool-tangle"\n', put: '    "tool-*"\n' };
 PLANTS.push(
+  { id: 'TW-scrolls', check: 'G1', says: 'a tool scrolled to its first button by the press on its tab', file: 'bridge/tool.js', find: 'el.focus({ preventScroll: true });', put: 'el.focus();', spec: 'tangle', grep: 'G1: the folder' },
   { id: 'RD-no-door', check: 'a battle recorded', says: 'Atlas never sets its door for a record', file: '../src/main.ts', find: "  shell?.setRecord((world, record) => import('./core/record-door').then(m => m.recordIntoFolder(world, record)));\n", put: '', web: true, spec: 'tangle', grep: 'recorded into the folder' },
   { id: 'RD-any-view', check: 'G10', says: 'every tool\'s view let hand a record on', ...ANY_TOOL_RECORDS, also: [{ file: TOOLS, find: '    if !t.is_a_game() {\n        return Err(', put: '    if false && !t.is_a_game() {\n        return Err(' }], spec: 'tools', grep: 'G10: a record' },
   { id: 'RD-capability-wide', check: 'G10', says: 'Tangle\'s capability given to every tool, the command\'s own refusal still there', ...ANY_TOOL_RECORDS, holds: true, spec: 'tools', grep: 'G10: a record' },

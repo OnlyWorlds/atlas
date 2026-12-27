@@ -164,6 +164,7 @@
   define('__owToolOff', () => { on = false; clearTimeout(missing.timer); missing = { key: null, timer: 0 }; });
   define('__owFocusBack', () => {
     const el = lastFocus && lastFocus.isConnected ? lastFocus : document.querySelector('button, a[href], input, [tabindex]:not([tabindex="-1"])');
-    if (el && typeof el.focus === 'function') el.focus();
+    // the page stays where it stands: a press on the tab gives it the keyboard, and is no wish to see that button
+    if (el && typeof el.focus === 'function') el.focus({ preventScroll: true });
   });
 })();

@@ -100,6 +100,10 @@ async function begun(page: Page): Promise<void> {
   await page.locator('[data-action="start-solo"]').click();
   await expect(page.locator('[data-army="world"]')).toHaveText(`People from ${NAME}`);
   await adaLeads(page);
+  await advanced(page);
+}
+/** From the draw-up into the battle, until the first have fallen. */
+async function advanced(page: Page): Promise<void> {
   await page.locator('[data-action="advance"]').click();
   await page.locator('.battle-reveal').click();
   await page.locator('#speed-5x').click();
@@ -125,6 +129,10 @@ test('G1: the folder\'s people are at hand at the draw-up of a first free battle
   const at = await start('tangle-people', SALT);
   await at.open('salt');
   const page = await tangleOn(at);
+  // the press gave it the keyboard, and its first screen is seen from its top all the same
+  await expect.poll(() => page.evaluate(() => document.activeElement?.className)).toBe('first-door');
+  await expect(page.locator('.first-world')).toBeVisible();
+  expect(await page.evaluate(() => [scrollY, document.documentElement.scrollHeight > innerHeight]), 'at its top, in a window lower than the page').toEqual([0, true]);
   const said = await complaints(page);
   await page.locator('[data-action="start-solo"]').click();
   await expect(page.locator('[data-army="world"]'), 'the draw-up').toHaveText(`People from ${NAME}`);
@@ -468,12 +476,12 @@ test('pictures of Tangle in its tab as a person sees it, at the window\'s usual 
   await page.locator('[data-army="world"]').click();
   await expect(page.locator('.muster-world-name')).toContainText(NAME);
   await page.locator('[data-action="auto-fill-captains"]').click();
-  await expect(page.locator('#muster-name')).toHaveValue(/Ada Vane|Bram Holt|Cleo Marsh/);
+  await expect(page.locator('#muster-name'), 'who holds a Title comes first').toHaveValue('Ada Vane');
   await both('the-muster', () => page.evaluate(() => scrollTo(0, 0)));
   await both('the-muster-roster', () => page.locator('.muster-roster').evaluate((e) => e.scrollIntoView({ block: 'start' })));
   await both('the-muster-world', () => page.locator('.muster-world-rail').evaluate((e) => e.scrollIntoView({ block: 'start' })));
-  await page.locator('.home-mark').click();
-  await begun(page);
+  await page.locator('[data-action="take-the-field"]').click();
+  await advanced(page);
   await page.locator('#speed-1x').click();
   await both('a-battle');
   await at.press('atlas');
