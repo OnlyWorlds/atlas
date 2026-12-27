@@ -88,7 +88,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'battle-into-the-folder',
         title: 'In the desktop app a battle can be recorded into your world',
-        body: 'At the end of a battle in the Tangle tab, press Record this battle, and it stands in your open folder: an Event with everyone of yours who fought, and its chronicle. You find it under Records on their pages. Without that press nothing is written.',
+        body: 'At the end of a battle in the Tangle tab, press Record this battle, and it stands in your open folder: an Event with everyone of yours who fought, a Narrative that tells it, and, where the day turned, an Object: the trophy set up on that spot. You find the battle under Records on their pages. Without that press nothing is written.',
         tags: ['desktop'],
       },
       {
