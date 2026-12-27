@@ -37,7 +37,8 @@
   Object.defineProperty(window, '__owFocusBack', {
     value: () => {
       const el = lastFocus && lastFocus.isConnected ? lastFocus : document.querySelector('button, a[href], input, [tabindex]:not([tabindex="-1"])');
-      if (el && typeof el.focus === 'function') el.focus();
+      // the page stays where it was left
+      if (el && typeof el.focus === 'function') el.focus({ preventScroll: true });
     },
     configurable: false, enumerable: false, writable: false,
   });

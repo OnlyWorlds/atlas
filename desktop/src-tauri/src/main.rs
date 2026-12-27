@@ -26,6 +26,7 @@ mod links;
 mod map_picture;
 mod names;
 mod panel;
+mod record;
 mod shell;
 mod signin;
 mod tools;
@@ -146,6 +147,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol(shell::WINDOW_SCHEME, |_ctx, req| window_asset(req.uri().path()))
         .manage(shell::Gate::default())
+        .manage(record::Records::default())
         .manage(tools::Tabs::default());
     // each tool in a tab at an origin of its own
     let app = tools::serve(builder)
@@ -197,6 +199,7 @@ fn main() {
             tools::tool_world,
             tools::tool_stamp,
             tools::tool_picture,
+            tools::tool_record,
             tools::tool_focus_out
         ]))
         .setup(|app| {

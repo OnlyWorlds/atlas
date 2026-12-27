@@ -8,7 +8,8 @@
  *   shell's, returning objects in the handle's shape; showOpenFilePicker and a
  *   dropped item's getAsFileSystemHandle are taken off the window;
  * - window.__owShell: the vault (S1), the leave flush handed over (S4) and asked
- *   for alone when a tool's tab is pressed, the write watch the close gate reads (§8), the gate itself.
+ *   for alone when a tool's tab is pressed, a battle's record handed on to Atlas, the write watch the close
+ *   gate reads (§8), the gate itself.
  * A handle's token is kept in a WeakMap, out of the page's reach.
  */
 (() => {
@@ -336,6 +337,8 @@
   // ---- window.__owShell ----
   let leaveFlush = null;
   let saving = { n: 0, state: 'done' };
+  let recorder = null;
+  let recording = { n: 0, state: 'unknown' };
   const shell = {
     isAdapterHandle: (h) => tokens.has(h),
     vault: {
@@ -373,6 +376,8 @@
     }),
     /** S4: the shell build hands flushBeforeLeavingWorld over; the gate waits for it. */
     setLeaveFlush(fn) { if (typeof fn === 'function') leaveFlush = fn; },
+    /** Atlas's door for a battle's record: given the open world's entry id and the record's text, it promises a state. */
+    setRecord(fn) { if (typeof fn === 'function') recorder = fn; },
     /** §8: a write that failed while the watch ran means the work was not written. */
     watchWrites() {
       const m = new Map();
@@ -392,6 +397,18 @@
       }
       return saving.state;
     },
+    /**
+     * A battle's record out of Tangle's tab, the shell's `n`th: sent once, handed on to Atlas, and its answer then asked
+     * for by that number, as often as it takes: `waiting`, then Atlas's state. `unknown`: this page never had it, or
+     * was loaded again since.
+     */
+    __record(n, world, text) {
+      if (recording.n === n) return;
+      const mine = { n, state: recorder ? 'waiting' : 'failed' };
+      recording = mine;
+      if (recorder) Promise.resolve().then(() => recorder(world, text)).then((s) => { mine.state = String(s); }, () => { mine.state = 'failed'; });
+    },
+    __recorded: (n) => (recording.n === n ? recording.state : 'unknown'),
     async __gate(purpose, gen) {
       const began = Date.now();
       let ok = true;

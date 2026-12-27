@@ -1,0 +1,90 @@
+{
+  "object": {
+    "id": "44444444-4444-4444-8444-000000000003",
+    "name": "The tropaion of The Breaking of the Megarians",
+    "description": "The trophy raised where the battle turned: the enemy's panoply dressed on a stake. Raised by The Allies.",
+    "supertype": "Chronicle",
+    "subtype": "Tropaion",
+    "x_tangle_trope": {
+      "x": 150,
+      "y": 80.1
+    }
+  },
+  "event": {
+    "id": "44444444-4444-4444-8444-000000000001",
+    "name": "The Breaking of the Megarians",
+    "description": "A battle between The Allies and The Megarians. The Allies held the field. 138 fell, 41 of them in the pursuit.",
+    "supertype": "Record",
+    "subtype": "Battle",
+    "x_tangle_battle": {
+      "engineVersion": "0.0.0-contract",
+      "seed": 424242,
+      "durationSeconds": 78,
+      "winner": "The Allies",
+      "sides": [
+        {
+          "name": "The Allies",
+          "fallen": 36
+        },
+        {
+          "name": "The Megarians",
+          "fallen": 102
+        }
+      ],
+      "units": [
+        {
+          "name": "The Allies",
+          "side": "The Allies",
+          "type": "hoplite",
+          "started": 160,
+          "remaining": 131,
+          "outcome": "held"
+        },
+        {
+          "name": "The Tegeans",
+          "side": "The Allies",
+          "type": "cavalry",
+          "started": 40,
+          "remaining": 33,
+          "outcome": "rode off"
+        },
+        {
+          "name": "The Megarians",
+          "side": "The Megarians",
+          "type": "hoplite",
+          "started": 160,
+          "remaining": 88,
+          "outcome": "routed"
+        },
+        {
+          "name": "The Styrians",
+          "side": "The Megarians",
+          "type": "light",
+          "started": 30,
+          "remaining": 0,
+          "outcome": "shattered"
+        }
+      ]
+    },
+    "x_record": {
+      "tool": "tangle",
+      "played_at": "2026-12-27T08:00:00.000Z",
+      "version": "0.0.0-contract",
+      "seed": "424242"
+    },
+    "objects": [
+      "44444444-4444-4444-8444-000000000003"
+    ]
+  },
+  "narrative": {
+    "id": "44444444-4444-4444-8444-000000000002",
+    "name": "The chronicle of The Breaking of the Megarians",
+    "description": "Battle chronicle recorded from play. Deterministic record: setup and seed 67932 retell the same story.",
+    "story": "The Allies took the field with 160 hoplites in 1 formation and 40 horse. Across the plain stood The Megarians.\n\nThe Megarians broke first, at 0:58: not from the dead, but from the men who believed the line was already lost.",
+    "events": [
+      "44444444-4444-4444-8444-000000000001"
+    ],
+    "supertype": "Chronicle",
+    "subtype": "Battle Chronicle"
+  }
+}

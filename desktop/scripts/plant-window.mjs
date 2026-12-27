@@ -9,11 +9,11 @@
 //   <id>+<id>    these planted together, one build, each one's check run
 // A plant may hold further edits (`also`), and its check may be one of the shell's own tests (`cargo`) or
 // the page suite's (`page`), which need no build of the app. `holds`: a wall taken out behind which another
-// stands; its check is expected green.
+// stands; its check is expected green. `web`: a plant in Atlas itself, whose page is made again with the app.
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
-import { DESKTOP, buildShell, placeExe } from './build.mjs';
+import { DESKTOP, buildShell, buildWeb, placeExe } from './build.mjs';
 
 const LOG = join(DESKTOP, 'measurements', 'window-planted-windows.jsonl');
 
@@ -230,7 +230,34 @@ PLANTS.push(
     cargo: ['a_file_is_never_built', 'a_world_json_is_never_built', 'a_world_json_is_handed_on_without', 'a_map_is_found_as_the_sdk', 'a_picture_or_its_sidecar_is_read_once_more', 'a_pictures_kind_and_size'] },
 );
 
-function build() {
+// ---- a battle's record out of Tangle's tab (tools.spec.ts, its parts named for a record) ----
+const RECORD = 'src-tauri/src/record.rs';
+const ANY_TOOL_RECORDS = { file: 'src-tauri/capabilities/tool-tangle.json', find: '    "tool-tangle"\n', put: '    "tool-*"\n' };
+PLANTS.push(
+  { id: 'TW-scrolls', check: 'G1', says: 'a tool scrolled to its first button by the press on its tab', file: 'bridge/tool.js', find: 'el.focus({ preventScroll: true });', put: 'el.focus();', spec: 'tangle', grep: 'G1: the folder' },
+  { id: 'RD-no-door', check: 'a battle recorded', says: 'Atlas never sets its door for a record', file: '../src/main.ts', find: "  shell?.setRecord((world, record) => import('./core/record-door').then(m => m.recordIntoFolder(world, record)));\n", put: '', web: true, spec: 'tangle', grep: 'recorded into the folder' },
+  { id: 'RD-any-view', check: 'G10', says: 'every tool\'s view let hand a record on', ...ANY_TOOL_RECORDS, also: [{ file: TOOLS, find: '    if !t.is_a_game() {\n        return Err(', put: '    if false && !t.is_a_game() {\n        return Err(' }], spec: 'tools', grep: 'G10: a record' },
+  { id: 'RD-capability-wide', check: 'G10', says: 'Tangle\'s capability given to every tool, the command\'s own refusal still there', ...ANY_TOOL_RECORDS, holds: true, spec: 'tools', grep: 'G10: a record' },
+  { id: 'RD-tab-off', check: 'G10', says: 'a record taken while the tab is off', file: TOOLS, find: '    if !core(&app).is_on(t) {', put: '    if false && !core(&app).is_on(t) {', spec: 'tools', grep: 'G10: a record' },
+  { id: 'RD-too-large', check: 'G11', says: 'a record never weighed', file: RECORD, find: '    if record.len() > MOST {', put: '    if false && record.len() > MOST {', spec: 'tools', grep: 'G9 and G11' },
+  { id: 'RD-too-soon', check: 'G11', says: 'a new record at any moment', file: RECORD, find: '            if self.last.is_some_and(', put: '            if false && self.last.is_some_and(', spec: 'tools', grep: 'G9 and G11' },
+  { id: 'RD-other-world', check: 'G11', says: 'a record for another world taken for the one that is open', file: RECORD, find: 'if tools::value_of(app, entry) == world {', put: 'if true || tools::value_of(app, entry) == world {', spec: 'tools', grep: 'G9 and G11' },
+  { id: 'RD-unseen', check: 'a record\'s answer', says: 'written, on Atlas\'s word alone', file: RECORD, find: '    if state == "written" {', put: '    if false && state == "written" {', spec: 'tools', grep: 'Atlas is long about' },
+  { id: 'RD-wait', check: 'a record\'s answer', says: 'an answer waited for longer than its 30 s', file: RECORD, find: 'const ANSWER: Duration = Duration::from_secs(30);', put: 'const ANSWER: Duration = Duration::from_secs(45);', spec: 'tools', grep: 'Atlas is long about' },
+  { id: 'RD-joins', check: 'a record\'s answer', says: 'the same record asked again taken for another', file: RECORD, find: 'r.world == world && r.ids == *ids)', put: 'false && r.world == world && r.ids == *ids)', spec: 'tools', grep: 'Atlas is long about' },
+  { id: 'RD-beside', check: 'a record\'s pace: the shell\'s own tests', says: 'two records at a time, more than thirty in one run, and one counted that was no new one', file: RECORD, find: '        if self.running.is_some() {', put: '        if false && self.running.is_some() {',
+    also: [{ file: RECORD, find: '            if self.known.len() >= IN_ONE_RUN {', put: '            if false && self.known.len() >= IN_ONE_RUN {' }, { file: RECORD, find: 'filter(|_| state == "removed")', put: 'filter(|_| state == "never")' }],
+    cargo: ['one_at_a_time_and_the_same', 'thirty_in_one_run', 'one_that_was_taken_apart'] },
+  { id: 'RD-others-wait', check: 'a record\'s answer: the shell\'s own tests', says: 'another record told to come back in a moment while one is on its way, and a pin in somebody\'s hand taken for a failure', file: RECORD, find: 'return Begun::Not("waiting");', put: 'return Begun::Not("too_soon");',
+    also: [{ file: RECORD, find: '"busy" => Some("waiting"),', put: '"busy" => Some("failed"),' }],
+    cargo: ['one_at_a_time_and_the_same', 'atlas_says_one_of_its_states'] },
+  { id: 'RD-no-object', check: 'a day with no turning point: the shell\'s own tests', says: 'an Object asked of every record, and one looked for in the folder whether the record has it or not', file: RECORD, find: 'if three.object.get() == "null" {', put: 'if false {',
+    also: [{ file: RECORD, find: '.filter_map(|(of, id)| Some((of, id.as_ref()?))).all(', put: '.map(|(of, id)| (of, id.as_deref().unwrap_or("none"))).all(' }, { file: RECORD, find: 'own.as_deref() == Some(id.as_str())', put: 'own.as_deref() == Some(id)' }],
+    cargo: ['a_record_is_three_elements', 'written_is_what_the_folders_own'] },
+);
+
+function build(web) {
+  if (web) buildWeb('test');
   const { built, exeName } = buildShell('test');
   placeExe('test', built, exeName, join(DESKTOP, 'service', 'out', 'test'));
 }
@@ -305,12 +332,12 @@ for (const ids of want.length ? want : PLANTS.filter((p) => !p.env?.OW_SUITE_VIS
   const red = new Map();
   const back = plantAll(ps);
   try {
-    if (builds) build();
+    if (builds) build(ps.some((p) => p.web));
     for (const p of ps) red.set(p, check(p));
   } finally {
     back();
   }
-  if (builds && !redOnly) build();
+  if (builds && !redOnly) build(ps.some((p) => p.web));
   for (const p of ps) {
     const r = red.get(p);
     const green = redOnly ? null : check(p);

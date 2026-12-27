@@ -147,9 +147,12 @@ if (document.readyState === 'loading') {
 // app shell so atlas works offline after first load.
 registerServiceWorker();
 // The desktop shell's build hands the leave flush to the shell: a close waits
-// for it, and closes only when it says every flush wrote.
+// for it, and closes only when it says every flush wrote. And the door by which a
+// battle's record comes from Tangle's tab into the open folder.
 if (import.meta.env.VITE_ATLAS_SHELL) {
-  (window as unknown as { __owShell?: { setLeaveFlush(fn: () => Promise<unknown>): void } }).__owShell?.setLeaveFlush(flushBeforeLeavingWorld);
+  const shell = (window as unknown as { __owShell?: { setLeaveFlush(fn: () => Promise<unknown>): void; setRecord(fn: (world: string, record: string) => Promise<string>): void } }).__owShell;
+  shell?.setLeaveFlush(flushBeforeLeavingWorld);
+  shell?.setRecord((world, record) => import('./core/record-door').then(m => m.recordIntoFolder(world, record)));
 }
 // A tab from before a deploy asks for code files the deploy replaced.
 installStaleCodeRecovery();

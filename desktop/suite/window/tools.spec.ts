@@ -2569,6 +2569,169 @@ test('closing the app with a tool on: it is told while it can still write to its
   expect(tookHung).toBeLessThan(5000);
 });
 
+// ---- a battle's record: from Tangle's tab into the folder ----
+// The suite's game stands in Tangle's place here too; what may be in a record is tried whole on the folder store
+// (tests/integration/record-door.test.ts), and the road to it here.
+
+/** A battle under Ada and Bram at Saltmere, its three ids from `n` on. */
+const battle = (n: number, over: Record<string, any> = {}) => ({
+  object: { id: id(n), name: `Tropaion ${n}`, description: 'Where it turned.', supertype: 'Chronicle', subtype: 'Tropaion', x_tangle_trope: { x: 1.5, y: 2 }, location: id(10) },
+  event: {
+    id: id(n + 1), name: `Battle ${n}`, description: 'A battle.', supertype: 'Record', subtype: 'Battle', characters: [id(1), id(2)], objects: [id(n)], locations: [id(10)],
+    x_tangle_battle: { engineVersion: '1', seed: n, durationSeconds: 60, winner: null, sides: [{ name: 'Harbour', fallen: 1 }, { name: 'Hills', fallen: 2 }], units: [] },
+    x_record: { tool: 'tangle', played_at: '2026-12-27T10:00:00.000Z', version: '1', seed: String(n), outcome: 'drawn', seats: { [id(1)]: 'General' } },
+  },
+  narrative: { id: id(n + 2), name: `Chronicle ${n}`, description: 'As it was.', story: 'They met.', supertype: 'Chronicle', subtype: 'Battle Chronicle', events: [id(n + 1)] },
+  ...over,
+});
+/** The game asks for it as Tangle does, in the world it was given now, or in `world`. */
+const recorded = (game: Page, what: unknown, world?: string) => game.evaluate(async ([what, world]) => {
+  const host = (window as any).owHost;
+  return (await host.record(world ?? (await host.world()).world, what)).state as string;
+}, [what, world] as const);
+/** The world's own files with their bytes, Atlas's notes beside them left out. */
+const filesIn = (folder: string) => Object.fromEntries((readdirSync(folder, { recursive: true }) as string[]).map((f) => f.replace(/\\/g, '/')).filter((f) => f.endsWith('.json') && !f.startsWith('.')).sort().map((f) => [f, readFileSync(join(folder, f), 'utf8')]));
+const threeOf = (files: Record<string, string>, n: number) => ['object', 'event', 'narrative'].map((type, i) => Object.entries(files).filter(([f, text]) => f.startsWith(`elements/${type}/`) && JSON.parse(text).id === id(n + i)).length);
+/** The ten seconds between two new records, and a little. */
+const APART_MS = 10_200;
+
+test('G10: a record is taken from the game\'s view with its tab on, and from no other view, nor with it off', async () => {
+  const at = await start('record-who', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, WITH_GAME);
+  await at.open('salt');
+  const folder = join(at.home, 'salt');
+  const game = await gameOn(at);
+  const world = await game.evaluate(async () => (await (window as any).owHost.world()).world as string);
+  const was = filesIn(folder);
+  const ask = (p: Page, n: number) => p.evaluate((args) => (window as any).__TAURI_INTERNALS__.invoke('tool_record', args).then((a: any) => a.state, (e: any) => String(e?.message ?? e)), { world, record: JSON.stringify(battle(n)) });
+  await at.press('little-lens');
+  const lens = await at.lens();
+  await expect(worldName(lens)).toHaveText('Saltmere Isles');
+  await expect.poll(async () => (await wordsOf(game)).at(-1)?.on).toBe(false);
+  for (const [who, p] of [['Atlas', at.w.atlas], ['the app\'s page', at.w.chrome], ['Little Lens', lens], ['the game, its tab off', game]] as const) expect(await ask(p, 700), who).toMatch(/not allowed|no access/i);
+  expect(await recorded(game, battle(700)), 'and its own name for it is never rejected').toBe('failed');
+  expect(await lens.evaluate(() => Object.keys((window as any).owHost))).toEqual(['world', 'onLook', 'onTab']);
+  expect(await game.evaluate(() => Object.keys((window as any).owHost))).toEqual(['world', 'onLook', 'onTab', 'record']);
+  await at.press('atlas');
+  await expect.poll(() => tabOf(at)).toBe('atlas');
+  expect(await ask(game, 700), 'with Atlas on').toMatch(/not allowed/i);
+  expect(filesIn(folder)).toEqual(was);
+  // the control: the same record from the same view, its tab on
+  await at.press('planted-game');
+  await expect.poll(async () => (await wordsOf(game)).at(-1)?.on).toBe(true);
+  expect(await ask(game, 700)).toBe('written');
+  expect(threeOf(filesIn(folder), 700)).toEqual([1, 1, 1]);
+});
+
+test('G9 and G11: a record is three files in the folder, in Atlas at once; one too large, one too soon, one for another world and one off the list write nothing', async () => {
+  const at = await start('record-written', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles'), twin: (f) => writeWorld(f, 'w-twin', 'The Twin') }, WITH_GAME);
+  await at.open('salt');
+  const folder = join(at.home, 'salt');
+  const game = await gameOn(at);
+  const hash = await at.w.atlas.evaluate(() => location.hash);
+  const was = filesIn(folder);
+  // what is no record, and what is weighed before Atlas hears of it: not counted, so the next need not wait
+  expect(await recorded(game, battle(700, { story: {} }))).toBe('refused');
+  const large = battle(700);
+  large.narrative.story = 'x'.repeat(256 * 1024);
+  expect(await recorded(game, large)).toBe('refused');
+  expect(await recorded(game, battle(700), 'w-nobodys')).toBe('other');
+  expect(filesIn(folder)).toEqual(was);
+  expect(await recorded(game, battle(700))).toBe('written');
+  const first = filesIn(folder);
+  expect(threeOf(first, 700)).toEqual([1, 1, 1]);
+  expect(Object.keys(first).length).toBe(Object.keys(was).length + 3);
+  const atlas = await at.w.atlas.evaluate(() => (window as any).__atlasTestApi.getState().data.elements.map((e: any) => e.id) as string[]);
+  expect(atlas).toEqual(expect.arrayContaining([700, 701, 702].map(id)));
+  expect(await at.w.atlas.evaluate(() => location.hash), 'nobody is moved from where they were').toBe(hash);
+  expect(await recorded(game, battle(710)), 'a second new one within a second').toBe('too_soon');
+  expect(await recorded(game, battle(700)), 'the same again').toBe('written');
+  expect(filesIn(folder)).toEqual(first);
+  await sleep(APART_MS);
+  // off Atlas's list, whatever the shell makes of it
+  const page = battle(720);
+  page.narrative.supertype = 'Chapter';
+  expect(await recorded(game, page)).toBe('refused');
+  expect(filesIn(folder)).toEqual(first);
+  // another world is open, a copy with the same people in it: the value of the first is good for the first alone
+  const world = await game.evaluate(async () => (await (window as any).owHost.world()).world as string);
+  await at.press('atlas');
+  await at.open('twin');
+  await gameOn(at, 'The Twin');
+  await expect.poll(async () => (await wordsOf(game)).at(-1)?.on).toBe(true);
+  const twin = filesIn(join(at.home, 'twin'));
+  // this one of a day with no turning point: no Object. And somebody fought in it whom no file of the folder holds
+  const drawn = battle(730, { object: null });
+  delete (drawn.event as any).objects;
+  drawn.event.characters.push(id(998));
+  drawn.event.x_record.seats[id(998)] = 'General';
+  await sleep(APART_MS);
+  expect(await recorded(game, drawn, world)).toBe('other');
+  expect([filesIn(folder), filesIn(join(at.home, 'twin'))]).toEqual([first, twin]);
+  expect(await recorded(game, drawn), 'the control: for the one that is open').toBe('written');
+  const after = filesIn(join(at.home, 'twin'));
+  expect(threeOf(after, 730)).toEqual([0, 1, 1]);
+  const told = Object.values(after).map((t) => JSON.parse(t)).find((e) => e.id === id(731));
+  expect([told.characters, told.x_record.seats], 'whoever is no more is left out').toEqual([[id(1), id(2)], { [id(1)]: 'General' }]);
+  expect(filesIn(folder)).toEqual(first);
+});
+
+test('a record Atlas is long about: the wait ends after 30 s, the same one joins it, another waits at once; and what the folder does not hold is not written', async () => {
+  const at = await start('record-waits', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, WITH_GAME);
+  await at.open('salt');
+  const game = await gameOn(at);
+  // a door that answers when it is let
+  await at.w.atlas.evaluate(() => {
+    const w = window as any;
+    w.asked = 0;
+    w.__owShell.setRecord(() => { w.asked++; return new Promise((r) => { w.answer = r; }); });
+  });
+  const from = Date.now();
+  const first = recorded(game, battle(700));
+  await sleep(11_000);
+  const other = Date.now();
+  expect(await recorded(game, battle(710)), 'another one, its ten seconds over').toBe('waiting');
+  expect(Date.now() - other, 'told so at once').toBeLessThan(5_000);
+  expect(await at.w.atlas.evaluate(() => (window as any).asked), 'and Atlas has not heard of it').toBe(1);
+  expect(await first).toBe('waiting');
+  const took = Date.now() - from;
+  console.log(`waiting was said after ${took} ms`);
+  expect(took).toBeGreaterThanOrEqual(30_000);
+  expect(took).toBeLessThan(33_000);
+  const again = recorded(game, battle(700));
+  await sleep(500);
+  expect(await at.w.atlas.evaluate(() => (window as any).asked), 'sent once').toBe(1);
+  await at.w.atlas.evaluate(() => (window as any).answer('written'));
+  expect(await again, 'Atlas says so, and the folder does not').toBe('failed');
+  // a page that was loaded again knows nothing of it, and the same one is written after that
+  const lost = recorded(game, battle(700));
+  await expect.poll(() => at.w.atlas.evaluate(() => (window as any).asked)).toBe(2);
+  await at.w.atlas.evaluate(() => { location.reload(); }).catch(() => {});
+  expect(await lost).toBe('failed');
+  await expect.poll(() => recorded(game, battle(700)), { timeout: 60_000 }).toBe('written');
+  expect(threeOf(filesIn(join(at.home, 'salt')), 700)).toEqual([1, 1, 1]);
+});
+
+test('closing the app while a record is being written: it ends with its three files there', async () => {
+  const at = await start('record-close', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, WITH_GAME);
+  await at.open('salt');
+  const folder = join(at.home, 'salt');
+  const game = await gameOn(at);
+  await at.w.atlas.evaluate(() => {
+    const store = (window as any).__atlasTestApi.getActiveStore();
+    const real = store.createElementVerbatim.bind(store);
+    store.createElementVerbatim = async (...of: unknown[]) => { (window as any).begun = true; await new Promise((r) => setTimeout(r, 700)); return real(...of); };
+  });
+  void recorded(game, battle(700)).catch(() => {});
+  await expect.poll(() => at.w.atlas.evaluate(() => (window as any).begun === true)).toBe(true);
+  const { proc, exited } = at.w.app;
+  await leaveTools();
+  await at.w.app.detach();
+  expect(threeOf(filesIn(folder), 700)[2], 'the control: the last is not there yet').toBe(0);
+  closeWindowOf(proc.pid!);
+  expect(await Promise.race([exited, sleep(15_000).then(() => 'still running')])).toBe(0);
+  expect(threeOf(filesIn(folder), 700)).toEqual([1, 1, 1]);
+});
+
 test('G2: from a page with Tangle\'s policy nothing is asked of a web address; a style and a sound of its own work there, and not in Little Lens', async () => {
   const at = await start('g2', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, WITH_GAME);
   await at.open('salt');

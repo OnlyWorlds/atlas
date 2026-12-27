@@ -1,7 +1,7 @@
 /**
  * Tangle, the battle game, in its tab: its own page as the app carries it, beside Atlas on the folder world that is
- * open. The folder's people stand in it, a battle waits while another tab is on and outlives the app, and nothing of it
- * leaves. What the shell gives any tool is tried in tools.spec.ts, on pages of the suite's own.
+ * open. The folder's people stand in it, a battle waits while another tab is on and outlives the app, a press writes it
+ * into the folder, and nothing of it leaves. What the shell gives any tool is tried in tools.spec.ts, on pages of the suite's own.
  *
  * The page is the one the game's site is built from, so it has no door for a test: it is pressed as a person presses
  * it, and where its battle stands is read by the game's own keeping of it (`stand`).
@@ -13,7 +13,7 @@ import { closeWindowOf, PORT_MAX_MS, sleep, VISIBLE } from '../lib/app';
 import { DESKTOP } from '../lib/launch-md';
 import { logLines } from '../lib/log-lines';
 import { waitWorld } from '../lib/world';
-import { cleanupAll, leaveTools, openWindow, panelState, putOnTop, ready, setClientSize, shotOfWindow, viewRects, windowHandle } from './lib';
+import { cleanupAll, H, leaveTools, openWindow, panelState, putOnTop, ready, setClientSize, shotOfWindow, viewRects, waitLook, windowHandle, type Win } from './lib';
 import { id, listener, markOf, start, tabOf, tabsOf, takeAnyCertificate, TANGLE, writeWorld, type At, type El, type Tabs } from './tabs';
 
 test.beforeAll(ready);
@@ -100,6 +100,10 @@ async function begun(page: Page): Promise<void> {
   await page.locator('[data-action="start-solo"]').click();
   await expect(page.locator('[data-army="world"]')).toHaveText(`People from ${NAME}`);
   await adaLeads(page);
+  await advanced(page);
+}
+/** From the draw-up into the battle, until the first have fallen. */
+async function advanced(page: Page): Promise<void> {
   await page.locator('[data-action="advance"]').click();
   await page.locator('.battle-reveal').click();
   await page.locator('#speed-5x').click();
@@ -125,13 +129,18 @@ test('G1: the folder\'s people are at hand at the draw-up of a first free battle
   const at = await start('tangle-people', SALT);
   await at.open('salt');
   const page = await tangleOn(at);
+  // the press gave it the keyboard, and its first screen is seen from its top all the same
+  await expect.poll(() => page.evaluate(() => document.activeElement?.className)).toBe('first-door');
+  await expect(page.locator('.first-world')).toBeVisible();
+  expect(await page.evaluate(() => [scrollY, document.documentElement.scrollHeight > innerHeight]), 'at its top, in a window lower than the page').toEqual([0, true]);
   const said = await complaints(page);
   await page.locator('[data-action="start-solo"]').click();
   await expect(page.locator('[data-army="world"]'), 'the draw-up').toHaveText(`People from ${NAME}`);
   await page.locator('[data-army="world"]').click();
   await expect(page.locator('.muster-world-name'), 'the muster').toContainText(NAME);
-  await expect(page.locator('.muster-rail-state')).toHaveText('Open in Atlas');
+  await expect(page.locator('.muster-rail-state')).toHaveText('Your folder');
   await expect(page.locator('.muster-world-rail')).toContainText('3 Characters stand ready');
+  await expect(page.locator('.muster-world-rail')).toContainText('Your world stays as it is, unless you record the battle.');
   expect((await page.locator('[data-action="pick-roll"] option').allInnerTexts()).map((t) => t.trim())).toEqual(['The whole world', expect.stringMatching(/^The Harbour Watch \(/)]);
   expect((await page.locator('[data-action="pick-field"] option').allInnerTexts()).map((t) => t.trim())).toEqual(['An unnamed plain', 'Saltmere']);
   await page.locator('[data-action="open-picker"][data-slot="commander"]').click();
@@ -245,7 +254,7 @@ async function fought(page: Page): Promise<void> {
   await expect(page.locator('.aftermath-screen')).toBeVisible({ timeout: 180_000 });
 }
 
-test('G6: after a battle Record is not there yet, and Share gives a link to the game\'s site: no download, no chooser, no box of the browser\'s, no request', async () => {
+test('G6: after a battle Share gives a link to the game\'s site: no download, no chooser, no box of the browser\'s, no request', async () => {
   test.setTimeout(480_000);
   const at = await start('tangle-end', SALT);
   await at.open('salt');
@@ -260,7 +269,6 @@ test('G6: after a battle Record is not there yet, and Share gives a link to the 
   await fought(page);
   const ways = page.locator('a[href^="http"], a[target], a[download], input[type="file"], input[type="password"], [data-action="signin-onlyworlds"]');
   expect(await ways.count(), 'no way off the page').toBe(0);
-  expect(await page.locator('[data-action="record-battle"], .am-record-btn, .am-record-need, .am-record-done').count(), 'no Record').toBe(0);
   await page.locator('[data-action="share-battle"]').click();
   const url = page.locator('.share-modal-url');
   await expect(url).toHaveValue(/^https:\/\/tangle\.onlyworlds\.com\/\?b=/);
@@ -273,6 +281,103 @@ test('G6: after a battle Record is not there yet, and Share gives a link to the 
   await sleep(1000);
   expect(reached).toEqual([]);
   expect(logLines(join(at.w.app.dataDir, 'opened.log')), 'nothing opened').toEqual([]);
+});
+
+// ---- a battle recorded into the folder: the game's own press, and Atlas's own door ----
+
+const RECORD_IT = '[data-action="record-battle"]';
+/** The element files of a world's folder by their paths, with what each holds: one that is no JSON throws. */
+function elementsIn(folder: string): Record<string, any> {
+  const dir = join(folder, 'elements');
+  return Object.fromEntries((readdirSync(dir, { recursive: true, withFileTypes: true })).filter((f) => f.isFile() && f.name.endsWith('.json')).map((f) => join(f.parentPath, f.name)).sort().map((f) => [f.slice(dir.length + 1).replace(/\\/g, '/'), JSON.parse(readFileSync(f, 'utf8'))]));
+}
+/** The same as bytes, `world.json` with them. */
+const bytesIn = (folder: string) => Object.fromEntries(['world.json', ...Object.keys(elementsIn(folder)).map((f) => 'elements/' + f)].map((f) => [f, readFileSync(join(folder, f), 'utf8')]));
+const under = (all: Record<string, any>, type: string) => Object.entries(all).filter(([f]) => f.startsWith(type + '/')).map(([, e]) => e);
+/** Atlas's page of a Character, by its address, with Atlas shown or not. */
+const pageOf = (atlas: Page, world: string, who: string) => atlas.evaluate(([w, e]) => { location.hash = `#/w/${encodeURIComponent(w)}/element/${encodeURIComponent(e)}`; }, [world, who]);
+
+test('a battle led by a Character of the folder is recorded into the folder at one press: Atlas has it on that Character\'s page at once, it is recorded still after the app was closed, and the press is there again once its Event is deleted', async () => {
+  test.setTimeout(480_000);
+  const at = await start('tangle-record', SALT);
+  const world = await at.open('salt');
+  const folder = join(at.home, 'salt');
+  // Atlas stands on her page from before the battle, so nothing but the record itself can bring it there
+  await pageOf(at.w.atlas, world, ADA);
+  const records = (atlas: Page) => atlas.locator('[data-role="records"] [data-role="record"] .atlas-record-row');
+  await expect(at.w.atlas.getByRole('heading', { name: 'Ada Vane' }).first()).toBeVisible();
+  await expect(records(at.w.atlas)).toHaveCount(0);
+  const page = await tangleOn(at);
+  await expect(page.locator('.first-world')).toHaveText(`${NAME} is open: 3 Characters can take the field.`);
+  await begun(page);
+  await fought(page);
+  const was = elementsIn(folder);
+  expect(Object.keys(was).length, 'a battle alone writes nothing').toBe(ELEMENTS.length);
+  await page.locator(RECORD_IT).click();
+  const done = page.locator('.am-record-done');
+  await expect(done).toHaveText(`Recorded in ${NAME}. You'll find it under Records on Ada Vane's page.`, { timeout: 40_000 });
+
+  // the folder: each new file whole, and nothing else touched
+  const now = elementsIn(folder);
+  const fresh = Object.keys(now).filter((f) => !(f in was));
+  const [event] = under(now, 'event'), [chronicle] = under(now, 'narrative'), [trophy] = under(now, 'object');
+  console.log(`recorded: ${fresh.join(', ')}; ${event.name}, ${JSON.stringify(event.x_record)}`);
+  expect(fresh.length, 'an Event and its chronicle, and a trophy where the day turned').toBe(event.objects ? 3 : 2);
+  expect(Object.fromEntries(Object.entries(now).filter(([f]) => f in was))).toEqual(was);
+  expect([event.supertype, event.subtype, event.characters.includes(ADA), event.x_record.tool, typeof event.x_record.seats[ADA]]).toEqual(['Record', 'Battle', true, 'tangle', 'string']);
+  expect([chronicle.events, chronicle.story.length > 100]).toEqual([[event.id], true]);
+  expect(event.objects, 'and it names its trophy').toEqual(trophy && [trophy.id]);
+  for (const e of [event, chronicle, trophy].filter(Boolean)) expect(Date.parse(e.created_at), e.name).toBeGreaterThan(0);
+
+  // Atlas, on the page it stood on
+  await at.press('atlas');
+  await expect.poll(() => tabOf(at)).toBe('atlas');
+  await expect(records(at.w.atlas).locator('.atlas-record-name')).toHaveText(event.name);
+  await expect(records(at.w.atlas).locator('.atlas-record-line')).toContainText('Tactical Tangle');
+
+  // the app closed and started again
+  const { proc, dataDir, grant, exited } = at.w.app;
+  await leaveTools();
+  await at.w.app.detach();
+  closeWindowOf(proc.pid!);
+  expect(await Promise.race([exited, sleep(20_000).then(() => 'still running')])).toBe(0);
+  const w: Win = await openWindow(at.w.sb, { grant, dataDir, waitService: false });
+  await waitWorld(w.atlas, world, 60_000);
+  await expect.poll(async () => (await panelState(w.chrome)).open?.kind, { timeout: 30_000 }).toBe('folder');
+  const again = tabsOf(w);
+  await again.press('tangle');
+  const back = await again.tangle();
+  await expect(back.locator('.am-record-done'), 'fought again unseen to its end, and recorded still').toHaveText(`Recorded in ${NAME}. You'll find it under Records on Ada Vane's page.`, { timeout: 120_000 });
+  expect(await back.locator(RECORD_IT).count(), 'no second press').toBe(0);
+  expect(elementsIn(folder), 'and no further file').toEqual(now);
+
+  // its Event deleted in Atlas
+  await again.press('atlas');
+  await expect.poll(async () => (await panelState(w.chrome)).tab).toBe('atlas');
+  await w.atlas.evaluate(async (e) => { const api = (window as any).__atlasTestApi, store = api.getActiveStore(); await store.deleteElement(e); api.patchData(await store.listElements()); }, event.id);
+  expect(under(elementsIn(folder), 'event')).toEqual([]);
+  await again.press('tangle');
+  await expect(back.locator(RECORD_IT)).toHaveText('Record this battle', { timeout: 30_000 });
+  await expect(back.locator('.am-record-done')).toHaveCount(0);
+  await back.locator(RECORD_IT).click();
+  await expect(back.locator('.am-record-done')).toContainText('Recorded in', { timeout: 40_000 });
+  const [anew] = under(elementsIn(folder), 'event');
+  expect(anew.id, 'another record, and none written over').not.toBe(event.id);
+});
+
+test('a battle fought in a view-only world is not recorded: the page says why, and nothing in the folder is changed', async () => {
+  test.setTimeout(480_000);
+  const at = await start('tangle-view-only', { salt: (f: string) => { writeWorld(f, id(901), NAME, ELEMENTS, { writable: false, snapshot_of: id(900) }); } });
+  const folder = join(at.home, 'salt');
+  await at.open('salt');
+  const page = await tangleOn(at);
+  await begun(page);
+  await fought(page);
+  const was = bytesIn(folder);
+  await page.locator(RECORD_IT).click();
+  await expect(page.locator('.am-record-said')).toHaveText(`${NAME} is view-only, so nothing can be written into it.`, { timeout: 40_000 });
+  await expect(page.locator(RECORD_IT)).toHaveText('Record this battle');
+  expect(bytesIn(folder)).toEqual(was);
 });
 
 test('G2: from Tangle\'s page a fetch and a picture at a web address reach nothing, and its own sounds load to their end', async () => {
@@ -330,18 +435,26 @@ test('pictures of Tangle in its tab as a person sees it, at the window\'s usual 
   test.skip(!to || !VISIBLE, 'OW_SUITE_PICTURES names no folder, or the window is not shown');
   test.setTimeout(480_000);
   mkdirSync(to!, { recursive: true });
-  const at = await start('tangle-pictures', SALT);
+  const at = await start('tangle-pictures', SALT, { OW_DESKTOP_SERVICE_EXE: H.EXE });
+  // the side panel as it is with the service on. An app run by an administrator, as on GitHub's machine, starts none
+  // itself; it takes one that is there, so there this case starts it
+  const look = async () => (await panelState(at.w.chrome)).service.look as string;
+  await expect.poll(look, { timeout: 30_000 }).toMatch(/^(on|failed)$/);
+  if (await look() === 'failed') await H.startService(at.w.sb, { wait: false });
+  await waitLook(at.w, 'on', 30_000);
   const hwnd = windowHandle(at.w.app.pid);
   putOnTop(hwnd);
   const { client } = viewRects(hwnd);
   const scale = client.dpi / 96;
   let n = 0;
-  const both = async (name: string) => {
+  const both = async (name: string, before?: () => Promise<unknown>) => {
     n++;
     for (const [w, h, size] of [[client.w, client.h, 'usual'], [Math.round(680 * scale), Math.round(480 * scale), '680']] as const) {
       setClientSize(hwnd, w, h);
       await expect.poll(() => at.w.chrome.evaluate(() => innerWidth)).toBe(Math.round(w / scale));
-      await sleep(1500);
+      await sleep(700);
+      await before?.();
+      await sleep(800);
       const file = join(to!, `tangle-${n}-${name}-${size}.png`);
       console.log(`${file}: ${shotOfWindow(hwnd, file)}`);
     }
@@ -349,14 +462,26 @@ test('pictures of Tangle in its tab as a person sees it, at the window\'s usual 
     await expect.poll(() => at.w.chrome.evaluate(() => innerWidth)).toBe(Math.round(client.w / scale));
     await sleep(500);
   };
-  await at.open('salt');
+  const world = await at.open('salt');
+  await expect.poll(async () => (await panelState(at.w.chrome)).open?.world?.state, { timeout: 90_000 }).toBe('ready');
   const page = await tangleOn(at);
+  const stands = () => page.evaluate(() => ({ scrolled: Math.round(scrollY), of: document.documentElement.scrollHeight - innerHeight, focus: document.activeElement?.className || document.activeElement?.tagName }));
+  const opened = await stands();
+  await expect(page.locator('.first-world')).toContainText(NAME);
+  const named = await stands();
+  await sleep(2500);
+  console.log(`the first screen as it opens: ${JSON.stringify([opened, named, await stands()])}`);
+  await both('the-first-screen');
   await page.locator('[data-action="start-solo"]').click();
   await page.locator('[data-army="world"]').click();
   await expect(page.locator('.muster-world-name')).toContainText(NAME);
-  await both('the-muster');
-  await page.locator('.home-mark').click();
-  await begun(page);
+  await page.locator('[data-action="auto-fill-captains"]').click();
+  await expect(page.locator('#muster-name'), 'who holds a Title comes first').toHaveValue('Ada Vane');
+  await both('the-muster', () => page.evaluate(() => scrollTo(0, 0)));
+  await both('the-muster-roster', () => page.locator('.muster-roster').evaluate((e) => e.scrollIntoView({ block: 'start' })));
+  await both('the-muster-world', () => page.locator('.muster-world-rail').evaluate((e) => e.scrollIntoView({ block: 'start' })));
+  await page.locator('[data-action="take-the-field"]').click();
+  await advanced(page);
   await page.locator('#speed-1x').click();
   await both('a-battle');
   await at.press('atlas');
@@ -369,4 +494,15 @@ test('pictures of Tangle in its tab as a person sees it, at the window\'s usual 
   await fought(page);
   await sleep(3000);
   await both('the-end');
+  await page.locator(RECORD_IT).click();
+  await expect(page.locator('.am-record-done')).toContainText('Recorded in', { timeout: 40_000 });
+  await page.locator('.am-record-done').scrollIntoViewIfNeeded();
+  await both('recorded', () => page.locator('.am-record-done').scrollIntoViewIfNeeded());
+  await pageOf(at.w.atlas, world, ADA);
+  await at.press('atlas');
+  await expect.poll(() => tabOf(at)).toBe('atlas');
+  const records = at.w.atlas.locator('[data-role="records"]');
+  await expect(records).toBeVisible();
+  await both('her-page-in-atlas');
+  await both('her-records-in-atlas', () => records.scrollIntoViewIfNeeded());
 });

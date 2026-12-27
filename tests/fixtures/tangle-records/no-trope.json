@@ -1,0 +1,91 @@
+{
+  "object": null,
+  "event": {
+    "id": "44444444-4444-4444-8444-000000000001",
+    "name": "The Field The Allies Kept",
+    "description": "A battle between The Allies and The Megarians. The Allies held the field. 138 fell, 41 of them in the pursuit.",
+    "supertype": "Record",
+    "subtype": "Battle",
+    "x_tangle_battle": {
+      "engineVersion": "0.0.0-contract",
+      "seed": 424242,
+      "durationSeconds": 78,
+      "winner": "The Allies",
+      "verdict": "withdrew",
+      "sides": [
+        {
+          "name": "The Allies",
+          "fallen": 36
+        },
+        {
+          "name": "The Megarians",
+          "fallen": 102
+        }
+      ],
+      "units": [
+        {
+          "name": "The Allies",
+          "side": "The Allies",
+          "type": "hoplite",
+          "started": 160,
+          "remaining": 131,
+          "outcome": "held"
+        },
+        {
+          "name": "The Tegeans",
+          "side": "The Allies",
+          "type": "cavalry",
+          "started": 40,
+          "remaining": 33,
+          "outcome": "rode off"
+        },
+        {
+          "name": "The Megarians",
+          "side": "The Megarians",
+          "type": "hoplite",
+          "started": 160,
+          "remaining": 88,
+          "outcome": "withdrew"
+        },
+        {
+          "name": "The Styrians",
+          "side": "The Megarians",
+          "type": "light",
+          "started": 30,
+          "remaining": 0,
+          "outcome": "shattered"
+        }
+      ]
+    },
+    "x_record": {
+      "tool": "tangle",
+      "played_at": "2026-12-27T08:00:00.000Z",
+      "version": "0.0.0-contract",
+      "seed": "424242",
+      "seats": {
+        "22222222-2222-4222-8222-000000000001": "General",
+        "22222222-2222-4222-8222-000000000002": "lochagos, The Allies",
+        "22222222-2222-4222-8222-000000000003": "lochagos, The Megarians"
+      }
+    },
+    "characters": [
+      "22222222-2222-4222-8222-000000000001",
+      "22222222-2222-4222-8222-000000000002",
+      "22222222-2222-4222-8222-000000000003"
+    ],
+    "locations": [
+      "22222222-2222-4222-8222-000000000020"
+    ]
+  },
+  "narrative": {
+    "id": "44444444-4444-4444-8444-000000000002",
+    "name": "The chronicle of The Field The Allies Kept",
+    "description": "Battle chronicle recorded from play. Deterministic record: setup and seed 67932 retell the same story.",
+    "story": "The Allies took the field at The Ford with 160 hoplites in 1 formation and 40 horse. Across the plain stood The Megarians.\n\nThe Megarians quit the field in order.",
+    "events": [
+      "44444444-4444-4444-8444-000000000001"
+    ],
+    "supertype": "Chronicle",
+    "subtype": "Battle Chronicle"
+  }
+}
