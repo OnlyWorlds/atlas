@@ -36,9 +36,8 @@ import { getEditorSettings } from '../registry/registry';
 import { foldBacklinks, markerFoldLabel } from '../core/spatial-backlinks';
 import { pageLore } from '../core/parlor-room';
 import { incomingOf } from '../core/world-links';
-import { atHome, homesOf, homesUnsettled, locationTies, tiePairs } from '../core/location-ties';
-import { worldNowOf } from '../core/world-now';
-import { trimAndFold } from '@onlyworlds/sdk';
+import { homesUnsettled } from '../core/location-ties';
+import { locationTies, trimAndFold } from '@onlyworlds/sdk';
 
 /**
  * REF SECTION SPLITS (Titus): named sections that pull specific
@@ -138,8 +137,8 @@ export const HERE_SHOWN = 12;
  */
 function tieSection(el: Element, world: readonly Element[]): HTMLElement | null {
   if (el.type !== 'location' && el.type !== 'character' && el.type !== 'institution') return null;
-  const ties = locationTies(world, worldNowOf(getState().active?.meta));
-  if (ties.length === 0) return null;
+  const ties = locationTies(getState().active?.meta ?? {}, world);
+  if (ties.ties.length === 0) return null;
   const byId = new Map(world.map(e => [e.id, e] as const));
   const here = el.type === 'location';
   const groups: RefGroup[] = [];
@@ -150,7 +149,7 @@ function tieSection(el: Element, world: readonly Element[]): HTMLElement | null 
     for (const e of sources) shown.add(e.id);
     if (sources.length > 0) groups.push({ label, sources });
   };
-  add(here ? 'At home here' : 'Home', el.type === 'location' ? atHome(ties, el.id) : homesOf(ties, el.id, el.type));
+  add(here ? 'At home here' : 'Home', here ? ties.atHome(el.id) : el.type === 'institution' ? ties.basesOf(el.id) : [ties.homeOf(el.id) ?? []].flat());
   if (el.type === 'character') {
     const homes = homesUnsettled(ties, el.id).map(id => byId.get(id)).filter((e): e is Element => e !== undefined);
     if (homes.length > 1) {
@@ -160,10 +159,10 @@ function tieSection(el: Element, world: readonly Element[]): HTMLElement | null 
       groups.push({ label: 'Home', sources: [], chips: [line] });
     }
   }
-  for (const [kind, plain] of [['holding', here ? 'Holds it' : 'Holds'], ['staff', here ? 'Works here' : 'Works at']] as const) {
+  for (const [pairs, plain] of [[here ? ties.holdersOf(el.id) : ties.holdingsOf(el.id), here ? 'Holds it' : 'Holds'], [here ? ties.staffOf(el.id) : ties.worksAt(el.id), here ? 'Works here' : 'Works at']] as const) {
     // One group for a word however its capitals are written, the first writing shown.
     const byWord = new Map<string, { word: string | null; ends: string[] }>();
-    for (const [end, word] of tiePairs(ties, kind, el.id, here ? 'location' : 'who')) {
+    for (const { id: end, word } of pairs) {
       const key = word === null ? '' : trimAndFold(word);
       const group = byWord.get(key) ?? { word, ends: [] };
       group.ends.push(end);
