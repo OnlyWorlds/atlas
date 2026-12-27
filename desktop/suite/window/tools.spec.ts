@@ -2659,14 +2659,19 @@ test('G9 and G11: a record is three files in the folder, in Atlas at once; one t
   await gameOn(at, 'The Twin');
   await expect.poll(async () => (await wordsOf(game)).at(-1)?.on).toBe(true);
   const twin = filesIn(join(at.home, 'twin'));
-  // this one of a day with no turning point: no Object
+  // this one of a day with no turning point: no Object. And somebody fought in it whom no file of the folder holds
   const drawn = battle(730, { object: null });
   delete (drawn.event as any).objects;
+  drawn.event.characters.push(id(998));
+  drawn.event.x_record.seats[id(998)] = 'General';
   await sleep(APART_MS);
   expect(await recorded(game, drawn, world)).toBe('other');
   expect([filesIn(folder), filesIn(join(at.home, 'twin'))]).toEqual([first, twin]);
   expect(await recorded(game, drawn), 'the control: for the one that is open').toBe('written');
-  expect(threeOf(filesIn(join(at.home, 'twin')), 730)).toEqual([0, 1, 1]);
+  const after = filesIn(join(at.home, 'twin'));
+  expect(threeOf(after, 730)).toEqual([0, 1, 1]);
+  const told = Object.values(after).map((t) => JSON.parse(t)).find((e) => e.id === id(731));
+  expect([told.characters, told.x_record.seats], 'whoever is no more is left out').toEqual([[id(1), id(2)], { [id(1)]: 'General' }]);
   expect(filesIn(folder)).toEqual(first);
 });
 
