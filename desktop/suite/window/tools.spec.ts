@@ -2659,11 +2659,14 @@ test('G9 and G11: a record is three files in the folder, in Atlas at once; one t
   await gameOn(at, 'The Twin');
   await expect.poll(async () => (await wordsOf(game)).at(-1)?.on).toBe(true);
   const twin = filesIn(join(at.home, 'twin'));
+  // this one of a day with no turning point: no Object
+  const drawn = battle(730, { object: null });
+  delete (drawn.event as any).objects;
   await sleep(APART_MS);
-  expect(await recorded(game, battle(730), world)).toBe('other');
+  expect(await recorded(game, drawn, world)).toBe('other');
   expect([filesIn(folder), filesIn(join(at.home, 'twin'))]).toEqual([first, twin]);
-  expect(await recorded(game, battle(730)), 'the control: for the one that is open').toBe('written');
-  expect(threeOf(filesIn(join(at.home, 'twin')), 730)).toEqual([1, 1, 1]);
+  expect(await recorded(game, drawn), 'the control: for the one that is open').toBe('written');
+  expect(threeOf(filesIn(join(at.home, 'twin')), 730)).toEqual([0, 1, 1]);
   expect(filesIn(folder)).toEqual(first);
 });
 

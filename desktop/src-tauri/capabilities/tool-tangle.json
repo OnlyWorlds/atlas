@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "tool-tangle",
-  "description": "Tangle's web view, and no other tool's, reaches one command more than the tools' three: one battle handed to Atlas, whose own door writes it into the open folder as an Object, an Event and a Narrative. It names the world by the value it was given, never by a path, and only while its tab is on.",
+  "description": "Tangle's web view, and no other tool's, reaches one command more than the tools' three: one battle handed to Atlas, whose own door writes it into the open folder as an Object, an Event and a Narrative, or the last two. It names the world by the value it was given, never by a path, and only while its tab is on.",
   "webviews": [
     "tool-tangle"
   ],

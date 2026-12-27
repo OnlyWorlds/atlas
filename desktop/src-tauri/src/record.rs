@@ -1,8 +1,8 @@
 //! A battle's record, out of Tangle's tab into the open folder (`tool_record`). The shell writes nothing: it weighs the
 //! record, holds the pace, hands the text on to Atlas's page once (`__owShell.__record`, bridge/adapter.js) and asks for
 //! the answer by its number. What may be in a record is Atlas's to say (`src/core/record-door.ts`); of it the shell reads
-//! the three ids alone, to know the same record when it is asked for again. The page is told that it is written only once
-//! the folder's own listing holds all three.
+//! the ids alone, to know the same record when it is asked for again. The page is told that it is written only once
+//! the folder's own listing holds all of it.
 
 use crate::folder_world::{list, read, settled, strings_of, Place, Read, World};
 use crate::panel::{Panel, ATLAS};
@@ -25,12 +25,14 @@ const ANSWER: Duration = Duration::from_secs(30);
 
 /// What Atlas's page may answer; anything else is `failed`.
 const OF_ATLAS: [&str; 8] = ["written", "view_only", "other", "none", "gone", "removed", "refused", "failed"];
-/// The folders of the three, in the order they are written.
+/// The folders of its elements, in the order they are written.
 const FOLDERS: [&str; 3] = ["object", "event", "narrative"];
-type Ids = [String; 3];
+/// The id of each; none for the Object of a day with no turning point.
+type Ids = [Option<String>; 3];
 type State = &'static str;
 
-/// A record as the shell reads it: three elements and nothing beside them, each kept as its text.
+/// A record as the shell reads it: three elements and nothing beside them, each kept as its text. The Object may be
+/// null, and is never only missing.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Three<'a> {
@@ -42,7 +44,7 @@ struct Three<'a> {
     narrative: &'a RawValue,
 }
 
-/// The ids of its three elements; none when it is too large or no record.
+/// The ids of its elements; none when it is too large or no record.
 fn ids_of(record: &str) -> Option<Ids> {
     if record.len() > MOST {
         return None;
@@ -52,7 +54,8 @@ fn ids_of(record: &str) -> Option<Ids> {
         let [id] = strings_of(of.get().as_bytes(), ["id"])?;
         id
     };
-    Some([id(three.object)?, id(three.event)?, id(three.narrative)?])
+    let object = if three.object.get() == "null" { None } else { Some(id(three.object)?) };
+    Some([object, Some(id(three.event)?), Some(id(three.narrative)?)])
 }
 
 /// The record that is on its way.
@@ -217,10 +220,10 @@ async fn in_the_folder(app: &AppHandle, open: InAtlas, ids: Ids) -> State {
     looked.await.unwrap_or("failed")
 }
 
-/// Whether the folder's own listing holds these three, each in its type's folder.
+/// Whether the folder's own listing holds these, each in its type's folder.
 fn all_there(w: &World, ids: &Ids) -> bool {
     let Some(listing) = list(w) else { return false };
-    FOLDERS.iter().zip(ids).all(|(of, id)| {
+    FOLDERS.iter().zip(ids).filter_map(|(of, id)| Some((of, id.as_ref()?))).all(|(of, id)| {
         let under = format!("elements/{of}/");
         // a file is named by the end of its id: that one is looked into first
         let end = id.get(id.len().saturating_sub(8)..).unwrap_or(id);
@@ -239,7 +242,7 @@ mod tests {
     use crate::folder_world::tests::Folder;
 
     fn ids(n: usize) -> Ids {
-        ["o", "e", "n"].map(|k| format!("{k}{n}"))
+        ["o", "e", "n"].map(|k| Some(format!("{k}{n}")))
     }
     fn record(ids: &Ids) -> String {
         json!({ "object": { "id": ids[0], "name": "a" }, "event": { "id": ids[1] }, "narrative": { "id": ids[2] } }).to_string()
@@ -248,8 +251,10 @@ mod tests {
     #[test]
     fn a_record_is_three_elements_of_at_most_256_kb() {
         assert_eq!(ids_of(&record(&ids(1))), Some(ids(1)));
+        // a day with no turning point: its Object is null, and never only missing
+        assert_eq!(ids_of(r#"{"object": null, "event":{"id":"b"},"narrative":{"id":"c"}}"#), Some([None, Some("b".into()), Some("c".into())]));
         for no in [
-            "", "null", "[]", "{}", r#"{"object":{"id":"a"},"event":{"id":"b"}}"#, r#"{"object":{"id":"a"},"event":{"id":"b"},"narrative":{"id":"c"},"story":{"id":"d"}}"#,
+            "", "null", "[]", "{}", r#"{"object":{"id":"a"},"event":{"id":"b"}}"#, r#"{"event":{"id":"b"},"narrative":{"id":"c"}}"#, r#"{"object":null,"event":null,"narrative":{"id":"c"}}"#, r#"{"object":{"id":"a"},"event":{"id":"b"},"narrative":{"id":"c"},"story":{"id":"d"}}"#,
             r#"{"object":{"id":"a"},"event":{"id":"b"},"narrative":{"id":3}}"#, r#"{"object":{"id":"a"},"event":{"id":"b"},"narrative":{}}"#, r#"{"object":[],"event":{"id":"b"},"narrative":{"id":"c"}}"#,
             r#"{"object":{"id":"a"},"object":{"id":"z"},"event":{"id":"b"},"narrative":{"id":"c"}}"#,
         ] {
@@ -352,10 +357,13 @@ mod tests {
     fn written_is_what_the_folders_own_listing_says() {
         let d = Folder::new("record");
         let three = ["00000000-0000-4000-8000-00000000000a", "00000000-0000-4000-8000-00000000000b", "00000000-0000-4000-8000-00000000000c"].map(String::from);
-        let there = |d: &Folder| match d.place() {
-            Place::At(w) => all_there(&w, &three),
+        let ids = three.clone().map(Some);
+        let no_object = [None, ids[1].clone(), ids[2].clone()];
+        let holds = |d: &Folder, ids: &Ids| match d.place() {
+            Place::At(w) => all_there(&w, ids),
             _ => false,
         };
+        let there = |d: &Folder| holds(d, &ids);
         let el = |id: &str| json!({ "id": id, "name": "x" }).to_string();
         assert!(!there(&d), "no world");
         d.put("world.json", "{}");
@@ -368,6 +376,9 @@ mod tests {
         assert!(!there(&d));
         // under a name of somebody else's making it is there all the same
         d.put("elements/narrative/my-chronicle.json", el(&three[2]));
-        assert!(there(&d));
+        assert!(there(&d) && holds(&d, &no_object));
+        // with no Object in the record none is looked for, and with one it is
+        std::fs::remove_file(d.at("elements/object/trope--0000000a.json")).unwrap();
+        assert!(!there(&d) && holds(&d, &no_object));
     }
 }

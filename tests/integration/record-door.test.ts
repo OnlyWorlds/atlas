@@ -71,6 +71,13 @@ function battle(ada: string, bram: string, field: string): Battle {
   };
 }
 
+/** The same of a day with no turning point: no trophy was raised. */
+function noTrophy(w: World): Battle {
+  const b = w.battle();
+  delete b.event.objects;
+  return { ...b, object: null as never };
+}
+
 const ask = (b: unknown, world = WORLD) => recordIntoFolder(world, JSON.stringify(b));
 /** Every file of the folder and its bytes, Atlas's own notes among them. */
 const bytes = (root: FakeDirHandle) => Object.fromEntries(root.list().map(p => [p, root.get(p)]));
@@ -151,6 +158,18 @@ describe('a record that is whole', () => {
     expect(await ask(b)).toBe('written');
   });
 
+  it('of a day with no turning point is an Event and a chronicle', async () => {
+    const w = await open();
+    const b = noTrophy(w);
+    expect(await ask(b)).toBe('written');
+    expect(counts(w.root)).toEqual([0, 1, 1]);
+    expect(onDisk(w.root, b.event.id)).not.toHaveProperty('objects');
+    expect(characterRecords(w.ada, getState().data.elements).records.length).toBe(1);
+    const was = bytes(w.root);
+    expect(await ask(b)).toBe('written');
+    expect(bytes(w.root)).toEqual(was);
+  });
+
   it('is written once: asked again, and twice at once', async () => {
     const w = await open();
     const b = w.battle();
@@ -169,7 +188,9 @@ describe('what is not on the list writes nothing', () => {
   const BROKEN: Array<[string, (b: Battle & Rec, w: World) => unknown]> = [
     ['a fourth element', b => { b.story = { ...b.narrative, id: fresh() }; }],
     ['two elements', b => { delete (b as Rec).object; }],
-    ['no Object but null', b => { (b as Rec).object = null; }],
+    ['no Object, and the Event names one', b => { (b as Rec).object = null; }],
+    ['no Object, and it is only missing', b => { delete (b as Rec).object; delete b.event.objects; }],
+    ['no Event but null', b => { (b as Rec).event = null; }],
     ['a list in place of the three', b => [b.object, b.event, b.narrative]],
     ['a Character in the Object\'s place', (b, w) => { b.object = { id: fresh(), name: 'Nobody', supertype: 'Chronicle', subtype: 'Tropaion', location: w.field }; }],
     ['a type of its own', b => { b.event.type = 'character'; }],
@@ -340,6 +361,21 @@ describe('a record that broke off', () => {
       expect(characterRecords(w.bram, getState().data.elements).records.length).toBe(1);
     });
   }
+
+  it('of a day with no turning point, after its first file: gone on with; its Event deleted, not', async () => {
+    const w = await open();
+    const b = noTrophy(w);
+    const full = fullAfter(w.store, 1);
+    expect(await ask(b)).toBe('failed');
+    full.mockRestore();
+    expect(counts(w.root)).toEqual([0, 1, 0]);
+    expect(await ask(b)).toBe('written');
+    expect(counts(w.root)).toEqual([0, 1, 1]);
+    await removeOutside(w.root, 'event');
+    const was = bytes(w.root);
+    expect(await ask(b)).toBe('removed');
+    expect(bytes(w.root)).toEqual(was);
+  });
 
   it('is not whole because its Event is there', async () => {
     const w = await open();

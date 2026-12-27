@@ -1,7 +1,7 @@
 /**
  * The desktop app's door for a battle's record. Tactical Tangle, in its tab, hands one battle to the shell; the shell
  * hands it to this page (`__owShell.setRecord`, desktop/bridge/adapter.js); and it is written into the open world's
- * folder as three elements, an Object, an Event and a Narrative. The store writes them, so a linked world sends them
+ * folder as an Object, an Event and a Narrative, or the last two for a day with no turning point. The store writes them, so a linked world sends them
  * up as any other. The web build has no such door: `main.ts` loads this file in the app's build alone.
  *
  * What comes is another page's word: it is held to a closed list of fields and values (`readRecord`) before the
@@ -24,7 +24,7 @@ import type { Element, ElementType } from './types';
 import { entryIsViewOnly } from './view-only';
 
 /**
- * What became of a record. `written`: all three lie in the folder. `other`: another world is open than the one it was
+ * What became of a record. `written`: all of it lies in the folder. `other`: another world is open than the one it was
  * handed for. `none`: no folder world is open. `gone`: the folder cannot be reached. `removed`: a part of it was there
  * and has been taken away. `refused`: it is not on the list, so asking again changes nothing. `failed`: not now.
  */
@@ -59,7 +59,7 @@ const NAME = text(1_000, 1);
 const SHORT = text(1_000);
 /** The whole record is 256 KB at most, by the shell's own count. */
 const LONG = text(256 * 1024);
-/** The three's own ids. */
+/** The record's own ids. */
 const UUID = both(text(36, 36), v => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v as string));
 /** An id of the folder's: whatever its writer chose, it is only ever looked for. */
 const LINK = text(200, 1);
@@ -83,8 +83,7 @@ const EVENT = fields({
     { tool: word('tangle'), played_at: text(40, 1), version: SHORT, seed: text(40, 1) },
     { outcome: text(24, 1), seats: v => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every(SHORT) },
   ),
-  objects: list(UUID, 1, 1),
-}, { characters: both(list(LINK, 10_000), once), locations: list(LINK, 1) });
+}, { objects: list(UUID, 1, 1), characters: both(list(LINK, 10_000), once), locations: list(LINK, 1) });
 
 const NARRATIVE = fields({
   id: UUID, name: NAME, description: LONG, story: LONG,
@@ -92,7 +91,8 @@ const NARRATIVE = fields({
   events: list(UUID, 1, 1),
 });
 
-const RECORD = fields({ object: OBJECT, event: EVENT, narrative: NARRATIVE });
+/** A day with no turning point raised no trophy: its Object is null, and never only missing. */
+const RECORD = fields({ object: v => v === null || OBJECT(v), event: EVENT, narrative: NARRATIVE });
 
 interface Part {
   type: ElementType;
@@ -103,19 +103,19 @@ interface Part {
   is(there: Rec): 'this' | 'unmarked' | 'another';
 }
 
-/** The three as they are to be written, in the order they are: each names only what comes before it. Null: not on the list. */
+/** Its elements as they are to be written, in the order they are: each names only what comes before it. Null: not on the list. */
 export function readRecord(json: string): Part[] | null {
   let said: unknown;
   try { said = JSON.parse(json); } catch { return null; }
   if (!RECORD(said)) return null;
-  const { object, event, narrative } = said as { object: Rec; event: Rec; narrative: Rec };
+  const { object, event, narrative } = said as { object: Rec | null; event: Rec; narrative: Rec };
   const characters = (event.characters ?? []) as string[];
   const [field] = (event.locations ?? []) as string[];
   const mark = event.x_record as { seats?: Rec };
-  if (new Set([object.id, event.id, narrative.id]).size !== 3) return null;
-  if ((event.objects as string[])[0] !== object.id || (narrative.events as string[])[0] !== event.id) return null;
+  if (new Set([object?.id, event.id, narrative.id]).size !== 3) return null;
+  if ((event.objects as string[] | undefined)?.[0] !== object?.id || (narrative.events as string[])[0] !== event.id) return null;
   // one battle, one field
-  if (field !== undefined && object.location !== undefined && field !== object.location) return null;
+  if (field !== undefined && object?.location !== undefined && field !== object.location) return null;
   const named = new Set(characters);
   if (!Object.keys(mark.seats ?? {}).every(id => named.has(id))) return null;
   // and as those read them who will: Records on a Character's page, and the battle's card
@@ -123,8 +123,11 @@ export function readRecord(json: string): Part[] | null {
 
   const at = (id: unknown): Part['links'] => (typeof id === 'string' ? [{ type: 'location', id }] : []);
   const seed = (e: Rec) => (e.x_tangle_battle as Rec | null | undefined)?.seed;
+  const trophy: Part[] = object
+    ? [{ type: 'object', body: object as unknown as Element, links: at(object.location), is: e => (e.x_tangle_trope ? 'this' : 'unmarked') }]
+    : [];
   return [
-    { type: 'object', body: object as unknown as Element, links: at(object.location), is: e => (e.x_tangle_trope ? 'this' : 'unmarked') },
+    ...trophy,
     {
       type: 'event', body: event as unknown as Element,
       links: [...characters.map(id => ({ type: 'character' as const, id })), ...at(field)],
@@ -182,7 +185,7 @@ async function record(world: string, json: string): Promise<RecordState> {
   if (are.includes('another')) return 'refused';
   if (are.includes('unmarked')) return 'removed';
   // Only a beginning is gone on with. A delete that waits for the server would go up after the new file did, and
-  // take it away there; and a later one of the three without an earlier says that the earlier was here.
+  // take it away there; and a later one without an earlier says that the earlier was here.
   const deleted = new Set((await store.listTombstonesSince(null)).map(t => t.id));
   if (parts.some(p => deleted.has(p.body.id))) return 'removed';
   const from = are.indexOf('missing');

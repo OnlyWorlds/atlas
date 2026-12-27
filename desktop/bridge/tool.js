@@ -107,7 +107,7 @@
   // ---- a battle's record into the folder, for Tangle alone ----
   // written here by the shell, which refuses this command too to every other tool
   const RECORDS = '__OW_TOOL_RECORDS__' === 'yes';
-  /** `world` as `world()` gave it, `what` as `{ object, event, narrative }`: a promise of `{ state }`, never rejected.
+  /** `world` as `world()` gave it, `what` as `{ object, event, narrative }`, `object` null for a day with no turning point: a promise of `{ state }`, never rejected.
    *  It goes as one text, so the shell can weigh it before anything of it is read. */
   const record = async (world, what) => {
     let text;
