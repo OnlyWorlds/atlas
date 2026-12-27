@@ -498,6 +498,12 @@ test('pictures of Tangle in its tab as a person sees it, at the window\'s usual 
   await expect(page.locator('.am-record-done')).toContainText('Recorded in', { timeout: 40_000 });
   await page.locator('.am-record-done').scrollIntoViewIfNeeded();
   await both('recorded', () => page.locator('.am-record-done').scrollIntoViewIfNeeded());
+  // three new files, each listed once: the service reads a new file twice, and the panel says so in one line
+  const lines = at.w.chrome.locator('.re .s');
+  const said = (await lines.allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+  console.log(`the panel's lines after the battle was recorded: ${JSON.stringify(said)}`);
+  expect(said.filter((t) => / added$/.test(t)).length, 'an Event, its chronicle, and a trophy where the day had a turning point').toBeGreaterThanOrEqual(2);
+  expect(said.filter((t) => / changed$/.test(t))).toEqual([]);
   await pageOf(at.w.atlas, world, ADA);
   await at.press('atlas');
   await expect.poll(() => tabOf(at)).toBe('atlas');
