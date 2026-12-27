@@ -2670,7 +2670,7 @@ test('G9 and G11: a record is three files in the folder, in Atlas at once; one t
   expect(filesIn(folder)).toEqual(first);
 });
 
-test('a record Atlas is long about: the wait ends after 30 s, the same one joins it, another is too soon; and what the folder does not hold is not written', async () => {
+test('a record Atlas is long about: the wait ends after 30 s, the same one joins it, another waits at once; and what the folder does not hold is not written', async () => {
   const at = await start('record-waits', { salt: (f) => writeWorld(f, 'w-salt', 'Saltmere Isles') }, WITH_GAME);
   await at.open('salt');
   const game = await gameOn(at);
@@ -2683,7 +2683,10 @@ test('a record Atlas is long about: the wait ends after 30 s, the same one joins
   const from = Date.now();
   const first = recorded(game, battle(700));
   await sleep(11_000);
-  expect(await recorded(game, battle(710)), 'another one, its ten seconds over').toBe('too_soon');
+  const other = Date.now();
+  expect(await recorded(game, battle(710)), 'another one, its ten seconds over').toBe('waiting');
+  expect(Date.now() - other, 'told so at once').toBeLessThan(5_000);
+  expect(await at.w.atlas.evaluate(() => (window as any).asked), 'and Atlas has not heard of it').toBe(1);
   expect(await first).toBe('waiting');
   const took = Date.now() - from;
   console.log(`waiting was said after ${took} ms`);

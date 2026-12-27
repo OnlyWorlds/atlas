@@ -3,8 +3,9 @@
  * in-memory file system. Whatever is not on its list writes nothing, the folder's bytes compared before and after;
  * what is on it is three files, each written once, however often it is asked for and wherever it broke off.
  */
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeDirHandle, setFakeFsJitter } from '../fixtures/fake-fs';
+import { FakeDirHandle, setFakeFsJitter, type FakeFileHandle } from '../fixtures/fake-fs';
 import { FakeOwApiClient } from '../fixtures/fake-ow-client';
 import { recordIntoFolder } from '../../src/core/record-door';
 import { characterRecords } from '../../src/core/records';
@@ -19,6 +20,10 @@ import { setPin } from '../../src/registry/registry';
 import { attachSyncEngine, detachSyncEngine, getCurrentSyncEngine } from '../../src/sync/sync-attach';
 import { SyncEngine } from '../../src/sync/sync-engine';
 
+/** The open world's folder, as the app's own keeping of folders gives it again. */
+let kept: FakeDirHandle | undefined;
+vi.mock('../../src/store/handle-vault', async (real) => ({ ...(await real<object>()), loadHandle: async () => kept }));
+
 const WORLD = 'entry-1';
 let t = 0;
 const clock = () => new Date(Date.UTC(2026, 5, 1, 0, 0, t++)).toISOString();
@@ -32,7 +37,7 @@ interface World { root: FakeDirHandle; store: FsFolderStore; ada: string; bram: 
 
 /** A folder world with two Characters and a Location, open. */
 async function open(entry: Partial<WorldRegistryEntry> & Rec = {}): Promise<World> {
-  const root = new FakeDirHandle('w');
+  const root = kept = new FakeDirHandle('w');
   root.put('world.json', JSON.stringify({ id: 'w1', name: 'Saltmere' }));
   const store = new FsFolderStore({ clock, tabId: 'test', disableHeartbeat: true, forceTakeLock: true });
   await store.open(root as unknown as FileSystemDirectoryHandle);
@@ -183,6 +188,34 @@ describe('a record that is whole', () => {
   });
 });
 
+/**
+ * Three records as the game itself prints them (its release 1.15.0's builders), copied whole into
+ * `tests/fixtures/tangle-records/`: a day that was won, one with no turning point, one with nobody of the world in it.
+ * They hold the two lists together: a field the game adds, or a line this door draws tighter, is red here.
+ */
+describe('a record as the game prints it', () => {
+  const PEOPLE = [1, 2, 3].map(i => `22222222-2222-4222-8222-00000000000${i}`);
+  const FIELD = '22222222-2222-4222-8222-000000000020';
+  it.each([['won', [1, 1, 1], 'won'], ['no-trope', [0, 1, 1], null], ['nobody', [1, 1, 1], undefined]] as const)('%s', async (name, files, outcome) => {
+    const w = await open();
+    for (const id of PEOPLE) await w.store.createElement('character', { id, name: `Of the world ${id.slice(-1)}` });
+    await w.store.createElement('location', { id: FIELD, name: 'The field' });
+    const text = readFileSync(`tests/fixtures/tangle-records/${name}.json`, 'utf8');
+    const b = JSON.parse(text) as Battle;
+    expect(await recordIntoFolder(WORLD, text)).toBe('written');
+    expect(counts(w.root)).toEqual(files);
+    for (const k of TYPES) {
+      if (b[k] === null) continue;
+      const { created_at: _c, local_updated_at: _l, type: _t, ...said } = onDisk(w.root, b[k].id);
+      expect(said).toEqual(b[k]);
+    }
+    const { records } = characterRecords(PEOPLE[0], getState().data.elements);
+    expect(records.map(r => [r.event.id, r.outcome, r.seat])).toEqual(outcome === undefined ? [] : [[b.event.id, outcome, 'General']]);
+    expect(await recordIntoFolder(WORLD, text)).toBe('written');
+    expect(counts(w.root)).toEqual(files);
+  });
+});
+
 describe('what is not on the list writes nothing', () => {
   /** Each a way to break one line; the last word is why. */
   const BROKEN: Array<[string, (b: Battle & Rec, w: World) => unknown]> = [
@@ -234,8 +267,6 @@ describe('what is not on the list writes nothing', () => {
     ['two fields', (b, w) => { b.event.locations = [w.field, w.field]; }],
     ['another field on the Object', (b, w) => { b.object.location = w.ada; }],
     ['a person twice', (b, w) => { b.event.characters = [w.ada, w.ada, w.bram]; }],
-    ['a link to nothing', b => { b.event.characters.push(fresh()); }],
-    ['a field that is nothing', b => { b.object.location = b.event.locations[0] = fresh(); }],
     ['a link of the wrong type', (b, w) => { b.event.characters.push(w.field); }],
     ['a field that is a person', (b, w) => { b.object.location = b.event.locations[0] = w.ada; }],
   ];
@@ -287,6 +318,92 @@ describe('what is not on the list writes nothing', () => {
   });
 });
 
+describe('a link to somebody who is no more', () => {
+  it('is left out with their seat, and the rest is written', async () => {
+    const w = await open();
+    const b = w.battle();
+    const nobody = fresh();
+    b.event.characters.push(nobody);
+    b.event.x_record.seats[nobody] = 'General';
+    await w.store.deleteElement(w.ada);
+    expect(await ask(b)).toBe('written');
+    const event = onDisk(w.root, b.event.id);
+    expect(event.characters).toEqual([w.bram]);
+    expect(event.x_record).toEqual({ ...b.event.x_record, seats: { [w.bram]: 'Rear officer, First Block' } });
+    expect([event.locations, onDisk(w.root, b.object.id).location]).toEqual([[w.field], w.field]);
+    expect(await ask(b), 'and again, asked for as it was').toBe('written');
+  });
+
+  it('the field, and everybody: no link and no seat is left, and no empty one', async () => {
+    const w = await open();
+    const b = w.battle();
+    for (const id of [w.ada, w.bram, w.field]) await w.store.deleteElement(id);
+    expect(await ask(b)).toBe('written');
+    const event = onDisk(w.root, b.event.id);
+    for (const f of ['characters', 'locations']) expect(event).not.toHaveProperty(f);
+    expect(event.x_record).not.toHaveProperty('seats');
+    expect(event.objects).toEqual([b.object.id]);
+    expect(onDisk(w.root, b.object.id)).not.toHaveProperty('location');
+  });
+
+  /** Ada's file under another name, by another program that still holds it. */
+  function movedAndHeld(w: World) {
+    const path = pathsOf(w.root, 'character').find(p => JSON.parse(w.root.get(p)!).id === w.ada)!;
+    const dir = (w.root.children.get('elements') as FakeDirHandle).children.get('character') as FakeDirHandle;
+    const text = w.root.get(path)!;
+    dir.children.delete(path.split('/')[2]);
+    w.root.put('elements/character/moved.json', text);
+    const file = dir.children.get('moved.json') as FakeFileHandle;
+    const read = file.getFile.bind(file);
+    // as the app's bridge has it: its size is known, its bytes are refused
+    file.getFile = async () => Object.assign(await read(), { text: async () => { throw new DOMException('held', 'NotReadableError'); } });
+    return () => { file.getFile = read; };
+  }
+
+  it('is not taken for that when a file of theirs is held for a moment: nothing is written, and then with the link', async () => {
+    const w = await open();
+    const letGo = movedAndHeld(w);
+    const b = w.battle();
+    const was = bytes(w.root);
+    expect(await ask(b)).toBe('failed');
+    expect(await w.store.getElement(w.ada), 'the store took her for gone').toBeNull();
+    expect(bytes(w.root)).toEqual(was);
+    letGo();
+    expect(await ask(b)).toBe('written');
+    expect(onDisk(w.root, b.event.id).characters).toEqual([w.ada, w.bram]);
+  });
+
+  it('nor when a file of that type is damaged; one of another type is no matter', async () => {
+    const w = await open();
+    await w.store.deleteElement(w.ada);
+    w.root.put('elements/event/damaged.json', '<<<<<<< HEAD');
+    const b = w.battle();
+    w.root.put('elements/character/damaged.json', '<<<<<<< HEAD');
+    const was = bytes(w.root);
+    expect(await ask(b)).toBe('failed');
+    expect(bytes(w.root)).toEqual(was);
+    ((w.root.children.get('elements') as FakeDirHandle).children.get('character') as FakeDirHandle).children.delete('damaged.json');
+    expect(await ask(b)).toBe('written');
+  });
+
+  it('nor when the folder of that type cannot be listed, or the world\'s folder cannot be had again', async () => {
+    const w = await open();
+    await w.store.deleteElement(w.ada);
+    const dir = (w.root.children.get('elements') as FakeDirHandle).children.get('character') as FakeDirHandle;
+    const values = dir.values;
+    const real = w.store.rescanDisk.bind(w.store);
+    // after the store's own look, which would stop at it
+    vi.spyOn(w.store, 'rescanDisk').mockImplementation(async o => { const r = await real(o); dir.values = () => { throw new DOMException('no', 'NotReadableError'); }; return r; });
+    expect(await ask(w.battle())).toBe('failed');
+    dir.values = values;
+    vi.restoreAllMocks();
+    kept = undefined;
+    expect(await ask(w.battle())).toBe('failed');
+    kept = w.root;
+    expect(await ask(w.battle())).toBe('written');
+  });
+});
+
 describe('where it cannot be written', () => {
   const nothing = async (w: World, state: string, world = WORLD) => {
     const was = bytes(w.root);
@@ -305,11 +422,17 @@ describe('where it cannot be written', () => {
     await nothing(await open({ state: 'api-linked', api: { world_id: 'x', api_key: 'k', read_only: true } }), 'view_only');
     await nothing(await open({ copy_of: { world_id: 'x' } }), 'view_only');
   });
-  it('a world that is still being read, or being moved', async () => {
+  it('a world that is still being read, or being moved; a pin or a zone in somebody\'s hand', async () => {
     const w = await open();
     patchSlice('data', { loading: true } as never);
-    await nothing(w, 'failed');
+    await nothing(w, 'busy');
     patchSlice('data', { loading: false } as never);
+    patchSlice('ui', { pinPlacement: { elementId: w.ada } } as never);
+    await nothing(w, 'busy');
+    patchSlice('ui', { pinPlacement: null } as never);
+    document.body.innerHTML = '<div data-zone-draft-overlay></div>';
+    await nothing(w, 'busy');
+    document.body.innerHTML = '';
     (w.store as unknown as { moving: boolean }).moving = true;
     await nothing(w, 'failed');
   });

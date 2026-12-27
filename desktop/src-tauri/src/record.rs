@@ -23,7 +23,8 @@ const IN_ONE_RUN: usize = 30;
 /// How long an asking waits. Counted here: a hidden page's timers are slowed.
 const ANSWER: Duration = Duration::from_secs(30);
 
-/// What Atlas's page may answer; anything else is `failed`.
+/// What Atlas's page may answer; anything else is `failed`. `busy` (a pin or a zone in the person's hand) ends the
+/// asking too, and is told as `waiting`: nothing is wrong, and the same press again goes on with it.
 const OF_ATLAS: [&str; 8] = ["written", "view_only", "other", "none", "gone", "removed", "refused", "failed"];
 /// The folders of its elements, in the order they are written.
 const FOLDERS: [&str; 3] = ["object", "event", "narrative"];
@@ -89,13 +90,14 @@ impl Core {
     fn joins(&self, world: &str, ids: &Ids) -> Option<watch::Receiver<Option<State>>> {
         self.running.as_ref().filter(|r| r.world == world && r.ids == *ids).map(|r| r.said.clone())
     }
-    /// One at a time. The same ids asked again are never counted.
+    /// One at a time: another waits, as long as the one before it takes, and is not counted yet. The same ids asked
+    /// again are never counted.
     fn begin(&mut self, world: &str, ids: &Ids, now: Instant) -> Begun {
         if let Some(said) = self.joins(world, ids) {
             return Begun::Joins(said);
         }
         if self.running.is_some() {
-            return Begun::Not("too_soon");
+            return Begun::Not("waiting");
         }
         let mut counted = None;
         if !self.known.contains(ids) {
@@ -133,7 +135,7 @@ fn core(app: &AppHandle) -> MutexGuard<'_, Core> {
 }
 
 /// A record asked for from Tangle's page: what became of it, or `waiting` when nobody knows yet. It then goes on, and
-/// the same one asked again joins it.
+/// the same one asked again joins it; another one asked meanwhile is `waiting` at once.
 pub async fn asked(app: &AppHandle, world: String, record: String) -> State {
     let Some(ids) = ids_of(&record) else { return "refused" };
     let joined = core(app).joins(&world, &ids);
@@ -203,7 +205,11 @@ async fn of_atlas(app: &AppHandle, n: u64, entry: &str, record: String) -> State
 /// The answer as the page's JSON says it; none while it waits, or when it is no word of the page's at all.
 fn state_of(said: &str) -> Option<State> {
     let said = said.strip_prefix('"')?.strip_suffix('"')?;
-    (said != "waiting").then(|| OF_ATLAS.iter().copied().find(|s| *s == said).unwrap_or("failed"))
+    match said {
+        "waiting" => None,
+        "busy" => Some("waiting"),
+        _ => Some(OF_ATLAS.iter().copied().find(|s| *s == said).unwrap_or("failed")),
+    }
 }
 
 /// Atlas says that it is written: whether the disk says so too. Asked of the folder it was for, whatever is open by now.
@@ -319,8 +325,11 @@ mod tests {
         let Begun::Joins(said) = c.begin("w", &ids(1), from) else { panic!("the same joins") };
         assert!(c.joins("w", &ids(1)).is_some() && c.joins("w", &ids(2)).is_none() && c.joins("v", &ids(1)).is_none());
         // another one, long after, and the same for another world: not beside it
-        assert!(matches!(c.begin("w", &ids(2), from + APART * 9), Begun::Not("too_soon")));
-        assert!(matches!(c.begin("v", &ids(1), from), Begun::Not("too_soon")));
+        assert!(matches!(c.begin("w", &ids(2), from + APART * 9), Begun::Not("waiting")));
+        assert!(matches!(c.begin("v", &ids(1), from), Begun::Not("waiting")));
+        // within the ten seconds too: that it waits is the truer word
+        assert!(matches!(c.begin("w", &ids(2), from), Begun::Not("waiting")));
+        assert_eq!(c.known, [ids(1)], "and it is not counted");
         c.ended("written");
         tell.send(Some("written")).unwrap();
         assert_eq!(*said.borrow(), Some("written"));
@@ -348,6 +357,8 @@ mod tests {
         for s in OF_ATLAS {
             assert_eq!(state_of(&format!("\"{s}\"")), Some(s));
         }
+        // a pin in somebody's hand: the asking is over, and the person is told to press again
+        assert_eq!(state_of("\"busy\""), Some("waiting"));
         for other in ["\"unknown\"", "\"too_soon\"", "\"Written\"", "\"\""] {
             assert_eq!(state_of(other), Some("failed"), "{other}");
         }

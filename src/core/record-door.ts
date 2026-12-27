@@ -13,10 +13,13 @@ import { recordMarkOf } from '@onlyworlds/sdk';
 import { battleOutcomeLine } from '../middle/tangle-cards';
 import { FolderAwayError } from '../store/folder-store';
 import type { FsFolderStore } from '../store/folder-store-fs';
-import { isUnreachableError } from '../store/fs-utils';
+import { elementDirSegmentsIn, isUnreachableError, tryGetDir } from '../store/fs-utils';
+import { loadHandle } from '../store/handle-vault';
+import { parseBounded } from '../store/json-depth';
 import { refreshElementsAfterWrite } from '../sync/sync-attach';
 import { getActiveStore } from './active-store';
 import { isAtlasOnlyStorage } from './browser-worlds';
+import { ELEMENTS_DIR } from './constants';
 import { onLeaveWorld } from './leave-flush';
 import { rescanNow } from './live-folder';
 import { getState } from './state';
@@ -26,9 +29,10 @@ import { entryIsViewOnly } from './view-only';
 /**
  * What became of a record. `written`: all of it lies in the folder. `other`: another world is open than the one it was
  * handed for. `none`: no folder world is open. `gone`: the folder cannot be reached. `removed`: a part of it was there
- * and has been taken away. `refused`: it is not on the list, so asking again changes nothing. `failed`: not now.
+ * and has been taken away. `refused`: it is not on the list, so asking again changes nothing. `busy`: a pin or a zone
+ * is in the person's hand, or the world is still being read. `failed`: not now.
  */
-export type RecordState = 'written' | 'view_only' | 'other' | 'none' | 'gone' | 'removed' | 'refused' | 'failed';
+export type RecordState = 'written' | 'view_only' | 'other' | 'none' | 'gone' | 'removed' | 'refused' | 'busy' | 'failed';
 
 // ---- the list ----
 
@@ -177,7 +181,7 @@ async function record(world: string, json: string): Promise<RecordState> {
   const { skipped } = await rescanNow({ force: true });
   const now = storeOf(world);
   if (now !== store) return typeof now === 'string' ? now : 'failed';
-  if (skipped) return 'failed';
+  if (skipped) return skipped === 'busy' ? 'busy' : 'failed';
 
   const there: Array<Element | null> = [];
   for (const p of parts) there.push(await store.getElement(p.body.id));
@@ -192,16 +196,65 @@ async function record(world: string, json: string): Promise<RecordState> {
   if (from < 0) return 'written';
   if (are.slice(from).includes('this')) return 'removed';
 
+  // Whoever is no more is left out, and the rest is written; what a link names must else be of the link's own type.
   const left = parts.slice(from);
+  const nobody = new Map<ElementType, Set<string>>();
   for (const { type, id } of left.flatMap(p => p.links)) {
-    if ((await store.getElement(id))?.type !== type) return 'refused';
+    const to = await store.getElement(id);
+    if (to === null) nobody.set(type, (nobody.get(type) ?? new Set()).add(id));
+    else if (to.type !== type) return 'refused';
   }
+  for (const [type, ids] of nobody) if (!(await areGone(type, ids))) return 'failed';
+  const gone = new Set([...nobody.values()].flatMap(ids => [...ids]));
 
-  const writing = write(store, left);
+  const writing = write(store, left.map(p => ({ ...p, body: without(p.body, gone) })));
   // a close, a reload and a switch to another world wait until the last file is there
   const done = onLeaveWorld(() => writing.catch(() => {}));
   try { await writing; } finally { done(); }
   return 'written';
+}
+
+/**
+ * Whether none of these ids is an element of the type's folder: each of its files is read here and now. The store
+ * cannot say so: it passes over a file that another program holds, and does not always know that it did. False when one
+ * of the files or the folder cannot be read, since it may be the one, so nobody loses a link to a file held for a moment.
+ */
+async function areGone(type: ElementType, ids: ReadonlySet<string>): Promise<boolean> {
+  const { active, registry } = getState();
+  const key = registry.worlds.find(w => w.id === active?.worldId)?.folder?.handle_key;
+  const root = key ? await loadHandle(key) : undefined;
+  if (!root) return false;
+  try {
+    const dir = await tryGetDir(root, elementDirSegmentsIn(ELEMENTS_DIR, type));
+    if (!dir) return true;
+    const files: FileSystemFileHandle[] = [];
+    for await (const e of (dir as unknown as { values(): AsyncIterable<FileSystemHandle> }).values()) {
+      if (e.kind === 'file' && e.name.endsWith('.json')) files.push(e as FileSystemFileHandle);
+    }
+    const read = await Promise.all(files.map(async f => parseBounded<{ id?: unknown } | null>(await (await f.getFile()).text())?.id));
+    return read.every(id => typeof id === 'string' && !ids.has(id));
+  } catch (err) {
+    if (isUnreachableError(err)) throw err;
+    return false;
+  }
+}
+
+/** An element without its links to these: the Object's field, the Event's people and field, and each one's seat. */
+function without(body: Element, gone: ReadonlySet<string>): Element {
+  if (gone.size === 0) return body;
+  const out: Rec = { ...body };
+  if (typeof out.location === 'string' && gone.has(out.location)) delete out.location;
+  for (const f of ['characters', 'locations']) {
+    if (!Array.isArray(out[f])) continue;
+    const kept = (out[f] as string[]).filter(id => !gone.has(id));
+    if (kept.length > 0) out[f] = kept; else delete out[f];
+  }
+  const { seats, ...mark } = (out.x_record ?? {}) as { seats?: Rec };
+  if (seats) {
+    const kept = Object.entries(seats).filter(([id]) => !gone.has(id));
+    out.x_record = { ...mark, ...(kept.length > 0 ? { seats: Object.fromEntries(kept) } : {}) };
+  }
+  return out as unknown as Element;
 }
 
 /** Each part once. Then the lists on the page and the round to the server hear of them, all together. */
