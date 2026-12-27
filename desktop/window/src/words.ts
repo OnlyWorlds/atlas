@@ -196,8 +196,6 @@ export const TYPES: Record<string, string> = {
   trait: 'traits', title: 'titles', language: 'languages', law: 'laws', event: 'events', narrative: 'narratives',
   phenomenon: 'phenomena', relation: 'relations', map: 'maps', pin: 'pins', marker: 'markers', zone: 'zones',
 };
-/** The singular for "a <type>" takes "an" for these (§8.5). */
-export const AN = new Set(['object', 'event', 'institution', 'ability']);
 
 /** A kind inside a sentence is always lower case; a type that is none of the 22 is the type as sent. */
 export function plural(type: unknown): string {

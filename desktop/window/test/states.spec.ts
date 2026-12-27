@@ -56,13 +56,30 @@ test('s2: a world open, nothing attached, changes today', async ({ page }) => {
   expect(await page.title()).toBe('Moppetopia · OnlyWorlds');
 });
 
+test('s2: what happened today stands above what could be connected, and a new file is one line', async ({ page }) => {
+  const day = 'The Day Olympiodoros Fell';
+  const lines = [
+    change('Puddleby Mill', 'location', 'changed', at(12, 41)),
+    // a new file: read with the whole folder, then once more when it has settled
+    change('A new Event', 'event', 'new', at(12, 50, 0), 'event/day.json'), change(day, 'event', 'changed', at(12, 50, 1), 'event/day.json'),
+    // and one that somebody did change, a while after it came
+    change('Ada Vane', 'character', 'new', at(12, 51, 0)), change('Ada Vane', 'character', 'changed', at(12, 52, 0)),
+  ];
+  await open(page, state(), lines);
+  await has(page, ['Changes today', `${day} added`, 'Ada Vane added', 'Ada Vane changed', 'Puddleby Mill changed']);
+  await hasNot(page, [`${day} changed`, 'A new Event']);
+  const top = (text: string) => page.getByText(text, { exact: true }).first().evaluate((e) => e.getBoundingClientRect().top);
+  expect(await top('Changes today')).toBeLessThan(await top('Your AI'));
+  expect(await page.locator('[data-a="line"]').count()).toBe(4);
+});
+
 test('s3: one AI attached, idle, its lines opened', async ({ page }) => {
   const { lines, a } = idle();
   lines.push(change('The Lower Moppet', 'map', 'new', at(17, 5, 1)));
   await open(page, state({ attachments: [a], always: ALWAYS }), lines);
   await has(page, ['Attached · last read 14:02 · listed characters', 'Read', 'Write later', 'What touched this world', 'All', 'Reads', 'Changes', 'Problems', 'Today',
     'Claude Code listed characters', 'Claude Code read Bramble Thorne', 'Claude Code searched for “mill”', 'Claude Code asked about this world', 'Claude Code listed the worlds',
-    'Claude Code read the element types', 'Claude Code connected', 'The Lower Moppet is new, a map', 'Allowed always:', 'Reset', 'Claude Code Attached']);
+    'Claude Code read the element types', 'Claude Code connected', 'The Lower Moppet added', 'Allowed always:', 'Reset', 'Claude Code Attached']);
   // the list's line opened: Tool, World, Answered, Names (at most ten, then and <n> more)
   await page.locator('[data-a="line"]', { hasText: 'listed characters' }).click();
   await has(page, ['Tool:', 'list_elements', 'World:', 'Moppetopia', 'Answered:', '14:02 · 24 characters', 'Names:', 'Bramble Thorne, Old Moss, Pip Tallow', 'and 14 more']);
@@ -261,8 +278,8 @@ test('s22: changes, a file removed, groups of several', async ({ page }) => {
   for (let i = 0; i < 6; i++) lines.push(change('C' + i, 'character', 'changed', at(14, 25, 0, i % 2)));
   lines.push(change('Hollin Wood', 'location', 'removed', at(14, 28), 'location/Hollin Wood.json'));
   await open(page, state({ attachments: [a], always: ALWAYS }), lines);
-  await has(page, ['Hollin Wood was removed', '6 characters changed', '3 locations are new', '2 characters were removed']);
-  await page.locator('[data-a="line"]', { hasText: 'Hollin Wood was removed' }).click();
+  await has(page, ['Hollin Wood removed', '6 characters changed', '3 locations added', '2 characters removed']);
+  await page.locator('[data-a="line"]', { hasText: 'Hollin Wood removed' }).click();
   await has(page, ['File:', 'location/Hollin Wood.json', 'Who:', 'the file does not say']);
   await page.locator('[data-a="filter"][data-v="change"]').click();
   await has(page, ['Changes 4']);

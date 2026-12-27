@@ -3,7 +3,7 @@
  * (§2g.4) and a problem's sentence (§2g.5). Pure: a line in, parts of text out.
  */
 
-import { AN, SAY, fill, hhmm, num, plural, singular, type Part } from './words';
+import { SAY, fill, hhmm, num, plural, singular, type Part } from './words';
 import type { Line, W } from './types';
 
 const SCHEMA_TOOLS = new Set(['list_element_types', 'get_element_schema', 'search_schema']);
@@ -93,11 +93,8 @@ function elementName(l: Line): string {
 /** A change line's sentence. */
 function changeParts(l: Line): Part[] {
   const name: Part = { b: [{ v: elementName(l) }] };
-  if (l.what === 'new') {
-    const t = singular(l.element?.type);
-    return [name, ` is new, ${AN.has(t) ? 'an' : 'a'} `, { v: t }];
-  }
-  if (l.what === 'removed') return [name, ' was removed'];
+  if (l.what === 'new') return [name, ' added'];
+  if (l.what === 'removed') return [name, ' removed'];
   return [name, ' changed'];
 }
 
@@ -146,6 +143,32 @@ export interface Shown {
 }
 
 /**
+ * A file that came and settled is one line. A new file makes the service read the whole folder, and its line says it is
+ * new; a moment later the same file settles, is read once more, and a second line says "changed". Within five seconds
+ * the two are one happening: the first line stands, with the name the file has by then. Newest first, as drawn.
+ */
+const ECHO_MS = 5000;
+export function withoutEchoes(lines: Line[]): Line[] {
+  const came = new Map<string, Line>();
+  const echo = new Set<number>();
+  const now = new Map<number, Line>();
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i];
+    if (l.kind !== 'change' || !l.path) continue;
+    const of = `${l.world ?? ''} ${l.path}`;
+    if (l.what === 'new') came.set(of, l);
+    else if (l.what === 'removed') came.delete(of);
+    else {
+      const first = came.get(of);
+      if (!first || Date.parse(l.at) - Date.parse(first.at) > ECHO_MS) continue;
+      echo.add(l.n);
+      now.set(first.n, { ...first, element: l.element });
+    }
+  }
+  return echo.size ? lines.filter((l) => !echo.has(l.n)).map((l) => now.get(l.n) ?? l) : lines;
+}
+
+/**
  * §7.7: a group starts at a change line and takes the change lines that follow it in the record
  * (consecutive, newest first as drawn) with the same type and `what`, while each is within two
  * seconds of the group's first. It is known by its first line's number (the oldest), so it stays
@@ -177,13 +200,13 @@ function sameGroup(first: Line, l: Line): boolean {
   return Math.abs(b - a) <= 2000;
 }
 
-/** A group's sentence: `<n> <plural> changed`, `… are new`, `… were removed`. */
+/** A group's sentence: `<n> <plural> added`, `… changed`, `… removed`. */
 export function groupParts(g: Line[]): Part[] {
   const first = g[0];
   const n = g.length;
   const head: Part = { b: [num(n) + ' ', { v: plural(first.element?.type) }] };
-  if (first.what === 'new') return [head, ' are new'];
-  if (first.what === 'removed') return [head, ' were removed'];
+  if (first.what === 'new') return [head, ' added'];
+  if (first.what === 'removed') return [head, ' removed'];
   return [head, ' changed'];
 }
 

@@ -6,7 +6,7 @@
 
 import { h, s, type VNode } from './vdom';
 import { APPS, KNOWN_SHOWN, SAY, cut80, dayOf, fill, hhmm, joinNames, num, shown, textOf, type Part } from './words';
-import { answeredParts, changeParts, clientOf, connectionTail, group, groupParts, namesParts, problemParts, readTail, readWhat, worldName, FILE_REASONS, type Shown } from './lines';
+import { answeredParts, changeParts, clientOf, connectionTail, group, groupParts, namesParts, problemParts, readTail, readWhat, worldName, FILE_REASONS, type Shown, withoutEchoes } from './lines';
 import type { Store } from './store';
 import type { A, AWorld, Line, Look, Q, W } from './types';
 
@@ -450,7 +450,7 @@ export function recordOf(store: Store, ui: Ui): RecordView {
   const standN = new Set(standingAll.map((l) => l.n));
   // grouped with the standing lines in their places, so a line of another kind ends a group (§7.7;
   // gate 1, B-N4), then the standing ones taken out: they are drawn at the record's top
-  const grouped = group(all, ui.heads).filter((g) => !(g.line.kind === 'problem' && standN.has(g.line.n) && !g.group));
+  const grouped = group(withoutEchoes(all), ui.heads).filter((g) => !(g.line.kind === 'problem' && standN.has(g.line.n) && !g.group));
   const plus = store.more ? '+' : '';
   const counts: Record<Filter, string> = {
     all: num(grouped.length + standingAll.length) + plus,
@@ -600,7 +600,7 @@ function changesToday(store: Store, ui: Ui): Shown[] {
   const now = new Date();
   const wid = store.openWorldId();
   // grouped as the record groups them, from the same lines (gate 1, B-N4)
-  return group([...store.lines.values()].filter((l) => l.world === null || l.world === wid).sort((a, b) => b.n - a.n), ui.heads)
+  return group(withoutEchoes([...store.lines.values()].filter((l) => l.world === null || l.world === wid).sort((a, b) => b.n - a.n)), ui.heads)
     .filter((g) => g.line.kind === 'change' && dayOf(g.line.at, now) === SAY.today);
 }
 
@@ -623,14 +623,15 @@ export function windowList(store: Store, ui: Ui): Shown[] {
 
 function teach(store: Store, ui: Ui, noWorld: boolean, wname: string): VNode {
   const k: unknown[] = [h('div', { class: 'lead', key: 'lead' }, noWorld ? SAY.leadNoWorld : parts(fill(SAY.leadEmpty, { world: { v: wname } })))];
-  k.push(h('div', { class: 'ki', key: 'ki' }, h('span', { class: 'ic' }, ic('ai')), h('b', null, SAY.yourAI), h('span'), h('p', null, SAY.yourAIText),
-    noWorld ? null : h('div', { class: 'cc in' }, ccBody(store, ui))));
-  k.push(h('div', { class: 'later-line', key: 'later' }, SAY.later));
+  // what happened stands over what could be done: by the first change the invitation below has been read
   if (!noWorld) {
     const ch = changesToday(store, ui);
     const { from, to } = windowOf(ch, ui);
     if (ch.length) k.push(h('div', { class: 'sec-h sub', key: 'chh' }, h('span', null, SAY.changesToday)), ch.slice(from, to).map((g) => lineEl(store, ui, g, wname, false)));
   }
+  k.push(h('div', { class: 'ki', key: 'ki' }, h('span', { class: 'ic' }, ic('ai')), h('b', null, SAY.yourAI), h('span'), h('p', null, SAY.yourAIText),
+    noWorld ? null : h('div', { class: 'cc in' }, ccBody(store, ui))));
+  k.push(h('div', { class: 'later-line', key: 'later' }, SAY.later));
   return h('div', { class: 'teach', key: noWorld ? 'teach1' : 'teach2' }, k);
 }
 
