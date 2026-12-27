@@ -239,7 +239,7 @@ describe('how they belong: the lines, and which are ticked to begin with', () =>
     // Two in a single link: naming the first alone would lose the second unsaid.
     for (const two of [['O', 'L'], ['L', 'O']]) expect(at({ location: two })[0]).toBe("Where Mara is now is written in a way Atlas can't read. Grey Harbour takes its place.");
     expect(at({ birthplace: 7 })[1]).toBe("Where Mara was born is written in a way Atlas can't read. Grey Harbour takes its place.");
-    expect(at({ location: 'nobody' })[0]).toBe("Mara is somewhere this copy doesn't hold. Grey Harbour takes its place.");
+    expect(at({ location: 'nobody' })[0]).toBe("Mara is somewhere Atlas can't find here. Grey Harbour takes its place.");
     const by = index(el('narrative', 'S', { protagonist: 'D' }), el('character', 'D', { name: 'Odile' }), C);
     const lead = tieViews('character', { opener: 'S', character: 'C' }, 'narrative', by)[0];
     expect(replacesWords(lead, n, by)).toBe('Odile takes the lead in the salt winter now. Mara takes their place.');
@@ -247,7 +247,7 @@ describe('how they belong: the lines, and which are ticked to begin with', () =>
       const b = index(el('narrative', 'S', { protagonist }), C);
       return replacesWords(tieViews('character', { opener: 'S', character: 'C' }, 'narrative', b)[0], n, b);
     };
-    expect(leadOf('nobody')).toBe("Somebody this copy doesn't hold takes the lead in the salt winter now. Mara takes their place.");
+    expect(leadOf('nobody')).toBe("Somebody Atlas can't find here takes the lead in the salt winter now. Mara takes their place.");
     expect(leadOf({ x: 1 })).toBe("Who takes the lead in the salt winter is written in a way Atlas can't read. Mara takes their place.");
   });
 
@@ -332,7 +332,7 @@ describe('from five to three', () => {
   it('an Event the mark names and the story lists no more is said too, and one this copy does not hold', () => {
     const world = [el('narrative', 'S', { name: 'S' }), founding, L];
     expect(fiveToThreeWords(view(five, ...world), five, 'new', index(...world))).toEqual(['The Founding and Grey Harbour stay in the world, but leave the strand.']);
-    expect(fiveToThreeWords(view(five, world[0]), five, 'new', index(world[0]))).toEqual(["It also names something this copy doesn't hold, and lets go of it."]);
+    expect(fiveToThreeWords(view(five, world[0]), five, 'new', index(world[0]))).toEqual(["It also names something Atlas can't find here, and lets go of it."]);
     expect(fiveToThreeWords(view({ narrative: 'S' }, S), { narrative: 'S' }, 'new', index(S))).toEqual([]);
   });
 });

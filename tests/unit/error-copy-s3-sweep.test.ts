@@ -112,7 +112,7 @@ describe('context pane Potentials', () => {
     const narrative = { id: 'n1', type: 'narrative', name: 'Scene one' } as unknown as Element;
     mountContextLists({ host, narrative, onSelect: () => {} });
     const empty = host.querySelector('.atlas-context-pane-list-suggested .atlas-context-pane-empty')!;
-    expect(empty.textContent).toBe('No potentials yet.');
+    expect(empty.textContent).toBe('Nothing here yet. A name you keep writing shows up here.');
     const header = host.querySelector<HTMLElement>('.atlas-context-pane-list-suggested .atlas-context-pane-list-header')!;
     expect(header.title).toMatch(/names but does not link/);
     expect(header.title).toMatch(/linked to your cast/);
