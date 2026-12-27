@@ -286,12 +286,12 @@ export function replacesWords(view: TieView, n: ThreeNames, byId: ReadonlyMap<st
   if (view.key === 'lead') {
     const story = n.opener?.mid ?? YET.opener.mid;
     const now = el ? `${old(true)} takes the lead in ${story} now.`
-      : id !== null ? `Somebody this copy doesn't hold takes the lead in ${story} now.` : `Who takes the lead in ${story} is written in a way Atlas can't read.`;
+      : id !== null ? `Somebody Atlas can't find here takes the lead in ${story} now.` : `Who takes the lead in ${story} is written in a way Atlas can't read.`;
     return `${now} ${who} takes their place.`;
   }
   if (id === null) return `Where ${who} ${view.key === 'here' ? 'is now' : 'was born'} is written in a way Atlas can't read. ${loc} takes its place.`;
-  const was = view.key === 'here' ? (el ? `${who} is in ${old(false)} now.` : `${who} is somewhere this copy doesn't hold.`)
-    : el ? `${who} was born in ${old(false)}.` : `${who} was born somewhere this copy doesn't hold.`;
+  const was = view.key === 'here' ? (el ? `${who} is in ${old(false)} now.` : `${who} is somewhere Atlas can't find here.`)
+    : el ? `${who} was born in ${old(false)}.` : `${who} was born somewhere Atlas can't find here.`;
   return `${was} ${loc} takes its place.`;
 }
 
@@ -356,7 +356,7 @@ export function fiveToThreeWords(s: OwStrand, mark: unknown, openerId: string, b
   const left = listWords([...gone.values()].map((el, i) => nameIn(el, i === 0)));
   if (gone.size === 1) out.push(`${left} stays in the world, but leaves the strand.`);
   else if (gone.size > 1) out.push(`${left} stay in the world, but leave the strand.`);
-  if (unseen && !whole) out.push("It also names something this copy doesn't hold, and lets go of it.");
+  if (unseen && !whole) out.push("It also names something Atlas can't find here, and lets go of it.");
   return out;
 }
 

@@ -270,7 +270,7 @@ export function mountContextLists(opts: ContextListsOpts): ContextListsHandle {
   if (suggested.length === 0 && named.length === 0 && names.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'atlas-context-pane-empty';
-    empty.textContent = 'No potentials yet.';
+    empty.textContent = 'Nothing here yet. A name you keep writing shows up here.';
     sugBody.appendChild(empty);
   } else {
     for (const s of suggested) {
@@ -464,7 +464,7 @@ function buildNameRow(n: TextName, narrativeId: string): HTMLElement {
       const key = dismissedNameKey(n.name);
       // Nothing else brings a name back: no element to find it by. Said by the retry of a failed × too.
       void dismissSuggestion(narrativeId, key, true, () => {
-        toastManager.show(`${n.name} is no longer suggested for this narrative`, 'info', 8000, { actions: [{ label: 'Undo', run: () => { void bringBack(n.name, narrativeId); } }] });
+        toastManager.show(`${n.name} is no longer suggested for this story`, 'info', 8000, { actions: [{ label: 'Undo', run: () => { void bringBack(n.name, narrativeId); } }] });
       }).finally(back);
     });
   return wrap;

@@ -213,7 +213,7 @@ describe('the rows under Potentials', () => {
     rows(host)[0].querySelector<HTMLElement>('[data-action="dismiss-name"]')!.click();
     await vi.waitFor(() => expect(said).toHaveBeenCalledTimes(1));
     expect(disk.kept()).toEqual(['c9', 'name:margot']);
-    expect(said.mock.calls[0][0]).toBe('Margot is no longer suggested for this narrative');
+    expect(said.mock.calls[0][0]).toBe('Margot is no longer suggested for this story');
     void said.mock.calls[0][3]!.actions![0].run();
     await vi.waitFor(() => expect(disk.kept()).toEqual(['c9']));
     expect(namesWithoutPage(n, [n], new Set([dismissedNameKey('Margot')]))).toEqual([]);
