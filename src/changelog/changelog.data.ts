@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.148.0',
+    date: '2026-12-27',
+    theme: 'The desktop app, looked at closely',
+    entries: [
+      {
+        id: 'panel-says-added',
+        title: 'The service\'s panel says what was added',
+        body: 'Each file that came, changed or went today reads "added", "changed" or "removed", and a new one is listed once. From the first change on, this list stands above the ways to connect an AI.',
+        tags: ['desktop'],
+      },
+      {
+        id: 'tangle-scouts',
+        title: 'In Tangle the scouts say what they saw',
+        body: 'Before a free battle two sentences say where the enemy\'s light men stand and whether their spears reach past an end of yours. They change with your line as you move it.',
+        tags: ['desktop'],
+      },
+      {
+        id: 'tangle-in-its-tab',
+        title: 'Tangle fits its tab beside the panel',
+        body: 'With the side panel open every unit\'s name can be read while you choose its captain, and the first press is in sight without a scroll.',
+        tags: ['desktop'],
+      },
+    ],
+  },
+  {
     version: '1.147.0',
     date: '2026-12-27',
     theme: 'A battle goes into your world',
