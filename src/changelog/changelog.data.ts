@@ -78,6 +78,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'The × beside a name under Potentials now reads as a suggestion for this story, as the message after it does.',
         tags: ['writing'],
       },
+      {
+        id: 'a-tab-opens-at-its-top',
+        title: 'A tool\'s tab opens at its top',
+        body: 'In a low window the first press on a tab scrolled the tool\'s page down to its first button and cut off the title. The page stays where it is now.',
+        tags: ['desktop'],
+      },
     ],
   },
   {
