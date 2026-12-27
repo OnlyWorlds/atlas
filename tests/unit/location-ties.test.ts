@@ -1,7 +1,7 @@
 /** The standard's page on ties to a Location, by its own fixture (schema-dist dist.174). */
 import { describe, expect, it } from 'vitest';
-import { atHome, homesOf, locationTies, tiePairs } from '../../src/core/location-ties';
-import { worldNowOf } from '../../src/core/world-now';
+import { locationTies } from '@onlyworlds/sdk';
+import { homesUnsettled } from '../../src/core/location-ties';
 import type { Element } from '../../src/core/types';
 import raw from '../fixtures/location-ties.fixture.json';
 
@@ -14,14 +14,14 @@ describe('location-ties, the standard\'s cases', () => {
   it('holds them all', () => { expect(fixture.cases.length).toBe(79); });
   for (const c of fixture.cases) {
     it(c.name, () => {
-      const ties = locationTies(c.elements, worldNowOf(c.world));
+      const ties = locationTies(c.world as object, c.elements), pairs = (l: ReadonlyArray<{ id: string; word: string | null }>): Pair[] => l.map((p) => [p.id, p.word]);
       for (const w of c.want) {
-        if (w.character !== undefined) expect(homesOf(ties, w.character, 'character')).toEqual(w.home === null ? [] : [w.home]);
-        else if (w.institution !== undefined) expect(set(homesOf(ties, w.institution, 'institution'))).toEqual(set(w.homes!));
+        if (w.character !== undefined) { expect(ties.homeOf(w.character)).toBe(w.home); if (w.home !== null) expect(homesUnsettled(ties, w.character)).toEqual([]); }
+        else if (w.institution !== undefined) expect(set(ties.basesOf(w.institution))).toEqual(set(w.homes!));
         else {
-          expect(set(tiePairs(ties, 'holding', w.location!))).toEqual(set(w.held_by!));
-          expect(set(tiePairs(ties, 'staff', w.location!))).toEqual(set(w.staff!));
-          expect(set(atHome(ties, w.location!))).toEqual(set(w.at_home!));
+          expect(set(pairs(ties.holdersOf(w.location!)))).toEqual(set(w.held_by!));
+          expect(set(pairs(ties.staffOf(w.location!)))).toEqual(set(w.staff!));
+          expect(set(ties.atHome(w.location!))).toEqual(set(w.at_home!));
         }
       }
     });
