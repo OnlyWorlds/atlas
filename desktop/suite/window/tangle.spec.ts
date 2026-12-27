@@ -13,7 +13,7 @@ import { closeWindowOf, PORT_MAX_MS, sleep, VISIBLE } from '../lib/app';
 import { DESKTOP } from '../lib/launch-md';
 import { logLines } from '../lib/log-lines';
 import { waitWorld } from '../lib/world';
-import { cleanupAll, leaveTools, openWindow, panelState, putOnTop, ready, setClientSize, shotOfWindow, viewRects, waitLook, windowHandle, type Win } from './lib';
+import { cleanupAll, H, leaveTools, openWindow, panelState, putOnTop, ready, setClientSize, shotOfWindow, viewRects, waitLook, windowHandle, type Win } from './lib';
 import { id, listener, markOf, start, tabOf, tabsOf, takeAnyCertificate, TANGLE, writeWorld, type At, type El, type Tabs } from './tabs';
 
 test.beforeAll(ready);
@@ -130,8 +130,9 @@ test('G1: the folder\'s people are at hand at the draw-up of a first free battle
   await expect(page.locator('[data-army="world"]'), 'the draw-up').toHaveText(`People from ${NAME}`);
   await page.locator('[data-army="world"]').click();
   await expect(page.locator('.muster-world-name'), 'the muster').toContainText(NAME);
-  await expect(page.locator('.muster-rail-state')).toHaveText('Open in Atlas');
+  await expect(page.locator('.muster-rail-state')).toHaveText('Your folder');
   await expect(page.locator('.muster-world-rail')).toContainText('3 Characters stand ready');
+  await expect(page.locator('.muster-world-rail')).toContainText('Your world stays as it is, unless you record the battle.');
   expect((await page.locator('[data-action="pick-roll"] option').allInnerTexts()).map((t) => t.trim())).toEqual(['The whole world', expect.stringMatching(/^The Harbour Watch \(/)]);
   expect((await page.locator('[data-action="pick-field"] option').allInnerTexts()).map((t) => t.trim())).toEqual(['An unnamed plain', 'Saltmere']);
   await page.locator('[data-action="open-picker"][data-slot="commander"]').click();
@@ -426,9 +427,13 @@ test('pictures of Tangle in its tab as a person sees it, at the window\'s usual 
   test.skip(!to || !VISIBLE, 'OW_SUITE_PICTURES names no folder, or the window is not shown');
   test.setTimeout(480_000);
   mkdirSync(to!, { recursive: true });
-  const at = await start('tangle-pictures', SALT);
-  // the service's side panel as it is with a world held, not as it is while it starts
-  await waitLook(at.w, 'on', 60_000);
+  const at = await start('tangle-pictures', SALT, { OW_DESKTOP_SERVICE_EXE: H.EXE });
+  // the side panel as it is with the service on. An app run by an administrator, as on GitHub's machine, starts none
+  // itself; it takes one that is there, so there this case starts it
+  const look = async () => (await panelState(at.w.chrome)).service.look as string;
+  await expect.poll(look, { timeout: 30_000 }).toMatch(/^(on|failed)$/);
+  if (await look() === 'failed') await H.startService(at.w.sb, { wait: false });
+  await waitLook(at.w, 'on', 30_000);
   const hwnd = windowHandle(at.w.app.pid);
   putOnTop(hwnd);
   const { client } = viewRects(hwnd);
