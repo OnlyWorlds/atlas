@@ -22,6 +22,8 @@ vi.mock('../../src/ui/open-world-file', () => ({
   openWorldBytes: (...a: unknown[]) => openWorldBytes(...a),
   TAKE_WORDS: { doing: 'take words' },
 }));
+const showMapTab = vi.fn();
+vi.mock('../../src/tabs/right/map-index-tab', () => ({ showMapTab: (...a: unknown[]) => showMapTab(...a) }));
 let storage: 'ok' | 'full' | 'absent' = 'ok';
 vi.mock('../../src/core/capabilities', async (orig) => ({
   ...(await orig<typeof import('../../src/core/capabilities')>()),
@@ -31,6 +33,7 @@ vi.mock('../../src/core/capabilities', async (orig) => ({
 const {
   runTake, TAKE_LIMITS, TAKE_MALFORMED_LINE, TAKE_TOO_BIG_LINE, TAKE_UNREADABLE_LINE, TAKE_TOUR_LINE,
   takeAskLine, takeCardLine, takeReplacedLine, TAKE_PUT_DOWN_LINE, TAKE_TITLE,
+  TAKE_NO_STORAGE_LINE, TAKE_COPIED_LINE, TAKE_NOT_COPIED_LINE,
 } = await import('../../src/setup/take-door');
 
 const j = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
@@ -151,9 +154,77 @@ describe('the take door refuses in its own words, keeping nothing', () => {
   it('a browser with no room for worlds is said, and nothing is asked', async () => {
     storage = 'absent';
     await runTake(world(worldZip()), T());
-    expect(toasts.error).toHaveBeenCalledTimes(1);
+    expect(toasts.show).toHaveBeenCalledTimes(1);
+    expect(toasts.show.mock.calls[0][0]).toBe(TAKE_NO_STORAGE_LINE);
     expect(card()).toBeNull();
     expect(openWorldBytes).not.toHaveBeenCalled();
+  });
+
+  it('and its button copies the whole link, which has left the address; a refused clipboard is said', async () => {
+    storage = 'absent';
+    const take = world(worldZip());
+    const writeText = vi.fn(async (_: string) => undefined);
+    const had = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      await runTake(take, T());
+      const [action] = toasts.show.mock.calls[0][3].actions as Array<{ label: string; run: () => Promise<void> }>;
+      expect(action.label).toBe('Copy the link');
+      expect(writeText).not.toHaveBeenCalled();
+      await action.run();
+      const link = writeText.mock.calls[0][0];
+      expect(link).toBe(`${window.location.origin}/#/take/${(take as { payload: string }).payload}`);
+      // The copied link is one the capture takes again, whole.
+      const { captureTake, takePendingTake } = await import('../../src/core/take-capture');
+      expect(captureTake({ hash: new URL(link).hash }, { replaceState: () => undefined, state: null })).toBe(true);
+      expect(takePendingTake()).toEqual(take);
+      expect(toasts.success.mock.calls[0][0]).toBe(TAKE_COPIED_LINE);
+      writeText.mockRejectedValueOnce(new Error('denied'));
+      await action.run();
+      expect(toasts.error.mock.calls.map(c => c[0])).toEqual([TAKE_NOT_COPIED_LINE]);
+    } finally {
+      if (had) Object.defineProperty(navigator, 'clipboard', had); else delete (navigator as unknown as { clipboard?: unknown }).clipboard;
+    }
+  });
+});
+
+describe('a world with exactly one Map opens with it', () => {
+  const NEW = '0192a000-aaaa-7bbb-8ccc-00000000beef';
+  const map = (n: number) => ({ id: `0192a000-aaaa-7bbb-8ccc-0000000001${n}0`, type: 'map', name: `Sheet ${n}` });
+  /** The open lands: the world is the active one, its elements read in. */
+  const lands = (elements: unknown[]) => openWorldBytes.mockImplementationOnce(async () => {
+    patchSlice('active', { worldId: NEW } as never);
+    patchSlice('data', { elements } as never);
+  });
+  const open = async () => {
+    const run = runTake(world(worldZip()), T());
+    await vi.waitFor(() => expect(card()).not.toBeNull());
+    card()!.querySelector<HTMLElement>('[data-action="open"]')!.click();
+    await run;
+  };
+  beforeEach(() => { showMapTab.mockClear(); patchSlice('active', null); patchSlice('data', { elements: [] } as never); });
+  afterEach(() => { patchSlice('active', null); patchSlice('data', { elements: [] } as never); });
+
+  it('one Map: it is shown', async () => {
+    lands([map(1), { id: 'x', type: 'location', name: 'The land' }]);
+    await open();
+    expect(showMapTab.mock.calls.map(c => (c[0] as { name: string }).name)).toEqual(['Sheet 1']);
+  });
+
+  it('two Maps, or none: Atlas chooses none', async () => {
+    lands([map(1), map(2)]);
+    await open();
+    patchSlice('active', null);
+    lands([{ id: 'x', type: 'location', name: 'The land' }]);
+    await open();
+    expect(showMapTab).not.toHaveBeenCalled();
+  });
+
+  it('the world did not open: the one open before keeps its pane', async () => {
+    patchSlice('registry', { ...defaultRegistry(), worlds: [{ id: NEW, name: 'Mine' }] } as never);
+    lands([map(1)]);
+    await open();
+    expect(showMapTab).not.toHaveBeenCalled();
   });
 });
 

@@ -85,3 +85,17 @@ test('@private a private window says why there is no tour, and offers no door th
   });
   expect(refused).toContain('does not allow browser storage, so no world can be kept here');
 });
+
+test('@private a world handed over in a link is not opened there, and one press copies the link for a normal window', async ({ page }) => {
+  // The clipboard is a stand-in: what the press writes is what is read.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => { (window as any).__copied = t; } } });
+  });
+  await page.goto('/#/take/UEsDBAoAAAAA');
+  const toast = page.locator('.ow-toast', { hasText: 'the one in this link was not opened' });
+  await expect(toast).toBeVisible();
+  expect(new URL(page.url()).hash).toBe('#/');
+  await toast.getByRole('button', { name: 'Copy the link' }).click();
+  expect(await page.evaluate(() => (window as any).__copied)).toBe(`${new URL(page.url()).origin}/#/take/UEsDBAoAAAAA`);
+  await expect(page.locator('.ow-toast', { hasText: 'Paste it into a normal window' })).toBeVisible();
+});
