@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.148.2',
+    date: '2026-12-28',
+    theme: 'What a world is for',
+    entries: [
+      {
+        id: 'what-a-world-is-for',
+        title: 'The first screen says what a world is for',
+        body: 'Under the name it reads: "For novels, campaigns and games: write down your world\'s Characters, Locations and Events, and link them." Until now nothing on it did.',
+        tags: ['onboarding'],
+      },
+    ],
+  },
+  {
     version: '1.148.1',
     date: '2026-12-28',
     theme: 'The longest pages get their contents',
