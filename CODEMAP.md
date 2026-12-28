@@ -162,6 +162,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 - `src/middle/share-room.ts`: the Pages room: page list / block builder / payload-true preview / publish section; serialized writes.
 - `src/middle/share-editor.ts`: the LAZY page-prose TipTap embed (mentions/chips, NO derive; conv. 76).
 - `src/middle/share-page-render.ts`: the STORE-FREE renderer, two paths: world-backed (builder) and payload-backed (`renderPayloadPage`: preview + the viewer's path; conv. 78).
+- `src/middle/share-page-contents.ts`: a long page's table of contents in the preview, by `src/middle/contents-rule.ts`, which the page viewer holds byte for byte (`tests/unit/share-page-contents.test.ts`).
 - `src/middle/welcome-panel.ts`: first launch: two doors (start a world, explore Moppetopia) and one line of links (the tour, open a world folder, other ways in), "Re-link OnlyWorlds folder" when recoverable; signed in, the account's worlds under the doors.
 - `src/middle/landing-account-worlds.ts`: the first screen's account worlds, markup only (`landingAccountWorldsHtml`): every account world not here yet, opened through the sidebar's `openAccountWorld`.
 - `src/middle/story-sidecar.ts`: `storyOutranksSidecar`: plain text wins at open (conv. 116); `src/middle/story-notice.ts`: the once-per-element notice.

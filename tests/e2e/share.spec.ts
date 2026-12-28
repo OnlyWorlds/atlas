@@ -900,3 +900,38 @@ test('on a phone every action of a page and every block to add can be pressed', 
   await expect(page.locator('[data-action="open-publish"]')).toHaveAccessibleName(/Publish/);
   await expect(page.locator('.atlas-share-delete')).toHaveAccessibleName('Delete this page');
 });
+
+test('a long page: the preview lists its headings, a press goes to one and the address stays, a link leads back', async ({ page }) => {
+  await setupWorld(page);
+  const id = await page.evaluate(async () => {
+    const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+    const say = 'The harbour town of Kesh keeps its lamps lit all through the dry months. '.repeat(9);
+    const made = await store.createElement('narrative', {
+      name: 'Kesh', subtype: 'page',
+      atlas_page_blocks: ['One', 'Two', 'Three', 'Four', 'Five', 'Six'].flatMap((n, i) => [
+        { id: `h${i}`, kind: 'heading', text: n, level: 1 },
+        { id: `p${i}`, kind: 'prose', markdown: `${say}\n\n## Under ${n}\n\n${say}` }]),
+    });
+    api.patchData(await store.listElements());
+    window.location.hash = `#/w/${window.location.hash.match(/#\/w\/([^/]+)/)![1]}/share/${made.id}`;
+    return made.id;
+  });
+  await page.click('.atlas-share-preview-toggle:not([data-action])');
+  const links = page.locator('.atlas-share-contents a'), back = page.locator('.atlas-share-contents-back');
+  await expect(links).toHaveCount(12);
+  await expect(links.nth(1)).toHaveText('Under One');
+  await expect(back).toBeHidden();
+  const address = page.url();
+  expect(address).toContain(id);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/contents.png` });
+  await links.nth(6).click();
+  await expect(page.locator('#h-four')).toBeInViewport();
+  await expect(links.first()).not.toBeInViewport();
+  expect(page.url()).toBe(address);
+  await expect(back).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/chapter.png` });
+  await back.click();
+  await expect(links.first()).toBeInViewport();
+  await expect(back).toBeHidden();
+  expect(page.url()).toBe(address);
+});

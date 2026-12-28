@@ -78,6 +78,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'With the side panel open every unit\'s name can be read while you choose its captain, and the first press is in sight without a scroll.',
         tags: ['desktop'],
       },
+      {
+        id: 'contents-on-a-long-page',
+        title: 'A long page has a table of contents',
+        body: 'A page of some length with four headings or more lists them under its title, made from the headings you wrote. On the published page each heading has a link of its own, so you can send somebody to one chapter. The preview shows the same list.',
+        tags: ['sharing'],
+      },
     ],
   },
   {
