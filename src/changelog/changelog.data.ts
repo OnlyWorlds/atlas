@@ -79,6 +79,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['desktop'],
       },
       {
+        id: 'tangle-light-men-and-horse',
+        title: 'In Tangle one sees who is who, and who runs goes round',
+        body: 'Light men stand loose, horse are drawn the way they ride. Near enemy horse light men go out to throw and all the way back to their spears, and whoever is beaten rides round a block that stands, not through it.',
+        tags: ['desktop'],
+      },
+      {
         id: 'a-large-world-file-is-saved-sooner',
         title: 'A large world file is saved sooner, and says so',
         body: 'Opened from a file that another tool made, a world of some thousand elements went on saving for nearly a minute after the count read finished. Its files get their names before they are saved now, and the line goes when the world is in your browser.',
