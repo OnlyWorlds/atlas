@@ -132,7 +132,15 @@ test('G1: the folder\'s people are at hand at the draw-up of a first free battle
   // the press gave it the keyboard, and its first screen is seen from its top all the same
   await expect.poll(() => page.evaluate(() => document.activeElement?.className)).toBe('first-door');
   await expect(page.locator('.first-world')).toBeVisible();
-  expect(await page.evaluate(() => [scrollY, document.documentElement.scrollHeight > innerHeight]), 'at its top, in a window lower than the page').toEqual([0, true]);
+  expect(await page.evaluate(() => scrollY), 'at its top').toBe(0);
+  // how long this page is hangs on the day it tells of, and it may fit: so once more with its first button far below the window
+  await at.press('atlas');
+  await expect.poll(() => tabOf(at)).toBe('atlas');
+  await page.evaluate(() => { const d = document.createElement('div'); d.id = 'far'; d.style.height = '3000px'; document.body.prepend(d); scrollTo(0, 0); (document.activeElement as HTMLElement | null)?.blur(); });
+  await at.press('tangle');
+  await expect.poll(() => page.evaluate(() => document.activeElement?.className)).toBe('first-door');
+  expect(await page.evaluate(() => [scrollY, document.activeElement!.getBoundingClientRect().top > innerHeight]), 'at its top, the button that has the keyboard far below').toEqual([0, true]);
+  await page.evaluate(() => document.getElementById('far')!.remove());
   const said = await complaints(page);
   await page.locator('[data-action="start-solo"]').click();
   await expect(page.locator('[data-army="world"]'), 'the draw-up').toHaveText(`People from ${NAME}`);
@@ -498,6 +506,12 @@ test('pictures of Tangle in its tab as a person sees it, at the window\'s usual 
   await expect(page.locator('.am-record-done')).toContainText('Recorded in', { timeout: 40_000 });
   await page.locator('.am-record-done').scrollIntoViewIfNeeded();
   await both('recorded', () => page.locator('.am-record-done').scrollIntoViewIfNeeded());
+  // three new files, each listed once: the service reads a new file twice, and the panel says so in one line
+  const lines = at.w.chrome.locator('.re .s');
+  const said = (await lines.allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+  console.log(`the panel's lines after the battle was recorded: ${JSON.stringify(said)}`);
+  expect(said.filter((t) => / added$/.test(t)).length, 'an Event, its chronicle, and a trophy where the day had a turning point').toBeGreaterThanOrEqual(2);
+  expect(said.filter((t) => / changed$/.test(t))).toEqual([]);
   await pageOf(at.w.atlas, world, ADA);
   await at.press('atlas');
   await expect.poll(() => tabOf(at)).toBe('atlas');

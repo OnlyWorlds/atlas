@@ -40,6 +40,7 @@ import {
   pageThemeOf, PAGE_THEME_ACCENTS, PAGE_THEME_FONTS, type PageTheme,
   type PageBlock, type HeadingBlock, type ProseBlock, type ElementCardBlock, type PagePubState,
 } from '../core/sharing';
+import { addPageContents } from './share-page-contents';
 import { renderBlockView, renderPayloadPage, populatedCardFields, setBuilderCharts } from './share-page-render';
 import { mountAgentMarkSlot } from './element-agent-mark';
 import type { ChartConfig } from '../visualization/timeline/types';
@@ -1526,7 +1527,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
    */
   function openFullPagePreview(page: Element): void {
     const payload = buildPagePayload(page, getState().data.elements, pageCharts);
-    const pageEl = renderPayloadPage(payload);
+    const pageEl = addPageContents(renderPayloadPage(payload));
     // Addresses made whole: a blob: tab resolves no root-relative font (preview-css.ts).
     // No stylesheet text may close the <style> it is written into.
     const css = previewStyles(document).replace(/<\/(style)/gi, '<\\/$1');
@@ -2562,7 +2563,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     // what `GET /pages/<slug>/` will serve: non-included elements render as
     // plain text, included ones chip/link.
     if (previewMode) {
-      root.appendChild(renderPayloadPage(buildPagePayload(page, getState().data.elements, pageCharts)));
+      root.appendChild(addPageContents(renderPayloadPage(buildPagePayload(page, getState().data.elements, pageCharts))));
       return;
     }
 

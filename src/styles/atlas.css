@@ -13503,6 +13503,52 @@ a.atlas-share-map-pin { cursor: pointer; }
   margin-bottom: var(--page-space, 14px);
 }
 
+/* A long page's contents (share-page-contents.ts), as the page viewer draws them (show/src/styles.css). The words are
+   the page's own ink with the accent in the line under them: an accent alone is too pale to read on a light page. */
+.atlas-share-contents {
+  margin: 0 0 calc(var(--page-space, 14px) * 1.4);
+  padding: 14px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  scroll-margin-top: 16px;
+}
+.atlas-share-contents-label { margin: 0 0 6px; font-family: var(--page-font-heading); font-weight: 700; }
+.atlas-share-contents ol { margin: 0; padding: 0; list-style: none; }
+.atlas-share-contents li { break-inside: avoid; }
+.atlas-share-contents li.is-under { padding-left: 16px; }
+.atlas-share-contents a {
+  display: block;
+  padding: 5px 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  color: inherit;
+  text-decoration: underline 1px var(--page-accent);
+  text-underline-offset: 4px;
+}
+.atlas-share-contents a:hover { text-decoration-thickness: 2px; }
+.atlas-share-page-view :is(h2, h3, h4, h5, h6)[id] { scroll-margin-top: 16px; }
+.atlas-share-page-view :is(h2, h3, h4, h5, h6)[id]:focus, .atlas-share-contents:focus { outline: none; }
+.atlas-share-contents-back {
+  display: block;
+  position: sticky;
+  bottom: 16px;
+  z-index: 1;
+  width: max-content;
+  margin-left: auto;
+  padding: 11px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: #111;
+  color: #e5e5e5;
+  font-size: 14px;
+  text-decoration: none;
+}
+.atlas-share-contents-back[hidden] { display: none; }
+.atlas-share-page-view[data-mode='light'] .atlas-share-contents { border-color: rgba(0, 0, 0, 0.14); }
+.atlas-share-page-view[data-mode='light'] .atlas-share-contents-back { background: #fff; color: #1c1917; border-color: rgba(0, 0, 0, 0.2); }
+@media (min-width: 640px) { .atlas-share-contents ol.is-long { columns: 2; column-gap: 28px; } }
+@media (pointer: coarse) { .atlas-share-contents a { padding: 10px 0; } }
+
 .atlas-share-page-view h2.atlas-share-block-heading {
   margin-top: 20px;
   font-size: 18px;

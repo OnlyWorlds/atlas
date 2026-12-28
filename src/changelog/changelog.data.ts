@@ -56,6 +56,49 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.148.0',
+    date: '2026-12-28',
+    theme: 'The desktop app, looked at closely',
+    entries: [
+      {
+        id: 'panel-says-added',
+        title: 'The service\'s panel says what was added',
+        body: 'Each file that came, changed or went today reads "added", "changed" or "removed", and a new one is listed once. From the first change on, this list stands above the ways to connect an AI.',
+        tags: ['desktop'],
+      },
+      {
+        id: 'tangle-scouts',
+        title: 'In Tangle the scouts say what they saw',
+        body: 'Before a free battle two sentences say where the enemy\'s light men stand and whether their spears reach past an end of yours. They change with your line as you move it.',
+        tags: ['desktop'],
+      },
+      {
+        id: 'tangle-in-its-tab',
+        title: 'Tangle fits its tab beside the panel',
+        body: 'With the side panel open every unit\'s name can be read while you choose its captain, and the first press is in sight without a scroll.',
+        tags: ['desktop'],
+      },
+      {
+        id: 'tangle-light-men-and-horse',
+        title: 'In Tangle one sees who is who, and who runs goes round',
+        body: 'Light men stand loose, horse are drawn the way they ride. Near enemy horse light men go out to throw and all the way back to their spears, and whoever is beaten rides round a block that stands, not through it.',
+        tags: ['desktop'],
+      },
+      {
+        id: 'a-large-world-file-is-saved-sooner',
+        title: 'A large world file is saved sooner, and says so',
+        body: 'Opened from a file that another tool made, a world of some thousand elements went on saving for nearly a minute after the count read finished. Its files get their names before they are saved now, and the line goes when the world is in your browser.',
+        tags: ['fix'],
+      },
+      {
+        id: 'contents-on-a-long-page',
+        title: 'A long page has a table of contents',
+        body: 'A page of some length with four headings or more lists them under its title, made from the headings you wrote. On the published page each heading has a link of its own, so you can send somebody to one chapter. The preview shows the same list.',
+        tags: ['sharing'],
+      },
+    ],
+  },
+  {
     version: '1.147.0',
     date: '2026-12-27',
     theme: 'A battle goes into your world',
@@ -63,7 +106,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'battle-into-the-folder',
         title: 'In the desktop app a battle can be recorded into your world',
-        body: 'At the end of a battle in the Tangle tab, press Record this battle, and it stands in your open folder: an Event with everyone of yours who fought, and its chronicle. You find it under Records on their pages. Without that press nothing is written.',
+        body: 'At the end of a battle in the Tangle tab, press Record this battle, and it stands in your open folder: an Event with everyone of yours who fought, a Narrative that tells it, and, where the day turned, an Object: the trophy set up on that spot. You find the battle under Records on their pages. Without that press nothing is written.',
         tags: ['desktop'],
       },
       {

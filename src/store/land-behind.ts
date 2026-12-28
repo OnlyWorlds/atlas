@@ -116,6 +116,7 @@ type WriteParams = { type: 'write'; data: Chunk; position?: number } | { type: '
 const fail = (name: string, message: string): Error => Object.assign(new Error(message), { name });
 const isNotFound = (err: unknown) => (err as { name?: unknown } | null)?.name === 'NotFoundError';
 
+/** The batch's files, counted; `total` 0 before the count and while what was written since the open follows it. */
 export interface LandingProgress { done: number; total: number }
 
 /** A landing in progress, from `startLanding`. */
@@ -269,6 +270,8 @@ class LandingState implements Landing {
         .then(() => { this.state = 'landed'; this.settle.ok(); });
       return;
     }
+    // The batch's count is full and there is more to write: a line that went on showing it would say finished.
+    if (this.progress.total > 0) this.setProgress(0, 0);
     this.draining = true;
     void (async () => {
       try {

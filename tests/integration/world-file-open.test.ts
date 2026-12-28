@@ -59,7 +59,7 @@ describe('openWorldFile', () => {
     const e = reg().worlds.find(w => w.id === (out as { worldId: string }).worldId)!;
     expect(e).toMatchObject({ name: 'Hollow Reach', where: 'browser', folder: { handle_key: `world-${WID}` } });
     const dir = home.children.get(e.folder.folder_name) as FakeDirHandle;
-    expect(dir.list()).toEqual(['elements/character/ana--00000001.json', 'media/map.png', 'world.json']);
+    expect(dir.list()).toEqual(['elements/character/ana--1.json', 'media/map.png', 'world.json']); // by its id's own tail, as the store names it
     const files = created.filter(n => n !== 'making');
     expect(files[files.length - 1]).toBe('world.json');                     // invariant 6
     expect(e.folder.folder_name).toMatch(/^hollow-reach-0192a000-[0-9a-f]{4}$/); // nonced (gate B6)
