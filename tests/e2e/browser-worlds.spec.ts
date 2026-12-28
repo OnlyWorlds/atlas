@@ -198,7 +198,7 @@ test('@firefox the create dialog says the world lives in this browser, and makes
   });
   await openCreate(page);
   await expect(page.locator('[data-modal="create-world"] .atlas-where-row')).toHaveCount(0);
-  await expect(page.locator('[data-modal="create-world"] [data-role="where-browser"]')).toHaveText('It lives in this browser.');
+  await expect(page.locator('[data-modal="create-world"] [data-role="where-browser"]')).toHaveText('It lives in this browser, and clearing its data removes it. You can download it as one file any time.');
   await page.fill('[data-modal="create-world"] input[name="world-name"]', 'Hollow Reach');
   // The ask is gated on no browser world in the registry (keepsABrowserWorld): its worlds just
   // before the click go into the failure's words.

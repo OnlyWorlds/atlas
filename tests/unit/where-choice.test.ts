@@ -48,7 +48,7 @@ describe('whereChoiceHtml', () => {
   it('without the picker: no rows, one line', () => {
     const d = mount();
     expect(d.querySelectorAll('.atlas-where-row')).toHaveLength(0);
-    expect(d.querySelector('[data-role="where-browser"]')!.textContent).toBe('It lives in this browser.');
+    expect(d.querySelector('[data-role="where-browser"]')!.textContent).toBe('It lives in this browser, and clearing its data removes it. You can download it as one file any time.');
   });
 });
 

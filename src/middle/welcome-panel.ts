@@ -263,13 +263,13 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
           ? 'Open a world folder you have, download one from OnlyWorlds, view a shared world, open a world file, or bring in notes or JSON'
           : 'Download one from OnlyWorlds, view a shared world, open a world file, or bring in notes or JSON'),
       ].filter(Boolean).join('<span class="atlas-landing-more-sep" aria-hidden="true">·</span>');
-      // What every blind reader of this screen asked: what it costs, whether it wants an account, and what
-      // becomes of a world in the browser once its data is cleared. The desktop app has none of the three.
+      // Read blind in two versions, eight readers each: without the sentence on what is lost seven of eight ask
+      // about it, with it none. The where-question says it again where one chooses (`setup/world-parent.ts`).
       // The note names the DESKTOP part of the constraint: mobile
       // Chrome has no folder picker either, so the sentence says "desktop".
       const folderNote = folderMode
-        ? (import.meta.env.VITE_ATLAS_SHELL ? '' : 'Free, no account needed. A world kept in this browser is lost if you clear its data; a folder on your computer stays. You can download any world as one file.')
-        : 'Free, no account needed. Worlds you make here live in this browser and are lost if you clear its data, so download them as files. Folders on your drive need desktop Chrome, Edge or Brave'
+        ? (import.meta.env.VITE_ATLAS_SHELL ? '' : 'Free, no account needed. A world kept in this browser is lost if you clear its data; in a folder it stays.')
+        : 'Free, no account needed. Worlds you make here live in this browser and are lost if you clear its data. Folders on your drive need desktop Chrome, Edge or Brave'
           + (offerDesktop() ? `, or <a class="atlas-settings-link atlas-link-inline" data-link="desktop" href="${DESKTOP_PAGE}" target="_blank" rel="noopener">OnlyWorlds for Windows</a>.` : '.');
       // (The example-page door, "see an example page" → #/demo, was removed
       // with the other two example-page links. The #/demo route itself

@@ -70,7 +70,7 @@ test('first visit: two doors, start a world and Moppetopia under it, then Watch 
   // Stacked: Moppetopia sits under Start a world.
   const [startBox, demoBox] = [await doors.nth(0).boundingBox(), await doors.nth(1).boundingBox()];
   expect(demoBox!.y).toBeGreaterThan(startBox!.y + startBox!.height);
-  await expect(page.locator('.atlas-landing-note')).toContainText('lost if you clear its data; a folder on your computer stays');
+  await expect(page.locator('.atlas-landing-note')).toHaveText('Free, no account needed. A world kept in this browser is lost if you clear its data; in a folder it stays.');
 
   await page.click('[data-action="other-ways-in"]');
   const chooser = page.locator('[data-modal="add-world"]');

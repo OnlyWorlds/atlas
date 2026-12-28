@@ -58,12 +58,12 @@ export const CHANGELOG: ChangelogRelease[] = [
   {
     version: '1.148.5',
     date: '2026-12-28',
-    theme: 'What becomes of a world in the browser',
+    theme: 'A plainer first screen',
     entries: [
       {
-        id: 'first-screen-says-what-stays',
-        title: 'The first screen says what is lost and what stays',
-        body: 'Under its doors, Atlas now says that it is free and needs no account, that a world kept in the browser is lost if you clear the browser\'s data, that a folder on your computer stays, and that any world can be downloaded as one file. Other ways in is called Open or bring in a world.',
+        id: 'first-screen-free',
+        title: 'Free, no account needed, and what clearing the browser removes',
+        body: 'The first screen says that Atlas is free and needs no account, and that a world kept in the browser is lost if you clear the browser\'s data. In Firefox and Safari, where Atlas has no folders, the step that creates a world says it too, and that you can download the world as one file. Other ways in is now called Open or bring in a world.',
         tags: ['home'],
       },
     ],

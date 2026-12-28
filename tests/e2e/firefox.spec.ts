@@ -57,7 +57,7 @@ test('@firefox the landing starts a world in this browser, and other ways in has
 
   await page.click('[data-action="start-world"]');
   const dialog = page.locator('[data-modal="create-world"]');
-  await expect(dialog.locator('[data-role="where-browser"]')).toHaveText('It lives in this browser.');
+  await expect(dialog.locator('[data-role="where-browser"]')).toHaveText('It lives in this browser, and clearing its data removes it. You can download it as one file any time.');
   await expect(dialog.locator('input[name="where"]')).toHaveCount(0);
   await dialog.locator('input[name="world-name"]').fill('Fox World');
   await dialog.locator('[data-action="pick"]').click();

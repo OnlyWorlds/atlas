@@ -20,7 +20,7 @@ export const WHERE_BROWSER_CAPTION = import.meta.env.VITE_ATLAS_SHELL ? appWords
   'Only this browser can open it, and clearing its site data (or closing a private window) removes it. You can move it to a folder or download it later.';
 
 /** Said instead of the question on a browser without the folder picker. */
-export const WHERE_BROWSER_ONLY_LINE = import.meta.env.VITE_ATLAS_SHELL ? appWords('where.insideOnly') : 'It lives in this browser.';
+export const WHERE_BROWSER_ONLY_LINE = import.meta.env.VITE_ATLAS_SHELL ? appWords('where.insideOnly') : 'It lives in this browser, and clearing its data removes it. You can download it as one file any time.';
 
 /**
  * The row the where-question pre-selects (`ui/where-choice.ts`): the home
