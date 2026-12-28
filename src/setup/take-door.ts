@@ -52,6 +52,10 @@ export const TAKE_TOUR_LINE = 'Finish the tour first, then open the link again f
 export const TAKE_PUT_DOWN_LINE = `The question went away before you answered, so nothing was opened. ${OPEN_AGAIN}`;
 /** The open's code did not load after the answer (a tab older than a deploy): nothing was kept. */
 export const TAKE_NOT_LOADED_LINE = `Atlas could not finish opening the world from the link. Reload Atlas, then open the link again from the page that made it.`;
+/** The window refuses browser storage. The world is no longer in the address, so the link itself is handed back on a press. */
+export const TAKE_NO_STORAGE_LINE = 'This window does not let Atlas keep a world, so the one in this link was not opened. If it is a private window, copy the link and open it in a normal one.';
+export const TAKE_COPIED_LINE = 'The link is copied. Paste it into a normal window to open the world there.';
+export const TAKE_NOT_COPIED_LINE = 'The link could not be copied. In a normal window, open it again from the page that made it.';
 
 export { TAKE_TITLE };
 
@@ -91,7 +95,9 @@ export async function runTake(take: CapturedTake, toasts: ToastManager): Promise
   }
   const status = await opfsStatus();
   if (status !== 'ok') {
-    toasts.error(status === 'full' ? browserStorageFullSentence('opening the world from the link') : NO_BROWSER_STORAGE_LINE);
+    if (status === 'full') toasts.error(browserStorageFullSentence('opening the world from the link'));
+    else if (import.meta.env.VITE_ATLAS_SHELL) toasts.error(NO_BROWSER_STORAGE_LINE);
+    else offerLink(take.payload, toasts);
     return;
   }
   let bytes: Uint8Array;
@@ -140,6 +146,20 @@ export async function runTake(take: CapturedTake, toasts: ToastManager): Promise
     return;
   }
   await door.openWorldBytes(async () => bytes, toasts, door.TAKE_WORDS, undefined, { readLimits: TAKE_LIMITS, fresh: true, where: answer });
+}
+
+/** No world can be kept in this window: say so, with the link the person came by one press away. It is written nowhere but the clipboard. */
+function offerLink(payload: string, toasts: ToastManager): void {
+  const copy = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/#/take/${payload}`);
+    } catch {
+      toasts.error(TAKE_NOT_COPIED_LINE);
+      return;
+    }
+    toasts.success(TAKE_COPIED_LINE, 8000);
+  };
+  toasts.show(TAKE_NO_STORAGE_LINE, 'error', 8000, { actions: [{ label: 'Copy the link', run: copy }] });
 }
 
 /** The one question. Nothing is kept before its answer. */

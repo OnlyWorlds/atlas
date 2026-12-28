@@ -31,6 +31,7 @@ vi.mock('../../src/core/capabilities', async (orig) => ({
 const {
   runTake, TAKE_LIMITS, TAKE_MALFORMED_LINE, TAKE_TOO_BIG_LINE, TAKE_UNREADABLE_LINE, TAKE_TOUR_LINE,
   takeAskLine, takeCardLine, takeReplacedLine, TAKE_PUT_DOWN_LINE, TAKE_TITLE,
+  TAKE_NO_STORAGE_LINE, TAKE_COPIED_LINE, TAKE_NOT_COPIED_LINE,
 } = await import('../../src/setup/take-door');
 
 const j = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
@@ -151,9 +152,37 @@ describe('the take door refuses in its own words, keeping nothing', () => {
   it('a browser with no room for worlds is said, and nothing is asked', async () => {
     storage = 'absent';
     await runTake(world(worldZip()), T());
-    expect(toasts.error).toHaveBeenCalledTimes(1);
+    expect(toasts.show).toHaveBeenCalledTimes(1);
+    expect(toasts.show.mock.calls[0][0]).toBe(TAKE_NO_STORAGE_LINE);
     expect(card()).toBeNull();
     expect(openWorldBytes).not.toHaveBeenCalled();
+  });
+
+  it('and its button copies the whole link, which has left the address; a refused clipboard is said', async () => {
+    storage = 'absent';
+    const take = world(worldZip());
+    const writeText = vi.fn(async (_: string) => undefined);
+    const had = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      await runTake(take, T());
+      const [action] = toasts.show.mock.calls[0][3].actions as Array<{ label: string; run: () => Promise<void> }>;
+      expect(action.label).toBe('Copy the link');
+      expect(writeText).not.toHaveBeenCalled();
+      await action.run();
+      const link = writeText.mock.calls[0][0];
+      expect(link).toBe(`${window.location.origin}/#/take/${(take as { payload: string }).payload}`);
+      // The copied link is one the capture takes again, whole.
+      const { captureTake, takePendingTake } = await import('../../src/core/take-capture');
+      expect(captureTake({ hash: new URL(link).hash }, { replaceState: () => undefined, state: null })).toBe(true);
+      expect(takePendingTake()).toEqual(take);
+      expect(toasts.success.mock.calls[0][0]).toBe(TAKE_COPIED_LINE);
+      writeText.mockRejectedValueOnce(new Error('denied'));
+      await action.run();
+      expect(toasts.error.mock.calls.map(c => c[0])).toEqual([TAKE_NOT_COPIED_LINE]);
+    } finally {
+      if (had) Object.defineProperty(navigator, 'clipboard', had); else delete (navigator as unknown as { clipboard?: unknown }).clipboard;
+    }
   });
 });
 

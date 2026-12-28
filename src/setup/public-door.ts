@@ -40,6 +40,7 @@ import { PublicAskModal } from '../ui/public-ask-modal';
 import { appWords } from '../core/app-words';
 
 export const PUBLIC_UNREAD_LINE = 'Atlas could not reach OnlyWorlds just now. Try the link again in a moment.';
+export const PUBLIC_NO_STORAGE_LINE = 'This window does not let Atlas keep a world, so this one was not opened. If it is a private window, open the same link in a normal one.';
 export const PUBLIC_SIGN_IN_CHANGED_LINE = 'You signed in or out while Atlas was opening this world. Open the link again.';
 const OPEN_TOUR_LINE = 'Finish the tour first, then open the world again from onlyworlds.com.';
 
@@ -216,7 +217,7 @@ async function buildAndOpen(id: string, name: string, toasts: ToastManager, ctx:
   const status = await opfsStatus();
   if (status !== 'ok') {
     const { browserStorageFullSentence } = await import('../core/problems');
-    toasts.error(status === 'full' ? browserStorageFullSentence('opening a copy of this world') : NO_BROWSER_STORAGE_LINE);
+    toasts.error(status === 'full' ? browserStorageFullSentence('opening a copy of this world') : import.meta.env.VITE_ATLAS_SHELL ? NO_BROWSER_STORAGE_LINE : PUBLIC_NO_STORAGE_LINE);
     return;
   }
   const { showLoadingOverlay } = await import('../ui/loading-overlay');

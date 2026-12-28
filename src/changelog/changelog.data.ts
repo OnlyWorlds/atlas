@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.148.3',
+    date: '2026-12-28',
+    theme: 'A link met in a private window',
+    entries: [
+      {
+        id: 'link-in-a-private-window',
+        title: 'A world in a link can be taken on from a private window',
+        body: 'A private window in Safari or Firefox lets Atlas keep no world. A world another page handed over ended there, and the address no longer held it. Now the note says so and has Copy the link, to open it in a normal window. For a public world it says to open the same link there.',
+        tags: ['fix', 'import'],
+      },
+    ],
+  },
+  {
     version: '1.148.2',
     date: '2026-12-28',
     theme: 'What a world is for',
