@@ -256,18 +256,20 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
         `<button type="button" class="atlas-btn-link atlas-landing-more-link" data-door="${action}" data-action="${action}" title="${hint}">${label}</button>`;
       // The tour is Watch how it works (onboarding step 4, Titus 2026-10-27):
       // kept whole, offered, never the onboarding. A world folder you already
-      // have opens from Other ways in, with the rest of the ways a world arrives.
+      // have opens from Open or bring in a world, with the rest of the ways a world arrives.
       const more = [
         link('start-tour', tourDone ? 'Watch it again' : 'Watch how it works', 'A guided build of a world from one sentence of a novel'),
-        link('other-ways-in', 'Other ways in', folderMode
+        link('other-ways-in', 'Open or bring in a world', folderMode
           ? 'Open a world folder you have, download one from OnlyWorlds, view a shared world, open a world file, or bring in notes or JSON'
           : 'Download one from OnlyWorlds, view a shared world, open a world file, or bring in notes or JSON'),
       ].filter(Boolean).join('<span class="atlas-landing-more-sep" aria-hidden="true">·</span>');
+      // Read blind in two versions, eight readers each: without the sentence on what is lost seven of eight ask
+      // about it, with it none. The where-question says it again where one chooses (`setup/world-parent.ts`).
       // The note names the DESKTOP part of the constraint: mobile
       // Chrome has no folder picker either, so the sentence says "desktop".
       const folderNote = folderMode
-        ? ''
-        : 'Worlds you make here live in this browser. Folders on your drive need desktop Chrome, Edge or Brave'
+        ? (import.meta.env.VITE_ATLAS_SHELL ? '' : 'Free, no account needed. A world kept in this browser is lost if you clear its data; in a folder it stays.')
+        : 'Free, no account needed. Worlds you make here live in this browser and are lost if you clear its data. Folders on your drive need desktop Chrome, Edge or Brave'
           + (offerDesktop() ? `, or <a class="atlas-settings-link atlas-link-inline" data-link="desktop" href="${DESKTOP_PAGE}" target="_blank" rel="noopener">OnlyWorlds for Windows</a>.` : '.');
       // (The example-page door, "see an example page" → #/demo, was removed
       // with the other two example-page links. The #/demo route itself

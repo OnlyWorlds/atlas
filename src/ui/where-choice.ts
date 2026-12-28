@@ -4,7 +4,7 @@
  * the same way, but for a world that stays on onlyworlds.com, which says a
  * browser answer in one line (`online`). With the folder picker: two rows, the folder first (pre-
  * selected when a home folder is set, and showing its path; else the user's
- * last pick decides). Without it: one line, "It lives in this browser.", and
+ * last pick decides). Without it: one line, that it lives in this browser and what removes it, and
  * on Firefox a note about its storage prompt while nothing is persisted yet.
  *
  * The answer is taken in two steps because of the gesture rules:
