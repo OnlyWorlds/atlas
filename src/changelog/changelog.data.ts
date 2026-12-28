@@ -79,6 +79,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['desktop'],
       },
       {
+        id: 'a-large-world-file-is-saved-sooner',
+        title: 'A large world file is saved sooner, and says so',
+        body: 'Opened from a file that another tool made, a world of some thousand elements went on saving for nearly a minute after the count read finished. Its files get their names before they are saved now, and the line goes when the world is in your browser.',
+        tags: ['fix'],
+      },
+      {
         id: 'contents-on-a-long-page',
         title: 'A long page has a table of contents',
         body: 'A page of some length with four headings or more lists them under its title, made from the headings you wrote. On the published page each heading has a link of its own, so you can send somebody to one chapter. The preview shows the same list.',

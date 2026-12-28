@@ -32,6 +32,7 @@ import { diskApiBlock } from '../core/seat';
 import { DownloadCancelledError } from '../sync/initial-download';
 import { memoryDirectoryWith } from '../store/memory-dir';
 import { startLanding, type Landing } from '../store/land-behind';
+import { namesAhead } from '../store/names-ahead';
 import { abandonLanding } from './browser-first-download';
 import { settleIfLandingFailed } from './landing-failed';
 import { appWords } from '../core/app-words';
@@ -167,7 +168,7 @@ export async function writeAll(dir: FileSystemDirectoryHandle, files: WorldFileE
  * landing's root (`worldHandleFor`). Their buffers are the memory's, uncopied.
  */
 async function landFiles(make: { dir: string; handle: FileSystemDirectoryHandle }, files: WorldFileEntry[], worldJson: Uint8Array): Promise<Landing> {
-  const mem = await memoryDirectoryWith([...files.filter(f => f.path !== 'world.json'), { path: 'world.json', data: worldJson }]);
+  const mem = await memoryDirectoryWith([...namesAhead(files).filter(f => f.path !== 'world.json'), { path: 'world.json', data: worldJson }]);
   return startLanding(make.dir, mem, make.handle);
 }
 
