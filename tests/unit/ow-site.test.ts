@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { canOfferInvite, owAccessUrl, noAccountYetHtml, OW_SIGNUP_URL, OW_PIN_URL } from '../../src/core/ow-site';
+import { canOfferInvite, owShareUrl, noAccountYetHtml, OW_SIGNUP_URL, OW_PIN_URL } from '../../src/core/ow-site';
 import type { WorldRegistryEntry, AccountWorldRow } from '../../src/core/types';
 
 // Invite someone opens the website's Access pane (keel makes invite
@@ -38,9 +38,9 @@ describe('canOfferInvite', () => {
 });
 
 describe('the onlyworlds.com addresses', () => {
-  it('opens the world page at Access, the id encoded', () => {
-    expect(owAccessUrl('0e1f')).toBe('https://www.onlyworlds.com/account/worlds/0e1f/access');
-    expect(owAccessUrl('a/b')).toBe('https://www.onlyworlds.com/account/worlds/a%2Fb/access');
+  it('opens the world page at Share, the id encoded', () => {
+    expect(owShareUrl('0e1f')).toBe('https://www.onlyworlds.com/account/worlds/0e1f/share');
+    expect(owShareUrl('a/b')).toBe('https://www.onlyworlds.com/account/worlds/a%2Fb/share');
   });
   it('the no-account line carries both links, opening a new tab', () => {
     const html = noAccountYetHtml();

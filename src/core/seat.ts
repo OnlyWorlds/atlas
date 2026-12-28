@@ -38,7 +38,7 @@ export function seatRoleWords(role: string | undefined): string | null {
 }
 
 /** Where a seat is removed on onlyworlds.com: the owner's world page, or the person's own list. */
-export const SEAT_REMOVE_WHERE = 'under Access, then Members, on the world\'s page, or under Your agents on your Worlds page';
+export const SEAT_REMOVE_WHERE = 'under Members and keys on the world\'s page, or under Your agents on your Worlds page';
 
 /** True when the world is linked as an agent seat. */
 export function isSeatWorld(entry: WorldRegistryEntry | null | undefined): boolean {

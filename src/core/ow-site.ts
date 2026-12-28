@@ -46,9 +46,9 @@ export function owWorldUrl(apiWorldId: string): string {
   return `https://www.onlyworlds.com/account/worlds/${encodeURIComponent(apiWorldId)}`;
 }
 
-/** A world's page on onlyworlds.com, opened at Access: its own path, kept through the site's sign-in (2026-10-19). */
-export function owAccessUrl(apiWorldId: string): string {
-  return `https://www.onlyworlds.com/account/worlds/${encodeURIComponent(apiWorldId)}/access`;
+/** A world's page on onlyworlds.com, opened at Share (people and players, and their waiting links): its own path, kept through the site's sign-in. */
+export function owShareUrl(apiWorldId: string): string {
+  return `https://www.onlyworlds.com/account/worlds/${encodeURIComponent(apiWorldId)}/share`;
 }
 
 /**

@@ -13,7 +13,7 @@
 
 import { BaseModal } from './modal-base';
 import type { ToastManager } from './toast-manager';
-import { owAccessUrl } from '../core/ow-site';
+import { owShareUrl } from '../core/ow-site';
 import { escapeAttr, escapeText } from '../core/dom-utils';
 import { nameOrUnnamed, ownName, typeNameStart } from '../core/type-words';
 import { getState } from '../core/state';
@@ -185,7 +185,7 @@ export class InviteModal extends BaseModal {
         </div>
         <div class="atlas-invite-qr" data-role="invite-qr"></div>
         <p class="atlas-modal-hint">Shown only now: Atlas does not keep it. You can make another at any time.</p>
-        <p class="atlas-modal-hint"><a class="atlas-settings-link atlas-link-inline" data-link="invite-access" href="${escapeAttr(owAccessUrl(this.worldId))}" target="_blank" rel="noopener">See or take back links on onlyworlds.com</a></p>
+        <p class="atlas-modal-hint"><a class="atlas-settings-link atlas-link-inline" data-link="invite-access" href="${escapeAttr(owShareUrl(this.worldId))}" target="_blank" rel="noopener">See or take back links on onlyworlds.com</a></p>
         <div class="atlas-modal-actions">
           <button type="button" class="atlas-btn-ghost" data-action="done">Done</button>
         </div>
