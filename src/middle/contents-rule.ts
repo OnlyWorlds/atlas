@@ -28,10 +28,17 @@ function headingSlug(text: string, taken: Set<string>): string {
   return slug;
 }
 
-/** The two outermost levels the page uses, or the outermost alone where both would make a wall of links. */
+/**
+ * The two outermost levels the page uses, or the outermost alone where both would make a wall of links. But never so few
+ * that no contents are left: under one title the chapters are listed however many they are, and under a title and a
+ * subtitle the level below them.
+ */
 function levelsShown(levels: number[]): number[] {
-  const used = [...new Set(levels)].sort((a, b) => a - b).slice(0, 2);
-  return levels.filter(l => used.includes(l)).length > MOST_LINKS ? used.slice(0, 1) : used;
+  const used = [...new Set(levels)].sort((a, b) => a - b);
+  const upTo = (n: number): number => levels.filter(l => used.indexOf(l) < n).length;
+  let n = upTo(2) > MOST_LINKS ? 1 : 2;
+  while (n < used.length && upTo(n) < LEAST_HEADINGS) n++;
+  return used.slice(0, n);
 }
 
 /** `length`: the characters of text in the page's blocks, its icons left out. */

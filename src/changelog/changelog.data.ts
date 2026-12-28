@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.148.1',
+    date: '2026-12-28',
+    theme: 'The longest pages get their contents',
+    entries: [
+      {
+        id: 'contents-of-the-longest-pages',
+        title: 'A page of more than sixty chapters has its table of contents too',
+        body: 'Where one title stood over sixty chapters or more, the list was left out. Every chapter is in it now, and under a title and a subtitle it goes one level further down. The published page and the preview show the same.',
+        tags: ['fix', 'sharing'],
+      },
+    ],
+  },
+  {
     version: '1.148.0',
     date: '2026-12-28',
     theme: 'The desktop app, looked at closely',

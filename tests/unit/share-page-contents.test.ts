@@ -13,7 +13,7 @@ import { addPageContents } from '../../src/middle/share-page-contents';
 import { renderPayloadPage } from '../../src/middle/share-page-render';
 import type { PagePayload } from '../../src/core/share-payload';
 
-const RULE_SHA256 = 'f842b0539ebb4786976c46ac57f4ef424ae5ba33c9479f45538683df2f3dd931';
+const RULE_SHA256 = '07fd987206d1decb5e1e68481d1edad5a85f67509587a571587230a7c36a7085';
 const say = 'The harbour town of Kesh keeps its lamps lit all through the dry months. '.repeat(9);
 const page = (blocks: Record<string, unknown>[]): HTMLElement => addPageContents(renderPayloadPage(
   { schema_version: 1, title: 'Kesh', intent: 'show', theme: {}, elements: {}, blocks: blocks.map((b, i) => ({ id: `b${i}`, ...b })) } as unknown as PagePayload));
@@ -31,6 +31,15 @@ describe('the rule', () => {
     expect(contentsOf(few, 5000).listed).toEqual([{ at: 0, under: false }, { at: 1, under: true }, { at: 3, under: false }, { at: 4, under: true }, { at: 5, under: false }]);
     const wall = Array.from({ length: 70 }, (_, i) => ({ text: `H${i}`, level: i % 10 ? 3 : 2 }));
     expect(contentsOf(wall, 5000).listed.map(l => l.at)).toEqual([0, 10, 20, 30, 40, 50, 60]);
+  });
+  it('never thins the list to nothing: under one title a long book keeps its chapters, and a title with a subtitle the level below', () => {
+    const book = (top: number[], n: number, level: number) => contentsOf([...top, ...Array<number>(n).fill(level)].map((l, i) => ({ text: `H${i}`, level: l })), 5000).listed.length;
+    for (const n of [59, 60, 117]) expect(book([2], n, 3)).toBe(n + 1);
+    expect(book([2, 3], 40, 4)).toBe(42);
+    expect(book([2, 2, 2], 100, 3)).toBe(103);
+    expect(book([2, 2, 2, 2, 2], 117, 3)).toBe(5);
+    expect(book([], 117, 2)).toBe(117);
+    expect(book([2, 3], 1, 4)).toBe(0);
   });
   it('gives two headings of one name two addresses, and one with no letters an address', () => {
     expect(contentsOf(['Lamps', 'Lamps', '!!!', 'Глава о соли'].map(text => ({ text, level: 2 })), 0).ids).toEqual(['h-lamps', 'h-lamps-2', 'h-part', 'h-глава-о-соли']);
