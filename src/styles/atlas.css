@@ -13512,7 +13512,7 @@ a.atlas-share-map-pin { cursor: pointer; }
   border-radius: 8px;
   scroll-margin-top: 16px;
 }
-.atlas-share-contents-label { margin: 0 0 6px; font-family: var(--page-font-heading); font-weight: 600; }
+.atlas-share-contents-label { margin: 0 0 6px; font-family: var(--page-font-heading); font-weight: 700; }
 .atlas-share-contents ol { margin: 0; padding: 0; list-style: none; }
 .atlas-share-contents li { break-inside: avoid; }
 .atlas-share-contents li.is-under { padding-left: 16px; }
