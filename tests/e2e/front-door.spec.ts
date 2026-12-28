@@ -66,11 +66,11 @@ test('first visit: two doors, start a world and Moppetopia under it, then Watch 
   // #127 (Titus's Q4): two doors; the rest is one quiet line of links,
   // the tour one click from the first screen (his Q5).
   await expect(doors).toHaveText(['Create a world', 'Explore']);
-  await expect(page.locator('.atlas-landing-more-link')).toHaveText(['Watch how it works', 'Other ways in']);
+  await expect(page.locator('.atlas-landing-more-link')).toHaveText(['Watch how it works', 'Open or bring in a world']);
   // Stacked: Moppetopia sits under Start a world.
   const [startBox, demoBox] = [await doors.nth(0).boundingBox(), await doors.nth(1).boundingBox()];
   expect(demoBox!.y).toBeGreaterThan(startBox!.y + startBox!.height);
-  await expect(page.locator('.atlas-landing-note')).toBeHidden();
+  await expect(page.locator('.atlas-landing-note')).toContainText('lost if you clear its data; a folder on your computer stays');
 
   await page.click('[data-action="other-ways-in"]');
   const chooser = page.locator('[data-modal="add-world"]');
@@ -92,7 +92,7 @@ test('first visit, browser storage refused on Chromium: no tour, and the doors l
   const notes = page.locator('.atlas-landing-choice-note');
   await expect(notes).toHaveText(['In a folder on your drive']);
   // The link line keeps Other ways in (the folder door is inside it), without a dangling separator.
-  await expect(page.locator('.atlas-landing-more-link')).toHaveText(['Other ways in']);
+  await expect(page.locator('.atlas-landing-more-link')).toHaveText(['Open or bring in a world']);
   await expect(page.locator('.atlas-landing-more-sep')).toHaveCount(0);
   await expect(page.locator('[data-action="other-ways-in"]')).toHaveAttribute('title', 'Download one from OnlyWorlds, view a shared world, or bring in a file, notes or JSON');
 });

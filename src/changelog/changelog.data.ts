@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.148.5',
+    date: '2026-12-28',
+    theme: 'What becomes of a world in the browser',
+    entries: [
+      {
+        id: 'first-screen-says-what-stays',
+        title: 'The first screen says what is lost and what stays',
+        body: 'Under its doors, Atlas now says that it is free and needs no account, that a world kept in the browser is lost if you clear the browser\'s data, that a folder on your computer stays, and that any world can be downloaded as one file. Other ways in is called Open or bring in a world.',
+        tags: ['home'],
+      },
+    ],
+  },
+  {
     version: '1.148.4',
     date: '2026-12-28',
     theme: 'Invites land on Share',
