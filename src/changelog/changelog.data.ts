@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.148.4',
+    date: '2026-12-28',
+    theme: 'Invites land on Share',
+    entries: [
+      {
+        id: 'invites-land-on-share',
+        title: 'Invites open the page called Share',
+        body: 'A world\'s page on onlyworlds.com now has Share, for people and players and the links still waiting for them, and Members and keys, for who is in the world and its AIs. Invite someone and See or take back links open Share. Where Atlas says how to remove a seat, it names Members and keys.',
+        tags: ['sharing'],
+      },
+    ],
+  },
+  {
     version: '1.148.3',
     date: '2026-12-28',
     theme: 'A world that comes by a link',
