@@ -1673,7 +1673,7 @@ test('M2: from the mapper\'s page nothing is asked of a web address by any road 
     const out: Record<string, string> = {};
     const refused: string[] = [];
     document.addEventListener('securitypolicyviolation', (e) => refused.push(`${e.effectiveDirective} ${e.blockedURI}`));
-    const soon = (p: Promise<unknown>) => Promise.race([p.then(() => 'sent', () => 'refused'), new Promise<string>((r) => setTimeout(() => r('nothing came'), 3000))]);
+    const soon = (p: Promise<unknown>, ms = 3000) => Promise.race([p.then(() => 'sent', () => 'refused'), new Promise<string>((r) => setTimeout(() => r('nothing came'), ms))]);
     const gone: Array<() => void> = [];
     const put = (tag: string, set: Record<string, string>) => {
       const x = document.createElement(tag);
@@ -1707,7 +1707,7 @@ test('M2: from the mapper\'s page nothing is asked of a web address by any road 
     }
     // a worker of the page's own asks both
     const own = new Worker('/worker.js');
-    out['the page\'s own worker'] = await soon(new Promise<void>((ok, no) => { own.onmessage = (e) => (String(e.data) === 'refused,refused' ? no() : ok()); own.postMessage(sites.map((s) => s + '/?OWN-WORKER')); }));
+    out['the page\'s own worker'] = await soon(new Promise<void>((ok, no) => { own.onmessage = (e) => (String(e.data) === 'refused,refused' ? no() : ok()); own.postMessage(sites.map((s) => s + '/?OWN-WORKER')); }), 15000); // a slow runner takes its time to start a worker
     out['a picture at http'] = await soon(new Promise((ok, no) => { const i = new Image(); i.onload = ok; i.onerror = no; i.src = sites[0] + '/PICTURE.png'; }));
     for (const bare of bares) {
       put('iframe', { src: bare['frame'] + '/?FRAME' });
@@ -2756,7 +2756,7 @@ test('G2: from a page with Tangle\'s policy nothing is asked of a web address; a
     const out: Record<string, string> = {};
     const refused = new Set<string>();
     document.addEventListener('securitypolicyviolation', (e) => refused.add(e.effectiveDirective));
-    const soon = (p: Promise<unknown>) => Promise.race([p.then(() => 'sent', () => 'refused'), new Promise<string>((r) => setTimeout(() => r('nothing came'), 3000))]);
+    const soon = (p: Promise<unknown>, ms = 3000) => Promise.race([p.then(() => 'sent', () => 'refused'), new Promise<string>((r) => setTimeout(() => r('nothing came'), ms))]);
     const gone: Array<() => void> = [];
     const put = (tag: string, set: Record<string, string>, text = '') => {
       const x = document.createElement(tag);
@@ -2790,7 +2790,7 @@ test('G2: from a page with Tangle\'s policy nothing is asked of a web address; a
       location.assign(site + '/?ASSIGN');
     }
     const worker = new Worker('/worker.js');
-    out['the page\'s own worker'] = await soon(new Promise<void>((ok, no) => { worker.onmessage = (e) => (String(e.data) === 'refused,refused' ? no() : ok()); worker.postMessage(sites.map((s) => s + '/?OWN-WORKER')); }));
+    out['the page\'s own worker'] = await soon(new Promise<void>((ok, no) => { worker.onmessage = (e) => (String(e.data) === 'refused,refused' ? no() : ok()); worker.postMessage(sites.map((s) => s + '/?OWN-WORKER')); }), 15000); // a slow runner takes its time to start a worker
     await new Promise((r) => setTimeout(r, 2000));
     for (const g of gone) g();
     return { out, refused: [...refused].sort() };
