@@ -42,7 +42,7 @@ export interface MadeInvite {
 
 export const INVITE_NOT_OWNER_LINE = 'Only the world\'s owner can make an invite link for it, signed in with their own account.';
 
-export const INVITE_CAP_LINE = 'This world has as many open invites as it can hold, links not yet used included. Take some back on its page on onlyworlds.com, under Access, then make a new one.';
+export const INVITE_CAP_LINE = 'This world has as many open invites as it can hold, links not yet used included. Take some back on its page on onlyworlds.com, under Share, then make a new one.';
 
 /** The open world's Character in its own word (names.md). */
 export function inviteCharacterGoneLine(): string {
