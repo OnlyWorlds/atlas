@@ -58,13 +58,19 @@ export const CHANGELOG: ChangelogRelease[] = [
   {
     version: '1.148.3',
     date: '2026-12-28',
-    theme: 'A link met in a private window',
+    theme: 'A world that comes by a link',
     entries: [
       {
         id: 'link-in-a-private-window',
         title: 'A world in a link can be taken on from a private window',
         body: 'A private window in Safari or Firefox lets Atlas keep no world. A world another page handed over ended there, and the address no longer held it. Now the note says so and has Copy the link, to open it in a normal window. For a public world it says to open the same link there.',
         tags: ['fix', 'import'],
+      },
+      {
+        id: 'a-link-world-shows-its-map',
+        title: 'A world from a link opens with its Map beside it',
+        body: 'A world another page hands to Atlas, such as an island drawn on draw.onlyworlds.com, opens with its Map in view when it has exactly one. The Map used to be one press away.',
+        tags: ['maps', 'import'],
       },
     ],
   },

@@ -27,6 +27,8 @@
  * never takes down a good question.
  */
 import type { ToastManager } from '../ui/toast-manager';
+import type { WorldMap } from '../core/types';
+import { getState } from '../core/state';
 import { decodeTake, takeName, TAKE_TITLE, type CapturedTake } from '../core/take-capture';
 import { isTourFlagActive } from '../tour/tour-flag';
 import { hasFolderMode, opfsStatus, NO_BROWSER_STORAGE_LINE } from '../core/capabilities';
@@ -145,7 +147,28 @@ export async function runTake(take: CapturedTake, toasts: ToastManager): Promise
     toasts.error(TAKE_NOT_LOADED_LINE);
     return;
   }
+  const here = new Set(getState().registry.worlds.map(w => w.id));
   await door.openWorldBytes(async () => bytes, toasts, door.TAKE_WORDS, undefined, { readLimits: TAKE_LIMITS, fresh: true, where: answer });
+  await showItsMap(here);
+}
+
+/**
+ * A world with exactly one Map opens with that Map beside its home: somebody who drew an island and pressed Open in
+ * Atlas sees the drawing they came with. Only for the world this take has just opened (`before`: the worlds until
+ * then), and never in the tour.
+ */
+async function showItsMap(before: ReadonlySet<string>): Promise<void> {
+  const { active, data } = getState();
+  if (!active || before.has(active.worldId) || isTourFlagActive()) return;
+  const maps = data.elements.filter((e): e is WorldMap => e.type === 'map');
+  if (maps.length !== 1) return;
+  try {
+    const { showMapTab } = await import('../tabs/right/map-index-tab');
+    if (getState().active?.worldId === active.worldId) showMapTab(maps[0]);
+  } catch (err) {
+    // The world is open either way; its Map stands in the list.
+    console.warn('[take-door] the map was not opened:', err); // raw-error-ok: a console record
+  }
 }
 
 /** No world can be kept in this window: say so, with the link the person came by one press away. It is written nowhere but the clipboard. */

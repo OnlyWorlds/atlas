@@ -22,6 +22,8 @@ vi.mock('../../src/ui/open-world-file', () => ({
   openWorldBytes: (...a: unknown[]) => openWorldBytes(...a),
   TAKE_WORDS: { doing: 'take words' },
 }));
+const showMapTab = vi.fn();
+vi.mock('../../src/tabs/right/map-index-tab', () => ({ showMapTab: (...a: unknown[]) => showMapTab(...a) }));
 let storage: 'ok' | 'full' | 'absent' = 'ok';
 vi.mock('../../src/core/capabilities', async (orig) => ({
   ...(await orig<typeof import('../../src/core/capabilities')>()),
@@ -183,6 +185,46 @@ describe('the take door refuses in its own words, keeping nothing', () => {
     } finally {
       if (had) Object.defineProperty(navigator, 'clipboard', had); else delete (navigator as unknown as { clipboard?: unknown }).clipboard;
     }
+  });
+});
+
+describe('a world with exactly one Map opens with it', () => {
+  const NEW = '0192a000-aaaa-7bbb-8ccc-00000000beef';
+  const map = (n: number) => ({ id: `0192a000-aaaa-7bbb-8ccc-0000000001${n}0`, type: 'map', name: `Sheet ${n}` });
+  /** The open lands: the world is the active one, its elements read in. */
+  const lands = (elements: unknown[]) => openWorldBytes.mockImplementationOnce(async () => {
+    patchSlice('active', { worldId: NEW } as never);
+    patchSlice('data', { elements } as never);
+  });
+  const open = async () => {
+    const run = runTake(world(worldZip()), T());
+    await vi.waitFor(() => expect(card()).not.toBeNull());
+    card()!.querySelector<HTMLElement>('[data-action="open"]')!.click();
+    await run;
+  };
+  beforeEach(() => { showMapTab.mockClear(); patchSlice('active', null); patchSlice('data', { elements: [] } as never); });
+  afterEach(() => { patchSlice('active', null); patchSlice('data', { elements: [] } as never); });
+
+  it('one Map: it is shown', async () => {
+    lands([map(1), { id: 'x', type: 'location', name: 'The land' }]);
+    await open();
+    expect(showMapTab.mock.calls.map(c => (c[0] as { name: string }).name)).toEqual(['Sheet 1']);
+  });
+
+  it('two Maps, or none: Atlas chooses none', async () => {
+    lands([map(1), map(2)]);
+    await open();
+    patchSlice('active', null);
+    lands([{ id: 'x', type: 'location', name: 'The land' }]);
+    await open();
+    expect(showMapTab).not.toHaveBeenCalled();
+  });
+
+  it('the world did not open: the one open before keeps its pane', async () => {
+    patchSlice('registry', { ...defaultRegistry(), worlds: [{ id: NEW, name: 'Mine' }] } as never);
+    lands([map(1)]);
+    await open();
+    expect(showMapTab).not.toHaveBeenCalled();
   });
 });
 

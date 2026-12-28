@@ -20,18 +20,20 @@ const j = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
 /** The world's name as the door shows it: bidi-isolated (FSI, PDI). */
 const SHOWN = '\u2068Front World\u2069';
 
-/** The front's file: a world folder zipped, as the SDK's writer makes it. */
-function worldFile(): Uint8Array {
+const SHEET = '0192a000-aaaa-7bbb-8ccc-0000000000b1';
+/** The front's file: a world folder zipped, as the SDK's writer makes it; `map`: with one Map in it, as a drawn island has. */
+function worldFile(map = false): Uint8Array {
   return zipSync({
     'front-world/world.json': strToU8(j({ id: FILE_WORLD_ID, name: 'Front World', producer: { tool: 'front', version: '1' } })),
+    ...(map ? { 'front-world/elements/map/the-sheet--000000b1.json': strToU8(j({ id: SHEET, name: 'The sheet', width: 800, height: 600 })) } : {}),
     'front-world/elements/character/mira-salt--000000a1.json': strToU8(j({ id: MIRA, name: 'Mira Salt' })),
   });
 }
 const b64u = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 /** The front: one button that opens Atlas with the world in the link, `noopener`, as its Open in Atlas will. */
-async function openFromFront(context: BrowserContext, baseURL: string): Promise<Page> {
-  const link = `${baseURL}/#/take/${b64u(worldFile())}`;
+async function openFromFront(context: BrowserContext, baseURL: string, map = false): Promise<Page> {
+  const link = `${baseURL}/#/take/${b64u(worldFile(map))}`;
   await context.route(FRONT, route => route.fulfill({
     contentType: 'text/html',
     body: `<!doctype html><meta charset="utf-8"><title>Create</title>
@@ -125,4 +127,27 @@ test('@firefox Firefox: a click on another site opens the world in the link from
   expect(got).toMatchObject({ n: 1, name: 'Front World', copy: null, active: true, names: ['Mira Salt'] });
   expect(got.metaId).not.toBe(FILE_WORLD_ID);
   expect(got.key).toBe(`world-${got.metaId}`);
+});
+
+/** The Map beside the open world's home, by the pane's own tab; the home stays the page. */
+async function seesTheSheet(atlas: Page): Promise<void> {
+  await expect(atlas.locator(`.atlas-tab.active[data-tab-map-id="${SHEET}"]`)).toBeVisible({ timeout: 15_000 });
+  await expect(atlas.locator('h1', { hasText: 'Front World' })).toBeAttached();
+}
+
+test('Chromium: a world with exactly one Map opens with that Map beside it, on a phone too', async ({ context, baseURL }) => {
+  const atlas = await openFromFront(context, baseURL!, true);
+  await atlas.setViewportSize({ width: 390, height: 844 });
+  const ask = atlas.locator('[data-modal="where-ask"]');
+  await ask.locator('input[name="where"][value="browser"]').check();
+  await ask.locator('[data-action="go"]').click();
+  await seesTheSheet(atlas);
+  await atlas.setViewportSize({ width: 1366, height: 768 });
+  await seesTheSheet(atlas);
+});
+
+test('@firefox Firefox: a world with exactly one Map opens with that Map beside it', async ({ context, baseURL }) => {
+  const atlas = await openFromFront(context, baseURL!, true);
+  await atlas.locator('[data-modal="take-ask"] [data-action="open"]').click();
+  await seesTheSheet(atlas);
 });
