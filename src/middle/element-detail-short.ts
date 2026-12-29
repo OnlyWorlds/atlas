@@ -17,6 +17,7 @@ import type { Element } from '../core/types';
 import { getState } from '../core/state';
 import { getActiveStore } from '../core/active-store';
 import { markEscapeOwned } from '../core/escape-mark';
+import { elementHash, navigate } from '../core/router';
 import { pressOncePerKey } from '../core/dom-utils';
 import { mayChange } from '../core/may-change';
 import { entryIsViewOnly } from '../core/view-only';
@@ -215,6 +216,8 @@ async function refused(worldId: string, id: string, d: BoxDraft, text: string, b
   const view = viewOf(key);
   if (view && !drafts.has(key)) { view.base = now.description; view.text.value = words(now.description); }
   view?.paint();
+  // On another page already: the choice waits on this element's own, so the way there is said.
+  if (!view && drafts.has(key)) toastManager.show(`Somebody changed the Description of ${d.name} meanwhile, so yours is not saved yet.`, 'info', 20000, { actions: [{ label: 'See both', run: () => navigate(elementHash(worldId, id)) }] });
 }
 
 /**

@@ -263,6 +263,25 @@ describe('the box', () => {
     expect([theirs(), savedWord()]).toEqual(['', 'Saved']);
   });
 
+  it('a save refused once its page is left is said, with the way back to both texts', async () => {
+    const told = vi.spyOn(toastManager, 'show').mockImplementation(() => undefined as never);
+    await open();
+    box()!.focus();
+    box()!.value = 'Mine';
+    box()!.dispatchEvent(new Event('input', { bubbles: true }));
+    await other({ description: 'Theirs' });
+    slow(20);
+    box()!.blur();
+    unmount();
+    await open(M);
+    await later(60);
+    await settle();
+    expect((await disk(J)).description).toBe('Theirs');
+    expect(told.mock.calls.map(c => c[0])).toEqual(['Somebody changed the Description of Joren Oske meanwhile, so yours is not saved yet.']);
+    unmount();
+    await open(J);
+    expect([box()!.value, theirs()]).toEqual(['Mine', 'Somebody changed this meanwhile:TheirsKeep theirsSave mine']);
+  });
   it('Keep theirs, or Escape, shows their text and writes nothing; a text they emptied is said as that', async () => {
     await open();
     typeIn('Mine');
