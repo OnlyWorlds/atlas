@@ -92,6 +92,13 @@ function newestMarked(elements: readonly Element[]): string | null {
 }
 
 /** The leading marked Guide's id, or null. */
+/** The world's reading aids by what they are, in a sentence: "guide", "charter, guide and domains". */
+export function aidsWord(elements: readonly Element[]): string {
+  const p = readingAids(elements).packet;
+  const which = [p.charter ? 'charter' : '', p.guide ? 'guide' : '', p.domains.length ? (p.domains.length === 1 ? 'domain' : 'domains') : ''].filter(Boolean);
+  return which.length > 1 ? `${which.slice(0, -1).join(', ')} and ${which[which.length - 1]}` : which[0] ?? 'reading aids';
+}
+
 export function leadingGuideId(elements: readonly Element[]): string | null {
   return readingAids(elements).packet.guide?.id ?? null;
 }

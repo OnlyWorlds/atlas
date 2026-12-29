@@ -37,7 +37,7 @@ import { showRightPane } from '../layout/narrow-layout';
 import { renderGate } from '../ui/render-gate';
 import { madeByOf, rosterHasAgent, rosterKinds, type MadeBy } from '../core/made-by';
 import { aidsHidden, currentLore, isRoomElement, toggleAids } from '../core/parlor-room';
-import { isReadingAid, readingAids } from '../core/charter';
+import { aidsWord, isReadingAid, readingAids } from '../core/charter';
 import { isProposed, proposedCount, proposedRowWord, settledOf } from '../core/review-mark';
 import { hiddenRowWord } from '../core/hidden-mark';
 import { LEGACY_TOOL_NAME, playGlyph, playKindOf, toolName } from '../core/records';
@@ -78,7 +78,8 @@ export function filterSummary(
   madeBy: MadeBy | null = null,
   hideRoom = false,
   proposedOnly = false,
-  hideAids = false,
+  /** The word for the reading aids left out (`aidsWord`), or false. */
+  hideAids: string | false = false,
 ): string {
   let types: string;
   if (filters.size > 0) {
@@ -90,7 +91,7 @@ export function filterSummary(
       .map(t => typeName(t, { many: true }));
     types = hidden.length === 0 ? 'All types' : `All types except ${joinTypeNames(hidden)}`;
   }
-  return types + (madeBy ? ` · made by ${madeBy}` : '') + (hideRoom ? ' · the room hidden' : '') + (hideAids ? ' · the reading aids hidden' : '') + (proposedOnly ? ' · only proposed' : '');
+  return types + (madeBy ? ` · made by ${madeBy}` : '') + (hideRoom ? ' · the room hidden' : '') + (hideAids ? ` · the ${hideAids} hidden` : '') + (proposedOnly ? ' · only proposed' : '');
 }
 
 /**
@@ -439,7 +440,7 @@ export function mountElementsBody(mount: ElementsBodyMount): () => void {
     }
     if (o.aids > 0) {
       // The reading aids (the charter profile): Home shows them first; the lists leave them out unless asked.
-      originRow.appendChild(chip('Hide the reading aids',
+      originRow.appendChild(chip(`Hide the ${aidsWord(getState().data.elements)}`,
         'Hide this world\'s charter, guide and domains from the lists, Charts and Search. Home shows them first either way',
         o.hideAids, 'hide-aids', () => toggleAids()));
     }
@@ -644,7 +645,7 @@ export function mountElementsBody(mount: ElementsBodyMount): () => void {
     for (const el of elements) countByType.set(el.type, (countByType.get(el.type) ?? 0) + 1);
 
     const origin = readOrigin();
-    filterSummaryLine.textContent = filterSummary(filters, muted, origin.madeBy, origin.hideRoom, origin.proposedOnly, origin.hideAids);
+    filterSummaryLine.textContent = filterSummary(filters, muted, origin.madeBy, origin.hideRoom, origin.proposedOnly, origin.hideAids && aidsWord(getState().data.elements));
     nameCreate();
     // During the tour the strip shows only types the world actually holds —
     // it GROWS as the world does, matching the reveal grammar (precision

@@ -25,6 +25,7 @@ import { currentLore, loreSwitches } from '../core/parlor-room';
 import { buildWebLinks, mountContextGraph, ringOneOf, type GraphHandle } from '../tabs/right/context-pane-graph';
 import { openWebOn } from '../ui/open-web';
 import { nameOrUnnamed } from '../core/type-words';
+import { elementHash } from '../core/router';
 import { strandWord } from '../core/strand-journey';
 import { possessive } from '../core/possessive';
 
@@ -118,7 +119,20 @@ export function buildHomePicture(worldId: string, said: string): HomePicture | n
   see.setAttribute('role', 'link');
   see.textContent = `See ${possessive(name)} world`;
   see.addEventListener('click', () => openWebOn(worldId, centre.id));
-  head.append(title, see);
+  // Who was pressed in the picture: the way to their page, in the place of the centre's own link, so nothing
+  // under the finger moves and one link's target never lies over the other's.
+  const open = document.createElement('a');
+  open.className = 'atlas-btn-link atlas-home-picture-open';
+  open.setAttribute('data-action', 'home-picture-open');
+  open.hidden = true;
+  const showOpen = (id: string | null): void => {
+    const el = id && id !== centre.id ? getState().data.elements.find(e => e.id === id) : undefined;
+    open.textContent = el ? `Open ${nameOrUnnamed(el)}` : '';
+    if (el) open.href = elementHash(worldId, el.id); else open.removeAttribute('href');
+    open.hidden = !el;
+    see.hidden = !!el;
+  };
+  head.append(title, see, open);
   const host = document.createElement('div');
   host.className = 'atlas-context-pane-graph atlas-home-picture-graph';
   section.append(head, host);
@@ -131,7 +145,7 @@ export function buildHomePicture(worldId: string, said: string): HomePicture | n
       handle = mountContextGraph({
         host,
         subject: centre,
-        onSelect: () => {},
+        onSelect: showOpen,
         hiddenTypes: new Set(filtersOf(worldId)) as ReadonlySet<ElementType>,
         hopDepth: 1,
         onCenterPress: id => openWebOn(worldId, id),

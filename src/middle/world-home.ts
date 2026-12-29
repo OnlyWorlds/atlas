@@ -49,7 +49,7 @@ import { pinsOf, type GridPins } from '../core/home-grid';
 import { isNewcomerAnswered } from '../core/newcomer';
 import { isTourFlagActive } from '../tour/tour-flag';
 import { timelineHash } from '../core/router';
-import { charterLead, findCharter, readingAids } from '../core/charter';
+import { aidsWord, charterLead, findCharter, readingAids } from '../core/charter';
 import { canMarkCharter, retireAid } from './element-detail-charter-mark';
 import { tableauScope } from '../visualization/timeline/chart-recipe';
 import { roomOf, openElementTarget } from '../core/element-room';
@@ -789,13 +789,12 @@ function appendCoverLines(cover: HTMLElement, worldId: string): void {
     aidsLine.setAttribute('data-action', 'home-aids');
     aidsLine.setAttribute('aria-pressed', hidden ? 'true' : 'false');
     // Named by what this world holds (the code gate's C10): a world with only Domains has no charter to name.
-    const p = readingAids(getState().data.elements).packet;
-    const which = [p.charter ? 'charter' : '', p.guide ? 'guide' : '', p.domains.length ? (p.domains.length === 1 ? 'domain' : 'domains') : ''].filter(Boolean);
-    const named = which.length > 1 ? `${which.slice(0, -1).join(', ')} and ${which[which.length - 1]}` : which[0] ?? 'reading aids';
+    const named = aidsWord(getState().data.elements);
     aidsLine.title = hidden
       ? `Count and list the ${named} with the rest of the world, in the lists, Charts and Search`
       : `Leave the ${named} out of the counts, the lists, Charts and Search`;
-    const what = aidCount === 1 ? 'This world\'s reading aid' : `This world's reading aids, <b>${aidCount}</b>,`;
+    // Said by the same word as the list's chip: nobody new knows what a reading aid is.
+    const what = aidCount === 1 ? `This world's ${named}` : `This world's ${named}, <b>${aidCount}</b>,`;
     aidsLine.innerHTML = hidden
       ? `${what} ${aidCount === 1 ? 'is' : 'are'} not counted or listed · Show ${aidCount === 1 ? 'it' : 'them'}`
       : `${what} ${aidCount === 1 ? 'is' : 'are'} counted and listed · Leave ${aidCount === 1 ? 'it' : 'them'} out`;
