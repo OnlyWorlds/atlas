@@ -198,6 +198,44 @@ test('a world at rest reads whole, every file', async () => {
   c.end();
 });
 
+test("the files the glue lists are the ones the SDK's own reader collects, odd names with them", async () => {
+  const { entriesFromDirectory } = await import('@onlyworlds/sdk/folder');
+  const w = world('list'), put = (rel) => { mkdirSync(dirname(join(w.folder, rel)), { recursive: true }); writeFileSync(join(w.folder, rel), '{}'); };
+  for (const rel of ['Spatial/zone/a.json', 'notes/character/a.json', 'elements/loose.json', 'elements/nonsense/a.json', 'elements/character/deep/a.json', 'elements/character/.dot.json', 'elements/.dot/a.json',
+    '.git/character/a.json', 'elements/character/half.json.crswap', 'elements/character/half.json~', 'elements/character/words.txt', 'elements/character/\u00e9 \u{1f33f}.json', 'elements/character/UPPER.JSON', 'readme.json']) put(rel);
+  link(w.outside, join(w.folder, 'elements', 'linked'));
+  const c = child({});
+  await c.ready;
+  const r = await c.ask('whole', { set: 1, folder: w.folder });
+  c.end();
+  assert.ok(r.ok, JSON.stringify(r));
+  const sdk = (await entriesFromDirectory(w.folder)).map((e) => e.path);
+  assert.deepEqual(r.r.paths, sdk);
+  for (const rel of ['Spatial/zone/a.json', 'elements/nonsense/a.json']) assert.ok(sdk.includes(rel), rel);
+  unlink(join(w.folder, 'elements', 'linked'));
+});
+
+test('a hidden element says so in a search and in the world index, not only when it is opened', async () => {
+  const w = world('hidden'), at = join(w.chars, readdirSync(w.chars).sort()[0]), body = JSON.parse(readFileSync(at, 'utf8'));
+  writeFileSync(at, JSON.stringify({ ...body, name: 'The Quiet Heir', hidden: true }));
+  const c = child({});
+  await c.ready;
+  await c.ask('whole', { set: 1, folder: w.folder });
+  await c.ask('client', { set: 1, client: 1 });
+  await c.ask('tools', { clients: [1] });
+  const said = (r) => JSON.parse((r.r.content ?? r.r.result?.content ?? r.r.contents ?? r.r.result?.contents)[0].text);
+  const found = said(await c.ask('call', { tool: 'search_elements', arguments: { query: 'Quiet Heir' } })).results;
+  assert.equal(found.length, 1);
+  assert.equal(found[0].hidden, true);
+  const other = said(await c.ask('call', { tool: 'search_elements', arguments: { query: JSON.parse(readFileSync(join(w.chars, readdirSync(w.chars).sort()[1]), 'utf8')).name } })).results.filter((h) => h.name !== 'The Quiet Heir'); // its text names others
+  assert.ok(other.length > 0 && other.every((h) => h.hidden === undefined), JSON.stringify(other));
+  const index = await c.ask('read', { uri: 'onlyworlds://world' });
+  c.end();
+  const line = JSON.stringify(said(index).types.character).match(/\{[^{}]*The Quiet Heir[^{}]*\}/);
+  assert.ok(line, JSON.stringify(index).slice(0, 600));
+  assert.equal(JSON.parse(line[0]).hidden, true);
+});
+
 for (const back of [false, true]) {
   test(`a folder swapped for a link while it is read${back ? ', and put back' : ''}: no text from outside`, async () => {
     for (let n = 0; n < ROUNDS; n++) {

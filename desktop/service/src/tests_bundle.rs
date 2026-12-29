@@ -1,7 +1,7 @@
 //! The bundle job's checks that run anywhere (its §6), over the stand-in for the pipe:
 //! - B5: a bridge of another version than the service it finds says it is old, in both forms of
 //!   MCP, sends nothing past its hello, and a bridge of the service's own version attaches as before;
-//! - B11: S1 against the new key (4.237.0) passes in both forms; against the 4.227.1 control it
+//! - B11: S1 against the new key (4.289.0) passes in both forms; against the 4.227.1 control it
 //!   fails, on exactly the calls whose answers moved between the two keys.
 
 use crate::switches::Ask;

@@ -12,7 +12,7 @@ pause points: service-start,token-written,state-temp-written,state-swapped,setti
 Build from `desktop/service/`: `npm ci`, then `npm run build:shipped` and `npm run build:test`. Each lands
 in `out/shipped/` or `out/test/` as three files: `onlyworlds-service.exe`, `node.exe` (Node v26.14.0,
 the official Windows x64 build, its SHA-256 checked against that release's `SHASUMS256.txt`) and
-`onlyworlds-service.mjs` (the glue and `@onlyworlds/sdk` 4.237.0 in one file). Cargo's build folder is
+`onlyworlds-service.mjs` (the glue and `@onlyworlds/sdk` 4.289.0 in one file). Cargo's build folder is
 `CARGO_TARGET_DIR`, outside the repository.
 
 - `onlyworlds-service.exe` with no argument is the service; `mcp` is the bridge; any other word is a verb
@@ -50,7 +50,7 @@ the official Windows x64 build, its SHA-256 checked against that release's `SHAS
   `measurements/planted.jsonl`; `measurements/s14.json` is S14's last measure.
 - `scripts/fetch-node.mjs` keeps `NODE_SHA256` beside `NODE_VERSION`: a node.exe, the cached one
   included, is used only when its hash equals that and the release's `SHASUMS256.txt`.
-- `test/fixtures/s1-calls.json` is S1's key at `@onlyworlds/sdk` 4.237.0; `s1-calls-4.227.1.json` the old
+- `test/fixtures/s1-calls.json` is S1's key at `@onlyworlds/sdk` 4.289.0; `s1-calls-4.227.1.json` the old
   one, kept as the control; `scripts/make-s1-key.mjs` made both and is never run by the build or the checks.
 - A whole read of a world goes through no link: the SDK's reader names the files, and each is read only
   when the file that was opened is the one at its own place in the world, else the read starts again. A

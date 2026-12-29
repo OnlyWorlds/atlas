@@ -5,14 +5,11 @@
 // handled as they arrive, side by side, on the one thread: a call is answered from the tools it
 // finds at its arrival while a snapshot is being made.
 import { OwV2Client } from '@onlyworlds/sdk';
-import { folderFetch, entriesFromDirectory, countsPath } from '@onlyworlds/sdk/folder';
+import { folderFetch, countsPath, foldName } from '@onlyworlds/sdk/folder';
 import { folderMcpTools, OwMcpError } from '@onlyworlds/sdk/mcp';
 import * as fsp from 'node:fs/promises';
 import { appendFileSync, realpath } from 'node:fs';
-import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
-
-const require = createRequire(import.meta.url);
 
 /** Entry sets by the service's own number: each a Promise of a Map path -> bytes. */
 const sets = new Map();
@@ -23,7 +20,7 @@ let tools = folderMcpTools([]);
 let slowSnapshotMs = 0;
 
 const codePoint = (a, b) => {
-  // Order by code point, as entriesFromDirectory returns its entries.
+  // Order by code point, as the SDK's reader returns its entries.
   const ia = a[Symbol.iterator](), ib = b[Symbol.iterator]();
   for (;;) {
     const x = ia.next(), y = ib.next();
@@ -164,12 +161,26 @@ const WHOLE_TRIES = 5;
 /** Files read side by side in a whole read (one at a time when the test build holds files open). */
 const WHOLE_WIDTH = 32;
 
-// The SDK's reader of a folder says which files count, and reads each by its path. Between its look
-// at a folder and that read, the folder or the file can be swapped for a link, and the read goes
-// through it. So the reader only lists here: the one `readFile` it calls gives no bytes, and the
-// files it names are read by `readUnlinked`. (The glue reads by open file, never by `readFile`.)
-require('node:fs/promises').readFile = async () => new Uint8Array(0);
-syncBuiltinESMExports();
+/** The files of a world folder that the SDK's reader collects, by name and unread: `world.json`, and the
+ *  `.json` files two folders deep under `elements` and `spatial`, a top-level name in another case with them
+ *  (the source then calls it misnamed). What a name means is asked of the SDK (`foldName`, `countsPath`).
+ *  Listed here and not by `entriesFromDirectory`, since that reads every file as well (from 4.289.0 by open
+ *  file), and the files are read by `readUnlinked`. test/anywhere/whole-read.test.mjs holds the two lists
+ *  against each other. A link is neither a folder nor a file here, so none is followed. */
+async function listFiles(folder) {
+  const out = [];
+  const walk = async (dir, prefix, depth) => {
+    for (const d of await fsp.readdir(dir, { withFileTypes: true })) {
+      if (d.name.startsWith('.')) continue;
+      const rel = prefix ? `${prefix}/${d.name}` : d.name;
+      const top = depth === 0 ? foldName(d.name) : '';
+      if (d.isDirectory() && depth < 2 && (depth > 0 || top === 'elements' || top === 'spatial')) await walk(join(dir, d.name), rel, depth + 1);
+      else if (d.isFile() && (top === 'world.json' || (depth === 2 && countsPath('elements/character/' + d.name)))) out.push(rel);
+    }
+  };
+  await walk(folder, '', 0);
+  return out.sort(codePoint);
+}
 
 const dirOf = (rel) => rel.slice(0, Math.max(0, rel.lastIndexOf('/')));
 const fileOf = (rel) => rel.slice(rel.lastIndexOf('/') + 1);
@@ -182,9 +193,9 @@ const fileOf = (rel) => rel.slice(rel.lastIndexOf('/') + 1);
  *  unless the file is listed in another folder now. A new name that differs from an old one in its letters'
  *  case alone is the same file, on a drive that knows no case. */
 async function listedSince(folder, map, gone) {
-  const names = new Set((await entriesFromDirectory(folder).catch((e) => {
+  const names = new Set(await listFiles(folder).catch((e) => {
     throw isGone(e) ? new Changed('a folder went while the world was listed again: ' + String(e.path ?? folder)) : e;
-  })).map((e) => e.path));
+  }));
   const fresh = [...names].filter((rel) => !map.has(rel));
   const freshAnyCase = new Set(fresh.map((rel) => rel.toLowerCase())), freshFiles = new Set(fresh.map(fileOf));
   // a file found by an earlier list and gone at its own turn is in `gone` alone
@@ -206,7 +217,7 @@ async function listedSince(folder, map, gone) {
  *  there again by the end was not deleted, and is read again; one that was renamed is read under its new name. */
 async function readWhole(folder) {
   const final = await givesFinalPath(folder);
-  const map = new Map((await entriesFromDirectory(folder)).map((e) => [e.path, e.data]));
+  const map = new Map((await listFiles(folder)).map((rel) => [rel, null]));
   const gone = new Set();
   for (let n = 1, rest = [...map.keys()]; rest.length; n++) {
     let next = 0, stop = false;

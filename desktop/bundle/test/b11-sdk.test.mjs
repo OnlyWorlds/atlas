@@ -1,5 +1,5 @@
 // B11 (the bundle job, §3, §2c): the SDK moved, and the service sees it. `npm ls @onlyworlds/sdk`
-// in desktop/service reads 4.237.0 (and the lock says so). A held world whose `elements/` is renamed
+// in desktop/service reads 4.289.0 (and the lock says so). A held world whose `elements/` is renamed
 // `Elements/` turns unreadable, its problem line's `detail` holding `misnamed`; so does a held,
 // ready world that gains an `Elements/` folder, or whose `world.json` becomes `World.json`, within
 // the time a change takes (the service's S2: 300 ms to settle, a read). The window's own words for
@@ -17,12 +17,12 @@ const WORLD_ID = 'a3eae04c-a454-45e0-8243-905466cde460';
 const boxes = [];
 after(async () => { for (const sb of boxes) await cleanup(sb); });
 
-test('B11: npm ls reads 4.237.0, and the lock holds it', () => {
+test('B11: npm ls reads 4.289.0, and the lock holds it', () => {
   const r = spawnSync('npm', ['ls', '@onlyworlds/sdk', '--json'], { cwd: SERVICE, encoding: 'utf8', shell: true });
-  assert.equal(JSON.parse(r.stdout).dependencies['@onlyworlds/sdk'].version, '4.237.0', r.stdout);
+  assert.equal(JSON.parse(r.stdout).dependencies['@onlyworlds/sdk'].version, '4.289.0', r.stdout);
   const lock = json(join(SERVICE, 'package-lock.json'));
-  assert.equal(lock.packages['node_modules/@onlyworlds/sdk'].version, '4.237.0');
-  assert.equal(json(join(SERVICE, 'package.json')).dependencies['@onlyworlds/sdk'], '4.237.0');
+  assert.equal(lock.packages['node_modules/@onlyworlds/sdk'].version, '4.289.0');
+  assert.equal(json(join(SERVICE, 'package.json')).dependencies['@onlyworlds/sdk'], '4.289.0');
 });
 
 /** The window's sentence for a problem line, by the page's own code (bundled for Node by esbuild). */
