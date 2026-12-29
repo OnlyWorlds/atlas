@@ -70,7 +70,7 @@ function rankCentre(hidden: ReadonlySet<string>): string | null {
   const nodes = plainNodeIdsOf(lore);
   const byId = new Map(lore.map(e => [e.id, e] as const));
   // One build serves every candidate: none is a pin or a marker, the only centres that change it.
-  const links = buildWebLinks(lore, '');
+  const links = buildWebLinks(lore, '', !hidden.has('relation'));
   let best: string | null = null;
   let bestCount = AROUND - 1;
   // The graph's own order (by id), so a tie keeps the first and the centre never flickers.

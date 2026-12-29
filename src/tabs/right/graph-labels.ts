@@ -122,3 +122,53 @@ export function labelCoversDisc(items: readonly GraphLabelItem[], id: string, si
   const b = labelBoxFor(it, side);
   return items.some(n => n.id !== id && hitsCircle(b, n.cx, n.cy, n.r));
 }
+
+/** The words on one line between two nodes, to be placed along it. */
+export interface LineWordItem {
+  id: string;
+  /** The two ends' centres and radii, in frame pixels. */
+  a: { x: number; y: number; r: number };
+  b: { x: number; y: number; r: number };
+  w: number;
+  h: number;
+  /** Asked for (an end is hovered, focused or pressed): it shows where it covers least when no place is clear. */
+  always?: boolean;
+}
+
+/** Where on its line, from rim to rim, a word may stand: the middle first. */
+const ALONG = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8] as const;
+
+/**
+ * The place each line's words take, by their centre, or null when none is clear (they then wait for an end to
+ * be hovered, focused or pressed). They come after every name and give way to it, and no name moves for them.
+ */
+export function placeLineWords(
+  words: readonly LineWordItem[],
+  names: readonly GraphLabelItem[],
+  sides: ReadonlyMap<string, GraphLabelSide | null>,
+  frame: { w: number; h: number },
+): Map<string, { x: number; y: number } | null> {
+  const out = new Map<string, { x: number; y: number } | null>();
+  const placed: Box[] = names.flatMap(n => { const side = sides.get(n.id); return side && n.w > 0 && n.h > 0 ? [labelBoxFor(n, side)] : []; });
+  for (const it of [...words].sort((x, y) => Number(!!y.always) - Number(!!x.always))) {
+    const len = Math.hypot(it.b.x - it.a.x, it.b.y - it.a.y) || 1;
+    const from = it.a.r / len;
+    const span = 1 - from - it.b.r / len;
+    let best: { at: { x: number; y: number }; box: Box; cost: number } | null = null;
+    for (const t of ALONG) {
+      const k = from + t * span;
+      const at = { x: it.a.x + (it.b.x - it.a.x) * k, y: it.a.y + (it.b.y - it.a.y) * k };
+      const box = { left: at.x - it.w / 2, right: at.x + it.w / 2, top: at.y - it.h / 2, bottom: at.y + it.h / 2 };
+      const outside = box.left < 0 || box.top < 0 || box.right > frame.w || box.bottom > frame.h;
+      const cost = it.w <= 0 || it.h <= 0 ? 0 : (outside ? 100 : 0)
+        + placed.filter(q => overlaps(box, q, PAD)).length * 10
+        + names.filter(n => hitsCircle(box, n.cx, n.cy, n.r)).length * 20;
+      if (!best || cost < best.cost) best = { at, box, cost };
+      if (cost === 0) break;
+    }
+    const at = best && (best.cost === 0 || it.always) ? best.at : null;
+    if (at) placed.push(best!.box);
+    out.set(it.id, at);
+  }
+  return out;
+}
