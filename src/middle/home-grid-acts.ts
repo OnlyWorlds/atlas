@@ -27,6 +27,7 @@
  * The selection is memory for one world, kept across the home's redraws.
  */
 
+import { placeTieWords } from './home-grid-ties';
 import { markEscapeOwned } from '../core/escape-mark';
 
 export interface ActsOptions {
@@ -131,7 +132,23 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
       line.classList.toggle('is-own', !!sel && ends.includes(sel) && ends.some(id => linked.has(id)));
     }
     host.classList.toggle('has-selection', !!sel);
+    showWords();
   };
+  /** The words on a line stand while one of its two is pressed, under the pointer or with the focus. */
+  let over: string | null = null;
+  let onKeys: string | null = null;
+  const words = [...host.querySelectorAll<HTMLElement>('[data-tie-ends]')];
+  function showWords(): void {
+    const asked = [selectedIn(opts.worldId), over, onKeys];
+    for (const w of words) { const ends = w.dataset.tieEnds!.split(' '); w.hidden = !asked.some(id => id && ends.includes(id)); }
+    placeTieWords(host, words.filter(w => !w.hidden));
+  }
+  if (words.length > 0) for (const c of cells) {
+    c.el.addEventListener('mouseenter', () => { over = c.id; showWords(); });
+    c.el.addEventListener('mouseleave', () => { over = null; showWords(); });
+    c.el.addEventListener('focus', () => { onKeys = c.id; showWords(); });
+    c.el.addEventListener('blur', () => { onKeys = null; showWords(); });
+  }
   const roving = (): void => {
     const keep = cells.find(c => c.id === focusId) ?? cells.find(c => c.id === selectedIn(opts.worldId)) ?? cells[0];
     for (const c of cells) c.el.tabIndex = c === keep ? 0 : -1;

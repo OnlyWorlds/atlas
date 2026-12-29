@@ -16683,6 +16683,10 @@ a.atlas-share-map-pin { cursor: pointer; }
   border: 1px solid var(--atlas-divider);
   border-radius: 6px;
 }
+/* On a phone as much taller as the two strips it keeps free (PHONE_STRIPS, home-picture.ts), so the circles are no smaller. */
+@media (pointer: coarse), (max-width: 760px) {
+  .atlas-context-pane-graph.atlas-home-picture-graph { height: 338px; }
+}
 
 /* The chart strip — the world's history shape on the cover.
    Always the tableau; saved charts ride below as chips. */
@@ -19183,6 +19187,22 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow-wrap: anywhere;
+}
+/* A plain tie's words on the line between its two squares, while one of them is asked. */
+.atlas-home-grid-tie {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  max-width: 180px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--atlas-bg);
+  color: var(--atlas-accent-text);
+  font-size: 0.78rem;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
 }
 .atlas-home-grid-cell.is-loose .atlas-home-grid-square { border-style: dashed; opacity: 0.55; }
 .atlas-home-grid-cell.is-loose .atlas-home-grid-name { color: var(--atlas-text-muted); }

@@ -67,11 +67,14 @@ export interface PlusSquare {
   word: string | null;
 }
 
+/** The words on the line between two squares (`core/plain-tie.ts`): shown while either is pressed, hovered or focused (`home-grid-acts.ts`). */
+export interface GridTie { a: string; b: string; words: string }
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export { laneRoute, roundedPath } from './home-grid-route';
 
-export function drawGrid(host: HTMLElement, grid: Grid, g: GridGeometry, names: GridNames, plus: PlusSquare | null): void {
+export function drawGrid(host: HTMLElement, grid: Grid, g: GridGeometry, names: GridNames, plus: PlusSquare | null, ties: readonly GridTie[] = []): void {
   host.innerHTML = '';
   host.classList.add('atlas-home-grid');
   const f = frameOf(grid, g);
@@ -143,6 +146,21 @@ export function drawGrid(host: HTMLElement, grid: Grid, g: GridGeometry, names: 
     cell.title = names.nameOf(c.id);
     cell.append(square, name);
     host.appendChild(cell);
+  }
+
+  for (const t of ties) {
+    const a = at.get(t.a);
+    const b = at.get(t.b);
+    if (!a || !b) continue;
+    const word = document.createElement('span');
+    word.className = 'atlas-home-grid-tie';
+    word.dataset.tieEnds = `${t.a} ${t.b}`;
+    word.textContent = t.words;
+    word.hidden = true;
+    // Between the two; on their line once it is shown (`home-grid-ties.ts`).
+    word.style.left = `${(centreX(a.pos, a.depth) + centreX(b.pos, b.depth)) / 2}px`;
+    word.style.top = `${(topY(a.line, a.row) + topY(b.line, b.row) + g.sq) / 2}px`;
+    host.appendChild(word);
   }
 
   if (plus) {

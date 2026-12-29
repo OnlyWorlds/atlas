@@ -118,6 +118,10 @@ export interface GraphOpts {
    * picture opens the Web on the centre, #840's C3); absent, the Web's own.
    */
   onCenterPress?: (elementId: string) => void;
+  /** Told whose web is drawn, at every draw: the subject, or whoever was pressed. */
+  onCenter?: (elementId: string) => void;
+  /** On a phone, pixels above and below the circles that stay free for the trail and the legend (Home's picture). */
+  strips?: { top: number; bottom: number };
   /** False: the wheel scrolls the page instead of zooming (Home's picture). Default true. */
   wheelZoom?: boolean;
   /** Ring one's cap, in place of RING_CAPS[1] (Home's picture draws a dozen). */
@@ -441,6 +445,12 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   let userScale = 1;
   let userTx = 0;
   let userTy = 0;
+
+  const NO_STRIPS = { top: 0, bottom: 0 };
+  /** The strips kept free now: a phone's alone, by the same rule as its styles. */
+  function stripsNow(): { top: number; bottom: number } {
+    return opts.strips && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse), (max-width: 760px)').matches ? opts.strips : NO_STRIPS;
+  }
 
   function resetUserTransform(): void {
     userScale = 1;
@@ -833,10 +843,11 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       // bigger slot spreads the web, the fit drops, and nodes touch (41
       // pairs at 1200 without the floor).
       const rect = host.getBoundingClientRect();
+      const free = stripsNow();
       const floor = NODE_DIAMETER / PARAMS.collisionMinDist;
       let slotScale = SLOT_SCALE;
       for (let i = 0; i < 3; i++) {
-        const fit = Math.max(floor, fitScale(nodes, rect.width || 320, rect.height || 240));
+        const fit = Math.max(floor, fitScale(nodes, rect.width || 320, (rect.height || 240) - free.top - free.bottom));
         if (fit >= slotScale - 0.01) break;
         slotScale = fit;
         relaxLayout(nodes, centerLabelSlotFor(centerName, slotScale));
@@ -896,6 +907,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     lastNeighborSets = neighborSets;
     if (lastHighlightedId) applyHighlightTo(lastNodeEls, lastHighlightedId);
 
+    opts.onCenter?.(centerId);
     // Notify the orchestrator about the new present-types set so its toolbar
     // can render the matching chips.
     onRender?.(presentTypes);
@@ -1134,6 +1146,8 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
    */
   function applyLabelPlacement(): void {
     const items: GraphLabelItem[] = [];
+    // Measured from under the strip above, so no name is set in it.
+    const free = stripsNow();
     for (const n of lastNodes) {
       const el = lastNodeEls.get(n.id);
       if (!el || el.style.display === 'none') continue;
@@ -1145,7 +1159,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       items.push({
         id: n.id,
         cx: parseFloat(el.style.left) + dia / 2,
-        cy: parseFloat(el.style.top) + dia / 2,
+        cy: parseFloat(el.style.top) + dia / 2 - free.top,
         r: dia / 2,
         w: label?.offsetWidth ?? 0,
         h: label?.offsetHeight ?? 0,
@@ -1154,7 +1168,8 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       });
     }
     const rect = host.getBoundingClientRect();
-    const sides = placeGraphLabels(items, { w: rect.width, h: rect.height });
+    const frame = { w: rect.width, h: rect.height - free.top - free.bottom };
+    const sides = placeGraphLabels(items, frame);
     for (const [id, el] of lastNodeEls) {
       const side = sides.get(id);
       el.classList.toggle('is-label-hidden', side === null);
@@ -1162,11 +1177,11 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       el.classList.toggle('is-label-over', !!side && labelCoversDisc(items, id, side));
       for (const s of GRAPH_LABEL_SIDES) el.classList.toggle(`is-label-${s}`, side === s && s !== 'below');
     }
-    if (lastWordEls.size > 0) placeWords(items, sides, { w: rect.width, h: rect.height });
+    if (lastWordEls.size > 0) placeWords(items, sides, frame, free.top);
   }
 
   /** The words on the lines, after the names: in the middle where it is clear, further along, or waiting for an end to be asked. */
-  function placeWords(names: GraphLabelItem[], sides: ReturnType<typeof placeGraphLabels>, frame: { w: number; h: number }): void {
+  function placeWords(names: GraphLabelItem[], sides: ReturnType<typeof placeGraphLabels>, frame: { w: number; h: number }, top: number): void {
     const at = new Map(names.map(n => [n.id, n] as const));
     const items: LineWordItem[] = [];
     for (const [key, el] of lastWordEls) {
@@ -1190,7 +1205,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       el.classList.toggle('is-word-hidden', spot === null);
       el.classList.toggle('is-asked', !!it.always);
       el.style.left = `${spot?.x ?? (it.a.x + it.b.x) / 2}px`;
-      el.style.top = `${spot?.y ?? (it.a.y + it.b.y) / 2}px`;
+      el.style.top = `${(spot?.y ?? (it.a.y + it.b.y) / 2) + top}px`;
     }
   }
 
@@ -1206,9 +1221,11 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     const rect = target.getBoundingClientRect();
     const hostW = rect.width || 320;
     const hostH = rect.height || 240;
-    const scale = fitScale(nodes, hostW, hostH);
+    const free = stripsNow();
+    const roomH = hostH - free.top - free.bottom;
+    const scale = fitScale(nodes, hostW, roomH);
     const offsetX = hostW / 2 - ((minX + maxX) / 2) * scale;
-    const offsetY = hostH / 2 - ((minY + maxY) / 2) * scale;
+    const offsetY = free.top + roomH / 2 - ((minY + maxY) / 2) * scale;
     return { offsetX, offsetY, scale, hostW, hostH };
   }
 

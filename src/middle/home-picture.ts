@@ -15,6 +15,9 @@
  *   Ranked once per world, what its elements say, the lore's switches and the
  *   Web's switched-off types: never on an idle sync round or a loading tick.
  *
+ *   Whoever is pressed is drawn in the middle, and the title and the link beside it speak of them. On a
+ *   phone a strip above the circles stays free for the way back, and one below for "+N more not shown".
+ *
  *   A press on the centre, or See <name>'s world, opens the Web on it.
  */
 
@@ -33,6 +36,8 @@ import { possessive } from '../core/possessive';
 const AROUND = 3;
 /** Ring one's cap on Home: the picture is a glance, the Web is the room. */
 const HOME_RING_CAP = 12;
+/** Kept free of circles and names on a phone, in pixels; the picture is that much taller there (`.atlas-home-picture-graph`). */
+const PHONE_STRIPS = { top: 34, bottom: 44 };
 
 let memoKey: string | null = null;
 let memoSaid: string | null = null;
@@ -111,7 +116,6 @@ export function buildHomePicture(worldId: string, said: string): HomePicture | n
   head.className = 'atlas-home-picture-head';
   const title = document.createElement('h3');
   title.className = 'atlas-home-section-title atlas-home-picture-title';
-  title.textContent = `${nameOrUnnamed(centre, { start: true, word })} and what it touches`;
   const see = document.createElement('button');
   see.type = 'button';
   see.className = 'atlas-btn-link atlas-home-picture-see';
@@ -125,13 +129,17 @@ export function buildHomePicture(worldId: string, said: string): HomePicture | n
   open.className = 'atlas-btn-link atlas-home-picture-open';
   open.setAttribute('data-action', 'home-picture-open');
   open.hidden = true;
-  const showOpen = (id: string | null): void => {
-    const el = id && id !== centre.id ? getState().data.elements.find(e => e.id === id) : undefined;
+  /** The title, and the link beside it, say whose picture is drawn. */
+  const speakOf = (id: string): void => {
+    const el = id !== centre.id ? getState().data.elements.find(e => e.id === id) : undefined;
+    const said = el ?? centre;
+    title.textContent = `${nameOrUnnamed(said, { start: true, word: strandWord(said.type) })} and what it touches`;
     open.textContent = el ? `Open ${nameOrUnnamed(el)}` : '';
     if (el) open.href = elementHash(worldId, el.id); else open.removeAttribute('href');
     open.hidden = !el;
     see.hidden = !!el;
   };
+  speakOf(centre.id);
   head.append(title, see, open);
   const host = document.createElement('div');
   host.className = 'atlas-context-pane-graph atlas-home-picture-graph';
@@ -145,7 +153,9 @@ export function buildHomePicture(worldId: string, said: string): HomePicture | n
       handle = mountContextGraph({
         host,
         subject: centre,
-        onSelect: showOpen,
+        onSelect: () => {},
+        onCenter: speakOf,
+        strips: PHONE_STRIPS,
         hiddenTypes: new Set(filtersOf(worldId)) as ReadonlySet<ElementType>,
         hopDepth: 1,
         onCenterPress: id => openWebOn(worldId, id),
