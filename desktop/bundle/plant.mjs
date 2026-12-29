@@ -122,7 +122,7 @@ const PLANTS = [
     put: '                Pending::Folder => {} // PLANTED: a folder\'s own change asks nothing',
     build: 'svc', check: { node: ['b11-sdk', 'renamed Elements'] } },
   { id: 'B11-lock', row: 'B11: the lock left at 4.227.1', file: 'service/package-lock.json',
-    find: '    "node_modules/@onlyworlds/sdk": {\n      "version": "4.237.0",',
+    find: '    "node_modules/@onlyworlds/sdk": {\n      "version": "4.289.0",',
     put: '    "node_modules/@onlyworlds/sdk": {\n      "version": "4.227.1",',
     build: 'none', check: { node: ['b11-sdk', 'npm ls'] } },
   // gate 1's findings, each with a plant of its own
