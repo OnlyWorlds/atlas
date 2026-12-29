@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import {
   buildWebLinks, clearContextGraphLayoutMemo, contextGraphLastLayout, mountContextGraph, ringOneOf, webRingOne, type GraphOpts,
 } from '../../src/tabs/right/context-pane-graph';
-import { placeLineWords, type GraphLabelItem, type LineWordItem } from '../../src/tabs/right/graph-labels';
+import { headBox, placeLineHead, placeLineWords, type GraphLabelItem, type LineWordItem } from '../../src/tabs/right/graph-labels';
 import { homeCentre, resetHomePictureForTests } from '../../src/middle/home-picture';
 import { patchSlice } from '../../src/core/state';
 import { pairKey } from '../../src/core/plain-tie';
@@ -98,7 +98,7 @@ describe('a plain tie in the Web', () => {
     const w = web([...people, tie(10, 'brother')], marit);
     expect(w.drawn()).toEqual([ID(1)]);
     expect(w.words().map(b => [b.tagName, b.textContent, b.getAttribute('aria-label')]))
-      .toEqual([['BUTTON', 'brother', 'Brother: Joren Oske and Marit Oske. Open']]);
+      .toEqual([['BUTTON', 'brother of', 'Joren Oske, brother of Marit Oske. Open']]);
     w.words()[0].click();
     expect(window.location.hash).toContain(ID(10));
     // Drawn from both ends alike: neither is only pointed at.
@@ -111,8 +111,8 @@ describe('a plain tie in the Web', () => {
     const word = '<img src=x onerror=alert(1)> sworn brother in every storm since';
     const w = web([...people, tie(10, word)], joren);
     expect(w.host.querySelector('img')).toBeNull();
-    expect([...w.words()[0].textContent!]).toHaveLength(24);
-    expect(w.words()[0].title).toBe(`${word}: Joren Oske and Marit Oske`);
+    expect(w.words()[0].textContent).toMatch(/^.{23}… of$/);
+    expect(w.words()[0].title).toBe(`Joren Oske, ${word} of Marit Oske`);
     w.g.destroy();
   });
 
@@ -133,7 +133,7 @@ describe('a plain tie in the Web', () => {
     expect(w.words()).toEqual([]);
     w.g.destroy();
     const two = web([...people, tie(10, 'brother'), tie(11, 'debtor')], tie(10, 'brother'));
-    expect(two.words().map(b => b.textContent)).toEqual(['debtor']);
+    expect(two.words().map(b => b.textContent)).toEqual(['debtor of']);
     two.g.destroy();
   });
 
@@ -168,6 +168,22 @@ describe('a plain tie in the Web', () => {
     expect(ringOneOf(links, ID(2))).toEqual({ cast: [], back: [ID(1)] });
     expect([...links.ties.keys()]).toEqual([pairKey(ID(1), ID(2))]);
     expect(links.tieOnly.size).toBe(0);
+  });
+
+  const heads = (host: HTMLElement) => host.querySelectorAll<HTMLElement>('.atlas-context-graph-tie-head');
+  it('a word that goes one way has a head by the other; one true both ways, and two that go different ways, have none', () => {
+    const one = web([...people, tie(10, 'debtor')], marit);
+    expect(heads(one.host)).toHaveLength(1);
+    expect(heads(one.host)[0].getAttribute('aria-hidden')).toBe('true');
+    one.g.setLockLayout(true);
+    one.g.setHiddenTypes(new Set<ElementType>(['relation']));
+    expect(heads(one.host)[0].hidden).toBe(true);
+    one.g.destroy();
+    for (const ties of [[tie(10, 'rival')], [tie(10, 'debtor'), tie(11, 'heir', { actor: ID(2), characters: [ID(1)] })]]) {
+      const w = web([...people, ...ties], marit);
+      expect(heads(w.host)).toHaveLength(0);
+      w.g.destroy();
+    }
   });
 
   it('the other person is directly linked for the guide and for Home\'s centre', () => {
@@ -222,6 +238,20 @@ describe('where a line\'s words stand', () => {
     const crowd = [80, 140, 200, 260, 320].map((x, i) => name(`n${i}`, x, 200));
     expect(placeLineWords([line()], crowd, none, frame).get('l')).toBeNull();
     expect(placeLineWords([line({ always: true })], crowd, none, frame).get('l')).not.toBeNull();
+  });
+
+  it('a head stands off the rim it points at, and before a name that lies on the line', () => {
+    const { a, b } = line();
+    const bare = placeLineHead(a, b, [], none);
+    expect(bare).toMatchObject({ x: 340 - 18 - 4.5 - 2, y: 200 });
+    expect(bare.angle).toBeCloseTo(0);
+    // From the other end it is turned round.
+    expect(Math.abs(placeLineHead(b, a, [], none).angle)).toBeCloseTo(Math.PI);
+    const named = [{ ...name('b', 340, 200) }];
+    const off = placeLineHead(a, b, named, new Map([['b', 'left' as const]]));
+    expect(headBox(off).right).toBeLessThanOrEqual(340 - 18 - 4 - 60 - 1);
+    // A word keeps off a head as it does off a name.
+    expect(placeLineWords([line()], [], none, frame, [headBox({ x: 200, y: 200 })]).get('l')).not.toEqual({ x: 200, y: 200 });
   });
 
   it('two lines\' words keep off each other', () => {

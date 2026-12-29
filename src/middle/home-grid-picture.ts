@@ -22,7 +22,7 @@
 import { worldGraph } from '@onlyworlds/sdk';
 import type { Element } from '../core/types';
 import { gridOf, slotCell, strandPinsOf, STRAND_COLS, type Grid, type GridPins } from '../core/home-grid';
-import { lineWords, pairKey, plainTiesOf, tiesByPair } from '../core/plain-tie';
+import { headOf, lineText, lineWords, pairKey, plainTiesOf, tiesByPair } from '../core/plain-tie';
 import { looseIds, MAP_SPACE_TYPES as MAP_SPACE } from '../core/world-links';
 import { drawGrid, geometryFor, gridHeight, withoutPlusLine, type GridGeometry, type GridTie, type PlusSquare } from './home-grid-view';
 import { missingWords, nameOrUnnamed } from '../core/type-words';
@@ -115,7 +115,8 @@ export function gridInput(lore: readonly Element[], all: readonly Element[], pin
     },
     ties: [...byPair.values()].map(list => {
       const { shown, more } = lineWords(list);
-      return { a: list[0].a, b: list[0].b, words: [...shown.map(t => t.word), ...(more > 0 ? [`+${more}`] : [])].join(' · ') };
+      const to = headOf(list);
+      return { a: list[0].a, b: list[0].b, to, words: [...shown.map(t => lineText(t, to)), ...(more > 0 ? [`+${more}`] : [])].join(' · ') };
     }),
     count: nodes.length,
     linkedTo: id => [...new Set(edges.flatMap(e => (e.source === id ? [e.target] : e.target === id ? [e.source] : [])))].filter(x => x !== id),

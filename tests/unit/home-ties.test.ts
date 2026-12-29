@@ -41,7 +41,7 @@ describe('the grid', () => {
     expect(input.linkedTo(ID(2))).toEqual([ID(1)]);
     expect(input.names.isLoose(ID(1))).toBe(false);
     expect(input.names.isLoose(ID(3))).toBe(true);
-    expect(input.ties).toEqual([{ a: ID(1), b: ID(2), words: 'brother · debtor' }]);
+    expect(input.ties).toEqual([{ a: ID(1), b: ID(2), to: ID(2), words: 'brother of · debtor of' }]);
   });
 
   it('a link of the two\'s own is the line; four words and more are counted', () => {
@@ -49,7 +49,7 @@ describe('the grid', () => {
     const all = [friends, marit, ...['a', 'b', 'c', 'd'].map((w, i) => tie(10 + i, w))];
     const input = gridInput(all, all)!;
     expect(input.grid(4).links).toHaveLength(1);
-    expect(input.ties[0].words).toBe('a · b · c · +1');
+    expect(input.ties[0].words).toBe('a of · b of · c of · +1');
   });
 
   it('any other Relation is a square, and so is one with an end the grid leaves out', () => {
@@ -78,11 +78,12 @@ describe('the grid', () => {
     });
     const word = host.querySelector<HTMLElement>('.atlas-home-grid-tie')!;
     const cell = (id: string) => host.querySelector<HTMLElement>(`[data-grid-id="${id}"]`)!;
-    expect(word.textContent).toBe('<b>brother</b>');
-    expect(word.hidden).toBe(true);
+    expect(word.textContent).toBe('<b>brother</b> of');
+    const head = host.querySelector<HTMLElement>('.atlas-home-grid-tie-head')!;
+    expect([word.hidden, head.hidden]).toEqual([true, true]);
     for (const [on, off] of [['mouseenter', 'mouseleave'], ['focus', 'blur']]) {
       cell(ID(2)).dispatchEvent(new Event(on));
-      expect(word.hidden).toBe(false);
+      expect([word.hidden, head.hidden]).toEqual([false, false]);
       cell(ID(2)).dispatchEvent(new Event(off));
       expect(word.hidden).toBe(true);
     }
@@ -120,6 +121,52 @@ describe('where the words stand on the grid', () => {
     const { host, els } = scene([{ ends: 'b a', from: [50, 100], to: [350, 100] }], ['a b']);
     placeTieWords(host, els);
     expect(at(els[0])).toEqual([200, 100]);
+  });
+
+  it('with the head of a word that goes one way, at the edge of the square it points at, turned to the line whichever end it is drawn from', () => {
+    for (const [from, to] of [[[50, 100], [350, 100]], [[350, 100], [50, 100]]] as Array<[[number, number], [number, number]]>) {
+      const { host, els } = scene([{ ends: 'a b', from, to }], ['a b', 'a b']);
+      const cell = host.appendChild(document.createElement('div'));
+      cell.dataset.gridId = 'b';
+      const square = cell.appendChild(document.createElement('span'));
+      square.className = 'atlas-home-grid-square';
+      square.getBoundingClientRect = () => ({ left: 318, right: 382, top: 68, bottom: 132 }) as DOMRect;
+      els[1].dataset.tieTo = 'b';
+      placeTieWords(host, els);
+      const [x, y] = at(els[1]);
+      expect(y).toBe(100);
+      // Its middle a pixel or two before the edge at 318.
+      expect(x).toBeLessThanOrEqual(317);
+      expect(x).toBeGreaterThan(314);
+      expect(parseFloat(els[1].style.rotate)).toBeCloseTo(0);
+      expect(at(els[0])).toEqual([200, 100]);
+    }
+  });
+
+  it('a little into the margin rather than over what a square shows', () => {
+    const { host, els } = scene([{ ends: 'a b', from: [20, 300], to: [100, 100] }], ['a b']);
+    const icon = host.appendChild(document.createElement('span'));
+    icon.className = 'atlas-home-grid-square';
+    const glyph = icon.appendChild(document.createElement('span'));
+    glyph.className = 'material-symbols-outlined';
+    glyph.getBoundingClientRect = () => ({ left: 50, right: 90, top: 60, bottom: 260 }) as DOMRect;
+    placeTieWords(host, els);
+    // Below the glyph the line runs near the left edge: the word reaches a few pixels over it.
+    expect(at(els[0])[1]).toBeGreaterThan(260);
+    expect(at(els[0])[0] - 30).toBeLessThan(0);
+  });
+
+  it('a head at the end of a short way down from a lane points down at the square', () => {
+    const { host, els } = scene([{ ends: 'a b', from: [100, 92], to: [100, 100] }], ['a b']);
+    const cell = host.appendChild(document.createElement('div'));
+    cell.dataset.gridId = 'b';
+    const square = cell.appendChild(document.createElement('span'));
+    square.className = 'atlas-home-grid-square';
+    square.getBoundingClientRect = () => ({ left: 68, right: 132, top: 100, bottom: 164 }) as DOMRect;
+    els[0].dataset.tieTo = 'b';
+    placeTieWords(host, els);
+    expect(at(els[0])[1]).toBeGreaterThan(97);
+    expect(parseFloat(els[0].style.rotate)).toBeCloseTo(Math.PI / 2);
   });
 
   it('where two lines run close, on a stretch that is its own line\'s alone', () => {

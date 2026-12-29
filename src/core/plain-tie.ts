@@ -34,7 +34,17 @@ export interface PlainTie {
   word: string;
   /** The word is said of `a`, not of the two alike. */
   directed: boolean;
+  /** Said of `a` and not as true of `b`: the line shows which way it goes. A marriage goes neither way. */
+  oneWay: boolean;
 }
+
+/** Words as true of the one as of the other, by their last word ("old friend"). */
+const BOTH_WAYS = /(^|[\s-])(sibling|twin|cousin|friend|rival|enemy|ally|partner|lover|neighbou?r|colleague)$/i;
+export const trueBothWays = (word: string): boolean => BOTH_WAYS.test(word);
+/** Words that lead on to the other by themselves: "in debt to", "in love with". */
+const LEADS_ON = /(^|\s)(of|to|with|by|for|from|at|on|in|about|against|over|under|than)$/i;
+/** A one-way word as it leads on to the other: "debtor of". */
+const leadsOn = (word: string): string => (LEADS_ON.test(word) ? '' : ' of');
 
 const TIE_FIELDS: ReadonlySet<string> = new Set(['actor', 'characters']);
 
@@ -66,15 +76,18 @@ function wordInName(name: string, a: Element, b: Element): string {
 export function tieSays(rel: Element, one: Element, two: Element, actor: string | undefined): Omit<PlainTie, 'id'> {
   const r = rel as unknown as Record<string, unknown>;
   const name = oneLine(r.name);
+  const domain = oneLine(r.supertype);
+  const subtype = oneLine(r.subtype);
+  const wed = domain.toLowerCase() === KINSHIP.toLowerCase() && subtype.toLowerCase() === 'marriage';
   if (nameOrUnnamed(one) !== nameOrUnnamed(two)) {
     for (const [a, b] of [[one, two], [two, one]]) {
       const word = wordInName(name, a, b);
-      if (word) return { a: a.id, b: b.id, word, directed: true };
+      if (word) return { a: a.id, b: b.id, word, directed: true, oneWay: !wed && !trueBothWays(word) };
     }
   }
   const [a, b] = actor === two.id ? [two, one] : [one, two];
-  const domain = oneLine(r.supertype);
-  return { a: a.id, b: b.id, word: oneLine(r.subtype) || (isDomain(domain) ? '' : domain), directed: actor !== undefined };
+  const word = subtype || (isDomain(domain) ? '' : domain);
+  return { a: a.id, b: b.id, word, directed: actor !== undefined, oneWay: actor !== undefined && !wed && !trueBothWays(word) };
 }
 
 /** This element as a plain tie in the world handed in, or null. */
@@ -132,10 +145,19 @@ export function tiesByPair(ties: readonly PlainTie[]): Map<string, PlainTie[]> {
 export const MOST_WORDS = 3;
 export const WORD_DRAWN = 24;
 
+/** Whom a line's arrow head stands by: the other of every one-way tie on it. Null for none, and for two that go different ways. */
+export function headOf(ties: readonly PlainTie[]): string | null {
+  const to = new Set(ties.filter(t => t.oneWay).map(t => t.b));
+  return to.size === 1 ? [...to][0] : null;
+}
+
 /** The words a line shows, and how many more there are. */
 export function lineWords(ties: readonly PlainTie[]): { shown: PlainTie[]; more: number } {
   return { shown: ties.slice(0, MOST_WORDS), more: Math.max(0, ties.length - MOST_WORDS) };
 }
+
+/** A tie's word on a line: with "of" where the line's head says of whom ("debtor of" and an arrow to Marit Oske). */
+export const lineText = (t: PlainTie, head: string | null, cut = (word: string): string => word): string => cut(t.word) + (head && t.oneWay ? leadsOn(t.word) : '');
 
 /** A word as a line has room for it; the whole of it goes in the title. */
 export function drawnWord(word: string): string {
@@ -143,13 +165,13 @@ export function drawnWord(word: string): string {
   return chars.length > WORD_DRAWN ? `${chars.slice(0, WORD_DRAWN - 1).join('').trimEnd()}…` : word;
 }
 
-/** "Brother: Joren Oske and Marit Oske": a tie said whole, beside its line. */
-export function tieSaid(t: PlainTie, nameOf: (id: string) => string): string {
-  return `${capitalise(t.word)}: ${nameOf(t.a)} and ${nameOf(t.b)}`;
+/** A tie said whole, beside its line: "Joren Oske, debtor of Marit Oske" where it goes one way, else "Rival: Joren Oske and Marit Oske". */
+export function tieSaid(t: PlainTie, nameOf: (id: string, start?: boolean) => string): string {
+  return t.oneWay ? `${nameOf(t.a, true)}, ${t.word}${leadsOn(t.word)} ${nameOf(t.b)}` : `${capitalise(t.word)}: ${nameOf(t.a)} and ${nameOf(t.b)}`;
 }
 
 /** The names `tieSaid` takes, off a world's elements. */
-export const nameWithin = (byId: ReadonlyMap<string, Element>) => (id: string): string => {
+export const nameWithin = (byId: ReadonlyMap<string, Element>) => (id: string, start = false): string => {
   const el = byId.get(id);
-  return el ? nameOrUnnamed(el) : '';
+  return el ? nameOrUnnamed(el, { start }) : '';
 };

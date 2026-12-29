@@ -15478,6 +15478,18 @@ a.atlas-share-map-pin { cursor: pointer; }
   cursor: pointer;
 }
 .atlas-context-graph-tie-word:hover { text-decoration: underline; }
+/* Which way a word goes: a head by the one it is said to, 9 px as HEAD_SIZE says, turned to its line by the graph. */
+.atlas-context-graph-tie-head,
+.atlas-home-grid-tie-head {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  translate: -50% -50%;
+  background: var(--atlas-accent-text);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  pointer-events: none;
+}
+.atlas-home-grid-tie-head { z-index: 1; background: var(--atlas-accent); }
 .atlas-context-graph-tie.is-highlighted { box-shadow: 0 0 0 2px rgba(var(--atlas-accent-rgb), 0.5); }
 /* Asked for, words may lie over a name for a moment, and read. */
 .atlas-context-graph-tie.is-asked, .atlas-context-graph-tie:hover, .atlas-context-graph-tie:focus-within { z-index: 2; }

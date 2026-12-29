@@ -135,21 +135,49 @@ export interface LineWordItem {
   always?: boolean;
 }
 
+/** An arrow head's side, in pixels; the CSS (`.atlas-context-graph-tie-head`) says the same. */
+export const HEAD_SIZE = 9;
+
+/**
+ * Where a line's arrow head stands: its middle, just off the rim of the end it points at, further back along the
+ * line where that end's name or another lies on it, and its angle. A crowded line keeps it at the rim.
+ */
+export function placeLineHead(from: LineWordItem['a'], to: LineWordItem['a'], names: readonly GraphLabelItem[], sides: ReadonlyMap<string, GraphLabelSide | null>): { x: number; y: number; angle: number } {
+  const len = Math.hypot(from.x - to.x, from.y - to.y) || 1;
+  const [ux, uy] = [(from.x - to.x) / len, (from.y - to.y) / len];
+  const taken = nameBoxes(names, sides);
+  const at = (d: number): { x: number; y: number; angle: number } => ({ x: to.x + ux * d, y: to.y + uy * d, angle: Math.atan2(-uy, -ux) });
+  const rim = to.r + HEAD_SIZE / 2 + 2;
+  for (let d = rim; d < len * 0.6; d += 2) {
+    const p = at(d);
+    if (!taken.some(b => overlaps(headBox(p), b, 1))) return p;
+  }
+  return at(rim);
+}
+
+export const headBox = (p: { x: number; y: number }): Box =>
+  ({ left: p.x - HEAD_SIZE / 2, right: p.x + HEAD_SIZE / 2, top: p.y - HEAD_SIZE / 2, bottom: p.y + HEAD_SIZE / 2 });
+
+const nameBoxes = (names: readonly GraphLabelItem[], sides: ReadonlyMap<string, GraphLabelSide | null>): Box[] =>
+  names.flatMap(n => { const side = sides.get(n.id); return side && n.w > 0 && n.h > 0 ? [labelBoxFor(n, side)] : []; });
+
 /** Where on its line, from rim to rim, a word may stand: the middle first. */
 const ALONG = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8] as const;
 
 /**
  * The place each line's words take, by their centre, or null when none is clear (they then wait for an end to
  * be hovered, focused or pressed). They come after every name and give way to it, and no name moves for them.
+ * `taken`: what else stands on the lines, the arrow heads.
  */
 export function placeLineWords(
   words: readonly LineWordItem[],
   names: readonly GraphLabelItem[],
   sides: ReadonlyMap<string, GraphLabelSide | null>,
   frame: { w: number; h: number },
+  taken: readonly Box[] = [],
 ): Map<string, { x: number; y: number } | null> {
   const out = new Map<string, { x: number; y: number } | null>();
-  const placed: Box[] = names.flatMap(n => { const side = sides.get(n.id); return side && n.w > 0 && n.h > 0 ? [labelBoxFor(n, side)] : []; });
+  const placed: Box[] = [...nameBoxes(names, sides), ...taken];
   for (const it of [...words].sort((x, y) => Number(!!y.always) - Number(!!x.always))) {
     const len = Math.hypot(it.b.x - it.a.x, it.b.y - it.a.y) || 1;
     const from = it.a.r / len;

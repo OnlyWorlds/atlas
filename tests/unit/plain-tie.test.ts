@@ -1,7 +1,7 @@
 /** A plain tie (core/plain-tie.ts): which Relation is a line between two Characters, its word, and what the line says. */
 import { describe, expect, it } from 'vitest';
 import type { Element } from '../../src/core/types';
-import { drawnWord, lineWords, plainTiesOf, tieSaid, tiesByPair, WORD_DRAWN, pairKey, nameWithin } from '../../src/core/plain-tie';
+import { drawnWord, headOf, lineText, lineWords, plainTiesOf, tieSaid, tiesByPair, WORD_DRAWN, pairKey, nameWithin } from '../../src/core/plain-tie';
 import { kinRelation } from '../../src/core/family';
 
 const ID = (n: number) => `0698cccc-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -19,12 +19,12 @@ const ties = (...more: Element[]) => plainTiesOf([...people, ...more]);
 
 describe('which Relation is a plain tie', () => {
   it('one with an actor and one other Character, and a word', () => {
-    expect(ties(rel({}))).toEqual([{ id: ID(10), a: ID(1), b: ID(2), word: 'brother', directed: true }]);
+    expect(ties(rel({}))).toEqual([{ id: ID(10), a: ID(1), b: ID(2), word: 'brother', directed: true, oneWay: true }]);
   });
 
   it('one that lists the two and has no actor, a marriage among them', () => {
     const marriage = mk(10, 'relation', kinRelation('marriage', joren, marit) as Record<string, unknown>);
-    expect(ties(marriage)).toEqual([{ id: ID(10), a: ID(1), b: ID(2), word: 'Marriage', directed: false }]);
+    expect(ties(marriage)).toEqual([{ id: ID(10), a: ID(1), b: ID(2), word: 'Marriage', directed: false, oneWay: false }]);
   });
 
   it('the actor listed among the characters too is still two people, the actor first', () => {
@@ -46,13 +46,13 @@ describe('which Relation is a plain tie', () => {
 
   it('the word its name holds comes first, said of whom the name says it, while both names are as they were', () => {
     const son = (name: string): Element => rel({ name, supertype: 'Kinship', subtype: 'Parent', actor: ID(2), characters: [ID(1)] });
-    expect(ties(son('Joren Oske, son of Marit Oske'))).toEqual([{ id: ID(10), a: ID(1), b: ID(2), word: 'son', directed: true }]);
+    expect(ties(son('Joren Oske, son of Marit Oske'))).toEqual([{ id: ID(10), a: ID(1), b: ID(2), word: 'son', directed: true, oneWay: true }]);
     // Somebody renamed since, or a name of another making: the fields say it, of the actor.
-    expect(ties(son('Joren, son of Marit Oske'))).toEqual([{ id: ID(10), a: ID(2), b: ID(1), word: 'Parent', directed: true }]);
+    expect(ties(son('Joren, son of Marit Oske'))).toEqual([{ id: ID(10), a: ID(2), b: ID(1), word: 'Parent', directed: true, oneWay: true }]);
     expect(ties(son('Joren Oske,  of Marit Oske'))[0].word).toBe('Parent');
     // A name alone is a word too.
     expect(ties(rel({ name: 'Joren Oske, rival of Marit Oske', supertype: undefined, actor: undefined, characters: [ID(2), ID(1)] })))
-      .toEqual([{ id: ID(10), a: ID(1), b: ID(2), word: 'rival', directed: true }]);
+      .toEqual([{ id: ID(10), a: ID(1), b: ID(2), word: 'rival', directed: true, oneWay: false }]);
   });
 
   it('two of one name: the name can\'t tell whom it means, so the fields do', () => {
@@ -120,8 +120,43 @@ describe('what a line says', () => {
     expect(cut.endsWith('🗝…')).toBe(true);
   });
 
-  it('said whole with both names', () => {
-    const world = [...people, rel({})];
-    expect(tieSaid(plainTiesOf(world)[0], nameWithin(new Map(world.map(e => [e.id, e]))))).toBe('Brother: Joren Oske and Marit Oske');
+  it('said whole with both names: which way it goes, where it goes one way', () => {
+    const said = (r: Element, ...who: Element[]): string => {
+      const world = [...(who.length ? who : people), r];
+      return tieSaid(plainTiesOf(world)[0], nameWithin(new Map(world.map(e => [e.id, e]))));
+    };
+    expect(said(rel({}))).toBe('Joren Oske, brother of Marit Oske');
+    expect(said(rel({ supertype: 'in debt to' }))).toBe('Joren Oske, in debt to Marit Oske');
+    expect(said(rel({ supertype: 'rival' }))).toBe('Rival: Joren Oske and Marit Oske');
+    expect(said(rel({}), mk(1, 'character', { name: '' }), marit)).toMatch(/^The unnamed character, brother of Marit Oske$/);
+  });
+});
+
+describe('which way a line goes', () => {
+  const read = (...r: Element[]) => { const t = ties(...r); const to = headOf(t); return { to, words: t.map(x => lineText(x, to)) }; };
+  const back = { actor: ID(2), characters: [ID(1)] };
+
+  it('to the other, with "of", unless the word leads on by itself', () => {
+    expect(read(rel({ supertype: 'debtor' }))).toEqual({ to: ID(2), words: ['debtor of'] });
+    for (const w of ['in debt to', 'Friend of', 'in love with']) expect(read(rel({ supertype: w }))).toEqual({ to: ID(2), words: [w] });
+    // Only a whole word at its end leads on.
+    expect(read(rel({ supertype: 'proof' }))).toEqual({ to: ID(2), words: ['proof of'] });
+  });
+
+  it('neither way for a word as true of the one as of the other, a marriage, and two without an actor', () => {
+    const wed = { ...rel({}), ...kinRelation('marriage', joren, marit), name: 'Joren Oske, husband of Marit Oske' } as Element;
+    for (const [r, word] of [[rel({ supertype: 'Old Friend' }), 'Old Friend'], [wed, 'husband'], [rel({ actor: undefined, characters: [ID(1), ID(2)] }), 'brother']] as const) {
+      expect(read(r)).toEqual({ to: null, words: [word] });
+    }
+  });
+
+  it('as the sentence in its name goes, not as its actor stands', () => {
+    const son = rel({ name: 'Joren Oske, son of Marit Oske', supertype: 'Kinship', subtype: 'Parent', ...back });
+    expect(read(son)).toEqual({ to: ID(2), words: ['son of'] });
+  });
+
+  it('two the same way keep the head, a both-ways word beside one too; two different ways have none, and no "of"', () => {
+    expect(read(rel({ supertype: 'brother' }), rel({ supertype: 'friend' }, 11), rel({ supertype: 'debtor' }, 12))).toEqual({ to: ID(2), words: ['brother of', 'friend', 'debtor of'] });
+    expect(read(rel({ supertype: 'debtor' }), rel({ supertype: 'heir', ...back }, 11))).toEqual({ to: null, words: ['debtor', 'heir'] });
   });
 });

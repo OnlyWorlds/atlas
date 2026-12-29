@@ -10,7 +10,7 @@ import { kinBarWords, kinLeftOut, kinRelation, type KinKind } from './family';
 import { newestEditFirst } from './guide';
 import { linkIdsOf } from './link-ids';
 import { mayAdd } from './may-change';
-import { KINSHIP, PERSONAL, plainTiesOf, tieName, tieSaid, tieSays, type PlainTie } from './plain-tie';
+import { KINSHIP, PERSONAL, plainTiesOf, tieName, tieSaid, tieSays, trueBothWays, type PlainTie } from './plain-tie';
 import { possessive } from './possessive';
 import { belongKind, filledCount, SMALL_WORLD } from './short-page';
 import { countedElements, sameStored } from './strand-journey';
@@ -76,10 +76,7 @@ export function stillAsWritten(made: Element, now: Element): boolean {
 
 // ---- Whether it can be said ----
 
-/** Words as true of the one as of the other, by their last word ("old friend"): said once, they are said. */
-const BOTH_WAYS = /(^|[\s-])(sibling|twin|cousin|friend|rival|enemy|ally|partner|lover|neighbou?r|colleague)$/;
-
-/** Does a Relation here say this very thing of these two, and nobody else? A hidden or a proposed one does too. */
+/** Does a Relation here say this very thing of these two, and nobody else? A hidden or a proposed one does too, and a word true both ways said from the other side. */
 function saysIt(rel: Element, me: Element, other: Element, word: string): boolean {
   if (rel.type !== 'relation') return false;
   const r = rel as unknown as Record<string, unknown>;
@@ -88,7 +85,7 @@ function saysIt(rel: Element, me: Element, other: Element, word: string): boolea
   if (two.size !== 2 || !two.has(me.id) || !two.has(other.id)) return false;
   const said = tieSays(rel, me, other, actor);
   if (said.word.toLowerCase() !== word.toLowerCase()) return false;
-  return !said.directed || said.a === me.id || BOTH_WAYS.test(word.toLowerCase());
+  return !said.directed || said.a === me.id || trueBothWays(word);
 }
 
 /** Why a word can't be written between these two, as a sentence; null when it can. `there`: the world says it already. */

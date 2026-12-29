@@ -71,8 +71,13 @@ for (const tag of ['', ' @firefox']) {
 
     await web(page, world, joren);
     const line = page.locator('.atlas-context-graph-tie-word');
-    await expect(line).toHaveText('debtor');
-    await expect(line).toHaveAccessibleName('Debtor: Joren Oske and Marit Oske. Open');
+    await expect(line).toHaveText('debtor of');
+    await expect(line).toHaveAccessibleName('Joren Oske, debtor of Marit Oske. Open');
+    // The head stands between the word and Marit, whom it is said to.
+    const x = async (sel: string) => { const b = (await page.locator(sel).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const far = (p: number[], q: number[]) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+    const head = await x('.atlas-context-graph-tie-head');
+    expect(far(head, await x(`.atlas-context-graph-node[data-element-id="${M}"]`))).toBeLessThan(far(head, await x(`.atlas-context-graph-node[data-element-id="${joren}"]`)));
     // No dot for it: the two people alone.
     await expect(page.locator('.atlas-context-graph-node')).toHaveCount(2);
 
@@ -87,6 +92,7 @@ for (const tag of ['', ' @firefox']) {
     await page.locator('.atlas-short-text').click();
     await expect(rows(page)).toHaveCount(1);
     await expect(line).toHaveText('old friend');
+    await expect(page.locator('.atlas-context-graph-tie-head')).toHaveCount(0);
     await line.focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('.atlas-middle [data-role="element-name"]')).toHaveText('Joren Oske, old friend of Marit Oske');
@@ -120,7 +126,8 @@ test('on the front page a line joins the two squares, its word there for whoever
   await expect(said).toBeHidden();
   await page.locator(`[data-grid-id="${joren}"]`).click();
   await expect(said).toBeVisible();
-  await expect(said).toHaveText('debtor');
+  await expect(said).toHaveText('debtor of');
+  await expect(page.locator('.atlas-home-grid-tie-head')).toBeVisible();
 });
 
 test.describe('on a phone', () => {

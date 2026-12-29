@@ -68,7 +68,13 @@ export interface PlusSquare {
 }
 
 /** The words on the line between two squares (`core/plain-tie.ts`): shown while either is pressed, hovered or focused (`home-grid-acts.ts`). */
-export interface GridTie { a: string; b: string; words: string }
+export interface GridTie {
+  a: string;
+  b: string;
+  words: string;
+  /** Whom the line's arrow head stands by, for a word that goes one way. */
+  to: string | null;
+}
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -161,6 +167,14 @@ export function drawGrid(host: HTMLElement, grid: Grid, g: GridGeometry, names: 
     word.style.left = `${(centreX(a.pos, a.depth) + centreX(b.pos, b.depth)) / 2}px`;
     word.style.top = `${(topY(a.line, a.row) + topY(b.line, b.row) + g.sq) / 2}px`;
     host.appendChild(word);
+    if (!t.to) continue;
+    const head = document.createElement('span');
+    head.className = 'atlas-home-grid-tie-head';
+    head.dataset.tieEnds = word.dataset.tieEnds;
+    head.dataset.tieTo = t.to;
+    head.setAttribute('aria-hidden', 'true');
+    head.hidden = true;
+    host.appendChild(head);
   }
 
   if (plus) {

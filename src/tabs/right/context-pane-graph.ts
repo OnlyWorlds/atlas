@@ -35,15 +35,15 @@ import { navigate, elementHash } from '../../core/router';
 import { getTierForNarrative } from '../../middle/writing-helpers';
 import { escapeText } from '../../core/dom-utils';
 import { markEscapeOwned } from '../../core/escape-mark';
-import { labelCoversDisc, placeGraphLabels, placeLineWords, GRAPH_LABEL_SIDES, type GraphLabelItem, type LineWordItem } from './graph-labels';
-import { drawTieWords } from './graph-tie-words';
+import { labelCoversDisc, headBox, placeGraphLabels, placeLineHead, placeLineWords, GRAPH_LABEL_SIDES, type GraphLabelItem, type LineWordItem } from './graph-labels';
+import { drawTieHead, drawTieWords } from './graph-tie-words';
 import { pageLore } from '../../core/parlor-room';
 import { proposedMarkOf, proposedTitle, proposedWord } from '../../core/review-mark';
 import { hiddenMarkLine } from '../../core/hidden-mark';
 import type { LensPicture } from '../../core/web-lens';
 import { readerEdgesOf, spatialMapOf, spatialOtherOf } from '../../core/world-links';
 import { missingLabel, missingWords, nameOrUnnamed } from '../../core/type-words';
-import { nameWithin, pairKey, plainTiesOf, tiesByPair, type PlainTie } from '../../core/plain-tie';
+import { headOf, nameWithin, pairKey, plainTiesOf, tiesByPair, type PlainTie } from '../../core/plain-tie';
 
 export interface GraphHandle {
   /** Visually emphasize a node (or clear highlight when id is null). */
@@ -506,6 +506,8 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   let lastTies: ReadonlyMap<string, PlainTie[]> = new Map();
   /** The words on the lines, by the two they join. */
   let lastWordEls = new Map<string, HTMLElement>();
+  /** The arrow heads of the lines that go one way, and whom each points at. */
+  let lastHeads = new Map<string, { el: HTMLElement; to: string }>();
   /** Whose words are asked for: the node under the pointer or with the focus, else the one pressed last. */
   let askedEnd: string | null = null;
   let pressedEnd: string | null = null;
@@ -1099,6 +1101,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
 
     // The words of the plain ties, each a press that opens its Relation's page. After the nodes, so a keyboard meets the people first.
     lastWordEls = new Map();
+    lastHeads = new Map();
     askedEnd = null;
     target.classList.toggle('has-tie-words', lastTies.size > 0);
     if (lastTies.size > 0) {
@@ -1114,6 +1117,12 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
         el.classList.toggle('is-highlighted', ties.some(t => t.id === lastHighlightedId));
         target.appendChild(el);
         lastWordEls.set(key, el);
+        const to = headOf(ties);
+        if (to) {
+          const head = drawTieHead();
+          target.appendChild(head);
+          lastHeads.set(key, { el: head, to });
+        }
       }
     }
 
@@ -1184,6 +1193,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   function placeWords(names: GraphLabelItem[], sides: ReturnType<typeof placeGraphLabels>, frame: { w: number; h: number }, top: number): void {
     const at = new Map(names.map(n => [n.id, n] as const));
     const items: LineWordItem[] = [];
+    const heads: ReturnType<typeof headBox>[] = [];
     for (const [key, el] of lastWordEls) {
       const [{ a: aId, b: bId }] = lastTies.get(key)!;
       const a = at.get(aId);
@@ -1191,14 +1201,24 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       // Relations switched off with the layout locked, or an end hidden: the words go with the line.
       const gone = !a || !b || currentHiddenTypes.has('relation');
       el.hidden = gone;
+      const head = lastHeads.get(key);
+      if (head) head.el.hidden = gone;
       if (gone) continue;
+      if (head) {
+        const ends = [a, b].map(n => ({ x: n.cx, y: n.cy, r: n.r }));
+        const p = head.to === bId ? placeLineHead(ends[0], ends[1], names, sides) : placeLineHead(ends[1], ends[0], names, sides);
+        heads.push(headBox(p));
+        head.el.style.left = `${p.x}px`;
+        head.el.style.top = `${p.y + top}px`;
+        head.el.style.rotate = `${p.angle}rad`;
+      }
       const end = askedEnd ?? pressedEnd;
       items.push({
         id: key, a: { x: a.cx, y: a.cy, r: a.r }, b: { x: b.cx, y: b.cy, r: b.r }, w: el.offsetWidth, h: el.offsetHeight,
         always: end === aId || end === bId || el.classList.contains('is-highlighted'),
       });
     }
-    const spots = placeLineWords(items, names, sides, frame);
+    const spots = placeLineWords(items, names, sides, frame, heads);
     for (const it of items) {
       const el = lastWordEls.get(it.id)!;
       const spot = spots.get(it.id) ?? null;
@@ -1289,7 +1309,9 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       ctx.moveTo(ax, ay);
       ctx.lineTo(bx, by);
       ctx.stroke();
-      if (intoCenter) drawArrowhead(ctx, ax, ay, bx, by, (diameterFor(b) / 2) * scale + 2);
+      // A line whose word goes one way has the head of its word alone: two heads would say it of each.
+      const told = headOf(lastTies.get(pairKey(e.fromId, e.toId)) ?? []) !== null && !currentHiddenTypes.has('relation');
+      if (intoCenter && !told) drawArrowhead(ctx, ax, ay, bx, by, (diameterFor(b) / 2) * scale + 2);
     }
   }
 
