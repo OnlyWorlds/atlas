@@ -119,6 +119,46 @@ describe('the logo under reduced motion', () => {
     expect(played).not.toHaveBeenCalled();
   });
 
+  it('refused a start, it rests on its still after three seconds; one that plays is left alone', async () => {
+    vi.useFakeTimers();
+    try {
+      const video = await landing(false); // jsdom's video never plays: `paused` stays true
+      vi.advanceTimersByTime(2900);
+      expect(video.getAttribute('poster')).toBeNull();
+      vi.advanceTimersByTime(200);
+      expect(video.getAttribute('poster')).toBe('/ow-logo-still.webp');
+      expect(video.autoplay).toBe(false);
+      const plays = await landing(false);
+      Object.defineProperty(plays, 'paused', { configurable: true, value: false });
+      vi.advanceTimersByTime(5000);
+      expect(plays.getAttribute('poster')).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('stopped after a round, it rests on its still, once; a tab in the background waits till it is seen', async () => {
+    vi.useFakeTimers();
+    try {
+      const video = await landing(false);
+      let stands = false, hidden = false;
+      Object.defineProperty(video, 'paused', { configurable: true, get: () => stands });
+      Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: 4 });
+      vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+      vi.advanceTimersByTime(5000);
+      hidden = stands = true;
+      video.dispatchEvent(new Event('pause'));
+      vi.advanceTimersByTime(5000);
+      expect(video.getAttribute('poster')).toBeNull();
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+      vi.advanceTimersByTime(800);
+      expect(video.getAttribute('poster')).toBe('/ow-logo-still.webp');
+      expect(loaded).toHaveBeenCalledTimes(1);
+      video.dispatchEvent(new Event('pause')); // the reload's own
+      vi.advanceTimersByTime(800);
+      expect(loaded).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('a landing that is gone stops listening at the next change', async () => {
     await landing(false);
     expect(listeners.length).toBeGreaterThan(0);

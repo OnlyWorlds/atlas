@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.148.6',
+    date: '2026-12-29',
+    theme: 'The logo is always there',
+    entries: [
+      {
+        id: 'logo-never-blank',
+        title: 'The first screen keeps its logo when it cannot move',
+        body: 'Where a phone saving its battery refuses to play the logo, or a browser stops it after one round, the first screen shows the logo standing still. It was an empty circle.',
+        tags: ['home'],
+      },
+    ],
+  },
+  {
     version: '1.148.5',
     date: '2026-12-28',
     theme: 'A plainer first screen',

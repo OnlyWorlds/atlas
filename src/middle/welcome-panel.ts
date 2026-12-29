@@ -48,24 +48,43 @@ function localStorageFlag(key: string): boolean {
  * The landing's logo under reduced motion (the person's own setting, `prefers-reduced-motion`):
  * it never plays, and it shows the logo's still, on the web and in the app alike (the video's
  * first frame is black, so a video stopped there would show a black disc). Set: no autoplay,
- * paused, the still as its poster (`rest`), and a video that had already played reloaded, which
- * shows the poster again; playback is never started, so the poster stays. Cleared while the
+ * paused, the still as its poster (`rest`), and a video that had already played emptied of its film,
+ * which shows the poster again; playback is never started, so the poster stays. Cleared while the
  * landing is open: it plays again, unless it cannot play at all (the app's error, which keeps the
  * still). Followed while the video is in the page: the returned function removes the query's
  * listener, and the landing calls it whenever it rebuilds or unmounts.
+ *
+ * It rests on the still as well when it stands though nobody asked it to: a phone saving its battery
+ * refuses to start it, and one engine stops after the first round and doesn't begin again. Both would
+ * leave the black first frame, an empty circle over the name. Looked at once after three seconds, and
+ * shortly after every pause; a tab in the background may pause what it likes until it is seen again.
  */
 export function keepSigilStillWhenReduced(video: HTMLVideoElement, rest: () => void): () => void {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {};
   const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let rests = false;
+  const film = video.getAttribute('src') ?? '';
   const still = (): void => {
+    rests = true;
     video.autoplay = false;
     video.pause();
-    rest();
-    // Played at all (a loop back at 0 included): reloaded, so the poster shows, never frame 0.
-    if ((video.played?.length ?? 0) > 0 || video.currentTime > 0) video.load();
+    // Played at all (a loop back at 0 included): the film is taken out, so the poster shows, never frame 0.
+    // Reloaded with its film still in it, Safari's engine went on showing the black frame.
+    if ((video.played?.length ?? 0) > 0 || video.currentTime > 0) { video.removeAttribute('src'); video.load(); }
+    rest(); // last: set before the emptying, Safari's engine drew it no more
   };
+  const stands = (): void => { if (!rests && video.isConnected && !document.hidden && video.paused) still(); };
+  const paused = (): void => { if (!rests) window.setTimeout(stands, 700); };
   if (query.matches) still();
-  const stop = (): void => { query.removeEventListener?.('change', changed); };
+  const first = window.setTimeout(stands, 3000);
+  video.addEventListener('pause', paused);
+  document.addEventListener('visibilitychange', paused);
+  const stop = (): void => {
+    query.removeEventListener?.('change', changed);
+    window.clearTimeout(first);
+    video.removeEventListener('pause', paused);
+    document.removeEventListener('visibilitychange', paused);
+  };
   const changed = (): void => {
     if (!video.isConnected) {
       stop();
@@ -73,6 +92,8 @@ export function keepSigilStillWhenReduced(video: HTMLVideoElement, rest: () => v
     }
     if (query.matches) still();
     else {
+      rests = false;
+      if (!video.getAttribute('src')) video.src = film;
       video.autoplay = true;
       if (!video.error) void video.play()?.catch(() => {});
     }
