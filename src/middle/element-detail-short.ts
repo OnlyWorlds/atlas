@@ -25,7 +25,7 @@ import { onLeaveWorld } from '../core/leave-flush';
 import { sameStored } from '../core/strand-journey';
 import { nameIn, replacesWords } from '../core/strand-ties';
 import {
-  belongKey, belongLines, belongNames, belongSentence, belongTitle, belongView, belongWords, hasLittle, type BelongLine,
+  belongAsk, belongKey, belongLines, belongNames, belongSentence, belongTitle, belongView, belongWords, hasLittle, type BelongLine,
 } from '../core/short-page';
 import { fieldHint } from '../editor/field-hint';
 import { isKeptHere } from '../sync/sync-attach';
@@ -36,6 +36,7 @@ import { toastManager } from '../ui/toast-manager';
 import { isFieldFilled } from './filled-fields';
 import { promiseRow } from './home-three-acts';
 import { wayGroup, wayRow } from './home-three-card';
+import { buildTie, openTie, type TieVisit } from './element-detail-tie';
 // view-only-ok: a page opens short only where this person may write (`mayOpenShort`), and each write asks again in storeFor.
 
 /** On what may be pressed while the page's redraw waits. */
@@ -104,6 +105,8 @@ export interface PageVisit {
   wrote: Map<string, unknown>;
   /** Null until the world is read. */
   lines: BelongLine[] | null;
+  /** The line that says who this Character is to another, read with them; null where it has nobody to offer. */
+  tie: TieVisit | null;
   /** Fields of this element a tick filled: the tick says them, so no row comes for them under the hand. */
   ticked: Set<string>;
   /** Ticks pressed and not landed yet. */
@@ -121,7 +124,7 @@ export function openVisit(worldId: string, el: Element): PageVisit {
   return {
     worldId, id: el.id, little: hasLittle(el) && !shownWhole.has(el.id), lead: null,
     box: !isFieldFilled(el, 'description') || drafts.has(draftKey(worldId, el.id)),
-    boxOnWhole: false, saved: false, wrote: new Map(), lines: null, ticked: new Set(), pending: new Map(), ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
+    boxOnWhole: false, saved: false, wrote: new Map(), lines: null, tie: null, ticked: new Set(), pending: new Map(), ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
   };
 }
 
@@ -436,26 +439,31 @@ function press(v: PageVisit, line: BelongLine, on: boolean, promised: string | n
   v.queue = v.queue.then(() => runTick(v, line, on, promised)).catch(err => { console.error('[element-detail] a tie failed:', err); });
 }
 
-/** The lines of this opening, read from the world the first time it is whole; null while there are none. */
+/** The lines of this opening, read from the world the first time it is whole, and the one with a word to type under them; null while there are none. */
 export function buildBelong(v: PageVisit, el: Element): HTMLElement | null {
   const s = getState();
   if (v.lines === null && !s.data.loading) {
     v.lines = belongLines(el, s.data.elements, s.registry.worlds.find(w => w.id === v.worldId), id => isKeptHere(v.worldId, id));
+    v.tie = openTie(v.worldId, el);
   }
-  if (!v.lines?.length) return null;
+  if (!v.lines || (v.lines.length === 0 && !v.tie)) return null;
   const block = document.createElement('div');
   block.className = 'atlas-belong';
   block.dataset.role = 'belong';
   block.setAttribute(LIVE, '');
+  // The ticks draw themselves anew at each press; the line with the word keeps its box through that.
+  const ticks = document.createElement('div');
+  ticks.className = 'atlas-belong-ticks';
+  block.append(ticks, ...(v.tie ? [buildTie(v.tie)] : []));
   const paint = (): void => {
     const byId = byIdNow();
     const self = byId.get(v.id);
     if (!self) return;
-    const had = shortFocus(block);
+    const had = shortFocus(ticks);
     // Whoever has gone on to type or press elsewhere keeps the focus.
     const free = had !== null || document.activeElement === document.body || document.activeElement === null;
     const { set, legend } = wayGroup();
-    legend.textContent = belongTitle(self);
+    legend.textContent = v.lines!.length > 0 ? belongTitle(self) : belongAsk(self);
     for (const line of v.lines!) {
       const view = belongView(line, v.id, byId);
       if (!view) continue;
@@ -478,7 +486,7 @@ export function buildBelong(v: PageVisit, el: Element): HTMLElement | null {
     said.textContent = v.said;
     const ask = v.ask;
     const back = (): void => { v.ask = null; v.focus = tickKey(ask!.line); };
-    block.replaceChildren(set, said, ...(ask ? [promiseRow({
+    ticks.replaceChildren(set, said, ...(ask ? [promiseRow({
       lines: [ask.words], press: 'Change', key: 'belong',
       go: () => { back(); press(v, ask.line, true, ask.words); paint(); },
       cancel: () => { back(); paint(); },
@@ -491,7 +499,7 @@ export function buildBelong(v: PageVisit, el: Element): HTMLElement | null {
   };
   v.repaint = paint;
   paint();
-  return block.querySelector('[data-tie]') ? block : null;
+  return v.tie || block.querySelector('[data-tie]') ? block : null;
 }
 
 // ---- Show all fields ----

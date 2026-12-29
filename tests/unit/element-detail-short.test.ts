@@ -609,7 +609,7 @@ describe('the ticks', () => {
     await store.deleteElement(Q);
     await refresh();
     await settle();
-    expect(q('[data-role="belong"]')).toBeNull();
+    expect(ways()).toEqual([]);
     expect(document.activeElement).toBe(box());
   });
 
@@ -618,16 +618,24 @@ describe('the ticks', () => {
     await store.deleteElement(N);
     await other({ location: Q });
     await open();
-    expect(q('[data-role="belong"]')).toBeNull();
+    expect(ways()).toEqual([]);
+    expect(q('[data-role="belong"] legend')!.textContent).toBe('How does Joren Oske belong?');
     await go(P);
     expect(ways()).toEqual(['- Marit Oske is here now']);
   });
 
-  it('a world of Characters alone has no line, and a page of a kind without lines neither', async () => {
+  it('a world of Characters alone has nothing to tick, only a word to give; alone in the world, not that either', async () => {
     await store.deleteElement(Q);
     await store.deleteElement(N);
     await open();
     expect(box()).not.toBeNull();
+    expect(ways()).toEqual([]);
+    expect(q('[data-role="belong"] [data-role="tie"]')).not.toBeNull();
+    await store.deleteElement(M);
+    await refresh();
+    unmount();
+    await go(Q);
+    await open();
     expect(q('[data-role="belong"]')).toBeNull();
     expect(showAll()).not.toBeNull();
   });

@@ -1,0 +1,124 @@
+/** Who a Character is to another, its rules (`core/tie-line.ts`): whom the line offers, what a word becomes, what is there already, how it reads. */
+import { describe, expect, it } from 'vitest';
+import type { Element, WorldRegistryEntry } from '../../src/core/types';
+import { stillAsWritten, tidyWord, tieBar, tiePeople, tieReads, tieRelation, tiesOfPerson, WORD_MOST } from '../../src/core/tie-line';
+import { familyView } from '../../src/core/family';
+
+const ID = (n: number) => `0698cccc-0000-7000-8000-${String(n).padStart(12, '0')}`;
+const mk = (n: number, type: string, name: string, extra: Record<string, unknown> = {}): Element =>
+  ({ id: ID(n), type, name, local_updated_at: `2026-12-29T10:${String(n).padStart(2, '0')}:00Z`, ...extra }) as unknown as Element;
+const local = { id: 'w', name: 'W', state: 'local-only' } as WorldRegistryEntry;
+const none = (): boolean => false;
+
+const joren = mk(1, 'character', 'Joren Oske');
+const marit = mk(2, 'character', 'Marit Oske');
+const ares = mk(3, 'character', 'Ares');
+const people = [joren, marit, ares];
+let next = 20;
+const written = (me: Element, other: Element, word: string): Element =>
+  ({ ...tieRelation(me, other, word), id: ID(next++), type: 'relation' }) as unknown as Element;
+const reads = (all: Element[], me: Element): string[] => tiesOfPerson(all, me.id).map(t => tieReads(t, me.id, new Map(all.map(e => [e.id, e]))));
+
+describe('whom the line offers', () => {
+  it('every other Character, the last touched first', () => {
+    expect(tiePeople(joren, people, local, none)).toEqual([ID(3), ID(2)]);
+  });
+  it('nobody proposed, known of only by name, or kept here; and nothing on another kind of page', () => {
+    const all = [...people, mk(4, 'character', 'Doubt', { x_review_proposed: { by: 'm1' } }), mk(5, 'location', 'Quay')];
+    expect(tiePeople(joren, all, local, none)).toEqual([ID(3), ID(2)]);
+    expect(tiePeople(joren, all, local, id => id === ID(3))).toEqual([ID(2)]);
+    expect(tiePeople(all[4], all, local, none)).toEqual([]);
+  });
+  it('one who is not this person\'s to change is offered: nothing is written on them', () => {
+    const contributor = { id: 'w', name: 'W', state: 'api-linked', api: { member_role: 'contributor', membership: 'me' } } as unknown as WorldRegistryEntry;
+    const theirs = { ...marit, created_by: null } as unknown as Element;
+    expect(tiePeople(joren, [joren, theirs], contributor, none)).toEqual([ID(2)]);
+  });
+  it('nobody where nothing may be added, and nobody in a larger world', () => {
+    const viewer = { id: 'w', name: 'W', state: 'api-linked', api: { read_only: true } } as unknown as WorldRegistryEntry;
+    expect(tiePeople(joren, people, viewer, none)).toEqual([]);
+    const many = [...people, ...Array.from({ length: 10 }, (_, i) => mk(10 + i, 'object', `Thing ${i}`))];
+    expect(tiePeople(joren, many, local, none)).toEqual([]);
+    expect(tiePeople(joren, many.slice(0, 12), local, none)).toHaveLength(2);
+  });
+});
+
+describe('what a word becomes', () => {
+  it('a Relation of the two, the word as typed', () => {
+    expect(tieRelation(joren, marit, 'hush money about a Scale')).toEqual({
+      name: 'Joren Oske, hush money about a Scale of Marit Oske', supertype: 'hush money about a Scale', actor: ID(1), characters: [ID(2)],
+    });
+  });
+  it('a word for kin is filed under Kinship, in either case and spelling', () => {
+    for (const w of ['brother', 'Half-Sister', 'half brother', 'grandson']) expect(tieRelation(joren, marit, w)).toMatchObject({ supertype: 'Kinship', subtype: w, actor: ID(1) });
+    expect(tieRelation(joren, marit, 'brother in arms')).toMatchObject({ supertype: 'brother in arms' });
+    // A word that is the name of something every object has is a word.
+    expect(tieRelation(joren, marit, 'constructor')).toMatchObject({ supertype: 'constructor' });
+  });
+  it('the family tree\'s own words take its shape: this one the parent, the other the parent, or a marriage', () => {
+    const child = [joren, marit, written(joren, marit, 'Father')];
+    expect(familyView(child, ID(1)).unions.flatMap(u => u.children.map(c => c.name))).toEqual(['Marit Oske']);
+    const parent = [joren, marit, written(joren, marit, 'daughter')];
+    expect(familyView(parent, ID(1)).parents.map(p => p.name)).toEqual(['Marit Oske']);
+    const wed = [joren, marit, written(joren, marit, 'wife')];
+    expect(familyView(wed, ID(1)).unions).toMatchObject([{ married: true, partner: { name: 'Marit Oske' } }]);
+  });
+  it('is tidied: spaces, line breaks, and no longer than the box', () => {
+    expect(tidyWord('  old\r\n friend ')).toBe('old friend');
+    expect([...tidyWord('🗝'.repeat(80))]).toHaveLength(WORD_MOST);
+    expect(tidyWord(' \n ')).toBe('');
+  });
+});
+
+describe('what the world says already', () => {
+  const bar = (all: Element[], me: Element, other: Element, word: string) => tieBar(all, me, other, word);
+  it('the same word of the same two, in either case; another word, or another person, is free', () => {
+    const all = [...people, written(joren, marit, 'Brother')];
+    expect(bar(all, joren, marit, 'brother')).toEqual({ there: true, words: 'Joren Oske is Marit Oske\'s brother already.' });
+    expect(bar(all, joren, marit, 'debtor')).toBeNull();
+    expect(bar(all, joren, ares, 'brother')).toBeNull();
+  });
+  it('from the other side only where a word is as true of the one as of the other', () => {
+    expect(bar([...people, written(marit, joren, 'debtor')], joren, marit, 'debtor')).toBeNull();
+    expect(bar([...people, written(marit, joren, 'old friend')], joren, marit, 'Old friend')).toMatchObject({ there: true });
+  });
+  it('a hidden one says it too, one of three does not', () => {
+    const hidden = { ...written(joren, marit, 'rival'), hidden: true } as unknown as Element;
+    expect(bar([...people, hidden], joren, marit, 'rival')).toMatchObject({ there: true });
+    const three = { ...written(joren, marit, 'rival'), characters: [ID(2), ID(3)] } as unknown as Element;
+    expect(bar([...people, three], joren, marit, 'rival')).toBeNull();
+  });
+  it('kin by the family tree: held, a third parent, a ring', () => {
+    const wed = [...people, written(joren, marit, 'husband')];
+    expect(bar(wed, marit, joren, 'wife')).toEqual({ there: true, words: 'Joren Oske is married to Marit Oske already.' });
+    const son = [...people, written(joren, marit, 'son')];
+    expect(bar(son, marit, joren, 'mother')).toEqual({ there: true, words: 'Joren Oske is Marit Oske\'s child already.' });
+    expect(bar(son, joren, marit, 'father')).toMatchObject({ there: false });
+    const both = [...son, mk(4, 'character', 'Ebba'), written(joren, ares, 'son')];
+    expect(bar(both, joren, both[4], 'son')).toEqual({ there: false, words: 'Joren Oske has two parents already.' });
+  });
+});
+
+describe('how a tie reads on the page of either', () => {
+  it('from the one it is said of, and from the other', () => {
+    const all = [...people, written(joren, marit, 'debtor'), written(marit, joren, 'Sister'), written(joren, ares, 'rival')];
+    expect(reads(all, joren)).toEqual(['is Marit Oske\'s debtor', 'Marit Oske is Joren Oske\'s sister', 'is Ares\' rival']);
+    expect(reads(all, marit)).toEqual(['Joren Oske is Marit Oske\'s debtor', 'is Joren Oske\'s sister']);
+  });
+  it('the family tree\'s shapes in its own words; one said of neither, whole', () => {
+    const all = [...people, written(joren, marit, 'wife'), written(joren, ares, 'son')];
+    expect(reads(all, joren)).toEqual(['is married to Marit Oske', 'Ares is Joren Oske\'s parent']);
+    const alike = { id: ID(60), type: 'relation', name: 'x', supertype: 'rivals', characters: [ID(1), ID(2)] } as unknown as Element;
+    expect(reads([...people, alike], joren)).toEqual(['Rivals: Joren Oske and Marit Oske']);
+  });
+});
+
+describe('still as it was written', () => {
+  const made = written(joren, marit, 'debtor');
+  it('with a sync\'s stamps and empty fields, and not with anything added or changed', () => {
+    expect(stillAsWritten(made, { ...made, server_updated_at: 'x', description: '', events: [], created_by: null } as unknown as Element)).toBe(true);
+    for (const more of [{ description: 'Forty marks.' }, { supertype: 'rival' }, { characters: [ID(2), ID(3)] }, { name: 'The debt' }, { x_sum: '40' }]) {
+      expect(stillAsWritten(made, { ...made, ...more } as unknown as Element)).toBe(false);
+    }
+  });
+});

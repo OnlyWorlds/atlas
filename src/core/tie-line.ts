@@ -1,0 +1,138 @@
+/**
+ * Who a Character is to another, in a person's own word (Atlas 1.150.0): "is Marit Oske's [ brother ]", the
+ * line under a new Character's ticks. Its pure rules: whom it offers, the Relation a word becomes, whether the
+ * world says it already, and how a tie reads on the page of either of the two. The page draws it
+ * (`middle/element-detail-tie.ts`), `ui/tie-write.ts` writes it, and the Web draws what it wrote as a line
+ * (`core/plain-tie.ts`).
+ */
+import type { Element, WorldRegistryEntry } from './types';
+import { kinBarWords, kinLeftOut, kinRelation, type KinKind } from './family';
+import { newestEditFirst } from './guide';
+import { linkIdsOf } from './link-ids';
+import { mayAdd } from './may-change';
+import { plainTiesOf, tieSaid, tieWordOf, type PlainTie } from './plain-tie';
+import { possessive } from './possessive';
+import { belongKind, filledCount, SMALL_WORLD } from './short-page';
+import { countedElements, sameStored } from './strand-journey';
+import { nameIn } from './strand-ties';
+import { nameOrUnnamed } from './type-words';
+
+/** The longest word the line takes. */
+export const WORD_MOST = 60;
+
+/** What was typed, as it is kept: on one line, no spaces round it, no longer than the box takes. */
+export const tidyWord = (raw: string): string => [...raw.replace(/\s+/g, ' ').trim()].slice(0, WORD_MOST).join('').trim();
+
+/**
+ * Whom the line offers, the last touched first; nobody in a larger world, on another kind of element, or
+ * where nothing may be added. The other need not be this person's to change: nothing is written on them.
+ */
+export function tiePeople(el: Element, all: readonly Element[], entry: WorldRegistryEntry | undefined, kept: (id: string) => boolean): string[] {
+  const none: ReadonlySet<string> = new Set();
+  if (belongKind(el, none) !== 'character' || kept(el.id) || !mayAdd(entry)) return [];
+  const counted = countedElements(all, kept);
+  if (counted.length > SMALL_WORLD) return [];
+  return counted.filter(e => e.id !== el.id && belongKind(e, none) === 'character').sort(newestEditFirst).map(e => e.id);
+}
+
+// ---- What a word becomes ----
+
+/** Words that plainly mean kin, and have no shape of their own in the family tree. */
+const KIN_WORDS: ReadonlySet<string> = new Set([
+  'brother', 'sister', 'sibling', 'twin', 'half-brother', 'half-sister', 'cousin', 'aunt', 'uncle', 'niece', 'nephew',
+  'grandmother', 'grandfather', 'grandparent', 'grandchild', 'grandson', 'granddaughter',
+]);
+/** The words the family tree has a shape for: what the other person is to this one. */
+const KIN_SHAPES: ReadonlyMap<string, KinKind> = new Map([
+  ...['mother', 'father', 'parent'].map(w => [w, 'child'] as const),
+  ...['son', 'daughter', 'child'].map(w => [w, 'parent'] as const),
+  ...['wife', 'husband', 'spouse'].map(w => [w, 'marriage'] as const),
+]);
+
+const plainWord = (word: string): string => word.toLowerCase().replace(/^half /, 'half-');
+
+export const kinShapeOf = (word: string): KinKind | null => KIN_SHAPES.get(plainWord(word)) ?? null;
+
+/** In which fields a typed word is kept: the one place that says so (`tieWordOf` reads it back). */
+function wordFields(word: string): Partial<Element> {
+  return KIN_WORDS.has(plainWord(word)) ? { supertype: 'Kinship', subtype: word } : { supertype: word };
+}
+
+/** The Relation that says it: "Joren Oske, brother of Marit Oske". */
+export function tieRelation(me: Element, other: Element, word: string): Partial<Element> {
+  const kin = kinShapeOf(word);
+  if (kin) return kinRelation(kin, me, other);
+  return {
+    name: `${nameOrUnnamed(me, { start: true })}, ${word} of ${nameOrUnnamed(other)}`,
+    ...wordFields(word), actor: me.id, characters: [other.id],
+  } as Partial<Element>;
+}
+
+const WRITTEN = ['name', 'supertype', 'subtype', 'actor', 'characters'] as const;
+
+/** Is a Relation still what the line wrote, with nothing added? Read by its fields: a sync leaves stamps and empty ones. */
+export function stillAsWritten(made: Element, now: Element): boolean {
+  const a = made as unknown as Record<string, unknown>;
+  const b = now as unknown as Record<string, unknown>;
+  return WRITTEN.every(f => sameStored(a[f] ?? null, b[f] ?? null)) && filledCount(now) === filledCount(made);
+}
+
+// ---- Whether it can be said ----
+
+/** Words as true of the one as of the other, by their last word ("old friend"): said once, they are said. */
+const BOTH_WAYS = /(^|[\s-])(sibling|twin|cousin|friend|rival|enemy|ally|partner|lover|neighbou?r|colleague)$/;
+
+/** Does a Relation here say this very thing of these two, and nobody else? A hidden or a proposed one does too. */
+function saysIt(rel: Element, me: string, other: string, word: string): boolean {
+  if (rel.type !== 'relation' || tieWordOf(rel).toLowerCase() !== word.toLowerCase()) return false;
+  const r = rel as unknown as Record<string, unknown>;
+  const actor = linkIdsOf(r.actor)[0];
+  const two = new Set([...(actor ? [actor] : []), ...linkIdsOf(r.characters)]);
+  if (two.size !== 2 || !two.has(me) || !two.has(other)) return false;
+  return !actor || actor === me || BOTH_WAYS.test(word.toLowerCase());
+}
+
+/** Why a word can't be written between these two, as a sentence; null when it can. `there`: the world says it already. */
+export function tieBar(all: readonly Element[], me: Element, other: Element, word: string): { there: boolean; words: string } | null {
+  const kin = kinShapeOf(word);
+  if (kin === null) {
+    return all.some(e => !!e && saysIt(e, me.id, other.id, word))
+      ? { there: true, words: `${nameIn(me, true)} is ${possessive(nameIn(other))} ${word} already.` } : null;
+  }
+  // From the parent's side for a parent and a child alike: it knows a child with two parents, and a ring.
+  const [of, whom, kind] = kin === 'parent' ? [other, me, 'child' as const] : [me, other, kin];
+  const bar = kinLeftOut(all, of.id, kind).get(whom.id);
+  if (!bar) return null;
+  return { there: bar === 'held', words: `${nameIn(whom, true)} ${kinBarWords(bar, kind, nameIn(of))}` };
+}
+
+// ---- How a tie reads ----
+
+/** The ties a Character's page says, in the order they were made. */
+export const tiesOfPerson = (all: readonly Element[], id: string): PlainTie[] => plainTiesOf(all).filter(t => t.a === id || t.b === id);
+
+/** The family tree's own words, and a word filed under Kinship, inside a sentence. */
+function spokenWord(rel: Element, word: string): string {
+  const kin = String((rel as unknown as Record<string, unknown>).supertype).trim().toLowerCase() === 'kinship';
+  return kin && word !== word.toUpperCase() ? word.charAt(0).toLowerCase() + word.slice(1) : word;
+}
+
+const isMarriage = (rel: Element): boolean =>
+  String((rel as unknown as Record<string, unknown>).supertype).trim().toLowerCase() === 'kinship' && tieWordOf(rel).toLowerCase() === 'marriage';
+
+/**
+ * A tie on the page of `me`: "is Marit Oske's brother"; from the other's side "Marit Oske is Joren Oske's
+ * brother"; one that says it of neither, whole ("Rival: Joren Oske and Marit Oske").
+ */
+export function tieReads(t: PlainTie, me: string, byId: ReadonlyMap<string, Element>): string {
+  const name = (id: string, start = false): string => { const el = byId.get(id); return el ? nameIn(el, start) : ''; };
+  const rel = byId.get(t.id);
+  if (!rel) return '';
+  if (isMarriage(rel)) return `is married to ${name(t.a === me ? t.b : t.a)}`;
+  if (!t.directed) return tieSaid(t, name);
+  const word = spokenWord(rel, t.word);
+  return t.a === me ? `is ${possessive(name(t.b))} ${word}` : `${name(t.a, true)} is ${possessive(name(t.b))} ${word}`;
+}
+
+/** The same as a sentence of its own, for what is said off the page. */
+export const wordSentence = (me: Element, other: Element, word: string): string => `${nameIn(me, true)} is ${possessive(nameIn(other))} ${word}`;

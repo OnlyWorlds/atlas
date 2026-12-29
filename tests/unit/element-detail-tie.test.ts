@@ -1,0 +1,377 @@
+/**
+ * The line on a new Character's page that says who they are to another (`src/middle/element-detail-tie.ts`,
+ * 1.150.0): written on Enter or when it is left, once; what it says afterwards, taken away again, and what a
+ * refusal, another window, a choice of whose and a page left meanwhile do with the word.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { patchSlice } from '../../src/core/state';
+import { setActiveStore } from '../../src/core/active-store';
+import { defaultRegistry, type Element, type WorldRegistryEntry } from '../../src/core/types';
+import { mountElementDetail } from '../../src/middle/element-detail';
+import { resetShortPagesForTests } from '../../src/middle/element-detail-short';
+import { flushBeforeLeavingWorld } from '../../src/core/leave-flush';
+import { toastManager } from '../../src/ui/toast-manager';
+import { MockFolderStore } from '../fixtures/mock-folder-store';
+
+const W = 'w-tie';
+const J = '0192a000-0000-7000-8000-000000000a01';
+const M = '0192a000-0000-7000-8000-000000000a02';
+const E = '0192a000-0000-7000-8000-000000000a03';
+const Q = '0192a000-0000-7000-8000-000000000b01';
+
+let store: MockFolderStore;
+let host: HTMLElement;
+let unmount: () => void = () => {};
+
+const settle = async () => { for (let i = 0; i < 15; i++) await new Promise(r => setTimeout(r, 0)); };
+const later = (ms: number) => new Promise(done => setTimeout(done, ms));
+const q = <T extends HTMLElement = HTMLElement>(sel: string): T | null => host.querySelector<T>(sel);
+const box = () => q<HTMLInputElement>('.atlas-tie-word')!;
+const list = () => q<HTMLSelectElement>('.atlas-tie-list');
+const line = () => q('.atlas-tie-line')!.textContent;
+const rows = () => [...host.querySelectorAll<HTMLElement>('.atlas-tie-row')].map(r => [...r.children].map(c => c.textContent).join(' | '));
+const said = () => q('[data-role="tie"] [role="status"]')!.textContent;
+const relations = async () => (await store.listElements()).filter(e => e.type === 'relation') as unknown as Array<Record<string, unknown>>;
+const pressRow = (what: string, i = 0) => [...host.querySelectorAll<HTMLButtonElement>('.atlas-tie-row button')].filter(b => b.textContent === what)[i];
+const typeIn = (text: string): void => {
+  box().focus();
+  box().value = text;
+  box().dispatchEvent(new Event('input', { bubbles: true }));
+};
+const key = (k: string, on: HTMLElement = box()): KeyboardEvent => {
+  const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+  on.dispatchEvent(e);
+  return e;
+};
+async function put(type: string, id: string, name: string, extra: Record<string, unknown> = {}): Promise<void> {
+  await store.createElementVerbatim(type as never, { id, type, name, ...extra } as unknown as Element);
+}
+const refresh = async (): Promise<void> => patchSlice('data', { elements: await store.listElements(), loading: false } as never);
+async function open(id = J, entry: Partial<WorldRegistryEntry> = {}): Promise<void> {
+  patchSlice('registry', { ...defaultRegistry(), editor_settings: {}, worlds: [{ id: W, name: 'W', state: 'local-only', ...entry } as WorldRegistryEntry] });
+  patchSlice('active', { worldId: W, meta: { id: W, name: 'W' } } as never);
+  await refresh();
+  window.location.hash = `#/w/${W}/element/${id}`;
+  unmount = mountElementDetail(host);
+}
+const go = async (id: string): Promise<void> => { window.location.hash = `#/w/${W}/element/${id}`; await settle(); };
+
+beforeEach(async () => {
+  store = new MockFolderStore();
+  let minute = 0;
+  store.setClock(() => new Date(Date.UTC(2026, 11, 29, 10, minute++)).toISOString());
+  setActiveStore(store as never);
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  await put('character', M, 'Marit Oske', { description: 'Mends nets.' });
+  await put('location', Q, 'Hallow Quay');
+  await put('character', J, 'Joren Oske');
+});
+afterEach(async () => {
+  unmount();
+  await settle();
+  resetShortPagesForTests();
+  setActiveStore(null);
+  document.body.innerHTML = '';
+  window.location.hash = '';
+  patchSlice('active', null);
+  patchSlice('registry', defaultRegistry());
+  patchSlice('data', { elements: [], loading: false } as never);
+  vi.restoreAllMocks();
+});
+
+describe('the line', () => {
+  it('stands under the ticks: one other is named, several are a list with the last touched first', async () => {
+    await open();
+    expect(line()).toBe('is Marit Oske\'s');
+    expect(box().getAttribute('aria-label')).toBe('Who Joren Oske is to Marit Oske');
+    expect(list()).toBeNull();
+    const ticks = q('.atlas-belong-ticks')!;
+    expect(ticks.compareDocumentPosition(q('[data-role="tie"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    unmount();
+    await put('character', E, 'Ares');
+    await go(M);
+    await open();
+    expect([...list()!.options].map(o => o.textContent)).toEqual(['Ares', 'Marit Oske']);
+    expect(list()!.value).toBe(E);
+    expect(q('.atlas-tie-who')!.lastElementChild!.textContent).toBe('\'');
+    list()!.value = M;
+    list()!.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(q('.atlas-tie-who')!.lastElementChild!.textContent).toBe('\'s');
+  });
+
+  it('is on no Location\'s page, and left empty it writes nothing', async () => {
+    await open(Q);
+    expect(q('[data-role="tie"]')).toBeNull();
+    await go(J);
+    typeIn('   ');
+    box().blur();
+    await settle();
+    expect(await relations()).toEqual([]);
+  });
+});
+
+describe('a word written', () => {
+  it('on Enter, once, though the box is left right after; then the line says it and the box is empty for the next', async () => {
+    await open();
+    typeIn('  debtor ');
+    key('Enter');
+    expect(box().readOnly).toBe(true);
+    key('Enter');
+    box().blur();
+    await settle();
+    const all = await relations();
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ name: 'Joren Oske, debtor of Marit Oske', supertype: 'debtor', actor: J, characters: [M] });
+    expect(rows()).toEqual(['is Marit Oske\'s debtor | Open | Take away']);
+    expect(box().value).toBe('');
+    expect(box().readOnly).toBe(false);
+    expect(said()).toBe('Saved');
+  });
+
+  it('when the line is left; the focus stays in the box after Enter', async () => {
+    await open();
+    typeIn('brother');
+    box().blur();
+    await settle();
+    expect(rows()).toEqual(['is Marit Oske\'s brother | Open | Take away']);
+    typeIn('debtor');
+    key('Enter');
+    await settle();
+    expect(document.activeElement).toBe(box());
+    expect(rows()).toHaveLength(2);
+    expect((await relations()).map(r => [r.supertype, r.subtype])).toEqual([['Kinship', 'brother'], ['debtor', undefined]]);
+  });
+
+  it('a second time in either case it is there already, and nothing is written', async () => {
+    await open();
+    typeIn('rival');
+    key('Enter');
+    await settle();
+    typeIn('Rival');
+    key('Enter');
+    await settle();
+    expect(await relations()).toHaveLength(1);
+    expect(said()).toBe('Joren Oske is Marit Oske\'s Rival already.');
+    expect(box().value).toBe('');
+  });
+
+  it('Escape empties the box and writes nothing; on an empty box it is somebody else\'s', async () => {
+    await open();
+    typeIn('rival');
+    expect(key('Escape').defaultPrevented).toBe(true);
+    expect(box().value).toBe('');
+    expect(key('Escape').defaultPrevented).toBe(false);
+    box().blur();
+    await settle();
+    expect(await relations()).toEqual([]);
+  });
+
+  it('typed text is text', async () => {
+    await open();
+    typeIn('<img src=x onerror=alert(1)>');
+    key('Enter');
+    await settle();
+    expect(host.querySelector('.atlas-tie img')).toBeNull();
+    expect(rows()[0]).toContain('<img src=x onerror=alert(1)>');
+  });
+
+  it('a pasted line break is a space', async () => {
+    await open();
+    box().focus();
+    const e = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'clipboardData', { value: { getData: () => 'old\r\nfriend' } });
+    box().dispatchEvent(e);
+    expect(box().value).toBe('old friend');
+    key('Enter');
+    await settle();
+    expect((await relations())[0].supertype).toBe('old friend');
+  });
+});
+
+describe('leaving the line, and not leaving it', () => {
+  it('to the list of whose it is: the word waits, and is said of the one chosen', async () => {
+    await put('character', E, 'Ares');
+    await open();
+    typeIn('debtor');
+    list()!.focus();
+    await settle();
+    expect(await relations()).toEqual([]);
+    list()!.value = M;
+    list()!.dispatchEvent(new Event('change', { bubbles: true }));
+    list()!.blur();
+    await settle();
+    expect(await relations()).toMatchObject([{ actor: J, characters: [M] }]);
+  });
+
+  it('a browser that gives the list no focus: the word is written at the next press elsewhere', async () => {
+    await put('character', E, 'Ares');
+    await open();
+    typeIn('debtor');
+    list()!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    box().blur();
+    await settle();
+    expect(await relations()).toEqual([]);
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await settle();
+    expect(await relations()).toHaveLength(1);
+    // The press ends, so nothing waits for it.
+    document.body.dispatchEvent(new Event('pointerup', { bubbles: true }));
+    await later(350);
+  });
+
+  it('another window takes the focus: half a word is not written', async () => {
+    await open();
+    typeIn('bro');
+    // The box keeps being the page's focused element, as a browser has it then.
+    box().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await settle();
+    expect(await relations()).toEqual([]);
+    expect(box().value).toBe('bro');
+  });
+
+  it('another page: the word is written, and a refusal is said there', async () => {
+    await open();
+    typeIn('debtor');
+    await go(Q);
+    expect(await relations()).toHaveLength(1);
+    await go(J);
+    // It held as the page opened: no Take away.
+    expect(rows()).toEqual(['is Marit Oske\'s debtor | Open']);
+    const show = vi.spyOn(toastManager, 'show');
+    vi.spyOn(store, 'createElement').mockRejectedValue(new Error('disk says no'));
+    typeIn('rival');
+    await go(Q);
+    expect(show.mock.calls.some(c => String(c[0]) === 'Not saved: Joren Oske is Marit Oske\'s rival.')).toBe(true);
+    expect(show.mock.calls.every(c => !String(c[0]).includes('disk says no'))).toBe(true);
+  });
+
+  it('the world: the word is written before it goes', async () => {
+    const real = store.createElement.bind(store);
+    vi.spyOn(store, 'createElement').mockImplementation(async (...a) => { await later(20); return real(...a); });
+    await open();
+    typeIn('debtor');
+    await flushBeforeLeavingWorld();
+    expect(await relations()).toHaveLength(1);
+  });
+});
+
+describe('a word refused', () => {
+  it('stays in the box and is said; leaving the box does not try again, Enter does', async () => {
+    await open();
+    const create = vi.spyOn(store, 'createElement').mockRejectedValueOnce(new Error('disk says no'));
+    typeIn('debtor');
+    key('Enter');
+    await settle();
+    expect(box().value).toBe('debtor');
+    expect(box().readOnly).toBe(false);
+    expect(said()).toBe('Not saved');
+    box().blur();
+    await settle();
+    expect(create).toHaveBeenCalledTimes(1);
+    box().focus();
+    key('Enter');
+    await settle();
+    expect(await relations()).toHaveLength(1);
+  });
+
+  it('the other gone from the folder, or the right to add gone: nothing is made, and why is said', async () => {
+    await put('character', E, 'Ares');
+    await open();
+    list()!.value = M;
+    list()!.dispatchEvent(new Event('change', { bubbles: true }));
+    await store.deleteElement(M);
+    typeIn('debtor');
+    key('Enter');
+    await settle();
+    expect(await relations()).toEqual([]);
+    expect(said()).toMatch(/^Not saved: .* is not in this world any more\.$/);
+    // The word is of nobody else unless it is asked for.
+    expect(box().value).toBe('debtor');
+    box().blur();
+    await settle();
+    expect(await relations()).toEqual([]);
+  });
+
+  it('a third parent is said, in the family tree\'s words', async () => {
+    await put('character', E, 'Ares');
+    for (const [id, p] of [['0192a000-0000-7000-8000-000000000d01', M], ['0192a000-0000-7000-8000-000000000d02', E]]) {
+      await put('relation', id, 'kin', { supertype: 'Kinship', subtype: 'Parent', actor: p, characters: [J] });
+    }
+    await put('character', '0192a000-0000-7000-8000-000000000a04', 'Ebba');
+    await open();
+    expect(rows()).toEqual(['Marit Oske is Joren Oske\'s parent | Open', 'Ares is Joren Oske\'s parent | Open']);
+    typeIn('son');
+    key('Enter');
+    await settle();
+    expect(said()).toBe('Not saved: Joren Oske has two parents already.');
+  });
+});
+
+describe('Open and Take away', () => {
+  const say = async (word: string): Promise<void> => { typeIn(word); key('Enter'); await settle(); box().blur(); await settle(); };
+
+  it('Open goes to the Relation; Take away deletes that one alone, and a keyboard goes on in the box', async () => {
+    await open();
+    await say('debtor');
+    await say('rival');
+    pressRow('Take away').click();
+    await settle();
+    expect((await relations()).map(r => r.supertype)).toEqual(['rival']);
+    expect(rows()).toEqual(['is Marit Oske\'s rival | Open | Take away']);
+    expect(said()).toBe('Taken away');
+    expect(document.activeElement).toBe(box());
+    const id = (await relations())[0].id as string;
+    pressRow('Open').click();
+    expect(window.location.hash).toContain(id);
+  });
+
+  it('with something added since, it is opened instead, and said why', async () => {
+    await open();
+    await say('debtor');
+    const id = (await relations())[0].id as string;
+    await store.updateElement(id, { description: 'Forty marks.' } as Partial<Element>);
+    const info = vi.spyOn(toastManager, 'info');
+    pressRow('Take away').click();
+    await settle();
+    expect(await relations()).toHaveLength(1);
+    expect(window.location.hash).toContain(id);
+    expect(info).toHaveBeenCalledWith('Not taken away: more was written on Joren Oske, debtor of Marit Oske since.');
+  });
+
+  it('with something linking to it since, the same', async () => {
+    await open();
+    await say('debtor');
+    const id = (await relations())[0].id as string;
+    await put('narrative', '0192a000-0000-7000-8000-000000000f01', 'The debt', { relations: [id] });
+    pressRow('Take away').click();
+    await settle();
+    expect(await relations()).toHaveLength(1);
+    expect(window.location.hash).toContain(id);
+  });
+
+  it('a delete that fails says so, and can be pressed again', async () => {
+    await open();
+    await say('debtor');
+    vi.spyOn(store, 'deleteElement').mockRejectedValueOnce(new Error('disk says no'));
+    pressRow('Take away').click();
+    await settle();
+    expect(said()).toBe('Not taken away');
+    pressRow('Take away').click();
+    await settle();
+    expect(await relations()).toEqual([]);
+  });
+});
+
+describe('the ticks and the word on one page', () => {
+  it('a tick pressed while a word is typed leaves the word and its box', async () => {
+    await open();
+    typeIn('debt');
+    const was = box();
+    q<HTMLInputElement>('[data-tie="here"]')!.click();
+    await settle();
+    expect(box().value).toBe('debt');
+    expect(box()).toBe(was);
+    expect(document.activeElement).toBe(was);
+  });
+});

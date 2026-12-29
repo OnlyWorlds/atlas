@@ -279,7 +279,8 @@ export function isEditingIn(root: ParentNode): boolean {
   const active = document.activeElement as HTMLElement | null;
   if (!active || !root.contains(active)) return false;
   // A tick of how the element belongs holds nothing typed: its page redraws and gives it the focus back.
-  return active.matches('input:not([data-tie]), textarea') || active.isContentEditable;
+  // The list of whose word it is belongs to the box beside it.
+  return active.matches('input:not([data-tie]), textarea, .atlas-tie-list') || active.isContentEditable;
 }
 
 /**

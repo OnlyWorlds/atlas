@@ -19,12 +19,12 @@ const ties = (...more: Element[]) => plainTiesOf([...people, ...more]);
 
 describe('which Relation is a plain tie', () => {
   it('one with an actor and one other Character, and a word', () => {
-    expect(ties(rel({}))).toEqual([{ id: ID(10), a: ID(1), b: ID(2), word: 'brother' }]);
+    expect(ties(rel({}))).toEqual([{ id: ID(10), a: ID(1), b: ID(2), word: 'brother', directed: true }]);
   });
 
   it('one that lists the two and has no actor, a marriage among them', () => {
     const marriage = mk(10, 'relation', kinRelation('marriage', joren, marit) as Record<string, unknown>);
-    expect(ties(marriage)).toEqual([{ id: ID(10), a: ID(1), b: ID(2), word: 'Marriage' }]);
+    expect(ties(marriage)).toEqual([{ id: ID(10), a: ID(1), b: ID(2), word: 'Marriage', directed: false }]);
   });
 
   it('the actor listed among the characters too is still two people, the actor first', () => {

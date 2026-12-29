@@ -31,6 +31,8 @@ export interface PlainTie {
   b: string;
   /** The word as it is kept, on one line. */
   word: string;
+  /** It has an `actor`, so the word is said of `a`, not of the two alike. */
+  directed: boolean;
 }
 
 const TIE_FIELDS: ReadonlySet<string> = new Set(['actor', 'characters']);
@@ -59,7 +61,7 @@ export function plainTieOf(rel: Element, elements: readonly Element[], typeOf: (
   const actor = links.find(l => l.field === 'actor')?.target;
   const two = [...new Set([...(actor ? [actor] : []), ...links.map(l => l.target)])];
   if (two.length !== 2 || (incomingOf(elements).get(rel.id)?.size ?? 0) > 0) return null;
-  return { id: rel.id, a: two[0], b: two[1], word };
+  return { id: rel.id, a: two[0], b: two[1], word, directed: actor !== undefined };
 }
 
 /** Per elements array (the store swaps the array on every write). */

@@ -173,6 +173,9 @@ export function belongNames(l: BelongLine, id: string, byId: ReadonlyMap<string,
 /** "How does Joren Oske belong? Tick all that fit." */
 export const belongTitle = (el: Element): string => belongQuestion(nameIn(el));
 
+/** The same over a page with no ticks, where a word is all there is to give. */
+export const belongAsk = (el: Element): string => `How does ${nameIn(el)} belong?`;
+
 /** A line's words on its page: the page's own element is the one spoken of, so a Character's page leaves its name out. */
 export function belongWords(l: BelongLine, n: ThreeNames): string {
   // A strand's box stands in its strand, which names the story; this page has to name it.
