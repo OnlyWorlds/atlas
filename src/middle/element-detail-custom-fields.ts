@@ -135,6 +135,11 @@ export function profileFieldEntriesFor(el: Element): Array<{ name: string; value
   return out;
 }
 
+/** Does the section hold any row, of any of the three: the person's own, another tool's record, a profile's key? */
+export function holdsCustomFields(el: Element): boolean {
+  return customFieldMetasFor(el).length + structuredFieldEntriesFor(el).length + profileFieldEntriesFor(el).length > 0;
+}
+
 /** Absent, null, blank text (by Unicode White_Space), an empty list or an empty object. */
 function isEmptyProfileValue(v: unknown): boolean {
   if (v === null || v === undefined) return true;

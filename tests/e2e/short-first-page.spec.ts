@@ -1,7 +1,8 @@
 /**
  * The fourth element of a small world (1.149.0): made through New, its page opens with Description to write in
  * and how it belongs to tick, and every field one press away. What is typed is saved by leaving the box, also
- * when the next press is a tick or another element; every write is read from the file itself. A page with more
+ * when the next press is a tick, the name or another element, and the page says so without moving; a text another
+ * hand wrote meanwhile is shown and never written over by itself; every write is read from the file itself. A page with more
  * in it, and one where somebody chose what empty fields do, are as they were.
  */
 import { test, expect, type Page } from './engine';
@@ -131,12 +132,73 @@ for (const tag of ['', ' @firefox']) {
   });
 }
 
+for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone', width: 390, height: 844 }]) {
+  test(`Saved comes by the label and moves nothing; another hand's text waits under the box, ${size.name}`, async ({ page }) => {
+    await worldOfThree(page);
+    const joren = await makeNew(page, 'Joren Oske');
+    await page.setViewportSize({ width: size.width, height: size.height });
+    const saved = page.locator('[data-role="short-saved"]');
+    const theirs = page.locator('[data-role="short-theirs"]');
+    const at = async () => [(await box(page).boundingBox())!, await top(page, N), await top(page, Q)];
+    const before = await at();
+    await box(page).click();
+    await page.keyboard.type('Her brother.');
+    await page.locator('.atlas-detail-meta').click();
+    await expect(saved).toHaveText('Saved');
+    expect(await at()).toEqual(before);
+    const [word, label] = [(await saved.boundingBox())!, (await page.getByText('Description', { exact: true }).boundingBox())!];
+    // On a phone beside the label, on a wide page under it, over nothing.
+    if (size.name === 'phone') expect(word.x).toBeGreaterThanOrEqual(label.x + label.width);
+    else expect(word.y).toBeGreaterThanOrEqual(label.y + label.height - 1);
+    await expect(page.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue('Her brother.');
+    await box(page).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' He left.');
+    await expect(saved).toHaveText('');
+
+    // Another writer, then the tab put away: the browser's blur and the page's own word for it, one after the other.
+    await page.evaluate(id => (window as any).__atlasTestApi.getActiveStore().updateElement(id, { description: 'Not her brother.' }), joren);
+    await page.evaluate(() => {
+      (document.activeElement as HTMLElement).blur();
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await expect(theirs).toContainText('Somebody changed this meanwhile:');
+    await expect(theirs).toContainText('Not her brother.');
+    expect((await file(page, joren)).description).toBe('Not her brother.');
+    // Gone away and back again: the draft and their text are still there.
+    await page.evaluate(m => { location.hash = location.hash.replace(/element\/.*/, `element/${m}`); }, M);
+    await expect(heading(page)).toHaveText('Marit Oske');
+    await page.evaluate(j => { location.hash = location.hash.replace(/element\/.*/, `element/${j}`); }, joren);
+    await expect(box(page)).toHaveValue('Her brother. He left.');
+    await theirs.getByRole('button', { name: 'Save mine' }).click();
+    await expect(saved).toHaveText('Saved');
+    await expect(theirs).toBeEmpty();
+    expect((await file(page, joren)).description).toBe('Her brother. He left.');
+  });
+}
+
+test('from the box straight to the name: the text is saved and the rename opens', async ({ page }) => {
+  await worldOfThree(page);
+  const joren = await makeNew(page, 'Joren Oske');
+  await box(page).click();
+  await page.keyboard.type('Her brother.');
+  const b = (await heading(page).boundingBox())!;
+  await page.mouse.move(b.x + 8, b.y + b.height / 2);
+  await page.mouse.down();
+  await expect.poll(async () => (await file(page, joren)).description).toBe('Her brother.');
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  await expect(heading(page).locator('input')).toBeVisible();
+});
+
 test('Show all fields opens the rest below itself, for this one element, and chooses nothing', async ({ page }) => {
   await worldOfThree(page);
   await makeNew(page, 'Joren Oske');
   const before = [(await box(page).boundingBox())!.y, await top(page, N), await top(page, Q)];
   await showAll(page).click();
-  await expect(page.locator('[data-action="hide-empty-fields"]')).toHaveText(/^Hide the \d+ empty fields$/);
+  await expect(page.locator('[data-action="hide-empty-fields"]')).toHaveText('Hide empty fields');
   expect(await rows(page).count()).toBeGreaterThan(30);
   expect([(await box(page).boundingBox())!.y, await top(page, N), await top(page, Q)]).toEqual(before);
   expect(await page.evaluate(() => (window as any).__atlasTestApi.getState().registry.editor_settings?.hide_empty_fields)).toBeUndefined();

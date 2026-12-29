@@ -83,6 +83,12 @@ test.describe('#526 messages and the charter', () => {
     await line.getByRole('link', { name: 'Bea' }).click();
     await expect(page).toHaveURL(new RegExp(`#/w/${w}/element/${bea}$`));
 
+    // Every field shown, for the schema's own order: a story with little in it opens short, its filled fields together.
+    await page.evaluate(() => {
+      const api = (window as any).__atlasTestApi;
+      const reg = api.getState().registry;
+      api.patchSlice('registry', { ...reg, editor_settings: { ...(reg.editor_settings ?? {}), hide_empty_fields: false } });
+    });
     await page.evaluate(([w, id]) => { window.location.hash = `#/w/${w}/element/${id}`; }, [w, saga]);
     await expect(page.locator('[data-role="element-name"]')).toHaveText('A saga');
     await expect(page.locator('[data-role="message-parties"]')).toHaveCount(0);

@@ -9,13 +9,16 @@
  */
 import type { Element, WorldRegistryEntry, WorldsRegistry } from './types';
 import { isCustomEditableField, isPopulatedCustomValue } from './constants';
-import { newestEditFirst } from './guide';
+import { isFilled, linkIdOf, newestEditFirst } from './guide';
+import { aidKind } from './charter';
+import { linkIdsOf } from './link-ids';
 import { mayChange } from './may-change';
+import { isMessage } from './message-parties';
 import { isStoryNarrative } from './narrative-kind';
 import { playKindOf, playNarrativeIds } from './records';
 import { offerable } from './strand';
 import { countedElements } from './strand-journey';
-import { belongQuestion, nameIn, otherWords, tieGroup, tieViews, tieWords, type ThreeIds, type ThreeNames, type ThreeSlot, type TieKey, type TieView } from './strand-ties';
+import { belongQuestion, nameIn, tieGroup, tieViews, tieWords, type ThreeIds, type ThreeNames, type ThreeSlot, type TieKey, type TieView } from './strand-ties';
 import { entryIsViewOnly } from './view-only';
 import { isKnownOf } from '../sync/known-of';
 import { sectionsFor } from '../editor/field-schema';
@@ -43,12 +46,21 @@ export function filledCount(el: Element): number {
 export const hasLittle = (el: Element): boolean => filledCount(el) <= LITTLE;
 
 /**
- * May this page open short, whatever it holds? Only while nobody has chosen what happens to empty fields, where
- * this person may write, and on a page without sections of its own. The tour has its own rule.
+ * An element of the world itself. A message, a charter, a guide or a domain, a knowledge entry, a page and what a
+ * game recorded each have a page that is read their own way, and open whole.
  */
-export function mayOpenShort(el: Element, reg: WorldsRegistry, entry: WorldRegistryEntry | undefined, touring: boolean): boolean {
-  return reg.editor_settings?.hide_empty_fields === undefined && !touring && !OWN_SECTIONS.has(el.type)
-    && !isKnownOf(el) && !entryIsViewOnly(entry) && mayChange(entry, el);
+export function isOrdinary(el: Element, all: readonly Element[]): boolean {
+  if (OWN_SECTIONS.has(el.type) || isMessage(el) || aidKind(el) !== null || playKindOf(el) !== null) return false;
+  return el.type !== 'narrative' || (isStoryNarrative(el) && !playNarrativeIds(all).has(el.id));
+}
+
+/**
+ * May this page open short, however little it holds? Only while nobody has chosen what happens to empty fields,
+ * where this person may write, and for an ordinary element. The tour has its own rule.
+ */
+export function mayOpenShort(el: Element, all: readonly Element[], reg: WorldsRegistry, entry: WorldRegistryEntry | undefined, touring: boolean): boolean {
+  return reg.editor_settings?.hide_empty_fields === undefined && !touring
+    && !isKnownOf(el) && !entryIsViewOnly(entry) && mayChange(entry, el) && isOrdinary(el, all);
 }
 
 /** The sections with only the fields in `shown`, and the rest of them; a section with none on a side is left out there. */
@@ -106,12 +118,23 @@ export function belongView(l: BelongLine, id: string, byId: ReadonlyMap<string, 
   return tieViews(SLOT[l.page], idsOf(l, id), story ? 'narrative' : 'event', byId).find(v => v.key === l.tie) ?? null;
 }
 
-/** Is it said already, by this field or by another word of the same (a story's lead is in the story)? */
+/** Does a stored link name this element, in any shape a tool writes one (an id, `{id, name}`, a list of either)? */
+const linksTo = (raw: unknown, id: string | null): boolean => id !== null && (linkIdOf(raw) === id || linkIdsOf(raw).includes(id));
+
+/** The words a story has for a Character in it: any of them says what "plays a part" would. */
+const STORY_WORDS = ['protagonist', 'antagonist', 'narrator', 'characters'] as const;
+
+/**
+ * Is there nothing left to ask? The link is there already, by this field or by another word of the same; or the
+ * Character is at some Location, which a page just opened has no business moving.
+ */
 function saidAlready(l: BelongLine, id: string, byId: ReadonlyMap<string, Element>): boolean {
-  if (l.holds !== 'story' && l.page !== 'story') return belongView(l, id, byId)?.now === true;
-  const ids = idsOf(l, id);
-  return tieViews(SLOT[l.page], ids, 'narrative', byId).some(v => v.now && tieGroup(v.key) === tieGroup(l.tie))
-    || (tieGroup(l.tie) === 'do' && otherWords(ids, byId).length > 0);
+  const v = belongView(l, id, byId);
+  if (!v) return true;
+  if (v.single && isFilled(v.raw)) return true;
+  const story = l.holds === 'story' || l.page === 'story' ? byId.get(v.onId ?? '') as Record<string, unknown> | undefined : undefined;
+  if (story && tieGroup(l.tie) === 'do') return STORY_WORDS.some(f => linksTo(story[f], v.toId));
+  return linksTo(v.raw, v.toId);
 }
 
 /**
@@ -167,5 +190,5 @@ export function belongSentence(l: BelongLine, n: ThreeNames): string {
 
 /** Does this element's page, as it would open now, ask about a Location? Then no note offers one too. */
 export function pageAsksLocation(el: Element, all: readonly Element[], reg: WorldsRegistry, entry: WorldRegistryEntry | undefined, touring: boolean, kept: (id: string) => boolean): boolean {
-  return hasLittle(el) && mayOpenShort(el, reg, entry, touring) && belongLines(el, all, entry, kept).some(l => l.tie === 'here');
+  return hasLittle(el) && mayOpenShort(el, all, reg, entry, touring) && belongLines(el, all, entry, kept).some(l => l.tie === 'here');
 }

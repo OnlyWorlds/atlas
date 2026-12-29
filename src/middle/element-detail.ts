@@ -27,7 +27,7 @@ import { sectionsFor, withMessageLead, type SectionLayout } from '../editor/fiel
 import { isMessage } from '../core/message-parties';
 import { isTourFlagActive } from '../tour/tour-flag';
 import { buildZoneSections } from './element-detail-zone-sections';
-import { buildCustomFieldsSection, pendingCustomFieldEdit } from './element-detail-custom-fields';
+import { buildCustomFieldsSection, holdsCustomFields, pendingCustomFieldEdit } from './element-detail-custom-fields';
 import { buildMapLocalImageRow } from './element-detail-map-image';
 import { buildMapStyleRow } from './element-detail-map-style';
 import { buildPictureUploadRow, buildPictureLaterRow, pictureLaterWorld, pictureWorld } from './element-detail-picture';
@@ -40,7 +40,7 @@ import { drawElementLink, openDrawnElementLink, renderSection } from './element-
 import { markdownToHtml } from '@onlyworlds/sdk';
 import { filledSections, isFieldFilled } from './filled-fields';
 import {
-  buildBelong, buildDescriptionBox, buildShowAll, giveShortFocus, LIVE, openVisit, shortFocus, standInForShowAll, type PageVisit,
+  buildBelong, buildDescriptionBox, buildLostText, buildShowAll, buildWaiting, giveShortFocus, LIVE, openVisit, shortFocus, standInForShowAll, type PageVisit,
 } from './element-detail-short';
 import { mayOpenShort, splitSections } from '../core/short-page';
 import { renderHeader, isEditingIn, pendingInlineNameEdit, imagesFocusBack } from './element-detail-header';
@@ -156,8 +156,9 @@ export function mountElementDetail(target: HTMLElement): () => void {
   // redraw waits for the press, but only while the element drawn is the element now, stamps
   // aside, on the same address, world and registry: every handler on the held picture captured
   // the drawn element, so it may act only while that copy is still true. A change to the element
-  // itself rebuilds at once, as before (a lost press, never a stale write).
-  let drawn: { el: Element; active: unknown; registry: unknown } | null = null;
+  // itself rebuilds at once, as before (a lost press, never a stale write), but for what a short page's own
+  // Description or tick has just written: leaving the box saves, and the press that left it must land.
+  let drawn: { el: Element; worldId: string; active: unknown; registry: unknown } | null = null;
   let alive = true;
   // A press on a short page's own parts reads the world when it lands, not the element drawn: it holds the
   // redraw whatever changed, so a text saved by leaving its box never takes the tick pressed next.
@@ -168,9 +169,10 @@ export function mountElementDetail(target: HTMLElement): () => void {
   const heldRender = (): void => { if (alive) render(); };
   function holdForPress(s: ReturnType<typeof getState>): boolean {
     if (!drawn || !pressHeld() || window.location.hash !== drawnHash) return false;
-    if (s.active !== drawn.active || s.registry !== drawn.registry) return false;
     const el = getSelectedElement();
-    if (!el || el.id !== drawn.el.id || !(pressLive || sameButStamps(drawn.el, el))) return false;
+    if (!el || el.id !== drawn.el.id || s.active?.worldId !== drawn.worldId) return false;
+    if (!pressLive && (s.active !== drawn.active || s.registry !== drawn.registry
+      || !sameButStamps(drawn.el, el, visit?.id === el.id ? visit.wrote : undefined))) return false;
     gate.reset();
     afterPress(heldRender);
     return true;
@@ -232,12 +234,14 @@ export function mountElementDetail(target: HTMLElement): () => void {
         ? `<div class="atlas-pane-empty-action"><a href="${escapeText(worldHash(worldId))}">Back to ${escapeText(state.active.meta.name || 'this world')}</a></div>`
         : '';
       target.innerHTML = `<div class="atlas-pane-empty">${msg}${back}</div>`;
+      const lost = route.elementId ? buildLostText(worldId, route.elementId) : null;
+      if (lost) target.appendChild(lost);
       return;
     }
     renderDetail(el);
-    drawn = { el, active: state.active, registry: state.registry };
+    drawn = { el, worldId: state.active.worldId, active: state.active, registry: state.registry };
     if (visit && (visit.focus || shortHad)) {
-      if (document.activeElement === document.body) giveShortFocus(target, visit.focus ?? shortHad);
+      if (document.activeElement === document.body) giveShortFocus(target, visit.focus ?? shortHad, visit);
       visit.focus = null;
     }
   }
@@ -421,7 +425,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     // A page with little in it opens short while nobody has chosen what happens to empty fields (`core/short-page.ts`).
     const reg = getState().registry;
     if (visit?.id !== el.id || visit.worldId !== worldId) visit = worldId ? openVisit(worldId, el) : null;
-    const short = visit?.little && mayOpenShort(el, reg, reg.worlds.find(w => w.id === worldId), touring) ? visit : null;
+    const short = visit?.little && mayOpenShort(el, getState().data.elements, reg, reg.worlds.find(w => w.id === worldId), touring) ? visit : null;
     const here = short ? drawShort(detail, el, sections, short) : drawWhole(detail, el, sections, touring);
 
     // Map-specific: the "Local image" row, directly under the image_url row
@@ -472,7 +476,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     // Titus-blessed 2026-07-20). A view-only world shows only the rows it has.
     const customFields = isTourFlagActive() ? null : buildCustomFieldsSection(el);
     // On a short page an empty section of one's own fields waits behind Show all fields, as every empty field does.
-    if (customFields && !(short && !short.lead && !customFields.querySelector('[data-field]'))) detail.appendChild(customFields);
+    if (customFields && !(short && !short.lead && !holdsCustomFields(el))) detail.appendChild(customFields);
 
     // Files: kept on OnlyWorlds with the element, so an online
     // world only. The card reads and repaints itself (element-detail-files).
@@ -524,6 +528,13 @@ export function mountElementDetail(target: HTMLElement): () => void {
       const sectionEl = renderSection(section, el, false);
       if (sectionEl) detail.appendChild(sectionEl);
     });
+    // A text typed here and not written is shown whatever the page: in Description's own row, or over the
+    // sections where that row is folded away or hidden.
+    const waiting = visit && !touring ? buildWaiting(visit, el) : null;
+    const row = detail.querySelector<HTMLElement>('.atlas-field[data-field="description"]');
+    if (waiting && row && waiting.box) row.replaceWith(waiting.node);
+    else if (waiting && row) row.after(waiting.node);
+    else if (waiting) detail.querySelector('.atlas-detail-section')?.before(waiting.node);
     return here !== null;
   }
 

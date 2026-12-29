@@ -1936,13 +1936,23 @@ button.atlas-map-tree-name {
    height, how it belongs under it in Home's own ticks, and Show all fields at the foot. */
 .atlas-short-text { display: block; height: 104px; min-height: 0; resize: none; overflow-y: auto; }
 .atlas-field.atlas-short-description { border-bottom: none; }
+/* "Saved" stands where there is room already: under the label, on a phone beside it. */
+.atlas-short-label { display: flex; flex-direction: column; }
+.atlas-short-saved { font-size: 11px; line-height: 1.4; color: var(--atlas-text-soft); }
+.atlas-short-value { min-width: 0; }
+.atlas-short-under:not(:empty) { margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--atlas-divider-strong); border-radius: 6px; max-width: 680px; }
+.atlas-short-under-line { margin: 0; font-size: 13px; line-height: 1.45; color: var(--atlas-text); }
+.atlas-short-under-text { margin: 6px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--atlas-divider-strong); max-height: 88px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; color: var(--atlas-text); }
+.atlas-short-under-text:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: 2px; }
+.atlas-short-under-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+@media (max-width: 560px) { .atlas-short-label { flex-direction: row; align-items: baseline; gap: 10px; } }
 .atlas-short-lead > .atlas-detail-section-header { display: none; }
 .atlas-belong { display: grid; gap: 8px; max-width: 680px; margin: 8px 0 10px; }
 .atlas-belong .atlas-home-strand-act { min-height: 30px; }
 .atlas-short-foot { margin: 0 0 18px; }
 .atlas-short-foot .atlas-btn-ghost { padding: 4px 10px; font-size: 13px; }
 @media (pointer: coarse) {
-  .atlas-belong .atlas-home-strand-way, .atlas-belong .atlas-home-strand-act { min-height: 44px; box-sizing: border-box; }
+  .atlas-belong .atlas-home-strand-way, .atlas-belong .atlas-home-strand-act, .atlas-short-under-acts .atlas-btn-ghost { min-height: 44px; box-sizing: border-box; }
 }
 
 .atlas-detail-section {

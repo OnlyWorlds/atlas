@@ -199,13 +199,14 @@ export async function pressTie(worldId: string, change: TieChange): Promise<Stra
   if (!store || onId === null || toId === null) return 'nothing';
   try {
     // A link is never written to an element that is gone; one may always be taken away.
-    if (change.set && !(await allThere(store, [toId]))) return 'refused';
+    if (change.set && !(await allThere(store, [toId]))) { await refreshSaid(store, worldId, false); return 'refused'; }
   } catch (err) {
     showProblem(err, { doing: 'saving how they belong together', toasts: toastManager });
     return 'failed';
   }
   const { missed, located, wrote } = await writeTies(store, [change], toId);
-  if (wrote) await refreshSaid(store, worldId);
+  // Refused too: the page was drawn from a list the folder has left behind, and the next press reads the new one.
+  await refreshSaid(store, worldId, wrote);
   if (located && stillHere(store, worldId)) noteHand({ kind: 'location-set', character: located });
   return missed.length > 0 ? 'refused' : 'wrote';
 }

@@ -36,17 +36,35 @@ describe('when a page may open short', () => {
   const chosen = (hide: boolean) => ({ ...reg, editor_settings: { hide_empty_fields: hide } });
   const c = el('character', 'a');
   it('only while nobody has chosen: true and false are both a choice', () => {
-    expect(mayOpenShort(c, reg, local, false)).toBe(true);
-    expect(mayOpenShort(c, { ...reg, editor_settings: { confirm_before_delete: false } }, local, false)).toBe(true);
-    expect(mayOpenShort(c, chosen(true), local, false)).toBe(false);
-    expect(mayOpenShort(c, chosen(false), local, false)).toBe(false);
+    expect(mayOpenShort(c, [], reg, local, false)).toBe(true);
+    expect(mayOpenShort(c, [], { ...reg, editor_settings: { confirm_before_delete: false } }, local, false)).toBe(true);
+    expect(mayOpenShort(c, [], chosen(true), local, false)).toBe(false);
+    expect(mayOpenShort(c, [], chosen(false), local, false)).toBe(false);
+  });
+  it('only an ordinary element: what has a page read its own way opens whole, by the kinds the app has', () => {
+    const no: Array<[string, Element]> = [
+      ['a message', el('narrative', 'm', { supertype: 'Message', story: 'Dear all' })],
+      ['a charter', el('law', 'c', { supertype: 'Charter' })],
+      ['a guide', el('construct', 'g', { supertype: 'Guide' })],
+      ['a domain', el('construct', 'd', { supertype: 'Domain' })],
+      ['a knowledge entry', el('narrative', 'k', { subtype: 'knowledge' })],
+      ['a page', el('narrative', 'p', { subtype: 'page' })],
+      ['a record', el('event', 'r', { x_record: { tool: 'tangle', played_at: '2026-11-01T12:00:00Z' } })],
+    ];
+    for (const [what, e] of no) expect(mayOpenShort(e, [e], reg, local, false), what).toBe(false);
+    // A story told of a run belongs to it.
+    const run = no[6][1];
+    const told = el('narrative', 't', { events: ['r'] });
+    expect(mayOpenShort(told, [run, told], reg, local, false)).toBe(false);
+    expect(mayOpenShort(told, [told], reg, local, false)).toBe(true);
+    for (const t of ['construct', 'law', 'event', 'object']) expect(mayOpenShort(el(t, 'x'), [], reg, local, false), t).toBe(true);
   });
   it('not in the tour, a view-only world, on an element known of or one this person may not change, nor on a map\'s own kinds', () => {
-    expect(mayOpenShort(c, reg, local, true)).toBe(false);
-    expect(mayOpenShort(c, reg, { ...local, api: { read_only: true } } as unknown as WorldRegistryEntry, false)).toBe(false);
-    expect(mayOpenShort(el('character', 'a', { known_of: true }), reg, local, false)).toBe(false);
-    expect(mayOpenShort(el('character', 'a', { created_by: 'other' }), reg, contributor, false)).toBe(false);
-    for (const t of ['map', 'pin', 'zone', 'marker']) expect(mayOpenShort(el(t, 'a'), reg, local, false), t).toBe(false);
+    expect(mayOpenShort(c, [], reg, local, true)).toBe(false);
+    expect(mayOpenShort(c, [], reg, { ...local, api: { read_only: true } } as unknown as WorldRegistryEntry, false)).toBe(false);
+    expect(mayOpenShort(el('character', 'a', { known_of: true }), [], reg, local, false)).toBe(false);
+    expect(mayOpenShort(el('character', 'a', { created_by: 'other' }), [], reg, contributor, false)).toBe(false);
+    for (const t of ['map', 'pin', 'zone', 'marker']) expect(mayOpenShort(el(t, 'a'), [], reg, local, false), t).toBe(false);
   });
   it('the sections split by what is shown, each field on one side, no empty section', () => {
     const s = [{ name: 'Base', fields: [{ name: 'description' }, { name: 'supertype' }] }, { name: 'World', fields: [{ name: 'location' }] }];
@@ -88,9 +106,26 @@ describe('the lines', () => {
     const there = { ...joren, location: 'Hallow Quay' } as Element;
     expect(words(there, [there, quay])).toEqual([]);
     for (const field of ['protagonist', 'narrator', 'antagonist']) expect(words(joren, [joren, { ...tale, [field]: 'Joren' } as Element]), field).toEqual([]);
+    // A link another tool wrote its own way is a link: one entry, a list of them, or the bare id.
+    for (const shape of [[{ id: 'Joren', name: 'Joren' }], 'Joren', { id: 'Joren' }]) {
+      expect(words(joren, [joren, { ...night, characters: shape } as Element]), JSON.stringify(shape)).toEqual([]);
+      expect(words(joren, [joren, { ...tale, characters: shape } as Element]), JSON.stringify(shape)).toEqual([]);
+      expect(words(joren, [joren, { ...tale, protagonist: shape } as Element]), JSON.stringify(shape)).toEqual([]);
+      expect(words({ ...night, characters: shape } as Element, [joren, { ...night, characters: shape } as Element]), JSON.stringify(shape)).toEqual([]);
+    }
+    expect(words(quay, [quay, { ...tale, locations: [{ id: 'Hallow Quay' }] } as Element])).toEqual([]);
     // Born there says nothing of where they are now.
     const born = { ...joren, birthplace: 'Hallow Quay' } as Element;
     expect(words(born, [born, quay])).toEqual(['is in Hallow Quay now']);
+  });
+  it('a Character who is at a Location is offered no other one, nor offered on another\'s page, however the link is written', () => {
+    const other = el('location', 'Greyfall');
+    for (const at2 of ['Hallow Quay', [{ id: 'Hallow Quay' }], { id: 'Hallow Quay', name: 'x' }, 'gone']) {
+      const there = { ...joren, location: at2 } as Element;
+      expect(words(there, [there, quay, other]), JSON.stringify(at2)).toEqual([]);
+      expect(words(other, [there, quay, other]), JSON.stringify(at2)).toEqual([]);
+      expect(words(other, [there, marit, quay, other])).toEqual(['Marit is here now']);
+    }
   });
   it('at most six, and none in a world of more than twelve; pins and what is proposed are not counted', () => {
     const many = (n: number) => Array.from({ length: n }, (_, i) => el('location', `L${i}`, at(i % 9)));

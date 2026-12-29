@@ -9,6 +9,9 @@ import { setActiveStore } from '../../src/core/active-store';
 import { defaultRegistry, type Element, type WorldRegistryEntry } from '../../src/core/types';
 import { mountElementDetail } from '../../src/middle/element-detail';
 import { resetShortPagesForTests } from '../../src/middle/element-detail-short';
+import { flushBeforeLeavingWorld } from '../../src/core/leave-flush';
+import { toastManager } from '../../src/ui/toast-manager';
+import { watchPresses } from '../../src/ui/press';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
 
 const W = 'w-short';
@@ -30,6 +33,22 @@ const tick = (tie: string, to: string) => q<HTMLInputElement>(`[data-tie="${tie}
 const fields = () => [...host.querySelectorAll<HTMLElement>('.atlas-detail-section [data-field]')].map(f => f.dataset.field);
 const disk = async (id: string) => (await store.listElements()).find(e => e.id === id) as unknown as Record<string, unknown>;
 const act = (name: string) => q<HTMLButtonElement>(`[data-act="${name}"]`)!;
+const press = (action: string) => q<HTMLButtonElement>(`[data-action="${action}"]`)!;
+const theirs = () => q('[data-role="short-theirs"]')?.textContent ?? '';
+const lost = () => q('[data-role="short-lost"]');
+const savedWord = () => q('[data-role="short-saved"]')?.textContent ?? null;
+const later = (ms: number) => new Promise(done => setTimeout(done, ms));
+const seen = (state: 'hidden' | 'visible'): void => {
+  Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+  document.dispatchEvent(new Event('visibilitychange'));
+};
+/** The disk slow to write, for what is pressed while a save is under way. */
+const slow = (ms: number): void => {
+  const real = store.updateElementWith.bind(store);
+  vi.spyOn(store, 'updateElementWith').mockImplementation(async (id, m) => { await later(ms); return real(id, m); });
+};
+const escape = (): void => { box()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); };
+const other = async (patch: Record<string, unknown>, id = J): Promise<void> => { await store.updateElement(id, patch as Partial<Element>); };
 const showAll = () => q<HTMLButtonElement>('[data-action="show-all-fields"]');
 
 async function put(type: string, id: string, name: string, extra: Record<string, unknown> = {}): Promise<void> {
@@ -68,6 +87,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   unmount();
+  seen('visible');
   await settle();
   resetShortPagesForTests();
   setActiveStore(null);
@@ -120,6 +140,23 @@ describe('what a short page holds', () => {
     expect(fields().length).toBeGreaterThan(30);
     expect(q('[data-action="hide-empty-fields"]')).not.toBeNull();
     expect(q('[data-role="belong"]')).toBeNull();
+  });
+
+  it('an empty section of one\'s own fields waits behind Show all fields; one that holds anything stands, whoever wrote it', async () => {
+    const own = () => q('[data-section="Custom fields"]');
+    await open();
+    expect(own()).toBeNull();
+    showAll()!.click();
+    expect(own()).not.toBeNull();
+    for (const extra of [{ x_mood: 'low' }, { x_sheet: { hp: 3 } }, { x_identity_key: 'k1' }]) {
+      resetShortPagesForTests();
+      await go(M);
+      await other({ x_mood: null, x_sheet: null, x_identity_key: null, ...extra });
+      await refresh();
+      await go(J);
+      expect(showAll(), JSON.stringify(extra)).not.toBeNull();
+      expect(own(), JSON.stringify(extra)).not.toBeNull();
+    }
   });
 
   it('a world name with markup in it is text', async () => {
@@ -184,18 +221,245 @@ describe('the box', () => {
     expect((await disk(J)).description).toBe('One');
   });
 
-  it('a text another hand wrote meanwhile is not written over: said, and what was typed stays', async () => {
+  it('a text another hand wrote meanwhile is never written over by itself: their text stands under the box, with two presses', async () => {
+    const toast = vi.spyOn(toastManager, 'show');
     await open();
     typeIn('Mine');
-    await store.updateElement(J, { description: 'Theirs' } as Partial<Element>);
+    await other({ description: '<b>Theirs</b>' });
+    // One switch of the tab sends both; then another, the box left, the world left, and more typed.
+    box()!.blur();
+    seen('hidden');
+    await settle();
+    seen('visible');
+    seen('hidden');
+    box()!.focus();
+    typeIn('Mine, and more');
+    box()!.blur();
+    await flushBeforeLeavingWorld();
+    await settle();
+    expect((await disk(J)).description).toBe('<b>Theirs</b>');
+    expect(box()!.value).toBe('Mine, and more');
+    expect(q('[data-role="short-theirs"]')!.getAttribute('role')).toBe('status');
+    expect(theirs()).toBe('Somebody changed this meanwhile:<b>Theirs</b>Keep theirsSave mine');
+    expect(q('[data-role="short-theirs"] b')).toBeNull();
+    expect(toast).not.toHaveBeenCalled();
+    expect(savedWord()).toBe('');
+  });
+
+  it('Save mine writes against the text it showed: a newer one comes up in its turn', async () => {
+    await open();
+    typeIn('Mine');
+    await other({ description: 'Theirs' });
     box()!.blur();
     await settle();
-    expect((await disk(J)).description).toBe('Theirs');
-    expect(box()!.value).toBe('Mine');
-    box()!.focus();
-    box()!.blur();
+    await other({ description: 'Theirs, again' });
+    press('short-save-mine').click();
+    await settle();
+    expect((await disk(J)).description).toBe('Theirs, again');
+    expect(theirs()).toContain('Theirs, again');
+    press('short-save-mine').click();
     await settle();
     expect((await disk(J)).description).toBe('Mine');
+    expect([theirs(), savedWord()]).toEqual(['', 'Saved']);
+  });
+
+  it('Keep theirs, or Escape, shows their text and writes nothing; a text they emptied is said as that', async () => {
+    await open();
+    typeIn('Mine');
+    await other({ description: 'Theirs' });
+    box()!.blur();
+    await settle();
+    press('short-keep-theirs').click();
+    expect([box()!.value, theirs(), document.activeElement === box()]).toEqual(['Theirs', '', true]);
+    typeIn('Mine again');
+    await other({ description: null });
+    box()!.blur();
+    await settle();
+    expect(theirs()).toBe('Somebody emptied this meanwhile.Keep theirsSave mine');
+    escape();
+    box()!.blur();
+    seen('hidden');
+    await settle();
+    expect([box()!.value, theirs()]).toEqual(['', '']);
+    expect((await disk(J)).description).toBeNull();
+  });
+
+  for (const how of ['every field shown', 'empty fields hidden', 'five fields filled', 'Base folded']) {
+    it(`a draft that waits is always shown, on a whole page too: ${how}`, async () => {
+      if (how === 'Base folded') {
+        await open(J, { hide_empty_fields: false });
+        q('[data-section="Base"] .atlas-detail-section-header')!.click();
+        unmount();
+      }
+      await open();
+      typeIn('Mine');
+      await other({ description: 'Theirs', ...(how === 'five fields filled' ? { supertype: 'a', subtype: 'b', physicality: 'c', mentality: 'd' } : {}) });
+      await go(M);
+      if (how === 'empty fields hidden') { await other({ description: null }); await refresh(); }
+      if (how !== 'five fields filled') patchSlice('registry', { ...getState().registry, editor_settings: { hide_empty_fields: how === 'empty fields hidden' } });
+      await go(J);
+      expect(showAll()).toBeNull();
+      expect(box()!.value).toBe('Mine');
+      expect(host.querySelectorAll('[data-field="description"]')).toHaveLength(1);
+      expect(theirs()).toContain('Theirs');
+      press('short-keep-theirs').click();
+      await settle();
+      if (how === 'Base folded') q('[data-section="Base"] .atlas-detail-section-header')!.click();
+    });
+  }
+
+  it('the very same text written by both is saved, and nothing is asked', async () => {
+    await open();
+    typeIn('Same');
+    await other({ description: 'Same' });
+    box()!.blur();
+    await settle();
+    expect([theirs(), savedWord()]).toEqual(['', 'Saved']);
+  });
+
+  it('leaving the world, or a reload, writes what is typed, and waits for a save under way', async () => {
+    await open();
+    typeIn('Typed');
+    await flushBeforeLeavingWorld();
+    expect((await disk(J)).description).toBe('Typed');
+    slow(60);
+    typeIn('Typed on');
+    box()!.blur();
+    unmount();
+    await flushBeforeLeavingWorld();
+    expect((await disk(J)).description).toBe('Typed on');
+  });
+
+  it('put away with the tab, the text is written with the focus still in the box', async () => {
+    await open();
+    typeIn('Typed');
+    seen('hidden');
+    await settle();
+    expect((await disk(J)).description).toBe('Typed');
+    expect(document.activeElement).toBe(box());
+  });
+
+  it('Escape while a save is under way, then more typed: the later text is kept and written', async () => {
+    await open();
+    slow(40);
+    typeIn('A');
+    box()!.blur();
+    await later(5);
+    box()!.focus();
+    escape();
+    typeIn('B, typed after');
+    await later(120);
+    expect(box()!.value).toBe('B, typed after');
+    box()!.blur();
+    await later(120);
+    expect((await disk(J)).description).toBe('B, typed after');
+    expect(theirs()).toBe('');
+  });
+
+  it('Escape alone while a save is under way: the box says what stands in the world then', async () => {
+    await open();
+    slow(40);
+    typeIn('A');
+    box()!.blur();
+    await later(5);
+    box()!.focus();
+    escape();
+    await later(120);
+    expect([box()!.value, (await disk(J)).description]).toEqual(['A', 'A']);
+  });
+
+  it('a text that can\'t be saved any more is said where it was typed, and can be copied: view-only, gone, no longer theirs', async () => {
+    const copied: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => { copied.push(t); } }, configurable: true });
+    const now = (entry: Record<string, unknown>) => patchSlice('registry', { ...getState().registry, worlds: [{ id: W, name: 'W', state: 'api-linked', ...entry } as never] });
+    await open();
+    typeIn('Typed <i>long</i>');
+    now({ api: { read_only: true } });
+    box()!.blur();
+    await settle();
+    expect(lost()!.textContent).toBe("What you typed for Joren Oske can't be saved: this world is view-only now.Typed <i>long</i>Copy the text");
+    expect(lost()!.querySelector('i')).toBeNull();
+    press('short-copy').click();
+    await settle();
+    expect(copied).toEqual(['Typed <i>long</i>']);
+    expect(press('short-copy').textContent).toBe('Copied');
+    await other({ created_by: 'other' });
+    await refresh();
+    now({ api: { member_role: 'contributor', membership: 'me' } });
+    await settle();
+    expect(lost()!.textContent).toContain('you may not change it any more.');
+    now({ api: { member_role: 'owner' } });
+    await settle();
+    expect(box()!.value).toBe('Typed <i>long</i>');
+    await store.deleteElement(J);
+    await refresh();
+    await settle();
+    expect(host.textContent).toContain('This element is not in this world.');
+    expect(lost()!.textContent).toContain('it is not in this world any more.');
+    expect((await store.listElements()).some(e => e.id === J)).toBe(false);
+  });
+
+  it('the same is said beside the page the person has gone on to', async () => {
+    const toast = vi.spyOn(toastManager, 'show').mockImplementation(() => undefined as never);
+    await open();
+    typeIn('Typed');
+    await store.deleteElement(J);
+    await refresh();
+    await go(M);
+    seen('hidden');
+    await settle();
+    expect(toast.mock.calls.map(c => c[0])).toEqual(["What you typed for Joren Oske can't be saved: it is not in this world any more."]);
+    expect(toast.mock.calls[0][3]!.actions!.map(a => a.label)).toEqual(['Copy the text']);
+  });
+
+  it('says Saved once a save landed, by the label and not in the box\'s name, until more is typed', async () => {
+    await open();
+    expect(savedWord()).toBe('');
+    typeIn('Her brother.');
+    expect(savedWord()).toBe('');
+    box()!.blur();
+    await settle();
+    expect(savedWord()).toBe('Saved');
+    expect(q('[data-role="short-saved"]')!.getAttribute('role')).toBe('status');
+    expect([...box()!.labels].map(l => l.textContent)).toEqual(['Description']);
+    tick('here', Q).click();
+    await settle();
+    expect(savedWord()).toBe('Saved');
+    typeIn('Her brother. He');
+    expect(savedWord()).toBe('');
+    box()!.value = 'Her brother.';
+    box()!.dispatchEvent(new Event('input', { bubbles: true }));
+    box()!.blur();
+    await settle();
+    expect(savedWord()).toBe('');
+  });
+
+  it('the press that leaves the box lands, on the name, a field or a tick, though the save redraws the page', async () => {
+    watchPresses();
+    await other({ supertype: 'Exile' });
+    await open();
+    for (const sel of ['[data-role="element-name"]', '[data-field="supertype"]', `[data-tie-to="${Q}"]`]) {
+      typeIn(`Typed for ${sel}`);
+      const at = q(sel)!;
+      at.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      box()!.blur();
+      await settle();
+      // A tick reads the world at the press: a registry written meanwhile doesn't take it either.
+      if (sel.includes('data-tie')) { patchSlice('registry', { ...getState().registry }); await settle(); }
+      expect(at.isConnected, sel).toBe(true);
+      at.dispatchEvent(new Event('pointerup', { bubbles: true }));
+      await later(350);
+      expect(at.isConnected, sel).toBe(false);
+    }
+    // Another hand's change to the element is no save of the box: the page is drawn again at once.
+    const name = q('[data-role="element-name"]')!;
+    name.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await other({ name: 'Joren' });
+    await refresh();
+    await settle();
+    expect(name.isConnected).toBe(false);
+    host.dispatchEvent(new Event('pointerup', { bubbles: true }));
+    await later(350);
   });
 
   it('a write that fails keeps what was typed, on this page and after another', async () => {
@@ -289,6 +553,57 @@ describe('the ticks', () => {
     expect(tick('involved', N).checked).toBe(false);
   });
 
+  it('a role taken away while the page stands: nothing is written on what they may not change, and the line says so', async () => {
+    const role = (member_role: string) => ({ state: 'api-linked', api: { member_role, membership: 'me' } }) as never;
+    await other({ created_by: 'me' });
+    await other({ created_by: 'other' }, N);
+    await open(J, {}, role('co_builder'));
+    patchSlice('registry', { ...getState().registry, worlds: [{ id: W, name: 'W', ...(role('contributor') as object) } as never] });
+    await settle();
+    tick('involved', N).click();
+    await settle();
+    expect((await disk(N)).characters).toBeUndefined();
+    expect(q('[data-role="belong"] [role="status"]')!.textContent).toBe('Not saved: you may not change The night Joren left any more.');
+    expect(tick('involved', N).checked).toBe(false);
+  });
+
+  it('refused because the world had moved on: the list is read again, and the next press says what stands there', async () => {
+    await put('location', P, 'Greyfall');
+    await open();
+    await other({ location: P });
+    tick('here', Q).click();
+    await settle();
+    expect(q('[data-role="belong"] [role="status"]')!.textContent).toBe('Not saved: Joren Oske is in Hallow Quay now.');
+    expect(tick('here', P).checked).toBe(true);
+    tick('here', Q).click();
+    await settle();
+    expect(q('[data-role="strand-promise"] p')!.textContent).toBe('Joren Oske is in Greyfall now. Hallow Quay takes its place.');
+  });
+
+  it('the focused line gone with its element: the focus is on the next line, and on the box after the last', async () => {
+    await open();
+    tick('involved', N).focus();
+    await store.deleteElement(N);
+    await refresh();
+    await settle();
+    expect(document.activeElement).toBe(tick('here', Q));
+    await store.deleteElement(Q);
+    await refresh();
+    await settle();
+    expect(q('[data-role="belong"]')).toBeNull();
+    expect(document.activeElement).toBe(box());
+  });
+
+  it('a Character already at a Location is asked nothing about one, and with no line left there is no question', async () => {
+    await put('location', P, 'Greyfall');
+    await store.deleteElement(N);
+    await other({ location: Q });
+    await open();
+    expect(q('[data-role="belong"]')).toBeNull();
+    await go(P);
+    expect(ways()).toEqual(['- Marit Oske is here now']);
+  });
+
   it('a world of Characters alone has no line, and a page of a kind without lines neither', async () => {
     await store.deleteElement(Q);
     await store.deleteElement(N);
@@ -311,6 +626,7 @@ describe('Show all fields', () => {
     showAll()!.click();
     expect(getState().registry.editor_settings?.hide_empty_fields).toBeUndefined();
     const hide = q<HTMLButtonElement>('[data-action="hide-empty-fields"]')!;
+    expect(hide.textContent).toBe('Hide empty fields');
     expect(document.activeElement).toBe(hide);
     expect(box()!.value).toBe('Her brother.');
     expect(ways()).toEqual(['- was involved in The night Joren left', 'x is in Hallow Quay now']);
