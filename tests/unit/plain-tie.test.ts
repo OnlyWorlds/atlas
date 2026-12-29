@@ -1,0 +1,106 @@
+/** A plain tie (core/plain-tie.ts): which Relation is a line between two Characters, its word, and what the line says. */
+import { describe, expect, it } from 'vitest';
+import type { Element } from '../../src/core/types';
+import { drawnWord, lineWords, plainTiesOf, tieSaid, tiesByPair, WORD_DRAWN, pairKey, nameWithin } from '../../src/core/plain-tie';
+import { kinRelation } from '../../src/core/family';
+
+const ID = (n: number) => `0698cccc-0000-7000-8000-${String(n).padStart(12, '0')}`;
+const mk = (n: number, type: string, extra: Record<string, unknown> = {}): Element =>
+  ({ id: ID(n), type, name: `${type} ${n}`, ...extra }) as unknown as Element;
+
+const joren = mk(1, 'character', { name: 'Joren Oske' });
+const marit = mk(2, 'character', { name: 'Marit Oske' });
+const third = mk(3, 'character', { name: 'Ebba Lind' });
+const place = mk(4, 'location', { name: 'Harbour' });
+const people = [joren, marit, third, place];
+const rel = (extra: Record<string, unknown>, n = 10): Element =>
+  mk(n, 'relation', { supertype: 'brother', actor: ID(1), characters: [ID(2)], ...extra });
+const ties = (...more: Element[]) => plainTiesOf([...people, ...more]);
+
+describe('which Relation is a plain tie', () => {
+  it('one with an actor and one other Character, and a word', () => {
+    expect(ties(rel({}))).toEqual([{ id: ID(10), a: ID(1), b: ID(2), word: 'brother' }]);
+  });
+
+  it('one that lists the two and has no actor, a marriage among them', () => {
+    const marriage = mk(10, 'relation', kinRelation('marriage', joren, marit) as Record<string, unknown>);
+    expect(ties(marriage)).toEqual([{ id: ID(10), a: ID(1), b: ID(2), word: 'Marriage' }]);
+  });
+
+  it('the actor listed among the characters too is still two people, the actor first', () => {
+    expect(ties(rel({ actor: ID(2), characters: [ID(1), ID(2)] }))).toMatchObject([{ a: ID(2), b: ID(1) }]);
+  });
+
+  it('not one whose links are in a shape the reader does not read, wherever they stand', () => {
+    // The reader draws no link from these, so the Web has no line to put a word on.
+    expect(ties(rel({ actor: { id: ID(1), name: 'Joren Oske' }, characters: [{ id: ID(2), name: 'Marit Oske' }] }))).toEqual([]);
+    expect(ties(rel({ locations: [{ id: ID(4), name: 'Harbour' }] }))).toEqual([]);
+    expect(ties(rel({ actor: { id: ID(3), name: 'Ebba Lind' }, characters: [ID(1), ID(2)] }))).toEqual([]);
+    expect(ties(rel({ objects: [ID(77)] }))).toEqual([]);
+  });
+
+  it('its word is the subtype, else the supertype, on one line', () => {
+    expect(ties(rel({ supertype: 'Kinship', subtype: ' half\n brother ' }))[0].word).toBe('half brother');
+    expect(ties(rel({ supertype: 'old friend', subtype: '  ' }))[0].word).toBe('old friend');
+  });
+
+  it.each([
+    ['of three', rel({ characters: [ID(2), ID(3)] })],
+    ['of one', rel({ characters: [] })],
+    ['with itself', rel({ characters: [ID(1)] })],
+    ['with a Location on it', rel({ locations: [ID(4)] })],
+    ['with a third Character in another field', rel({ x_lens_leads_to: [ID(3)] })],
+    ['without a word', rel({ supertype: ' ' })],
+    ['with a word that is no text', rel({ supertype: 7 })],
+    ['proposed', rel({ x_review_proposed: { by: 'm1' } })],
+    ['hidden', rel({ hidden: true })],
+    ['a room keeps', rel({ supertype: 'Take', x_room_of: ID(99) })],
+  ])('not one %s', (_what, r) => {
+    expect(ties(r)).toEqual([]);
+  });
+
+  it('not one something links to', () => {
+    // A page that has the Relation among its cards, which only Atlas reads.
+    expect(ties(rel({}), mk(11, 'narrative', { atlas_page_refs: [ID(10)] }))).toEqual([]);
+    expect(ties(rel({}), mk(11, 'narrative', { relations: [ID(10)] }))).toEqual([]);
+  });
+
+  it('a damaged file in the world stops nothing', () => {
+    expect(plainTiesOf([null as unknown as Element, ...people, rel({})])).toHaveLength(1);
+  });
+
+  it('read once for each elements array', () => {
+    const world = [...people, rel({})];
+    expect(plainTiesOf(world)).toBe(plainTiesOf(world));
+  });
+});
+
+describe('what a line says', () => {
+  const at = (n: number, day: number, word: string, extra: Record<string, unknown> = {}): Element =>
+    ({ ...rel({ supertype: word, ...extra }), id: `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`, created_at: `2026-05-0${day}T10:00:00Z` }) as unknown as Element;
+
+  it('several between the same two are one line, in the order they were made, whoever is the actor', () => {
+    const list = tiesByPair(ties(at(1, 3, 'rival'), at(2, 1, 'brother'), at(3, 2, 'debtor', { actor: ID(2), characters: [ID(1)] })));
+    expect([...list.keys()]).toEqual([pairKey(ID(2), ID(1))]);
+    expect(list.get(pairKey(ID(1), ID(2)))!.map(t => t.word)).toEqual(['brother', 'debtor', 'rival']);
+  });
+
+  it('three words at most, then how many more', () => {
+    const five = ties(...[1, 2, 3, 4, 5].map(d => at(d, d, `word ${d}`)));
+    expect(lineWords(five).shown.map(t => t.word)).toEqual(['word 1', 'word 2', 'word 3']);
+    expect(lineWords(five).more).toBe(2);
+    expect(lineWords(five.slice(0, 3)).more).toBe(0);
+  });
+
+  it('a long word is cut, by whole characters', () => {
+    expect(drawnWord('brother')).toBe('brother');
+    const cut = drawnWord('🗝'.repeat(60));
+    expect([...cut]).toHaveLength(WORD_DRAWN);
+    expect(cut.endsWith('🗝…')).toBe(true);
+  });
+
+  it('said whole with both names', () => {
+    const world = [...people, rel({})];
+    expect(tieSaid(plainTiesOf(world)[0], nameWithin(new Map(world.map(e => [e.id, e]))))).toBe('Brother: Joren Oske and Marit Oske');
+  });
+});
