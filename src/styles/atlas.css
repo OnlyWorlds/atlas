@@ -1928,6 +1928,18 @@ button.atlas-map-tree-name {
   font-size: 11.5px;
 }
 
+/* A page somebody has just begun (1.149.0, element-detail-short.ts): Description as an open box that keeps its
+   height, how it belongs under it in Home's own ticks, and Show all fields at the foot. */
+.atlas-short-text { display: block; height: 104px; min-height: 0; resize: none; overflow-y: auto; }
+.atlas-field.atlas-short-description { border-bottom: none; }
+.atlas-belong { display: grid; gap: 8px; max-width: 680px; margin: 8px 0 10px; }
+.atlas-belong .atlas-home-strand-act { min-height: 30px; }
+.atlas-short-foot { margin: 0 0 18px; }
+.atlas-short-foot .atlas-btn-ghost { padding: 4px 10px; font-size: 13px; }
+@media (pointer: coarse) {
+  .atlas-belong .atlas-home-strand-way, .atlas-belong .atlas-home-strand-act { min-height: 44px; box-sizing: border-box; }
+}
+
 .atlas-detail-section {
   margin-bottom: 18px;
   border: 1px solid var(--atlas-divider);

@@ -189,6 +189,27 @@ export async function pressThree(p: ThreePress): Promise<ThreeOutcome> {
   return { result: !p.next && rest.missed.length > 0 ? 'refused' : 'wrote', made, missed: rest.missed };
 }
 
+/**
+ * One tie alone, ticked where no strand is drawn (an element's own page, 1.149.0): the write a tick in a
+ * strand's box makes, without the guard on the mark, which it neither reads nor writes.
+ */
+export async function pressTie(worldId: string, change: TieChange): Promise<StrandWriteResult> {
+  const store = storeFor(worldId);
+  const { onId, toId } = change.view;
+  if (!store || onId === null || toId === null) return 'nothing';
+  try {
+    // A link is never written to an element that is gone; one may always be taken away.
+    if (change.set && !(await allThere(store, [toId]))) return 'refused';
+  } catch (err) {
+    showProblem(err, { doing: 'saving how they belong together', toasts: toastManager });
+    return 'failed';
+  }
+  const { missed, located, wrote } = await writeTies(store, [change], toId);
+  if (wrote) await refreshSaid(store, worldId);
+  if (located && stillHere(store, worldId)) noteHand({ kind: 'location-set', character: located });
+  return missed.length > 0 ? 'refused' : 'wrote';
+}
+
 /** A slot's own change to the mark: what a card, a pick and Use another write. */
 export function nextFor(slot: ThreeSlot, type: 'narrative' | 'event' | 'character' | 'location'): (stored: unknown, id: string) => Record<string, unknown> {
   return (stored, id) => markOfThree(stored, slot === 'opener' ? { opener: { type: type as 'narrative' | 'event', id } } : { [slot]: id });

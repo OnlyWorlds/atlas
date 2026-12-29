@@ -119,8 +119,24 @@ export function askFor(slot: ThreeSlot, where: ThreeAsk['where'], c: StrandConte
   return a && a.worldId === c.worldId && a.slot === slot && a.where === where ? a : null;
 }
 
-/** A promise's row: every line of it, the press that keeps it, and Cancel. */
+/** A promise's row: every line of it, the press that keeps it, and Cancel (Escape too). */
 export function askRow(a: ThreeAsk, c: StrandContext, opts: StrandPanelOptions): HTMLElement {
+  return promiseRow({
+    lines: a.lines, press: a.press, key: a.slot,
+    go: () => {
+      memory.ask = null;
+      a.go(c, opts);
+    },
+    cancel: () => {
+      memory.ask = null;
+      memory.askFocus = { worldId: a.worldId, key: a.back };
+      opts.redraw();
+    },
+  });
+}
+
+/** The row itself, for a promise kept anywhere: `key` begins its two presses' own keys. */
+export function promiseRow(a: { lines: readonly string[]; press: string; key: string; go: () => void; cancel: () => void }): HTMLElement {
   const row = document.createElement('div');
   row.className = 'atlas-home-strand-promise';
   row.setAttribute('data-role', 'strand-promise');
@@ -130,23 +146,17 @@ export function askRow(a: ThreeAsk, c: StrandContext, opts: StrandPanelOptions):
     p.textContent = line;
     row.appendChild(p);
   }
-  const go = act(a.press, `${a.slot}:confirm`, () => {
+  const go = act(a.press, `${a.key}:confirm`, () => {
     if (go.disabled) return;
     go.disabled = true;
-    memory.ask = null;
-    a.go(c, opts);
+    a.go();
   }, 'atlas-btn-primary');
-  const cancel = (): void => {
-    memory.ask = null;
-    memory.askFocus = { worldId: a.worldId, key: a.back };
-    opts.redraw();
-  };
-  row.append(go, act('Cancel', `${a.slot}:cancel`, cancel));
+  row.append(go, act('Cancel', `${a.key}:cancel`, a.cancel));
   row.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     e.preventDefault();
     markEscapeOwned(e);
-    cancel();
+    a.cancel();
   });
   return row;
 }

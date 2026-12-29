@@ -33,7 +33,8 @@ const store = {
 let held: Element[] = [];
 
 function world(entry: Partial<WorldRegistryEntry> = {}): void {
-  patchSlice('registry', { worlds: [{ id: 'w', name: 'W', where: 'folder', state: 'local-only', ...entry }] } as never);
+  // Every field shown, as somebody chose it: with nothing chosen, a page with little in it asks itself (below, the last).
+  patchSlice('registry', { editor_settings: { hide_empty_fields: false }, worlds: [{ id: 'w', name: 'W', where: 'folder', state: 'local-only', ...entry }] } as never);
   patchSlice('active', { worldId: 'w', meta: { name: 'W' } } as never);
   held = [];
   set([]);
@@ -464,5 +465,23 @@ describe('the choices and the names', () => {
     close();
     rekeyPlaceMemory('w', new Map([[mill.id, 'm2'], [ada.id, 'a2']]));
     expect(placeMemory('w')).toMatchObject({ last: 'm2', hand: ['a2'], skipped: ['a2'] });
+  });
+});
+
+describe('a page that asks about a Location itself (1.149.0)', () => {
+  const nothingChosen = () => patchSlice('registry', { ...getState().registry, editor_settings: {} } as never);
+  it('no line offers one too, for a Character or for a Location; made while another page stands, it is offered', () => {
+    world();
+    nothingChosen();
+    make('location', 'Low Mill');
+    make('character', 'Ada');
+    expect(note()).toBeNull();
+    make('location', 'Harbour');
+    expect(note()).toBeNull();
+    const bram = el('character', 'Bram');
+    arrives(bram);
+    window.location.hash = '#/w/w';
+    reportGesture({ kind: 'created', id: bram.id });
+    expect(line()).toBe('Bram has no Location yet.');
   });
 });

@@ -109,6 +109,8 @@ test('add-field flow: name → x_ prefix → value editor auto-opens → save', 
   await setupWorld(page);
   const id = await createElement(page, 'character', { name: 'Adder' });
   await openElement(page, id);
+  // Every field over the custom section, for the long scroll.
+  await page.locator('[data-action="show-all-fields"]').click();
 
   await page.click(`${section} .atlas-custom-add-btn`);
   const input = page.locator(`${section} .atlas-custom-add-input`);

@@ -1,0 +1,187 @@
+/**
+ * The fourth element of a small world (1.149.0): made through New, its page opens with Description to write in
+ * and how it belongs to tick, and every field one press away. What is typed is saved by leaving the box, also
+ * when the next press is a tick or another element; every write is read from the file itself. A page with more
+ * in it, and one where somebody chose what empty fields do, are as they were.
+ */
+import { test, expect, type Page } from './engine';
+
+const Q = '0192a000-0000-7000-8000-0000005a0001';
+const N = '0192a000-0000-7000-8000-0000005a0002';
+const M = '0192a000-0000-7000-8000-0000005a0003';
+
+const go = (page: Page, hash: string) => page.evaluate(h => { window.location.hash = h; }, hash);
+
+/** A new browser world that holds a Character, a Location and an Event, as Home's first cards leave it. */
+async function worldOfThree(page: Page): Promise<string> {
+  await page.goto('/');
+  await page.waitForFunction(() => Boolean((window as any).__atlasTestApi));
+  await page.evaluate(async () => { await (window as any).__atlasTestApi.resetAll(); });
+  await page.goto('/');
+  await page.waitForFunction(() => Boolean((window as any).__atlasTestApi));
+  await page.evaluate(async () => {
+    const { CreateWorldModal } = await import('/src/ui/create-world-modal.ts' as string);
+    const { toastManager } = await import('/src/ui/toast-manager.ts' as string);
+    new CreateWorldModal(toastManager).open();
+  });
+  const dialog = page.locator('[data-modal="create-world"]');
+  await expect(dialog).toBeVisible();
+  const where = dialog.locator('input[name="where"][value="browser"]');
+  if (await where.count()) await where.check();
+  await page.fill('input[name="world-name"]', 'Grey Shoal');
+  await dialog.locator('[data-action="pick"]').click();
+  await page.waitForFunction(() => {
+    const s = (window as any).__atlasTestApi.getState();
+    return !!s.active?.worldId && !s.data.loading;
+  });
+  return page.evaluate(async ({ Q, N, M }) => {
+    const api = (window as any).__atlasTestApi;
+    const store = api.getActiveStore();
+    await store.createElement('character', { id: M, name: 'Marit Oske', description: 'Mends nets on the quay.' });
+    await store.createElement('location', { id: Q, name: 'Hallow Quay', description: 'A harbour town.' });
+    await store.createElement('event', { id: N, name: 'The night Joren left' });
+    api.patchData(await store.listElements());
+    return api.getState().active.worldId as string;
+  }, { Q, N, M });
+}
+
+const heading = (page: Page) => page.locator('.atlas-middle [data-role="element-name"]');
+/** An element made as a person makes one: New in the sidebar, its name, its kind. */
+async function makeNew(page: Page, name: string): Promise<string> {
+  await page.locator('.atlas-create-word').click();
+  const modal = page.locator('[data-modal="create-element"]');
+  await modal.locator('input[name="element-name"]').fill(name);
+  await modal.locator('[data-type="character"]').click();
+  await modal.locator('[data-action="create"]').click();
+  await expect(modal).toHaveCount(0);
+  await expect(heading(page)).toHaveText(name);
+  return page.evaluate(n => (window as any).__atlasTestApi.getState().data.elements.find((e: any) => e.name === n).id, name);
+}
+
+/** The element's own file, found in this browser's storage by the id in it. */
+const file = (page: Page, id: string): Promise<Record<string, any>> => page.evaluate(async want => {
+  const look = async (dir: any): Promise<any> => {
+    for await (const h of dir.values()) {
+      if (h.kind === 'directory') { const hit = await look(h); if (hit) return hit; continue; }
+      if (!h.name.endsWith('.json')) continue;
+      try { const o = JSON.parse(await (await h.getFile()).text()); if (o.id === want && o.type) return o; } catch { /* being written */ }
+    }
+    return null;
+  };
+  return (await look(await navigator.storage.getDirectory())) ?? {};
+}, id);
+
+const box = (page: Page) => page.locator('.atlas-short-text');
+const tick = (page: Page, id: string) => page.locator(`[data-role="belong"] [data-tie-to="${id}"]`);
+const row = (page: Page, id: string) => page.locator('[data-role="belong"] label', { has: page.locator(`[data-tie-to="${id}"]`) });
+const showAll = (page: Page) => page.locator('[data-action="show-all-fields"]');
+const rows = (page: Page) => page.locator('.atlas-detail .atlas-detail-section [data-field]');
+const top = async (page: Page, id: string): Promise<number> => (await row(page, id).boundingBox())!.y;
+/** A press as a hand makes it: down where the row is now, a moment, then up there, with no waiting for it to stand still. */
+async function press(page: Page, id: string): Promise<void> {
+  const b = (await row(page, id).boundingBox())!;
+  await page.mouse.move(b.x + 30, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(250);
+  await page.mouse.up();
+}
+
+for (const tag of ['', ' @firefox']) {
+  test(`a Character through New: a line, a Location and an Event, each on disk${tag}`, async ({ page }) => {
+    await worldOfThree(page);
+    const joren = await makeNew(page, 'Joren Oske');
+    await expect(page.locator('[data-role="belong"] legend')).toHaveText('How does Joren Oske belong? Tick all that fit.');
+    await expect(page.locator('[data-role="belong"] label')).toHaveText(['was involved in The night Joren left', 'is in Hallow Quay now']);
+    await expect(rows(page)).toHaveCount(1);
+    await expect(box(page)).not.toBeFocused();
+    // One place asks about a Location: no note offers one.
+    await expect(page.locator('[data-role="guide-note"][data-note="place-offer"]')).toHaveCount(0);
+
+    // Straight from the box to a tick: the text is saved while the press is down, and the tick still lands.
+    await box(page).click();
+    await page.keyboard.type('Her brother, who left.');
+    const before = [await top(page, N), await top(page, Q)];
+    await press(page, Q);
+    await expect(tick(page, Q)).toBeChecked();
+    await expect.poll(async () => (await file(page, joren)).location).toBe(Q);
+    expect((await file(page, joren)).description).toBe('Her brother, who left.');
+    // And from one tick to the next.
+    await press(page, N);
+    await expect(tick(page, N)).toBeChecked();
+    await expect.poll(async () => (await file(page, N)).characters).toEqual([joren]);
+    await expect(tick(page, Q)).toBeChecked();
+    await expect(box(page)).toHaveValue('Her brother, who left.');
+    expect([await top(page, N), await top(page, Q)]).toEqual(before);
+
+    // Unticked, what the tick wrote is gone.
+    await press(page, Q);
+    await expect.poll(async () => (await file(page, joren)).location ?? null).toBeNull();
+  });
+
+  test(`typed, then another element pressed in the sidebar: the text is on disk${tag}`, async ({ page }) => {
+    await worldOfThree(page);
+    const joren = await makeNew(page, 'Joren Oske');
+    await box(page).click();
+    await page.keyboard.type('Owes the harbour a favour.');
+    await page.locator(`.atlas-row[data-element-id="${M}"]`).click();
+    await expect(heading(page)).toHaveText('Marit Oske');
+    await expect.poll(async () => (await file(page, joren)).description).toBe('Owes the harbour a favour.');
+    await page.locator(`.atlas-row[data-element-id="${joren}"]`).click();
+    await expect(page.locator('[data-field="description"]')).toContainText('Owes the harbour a favour.');
+  });
+}
+
+test('Show all fields opens the rest below itself, for this one element, and chooses nothing', async ({ page }) => {
+  await worldOfThree(page);
+  await makeNew(page, 'Joren Oske');
+  const before = [(await box(page).boundingBox())!.y, await top(page, N), await top(page, Q)];
+  await showAll(page).click();
+  await expect(page.locator('[data-action="hide-empty-fields"]')).toHaveText(/^Hide the \d+ empty fields$/);
+  expect(await rows(page).count()).toBeGreaterThan(30);
+  expect([(await box(page).boundingBox())!.y, await top(page, N), await top(page, Q)]).toEqual(before);
+  expect(await page.evaluate(() => (window as any).__atlasTestApi.getState().registry.editor_settings?.hide_empty_fields)).toBeUndefined();
+  await page.locator(`.atlas-row[data-element-id="${N}"]`).click();
+  await expect(heading(page)).toHaveText('The night Joren left');
+  await expect(showAll(page)).toBeVisible();
+});
+
+test('five filled fields, or a choice about empty ones: the page is as it was', async ({ page }) => {
+  const wid = await worldOfThree(page);
+  const five = await page.evaluate(async () => {
+    const api = (window as any).__atlasTestApi;
+    const store = api.getActiveStore();
+    const el = await store.createElement('character', { name: 'Oda', description: 'a', supertype: 'b', physicality: 'c', mentality: 'd', background: 'e' });
+    api.patchData(await store.listElements());
+    return el.id as string;
+  });
+  const choose = (hide: boolean) => page.evaluate(async h => {
+    const { setEditorSettings, saveRegistry } = await import('/src/registry/registry.ts' as string);
+    const { getState, patchSlice } = await import('/src/core/state.ts' as string);
+    const next = setEditorSettings(getState().registry, { hide_empty_fields: h });
+    saveRegistry(next);
+    patchSlice('registry', next);
+  }, hide);
+  const own = page.locator('[data-role="belong"], .atlas-short-text, [data-action="show-all-fields"]');
+  const all = page.locator('[data-action="hide-empty-fields"]');
+
+  await go(page, `#/w/${wid}/element/${five}`);
+  await expect(all).toBeVisible();
+  const whole = await rows(page).count();
+  expect(whole).toBeGreaterThan(30);
+  await expect(own).toHaveCount(0);
+
+  // Settings reads the choice nobody made as off.
+  await go(page, `#/w/${wid}/settings/elements`);
+  await expect(page.locator('input[name="hide-empty-fields"]')).not.toBeChecked();
+
+  await choose(true);
+  await go(page, `#/w/${wid}/element/${M}`);
+  await expect(page.locator('.atlas-empty-fields-toggle')).toHaveText(/^\d+ empty fields hidden · Show them$/);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(own).toHaveCount(0);
+
+  await choose(false);
+  await expect(all).toBeVisible();
+  await expect(rows(page)).toHaveCount(whole);
+  await expect(own).toHaveCount(0);
+});

@@ -48,6 +48,8 @@ async function openElement(page: Page, id: string) {
     window.location.hash = `#/w/${s.active.worldId}/element/${eid}`;
   }, id);
   await expect(page.locator('.atlas-detail')).toBeVisible();
+  // A page with little in it opens short: every field is one press away.
+  await page.locator('[data-action="show-all-fields"]').click();
 }
 
 test('a zero-candidate link field creates its target and auto-links, staying put', async ({ page }) => {
