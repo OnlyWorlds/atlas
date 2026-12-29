@@ -327,6 +327,18 @@ test('a world brought in whole: Home\'s picture, no note; its centre opens the W
   await expect(note(page)).toHaveCount(0);
   expect(await liveGraphs(page)).toBe(1);
 
+  // Somebody pressed in the picture: the way to their page stands beside the title; back at the centre it goes.
+  const open = picture.locator('[data-action="home-picture-open"]');
+  await expect(open).toBeHidden();
+  const other = pictureNodes(page).and(page.locator(`:not([data-element-id="${keep}"])`)).first();
+  const otherId = await other.getAttribute('data-element-id');
+  await other.click();
+  await expect(open).toHaveText(/^Open /);
+  await expect(picture.locator('[data-action="home-picture-see"]')).toBeHidden();
+  await expect(open).toHaveAttribute('href', new RegExp(`/element/${otherId}$`));
+  await picture.locator('.atlas-context-graph-trail-chip').first().click();
+  await expect(open).toBeHidden();
+
   // Three rebuilds of Home (what the world says moved each time): one live graph after them.
   // The write and the redraw are two calls, each answering with a plain value: this
   // step once failed as "Execution context was destroyed, most likely because of a
