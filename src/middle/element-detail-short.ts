@@ -48,6 +48,11 @@ interface BoxDraft { text: string; base: unknown }
 const drafts = new Map<string, BoxDraft>();
 /** One save of a box at a time, each against what the one before it left. */
 const saves = new Map<string, Promise<void>>();
+/** A phone puts a page away, or a tab is closed, with the focus still in the box: what is typed is written then. */
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden') return;
+  for (const key of drafts.keys()) { const at = key.indexOf('|'); void saveBox(key.slice(0, at), key.slice(at + 1)); }
+});
 const draftKey = (worldId: string, id: string): string => `${worldId}|${id}`;
 
 /** One opening of an element's page: read once, and kept until another element is opened. */

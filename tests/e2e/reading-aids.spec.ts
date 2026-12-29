@@ -77,7 +77,7 @@ test.describe('the reading aids at the door and out of the lore', () => {
     const order = await door.locator('[data-role]').evaluateAll(els => els.map(e => e.getAttribute('data-role')));
     expect(order.slice(0, 3)).toEqual(['charter', 'guide', 'domains']);
     const line = page.locator('[data-action="home-aids"]');
-    await expect(line).toContainText('This world\'s reading aids, 4, are not counted or listed');
+    await expect(line).toContainText('This world\'s charter, guide and domains, 4, are not counted or listed');
     await page.screenshot({ path: test.info().outputPath('reading-aids-home.png') });
 
     // The list: lore in, aids out; the unmarked Domain is lore.
@@ -94,6 +94,13 @@ test.describe('the reading aids at the door and out of the lore', () => {
     await page.locator('[data-action="hide-aids"]').click();
     for (const id of [CHARTER, GUIDE, DOCKS]) await expect(row(page, id)).toHaveCount(0);
     await expect(page.locator('[data-action="home-aids"]')).toContainText('are not counted or listed');
+
+    // The whole card opens its page, its words included (a stranger pressed them, and nothing happened).
+    const words = page.locator('[data-role="guide"] .atlas-home-charter-lead');
+    await words.scrollIntoViewIfNeeded();
+    const at = (await words.boundingBox())!;
+    await page.mouse.click(at.x + 20, at.y + at.height / 2);
+    await expect.poll(() => page.evaluate(() => location.hash)).toContain(`/element/${GUIDE}`);
 
     // The Guide's page picks a marked Domain the lists hide; a lore page's picker does not offer it.
     await go(page, `#/w/${wid}/element/${GUIDE}`);

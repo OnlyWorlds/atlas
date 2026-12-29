@@ -1873,6 +1873,10 @@ button.atlas-map-tree-name {
 .atlas-home-charter-label { display: block; font-size: 12px; color: var(--atlas-text-muted); margin-bottom: 2px; }
 .atlas-home-charter-link { font-size: 15px; color: var(--atlas-prose-link); text-decoration: none; }
 .atlas-home-charter-link:hover, .atlas-home-charter-link:focus-visible { text-decoration: underline; }
+/* A charter's or a guide's card opens it wherever it is pressed: the link's own area covers the card. */
+.atlas-home-charter[data-role="charter"], .atlas-home-charter[data-role="guide"] { position: relative; }
+.atlas-home-charter[data-role="charter"]:hover, .atlas-home-charter[data-role="guide"]:hover { border-color: var(--atlas-accent); }
+.atlas-home-charter[data-role="charter"] .atlas-home-charter-link::after, .atlas-home-charter[data-role="guide"] .atlas-home-charter-link::after { content: ''; position: absolute; inset: 0; border-radius: 6px; }
 .atlas-home-charter-lead { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--atlas-text); overflow-wrap: anywhere; }
 /* The door's reading aids (1.101): the Charter, the Guide, the Domains, one stack. */
 .atlas-home-aids { max-width: 680px; }
@@ -1932,6 +1936,7 @@ button.atlas-map-tree-name {
    height, how it belongs under it in Home's own ticks, and Show all fields at the foot. */
 .atlas-short-text { display: block; height: 104px; min-height: 0; resize: none; overflow-y: auto; }
 .atlas-field.atlas-short-description { border-bottom: none; }
+.atlas-short-lead > .atlas-detail-section-header { display: none; }
 .atlas-belong { display: grid; gap: 8px; max-width: 680px; margin: 8px 0 10px; }
 .atlas-belong .atlas-home-strand-act { min-height: 30px; }
 .atlas-short-foot { margin: 0 0 18px; }
@@ -16594,11 +16599,12 @@ a.atlas-share-map-pin { cursor: pointer; }
   margin-bottom: 8px;
 }
 .atlas-home-picture-head .atlas-home-section-title { margin: 0; }
+.atlas-home-picture-head [hidden] { display: none; }
 /* A finger's target (#945): the link's hit area grows to about 46 px tall (44 measured), unseen, so
    its words and focus ring stay as they are. It leans up: below, it reaches only into the picture's empty top margin, whose presses do nothing. */
 @media (pointer: coarse), (max-width: 760px) {
-  .atlas-home-picture-see { position: relative; z-index: 1; }
-  .atlas-home-picture-see::before {
+  .atlas-home-picture-see, .atlas-home-picture-open { position: relative; z-index: 1; }
+  .atlas-home-picture-see::before, .atlas-home-picture-open::before {
     content: '';
     position: absolute;
     left: 0;

@@ -471,7 +471,8 @@ export function mountElementDetail(target: HTMLElement): () => void {
     // first pages should not offer schema extension (precision audit #2,
     // Titus-blessed 2026-07-20). A view-only world shows only the rows it has.
     const customFields = isTourFlagActive() ? null : buildCustomFieldsSection(el);
-    if (customFields) detail.appendChild(customFields);
+    // On a short page an empty section of one's own fields waits behind Show all fields, as every empty field does.
+    if (customFields && !(short && !short.lead && !customFields.querySelector('[data-field]'))) detail.appendChild(customFields);
 
     // Files: kept on OnlyWorlds with the element, so an online
     // world only. The card reads and repaints itself (element-detail-files).
@@ -543,6 +544,8 @@ export function mountElementDetail(target: HTMLElement): () => void {
     if (here && !belong) detail.appendChild(here);
     for (const section of lead) {
       const sectionEl = renderSection(section, el, true);
+      // The first box needs no word over it, and stood under the same word twice once the rest was open.
+      if (section === lead[0]) sectionEl?.classList.add('atlas-short-lead');
       if (sectionEl) detail.appendChild(sectionEl);
     }
     const description = detail.querySelector<HTMLElement>('.atlas-field[data-field="description"]');

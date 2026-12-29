@@ -75,6 +75,31 @@ export const CHANGELOG: ChangelogRelease[] = [
     ],
   },
   {
+    version: '1.148.7',
+    date: '2026-12-29',
+    theme: 'Presses that lead somewhere',
+    entries: [
+      {
+        id: 'start-here-card',
+        title: 'Start here opens wherever you press its card',
+        body: 'On a world\'s front page the card of its guide, or its charter, opened only on its blue words. Now the whole card opens it.',
+        tags: ['home'],
+      },
+      {
+        id: 'picture-open',
+        title: 'From a world\'s picture to somebody\'s page',
+        body: 'Press anyone in the picture on the front page, and beside its title stands the way to their page: Open Admiral Fluffington.',
+        tags: ['home', 'web'],
+      },
+      {
+        id: 'aids-by-name',
+        title: 'A guide is called a guide',
+        body: 'The line that says what is left out of the counts and lists, and the button over the list, name what the world has: its guide, its charter, its domains. They said reading aids.',
+        tags: ['home'],
+      },
+    ],
+  },
+  {
     version: '1.148.6',
     date: '2026-12-29',
     theme: 'The logo is always there',
