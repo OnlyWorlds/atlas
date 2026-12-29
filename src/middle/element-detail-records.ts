@@ -17,6 +17,8 @@ import type { Element } from '../core/types';
 import { pageLore } from '../core/parlor-room';
 import { characterRecords, toolName, LEGACY_TOOL_NAME, type LegacyRow } from '../core/records';
 import { nameOrUnnamed } from '../core/type-words';
+import { worldDateFormatter } from '../core/world-date-text';
+import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
 
 function open(id: string): void {
   const worldId = getState().active?.worldId;
@@ -67,22 +69,31 @@ export function playedOn(playedAt: string): string {
   return Number.isNaN(d.getTime()) ? playedAt : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-/** The line under a record's name: the game, the day played, the outcome, the seat. */
-export function recordLine(r: OwRecord): string {
-  const parts = [toolName(r.tool), playedOn(r.played_at)];
+/** When an Event happened in the world, as the world's calendar says it; empty when it has no date there. */
+function worldDay(event: Element | undefined, date: (n: number) => string): string {
+  const at = parseTemporalValue((event as Record<string, unknown> | undefined)?.start_date);
+  return at === null ? '' : date(at);
+}
+
+/**
+ * The line under a record's name: when it happened in the world (`day`, none without a date there), the game, the
+ * day it was played, said as such since it is no date of the world's, the outcome, the seat.
+ */
+export function recordLine(r: OwRecord, day = ''): string {
+  const parts = [...(day ? [day] : []), toolName(r.tool), `played ${playedOn(r.played_at)}`];
   if (r.outcome) parts.push(r.outcome);
   if (r.seat) parts.push(`as ${r.seat}`);
   return parts.join(' · ');
 }
 
-function recordItem(r: OwRecord): HTMLElement {
+function recordItem(r: OwRecord, day: string): HTMLElement {
   const item = document.createElement('div');
   item.className = 'atlas-record';
   item.dataset.role = 'record';
   const b = rowButton('atlas-record-row', nameOrUnnamed({ name: r.event.name, type: 'event' }, { start: true, word: 'record' }), `Played on ${playedOn(r.played_at)} in ${toolName(r.tool)} · open the record`, r.event.id);
   const line = document.createElement('span');
   line.className = 'atlas-record-line';
-  line.textContent = recordLine(r);
+  line.textContent = recordLine(r, day);
   b.appendChild(line);
   item.appendChild(b);
   const stories = storyRows(r.stories);
@@ -90,15 +101,16 @@ function recordItem(r: OwRecord): HTMLElement {
   return item;
 }
 
-function legacyItem(row: LegacyRow): HTMLElement {
+function legacyItem(row: LegacyRow, day: string): HTMLElement {
   const item = document.createElement('div');
   item.className = 'atlas-record';
   item.dataset.role = 'record-legacy';
   const b = rowButton('atlas-record-row', nameOrUnnamed(row.event, { start: true, word: 'battle' }), `Recorded from play in ${LEGACY_TOOL_NAME} · open the battle`, row.event.id);
-  if (row.outcome) {
+  const said = [day, row.outcome].filter(Boolean).join(' · ');
+  if (said) {
     const line = document.createElement('span');
     line.className = 'atlas-record-line';
-    line.textContent = row.outcome;
+    line.textContent = said;
     b.appendChild(line);
   }
   item.appendChild(b);
@@ -109,7 +121,8 @@ function legacyItem(row: LegacyRow): HTMLElement {
 
 export function buildRecordsSection(el: Element): HTMLElement | null {
   if (el.type !== 'character') return null;
-  const { records, legacy } = characterRecords(el.id, pageLore(el));
+  const lore = pageLore(el);
+  const { records, legacy } = characterRecords(el.id, lore);
   if (records.length === 0 && legacy.length === 0) return null;
 
   const section = document.createElement('div');
@@ -134,14 +147,15 @@ export function buildRecordsSection(el: Element): HTMLElement | null {
   body.className = 'atlas-detail-section-body';
   section.appendChild(body);
 
-  for (const r of records) body.appendChild(recordItem(r));
+  const date = worldDateFormatter();
+  for (const r of records) body.appendChild(recordItem(r, worldDay(lore.find(e => e?.id === r.event.id), date)));
   if (legacy.length > 0) {
     const sub = document.createElement('div');
     sub.className = 'atlas-records-subhead';
     sub.dataset.role = 'records-legacy-head';
     sub.textContent = `Battles from ${LEGACY_TOOL_NAME}`;
     body.appendChild(sub);
-    for (const row of legacy) body.appendChild(legacyItem(row));
+    for (const row of legacy) body.appendChild(legacyItem(row, worldDay(row.event, date)));
   }
   return section;
 }

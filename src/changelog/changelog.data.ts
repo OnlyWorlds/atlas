@@ -78,6 +78,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'Press somebody in it, and its title names them, where it kept the first name. On a phone nothing lies over the circles any more.',
         tags: ['home', 'web'],
       },
+      {
+        id: 'record-dates',
+        title: 'A battle says when it happened, and when you played it',
+        body: 'Under Records on a Character\'s page, a battle of 492 BC showed only the day you played it, as if it had happened then. Now its date in the world comes first, in your calendar if you have one, and the other day says played.',
+        tags: ['editor'],
+      },
     ],
   },
   {

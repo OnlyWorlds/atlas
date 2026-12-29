@@ -4,7 +4,7 @@
  * their own head; belonging (for the carve-outs) ignores review, showing does not.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import type { Element } from '../../src/core/types';
 import { recordsOf } from '@onlyworlds/sdk';
 import {
@@ -130,8 +130,8 @@ describe('a Character\'s records', () => {
 
   it('the line: the game, the day played, the outcome, the seat', () => {
     const { records } = characterRecords('c1', world());
-    expect(recordLine(records[0])).toMatch(/^Subs · .*2026.* · survived · as Commander, HMS Keeling$/);
-    expect(recordLine(records[1])).toMatch(/^Tactical Tangle · .*2026.* · won · as General$/);
+    expect(recordLine(records[0])).toMatch(/^Subs · played .*2026.* · survived · as Commander, HMS Keeling$/);
+    expect(recordLine(records[1])).toMatch(/^Tactical Tangle · played .*2026.* · won · as General$/);
   });
 });
 
@@ -156,6 +156,37 @@ describe('the section', () => {
     expect(sec.querySelectorAll('button.atlas-record-row')).toHaveLength(2);
     expect(buildRecordsSection(els[1])).toBeNull();
     expect(buildRecordsSection(els[2])).toBeNull();
+  });
+});
+
+describe('when it happened in the world', () => {
+  const mk = (extra: Record<string, unknown>, more: Element[] = []): string[] => {
+    const els = [ch('c1'), ev('run', { x_record: mark('tangle', '2026-12-30T12:00:00Z', { outcome: 'lost' }), characters: ['c1'], ...extra }),
+      ev('old', { x_tangle_battle: TALLY, characters: ['c1'], ...extra }), ...more];
+    patchSlice('active', { worldId: 'w', meta: { name: 'W' } } as never);
+    patchSlice('data', { elements: els } as never);
+    return [...buildRecordsSection(els[0])!.querySelectorAll('.atlas-record-line')].map(l => l.textContent!);
+  };
+  afterEach(() => { patchSlice('active', null); patchSlice('data', { elements: [] } as never); });
+
+  it('its own date comes first, in the words of the world\'s calendar, on a battle from before the mark too', () => {
+    const calendar = { id: 'cal', type: 'construct', name: 'Greek years', atlas_calendar: { version: 1, grain: 'year', eras: [{ name: 'BC', start: 0, direction: 'down' }, { name: 'AD', start: 0 }], format: '{year} {era}' } } as unknown as Element;
+    const [run, old] = mk({ start_date: -492 }, [calendar]);
+    expect(run).toMatch(/^492 BC · Tactical Tangle · played .*2026.* · lost$/);
+    expect(old).toBe('492 BC · Left held the field');
+  });
+
+  it('with no calendar the number alone; the world\'s year 0 is a date', () => {
+    expect(mk({ start_date: -492 })[0]).toMatch(/^-492 · Tactical Tangle · played /);
+    expect(mk({ start_date: 0 })[0]).toMatch(/^0 · Tactical Tangle · played /);
+  });
+
+  it('without a date there, or with one that is no number, nothing stands for it', () => {
+    for (const extra of [{}, { start_date: null }, { start_date: 'that winter' }]) {
+      const [run, old] = mk(extra);
+      expect(run).toMatch(/^Tactical Tangle · played /);
+      expect(old).toBe('Left held the field');
+    }
   });
 });
 
