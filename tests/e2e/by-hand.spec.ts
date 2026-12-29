@@ -35,6 +35,13 @@ async function newWorld(page: Page): Promise<void> {
   await page.waitForFunction(() => Boolean((window as any).__atlasTestApi.getState().active?.worldId));
   await page.evaluate(() => { window.location.hash = `#/w/${(window as any).__atlasTestApi.getState().active.worldId}/home`; });
   await expect(page.locator('.atlas-world-home')).toBeVisible();
+  // The line at the foot is what is walked here: a page with little in it asks about a Location itself, so the
+  // whole page is chosen (`tests/e2e/short-first-page.spec.ts` walks the other).
+  await page.evaluate(() => {
+    const api = (window as any).__atlasTestApi;
+    const reg = api.getState().registry;
+    api.patchSlice('registry', { ...reg, editor_settings: { ...(reg.editor_settings ?? {}), hide_empty_fields: false } });
+  });
 }
 
 const note = (page: Page) => page.locator('[data-role="guide-note"]');

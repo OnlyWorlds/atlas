@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.149.0',
+    date: '2026-12-29',
+    theme: 'A shorter first page',
+    entries: [
+      {
+        id: 'short-first-page',
+        title: 'A new element opens on a short page',
+        body: 'An element with little in it opens with what it holds and its Description, ready to write in. The text is saved when you leave the box, and Saved stands by its label. If somebody else changed it meanwhile, you see their text and choose which one stays. Show all fields, at the foot, opens the rest for that element. A page with five or more fields filled opens as before, and so does every page if you have chosen to show or hide empty fields.',
+        tags: ['editor'],
+      },
+      {
+        id: 'how-it-belongs',
+        title: 'Say how a new element belongs with a tick',
+        body: 'In a small world, the page of a new Character, Location, Event or story lists what is already there: "was involved in The night Joren left", "is in Hallow Quay now". Each tick writes the link at once, and an untick takes it away. A Character who has a Location already is not asked about another.',
+        tags: ['editor'],
+      },
+    ],
+  },
+  {
     version: '1.148.7',
     date: '2026-12-29',
     theme: 'Presses that lead somewhere',

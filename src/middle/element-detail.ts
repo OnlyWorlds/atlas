@@ -23,11 +23,11 @@ import { onHashChange, parseHash, worldHash } from '../core/router';
 import type { Element } from '../core/types';
 import { getEditorSettings, setEditorSettings, saveRegistry } from '../registry/registry';
 import { toastManager } from '../ui/toast-manager';
-import { sectionsFor, withMessageLead } from '../editor/field-schema';
+import { sectionsFor, withMessageLead, type SectionLayout } from '../editor/field-schema';
 import { isMessage } from '../core/message-parties';
 import { isTourFlagActive } from '../tour/tour-flag';
 import { buildZoneSections } from './element-detail-zone-sections';
-import { buildCustomFieldsSection, pendingCustomFieldEdit } from './element-detail-custom-fields';
+import { buildCustomFieldsSection, holdsCustomFields, pendingCustomFieldEdit } from './element-detail-custom-fields';
 import { buildMapLocalImageRow } from './element-detail-map-image';
 import { buildMapStyleRow } from './element-detail-map-style';
 import { buildPictureUploadRow, buildPictureLaterRow, pictureLaterWorld, pictureWorld } from './element-detail-picture';
@@ -39,6 +39,10 @@ import { buildRecordsSection } from './element-detail-records';
 import { drawElementLink, openDrawnElementLink, renderSection } from './element-detail-fields';
 import { markdownToHtml } from '@onlyworlds/sdk';
 import { filledSections, isFieldFilled } from './filled-fields';
+import {
+  buildBelong, buildDescriptionBox, buildLostText, buildShowAll, buildWaiting, giveShortFocus, LIVE, openVisit, shortFocus, standInForShowAll, type PageVisit,
+} from './element-detail-short';
+import { mayOpenShort, splitSections } from '../core/short-page';
 import { renderHeader, isEditingIn, pendingInlineNameEdit, imagesFocusBack } from './element-detail-header';
 import { focusWaymark, waymarkHasFocus, waymarkOpenIn, waymarkSlot, type WaymarkSlot } from './waymark-slot';
 import { keptSetOf, proposedSetOf } from '../sync/sync-attach';
@@ -111,6 +115,8 @@ export function mountElementDetail(target: HTMLElement): () => void {
 
   /** The fields that held something since this element's page was opened (Hide empty fields leaves them where they are). */
   let held: { id: string; fields: Set<string> } = { id: '', fields: new Set() };
+  /** This opening of the element's page: whether it had little in it, and what a short page remembers. */
+  let visit: PageVisit | null = null;
 
   // A background tick (a sync publish, a list refresh) during an inline rename or field edit
   // is deferred, not dropped: it runs once focus leaves the input, after the
@@ -150,15 +156,23 @@ export function mountElementDetail(target: HTMLElement): () => void {
   // redraw waits for the press, but only while the element drawn is the element now, stamps
   // aside, on the same address, world and registry: every handler on the held picture captured
   // the drawn element, so it may act only while that copy is still true. A change to the element
-  // itself rebuilds at once, as before (a lost press, never a stale write).
-  let drawn: { el: Element; active: unknown; registry: unknown } | null = null;
+  // itself rebuilds at once, as before (a lost press, never a stale write), but for what a short page's own
+  // Description or tick has just written: leaving the box saves, and the press that left it must land.
+  let drawn: { el: Element; worldId: string; active: unknown; registry: unknown } | null = null;
   let alive = true;
+  // A press on a short page's own parts reads the world when it lands, not the element drawn: it holds the
+  // redraw whatever changed, so a text saved by leaving its box never takes the tick pressed next.
+  let pressLive = false;
+  const notePress = (e: Event): void => { pressLive = e.target instanceof HTMLElement && e.target.closest(`[${LIVE}]`) !== null; };
+  target.addEventListener('pointerdown', notePress, true);
+  target.addEventListener('keydown', notePress, true);
   const heldRender = (): void => { if (alive) render(); };
   function holdForPress(s: ReturnType<typeof getState>): boolean {
     if (!drawn || !pressHeld() || window.location.hash !== drawnHash) return false;
-    if (s.active !== drawn.active || s.registry !== drawn.registry) return false;
     const el = getSelectedElement();
-    if (!el || !sameButStamps(drawn.el, el)) return false;
+    if (!el || el.id !== drawn.el.id || s.active?.worldId !== drawn.worldId) return false;
+    if (!pressLive && (s.active !== drawn.active || s.registry !== drawn.registry
+      || !sameButStamps(drawn.el, el, visit?.id === el.id ? visit.wrote : undefined))) return false;
     gate.reset();
     afterPress(heldRender);
     return true;
@@ -184,6 +198,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     drawn = null;
     captureScrollBeforeRender();
     markHadFocus = waymarkHasFocus(mark);
+    const shortHad = shortFocus(target);
     dropMark();
     target.innerHTML = '';
     const state = getState();
@@ -219,10 +234,22 @@ export function mountElementDetail(target: HTMLElement): () => void {
         ? `<div class="atlas-pane-empty-action"><a href="${escapeText(worldHash(worldId))}">Back to ${escapeText(state.active.meta.name || 'this world')}</a></div>`
         : '';
       target.innerHTML = `<div class="atlas-pane-empty">${msg}${back}</div>`;
+      const lost = route.elementId ? buildLostText(worldId, route.elementId) : null;
+      if (lost) target.appendChild(lost);
       return;
     }
     renderDetail(el);
-    drawn = { el, active: state.active, registry: state.registry };
+    drawn = { el, worldId: state.active.worldId, active: state.active, registry: state.registry };
+    if (visit && (visit.focus || shortHad)) {
+      if (document.activeElement === document.body) giveShortFocus(target, visit.focus ?? shortHad, visit);
+      visit.focus = null;
+    }
+  }
+
+  /** Draw again though nothing the gate reads has moved: what a short page's own press changed is in `visit`. */
+  function redrawVisit(): void {
+    gate.reset();
+    render();
   }
 
   function renderDetail(el: Element): void {
@@ -378,7 +405,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     // The element NAME is the header's click-to-edit title (convention #80) — so
     // drop the duplicate "Name" field from the schema-rendered Base section.
     // A message's story leads, right after its description (withMessageLead).
-    let sections = (isMessage(el) ? withMessageLead(sectionsFor(el.type)) : sectionsFor(el.type))
+    const sections = (isMessage(el) ? withMessageLead(sectionsFor(el.type)) : sectionsFor(el.type))
       .map(section => ({ ...section, fields: section.fields.filter(f => f.name !== 'name') }))
       .filter(section => section.fields.length > 0);
     // During the tour, all-empty sections HIDE (not collapse — a tester's
@@ -393,33 +420,13 @@ export function mountElementDetail(target: HTMLElement): () => void {
     // Every later step hides Base's empty rows like any other section.
     // Outside the tour the same rule is the "Hide empty fields" setting (#24).
     const touring = isTourFlagActive();
-    const hideEmpty = touring || getEditorSettings(getState().registry).hide_empty_fields;
-    let hiddenCount = 0;
     if (held.id !== el.id) held = { id: el.id, fields: new Set() };
     for (const s of sections) for (const f of s.fields) if (isFieldFilled(el, f.name)) held.fields.add(f.name);
-    // Who is at a Location comes before what can be written about it. In the tour it stays among what links here, where its step points.
-    const here = touring ? null : renderLocatedHere(el);
-    if (here) detail.appendChild(here);
-    const allFieldCount = sections.reduce((n, s) => n + s.fields.length, 0);
-    if (hideEmpty) {
-      const baseFull = touring && document.body.classList.contains('atlas-tour-basefull');
-      const filled = filledSections(sections, el, { keepFirstWhole: baseFull, keep: held.fields });
-      sections = filled.sections;
-      hiddenCount = filled.hidden;
-    }
-    // The setting's own switch, over the whole list in both states (#24): the empty ones stand between the filled, each at
-    // its own spot, so one press above them is under the hand that opened it. Not in the tour.
-    if (!touring) {
-      const emptyCount = hideEmpty ? hiddenCount
-        : sections.reduce((n, s) => n + s.fields.filter(f => !isFieldFilled(el, f.name)).length, 0);
-      if (emptyCount > 0) detail.appendChild(buildEmptyFieldsToggle(hideEmpty, emptyCount));
-    }
-    sections.forEach((section) => {
-      // Base collapses like every other section (Titus — it was the
-      // one hardcoded always-expanded section, in tour and tool alike).
-      const sectionEl = renderSection(section, el, false);
-      if (sectionEl) detail.appendChild(sectionEl);
-    });
+    // A page with little in it opens short while nobody has chosen what happens to empty fields (`core/short-page.ts`).
+    const reg = getState().registry;
+    if (visit?.id !== el.id || visit.worldId !== worldId) visit = worldId ? openVisit(worldId, el) : null;
+    const short = visit?.little && mayOpenShort(el, getState().data.elements, reg, reg.worlds.find(w => w.id === worldId), touring) ? visit : null;
+    const here = short ? drawShort(detail, el, sections, short) : drawWhole(detail, el, sections, touring);
 
     // Map-specific: the "Local image" row, directly under the image_url row
     // (folder-stored file as map background).
@@ -447,7 +454,8 @@ export function mountElementDetail(target: HTMLElement): () => void {
       const urlRow = detail.querySelector('[data-field="image_url"]');
       if (pictureEntry) {
         const row = buildPictureUploadRow(el, pictureEntry, toastManager);
-        if (urlRow) urlRow.insertAdjacentElement('afterend', row);
+        // Where Show all fields brought the image URL below it, the row stays above: nothing there moves.
+        if (urlRow && !(short?.lead && !short.lead.has('image_url'))) urlRow.insertAdjacentElement('afterend', row);
         else detail.querySelector('.atlas-detail-section-body')?.appendChild(row);
       } else if (urlRow && pictureLaterWorld()) {
         urlRow.insertAdjacentElement('afterend', buildPictureLaterRow(toastManager));
@@ -467,7 +475,8 @@ export function mountElementDetail(target: HTMLElement): () => void {
     // first pages should not offer schema extension (precision audit #2,
     // Titus-blessed 2026-07-20). A view-only world shows only the rows it has.
     const customFields = isTourFlagActive() ? null : buildCustomFieldsSection(el);
-    if (customFields) detail.appendChild(customFields);
+    // On a short page an empty section of one's own fields waits behind Show all fields, as every empty field does.
+    if (customFields && !(short && !short.lead && !holdsCustomFields(el))) detail.appendChild(customFields);
 
     // Files: kept on OnlyWorlds with the element, so an online
     // world only. The card reads and repaints itself (element-detail-files).
@@ -479,7 +488,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     const records = buildRecordsSection(el);
     if (records) detail.appendChild(records);
 
-    const refs = renderReferencedBy(el, { above: here !== null });
+    const refs = renderReferencedBy(el, { above: here });
     if (refs) detail.appendChild(refs);
 
     detail.appendChild(renderFooter(el));
@@ -492,6 +501,81 @@ export function mountElementDetail(target: HTMLElement): () => void {
     }
   }
 
+
+  /** Every field, or the filled ones alone where empty ones hide; answers whether who is at a Location was drawn. */
+  function drawWhole(detail: HTMLElement, el: Element, all: SectionLayout[], touring: boolean): boolean {
+    const hideEmpty = touring || getEditorSettings(getState().registry).hide_empty_fields;
+    let sections = all;
+    let hiddenCount = 0;
+    // Who is at a Location comes before what can be written about it. In the tour it stays among what links here, where its step points.
+    const here = touring ? null : renderLocatedHere(el);
+    if (here) detail.appendChild(here);
+    if (hideEmpty) {
+      const baseFull = touring && document.body.classList.contains('atlas-tour-basefull');
+      const filled = filledSections(sections, el, { keepFirstWhole: baseFull, keep: held.fields });
+      sections = filled.sections;
+      hiddenCount = filled.hidden;
+    }
+    // The setting's own switch, over the whole list in both states (#24): the empty ones stand between the filled, each at
+    // its own spot, so one press above them is under the hand that opened it. Not in the tour.
+    if (!touring) {
+      const emptyCount = hideEmpty ? hiddenCount : emptyIn(sections, el);
+      if (emptyCount > 0) detail.appendChild(buildEmptyFieldsToggle(hideEmpty, emptyCount));
+    }
+    sections.forEach((section) => {
+      // Base collapses like every other section (Titus — it was the
+      // one hardcoded always-expanded section, in tour and tool alike).
+      const sectionEl = renderSection(section, el, false);
+      if (sectionEl) detail.appendChild(sectionEl);
+    });
+    // A text typed here and not written is shown whatever the page: in Description's own row, or over the
+    // sections where that row is folded away or hidden.
+    const waiting = visit && !touring ? buildWaiting(visit, el) : null;
+    const row = detail.querySelector<HTMLElement>('.atlas-field[data-field="description"]');
+    if (waiting && row && waiting.box) row.replaceWith(waiting.node);
+    else if (waiting && row) row.after(waiting.node);
+    else if (waiting) detail.querySelector('.atlas-detail-section')?.before(waiting.node);
+    return here !== null;
+  }
+
+  const emptyIn = (sections: readonly SectionLayout[], el: Element): number =>
+    sections.reduce((n, s) => n + s.fields.filter(f => !isFieldFilled(el, f.name)).length, 0);
+
+  /**
+   * A page with little in it (`element-detail-short.ts`): what it holds and Description, how it belongs, and
+   * Show all fields at the foot. Pressed, the rest stands under the press, with the page's own switch over it,
+   * so nothing above moves. Its sections don't fold: a fold kept from another page would hide the box.
+   */
+  function drawShort(detail: HTMLElement, el: Element, all: SectionLayout[], v: PageVisit): boolean {
+    const shown = v.lead ?? new Set([...held.fields].filter(f => !v.ticked.has(f)).concat('description'));
+    const { lead, rest } = splitSections(all, shown);
+    const belong = buildBelong(v, el);
+    const here = renderLocatedHere(el);
+    // A tick here adds to who is at a Location: under the ticks it grows without moving them.
+    if (here && !belong) detail.appendChild(here);
+    for (const section of lead) {
+      const sectionEl = renderSection(section, el, true);
+      // The first box needs no word over it, and stood under the same word twice once the rest was open.
+      if (section === lead[0]) sectionEl?.classList.add('atlas-short-lead');
+      if (sectionEl) detail.appendChild(sectionEl);
+    }
+    const description = detail.querySelector<HTMLElement>('.atlas-field[data-field="description"]');
+    const box = v.box ? buildDescriptionBox(v, el) : null;
+    if (box) description?.replaceWith(box);
+    if (belong) (box ?? description)?.after(belong);
+    if (v.lead) {
+      const empty = emptyIn(all, el);
+      if (empty > 0) detail.appendChild(standInForShowAll(buildEmptyFieldsToggle(false, empty)));
+      for (const section of rest) {
+        const sectionEl = renderSection(section, el, false);
+        if (sectionEl) detail.appendChild(sectionEl);
+      }
+    } else {
+      detail.appendChild(buildShowAll(v, shown, redrawVisit));
+    }
+    if (here && belong) detail.appendChild(here);
+    return here !== null;
+  }
 
   /**
    * "12 empty fields hidden · Show them", or "Hide the 12 empty fields": the
@@ -600,6 +684,8 @@ export function mountElementDetail(target: HTMLElement): () => void {
     renderDeferred = false;
     target.removeEventListener('focusout', onFocusOut);
     target.removeEventListener('blur', onBlurCapture, true);
+    target.removeEventListener('pointerdown', notePress, true);
+    target.removeEventListener('keydown', notePress, true);
     // Leaving the room with a field focused: the room is taken down before this page's render
     // hears the route, so blur the field here, its commit running while it is on the page (after
     // the listeners above are off, so no redraw is queued on a page that is gone).

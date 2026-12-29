@@ -237,6 +237,12 @@ test('edit element name via the header title persists to FolderStore', async ({ 
 
 test('edit element description via field popover (textarea)', async ({ page }) => {
   await setupWorldA(page);
+  // The popover is what is tested: on a page that opens short an empty Description is a box in place.
+  await page.evaluate(() => {
+    const api = (window as any).__atlasTestApi;
+    const reg = api.getState().registry;
+    api.patchSlice('registry', { ...reg, editor_settings: { ...(reg.editor_settings ?? {}), hide_empty_fields: false } });
+  });
   await page.click('.atlas-mode-btn[data-action="mode-elements"]');
   await page.click('[data-action="create-element"]');
   await page.fill('input[name="element-name"]', 'Bilbo');

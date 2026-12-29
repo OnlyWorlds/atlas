@@ -305,6 +305,7 @@ test('past the path, the notes speak again: a link field\'s create earns placed,
   const ada = await createViaStore(page, 'character', { name: 'Ada' });
   await page.evaluate(id => { const s = (window as any).__atlasTestApi.getState(); window.location.hash = `#/w/${s.active.worldId}/element/${id}`; }, ada);
   await watchNotes(page);
+  await page.locator('[data-action="show-all-fields"]').click();
   await page.locator('.atlas-field[data-field="location"] .atlas-link-pick').click();
   await createInModal(page, 'Hollow Keep');
   await expect(note(page)).toHaveAttribute('data-note', 'placed');

@@ -113,6 +113,7 @@ test('a local world\'s element says pictures upload once online, with Make onlin
   });
   await page.evaluate(([w, c]) => { window.location.hash = `#/w/${w}/element/${c}`; }, [made.world, made.el]);
   await expect(page.locator('.atlas-detail-section-body').first()).toBeVisible();
+  await page.locator('[data-action="show-all-fields"]').click();
   // No way to upload (no host for it), but a word on when, under the image URL row.
   const row = page.locator('[data-role="picture-later"]');
   await expect(row).toBeVisible();

@@ -148,14 +148,15 @@ export function countedOutsideStrand(all: readonly Element[], kept: (id: string)
   return countedBeside(all, kept, bodies);
 }
 
+/** The elements a person made, counted as above. */
+export function countedElements(all: readonly Element[], kept: (id: string) => boolean): Element[] {
+  return guideElements(all).filter(el => el.type !== 'pin' && el.type !== 'marker' && el.type !== 'zone'
+    && !kept(el.id) && !isKnownOf(el) && !isMessage(el) && aidKind(el) === null);
+}
+
 /** Does the world hold a counted element (as above) beside these? */
 export function countedBeside(all: readonly Element[], kept: (id: string) => boolean, bodies: ReadonlySet<string>): boolean {
-  for (const el of guideElements(all)) {
-    if (el.type === 'pin' || el.type === 'marker' || el.type === 'zone') continue;
-    if (bodies.has(el.id) || kept(el.id) || isKnownOf(el) || isMessage(el) || aidKind(el) !== null) continue;
-    return true;
-  }
-  return false;
+  return countedElements(all, kept).some(el => !bodies.has(el.id));
 }
 
 // ---- The story card's lines (R5) ----

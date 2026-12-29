@@ -229,6 +229,8 @@ test('a local world\'s element has no Files card', async ({ page }) => {
     return { world: api.getState().active.worldId as string, el: created.id as string };
   });
   await page.evaluate(([w, c]) => { window.location.hash = `#/w/${w}/element/${c}`; }, [made.world, made.el]);
+  // A page with little in it opens short: the whole of it has no Files card either.
+  await page.locator('[data-action="show-all-fields"]').click();
   await expect(page.locator('[data-section="Custom fields"]')).toBeVisible();
   await expect(page.locator('.atlas-files-section')).toHaveCount(0);
 });

@@ -108,6 +108,7 @@ test.describe('the reading aids at the door and out of the lore', () => {
     await expect(page.locator(`.atlas-picker-row[data-element-id="${HARBOUR}"]`)).toBeVisible();
     await page.keyboard.press('Escape');
     await go(page, `#/w/${wid}/element/${BELL}`);
+    await page.locator('[data-action="show-all-fields"]').click();
     await page.locator('[data-field="constructs"] .atlas-link-pick').click();
     await expect(page.locator(`.atlas-picker-row[data-element-id="${GUIDE}"]`)).toHaveCount(0);
     await expect(page.locator(`.atlas-picker-row[data-element-id="${HARBOUR}"]`)).toHaveCount(0);

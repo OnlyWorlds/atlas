@@ -224,10 +224,13 @@ export type ThreeNames = Partial<Record<ThreeSlot, { start: string; mid: string 
 /** The one being made, until its name is typed: it has no name to miss yet. */
 const YET = { character: { start: 'They' }, opener: { start: 'It', mid: 'it' }, location: { start: 'This Location', mid: 'this Location' } } as const;
 
+/** The question over the lines of how something belongs, by its name inside a sentence (`nameIn`). */
+export const belongQuestion = (name: string): string => `How does ${name} belong? Tick all that fit.`;
+
 /** The question over a group of lines: what the Character does in the opener, or how the Location belongs. */
 export function tieQuestion(group: 'do' | 'belong', n: ThreeNames): string {
   if (group === 'do') return n.character ? `What does ${n.character.mid} do in it?` : 'What do they do in it?';
-  return `How does ${n.location?.mid ?? YET.location.mid} belong? Tick all that fit.`;
+  return belongQuestion(n.location?.mid ?? YET.location.mid);
 }
 
 export const tieGroup = (key: TieKey): 'do' | 'belong' => (key === 'lead' || key === 'part' || key === 'involved' ? 'do' : 'belong');

@@ -165,6 +165,7 @@ for (const tag of ['', ' @firefox']) {
     await setupWorld(page);
     const a = await createElement(page, 'character', { name: 'Ada' });
     await openElement(page, a, 'Ada');
+    await page.locator('[data-action="show-all-fields"]').click(); // one's own fields wait there on a page with little in it
     await page.locator('.atlas-custom-add-btn').click();
     const input = page.locator('.atlas-custom-add-input');
     await expect(input).toBeFocused();

@@ -378,6 +378,12 @@ for (const tag of ['', ' @firefox']) {
   // Census row 17.
   test(`a field section folds from the keyboard and keeps focus through the redraw${tag}`, async ({ page }) => {
     await freshWorld(page, 'keys-sections');
+    // The whole page, as somebody chose it: the sections of a page that opens short don't fold.
+    await page.evaluate(() => {
+      const api = (window as any).__atlasTestApi;
+      const reg = api.getState().registry;
+      api.patchSlice('registry', { ...reg, editor_settings: { ...(reg.editor_settings ?? {}), hide_empty_fields: false } });
+    });
     const id = await page.evaluate(async () => {
       const api = (window as any).__atlasTestApi;
       const c = await api.getActiveStore().createElement('character', { name: 'Ireena', description: 'Salt' });

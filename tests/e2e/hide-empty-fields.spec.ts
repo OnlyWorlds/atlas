@@ -23,6 +23,12 @@ async function setupWorld(page: Page): Promise<{ worldId: string; heroId: string
   await page.fill('input[name="world-name"]', 'Fields World');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();
+  // Every field shown, as somebody chose it: with nothing chosen a page with little in it opens short (short-first-page.spec.ts).
+  await page.evaluate(() => {
+    const api = (window as any).__atlasTestApi;
+    const reg = api.getState().registry;
+    api.patchSlice('registry', { ...reg, editor_settings: { ...(reg.editor_settings ?? {}), hide_empty_fields: false } });
+  });
   return page.evaluate(async () => {
     const api = (window as any).__atlasTestApi;
     const store = api.getActiveStore();

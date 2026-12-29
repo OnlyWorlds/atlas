@@ -38,7 +38,7 @@ import { loreFor } from '../core/parlor-room';
 import { getState, patchSlice, subscribe } from '../core/state';
 import { saveRegistry, updateWorldEntry } from '../registry/registry';
 import { getActiveStore } from '../core/active-store';
-import { elementHash, navigate, timelineHash, writingHash } from '../core/router';
+import { elementHash, navigate, parseHash, timelineHash, writingHash } from '../core/router';
 import { missingWords, nameOrUnnamed } from '../core/type-words';
 import { strandWord } from '../core/strand-journey';
 import { worldIsViewOnly } from '../core/view-only';
@@ -48,7 +48,7 @@ import { isTourFlagActive } from '../tour/tour-flag';
 import { hasFolderMode } from '../core/capabilities';
 import { isPartialSlice } from '../core/provenance';
 import { resolveCalendarLens } from '../core/calendar-lens';
-import { refreshElementsAfterWrite, requestPushIfLinked } from '../sync/sync-attach';
+import { isKeptHere, refreshElementsAfterWrite, requestPushIfLinked } from '../sync/sync-attach';
 import { getTierForNarrative, getWritingLabels } from '../middle/writing-helpers';
 import { keepSafeCard } from '../middle/home-keepsafe';
 import { keepSafeStrand } from '../middle/keepsafe-strand';
@@ -72,6 +72,7 @@ import { leaveWithout, placeMemory, rememberGiven, rememberMade, rememberOffered
 import { pickElement } from './element-picker-modal';
 import { appWords } from '../core/app-words';
 import { possessive } from '../core/possessive';
+import { pageAsksLocation } from '../core/short-page';
 
 interface Showing {
   note: EarnedNote;
@@ -149,6 +150,8 @@ export function reportGesture(
   let note = noteEarned(gesture, els, speaksCalendar(), memory);
   // A member who may not change that Character is never offered a press that would be refused.
   if (note?.id === 'place-offer' && !mayChange(entryOf(worldId), elementOf(note.character)!)) note = null;
+  // Its own page asks where they are, among its lines: one place asks (1.149.0).
+  if (note?.id === 'place-offer' && gesture.kind === 'created' && pageShownAsksLocation(gesture.id, worldId)) note = null;
   let always = note?.id === 'place-offer';
   // The first Character of a world hears of a Location in every world, not once per browser.
   if (note?.id === 'someone') always = guideElements(els).filter(e => e.type === 'character').length === 1;
@@ -174,6 +177,15 @@ export function reportGesture(
     if (lensNote) offer(lensNote, worldId, how);
   }
   if (!showing && !pending) tryCopy();
+}
+
+/** Is this element's own page the one on screen, and does it ask about a Location itself (`core/short-page.ts`)? */
+function pageShownAsksLocation(id: string, worldId: string): boolean {
+  const route = parseHash(window.location.hash);
+  const el = elementOf(id);
+  if (route.mode !== 'element' || route.elementId !== id || !el) return false;
+  const s = getState();
+  return pageAsksLocation(el, s.data.elements, s.registry, entryOf(worldId), isTourFlagActive(), x => isKeptHere(worldId, x));
 }
 
 /**

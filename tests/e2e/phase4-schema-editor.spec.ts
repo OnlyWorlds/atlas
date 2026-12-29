@@ -52,6 +52,12 @@ test.beforeEach(async ({ page }) => {
   await setupAtlasRoot(page);
   await createWorld(page, 'schema world');
   await page.click('.atlas-mode-btn[data-action="mode-elements"]');
+  // Every field, whatever the element holds: a page with little in it opens short until somebody chooses.
+  await page.evaluate(() => {
+    const api = (window as any).__atlasTestApi;
+    const reg = api.getState().registry;
+    api.patchSlice('registry', { ...reg, editor_settings: { ...(reg.editor_settings ?? {}), hide_empty_fields: false } });
+  });
 });
 
 test('schema-driven detail renders multiple sections with Base collapsible', async ({ page }) => {

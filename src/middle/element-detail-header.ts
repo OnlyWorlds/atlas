@@ -278,7 +278,8 @@ export function renderHeader(el: Element, opts: { hiddenNote?: boolean } = {}): 
 export function isEditingIn(root: ParentNode): boolean {
   const active = document.activeElement as HTMLElement | null;
   if (!active || !root.contains(active)) return false;
-  return active.matches('input, textarea') || active.isContentEditable;
+  // A tick of how the element belongs holds nothing typed: its page redraws and gives it the focus back.
+  return active.matches('input:not([data-tie]), textarea') || active.isContentEditable;
 }
 
 /**
