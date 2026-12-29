@@ -6,7 +6,7 @@
  * black frame on the black page would not). The pictures are attached to the report.
  */
 
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './engine';
 
 async function freshBoot(page: Page): Promise<void> {
   await page.goto('/');
