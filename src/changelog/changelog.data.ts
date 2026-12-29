@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.150.0',
+    date: '2026-12-29',
+    theme: 'Who two people are to each other',
+    entries: [
+      {
+        id: 'a-word-between-two',
+        title: 'Say who a new Character is to another, in your own word',
+        body: 'In a small world, the page of a new Character has a line under its ticks: "is Marit Oske\'s", and a box for the word. Brother, debtor, old friend, whatever they are. It is saved as a Relation when you press Enter or leave the line, and from there you can open it or take it away. Mother, son or wife stand in the Family tab too.',
+        tags: ['editor'],
+      },
+      {
+        id: 'a-line-with-its-word',
+        title: 'A Relation of two Characters is a line in the Web',
+        body: 'It was a dot between them. Now a line joins the two with the word on it, and the word opens the Relation. A Relation of three, or one with a Location or anything else on it, is a dot as before. In the picture on a world\'s front page the line is there too.',
+        tags: ['web', 'home'],
+      },
+      {
+        id: 'picture-title-follows',
+        title: 'The picture on the front page says whose it is',
+        body: 'Press somebody in it, and its title names them, where it kept the first name. On a phone nothing lies over the circles any more.',
+        tags: ['home', 'web'],
+      },
+    ],
+  },
+  {
     version: '1.149.0',
     date: '2026-12-29',
     theme: 'A shorter first page',

@@ -50,6 +50,7 @@ describe('which Relation is a plain tie', () => {
     ['with itself', rel({ characters: [ID(1)] })],
     ['with a Location on it', rel({ locations: [ID(4)] })],
     ['with a third Character in another field', rel({ x_lens_leads_to: [ID(3)] })],
+    ['with one of the two named in another field as well', rel({ x_lens_leads_to: [ID(2)] })],
     ['without a word', rel({ supertype: ' ' })],
     ['with a word that is no text', rel({ supertype: 7 })],
     ['proposed', rel({ x_review_proposed: { by: 'm1' } })],

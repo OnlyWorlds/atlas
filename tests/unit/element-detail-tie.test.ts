@@ -220,6 +220,22 @@ describe('leaving the line, and not leaving it', () => {
     await later(350);
   });
 
+  it('to a press on a line above: the write begins, and the pressed node stays for the press to land on', async () => {
+    await open();
+    typeIn('debtor');
+    key('Enter');
+    await settle();
+    typeIn('rival');
+    const press = pressRow('Open');
+    box().blur();
+    expect(box().readOnly).toBe(true);
+    expect(press.isConnected).toBe(true);
+    press.click();
+    expect(window.location.hash).toContain((await relations())[0].id as string);
+    await settle();
+    expect(await relations()).toHaveLength(2);
+  });
+
   it('another window takes the focus: half a word is not written', async () => {
     await open();
     typeIn('bro');

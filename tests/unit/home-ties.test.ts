@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { gridInput } from '../../src/middle/home-grid-picture';
 import { drawGrid, geometryFor } from '../../src/middle/home-grid-view';
 import { resetGridActsForTests, wireGridActs } from '../../src/middle/home-grid-acts';
+import { placeTieWords } from '../../src/middle/home-grid-ties';
 import { buildHomePicture, resetHomePictureForTests } from '../../src/middle/home-picture';
 import { clearContextGraphLayoutMemo } from '../../src/tabs/right/context-pane-graph';
 import { patchSlice } from '../../src/core/state';
@@ -88,6 +89,49 @@ describe('the grid', () => {
     cell(ID(3)).dispatchEvent(new Event('mouseenter'));
     expect(word.hidden).toBe(true);
     unwire();
+  });
+});
+
+describe('where the words stand on the grid', () => {
+  /** A host 400 wide with straight paths that can be measured, as a browser's can, and words 60 by 16. */
+  const scene = (lines: Array<{ ends: string; from: [number, number]; to: [number, number] }>, words: string[]) => {
+    const host = document.createElement('div');
+    host.getBoundingClientRect = () => ({ left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400 }) as DOMRect;
+    const svg = host.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
+    for (const { ends, from, to } of lines) {
+      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path') as SVGPathElement;
+      p.setAttribute('data-ends', ends);
+      const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      p.getTotalLength = () => length;
+      p.getPointAtLength = d => ({ x: from[0] + (to[0] - from[0]) * d / length, y: from[1] + (to[1] - from[1]) * d / length }) as DOMPoint;
+      svg.appendChild(p);
+    }
+    return { host, els: words.map(ends => {
+      const w = document.createElement('span');
+      w.dataset.tieEnds = ends;
+      Object.defineProperty(w, 'offsetWidth', { value: 60 });
+      Object.defineProperty(w, 'offsetHeight', { value: 16 });
+      return host.appendChild(w);
+    }) };
+  };
+  const at = (w: HTMLElement): [number, number] => [parseFloat(w.style.left), parseFloat(w.style.top)];
+
+  it('in the middle of its own line, whichever end is named first', () => {
+    const { host, els } = scene([{ ends: 'b a', from: [50, 100], to: [350, 100] }], ['a b']);
+    placeTieWords(host, els);
+    expect(at(els[0])).toEqual([200, 100]);
+  });
+
+  it('where two lines run close, on a stretch that is its own line\'s alone', () => {
+    const { host, els } = scene([
+      { ends: 'a b', from: [40, 100], to: [360, 100] },
+      { ends: 'a c', from: [360, 104], to: [180, 104] },
+    ], ['a b', 'a c']);
+    placeTieWords(host, els);
+    // The second line ends at 180: the first word stands left of it.
+    expect(at(els[0])[0] + 30).toBeLessThan(180);
+    // The second has no stretch of its own; it keeps off the first word at least.
+    expect(at(els[1])[0] - 30).toBeGreaterThanOrEqual(at(els[0])[0] + 30);
   });
 });
 
