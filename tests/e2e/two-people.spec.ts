@@ -49,7 +49,7 @@ const rows = (page: Page) => page.locator('.atlas-tie-row');
 /** The Relations as the folder holds them. */
 const relations = (page: Page): Promise<Array<Record<string, unknown>>> => page.evaluate(async () => {
   const all = await (window as any).__atlasTestApi.getActiveStore().listElements();
-  return all.filter((e: any) => e.type === 'relation').map((e: any) => ({ name: e.name, supertype: e.supertype, actor: e.actor, characters: e.characters }));
+  return all.filter((e: any) => e.type === 'relation').map((e: any) => ({ name: e.name, supertype: e.supertype, subtype: e.subtype, actor: e.actor, characters: e.characters }));
 });
 const web = (page: Page, world: string, id: string) => page.evaluate(async ({ world, id }) => {
   const { openWebOn } = await import('/src/ui/open-web.ts' as string);
@@ -67,7 +67,7 @@ for (const tag of ['', ' @firefox']) {
     // The focus is still in the box, empty for the next; leaving it writes nothing more.
     await expect(word(page)).toBeFocused();
     await page.locator('.atlas-short-text').click();
-    await expect.poll(() => relations(page)).toEqual([{ name: 'Joren Oske, debtor of Marit Oske', supertype: 'debtor', actor: joren, characters: [M] }]);
+    await expect.poll(() => relations(page)).toEqual([{ name: 'Joren Oske, debtor of Marit Oske', supertype: 'Personal', subtype: 'debtor', actor: joren, characters: [M] }]);
 
     await web(page, world, joren);
     const line = page.locator('.atlas-context-graph-tie-word');

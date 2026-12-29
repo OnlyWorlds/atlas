@@ -10,7 +10,7 @@ import { kinBarWords, kinLeftOut, kinRelation, type KinKind } from './family';
 import { newestEditFirst } from './guide';
 import { linkIdsOf } from './link-ids';
 import { mayAdd } from './may-change';
-import { plainTiesOf, tieSaid, tieWordOf, type PlainTie } from './plain-tie';
+import { plainTiesOf, tieName, tieSaid, tieSays, type PlainTie } from './plain-tie';
 import { possessive } from './possessive';
 import { belongKind, filledCount, SMALL_WORLD } from './short-page';
 import { countedElements, sameStored } from './strand-journey';
@@ -53,19 +53,16 @@ const plainWord = (word: string): string => word.toLowerCase().replace(/^half /,
 
 export const kinShapeOf = (word: string): KinKind | null => KIN_SHAPES.get(plainWord(word)) ?? null;
 
-/** In which fields a typed word is kept: the one place that says so (`tieWordOf` reads it back). */
-function wordFields(word: string): Partial<Element> {
-  return KIN_WORDS.has(plainWord(word)) ? { supertype: 'Kinship', subtype: word } : { supertype: word };
-}
-
-/** The Relation that says it: "Joren Oske, brother of Marit Oske". */
+/**
+ * The Relation that says it, and the one place that knows which field keeps the typed word (`tieSays` reads it
+ * back): `subtype`, under the domain in `supertype`, Kinship for a word for kin and Personal for any other, never
+ * a domain guessed from the word. The family tree's own shapes keep their `subtype`, and the word in the name.
+ */
 export function tieRelation(me: Element, other: Element, word: string): Partial<Element> {
   const kin = kinShapeOf(word);
-  if (kin) return kinRelation(kin, me, other);
-  return {
-    name: `${nameOrUnnamed(me, { start: true })}, ${word} of ${nameOrUnnamed(other)}`,
-    ...wordFields(word), actor: me.id, characters: [other.id],
-  } as Partial<Element>;
+  const fields = kin ? kinRelation(kin, me, other)
+    : { supertype: KIN_WORDS.has(plainWord(word)) ? 'Kinship' : 'Personal', subtype: word, actor: me.id, characters: [other.id] };
+  return { ...fields, name: tieName(me, other, word) } as Partial<Element>;
 }
 
 const WRITTEN = ['name', 'supertype', 'subtype', 'actor', 'characters'] as const;
@@ -83,20 +80,22 @@ export function stillAsWritten(made: Element, now: Element): boolean {
 const BOTH_WAYS = /(^|[\s-])(sibling|twin|cousin|friend|rival|enemy|ally|partner|lover|neighbou?r|colleague)$/;
 
 /** Does a Relation here say this very thing of these two, and nobody else? A hidden or a proposed one does too. */
-function saysIt(rel: Element, me: string, other: string, word: string): boolean {
-  if (rel.type !== 'relation' || tieWordOf(rel).toLowerCase() !== word.toLowerCase()) return false;
+function saysIt(rel: Element, me: Element, other: Element, word: string): boolean {
+  if (rel.type !== 'relation') return false;
   const r = rel as unknown as Record<string, unknown>;
   const actor = linkIdsOf(r.actor)[0];
   const two = new Set([...(actor ? [actor] : []), ...linkIdsOf(r.characters)]);
-  if (two.size !== 2 || !two.has(me) || !two.has(other)) return false;
-  return !actor || actor === me || BOTH_WAYS.test(word.toLowerCase());
+  if (two.size !== 2 || !two.has(me.id) || !two.has(other.id)) return false;
+  const said = tieSays(rel, me, other, actor);
+  if (said.word.toLowerCase() !== word.toLowerCase()) return false;
+  return !said.directed || said.a === me.id || BOTH_WAYS.test(word.toLowerCase());
 }
 
 /** Why a word can't be written between these two, as a sentence; null when it can. `there`: the world says it already. */
 export function tieBar(all: readonly Element[], me: Element, other: Element, word: string): { there: boolean; words: string } | null {
   const kin = kinShapeOf(word);
   if (kin === null) {
-    return all.some(e => !!e && saysIt(e, me.id, other.id, word))
+    return all.some(e => !!e && saysIt(e, me, other, word))
       ? { there: true, words: `${nameIn(me, true)} is ${possessive(nameIn(other))} ${word} already.` } : null;
   }
   // From the parent's side for a parent and a child alike: it knows a child with two parents, and a ring.
@@ -117,8 +116,9 @@ function spokenWord(rel: Element, word: string): string {
   return kin && word !== word.toUpperCase() ? word.charAt(0).toLowerCase() + word.slice(1) : word;
 }
 
-const isMarriage = (rel: Element): boolean =>
-  String((rel as unknown as Record<string, unknown>).supertype).trim().toLowerCase() === 'kinship' && tieWordOf(rel).toLowerCase() === 'marriage';
+/** A marriage the world says of the two alike, with no word of anybody's for either. */
+const isMarriage = (rel: Element, t: PlainTie): boolean =>
+  !t.directed && String((rel as unknown as Record<string, unknown>).supertype).trim().toLowerCase() === 'kinship' && t.word.toLowerCase() === 'marriage';
 
 /**
  * A tie on the page of `me`: "is Marit Oske's brother"; from the other's side "Marit Oske is Joren Oske's
@@ -128,7 +128,7 @@ export function tieReads(t: PlainTie, me: string, byId: ReadonlyMap<string, Elem
   const name = (id: string, start = false): string => { const el = byId.get(id); return el ? nameIn(el, start) : ''; };
   const rel = byId.get(t.id);
   if (!rel) return '';
-  if (isMarriage(rel)) return `is married to ${name(t.a === me ? t.b : t.a)}`;
+  if (isMarriage(rel, t)) return `is married to ${name(t.a === me ? t.b : t.a)}`;
   if (!t.directed) return tieSaid(t, name);
   const word = spokenWord(rel, t.word);
   return t.a === me ? `is ${possessive(name(t.b))} ${word}` : `${name(t.a, true)} is ${possessive(name(t.b))} ${word}`;

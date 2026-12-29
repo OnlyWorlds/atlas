@@ -122,7 +122,7 @@ describe('a word written', () => {
     await settle();
     const all = await relations();
     expect(all).toHaveLength(1);
-    expect(all[0]).toMatchObject({ name: 'Joren Oske, debtor of Marit Oske', supertype: 'debtor', actor: J, characters: [M] });
+    expect(all[0]).toMatchObject({ name: 'Joren Oske, debtor of Marit Oske', supertype: 'Personal', subtype: 'debtor', actor: J, characters: [M] });
     expect(rows()).toEqual(['is Marit Oske\'s debtor | Open | Take away']);
     expect(box().value).toBe('');
     expect(box().readOnly).toBe(false);
@@ -140,7 +140,16 @@ describe('a word written', () => {
     await settle();
     expect(document.activeElement).toBe(box());
     expect(rows()).toHaveLength(2);
-    expect((await relations()).map(r => [r.supertype, r.subtype])).toEqual([['Kinship', 'brother'], ['debtor', undefined]]);
+    expect((await relations()).map(r => [r.supertype, r.subtype])).toEqual([['Kinship', 'brother'], ['Personal', 'debtor']]);
+  });
+
+  it('a word the family tree has a shape for is said again as it was typed', async () => {
+    await open();
+    typeIn('son');
+    key('Enter');
+    await settle();
+    expect(await relations()).toMatchObject([{ name: 'Joren Oske, son of Marit Oske', subtype: 'Parent', actor: M, characters: [J] }]);
+    expect(rows()).toEqual(['is Marit Oske\'s son | Open | Take away']);
   });
 
   it('a second time in either case it is there already, and nothing is written', async () => {
@@ -185,7 +194,7 @@ describe('a word written', () => {
     expect(box().value).toBe('old friend');
     key('Enter');
     await settle();
-    expect((await relations())[0].supertype).toBe('old friend');
+    expect((await relations())[0].subtype).toBe('old friend');
   });
 });
 
@@ -333,7 +342,7 @@ describe('Open and Take away', () => {
     await say('rival');
     pressRow('Take away').click();
     await settle();
-    expect((await relations()).map(r => r.supertype)).toEqual(['rival']);
+    expect((await relations()).map(r => r.subtype)).toEqual(['rival']);
     expect(rows()).toEqual(['is Marit Oske\'s rival | Open | Take away']);
     expect(said()).toBe('Taken away');
     expect(document.activeElement).toBe(box());

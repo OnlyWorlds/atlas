@@ -44,6 +44,24 @@ describe('which Relation is a plain tie', () => {
     expect(ties(rel({ supertype: 'old friend', subtype: '  ' }))[0].word).toBe('old friend');
   });
 
+  it('the word its name holds comes first, said of whom the name says it, while both names are as they were', () => {
+    const son = (name: string): Element => rel({ name, supertype: 'Kinship', subtype: 'Parent', actor: ID(2), characters: [ID(1)] });
+    expect(ties(son('Joren Oske, son of Marit Oske'))).toEqual([{ id: ID(10), a: ID(1), b: ID(2), word: 'son', directed: true }]);
+    // Somebody renamed since, or a name of another making: the fields say it, of the actor.
+    expect(ties(son('Joren, son of Marit Oske'))).toEqual([{ id: ID(10), a: ID(2), b: ID(1), word: 'Parent', directed: true }]);
+    expect(ties(son('Joren Oske,  of Marit Oske'))[0].word).toBe('Parent');
+    // A name alone is a word too.
+    expect(ties(rel({ name: 'Joren Oske, rival of Marit Oske', supertype: undefined, actor: undefined, characters: [ID(2), ID(1)] })))
+      .toEqual([{ id: ID(10), a: ID(1), b: ID(2), word: 'rival', directed: true }]);
+  });
+
+  it('two of one name: the name can\'t tell whom it means, so the fields do', () => {
+    const elder = mk(1, 'character', { name: 'John' });
+    const younger = mk(2, 'character', { name: 'John' });
+    const r = rel({ name: 'John, son of John', supertype: 'Kinship', subtype: 'Parent', actor: ID(1), characters: [ID(2)] });
+    expect(plainTiesOf([elder, younger, r])).toMatchObject([{ a: ID(1), b: ID(2), word: 'Parent' }]);
+  });
+
   it.each([
     ['of three', rel({ characters: [ID(2), ID(3)] })],
     ['of one', rel({ characters: [] })],

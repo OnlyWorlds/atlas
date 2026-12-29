@@ -7,8 +7,8 @@
  *   Its links out, as the one reader reads them (`core/world-links.ts`), are exactly two different
  *   Characters, through `actor` and `characters` or `characters` alone, and no link field holds anything the
  *   reader left out (an element that is gone, a link in another tool's shape: it says something more);
- *   nothing links to it; it isn't proposed, hidden or a room's; and it has a word, its `subtype`, else its
- *   `supertype`.
+ *   nothing links to it; it isn't proposed, hidden or a room's; and it has a word: the one its name holds
+ *   ("Joren Oske, mother of Marit Oske", both names as they are now), else its `subtype`, else its `supertype`.
  *
  * Any other Relation (of three, with a Location on it, without a word) is a dot.
  */
@@ -26,12 +26,12 @@ import { relationFieldsFor } from '../editor/field-schema';
 export interface PlainTie {
   /** The Relation. */
   id: string;
-  /** Whom it says it of (`actor`), else the first listed; then the other. */
+  /** Whom it says it of (by its name, else its `actor`), or the first listed; then the other. */
   a: string;
   b: string;
   /** The word as it is kept, on one line. */
   word: string;
-  /** It has an `actor`, so the word is said of `a`, not of the two alike. */
+  /** The word is said of `a`, not of the two alike. */
   directed: boolean;
 }
 
@@ -42,26 +42,48 @@ const LINK_FIELDS: readonly string[] = relationFieldsFor('relation').map(f => f.
 const isObject = (v: unknown): boolean => typeof v === 'object' && v !== null && !Array.isArray(v);
 const oneLine = (raw: unknown): string => (typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '');
 
-/** The word a Relation goes by: its `subtype`, else its `supertype`; empty for neither. */
-export function tieWordOf(rel: Element): string {
+/** The name a Relation takes that says `word` of `a` to `b`: "Joren Oske, brother of Marit Oske". `wordInName` reads it back. */
+export const tieName = (a: Element, b: Element, word: string): string => `${nameOrUnnamed(a, { start: true })}, ${word} of ${nameOrUnnamed(b)}`;
+
+/** The word a name holds between the names of `a` and `b` as they are now; empty when it is not that name. */
+function wordInName(name: string, a: Element, b: Element): string {
+  const start = `${nameOrUnnamed(a, { start: true })}, `;
+  const end = ` of ${nameOrUnnamed(b)}`;
+  return name.length > start.length + end.length && name.startsWith(start) && name.endsWith(end) ? oneLine(name.slice(start.length, -end.length)) : '';
+}
+
+/**
+ * What a Relation says of two Characters: the word its name holds, of whichever of the two the name says it, since
+ * a parent and a marriage keep the family tree's own `subtype` and the typed word in the name alone; else its
+ * `subtype`, else its `supertype`, of its `actor`. Two of one name are told by the fields. Empty `word`: none.
+ */
+export function tieSays(rel: Element, one: Element, two: Element, actor: string | undefined): Omit<PlainTie, 'id'> {
   const r = rel as unknown as Record<string, unknown>;
-  return oneLine(r.subtype) || oneLine(r.supertype);
+  const name = oneLine(r.name);
+  if (nameOrUnnamed(one) !== nameOrUnnamed(two)) {
+    for (const [a, b] of [[one, two], [two, one]]) {
+      const word = wordInName(name, a, b);
+      if (word) return { a: a.id, b: b.id, word, directed: true };
+    }
+  }
+  const [a, b] = actor === two.id ? [two, one] : [one, two];
+  return { a: a.id, b: b.id, word: oneLine(r.subtype) || oneLine(r.supertype), directed: actor !== undefined };
 }
 
 /** This element as a plain tie in the world handed in, or null. */
-export function plainTieOf(rel: Element, elements: readonly Element[], typeOf: (id: string) => string | undefined): PlainTie | null {
+export function plainTieOf(rel: Element, elements: readonly Element[], byId: ReadonlyMap<string, Element>): PlainTie | null {
   if (rel.type !== 'relation') return null;
-  const word = tieWordOf(rel);
-  if (!word || isHiddenMark(rel) || proposedMarkOf(rel) !== null || isRoomElement(rel)) return null;
+  if (isHiddenMark(rel) || proposedMarkOf(rel) !== null || isRoomElement(rel)) return null;
   const links = linksOf(rel, elements);
   const r = rel as unknown as Record<string, unknown>;
   const unread = (f: string): boolean => linkIdsOf(isObject(r[f]) ? [r[f]] : r[f]).some(id => !links.some(l => l.field === f && l.target === id));
   if (LINK_FIELDS.some(unread)) return null;
-  if (links.some(l => !TIE_FIELDS.has(l.field) || typeOf(l.target) !== 'character')) return null;
+  if (links.some(l => !TIE_FIELDS.has(l.field) || byId.get(l.target)?.type !== 'character')) return null;
   const actor = links.find(l => l.field === 'actor')?.target;
   const two = [...new Set([...(actor ? [actor] : []), ...links.map(l => l.target)])];
   if (two.length !== 2 || (incomingOf(elements).get(rel.id)?.size ?? 0) > 0) return null;
-  return { id: rel.id, a: two[0], b: two[1], word, directed: actor !== undefined };
+  const says = tieSays(rel, byId.get(two[0])!, byId.get(two[1])!, actor);
+  return says.word ? { id: rel.id, ...says } : null;
 }
 
 /** Per elements array (the store swaps the array on every write). */
@@ -71,16 +93,16 @@ const memo = new WeakMap<readonly Element[], readonly PlainTie[]>();
 export function plainTiesOf(elements: readonly Element[]): readonly PlainTie[] {
   const had = memo.get(elements);
   if (had) return had;
-  const types = new Map<string, string>();
+  const byId = new Map<string, Element>();
   const relations: Element[] = [];
   for (const el of elements) {
     // A damaged file can hold a null.
     if (typeof el !== 'object' || el === null) continue;
-    types.set(el.id, el.type);
+    byId.set(el.id, el);
     if (el.type === 'relation') relations.push(el);
   }
   const made = new Map(relations.map(r => [r.id, arrivalInstantOf(r as unknown as { id: string; type: string; created_at?: unknown })] as const));
-  const out = relations.flatMap(r => plainTieOf(r, elements, id => types.get(id)) ?? [])
+  const out = relations.flatMap(r => plainTieOf(r, elements, byId) ?? [])
     .sort((x, y) => compareArrivals(made.get(x.id) ?? null, made.get(y.id) ?? null) || compareCodePoints(x.id, y.id));
   memo.set(elements, out);
   return out;
