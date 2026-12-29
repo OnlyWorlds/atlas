@@ -70,6 +70,8 @@ describe('which Relation is a plain tie', () => {
     ['with a third Character in another field', rel({ x_lens_leads_to: [ID(3)] })],
     ['with one of the two named in another field as well', rel({ x_lens_leads_to: [ID(2)] })],
     ['without a word', rel({ supertype: ' ' })],
+    ['with a domain and no word', rel({ supertype: 'Personal' })],
+    ['with the other domain and no word', rel({ supertype: 'kinship', subtype: ' ' })],
     ['with a word that is no text', rel({ supertype: 7 })],
     ['proposed', rel({ x_review_proposed: { by: 'm1' } })],
     ['hidden', rel({ hidden: true })],

@@ -10,7 +10,7 @@ import { kinBarWords, kinLeftOut, kinRelation, type KinKind } from './family';
 import { newestEditFirst } from './guide';
 import { linkIdsOf } from './link-ids';
 import { mayAdd } from './may-change';
-import { plainTiesOf, tieName, tieSaid, tieSays, type PlainTie } from './plain-tie';
+import { KINSHIP, PERSONAL, plainTiesOf, tieName, tieSaid, tieSays, type PlainTie } from './plain-tie';
 import { possessive } from './possessive';
 import { belongKind, filledCount, SMALL_WORLD } from './short-page';
 import { countedElements, sameStored } from './strand-journey';
@@ -61,7 +61,7 @@ export const kinShapeOf = (word: string): KinKind | null => KIN_SHAPES.get(plain
 export function tieRelation(me: Element, other: Element, word: string): Partial<Element> {
   const kin = kinShapeOf(word);
   const fields = kin ? kinRelation(kin, me, other)
-    : { supertype: KIN_WORDS.has(plainWord(word)) ? 'Kinship' : 'Personal', subtype: word, actor: me.id, characters: [other.id] };
+    : { supertype: KIN_WORDS.has(plainWord(word)) ? KINSHIP : PERSONAL, subtype: word, actor: me.id, characters: [other.id] };
   return { ...fields, name: tieName(me, other, word) } as Partial<Element>;
 }
 

@@ -8,7 +8,8 @@
  *   Characters, through `actor` and `characters` or `characters` alone, and no link field holds anything the
  *   reader left out (an element that is gone, a link in another tool's shape: it says something more);
  *   nothing links to it; it isn't proposed, hidden or a room's; and it has a word: the one its name holds
- *   ("Joren Oske, mother of Marit Oske", both names as they are now), else its `subtype`, else its `supertype`.
+ *   ("Joren Oske, mother of Marit Oske", both names as they are now), else its `subtype`, else its `supertype`,
+ *   but for a domain standing alone (Personal, Kinship), which is no word anybody said.
  *
  * Any other Relation (of three, with a Location on it, without a word) is a dot.
  */
@@ -39,6 +40,11 @@ const TIE_FIELDS: ReadonlySet<string> = new Set(['actor', 'characters']);
 
 const LINK_FIELDS: readonly string[] = relationFieldsFor('relation').map(f => f.schemaField);
 
+/** The domains the line on the page files a word under (`tie-line.ts`): by themselves they say nothing of the two. */
+export const PERSONAL = 'Personal';
+export const KINSHIP = 'Kinship';
+const isDomain = (word: string): boolean => [PERSONAL, KINSHIP].some(d => d.toLowerCase() === word.toLowerCase());
+
 const isObject = (v: unknown): boolean => typeof v === 'object' && v !== null && !Array.isArray(v);
 const oneLine = (raw: unknown): string => (typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '');
 
@@ -55,7 +61,7 @@ function wordInName(name: string, a: Element, b: Element): string {
 /**
  * What a Relation says of two Characters: the word its name holds, of whichever of the two the name says it, since
  * a parent and a marriage keep the family tree's own `subtype` and the typed word in the name alone; else its
- * `subtype`, else its `supertype`, of its `actor`. Two of one name are told by the fields. Empty `word`: none.
+ * `subtype`, else its `supertype` where that is more than a domain, of its `actor`. Two of one name are told by the fields. Empty `word`: none.
  */
 export function tieSays(rel: Element, one: Element, two: Element, actor: string | undefined): Omit<PlainTie, 'id'> {
   const r = rel as unknown as Record<string, unknown>;
@@ -67,7 +73,8 @@ export function tieSays(rel: Element, one: Element, two: Element, actor: string 
     }
   }
   const [a, b] = actor === two.id ? [two, one] : [one, two];
-  return { a: a.id, b: b.id, word: oneLine(r.subtype) || oneLine(r.supertype), directed: actor !== undefined };
+  const domain = oneLine(r.supertype);
+  return { a: a.id, b: b.id, word: oneLine(r.subtype) || (isDomain(domain) ? '' : domain), directed: actor !== undefined };
 }
 
 /** This element as a plain tie in the world handed in, or null. */
