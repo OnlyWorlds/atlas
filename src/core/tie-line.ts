@@ -10,7 +10,7 @@ import { kinBarWords, kinLeftOut, kinRelation, type KinKind } from './family';
 import { newestEditFirst } from './guide';
 import { linkIdsOf } from './link-ids';
 import { mayAdd } from './may-change';
-import { KINSHIP, PERSONAL, plainTiesOf, tieName, tieSaid, tieSays, trueBothWays, type PlainTie } from './plain-tie';
+import { KINSHIP, leadsOnItself, PERSONAL, plainTiesOf, tieName, tieSaid, tieSays, trueBothWays, type PlainTie } from './plain-tie';
 import { possessive } from './possessive';
 import { belongKind, filledCount, SMALL_WORLD } from './short-page';
 import { countedElements, sameStored } from './strand-journey';
@@ -76,6 +76,9 @@ export function stillAsWritten(made: Element, now: Element): boolean {
 
 // ---- Whether it can be said ----
 
+/** What a word says somebody is to `of`: "Marit Oske's debtor", and "in debt to Marit Oske" for one that leads on by itself. */
+const wordTo = (of: string, word: string): string => (leadsOnItself(word) ? `${word} ${of}` : `${possessive(of)} ${word}`);
+
 /** Does a Relation here say this very thing of these two, and nobody else? A hidden or a proposed one does too, and a word true both ways said from the other side. */
 function saysIt(rel: Element, me: Element, other: Element, word: string): boolean {
   if (rel.type !== 'relation') return false;
@@ -93,7 +96,7 @@ export function tieBar(all: readonly Element[], me: Element, other: Element, wor
   const kin = kinShapeOf(word);
   if (kin === null) {
     return all.some(e => !!e && saysIt(e, me, other, word))
-      ? { there: true, words: `${nameIn(me, true)} is ${possessive(nameIn(other))} ${word} already.` } : null;
+      ? { there: true, words: `${nameIn(me, true)} is ${wordTo(nameIn(other), word)} already.` } : null;
   }
   // From the parent's side for a parent and a child alike: it knows a child with two parents, and a ring.
   const [of, whom, kind] = kin === 'parent' ? [other, me, 'child' as const] : [me, other, kin];
@@ -118,7 +121,7 @@ const isMarriage = (rel: Element, t: PlainTie): boolean =>
   !t.directed && String((rel as unknown as Record<string, unknown>).supertype).trim().toLowerCase() === 'kinship' && t.word.toLowerCase() === 'marriage';
 
 /**
- * A tie on the page of `me`: "is Marit Oske's brother"; from the other's side "Marit Oske is Joren Oske's
+ * A tie on the page of `me`: "is Marit Oske's brother", "is in debt to Marit Oske"; from the other's side "Marit Oske is Joren Oske's
  * brother"; one that says it of neither, whole ("Rival: Joren Oske and Marit Oske").
  */
 export function tieReads(t: PlainTie, me: string, byId: ReadonlyMap<string, Element>): string {
@@ -128,8 +131,8 @@ export function tieReads(t: PlainTie, me: string, byId: ReadonlyMap<string, Elem
   if (isMarriage(rel, t)) return `is married to ${name(t.a === me ? t.b : t.a)}`;
   if (!t.directed) return tieSaid(t, name);
   const word = spokenWord(rel, t.word);
-  return t.a === me ? `is ${possessive(name(t.b))} ${word}` : `${name(t.a, true)} is ${possessive(name(t.b))} ${word}`;
+  return `${t.a === me ? 'is' : `${name(t.a, true)} is`} ${wordTo(name(t.b), word)}`;
 }
 
 /** The same as a sentence of its own, for what is said off the page. */
-export const wordSentence = (me: Element, other: Element, word: string): string => `${nameIn(me, true)} is ${possessive(nameIn(other))} ${word}`;
+export const wordSentence = (me: Element, other: Element, word: string): string => `${nameIn(me, true)} is ${wordTo(nameIn(other), word)}`;

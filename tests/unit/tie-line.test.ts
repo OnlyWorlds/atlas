@@ -1,7 +1,7 @@
 /** Who a Character is to another, its rules (`core/tie-line.ts`): whom the line offers, what a word becomes, what is there already, how it reads. */
 import { describe, expect, it } from 'vitest';
 import type { Element, WorldRegistryEntry } from '../../src/core/types';
-import { stillAsWritten, tidyWord, tieBar, tiePeople, tieReads, tieRelation, tiesOfPerson, WORD_MOST } from '../../src/core/tie-line';
+import { stillAsWritten, tidyWord, tieBar, tiePeople, tieReads, tieRelation, tiesOfPerson, wordSentence, WORD_MOST } from '../../src/core/tie-line';
 import { familyView } from '../../src/core/family';
 
 const ID = (n: number) => `0698cccc-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -120,6 +120,13 @@ describe('how a tie reads on the page of either', () => {
     expect(reads(all, ares)).toEqual(['Joren Oske is Ares\' son']);
     const jo = { ...joren, name: 'Jo' } as unknown as Element;
     expect(reads([jo, ...all.slice(1)], jo)).toEqual(['is married to Marit Oske', 'Ares is Jo\'s parent']);
+  });
+  it('a word that leads on by itself goes before the other\'s name', () => {
+    const all = [...people, written(joren, marit, 'in debt to')];
+    expect(reads(all, joren)).toEqual(['is in debt to Marit Oske']);
+    expect(reads(all, marit)).toEqual(['Joren Oske is in debt to Marit Oske']);
+    expect(wordSentence(joren, marit, 'in debt to')).toBe('Joren Oske is in debt to Marit Oske');
+    expect(tieBar(all, joren, marit, 'In debt to')).toEqual({ there: true, words: 'Joren Oske is In debt to Marit Oske already.' });
   });
   it('one said of neither, whole', () => {
     const alike = { id: ID(60), type: 'relation', name: 'x', supertype: 'rivals', characters: [ID(1), ID(2)] } as unknown as Element;

@@ -1,7 +1,7 @@
 /** A plain tie (core/plain-tie.ts): which Relation is a line between two Characters, its word, and what the line says. */
 import { describe, expect, it } from 'vitest';
 import type { Element } from '../../src/core/types';
-import { drawnWord, headOf, lineText, lineWords, plainTiesOf, tieSaid, tiesByPair, WORD_DRAWN, pairKey, nameWithin } from '../../src/core/plain-tie';
+import { drawnWord, headOf, lineText, lineWords, plainTiesOf, tieSaid, tiesByPair, WORD_DRAWN, pairKey, nameWithin, tieName } from '../../src/core/plain-tie';
 import { kinRelation } from '../../src/core/family';
 
 const ID = (n: number) => `0698cccc-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -53,6 +53,19 @@ describe('which Relation is a plain tie', () => {
     // A name alone is a word too.
     expect(ties(rel({ name: 'Joren Oske, rival of Marit Oske', supertype: undefined, actor: undefined, characters: [ID(2), ID(1)] })))
       .toEqual([{ id: ID(10), a: ID(1), b: ID(2), word: 'rival', directed: true, oneWay: false }]);
+  });
+
+  it('a word that leads on by itself stands in the name without "of", and is read back whole', () => {
+    const named = (name: string, subtype: string) => ties(rel({ name, supertype: 'Personal', subtype }))[0];
+    expect(tieName(joren, marit, 'in debt to')).toBe('Joren Oske, in debt to Marit Oske');
+    expect(named('Joren Oske, in debt to Marit Oske', 'in debt to')).toMatchObject({ a: ID(1), word: 'in debt to' });
+    expect(named('Marit Oske, in love with Joren Oske', 'x')).toMatchObject({ a: ID(2), word: 'in love with' });
+    // An "of" is the name's, unless it was typed.
+    expect(named('Joren Oske, in front of Marit Oske', 'in front of').word).toBe('in front of');
+    expect(named('Joren Oske, heir of Marit Oske', 'x').word).toBe('heir');
+    // Two names with no such word between them say nothing.
+    expect(named('Joren Oske, the friend Marit Oske', 'rival').word).toBe('rival');
+    expect(named('Joren Oske, of Marit Oske', 'rival').word).toBe('rival');
   });
 
   it('two of one name: the name can\'t tell whom it means, so the fields do', () => {
