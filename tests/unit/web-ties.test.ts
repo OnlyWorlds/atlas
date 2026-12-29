@@ -186,6 +186,35 @@ describe('a plain tie in the Web', () => {
     }
   });
 
+  it('beside a link of the two\'s own, the line has the head of its word and not the link\'s small arrow', () => {
+    // The picture's ink, counted: an arrow is two strokes in one path, a line one.
+    const ink = { arrows: 0, legs: 0 };
+    const ctx = { clearRect: () => { ink.arrows = 0; }, beginPath: () => { ink.legs = 0; }, moveTo() {}, lineTo: () => { ink.legs++; }, stroke: () => { if (ink.legs === 2) ink.arrows++; } };
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = (() => ctx) as never;
+    try {
+      const friend = { ...joren, friends: [ID(2)] } as unknown as Element;
+      const arrows = (...ties: Element[]) => {
+        const w = web([friend, marit, ...ties], marit);
+        const drawn = [ink.arrows, heads(w.host).length];
+        return { w, drawn };
+      };
+      const plain = arrows();
+      expect(plain.drawn).toEqual([1, 0]);
+      plain.w.g.destroy();
+      const rival = arrows(tie(10, 'rival'));
+      expect(rival.drawn).toEqual([1, 0]);
+      rival.w.g.destroy();
+      const debtor = arrows(tie(10, 'debtor'));
+      expect(debtor.drawn).toEqual([0, 1]);
+      // Relations switched off with the layout locked: the word and its head go, and the link has its own again.
+      debtor.w.g.setLockLayout(true);
+      debtor.w.g.setHiddenTypes(new Set<ElementType>(['relation']));
+      expect(ink.arrows).toBe(1);
+      debtor.w.g.destroy();
+    } finally { HTMLCanvasElement.prototype.getContext = real; }
+  });
+
   it('the other person is directly linked for the guide and for Home\'s centre', () => {
     const all = [...people, tie(10, 'brother'), tie(11, 'debtor', { characters: [ID(3)] }), mk(5, 'event', 'Fire', { characters: [ID(1)] })];
     world(all);
