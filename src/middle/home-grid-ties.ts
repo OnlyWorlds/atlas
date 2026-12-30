@@ -76,8 +76,11 @@ export function placeTieWords(host: HTMLElement, shown: readonly HTMLElement[], 
   }
 }
 
-/** How a word is made smaller for a small world's grid: narrower first, breaking between its words, then shorter. */
-const WIDTHS = [null, 120, 100, 84, 72, 60, 50] as const;
+/**
+ * How a word is made smaller for a small world's grid: narrower first, breaking between its words, then shorter. Down to
+ * the narrowest a short pair breaks at: "sister of" is 52 wide on one row on one system, and under 50 on another.
+ */
+const WIDTHS = [null, 120, 100, 84, 72, 60, 50, 42, 35, 29] as const;
 interface Shape { text: string; width: number | null }
 
 function shapeWord(word: HTMLElement, whole: string, s: Shape | null): void {

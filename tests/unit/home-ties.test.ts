@@ -222,7 +222,7 @@ describe('the words at rest on the grid', () => {
       w.title = `${a} and ${b}`;
       w.appendChild(document.createElement('span')).textContent = `${a}${b}`;
       Object.defineProperty(w, 'offsetWidth', { value: 60, configurable: true });
-      Object.defineProperty(w, 'offsetHeight', { value: 16 });
+      Object.defineProperty(w, 'offsetHeight', { value: 16, configurable: true });
     }
     const words = [...host.querySelectorAll<HTMLElement>('.atlas-home-grid-tie')];
     return { host, words, up: () => words.filter(w => !w.hidden).map(w => w.textContent) };
@@ -280,6 +280,27 @@ describe('the words at rest on the grid', () => {
     expect(w.textContent).toBe('schwiegermutter');
     t.show(new Set());
     expect(w.textContent).toBe('schwi…');
+  });
+
+  it('two short words that are 48 wide in one row break between them before they are cut', () => {
+    const { host, words: [w] } = grid({ a: [0, 100], b: [80, 100] }, [['a', 'b']]);
+    // No room for 48 between the two icons.
+    for (const [n, s] of [...host.querySelectorAll('.atlas-home-grid-square')].entries()) {
+      const i = s.appendChild(document.createElement('span'));
+      i.className = 'material-symbols-outlined';
+      i.getBoundingClientRect = () => ({ left: n ? 86 : 10, right: n ? 118 : 42, top: 113, bottom: 135 }) as DOMRect;
+    }
+    const ink = w.firstElementChild as HTMLElement;
+    ink.textContent = 'sister of';
+    // As a browser would: narrower than the row it breaks into two of 36 and 14; cut, it fits on one of 30.
+    const two = (): boolean => ink.textContent === 'sister of' && parseFloat(w.style.maxWidth) < 48;
+    const wide = (): number => (two() ? 36 : ink.textContent!.length > 6 ? 48 : 30);
+    Object.defineProperty(w, 'offsetWidth', { get: wide, configurable: true });
+    Object.defineProperty(w, 'offsetHeight', { get: () => (two() ? 32 : 16), configurable: true });
+    const t = tieWords(host);
+    t.show(new Set());
+    expect([w.hidden, w.textContent]).toEqual([false, 'sister of']);
+    expect(parseFloat(w.style.maxWidth)).toBeLessThan(48);
   });
 
   it('are measured again when the fonts have come, on the grid as Home draws it', () => {
