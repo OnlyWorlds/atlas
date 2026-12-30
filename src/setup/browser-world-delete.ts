@@ -14,6 +14,7 @@
  * world and says so.
  */
 
+import { dropWaitingWithout } from '../core/waiting-text';
 import { getState, patchSlice } from '../core/state';
 import { getActiveStore, setActiveStore, evictParkedStore, awaitEviction } from '../core/active-store';
 import { enqueueActivationTask } from '../core/activation-chain';
@@ -79,6 +80,7 @@ export async function deleteBrowserWorld(world: WorldRegistryEntry): Promise<Bro
     // taken back first (#814), by the record on the entry as the registry
     // holds it now; its files are in this browser alone, so no copy uses it.
     clearSyncIssues(world.id);
+    dropWaitingWithout(world.id, null);
     await takeBackMintedKey(getState().registry.worlds.find(w => w.id === world.id) ?? world);
     const next = deleteWorldEntry(getState().registry, world.id);
     const listSaved = saveRegistry(next);

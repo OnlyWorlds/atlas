@@ -5,6 +5,7 @@
  * (forget = keep folder; delete = remove folder on disk).
  */
 
+import { dropWaitingWithout } from '../core/waiting-text';
 import { typeName, aTypeName, nameOrUnnamed, quotedWorld } from '../core/type-words';
 import { getState, patchActiveMeta, patchSlice } from '../core/state';
 import { resumeWaitLine } from '../core/saves-online';
@@ -617,6 +618,7 @@ export function wireWorldTab(world: WorldRegistryEntry, toasts: ToastManager): v
       detachSyncEngine();
       // Delete the on-disk folder first (we still have a working handle).
       await deleteWorldFolderUnderRoot(world);
+      dropWaitingWithout(world.id, null);
       // Now drop registry + handle.
       const next = deleteWorldEntry(getState().registry, world.id);
       saveRegistry(next);

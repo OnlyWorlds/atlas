@@ -42,6 +42,8 @@ const slow = (ms: number): void => {
 
 beforeEach(async () => {
   vi.useFakeTimers();
+  // A text that waits for a choice is kept there, and would stand in the next test's scene.
+  localStorage.clear();
   store = new MockFolderStore();
   setActiveStore(store as never);
   slot = document.body.appendChild(document.createElement('div'));

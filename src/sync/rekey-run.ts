@@ -35,6 +35,7 @@ import { remapPersistedTabs } from '../tabs/right/right-tabs-persistence';
 import { remapCameraStates } from '../core/map-camera-persist';
 import { remapMapViewPrefs } from '../core/map-view-prefs';
 import { remapRecents } from '../middle/writing-workspace-recents';
+import { remapWaiting } from '../core/waiting-text';
 import { remapDraftStash } from '../middle/knowledge-room';
 
 export { RekeyRefusedError };
@@ -110,6 +111,7 @@ export function rekeyPersistedState(worldId: string, map: ReadonlyMap<string, st
   remapCollapsedMapIds(worldId, map);
   remapRecents(worldId, map);
   remapDraftStash(worldId, map);
+  remapWaiting(worldId, map);
   remapTourReturnHash(worldId, map);
 }
 
