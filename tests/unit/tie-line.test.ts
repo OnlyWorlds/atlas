@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Element, WorldRegistryEntry } from '../../src/core/types';
 import { tidyWord, WORD_MOST } from '../../src/core/tie-word';
-import { pairNames, stillAsWritten, tieBar, tieFollows, tiePeople, tieReads, tieRelation, tiesOfPerson, wordSentence } from '../../src/core/tie-line';
+import { stillAsWritten, tieBar, tieFollows, tiePeople, tieReads, tieRelation, tiesOfPerson, wordSentence } from '../../src/core/tie-line';
 import { familyView } from '../../src/core/family';
 
 const ID = (n: number) => `0698cccc-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -19,16 +19,6 @@ let next = 20;
 const written = (me: Element, other: Element, word: string): Element =>
   ({ ...tieRelation(me, other, word), id: ID(next++), type: 'relation' }) as unknown as Element;
 const reads = (all: Element[], me: Element): string[] => tiesOfPerson(all, me.id).map(t => tieReads(t, me.id, new Map(all.map(e => [e.id, e]))));
-
-it('two people are named in as few words as name them both', () => {
-  const pair = (a: string, b: string): string => pairNames(mk(40, 'character', a), mk(41, 'character', b));
-  expect(pair('Joren Oske', 'Marit Oske')).toBe('Joren and Marit Oske');
-  expect(pair('Lord Vane', 'Lady Anna Vane')).toBe('Lord and Lady Anna Vane');
-  for (const [a, b] of [['Joren Oske', 'Ebba Lind'], ['Joren Oske II', 'Marit Vane II'], ['Sam Hill Jr.', 'Tom Dale Jr.'], ['The Duke of Vane', 'Anna Vane'], ['Oske', 'Marit Oske'], ['Ares', 'Ares']]) {
-    expect(pair(a, b)).toBe(`${a} and ${b}`);
-  }
-  expect(pair('', '')).toBe('The unnamed character and the unnamed character');
-});
 
 describe('whom the line offers', () => {
   it('every other Character, the last touched first', () => {

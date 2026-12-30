@@ -164,19 +164,6 @@ export function tieReads(t: PlainTie, me: string, byId: ReadonlyMap<string, Elem
   return `${t.a === me ? 'is' : `${name(t.a, true)} is`} ${wordTo(name(t.b), word)}`;
 }
 
-/**
- * Two people in as few words as name them both: "Joren and Marit Oske" where they share the last one, else "Joren
- * Oske and Ebba Lind". A number or a "Jr." is nobody's family name, and "the Duke of" can't stand by itself.
- */
-export function pairNames(a: Element, b: Element): string {
-  const [one, two] = [nameIn(a, true), nameIn(b)];
-  const [x, y] = [one.split(' '), two.split(' ')];
-  const last = x[x.length - 1];
-  const shared = x.length > 1 && y.length > 1 && last === y[y.length - 1] && !/^[IVX]+$|\.$/.test(last)
-    && ![x, y].some(words => /^\p{Ll}/u.test(words[words.length - 2]));
-  return `${shared ? x.slice(0, -1).join(' ') : one} and ${two}`;
-}
-
 /** The same as a sentence of its own, for what is said off the page. */
 export const wordSentence = (me: Element, other: Element, word: string): string => `${nameIn(me, true)} is ${wordTo(nameIn(other), word)}`;
 

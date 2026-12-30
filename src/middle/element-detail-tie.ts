@@ -18,7 +18,7 @@ import { markEscapeOwned } from '../core/escape-mark';
 import { onLeaveWorld } from '../core/leave-flush';
 import { elementHash, navigate } from '../core/router';
 import { nameIn } from '../core/strand-ties';
-import { pairNames, tiePeople, tieReads, tiesOfPerson, tieOf, waitingTie, wordSentence } from '../core/tie-line';
+import { tiePeople, tieReads, tiesOfPerson, tieOf, waitingTie, wordSentence } from '../core/tie-line';
 import { isSentence, tidyWord } from '../core/tie-word';
 import { isKeptHere } from '../sync/sync-attach';
 import { afterPress } from '../ui/press';
@@ -182,7 +182,7 @@ async function takeAway(t: TieVisit, id: string): Promise<void> {
 
 /**
  * On a tie's own short page: a sentence whole, since a title has room for its beginning, and the two people for the
- * title, so the page says it once. Null for a word, which the title says.
+ * title, each by the whole of their name, so the page says it once. Null for a word, which the title says.
  */
 export function buildTieWhole(el: Element): { sentence: HTMLElement; title: string } | null {
   const byId = byIdNow();
@@ -192,7 +192,7 @@ export function buildTieWhole(el: Element): { sentence: HTMLElement; title: stri
   p.className = 'atlas-tie-whole';
   p.dataset.role = 'tie-whole';
   p.textContent = `${tieReads(tie, '', byId)}.`;
-  return { sentence: p, title: pairNames(byId.get(tie.a)!, byId.get(tie.b)!) };
+  return { sentence: p, title: `${nameIn(byId.get(tie.a)!, true)} and ${nameIn(byId.get(tie.b)!)}` };
 }
 
 export function buildTie(t: TieVisit): HTMLElement {

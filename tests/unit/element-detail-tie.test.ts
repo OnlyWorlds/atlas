@@ -517,14 +517,14 @@ describe('a sentence\'s own page', () => {
     // Said once: the title names the two, its tooltip the element, and a press opens the name whole.
     const title = () => q('[data-role="element-name"]')!;
     const name = 'Joren Oske to Marit Oske: late husband\'s brother, who steered';
-    expect([title().textContent, title().title]).toEqual(['Joren and Marit Oske', `${name}\nClick to rename`]);
+    expect([title().textContent, title().title]).toEqual(['Joren Oske and Marit Oske', `${name}\nClick to rename`]);
     title().click();
     await settle();
     const input = title().querySelector('input')!;
     expect(input.value).toBe(name);
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     await settle();
-    expect(title().textContent).toBe('Joren and Marit Oske');
+    expect(title().textContent).toBe('Joren Oske and Marit Oske');
     expect((await relations()).map(r => r.name)).toContain(name);
     await go(word);
     expect(title().textContent).toBe('Joren Oske, deckhand of Marit Oske');
