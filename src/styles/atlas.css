@@ -813,6 +813,75 @@ html {
   text-overflow: ellipsis;
 }
 
+/* Who stands at a Location's Pin, unasked (tabs/right/standing-pins.ts): a small icon and a name, each a button.
+   Canvas chrome like a Pin's name: a dark chip in both themes. The boxes around them take no press. */
+.atlas-standing-at { pointer-events: none; }
+.atlas-standing-box {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  visibility: hidden;
+}
+.atlas-standing-box.is-placed { visibility: visible; }
+.atlas-map-pins-hidden .atlas-standing-box { visibility: hidden; }
+.atlas-standing-box[data-side='start'] { align-items: flex-start; }
+.atlas-standing-box[data-side='end'] { align-items: flex-end; }
+.atlas-standing {
+  flex: none;
+  display: flex;
+  align-items: center;
+  max-width: 190px;
+  padding: 1px 0;
+  background: none;
+  border: none;
+  color: rgb(var(--atlas-canvas-ink-rgb));
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.atlas-standing[hidden] { display: none; }
+.atlas-placing .atlas-standing, .atlas-zone-editing .atlas-standing { cursor: inherit; }
+.atlas-standing-chip, .atlas-standing-more::before {
+  background: rgba(var(--atlas-canvas-scrim-rgb), 0.8);
+  border-radius: 10px;
+}
+.atlas-standing-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 1px 8px 1px 5px;
+}
+.atlas-standing .atlas-standing-icon { flex: none; font-size: 17px; line-height: 18px; }
+.atlas-standing-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.atlas-standing-more { position: relative; padding: 1px 9px; font-weight: 700; z-index: 0; }
+.atlas-standing-more::before { content: ''; position: absolute; inset: 1px 0; z-index: -1; }
+.atlas-standing:hover .atlas-standing-chip, .atlas-standing-more:hover::before,
+.atlas-standing-more[aria-pressed='true']::before { background: rgb(var(--atlas-canvas-scrim-rgb)); box-shadow: 0 0 0 1px rgba(var(--atlas-canvas-ink-rgb), 0.55); }
+.atlas-standing:focus-visible { outline: none; }
+.atlas-standing:focus-visible .atlas-standing-chip, .atlas-standing-more:focus-visible::before { outline: 2px solid #22d3ee; outline-offset: 1px; }
+/* On a styled map they are in the map's ink, on a slip of its paper: a group may reach past the sheet's edge. */
+.atlas-map-ink .atlas-standing-chip, .atlas-map-ink .atlas-standing-more::before { background: rgba(243, 234, 210, 0.86); }
+.atlas-map-ink .atlas-standing:hover .atlas-standing-chip, .atlas-map-ink .atlas-standing-more:hover::before,
+.atlas-map-ink .atlas-standing-more[aria-pressed='true']::before { background: #f3ead2; box-shadow: 0 0 0 1px #3b2a1a; }
+.atlas-map-ink .atlas-standing, .atlas-map-ink .atlas-standing .atlas-standing-icon {
+  color: #3b2a1a !important;
+}
+.atlas-map-ink .atlas-standing-name { font: italic 600 14px 'Palatino Linotype', 'Book Antiqua', Georgia, serif; }
+/* A map set to show no names shows none here either: the title and whoever hears the page keep it. */
+.is-nameless .atlas-standing-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.is-nameless .atlas-standing-chip { padding: 1px 3px; }
+.atlas-standing.is-new { animation: atlas-standing-comes 0.45s ease-out; }
+@keyframes atlas-standing-comes { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .atlas-standing.is-new { animation: none; } }
+@media (pointer: coarse) {
+  .atlas-standing { min-height: 44px; min-width: 44px; justify-content: center; }
+  .atlas-standing-more::before { inset: 11px 4px; }
+}
+
 /* Stale map tab — mapId not in current world's elements. Darkened, italic
  * label, click anywhere to close (DESIGN_MAPS.md §10b MR). */
 .atlas-tab.atlas-tab-stale {
@@ -17434,6 +17503,14 @@ body.atlas-share-fullpreview > .atlas-share-fullpreview-note {
   position: absolute;
   top: 6px;
   right: 6px;
+}
+/* Beside the ticks of a page just begun, and where it would come up over what was pressed a moment ago, the
+   note takes its own room at the foot (ui/guide-note.ts, standClear). */
+@media (min-width: 821px) {
+  .atlas-guide-slot.takes-room, .atlas-middle:has([data-role="belong"]) > .atlas-guide-slot { flex: 0 0 auto; height: auto; }
+  .atlas-guide-slot.takes-room > .atlas-guide-note, .atlas-middle:has([data-role="belong"]) > .atlas-guide-slot > .atlas-guide-note {
+    position: relative; left: auto; right: auto; bottom: auto; margin: 8px auto 12px; width: calc(100% - 32px); box-shadow: none;
+  }
 }
 /* A narrow window: the toasts own the foot (they would cover the note's ×), and a note floating over
    the page would cover what is written next. So the note takes its own room there (1.129.0): under the

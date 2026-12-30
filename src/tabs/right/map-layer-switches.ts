@@ -10,6 +10,7 @@
  * Hidden is for this look at the map only, never kept.
  */
 import { worldIsViewOnly } from '../../core/view-only';
+import { scheduleLabelDensity } from './map-label-density';
 import type { MapTabCacheEntry } from './map-tab-cache';
 
 type Layer = 'pins' | 'zones';
@@ -60,7 +61,11 @@ export const layerHidden = (entry: MapTabCacheEntry, layer: Layer): boolean => s
 export function setLayerHidden(entry: MapTabCacheEntry, layer: Layer, hidden: boolean): void {
   const btn = switchOf(entry, layer);
   if (!btn || layerHidden(entry, layer) === hidden) return;
-  if (layer === 'pins') entry.manager.setPinsLayerVisible(!hidden);
+  if (layer === 'pins') {
+    entry.manager.setPinsLayerVisible(!hidden);
+    entry.container.classList.toggle('atlas-map-pins-hidden', hidden); // and who stands at them
+    if (!hidden && entry.afterLabels) scheduleLabelDensity(entry); // the names are drawn anew: each finds its room again
+  }
   else entry.zoneOverlay?.setLayerVisible(!hidden);
   say(btn, layer, hidden);
   drawHiddenLine(entry);

@@ -23,11 +23,20 @@ import { getState, patchSlice } from '../../core/state';
 import { navigate, elementHash } from '../../core/router';
 import { escapeText } from '../../core/dom-utils';
 import { nameOrUnnamed } from '../../core/type-words';
+import { linkIdOf } from '../../core/guide';
 
 /** Pixel radius for ghost ring around the source pin. Tightened in session
  * 211 smoke after Titus feedback that 70px felt "too far away" — 45 keeps
  * the cluster close enough to read as a group around the source pin. */
 export const GHOST_RADIUS_PX = 45;
+/**
+ * The ring's radius in the map's own units: the one above, and on the screen never so small, with the map far out,
+ * that the ghosts lie on the Pin and on each other. `half`: on a half circle, clear of who stands there.
+ */
+export function ghostRadius(count: number, zoom: number, half: boolean): number {
+  const px = half ? Math.max(62, (count * 34) / Math.PI) : Math.max(GHOST_RADIUS_PX, (count * 30) / (2 * Math.PI));
+  return Math.max(GHOST_RADIUS_PX, px / Math.pow(2, zoom));
+}
 /** Translucency for ghost markers. */
 export const GHOST_OPACITY = 0.4;
 /** Default icon size at zoom 0. Matches Leaflet2DManager.config.defaultIconSize. */
@@ -77,8 +86,7 @@ export function isGhostEligible(type: string): boolean {
 export function resolveSourceLocationId(source: Element | undefined): string | null {
   if (!source) return null;
   if (source.type === 'location') return source.id;
-  const linked = (source as Record<string, unknown>).location;
-  return typeof linked === 'string' && linked ? linked : null;
+  return linkIdOf((source as Record<string, unknown>).location);
 }
 
 /**
@@ -111,7 +119,7 @@ export function computeGhostCandidates(
   return elements.filter(e => {
     if (e.id === sourcePinElementId) return false;
     if (!isGhostEligible(e.type)) return false;
-    if ((e as Record<string, unknown>).location !== locId) return false;
+    if (linkIdOf((e as Record<string, unknown>).location) !== locId) return false;
     if (realPinElementIds.has(e.id)) return false;
     return true;
   });
@@ -120,19 +128,20 @@ export function computeGhostCandidates(
 /**
  * Position N ghosts evenly around (sourceX, sourceY) at the given radius.
  * First ghost is placed at the top (12 o'clock); subsequent ghosts walk
- * clockwise. Pure function.
+ * clockwise. `half`: on the upper or the lower half alone, spread evenly. Pure function.
  */
 export function computeGhostPositions(
   sourceX: number,
   sourceY: number,
   count: number,
   radius: number = GHOST_RADIUS_PX,
+  half?: 'over' | 'under',
 ): Array<{ x: number; y: number }> {
   if (count <= 0) return [];
   const out: Array<{ x: number; y: number }> = [];
   for (let i = 0; i < count; i++) {
     // Start angle = -PI/2 puts the first ghost at top of circle.
-    const angle = (Math.PI * 2 * i) / count - Math.PI / 2;
+    const angle = half ? (half === 'over' ? -1 : 1) * Math.PI * ((i + 0.5) / count) : (Math.PI * 2 * i) / count - Math.PI / 2;
     out.push({
       x: sourceX + radius * Math.cos(angle),
       // Storage Y grows UP (bottom-left), so SUBTRACTING the sin term
@@ -157,6 +166,8 @@ interface GhostMarkerEntry {
 interface GhostMapCache {
   layer: L.LayerGroup;
   markersBySource: Map<string, GhostMarkerEntry[]>;
+  /** By source: where its Pin stood when it was asked. */
+  askedAt: Map<string, { x: number; y: number }>;
   /** Reverse lookup: marker → entry for click/contextmenu handlers. */
   markerToEntry: WeakMap<L.Marker, GhostMarkerEntry>;
 }
@@ -170,6 +181,7 @@ function getOrCreateCache(mapId: string, lMap: L.Map): GhostMapCache {
   cache = {
     layer,
     markersBySource: new Map(),
+    askedAt: new Map(),
     markerToEntry: new WeakMap(),
   };
   ghostCacheByMap.set(mapId, cache);
@@ -200,6 +212,56 @@ export function hasActiveGhostsFor(mapId: string, sourcePinId: string): boolean 
   return !!entries && entries.length > 0;
 }
 
+type GhostListener = (mapId: string) => void;
+const ghostListeners = new Set<GhostListener>();
+/** Told when ghosts came or went by a press. */
+export function onGhostsChanged(listener: GhostListener): void {
+  ghostListeners.add(listener);
+}
+const tellGhosts = (mapId: string): void => ghostListeners.forEach(l => l(mapId));
+
+function removeEntry(cache: GhostMapCache, entry: GhostMarkerEntry): void {
+  try {
+    cache.layer.removeLayer(entry.marker);
+    if (entry.labelMarker) cache.layer.removeLayer(entry.labelMarker);
+  } catch { /* noop */ }
+}
+
+/** Take a Pin's ghosts away. */
+function clearGhostsAt(mapId: string, sourcePinId: string): void {
+  const cache = ghostCacheByMap.get(mapId);
+  for (const entry of cache?.markersBySource.get(sourcePinId) ?? []) removeEntry(cache!, entry);
+  cache?.markersBySource.delete(sourcePinId);
+}
+
+/** Only the ghosts at this Pin that `stays` holds; tells nobody. */
+function keepGhosts(cache: GhostMapCache, pinId: string, stays: (elementId: string) => boolean): void {
+  const entries = cache.markersBySource.get(pinId) ?? [];
+  const stay = entries.filter(e => stays(e.elementId));
+  if (stay.length === entries.length) return;
+  for (const e of entries) if (!stay.includes(e)) removeEntry(cache, e);
+  if (stay.length > 0) cache.markersBySource.set(pinId, stay); else cache.markersBySource.delete(pinId);
+}
+
+/** These stand at the Pin now (`standing-pins.ts`): nobody is there twice. */
+export function dropGhostsOf(mapId: string, sourcePinId: string, standing: ReadonlySet<string>): void {
+  const cache = ghostCacheByMap.get(mapId);
+  if (cache) keepGhosts(cache, sourcePinId, id => !standing.has(id));
+}
+
+/** The world changed: a ghost of somebody who left goes, and all of a Pin's that moved or is gone. Tells nobody. */
+export function dropStaleGhosts(mapId: string, elements: readonly Element[]): void {
+  const cache = ghostCacheByMap.get(mapId);
+  if (!cache) return;
+  for (const pinId of [...cache.markersBySource.keys()]) {
+    const pin = elements.find((e): e is Pin => e.type === 'pin' && e.id === pinId);
+    const asked = cache.askedAt.get(pinId);
+    if (!pin || pin.x !== asked?.x || pin.y !== asked?.y) { clearGhostsAt(mapId, pinId); continue; }
+    const there = new Set(computeGhostCandidates(pin.element_id, mapId, elements).map(e => e.id));
+    keepGhosts(cache, pinId, id => there.has(id));
+  }
+}
+
 interface ToggleArgs {
   mapId: string;
   sourcePinId: string;
@@ -209,6 +271,8 @@ interface ToggleArgs {
   canvasHeight: number;
   lMap: L.Map;
   onToast: (msg: string, level: 'info' | 'error') => void;
+  /** Who stands there already (`standing-pins.ts`), and the half of the ring they leave free. */
+  standing?: { ids: ReadonlySet<string>; half: 'over' | 'under' };
 }
 
 /**
@@ -220,18 +284,9 @@ export function toggleGhostsAtSourcePin(args: ToggleArgs): number {
   const { mapId, sourcePinId, sourcePinElementId, sourcePinX, sourcePinY, canvasHeight, lMap, onToast } = args;
 
   // Toggle-off: source already has active ghosts.
-  const existingCache = ghostCacheByMap.get(mapId);
-  if (existingCache && hasActiveGhostsFor(mapId, sourcePinId)) {
-    const entries = existingCache.markersBySource.get(sourcePinId);
-    if (entries) {
-      for (const entry of entries) {
-        try {
-          existingCache.layer.removeLayer(entry.marker);
-          if (entry.labelMarker) existingCache.layer.removeLayer(entry.labelMarker);
-        } catch { /* noop */ }
-      }
-    }
-    existingCache.markersBySource.delete(sourcePinId);
+  if (hasActiveGhostsFor(mapId, sourcePinId)) {
+    clearGhostsAt(mapId, sourcePinId);
+    tellGhosts(mapId);
     return 0;
   }
 
@@ -250,13 +305,14 @@ export function toggleGhostsAtSourcePin(args: ToggleArgs): number {
     onToast("This pin's element has no location set, so there is nothing to show beside it.", 'info');
     return 0;
   }
-  const candidates = computeGhostCandidates(sourcePinElementId, mapId, elements);
+  const candidates = computeGhostCandidates(sourcePinElementId, mapId, elements).filter(e => !args.standing?.ids.has(e.id));
   if (candidates.length === 0) {
-    onToast('No other elements are at this location.', 'info');
+    onToast(args.standing?.ids.size ? 'Everybody who is there stands beside the Pin already.' : 'No other elements are at this location.', 'info');
     return 0;
   }
 
-  const positions = computeGhostPositions(sourcePinX, sourcePinY, candidates.length);
+  const half = args.standing?.ids.size ? args.standing.half : undefined;
+  const positions = computeGhostPositions(sourcePinX, sourcePinY, candidates.length, ghostRadius(candidates.length, lMap.getZoom(), !!half), half);
   const cache = getOrCreateCache(mapId, lMap);
   const entries: GhostMarkerEntry[] = [];
   // Auto-label when the candidate set is small enough to read without
@@ -341,6 +397,8 @@ export function toggleGhostsAtSourcePin(args: ToggleArgs): number {
     if (labelMarker) cache.layer.addLayer(labelMarker);
   }
   cache.markersBySource.set(sourcePinId, entries);
+  cache.askedAt.set(sourcePinId, { x: sourcePinX, y: sourcePinY });
+  tellGhosts(mapId);
   return entries.length;
 }
 
@@ -352,15 +410,12 @@ export function pruneSingleGhost(mapId: string, ghostId: string): void {
   for (const [sourceId, entries] of cache.markersBySource.entries()) {
     const idx = entries.findIndex(e => e.ghostId === ghostId);
     if (idx === -1) continue;
-    const entry = entries[idx];
-    try {
-      cache.layer.removeLayer(entry.marker);
-      if (entry.labelMarker) cache.layer.removeLayer(entry.labelMarker);
-    } catch { /* noop */ }
+    removeEntry(cache, entries[idx]);
     entries.splice(idx, 1);
     if (entries.length === 0) {
       cache.markersBySource.delete(sourceId);
     }
+    tellGhosts(mapId);
     return;
   }
 }

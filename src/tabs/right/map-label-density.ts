@@ -406,6 +406,7 @@ export function scheduleLabelDensity(entry: MapTabCacheEntry): void {
   requestAnimationFrame(() => setTimeout(() => {
     scheduled.delete(entry);
     refreshLabelDensity(entry);
+    entry.afterLabels?.();
   }, 0));
 }
 
@@ -495,9 +496,19 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
   if (pinsAuto && viewport.w > 0) {
     for (const { el, anchor } of pinLabelEls) {
       if (el.classList.contains(LABEL_CULLED_CLASS) || el.style.display === 'none') continue;
-      if (el.style.marginLeft !== defaultMarginLeft || el.style.marginTop !== defaultMarginTop) continue;
+      // As numbers: a browser hands 16.119999999999997px back as 16.12px, and no name would be found at its anchor.
+      if (Math.abs(parseFloat(el.style.marginLeft) + PIN_LABEL_HALF_WIDTH) > 0.01 || Math.abs(parseFloat(el.style.marginTop) - iconHalf - gap) > 0.01) continue;
       pinMetrics = calibrate(el, anchor, origin);
       if (pinMetrics) break;
+    }
+    // The last pass moved or culled every one of them, as it does on a map with a few Pins close together: one goes
+    // back to its anchor to be measured there, or this pass would set them all back and the next move them again.
+    const back = pinMetrics ? undefined : pinLabelEls.find(p => p.el.style.display !== 'none');
+    if (back) {
+      back.el.classList.remove(LABEL_CULLED_CLASS);
+      back.el.style.marginLeft = defaultMarginLeft;
+      back.el.style.marginTop = defaultMarginTop;
+      pinMetrics = calibrate(back.el, back.anchor, origin);
     }
   }
   if (zonesAuto && viewport.w > 0) {

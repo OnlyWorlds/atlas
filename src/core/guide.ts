@@ -171,7 +171,7 @@ export type NoteId = 'someone' | 'place-offer' | 'placed' | 'listed' | 'place-st
 /** The notes the path's card speaks for: silent while the path shows (`reading` and `lens` are not among them). */
 export const PATH_NOTES: readonly NoteId[] = ['someone', 'place-offer', 'placed', 'listed', 'place-stopped', 'event', 'dated', 'story', 'chapter', 'copy'];
 
-/** The big-world note on lenses (#841's P5) speaks from this many of the world's own elements. */
+/** The big-world note on lenses (#841's P5) speaks from this many elements a person made: a coast's Markers are none of them. */
 export const LENS_NOTE_AT = 40;
 
 /**
@@ -179,16 +179,16 @@ export const LENS_NOTE_AT = 40;
  * gesture is any element made by hand. Once per world, stamped on its
  * registry entry (`lens_note_at`), never in the browser-wide `seen`. The
  * note names the newest Character, whose web it opens (none: no button).
+ * `counted`: the elements a person made, as a small world counts them (`countedElements`).
  */
 export function lensNoteEarned(
-  gesture: Gesture, all: readonly Element[], stampedAt: string | undefined,
+  gesture: Gesture, all: readonly Element[], counted: readonly Element[], stampedAt: string | undefined,
   canAnchor: (character: Element) => boolean = () => true,
 ): EarnedNote | null {
   if (gesture.kind !== 'created' || stampedAt) return null;
-  const els = guideElements(all);
-  if (els.length < LENS_NOTE_AT || all.some(e => isLens(e))) return null;
+  if (counted.length < LENS_NOTE_AT || all.some(e => isLens(e))) return null;
   // Only a Character Keep a lens can take: the note says "keep a lens on them" (the code gate's C6).
-  const ch = newestOf(els.filter(e => e.type === 'character' && canAnchor(e)));
+  const ch = newestOf(counted.filter(e => e.type === 'character' && canAnchor(e)));
   return { id: 'lens', ...(ch ? { character: ch.id } : {}) };
 }
 

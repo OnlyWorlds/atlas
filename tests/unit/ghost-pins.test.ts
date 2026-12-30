@@ -15,6 +15,7 @@ import {
   computeGhostPositions,
   isGhostEligible,
   GHOST_RADIUS_PX,
+  ghostRadius,
 } from '../../src/tabs/right/ghost-pins';
 import type { Element, ElementType } from '../../src/core/types';
 
@@ -201,5 +202,22 @@ describe('computeGhostPositions — geometry', () => {
     const a = computeGhostPositions(50, 50, 5, 30);
     const b = computeGhostPositions(50, 50, 5, 30);
     expect(a).toEqual(b);
+  });
+});
+
+describe('beside who stands there already', () => {
+  it('a half ring leaves the other half free, over the Pin or under it (storage Y grows up)', () => {
+    for (const p of computeGhostPositions(100, 100, 5, 50, 'over')) expect(p.y).toBeGreaterThan(100);
+    for (const p of computeGhostPositions(100, 100, 5, 50, 'under')) expect(p.y).toBeLessThan(100);
+  });
+  it('with the map far out the ring keeps its size on the screen, and close by it is what it was', () => {
+    expect(ghostRadius(3, 0, false)).toBe(GHOST_RADIUS_PX);
+    expect(ghostRadius(3, 2, false)).toBe(GHOST_RADIUS_PX);
+    expect(ghostRadius(3, -2, false) / 4).toBeCloseTo(GHOST_RADIUS_PX);
+    expect(ghostRadius(20, 0, false)).toBeGreaterThan(90);
+  });
+  it('a link in another tool\'s shape is a link', () => {
+    const el = { ...mkEl({ id: 'a', type: 'character' }), location: { id: 'gela', name: 'Gela' } } as unknown as Element;
+    expect(computeGhostCandidates('gela', 'm', [mkEl({ id: 'gela', type: 'location' }), el]).map(e => e.id)).toEqual(['a']);
   });
 });

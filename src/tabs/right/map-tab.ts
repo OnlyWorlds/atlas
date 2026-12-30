@@ -34,7 +34,9 @@ import { scheduleLabelDensity } from './map-label-density';
 import { enablePinDrag } from './map-tab-pin-drag';
 import { applyMapBackground, forgetBackground, refreshCachedBackgrounds } from './map-tab-backgrounds';
 import { buildCanvasToolbar, wireCanvasToolbar } from './map-tab-toolbar';
-import { openOnMap, openPin, pinNamedUnder, wireMapInteractions } from './map-tab-interactions';
+import { openPin, pinNamedUnder, wireMapInteractions } from './map-tab-interactions';
+import { openOnMap } from './map-open';
+import { watchWhoIsPut } from './standing-pins';
 import { renderStaleMapPane } from './map-tab-stale';
 import { applyLivePrefs, closeVisualSettingsPopover } from './map-visual-settings-popover';
 import { getEffectiveMapPrefs } from '../../core/map-view-prefs';
@@ -196,6 +198,7 @@ export function mountMapTab(target: HTMLElement, mapId: string, toasts: ToastMan
   // The date moved: the zones' visibility, then the pins by their elements' dates.
   wireDateBar(entry, () => { refreshZoneDates(entry); refreshPinDates(entry); });
   mapTabCache.set(mapId, entry);
+  watchWhoIsPut();
 
   entry.ready = (async () => {
     // Taken down while it loaded (its size changed, its tab closed): nothing of it is drawn any more.
@@ -457,6 +460,7 @@ subscribe(() => {
   if (elements === lastElementsRef && selected === lastSelectedRef && styles === lastStylesRef && now === lastNow) return;
   const zonesOnly = elements === lastElementsRef && selected === lastSelectedRef;
   const nowMoved = now !== lastNow;
+  const elementsMoved = elements !== lastElementsRef;
   lastElementsRef = elements;
   lastSelectedRef = selected;
   lastStylesRef = styles;
@@ -466,6 +470,7 @@ subscribe(() => {
     if (nowMoved) refreshActiveMapPins();
     return;
   }
+  if (elementsMoved) watchWhoIsPut();
   refreshActiveMapPins();
   // Dims drifted under a BACKGROUND tab (image attached / dims corrected
   // while the tab wasn't active): evict its cache so the next activation

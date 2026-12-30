@@ -539,9 +539,12 @@ export class Leaflet2DManager {
     const pin = this.pins.get(id);
     if (!pin) return false;
 
+    // Out of its layer, not only off the map: hidden Pins that are shown again would bring it back.
     pin.marker.remove();
+    this.pinsLayer?.removeLayer(pin.marker);
     if (pin.label) {
       pin.label.remove();
+      this.labelsLayer?.removeLayer(pin.label);
     }
 
     // Remove any connections to/from this pin
