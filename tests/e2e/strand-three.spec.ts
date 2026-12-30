@@ -513,6 +513,44 @@ test.describe('on a phone', () => {
     expect(new Set(left).size).toBe(1);
   });
 
+  test('a finger on the new name while the word is still being written opens their page, and the word lands', async ({ page }) => {
+    const wid = await setupWorld(page);
+    await put(page, 'character', C, 'Odile Marsh');
+    await setMark(page, { character: C });
+    await openFresh(page, wid);
+    // A slow folder: the Relation waits until it is let through.
+    await page.evaluate(() => {
+      const store = (window as any).__atlasTestApi.getActiveStore();
+      const real = store.createElement.bind(store);
+      store.createElement = async (type: string, fields: unknown) => {
+        if (type === 'relation') await new Promise<void>(r => { (window as any).__letThrough = r; });
+        return real(type, fields);
+      };
+    });
+    await another(page).tap();
+    await second(page).locator('[data-field="name"]').fill('Bram');
+    await second(page).locator('.atlas-tie-word').fill('debtor');
+    await second(page).locator('[data-act="second-make"]').tap();
+    await expect(people(page)).toHaveText(['Bram']);
+    await page.waitForFunction(() => Boolean((window as any).__letThrough));
+    const name = people(page).first().locator('button');
+    await name.scrollIntoViewIfNeeded();
+    const at = await name.evaluate(e => { const r = e.getBoundingClientRect(); (window as any).__pressed = e; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    const finger = await page.context().newCDPSession(page);
+    await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+    await page.evaluate(() => (window as any).__letThrough());
+    await written(page);
+    // Home waits with its redraw for the finger to lift: the name under it is the one that was pressed.
+    expect(await page.evaluate(() => (window as any).__pressed.isConnected)).toBe(true);
+    await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(page.locator('.atlas-middle [data-role="element-name"]')).toHaveText('Bram');
+    await go(page, `#/w/${wid}/home`);
+    await expect(people(page)).toHaveText(["Bram is Odile Marsh's debtor"]);
+    await expect(second(page)).toHaveCount(0);
+    // On one line too, the name and the words are a thumb's each.
+    expect((await people(page).first().locator('button, a').evaluateAll(all => all.map(e => e.getBoundingClientRect().height))).map(h => h >= 44)).toEqual([true, true]);
+  });
+
   test('a second Character by thumb: the card in the one column, a sentence whole, the name and the words each its own press', async ({ page }) => {
     const wid = await setupWorld(page);
     await put(page, 'character', C, 'Odile Marsh');
@@ -532,10 +570,21 @@ test.describe('on a phone', () => {
     await expect(people(page)).toHaveCount(4);
     expect(await sideways(page)).toBeLessThanOrEqual(0);
     const line = people(page).first();
-    // The word lands after the Character, and Home draws once more: measured when both are there.
+    // The word lands after the Character, and Home draws once more: measured once the card is gone and nothing is written.
+    await expect(second(page)).toHaveCount(0);
     await expect(line).toHaveText(`Bram is Odile Marsh's ${SENTENCE}`);
     await written(page);
     expect((await people(page).evaluateAll(all => all.map(e => e.getBoundingClientRect().height))).filter(h => h < 44)).toEqual([]);
+    // What a finger meets, not what a box measures: 44 px of each name are its own, under a long sentence too.
+    await line.scrollIntoViewIfNeeded();
+    const met = await people(page).locator('button').evaluateAll(all => all.map(e => {
+      const r = e.getBoundingClientRect();
+      const x = r.x + Math.min(20, r.width / 2);
+      let n = 0;
+      for (let y = Math.floor(r.y) - 30; y < r.bottom + 30; y++) if (document.elementFromPoint(x, y) === e) n++;
+      return n;
+    }));
+    expect(met.filter(n => n < 44)).toEqual([]);
     // Its last word stands inside the line, and nothing over it is cut.
     const under = await line.evaluate(e => {
       const words = e.querySelector('a')!.firstChild!;

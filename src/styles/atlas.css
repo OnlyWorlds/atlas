@@ -19531,10 +19531,11 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
   .atlas-home-strand-way > input { margin-top: 0; }
   .atlas-home-strand .atlas-home-strand-more-btn { min-width: 44px; }
   /* A name alone is pressed by its whole line. Beside a tie each has its own: the name stands over the words where their room meets. */
+  .atlas-home-strand-people > ul { gap: 12px; margin-bottom: 6px; }
   .atlas-home-strand-people li { align-items: center; min-height: 44px; }
   .atlas-home-strand-people li:not(.has-tie) .atlas-home-strand-person::after { content: ''; position: absolute; inset: 0; }
   .atlas-home-strand-people li.has-tie .atlas-home-strand-person { position: relative; z-index: 2; min-height: 44px; }
-  .atlas-home-strand-people .atlas-home-strand-between { position: relative; z-index: 1; padding: 12px 0; }
+  .atlas-home-strand-people .atlas-home-strand-between { position: relative; z-index: 1; padding: 14px 0; }
   .atlas-home-strand .atlas-home-strand-whole-link { display: inline-flex; align-items: center; }
   .atlas-home-strand .atlas-home-strand-line .atlas-home-strand-line-link { display: inline-block; min-height: 0; line-height: 20px; padding: 12px 4px; margin: -12px -4px; }
   .atlas-home-strand .atlas-home-strand-line-x { width: 44px; height: 44px; margin: -12px -13px -12px -13px; }
