@@ -28,6 +28,7 @@ export interface GridLine {
   /** The two squares it joins. */
   ends: readonly string[];
   length: number;
+  /** Exact, and slow where a browser answers: for a head, never for every spot a word is tried at. */
   at(d: number): Pt;
   /** Read along it, `STEP` apart. */
   points: readonly Pt[];
@@ -74,6 +75,14 @@ const rowsAt = (p: Pt, size: Size): Box[] => (size.rows ?? [around({ x: 0, y: 0 
 const inkOf = (b: Box): Box => ({ ...b, top: b.top + LEAD, bottom: b.bottom - LEAD });
 const inside = (p: Pt, b: Box): boolean => p.x > b.left && p.x < b.right && p.y > b.top && p.y < b.bottom;
 const joins = (l: GridLine, ends: readonly string[]): boolean => ends.every(id => l.ends.includes(id));
+/** A point of the line between two of those read along it. */
+function along(l: GridLine, d: number): Pt {
+  const i = Math.min(l.points.length - 1, Math.floor(d / STEP));
+  const [a, b] = [l.points[i], l.points[Math.min(l.points.length - 1, i + 1)]];
+  const far = Math.min(l.length, (i + 1) * STEP) - i * STEP;
+  const t = far > 0 ? Math.min(1, (d - i * STEP) / far) : 0;
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
 /** The lines that are none of these two's own. */
 const othersOf = (scene: GridScene, ends: readonly string[]): GridLine[] => scene.lines.filter(l => !joins(l, ends));
 
@@ -88,13 +97,15 @@ export function headSpot(scene: GridScene, line: GridLine | undefined, to: strin
   const far = (d: number): number => { const q = line.at(d); return Math.hypot(q.x - (s.left + s.right) / 2, q.y - (s.top + s.bottom) / 2); };
   // A line may be drawn from either end: `from` runs back from the end at the square.
   const last = far(line.length) <= far(0);
+  // Exact where it stands, since a head a little askew is seen; the way there needs no more than the points read.
   const from = (d: number): Pt => line.at(last ? line.length - d : d);
-  const boxAt = (d: number): Box => around(from(d), { w: HEAD, h: HEAD });
+  const boxAt = (d: number): Box => around(along(line, last ? line.length - d : d), { w: HEAD, h: HEAD });
   let d = 0;
-  while (d < line.length * 0.6 && solid.some(b => meets(b, boxAt(d)))) d += 1;
+  let box = boxAt(d);
+  while (d < line.length * 0.6 && solid.some(b => meets(b, box))) box = boxAt(++d);
   const p = from(d);
   const back = from(Math.min(line.length, d + 4));
-  return { x: p.x, y: p.y, angle: Math.atan2(p.y - back.y, p.x - back.x), box: boxAt(d) };
+  return { x: p.x, y: p.y, angle: Math.atan2(p.y - back.y, p.x - back.x), box: around(p, { w: HEAD, h: HEAD }) };
 }
 
 /** Where a word that is asked for stands: always somewhere, the first of the spots that cover least. `taken`: words and heads that stand already. */
@@ -183,7 +194,7 @@ export function restSpot(scene: GridScene, line: GridLine, size: Size, taken: re
   const half = line.length / 2;
   for (let off = 0; off <= half; off += STEP / 2) {
     for (const d of off === 0 ? [half] : [half - off, half + off]) {
-      const p = line.at(d);
+      const p = along(line, d);
       const boxes = rowsAt(p, size);
       if (!boxes.every(fits)) continue;
       const over = boxes.flatMap(b => scene.squares.filter(s => meets(s, inkOf(b))).map(s => Math.min(b.right, s.right) - Math.max(b.left, s.left)));
@@ -238,11 +249,12 @@ export function restWords(scene: GridScene, items: readonly RestItem[], small: b
   // A short line has one place for its word, and a long one many: the short ones choose first.
   const inOrder = items.map(it => ({ it, lines: own(it) })).filter(x => x.lines.length > 0).sort((a, b) => a.lines[0].length - b.lines[0].length);
   for (const { it, lines } of inOrder) {
+    const heads = lines.map(line => (it.to === null ? null : headSpot(scene, line, it.to)));
     const place = (): Rest | null => {
       let n = 0;
       for (const size of it.sizes()) {
-        for (const line of lines) {
-          const head = it.to === null ? null : headSpot(scene, line, it.to);
+        for (const [i, line] of lines.entries()) {
+          const head = heads[i];
           // The head comes with its word, so a head with no place of its own is no place for the word.
           if (it.to !== null && (!head || taken.some(b => meets(b, head.box)))) continue;
           const spot = restSpot(scene, line, size, taken, head, small);

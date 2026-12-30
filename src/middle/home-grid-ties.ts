@@ -168,8 +168,9 @@ export function tieWords(host: HTMLElement): TieWords {
     if (!scene) return false;
     t.wholes ??= WIDTHS.flatMap(width => { const shape = { text: t.whole, width }; const size = measured(t, shape); return size ? [{ shape, size }] : []; });
     const own = scene.lines.filter(l => t.ends.every(id => l.ends.includes(id)));
-    for (const asked of [false, true]) for (const { shape, size } of t.wholes) for (const line of own) {
-      const head = t.head ? headSpot(scene, line, t.head.dataset.tieTo!) : null;
+    const heads = own.map(line => (t.head ? headSpot(scene!, line, t.head.dataset.tieTo!) : null));
+    for (const asked of [false, true]) for (const { shape, size } of t.wholes) for (const [i, line] of own.entries()) {
+      const head = heads[i];
       const spot = restSpot(scene, line, size, taken, head, true, asked);
       if (!spot || (t.head && !head)) continue;
       shapeWord(t.word, t.whole, shape);
