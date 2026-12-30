@@ -19,7 +19,7 @@ import { act, holdActs, type StrandPanelOptions } from './home-strand-acts';
 import { buildEditCard } from './home-strand-card';
 import { buildStrandLine } from './home-strand-room';
 import {
-  askSlot, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, putSecondAway, startWith, topFor, type StrandContext,
+  askSlot, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, putSecondAway, startOf, startWith, topFor, type StrandContext,
 } from './home-strand-model';
 import { firstIds, heldFirst, isKeeper, runThree } from './home-three-acts';
 import { buildThreeCard } from './home-three-card';
@@ -33,7 +33,7 @@ const isThreeSlot = (s: string | null): s is ThreeSlot => s === 'opener' || s ==
 /** The slot asked now: the start chosen while nothing is there, else what the strand still lacks. */
 export function askedNow(c: StrandContext): ThreeSlot | null {
   const forced = forcedSlot(c.worldId);
-  const start = strandBegun(c.strand) ? null : memory.threeStart.get(c.worldId) ?? null;
+  const start = strandBegun(c.strand) ? null : startOf(c.worldId) ?? 'opener';
   return askedThree(c.strand, s => isSkipped(c.worldId, s), start ?? (isThreeSlot(forced) ? forced : null));
 }
 

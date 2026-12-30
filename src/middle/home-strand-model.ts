@@ -175,7 +175,7 @@ export const memory = {
   second: new Map<string, SecondDraft>(),
   /** The world whose other Characters are all listed in the Character's box. */
   peopleAll: null as string | null,
-  /** The start chosen in a world whose strand is still empty. */
+  /** The start open in a world whose strand is still empty; no entry: none is (`startOf`). */
   threeStart: new Map<string, ThreeSlot>(),
   /** What stands on top of a three, for this visit to Home. */
   threeTop: null as { worldId: string; slot: ThreeSlot } | null,
@@ -265,6 +265,25 @@ export function putSecondAway(worldId: string): void {
   if (secondOf(worldId).open) keepSecond(worldId, { open: false });
 }
 
+/** The start open while the strand is empty. Null: nobody chose one yet, a state of its own and never read as one of the three. */
+export const startOf = (worldId: string): ThreeSlot | null => memory.threeStart.get(worldId) ?? null;
+
+/** Open one start; what was typed on another stays there. */
+export function openStart(worldId: string, slot: ThreeSlot): void {
+  memory.threeStart.set(worldId, slot);
+}
+
+/** None is open: before anybody chose, after the card was closed, and once the strand holds something. */
+export function closeStart(worldId: string): void {
+  memory.threeStart.delete(worldId);
+}
+
+/** Does the slot's card hold anything somebody typed or picked? */
+export function holdsDraft(worldId: string, slot: ThreeSlot): boolean {
+  const d = threeDraftOf(worldId, slot);
+  return d.pick !== null || d.values.name.trim() !== '' || d.values.text.trim() !== '';
+}
+
 /**
  * Start with another of the three: the name and the text come along, the rest waits on its own card. A card
  * that holds a name or a text of its own keeps it, and what would have come along stays where it was typed.
@@ -305,6 +324,8 @@ export function askSlot(worldId: string, slot: AnySlot): void {
   putSecondAway(worldId);
   memory.skips.get(worldId)?.delete(slot);
   memory.forced = { worldId, slot };
+  // In a world with nothing in its strand yet that is its start; one that has begun lets go of it at its next draw.
+  if (slot === 'opener' || slot === 'character' || slot === 'location') openStart(worldId, slot);
 }
 
 export function forcedSlot(worldId: string): AnySlot | null {
