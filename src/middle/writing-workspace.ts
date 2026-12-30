@@ -56,7 +56,7 @@ import { capitalise, nameOrUnnamed } from '../core/type-words';
 import { savedWords } from '../core/saved-words';
 import { sameText } from '../core/same-text';
 import { dropMine, isOwn, isShown, keepMine, putStory, sceneRecord, storeRecord, type SceneRecord } from '../core/scene-record';
-import { MEANWHILE, sceneNotices } from './writing-theirs';
+import { choiceLine, sceneNotices } from './writing-theirs';
 import { sayQuietly } from '../ui/say-quietly';
 import { pressHeld } from '../ui/press';
 import { serializeDocToMarkdown } from './writing-workspace-markdown';
@@ -132,8 +132,11 @@ const CORNER_HEIGHT = 48;
 
 /** What a person reads once the editor was drawn from somebody else's text. */
 const SHOWN_ANEW = 'This scene was changed elsewhere. You see the new text.';
+const NOT_COMPILED_YET = 'This scene could not be saved just now, so it stays open here. Compiled opens once it is saved.';
 /** How long after a scene was left its waiting text is spoken of. */
 const LEFT_MS = 200;
+/** The prose is low, in pixels: a phone with its keyboard up and a text unfolded over it. */
+const LOW_BODY = 200;
 /** How soon a new text that waits for a hand to be free is tried again. */
 const BUSY_MS = 300;
 
@@ -236,7 +239,8 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
       if (mode === 'compiled' && opening?.rec.given.length) { toastManager.info('A text of yours stands here to be copied. Compiled opens once you have left the scene.'); return; }
       viewModeByNarrative.set(el.id, mode);
       heldModes.delete(el.id);
-      void openScene(el.id);
+      // Stayed for a text that could not be saved: said, whether it failed before the press or in it.
+      void openScene(el.id).then(() => { if (mode === 'compiled' && mountedForId === el.id && opening?.rec.mine) toastManager.info(NOT_COMPILED_YET); });
     },
     onFind: () => openFind('find'),
   });
@@ -647,8 +651,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     const markdown = editorHandle.getMarkdown();
     if (sameText(now.story, markdown)) { rec.stands = now.story; rec.read = markdown; at.kept = true; dropMine(rec); return; }
     if (at.unsaved) {
-      // A text this session wrote by another road is mine to write over.
-      if (!isOwn(rec, now.story)) meet(at, now);
+      meet(at, now);
       return;
     }
     if (handBusy()) {
@@ -678,7 +681,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     at.saved = false;
     wordCount.updateSaved();
     drawNotices();
-    sayQuietly(MEANWHILE);
+    sayQuietly(choiceLine(at.rec));
     void readListBack();
   }
 
@@ -692,7 +695,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     const now = await readFile(at.rec);
     if (!now) return 'The file of this scene could not be read just now, so nothing was split. Try again in a moment.';
     return !at.rec.theirs && isShown(at.rec, now.story) ? null
-      : 'Somebody changed this scene meanwhile, so nothing was split. Close this and look at their text first.';
+      : 'This scene changed meanwhile, so nothing was split. Close this and look at the other text first.';
   }
 
   /** The press took itself away: a keyboard goes back to the prose. */
@@ -778,12 +781,27 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     });
   }
 
-  /** `change` moves the prose's top: the lines stay where they are on the screen. */
+  /** `change` moves the prose's top: the lines stay where they are on the screen, and the caret's line in sight. */
   function keepLines(change: () => void): void {
     const body = root.querySelector<HTMLElement>('.atlas-writing-workspace-body');
     const was = body?.getBoundingClientRect().top ?? 0;
+    const inSight = (c: { top: number; bottom: number } | null, b: DOMRect): boolean => !!c && c.top >= b.top - 1 && c.bottom <= b.bottom + 1;
+    const seen = !!body && inSight(caretLine(), body.getBoundingClientRect());
     change();
-    if (body) body.scrollTop += body.getBoundingClientRect().top - was;
+    if (!body) return;
+    body.scrollTop += body.getBoundingClientRect().top - was;
+    const [now, caret] = [body.getBoundingClientRect(), caretLine()];
+    // Little is left on a low screen: two lines over the caret's stand there too, for who writes on.
+    if (!seen || !caret || (now.height >= LOW_BODY && inSight(caret, now))) return;
+    const over = 2 * parseFloat(getComputedStyle(editorHandle!.editor.view.dom).lineHeight) || 0;
+    if (caret.top - over < now.top) body.scrollTop -= now.top - (caret.top - over);
+    else if (caret.bottom > now.bottom) body.scrollTop += caret.bottom - now.bottom;
+  }
+
+  /** Where the caret's line stands on the screen, where the page has a layout. */
+  function caretLine(): { top: number; bottom: number } | null {
+    const view = editorHandle?.editor.view;
+    try { return view ? view.coordsAtPos(view.state.selection.head) : null; } catch { return null; }
   }
 
   /**
@@ -866,7 +884,6 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
         return;
       }
       // What the folder holds is this text, and a later save says the rest for itself.
-      rec.stands = snap.markdown;
       rec.read = snap.markdown;
       at.kept = true;
       const latest = latestSave.get(rec.id) === seq;
@@ -1091,6 +1108,8 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
       rec.open++;
       opening = { rec, name: nameOrUnnamed(el), wrote: false, kept: false, unsaved: false, asking: false, waiting: null, line: null, saved: false, heard: false, owed: false };
       rec.stands = el.story;
+      // One that may have reached the file unanswered matters to the text of mine that was typed on it alone.
+      if (!rec.mine && rec.running === 0) rec.handed = [];
       rec.theirs = null;
       // A reload after an outside `story` edit skips the stale rich-text copy.
       const initialJson = opts.preferStory ? null : parseRichtextJson(el.atlas_richtext_json);
@@ -1209,7 +1228,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     if (opening?.unsaved && editorHandle) {
       const { rec } = opening;
       // Typed over the text that stands there still, and only its save failed: it is saved now. Else the person chooses.
-      if (sameText(el.story, rec.base) || isOwn(rec, el.story)) scheduleSave({ markdown: editorHandle.getMarkdown(), json: editorHandle.getJson() });
+      if (sameText(el.story, rec.base) || rec.handed.some(t => sameText(el.story, t))) scheduleSave({ markdown: editorHandle.getMarkdown(), json: editorHandle.getJson() });
       else meet(opening, el, rec.base);
     } else drawNotices();
 

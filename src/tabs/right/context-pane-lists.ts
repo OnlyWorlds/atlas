@@ -546,7 +546,7 @@ async function linkNamed(narrativeId: string, elementId: string, row: HTMLElemen
   try {
     const { bulkLinkNarratives } = await import('../../middle/writing-bulk-link');
     const { count, left } = await bulkLinkNarratives([narrativeId], 'link', elementId);
-    if (left > 0) toastManager.info('Somebody changed this narrative meanwhile, so nothing was linked. Try again.');
+    if (left > 0) toastManager.info('This narrative changed meanwhile, so nothing was linked. Try again.');
     if (count > 0) row.remove();
   } catch (err) {
     console.error('[context-lists] link named failed', err);

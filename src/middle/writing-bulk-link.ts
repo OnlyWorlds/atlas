@@ -77,7 +77,7 @@ const readNow = (folder: FolderStore, id: string): Promise<Element | null> => fo
 
 /** Its story written in both halves, while its file still says what was read. */
 const writeOver = (folder: FolderStore, id: string, read: string, patch: Partial<Element>): Promise<boolean> =>
-  writeStoryOver(folder, getState().active?.worldId ?? '', id, [read], patch);
+  writeStoryOver(folder, getState().active?.worldId ?? '', id, read, patch);
 
 /**
  * `only` (#24, "Named in the text" under Potentials): link that one element's

@@ -9754,7 +9754,8 @@ svg .atlas-zone-ink.atlas-zone-hovered {
 }
 
 /* What the room says of the text itself (1.152.1), between its bar and the prose, in the prose's column. */
-.atlas-writing-notices { flex-shrink: 0; max-height: 62%; overflow-y: auto; }
+/* What is left below it holds four lines at the least, a phone's keyboard up. */
+.atlas-writing-notices { flex-shrink: 0; max-height: min(62%, calc(100% - 230px)); overflow-y: auto; }
 .atlas-writing-notice {
   flex-shrink: 0;
   box-sizing: border-box;

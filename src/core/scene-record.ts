@@ -4,9 +4,9 @@
  * draws about it is read from here; a redraw, a remount, another view or a newer version from elsewhere asks it and
  * never clears it.
  *
- *   - **Whose text**: the folder's is somebody else's only if it is neither what the editor was opened with (`stands`),
- *     nor the last text this session put there (`own`), nor one being written now (`handed`). `putStory` asks inside
- *     the element's lock, and writes nothing over somebody else's.
+ *   - **What may be written over**: only the text mine was made from, which the editor was drawn from or saved (`stands`),
+ *     or one it is saving now (`handed`). `putStory` asks inside the element's lock. The last text this session wrote
+ *     there (`own`) is no leave to write over it: it chooses the words alone, whose the other text is.
  *   - **Mine** (`mine`): a text no save has put in the folder. With `theirs` the person chooses between the two;
  *     without, its save failed, and `base` is the text it was typed over: while that still stands the next opening
  *     saves it, and with another it asks.
@@ -118,51 +118,68 @@ export const isOwn = (rec: SceneRecord, text: unknown): boolean => rec.own !== n
 export const isShown = (rec: SceneRecord, text: unknown): boolean => sameText(text, rec.stands) || rec.handed.some(t => sameText(text, t));
 
 /**
- * Write a scene's story, unless somebody else's text stands there: that comes back, and nothing is written. Null
- * once it is written. Gone or refused, the store's own error.
+ * Write a scene's story, made from the text the editor was drawn from or one it is saving, and over no other: that
+ * comes back, and nothing is written. Null once it is written. Gone or refused, the store's own error.
+ *
+ * `drawn` false: the editor goes on showing another text than this one (a split's first half).
  */
-export async function putStory(folder: FolderStore, rec: SceneRecord, story: string, patch: Partial<Element>): Promise<Element | null> {
+export async function putStory(folder: FolderStore, rec: SceneRecord, story: string, patch: Partial<Element>, drawn = true): Promise<Element | null> {
   let theirs: Element | null = null;
-  let ran = false;
+  let [ran, handed, doubt] = [false, false, false];
+  const ownBefore = rec.own;
   rec.running++;
   try {
-    await folder.updateElementWith(rec.id, now => {
-      ran = true;
-      if (!isShown(rec, now.story) && !isOwn(rec, now.story) && !sameText(now.story, story)) { theirs = now; return null; }
-      rec.handed.push(story);
-      // Mine from here on: a write can reach the file and still be answered with an error.
-      rec.own = story;
-      return patch;
-    });
-    if (!ran) await folder.updateElement(rec.id, patch);
+    try {
+      await folder.updateElementWith(rec.id, now => {
+        ran = true;
+        if (!isShown(rec, now.story) && !sameText(now.story, story)) { theirs = now; return null; }
+        handed = true;
+        rec.handed.push(story);
+        rec.own = story;
+        return patch;
+      });
+      if (!ran) await folder.updateElement(rec.id, patch);
+    } catch (err) {
+      if (!handed) throw err;
+      // It can have reached the file all the same: the file says. Where it can't be read, it may yet be this text.
+      let now: Element | null = null;
+      try { now = await folder.updateElementWith(rec.id, () => null); } catch { doubt = true; }
+      if (!now || !sameText(now.story, story)) {
+        if (!doubt && rec.own === story) rec.own = ownBefore;
+        throw err;
+      }
+    }
+    if (!theirs && drawn) {
+      rec.stands = story;
+      if (rec.running === 1) rec.handed = [];
+    }
     return theirs;
   } finally {
     rec.running--;
     const i = rec.handed.indexOf(story);
-    if (i >= 0) rec.handed.splice(i, 1);
+    if (i >= 0 && !doubt) rec.handed.splice(i, 1);
   }
 }
 
 /**
  * The other roads that write a story (a Narrative's own page, links over many narratives): inside the element's lock,
- * and only over one of the texts the new one was made `from`, or this session's own. False where another stands there,
- * and nothing is written.
+ * and only over the text the new one was made `from`. False where another stands there, and nothing is written.
  *
- * What is written is this session's own only where the text it was made from was, and no text of mine waits or is on
- * its way: a link put into somebody else's text leaves it theirs, and what waits still asks. One that waited and was in
- * the file after all goes on in what is written.
+ * Whose words it is afterwards: `typed` on its page, this session's; a link put into somebody else's text leaves it
+ * theirs. A text of mine that waited and was in the file after all goes on in what is written.
  */
-export async function writeStoryOver(folder: FolderStore, worldId: string, id: string, from: readonly unknown[], patch: Partial<Element>): Promise<boolean> {
+export async function writeStoryOver(folder: FolderStore, worldId: string, id: string, from: unknown, patch: Partial<Element>, typed = false): Promise<boolean> {
   const rec = records.get(keyOf(worldId, id));
   let may: boolean | null = null;
   await folder.updateElementWith(id, now => {
-    may = from.some(t => sameText(now.story, t)) || sameText(now.story, patch.story) || (!!rec && isOwn(rec, now.story));
-    if (may && rec) {
-      const mine = isOwn(rec, now.story) || isShown(rec, now.story);
+    may = sameText(now.story, from) || sameText(now.story, patch.story);
+    if (!may) return null;
+    if (rec) {
+      const mine = typed || isOwn(rec, now.story) || (rec.mine ? sameText(now.story, rec.base) : isShown(rec, now.story));
       if (rec.mine && sameText(now.story, rec.mine.markdown)) dropMine(rec);
-      if (mine && !rec.mine && rec.running === 0) rec.own = typeof patch.story === 'string' ? patch.story : '';
+      if (mine) rec.own = typeof patch.story === 'string' ? patch.story : '';
     }
-    return may ? patch : null;
+    return patch;
   });
   // Gone, or not to be written: the store's own refusal.
   if (may === null) await folder.updateElement(id, patch);

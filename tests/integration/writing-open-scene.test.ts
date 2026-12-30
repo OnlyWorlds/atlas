@@ -401,7 +401,7 @@ describe('the choice, with something unsaved', () => {
     act('theirs-keep').click();
     await pass(20);
     expect([editor().getText(), block(), await inFolder(), waitingFor(W, S)]).toEqual(['The ferry sank.', null, 'The ferry sank.', null]);
-    expect(mine()!.firstElementChild!.textContent).toBe('You see their text. Yours stands here to be copied, and goes when you leave the scene.');
+    expect(mine()!.firstElementChild!.textContent).toBe('Your text stands here to be copied, and goes when you leave the scene.');
     // Nothing goes on the clipboard unasked.
     expect(copied).toEqual([]);
     const text = mine()!.querySelector<HTMLElement>('.atlas-writing-notice-text')!;
@@ -648,7 +648,7 @@ describe('two texts, and what else can happen to the scene', () => {
       document.querySelector<HTMLButtonElement>('.atlas-modal-overlay [data-role="confirm"]')!.click();
       await pass(50);
       expect([await inFolder(), (await folder.listElements()).length, name.isConnected, name.value]).toEqual(['The ferry never left.', before, true, 'The second half']);
-      expect(document.querySelector('.atlas-modal-overlay [data-role="error"]')!.textContent).toBe('Somebody changed this scene meanwhile, so nothing was split. Close this and look at their text first.');
+      expect(document.querySelector('.atlas-modal-overlay [data-role="error"]')!.textContent).toBe('This scene changed meanwhile, so nothing was split. Close this and look at the other text first.');
     });
   }
 
@@ -796,7 +796,8 @@ describe('two texts, and what else can happen to the scene', () => {
     late();
     type(' Late.');
     await pause();
-    expect(await inFolder()).toBe('The ferry left. Late.');
+    // The file says that it landed: so it did.
+    expect([await inFolder(), saved(), said]).toEqual(['The ferry left. Late.', 'Saved', []]);
     type(' On.');
     await pause();
     expect([await inFolder(), block()]).toEqual(['The ferry left. Late. On.', null]);
@@ -822,6 +823,100 @@ describe('two texts, and what else can happen to the scene', () => {
     await again();
     await pause();
     expect([await inFolder(), editor().getText(), block(), waitingFor(W, S)]).toEqual(['The ferry left. Late, as ever.', 'The ferry left. Late, as ever.', null, null]);
+  });
+
+  it('my own link, then the scene opened: it is drawn from it, and nothing is said', async () => {
+    const M = '0192a000-0000-7000-8000-000000000f0b';
+    await folder.createElementVerbatim('character' as never, { id: M, type: 'character', name: 'Marit' } as never);
+    await pulled('Marit left.');
+    await pass(20);
+    unmount();
+    await pass(300);
+    const real = folder.updateElementWith.bind(folder);
+    vi.spyOn(folder, 'updateElementWith').mockImplementation(async (id, m) => { await new Promise(r => setTimeout(r, 300)); return real(id, m); });
+    const linked = bulkLinkNarratives([S], 'link');
+    await pass(400);
+    // Opened between the reading and the write.
+    await again();
+    await pass(1500);
+    expect([(await linked).count, editor().getHTML().includes(M), notice(), block()]).toEqual([1, true, null, null]);
+  });
+
+  it('a link under way never lands on what I have written since', async () => {
+    const M = '0192a000-0000-7000-8000-000000000f0b';
+    await folder.createElementVerbatim('character' as never, { id: M, type: 'character', name: 'Marit' } as never);
+    await pulled('Marit left.');
+    await pass(20);
+    unmount();
+    await pass(300);
+    const real = folder.updateElementWith.bind(folder);
+    let calls = 0;
+    vi.spyOn(folder, 'updateElementWith').mockImplementation(async (id, m) => { if (++calls === 2) await new Promise(r => setTimeout(r, 600)); return real(id, m); });
+    const linked = bulkLinkNarratives([S], 'link');
+    await pass(20);
+    await again();
+    type(' A new sentence.');
+    await pause();
+    await pass(1500);
+    expect([await linked, await inFolder(), editor().getText()]).toEqual([{ changed: 0, count: 0, left: 1 }, 'Marit left. A new sentence.', 'Marit left. A new sentence.']);
+  });
+
+  it('an old Retry now of the element\'s page never lands on what the room has written since', async () => {
+    unmount();
+    await pass(300);
+    const refuse = vi.spyOn(folder, 'updateElementWith').mockRejectedValue(new Error('disk full'));
+    await persistFieldPatch((await folder.getElement(S))!, 'story', 'From its page.').catch(() => {});
+    refuse.mockRestore();
+    const retry = vi.mocked(toastManager.show).mock.calls.flatMap(c => c[3]?.actions ?? []).filter(a => /again|retry/i.test(a.label)).pop()!;
+    await again();
+    type(' An hour of text.');
+    await pause();
+    void retry.run();
+    await pass(300);
+    expect([await inFolder(), said[said.length - 1]]).toEqual(['The ferry left. An hour of text.', 'This story changed meanwhile, so what you typed was not saved. You see the text that stands there now.']);
+  });
+
+  it('an earlier text of mine put back while I write on theirs is asked about, and called mine', async () => {
+    type(' Mine.');
+    await pause();
+    await list();
+    await folder.updateElement(S, { story: 'Theirs.' } as never);
+    await list();
+    await pass(20);
+    type(' On.');
+    await folder.updateElement(S, { story: 'The ferry left. Mine.' } as never);
+    await pause();
+    expect([await inFolder(), editor().getText()]).toEqual(['The ferry left. Mine.', 'Theirs. On.']);
+    expect(block()!.firstElementChild!.textContent).toBe('Another text of yours stands in this scene. This one is not saved yet.');
+    expect([...block()!.querySelectorAll('button')].map(b => b.textContent)).toEqual(['See the other', 'Keep the other', 'Save this one']);
+  });
+
+  it('a save that failed, the file unread since, is my own text still: the next letter is saved', async () => {
+    const real = folder.updateElementWith.bind(folder);
+    const away = vi.spyOn(folder, 'updateElementWith').mockImplementation(async (id, m) => { await real(id, m); throw new Error('the disk went away'); });
+    type(' Late.');
+    await pause();
+    away.mockRestore();
+    type(' On.');
+    await pause();
+    expect([await inFolder(), block(), saved()]).toEqual(['The ferry left. Late. On.', null, 'Saved']);
+  });
+
+  it('Compiled says why it does not open while saves fail, pressed before the save or after it', async () => {
+    await asChapter();
+    unmount();
+    await again();
+    view('this-level').click();
+    await pass(20);
+    vi.spyOn(folder, 'updateElementWith').mockRejectedValue(new Error('disk full'));
+    for (const how of ['before', 'after']) {
+      type(' Late.');
+      if (how === 'after') await pause();
+      said = [];
+      view('compiled').click();
+      await pass(20);
+      expect([compiled(), said.filter(m => m.startsWith('This scene could not'))], how).toEqual([null, ['This scene could not be saved just now, so it stays open here. Compiled opens once it is saved.']]);
+    }
   });
 
   it('Retry now pressed after Keep theirs writes nothing over them', async () => {
@@ -910,8 +1005,7 @@ describe('the other roads that write a story', () => {
     const told = vi.spyOn(toastManager, 'show').mockImplementation(() => {});
     const opened = (await folder.getElement(S))!;
     await persistFieldPatch(opened, 'story', 'From its page.');
-    // The same field again, from the same opened element: the text there is this session's own.
-    await persistFieldPatch(opened, 'story', 'From its page, twice.');
+    await persistFieldPatch((await folder.getElement(S))!, 'story', 'From its page, twice.');
     expect([await inFolder(), told.mock.calls.length]).toEqual(['From its page, twice.', 0]);
     // The scene that stands open beside it shows it, and calls it nobody else's.
     await pass(20);
@@ -919,6 +1013,6 @@ describe('the other roads that write a story', () => {
     await folder.updateElement(S, { story: 'Theirs.' } as never);
     await persistFieldPatch(opened, 'story', 'Mine.');
     expect(await inFolder()).toBe('Theirs.');
-    expect([told.mock.calls[0][0], told.mock.calls[0][3]!.actions!.map(a => a.label)]).toEqual(['Somebody changed this story meanwhile, so yours was not saved. You see their text.', ['Copy my text']]);
+    expect([told.mock.calls[0][0], told.mock.calls[0][3]!.actions!.map(a => a.label)]).toEqual(['This story changed meanwhile, so what you typed was not saved. You see the text that stands there now.', ['Copy my text']]);
   });
 });

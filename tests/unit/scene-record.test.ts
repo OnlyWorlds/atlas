@@ -65,7 +65,7 @@ describe('a scene\'s record', () => {
 });
 
 describe('putStory', () => {
-  it('writes over what was shown and over this session\'s own, and hands back anybody else\'s', async () => {
+  it('writes over what the editor was drawn from or saved, and hands back any other, this session\'s own too', async () => {
     const folder = new MockFolderStore();
     await folder.open(null);
     await folder.createElementVerbatim('narrative' as never, { id: S, type: 'narrative', name: 'N', story: 'A' } as never);
@@ -73,8 +73,8 @@ describe('putStory', () => {
     const rec = sceneRecord('w', S);
     rec.stands = 'A';
     expect(await putStory(folder, rec, 'B', { story: 'B' })).toBeNull();
-    // Shown still as A, and B is my own.
-    expect(await putStory(folder, rec, 'C', { story: 'C' })).toBeNull();
+    expect([rec.stands, await putStory(folder, rec, 'C', { story: 'C' }, false), rec.stands]).toEqual(['B', null, 'B']);
+    expect([(await putStory(folder, rec, 'D', { story: 'D' }))!.story, isOwn(rec, 'C')]).toEqual(['C', true]);
     await folder.updateElement(S, { story: 'Theirs' });
     expect([(await putStory(folder, rec, 'D', { story: 'D' }))!.story, await story(), rec.running, rec.handed]).toEqual(['Theirs', 'Theirs', 0, []]);
     await expect(putStory(folder, sceneRecord('w', S2), 'E', { story: 'E' })).rejects.toThrow();
@@ -88,17 +88,17 @@ describe('writeStoryOver', () => {
     await folder.open(null);
     await folder.createElementVerbatim('narrative' as never, { id: S, type: 'narrative', name: 'N', story: 'A' } as never);
     const story = async () => (await folder.getElement(S))!.story;
-    expect([await writeStoryOver(folder, 'w', S, ['Other'], { story: 'x' }), await story()]).toEqual([false, 'A']);
-    expect([await writeStoryOver(folder, 'w', S, ['Other', 'A'], { story: 'B' }), await story()]).toEqual([true, 'B']);
+    expect([await writeStoryOver(folder, 'w', S, 'Other', { story: 'x' }), await story()]).toEqual([false, 'A']);
+    expect([await writeStoryOver(folder, 'w', S, 'A', { story: 'B' }), await story()]).toEqual([true, 'B']);
     const rec = sceneRecord('w', S);
     rec.stands = 'B';
-    expect([await writeStoryOver(folder, 'w', S, ['B'], { story: 'C' }), isOwn(rec, 'C')]).toEqual([true, true]);
+    expect([await writeStoryOver(folder, 'w', S, 'B', { story: 'C' }), isOwn(rec, 'C')]).toEqual([true, true]);
     // Mine waits over B, the editor was drawn beside theirs since: a link in theirs is still theirs.
     keepMine(Object.assign(rec, { stands: 'B' }), { markdown: 'Mine', json: null });
     rec.stands = 'Theirs';
     await folder.updateElement(S, { story: 'Theirs' });
-    expect([await writeStoryOver(folder, 'w', S, ['Theirs'], { story: 'Theirs, linked' }), isOwn(rec, 'Theirs, linked')]).toEqual([true, false]);
-    await expect(writeStoryOver(folder, 'w', S2, [''], { story: 'x' })).rejects.toThrow();
+    expect([await writeStoryOver(folder, 'w', S, 'Theirs', { story: 'Theirs, linked' }), isOwn(rec, 'Theirs, linked')]).toEqual([true, false]);
+    await expect(writeStoryOver(folder, 'w', S2, '', { story: 'x' })).rejects.toThrow();
   });
 });
 

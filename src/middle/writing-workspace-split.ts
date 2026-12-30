@@ -207,12 +207,12 @@ async function performSplit(args: PerformSplitArgs): Promise<void> {
   // the original again, and this write would replace that text.
   let truncated = true;
   try {
-    // Somebody else's text come in this very moment is left whole: then the moved text stands in both.
+    // Another text come in this very moment is left whole: then the moved text stands in both.
     const theirs = await putStory(folder, sceneRecord(args.worldId, args.currentNarrative.id), args.currentBeforeMarkdown, {
       story: args.currentBeforeMarkdown,
       atlas_richtext_json: args.currentBeforeJson,
-    } as Partial<Element>);
-    if (theirs) throw new PlainError('Somebody changed this scene meanwhile.');
+    } as Partial<Element>, false);
+    if (theirs) throw new PlainError('This scene changed meanwhile.');
   } catch (err) {
     truncated = false;
     console.error('[split] truncate current narrative failed', err);

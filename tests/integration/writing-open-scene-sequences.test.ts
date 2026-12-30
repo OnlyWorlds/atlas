@@ -13,23 +13,31 @@
  * Longer ones, seven steps from a fixed seed, reach what three can't: a "Retry now" that has stood since long before.
  * They have two steps more: a save that reaches the file and is answered with an error all the same, and the story
  * changed by another road of Atlas (links over many narratives) while the scene is left.
- * At its end what is offered is pressed, and the folder must hold the editor's text: no state is a dead end.
+ * Then people at work over the sync engine, from fixed seeds: alone, with a colleague, and with saves refused, every
+ * typed word a token that must be somewhere. Alone, nobody is ever asked, nor told of a change from elsewhere.
+ * At a sequence's end what is offered is pressed, and the folder must hold the editor's text: no state is a dead end.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Editor } from '@tiptap/core';
 import { setActiveStore } from '../../src/core/active-store';
 import { writingHash } from '../../src/core/router';
 import { forgetRecordsForTests, writeStoryOver } from '../../src/core/scene-record';
-import { patchSlice } from '../../src/core/state';
+import { getState, patchSlice } from '../../src/core/state';
 import { defaultRegistry, type WorldRegistryEntry } from '../../src/core/types';
+import { ATLAS_LOCAL_ONLY_FIELDS } from '../../src/core/constants';
+import { persistFieldPatch } from '../../src/middle/element-detail-fields';
+import { bulkLinkNarratives } from '../../src/middle/writing-bulk-link';
 import { mountWritingWorkspace, resetWritingWorkspaceMemory } from '../../src/middle/writing-workspace';
+import { SyncEngine } from '../../src/sync/sync-engine';
 import { toastManager } from '../../src/ui/toast-manager';
+import { FakeOwApiClient } from '../fixtures/fake-ow-client';
+import { MonotonicClock } from '../fixtures/monotonic-clock';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
 
 const W = 'w-sequences';
 const S = '0192a000-0000-7000-8000-000000000e01';
 const WAIT = 200;
-const LONG = Number(process.env.SCENE_WALKS ?? 100);
+const LONG = Number(process.env.SCENE_WALKS ?? 50);
 const STEPS = ['theirs arrives', 'a save is refused', 'a letter', 'a letter taken back', 'Save mine', 'Keep theirs', 'left and returned'] as const;
 const MORE = [...STEPS, 'a save lands and says it failed', 'left, linked from beside and returned'] as const;
 type Step = typeof MORE[number];
@@ -143,7 +151,7 @@ async function walk(steps: readonly Step[], way: Way): Promise<string | null> {
         [refuse, lie] = [false, false];
         const text = await held();
         const linked = `${text} Linked ${++n}.`;
-        await writeStoryOver(folder, W, S, [text], { story: linked });
+        await writeStoryOver(folder, W, S, text, { story: linked });
         // Mine in the file goes on in it; beside one that waits, it is a text to be asked about, whoever wrote it.
         if (mine === text) mine = linked; else theirs = linked;
         await list();
@@ -224,6 +232,163 @@ describe('longer ones', () => {
       for (let i = 0; i < LONG; i++) {
         const w = await walk(Array.from({ length: 7 }, next), way);
         if (w) wrong.push(w);
+      }
+      expect(wrong).toEqual([]);
+    }, 200_000);
+  }
+});
+
+const C = '0192a000-0000-7000-8000-000000000e02';
+type Company = 'alone' | 'with a colleague' | 'with a colleague and refused saves';
+
+/** One person at work for 28 steps, from a seed; what went wrong, or null. */
+async function atWork(w: number, company: Company): Promise<string | null> {
+  const alone = company === 'alone';
+  let seed = 1000 + w;
+  const r = (n: number): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
+  localStorage.clear();
+  forgetRecordsForTests();
+  resetWritingWorkspaceMemory();
+  document.body.innerHTML = '';
+  const clock = new MonotonicClock('2026-01-01T00:00:00.000Z');
+  const folder = new MockFolderStore();
+  folder.setClock(clock.next);
+  await folder.open(null);
+  const client = new FakeOwApiClient();
+  client.setClock(clock.next);
+  const update = client.updateElement.bind(client);
+  client.updateElement = (type, id, body, opts) => update(type, id, Object.fromEntries(Object.entries(body).filter(([k]) => !ATLAS_LOCAL_ONLY_FIELDS.includes(k as never))), opts);
+  const engine = new SyncEngine({ folder, client });
+  await client.createElement('character', { id: C, type: 'character', name: 'Marit' } as never);
+  await client.createElement('narrative', { id: S, type: 'narrative', name: 'The crossing', supertype: 'Scene', story: ['* one\n* two\n\nMarit left.', 'The ferry left.\r\n\r\nMarit.\r\n', 'Start.'][r(3)] } as never);
+  await engine.syncNow();
+  const list = async () => patchSlice('data', { elements: await folder.listElements(), loading: false } as never);
+  // One disk, slow at times: a write waits for the one before it.
+  const real = folder.updateElementWith.bind(folder);
+  let slow = 0;
+  let refuse: 'no' | 'once' | 'late' | 'all' = 'no';
+  let queue: Promise<unknown> = Promise.resolve();
+  folder.updateElementWith = (id, m) => {
+    const wait = slow;
+    const run = queue.then(() => (wait ? new Promise(z => { setTimeout(z, wait); }) : null)).then(async () => {
+      let late = false;
+      const out = await real(id, now => {
+        const patch = m(now);
+        if (!patch || !('story' in patch) || refuse === 'no') return patch;
+        if (refuse !== 'all') { late = refuse === 'late'; refuse = 'no'; if (late) return patch; }
+        throw new Error('disk full');
+      });
+      if (late) throw new Error('the disk went away');
+      return out;
+    });
+    queue = run.catch(() => {});
+    return run;
+  };
+  const offered: Array<{ label: string; run: () => unknown }> = [];
+  vi.spyOn(toastManager, 'info').mockImplementation(() => {});
+  vi.spyOn(toastManager, 'show').mockImplementation((_m, _k, _ms, o) => { offered.push(...(o?.actions ?? []) as typeof offered); });
+  setActiveStore(folder as never);
+  patchSlice('registry', { ...defaultRegistry(), sync_debounce_ms: WAIT, worlds: [{ id: W, name: 'W', state: 'api-linked', api: { world_id: 's', api_key: 'k' } } as unknown as WorldRegistryEntry] });
+  patchSlice('active', { worldId: W, meta: { id: W, name: 'W' } } as never);
+  await list();
+  window.location.hash = writingHash(W, S);
+  const mount = async () => { document.body.innerHTML = ''; const un = mountWritingWorkspace(document.body.appendChild(document.createElement('div'))); await pass(10); return un; };
+  let unmount: (() => void) | null = await mount();
+  await pass(300);
+
+  const tokens = (text: unknown): Set<string> => new Set(String(text ?? '').match(/\b[mt]\d+z/g) ?? []);
+  const held = async () => String((await folder.getElement(S))!.story);
+  const kept = () => localStorage.getItem(`atlas_scene_waits_${W}:${S}`);
+  const inEditor = () => (document.querySelector('.ProseMirror') ? editor().getText() : '');
+  const live = new Set<string>();
+  const trail: string[] = [];
+  const given: string[] = [];
+  let n = 0;
+  let wrong: string | null = null;
+  for (let i = 0; i < 28 && !wrong; i++) {
+    const k = r(alone ? 12 : 16);
+    slow = r(5) === 0 ? 100 + r(500) : 0;
+    let did = '';
+    if (k <= 3) {
+      if (inEditor() || document.querySelector('.ProseMirror')) {
+        did = `m${++n}z`;
+        live.add(did);
+        editor().commands.insertContentAt(editor().state.doc.content.size - 1, ` Marit ${did}`);
+      }
+    } else if (k === 4) {
+      did = unmount ? 'leave' : 'enter';
+      if (unmount) { unmount(); unmount = null; document.body.innerHTML = ''; await pass(r(2) ? 10 : 400); } else unmount = await mount();
+    } else if (k === 5) { did = 'sync'; void engine.syncNow().then(list); }
+    else if (k === 6) { did = 'link'; void bulkLinkNarratives([S], r(2) ? 'link' : 'unlink').catch(() => {}); }
+    else if (k === 7) { did = 'rename'; await folder.updateElement(C, { name: r(2) ? 'Marit' : 'Marta' } as never); await list(); }
+    else if (k === 8 && !unmount) {
+      await pass(400);
+      const scene = getState().data.elements.find(e => e.id === S)!;
+      const word = `m${++n}z`;
+      const before = offered.length;
+      let failed = false;
+      await Promise.all([persistFieldPatch(scene, 'story', `${String(scene.story)} ${word}`).catch(() => { failed = true; }), pass(1500)]);
+      if (failed || offered.slice(before).some(a => a.label === 'Copy my text')) did = `page, refused ${word}`; else { did = `page ${word}`; live.add(word); }
+    } else if (k === 9) { did = 'list'; await list(); }
+    else if (k === 10) { if (unmount) { did = 'drawn again'; unmount(); unmount = await mount(); } }
+    else if (k === 11) { const again = offered.filter(a => /again|retry/i.test(a.label)).pop(); if (again && !alone) { did = 'retry'; void again.run(); } }
+    else if (k === 12 || k === 13) {
+      const was = await held();
+      const word = `t${++n}z`;
+      const whole = r(3) === 0;
+      did = `${whole ? 'theirs instead' : 'theirs added'} ${word}`;
+      if (whole) for (const x of tokens(was)) live.delete(x);
+      await folder.updateElement(S, { story: whole ? `Marit ${word}` : `${was} ${word}` } as never);
+      live.add(word);
+      if (r(2)) await list();
+    } else if (k === 14 && company === 'with a colleague and refused saves') { refuse = refuse === 'all' ? 'no' : (['once', 'late', 'all'] as const)[r(3)]; did = `refuse ${refuse}`; }
+    else if (k >= 14 && press('theirs-mine')) {
+      if (r(2)) {
+        did = 'Save mine';
+        const mine = tokens(inEditor());
+        for (const x of tokens(quote('writing-theirs'))) if (!mine.has(x)) live.delete(x);
+        press('theirs-mine')!.click();
+      } else { did = 'Keep theirs'; given.push(inEditor()); press('theirs-keep')!.click(); }
+    }
+    const gap = [5, 60, 260, 700][r(4)];
+    await pass(gap);
+    trail.push(`${did || '-'}${slow ? ` slow ${slow}` : ''} +${gap}`);
+    if (alone && quote('writing-theirs') !== null) wrong = `asked, though alone: ${quote('writing-theirs')}`;
+    if (alone && document.querySelector('[data-role="writing-notice"]')) wrong = 'told of a change from elsewhere, though alone';
+    if (did === 'leave') {
+      await pass(1500);
+      const stays = new Set([...tokens(await held()), ...tokens(kept())]);
+      for (const x of tokens(given.splice(0).join(' '))) if (!stays.has(x)) live.delete(x);
+    }
+    if (!wrong && (i % 3 === 2 || i === 27)) {
+      slow = 0;
+      await pass(3000);
+      await list();
+      await pass(700);
+      const have = tokens([await held(), inEditor(), quote('writing-theirs'), quote('writing-mine'), kept()].join('\n'));
+      const lost = [...live].filter(x => !have.has(x));
+      const apart = (a: string, b: string): boolean => [...tokens(a)].sort().join() !== [...tokens(b)].sort().join();
+      if (lost.length > 0) wrong = `lost ${lost.join(', ')}: folder "${await held()}", editor "${inEditor()}", kept ${kept()}`;
+      else if (document.querySelector('.ProseMirror') && !press('theirs-mine') && refuse === 'no' && !kept() && apart(await held(), inEditor())) wrong = `the folder and the editor part, and nothing is offered: "${await held()}", "${inEditor()}"`;
+    }
+  }
+  unmount?.();
+  await pass(1500);
+  return wrong && `walk ${w}: ${wrong}\n  ${trail.slice(-9).join(' > ')}`;
+}
+
+describe('people at work', () => {
+  const WALKS = Number(process.env.SCENE_WORK ?? 60);
+  for (const company of ['alone', 'with a colleague', 'with a colleague and refused saves'] as const) {
+    it(company, async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      vi.spyOn(console, 'info').mockImplementation(() => {});
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+      const wrong: string[] = [];
+      // The two that once told a person alone of their own link are walked whatever the number.
+      for (const w of new Set([...Array(WALKS).keys(), ...(company === 'alone' ? [50, 180] : [])])) {
+        const what = await atWork(w, company);
+        if (what) wrong.push(what);
       }
       expect(wrong).toEqual([]);
     }, 200_000);

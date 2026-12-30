@@ -44,7 +44,6 @@ import { unitLabelFor } from '../core/world-units';
 import { pickElement } from '../ui/element-picker-modal';
 import { escapeText, installRowKeydownActivation } from '../core/dom-utils';
 import { writeStoryOver } from '../core/scene-record';
-import type { FolderStore } from '../store/folder-store';
 import { focusArrival, elementPageHeading } from '../ui/focus-arrival';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../sync/sync-attach';
 import { readImageDimsFromUrl, smallMapImageHint, IMAGELESS_MAP_SIZE } from '../ui/image-dims';
@@ -816,21 +815,6 @@ export function openDrawnElementLink(link: HTMLElement, fromKey: boolean): void 
   if (fromKey) focusArrival(elementPageHeading(id));
 }
 
-/** What each Narrative's page wrote last, or tried to since: a field saved twice from one drawing of the page meets its own text. */
-const lastStoryHere = new Map<string, unknown[]>();
-
-/** A Narrative's story from its page: over the text the field was opened with or its own, never over somebody else's. */
-async function writeStory(store: FolderStore, el: Element, was: unknown, patch: Partial<Element>): Promise<boolean> {
-  const worldId = getState().active?.worldId ?? '';
-  const key = `${worldId}|${el.id}`;
-  const before = lastStoryHere.get(key) ?? [];
-  // Kept before the answer: a write can reach the file and still be answered with an error.
-  lastStoryHere.set(key, [...before, patch.story]);
-  const wrote = await writeStoryOver(store, worldId, el.id, [was, ...before], patch);
-  lastStoryHere.set(key, wrote ? [patch.story] : []);
-  return wrote;
-}
-
 export async function persistFieldPatch(el: Element, fieldName: string, nextValue: unknown): Promise<void> {
   const saveKey = `${el.id}|${fieldName}`;
   const seq = ++fieldSaveSeq;
@@ -887,10 +871,10 @@ export async function persistFieldPatch(el: Element, fieldName: string, nextValu
     const follows = fieldName === 'subtype' ? tieFollows(el, { subtype: valueToPersist }, getState().data.elements) : {};
     const patch = { [fieldName]: valueToPersist, ...hand, ...follows } as Partial<Element>;
     if (fieldName !== 'story') await store.updateElement(el.id, patch);
-    else if (!(await writeStory(store, el, was, patch))) {
+    else if (!(await writeStoryOver(store, getState().active?.worldId ?? '', el.id, was, patch, true))) {
       patchElementsFrom(store, await store.listElements());
       const typed = typeof valueToPersist === 'string' ? valueToPersist : '';
-      toastManager.show('Somebody changed this story meanwhile, so yours was not saved. You see their text.', 'info', 0, {
+      toastManager.show('This story changed meanwhile, so what you typed was not saved. You see the text that stands there now.', 'info', 0, {
         actions: [{ label: 'Copy my text', run: () => { navigator.clipboard.writeText(typed).catch(() => toastManager.error('The text could not be copied.')); } }],
       });
       return;
