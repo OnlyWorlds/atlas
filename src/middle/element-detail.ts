@@ -44,7 +44,7 @@ import {
 } from './element-detail-short';
 import { buildTieWhole, leaveTie } from './element-detail-tie';
 import { mayOpenShort, splitSections } from '../core/short-page';
-import { renderHeader, isEditingIn, pendingInlineNameEdit, imagesFocusBack } from './element-detail-header';
+import { renderHeader, isEditingIn, pendingInlineNameEdit, imagesFocusBack, shortenTitle } from './element-detail-header';
 import { focusWaymark, waymarkHasFocus, waymarkOpenIn, waymarkSlot, type WaymarkSlot } from './waymark-slot';
 import { keptSetOf, proposedSetOf } from '../sync/sync-attach';
 import { renderElementImage } from '../ui/element-image';
@@ -555,9 +555,13 @@ export function mountElementDetail(target: HTMLElement): () => void {
     const { lead, rest } = splitSections(all, shown);
     const belong = buildBelong(v, el);
     const here = renderLocatedHere(el);
-    // The four fields its title says are left out, and a title has no room for a sentence.
+    // The four fields its title says are left out, and a title has no room for a sentence: it stands under the title, which names the two.
     const whole = v.titled.size > 0 ? buildTieWhole(el) : null;
-    if (whole) detail.appendChild(whole);
+    if (whole) {
+      detail.appendChild(whole.sentence);
+      const title = target.querySelector<HTMLElement>('[data-role="element-name"]');
+      if (title) shortenTitle(title, el, whole.title);
+    }
     // A tick here adds to who is at a Location: under the ticks it grows without moving them.
     if (here && !belong) detail.appendChild(here);
     for (const section of lead) {

@@ -101,6 +101,13 @@ function wireRename(title: HTMLElement, el: Element): void {
   });
 }
 
+/** The heading in fewer words than the name, which its tooltip says and a press opens whole, to be changed. */
+export function shortenTitle(title: HTMLElement, el: Element, words: string): void {
+  title.textContent = words;
+  title.dataset.shown = words;
+  title.title = [nameOrUnnamed(el, { start: true }), title.title].filter(Boolean).join('\n');
+}
+
 /**
  * The element images switch flipped from the page (the header's picture or
  * the banner's hide button): the redraw takes the pressed control away, so
@@ -307,8 +314,8 @@ function startInlineNameEdit(host: HTMLElement, el: Element): void {
   if (host.querySelector('input')) return; // already editing
 
   const original = el.name || '';
-  // What the heading says again when a rename is dropped: the name, or "The unnamed event".
-  const shown = nameOrUnnamed(el, { start: true });
+  // What the heading says again when a rename is dropped: the name, or "The unnamed event", or what it was shortened to.
+  const shown = host.dataset.shown ?? nameOrUnnamed(el, { start: true });
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'atlas-element-name-input';
