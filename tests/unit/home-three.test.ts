@@ -361,7 +361,8 @@ describe('the start', () => {
     expect(cells()).toEqual(['character', 'opener', 'location']);
     expect(belongs('narrative')).toBe('Mara takes the lead');
     expect(title()).toBe('Create a Location for Mara.');
-    expect(ways()).toEqual(['x Mara is here now.', '- Mara was born here.', '- Mara founded this Location.', 'x The salt winter takes place here.']);
+    expect(ways()).toEqual(['x Mara is here now.', '- Mara was born here.', 'x The salt winter takes place here.']);
+    expect(card().querySelector('[data-field="when"]')).toBeNull();
     await create('Grey Harbour');
     expect(belongs('location')).toBe('Mara is here now, The salt winter takes place here');
     expect(q('[data-role="strand-whole"]')!.textContent).toContain('Your world has its first three. Everything else grows from here.');
@@ -394,17 +395,17 @@ describe('how it belongs', () => {
     await put('narrative', S);
     await put('character', C, { name: 'Mara' });
     await open({ narrative: S, character: C, location: null });
-    // here, born, founded, placed: the first and the last ticked by themselves.
+    // here, born, placed: the first and the last ticked by themselves.
     const row = () => ways().map(w => w[0]).join('');
-    expect(row()).toBe('x--x');
+    expect(row()).toBe('x-x');
     tick('born');
     draw();
-    expect(row()).toBe('xx-x');
+    expect(row()).toBe('xxx');
     // She is somewhere now: nobody touched "is here now", so it is ticked no more; the touched one stays.
     await store.updateElement(C, { location: O } as Partial<Element>);
     await refresh();
     draw();
-    expect(row()).toBe('-x-x');
+    expect(row()).toBe('-xx');
   });
 
   it('exactly what is ticked is written', async () => {
@@ -413,13 +414,28 @@ describe('how it belongs', () => {
     await open({ narrative: S, character: C, location: null });
     tick('here');
     tick('placed');
-    tick('founded');
+    tick('born');
     await create('Grey Harbour');
     const l = await named('Grey Harbour');
-    expect((l as unknown as Record<string, unknown>).founders).toEqual([C]);
+    expect((await disk(C)).birthplace).toBe(l.id);
     expect((await disk(C)).location).toBeUndefined();
     expect((await disk(S)).locations).toBeUndefined();
-    expect(belongs('location')).toBe('Mara founded it');
+    expect(belongs('location')).toBe('Mara was born here');
+  });
+
+  it('who founded a Location is never asked on its card: a press on how it belongs does, and a picked one says it', async () => {
+    await put('character', C, { name: 'Mara' });
+    await put('location', O, { name: 'Grey Harbour', founders: [C] });
+    await open({ character: C, location: null });
+    press('card:opener:skip');
+    expect(ways().join()).not.toContain('founded');
+    press('card:location:pick');
+    q<HTMLElement>('[role="option"]')!.click();
+    expect(ways()).toContain('x Mara founded Grey Harbour.');
+    card().requestSubmit();
+    await settle();
+    press('ties:location');
+    expect([...host.querySelectorAll('[data-role="strand-ties-list"] [data-tie="founded"]')]).toHaveLength(1);
   });
 });
 
@@ -638,7 +654,7 @@ describe('a pick', () => {
     press('card:opener:skip');
     expect(asked()).toBe('location');
     // They are somewhere already, so nothing is ticked for them.
-    expect(ways()).toEqual(['- Mara is here now.', '- Mara was born here.', '- Mara founded this Location.']);
+    expect(ways()).toEqual(['- Mara is here now.', '- Mara was born here.']);
     tick('here');
     tick('born');
     typeIn('name', 'Grey Harbour');

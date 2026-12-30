@@ -161,7 +161,8 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   const first = !held && !strandBegun(c.strand);
   // Nobody begins a world with a date: every later card and the element's page ask for it. One typed before the strand
   // was cleared is shown here all the same.
-  const dated = !!whenOf(type) && (!first || draft.values.when !== '');
+  // Nor does a card ask when a Location was founded: a shoe repair was never founded. Its page asks it.
+  const dated = !!whenOf(type) && ((!first && type !== 'location') || draft.values.when !== '');
 
   const form = document.createElement('form');
   form.className = 'atlas-home-strand-card is-make is-three';
@@ -194,7 +195,9 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     const typed = threeDraftOf(worldId, slot).values.name.trim();
     return typed ? { start: typed, mid: typed } : null;
   };
-  const views = cardViews(c, slot, picked?.id ?? null, kind);
+  // Who founded a Location is asked where somebody goes to change how it belongs, and on its page: here it read as a
+  // claim about it. A picked one that has its founder says so.
+  const views = cardViews(c, slot, picked?.id ?? null, kind).filter(v => v.key !== 'founded' || v.now);
   // The ticks of this side of the card, the card's own or the pick's: read anew at each press.
   const mine = (): { ticks: OwnedTicks; who: WhoTicks } => {
     const d = threeDraftOf(worldId, slot);
