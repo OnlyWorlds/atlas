@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.151.0',
+    date: '2026-12-30',
+    theme: 'A second Character as easily as the first',
+    entries: [
+      {
+        id: 'another-character-from-home',
+        title: 'Add another Character right where you made the first',
+        body: 'While your world is small, the first Character\'s box on Home has a button for the next one. Give them a name and, if you like, say who they are to somebody who is there already, in your own words: "is Odile Marsh\'s late husband\'s brother". The question Home was asking waits meanwhile, with what you had typed in it.',
+        tags: ['home'],
+      },
+      {
+        id: 'others-in-the-box',
+        title: 'That box lists the other Characters',
+        body: 'Each has a line there, with who they are to the first one where your world says so. Press a name to open their page.',
+        tags: ['home'],
+      },
+    ],
+  },
+  {
     version: '1.150.0',
     date: '2026-12-30',
     theme: 'Who two people are to each other',
