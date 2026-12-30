@@ -42,7 +42,7 @@ import { filledSections, isFieldFilled } from './filled-fields';
 import {
   buildBelong, buildDescriptionBox, buildLostText, buildShowAll, buildWaiting, giveShortFocus, LIVE, openVisit, shortFocus, standInForShowAll, type PageVisit,
 } from './element-detail-short';
-import { leaveTie } from './element-detail-tie';
+import { buildTieWhole, leaveTie } from './element-detail-tie';
 import { mayOpenShort, splitSections } from '../core/short-page';
 import { renderHeader, isEditingIn, pendingInlineNameEdit, imagesFocusBack } from './element-detail-header';
 import { focusWaymark, waymarkHasFocus, waymarkOpenIn, waymarkSlot, type WaymarkSlot } from './waymark-slot';
@@ -551,10 +551,13 @@ export function mountElementDetail(target: HTMLElement): () => void {
    * so nothing above moves. Its sections don't fold: a fold kept from another page would hide the box.
    */
   function drawShort(detail: HTMLElement, el: Element, all: SectionLayout[], v: PageVisit): boolean {
-    const shown = v.lead ?? new Set([...held.fields].filter(f => !v.ticked.has(f)).concat('description'));
+    const shown = v.lead ?? new Set([...held.fields].filter(f => !v.ticked.has(f) && !v.titled.has(f)).concat('description'));
     const { lead, rest } = splitSections(all, shown);
     const belong = buildBelong(v, el);
     const here = renderLocatedHere(el);
+    // The four fields its title says are left out, and a title has no room for a sentence.
+    const whole = v.titled.size > 0 ? buildTieWhole(el) : null;
+    if (whole) detail.appendChild(whole);
     // A tick here adds to who is at a Location: under the ticks it grows without moving them.
     if (here && !belong) detail.appendChild(here);
     for (const section of lead) {

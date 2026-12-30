@@ -25,7 +25,7 @@ import { onLeaveWorld } from '../core/leave-flush';
 import { sameStored } from '../core/strand-journey';
 import { nameIn, replacesWords } from '../core/strand-ties';
 import {
-  belongAsk, belongKey, belongLines, belongNames, belongSentence, belongTitle, belongView, belongWords, hasLittle, type BelongLine,
+  belongAsk, belongKey, belongLines, belongNames, belongSentence, belongTitle, belongView, belongWords, hasLittle, saidByTitle, type BelongLine,
 } from '../core/short-page';
 import { fieldHint } from '../editor/field-hint';
 import { isKeptHere } from '../sync/sync-attach';
@@ -93,6 +93,8 @@ export interface PageVisit {
   worldId: string;
   id: string;
   little: boolean;
+  /** Fields the page's title says: a short page leaves them to Show all fields, filled as they are. */
+  titled: ReadonlySet<string>;
   /** Null until Show all fields is pressed in this opening; then the fields that stood above the press, which stay there. */
   lead: ReadonlySet<string> | null;
   /** Description was empty as the page opened, or a draft of it waits: it stands as a box until the page is left. */
@@ -121,8 +123,9 @@ export interface PageVisit {
 }
 
 export function openVisit(worldId: string, el: Element): PageVisit {
+  const titled = saidByTitle(el, getState().data.elements);
   return {
-    worldId, id: el.id, little: hasLittle(el) && !shownWhole.has(el.id), lead: null,
+    worldId, id: el.id, titled, little: hasLittle(el, titled) && !shownWhole.has(el.id), lead: null,
     box: !isFieldFilled(el, 'description') || drafts.has(draftKey(worldId, el.id)),
     boxOnWhole: false, saved: false, wrote: new Map(), lines: null, tie: null, ticked: new Set(), pending: new Map(), ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
   };

@@ -96,11 +96,33 @@ for (const tag of ['', ' @firefox']) {
     await line.focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('.atlas-middle [data-role="element-name"]')).toHaveText('Joren Oske, old friend of Marit Oske');
-    // Looked at itself, it is a dot with its two around it.
-    await expect(page.locator('.atlas-context-graph-node')).toHaveCount(3);
-    await expect(line).toHaveCount(0);
+    // Its own page is short, and its Web the two people with the line between them, its word the one that is open.
+    await expect(page.locator('.atlas-detail .atlas-detail-section [data-field]')).toHaveCount(1);
+    await expect(page.locator('.atlas-context-graph-node')).toHaveCount(2);
+    await expect(line).toHaveText('old friend');
+    await expect(line).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('.atlas-context-preview-name, .atlas-context-preview-header').first()).toContainText('Joren Oske, old friend of Marit Oske');
   });
 }
+
+test('a sentence is written, and put right with a press on it', async ({ page }) => {
+  await twoPeople(page);
+  const one = (await word(page).boundingBox())!.height;
+  await word(page).click();
+  await page.keyboard.type('late husband\'s brother, who was steering the night he drowned, and never said a word of it to anybody aboard');
+  // It grows with what is typed rather than scroll sideways, and Enter saves it.
+  expect((await word(page).boundingBox())!.height).toBeGreaterThan(one + 10);
+  await page.keyboard.press('Enter');
+  await expect(rows(page)).toHaveCount(1);
+  expect((await word(page).boundingBox())!.height).toBeCloseTo(one, 0);
+  await page.locator('button.atlas-tie-said').click();
+  await expect(word(page)).toBeFocused();
+  await expect(word(page)).toHaveValue(/^late husband's brother/);
+  await word(page).fill('brother-in-law');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.atlas-tie-said')).toHaveText(['is Marit Oske\'s brother-in-law']);
+  expect((await relations(page)).map(r => [r.name, r.subtype])).toEqual([['Joren Oske, brother-in-law of Marit Oske', 'brother-in-law']]);
+});
 
 test('the next press takes the word with it, and lands', async ({ page }) => {
   await twoPeople(page);

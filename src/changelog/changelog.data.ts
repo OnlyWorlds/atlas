@@ -69,7 +69,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'a-line-with-its-word',
         title: 'A Relation of two Characters is a line in the Web',
-        body: 'It was a dot between them. Now a line joins the two with the word on it, and the word opens the Relation. Where it is said of one of them, an arrow shows which way: "debtor of", from Joren Oske to Marit Oske. A Relation of three, one with a Location or anything else on it, or one you gave a name of its own is a dot as before. In the picture on a world\'s front page the line is there too.',
+        body: 'It was a dot between them. Now a line joins the two with the word on it, and the word opens the Relation. Its own page is short, with room to write about the two, and beside it the Web shows them both, the open word marked. Where it is said of one of them, an arrow shows which way: "debtor of", from Joren Oske to Marit Oske. A Relation of three, one with a Location or anything else on it, or one you gave a name of its own is a dot as before. In the picture on a world\'s front page the line is there too.',
         tags: ['web', 'home'],
       },
       {

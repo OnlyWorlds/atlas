@@ -267,7 +267,8 @@ interface SimEdge {
  *   5. The writing tree is not drawn: `parent_narrative` is the sidebar's, and a chapter's web with every
  *      scene in its first ring would crowd out the cast it exists to show (`WEB_UNDRAWN_FIELDS`).
  *   6. A plain tie (`core/plain-tie.ts`: a Relation that says one word about two Characters) is a line between
- *      the two with its word on it, never a dot; itself in the centre, it is one, since it is looked at.
+ *      the two with its word on it, never a dot; on its own page the web is that of the one it is said of, with
+ *      its word marked.
  */
 /** Link fields the reader reads and the Web leaves undrawn (choice 5). */
 const WEB_UNDRAWN_FIELDS: ReadonlySet<string> = new Set(['parent_narrative']);
@@ -366,8 +367,8 @@ export function webRingOne(anchor: Element, hidden: ReadonlySet<string> = new Se
   return [...cast, ...back].filter(id => { const t = byId.get(id)?.type; return !!t && !hidden.has(t); });
 }
 
-/** `tiesAsLines`: false where the Web has Relations switched off: a plain tie is then a Relation like any other, and hidden with them. */
-export function buildWebLinks(elements: readonly Element[], centerId: string, tiesAsLines = true): WebLinks {
+/** `open`: the tie whose page this web is on, a line whatever is switched off. `tiesAsLines`: false where the Web has Relations switched off: a plain tie is then a Relation like any other, and hidden with them. */
+export function buildWebLinks(elements: readonly Element[], centerId: string, tiesAsLines = true, open: string | null = null): WebLinks {
   const byId = new Map<string, Element>();
   for (const e of elements) byId.set(e.id, e);
   const out = new Map<string, Set<string>>();
@@ -383,7 +384,7 @@ export function buildWebLinks(elements: readonly Element[], centerId: string, ti
     i.add(from);
   };
   const reader = readerLinksOf(elements);
-  const lines = tiesAsLines ? plainTiesOf(elements).filter(t => t.id !== centerId) : [];
+  const lines = tiesAsLines || open ? plainTiesOf(elements).filter(t => t.id !== centerId && (tiesAsLines || t.id === open)) : [];
   const asLine = new Set(lines.map(t => t.id));
   for (const el of elements) {
     if (asLine.has(el.id)) continue;
@@ -429,7 +430,12 @@ export function buildWebLinks(elements: readonly Element[], centerId: string, ti
 }
 
 export function mountContextGraph(opts: GraphOpts): GraphHandle {
-  const { host, subject, onSelect, onRender } = opts;
+  const { host, onSelect, onRender } = opts;
+  // A plain tie's own web is that of the one its word is said of, with the line to the other and that word marked:
+  // two people and what joins them, never a dot for what they'd draw as a line.
+  const world = pageLore(opts.subject);
+  const openTie = opts.lens || opts.subject.type !== 'relation' ? null : plainTiesOf(world).find(t => t.id === opts.subject.id) ?? null;
+  const subject = (openTie && world.find(e => e.id === openTie.a)) ?? opts.subject;
   const lensMode = opts.lens ?? null;
   const ring1Cap = opts.ringCap ?? RING_CAPS[1];
   host.innerHTML = '';
@@ -461,6 +467,10 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   function stripsNow(): { top: number; bottom: number } {
     return opts.strips && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse), (max-width: 760px)').matches ? opts.strips : NO_STRIPS;
   }
+
+  const holdsOpen = (key: string): boolean => !!openTie && !!lastTies.get(key)?.some(t => t.id === openTie.id);
+  /** Relations switched off take the ties with them, but for the one whose page this is. */
+  const tieStands = (key: string): boolean => !currentHiddenTypes.has('relation') || holdsOpen(key);
 
   function resetUserTransform(): void {
     userScale = 1;
@@ -677,7 +687,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     // (backlinks). An element that is only ever pointed at, a regime named
     // by ten titles and three houses, used to draw an empty web.
     // Pins and markers are read as the links they make (#185, conv. 138).
-    const links = buildWebLinks(elements, centerEl.id, !currentHiddenTypes.has('relation'));
+    const links = buildWebLinks(elements, centerEl.id, !currentHiddenTypes.has('relation'), openTie?.id);
     lastMarkerCounts = links.markerCounts;
     const outOf = (id: string): ReadonlySet<string> => links.out.get(id) ?? NO_LINKS;
     // Ring one through the one function the guide's reward and Home's picture count with (#840's C0).
@@ -716,7 +726,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
         near.set(id, ends.filter(adj => pool.has(adj) && adj !== id).length);
       }
       const ranked = [...ring1Eligible]
-        .sort((a, b) => linked.get(b)! - linked.get(a)! || near.get(b)! - near.get(a)!);
+        .sort((a, b) => Number(b === openTie?.b) - Number(a === openTie?.b) || linked.get(b)! - linked.get(a)! || near.get(b)! - near.get(a)!);
       ring1 = ranked.slice(0, ring1Cap);
       ring1Left = ranked.slice(ring1Cap);
     }
@@ -1083,7 +1093,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
           // Center node click: if we're on home, deselect; if we've recentered
           // elsewhere, clicking center is the same as picking that element
           // (already centered) → just emit select for the preview.
-          if (n.id === homeId) {
+          if (n.id === homeId && !openTie) {
             onSelect(null);
           } else {
             onSelect(n.id);
@@ -1129,6 +1139,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       for (const [key, ties] of lastTies) {
         const el = drawTieWords(ties, {
           nameOf,
+          here: openTie?.id ?? null,
           open: id => { const worldId = paintState.active?.worldId; if (worldId) navigate(elementHash(worldId, id)); },
           resized: () => applyLabelPlacement(),
         });
@@ -1219,7 +1230,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       const a = at.get(aId);
       const b = at.get(bId);
       // Relations switched off with the layout locked, or an end hidden: the words go with the line.
-      const gone = !a || !b || currentHiddenTypes.has('relation');
+      const gone = !a || !b || !tieStands(key);
       el.hidden = gone;
       const head = lastHeads.get(key);
       if (head) head.el.hidden = gone;
@@ -1235,7 +1246,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       const end = askedEnd ?? pressedEnd;
       items.push({
         id: key, a: { x: a.cx, y: a.cy, r: a.r }, b: { x: b.cx, y: b.cy, r: b.r }, w: el.offsetWidth, h: el.offsetHeight,
-        always: insist || end === aId || end === bId || el.classList.contains('is-highlighted'),
+        always: insist || holdsOpen(key) || end === aId || end === bId || el.classList.contains('is-highlighted'),
       });
     }
     const lines = lastEdges.flatMap(e => {
@@ -1334,7 +1345,8 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       ctx.lineTo(bx, by);
       ctx.stroke();
       // A line whose word goes one way has the head of its word alone: two heads would say it of each.
-      const told = headOf(lastTies.get(pairKey(e.fromId, e.toId)) ?? []) !== null && !currentHiddenTypes.has('relation');
+      const pair = pairKey(e.fromId, e.toId);
+      const told = headOf(lastTies.get(pair) ?? []) !== null && tieStands(pair);
       if (intoCenter && !told) drawArrowhead(ctx, ax, ay, bx, by, (diameterFor(b) / 2) * scale + 2);
     }
   }
@@ -1490,7 +1502,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       const t = typeOf(n.id);
       if (!t || !currentHiddenTypes.has(t)) visible.add(n.id);
     }
-    return edges.filter(e => visible.has(e.fromId) && visible.has(e.toId) && !(e.tieOnly && currentHiddenTypes.has('relation')));
+    return edges.filter(e => visible.has(e.fromId) && visible.has(e.toId) && (!e.tieOnly || tieStands(pairKey(e.fromId, e.toId))));
   }
 
   // ----------------------------------------------------------------

@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { defaultRegistry, type Element, type WorldRegistryEntry } from '../../src/core/types';
 import {
-  belongLines, belongNames, belongSentence, belongTitle, belongView, belongWords, filledCount, hasLittle, mayOpenShort, pageAsksLocation, splitSections,
+  belongLines, belongNames, belongSentence, belongTitle, belongView, belongWords, filledCount, hasLittle, mayOpenShort, pageAsksLocation, saidByTitle, splitSections,
 } from '../../src/core/short-page';
 
 const el = (type: string, id: string, extra: Record<string, unknown> = {}): Element => ({ id, type, name: id, ...extra }) as unknown as Element;
@@ -28,6 +28,23 @@ describe('little', () => {
   it('what is blank holds nothing; a field of the person\'s own holds something, and another tool\'s record too', () => {
     expect(filledCount(el('character', 'a', { description: '  ', friends: [], x_mood: '', x_gone: null }))).toBe(0);
     expect(filledCount(el('character', 'a', { x_mood: 'low', x_sheet: { hp: 3 }, atlas_aliases: ['Jo'] }))).toBe(3);
+  });
+});
+
+describe('the page of a tie between two people', () => {
+  const [a, b] = [el('character', 'a', { name: 'Ada' }), el('character', 'b', { name: 'Bram' })];
+  const tie = (extra: Record<string, unknown> = {}) => el('relation', 'r', { name: 'Ada, deckhand of Bram', supertype: 'Personal', subtype: 'deckhand', actor: 'a', characters: ['b'], ...extra });
+  const little = (r: Element) => hasLittle(r, saidByTitle(r, [a, b, r]));
+  it('its own four fields count as nothing: it is little with four written beside them', () => {
+    expect(filledCount(tie(), saidByTitle(tie(), [a, b, tie()]))).toBe(0);
+    expect(little(tie({ description: 'x', background: 'y', start_date: 1, end_date: 2 }))).toBe(true);
+    expect(little(tie({ description: 'x', background: 'y', start_date: 1, end_date: 2, intensity: 3 }))).toBe(false);
+  });
+  it('a Relation that is no tie counts them all, and so does any other element', () => {
+    const own = tie({ name: 'Ada works off her debt', description: 'x' });
+    expect(saidByTitle(own, [a, b, own]).size).toBe(0);
+    expect(little(own)).toBe(false);
+    expect(saidByTitle(a, [a, b, tie()]).size).toBe(0);
   });
 });
 

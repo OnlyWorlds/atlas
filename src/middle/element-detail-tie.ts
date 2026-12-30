@@ -20,7 +20,7 @@ import { possessive } from '../core/possessive';
 import { elementHash, navigate } from '../core/router';
 import { nameIn } from '../core/strand-ties';
 import { tiePeople, tieReads, tiesOfPerson, tieOf, waitingTie, wordSentence } from '../core/tie-line';
-import { tidyWord, WORD_MOST } from '../core/tie-word';
+import { isSentence, tidyWord, WORD_MOST } from '../core/tie-word';
 import { nameOrUnnamed } from '../core/type-words';
 import { isKeptHere } from '../sync/sync-attach';
 import { afterPress } from '../ui/press';
@@ -171,6 +171,18 @@ async function takeAway(t: TieVisit, made: Element): Promise<void> {
   afterPress(() => t.repaint());
 }
 
+/** On a tie's own short page: a sentence whole, since the title has room for its beginning; null for a word, which the title says. */
+export function buildTieWhole(el: Element): HTMLElement | null {
+  const byId = byIdNow();
+  const tie = tieOf(el, byId);
+  if (!tie || !isSentence(tie.word)) return null;
+  const p = document.createElement('p');
+  p.className = 'atlas-tie-whole';
+  p.dataset.role = 'tie-whole';
+  p.textContent = `${tieReads(tie, '', byId)}.`;
+  return p;
+}
+
 export function buildTie(t: TieVisit): HTMLElement {
   const root = document.createElement('div');
   root.className = 'atlas-tie';
@@ -272,7 +284,10 @@ export function buildTie(t: TieVisit): HTMLElement {
         wait.textContent = 'waits for review';
         words.append(' ', wait);
       }
-      row.append(words, open);
+      const acts = document.createElement('span');
+      acts.className = 'atlas-tie-acts';
+      acts.append(open);
+      row.append(words, acts);
       if (made) {
         const take = act('Take away', `tie:take:${tie.id}`, () => {});
         take.disabled = t.taking.has(tie.id);
@@ -282,7 +297,7 @@ export function buildTie(t: TieVisit): HTMLElement {
           void takeAway(t, made);
         });
         take.setAttribute('aria-label', `Take away ${nameIn(rel)}`);
-        row.append(take);
+        acts.append(take);
       }
       return row;
     }));

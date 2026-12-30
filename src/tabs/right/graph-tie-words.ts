@@ -10,6 +10,8 @@ export interface TieWordsOpts {
   /** An element's name inside a sentence. */
   nameOf: (id: string, start?: boolean) => string;
   open: (relationId: string) => void;
+  /** The tie whose own page is open, if it is among these: marked, and never behind the "+2". */
+  here: string | null;
   /** The words take another size: place them again. */
   resized: () => void;
 }
@@ -35,6 +37,11 @@ export function drawTieWords(ties: readonly PlainTie[], o: TieWordsOpts): HTMLEl
     const b = press(lineText(t, head, drawnWord), `${said}. Open`, said, () => o.open(t.id));
     b.dataset.tieId = t.id;
     b.dir = 'auto';
+    if (t.id === o.here) {
+      b.classList.add('is-here');
+      b.setAttribute('aria-current', 'page');
+      b.setAttribute('aria-label', said);
+    }
     return b;
   };
   const draw = (shown: readonly PlainTie[], more: number): void => {
@@ -52,7 +59,7 @@ export function drawTieWords(ties: readonly PlainTie[], o: TieWordsOpts): HTMLEl
     root.replaceChildren(...parts);
   };
   const { shown, more } = lineWords(ties);
-  draw(shown, more);
+  if (ties.findIndex(t => t.id === o.here) >= shown.length) draw(ties, 0); else draw(shown, more);
   return root;
 }
 

@@ -29,7 +29,7 @@ const q = <T extends HTMLElement = HTMLElement>(sel: string): T | null => host.q
 const box = () => q<HTMLTextAreaElement>('.atlas-tie-word')!;
 const list = () => q<HTMLSelectElement>('.atlas-tie-list');
 const line = () => q('.atlas-tie-line')!.textContent;
-const rows = () => [...host.querySelectorAll<HTMLElement>('.atlas-tie-row')].map(r => [...r.children].map(c => c.textContent).join(' | '));
+const rows = () => [...host.querySelectorAll<HTMLElement>('.atlas-tie-row')].map(r => [...r.querySelectorAll('.atlas-tie-said, .atlas-tie-acts button')].map(c => c.textContent).join(' | '));
 const said = () => q('[data-role="tie"] [role="status"]')!.textContent;
 const relations = async () => (await store.listElements()).filter(e => e.type === 'relation') as unknown as Array<Record<string, unknown>>;
 const pressRow = (what: string, i = 0) => [...host.querySelectorAll<HTMLButtonElement>('.atlas-tie-row button')].filter(b => b.textContent === what)[i];
@@ -401,6 +401,48 @@ describe('a word refused', () => {
     key('Enter');
     await settle();
     expect(said()).toBe('Not saved: Joren Oske has two parents already.');
+  });
+});
+
+describe('the tie\'s own page', () => {
+  it('is short, Description first and nothing of the four its title says, and stays so with two sentences in it', async () => {
+    await open();
+    typeIn('deckhand');
+    key('Enter');
+    await settle();
+    const id = (await relations())[0].id as string;
+    await go(id);
+    const fields = () => [...host.querySelectorAll<HTMLElement>('.atlas-detail-section [data-field]')].map(f => f.dataset.field);
+    expect(fields()).toEqual(['description']);
+    const text = q<HTMLTextAreaElement>('.atlas-short-text')!;
+    text.focus();
+    text.value = 'She never told him why she came aboard. He has not asked.';
+    text.dispatchEvent(new Event('input', { bubbles: true }));
+    text.blur();
+    await settle();
+    await store.updateElement(id, { background: 'Old.' } as Partial<Element>);
+    await refresh();
+    await go(J);
+    await go(id);
+    expect(fields()).toEqual(['description', 'background']);
+    // Everything is one press away, the four among it.
+    q<HTMLButtonElement>('[data-action="show-all-fields"]')!.click();
+    expect(fields().slice(0, 2)).toEqual(['description', 'background']);
+    expect(fields()).toEqual(expect.arrayContaining(['supertype', 'subtype', 'actor', 'characters']));
+  });
+});
+
+describe('a sentence\'s own page', () => {
+  it('says it whole, where the title has room for its beginning; a word\'s has it in the title alone', async () => {
+    await open();
+    for (const w of ['late husband\'s brother, who steered', 'deckhand']) { typeIn(w); key('Enter'); await settle(); }
+    const [sentence, word] = (await relations()).map(r => r.id as string);
+    await go(sentence);
+    expect(q('[data-role="tie-whole"]')!.textContent).toBe('Joren Oske is Marit Oske\'s late husband\'s brother, who steered.');
+    await go(word);
+    expect(q('[data-role="tie-whole"]')).toBeNull();
+    await go(M);
+    expect(q('[data-role="tie-whole"]')).toBeNull();
   });
 });
 

@@ -127,14 +127,74 @@ describe('a plain tie in the Web', () => {
     w.g.destroy();
   });
 
-  it('the Relation itself in the centre is a dot, its two around it and no line for it', () => {
-    const w = web([...people, tie(10, 'brother')], tie(10, 'brother'));
-    expect(w.drawn()).toEqual([ID(1), ID(2)]);
-    expect(w.words()).toEqual([]);
-    w.g.destroy();
-    const two = web([...people, tie(10, 'brother'), tie(11, 'debtor')], tie(10, 'brother'));
-    expect(two.words().map(b => b.textContent)).toEqual(['debtor of']);
-    two.g.destroy();
+  describe('on a tie\'s own page', () => {
+    const here = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('[aria-current="page"]')].map(b => b.textContent);
+    const centre = () => contextGraphLastLayout().find(n => n.isCenter)!.id;
+
+    it('two people and the line between them, its word marked as the one that is open; no dot for it', () => {
+      const deckhand = tie(10, 'deckhand', { actor: ID(2), characters: [ID(1)] });
+      const w = web([...people, deckhand, tie(11, 'rival')], deckhand);
+      // Around the one it is said of.
+      expect([centre(), w.drawn()]).toEqual([ID(2), [ID(1)]]);
+      expect(w.words().map(b => b.textContent)).toEqual(['deckhand of', 'rival']);
+      expect(here(w.host)).toEqual(['deckhand of']);
+      expect(w.host.querySelector('[aria-current]')!.getAttribute('aria-label')).toBe('Marit Oske, deckhand of Joren Oske');
+      expect(w.host.querySelectorAll('.atlas-context-graph-tie-head')).toHaveLength(1);
+      w.g.destroy();
+    });
+
+    it('a son\'s page is around the son, not his parent, who is the actor', () => {
+      const son = mk(10, 'relation', 'Joren Oske, son of Marit Oske', { supertype: 'Kinship', subtype: 'Parent', actor: ID(2), characters: [ID(1)] });
+      const w = web([...people, son], son);
+      expect(centre()).toBe(ID(1));
+      w.g.destroy();
+    });
+
+    it('both people are pressed as in any web, and the way back is to the tie', () => {
+      const pressed: Array<string | null> = [];
+      const rival = tie(10, 'rival');
+      const w = web([...people, rival], rival, { onSelect: id => { pressed.push(id); } });
+      w.host.querySelector<HTMLElement>('.is-center')!.click();
+      w.host.querySelector<HTMLElement>(`[data-element-id="${ID(2)}"]`)!.click();
+      expect(centre()).toBe(ID(2));
+      expect(here(w.host)).toEqual(['rival']);
+      w.host.querySelector<HTMLElement>('[data-trail-index="-1"]')!.click();
+      expect(pressed).toEqual([ID(1), ID(2), null]);
+      expect(centre()).toBe(ID(1));
+      w.g.destroy();
+    });
+
+    it('its word stands though Relations are switched off, and is never behind the "+2"', () => {
+      const many = ['a', 'b', 'c', 'd', 'e'].map((word, i) => tie(10 + i, word));
+      const w = web([...people, ...many], many[4]);
+      expect(w.words()).toHaveLength(5);
+      expect(here(w.host)).toEqual(['e of']);
+      w.g.setHiddenTypes(new Set<ElementType>(['relation']));
+      expect(w.words().map(b => b.textContent)).toEqual(['e of']);
+      expect(w.drawn()).toEqual([ID(2)]);
+      w.g.setHiddenTypes(new Set());
+      w.g.setLockLayout(true);
+      w.g.setHiddenTypes(new Set<ElementType>(['relation']));
+      expect(w.host.querySelector<HTMLElement>('.atlas-context-graph-tie')!.hidden).toBe(false);
+      w.g.destroy();
+    });
+
+    it('the other stands in a ring too full for everybody', () => {
+      const crowd = Array.from({ length: 70 }, (_, i) => mk(100 + i, 'character', `C${i}`, { friends: [ID(1), ID(100 + ((i + 1) % 70))] }));
+      const rival = tie(10, 'rival');
+      const w = web([...people, ...crowd, rival], rival);
+      expect(w.drawn()).toContain(ID(2));
+      expect(here(w.host)).toEqual(['rival']);
+      w.g.destroy();
+    });
+
+    it('any other Relation\'s web is around itself, as before', () => {
+      const pact = noTie.find(e => e.id === ID(10))!;
+      const w = web(noTie, pact);
+      expect(centre()).toBe(ID(10));
+      expect(w.drawn()).toEqual([ID(1), ID(2), ID(3)]);
+      w.g.destroy();
+    });
   });
 
   it('a Relation of three is a dot, as before', () => {
