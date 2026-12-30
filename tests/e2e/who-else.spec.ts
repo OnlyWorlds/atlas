@@ -139,6 +139,27 @@ for (const size of [{ n: 'desk', width: 1366, height: 650, touch: false }, { n: 
   });
 });
 
+test('a Character added from Home after the night was made goes into it with one tick', async ({ page }) => {
+  await setup(page);
+  await name(page).fill('The night the hives were moved');
+  await name(page).press('Enter');
+  await page.locator('[data-strand-key="second:begin"]').click();
+  const second = page.locator('[data-role="strand-card"][data-mode="second"]');
+  await page.keyboard.type('Piet');
+  await expect(second.locator('[data-role="strand-in-it"] legend')).toHaveText('Was Piet in it too?');
+  await second.locator('.atlas-tie-word').fill('debtor');
+  const into = second.getByRole('checkbox', { name: 'in The night the hives were moved' });
+  await expect(into).not.toBeChecked();
+  await into.focus();
+  await page.keyboard.press('Space');
+  await second.locator('[data-act="second-make"]').click();
+  await expect(line(page)).toHaveText('With Piet');
+  const { all } = await onDisk(page);
+  const piet = all.find(e => e.name === 'Piet');
+  expect(all.find(e => e.type === 'narrative')).toMatchObject({ protagonist: M, characters: [piet.id] });
+  expect(all.filter(e => e.type === 'relation').map(e => [e.subtype, e.actor])).toEqual([['debtor', piet.id]]);
+});
+
 /** Own-eyes pictures, dark and light: written only when ATLAS_SNAPS names a folder. */
 test.describe('pictures', () => {
   const dir = process.env.ATLAS_SNAPS;
@@ -195,6 +216,14 @@ test.describe('pictures', () => {
       await shot('13-two-scenes');
       await name(page).fill('Th');
       await shot('13-two-scenes-typed');
+      await setup(page, [{ type: 'narrative', name: LONG }]);
+      await have(page).getByRole('button').click();
+      await card(page).locator('[data-act="use"]').click();
+      await page.locator('[data-strand-key="second:begin"]').click();
+      await shot('15-another-in-it');
+      await page.keyboard.type('Piet');
+      await page.locator('[data-strand-key="second:in-it"]').check();
+      await shot('15-another-in-it-ticked');
       const [moshe, shira] = ['0192a000-0000-7000-8000-0000005c0003', '0192a000-0000-7000-8000-0000005c0004'];
       await setup(page, [{ type: 'character', id: moshe, name: 'משה (הזקן)' }, { type: 'character', id: shira, name: 'שירה' }, { type: 'narrative', name: 'לילה ארוך!', characters: [moshe, shira, B] }]);
       await shot('14-right-to-left');

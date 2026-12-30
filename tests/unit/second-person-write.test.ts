@@ -102,7 +102,7 @@ describe('the Character made and the word not', () => {
     failRelation();
     const out = await press({ word: 'brother' });
     const [bram] = await named('Bram Tolley');
-    expect(out).toEqual({ result: 'half', id: bram.id, words: null });
+    expect(out).toEqual({ result: 'half', id: bram.id, words: null, left: { word: true, story: false } });
     expect(await press({ word: 'debtor', made: bram.id as string })).toEqual({ result: 'wrote', id: bram.id });
     expect(await named('Bram Tolley')).toHaveLength(1);
     expect(await of('relation')).toMatchObject([{ subtype: 'debtor', actor: bram.id }]);
@@ -150,4 +150,41 @@ it('a world is left only once both are written, into the world they were meant f
   await leaving;
   expect((await out).result).toBe('wrote');
   expect(await of('relation')).toHaveLength(1);
+});
+
+describe('they were in the story too', () => {
+  const S = '0192a000-0000-7000-8000-000000000a01';
+  const cast = async () => (await all()).find(e => e.id === S)?.characters;
+  beforeEach(async () => { await put('narrative', S, 'The night the hives were moved', { characters: [P, { id: R }], created_by: 'somebody' }); await open(); });
+
+  it('joined to its list as the file has it, right after they are made, and the word after that', async () => {
+    const order: string[] = [];
+    const [create, update] = [store.createElement.bind(store), store.updateElementWith.bind(store)];
+    vi.spyOn(store, 'createElement').mockImplementation(async (type, fields) => { order.push(type); return create(type, fields); });
+    // A colleague's Character lands in the list just before.
+    vi.spyOn(store, 'updateElementWith').mockImplementation(async (id, change) => { order.push('join'); await store.updateElement(id, { characters: [P, { id: R }, 'theirs'] } as unknown as Partial<Element>); return update(id, change); });
+    const out = await press({ word: 'debtor', story: S });
+    const [bram] = await named('Bram Tolley');
+    expect(out).toEqual({ result: 'wrote', id: bram.id });
+    expect(await cast()).toEqual([P, { id: R }, 'theirs', bram.id]);
+    expect(order).toEqual(['character', 'join', 'relation']);
+  });
+  it('nobody is made for a story that is gone, or is not this person\'s to change', async () => {
+    const shut = { result: 'not', words: 'what they were in is not in this world any more, or is not yours to change.' };
+    await open({ state: 'api-linked', api: { member_role: 'contributor', membership: 'me' } } as never);
+    expect(await press({ story: S })).toEqual(shut);
+    await open();
+    await store.deleteElement(S);
+    expect(await press({ story: S })).toEqual(shut);
+    expect(await named('Bram Tolley')).toEqual([]);
+  });
+  it('one the story did not take is handed back with that alone left, and tried again makes no twin and no second word', async () => {
+    vi.spyOn(store, 'updateElementWith').mockRejectedValueOnce(new Error('disk on fire'));
+    const out = await press({ word: 'debtor', story: S });
+    const [bram] = await named('Bram Tolley');
+    expect(out).toEqual({ result: 'half', id: bram.id, words: null, left: { word: false, story: true } });
+    expect(await press({ made: bram.id as string, story: S })).toEqual({ result: 'wrote', id: bram.id });
+    expect(await cast()).toEqual([P, { id: R }, bram.id]);
+    expect([await named('Bram Tolley'), await of('relation')].map(x => x.length)).toEqual([1, 1]);
+  });
 });

@@ -21,6 +21,7 @@ import { drawnForm, markUnseen, topOf, type OpenerKind, type ThreeSlot } from '.
 import { isKeptHere, keptSetOf } from '../sync/sync-attach';
 import { EMPTY_VALUES, type CardValues } from '../core/strand-journey';
 import type { OwnedTicks, WhoTicks } from '../core/opener-card';
+import type { SecondLeft } from '../ui/second-person-write';
 import type { StrandDrawn } from '../ui/strand-write';
 import type { StrandPanelOptions } from './home-strand-acts';
 
@@ -154,10 +155,12 @@ export interface SecondDraft {
   word: string;
   /** Whose the word is: set as soon as one is typed or somebody is chosen, so it stays theirs whoever the box holds next. Null: nobody named yet. */
   other: string | null;
+  /** The story or Event they are ticked as in too, by its id. */
+  inIt: string | null;
   /** While a press writes, whom the line offered at that press. */
   asked: string[] | null;
-  /** Made by a press whose word did not land; `seen` once the list held them. */
-  made: { id: string; name: string; seen: boolean } | null;
+  /** Made by a press of which not all landed, and what is `left` of it; `seen` once the list held them. */
+  made: { id: string; name: string; seen: boolean; left: SecondLeft } | null;
   /** What came of the last press, until something is typed. */
   said: string;
 }
@@ -256,7 +259,7 @@ export function clearThreeDraft(worldId: string, slot: ThreeSlot): void {
   memory.threeDrafts.delete(draftKey(worldId, slot));
 }
 
-const EMPTY_SECOND: SecondDraft = { open: false, name: '', text: '', word: '', other: null, asked: null, made: null, said: '' };
+const EMPTY_SECOND: SecondDraft = { open: false, name: '', text: '', word: '', other: null, inIt: null, asked: null, made: null, said: '' };
 
 export const secondOf = (worldId: string): SecondDraft => memory.second.get(worldId) ?? EMPTY_SECOND;
 

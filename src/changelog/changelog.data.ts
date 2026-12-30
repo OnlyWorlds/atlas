@@ -67,6 +67,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['home'],
       },
       {
+        id: 'another-character-in-it-too',
+        title: 'A Character you add from Home can go into the story at once',
+        body: 'Add another Character on Home now asks, where your world has its first story or Event, whether they were in it too. One tick puts them there as they are created.',
+        tags: ['home'],
+      },
+      {
         id: 'story-you-have-by-name',
         title: 'A story you wrote first is offered on Home by its name',
         body: 'Write a scene before your world has its first story, and Home used to ask you to create one, with yours behind a line at the foot of the card. Now it stands above the Name: press it, tick who was in it, and use it.',
