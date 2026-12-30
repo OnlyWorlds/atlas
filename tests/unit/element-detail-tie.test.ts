@@ -428,14 +428,16 @@ describe('a slow folder, and one that reviews', () => {
   it('the page left and opened again within the write, the same word: one Relation', async () => {
     await open();
     const real = store.createElement.bind(store);
-    vi.spyOn(store, 'createElement').mockImplementation(async (...a) => { await later(120); return real(...a); });
+    vi.spyOn(store, 'createElement').mockImplementation(async (...a) => { await later(1500); return real(...a); });
     typeIn('debtor');
     key('Enter');
     await go(M);
     await go(J);
     typeIn('debtor');
     key('Enter');
-    await later(400);
+    // The second word was asked for before the first was written.
+    expect(await relations()).toEqual([]);
+    await later(1700);
     await settle();
     expect(await relations()).toHaveLength(1);
     expect(said()).toBe('Joren Oske is Marit Oske\'s debtor already.');

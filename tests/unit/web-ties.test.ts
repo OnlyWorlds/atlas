@@ -289,9 +289,10 @@ describe('where a line\'s words stand', () => {
     // Past the two discs, on the side their names leave free.
     expect(at.x).toBe(200);
     expect(at.y + 7).toBeLessThan(200 - 18);
-    const across = { a: { x: 100, y: at.y }, b: { x: 300, y: at.y } };
-    const other = placeLineWords([short], [name('a', 150, 200), name('b', 250, 200)], none, frame, [], [short, across]).get('l')!;
-    expect(other.y).toBeGreaterThan(200);
+    const bare = (lines: Parameters<typeof placeLineWords>[5]) => placeLineWords([short], [name('a', 150, 200), name('b', 250, 200)], none, frame, [], lines).get('l')!;
+    const free = bare([short]);
+    const moved = bare([short, { a: { x: 100, y: free.y }, b: { x: 300, y: free.y } }]);
+    expect(Math.sign(moved.y - 200)).toBe(-Math.sign(free.y - 200));
   });
 
   it('two lines\' words keep off each other', () => {

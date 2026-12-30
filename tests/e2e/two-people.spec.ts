@@ -130,6 +130,31 @@ test('on the front page a line joins the two squares, its word there for whoever
   await expect(page.locator('.atlas-home-grid-tie-head')).toBeVisible();
 });
 
+for (const size of [{ name: 'desk', width: 1440, height: 900 }, { name: 'phone', width: 390, height: 844 }]) {
+  test(`every word on a line stands at rest, long ones and several, ${size.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    const { world, joren } = await twoPeople(page);
+    for (const words of [['brother'], ['pays hush money to'], ['the one who knows about'], ['old friend', 'debtor'], ['brother', 'debtor', 'rival']]) {
+      await page.evaluate(async ({ words, joren, M }) => {
+        const api = (window as any).__atlasTestApi;
+        const store = api.getActiveStore();
+        for (const e of await store.listElements()) if (e.type === 'relation') await store.deleteElement(e.id);
+        for (const w of words) await store.createElement('relation', { name: `Joren Oske, ${w}${/ (to|about)$/.test(w) ? '' : ' of'} Marit Oske`, supertype: 'Personal', subtype: w, actor: joren, characters: [M] });
+        api.patchData(await store.listElements());
+      }, { words, joren, M });
+      await web(page, world, M);
+      const drawn = page.locator('.atlas-context-graph-tie-word');
+      await expect(drawn).toHaveText(words.map(w => new RegExp(`^${w}`)));
+      // Each is what a press at its middle meets, inside the picture.
+      await expect.poll(() => drawn.evaluateAll(all => all.every(e => {
+        const r = e.getBoundingClientRect();
+        const pane = e.closest('.atlas-context-pane-graph')!.getBoundingClientRect();
+        return !e.closest('.is-word-hidden') && r.left >= pane.left && r.right <= pane.right && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e;
+      })), { message: words.join(', ') }).toBe(true);
+    }
+  });
+}
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
