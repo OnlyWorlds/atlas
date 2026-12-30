@@ -255,12 +255,28 @@ describe('a delete that does not happen', () => {
     expect(getState().registry.worlds).toHaveLength(1);
     expect(reopened).toEqual(['w-1']);
     expect(said).toEqual([]);
-    // The second press ends it, and what is said in between counts from the first.
+    // The second press ends it.
     dir.put('notes.md', 'mine');
     shut = false;
     press();
     await gone();
     expect(dir.list()).toEqual(['notes.md']);
+  });
+
+  it('after a half-done one, what is said counts from the first press, and the focus is back on Delete', async () => {
+    dir.put('notes.md', 'mine');
+    await open();
+    q<HTMLInputElement>('input[name="take-own"]')!.click();
+    const type = (dir.children.get('elements') as FakeDirHandle).children.get('character') as FakeDirHandle;
+    type.removeEntry = async () => { throw Object.assign(new Error('no'), { name: 'NotAllowedError' }); };
+    const button = q<HTMLButtonElement>('[data-action="delete"]')!;
+    button.focus();
+    press();
+    await vi.waitFor(() => expect(text('[data-role="error"]')).toContain('it stays in your list'));
+    expect(document.activeElement).toBe(button);
+    dir.put('b.md', 'mine');
+    press();
+    await vi.waitFor(() => expect(text('[data-role="error"]')).toContain('b.md. Nothing more was deleted.'));
   });
 
   it('a home folder that no longer answers is no delete, though the world\'s folder reads as gone', async () => {

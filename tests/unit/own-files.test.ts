@@ -83,9 +83,11 @@ describe('whose a file is', () => {
   it('an element\'s media is the world\'s where its id is no uuid, told by Atlas\'s own note beside each file', async () => {
     const d = world();
     d.put('media/ada/default/ada.png', 'PNG');
-    d.put(`media/ada/default/${M}.meta.json`, '{}');
+    d.put(`media/ada/default/${M}.meta.json`, '{"element_id":"ada"}');
+    d.put(`media/sketches/old/${M}.meta.json`, '{"element_id":"ada"}'); // copied into a folder of the person's
+    d.put(`media/scans/old/${M}.meta.json`, 'not json');
     d.put('media/holiday/2020/quay.jpg', 'JPG');
-    expect((await ownEntries(as(d))).map(e => e.path)).toEqual(['media/holiday']);
+    expect((await ownEntries(as(d))).map(e => e.path)).toEqual(['media/holiday', 'media/scans', 'media/sketches']);
   });
 
   it('a file named like one of the world\'s folders is the person\'s', () => {
@@ -155,6 +157,31 @@ describe('removeWorldFiles', () => {
     expect(gone).toHaveLength(3);
   });
 
+  it('of many files at a time, all have answered before the one that would not go is thrown', async () => {
+    const d = world();
+    for (let i = 0; i < 40; i++) d.put(`elements/pin/p--${i}.json`, '{}');
+    const pins = (d.children.get('elements') as FakeDirHandle).children.get('pin') as FakeDirHandle;
+    const real = pins.removeEntry.bind(pins);
+    let running = 0;
+    pins.removeEntry = async (name, o) => {
+      if (name === 'p--1.json') throw Object.assign(new Error('no'), { name: 'NotAllowedError' });
+      running++;
+      await new Promise(r => setTimeout(r, 5));
+      await real(name, o);
+      running--;
+    };
+    await expect(removeWorldFiles(as(d), noWait)).rejects.toThrow('no');
+    expect(running).toBe(0);
+  });
+
+  it('a file somebody else took away meanwhile is gone, not a failure', async () => {
+    const d = world();
+    const real = d.removeEntry.bind(d);
+    d.removeEntry = async (name, o) => { await real(name, o); if (name === '.atlas' || name === 'world.json') throw Object.assign(new Error('gone'), { name: 'NotFoundError' }); };
+    await removeWorldFiles(as(d), noWait);
+    expect(d.list()).toEqual([]);
+  });
+
   it('tries again while another program holds a file', async () => {
     const d = world();
     const real = d.removeEntry.bind(d);
@@ -217,8 +244,24 @@ describe('the folder, once the world is out', () => {
     d.put('notes.md', 'mine'); d.put('drafts/a.md', 'mine');
     const own = await ownEntries(as(d));
     await removeWorldFiles(as(d), noWait);
-    d.put('late.md', 'mine');
+    d.put('late.md', 'mine'); d.put('drafts/late.md', 'mine'); d.put('drafts/source.url', 'mine');
+    hides(d, /\.url$/);
     await removeOwn(as(d), own, noWait);
-    expect(d.list()).toEqual(['late.md']);
+    expect(d.list()).toEqual(['drafts/late.md', 'drafts/source.url', 'late.md']);
+  });
+
+  it('macOS\'s own beside a file goes with the file, the world\'s and the person\'s', async () => {
+    const d = world();
+    d.put('._world.json', 'x'); d.put('elements/character/._a--1.json', 'x'); d.put('notes.md', 'mine'); d.put('._notes.md', 'x');
+    expect((await run(d, true)).gone).toBe(true);
+  });
+
+  it('one of the person\'s files that will not go stays, and the others go', async () => {
+    const d = world();
+    d.put('a.md', 'mine'); d.put('b.md', 'mine');
+    const real = d.removeEntry.bind(d);
+    d.removeEntry = async (name, o) => { if (name === 'a.md') throw Object.assign(new Error('no'), { name: 'NotAllowedError' }); return real(name, o); };
+    expect((await run(d, true)).gone).toBe(false);
+    expect(d.list()).toEqual(['a.md']);
   });
 });

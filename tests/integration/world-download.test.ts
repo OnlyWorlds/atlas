@@ -114,6 +114,10 @@ describe('downloadWorld', () => {
     world.put('.agents/plan.tmp', 'mine');
     const again = (await downloadWorld(cur(), save))!.ownLeftOut.find(e => e.path === '.agents');
     expect(again).toMatchObject({ files: 1, inside: ['plan.tmp'] });
+    // Past the count too: one of many is one, not more than a thousand.
+    for (let i = 0; i < 1005; i++) world.put(`.agents/a/${i}.md`, 'x');
+    const many = (await downloadWorld(cur(), save))!.ownLeftOut.find(e => e.path === '.agents');
+    expect(many).toEqual({ path: '.agents', folder: true, files: 1, inside: ['plan.tmp'] });
     expect(travelled).toEqual(expect.arrayContaining(['media/map.png', '.agents/skills/world/SKILL.md']));
   });
 

@@ -76,7 +76,9 @@ export class DeleteFolderWorldModal extends BaseModal {
     return this.modal!.querySelector<T>(sel)!;
   }
 
+  /** In the dialog, or, where it was put away meanwhile, in a line of the app's own. */
   private say(line: string): void {
+    if (!this.modal?.isConnected) { this.toasts.error(line); return; }
     const box = this.at('[data-role="error"]');
     box.textContent = line;
     box.hidden = false;
@@ -158,6 +160,11 @@ export class DeleteFolderWorldModal extends BaseModal {
     button.textContent = 'Deleting…';
     this.dismissLocked = true;
     const result = await deleteFolderWorld(this.world, { takeOwn, shown: this.own });
+    if ('closed' in result && result.closed) {
+      // Opened again before the dialog lets go: what is said next is about the world behind it.
+      const { activateWorld } = await import('../sidebar/worlds-sidebar');
+      await activateWorld(this.world.id, this.toasts).catch(() => false);
+    }
     this.dismissLocked = false;
     if (result.ok) {
       this.hide();
@@ -180,8 +187,6 @@ export class DeleteFolderWorldModal extends BaseModal {
     console.error('[delete-folder-world] failed:', result.error);
     if (result.closed) {
       this.begun = true;
-      const { activateWorld } = await import('../sidebar/worlds-sidebar');
-      await activateWorld(this.world.id, this.toasts).catch(() => false);
       this.say('Atlas could not delete all of this world\'s files, so it stays in your list. Some of them may be gone already. If another program has the folder open, close it, then press Delete again.');
       return;
     }

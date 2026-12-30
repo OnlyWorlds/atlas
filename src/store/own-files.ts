@@ -43,7 +43,7 @@ export function whoseEntry(path: string, kind: 'file' | 'directory'): Whose {
   if (top === ATLAS_INTERNAL_DIR) return kind === 'directory' || segs.length > 1 ? 'world' : 'own';
   if (kind === 'file' && SYSTEM.test(name)) return 'nobody';
   if (segs.length === 1) {
-    if (kind === 'file') return name === WORLD_META_FILE ? 'world' : /^world\.json\.(crswap|tmp)$/i.test(name) ? 'nobody' : 'own';
+    if (kind === 'file') return name === WORLD_META_FILE ? 'world' : /^(world\.json\.(crswap|tmp)|\._world\.json)$/i.test(name) ? 'nobody' : 'own';
     return top === ELEMENTS_DIR || top === SPATIAL_DIR || top === MEDIA_DIR || top === RECORDS_DIR ? 'look' : 'own';
   }
   if (top === ELEMENTS_DIR || top === SPATIAL_DIR) {
@@ -70,12 +70,20 @@ const entriesOf = (dir: FileSystemDirectoryHandle): AsyncIterable<[string, FileS
 
 interface Found { name: string; path: string; h: FileSystemHandle; whose: Whose }
 
-/** An element's media folder holds Atlas's own note beside each file, `<group>/<id>.meta.json`: so it is known where the id is no uuid. */
+/**
+ * An element's media folder where its id is no uuid: Atlas's own note beside a file, `<group>/<id>.meta.json`, names
+ * the element it is for. The one place a file is read to tell whose a folder is: a note copied into a folder of the
+ * person's names another element.
+ */
 async function holdsMediaNotes(dir: FileSystemDirectoryHandle): Promise<boolean> {
   for await (const [, group] of entriesOf(dir)) {
     if (group.kind !== 'directory') continue;
     for await (const [name, h] of entriesOf(group as FileSystemDirectoryHandle)) {
-      if (h.kind === 'file' && name.endsWith('.meta.json') && UUID.test(name.slice(0, -'.meta.json'.length))) return true;
+      if (h.kind !== 'file' || !name.endsWith('.meta.json') || !UUID.test(name.slice(0, -'.meta.json'.length))) continue;
+      try {
+        const note = JSON.parse(await (await (h as FileSystemFileHandle).getFile()).text()) as { element_id?: unknown } | null;
+        if (note?.element_id === dir.name) return true;
+      } catch { /* a note that cannot be read says nothing */ }
     }
   }
   return false;
@@ -109,6 +117,13 @@ async function filesIn(dir: FileSystemDirectoryHandle, stop: number, prefix = ''
     else if (!SYSTEM.test(name)) out.push(prefix + name);
   }
   return out;
+}
+
+/** Every file in one of the person's folders, with no stop: for a folder of which some files went into a world file. */
+export async function filesInside(dir: FileSystemDirectoryHandle, path: string): Promise<string[]> {
+  let at = dir;
+  for (const s of path.split('/')) at = await at.getDirectoryHandle(s);
+  return filesIn(at, Infinity);
 }
 
 /**
@@ -185,10 +200,9 @@ async function removeIfEmpty(dir: FileSystemDirectoryHandle, name: string, wait:
       return true;
     } catch (err) {
       if (nameOf(err) === 'NotFoundError') return true;
-      if (nameOf(err) === 'InvalidModificationError') return false; // it holds something
     }
   }
-  return false;
+  return false; // it holds something, or another program holds it
 }
 
 /**
@@ -223,16 +237,32 @@ export async function removeWorldFiles(dir: FileSystemDirectoryHandle, wait: Wai
   }
 }
 
-/** The person's files that they said go too: these entries, by name, and no other. What will not go stays. */
+/**
+ * The person's files that they said go too: each by the path they read, and no other, so one that came in since, or
+ * one the browser never showed, stays with its folder. A folder past the count was agreed to as a whole. What will
+ * not go stays.
+ */
 export async function removeOwn(dir: FileSystemDirectoryHandle, own: readonly OwnEntry[], wait: Wait = sleep): Promise<void> {
-  for (const { path } of own) {
+  const take = async (path: string, act: (at: FileSystemDirectoryHandle, name: string) => Promise<void>): Promise<void> => {
     const segs = path.split('/');
     try {
       let at = dir;
       for (const s of segs.slice(0, -1)) at = await at.getDirectoryHandle(s);
-      await removeTried(at, segs[segs.length - 1], wait);
+      await act(at, segs[segs.length - 1]);
     } catch (err) {
       console.warn('[atlas] a file of the person\'s would not go:', err); // raw-error-ok: a console record
+    }
+  };
+  for (const e of own) {
+    if (e.folder && !e.more) {
+      for (const f of e.inside ?? []) await take(`${e.path}/${f}`, (at, name) => removeTried(at, name, wait));
+      await take(e.path, async (at, name) => removeEmptyTree(at, name, await at.getDirectoryHandle(name), wait));
+    } else {
+      await take(e.path, async (at, name) => {
+        await removeTried(at, name, wait);
+        // What macOS kept beside it goes with it: it was never the person's, and alone it would read as theirs.
+        if (!e.folder) await removeTried(at, `._${name}`, wait);
+      });
     }
   }
 }

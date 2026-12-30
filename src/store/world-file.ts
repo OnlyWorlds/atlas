@@ -26,7 +26,7 @@ import { FILE_MAX_DEPTH } from './json-depth';
 import { ATLAS_INTERNAL_DIR, FOLDER_FORMAT_VERSION } from '../core/constants';
 import { withProvenance, type ExportedAs, type WorldSource } from '../core/provenance';
 import { isTransientPath, walkWorld, type TreeFile, worldFileName, WORLD_FILE_MAX_BYTES, WORLD_FILE_MAX_ENTRIES } from './world-tree';
-import { ownEntries, type OwnEntry } from './own-files';
+import { filesInside, ownEntries, type OwnEntry } from './own-files';
 import { appWords } from '../core/app-words';
 
 const WORLD_FILE = 'world.json';
@@ -343,9 +343,14 @@ export async function ownLeftOut(dir: FileSystemDirectoryHandle, zip: Uint8Array
   const held = new Set<string>();
   unzipSync(zip, { filter: (entry) => { held.add(entry.name.slice(entry.name.indexOf('/') + 1)); return false; } });
   // A folder can have travelled in part: it is named with the files of it that did not.
-  return own.flatMap((e) => {
-    if (!e.folder) return held.has(e.path) ? [] : [e];
-    const inside = (e.inside ?? []).filter(f => !held.has(`${e.path}/${f}`));
-    return inside.length === 0 ? [] : [{ ...e, inside, files: e.more ? e.files : inside.length }];
-  });
+  const left: OwnEntry[] = [];
+  for (const e of own) {
+    if (!e.folder) { if (!held.has(e.path)) left.push(e); continue; }
+    // The count of a large folder stopped somewhere: where some of it travelled, all of it is asked.
+    const some = e.more && [...held].some(p => p.startsWith(`${e.path}/`));
+    const inside = (some ? await filesInside(dir, e.path) : e.inside ?? []).filter(f => !held.has(`${e.path}/${f}`));
+    if (inside.length === 0) continue;
+    left.push(e.more && !some ? e : { path: e.path, folder: true, inside, files: inside.length });
+  }
+  return left;
 }
