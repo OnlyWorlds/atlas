@@ -24,6 +24,7 @@ vi.mock('../../src/sync/sync-attach', () => ({
 }));
 
 import { downloadWorld, TORN_LINE, type RecordsAnswer, type RecordsQuestion } from '../../src/setup/world-download';
+import { notInFile } from '../../src/ui/download-world';
 import { setExportMeReaderForTests } from '../../src/sync/export-provenance';
 import { FOLDER_FORMAT_VERSION } from '../../src/core/constants';
 
@@ -117,6 +118,7 @@ describe('downloadWorld', () => {
     // Past the count too: one of many is one, not more than a thousand.
     for (let i = 0; i < 1005; i++) world.put(`.agents/a/${i}.md`, 'x');
     const many = (await downloadWorld(cur(), save))!.ownLeftOut.find(e => e.path === '.agents');
+    expect(notInFile([many!])).toBe('Not in it: 1 file of your own kept beside the world, .agents (1 file). It stays where it is.');
     expect(many).toEqual({ path: '.agents', folder: true, files: 1, inside: ['plan.tmp'] });
     expect(travelled).toEqual(expect.arrayContaining(['media/map.png', '.agents/skills/world/SKILL.md']));
   });

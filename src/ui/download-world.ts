@@ -21,7 +21,7 @@ export function notInFile(own: readonly OwnEntry[]): string {
   const n = own.reduce((sum, e) => sum + e.files, 0);
   const names = own.slice(0, 3).map(ownEntryWords).join(', ');
   const rest = own.length > 3 ? ` and ${ownFilesCount(own.slice(3))} more` : '';
-  return `Not in it: ${ownFilesCount(own)} of your own in the world's folder, ${names}${rest}. ${n === 1 ? 'It stays' : 'They stay'} where ${n === 1 ? 'it is' : 'they are'}.`;
+  return `Not in it: ${ownFilesCount(own)} of your own kept beside the world, ${names}${rest}. ${n === 1 ? 'It stays' : 'They stay'} where ${n === 1 ? 'it is' : 'they are'}.`;
 }
 
 export async function downloadWorldFromClick(
