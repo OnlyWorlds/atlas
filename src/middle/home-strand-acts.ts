@@ -143,11 +143,11 @@ export function promiseLine(slot: StrandSlot, c: StrandContext, o: Pick<Opened, 
 
 // ---- Buttons and the hold on a write ----
 
-/** Every act in `panel` disabled, every field read-only, every tick and choice disabled (read-only does nothing on them). */
+/** Every act in `panel` disabled, every field read-only, every tick, choice and list disabled (read-only does nothing on them). */
 export function holdActs(panel: ParentNode): void {
   for (const b of panel.querySelectorAll<HTMLButtonElement>('[data-act]')) b.disabled = true;
   for (const f of panel.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-role="strand-card"] input, [data-role="strand-card"] textarea')) f.readOnly = true;
-  for (const t of panel.querySelectorAll<HTMLInputElement>('input[type="checkbox"], input[type="radio"]')) t.disabled = true;
+  for (const t of panel.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input[type="checkbox"], input[type="radio"], [data-role="strand-card"] select')) t.disabled = true;
 }
 
 /**

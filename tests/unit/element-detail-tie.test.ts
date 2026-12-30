@@ -458,6 +458,55 @@ describe('put right on its own page', () => {
   });
 });
 
+describe('a tie\'s own page', () => {
+  it('says in its empty Description what there is to write, and no other page does', async () => {
+    const text = () => q<HTMLTextAreaElement>('.atlas-short-text');
+    await open();
+    expect(text()!.placeholder).toBe('');
+    typeIn('deckhand');
+    key('Enter');
+    await settle();
+    const id = (await relations())[0].id as string;
+    await go(id);
+    expect(text()!.placeholder).toBe('The story behind it');
+    // A hint, and no name: the box is still called Description.
+    expect(text()!.labels![0].textContent).toBe('Description');
+    // Once something is written it is a Description like any other.
+    text()!.value = 'She hired him the winter the boat came back empty.';
+    text()!.dispatchEvent(new Event('input', { bubbles: true }));
+    text()!.dispatchEvent(new Event('blur'));
+    await settle();
+    await go(J);
+    await go(id);
+    expect(text()).toBeNull();
+    expect(host.innerHTML).not.toContain('The story behind it');
+    // A Relation with a name of its own is no tie.
+    await put('relation', E, 'How he came aboard', { characters: [J, M] });
+    await refresh();
+    await go(E);
+    expect(text()!.placeholder).toBe('');
+  });
+});
+
+describe('the foot of a page', () => {
+  const foot = () => q('.atlas-detail-meta')!.textContent!;
+  it('says nothing of a server in a world that has none, unless the element was on one', async () => {
+    await open();
+    expect(foot()).toContain('Updated locally');
+    expect(foot()).not.toContain('Server');
+    await put('character', E, 'Ares');
+    await store.stampServerUpdatedAt(E, 'character', '2026-12-01T10:00:00Z');
+    await refresh();
+    await go(E);
+    expect(foot()).toContain('Server: ');
+    expect(foot()).not.toContain('Not synced');
+  });
+  it('says so in a world on OnlyWorlds', async () => {
+    await open(J, { state: 'api-linked', api: { member_role: 'owner' } } as never);
+    expect(foot()).toContain('Server: Not synced');
+  });
+});
+
 describe('a sentence\'s own page', () => {
   it('says it whole, where the title has room for its beginning; a word\'s has it in the title alone', async () => {
     await open();

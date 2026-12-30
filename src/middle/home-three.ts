@@ -19,11 +19,12 @@ import { act, holdActs, type StrandPanelOptions } from './home-strand-acts';
 import { buildEditCard } from './home-strand-card';
 import { buildStrandLine } from './home-strand-room';
 import {
-  askSlot, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, startWith, topFor, type StrandContext,
+  askSlot, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, putSecondAway, startWith, topFor, type StrandContext,
 } from './home-strand-model';
 import { firstIds, heldFirst, isKeeper, runThree } from './home-three-acts';
 import { buildThreeCard } from './home-three-card';
 import { buildThreeBox, buildThreeWhole } from './home-three-box';
+import { buildSecondCard, secondStands } from './home-three-second';
 
 const ADD_WORDS: Record<ThreeSlot, string> = { opener: 'Add a story, or something that happened', character: 'Add a Character', location: 'Add a Location' };
 
@@ -81,7 +82,11 @@ export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: St
   const keeper = isKeeper(c);
   const begun = strandBegun(c.strand);
   const top = topFor(c);
-  const asked = keeper ? askedNow(c) : null;
+  // While the card for another Character stands, the one the strand asks for waits, with what was typed in it.
+  // Cleared by another hand or from a page, the strand lets the card go as its own Clear does.
+  if (!begun) putSecondAway(worldId);
+  const second = secondStands(c);
+  const asked = keeper && !second ? askedNow(c) : null;
   // What was open lets go once what it was opened on moved.
   if (memory.ask && (memory.ask.worldId !== worldId || memory.ask.mark !== c.mark)) memory.ask = null;
   const an = memory.another;
@@ -111,6 +116,7 @@ export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: St
       if (memory.another?.slot === slot) li.appendChild(buildThreeCard(slot, c, top, opts, level));
       else if (memory.editing?.slot === filled.type && el) li.appendChild(buildEditCard(filled.type, c, el, opts, level));
       else li.appendChild(buildThreeBox(slot, c, order, opts));
+      if (slot === 'character' && second) li.appendChild(buildSecondCard(c, opts, level));
     } else if (slot === asked) li.appendChild(buildThreeCard(slot, c, top, opts, level));
     else if (keeper && begun && isSkipped(worldId, slot)) {
       li.classList.add('is-add');

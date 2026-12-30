@@ -20,16 +20,21 @@ import { capitalise, ownName } from './type-words';
 import { isSentence, kinShapeOf, leadsOnItself, lookUp, meansKin, trueBothWays, WORD_MOST, withoutArticle } from './tie-word';
 
 /**
- * Whom the line offers, the last touched first; nobody in a larger world, on another kind of element, or
- * where nothing may be added. The other need not be this person's to change: nothing is written on them.
+ * The other Characters of a small world, the last touched first; null where nobody new is asked who they are to
+ * this one: a larger world, another kind of element, or nothing may be added. They need not be this person's to
+ * change: nothing is written on them.
  */
-export function tiePeople(el: Element, all: readonly Element[], entry: WorldRegistryEntry | undefined, kept: (id: string) => boolean): string[] {
+export function othersOf(el: Element, all: readonly Element[], entry: WorldRegistryEntry | undefined, kept: (id: string) => boolean): Element[] | null {
   const none: ReadonlySet<string> = new Set();
-  if (belongKind(el, none) !== 'character' || kept(el.id) || !mayAdd(entry)) return [];
+  if (belongKind(el, none) !== 'character' || kept(el.id) || !mayAdd(entry)) return null;
   const counted = countedElements(all, kept);
-  if (counted.length > SMALL_WORLD) return [];
-  return counted.filter(e => e.id !== el.id && belongKind(e, none) === 'character').sort(newestEditFirst).map(e => e.id);
+  if (counted.length > SMALL_WORLD) return null;
+  return counted.filter(e => e.id !== el.id && belongKind(e, none) === 'character').sort(newestEditFirst);
 }
+
+/** Whom the line on a Character's page offers. */
+export const tiePeople = (el: Element, all: readonly Element[], entry: WorldRegistryEntry | undefined, kept: (id: string) => boolean): string[] =>
+  (othersOf(el, all, entry, kept) ?? []).map(e => e.id);
 
 // ---- What a word becomes ----
 
@@ -111,6 +116,12 @@ export function tieBar(all: readonly Element[], me: Element, other: Element, wor
   return { there: bar === 'held', words: `${nameIn(whom, true)} ${kinBarWords(bar, kind, nameIn(of))}` };
 }
 
+/** The same of somebody who isn't made yet, by the name typed: only what the other's own family says can stand in the way. */
+export function tieBarOfNew(all: readonly Element[], name: string, other: Element, word: string): string | null {
+  const me = { id: 'not-made-yet', type: 'character', name } as unknown as Element;
+  return tieBar([...all, me], me, other, word)?.words ?? null;
+}
+
 // ---- How a tie reads ----
 
 /** The ties a Character's page says, in the order they were made. */
@@ -155,3 +166,28 @@ export function tieReads(t: PlainTie, me: string, byId: ReadonlyMap<string, Elem
 
 /** The same as a sentence of its own, for what is said off the page. */
 export const wordSentence = (me: Element, other: Element, word: string): string => `${nameIn(me, true)} is ${wordTo(nameIn(other), word)}`;
+
+/**
+ * What a tie says of `id`, as a sentence around their name, for a line where that name is pressed: "Bram Tolley" and
+ * " is Odile Marsh's brother"; from the other's side "Odile Marsh is " and "'s debtor". `word`: on which side of the
+ * name the word of the two stands.
+ */
+export function tieAround(t: PlainTie, id: string, byId: ReadonlyMap<string, Element>): { before: string; after: string; word: 'before' | 'after' } {
+  const el = byId.get(id);
+  const rel = byId.get(t.id);
+  if (!el || !rel) return { before: '', after: '', word: 'after' };
+  const said = tieReads(t, id, byId);
+  if (t.directed || isMarriage(rel, t)) {
+    if (t.a === id || !t.directed) return { before: '', after: ` ${said}`, word: 'after' };
+    // The name stands right after "is", or, behind a word that leads on to it, at the very end.
+    const name = nameIn(el);
+    const lead = `${nameIn(byId.get(t.a) ?? el, true)} is `;
+    const at = said.startsWith(lead + name) && !(leadsOnItself(t.word) && !isSentence(t.word)) ? lead.length : said.length - name.length;
+    return { before: said.slice(0, at), after: said.slice(at + name.length), word: at === lead.length ? 'after' : 'before' };
+  }
+  // "In league with: Bram Tolley and Odile Marsh" names both; "Rivalry with Odile Marsh" the other alone.
+  if (!leadsOnItself(t.word)) return { before: '', after: `: ${said}`, word: 'after' };
+  const name = nameIn(el);
+  const at = t.a === id ? said.length - ` and ${nameIn(byId.get(t.b)!)}`.length - name.length : said.length - name.length;
+  return { before: said.slice(0, at), after: said.slice(at + name.length), word: 'before' };
+}

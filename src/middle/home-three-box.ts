@@ -5,11 +5,13 @@
  * stays open, the focus on the tick. A link nobody may change here is said in words. The ⋯ holds what a
  * five's box holds, and Clear the strand, since a Character or a Location has no page that offers it.
  *
+ * A Character's box ends, in a small world, with the others and the press for one more (`home-three-second.ts`).
+ *
  * No line of the box says how the story and the Character join: here that is a tie, true only where a link is.
  */
 
 import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../core/constants';
-import { escapeText } from '../core/dom-utils';
+import { escapeText, pressOncePerKey } from '../core/dom-utils';
 import { openElementTarget } from '../core/element-room';
 import { markEscapeOwned } from '../core/escape-mark';
 import { hiddenRowWord } from '../core/hidden-mark';
@@ -27,9 +29,10 @@ import { toastManager } from '../ui/toast-manager';
 import { bornOrFounded, moreMenu, wholeLink } from './home-strand-box';
 import { buildBoxDoors, type MenuItem } from './home-strand-room';
 import { act, quietPanel, redrawAfter, type StrandPanelOptions } from './home-strand-acts';
-import { flightKey, flying, memory, type StrandContext } from './home-strand-model';
+import { flightKey, flying, memory, putSecondAway, type StrandContext } from './home-strand-model';
 import { askFor, askRow, idsWith, isKeeper, kindOf, linkPromises, mayTie, namesWith, runThree, sayThenRun } from './home-three-acts';
 import { tieTicks } from './home-three-card';
+import { buildSecondFoot } from './home-three-second';
 import { openerOf } from '../core/strand';
 
 /** How this box belongs to the ones drawn before it: a tie stands on the later of its two boxes. */
@@ -147,6 +150,8 @@ export function buildThreeBox(slot: ThreeSlot, c: StrandContext, order: readonly
   name.setAttribute('role', 'link');
   name.textContent = threeName(c.strand, slot, true);
   name.title = `Open ${threeNameIn(c.strand, slot)}`;
+  // A press beside it brings the focus here: its Enter, still held, doesn't open the page.
+  pressOncePerKey(name);
   name.addEventListener('click', () => { if (el) openElementTarget(el, c.worldId); });
   const nameRow = document.createElement('div');
   nameRow.className = 'atlas-home-strand-box-name';
@@ -166,6 +171,8 @@ export function buildThreeBox(slot: ThreeSlot, c: StrandContext, order: readonly
   p('atlas-home-strand-box-date', el ? bornOrFounded(el, c) : null, 'strand-box-date');
   const ties = buildTies(slot, c, order, opts);
   if (ties) box.appendChild(ties);
+  const foot = slot === 'character' ? buildSecondFoot(c, opts) : null;
+  if (foot) box.appendChild(foot);
   const clearing = askFor(slot, 'clear', c);
   if (clearing) { box.appendChild(askRow(clearing, c, opts)); return box; }
   const items: MenuItem[] = [];
@@ -173,6 +180,7 @@ export function buildThreeBox(slot: ThreeSlot, c: StrandContext, order: readonly
     items.push({ label: 'Edit here', key: `${type}:edit`, run: () => {
       memory.said = null;
       const { values, raw } = editOpening(el);
+      putSecondAway(c.worldId);
       memory.editing = { worldId: c.worldId, slot: type, id: el.id, opened: values, raw };
       memory.askFocus = { worldId: c.worldId, key: `edit:${type}:name` };
       opts.redraw();
@@ -183,14 +191,15 @@ export function buildThreeBox(slot: ThreeSlot, c: StrandContext, order: readonly
     items.push({ label: `Use another ${slot === 'opener' ? 'story or Event' : typeNameStart(type)}`, key: `${type}:another`, run: () => {
       memory.said = null;
       memory.ask = null;
+      putSecondAway(c.worldId);
       memory.another = { worldId: c.worldId, slot, id: filled.id };
       memory.askFocus = { worldId: c.worldId, key: `card:${slot}:name` };
       opts.redraw();
-    } }, { label: 'Clear the strand', key: `${type}:clear`, run: () => sayThenRun({
+    } }, { label: 'Clear the strand', key: `${type}:clear`, run: () => { putSecondAway(c.worldId); sayThenRun({
       slot, where: 'clear', press: 'Clear the strand', back: `${type}:more`,
       lines: ['The world will have no strand. The elements and their links stay.'],
       go: (now, nowOpts) => void clearIt(slot, now, nowOpts),
-    }, c, opts) });
+    }, c, opts); } });
   }
   if (items.length > 0) nameRow.appendChild(moreMenu(type, `More for ${threeNameIn(c.strand, slot)}`, items));
   return box;

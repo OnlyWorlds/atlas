@@ -310,6 +310,67 @@ for (const tag of ['', ' @firefox']) {
   });
 }
 
+const SENTENCE = 'one who still has the key to the boathouse, and says so to anybody who asks him twice about the winter the ferry did not come';
+const second = (page: Page) => page.locator('[data-role="strand-card"][data-mode="second"]');
+const people = (page: Page) => panel(page).locator('[data-role="strand-people"] li');
+const another = (page: Page) => panel(page).getByRole('button', { name: 'Add another Character' });
+
+for (const tag of ['', ' @firefox']) {
+  test(`a second Character from the first one's box, by the keyboard, and the card asked for comes back${tag}`, async ({ page }) => {
+    const wid = await setupWorld(page);
+    await put(page, 'character', C, 'Odile Marsh');
+    await setMark(page, { character: C });
+    await openFresh(page, wid);
+    await field(page, 'name').fill('The salt winter');
+    await another(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(card(page)).toHaveCount(0);
+    await expect(second(page).locator('[data-field="name"]')).toBeFocused();
+    await page.keyboard.type('Bram Tolley');
+    // The world read again under somebody typing takes neither the text nor the focus, nor where in it they are.
+    for (let i = 0; i < ' Tolley'.length; i++) await page.keyboard.press('ArrowLeft');
+    await put(page, 'location', L, 'Hallow Quay');
+    await page.waitForTimeout(300);
+    await page.keyboard.type(' the younger');
+    await page.keyboard.press('Tab');
+    await expect(second(page).locator('.atlas-tie-word')).toBeFocused();
+    await page.keyboard.type("late husband's brother");
+    await page.keyboard.press('Escape');
+    await expect(another(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(second(page).locator('[data-field="name"]')).toHaveValue('Bram the younger Tolley');
+    await second(page).locator('.atlas-tie-word').focus();
+    await page.keyboard.down('Enter');
+    await expect(second(page)).toHaveCount(0);
+    await expect(people(page)).toHaveText(["Bram the younger Tolley is Odile Marsh's late husband's brother"]);
+    // The same Enter, still held as the focus comes to the new name, doesn't walk off to their page.
+    const bramHere = people(page).getByRole('link', { name: 'Bram the younger Tolley', exact: true });
+    await expect(bramHere).toBeFocused();
+    // Its focus ring has room inside whatever cuts the line.
+    const ring = await bramHere.evaluate(e => { const [r, box] = [getComputedStyle(e), getComputedStyle(e.parentElement!)]; return [parseFloat(r.outlineWidth) + parseFloat(r.outlineOffset), Math.min(...[box.paddingLeft, box.paddingTop, box.paddingBottom].map(parseFloat))]; });
+    expect(ring[0]).toBeGreaterThan(0);
+    expect(ring[1]).toBeGreaterThanOrEqual(ring[0]);
+    for (let i = 0; i < 3; i++) await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    await expect(bramHere).toBeFocused();
+    await expect(field(page, 'name')).toHaveValue('The salt winter');
+    // One of each in the folder, and the strand's mark as it was.
+    const bram = await idByName(page, 'Bram the younger Tolley');
+    expect(await markOnDisk(page)).toEqual({ character: C });
+    const all = await page.evaluate(async () => (await (window as any).__atlasTestApi.getActiveStore().listElements()).filter((e: any) => e.type !== 'location')
+      .map((e: any) => [e.type, e.subtype ?? null, e.actor ?? null, e.characters ?? null]));
+    expect(all.filter((e: unknown[]) => e[0] === 'character')).toHaveLength(2);
+    expect(all.filter((e: unknown[]) => e[0] === 'relation')).toEqual([['relation', "late husband's brother", bram, [C]]]);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.atlas-middle [data-role="element-name"]')).toHaveText('Bram the younger Tolley');
+    // The words beside the name lead to the page of what is between the two.
+    await go(page, `#/w/${wid}/home`);
+    await people(page).getByRole('link', { name: "is Odile Marsh's late husband's brother" }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.atlas-middle [data-role="element-name"]')).toHaveText("Bram the younger Tolley, late husband's brother of Odile Marsh");
+  });
+}
+
 test('a pick writes nothing before Use, and a Location somebody has is taken only after it was said', async ({ page }) => {
   const wid = await setupWorld(page);
   await put(page, 'narrative', S, 'The salt winter', { protagonist: C });
@@ -450,6 +511,109 @@ test.describe('on a phone', () => {
     expect(await sideways(page)).toBeLessThanOrEqual(0);
     const left = await panel(page).locator('.atlas-home-strand-cell').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().left)));
     expect(new Set(left).size).toBe(1);
+  });
+
+  test('a finger on the new name while the word is still being written opens their page, and the word lands', async ({ page }) => {
+    const wid = await setupWorld(page);
+    await put(page, 'character', C, 'Odile Marsh');
+    await setMark(page, { character: C });
+    await openFresh(page, wid);
+    // A slow folder: the Relation waits until it is let through.
+    await page.evaluate(() => {
+      const store = (window as any).__atlasTestApi.getActiveStore();
+      const real = store.createElement.bind(store);
+      store.createElement = async (type: string, fields: unknown) => {
+        if (type === 'relation') await new Promise<void>(r => { (window as any).__letThrough = r; });
+        return real(type, fields);
+      };
+    });
+    await another(page).tap();
+    await second(page).locator('[data-field="name"]').fill('Bram');
+    await second(page).locator('.atlas-tie-word').fill('debtor');
+    await second(page).locator('[data-act="second-make"]').tap();
+    await expect(people(page)).toHaveText(['Bram']);
+    await page.waitForFunction(() => Boolean((window as any).__letThrough));
+    const name = people(page).first().locator('button');
+    await name.scrollIntoViewIfNeeded();
+    const at = await name.evaluate(e => { const r = e.getBoundingClientRect(); (window as any).__pressed = e; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    const finger = await page.context().newCDPSession(page);
+    await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+    await page.evaluate(() => (window as any).__letThrough());
+    await written(page);
+    // Home waits with its redraw for the finger to lift: the name under it is the one that was pressed.
+    expect(await page.evaluate(() => (window as any).__pressed.isConnected)).toBe(true);
+    await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(page.locator('.atlas-middle [data-role="element-name"]')).toHaveText('Bram');
+    await go(page, `#/w/${wid}/home`);
+    await expect(people(page)).toHaveText(["Bram is Odile Marsh's debtor"]);
+    await expect(second(page)).toHaveCount(0);
+    // On one line too, the name and the words are a thumb's each.
+    expect((await people(page).first().locator('button, a').evaluateAll(all => all.map(e => e.getBoundingClientRect().height))).map(h => h >= 44)).toEqual([true, true]);
+  });
+
+  test('a second Character by thumb: the card in the one column, a sentence whole, the name and the words each its own press', async ({ page }) => {
+    const wid = await setupWorld(page);
+    await put(page, 'character', C, 'Odile Marsh');
+    await put(page, 'character', '0192a000-0000-7000-8000-000000a00032', LONG);
+    for (const n of [3, 4, 5]) await put(page, 'character', `0192a000-0000-7000-8000-000000a0003${n}`, `Person ${n}`);
+    await setMark(page, { character: C });
+    await openFresh(page, wid);
+    await another(page).tap();
+    await expect(second(page).locator('.atlas-tie-list')).toBeVisible();
+    // Under a long box too the card comes into view whole, its Create with it.
+    await expect(second(page).locator('[data-act="second-make"]')).toBeInViewport({ ratio: 1 });
+    await second(page).locator('[data-field="name"]').fill('Bram');
+    await second(page).locator('.atlas-tie-word').fill(SENTENCE);
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
+    for (const at of await second(page).locator('button, input, select, textarea').all()) expect((await at.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await second(page).locator('[data-act="second-make"]').tap();
+    await expect(people(page)).toHaveCount(4);
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
+    const line = people(page).first();
+    // The word lands after the Character, and Home draws once more: measured once the card is gone and nothing is written.
+    await expect(second(page)).toHaveCount(0);
+    await expect(line).toHaveText(`Bram is Odile Marsh's ${SENTENCE}`);
+    await written(page);
+    expect((await people(page).evaluateAll(all => all.map(e => e.getBoundingClientRect().height))).filter(h => h < 44)).toEqual([]);
+    // What a finger meets, not what a box measures: 44 px of each name are its own, under a long sentence too.
+    await line.scrollIntoViewIfNeeded();
+    const met = await people(page).locator('button').evaluateAll(all => all.map(e => {
+      const r = e.getBoundingClientRect();
+      const x = r.x + Math.min(20, r.width / 2);
+      let n = 0;
+      for (let y = Math.floor(r.y) - 30; y < r.bottom + 30; y++) if (document.elementFromPoint(x, y) === e) n++;
+      return n;
+    }));
+    expect(met.filter(n => n < 44)).toEqual([]);
+    // Its last word stands inside the line, and nothing over it is cut.
+    const under = await line.evaluate(e => {
+      const words = e.querySelector('a')!.firstChild!;
+      const last = document.createRange();
+      last.setStart(words, words.textContent!.length - 4);
+      last.setEnd(words, words.textContent!.length);
+      return [last.getBoundingClientRect().bottom - e.firstElementChild!.getBoundingClientRect().bottom, getComputedStyle(e.firstElementChild!).overflowY];
+    });
+    expect(under[0]).toBeLessThanOrEqual(0);
+    expect(under[1]).toBe('visible');
+    // The name takes a finger at its edges, though the words run on beside it and under it; the words take the rest.
+    const opened = page.locator('.atlas-middle [data-role="element-name"]');
+    // Home draws again as its charts are read: a place on it is measured once it has.
+    const homeAgain = async () => { await go(page, `#/w/${wid}/home`); await expect(line).toBeVisible(); await page.waitForTimeout(300); };
+    const n = (await line.locator('button').boundingBox())!;
+    expect(n.height).toBeGreaterThanOrEqual(44);
+    await page.touchscreen.tap(n.x + n.width / 2, n.y + n.height - 2);
+    await expect(opened).toHaveText('Bram');
+    await homeAgain();
+    await line.scrollIntoViewIfNeeded();
+    const w = (await line.boundingBox())!;
+    await page.touchscreen.tap(w.x + 30, w.y + w.height - 8);
+    await expect(opened).toHaveText(`Bram to Odile Marsh: ${SENTENCE}`);
+    // Somebody with no tie is pressed by the whole line, its far end too.
+    await homeAgain();
+    await people(page).nth(1).scrollIntoViewIfNeeded();
+    const alone = (await people(page).nth(1).boundingBox())!;
+    await page.touchscreen.tap(alone.x + alone.width - 6, alone.y + alone.height - 6);
+    await expect(opened).toHaveText('Person 5');
   });
 });
 

@@ -56,6 +56,43 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.151.0',
+    date: '2026-12-30',
+    theme: 'A second Character as easily as the first',
+    entries: [
+      {
+        id: 'another-character-from-home',
+        title: 'Add another Character right where you made the first',
+        body: 'While your world is small, the first Character\'s box on Home has a button for the next one. Give them a name and, if you like, say who they are to somebody who is there already, in your own words: "is Odile Marsh\'s late husband\'s brother". The question Home was asking waits meanwhile, with what you had typed in it.',
+        tags: ['home'],
+      },
+      {
+        id: 'others-in-the-box',
+        title: 'That box lists the other Characters',
+        body: 'Each has a line there, with who they are to the first one where your world says so. Press a name to open their page, or the words beside it for a page of what is between the two.',
+        tags: ['home'],
+      },
+      {
+        id: 'the-story-behind-it',
+        title: 'The page of who two people are to each other says what it is for',
+        body: 'Its empty Description asks for the story behind it.',
+        tags: ['editor'],
+      },
+      {
+        id: 'a-copy-of-what-is-between-two',
+        title: 'Atlas offers a copy once you have written that story',
+        body: 'A world that lives only in your browser asks to be downloaded when it holds something you would mind losing. What you write about two people counts now.',
+        tags: ['home'],
+      },
+      {
+        id: 'no-server-no-sync-line',
+        title: 'The foot of a page names no server where there is none',
+        body: 'The foot of a page said "Server: Not synced" in every world, and it read as something that had gone wrong. In a world that is not on OnlyWorlds the line is gone.',
+        tags: ['editor'],
+      },
+    ],
+  },
+  {
     version: '1.150.0',
     date: '2026-12-30',
     theme: 'Who two people are to each other',
