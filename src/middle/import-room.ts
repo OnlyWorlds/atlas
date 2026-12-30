@@ -1293,7 +1293,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const cameIn = lastLoading && !loading;
     lastLoading = loading;
     if (worldChanged || elsChanged) renderAsk();
-    if (worldChanged) { lastWorldId = wid; renderExport(); if (parsed) { takeAddInto(); renderReview(); } }
+    if (worldChanged) { lastWorldId = wid; storiesRead = null; renderExport(); if (parsed) { takeAddInto(); renderReview(); } }
     else if (elsChanged) {
       lastElementsRef = elsRef;
       renderExport();
