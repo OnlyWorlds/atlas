@@ -78,8 +78,8 @@ export interface ReconcileOptions {
   ticks?: Ticks;
   /** The world is only viewed: nothing in it may be ticked. */
   viewOnly?: boolean;
-  /** `overwrite`: the stories as the review first read them, by id; without it, as `existing` has them. */
-  storiesRead?: ReadonlyMap<string, unknown>;
+  /** `overwrite`: the held elements as the review first read them, by id; without it, as `existing` has them. */
+  firstRead?: ReadonlyMap<string, Element>;
 }
 
 /** Something an `add` leaves as it is, because the import says something else there. */
@@ -191,8 +191,8 @@ export interface ImportReport {
 
 export interface ImportPlan {
   creates: Array<{ type: ElementType; data: RawRecord }>;
-  /** `read`: the held element's `story` as the review read it, the one text the import may take the place of; absent where no review read it. */
-  updates: Array<{ type: ElementType; id: string; patch: RawRecord; read?: { story: unknown } }>;
+  /** `read`: the held element as the review first read it, whose values the import may take the place of; absent where no review read it. */
+  updates: Array<{ type: ElementType; id: string; patch: RawRecord; read?: RawRecord }>;
   skips: Array<{ type: ElementType; id: string; name: string }>;
   /**
    * `add`: the records that say something to a held element something comes in for, links resolved;

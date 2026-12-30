@@ -9,20 +9,19 @@
  * update instead (re-running an import, or a kept uuid that already landed,
  * won't duplicate).
  *
- * An overwrite takes the place of a `story` the review read, or one this import
- * wrote itself, and of no other: one that came since stays, with its rich text,
- * the other fields go in, and the result says so by name.
+ * An overwrite takes the place of what the review read, or of what this import
+ * wrote itself, and of nothing else (`overwriteInto`): a field that changed since
+ * stays, the others go in, and the result names it.
  *
  * FK ordering / id-swap is NOT this layer's job — the local folder has no FK
  * constraints, and the SyncEngine owns push ordering (convention #81). Callers
  * refresh state + `requestPushIfLinked()` exactly ONCE after this returns.
  */
 
-import { addTo, FOLLOWS, holdsText, isEmptyValue, type LeftField } from './add-to';
-import { takeInto, type Differ, type Taken } from './take-new';
+import { addTo, type LeftField } from './add-to';
+import { overwriteInto, takeInto, type Differ, type Taken } from './take-new';
 import type { FolderStore } from '../store/folder-store';
-import { sameText } from '../core/same-text';
-import type { Element, ElementType, PerElementFailure } from '../core/types';
+import type { ElementType, PerElementFailure } from '../core/types';
 import { relationFieldsFor } from '../editor/field-schema';
 import type { ImportPlan, LeftAsYours, RawRecord } from './types';
 
@@ -47,8 +46,8 @@ export interface ApplyResult {
   taken: LeftAsYours[];
   /** Of `left`: how many were ticked, or to be overwritten, and stayed because they say something else since the review. */
   changedSince: number;
-  /** Of those, the texts an overwrite left. */
-  textsSince: LeftAsYours[];
+  /** Of those, what an overwrite left. */
+  leftSince: LeftAsYours[];
   /** The parts of the world's own block that were filled (`importIntoActiveWorld`). */
   worldFilled: string[];
   /** Links into elements that were here, left out because the new element they name could not be saved. */
@@ -66,9 +65,6 @@ export interface ApplyOptions {
    */
   stopOnQuota?: boolean;
 }
-
-/** A story, and the editor's own copy of it. */
-const STORY_FIELDS = ['story', ...Object.keys(FOLLOWS).filter(f => FOLLOWS[f] === 'story')];
 
 const isQuota = (err: unknown) => (err as { name?: unknown } | null)?.name === 'QuotaExceededError';
 
@@ -91,7 +87,7 @@ export async function applyImportPlan(
   const leftSaid = new Set<string>();
   const taken: LeftAsYours[] = [];
   let changedSince = 0;
-  const textsSince: LeftAsYours[] = [];
+  const leftSince: LeftAsYours[] = [];
   const updatedIds = new Set<string>();
   const leave = (type: LeftAsYours['type'], id: string, name: string, fields: readonly LeftField[]): void => {
     for (const f of fields) {
@@ -127,33 +123,25 @@ export async function applyImportPlan(
     return { data: out, lost };
   };
 
-  /** What this import itself wrote as a story: a later record of the same element may take its place. */
-  const wrote = new Map<string, unknown>();
-  /** Every field, but a story over one that no review read (`read`) or that came since. */
-  const overwrite = async (type: ElementType, id: string, patch: RawRecord, read?: { story: unknown }): Promise<void> => {
-    let ran = false;
-    let changes = true;
-    let stays: Element | null = null;
-    if (STORY_FIELDS.some(f => f in patch)) {
-      await store.updateElementWith(id, now => {
-        ran = true;
-        const free = (read ? sameText(now.story, read.story) : isEmptyValue(now.story) && !holdsText(now.atlas_richtext_json))
-          || (wrote.has(id) && sameText(now.story, wrote.get(id))) || ('story' in patch && sameText(now.story, patch.story));
-        const goes: RawRecord = { ...patch };
-        if (!free) { stays = now; for (const f of STORY_FIELDS) delete goes[f]; }
-        changes = Object.keys(goes).length > 0;
-        return changes ? goes : null;
-      });
-    }
-    // No story in it, or the element is gone or not to be written, which the store says in its own words.
-    if (!ran) await store.updateElement(id, patch);
-    if (changes) { updatedIds.add(id); updated++; } else measured.add(id);
-    if (!stays) { if ('story' in patch) wrote.set(id, patch.story); return; }
-    const said: LeftAsYours = { type, id, name: (stays as Element).name || String(patch.name ?? ''), field: 'story', text: true };
-    if (leftSaid.has(`${id}|story`)) return;
-    leave(type, id, said.name, [{ field: 'story', text: true }]);
-    textsSince.push(said);
-    changedSince++;
+  /** What this import itself wrote, by element: a later record of it may take its place. */
+  const wrote = new Map<string, RawRecord>();
+  const overwrite = async (type: ElementType, id: string, patch: RawRecord, read?: RawRecord): Promise<void> => {
+    let goes: RawRecord | null = null;
+    let stayed: LeftField[] = [];
+    let name = '';
+    await store.updateElementWith(id, now => {
+      ({ patch: goes, stayed } = overwriteInto(now, patch, read, wrote.get(id)));
+      name = now.name;
+      return Object.keys(goes).length > 0 ? goes : null;
+    });
+    // The element is gone or not to be written, which the store says in its own words.
+    if (!goes) { goes = patch; await store.updateElement(id, patch); }
+    wrote.set(id, { ...wrote.get(id), ...(goes as RawRecord) });
+    if (Object.keys(goes).length > 0) { updatedIds.add(id); updated++; } else measured.add(id);
+    const said = stayed.filter(f => !leftSaid.has(`${id}|${f.field}`));
+    leave(type, id, name, said);
+    leftSince.push(...said.map(f => ({ type, id, name, ...f })));
+    changedSince += said.length;
   };
 
   for (const c of plan.creates) {
@@ -169,7 +157,7 @@ export async function applyImportPlan(
         else await overwrite(c.type, id, stripId(c.data));
       } else {
         await store.createElement(c.type, c.data);
-        if (id) { existingIds.add(id); wrote.set(id, c.data.story); }
+        if (id) { existingIds.add(id); wrote.set(id, c.data); }
         created++;
       }
     } catch (err) {
@@ -233,7 +221,7 @@ export async function applyImportPlan(
   }
 
   const unchanged = plan.report.unchanged + [...measured].filter(id => !addedTo.has(id) && !updatedIds.has(id) && !failed.has(id)).length;
-  return { created, updated, added: addedTo.size, unchanged, skipped, left, taken, changedSince, textsSince, worldFilled: [], unlinked: unlinked.size, failures };
+  return { created, updated, added: addedTo.size, unchanged, skipped, left, taken, changedSince, leftSince, worldFilled: [], unlinked: unlinked.size, failures };
 }
 
 /**

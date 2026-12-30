@@ -116,6 +116,13 @@ function fits(rel: { kind: 'single' | 'multi' } | undefined, kind: 'text' | 'int
   return kind === undefined || (kind === 'text' ? typeof value === 'string' : typeof value === 'number' && Number.isFinite(value));
 }
 
+/** The field is a text in both: what stays is counted as one, a value otherwise. */
+export function bothTexts(mine: Element, field: string, theirs: unknown): boolean {
+  const kinds = scalarKindsFor(mine.type);
+  return typeof theirs === 'string' && !relationFieldsFor(mine.type).some(r => r.diskField === field)
+    && (kinds.has(field) ? kinds.get(field) === 'text' : typeof mine[field] === 'string' || isEmptyValue(mine[field]));
+}
+
 /** `theirs` is in disk shape with its links resolved to ids (reconcile's pass 2); `lost` by the names on disk. */
 export function addTo(mine: Element, theirs: RawRecord, lost: readonly string[] = []): Added {
   const out: Added = { patch: {}, filled: [], joined: [], left: [] };
@@ -125,11 +132,7 @@ export function addTo(mine: Element, theirs: RawRecord, lost: readonly string[] 
   const texts = scalarKindsFor(type);
   // A body the world only knows of is never written: whatever comes in for it stays out, and is named.
   const closed = isKnownOf(mine);
-  const leave = (field: string, value: unknown): void => {
-    const text = !rels.has(field) && typeof value === 'string'
-      && (texts.has(field) ? texts.get(field) === 'text' : typeof held[field] === 'string' || isEmptyValue(held[field]));
-    out.left.push({ field, text });
-  };
+  const leave = (field: string, value: unknown): void => { out.left.push({ field, text: bothTexts(mine, field, value) }); };
 
   for (const [field, value] of Object.entries(theirs)) {
     if (field === 'id' || field === 'type' || field === 'x_served_trimmed' || field in FOLLOWS) continue;

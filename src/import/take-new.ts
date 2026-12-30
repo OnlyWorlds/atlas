@@ -9,6 +9,8 @@
  * `takeInto` is the write's half: the same lines, against the element as it is on disk. A tick is for the
  * text that was seen, so a field that says something else by then stays. The plan holds what was ticked
  * and will be taken (`plan.takes`); the review counts those lines and the applier writes them.
+ *
+ * `overwriteInto` is the write's half of an overwrite, by the same comparison: what the review read is what was seen.
  */
 
 import type { Element, ElementType, WorldMeta } from '../core/types';
@@ -16,7 +18,7 @@ import { isHiddenMark } from '../core/hidden-mark';
 import { handsOnAsProposed } from '../core/review-mark';
 import { isKnownOf } from '../sync/known-of';
 import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
-import { FOLLOWS, fitsField, holdsText, isEmptyValue, isMark, same, togetherOf, type LeftField } from './add-to';
+import { bothTexts, FOLLOWS, fitsField, holdsText, isEmptyValue, isMark, same, togetherOf, type LeftField } from './add-to';
 import type { LeftAsYours, RawRecord } from './types';
 
 /**
@@ -231,6 +233,30 @@ export function takeInto(now: RawRecord, sets: readonly Differ[]): Taken {
     for (const f of news) out.patch[f.field] = f.theirs;
     for (const [field, value] of Object.entries(s.goesWith)) if (!isEmptyValue(value) || !isEmptyValue(now[field])) out.patch[field] = value;
     out.taken.push(...news);
+  }
+  return out;
+}
+
+/**
+ * What of an overwrite goes into the element as it is now: a field that still says what the review read (`read`), or
+ * what the import says, or what this import wrote there before (`wrote`). One that came since stays, a list of links
+ * whole; one statement (`togetherOf`) stays or goes as one, and so does a field with the one it only goes with. An
+ * element no review read takes what is empty in it.
+ */
+export function overwriteInto(now: Element, patch: RawRecord, read?: RawRecord, wrote: RawRecord = {}): { patch: RawRecord; stayed: LeftField[] } {
+  const held = now as unknown as RawRecord;
+  const cameSince = (field: string): boolean => {
+    if ((field in patch && alike(held[field], patch[field])) || (field in wrote && alike(held[field], wrote[field]))) return false;
+    if (read) return !alike(held[field], read[field]);
+    return !isEmptyValue(held[field]) || (field === 'story' && holdsText(held.atlas_richtext_json));
+  };
+  const out: { patch: RawRecord; stayed: LeftField[] } = { patch: {}, stayed: [] };
+  for (const [field, value] of Object.entries(patch)) {
+    const leader = FOLLOWS[field] ?? field;
+    const statement = togetherOf(now.type, leader)?.filter(f => read || f in patch) ?? [leader];
+    if (!statement.some(cameSince)) { out.patch[field] = value; continue; }
+    // A follower is said by its leader, once.
+    if ((leader === field || !(leader in patch)) && !alike(held[field], value)) out.stayed.push({ field: leader, text: bothTexts(now, field, value) || leader === 'story' });
   }
   return out;
 }

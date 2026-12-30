@@ -1,6 +1,6 @@
 /**
- * "Overwrite with imported" takes the place of a text the review read, and of no other (1.154.0): one that came
- * after it was shown to nobody, so it stays, and the result says so.
+ * "Overwrite with imported" takes the place of what the review read, and of nothing else (1.154.0): a field that
+ * changed after it was shown to nobody, so it stays, and the result names it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setActiveStore } from '../../src/core/active-store';
@@ -39,7 +39,7 @@ describe('a text that came after the review', () => {
     expect(await now()).toMatchObject({ story: 'Typed meanwhile.', description: 'A night.' });
     expect((await now()).atlas_richtext_json).toBeUndefined();
     expect(applied).toMatchObject({ updated: 1, unchanged: 0, changedSince: 1, left: [{ id: S, name: 'The crossing', field: 'story', text: true }], failures: [] });
-    expect(mergedWords(plan.report, applied)).toBe('0 created, 1 updated, 1 text left as yours (changed since the review: The crossing)');
+    expect(mergedWords(plan.report, applied)).toBe('0 created, 1 updated, 1 text left as yours (changed since the review: The crossing: story)');
   });
 
   it('nor by a create that meets an element made since', async () => {
@@ -79,6 +79,67 @@ describe('a text that came after the review', () => {
   });
 });
 
+describe('any other field that changed after the review', () => {
+  const [ANA, BO, CY] = [1, 2, 3].map(n => `0192a000-0000-7000-8000-000000000c1${n}`);
+  beforeEach(async () => {
+    for (const [id, name] of [[BO, 'Bo'], [CY, 'Cy']]) await folder.createElementVerbatim('character', { id, type: 'character', name } as never);
+    await folder.createElementVerbatim('character', { id: ANA, type: 'character', name: 'Ana', description: 'Sells mules.', background: 'From the hills.', friends: [BO] } as never);
+  });
+  const ana = async () => (await folder.getElement(ANA))!;
+  const theirs = { id: ANA, name: 'Ana', description: 'Buys mules.', background: 'From the coast.', friends: [CY] };
+
+  it('a description stays, and the result names it by field; the rest goes in', async () => {
+    const plan = await planned({ Character: [theirs] });
+    await folder.updateElement(ANA, { description: 'Typed meanwhile.' });
+    const applied = await applyImportPlan(folder, plan);
+    expect(await ana()).toMatchObject({ description: 'Typed meanwhile.', background: 'From the coast.', friends: [CY] });
+    expect(applied).toMatchObject({ updated: 1, changedSince: 1, left: [{ id: ANA, name: 'Ana', field: 'description', text: true }] });
+    expect(mergedWords(plan.report, applied)).toBe('0 created, 1 updated, 1 text left as yours (changed since the review: Ana: description)');
+  });
+
+  it('a list of links stays whole', async () => {
+    const plan = await planned({ Character: [theirs] });
+    await folder.updateElement(ANA, { friends: [BO, S] } as never);
+    const applied = await applyImportPlan(folder, plan);
+    expect(await ana()).toMatchObject({ description: 'Buys mules.', background: 'From the coast.', friends: [BO, S] });
+    expect(applied).toMatchObject({ updated: 1, changedSince: 1, left: [{ id: ANA, field: 'friends', text: false }] });
+  });
+
+  it('an element nobody changed is taken whole', async () => {
+    const applied = await applyImportPlan(folder, await planned({ Character: [theirs] }));
+    expect(await ana()).toMatchObject({ description: 'Buys mules.', background: 'From the coast.', friends: [CY] });
+    expect(applied).toMatchObject({ updated: 1, changedSince: 0, left: [] });
+  });
+
+  it('a value that is the import\'s already, or has other line ends alone, is not called changed', async () => {
+    await folder.updateElement(ANA, { background: 'From the hills.\nAnd back.' });
+    const plan = await planned({ Character: [theirs] });
+    await folder.updateElement(ANA, { description: 'Buys mules.', friends: [CY], background: 'From the hills.\r\nAnd back.' } as never);
+    const applied = await applyImportPlan(folder, plan);
+    expect((await ana()).background).toBe('From the coast.');
+    expect(applied).toMatchObject({ updated: 1, changedSince: 0, left: [] });
+  });
+
+  it('a start and its end stay together, as they do where one is ticked', async () => {
+    const E = '0192a000-0000-7000-8000-000000000c21';
+    await folder.createElementVerbatim('event', { id: E, type: 'event', name: 'The siege', start_date: 100, end_date: 110 } as never);
+    const plan = await planned({ Event: [{ id: E, name: 'The siege', start_date: 200, end_date: 210, description: 'Long.' }] });
+    await folder.updateElement(E, { end_date: 120 } as never);
+    const applied = await applyImportPlan(folder, plan);
+    expect(await folder.getElement(E)).toMatchObject({ start_date: 100, end_date: 120, description: 'Long.' });
+    expect(applied.left.map(l => [l.field, l.text])).toEqual([['start_date', false], ['end_date', false]]);
+  });
+
+  it('an element made since takes what is empty there, and what it holds stays and is named', async () => {
+    await folder.deleteElement(ANA);
+    const plan = await planned({ Character: [theirs] });
+    await folder.createElementVerbatim('character', { id: ANA, type: 'character', name: 'Ana', description: 'Typed meanwhile.', background: '  ', friends: [BO] } as never);
+    const applied = await applyImportPlan(folder, plan);
+    expect(await ana()).toMatchObject({ description: 'Typed meanwhile.', background: 'From the coast.', friends: [BO] });
+    expect(applied.left.map(l => l.field)).toEqual(['description', 'friends']);
+  });
+});
+
 describe('what is taken as before', () => {
   it('the text the review read, whatever its line ends and whatever else changed beside it', async () => {
     await put();
@@ -86,7 +147,7 @@ describe('what is taken as before', () => {
     await folder.updateElement(S, { story: 'The ferry left.\r\n', atlas_richtext_json: { type: 'doc', content: [] }, subtype: 'x' } as never);
     const applied = await applyImportPlan(folder, plan);
     expect(await now()).toMatchObject({ story: 'Imported.', atlas_richtext_json: RICH, description: 'A night.', subtype: 'x' });
-    expect(applied).toMatchObject({ updated: 1, changedSince: 0, left: [], textsSince: [] });
+    expect(applied).toMatchObject({ updated: 1, changedSince: 0, left: [], leftSince: [] });
   });
 
   it('the very text of the import, come by another way; and an element no longer here fails in the store\'s words', async () => {
@@ -122,7 +183,7 @@ describe('the words', () => {
     plan.updates = made.map(m => ({ type: 'narrative', id: m.id, patch: { story: 'Imported.' }, read: { story: 'Older.' } }));
     plan.creates = [];
     const applied = await applyImportPlan(folder, plan);
-    expect(mergedWords(plan.report, applied)).toContain('7 texts left as yours (changed since the review: A one, B two, C three, the unnamed narrative, E five and 2 more)');
+    expect(mergedWords(plan.report, applied)).toContain('7 texts left as yours (changed since the review: A one: story; B two: story; C three: story; the unnamed narrative: story; E five: story; 2 more)');
   });
 });
 
@@ -161,11 +222,11 @@ describe('the review on the screen', () => {
 
   it('a text come in while it stands is left, though the review was drawn again with it', async () => {
     const said = vi.spyOn(ToastManager.prototype, 'show').mockImplementation(() => {});
-    await folder.updateElement(S, { story: 'Typed meanwhile.' });
+    await folder.updateElement(S, { story: 'Typed meanwhile.', description: 'Mine.' });
     await list();
     await merge();
-    expect(await now()).toMatchObject({ story: 'Typed meanwhile.', description: 'A night.' });
-    expect(said.mock.calls.map(c => c[0])).toContain('Merged into W · 0 created, 1 updated, 1 text left as yours (changed since the review: The crossing)');
+    expect(await now()).toMatchObject({ story: 'Typed meanwhile.', description: 'Mine.' });
+    expect(said.mock.calls.map(c => c[0])).toContain('Merged into W · 0 created, 1 updated, 2 texts left as yours (changed since the review: The crossing: story, description)');
     // Loaded again, the review has read it: the person's press takes its place.
     room.querySelector<HTMLTextAreaElement>('[data-role="paste"]')!.value = JSON.stringify({ Narrative: [ONE] });
     room.querySelector<HTMLElement>('[data-action="load"]')!.click();
@@ -173,7 +234,7 @@ describe('the review on the screen', () => {
     over.checked = true;
     over.dispatchEvent(new Event('change', { bubbles: true }));
     await merge();
-    expect((await now()).story).toBe('Imported.');
+    expect(await now()).toMatchObject({ story: 'Imported.', description: 'A night.' });
     expect(getState().data.elements[0].story).toBe('Imported.');
   });
 });

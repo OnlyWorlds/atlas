@@ -67,9 +67,9 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['knowledge', 'fix'],
       },
       {
-        id: 'overwrite-keeps-newer-text',
-        title: 'An import never replaces a text that changed after its review',
-        body: 'Overwrite with imported used to replace a story even if it had changed while the review stood open. That story now stays, everything else of the element comes in, and the result names it.',
+        id: 'overwrite-keeps-what-changed',
+        title: 'An import never replaces what changed after its review',
+        body: 'Overwrite with imported used to replace a story, a description or a list of links even if it had changed while the review stood open. Whatever changed since now stays, the rest of the element comes in, and the result names what was left.',
         tags: ['import', 'fix'],
       },
       {
