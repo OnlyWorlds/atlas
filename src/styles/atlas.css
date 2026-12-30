@@ -793,14 +793,19 @@ html {
 /* Ghost name label — rendered when candidate count is small (≤ 6). Sits
  * below the ghost icon, non-interactive (interactive: false on the marker).
  * Subtle pill chrome so the text reads on any image background. */
-.atlas-ghost-pin-label {
+/* Leaflet's own `display: block` is written after this sheet, hence the two classes. */
+.leaflet-marker-icon.atlas-ghost-pin-label {
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: none;
 }
 
+/* Two lines: the name, and under it that it is only proposed. */
+.leaflet-marker-icon.atlas-ghost-pin-label.is-proposed { flex-direction: column; justify-content: flex-start; gap: 1px; }
+
 .atlas-ghost-pin-label>span {
+  flex: none;
   padding: 1px 6px;
   font-size: 10px;
   color: rgba(var(--atlas-ink-rgb), 0.95);
@@ -824,7 +829,8 @@ html {
   visibility: hidden;
 }
 .atlas-standing-box.is-placed { visibility: visible; }
-.atlas-map-pins-hidden .atlas-standing-box { visibility: hidden; }
+/* Hidden with what they stand at: a Pin, or a Zone. */
+.atlas-map-pins-hidden .atlas-standing-box:not([data-by='zone']), .atlas-map-zones-hidden .atlas-standing-box[data-by='zone'] { visibility: hidden; }
 .atlas-standing-box[data-side='start'] { align-items: flex-start; }
 .atlas-standing-box[data-side='end'] { align-items: flex-end; }
 .atlas-standing {
@@ -857,6 +863,8 @@ html {
 }
 .atlas-standing .atlas-standing-icon { flex: none; font-size: 17px; line-height: 18px; }
 .atlas-standing-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.atlas-standing-word { flex: none; font-size: 11px; }
+.atlas-standing-word[hidden] { display: none; }
 .atlas-standing-more { position: relative; padding: 1px 9px; font-weight: 700; z-index: 0; }
 .atlas-standing-more::before { content: ''; position: absolute; inset: 1px 0; z-index: -1; }
 .atlas-standing:hover .atlas-standing-chip, .atlas-standing-more:hover::before,

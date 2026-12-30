@@ -20,7 +20,7 @@ import { patchActiveMeta, patchSlice } from '../core/state';
 import { singleStillDrawn, storedMark, strandMarkKey } from '../core/strand';
 import { createFields, type CardValues } from '../core/strand-journey';
 import { STRAND_KEY } from '../core/strand-mark';
-import { extraMembers, markOfThree, type ThreeSlot, type TieKey, type TieView } from '../core/strand-ties';
+import { extraMembers, markOfThree, type PageTie, type ThreeSlot, type TieKey, type TieView } from '../core/strand-ties';
 import { requestPushIfLinked } from '../sync/sync-attach';
 import { getWritingLabels } from '../middle/writing-helpers';
 import { noteHand } from './guide-note';
@@ -203,7 +203,7 @@ export async function pressThree(p: ThreePress): Promise<ThreeOutcome> {
  * One tie alone, ticked where no strand is drawn (an element's own page, 1.149.0): the write a tick in a
  * strand's box makes, without the guard on the mark, which it neither reads nor writes.
  */
-export async function pressTie(worldId: string, change: TieChange): Promise<StrandWriteResult> {
+export async function pressTie(worldId: string, change: { view: PageTie; set: boolean }): Promise<StrandWriteResult> {
   const store = storeFor(worldId);
   const { onId, toId } = change.view;
   if (!store || onId === null || toId === null) return 'nothing';
@@ -214,7 +214,7 @@ export async function pressTie(worldId: string, change: TieChange): Promise<Stra
     showProblem(err, { doing: 'saving how they belong together', toasts: toastManager });
     return 'failed';
   }
-  const { missed, located, wrote } = await writeTies(store, [change], toId);
+  const { missed, located, wrote } = await writeTies(store, [change as TieChange], toId); // a thing's own key is only ever handed back
   // Refused too: the page was drawn from a list the folder has left behind, and the next press reads the new one.
   await refreshSaid(store, worldId, wrote);
   if (located && stillHere(store, worldId)) noteHand({ kind: 'location-set', character: located });

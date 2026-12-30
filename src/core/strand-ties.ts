@@ -142,6 +142,8 @@ export function threeType(slot: ThreeSlot, kind: OpenerKind): OpenerKind | 'char
 // ---- How they belong together ----
 
 export type TieKey = 'lead' | 'part' | 'involved' | 'here' | 'born' | 'founded' | 'placed';
+/** How an Object, a Creature or a Phenomenon belongs, on a page that has just begun (`core/short-page.ts`): no strand holds one. */
+export type ThingKey = 'at' | 'happens' | 'has' | 'there' | 'plays';
 export type TieTicks = Partial<Record<TieKey, boolean>>;
 
 interface TieRow { key: TieKey; on: ThreeSlot; to: ThreeSlot; field: string; single: boolean; opener?: OpenerKind }
@@ -176,6 +178,9 @@ export interface TieView {
   /** Ticked before anybody touched it: what is true, and one line for a pair with no tie yet. */
   start: boolean;
 }
+
+/** A line on a page that has just begun, a thing's among them. */
+export type PageTie = Omit<TieView, 'key'> & { key: TieKey | ThingKey };
 
 const value = (el: Element | undefined, field: string): unknown => {
   const v = el ? (el as unknown as Record<string, unknown>)[field] : undefined;
@@ -280,7 +285,7 @@ export function otherWordsLine(field: 'antagonist' | 'narrator', box: ThreeSlot,
  * written another way included. The link is read for its words by the rule every page reads one
  * (`linkIdOf`: an id, a list of one, an `{id, name}` from another tool), though only a plain id is a tie.
  */
-export function replacesWords(view: TieView, n: ThreeNames, byId: ReadonlyMap<string, Element>): string | null {
+export function replacesWords(view: PageTie, n: ThreeNames, byId: ReadonlyMap<string, Element>): string | null {
   if (!view.single || !isFilled(view.raw)) return null;
   // A list of more than one holds more than a line could name: said as what it is, never by its first alone.
   const id = Array.isArray(view.raw) && view.raw.length > 1 ? null : linkIdOf(view.raw);
@@ -295,8 +300,9 @@ export function replacesWords(view: TieView, n: ThreeNames, byId: ReadonlyMap<st
       : id !== null ? `Somebody Atlas can't find here takes the lead in ${story} now.` : `Who takes the lead in ${story} is written in a way Atlas can't read.`;
     return `${now} ${who} takes their place.`;
   }
-  if (id === null) return `Where ${who} ${view.key === 'here' ? 'is now' : 'was born'} is written in a way Atlas can't read. ${loc} takes its place.`;
-  const was = view.key === 'here' ? (el ? `${who} is in ${old(false)} now.` : `${who} is somewhere Atlas can't find here.`)
+  const is = view.key === 'here' || view.key === 'at';
+  if (id === null) return `Where ${who} ${is ? 'is now' : 'was born'} is written in a way Atlas can't read. ${loc} takes its place.`;
+  const was = is ? (el ? `${who} is in ${old(false)} now.` : `${who} is somewhere Atlas can't find here.`)
     : el ? `${who} was born in ${old(false)}.` : `${who} was born somewhere Atlas can't find here.`;
   return `${was} ${loc} takes its place.`;
 }

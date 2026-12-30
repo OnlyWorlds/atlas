@@ -39,7 +39,8 @@ describe('what it is looked up by', () => {
 
 it('a sentence is long, or has a comma or a stop in it, and is never true both ways', () => {
   for (const w of ['Debtor, of sorts', 'drowned; his brother steered', 'x'.repeat(31), 'the man who once betrayed his best friend']) expect([isSentence(w), trueBothWays(w)], w).toEqual([true, false]);
-  for (const w of ['keeper of the scale', 'half-brother', '🗝'.repeat(30), 'x'.repeat(30)]) expect(isSentence(w), w).toBe(false);
+  for (const w of ['customer he never saw', 'the one who knows', 'somebody she owes', 'never friends']) expect(isSentence(w), w).toBe(true);
+  for (const w of ['never heard of', 'the one who knows about', 'shepherd', 'nevermore', 'the heir', 'keeper of the scale', 'half-brother', '🗝'.repeat(30), 'x'.repeat(30)]) expect(isSentence(w), w).toBe(false);
 });
 
 it('leads on by itself only by a whole last word; loses an article only where a word is left', () => {

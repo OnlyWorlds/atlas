@@ -57,6 +57,12 @@ export interface GraphHandle {
    */
   goBack(): boolean;
   /**
+   * The world changed under this page: draw what is on the screen anew only where it shows something else now, round
+   * whomever the person has pressed on to, their zoom and the crumbs kept. False where the picture has to be mounted
+   * again (a lens, a plain tie's web, another subject).
+   */
+  refresh(subject: Element): boolean;
+  /**
    * Update the set of element types to hide from the graph. Re-renders in
    * place; breadcrumb stack is preserved.
    */
@@ -435,7 +441,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   // two people and what joins them, never a dot for what they'd draw as a line.
   const world = pageLore(opts.subject);
   const openTie = opts.lens || opts.subject.type !== 'relation' ? null : plainTiesOf(world).find(t => t.id === opts.subject.id) ?? null;
-  const subject = (openTie && world.find(e => e.id === openTie.a)) ?? opts.subject;
+  let subject = (openTie && world.find(e => e.id === openTie.a)) ?? opts.subject;
   const lensMode = opts.lens ?? null;
   const ring1Cap = opts.ringCap ?? RING_CAPS[1];
   host.innerHTML = '';
@@ -534,6 +540,8 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   /** The lines made longer for their words in this web, by the two they join; and whether every word is shown whatever it covers. */
   let longer = new Map<string, number>();
   let insist = false;
+  /** All that the web on the screen says, but for where it lies (`refresh`). */
+  let lastSaid = '';
   let wordsTimer: ReturnType<typeof setTimeout> | undefined;
   let lastNodeEls = new Map<string, HTMLElement>();
   let lastCanvas: HTMLCanvasElement | null = null;
@@ -636,20 +644,26 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     onRender?.(presentTypes);
   }
 
-  function renderForCenter(centerId: string): void {
-    longer = new Map();
-    insist = false;
-    drawAround(centerId);
+  /** `ifNew`: only where it would show something else than what is on the screen. */
+  function renderForCenter(centerId: string, ifNew = false): void {
+    const [had, insisted] = [longer, insist];
+    // Under somebody's own zoom nothing makes room for the words again, so a redraw there keeps what they had.
+    const keep = ifNew && !userTransformIsIdentity();
+    longer = keep ? new Map(had) : new Map();
+    insist = keep && insisted;
+    if (!drawAround(centerId, ifNew)) { longer = had; insist = insisted; return; }
     if (userTransformIsIdentity()) giveWordsRoom();
   }
 
-  function drawAround(centerId: string): void {
-    if (lensMode) { renderLens(); return; }
+  /** False where `ifNew` left the picture as it is. */
+  function drawAround(centerId: string, ifNew = false): boolean {
+    if (lensMode) { renderLens(); return true; }
     currentCenterId = centerId;
     const centerEl = findElement(centerId);
     if (!centerEl) {
       host.innerHTML = '<div class="atlas-context-pane-empty">Element not found.</div>';
-      return;
+      lastSaid = '';
+      return true;
     }
 
     // Build sim inputs.
@@ -852,6 +866,19 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     }
     lastTies = new Map([...links.ties].filter(([, [{ a, b }]]) => visibleSet.has(a) && visibleSet.has(b)));
 
+    // All a person can read of it: each node as it is painted, the lines and their words, the crumbs, who is left out.
+    const said = JSON.stringify([
+      nodes.map(n => [n.id, n.isCast, n.isBacklink, nodeSays(n, nodes)]),
+      edges.map(e => [e.fromId, e.toId, e.mutual, e.tieOnly]), [...lastTies],
+      centerStack.map(id => crumbName(id)), nameOrUnnamed(subject), ring1Left.map(id => crumbName(id, byId.get(id))), [...presentTypes],
+    ]);
+    if (ifNew && said === lastSaid) {
+      // The same picture, with the elements as they are now behind it.
+      for (const n of lastNodes) n.el = byId.get(n.id) ?? null;
+      return false;
+    }
+    lastSaid = said;
+
     // Run physics sim. The hemisphere bias only earns its keep when BOTH
     // halves of ring 1 exist; with backlinks alone it would crowd the whole
     // ring into the bottom of the canvas for no contrast.
@@ -903,6 +930,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     lastEdges = edges;
     host.innerHTML = '';
     paint(host, nodes, edges, neighborSets);
+    ensureFitButton();
 
     // Legend for the muted half of the ring: one quiet line, only
     // when backlinks are on the canvas, so a first-time reader has the key
@@ -944,6 +972,47 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     // Notify the orchestrator about the new present-types set so its toolbar
     // can render the matching chips.
     onRender?.(presentTypes);
+    return true;
+  }
+
+  /** A crumb alone takes the capital. Not in the world: missing. */
+  function crumbName(id: string, el = findElement(id)): string {
+    return el ? nameOrUnnamed(el, { start: true }) : missingLabel('element');
+  }
+
+  /** What a node says as it is painted: its icon, its label, its marks and its tooltip. */
+  function nodeSays(n: SimNode, nodes: readonly SimNode[]): { icon: string; name: string; proposed: boolean; hidden: boolean; marks: string[]; title: string } {
+    const s = getState();
+    // A node's label stands alone: its own name, or the unnamed form with the capital. A node whose
+    // element is not in the world at all is said as missing (no type is known for it here).
+    const said = n.el ?? (n.isCenter && n.id === homeId ? subject : null);
+    const name = said ? nameOrUnnamed(said, { start: true }) : missingLabel('element');
+    // A proposed or hidden element is drawn with its mark, never plain, as on
+    // every other surface: a dotted ring, the word in the label and its line in
+    // the tooltip. Atlas is the keeper's copy, so they are shown, marked.
+    const proposed = n.el ? proposedMarkOf(n.el) : null;
+    const hiddenLine = n.el ? hiddenMarkLine(n.el, s.registry.worlds.find(w => w.id === s.active?.worldId)?.state) : null;
+    // Native browser tooltip — name + first ~200 chars of description so
+    // the writer can peek at "what is this" without clicking.
+    const descSnippet = excerpt(n.el?.description, 200);
+    // A backlink's tooltip says so in words, for the reader who has not
+    // yet learned the muted ring + arrow. A zone beside its map
+    // says how many markers draw it there (#185: they are one line now).
+    // Mid-line ("links to the unnamed character"); the centre is the subject when its node holds no element.
+    const centre = nodes.find(c => c.isCenter);
+    const centreId = centre?.id ?? homeId;
+    const centreEl = centre?.el ?? (centre?.id === homeId ? subject : null);
+    const centerName = centreEl ? nameOrUnnamed(centreEl) : missingWords('element');
+    const markers = n.isCenter ? 0
+      : lastMarkerCounts.get(`${centreId}|${n.id}`) ?? lastMarkerCounts.get(`${n.id}|${centreId}`) ?? 0;
+    const markerLine = markers ? `\n${markers} marker${markers === 1 ? '' : 's'} on the map` : '';
+    const markLines = [proposed ? proposedTitle(proposed) : '', hiddenLine ?? ''].filter(Boolean).map(l => `\n${l}`).join('');
+    const heading = (n.isBacklink ? `${name}\nlinks to ${centerName}` : name) + markLines + markerLine;
+    return {
+      icon: n.el ? (ELEMENT_ICONS[n.el.type] ?? 'category') : 'edit_note', name,
+      proposed: !!proposed, hidden: !!hiddenLine, marks: [proposed ? proposedWord(proposed) : '', hiddenLine ? 'Hidden' : ''].filter(Boolean),
+      title: descSnippet ? `${heading}\n\n${descSnippet}` : heading,
+    };
   }
 
   /** The names the ring's cap left out, over the legend; each opens its element's page. */
@@ -1018,9 +1087,6 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
 
     // DOM nodes.
     const nodeEls = new Map<string, HTMLElement>();
-    const paintCenterId = nodes.find(c => c.isCenter)?.id ?? homeId;
-    const paintState = getState();
-    const paintWorldState = paintState.registry.worlds.find(w => w.id === paintState.active?.worldId)?.state;
     for (const n of nodes) {
       const nodeEl = document.createElement('button');
       nodeEl.type = 'button';
@@ -1035,41 +1101,16 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       const dia = diameterFor(n);
       nodeEl.style.left = `${cx - dia / 2}px`;
       nodeEl.style.top = `${cy - dia / 2}px`;
-      const iconName = n.el ? (ELEMENT_ICONS[n.el.type] ?? 'category') : 'edit_note';
-      // A node's label stands alone: its own name, or the unnamed form with the capital. A node whose
-      // element is not in the world at all is said as missing (no type is known for it here).
-      const said = n.el ?? (n.isCenter && n.id === homeId ? subject : null);
-      const rawName = said ? nameOrUnnamed(said, { start: true }) : missingLabel('element');
-      // A proposed or hidden element is drawn with its mark, never plain, as on
-      // every other surface: a dotted ring, the word in the label and its line in
-      // the tooltip. Atlas is the keeper's copy, so they are shown, marked.
-      const proposed = n.el ? proposedMarkOf(n.el) : null;
-      const hiddenLine = n.el ? hiddenMarkLine(n.el, paintWorldState) : null;
-      const markWords = [proposed ? proposedWord(proposed) : '', hiddenLine ? 'Hidden' : ''].filter(Boolean);
+      const { icon: iconName, name: rawName, proposed, hidden, marks: markWords, title } = nodeSays(n, nodes);
       if (proposed) nodeEl.classList.add('is-proposed');
-      if (hiddenLine) nodeEl.classList.add('is-hidden');
+      if (hidden) nodeEl.classList.add('is-hidden');
       if (markWords.length) nodeEl.dataset.mark = markWords.join(' ').toLowerCase();
       nodeEl.innerHTML =
         `<span class="material-symbols-outlined">${iconName}</span>` +
         `<span class="atlas-context-graph-node-label">${escapeText(rawName)}` +
         (markWords.length ? ` <span class="atlas-context-graph-node-mark">${escapeText(markWords.join(', '))}</span>` : '') +
         `</span>`;
-      // Native browser tooltip — name + first ~200 chars of description so
-      // the writer can peek at "what is this" without clicking.
-      const descSnippet = excerpt(n.el?.description, 200);
-      // A backlink's tooltip says so in words, for the reader who has not
-      // yet learned the muted ring + arrow. A zone beside its map
-      // says how many markers draw it there (#185: they are one line now).
-      // Mid-line ("links to the unnamed character"); the centre is the subject when its node holds no element.
-      const centre = nodes.find(c => c.isCenter);
-      const centreEl = centre?.el ?? (centre?.id === homeId ? subject : null);
-      const centerName = centreEl ? nameOrUnnamed(centreEl) : missingWords('element');
-      const markers = n.isCenter ? 0
-        : lastMarkerCounts.get(`${paintCenterId}|${n.id}`) ?? lastMarkerCounts.get(`${n.id}|${paintCenterId}`) ?? 0;
-      const markerLine = markers ? `\n${markers} marker${markers === 1 ? '' : 's'} on the map` : '';
-      const markLines = [proposed ? proposedTitle(proposed) : '', hiddenLine ?? ''].filter(Boolean).map(l => `\n${l}`).join('');
-      const heading = (n.isBacklink ? `${rawName}\nlinks to ${centerName}` : rawName) + markLines + markerLine;
-      nodeEl.title = descSnippet ? `${heading}\n\n${descSnippet}` : heading;
+      nodeEl.title = title;
 
       nodeEl.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1140,7 +1181,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
         const el = drawTieWords(ties, {
           nameOf,
           here: openTie?.id ?? null,
-          open: id => { const worldId = paintState.active?.worldId; if (worldId) navigate(elementHash(worldId, id)); },
+          open: id => { const worldId = getState().active?.worldId; if (worldId) navigate(elementHash(worldId, id)); },
           resized: () => applyLabelPlacement(),
         });
         el.addEventListener('mouseenter', () => { clearTimeout(wordsTimer); applyHoverFade(target, new Set([ties[0].a, ties[0].b])); });
@@ -1623,11 +1664,14 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   // Module-scoped reference to the currently-open node menu so we can
   // dismiss it on outside-click / scroll / new menu open.
   let openMenu: HTMLElement | null = null;
+  /** Whose menu it is. */
+  let menuOf: string | null = null;
 
   function closeNodeMenu(): void {
     if (!openMenu) return;
     openMenu.remove();
     openMenu = null;
+    menuOf = null;
     document.removeEventListener('mousedown', onDocMouseDown, true);
     document.removeEventListener('keydown', onMenuKey, true);
   }
@@ -1684,6 +1728,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
 
     document.body.appendChild(menu);
     openMenu = menu;
+    menuOf = n.id;
 
     // Clamp position inside viewport. Measure after attach so dimensions are
     // known.
@@ -1775,8 +1820,8 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       trail.appendChild(sep);
 
       const el = findElement(id);
-      // A crumb alone takes the capital; "Back to …" says it mid-line. Not in the world: missing, as a label and in a sentence.
-      const label = el ? nameOrUnnamed(el, { start: true }) : missingLabel('element');
+      // "Back to …" says it mid-line. Not in the world: missing, as a label and in a sentence.
+      const label = crumbName(id);
       const back = el ? nameOrUnnamed(el) : missingWords('element');
       const isCurrent = idx === centerStack.length - 1;
       if (isCurrent) {
@@ -1823,6 +1868,20 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       // reverts to subject).
       if (nextCenter === homeId) onSelect(null);
       else onSelect(nextCenter);
+      return true;
+    },
+    refresh(next: Element): boolean {
+      if (lensMode || openTie || destroyed || next.id !== homeId) return false;
+      if (next.type === 'relation' && plainTiesOf(pageLore(next)).some(t => t.id === next.id)) return false;
+      subject = next;
+      // Somebody on the way who is gone, or hidden with the room, takes what came after them along.
+      const here = new Set(pageLore(next).map(e => e.id));
+      if (menuOf !== null && !here.has(menuOf)) closeNodeMenu();
+      const gone = centerStack.findIndex(id => !here.has(id));
+      if (gone >= 0) centerStack = centerStack.slice(0, gone);
+      const center = centerStack[centerStack.length - 1] ?? homeId;
+      if (center !== currentCenterId) resetUserTransform();
+      renderForCenter(center, true);
       return true;
     },
     setHiddenTypes(hidden: ReadonlySet<ElementType>): void {

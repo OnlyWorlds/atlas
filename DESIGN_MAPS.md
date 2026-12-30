@@ -389,7 +389,7 @@ Current behavior: right-click → opens element-create modal → new element + d
 **Trigger**: right-click on a real (non-ghost) pin; on a touch screen, a finger held on it (read on an Android phone, 2026-12-22; Leaflet makes the same event on an iPhone).
 - The pin's referenced element must itself have a `location` field set. If absent, toast: *"this pin's element has no location set — nothing to ghost."*
 - Atlas looks up the pin's element's `location` → finds all elements (across the world) whose `location` field points at the same location, AND who don't already have a real pin on this map.
-- For each candidate who doesn't stand there already (§3.8a), spawn a ghost pin around the source pin (`ghostRadius`: 45 of the map's units, and on the screen never so small that ghosts lie on the pin or on each other; a half circle on the free side where somebody stands).
+- For each candidate who doesn't stand on the map already (§3.8a), at this pin or another, spawn a ghost pin around the source pin (`ghostRadius`: 45 of the map's units, and on the screen never so small that ghosts lie on the pin or on each other; a half circle on the free side where somebody stands).
 - If the same source pin is right-clicked again AND it currently has active ghosts → clear all ghosts spawned from this pin (toggle off).
 
 **Eligible element types**: those with a `location: single_link → location` field in the SDK FIELD_SCHEMA. Verified at runtime; no hardcoded list. Currently (SDK 2.2.x): `character, creature, object`. `map` also has the field but is excluded since pins don't target maps (§1.4).
@@ -425,18 +425,21 @@ Current behavior: right-click → opens element-create modal → new element + d
 **Why**: somebody ticks "is in Gela now" beside an open map and the map showed nothing, so they placed a second Pin by hand for something the world already knew. The promise: they tick, and he stands there, by that alone.
 
 **Who** (`src/core/standing.ts`, pure): every Character and Creature whose `location` is a Location with a Pin on this map, and who has no Pin of their own here. What else can be somewhere stays with the right-click.
+- **A Location is on a map by its Pin or by its Zone** (1.157.0, `src/core/on-map.ts`): one whose `zone` has a Marker on the map is on it. Home's "not on a map" and the strand's own question leave it alone, the list finds it, and its page opens the map at the Zone. Where it has no Pin on the map, whoever is there stands in the middle of the Zone (`spotsByZone`: inside its outline, whatever its shape) and is shown and hidden with it.
 - In a small world (`SMALL_WORLD` and `countedElements`, the short page's own): all of them, always.
 - In a larger one: only who came to a Location in this session while the map stood open, whatever wrote it. Told by comparing the elements before and after a change (`newlyPut`): a record a sync brought carries its server's stamp as its own and doesn't count, and neither does a change that moves more than six at once, which is an import. Whoever stood there when a world grew past small stays for the session.
 - The last touched first, six at a Pin at most, then "+3": the same press as a right-click on the Pin.
-- A type hidden by its chip, hidden Pins and the map's date hold for them as for Pins; one just put there shows whatever the date.
+- A type hidden by its chip, hidden Pins and the map's date hold for them as for Pins; one just put there shows whatever the date. Somebody with a Pin of their own that the date hides is not brought back by it: they stand nowhere on this map, and the Pin keeps its date.
+- The date bar shows once the date hides one of them (`entry.standing`, `updateDateBar`), so nobody is gone after a reload with nothing to say why. A birth date alone brings no bar.
+- Somebody proposed stands only where a hand here put them, and with the word. The right-click shows them all, with the word.
 
-**How** (`src/tabs/right/standing-pins.ts`): a small icon in the type's colour and the name in the canvas ink on a dark chip (on a styled map, in ink on a slip of its paper), a button each, in a pane under every Pin and its name (z 590): neither is covered by them nor loses a press. A press opens the page; one that ends a drag moved the map; one while something is placed, drawn or shaped is the map's. A right-click on one is a right-click on the Pin. With names set to never or hover there is the icon alone.
+**How** (`src/tabs/right/standing-pins.ts`): a small icon in the type's colour and the name in the canvas ink on a dark chip (on a styled map, in ink on a slip of its paper), a button each, in a pane under every Pin and its name (z 590): neither is covered by them nor loses a press. A press opens the page; one that ends a drag moved the map; one while something is placed, drawn or shaped is the map's. A right-click on one is a right-click on the Pin. "+3" says pressed only while all three are shown (`ghostsShowAll`): where fewer names fit after a pan, the next press brings the others too. With names set to never or hover there is the icon alone.
 
 **Where**: after the density pass (`entry.afterLabels`), the first of ten fixed places by the Pin that covers no Pin, no name and none of the map's controls, inside the map (`standingPlaces`, `chooseStanding`); by fewer of them and a larger count where all have none; one of them where the least is covered when even that has no room. So they may change sides when the map moves, as names do, and the same view always draws the same.
 
 **Never**: a write, a stored value, a change to a published page, the viewer or an export (none of them runs this code). On a large map where nobody was put anywhere the pass stops before it reads a Pin.
 
-**Guards**: `tests/unit/standing.test.ts`, `tests/unit/standing-place.test.ts`, `tests/e2e/standing.spec.ts`.
+**Guards**: `tests/unit/standing.test.ts`, `tests/unit/standing-place.test.ts`, `tests/unit/standing-pins.test.ts` (the drawing, on a real Leaflet map), `tests/e2e/standing.spec.ts`.
 
 ---
 

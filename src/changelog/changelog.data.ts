@@ -56,6 +56,67 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.157.0',
+    date: '2026-12-30',
+    theme: 'A bell says whose it is, and the Web stays where you are in it',
+    entries: [
+      {
+        id: 'things-say-how-they-belong',
+        title: 'An Object, a Creature or a Phenomenon says how it belongs',
+        body: 'Make a bell in a small world, and its page now asks how it belongs, as a Character\'s does: is in the harbour, belongs to Ada, was part of the night the boats went out. Tick what fits. The pages of the others offer it too.',
+        tags: ['onboarding'],
+      },
+      {
+        id: 'web-stays-where-you-are',
+        title: 'The Web stays on whoever you pressed, while you write',
+        body: 'Press somebody in the Web and they come to the middle. Until now the next save anywhere in the world threw you back to the page\'s own element, and closed what you had open beneath. On an element\'s page and in a scene they now stay, with your zoom and the way back, and a press on the Web is no longer lost when it lands just as a text is saved.',
+        tags: ['fix'],
+      },
+      {
+        id: 'home-reads-links',
+        title: 'Home no longer shows the code of a link in the middle of your story',
+        body: 'Link a name in a story, and its box on Home showed "[The bell](ow://object/...)" in your sentence. It now reads as you wrote it. And a word for somebody that is really a sentence, like "customer he never saw", no longer gets an "of" behind it.',
+        tags: ['home', 'fix'],
+      },
+      {
+        id: 'on-a-map-by-its-zone',
+        title: 'A Location drawn as a Zone counts as on the map',
+        body: 'An island whose shore is on the map needs no Pin of its own. If the Location has that Zone as its zone, Home no longer lists it as not on a map, its page and the list take you there, and whoever is on the island stands in the middle of it.',
+        tags: ['maps'],
+      },
+      {
+        id: 'any-location-fits',
+        title: 'Your first Location is no longer asked who founded it',
+        body: 'A story\'s first Location came with "Ruben founded this Location" to tick and a founding year to fill in, which suits a city and not a shoe repair. The card now asks only what fits any Location. The founder and the year are on its page.',
+        tags: ['onboarding'],
+      },
+      {
+        id: 'sender-not-confirmed',
+        title: 'A message whose sender nobody can confirm says just that',
+        body: '"Claims to be from Ravi" read like a warning of fraud, when mostly it only meant that Atlas had no list to look Ravi up on. It now says "From Ravi (not confirmed)", and who wrote it where the world knows. The harder words stay for a message somebody else\'s key wrote.',
+        tags: ['messages'],
+      },
+      {
+        id: 'date-hides-who-stands',
+        title: 'A map says when its date hides somebody',
+        body: 'Give Gelon a birth date later than your world\'s now, put him in Gela, and he stood there until you reloaded, then was gone with no word why. The date bar now shows on such a map, and All dates brings him back. If he has a Pin of his own that the date hides, putting him somewhere no longer brings that Pin back.',
+        tags: ['maps', 'fix'],
+      },
+      {
+        id: 'proposed-stand-with-the-word',
+        title: 'Proposed Characters no longer stand on the map as if they were settled',
+        body: 'Somebody only proposed, whom no keeper has accepted yet, is left out until you ask. A right-click on the Location\'s Pin shows them with the word Proposed. A long name under one of those faint Pins is now shortened, so it no longer runs over the next one.',
+        tags: ['maps', 'fix'],
+      },
+      {
+        id: 'plus-three-shows-all-three',
+        title: 'The count beside a Pin shows everybody it counts',
+        body: 'After you moved the map, a count like +6 could look pressed while only two of the six were shown. It now says so only when all of them are, and one press brings them. Nobody appears twice on one map any more when you right-click somebody else\'s Pin.',
+        tags: ['maps', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.156.0',
     date: '2026-12-30',
     theme: 'Whoever is at a Location stands there on the map',

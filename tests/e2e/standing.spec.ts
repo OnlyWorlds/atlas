@@ -184,10 +184,76 @@ test('in a larger world only who was put there while the map stood open; six and
   await expect(ghosts).toHaveCount(0);
   await page.locator('img[alt="Gela"]').click({ button: 'right' });
   await expect(ghosts).toHaveCount(1); // Theron; Gelon stands there already
+  await expect(page.locator('.atlas-ghost-pin-label')).toHaveCSS('display', 'flex'); // Leaflet's own block let a long name run over the next one
   await expect(stands(page, who.Gelon)).toBeVisible();
   await change(page, who.Theron, { location: null });
   await expect(ghosts).toHaveCount(0);
 });
+
+test('somebody born after the world\'s now: there by the tick, and after a reload the date bar says why not, with the way to them', async ({ page }) => {
+  await page.setViewportSize({ width: 1120, height: 630 });
+  const { w, loc, who } = await island(page, [['Gelon', null]]);
+  await page.evaluate(async () => {
+    const api = (window as any).__atlasTestApi; const active = api.getState().active;
+    await api.getActiveStore().writeWorldMeta({ time_current: 500 });
+    api.patchSlice('active', { ...active, meta: { ...active.meta, time_current: 500 } });
+  });
+  await change(page, who.Gelon, { birth_date: 600 });
+  const bar = page.locator('[data-role="map-datebar"]');
+  await expect(bar).toBeHidden();
+  await go(page, `#/w/${w}/element/${who.Gelon}`);
+  await page.locator(`[data-tie="here"][data-tie-to="${loc[0]}"]`).check();
+  await expect(stands(page, who.Gelon)).toBeVisible();
+  await expect(bar).toBeVisible();
+  await go(page, `#/w/${w}`); // his own page would show him whatever the date
+  await page.reload();
+  await expect(bar).toBeVisible();
+  await expect(stands(page, who.Gelon)).toHaveCount(0);
+  await bar.locator('[data-action="datebar-all"]').click();
+  await expect(stands(page, who.Gelon)).toBeVisible();
+  await bar.locator('[data-action="datebar-now"]').click();
+  await expect(stands(page, who.Gelon)).toHaveCount(0);
+});
+
+for (const tag of ['', ' @firefox']) {
+  test(`whoever is on the island itself, which has no Pin, stands in the middle of its shore, and goes with it${tag}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const { w, map, who } = await island(page, [['Gelon', null], ['Hieron', 0]]);
+    const isle = await page.evaluate(async () => {
+      const api = (window as any).__atlasTestApi; const store = api.getActiveStore();
+      const coast = (await store.listElements()).find((e: any) => e.type === 'zone');
+      const l = await store.createElement('location', { name: 'My Sicily', zone: coast.id });
+      api.patchData(await store.listElements());
+      return l.id as string;
+    });
+    await go(page, `#/w/${w}/element/${who.Gelon}`);
+    await page.locator(`[data-tie="here"][data-tie-to="${isle}"]`).check();
+    await expect(stands(page, who.Gelon)).toBeVisible();
+    await expect(stands(page, who.Gelon)).toHaveAttribute('title', 'Gelon is in My Sicily');
+    await expect.poll(() => covers(page)).toEqual([]);
+    // Within the shore as it is drawn, by the outline's own box.
+    const inside = await page.evaluate(id => {
+      const s = document.querySelector(`[data-standing="${id}"]`)!.getBoundingClientRect(); const z = document.querySelector('.atlas-map-canvas-container path.leaflet-interactive')!.getBoundingClientRect();
+      return s.left > z.left && s.right < z.right && s.top > z.top && s.bottom < z.bottom;
+    }, who.Gelon);
+    expect(inside).toBe(true);
+    if (process.env.LOOK && !tag) await page.screenshot({ path: process.env.LOOK });
+    // The Zones put away take them along; whoever stands at a Pin stays.
+    await page.locator('[data-action="toggle-zones-visibility"]').click();
+    await expect(stands(page, who.Gelon)).toBeHidden();
+    await expect(stands(page, who.Hieron)).toBeVisible();
+    await change(page, who.Gelon, { description: 'Seen while the Zones were away.' });
+    await page.locator('[data-action="toggle-zones-visibility"]').click();
+    await expect(stands(page, who.Gelon)).toBeVisible();
+    // The list knows it is on this map.
+    await expect(page.locator(`.atlas-row[data-element-id="${isle}"] .atlas-elements-row-onmap-badge`)).toHaveCount(1);
+    // On its page the map opens at the Zone; on Home it is no Location without a map.
+    await go(page, `#/w/${w}/element/${isle}`);
+    await expect(page.locator(`[data-action="open-map"][data-map-id="${map}"]`)).toHaveCount(1);
+    await page.reload();
+    await expect(stands(page, who.Gelon)).toBeVisible();
+  });
+}
 
 test('a note takes its own room beside the ticks of a page just begun, and a coast is no large world', async ({ page }) => {
   await page.setViewportSize({ width: 1120, height: 630 });

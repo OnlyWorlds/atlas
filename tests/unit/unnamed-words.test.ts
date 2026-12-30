@@ -1078,7 +1078,9 @@ describe('a link that stands alone after a label takes the capital', () => {
     expect([...line.querySelectorAll('a')].map(a => a.textContent)).toEqual(['The unnamed character', 'The unnamed character', 'Ada']);
     // The flag is set only on the nameless one, so a named party reads as it did.
     expect(parties.to).toEqual([{ id: 'c1', name: 'the unnamed character', unnamed: true }, { id: 'c2', name: 'Ada' }]);
-    fillMessageParties(line, { ...parties, sender: 'mismatch', writtenBy: parties.from }, 'w');
+    const served = '2026-10-26T10:00:00Z';
+    const theirs = el('narrative', 'm2', { name: 'Note', supertype: 'Message', narrator: 'c2', created_by: 'k1', characters: [], server_updated_at: served, local_updated_at: served });
+    fillMessageParties(line, messageParties(theirs, [nobody, ada, theirs], { members: [{ id: 'k1', character: 'c1' }] })!, 'w');
     expect(line.textContent).toContain(", written by the unnamed character's key");
   });
 

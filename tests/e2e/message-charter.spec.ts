@@ -75,7 +75,7 @@ test.describe('#526 messages and the charter', () => {
     await page.evaluate(([w, id]) => { window.location.hash = `#/w/${w}/element/${id}`; }, [w, msg]);
     const line = page.locator('[data-role="message-parties"]');
     // A folder world has no roster, so the sender is a claim (the message profile).
-    await expect(line).toHaveText('Claims to be from Codex · To Bea, Kit');
+    await expect(line).toHaveText('From Codex (not confirmed) · To Bea, Kit');
     // A message's words lead: its story stands right after the description, before the narrative's
     // own sections (the views file's message row).
     const order = await page.locator('[data-field]').evaluateAll(els => els.map(e => (e as HTMLElement).dataset.field));
@@ -99,7 +99,7 @@ test.describe('#526 messages and the charter', () => {
     // An empty Characters list is addressed to everyone.
     const all = await createElement(page, 'narrative', { name: 'To the crew', supertype: 'Message', narrator: kit, characters: [] });
     await page.evaluate(([w, id]) => { window.location.hash = `#/w/${w}/element/${id}`; }, [w, all]);
-    await expect(page.locator('[data-role="message-parties"]')).toHaveText('Claims to be from Kit · To everyone');
+    await expect(page.locator('[data-role="message-parties"]')).toHaveText('From Kit (not confirmed) · To everyone');
   });
 
   test("a world's charter leads Home and opens from there", async ({ page }) => {

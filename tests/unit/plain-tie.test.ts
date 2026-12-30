@@ -145,6 +145,11 @@ describe('which Relation is a plain tie', () => {
       expect(plainTiesOf([x, y, r])).toMatchObject([{ a: ID(1), b: ID(2), word }]);
     });
 
+    it('a clause is a sentence, however short, and one named before that was known is still read', () => {
+      const word = 'customer he never saw';
+      expect(tieName(joren, marit, word)).toBe(`Joren Oske to Marit Oske: ${word}`);
+      for (const name of [tieName(joren, marit, word), `Joren Oske, ${word} of Marit Oske`]) expect(ties(rel({ name, supertype: 'Personal', subtype: word })), name).toMatchObject([{ word, directed: true }]);
+    });
     it('of two readings of a sentence\'s name, the one with the names of today', () => {
       const [x, y] = [mk(1, 'character', { name: 'Heir to Syra' }), mk(2, 'character', { name: 'Ares Oske' })];
       const word = 'steered, that night';

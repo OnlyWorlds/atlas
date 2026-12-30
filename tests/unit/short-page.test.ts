@@ -2,8 +2,10 @@
  * An element's page that has just begun, its rules (`src/core/short-page.ts`, 1.149.0): what counts as little,
  * when a page may open short, which lines it offers for a type and a world, their words and what each writes.
  */
+import { FIELD_SCHEMA } from '@onlyworlds/sdk';
 import { describe, it, expect } from 'vitest';
 import { defaultRegistry, type Element, type WorldRegistryEntry } from '../../src/core/types';
+import { replacesWords } from '../../src/core/strand-ties';
 import {
   belongLines, belongNames, belongSentence, belongTitle, belongView, belongWords, filledCount, hasLittle, mayOpenShort, pageAsksLocation, saidByTitle, splitSections,
 } from '../../src/core/short-page';
@@ -150,9 +152,59 @@ describe('the lines', () => {
     expect(words(joren, [joren, ...many(12)])).toEqual([]);
     expect(words(joren, [joren, ...many(11), el('pin', 'p1'), el('zone', 'z1')])).toHaveLength(6);
   });
+  it('a bell at the end of a wall: an Object, a Creature and a Phenomenon say how they belong, and are said on the others\' pages', () => {
+    const bell = el('object', 'The bell', at(6));
+    const gull = el('creature', 'Old Grey', at(7));
+    const tide = el('phenomenon', 'The high tide', at(8));
+    const with3 = [...all, bell, gull, tide];
+    expect(belongTitle(bell)).toBe('How does The bell belong? Tick all that fit.');
+    expect(words(bell, with3)).toEqual(['belongs to Joren', 'plays a part in The salt winter', 'was part of The night Joren left', 'is in Hallow Quay now', 'belongs to Marit']);
+    expect(words(gull, with3)).toEqual(['plays a part in The salt winter', 'was part of The night Joren left', 'is in Hallow Quay now']);
+    expect(words(tide, with3)).toEqual(['plays a part in The salt winter', 'was part of The night Joren left', 'happens in Hallow Quay']);
+    // Things come after the four, and never past six lines.
+    expect(words(quay, with3)).toEqual(['Joren is here now', 'The salt winter takes place here', 'The night Joren left takes place here', 'Marit is here now', 'The high tide happens here', 'Old Grey is here now']);
+    expect(words(joren, with3).slice(3)).toEqual(['has The bell']);
+    expect(words(night, with3).slice(3)).toEqual(['The high tide was part of it', 'Old Grey was part of it', 'The bell was part of it']);
+    expect(words(tale, with3).slice(3)).toEqual(['The high tide plays a part', 'Old Grey plays a part', 'The bell plays a part']);
+    const byId = new Map(with3.map(e => [e.id, e] as const));
+    const writes = (page: Element): string[] => belongLines(page, with3, local, none).map(l => { const v = belongView(l, page.id, byId)!; return `${v.onId}.${v.field}${v.single ? '' : '[]'} = ${v.toId}`; });
+    expect(writes(bell)).toEqual(['Joren.objects[] = The bell', 'The salt winter.objects[] = The bell', 'The night Joren left.objects[] = The bell', 'The bell.location = Hallow Quay', 'Marit.objects[] = The bell']);
+    expect(writes(gull)).toEqual(['The salt winter.creatures[] = Old Grey', 'The night Joren left.creatures[] = Old Grey', 'Old Grey.location = Hallow Quay']);
+    expect(writes(tide)).toEqual(['The salt winter.phenomena[] = The high tide', 'The night Joren left.phenomena[] = The high tide', 'The high tide.environments[] = Hallow Quay']);
+    expect(writes(joren)[3]).toBe('Joren.objects[] = The bell');
+    // Ticked is what the world holds: in a list, and alone.
+    for (const [page, tie, holder, field, value] of [[bell, 'has', joren, 'objects', ['The bell']], [bell, 'at', bell, 'location', 'Hallow Quay'], [tide, 'happens', tide, 'environments', ['x', 'Hallow Quay']]] as const) {
+      const line = belongLines(page, with3, local, none).find(l => l.tie === tie)!;
+      const now = (more: Record<string, unknown>): boolean => belongView(line, page.id, new Map(byId).set(holder.id, { ...holder, ...more } as Element))!.now;
+      expect([now({}), now({ [field]: value })], tie).toEqual([false, true]);
+    }
+    expect(writes(quay).slice(4)).toEqual(['The high tide.environments[] = Hallow Quay', 'Old Grey.location = Hallow Quay']);
+    // Every field written is one the standard has, for that kind, as a list or a single link.
+    for (const page of with3) for (const l of belongLines(page, with3, local, none)) {
+      const v = belongView(l, page.id, byId)!;
+      const f = (FIELD_SCHEMA as Record<string, Record<string, { type: string; target?: string }>>)[byId.get(v.onId!)!.type][v.field];
+      expect([f?.target, f?.type], `${page.name} ${l.tie}`).toEqual([byId.get(v.toId!)!.type, v.single ? 'single_link' : 'multi_link']);
+    }
+  });
+  it('a thing that is somewhere, or somebody\'s, is not asked again; what is said once it did not land', () => {
+    const bell = el('object', 'The bell', { location: 'Greyfall' });
+    expect(words(bell, [bell, quay])).toEqual([]);
+    expect(words(quay, [bell, quay])).toEqual([]);
+    const free = el('object', 'The bell');
+    expect(words(free, [free, { ...marit, objects: [{ id: 'The bell' }] } as Element])).toEqual([]);
+    const byId = new Map([free, marit, quay, night].map(e => [e.id, e] as const));
+    const said = (page: Element) => belongLines(page, [...byId.values()], local, none).map(l => belongSentence(l, belongNames(l, page.id, byId)));
+    expect(said(free)).toEqual(['The bell was part of The night Joren left.', 'The bell is in Hallow Quay now.', 'The bell belongs to Marit.']);
+    expect(said(marit)).toContain('Marit has The bell.');
+    expect(said(quay)).toContain('The bell is here now.');
+    // It was put somewhere else while the page stood open: the promise names it, not somebody.
+    const moved = new Map(byId).set('The bell', { ...free, location: 'gone' } as Element).set('gone', el('location', 'Old Quay', { id: 'gone' }));
+    const line = belongLines(free, [...byId.values()], local, none).find(l => l.tie === 'at')!;
+    expect(replacesWords(belongView(line, 'The bell', moved)!, belongNames(line, 'The bell', moved), moved)).toBe('The bell is in Old Quay now. Hallow Quay takes its place.');
+  });
   it('no knowledge entry, no page, nothing for another type\'s page', () => {
     expect(words(joren, [joren, el('narrative', 'k', { subtype: 'Knowledge' }), el('narrative', 'p', { subtype: 'Page' })])).toEqual([]);
-    expect(words(el('object', 'o'), [...all, el('object', 'o')])).toEqual([]);
+    expect(words(el('construct', 'o'), [...all, el('construct', 'o')])).toEqual([]);
   });
   it('a line this person may not write is left out: asked of the element that holds the field', () => {
     const mine = { created_by: 'me' };

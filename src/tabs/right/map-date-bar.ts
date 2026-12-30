@@ -4,14 +4,15 @@
  * Bottom left of the canvas: the date in the world's
  * calendar, a slider over the dates on this map, Now (the world's now, the
  * default) and All dates. Only drawn while a zone or a pinned element on this
- * map is dated; per map tab and for the session, like the zone panel's eyes.
+ * map is dated, or the date hides somebody who stands at a Pin; per map tab
+ * and for the session, like the zone panel's eyes.
  * The rule itself is `core/zone-dates.ts`.
  */
 
 import { getState } from '../../core/state';
 import { worldNowOf } from '../../core/world-now';
 import { worldDateText } from '../../core/world-date-text';
-import { effectiveZoneDate, elementSpan, spanDateRange, spanShownAt, zoneShownAt, zoneSpan } from '../../core/zone-dates';
+import { effectiveZoneDate, elementSpan, isDatedSpan, spanDateRange, spanShownAt, zoneShownAt, zoneSpan } from '../../core/zone-dates';
 import { partitionZonesAndMarkers, listZonesOnMap } from './zone-derived';
 import L from 'leaflet';
 import type { MapTabCacheEntry } from './map-tab-cache';
@@ -146,14 +147,18 @@ export function updateDateBar(entry: MapTabCacheEntry): void {
   const onThisMap = listZonesOnMap(entry.mapId, markers, zones);
   const pins = pinsOnMap(entry.mapId, elements);
   const pinSpans = pins.map(p => elementSpan(p.el));
-  const range = spanDateRange([...onThisMap.map(zoneSpan), ...pinSpans], now);
+  const date = mapZoneDate(entry);
+  const choice = entry.zoneDate.kind;
+  // Whoever stands at a Pin with a birth date is no reason for a bar by that alone: only once the map's date hides
+  // one of them (a reload forgets who was just put there), and while a date is chosen, which is the way back.
+  const standing = entry.standing ?? [];
+  const away = choice !== 'now' || standing.some(el => !spanShownAt(elementSpan(el), date));
+  const range = spanDateRange([...onThisMap.map(zoneSpan), ...pinSpans, ...(away ? standing.map(elementSpan) : [])], now);
   bar.hidden = !range;
   // The zoom control rises above the bar while it shows (atlas.css).
   entry.container.classList.toggle('atlas-map-has-datebar', !!range);
   if (!range) return;
 
-  const date = mapZoneDate(entry);
-  const choice = entry.zoneDate.kind;
   const label = bar.querySelector<HTMLElement>('[data-role="datebar-label"]')!;
   label.textContent = date === null ? 'All dates' : worldDateText(date);
   bar.dataset.choice = date === null ? 'all' : choice;
@@ -180,6 +185,9 @@ export function updateDateBar(entry: MapTabCacheEntry): void {
   if (pins.some((_, i) => pinSpans[i].start !== null || pinSpans[i].end !== null)) {
     const shownPins = pins.filter(p => pinShownOnMap(entry, p.pin, p.el, date)).length;
     parts.push(`${shownPins} of ${pins.length} pins`);
+  }
+  if (away && standing.some(el => isDatedSpan(elementSpan(el)))) {
+    parts.push(`${standing.filter(el => standsAtDate(entry, el, date)).length} of ${standing.length} standing at a Location`);
   }
   label.title = `${label.textContent}: ${parts.join(' and ')} show`;
 

@@ -8,7 +8,7 @@
  *
  * The sender is a claim until checked: only the world's members list proves
  * it, so a folder, an export or a world whose roster is not read yet says
- * "claims to be from", never the plain sender. An empty Characters list is
+ * "from Ravi (not confirmed)", never the plain sender (its words are the SDK's `senderLine`, serial 180). An empty Characters list is
  * addressed to everyone. An id the world does not hold as a Character is
  * counted, never named.
  *
@@ -26,7 +26,7 @@
  *
  * Pure: the element, the world's elements and the reading come in.
  */
-import { hasUnseenRecipients, isMessage as sdkIsMessage, isToEveryone, recipientsOf, senderStatus, type OwMessageMember, type OwSenderStatus } from '@onlyworlds/sdk';
+import { hasUnseenRecipients, isMessage as sdkIsMessage, isToEveryone, recipientsOf, senderLine, senderStatus, type OwMessageMember, type OwSenderPiece, type OwSenderStatus } from '@onlyworlds/sdk';
 import type { Element } from './types';
 import { editedSince } from '../store/sync-stamp';
 import { nameOrUnnamed, ownName } from './type-words';
@@ -42,6 +42,8 @@ export interface MessageParty {
 export interface MessageParties {
   /** The profile's answer: `verified` only when the members list proves it. */
   sender: OwSenderStatus;
+  /** Who it is from, in the standard's own words and in pieces (`senderLine`): a Character by its id, a seat's name as text. */
+  line: OwSenderPiece[];
   /** The claimed sender (the Narrator); null when there is none ("from nobody"). */
   from: MessageParty | null;
   /** The Narrator names an id this world does not hold as a Character. */
@@ -115,6 +117,7 @@ export function messageParties(
   if (!status.claimed && toEveryone && status.status !== 'unseen') return null;
   return {
     sender: status.status,
+    line: senderLine(el, members),
     from,
     fromOutside: status.claimed !== null && !from,
     writtenBy,

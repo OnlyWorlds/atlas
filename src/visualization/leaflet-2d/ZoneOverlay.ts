@@ -1028,7 +1028,8 @@ function centroid(points: Point[]): Point {
   return { x: sx / points.length, y: sy / points.length };
 }
 
-function lineMidAnchor(points: Point[]): Point {
+/** The middle of a line's longest part. */
+export function lineMidAnchor(points: Point[]): Point {
   if (points.length === 0) return { x: 0, y: 0 };
   if (points.length === 1) return { ...points[0] };
   let bestIdx = 0;

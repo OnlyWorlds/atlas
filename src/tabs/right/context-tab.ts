@@ -36,7 +36,7 @@ import { mountContextPreview, type ContextPreviewHandle } from './context-pane-p
 import { mountContextToolbar, type ContextToolbarHandle } from './context-pane-toolbar';
 import { extractTemporalNodes } from '../../visualization/timeline/data-normalizer';
 import { rankAnchors } from '../../visualization/timeline/degree';
-import { currentLore } from '../../core/parlor-room';
+import { currentLore, pageLore } from '../../core/parlor-room';
 import {
   chosenLens, keepHeldBackLine, keepLensField, keepLensOn, keepingLens, lensChoices, lensLine, lensName, readLensPicture, setWebLens,
 } from '../../core/web-lens';
@@ -48,6 +48,7 @@ import { strandMarkKey } from '../../core/strand';
 import { buildStrandFrame } from './context-strand-frame';
 import { lookupHeldId } from '../../core/ow-links';
 import { newestEditFirst } from '../../core/guide';
+import { holdRows } from '../../ui/held-rows';
 
 export interface MountContextTabOpts {
   pane: HTMLElement;
@@ -218,6 +219,7 @@ export function mountContextTab(opts: MountContextTabOpts): () => void {
   // syncPrefsToGraph without a full rebuild.
   let lastRouteKey: string | null = null;
   let lastElementsRef: readonly Element[] | null = null;
+  let lastWorldId: string | null = null;
   // The strand's mark (G4): a press, a pull or Clear the strand redraws the frame, no keystroke needed.
   let lastMarkKey: string | null | undefined;
 
@@ -575,8 +577,12 @@ export function mountContextTab(opts: MountContextTabOpts): () => void {
       lens: lensOpt(subjectEl),
     });
     mountToolbar();
+    mountDetails(subject.detailsMode, subjectEl);
+  }
 
-    if (subject.detailsMode === 'writing') {
+  /** The lists and the preview under the graph, on the subject itself. */
+  function mountDetails(mode: DetailsMode, subjectEl: Element): void {
+    if (mode === 'writing') {
       const narrative = subjectEl;
       listsHandle = mountContextLists({ host: listsHost, narrative, onSelect });
       previewHandle = mountContextPreview({
@@ -590,7 +596,7 @@ export function mountContextTab(opts: MountContextTabOpts): () => void {
       return;
     }
 
-    if (subject.detailsMode === 'element') {
+    if (mode === 'element') {
       const element = subjectEl;
       previewHandle = mountContextPreview({
         host: previewHost,
@@ -601,11 +607,43 @@ export function mountContextTab(opts: MountContextTabOpts): () => void {
       listsHost.style.display = 'none';
       previewHost.dataset.state = 'visible';
       previewHandle.show(element);
-      graphHandle.highlight(element.id);
+      graphHandle?.highlight(element.id);
       selectedId = element.id;
       return;
     }
   }
+
+  /**
+   * The world changed and the page did not: whomever the person has pressed on to stays in the middle and in the
+   * preview, and the graph is drawn anew only where it shows something else. False where all of it has to be mounted
+   * again: another subject, a room's own default moved on, a lens read or asked for.
+   */
+  function refreshInPlace(route: Route): boolean {
+    const { elements } = getState().data;
+    const subject = resolveSubject(route, elements);
+    const el = subject.element;
+    if (!el || currentRender.lensOnly || subject.detailsMode !== currentRender.mode || el.id !== currentRender.subject?.id) return false;
+    if (chosenLens(elements, getWorldContextPrefs().lens) || !graphHandle?.refresh(el)) return false;
+    currentRender = { ...currentRender, subject: el, focused: !subject.caption };
+    setCaption(subject.caption ?? null);
+    const chosen = selectedId;
+    listsHandle?.destroy();
+    previewHandle?.destroy();
+    listsHandle = null;
+    previewHandle = null;
+    listsHost.innerHTML = '';
+    previewHost.innerHTML = '';
+    selectedId = null;
+    mountDetails(subject.detailsMode, el);
+    // An element's page previews its own element anyhow; in the writing room the story's dot opens one over the lists.
+    const stays = chosen !== null && (chosen !== el.id || currentRender.mode === 'writing') && pageLore(el).some(e => e.id === chosen);
+    if (stays) onSelect(chosen); else if (currentRender.mode === 'writing') graphHandle.highlight(null);
+    toolbarHandle?.update(toolbarState(graphHandle.getPresentTypes()));
+    return true;
+  }
+
+  // A save that a press on the Web itself sets off (its text box is left) waits for that press.
+  const presses = holdRows(root, () => maybeRender());
 
   function maybeRender(): void {
     const route = parseHash(window.location.hash);
@@ -614,12 +652,19 @@ export function mountContextTab(opts: MountContextTabOpts): () => void {
     const elements = currentLore();
     const nextKey = routeKey(route);
     const markKey = strandMarkKey(getState().active?.meta);
-    if (nextKey !== lastRouteKey || elements !== lastElementsRef) {
+    const worldId = getState().active?.worldId ?? null;
+    const samePage = nextKey === lastRouteKey && worldId === lastWorldId;
+    if (!samePage || elements !== lastElementsRef) {
+      // Never on a subject that is gone: a deleted one's Web, or another world's, stands no longer than it must.
+      const drawn = currentRender.subject?.id;
+      if (samePage && (currentRender.lensOnly || getState().data.elements.some(e => e.id === drawn)) && presses.held()) return;
       lastRouteKey = nextKey;
+      lastWorldId = worldId;
       lastElementsRef = elements;
       lastMarkKey = markKey;
-      renderAll(route);
+      if (!samePage || !refreshInPlace(route)) renderAll(route);
       renderFrame(route);
+      syncPrefsToGraph();
       return;
     }
     if (markKey !== lastMarkKey) {
@@ -675,6 +720,7 @@ export function mountContextTab(opts: MountContextTabOpts): () => void {
   maybeRender();
 
   return () => {
+    presses.stop();
     unsubState();
     unsubHash();
     document.removeEventListener('atlas:context-select-element', onChipSelectEvent);

@@ -40,7 +40,7 @@ const lastTouchedFirst = (a: Element, b: Element): number => newestEditFirst(a, 
  * whoever may stand here (`everybody`, or the ones just put); a Pin with nobody is left out. A Location with two
  * Pins on one map, which only a file can hold, has its people at the first by id: nobody stands twice.
  */
-export function whoStands(pins: readonly Pin[], people: Iterable<Element>, byId: ReadonlyMap<string, Element>): Map<string, Element[]> {
+export function whoStands(pins: ReadonlyArray<Pick<Pin, 'id' | 'element_id' | 'x' | 'y'>>, people: Iterable<Element>, byId: ReadonlyMap<string, Element>): Map<string, Element[]> {
   const pinned = new Set<string>();
   const pinOf = new Map<string, string>();
   for (const p of pins) {

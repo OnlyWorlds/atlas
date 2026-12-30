@@ -5,7 +5,7 @@
  * either):
  *
  *   - a PIN on the active map points at the element → the pin's stored coords.
- *   - a ZONE with markers on the active map → the centroid of those markers.
+ *   - a ZONE with markers on the active map, or a Location's own such Zone → the centroid of those markers.
  *
  * Pure and store-free so it unit-tests without a folder or a Leaflet map; the
  * sidebar caller does the getState + panMapTabTo wiring. Returns null when no
@@ -13,6 +13,7 @@
  */
 
 import type { Element } from '../core/types';
+import { linkIdOf } from '../core/guide';
 
 type Spatial = Record<string, unknown>;
 
@@ -33,12 +34,14 @@ export function locateTargetFor(
   }
   // Otherwise, if the element is a zone with markers on the active map, aim at
   // their centroid (a zone has no single point of its own).
-  const target = elements.find(el => el.id === elementId);
+  const itself = elements.find(el => el.id === elementId);
+  const own = itself?.type === 'location' ? linkIdOf((itself as unknown as Spatial).zone) : null;
+  const target = own === null ? itself : elements.find(el => el.id === own);
   if (target && target.type === 'zone') {
     const markers = elements.filter(el => {
       if (el.type !== 'marker') return false;
       const m = el as Spatial;
-      return m.map_id === activeMapId && m.zone_id === elementId
+      return m.map_id === activeMapId && m.zone_id === target.id
         && typeof m.x === 'number' && typeof m.y === 'number';
     }) as Spatial[];
     if (markers.length > 0) {

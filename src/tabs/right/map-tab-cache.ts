@@ -10,6 +10,7 @@
 import type { Leaflet2DManager } from '../../visualization/leaflet-2d/Leaflet2DManager';
 import type { ZoneOverlay } from '../../visualization/leaflet-2d/ZoneOverlay';
 import type { ZoneDateChoice } from '../../core/zone-dates';
+import type { Element } from '../../core/types';
 
 export interface MapTabCacheEntry {
   mapId: string;
@@ -85,6 +86,8 @@ export interface MapTabCacheEntry {
    */
   dateBar: HTMLDivElement;
   zoneDate: ZoneDateChoice;
+  /** Who stands at this map's Pins, whatever the date (`standing-pins.ts`): the date bar shows where it hides one of them. */
+  standing?: readonly Element[];
   /** What runs once the names on the map have found their room (`map-label-density.ts`): who stands at its Pins finds theirs. */
   afterLabels?: () => void;
 }
