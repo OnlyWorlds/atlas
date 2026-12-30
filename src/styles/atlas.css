@@ -19565,9 +19565,8 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-strand-way-help { margin: 2px 0 0; }
 .atlas-home-strand-ways > .atlas-home-strand-act { justify-self: start; font-size: 0.86rem; }
 .atlas-home-strand-picked { margin: 0; color: var(--atlas-text); font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
-/* One or two written already, over the Name; kept in its room while a name is typed. */
+/* One or two written already, over the Name. */
 .atlas-home-strand-have { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
-.atlas-home-strand-have[inert] { visibility: hidden; }
 .atlas-home-strand-have > p { margin: 0; color: var(--atlas-text-soft); font-size: 0.86rem; }
 .atlas-home-strand-have > .atlas-home-strand-act { max-width: 100%; white-space: normal; text-align: start; overflow-wrap: anywhere; }
 /* A box's own: how it belongs, in one press, its lines opening under it as ticks. */

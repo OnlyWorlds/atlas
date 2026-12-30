@@ -293,18 +293,19 @@ describe('one written already, over the Name', () => {
     await submit();
     expect((await store.readWorldMeta() as unknown as Record<string, unknown>).x_strand).toMatchObject({ narrative: S, character: M });
   });
-  it('gives way to a name being typed, through a redraw too, and is back when it is rubbed out', async () => {
+  it('stays while a name is typed; pressed then, what was typed and ticked is there again after Cancel', async () => {
     await put('narrative', S, 'The ticket window');
     await open();
-    typeName('T');
-    expect(have()!.hasAttribute('inert')).toBe(true);
-    draw();
-    expect(have()!.hasAttribute('inert')).toBe(true);
-    const field = q('[data-field="name"]')!;
-    field.focus();
-    typeName('');
-    expect(have()!.hasAttribute('inert')).toBe(false);
-    expect(document.activeElement).toBe(field);
+    tick(B);
+    typeName('The long night');
+    expect(names()).toEqual(['The ticket window']);
+    have()!.querySelector('button')!.click();
+    expect(q('[data-role="strand-picked"]')!.textContent).toBe('The ticket window');
+    expect(asked()).toEqual(['- Bram Tolley']);
+    press('card:opener:unpick');
+    expect(q<HTMLInputElement>('[data-field="name"]')!.value).toBe('The long night');
+    expect(asked()).toEqual(['x Bram Tolley']);
+    expect(names()).toEqual(['The ticket window']);
   });
   it('is offered on a first card too, never on another card, and never the one the box holds', async () => {
     await put('narrative', S, 'The ticket window');
@@ -327,4 +328,16 @@ describe('one written already, over the Name', () => {
     expect(have()).toBeNull();
     expect(q('[data-strand-key="card:opener:pick"]')).not.toBeNull();
   });
+});
+
+it('a name written right to left stands apart in a tick, in the offer and in the box, so the words beside it keep their places', async () => {
+  const apart = (n: string) => `\u2068${n}\u2069`;
+  await put('character', I, 'משה (הזקן)');
+  await put('narrative', S, 'לילה ארוך!');
+  await open();
+  expect(asked()).toEqual([`- ${apart('משה (הזקן)')}`, '- Bram Tolley']);
+  expect(q('[data-role="strand-have"] button')!.textContent).toBe(apart('לילה ארוך!'));
+  await store.updateElement(S, { characters: [I, B], narrator: null } as unknown as Partial<Element>);
+  await open({ narrative: S, character: M, location: null });
+  expect(q('[data-role="strand-box-who"]')!.textContent).toBe(`With ${apart('משה (הזקן)')} and Bram Tolley`);
 });

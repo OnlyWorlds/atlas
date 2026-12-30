@@ -96,8 +96,8 @@ export function tieTicks(
   return { groups, reword };
 }
 
-/** One or two the world has already, each a press that picks it. It gives way to a name being typed and keeps its room, so the Name never moves. */
-function haveGroup(els: readonly Element[], pick: (id: string) => void): { group: HTMLElement; typed: (name: string) => void } {
+/** One or two the world has already, each a press that picks it. It stays while a name is typed, so the Name never moves. */
+function haveGroup(els: readonly Element[], pick: (id: string) => void): HTMLElement {
   const group = document.createElement('div');
   group.className = 'atlas-home-strand-have';
   group.setAttribute('role', 'group');
@@ -106,8 +106,8 @@ function haveGroup(els: readonly Element[], pick: (id: string) => void): { group
   p.id = `atlas-strand-have-${++groupSeq}`;
   p.textContent = HAVE_QUESTION;
   group.setAttribute('aria-labelledby', p.id);
-  group.append(p, ...els.map(el => act(elementNames(el).start, `card:opener:have-${el.id}`, () => pick(el.id))));
-  return { group, typed: name => group.toggleAttribute('inert', name !== '') };
+  group.append(p, ...els.map(el => act(nameIn(el, true), `card:opener:have-${el.id}`, () => pick(el.id))));
+  return group;
 }
 
 /** Who else was in the opener, a tick each, and in words whoever its story has another word for. */
@@ -124,7 +124,7 @@ function whoGroup(w: WhoElse, kind: OpenerKind, touched: () => WhoTicks, change:
     box.setAttribute('data-strand-key', `card:opener:who-${t.el.id}`);
     box.addEventListener('change', () => change({ ...touched(), [t.el.id]: box.checked }));
     const { row, words } = wayRow(box);
-    words.textContent = elementNames(t.el).start;
+    words.textContent = nameIn(t.el, true);
     set.appendChild(row);
   }
   const next = w.ticks[shown.length];
@@ -281,12 +281,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     again(`card:${slot}:use`);
   };
   const has = slot === 'opener' ? haveOne([c.strand.narrative?.id, c.strand.event?.id], c.all, c.kept) : [];
-  if (has.length > 0) {
-    const { group, typed } = haveGroup(has, pickIt);
-    typed(name.value);
-    name.addEventListener('input', () => typed(name.value));
-    form.appendChild(group);
-  }
+  if (has.length > 0) form.appendChild(haveGroup(has, pickIt));
   form.appendChild(field('Name', name));
   if (slot === 'opener') {
     const { set, legend } = wayGroup();

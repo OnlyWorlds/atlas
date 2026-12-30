@@ -104,17 +104,16 @@ for (const size of [{ n: 'desk', width: 1366, height: 650, touch: false }, { n: 
     await setup(page, [{ type: 'narrative', name: 'The ticket window' }]);
     const theirs = have(page).getByRole('button', { name: 'The ticket window' });
     await expect(theirs).toBeVisible();
-    // It gives way to a name being typed, and the Name stands where it stood.
+    // It stays while a name is typed, nothing moves, and pressed then it keeps what was typed for Cancel.
     await press(name(page));
     const at = async () => (await name(page).boundingBox())!.y;
     const was = await at();
-    await page.keyboard.type('T');
-    await expect(theirs).toBeHidden();
-    expect(await at()).toBe(was);
-    await page.keyboard.press('Backspace');
+    await page.keyboard.type('The long night');
     await expect(theirs).toBeVisible();
-    await expect(name(page)).toBeFocused();
     expect(await at()).toBe(was);
+    await press(theirs);
+    await press(card(page).locator('[data-act="unpick"]'));
+    await expect(name(page)).toHaveValue('The long night');
     if (size.touch) {
       const low = await card(page).locator('.atlas-home-strand-act, .atlas-home-strand-way').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().height)).filter(h => h < 44));
       expect(low).toEqual([]);
@@ -184,13 +183,25 @@ test.describe('pictures', () => {
       await shot('8-one-scene-whole');
       await name(page).fill('Th');
       await shot('9-typed');
-      await name(page).fill('');
       await have(page).getByRole('button').click();
       await shot('10-picked');
       await setup(page, [{ type: 'narrative', name: LONG }, { type: 'event', name: 'The night of the ferry' }]);
       await shot('11-long-scene');
+      await name(page).fill('Th');
+      await shot('11-long-scene-typed');
       await have(page).getByRole('button').last().click();
       await shot('12-long-picked');
+      await setup(page, [{ type: 'narrative', name: 'The ticket window' }, { type: 'event', name: 'The night of the ferry' }]);
+      await shot('13-two-scenes');
+      await name(page).fill('Th');
+      await shot('13-two-scenes-typed');
+      const [moshe, shira] = ['0192a000-0000-7000-8000-0000005c0003', '0192a000-0000-7000-8000-0000005c0004'];
+      await setup(page, [{ type: 'character', id: moshe, name: 'משה (הזקן)' }, { type: 'character', id: shira, name: 'שירה' }, { type: 'narrative', name: 'לילה ארוך!', characters: [moshe, shira, B] }]);
+      await shot('14-right-to-left');
+      await have(page).getByRole('button').click();
+      await card(page).locator('[data-act="use"]').click();
+      await expect(line(page)).toBeVisible();
+      await shot('14-right-to-left-box');
     });
   });
 });

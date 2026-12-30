@@ -294,13 +294,18 @@ describe('each step that can fail', () => {
 
 describe('who else was in it', () => {
   const B = '0192a000-0000-7000-8000-000000000d03';
-  beforeEach(async () => { for (const id of [C, D, B]) await put('character', id); });
+  // A minute apart, so who was touched last never hangs on the machine's speed.
+  beforeEach(async () => {
+    let minute = 0;
+    store.setClock(() => new Date(Date.UTC(2026, 11, 30, 10, minute++)).toISOString());
+    for (const id of [C, D, B]) await put('character', id);
+  });
 
   for (const type of ['narrative', 'event'] as const) it(`everybody ticked is in the one create of ${type === 'event' ? 'an Event' : 'a story'}, beside the strand's Character`, async () => {
     await open({ character: C, location: null });
     const out = await press({ slot: 'opener', type, name: 'The long night', ticks: { lead: false, part: true, involved: true }, who: { [D]: true, [B]: true } });
     expect(out).toMatchObject({ result: 'wrote', missed: [] });
-    expect((await disk(out.made!.id)).characters).toEqual([C, D, B]);
+    expect((await disk(out.made!.id)).characters).toEqual([C, B, D]);
     expect(await mark()).toEqual({ [type]: out.made!.id, character: C, location: null });
     expect(log).toEqual([`make ${type}`, 'mark']);
   });
