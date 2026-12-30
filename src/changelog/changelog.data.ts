@@ -72,6 +72,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'Each has a line there, with who they are to the first one where your world says so. Press a name to open their page.',
         tags: ['home'],
       },
+      {
+        id: 'the-story-behind-it',
+        title: 'The page of who two people are to each other says what it is for',
+        body: 'Its empty Description asks for the story behind it.',
+        tags: ['editor'],
+      },
     ],
   },
   {

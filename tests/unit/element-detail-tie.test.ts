@@ -458,6 +458,36 @@ describe('put right on its own page', () => {
   });
 });
 
+describe('a tie\'s own page', () => {
+  it('says in its empty Description what there is to write, and no other page does', async () => {
+    const text = () => q<HTMLTextAreaElement>('.atlas-short-text');
+    await open();
+    expect(text()!.placeholder).toBe('');
+    typeIn('deckhand');
+    key('Enter');
+    await settle();
+    const id = (await relations())[0].id as string;
+    await go(id);
+    expect(text()!.placeholder).toBe('The story behind it');
+    // A hint, and no name: the box is still called Description.
+    expect(text()!.labels![0].textContent).toBe('Description');
+    // Once something is written it is a Description like any other.
+    text()!.value = 'She hired him the winter the boat came back empty.';
+    text()!.dispatchEvent(new Event('input', { bubbles: true }));
+    text()!.dispatchEvent(new Event('blur'));
+    await settle();
+    await go(J);
+    await go(id);
+    expect(text()).toBeNull();
+    expect(host.innerHTML).not.toContain('The story behind it');
+    // A Relation with a name of its own is no tie.
+    await put('relation', E, 'How he came aboard', { characters: [J, M] });
+    await refresh();
+    await go(E);
+    expect(text()!.placeholder).toBe('');
+  });
+});
+
 describe('a sentence\'s own page', () => {
   it('says it whole, where the title has room for its beginning; a word\'s has it in the title alone', async () => {
     await open();
