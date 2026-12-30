@@ -1,5 +1,5 @@
 /**
- * Is a Location on a map? By a Pin of its own, or by its Zone (1.158.0): a Zone drawn on a map is where it lies, so
+ * Is a Location on a map? By a Pin of its own, or by its Zone (1.157.0): a Zone drawn on a map is where it lies, so
  * an island whose shore stands there is on it with no Pin in its middle. Pure.
  */
 import type { Element } from './types';

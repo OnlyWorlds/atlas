@@ -4,8 +4,9 @@
  * reading aid, never an editor, so it is the same in a view-only world.
  *
  * The sender reads plainly only when the world's roster proves it; until then
- * (a folder, an export, a roster not read yet) the line says "Claims to be
- * from". In a synced world the roster is asked once, and the line is said
+ * (a folder, an export, a roster not read yet) the line says "(not confirmed)"
+ * after the name; "Claims to be from" is only for a message another member's
+ * key wrote. The words are the SDK's (`senderLine`). In a synced world the roster is asked once, and the line is said
  * again in place when it arrives.
  */
 import { getState } from '../core/state';
@@ -81,22 +82,20 @@ export function fillMessageParties(line: HTMLElement, parties: MessageParties, w
   // this key may not see, never who and never how many.
   const unseen = 'someone you cannot see';
 
-  if (parties.sender === 'unseen') {
-    line.append(label('From'), ' ', unseen);
-  } else if (!parties.from && !parties.fromOutside) {
-    line.append(label('From'), parties.wholeWorld ? ' nobody' : ' nobody, or someone hidden from you');
-  } else {
-    const who = parties.from ? link(parties.from) : notShown;
-    if (parties.sender === 'verified') {
-      line.append(label('From'), ' ', who);
-    } else {
-      line.append(label('Claims to be from'), ' ', who);
-      if (parties.sender === 'mismatch') {
-        if (parties.writtenBy) line.append(', written by ', link(parties.writtenBy, true), "'s key");
-        else line.append(", written by another member's key");
-      }
-    }
+  // The standard's line (`senderLine`): its first words are the label, a Character is a link, and a seat's name is
+  // somebody's typing, so text and never markup.
+  const [first, ...rest] = parties.line;
+  const lead = /^(claims to be from|from)\s*/.exec(first?.value ?? '')?.[0] ?? '';
+  line.append(label(capitalise(lead.trim())), ' ', (first?.value ?? '').slice(lead.length));
+  let named = 0;
+  for (const piece of rest) {
+    if (piece.kind !== 'character') { line.append(piece.value); continue; }
+    named += 1;
+    // The first is the claimed sender, the second whose key wrote it.
+    const who = named === 1 ? parties.from : parties.writtenBy;
+    line.append(who ? link(who, named > 1) : named === 1 ? notShown : 'another member');
   }
+  if (parties.sender !== 'unseen' && !parties.from && !parties.fromOutside && !parties.wholeWorld) line.append(', or someone hidden from you');
 
   line.append(' · ', label('To'), ' ');
   if (parties.toEveryone) {

@@ -670,7 +670,7 @@ function renderMapPinClusters(el: Element, header: HTMLElement): void {
       e.type === 'pin' && (e as { element_id?: string }).element_id === el.id,
   );
 
-  // A Location that lies on a map by its Zone and has no Pin there (1.158.0): the map opens on the Zone.
+  // A Location that lies on a map by its Zone and has no Pin there (1.157.0): the map opens on the Zone.
   const ownZone = isLocation ? zoneOf(el, new Map(elements.map(e => [e.id, e] as const))) : null;
   const zoneMaps = ownZone === null ? [] : getAssociatedMaps(ownZone, elements)
     .filter(m => !associatedMaps.some(a => a.id === m.id) && !pinsForElement.some(p => p.map_id === m.id));

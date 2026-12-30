@@ -6,7 +6,7 @@
  *
  * Between a Character, a Location, a story and an Event the lines are a strand of three's own
  * (`core/strand-ties.ts`): the same fields, words and promise, a row each in `BELONG`. An Object, a Creature and a
- * Phenomenon (1.158.0) belong by the rows of `THINGS`, which say their field and their words themselves.
+ * Phenomenon (1.157.0) belong by the rows of `THINGS`, which say their field and their words themselves.
  */
 import type { Element, WorldRegistryEntry, WorldsRegistry } from './types';
 import { isCustomEditableField, isPopulatedCustomValue } from './constants';

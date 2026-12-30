@@ -23,7 +23,8 @@ describe('messageParties, by the message profile', () => {
   it('reads the claimed sender from the Narrator and the recipients from the Characters, in order', () => {
     const m = msg({ narrator: 'c1', characters: ['c2', 'c3'] });
     expect(messageParties(m, world)).toEqual({
-      sender: 'unverifiable', from: { id: 'c1', name: 'Codex' }, fromOutside: false, writtenBy: null, writtenByOutside: false,
+      sender: 'unverifiable', line: [{ kind: 'text', value: 'from ' }, { kind: 'character', value: 'c1' }, { kind: 'text', value: ' (not confirmed)' }],
+      from: { id: 'c1', name: 'Codex' }, fromOutside: false, writtenBy: null, writtenByOutside: false,
       toEveryone: false, to: [{ id: 'c2', name: 'Bea' }, { id: 'c3', name: 'Kit' }], toOutside: 0, toUnseen: false, wholeWorld: true,
     });
   });

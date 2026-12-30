@@ -2,7 +2,7 @@
  * Whoever is in Gela stands in Gela (DESIGN_MAPS.md §3.8a, Atlas 1.156.0): beside a Location's Pin on an open
  * map, who is there, unasked. The rule is `core/standing.ts`; this file draws it and finds it its room.
  *
- *   A Location with no Pin here whose Zone is drawn here (1.158.0) has its people in the middle of that Zone, and
+ *   A Location with no Pin here whose Zone is drawn here (1.157.0) has its people in the middle of that Zone, and
  *   they come and go with it.
  *
  *   Not a Pin and not a ghost: a small icon and a name, a button each, in a pane of their own under every Pin and

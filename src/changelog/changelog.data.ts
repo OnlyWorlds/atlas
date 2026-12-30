@@ -56,15 +56,21 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    version: '1.158.0',
+    version: '1.157.0',
     date: '2026-12-30',
-    theme: 'A bell says whose it is, and an island needs no Pin',
+    theme: 'A bell says whose it is, and the Web stays where you are in it',
     entries: [
       {
         id: 'things-say-how-they-belong',
         title: 'An Object, a Creature or a Phenomenon says how it belongs',
         body: 'Make a bell in a small world, and its page now asks how it belongs, as a Character\'s does: is in the harbour, belongs to Ada, was part of the night the boats went out. Tick what fits. The pages of the others offer it too.',
         tags: ['onboarding'],
+      },
+      {
+        id: 'web-stays-where-you-are',
+        title: 'The Web stays on whoever you pressed, while you write',
+        body: 'Press somebody in the Web and they come to the middle. Until now the next save anywhere in the world threw you back to the page\'s own element, and closed what you had open beneath. On an element\'s page and in a scene they now stay, with your zoom and the way back, and a press on the Web is no longer lost when it lands just as a text is saved.',
+        tags: ['fix'],
       },
       {
         id: 'home-reads-links',
@@ -78,32 +84,18 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'An island whose shore is on the map needs no Pin of its own. If the Location has that Zone as its zone, Home no longer lists it as not on a map, its page and the list take you there, and whoever is on the island stands in the middle of it.',
         tags: ['maps'],
       },
-    ],
-  },
-  {
-    version: '1.157.0',
-    date: '2026-12-30',
-    theme: 'The Web stays where you are in it',
-    entries: [
-      {
-        id: 'web-stays-where-you-are',
-        title: 'The Web stays on whoever you pressed, while you write',
-        body: 'Press somebody in the Web and they come to the middle. Until now the next save anywhere in the world threw you back to the page\'s own element, and closed what you had open beneath. On an element\'s page and in a scene they now stay, with your zoom and the way back, and a press on the Web is no longer lost when it lands just as a text is saved.',
-        tags: ['fix'],
-      },
       {
         id: 'any-location-fits',
         title: 'Your first Location is no longer asked who founded it',
         body: 'A story\'s first Location came with "Ruben founded this Location" to tick and a founding year to fill in, which suits a city and not a shoe repair. The card now asks only what fits any Location. The founder and the year are on its page.',
         tags: ['onboarding'],
       },
-    ],
-  },
-  {
-    version: '1.156.1',
-    date: '2026-12-30',
-    theme: 'Whoever the date of a map hides, the map says so',
-    entries: [
+      {
+        id: 'sender-not-confirmed',
+        title: 'A message whose sender nobody can confirm says just that',
+        body: '"Claims to be from Ravi" read like a warning of fraud, when mostly it only meant that Atlas had no list to look Ravi up on. It now says "From Ravi (not confirmed)", and who wrote it where the world knows. The harder words stay for a message somebody else\'s key wrote.',
+        tags: ['messages'],
+      },
       {
         id: 'date-hides-who-stands',
         title: 'A map says when its date hides somebody',
