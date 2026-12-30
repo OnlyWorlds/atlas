@@ -4,7 +4,7 @@
  * matters. Pure: the home renders what this answers.
  *
  * Shown past the threshold (25 elements, or a scene with words, or a map with
- * an image, or a whole strand; the story of a strand still being made does not count), never for a folder world, the tour, a view-only world, a cleared
+ * an image, or a whole strand, or words behind a tie of two people; the story of a strand still being made does not count), never for a folder world, the tour, a view-only world, a cleared
  * one, or while the world is still loading. A download hides it until the
  * world changed since AND a week has passed; × hides it for a week. A world
  * that is online, or exported as JSON, still gets it, reduced: the account or
@@ -17,6 +17,7 @@
 
 import type { Element, WorldRegistryEntry } from '../core/types';
 import { isBrowserWorld } from '../core/browser-worlds';
+import { plainTiesOf } from '../core/plain-tie';
 import { entryIsViewOnly } from '../core/view-only';
 
 export const KEEPSAFE_THRESHOLD = 25;
@@ -38,11 +39,12 @@ export interface KeepSafeStrand {
  * have asked: a world with no copy anywhere, neither online nor exported (`guideDots`' copy dot), so
  * a member of someone's online world is not asked because the owner finished the strand (1.123.4's
  * gate). The story of a strand still being made does not ask: its text is the journey's first answer.
- * Any other written story still does.
+ * Any other written story still does. What somebody wrote behind a tie of two people asks as a whole strand
+ * does (1.151.0): whoever makes a second person often never finishes the strand.
  */
 function worthKeeping(entry: WorldRegistryEntry, elements: Element[], strand: KeepSafeStrand | null, online: boolean): boolean {
   if (elements.length >= KEEPSAFE_THRESHOLD) return true;
-  if (strand?.whole && !online && !entry.kept_export_at) return true;
+  if (!online && !entry.kept_export_at && (strand?.whole || wordsBehindATie(elements))) return true;
   const strandStory = strand ? strand.story : null;
   return elements.some(el => {
     const e = el as Element & { story?: unknown; image_url?: unknown; image_media_id?: unknown };
@@ -50,6 +52,12 @@ function worthKeeping(entry: WorldRegistryEntry, elements: Element[], strand: Ke
     if (el.type === 'map') return !!e.image_url || !!e.image_media_id;
     return false;
   });
+}
+
+/** Is there anything written on a line between two people (`core/plain-tie.ts`)? */
+function wordsBehindATie(elements: readonly Element[]): boolean {
+  const ties = new Set(plainTiesOf(elements).map(t => t.id));
+  return ties.size > 0 && elements.some(el => ties.has(el.id) && typeof el.description === 'string' && el.description.trim() !== '');
 }
 
 function newestChangeAt(elements: Element[]): number {

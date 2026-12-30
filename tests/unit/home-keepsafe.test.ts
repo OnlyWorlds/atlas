@@ -47,6 +47,19 @@ describe('keepSafeCard', () => {
     expect(keepSafeCard({ entry: entry(), elements: [story], loading: false, now: NOW, strand: null })).toEqual({ reduced: null });
   });
 
+  it('words behind a tie of two people ask as a whole strand does; the tie alone, or words on another Relation, do not', () => {
+    const [a, b, c] = chars(3) as unknown as Array<{ id: string }>;
+    const tie = (over: Record<string, unknown> = {}) => ({ id: 'r', type: 'relation', name: 'C1, debtor of C0', supertype: 'Personal', subtype: 'debtor', actor: b.id, characters: [a.id], description: 'Forty marks, and never a word of it.', local_updated_at: iso(NOW - 3 * DAY), ...over }) as unknown as Element;
+    const world = (r: Element) => [...chars(3), r];
+    expect(card(entry(), world(tie()))).toEqual({ reduced: null });
+    for (const over of [{ description: undefined }, { description: '  ' }, { characters: [a.id, c.id] }, { name: 'The debt' }]) expect(card(entry(), world(tie(over))), JSON.stringify(over)).toBeNull();
+    // A copy lies somewhere already, or it was put off.
+    expect(card(entry({ state: 'api-linked', api: { world_id: 's', api_key: 'k' } } as never), world(tie()))).toBeNull();
+    expect(card(entry({ kept_export_at: iso(NOW - DAY) }), world(tie()))).toBeNull();
+    expect(card(entry({ keep_nudge_snoozed_until: iso(NOW + DAY) }), world(tie()))).toBeNull();
+    expect(card(entry({ where: undefined }), world(tie()))).toBeNull();
+  });
+
   it('a whole strand asks for a copy whatever its size (the first steps\' last step, handed on); a strand still being made does not', () => {
     const quiet = { id: 'n', name: 'Moppets', type: 'narrative', local_updated_at: iso(NOW - 3 * DAY) } as unknown as Element;
     const five = [quiet, ...chars(4)];
