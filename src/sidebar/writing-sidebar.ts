@@ -32,7 +32,7 @@ import {
 } from '../middle/writing-helpers';
 import type { Element } from '../core/types';
 import { escapeText } from '../core/dom-utils';
-import { bulkLinkNarratives } from '../middle/writing-bulk-link';
+import { bulkLinkNarratives, leftWords } from '../middle/writing-bulk-link';
 import { decideDeleteConfirm } from '../core/delete-confirm';
 import { requestPushIfLinked } from '../sync/sync-attach';
 import { isTourFlagActive } from '../tour/tour-flag';
@@ -682,20 +682,20 @@ function openTreeContextMenu(
     // Multi-narrative writes touch closed docs — one confirm line (Titus's
     // ruling); a single narrative applies immediately like the corner icon.
     if (ids.length > 1 && !confirm(`Link element mentions across ${ids.length} narratives?`)) return;
-    void bulkLinkNarratives(ids, 'link').then(({ changed, count }) => {
-      toasts.info(count > 0
+    void bulkLinkNarratives(ids, 'link').then(({ changed, count, left }) => {
+      toasts.info((count > 0
         ? `Linked ${count} mention${count === 1 ? '' : 's'} across ${changed} narrative${changed === 1 ? '' : 's'}`
-        : 'Nothing new to link');
+        : 'Nothing new to link') + leftWords(left));
     });
   });
   menu.querySelector<HTMLElement>('[data-role="bulk-unlink"]')?.addEventListener('click', () => {
     dismissTreeMenu();
     // Always confirm: disk unlinks in closed narratives have no Ctrl+Z.
     if (!confirm(`Unlink every element mention in ${scope}? This can't be undone for closed narratives.`)) return;
-    void bulkLinkNarratives(ids, 'unlink').then(({ changed, count }) => {
-      toasts.info(count > 0
+    void bulkLinkNarratives(ids, 'unlink').then(({ changed, count, left }) => {
+      toasts.info((count > 0
         ? `Unlinked ${count} mention${count === 1 ? '' : 's'} across ${changed} narrative${changed === 1 ? '' : 's'}`
-        : 'No linked mentions found');
+        : 'No linked mentions found') + leftWords(left));
     });
   });
 

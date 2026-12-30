@@ -43,6 +43,7 @@ import { reportGesture } from '../ui/guide-note';
 import { unitLabelFor } from '../core/world-units';
 import { pickElement } from '../ui/element-picker-modal';
 import { escapeText, installRowKeydownActivation } from '../core/dom-utils';
+import { writeStoryOver } from '../core/scene-record';
 import { focusArrival, elementPageHeading } from '../ui/focus-arrival';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../sync/sync-attach';
 import { readImageDimsFromUrl, smallMapImageHint, IMAGELESS_MAP_SIZE } from '../ui/image-dims';
@@ -868,7 +869,16 @@ export async function persistFieldPatch(el: Element, fieldName: string, nextValu
   try {
     // A tie's word stands in its name too (`core/tie-line.ts`).
     const follows = fieldName === 'subtype' ? tieFollows(el, { subtype: valueToPersist }, getState().data.elements) : {};
-    await store.updateElement(el.id, { [fieldName]: valueToPersist, ...hand, ...follows } as Partial<Element>);
+    const patch = { [fieldName]: valueToPersist, ...hand, ...follows } as Partial<Element>;
+    if (fieldName !== 'story') await store.updateElement(el.id, patch);
+    else if (!(await writeStoryOver(store, getState().active?.worldId ?? '', el.id, was, patch, true))) {
+      patchElementsFrom(store, await store.listElements());
+      const typed = typeof valueToPersist === 'string' ? valueToPersist : '';
+      toastManager.show('This story changed meanwhile, so what you typed was not saved. You see the text that stands there now.', 'info', 0, {
+        actions: [{ label: 'Copy my text', run: () => { navigator.clipboard.writeText(typed).catch(() => toastManager.error('The text could not be copied.')); } }],
+      });
+      return;
+    }
     // The world switched during the write: the guide, the push and the map's image read below all
     // act on the world on screen, which is another one now.
     if (!patchElementsFrom(store, await store.listElements())) return;

@@ -21,7 +21,6 @@
   "src/middle/share-room.ts": 3,
   "src/middle/welcome-panel.ts": 25,
   "src/middle/world-home.ts": 3,
-  "src/middle/writing-workspace.ts": 3,
   "src/registry/registry.ts": 1,
   "src/setup/atlas-root-flow.ts": 28,
   "src/setup/browser-world-move.ts": 13,
@@ -58,6 +57,7 @@
   "src/ui/new-api-world-modal.ts": 3,
   "src/ui/open-world-file.ts": 3,
   "src/ui/problem-fixes.ts": 4,
+  "src/ui/remove-waiting-modal.ts": 4,
   "src/ui/view-world-modal.ts": 1,
   "src/ui/where-choice.ts": 8
 }

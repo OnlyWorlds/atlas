@@ -1938,7 +1938,9 @@ button.atlas-map-tree-name {
 .atlas-field.atlas-short-description { border-bottom: none; }
 /* "Saved" stands where there is room already: under the label, on a phone beside it. */
 .atlas-short-label { display: flex; flex-direction: column; }
-.atlas-short-saved { font-size: 11px; line-height: 1.4; color: var(--atlas-text-soft); }
+.atlas-short-saved { font-size: 11px; line-height: 1.4; color: var(--atlas-accent-text); }
+/* An answer and not a second label: a tick before it, which nobody hears read out. */
+:is(.atlas-short-saved, .atlas-writing-workspace-saved):not(:empty)::before { content: '\2713\00a0' / ''; }
 .atlas-short-value { min-width: 0; }
 .atlas-short-under:not(:empty) { margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--atlas-divider-strong); border-radius: 6px; max-width: 680px; }
 .atlas-short-under-line { margin: 0; font-size: 13px; line-height: 1.45; color: var(--atlas-text); }
@@ -9753,6 +9755,32 @@ svg .atlas-zone-ink.atlas-zone-hovered {
   --atlas-writing-content-width: 760px;
 }
 
+/* What the room says of the text itself (1.152.1), between its bar and the prose, in the prose's column. */
+/* Its lines and presses always show, on a phone laid on its side too: nothing is saved while a choice stands. With two of them, or a text
+   unfolded it scrolls in itself, and four lines of the prose stay below it, a phone's keyboard up. */
+.atlas-writing-notices { flex-shrink: 0; max-height: 100%; overflow-y: auto; }
+.atlas-writing-notices:is(:has(.atlas-writing-notice-text:not([hidden])), :has(.is-choice + .is-choice)) { max-height: max(140px, min(62%, calc(100% - 230px))); }
+.atlas-writing-notice {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: calc(100% - 48px);
+  max-width: 760px;
+  margin: 10px auto 0;
+  padding-bottom: 8px;
+  color: var(--atlas-text-soft);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+/* The choice between somebody else's text and one's own, and one's own to copy once theirs was kept. */
+.atlas-writing-notice.is-choice { padding: 10px 12px; border: 1px solid var(--atlas-divider-strong); border-radius: 6px; color: var(--atlas-text); }
+.atlas-writing-notice-line { margin: 0; }
+.atlas-writing-notice-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+.atlas-writing-notice-text { margin: 8px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--atlas-divider-strong); max-height: min(30vh, 260px); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.atlas-writing-notice-text:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: 2px; }
+@media (pointer: coarse) { .atlas-writing-workspace .atlas-writing-notice .atlas-writing-notice-acts .atlas-btn-ghost { min-height: 44px; box-sizing: border-box; } }
+@media (max-width: 560px) { .atlas-writing-notice { width: calc(100% - 24px); } }
+@media (pointer: coarse) { [data-modal="remove-waiting"] .atlas-btn-ghost { min-height: 44px; box-sizing: border-box; } }
+
 /* The empty Book's line (1.121.0, writing-helpers.ts emptyBookLine): one quiet line at the body's top. */
 .atlas-writing-empty-book {
   width: 100%;
@@ -10102,7 +10130,7 @@ a.atlas-writing-workspace-crumb-seg:hover {
   border-radius: 14px;
   background: rgba(var(--atlas-scrim-rgb), 0.55);
   backdrop-filter: blur(6px);
-  color: var(--atlas-text-soft);
+  color: var(--atlas-accent-text);
   font-size: 11.5px;
   line-height: 1;
   white-space: nowrap;

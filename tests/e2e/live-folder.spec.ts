@@ -148,32 +148,116 @@ test('the open scene reloads an outside edit to its story, even when Atlas keeps
   await expect(pm).not.toContainText('Rain fell.');
 });
 
-test('typing that lands during the pass wins, and the room says so', async ({ page }) => {
-  test.slow();
+/** A scene open with its third line half written, and another program's text in its file by then. */
+async function bothWrote(page: Page, size = { width: 1366, height: 650 }): Promise<string> {
   await setupWorld(page, 'live scenes 2');
-  const id = await createElement(page, 'narrative', { name: 'Scene', supertype: 'Book', story: 'First line.' });
-  // A long debounce, so the typed text is still pending when the pass runs.
-  await page.evaluate(() => {
-    const api = (window as any).__atlasTestApi;
-    const reg = api.getState().registry;
-    api.patchSlice('registry', { ...reg, sync_debounce_ms: 60_000 });
-  });
+  const id = await createElement(page, 'narrative', { name: 'The crossing', supertype: 'Scene', story: Array.from({ length: 12 }, (_, i) => `Line ${i + 1}. The bell rang on the quay and nobody looked up from the nets.`).join('\n\n') });
+  // A world is made at a desk: its list, which says it stands, is shut away on a phone.
+  await page.setViewportSize(size);
   await openScene(page, id);
+  await page.locator('.ProseMirror p').nth(2).click({ position: { x: 40, y: 8 } });
   await editFileOutside(page, id, { story: 'Written by the agent.' });
-  const pm = page.locator('.atlas-writing-workspace-prose .ProseMirror');
-  await pm.click();
-  await page.keyboard.press('End');
-  await page.keyboard.type(' Mine.');
-  // Hold the flush so the typing counts as "during the pass": fire the pass
-  // straight from the store (no flush) and the room's event, as the app does.
-  await page.evaluate(async () => {
-    const api = (window as any).__atlasTestApi;
-    const r = await api.getActiveStore().rescanDisk();
-    api.patchData(await api.getActiveStore().listElements());
-    document.dispatchEvent(new CustomEvent('atlas:disk-changes', { detail: { changes: r.changes } }));
+  await page.keyboard.type('Mine. ');
+  await expect(theirs(page)).toBeVisible({ timeout: 8000 });
+  return id;
+}
+const theirs = (page: Page) => page.locator('[data-role="writing-theirs"]');
+
+for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone', width: 390, height: 844 }]) {
+  test(`a letter typed over another program's text writes nothing over it: a block asks, and the caret and the lines stay, ${size.name}`, async ({ page }) => {
+    test.slow();
+    const id = await bothWrote(page, { width: size.width, height: size.height });
+    expect(await storyOnDisk(page, id)).toBe('Written by the agent.');
+    const pm = page.locator('.atlas-writing-workspace-prose .ProseMirror');
+    await expect(pm).toBeFocused();
+    // Typing goes on where it was.
+    await page.keyboard.type('Still mine. ');
+    await expect(page.locator('.ProseMirror p').nth(2)).toContainText('Mine. Still mine.');
+    /** Where the written line stands, against the block over it. */
+    const at = () => page.evaluate(() => {
+      const line = document.querySelectorAll('.ProseMirror p')[2].getBoundingClientRect();
+      const body = document.querySelector('.atlas-writing-workspace-body')!.getBoundingClientRect();
+      const block = document.querySelector('[data-role="writing-theirs"]')!.getBoundingClientRect();
+      return { line: Math.round(line.top), under: body.top >= block.bottom, wide: block.left >= 0 && block.right <= innerWidth };
+    });
+    const shut = await at();
+    expect(shut).toMatchObject({ under: true, wide: true });
+    await page.locator('[data-action="theirs-see"]').click();
+    await expect(theirs(page)).toContainText('Written by the agent.');
+    expect((await at()).under).toBe(true);
+    await page.locator('[data-action="theirs-see"]').click();
+    // A page near its top has no scroll to give: the line comes back to where it stood.
+    expect(await at()).toEqual(shut);
+    await page.locator('[data-action="theirs-mine"]').click();
+    await expect.poll(() => storyOnDisk(page, id)).toContain('Still mine.');
+    await expect(theirs(page)).toHaveCount(0);
+    await expect(page.locator('[data-role="writing-saved"]')).toHaveText(/^Saved/);
   });
-  await expect(page.locator('.ow-toast', { hasText: 'also changed on disk' })).toBeVisible();
-  await expect(pm).toContainText('Mine.');
+}
+
+for (const size of [{ name: 'a phone on its side', width: 844, height: 340 }, { name: 'a small phone with its keyboard up', width: 360, height: 300 }]) {
+  test(`the choice shows its line and its presses whole, ${size.name}`, async ({ page }) => {
+    await bothWrote(page, size);
+    await expect(theirs(page)).toBeVisible();
+    const seen = () => page.evaluate(() => {
+      const block = document.querySelector('[data-role="writing-theirs"]')!;
+      const view = block.parentElement!.getBoundingClientRect();
+      return [block.querySelector('.atlas-writing-notice-line')!, ...block.querySelectorAll('button')].map(e => {
+        const r = e.getBoundingClientRect();
+        return r.height > 0 && r.top >= view.top - 1 && r.bottom <= Math.min(view.bottom, window.innerHeight) + 1;
+      });
+    });
+    expect(await seen()).toEqual([true, true, true, true]);
+    await theirs(page).getByRole('button', { name: 'See theirs' }).click();
+    expect(await seen()).toEqual([true, true, true, true]);
+  });
+}
+
+test('the tab closed with the choice open: my text and the block stand there again, and theirs is kept with a press', async ({ page }) => {
+  test.slow();
+  const id = await bothWrote(page);
+  await page.keyboard.type('And on.');
+  await page.reload();
+  await expect(theirs(page)).toBeVisible({ timeout: 20000 });
+  const pm = page.locator('.atlas-writing-workspace-prose .ProseMirror');
+  await expect(pm).toContainText('Mine. And on.');
+  expect(await storyOnDisk(page, id)).toBe('Written by the agent.');
+  await page.locator('[data-action="theirs-keep"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(pm).toHaveText('Written by the agent.');
+  await expect(pm).toBeFocused();
+  await expect(page.locator('[data-role="writing-mine"]')).toBeVisible();
+  await page.locator('[data-action="yours-see"]').click();
+  await expect(page.locator('[data-role="writing-mine"]')).toContainText('Mine. And on.');
+  // Chosen once: nothing waits any more.
+  await page.reload();
+  await expect(pm).toHaveText('Written by the agent.', { timeout: 20000 });
+  await expect(theirs(page)).toHaveCount(0);
+});
+
+test('with nothing unsaved the new text comes with the caret and the scroll where they were, and one line says so', async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 1366, height: 650 });
+  await setupWorld(page, 'live scenes 3');
+  const lines = Array.from({ length: 30 }, (_, i) => `Line ${i + 1}. The bell rang on the quay and nobody looked up from the nets.`);
+  const id = await createElement(page, 'narrative', { name: 'The crossing', supertype: 'Scene', story: lines.join('\n\n') });
+  await openScene(page, id);
+  await page.locator('.ProseMirror p').nth(18).click({ position: { x: 40, y: 8 } });
+  const at = () => page.evaluate(() => {
+    const p = document.querySelectorAll('.ProseMirror p')[18];
+    return { top: Math.round(p.getBoundingClientRect().top), caret: getSelection()!.anchorOffset, here: p.contains(getSelection()!.anchorNode), focus: document.activeElement === document.querySelector('.ProseMirror') };
+  });
+  const before = await at();
+  await editFileOutside(page, id, { story: lines.map((l, i) => (i === 25 ? 'Rewritten by the agent.' : l)).join('\n\n') });
+  await comeBack(page);
+  await expect(page.locator('[data-role="writing-notice"]')).toHaveText('This scene was changed elsewhere. You see the new text.');
+  await expect(page.locator('.ProseMirror')).toContainText('Rewritten by the agent.');
+  const after = await at();
+  expect(after).toMatchObject({ caret: before.caret, here: true, focus: true });
+  expect(Math.abs(after.top - before.top)).toBeLessThanOrEqual(2);
+  await page.keyboard.type('x');
+  await expect(page.locator('[data-role="writing-notice"]')).toHaveCount(0);
+  await expect.poll(() => storyOnDisk(page, id), { timeout: 8000 }).toContain('Rewritten by the agent.');
 });
 
 test('the open knowledge entry reloads an outside edit', async ({ page }) => {

@@ -8,6 +8,7 @@ import { getState, patchSlice } from '../../src/core/state';
 import { setActiveStore } from '../../src/core/active-store';
 import { defaultRegistry, type Element, type WorldRegistryEntry } from '../../src/core/types';
 import { writingHash } from '../../src/core/router';
+import { forgetRecordsForTests } from '../../src/core/scene-record';
 import { mountWritingWorkspace, resetWritingWorkspaceMemory } from '../../src/middle/writing-workspace';
 import { toastManager } from '../../src/ui/toast-manager';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
@@ -42,6 +43,9 @@ const slow = (ms: number): void => {
 
 beforeEach(async () => {
   vi.useFakeTimers();
+  // A text that waits for a choice is kept there, and would stand in the next test's scene.
+  localStorage.clear();
+  forgetRecordsForTests();
   store = new MockFolderStore();
   setActiveStore(store as never);
   slot = document.body.appendChild(document.createElement('div'));
@@ -132,7 +136,7 @@ describe('the word beside the count', () => {
     expect([word(), await story()]).toEqual(['Saved in its folder', 'One two']);
   });
 
-  it('nor one of a scene that is gone, nor one that met another program\'s text; the save after it does', async () => {
+  it('nor one of a scene that is gone, nor one that met another program\'s text, which stays in the file', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(toastManager, 'show').mockImplementation(() => undefined as never);
     type('Mine');
@@ -141,13 +145,7 @@ describe('the word beside the count', () => {
     expect(word()).toBe('');
     type(' on');
     await pause();
-    expect([word(), await story()]).toEqual(['Saved in its folder', 'Mine on']);
-    // Known to Atlas already, and still another program's.
-    await store.updateElement(S, { story: 'Theirs again' } as Partial<Element>);
-    await refresh();
-    type(' and on');
-    await pause();
-    expect(word()).toBe('');
+    expect([word(), await story()]).toEqual(['', 'Theirs']);
     await store.deleteElement(S);
     type(' gone');
     await pause();
@@ -205,7 +203,8 @@ describe('the word beside the count', () => {
     expect(word()).toBe('Saved in its folder');
     await store.updateElement(S, { story: 'Theirs' } as Partial<Element>);
     await back();
-    expect(word()).toBe('');
+    // With nothing of mine unsaved, the other text is the one to see.
+    expect([word(), editor().getText()]).toEqual(['', 'Theirs']);
   });
 
   for (const when of ['while it is still under way', 'just after it has landed']) {
@@ -252,7 +251,7 @@ describe('the word beside the count', () => {
     expect([word(), await story()]).toEqual(['Saved in its folder', 'One and more']);
   });
 
-  it('goes when the list says another text for the scene, a colleague\'s that a sync round brought; what is written over stays as it was', async () => {
+  it('goes when the list says another text for the scene, a colleague\'s that a sync round brought', async () => {
     type('One');
     await pause();
     // Something else in the world moves: the word stands.
@@ -262,15 +261,13 @@ describe('the word beside the count', () => {
     await store.updateElement(S, { story: 'Theirs' } as Partial<Element>);
     await refresh();
     expect(word()).toBe('');
-    type(' two');
-    // Brought between the write and the list read back after it: not said at all.
-    vi.spyOn(store, 'listElements').mockImplementationOnce(async () => getState().data.elements);
+  });
+
+  it('is not said where the list read back after the save already holds a colleague\'s text', async () => {
+    type('One');
+    vi.spyOn(store, 'listElements').mockImplementationOnce(async () => getState().data.elements.map(e => (e.id === S ? { ...e, story: 'Theirs' } as Element : e)));
     await pause();
-    expect([word(), await story()]).toEqual(['', 'One two']);
-    type(' three');
-    vi.spyOn(store, 'listElements').mockImplementationOnce(async () => getState().data.elements.map(e => (e.id === S ? { ...e, story: 'Theirs again' } as Element : e)));
-    await pause();
-    expect([word(), await story()]).toEqual(['', 'One two three']);
+    expect([word(), await story()]).toEqual(['', 'One']);
   });
 
   it('there is none in the compiled view, and it comes back with nothing said when the editor does', async () => {

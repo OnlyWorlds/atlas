@@ -5,6 +5,8 @@
  * (forget = keep folder; delete = remove folder on disk).
  */
 
+import { dropRecordsOf, waitingIn } from '../core/scene-record';
+import { askRemoveWithWaiting } from '../ui/remove-waiting-modal';
 import { typeName, aTypeName, nameOrUnnamed, quotedWorld } from '../core/type-words';
 import { getState, patchActiveMeta, patchSlice } from '../core/state';
 import { resumeWaitLine } from '../core/saves-online';
@@ -545,7 +547,12 @@ export function wireWorldTab(world: WorldRegistryEntry, toasts: ToastManager): v
 
   const deleteBtn = document.querySelector<HTMLButtonElement>('.atlas-settings [data-action="delete-world"]');
   deleteBtn?.addEventListener('click', async () => {
-    const ok = window.confirm(
+    // A text that waits is in this browser alone, and the folder opened again is another world to Atlas.
+    const waiting = waitingIn(world.id).map(t => {
+      const el = getState().data.elements.find(e => e.id === t.id);
+      return { name: el ? nameOrUnnamed(el) : 'a scene that is not in the list', markdown: t.markdown };
+    });
+    const ok = waiting.length > 0 ? await askRemoveWithWaiting(world.name, waiting) : window.confirm(
       `Remove "${world.name}" from atlas?\n\n` +
       `The folder on disk is NOT deleted; atlas just forgets about it. You can re-open the folder anytime to recover.`
     );
@@ -556,6 +563,7 @@ export function wireWorldTab(world: WorldRegistryEntry, toasts: ToastManager): v
     evictParkedStore(world.id);
     const next = deleteWorldEntry(getState().registry, world.id);
     saveRegistry(next);
+    dropRecordsOf(world.id);
     // Out of state at once: a save from the old state during the wait below
     // would merge the world back.
     patchSlice('registry', next);
@@ -617,6 +625,7 @@ export function wireWorldTab(world: WorldRegistryEntry, toasts: ToastManager): v
       detachSyncEngine();
       // Delete the on-disk folder first (we still have a working handle).
       await deleteWorldFolderUnderRoot(world);
+      dropRecordsOf(world.id);
       // Now drop registry + handle.
       const next = deleteWorldEntry(getState().registry, world.id);
       saveRegistry(next);

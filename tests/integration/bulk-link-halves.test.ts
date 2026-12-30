@@ -170,7 +170,7 @@ describe('bulkLinkSpans (the context pane Link all) routes as bulkLinkTerm does'
   it('a sidecar-authoritative scene: the sidecar is written, the story derived from it, the derive runs', async () => {
     const id = await scene({ type: 'doc', content: [p(t('Éowyn rode. They waited for ÉOWYN.'))] });
     const r = await bulkLinkSpans([id], elementSpans(eowyn)!, { id: eowyn.id, type: 'character' });
-    expect(r).toEqual({ changed: 1, count: 2 });
+    expect(r).toEqual({ changed: 1, count: 2, left: 0 });
     const { story, sidecar } = await halves(id);
     expect(chipsOf(sidecar).map(c => c.attrs?.label)).toEqual(['Éowyn', 'ÉOWYN']);
     expect(story).toBe(serializeDocToMarkdown(sidecar!));
@@ -181,7 +181,7 @@ describe('bulkLinkSpans (the context pane Link all) routes as bulkLinkTerm does'
   it('a story that outranks its sidecar: the story is written and the stale sidecar dropped', async () => {
     const id = await scene({ type: 'doc', content: [p(t('An older draft.'))] }, 'Éowyn rode, and Éowyn sang.');
     const r = await bulkLinkSpans([id], elementSpans(eowyn)!, { id: eowyn.id, type: 'character' });
-    expect(r).toEqual({ changed: 1, count: 2 });
+    expect(r).toEqual({ changed: 1, count: 2, left: 0 });
     const { story, sidecar } = await halves(id);
     expect(sidecar).toBeNull();
     expect(story).toBe(`[Éowyn](ow://character/${eowyn.id}) rode, and [Éowyn](ow://character/${eowyn.id}) sang.`);
@@ -191,7 +191,7 @@ describe('bulkLinkSpans (the context pane Link all) routes as bulkLinkTerm does'
   it('a story with no sidecar: the story alone', async () => {
     const el = await store.createElement('narrative', { name: 'bare', story: 'Then Éowyn.' } as Partial<Element>);
     const r = await bulkLinkSpans([el.id], elementSpans(eowyn)!, { id: eowyn.id, type: 'character' });
-    expect(r).toEqual({ changed: 1, count: 1 });
+    expect(r).toEqual({ changed: 1, count: 1, left: 0 });
     expect((await halves(el.id)).story).toBe(`Then [Éowyn](ow://character/${eowyn.id}).`);
   });
 
@@ -205,7 +205,7 @@ describe('bulkLinkSpans (the context pane Link all) routes as bulkLinkTerm does'
     try {
       const before = await halves(id);
       const r = await bulkLinkSpans([id], elementSpans(eowyn)!, { id: eowyn.id, type: 'character' });
-      expect(r).toEqual({ changed: 1, count: 1 });
+      expect(r).toEqual({ changed: 1, count: 1, left: 0 });
       expect(seen).not.toBeNull();
       expect(await halves(id)).toEqual(before);
     } finally {

@@ -24,6 +24,8 @@ import {
 import { computeRelationPatch, linkTargetsIn } from './writing-workspace-derive';
 import { getLiveEditorOps, type LiveEditorOps } from './writing-live-editor-ops';
 import type { Element } from '../core/types';
+import type { FolderStore } from '../store/folder-store';
+import { writeStoryOver } from '../core/scene-record';
 import type { JSONContent } from '@tiptap/core';
 import { serializeDocToMarkdown } from './writing-workspace-markdown';
 import { currentLore } from '../core/parlor-room';
@@ -62,7 +64,20 @@ export interface BulkLinkSummary {
   changed: number;
   /** Total mentions linked / chips unlinked. */
   count: number;
+  /** Narratives somebody else wrote between the reading and the write: nothing was written there. */
+  left: number;
 }
+
+/** Said after what was done, where anything was left. */
+export const leftWords = (left: number): string =>
+  (left === 0 ? '' : left === 1 ? '. One narrative changed meanwhile and was left as it is' : `. ${left} narratives changed meanwhile and were left as they are`);
+
+/** The narrative as its file has it, never as Atlas last read it. */
+const readNow = (folder: FolderStore, id: string): Promise<Element | null> => folder.updateElementWith(id, () => null);
+
+/** Its story written in both halves, while its file still says what was read. */
+const writeOver = (folder: FolderStore, id: string, read: string, patch: Partial<Element>): Promise<boolean> =>
+  writeStoryOver(folder, getState().active?.worldId ?? '', id, read, patch);
 
 /**
  * `only` (#24, "Named in the text" under Potentials): link that one element's
@@ -74,7 +89,7 @@ export async function bulkLinkNarratives(
   only?: string,
 ): Promise<BulkLinkSummary> {
   const folder = getActiveStore();
-  if (!folder) return { changed: 0, count: 0 };
+  if (!folder) return { changed: 0, count: 0, left: 0 };
   // Link all links to the lore (conv. 161); a link already there to a room element is still known.
   const index = mode === 'link' ? buildAutolinkIndex(currentLore()) : null;
   const exists = linkTargetsIn(getState().data.elements); // once per run, not per narrative
@@ -82,6 +97,7 @@ export async function bulkLinkNarratives(
 
   let changed = 0;
   let count = 0;
+  let left = 0;
   let wroteDisk = false;
 
   for (const id of ids) {
@@ -90,7 +106,7 @@ export async function bulkLinkNarratives(
       if (n > 0) { changed++; count += n; }
       continue;
     }
-    const el = await folder.getElement(id);
+    const el = await readNow(folder, id);
     if (!el || el.type !== 'narrative') continue;
     const story = typeof el.story === 'string' ? el.story : '';
     const sidecar = (el as Record<string, unknown>).atlas_richtext_json;
@@ -101,23 +117,23 @@ export async function bulkLinkNarratives(
         ? fromSidecar(autolinkRichtext(sidecar, index!, only), r => r.linked.length)
         : fromStory(autolinkMarkdown(story, index!, only), r => r.linked.length, sidecar);
       if (out.n === 0) continue;
-      await folder.updateElement(id, { ...out.patch, ...computeRelationPatch(el, out.patch.story as string, exists) });
+      if (!(await writeOver(folder, id, story, { ...out.patch, ...computeRelationPatch(el, out.patch.story as string, exists) }))) { left++; continue; }
       changed++; count += out.n; wroteDisk = true;
     } else {
       const out = half === 'sidecar'
         ? fromSidecar(unlinkRichtext(sidecar), r => r.unlinked)
         : fromStory(unlinkMarkdown(story), r => r.unlinked, sidecar);
       if (out.n === 0) continue;
-      await folder.updateElement(id, out.patch);
+      if (!(await writeOver(folder, id, story, out.patch))) { left++; continue; }
       changed++; count += out.n; wroteDisk = true;
     }
   }
 
-  if (wroteDisk) {
+  if (wroteDisk || left > 0) {
     await refreshElementsAfterWrite(folder);
     requestPushIfLinked();
   }
-  return { changed, count };
+  return { changed, count, left };
 }
 
 /**
@@ -166,12 +182,13 @@ interface OneTargetLink {
 
 async function bulkLinkWith(ids: readonly string[], link: OneTargetLink): Promise<BulkLinkSummary> {
   const folder = getActiveStore();
-  if (!folder) return { changed: 0, count: 0 };
+  if (!folder) return { changed: 0, count: 0, left: 0 };
   const live = getLiveEditorOps();
   const exists = linkTargetsIn(getState().data.elements); // once per run, not per narrative
 
   let changed = 0;
   let count = 0;
+  let left = 0;
   let wroteDisk = false;
 
   for (const id of ids) {
@@ -180,7 +197,7 @@ async function bulkLinkWith(ids: readonly string[], link: OneTargetLink): Promis
       if (n > 0) { changed++; count += n; }
       continue;
     }
-    const el = await folder.getElement(id);
+    const el = await readNow(folder, id);
     if (!el || el.type !== 'narrative') continue;
     const story = typeof el.story === 'string' ? el.story : '';
     const sidecar = (el as Record<string, unknown>).atlas_richtext_json;
@@ -192,13 +209,13 @@ async function bulkLinkWith(ids: readonly string[], link: OneTargetLink): Promis
     const n = out.n;
     if (n === 0) continue;
     const patch: Partial<Element> = { ...out.patch, ...computeRelationPatch(el, out.patch.story as string, exists) };
-    await folder.updateElement(id, patch);
+    if (!(await writeOver(folder, id, story, patch))) { left++; continue; }
     changed++; count += n; wroteDisk = true;
   }
 
-  if (wroteDisk) {
+  if (wroteDisk || left > 0) {
     await refreshElementsAfterWrite(folder);
     requestPushIfLinked();
   }
-  return { changed, count };
+  return { changed, count, left };
 }

@@ -36,6 +36,8 @@ import {
   getWritingLabels,
 } from './writing-helpers';
 import type { Element } from '../core/types';
+import { putStory, sceneRecord } from '../core/scene-record';
+import { PlainError } from '../core/plain-error';
 // view-only-ok: reached only from the prose menu and Ctrl+Shift+D, both closed on a view-only world (conv. 149).
 
 const PREVIEW_CHARS = 80;
@@ -47,6 +49,8 @@ export interface SplitOptions {
   editor: Editor;
   /** World id for tier/label resolution and navigation. */
   worldId: string;
+  /** Asked at the press: why this text can't be cut now, as a sentence, or null. Nothing is made then, and the dialog stays. */
+  whyNot?: () => Promise<string | null>;
   /** Optional callback after successful split (post-navigation). */
   onDone?: (newNarrativeId: string) => void;
 }
@@ -99,6 +103,8 @@ export function openSplitDialog(opts: SplitOptions): void {
     // A name to start from, as a new page or zone gets one ("New chapter"); the person keeps or changes it.
     defaultName: `New ${tierLabel.toLowerCase()}`,
     onConfirm: async (newName) => {
+      const why = await opts.whyNot?.();
+      if (why) throw new PlainError(why);
       await performSplit({
         currentNarrative: narrative,
         currentBeforeMarkdown: beforeMarkdown,
@@ -201,10 +207,12 @@ async function performSplit(args: PerformSplitArgs): Promise<void> {
   // the original again, and this write would replace that text.
   let truncated = true;
   try {
-    await folder.updateElement(args.currentNarrative.id, {
+    // Another text come in this very moment is left whole: then the moved text stands in both.
+    const theirs = await putStory(folder, sceneRecord(args.worldId, args.currentNarrative.id), args.currentBeforeMarkdown, {
       story: args.currentBeforeMarkdown,
       atlas_richtext_json: args.currentBeforeJson,
-    } as Partial<Element>);
+    } as Partial<Element>, false);
+    if (theirs) throw new PlainError('This scene changed meanwhile.');
   } catch (err) {
     truncated = false;
     console.error('[split] truncate current narrative failed', err);
