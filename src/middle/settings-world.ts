@@ -550,7 +550,7 @@ export function wireWorldTab(world: WorldRegistryEntry, toasts: ToastManager): v
     // A text that waits is in this browser alone, and the folder opened again is another world to Atlas.
     const waiting = waitingIn(world.id).map(t => {
       const el = getState().data.elements.find(e => e.id === t.id);
-      return { name: el ? nameOrUnnamed(el) : 'a scene that is not in the list', markdown: t.markdown };
+      return { name: el ? nameOrUnnamed(el) : `${aTypeName('narrative')} that is not in the list`, markdown: t.markdown };
     });
     const ok = waiting.length > 0 ? await askRemoveWithWaiting(world.name, waiting) : window.confirm(
       `Remove "${world.name}" from atlas?\n\n` +

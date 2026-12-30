@@ -20,7 +20,9 @@
  *
  * Re-render discipline: views build once; same-view state ticks refresh only
  * chips + title + editor decorations — never the name input or editor mount
- * (focus/typing survive background sync).
+ * (focus/typing survive background sync). A saved entry's text has the road a
+ * scene has (`open-text.ts`): somebody else's new text is shown where nothing
+ * is unsaved, and with something unsaved the person chooses.
  */
 
 import { getState, subscribe, patchSlice } from '../core/state';
@@ -37,7 +39,10 @@ import {
   circleMembers,
 } from '../core/knowledge';
 import { computeRelationPatch, extractProseLinks, linkTargetsIn } from './writing-workspace-derive';
-import { diskChangeFor, storyChangedAlone } from '../core/live-folder';
+import { createOpenText } from './open-text';
+import { sceneRecord } from '../core/scene-record';
+import { proseNamesId } from '../core/ow-links';
+import { isKnownOf } from '../sync/known-of';
 import { renderProseFragment } from './writing-compiled';
 import { storyForReaders } from './writing-workspace-markdown';
 import { ELEMENT_ICONS, KNOWLEDGE_DRAFT_STASH_PREFIX } from '../core/constants';
@@ -210,9 +215,11 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
   let editorMount: KnowledgeEditorHandle | null = null;
   let editorForId: string | null = null;       // entry id, or NEW for the draft
   let editorMountToken = 0;                    // staleness guard across the async import
-  let lastSavedMarkdown: string | null = null;
-  let pendingSaveTimer: number | null = null;
-  let pendingSnapshot: { markdown: string; json: JSONContent } | null = null;
+  let editorCode: typeof import('./knowledge-editor') | null = null; // once it is loaded
+  let entryHost: HTMLElement | null = null;    // where a saved entry's editor stands
+  let stubMounted = false;                     // keel's stub of an entry is never written here (conv. 155)
+  /** Subjects whose last mention was unlinked, by id, with their field: they go with the next save of the text. */
+  const unlinked = new Map<string, string>();
   let collectiveToastShown = false;            // once per editor session
   let lastDerivedKey = '';                     // draft about-chips refresh diff
 
@@ -224,6 +231,20 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
     if (w && draft) saveDraftStash(w, draft);
   };
 
+  /**
+   * The text of a saved entry: its saves, somebody else's text under it, and mine that waits, by the road a scene
+   * takes (`open-text.ts`). A draft has nobody else's text under it, and keeps its own stash.
+   */
+  const text = createOpenText({
+    word: 'entry',
+    root,
+    body: () => root.querySelector<HTMLElement>(':scope > .atlas-knowledge-detail'),
+    editor: () => (editorForId === NEW ? null : editorMount),
+    noWrite: () => viewOnly || stubMounted,
+    draw: drawEntry,
+    relationsOf: aboutFieldsOf,
+  });
+
   function maybeToastDroppedCollective(): void {
     if (collectiveToastShown) return;
     collectiveToastShown = true;
@@ -232,67 +253,24 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
 
   // ---- writes ---------------------------------------------------------------
 
-  /** True when the write landed (the prose save advances its baseline on it). */
-  async function patchEntry(id: string, patch: Record<string, unknown>): Promise<boolean> {
+  /** One field a person changed by hand; the text has a road of its own (`text`). */
+  async function patchEntry(id: string, patch: Record<string, unknown>): Promise<void> {
     const folder = getActiveStore();
-    if (!folder || viewOnly) return false;
+    if (!folder || viewOnly) return;
     try {
       await folder.updateElement(id, patch as Partial<Element>);
       await refreshElementsAfterWrite(folder);
       requestPushIfLinked();
-      return true;
     } catch (err) {
       console.error('[knowledge-room] update failed', err);
-      // No retry button: a failed prose save is captured again on the way out,
-      // and a stale patch must not land over newer typing.
+      // No retry button: the field may have changed since, and this writes the whole of it.
       showProblem(err, { doing: 'saving this knowledge entry', toasts });
-      return false;
     }
-  }
-
-  /** Debounce window matches inline field edits (registry pref, default 1s). */
-  function getSaveDebounceMs(): number {
-    const ms = getState().registry.sync_debounce_ms;
-    return typeof ms === 'number' && ms >= 200 ? ms : 1000;
-  }
-
-  function scheduleEditorSave(snap: { markdown: string; json: JSONContent }): void {
-    // The chip-label sync's transaction lands here too; nothing saves (conv. 149).
-    if (viewOnly) return;
-    pendingSnapshot = snap;
-    if (pendingSaveTimer !== null) window.clearTimeout(pendingSaveTimer);
-    pendingSaveTimer = window.setTimeout(() => {
-      pendingSaveTimer = null;
-      const s = pendingSnapshot;
-      pendingSnapshot = null;
-      if (s) void persistEditorSnapshot(s);
-    }, getSaveDebounceMs());
-  }
-
-  async function flushPendingSave(): Promise<void> {
-    if (pendingSaveTimer !== null) {
-      window.clearTimeout(pendingSaveTimer);
-      pendingSaveTimer = null;
-    }
-    if (pendingSnapshot) {
-      const s = pendingSnapshot;
-      pendingSnapshot = null;
-      await persistEditorSnapshot(s);
-    }
-  }
-
-  /** Drop any debounced prose save without writing it (delete flow). */
-  function cancelPendingSave(): void {
-    if (pendingSaveTimer !== null) {
-      window.clearTimeout(pendingSaveTimer);
-      pendingSaveTimer = null;
-    }
-    pendingSnapshot = null;
   }
 
   /**
    * Delete a saved entry. Confirm is gated by the Editing setting (same as
-   * element-detail); pending prose saves are cancelled (moot once deleted);
+   * element-detail); what is not saved yet waits, and goes with the entry;
    * navigate to the list BEFORE the data tick so the editor never renders a
    * not-found state for its own deletion.
    */
@@ -313,13 +291,12 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
         : '';
       if (!window.confirm(`Delete ${said}?${extra} This cannot be undone.`)) return;
     }
-    cancelPendingSave();
-    // The teardown capture (A4) must not write the text back to the entry being
-    // deleted: no baseline, nothing to capture.
-    lastSavedMarkdown = null;
+    // Nothing writes the text back to the entry being deleted.
+    const forget = text.letGo();
     navigate(knowledgeHash(worldId));
     try {
       await folder.deleteElement(id);
+      forget();
       await refreshElementsAfterWrite(folder);
       requestPushIfLinked();
       // Said as the app's other delete notes say a name, with no quotes: "Deleted Debt", "Deleted the unnamed entry".
@@ -331,94 +308,44 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
   }
 
   /**
-   * Saved-entry prose save: story (markdown) + atlas_richtext_json + the
-   * mention-derived about-fields — with `collectives` EXCLUDED (convention
-   * #68: holders are wired only via the Held-by editor).
+   * The about-fields made from a saved entry's text, which go with it — with
+   * `collectives` EXCLUDED (convention #68: holders are wired only via the
+   * Held-by editor).
    */
-  async function persistEditorSnapshot(snap: { markdown: string; json: JSONContent }): Promise<void> {
-    const entryId = editorForId;
-    if (!entryId || entryId === NEW || viewOnly) return;
-    if (lastSavedMarkdown !== null && snap.markdown === lastSavedMarkdown) return;
-    const el = elOf(entryId);
-    if (!el) return;
-    const relationPatch = computeRelationPatch(el, snap.markdown, linkTargetsIn(getState().data.elements)) as Record<string, unknown>;
-    if ('collectives' in relationPatch) {
-      delete relationPatch.collectives;
+  function aboutFieldsOf(el: Element, markdown: string): Partial<Element> {
+    const elements = getState().data.elements;
+    const patch = computeRelationPatch(el, markdown, linkTargetsIn(elements)) as Record<string, unknown>;
+    if ('collectives' in patch) {
+      delete patch.collectives;
       maybeToastDroppedCollective();
     }
-    const saved = await patchEntry(entryId, {
-      story: snap.markdown,
-      atlas_richtext_json: snap.json,
-      ...relationPatch,
-    });
-    // Advance the baseline only for a write that LANDED, and only while this
-    // entry is still the one open: a failed save marked as
-    // saved made the leave/pagehide capture find nothing to retry, and a late
-    // write from a closed session set the next entry's baseline.
-    if (saved && editorForId === entryId) lastSavedMarkdown = snap.markdown;
-  }
-
-  /**
-   * Queue the editor's text when it differs from the last write that landed,
-   * so a save that FAILED (or never got its debounce) is retried on the way
-   * out. The writing room's unmount capture does the same.
-   * A vanished entry is safe: persistEditorSnapshot writes nothing for it;
-   * the in-room delete clears the baseline first, so nothing is captured for
-   * the entry being deleted.
-   */
-  function captureUnsaved(): void {
-    if (editorMount && editorForId && editorForId !== NEW && !pendingSnapshot) {
-      const markdown = editorMount.getMarkdown();
-      if (lastSavedMarkdown !== null && markdown !== lastSavedMarkdown) {
-        pendingSnapshot = { markdown, json: editorMount.getJson() };
-      }
+    for (const [id, field] of unlinked) {
+      if (proseNamesId(markdown, id, i => elements.some(e => e.id === i))) continue; // linked again since
+      const all = patch[field] ?? (el as Record<string, unknown>)[field];
+      if (!Array.isArray(all)) continue;
+      const rest = all.filter(v => typeof v === 'string' && v !== id);
+      if (rest.length < all.length) patch[field] = rest;
     }
+    return patch as Partial<Element>;
   }
 
   function destroyEditorSession(): void {
-    // Flush is async; initiate before teardown (persistEditorSnapshot reads
-    // its inputs before the first await, so the in-flight write completes).
-    captureUnsaved();
-    void flushPendingSave();
+    // The save is async; begun before teardown, it carries its own target.
+    text.captureUnsaved();
+    void text.flush();
+    text.end();
     editorMount?.destroy();
     editorMount = null;
     editorForId = null;
-    lastSavedMarkdown = null;
+    entryHost = null;
+    stubMounted = false;
+    unlinked.clear();
     collectiveToastShown = false;
     lastDerivedKey = '';
     editorMountToken++;
   }
 
-  const onPageHide = (): Promise<void> => {
-    captureUnsaved();
-    return flushPendingSave();
-  };
-
-  /**
-   * THE LIVE FOLDER: another tool changed the open entry on disk. The
-   * pass flushed this room first; a clean editor rebuilds from the new body,
-   * typing that landed during the pass wins and the room says so.
-   */
-  let preferStoryFor: string | null = null;
-  function onDiskChanges(ev: Event): void {
-    const entryId = editorForId;
-    if (!entryId || entryId === NEW || !editorMount) return;
-    const change = diskChangeFor(ev, entryId);
-    if (!change) return;
-    const dirty = pendingSnapshot !== null
-      || (lastSavedMarkdown !== null && editorMount.getMarkdown() !== lastSavedMarkdown);
-    if (dirty) {
-      toasts.info('This entry also changed on disk. Your version is kept.');
-      return;
-    }
-    const el = elOf(entryId);
-    if (!el) return;
-    if (storyChangedAlone(change.before, el, 'atlas_richtext_json')) preferStoryFor = entryId;
-    destroyEditorSession();
-    mountedView = null;
-    render();
-  }
-  document.addEventListener('atlas:disk-changes', onDiskChanges);
+  const onPageHide = (): Promise<void> => text.flushAll();
 
   let knowerRebuildDeferred = false;
   const onRootFocusOut = (): void => {
@@ -1167,6 +1094,7 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
         if (!f) return;
         const arr = (cur() as Record<string, unknown>)[f];
         const list = Array.isArray(arr) ? arr.filter((x): x is string => typeof x === 'string') : [];
+        unlinked.delete(id);
         if (!list.includes(id)) { void patchEntry(entryId, { [f]: [...list, id] }); }
       },
       removeAbout: (id) => {
@@ -1362,72 +1290,91 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
    */
   async function mountProseEditor(host: HTMLElement, forId: string, ctx: EditorCtx): Promise<void> {
     const token = ++editorMountToken;
-    let mod: typeof import('./knowledge-editor');
+    // On its way here, a saved entry isn't left (`text`).
+    const rec = forId === NEW ? null : sceneRecord(wid()!, forId);
+    if (rec) rec.open++;
     try {
-      mod = await import('./knowledge-editor');
-    } catch (err) {
-      console.error('[knowledge-room] editor chunk failed to load', err);
-      host.innerHTML = '';
-      const fail = document.createElement('div');
-      fail.className = 'atlas-knowledge-prose-loading';
-      fail.append('The editor could not load. ');
-      const retry = document.createElement('button');
-      retry.type = 'button';
-      retry.className = 'atlas-knowledge-allfields';
-      retry.textContent = 'Try again';
-      retry.addEventListener('click', () => { void mountProseEditor(host, forId, ctx); });
-      fail.appendChild(retry);
-      host.appendChild(fail);
-      return;
-    }
-    if (token !== editorMountToken || !root.contains(host)) return; // view moved on
+      try {
+        editorCode ??= await import('./knowledge-editor');
+      } catch (err) {
+        console.error('[knowledge-room] editor chunk failed to load', err);
+        host.innerHTML = '';
+        const fail = document.createElement('div');
+        fail.className = 'atlas-knowledge-prose-loading';
+        fail.append('The editor could not load. ');
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'atlas-knowledge-allfields';
+        retry.textContent = 'Try again';
+        retry.addEventListener('click', () => { void mountProseEditor(host, forId, ctx); });
+        fail.appendChild(retry);
+        host.appendChild(fail);
+        return;
+      }
+      // Every save of it still under way, so it is drawn from what the folder holds then.
+      if (rec) await rec.settled;
+      if (token !== editorMountToken || !root.contains(host)) return; // view moved on
+      editorForId = forId;
+      if (!rec) { drawDraft(host, ctx); return; }
+      const entry = elOf(rec.id);
+      if (!entry) return; // the next tick says that it is not here
+      entryHost = host;
+      drawEntry(entry);
+    } finally { if (rec) rec.open--; }
+  }
+
+  function drawDraft(host: HTMLElement, ctx: EditorCtx): void {
     host.innerHTML = '';
-
-    const isDraft = forId === NEW;
-    const entryEl = isDraft ? null : elOf(forId);
-    const initialMarkdown = isDraft
-      ? (draft?.story ?? '')
-      : (typeof (entryEl as Record<string, unknown> | undefined)?.story === 'string'
-        ? (entryEl as Record<string, unknown>).story as string : '');
-    // A reload after an outside `story` edit skips the stale rich-text copy.
-    const skipSidecar = !isDraft && preferStoryFor === forId;
-    preferStoryFor = null;
-    const initialJson = isDraft
-      ? (draft?.richtextJson ?? null)
-      : skipSidecar ? null
-      : parseRichtextJson((entryEl as Record<string, unknown> | undefined)?.atlas_richtext_json);
-
-    editorForId = forId;
-    lastSavedMarkdown = isDraft ? null : initialMarkdown;
-
-    editorMount = mod.mountKnowledgeEditor({
+    editorMount = editorCode!.mountKnowledgeEditor({
       host,
       roomRoot: root,
-      initialJson,
-      initialMarkdown,
+      initialJson: draft?.richtextJson ?? null,
+      initialMarkdown: draft?.story ?? '',
       toasts,
-      getEntry: () => (isDraft ? null : elOf(forId) ?? null),
+      getEntry: () => null,
       onSnapshot: (snap) => {
-        if (isDraft) {
-          if (!draft) return;
-          draft.story = snap.markdown;
-          draft.richtextJson = snap.json;
-          persistDraft();
-          // Holder toast is independent of the derived-key gate: a collective
-          // never changes the derived set (excluded from about), so an
-          // autolink-converted circle would otherwise miss the lesson.
-          if (proseMentionsCollective(snap.markdown)) maybeToastDroppedCollective();
-          // Refresh the About chips only when the derived set actually changed.
-          const key = derivedAboutIds(snap.markdown).slice().sort().join(',');
-          if (key !== lastDerivedKey) refreshDraftAbout(ctx);
-        } else {
-          scheduleEditorSave(snap);
-        }
+        if (!draft) return;
+        draft.story = snap.markdown;
+        draft.richtextJson = snap.json;
+        persistDraft();
+        // Holder toast is independent of the derived-key gate: a collective
+        // never changes the derived set (excluded from about), so an
+        // autolink-converted circle would otherwise miss the lesson.
+        if (proseMentionsCollective(snap.markdown)) maybeToastDroppedCollective();
+        // Refresh the About chips only when the derived set actually changed.
+        const key = derivedAboutIds(snap.markdown).slice().sort().join(',');
+        if (key !== lastDerivedKey) refreshDraftAbout(ctx);
       },
     });
-    // The baseline is the editor's own serialisation of what it loaded:
-    // an untouched entry must never write.
-    if (!isDraft) lastSavedMarkdown = editorMount.getMarkdown();
+  }
+
+  /** The saved entry's editor, drawn from this element; anew where one stands. The rest of the room stays. */
+  function drawEntry(entry: Element, preferStory = false): void {
+    const id = entry.id;
+    text.end();
+    editorMount?.destroy();
+    editorMount = null;
+    unlinked.clear();
+    entryHost!.innerHTML = '';
+    stubMounted = isKnownOf(entry);
+    const from = text.begin(entry, nameOrUnnamed(entry, { word: 'entry' }), preferStory);
+    // Labels brought up to date as it mounts are its beginning: an untouched entry never writes.
+    let mounting = true;
+    editorMount = editorCode!.mountKnowledgeEditor({
+      host: entryHost!,
+      roomRoot: root,
+      initialJson: from.json,
+      initialMarkdown: from.markdown,
+      toasts,
+      getEntry: () => elOf(id) ?? null,
+      readOnly: stubMounted,
+      waits: from.waits,
+      onUnlinked: (field, subject) => { unlinked.set(subject, field); },
+      onSnapshot: (snap) => { if (!mounting) text.typed(snap); },
+    });
+    mounting = false;
+    text.drawn(from);
+    text.ready(entry);
   }
 
   /** Same-view tick (saved editor): refresh chips + title + editor decorations; leave inputs alone. */
@@ -1446,7 +1393,13 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
     const ctx = makeCtx(entryId);
     if (heldByMount) renderHeldBy(heldByMount, ctx);
     if (aboutMount) renderAbout(aboutMount, ctx);
-    editorMount?.refresh(getState().data.elements);
+    // An unlinked subject that is out of its field has gone: put back by hand, it stays.
+    for (const [id, field] of unlinked) {
+      const held = (el as Record<string, unknown>)[field];
+      if (!Array.isArray(held) || !held.includes(id)) unlinked.delete(id);
+    }
+    text.quietly(() => editorMount?.refresh(getState().data.elements));
+    text.look();
   }
 
   /** Same-view tick (draft): chips can re-render (element renames); inputs + editor stay. */
@@ -1525,25 +1478,12 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
     queueMicrotask(() => { root.scrollTop = st; });
   }
 
-  function parseRichtextJson(raw: unknown): JSONContent | null {
-    if (!raw) return null;
-    if (typeof raw === 'string') {
-      try {
-        return JSON.parse(raw) as JSONContent;
-      } catch {
-        return null;
-      }
-    }
-    if (typeof raw === 'object') return raw as JSONContent;
-    return null;
-  }
-
   const unsubState = subscribe(render);
   const unsubHash = onHashChange(render);
   return () => {
     destroyEditorSession();
     window.removeEventListener('pagehide', onPageHide);
-    document.removeEventListener('atlas:disk-changes', onDiskChanges);
+    root.querySelector('.atlas-writing-notices')?.remove();
     root.removeEventListener('focusout', onRootFocusOut);
     unLeaveWorld();
     unsubState();

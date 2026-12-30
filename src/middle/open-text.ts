@@ -204,10 +204,10 @@ export function createOpenText(room: OpenTextRoom) {
   }
 
   /**
-   * The person deletes the element whose text is open: nothing of it is saved on the way out. The answer is told
-   * how it went: gone, and its texts with it; or still here, and what no save had put in the folder waits there.
+   * The person deletes the element whose text is open: nothing of it is saved on the way out, and what no save had
+   * put in the folder waits, in case the element stays after all. The answer is called once it is gone.
    */
-  function letGo(): (gone: boolean) => void {
+  function letGo(): () => void {
     const at = opening;
     const ed = room.editor();
     letPendingGo();
@@ -215,13 +215,13 @@ export function createOpenText(room: OpenTextRoom) {
     if (!at) return () => {};
     const { rec } = at;
     if ((at.unsaved || rec.theirs) && ed) keepMine(rec, { markdown: ed.getMarkdown(), json: ed.getJson() });
+    // No save still under way says anything of it.
     latestSave.set(rec.id, ++saveSeq);
     if (at.waiting !== null) window.clearTimeout(at.waiting);
     rec.open--;
     rec.theirs = null;
     rec.tell = false;
-    return gone => {
-      if (!gone) return;
+    return () => {
       rec.mine = null;
       rec.given = [];
       storeRecord(rec);

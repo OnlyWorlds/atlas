@@ -1,7 +1,7 @@
 /**
- * "Remove from Atlas" of a world where a text of the writing room waits (`core/scene-record.ts`): it is in this
+ * "Remove from Atlas" of a world where a text of a scene or a knowledge entry waits (`core/scene-record.ts`): it is in this
  * browser alone, and the folder added again is another world to Atlas, so nobody could reach it. The question names
- * the scenes and offers the texts to be copied; removed, they go with the world.
+ * them and offers the texts to be copied; removed, they go with the world.
  */
 import { BaseModal } from './modal-base';
 import { quotedWorld } from '../core/type-words';
