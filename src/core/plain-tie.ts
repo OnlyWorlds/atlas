@@ -7,9 +7,9 @@
  *   Its links out, as the one reader reads them (`core/world-links.ts`), are exactly two different
  *   Characters, through `actor` and `characters` or `characters` alone, and no link field holds anything the
  *   reader left out (an element that is gone, a link in another tool's shape: it says something more);
- *   nothing links to it; it isn't proposed, hidden or a room's; and it has a word: the one its name holds
- *   ("Joren Oske, mother of Marit Oske", both names as they are now), else its `subtype`, else its `supertype`,
- *   but for a domain standing alone (Personal, Kinship), which is no word anybody said.
+ *   nothing links to it; it isn't proposed, hidden or a room's; and it has a word, and a name that says no more
+ *   than the word does (`tieSays`): "Anders works off his debt to Britta" is a sentence somebody wrote, and
+ *   stays a dot. What is written into it, a description or its dates, changes nothing.
  *
  * Any other Relation (of three, with a Location on it, without a word) is a dot.
  */
@@ -20,30 +20,25 @@ import { arrivalInstantOf, compareArrivals } from './home-grid';
 import { linkIdsOf } from './link-ids';
 import { isRoomElement } from './parlor-room';
 import { proposedMarkOf } from './review-mark';
-import { capitalise, nameOrUnnamed } from './type-words';
+import { kinShapeOf, leadsOnItself, trueBothWays } from './tie-word';
+import { capitalise, nameOrUnnamed, ownName } from './type-words';
 import { incomingOf, linksOf } from './world-links';
 import { relationFieldsFor } from '../editor/field-schema';
 
 export interface PlainTie {
   /** The Relation. */
   id: string;
-  /** Whom it says it of (by its name, else its `actor`), or the first listed; then the other. */
+  /** Whom it says it of, or the first listed; then the other. */
   a: string;
   b: string;
   /** The word as it is kept, on one line. */
   word: string;
-  /** The word is said of `a`, not of the two alike. */
+  /** The word is said of `a` ("Joren Oske, debtor of Marit Oske"), not of the two ("Rivalry"). */
   directed: boolean;
   /** Said of `a` and not as true of `b`: the line shows which way it goes. A marriage goes neither way. */
   oneWay: boolean;
 }
 
-/** Words as true of the one as of the other, by their last word ("old friend"). */
-const BOTH_WAYS = /(^|[\s-])(sibling|twin|cousin|friend|rival|enemy|ally|partner|lover|neighbou?r|colleague)$/i;
-export const trueBothWays = (word: string): boolean => BOTH_WAYS.test(word);
-/** Words that lead on to the other by themselves: "in debt to", "in love with". */
-const LEADS_ON = /(^|\s)(of|to|with|by|for|from|at|on|in|about|against|over|under|than)$/i;
-export const leadsOnItself = (word: string): boolean => LEADS_ON.test(word);
 /** What a one-way word takes to lead on to the other: "debtor of", and nothing for "in debt to". */
 const joinedBy = (word: string): string => (leadsOnItself(word) ? '' : ' of');
 
@@ -59,42 +54,68 @@ const isDomain = (word: string): boolean => [PERSONAL, KINSHIP].some(d => d.toLo
 const isObject = (v: unknown): boolean => typeof v === 'object' && v !== null && !Array.isArray(v);
 const oneLine = (raw: unknown): string => (typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '');
 
-/** The name a Relation takes that says `word` of `a` to `b`: "Joren Oske, brother of Marit Oske", "Joren Oske, in debt to Marit Oske". `wordInName` reads it back. */
+/** The name a Relation takes that says `word` of `a` to `b`: "Joren Oske, brother of Marit Oske", "Joren Oske, in debt to Marit Oske". */
 export const tieName = (a: Element, b: Element, word: string): string => `${nameOrUnnamed(a, { start: true })}, ${word}${joinedBy(word)} ${nameOrUnnamed(b)}`;
 
-/**
- * The word a name holds between the names of `a` and `b` as they are now; empty when it is not that name. The "of"
- * before `b` is the name's own, unless the word as it was typed (`typed`, the `subtype`) ends in one ("in front of").
- */
-function wordInName(name: string, a: Element, b: Element, typed: string): string {
-  const start = `${nameOrUnnamed(a, { start: true })}, `;
-  const end = ` ${nameOrUnnamed(b)}`;
-  if (name.length <= start.length + end.length || !name.startsWith(start) || !name.endsWith(end)) return '';
-  const said = oneLine(name.slice(start.length, -end.length));
-  if (!leadsOnItself(said) || said.toLowerCase() === 'of') return '';
-  return said.toLowerCase() === typed.toLowerCase() ? said : said.replace(/ of$/i, '');
+/** A name of `tieName`'s form, taken apart; `said` picks its word. The two names in it may be older than today's. */
+function nameParts(name: string, said: (word: string) => boolean): { of: string; word: string; to: string } | null {
+  // Every comma may be the one before the word: a name can hold others.
+  for (let i = name.indexOf(', '); i > 0; i = name.indexOf(', ', i + 1)) {
+    const rest = name.slice(i + 2);
+    for (let j = rest.indexOf(' '); j > 0; j = rest.indexOf(' ', j + 1)) {
+      const lead = rest.slice(0, j);
+      if (!leadsOnItself(lead) || rest.length <= j + 1) continue;
+      // The "of" is the name's own, unless the word was kept with one ("jealous of").
+      const word = [lead.replace(/ of$/i, ''), lead].find(said);
+      if (word) return { of: name.slice(0, i), word, to: rest.slice(j + 1) };
+    }
+  }
+  return null;
+}
+
+/** Of the two, whom a name in that form means first: by the names in it, as far as they are today's; null when they can't tell. */
+function firstNamed(parts: { of: string; to: string }, one: Element, two: Element): Element | null {
+  const [a, b] = [oneLine(nameOrUnnamed(one)), oneLine(nameOrUnnamed(two))].map(n => n.toLowerCase());
+  const [of, to] = [parts.of.toLowerCase(), parts.to.toLowerCase()];
+  const [ab, ba] = [Number(of === a) + Number(to === b), Number(of === b) + Number(to === a)];
+  return ab === ba ? null : ab > ba ? one : two;
 }
 
 /**
- * What a Relation says of two Characters: the word its name holds, of whichever of the two the name says it, since
- * a parent and a marriage keep the family tree's own `subtype` and the typed word in the name alone; else its
- * `subtype`, else its `supertype` where that is more than a domain, of its `actor`. Two of one name are told by the fields. Empty `word`: none.
+ * What a Relation of two Characters says, when it says one word and no more; null for any other. Its name decides:
+ *
+ *   - `tieName`'s form with its own word, or, on the family tree's Parent and Marriage, one of the
+ *     family words, which has no other place to be kept. The word is said of the first in it: by the names while
+ *     one of them is today's, else by the fields, so somebody renamed or two of one name change nothing.
+ *   - The family tree's "Marriage of X and Y", the bare word (its `subtype` or `supertype`), or no name. Then the
+ *     word is said of the two together, but for a Parent, who is the `actor`.
+ *
+ * The word is the `subtype`, else the `supertype` where that is more than a domain.
  */
-export function tieSays(rel: Element, one: Element, two: Element, actor: string | undefined): Omit<PlainTie, 'id'> {
+export function tieSays(rel: Element, one: Element, two: Element, actor: string | undefined): Omit<PlainTie, 'id'> | null {
   const r = rel as unknown as Record<string, unknown>;
   const name = oneLine(r.name);
   const domain = oneLine(r.supertype);
   const subtype = oneLine(r.subtype);
-  const wed = domain.toLowerCase() === KINSHIP.toLowerCase() && subtype.toLowerCase() === 'marriage';
-  if (nameOrUnnamed(one) !== nameOrUnnamed(two)) {
-    for (const [a, b] of [[one, two], [two, one]]) {
-      const word = wordInName(name, a, b, subtype);
-      if (word) return { a: a.id, b: b.id, word, directed: true, oneWay: !wed && !trueBothWays(word) };
-    }
-  }
-  const [a, b] = actor === two.id ? [two, one] : [one, two];
   const word = subtype || (isDomain(domain) ? '' : domain);
-  return { a: a.id, b: b.id, word, directed: actor !== undefined, oneWay: actor !== undefined && !wed && !trueBothWays(word) };
+  if (!word) return null;
+  const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+  const shape = !same(domain, KINSHIP) ? null : same(subtype, 'parent') ? 'parent' : same(subtype, 'marriage') ? 'marriage' : null;
+  const family = (w: string): boolean => shape !== null && kinShapeOf(w) !== null && (kinShapeOf(w) === 'marriage') === (shape === 'marriage');
+  const [subject, object] = actor === two.id ? [two, one] : [one, two];
+
+  const parts = nameParts(name, w => same(w, word) || family(w));
+  if (parts) {
+    const said = parts.word;
+    // On a Parent the `actor` is the parent, so a "son" is the other.
+    const byFields = shape === 'parent' && kinShapeOf(said) === 'parent' ? object : subject;
+    const a = firstNamed(parts, one, two) ?? byFields;
+    return { a: a.id, b: (a === one ? two : one).id, word: said, directed: true, oneWay: shape !== 'marriage' && !trueBothWays(said) };
+  }
+  const bare = !ownName(rel) || same(name, subtype) || same(name, domain) || (shape === 'marriage' && /^marriage of \S.* and \S/i.test(name));
+  if (!bare) return null;
+  const directed = shape === 'parent' && actor !== undefined;
+  return { a: subject.id, b: object.id, word, directed, oneWay: directed };
 }
 
 /** This element as a plain tie in the world handed in, or null. */
@@ -110,7 +131,7 @@ export function plainTieOf(rel: Element, elements: readonly Element[], byId: Rea
   const two = [...new Set([...(actor ? [actor] : []), ...links.map(l => l.target)])];
   if (two.length !== 2 || (incomingOf(elements).get(rel.id)?.size ?? 0) > 0) return null;
   const says = tieSays(rel, byId.get(two[0])!, byId.get(two[1])!, actor);
-  return says.word ? { id: rel.id, ...says } : null;
+  return says && { id: rel.id, ...says };
 }
 
 /** Per elements array (the store swaps the array on every write). */

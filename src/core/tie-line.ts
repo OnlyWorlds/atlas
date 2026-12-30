@@ -6,22 +6,17 @@
  * (`core/plain-tie.ts`).
  */
 import type { Element, WorldRegistryEntry } from './types';
-import { kinBarWords, kinLeftOut, kinRelation, type KinKind } from './family';
+import { kinBarWords, kinLeftOut, kinRelation } from './family';
 import { newestEditFirst } from './guide';
 import { linkIdsOf } from './link-ids';
 import { mayAdd } from './may-change';
-import { KINSHIP, leadsOnItself, PERSONAL, plainTiesOf, tieName, tieSaid, tieSays, trueBothWays, type PlainTie } from './plain-tie';
+import { KINSHIP, PERSONAL, plainTiesOf, tieName, tieSaid, tieSays, type PlainTie } from './plain-tie';
 import { possessive } from './possessive';
 import { belongKind, filledCount, SMALL_WORLD } from './short-page';
 import { countedElements, sameStored } from './strand-journey';
 import { nameIn } from './strand-ties';
-import { nameOrUnnamed } from './type-words';
-
-/** The longest word the line takes. */
-export const WORD_MOST = 60;
-
-/** What was typed, as it is kept: on one line, no spaces round it, no longer than the box takes. */
-export const tidyWord = (raw: string): string => [...raw.replace(/\s+/g, ' ').trim()].slice(0, WORD_MOST).join('').trim();
+import { capitalise } from './type-words';
+import { kinShapeOf, leadsOnItself, lookUp, meansKin, trueBothWays, withoutArticle } from './tie-word';
 
 /**
  * Whom the line offers, the last touched first; nobody in a larger world, on another kind of element, or
@@ -37,22 +32,6 @@ export function tiePeople(el: Element, all: readonly Element[], entry: WorldRegi
 
 // ---- What a word becomes ----
 
-/** Words that plainly mean kin, and have no shape of their own in the family tree. */
-const KIN_WORDS: ReadonlySet<string> = new Set([
-  'brother', 'sister', 'sibling', 'twin', 'half-brother', 'half-sister', 'cousin', 'aunt', 'uncle', 'niece', 'nephew',
-  'grandmother', 'grandfather', 'grandparent', 'grandchild', 'grandson', 'granddaughter',
-]);
-/** The words the family tree has a shape for: what the other person is to this one. */
-const KIN_SHAPES: ReadonlyMap<string, KinKind> = new Map([
-  ...['mother', 'father', 'parent'].map(w => [w, 'child'] as const),
-  ...['son', 'daughter', 'child'].map(w => [w, 'parent'] as const),
-  ...['wife', 'husband', 'spouse'].map(w => [w, 'marriage'] as const),
-]);
-
-const plainWord = (word: string): string => word.toLowerCase().replace(/^half /, 'half-');
-
-export const kinShapeOf = (word: string): KinKind | null => KIN_SHAPES.get(plainWord(word)) ?? null;
-
 /**
  * The Relation that says it, and the one place that knows which field keeps the typed word (`tieSays` reads it
  * back): `subtype`, under the domain in `supertype`, Kinship for a word for kin and Personal for any other, never
@@ -61,7 +40,7 @@ export const kinShapeOf = (word: string): KinKind | null => KIN_SHAPES.get(plain
 export function tieRelation(me: Element, other: Element, word: string): Partial<Element> {
   const kin = kinShapeOf(word);
   const fields = kin ? kinRelation(kin, me, other)
-    : { supertype: KIN_WORDS.has(plainWord(word)) ? KINSHIP : PERSONAL, subtype: word, actor: me.id, characters: [other.id] };
+    : { supertype: meansKin(word) ? KINSHIP : PERSONAL, subtype: word, actor: me.id, characters: [other.id] };
   return { ...fields, name: tieName(me, other, word) } as Partial<Element>;
 }
 
@@ -77,7 +56,7 @@ export function stillAsWritten(made: Element, now: Element): boolean {
 // ---- Whether it can be said ----
 
 /** What a word says somebody is to `of`: "Marit Oske's debtor", and "in debt to Marit Oske" for one that leads on by itself. */
-const wordTo = (of: string, word: string): string => (leadsOnItself(word) ? `${word} ${of}` : `${possessive(of)} ${word}`);
+const wordTo = (of: string, word: string): string => (leadsOnItself(word) ? `${word} ${of}` : `${possessive(of)} ${withoutArticle(word)}`);
 
 /** Does a Relation here say this very thing of these two, and nobody else? A hidden or a proposed one does too, and a word true both ways said from the other side. */
 function saysIt(rel: Element, me: Element, other: Element, word: string): boolean {
@@ -87,7 +66,8 @@ function saysIt(rel: Element, me: Element, other: Element, word: string): boolea
   const two = new Set([...(actor ? [actor] : []), ...linkIdsOf(r.characters)]);
   if (two.size !== 2 || !two.has(me.id) || !two.has(other.id)) return false;
   const said = tieSays(rel, me, other, actor);
-  if (said.word.toLowerCase() !== word.toLowerCase()) return false;
+  // Looked up alike, they'd read alike: "the brother" is "brother", and "friends with" a friend.
+  if (!said || lookUp(said.word) !== lookUp(word)) return false;
   return !said.directed || said.a === me.id || trueBothWays(word);
 }
 
@@ -121,15 +101,15 @@ const isMarriage = (rel: Element, t: PlainTie): boolean =>
   !t.directed && String((rel as unknown as Record<string, unknown>).supertype).trim().toLowerCase() === 'kinship' && t.word.toLowerCase() === 'marriage';
 
 /**
- * A tie on the page of `me`: "is Marit Oske's brother", "is in debt to Marit Oske"; from the other's side "Marit Oske is Joren Oske's
- * brother"; one that says it of neither, whole ("Rival: Joren Oske and Marit Oske").
+ * A tie on the page of `me`: "is Marit Oske's brother", "is in debt to Marit Oske"; from the other's side
+ * "Marit Oske is Joren Oske's brother"; a word of the two together "Rivalry with Marit Oske".
  */
 export function tieReads(t: PlainTie, me: string, byId: ReadonlyMap<string, Element>): string {
   const name = (id: string, start = false): string => { const el = byId.get(id); return el ? nameIn(el, start) : ''; };
   const rel = byId.get(t.id);
   if (!rel) return '';
   if (isMarriage(rel, t)) return `is married to ${name(t.a === me ? t.b : t.a)}`;
-  if (!t.directed) return tieSaid(t, name);
+  if (!t.directed) return leadsOnItself(t.word) ? tieSaid(t, name) : `${capitalise(t.word)} with ${name(t.a === me ? t.b : t.a)}`;
   const word = spokenWord(rel, t.word);
   return `${t.a === me ? 'is' : `${name(t.a, true)} is`} ${wordTo(name(t.b), word)}`;
 }

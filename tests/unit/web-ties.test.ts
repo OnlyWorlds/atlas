@@ -30,7 +30,7 @@ const ebba = mk(3, 'character', 'Ebba Lind');
 const harbour = mk(4, 'location', 'Harbour');
 const people = [joren, marit, ebba, harbour];
 const tie = (n: number, word: string, extra: Record<string, unknown> = {}): Element =>
-  mk(n, 'relation', `Relation ${n}`, { supertype: word, actor: ID(1), characters: [ID(2)], ...extra });
+  mk(n, 'relation', word && (extra.actor === ID(2) ? `Marit Oske, ${word} of Joren Oske` : `Joren Oske, ${word} of Marit Oske`), { supertype: 'Personal', subtype: word, actor: ID(1), characters: [ID(2)], ...extra });
 
 function world(elements: Element[], entry: Partial<WorldRegistryEntry> = {}): void {
   patchSlice('registry', { worlds: [{ id: 'w', name: 'W', where: 'folder', state: 'local-only', ...entry }] } as never);

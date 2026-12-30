@@ -27,7 +27,7 @@ const joren = mk(1, 'character', 'Joren Oske');
 const marit = mk(2, 'character', 'Marit Oske');
 const ebba = mk(3, 'character', 'Ebba Lind');
 const tie = (n: number, word: string, extra: Record<string, unknown> = {}): Element =>
-  mk(n, 'relation', `Relation ${n}`, { supertype: word, actor: ID(1), characters: [ID(2)], ...extra });
+  mk(n, 'relation', word && (extra.actor === ID(2) ? `Marit Oske, ${word} of Joren Oske` : `Joren Oske, ${word} of Marit Oske`), { supertype: 'Personal', subtype: word, actor: ID(1), characters: [ID(2)], ...extra });
 
 describe('the grid', () => {
   const read = (...els: Element[]) => { const all = [joren, marit, ebba, ...els]; return gridInput(all, all)!; };

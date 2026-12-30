@@ -1,7 +1,8 @@
 /** Who a Character is to another, its rules (`core/tie-line.ts`): whom the line offers, what a word becomes, what is there already, how it reads. */
 import { describe, expect, it } from 'vitest';
 import type { Element, WorldRegistryEntry } from '../../src/core/types';
-import { stillAsWritten, tidyWord, tieBar, tiePeople, tieReads, tieRelation, tiesOfPerson, wordSentence, WORD_MOST } from '../../src/core/tie-line';
+import { tidyWord, WORD_MOST } from '../../src/core/tie-word';
+import { stillAsWritten, tieBar, tiePeople, tieReads, tieRelation, tiesOfPerson, wordSentence } from '../../src/core/tie-line';
 import { familyView } from '../../src/core/family';
 
 const ID = (n: number) => `0698cccc-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -67,6 +68,11 @@ describe('what a word becomes', () => {
     expect(tieRelation(joren, marit, 'son')).toEqual({ name: 'Joren Oske, son of Marit Oske', supertype: 'Kinship', subtype: 'Parent', actor: ID(2), characters: [ID(1)] });
     expect(tieRelation(joren, marit, 'husband')).toEqual({ name: 'Joren Oske, husband of Marit Oske', supertype: 'Kinship', subtype: 'Marriage', characters: [ID(1), ID(2)] });
   });
+  it('the look-up finds kin and the tree\'s shapes behind an article, an "of", an end mark, and many for one', () => {
+    for (const w of ['the brother', 'her brother', 'brothers']) expect(tieRelation(joren, marit, w)).toMatchObject({ supertype: 'Kinship', subtype: w });
+    for (const w of ['my mother', 'Mother', 'the father']) expect(tieRelation(joren, marit, w)).toMatchObject({ subtype: 'Parent', actor: ID(1), name: `Joren Oske, ${w} of Marit Oske` });
+    expect(tieRelation(joren, marit, 'his wife')).toMatchObject({ subtype: 'Marriage' });
+  });
   it('is tidied: spaces, line breaks, and no longer than the box', () => {
     expect(tidyWord('  old\r\n friend ')).toBe('old friend');
     expect([...tidyWord('🗝'.repeat(80))]).toHaveLength(WORD_MOST);
@@ -81,6 +87,16 @@ describe('what the world says already', () => {
     expect(bar(all, joren, marit, 'brother')).toEqual({ there: true, words: 'Joren Oske is Marit Oske\'s brother already.' });
     expect(bar(all, joren, marit, 'debtor')).toBeNull();
     expect(bar(all, joren, ares, 'brother')).toBeNull();
+  });
+  it('a word that is looked up as one that is there: with an article, for many, with an "of"', () => {
+    const all = [...people, written(joren, marit, 'the brother'), written(joren, ares, 'best friend')];
+    for (const w of ['brother', 'Brother,', 'her brother']) expect(bar(all, joren, marit, w)).toMatchObject({ there: true });
+    expect(bar(all, ares, joren, 'best friends with')).toMatchObject({ there: true });
+    expect(bar(all, joren, marit, 'half brother')).toBeNull();
+  });
+  it('a Relation with a name of its own says something else', () => {
+    const own = { id: ID(62), type: 'relation', name: 'Joren works off his debt', supertype: 'Economic', subtype: 'Debt', actor: ID(1), characters: [ID(2)] } as unknown as Element;
+    expect(bar([...people, own], joren, marit, 'debt')).toBeNull();
   });
   it('from the other side only where a word is as true of the one as of the other', () => {
     expect(bar([...people, written(marit, joren, 'debtor')], joren, marit, 'debtor')).toBeNull();
@@ -114,12 +130,12 @@ describe('how a tie reads on the page of either', () => {
     expect(reads(all, joren)).toEqual(['is Marit Oske\'s debtor', 'Marit Oske is Joren Oske\'s sister', 'is Ares\' rival']);
     expect(reads(all, marit)).toEqual(['Joren Oske is Marit Oske\'s debtor', 'is Joren Oske\'s sister']);
   });
-  it('the family tree\'s shapes in the word typed; in the tree\'s own once a name has changed', () => {
+  it('the family tree\'s shapes in the word typed, somebody renamed since or not', () => {
     const all = [...people, written(joren, marit, 'husband'), written(joren, ares, 'son')];
     expect(reads(all, joren)).toEqual(['is Marit Oske\'s husband', 'is Ares\' son']);
     expect(reads(all, ares)).toEqual(['Joren Oske is Ares\' son']);
     const jo = { ...joren, name: 'Jo' } as unknown as Element;
-    expect(reads([jo, ...all.slice(1)], jo)).toEqual(['is married to Marit Oske', 'Ares is Jo\'s parent']);
+    expect(reads([jo, ...all.slice(1)], jo)).toEqual(['is Marit Oske\'s husband', 'is Ares\' son']);
   });
   it('a word that leads on by itself goes before the other\'s name', () => {
     const all = [...people, written(joren, marit, 'in debt to')];
@@ -128,9 +144,18 @@ describe('how a tie reads on the page of either', () => {
     expect(wordSentence(joren, marit, 'in debt to')).toBe('Joren Oske is in debt to Marit Oske');
     expect(tieBar(all, joren, marit, 'In debt to')).toEqual({ there: true, words: 'Joren Oske is In debt to Marit Oske already.' });
   });
-  it('one said of neither, whole', () => {
-    const alike = { id: ID(60), type: 'relation', name: 'x', supertype: 'rivals', characters: [ID(1), ID(2)] } as unknown as Element;
-    expect(reads([...people, alike], joren)).toEqual(['Rivals: Joren Oske and Marit Oske']);
+  it('a word of the two together, and a marriage and a parent the family tree wrote', () => {
+    const bare = (name: string, extra: Record<string, unknown>) => ({ id: ID(60), type: 'relation', name, actor: ID(1), characters: [ID(2)], ...extra }) as unknown as Element;
+    const rivalry = [...people, bare('Rivalry', { supertype: 'Political', subtype: 'Rivalry' })];
+    expect(reads(rivalry, joren)).toEqual(['Rivalry with Marit Oske']);
+    expect(reads(rivalry, marit)).toEqual(['Rivalry with Joren Oske']);
+    expect(reads([...people, bare('', { subtype: 'in debt to' })], joren)).toEqual(['In debt to: Joren Oske and Marit Oske']);
+    expect(reads([...people, bare('Marriage of Joren Oske and Marit Oske', { supertype: 'Kinship', subtype: 'Marriage' })], joren)).toEqual(['is married to Marit Oske']);
+    expect(reads([...people, bare('', { supertype: 'Kinship', subtype: 'Parent' })], marit)).toEqual(['Joren Oske is Marit Oske\'s parent']);
+  });
+  it('the article goes after a name, and nowhere else', () => {
+    const all = [...people, written(joren, marit, 'the brother'), written(joren, ares, 'the one who knows about')];
+    expect(reads(all, joren)).toEqual(['is Marit Oske\'s brother', 'is the one who knows about Ares']);
   });
 });
 

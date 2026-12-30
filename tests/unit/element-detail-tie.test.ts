@@ -152,6 +152,19 @@ describe('a word written', () => {
     expect(rows()).toEqual(['is Marit Oske\'s son | Open | Take away']);
   });
 
+  it('"mother of" and "mother" are one word', async () => {
+    await open();
+    typeIn('mother of');
+    key('Enter');
+    await settle();
+    typeIn('mother');
+    key('Enter');
+    await settle();
+    expect(await relations()).toMatchObject([{ name: 'Joren Oske, mother of Marit Oske', supertype: 'Kinship', subtype: 'Parent' }]);
+    expect(rows()).toEqual(['is Marit Oske\'s mother | Open | Take away']);
+    expect(said()).toBe('Marit Oske is Joren Oske\'s child already.');
+  });
+
   it('a second time in either case it is there already, and nothing is written', async () => {
     await open();
     typeIn('rival');
@@ -321,7 +334,7 @@ describe('a word refused', () => {
   it('a third parent is said, in the family tree\'s words', async () => {
     await put('character', E, 'Ares');
     for (const [id, p] of [['0192a000-0000-7000-8000-000000000d01', M], ['0192a000-0000-7000-8000-000000000d02', E]]) {
-      await put('relation', id, 'kin', { supertype: 'Kinship', subtype: 'Parent', actor: p, characters: [J] });
+      await put('relation', id, '', { supertype: 'Kinship', subtype: 'Parent', actor: p, characters: [J] });
     }
     await put('character', '0192a000-0000-7000-8000-000000000a04', 'Ebba');
     await open();
