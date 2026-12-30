@@ -542,7 +542,8 @@ export function reconcile(
       const finalPatch = mergeMultiLinks
         ? unionMultiLinks(patch, existingById.get(inc.targetId), inc.type)
         : patch;
-      plan.updates.push({ type: inc.type, id: inc.targetId, patch: finalPatch });
+      const read = (opts.firstRead ?? existingById).get(inc.targetId);
+      plan.updates.push({ type: inc.type, id: inc.targetId, patch: finalPatch, ...(read ? { read: read as unknown as RawRecord } : {}) });
       report.updated++;
     }
   }

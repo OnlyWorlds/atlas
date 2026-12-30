@@ -919,6 +919,83 @@ describe('two texts, and what else can happen to the scene', () => {
     }
   });
 
+  it('Retry now pressed once the scene is left with the choice open writes nothing over theirs: mine still waits', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let retry: (() => void) | undefined;
+    vi.spyOn(toastManager, 'show').mockImplementation((_m, _k, _ms, o) => { retry = (o?.actions?.find(a => /again|retry/i.test(a.label))?.run as () => void) ?? retry; });
+    const write = vi.spyOn(folder, 'updateElementWith').mockRejectedValue(new Error('disk full'));
+    type(' Late.');
+    await pause();
+    // Refused again as the room closes; drawn again, it is met with theirs under it.
+    unmount();
+    document.body.innerHTML = '';
+    await pass(5);
+    write.mockRestore();
+    await folder.updateElement(S, { story: 'The ferry never left.' } as never);
+    await list();
+    unmount = mountWritingWorkspace(document.body.appendChild(document.createElement('div')));
+    await pass(5);
+    expect(block()).not.toBeNull();
+    await go(T);
+    await pass(400);
+    retry!();
+    await pause();
+    expect([await inFolder(), waitingFor(W, S)!.markdown]).toEqual(['The ferry never left.', 'The ferry left. Late.']);
+    await go(S);
+    expect([block()!.textContent!.includes('The ferry never left.'), editor().getText()]).toEqual([true, 'The ferry left. Late.']);
+  });
+
+  it('a text given up still stands to be copied where the scene is drawn again after a save that failed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await both();
+    act('theirs-keep').click();
+    await pass(20);
+    const write = vi.spyOn(folder, 'updateElementWith').mockRejectedValue(new Error('disk full'));
+    type(' On.');
+    await pause();
+    unmount();
+    document.body.innerHTML = '';
+    unmount = mountWritingWorkspace(document.body.appendChild(document.createElement('div')));
+    await pass(5);
+    expect(mine()!.textContent).toContain('The ferry left. Late.');
+    write.mockRestore();
+  });
+
+  it('a scene only known of till now can be written as soon as it comes whole, with no text in it yet', async () => {
+    const K = '0192a000-0000-7000-8000-000000000f0a';
+    const scene = { id: K, type: 'narrative', name: 'A rumour', supertype: 'Scene' };
+    await folder.createElementVerbatim('narrative' as never, { ...scene, known_of: true } as never);
+    await list();
+    await go(K);
+    expect(editor().isEditable).toBe(false);
+    await folder.deleteElement(K, { silent: true } as never);
+    await folder.createElementVerbatim('narrative' as never, { ...scene, story: '' } as never);
+    await list();
+    await pass(5);
+    expect(editor().isEditable).toBe(true);
+  });
+
+  it('a scene whose text names more than its fields do is brought up to date on what the file holds, not the list', async () => {
+    const [K, X, Y] = ['0192a000-0000-7000-8000-000000000f0d', '0192a000-0000-7000-8000-000000000f0e', '0192a000-0000-7000-8000-000000000f0f'];
+    for (const id of [X, Y]) await folder.createElementVerbatim('location' as never, { id, type: 'location', name: `At ${id.slice(-1)}` } as never);
+    await folder.createElementVerbatim('narrative' as never, { id: K, type: 'narrative', name: 'The lake', supertype: 'Scene', story: `By [At e](ow://location/${X}).` } as never);
+    await list();
+    await folder.updateElement(K, { locations: [Y] } as never);
+    await go(K);
+    await pass(20);
+    expect((await folder.getElement(K))!.locations).toEqual([Y, X]);
+  });
+
+  it('a link a colleague added beside the text, not in the list yet, is kept by the save that adds mine', async () => {
+    const [X, Y] = ['0192a000-0000-7000-8000-000000000f0b', '0192a000-0000-7000-8000-000000000f0c'];
+    for (const id of [X, Y]) await folder.createElementVerbatim('location' as never, { id, type: 'location', name: `At ${id.slice(-1)}` } as never);
+    await list();
+    await folder.updateElement(S, { locations: [X] } as never);
+    editor().commands.insertContentAt(editor().state.doc.content.size - 1, [{ type: 'elementChip', attrs: { id: Y, type: 'location', label: 'At c' } }]);
+    await pause();
+    expect((await folder.getElement(S))!.locations).toEqual([X, Y]);
+  });
+
   it('Retry now pressed after Keep theirs writes nothing over them', async () => {
     const refuse = vi.spyOn(folder, 'updateElementWith').mockRejectedValue(new Error('disk full'));
     type(' Late.');

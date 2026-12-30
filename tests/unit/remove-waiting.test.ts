@@ -63,7 +63,7 @@ describe('a world removed while a text waits in it', () => {
     wait('b', 'Two.');
     wait('gone', 'Three.');
     ask();
-    expect(modal()!.querySelector('p')!.textContent).toBe('Texts of yours wait in The <b>crossing</b>, The far shore and a scene that is not in the list. They are not in the world\'s folder, and they go with the world.');
+    expect(modal()!.querySelector('p')!.textContent).toBe('Texts of yours wait in The <b>crossing</b>, The far shore and a narrative that is not in the list. They are not in the world\'s folder, and they go with the world.');
     press('copy').click();
     await vi.waitFor(() => expect(copied[0]).toContain('# The far shore\n\nTwo.'));
     press('remove').click();

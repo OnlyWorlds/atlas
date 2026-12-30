@@ -27,8 +27,6 @@ import { getState } from '../core/state';
 import { worldIsViewOnly } from '../core/view-only';
 import { escapeText } from '../core/dom-utils';
 import { aboutFieldFor } from '../core/knowledge';
-import { refreshElementsAfterWrite, requestPushIfLinked } from '../sync/sync-attach';
-import { getActiveStore } from '../core/active-store';
 import { mountWorkspaceEditor, type WorkspaceEditorHandle } from './writing-workspace-editor';
 import { noteOpenedFromStory } from './story-notice';
 import { buildMentionItems } from './writing-workspace-mention-items';
@@ -37,7 +35,6 @@ import { createLinkAllCorner } from './prose-linkall-corner';
 import { pushRecent } from './writing-workspace-recents';
 import { findAutolinkCandidateAt, convertAutolinkAt } from './writing-workspace-autolink';
 import { ElementCreateModal } from '../ui/element-create-modal';
-import { showProblem } from '../ui/problem-fixes';
 import type { ToastManager } from '../ui/toast-manager';
 import type { Element } from '../core/types';
 import type { JSONContent } from '@tiptap/core';
@@ -57,13 +54,21 @@ export interface KnowledgeEditorOptions {
   toasts: ToastManager;
   /** Saved entry accessor — null in draft mode (unlink skips field removal). */
   getEntry: () => Element | null;
+  /** This entry takes no write here, whatever its world does (a stub). */
+  readOnly?: boolean;
+  /** The text is one of mine that waited, not the one in the entry: its two halves are Atlas's own. */
+  waits?: boolean;
+  /** A subject's last mention was unlinked: its id goes from that about-field with the text, or not at all. */
+  onUnlinked?: (id: string, field: string) => void;
 }
 
 export interface KnowledgeEditorHandle {
-  /** Same-view tick refresh: chip-label rename sync + autolink index rebuild. */
+  /** Chip-label rename sync + autolink index rebuild: once as the room has drawn the text, and at each same-view tick. */
   refresh(elements: Element[]): void;
+  editor: WorkspaceEditorHandle['editor'];
   getMarkdown(): string;
   getJson(): JSONContent;
+  setContent: WorkspaceEditorHandle['setContent'];
   /** Focus the prose surface. */
   focus(): void;
   destroy(): void;
@@ -76,7 +81,7 @@ export function mountKnowledgeEditor(opts: KnowledgeEditorOptions): KnowledgeEdi
   let collectiveMentionToasted = false;
   // A view-only world reads the entry: prose read-only, no right-click
   // writes, no link-all corner (conv. 149). The room remounts per world.
-  const viewOnly = worldIsViewOnly();
+  const viewOnly = worldIsViewOnly() || opts.readOnly === true;
 
   const editorHandle: WorkspaceEditorHandle = mountWorkspaceEditor({
     target: host,
@@ -84,7 +89,7 @@ export function mountKnowledgeEditor(opts: KnowledgeEditorOptions): KnowledgeEdi
     initialMarkdown: opts.initialMarkdown,
     // Drafts are Atlas's own two halves; a saved entry's `story` can have
     // changed outside.
-    storyOutranksStaleSidecar: opts.getEntry() !== null,
+    storyOutranksStaleSidecar: opts.getEntry() !== null && !opts.waits,
     editable: !viewOnly,
     autolinkSeed: { elements: currentLore() },
     onUpdate: (snap) => {
@@ -113,9 +118,6 @@ export function mountKnowledgeEditor(opts: KnowledgeEditorOptions): KnowledgeEdi
 
   // Apply the per-world spellcheck pref (same as the writing room).
   applySpellcheck(editorHandle);
-
-  // Mount-time chip-label sync — covers richtext stored before renames.
-  syncLabels(editorHandle, getState().data.elements);
 
   // ---- right-click menu (trimmed knowledge variant) ---------------------------
 
@@ -159,11 +161,12 @@ export function mountKnowledgeEditor(opts: KnowledgeEditorOptions): KnowledgeEdi
 
   /**
    * Unlink a chip: replace it with its plain label. For SAVED entries, if no
-   * other mention of the element remains in the prose, also remove the id from
-   * the entry's matching about-field — EXCEPT collectives (holders are managed
-   * only via the Held-by editor, never as a side effect of prose edits).
+   * other mention of the element remains in the prose, the id also goes from
+   * the entry's matching about-field, with the save of this text — EXCEPT
+   * collectives (holders are managed only via the Held-by editor, never as a
+   * side effect of prose edits).
    */
-  async function unlinkChip(chip: { id: string; label: string; from: number; to: number }): Promise<void> {
+  function unlinkChip(chip: { id: string; label: string; from: number; to: number }): void {
     if (viewOnly) return; // the menu never opens there (conv. 149)
     const editor = editorHandle.editor;
     editor
@@ -187,21 +190,7 @@ export function mountKnowledgeEditor(opts: KnowledgeEditorOptions): KnowledgeEdi
     const plainText = editor.state.doc.textBetween(0, editor.state.doc.content.size, '\n');
     if (mentionsByName(targetEl, plainText)) return;
 
-    const existing = (entry as Record<string, unknown>)[field];
-    if (!Array.isArray(existing)) return;
-    const filtered = existing.filter((v): v is string => typeof v === 'string' && v !== chip.id);
-    if (filtered.length === existing.length) return;
-    const folder = getActiveStore();
-    if (!folder) return;
-    try {
-      await folder.updateElement(entry.id, { [field]: filtered } as Partial<Element>);
-      await refreshElementsAfterWrite(folder);
-      requestPushIfLinked();
-    } catch (err) {
-      console.error('[knowledge-editor] unlink: field write failed', err);
-      // No retry: the entry may have changed since, and this writes the whole list.
-      showProblem(err, { doing: 'removing the link', toasts });
-    }
+    opts.onUnlinked?.(targetEl.id, field);
   }
 
   const onContextMenu = (e: MouseEvent): void => {
@@ -303,7 +292,7 @@ export function mountKnowledgeEditor(opts: KnowledgeEditorOptions): KnowledgeEdi
     });
     menu.querySelector<HTMLElement>('[data-role="unlink-chip"]')?.addEventListener('click', () => {
       dismissMenu();
-      if (chipHit) void unlinkChip(chipHit);
+      if (chipHit) unlinkChip(chipHit);
     });
     queueMicrotask(() => {
       document.addEventListener('mousedown', onMenuOutside, true);
@@ -348,6 +337,8 @@ export function mountKnowledgeEditor(opts: KnowledgeEditorOptions): KnowledgeEdi
       // recount here as well as on transactions.
       refreshCorner();
     },
+    editor: editorHandle.editor,
+    setContent: editorHandle.setContent,
     getMarkdown: () => editorHandle.getMarkdown(),
     getJson: () => editorHandle.getJson(),
     focus: () => editorHandle.editor.commands.focus(),

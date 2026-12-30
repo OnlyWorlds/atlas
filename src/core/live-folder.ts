@@ -571,20 +571,6 @@ export function installLiveFolder(): () => void {
   };
 }
 
-/**
- * THE SIDECAR RULE for a reload: an outside tool edits `story` (the
- * schema's field) and never the atlas-only rich-text copy, and the editors
- * prefer the copy whenever it is non-empty. So when `story` changed on disk
- * and the copy did not, the copy is stale and the story is the text to load;
- * the next save writes a fresh copy from it.
- */
-export function storyChangedAlone(before: Element | undefined, after: Element, sidecarField: string): boolean {
-  if (!before) return false;
-  const rec = (e: Element) => e as Record<string, unknown>;
-  if ((rec(before).story ?? '') === (rec(after).story ?? '')) return false;
-  return JSON.stringify(rec(before)[sidecarField] ?? null) === JSON.stringify(rec(after)[sidecarField] ?? null);
-}
-
 /** The change `atlas:disk-changes` reports for this element, when its body changed. */
 export function diskChangeFor(ev: Event, id: string | null): DiskChange | undefined {
   if (!id) return undefined;

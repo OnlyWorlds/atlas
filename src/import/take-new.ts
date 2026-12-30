@@ -9,6 +9,8 @@
  * `takeInto` is the write's half: the same lines, against the element as it is on disk. A tick is for the
  * text that was seen, so a field that says something else by then stays. The plan holds what was ticked
  * and will be taken (`plan.takes`); the review counts those lines and the applier writes them.
+ *
+ * `overwriteInto` is the write's half of an overwrite, by the same comparison: what the review read is what was seen.
  */
 
 import type { Element, ElementType, WorldMeta } from '../core/types';
@@ -16,7 +18,7 @@ import { isHiddenMark } from '../core/hidden-mark';
 import { handsOnAsProposed } from '../core/review-mark';
 import { isKnownOf } from '../sync/known-of';
 import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
-import { FOLLOWS, fitsField, holdsText, isEmptyValue, isMark, same, togetherOf, type LeftField } from './add-to';
+import { bothTexts, FOLLOWS, fitsField, holdsText, isEmptyValue, isMark, same, togetherOf, type LeftField } from './add-to';
 import type { LeftAsYours, RawRecord } from './types';
 
 /**
@@ -231,6 +233,50 @@ export function takeInto(now: RawRecord, sets: readonly Differ[]): Taken {
     for (const f of news) out.patch[f.field] = f.theirs;
     for (const [field, value] of Object.entries(s.goesWith)) if (!isEmptyValue(value) || !isEmptyValue(now[field])) out.patch[field] = value;
     out.taken.push(...news);
+  }
+  return out;
+}
+
+/** A story and the editor's own copy of it; a page's blocks, the ids in them and the text made from them. */
+const STORY = ['story', 'atlas_richtext_json'] as const;
+const PAGE = ['atlas_page_blocks', 'atlas_page_refs', ...STORY] as const;
+
+/**
+ * What of an overwrite goes into the element as it is now: a field that still says what the review read (`read`), or
+ * what the import says, or what this import wrote there before (`wrote`). One that came since stays, a list of links
+ * whole; one statement stays or goes as one (`togetherOf`, a story with its formatting, a page with its text, a field
+ * with the one it only goes with), and what is named is the part that changed. An element no review read takes what is
+ * empty in it.
+ */
+export function overwriteInto(now: Element, patch: RawRecord, read?: RawRecord, wrote: RawRecord = {}): { patch: RawRecord; stayed: LeftField[] } {
+  const held = now as unknown as RawRecord;
+  const cameSince = (field: string): boolean => {
+    if ((field in patch && alike(held[field], patch[field])) || (field in wrote && alike(held[field], wrote[field]))) return false;
+    if (read) return !alike(held[field], read[field]);
+    return field === 'atlas_richtext_json' ? holdsText(held[field]) : !isEmptyValue(held[field]);
+  };
+  const isPage = 'atlas_page_blocks' in patch || !isEmptyValue(held.atlas_page_blocks);
+  const statementOf = (field: string): readonly string[] => {
+    const all: readonly string[] | undefined = [...(isPage ? PAGE : []), ...STORY].includes(field as never) ? (isPage ? PAGE : STORY) : undefined;
+    if (all) return all;
+    const leader = FOLLOWS[field] ?? field;
+    const group = togetherOf(now.type, leader)?.filter(f => read || f in patch) ?? [leader];
+    return [...group, ...Object.keys(FOLLOWS).filter(f => group.includes(FOLLOWS[f]))];
+  };
+  const out: { patch: RawRecord; stayed: LeftField[] } = { patch: {}, stayed: [] };
+  const named = new Set<string>();
+  for (const [field, value] of Object.entries(patch)) {
+    const statement = statementOf(field);
+    const changed = statement.filter(cameSince);
+    if (changed.length === 0) { out.patch[field] = value; continue; }
+    if (alike(held[field], value)) continue;
+    for (const f of changed) {
+      // A follower is said by its leader.
+      const said = FOLLOWS[f] ?? f;
+      if (named.has(said)) continue;
+      named.add(said);
+      out.stayed.push({ field: said, text: said === 'story' || bothTexts(now, said, said in patch ? patch[said] : held[said]) });
+    }
   }
   return out;
 }

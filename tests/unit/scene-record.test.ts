@@ -51,6 +51,15 @@ describe('a scene\'s record', () => {
     }
   });
 
+  it('new ids take what was unlinked with them, in a text that waits and in the open one', () => {
+    const rec = sceneRecord('w', S);
+    keepMine(rec, { markdown: 'Mine', json: null, unlinked: [{ id: M, field: 'characters' }] });
+    rec.unlinked = [{ id: M, field: 'characters' }];
+    remapRecords('w', new Map([[M, M2]]));
+    expect(rec.unlinked).toEqual([{ id: M2, field: 'characters' }]);
+    expect(reloaded('w', S).mine).toMatchObject({ unlinked: [{ id: M2, field: 'characters' }] });
+  });
+
   it('says whether the browser had room, and keeps the words alone where there is room for no more', () => {
     const real = Storage.prototype.setItem;
     let most = 0;

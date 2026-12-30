@@ -144,7 +144,7 @@ describe('what happens to the ones already there', () => {
     expect(words('[data-role="conflict"] label')).toEqual([
       "Add to what's thereFills what is empty and joins lists. Where both say something, yours stays, unless you take the new one.",
       'Keep yoursLeaves them as they are.',
-      'Overwrite with importedReplaces each field the import has, lists of links too.',
+      'Overwrite with importedReplaces each field the import has, lists of links too. One that changes after this review opens stays.',
     ]);
     expect(room.querySelector<HTMLInputElement>('input[name="imp-conflict"]:checked')!.value).toBe('add');
   });

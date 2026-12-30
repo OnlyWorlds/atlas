@@ -9,13 +9,17 @@
  * update instead (re-running an import, or a kept uuid that already landed,
  * won't duplicate).
  *
+ * An overwrite takes the place of what the review read, or of what this import
+ * wrote itself, and of nothing else (`overwriteInto`): a field that changed since
+ * stays, the others go in, and the result names it.
+ *
  * FK ordering / id-swap is NOT this layer's job — the local folder has no FK
  * constraints, and the SyncEngine owns push ordering (convention #81). Callers
  * refresh state + `requestPushIfLinked()` exactly ONCE after this returns.
  */
 
 import { addTo, type LeftField } from './add-to';
-import { takeInto, type Differ, type Taken } from './take-new';
+import { overwriteInto, takeInto, type Differ, type Taken } from './take-new';
 import type { FolderStore } from '../store/folder-store';
 import type { ElementType, PerElementFailure } from '../core/types';
 import { relationFieldsFor } from '../editor/field-schema';
@@ -40,8 +44,10 @@ export interface ApplyResult {
   left: LeftAsYours[];
   /** What was ticked and taken. */
   taken: LeftAsYours[];
-  /** Of `left`: how many were ticked, and stayed because they say something else since the review. */
+  /** Of `left`: how many were ticked, or to be overwritten, and stayed because they say something else since the review. */
   changedSince: number;
+  /** Of those, what an overwrite left. */
+  leftSince: LeftAsYours[];
   /** The parts of the world's own block that were filled (`importIntoActiveWorld`). */
   worldFilled: string[];
   /** Links into elements that were here, left out because the new element they name could not be saved. */
@@ -81,6 +87,8 @@ export async function applyImportPlan(
   const leftSaid = new Set<string>();
   const taken: LeftAsYours[] = [];
   let changedSince = 0;
+  const leftSince: LeftAsYours[] = [];
+  const updatedIds = new Set<string>();
   const leave = (type: LeftAsYours['type'], id: string, name: string, fields: readonly LeftField[]): void => {
     for (const f of fields) {
       if (!leftSaid.has(`${id}|${f.field}`)) left.push({ type, id, name, ...f });
@@ -115,22 +123,41 @@ export async function applyImportPlan(
     return { data: out, lost };
   };
 
+  /** What this import itself wrote, by element: a later record of it may take its place. */
+  const wrote = new Map<string, RawRecord>();
+  const overwrite = async (type: ElementType, id: string, patch: RawRecord, read?: RawRecord): Promise<void> => {
+    let goes: RawRecord | null = null;
+    let stayed: LeftField[] = [];
+    let name = '';
+    await store.updateElementWith(id, now => {
+      ({ patch: goes, stayed } = overwriteInto(now, patch, read, wrote.get(id)));
+      name = now.name;
+      return Object.keys(goes).length > 0 ? goes : null;
+    });
+    // The element is gone or not to be written, which the store says in its own words.
+    if (!goes) { goes = patch; await store.updateElement(id, patch); }
+    wrote.set(id, { ...wrote.get(id), ...(goes as RawRecord) });
+    if (Object.keys(goes).length > 0) { updatedIds.add(id); updated++; } else measured.add(id);
+    const said = stayed.filter(f => !leftSaid.has(`${id}|${f.field}`));
+    leave(type, id, name, said);
+    leftSince.push(...said.map(f => ({ type, id, name, ...f })));
+    changedSince += said.length;
+  };
+
   for (const c of plan.creates) {
     const id = typeof c.data.id === 'string' ? c.data.id : undefined;
     try {
-      if (id && existingIds.has(id)) {
+      // Also one that came while this runs: the store's create would take its place without a word.
+      if (id && (existingIds.has(id) || await store.getElement(id))) {
         if (plan.onConflict === 'add') {
           const r = await addInto(store, id, c.data);
           if (r.wrote) addedTo.add(id); else measured.add(id);
           leave(c.type, id, String(c.data.name ?? ''), r.left);
         } else if (plan.onConflict === 'skip') skipped++; // it landed since the review: mine is kept
-        else {
-          await store.updateElement(id, stripId(c.data));
-          updated++;
-        }
+        else await overwrite(c.type, id, stripId(c.data));
       } else {
         await store.createElement(c.type, c.data);
-        if (id) existingIds.add(id);
+        if (id) { existingIds.add(id); wrote.set(id, c.data); }
         created++;
       }
     } catch (err) {
@@ -143,9 +170,8 @@ export async function applyImportPlan(
 
   for (const u of plan.updates) {
     try {
-      await store.updateElement(u.id, saveable(u.type, u.id, u.patch).data);
+      await overwrite(u.type, u.id, saveable(u.type, u.id, u.patch).data, u.read);
       existingIds.add(u.id);
-      updated++;
     } catch (err) {
       if (opts.stopOnQuota && isQuota(err)) throw err;
       failures.push({ element_id: u.id, type: u.type, operation: 'update', message: errMsg(err), ...errName(err) });
@@ -194,8 +220,8 @@ export async function applyImportPlan(
     opts.onProgress?.({ done: ++done, total, phase: 'update' });
   }
 
-  const unchanged = plan.report.unchanged + [...measured].filter(id => !addedTo.has(id) && !failed.has(id)).length;
-  return { created, updated, added: addedTo.size, unchanged, skipped, left, taken, changedSince, worldFilled: [], unlinked: unlinked.size, failures };
+  const unchanged = plan.report.unchanged + [...measured].filter(id => !addedTo.has(id) && !updatedIds.has(id) && !failed.has(id)).length;
+  return { created, updated, added: addedTo.size, unchanged, skipped, left, taken, changedSince, leftSince, worldFilled: [], unlinked: unlinked.size, failures };
 }
 
 /**

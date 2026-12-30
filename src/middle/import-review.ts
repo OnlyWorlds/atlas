@@ -13,7 +13,7 @@ import type { ConflictResolution, DroppedLink, ImportPlan, ImportReport, LeftAsY
 export const CONFLICT_CHOICES: ReadonlyArray<{ value: ConflictResolution; label: string; says: string }> = [
   { value: 'add', label: "Add to what's there", says: 'Fills what is empty and joins lists. Where both say something, yours stays, unless you take the new one.' },
   { value: 'skip', label: 'Keep yours', says: 'Leaves them as they are.' },
-  { value: 'overwrite', label: 'Overwrite with imported', says: 'Replaces each field the import has, lists of links too.' },
+  { value: 'overwrite', label: 'Overwrite with imported', says: 'Replaces each field the import has, lists of links too. One that changes after this review opens stays.' },
 ];
 
 export function conflictHtml(r: ImportReport, chosen: ConflictResolution): string {
@@ -184,6 +184,19 @@ const newWords = (taken: readonly { text: boolean }[]): string => `new ${taken.e
 /** What was ticked and stayed all the same: the tick was for a text that is another one now. */
 const changedWords = (n: number): string => (n ? ` (${n} changed after you ticked ${n === 1 ? 'it' : 'them'})` : '');
 
+/** How many elements the result line names, and how many fields of each, before it counts. */
+const SAID_NAMES = 5;
+const SAID_FIELDS = 3;
+const capped = (words: readonly string[], most: number): string[] => (words.length > most ? [...words.slice(0, most), `${words.length - most} more`] : [...words]);
+/** What an overwrite left, by element and field: it is another one than the review read. */
+function sinceWords(left: readonly LeftAsYours[]): string {
+  if (left.length === 0) return '';
+  const byId = new Map<string, LeftAsYours[]>();
+  for (const l of left) byId.set(l.id, [...byId.get(l.id) ?? [], l]);
+  const lines = [...byId.values()].map(ls => `${nameOrUnnamed({ type: ls[0].type, name: ls[0].name })}: ${capped(ls.map(l => fieldInLine(l.field)), SAID_FIELDS).join(', ')}`);
+  return ` (changed since the review: ${capped(lines, SAID_NAMES).join('; ')})`;
+}
+
 /**
  * The merge's result line after its world: "1 created, 1 added to, 1 text left as yours". It counts what
  * the write did, which is more than the review could know when somebody edited in between.
@@ -198,6 +211,6 @@ export function mergedWords(r: ImportReport, applied: ApplyResult): string {
   if (out) bits.push(`${out} left out`);
   if (applied.worldFilled.length) bits.push(worldFilledWords(applied.worldFilled));
   if (applied.taken.length) bits.push(`${applied.taken.length} ${newWords(applied.taken)} taken`);
-  if (applied.left.length) bits.push(leftWords(applied.left) + changedWords(applied.changedSince));
+  if (applied.left.length) bits.push(leftWords(applied.left) + changedWords(applied.changedSince - applied.leftSince.length) + sinceWords(applied.leftSince));
   return bits.join(', ');
 }

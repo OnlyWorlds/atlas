@@ -56,6 +56,37 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.154.0',
+    date: '2026-12-30',
+    theme: 'A knowledge entry and an import leave other people\'s text alone',
+    entries: [
+      {
+        id: 'open-entry-never-written-over',
+        title: 'A knowledge entry somebody else has changed is no longer written over',
+        body: 'With an entry open in Knowledge, a new version from a sync or from another program was replaced by yours at the next letter. Now it appears where you are reading when you have nothing unsaved. If you do, you choose: see theirs, keep theirs, or save yours. Leave before choosing, and your text waits in this browser.',
+        tags: ['knowledge', 'fix'],
+      },
+      {
+        id: 'draft-typed-on-after-create',
+        title: 'What you type right after Create goes into the entry',
+        body: 'A new knowledge entry takes a moment to be made. Letters typed in that moment were lost. Now they are in the entry, and you write on where you were.',
+        tags: ['knowledge', 'fix'],
+      },
+      {
+        id: 'overwrite-keeps-what-changed',
+        title: 'An import never replaces what changed after its review',
+        body: 'Overwrite with imported used to replace a story, a description or a list of links even if it had changed while the review stood open. Whatever changed since now stays, the rest of the element comes in, and the result names what was left.',
+        tags: ['import', 'fix'],
+      },
+      {
+        id: 'text-given-up-stays-to-copy',
+        title: 'The text you gave up stays until you leave the scene',
+        body: 'After Keep theirs, your own text could vanish early if a save had failed meanwhile. And a Retry now from an earlier failed save could still put your text over theirs. Neither happens any more.',
+        tags: ['writing', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.153.1',
     date: '2026-12-30',
     theme: 'Your own files stay when a world is deleted',
