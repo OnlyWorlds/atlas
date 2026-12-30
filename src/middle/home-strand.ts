@@ -18,7 +18,7 @@
  *   Pick on Home asks its slot out of order. Every write is `ui/strand-write.ts`, through `run`.
  *
  *   After a write the focus goes to the next card's Name, else the box written, else the whole line,
- *   scrolled into view; never to the page.
+ *   scrolled into view; never to the page. Whoever was just made stays in sight with it (`scrollAfterMake`).
  */
 
 import { navigate, worldHash } from '../core/router';
@@ -36,6 +36,7 @@ import { buildFilledBox, buildSameLine, buildWholeLine } from './home-strand-box
 import { buildStrandLine, holdStrandLines, resetLineHold } from './home-strand-room';
 import { buildThreePanel } from './home-three';
 import { holdsOnlyFirst } from './home-three-acts';
+import { scrollAfterMake } from './home-scroll';
 
 export { SLOT_WORD } from '../core/strand-journey';
 export { strandContext, type HomeTab, type StrandContext } from './home-strand-model';
@@ -179,6 +180,12 @@ function nextStop(root: ParentNode, slot: string): HTMLElement | null {
     ?? panelFirst(root);
 }
 
+/** The box a write just filled, by the key its focus was asked with: a slot's own, or the one another Character is listed in. */
+function madeBox(root: ParentNode, ask: string, target: HTMLElement): HTMLElement | null {
+  if (ask.startsWith('next:')) return slotCell(root, ask.slice(5))?.querySelector<HTMLElement>('[data-box]') ?? null;
+  return ask.startsWith('second:open:') ? target.closest<HTMLElement>('[data-box]') : null;
+}
+
 /** After a draw: the control a press asked for, else the one that held the focus before it. */
 export function settleStrandFocus(root: HTMLElement, kept: string | null): void {
   const worldId = getState().active?.worldId;
@@ -203,7 +210,10 @@ export function settleStrandFocus(root: HTMLElement, kept: string | null): void 
   if (!target && ask && (key.startsWith('tab-') || key.startsWith('card:'))) target = panelFirst(root);
   if (!target) return;
   target.focus({ preventScroll: true });
-  if (ask) target.scrollIntoView?.({ block: 'nearest' });
+  if (!ask) return;
+  const made = madeBox(root, ask, target);
+  if (made) root.scrollTop += scrollAfterMake(root.getBoundingClientRect(), made.getBoundingClientRect(), target.getBoundingClientRect());
+  else target.scrollIntoView?.({ block: 'nearest' });
 }
 
 // ---- The head ----

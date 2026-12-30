@@ -217,6 +217,33 @@ for (const size of SIZES) {
   }
 }
 
+test('whoever was just made stays in sight with the box that asks next, on a low screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 650 });
+  await setupWorld(page);
+  /** The made one's box and the focused control, each whole inside Home but for the box's foot. */
+  const inSight = (name: string) => page.evaluate(name => {
+    const home = document.querySelector('.atlas-world-home')!.getBoundingClientRect();
+    const made = [...document.querySelectorAll('[data-box]')].find(b => b.textContent!.includes(name))!.getBoundingClientRect();
+    const focus = document.activeElement!.getBoundingClientRect();
+    return { head: made.top >= home.top && made.top + 60 <= home.bottom, focus: focus.top >= home.top && focus.bottom <= home.bottom };
+  }, name);
+  await panel(page).locator('[data-strand-key="start:character"]').click();
+  await field(page, 'text').fill('Keeps the light, and has not spoken of the winter since.');
+  await answer(page, 'character', 'character', 'Mara');
+  await expect(field(page, 'name')).toBeFocused();
+  expect(await inSight('Mara')).toEqual({ head: true, focus: true });
+  await panel(page).locator('[data-strand-key="second:begin"]').click();
+  await page.locator('[data-strand-key="second:name"]').fill('Joren');
+  await page.locator('[data-act="second-make"]').click();
+  await expect(panel(page).locator('[data-strand-key^="second:open:"]')).toBeFocused();
+  expect(await inSight('Joren')).toEqual({ head: true, focus: true });
+  await card(page).locator('[data-kind-choice="event"]').click();
+  await answer(page, 'opener', 'event', 'The Founding');
+  await expect(card(page)).toHaveAttribute('data-card-slot', 'location');
+  await expect(field(page, 'name')).toBeFocused();
+  expect(await inSight('The Founding')).toEqual({ head: true, focus: true });
+});
+
 /** Tab until `sel` holds the focus: how many stops a person passes is the page's to say, not this spec's. */
 async function tabTo(page: Page, sel: string): Promise<void> {
   for (let i = 0; i < 40; i++) {
