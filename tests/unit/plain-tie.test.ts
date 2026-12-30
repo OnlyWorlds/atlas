@@ -72,6 +72,8 @@ describe('which Relation is a plain tie', () => {
       ['Joren, father of ten, and the son he never named', 'Kinship', 'Parent'], ['Joren Oske, father of ten, and the son he never named', 'Kinship', 'Parent'],
       ['A long winter, debt of honour and blood', 'Economic', 'debt'], ['How it came to blows: rivalry', 'Personal', 'rivalry'],
       ['The Pact of Salt, alliance of two broken houses', 'Political', 'alliance'], ['The Harbour, rival of the sea', 'Personal', 'rival'], ['Back to the beginning: friendship', 'Personal', 'friendship'],
+      // The form after a colon is a sentence's; one word there is a title.
+      ['The Voyage to Syra: friendship', 'Personal', 'friendship'],
     ])('nor where what stands for the two names could be no two people: "%s"', (name, supertype, subtype) => {
       expect(ties(rel({ name, supertype, subtype }))).toEqual([]);
     });
@@ -143,9 +145,15 @@ describe('which Relation is a plain tie', () => {
       expect(plainTiesOf([x, y, r])).toMatchObject([{ a: ID(1), b: ID(2), word }]);
     });
 
+    it('of two readings of a sentence\'s name, the one with the names of today', () => {
+      const [x, y] = [mk(1, 'character', { name: 'Heir to Syra' }), mk(2, 'character', { name: 'Ares Oske' })];
+      const word = 'steered, that night';
+      expect(plainTiesOf([x, y, rel({ name: tieName(x, y, word), supertype: 'Personal', subtype: word, ...ofMarit })])).toMatchObject([{ a: ID(1), b: ID(2), word }]);
+    });
+
     it('is never longer than OnlyWorlds takes: the two names are cut, never the word', () => {
       const word = `${'w'.repeat(125)}, x`;
-      for (const [a, b] of [['A'.repeat(200), 'B'.repeat(200)], ['Al', 'B'.repeat(255)], ['A'.repeat(255), 'Bo']]) {
+      for (const [a, b] of [['A'.repeat(200), 'B'.repeat(200)], ['Al', 'B'.repeat(255)], ['A'.repeat(255), 'Bo'], ['the keeper of all the scales, '.repeat(6), 'the mender of all the nets, '.repeat(6)]]) {
         for (const w of [word, 'debtor']) {
           const [x, y] = [mk(1, 'character', { name: a }), mk(2, 'character', { name: b })];
           const name = tieName(x, y, w);

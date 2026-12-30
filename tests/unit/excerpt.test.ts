@@ -35,6 +35,8 @@ describe('what it reads', () => {
     expect(excerpt(plain.repeat(100), 220)).toBe(excerpt(plain, 220));
     expect(excerpt('Short.', 220)).toBe('Short.');
     expect(read).not.toHaveBeenCalled();
+    // A first piece with next to nothing in it is not all there is.
+    expect(excerpt(`One${' '.repeat(6000)}two`, 220)).toBe('One two');
     for (const mark of ['*a*', '`a`', '[a](b)', 'a\n# b', 'a\n > b', 'a\n- b', '+ a', 'a\n---', 'a\\*', '1. a\n2. b']) { read.mockClear(); excerpt(mark, 220); expect(read, mark).toHaveBeenCalled(); }
     read.mockRestore();
   });
