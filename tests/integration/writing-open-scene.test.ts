@@ -342,6 +342,33 @@ describe('the choice, with something unsaved', () => {
     expect([await inFolder(), waitingFor(W, S)]).toEqual(['The ferry left. Late.', null]);
   });
 
+  it('what waits is the newest text: brought up at a save that fails, and an older one never outlives the text saved since', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await both();
+    const write = vi.spyOn(folder, 'updateElementWith').mockRejectedValue(new Error('disk full'));
+    act('theirs-mine').click();
+    await pass(20);
+    type(' On.');
+    await pause();
+    expect(waitingFor(W, S)!.markdown).toBe('The ferry left. Late. On.');
+    write.mockRestore();
+    type(' And on.');
+    await pause();
+    expect([await inFolder(), waitingFor(W, S)]).toEqual(['The ferry left. Late. On. And on.', null]);
+    // The storage fills after the first of a second choice was kept: that one is older than what is saved then.
+    await folder.updateElement(S, { story: 'Theirs again.' } as never);
+    type(' More.');
+    await pause();
+    const real = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) { if (k.startsWith('atlas_scene_waits')) throw new DOMException('full', 'QuotaExceededError'); real.call(this, k, v); });
+    type(' Newest.');
+    await pause();
+    expect(waitingFor(W, S)!.markdown).toBe('The ferry left. Late. On. And on. More.');
+    act('theirs-mine').click();
+    await pass(20);
+    expect([await inFolder(), waitingFor(W, S)]).toEqual(['The ferry left. Late. On. And on. More. Newest.', null]);
+  });
+
   it('a save of mine that is answered after theirs came takes neither the choice nor my text with it', async () => {
     const real = folder.updateElementWith.bind(folder);
     let answer = (): void => {};
@@ -365,6 +392,7 @@ describe('the choice, with something unsaved', () => {
     act('theirs-keep').click();
     await pass(20);
     expect([editor().getText(), block(), await inFolder(), waitingFor(W, S)]).toEqual(['The ferry sank.', null, 'The ferry sank.', null]);
+    expect(mine()!.firstElementChild!.textContent).toBe('You see their text. Yours stands here to be copied, and goes when you leave the scene.');
     // Nothing goes on the clipboard unasked.
     expect(copied).toEqual([]);
     const text = mine()!.querySelector<HTMLElement>('.atlas-writing-notice-text')!;

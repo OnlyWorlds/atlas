@@ -153,7 +153,9 @@ interface Opening {
   asking: boolean;
   /** Somebody else's text, as it is shown, while the person chooses between it and their own. */
   theirs: Element | null;
-  /** Their own is kept in this browser's storage meanwhile; false where it had no room. */
+  /** The choice stood in this opening, so a text of it may be kept in this browser's storage. */
+  asked: boolean;
+  /** What stood in the editor last is kept there; false where it had no room. */
   waits: boolean;
   /** The folder holds what stands in the editor, and that is said. */
   saved: boolean;
@@ -676,6 +678,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
    */
   function meet(at: Opening, theirs: Element): void {
     at.theirs = theirs;
+    at.asked = true;
     at.saved = false;
     wordCount.updateSaved();
     keepMine(at, theirs.id, { markdown: editorHandle!.getMarkdown(), json: editorHandle!.getJson() });
@@ -797,7 +800,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     block.dataset.role = 'writing-mine';
     const line = document.createElement('p');
     line.className = 'atlas-writing-notice-line';
-    line.textContent = 'You see their text. Yours stands here until you leave the scene.';
+    line.textContent = 'You see their text. Yours stands here to be copied, and goes when you leave the scene.';
     const quote = quoteOf(mine, 'Your text is empty.');
     const copy = press('Copy the text', 'mine-copy', () => {
       navigator.clipboard.writeText(mine).then(() => { copy.textContent = 'Copied'; }, () => {
@@ -964,7 +967,8 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
         if (at !== opening) { at.theirs = theirs; keepMine(at, snap.id, snap); sayWaits(at, snap.id, theirs, snap.markdown); } else receive(at, theirs);
         return;
       }
-      if (at.waits && !at.theirs) { dropWaiting(at.worldId, snap.id); at.waits = false; }
+      // An older one too, kept before the storage was full: it never comes back over what was saved since.
+      if (at.asked && !at.theirs) { dropWaiting(at.worldId, snap.id); at.waits = false; }
       if (latestSave.get(snap.id) === seq && pendingSnapshot === null) at.unsaved = false;
       // Only advance the mount's baseline if this write BELONGS to the
       // currently mounted narrative — a late flush for the previous one must
@@ -975,6 +979,8 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
       // A later save of the same text says it for itself.
       if (latestSave.get(snap.id) === seq) noteSaved(at);
     } catch (err) {
+      // After Save mine, what waits is brought up to what could not be written.
+      if (at.asked) keepMine(at, snap.id, snap);
       if (at === opening && at.saved) { at.saved = false; wordCount.updateSaved(); }
       if (import.meta.env.VITE_ATLAS_SHELL) persistFailure = { n: persistFailure.n + 1, err };
       console.error('[writing-workspace] save failed', err);
@@ -1120,7 +1126,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
       proseHost.tabIndex = -1;
     } else {
       compiledCountFor = null;
-      opening = { worldId: getState().active!.worldId, wrote: false, stands: el.story, handed: [], kept: false, unsaved: false, asking: false, theirs: null, waits: false, saved: false, heard: false, owed: false };
+      opening = { worldId: getState().active!.worldId, wrote: false, stands: el.story, handed: [], kept: false, unsaved: false, asking: false, theirs: null, asked: false, waits: false, saved: false, heard: false, owed: false };
       // A reload after an outside `story` edit skips the stale rich-text copy.
       const initialJson = opts.preferStory ? null : parseRichtextJson(el.atlas_richtext_json);
       const initialMarkdown = typeof el.story === 'string' ? el.story : '';
