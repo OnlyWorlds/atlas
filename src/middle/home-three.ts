@@ -19,12 +19,12 @@ import { act, holdActs, type StrandPanelOptions } from './home-strand-acts';
 import { buildEditCard } from './home-strand-card';
 import { buildStrandLine } from './home-strand-room';
 import {
-  askSlot, closeStart, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, putSecondAway, startOf, topFor, type StrandContext,
+  askSlot, closeStart, dropEditDraftsNotOn, flightKey, flying, forcedSlot, holdsDraft, isSkipped, memory, putSecondAway, startOf, topFor, type StrandContext,
 } from './home-strand-model';
 import { firstIds, heldFirst, isKeeper, runThree } from './home-three-acts';
 import { buildThreeCard } from './home-three-card';
 import { buildThreeBox, buildThreeWhole } from './home-three-box';
-import { buildDoors } from './home-three-doors';
+import { buildDoors, keepCaretFromSecondPress } from './home-three-doors';
 import { buildSecondCard, secondStands } from './home-three-second';
 
 const ADD_WORDS: Record<ThreeSlot, string> = { opener: 'Add a story, or something that happened', character: 'Add a Character', location: 'Add a Location' };
@@ -67,8 +67,12 @@ export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: St
   // While the card for another Character stands, the one the strand asks for waits, with what was typed in it.
   // Cleared by another hand or from a page, the strand lets the card go as its own Clear does.
   if (!begun) putSecondAway(worldId);
-  // A strand that holds something has no start to choose: emptied again, it asks as if for the first time.
-  else closeStart(worldId);
+  // A strand that holds something has no start to choose: emptied again, it asks as if for the first time. But a card
+  // whose Create was refused still holds what was typed, and this may be a draw of the strand as it was before.
+  else {
+    const start = startOf(worldId);
+    if (start && !holdsDraft(worldId, start)) closeStart(worldId);
+  }
   const second = secondStands(c);
   const asked = keeper && !second ? askedNow(c) : null;
   // What was open lets go once what it was opened on moved.
@@ -79,7 +83,10 @@ export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: St
   if (ed && (ed.worldId !== worldId || c.strand[ed.slot]?.id !== ed.id || !c.byId.get(ed.id))) memory.editing = null;
   for (const slot of ['narrative', 'event', 'character', 'location'] as const) dropEditDraftsNotOn(worldId, slot, c.strand[slot]?.id ?? null);
 
-  if (!begun && keeper) section.appendChild(buildDoors(asked, c, opts, level));
+  if (!begun && keeper) {
+    section.appendChild(buildDoors(asked, c, opts, level));
+    keepCaretFromSecondPress(section);
+  }
   // The doors' question heads the first card.
   const under = begun ? level : level === 2 ? 3 : 4;
   const first = top ?? asked ?? 'opener';

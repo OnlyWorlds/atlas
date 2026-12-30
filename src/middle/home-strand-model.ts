@@ -281,7 +281,7 @@ export function closeStart(worldId: string): void {
 /** Does the slot's card hold anything somebody typed or picked? */
 export function holdsDraft(worldId: string, slot: ThreeSlot): boolean {
   const d = threeDraftOf(worldId, slot);
-  return d.pick !== null || d.values.name.trim() !== '' || d.values.text.trim() !== '';
+  return d.pick !== null || d.values.name.trim() !== '' || d.values.text.trim() !== '' || d.values.when !== '';
 }
 
 /**

@@ -2,6 +2,10 @@
  * Two wordings another page of OnlyWorlds quotes, letter for letter, to tell people what to press in
  * Atlas. Changing one here makes that page wrong: change both, or neither. `strand-three.spec.ts` reads the
  * same two in a browser, in the order a person meets them.
+ *
+ * As of 2026-12-30: onlyworlds.com's create page says "Then paste your first chapter as a story, or start with a
+ * Character." docs.onlyworlds.com still quotes "Start with a story", which is no longer the first question: it is the
+ * title of the story's card, once its door is pressed.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';

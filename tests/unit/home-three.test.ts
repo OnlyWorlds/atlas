@@ -145,7 +145,7 @@ describe('the start', () => {
     expect([asked(), document.activeElement === card().querySelector('[data-field="name"]')]).toEqual(['opener', true]);
   });
 
-  it('no first card asks for a date, and one typed on a later card is never written from it; the next card asks', async () => {
+  it('no first card asks for a date; one typed before the strand was cleared is shown there, and written', async () => {
     await put('narrative', S);
     await open({ narrative: S, character: null, location: null });
     expect(card().querySelector('[data-field="when"]')).not.toBeNull();
@@ -154,15 +154,90 @@ describe('the start', () => {
     await store.deleteElement(S);
     await refresh();
     draw();
-    for (const slot of ['opener', 'location', 'character']) {
+    for (const slot of ['opener', 'location']) {
       press(`start:${slot}`);
       if (slot === 'opener') q<HTMLInputElement>('[data-kind-choice="event"]')!.click();
       expect(card().querySelector('[data-field="when"], [data-role="strand-when-hint"]'), slot).toBeNull();
     }
+    press('start:character');
+    expect(value('when')).toBe('12');
     await create('Mara');
-    expect((await named('Mara') as unknown as Record<string, unknown>).birth_date).toBeUndefined();
+    expect((await named('Mara') as unknown as Record<string, unknown>).birth_date).toBe(12);
     q<HTMLInputElement>('[data-kind-choice="event"]')!.click();
     expect(card().querySelector('[data-field="when"]')).not.toBeNull();
+  });
+
+  it('a date alone is something held: the first Escape empties the card, the next one closes it', async () => {
+    await put('narrative', S);
+    await open({ narrative: S, character: null, location: null });
+    typeIn('when', '12');
+    await store.writeWorldMeta({ x_strand: undefined } as unknown as Partial<WorldMeta>);
+    await refresh();
+    draw();
+    press('start:character');
+    escape();
+    expect(asked()).toBe('character');
+    expect(card().querySelector('[data-field="when"]')).toBeNull();
+    escape();
+    expect(doorsShut()).toBe(true);
+  });
+
+  for (const read of ['before the press', 'after it']) it(`a Create refused because the strand was cleared elsewhere, the world read again ${read}: the card that was pressed stands open, all of it still there`, async () => {
+    await put('narrative', S);
+    await open({ narrative: S, character: null, location: null });
+    typeIn('name', 'Mara');
+    typeIn('text', 'Keeps the light.');
+    typeIn('when', '12');
+    await store.writeWorldMeta({ x_strand: undefined } as unknown as Partial<WorldMeta>);
+    if (read === 'before the press') await refresh();
+    card().requestSubmit();
+    await settle();
+    if (read === 'after it') { await refresh(); draw(); }
+    expect(said()).toContain('What you typed is still here.');
+    expect([asked(), value('name'), value('text'), value('when')]).toEqual(['character', 'Mara', 'Keeps the light.', '12']);
+  });
+
+  it('the strand cleared by hand asks afresh, though a Create was refused before and its card still holds what was typed', async () => {
+    await put('narrative', S);
+    await open({ narrative: S, character: null, location: null });
+    typeIn('name', 'Mara');
+    await store.writeWorldMeta({ x_strand: { narrative: S, character: null, location: null, by: 'x' } } as unknown as Partial<WorldMeta>);
+    card().requestSubmit();
+    await settle();
+    expect(said()).toContain('What you typed is still here.');
+    await refresh();
+    draw();
+    press('narrative:clear');
+    press('opener:confirm');
+    await settle();
+    expect(await mark()).toBeUndefined();
+    expect(doorsShut()).toBe(true);
+    press('start:character');
+    expect(value('name')).toBe('Mara');
+  });
+
+  it('a part asked of a strand of five is no start: cleared, that world asks afresh', async () => {
+    await put('narrative', S);
+    await open({ narrative: S, event: null, location: null });
+    openStrandTab(W, 'character');
+    draw();
+    expect(asked()).toBe('character');
+    await store.writeWorldMeta({ x_strand: undefined } as unknown as Partial<WorldMeta>);
+    await refresh();
+    draw();
+    expect(doorsShut()).toBe(true);
+  });
+
+  it('the second press of a double click, wherever it lands in the panel, takes no caret from the Name', async () => {
+    let now = 5000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    await open();
+    press('start:character');
+    const down = () => { const e = new MouseEvent('mousedown', { bubbles: true, cancelable: true }); card().dispatchEvent(e); return e.defaultPrevented; };
+    now += 200;
+    expect(down()).toBe(true);
+    now += 300;
+    expect(down()).toBe(false);
   });
 
   it('change your mind as often as you like: each card keeps what was typed on it, and lends it to no other', async () => {
@@ -229,11 +304,14 @@ describe('the start', () => {
     await create('Grey Harbour');
     press('card:opener:skip');
     press('opener:add');
+    typeIn('name', 'The thaw');
     press('location:clear');
     press('location:confirm');
     await settle();
     expect(doorsShut()).toBe(true);
     expect(document.activeElement).toBe(doors()[0]);
+    press('start:opener');
+    expect(value('name')).toBe('The thaw');
   });
 
   it('something that happened: the choice sets the icon, the date and what is made; a date typed for it is never a story\'s', async () => {

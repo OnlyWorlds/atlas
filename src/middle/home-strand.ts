@@ -28,7 +28,7 @@ import { anySlotWritable, isStrandKeeper, maySetSlot, strandBegun, STRAND_SLOTS,
 import { askedSlot, countedOutsideStrand, fiveAsks, strandWhole, JOIN_NOW, JOIN_PLACE, SLOT_WORD } from '../core/strand-journey';
 import { worldEmptyForPath } from '../core/guide-path';
 import {
-  askSlot, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, resetStrandMemoryForTests, strandContext,
+  askSlot, closeStart, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, resetStrandMemoryForTests, strandContext,
   type AnySlot, type HomeTab, type StrandContext,
 } from './home-strand-model';
 import { act, holdActs, stampOf as stampNow, type StrandPanelOptions } from './home-strand-acts';
@@ -318,6 +318,8 @@ export function buildStrandPanel(worldId: string, opts: StrandPanelOptions): HTM
     buildThreePanel(section, c, opts, level);
     return section;
   }
+  // A part asked of a five (`askSlot`) is no start: cleared, its world asks afresh.
+  closeStart(worldId);
   // An open change lets go once its slot moved (a pull, another tab, a write elsewhere).
   const o = memory.opened;
   if (o && (o.worldId !== worldId || !writable.includes(o.slot) || o.stamp !== stampNow(o.slot, c))) memory.opened = null;

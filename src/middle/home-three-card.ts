@@ -108,8 +108,9 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   const type = threeType(slot, kind);
   /** The very first card of an empty strand, under the doors. */
   const first = !held && !strandBegun(c.strand);
-  // Nobody begins a world with a date: every later card and the element's page ask for it.
-  const dated = !first && !!whenOf(type);
+  // Nobody begins a world with a date: every later card and the element's page ask for it. One typed before the strand
+  // was cleared is shown here all the same.
+  const dated = !!whenOf(type) && (!first || draft.values.when !== '');
 
   const form = document.createElement('form');
   form.className = 'atlas-home-strand-card is-make is-three';
@@ -301,8 +302,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
       return;
     }
     note.textContent = '';
-    // One typed on a later card, before the strand was cleared, is not written from here, where nobody sees it.
-    press({ ...v, name: v.name.trim(), when: dated ? v.when : '' });
+    press({ ...v, name: v.name.trim() });
   });
   form.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || escapeOwned(e) || ask) return;

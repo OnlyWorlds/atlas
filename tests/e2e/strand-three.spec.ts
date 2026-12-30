@@ -246,6 +246,13 @@ for (const size of SIZES) {
   });
 }
 
+test('a door double-clicked opens its card and keeps the caret in its Name', async ({ page }) => {
+  await setupWorld(page);
+  await page.locator('[data-strand-key="start:character"]').dblclick();
+  await expect(card(page)).toHaveAttribute('data-card-slot', 'character');
+  await expect(field(page, 'name')).toBeFocused();
+});
+
 test('whoever was just made stays in sight with the box that asks next, on a low screen', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 650 });
   await setupWorld(page);

@@ -15,7 +15,12 @@ import { memory, openStart, type StrandContext } from './home-strand-model';
 
 /** How soon after a door was pressed a second click in the same spot is that press again. */
 const TWICE_MS = 400;
-let doorPressedAt = 0;
+let doorPressedAt = -Infinity;
+
+/** The second press of a double click on a door may land anywhere in the panel drawn since: it takes no caret from the Name. */
+export function keepCaretFromSecondPress(panel: HTMLElement): void {
+  panel.addEventListener('mousedown', e => { if (performance.now() - doorPressedAt < TWICE_MS) e.preventDefault(); });
+}
 
 /** The open start's card, as its button names it. */
 export const START_CARD_ID = 'atlas-home-start-card';
