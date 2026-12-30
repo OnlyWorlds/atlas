@@ -189,6 +189,31 @@ test('in a larger world only who was put there while the map stood open; six and
   await expect(ghosts).toHaveCount(0);
 });
 
+test('somebody born after the world\'s now: there by the tick, and after a reload the date bar says why not, with the way to them', async ({ page }) => {
+  await page.setViewportSize({ width: 1120, height: 630 });
+  const { w, loc, who } = await island(page, [['Gelon', null]]);
+  await page.evaluate(async () => {
+    const api = (window as any).__atlasTestApi; const active = api.getState().active;
+    await api.getActiveStore().writeWorldMeta({ time_current: 500 });
+    api.patchSlice('active', { ...active, meta: { ...active.meta, time_current: 500 } });
+  });
+  await change(page, who.Gelon, { birth_date: 600 });
+  const bar = page.locator('[data-role="map-datebar"]');
+  await expect(bar).toBeHidden();
+  await go(page, `#/w/${w}/element/${who.Gelon}`);
+  await page.locator(`[data-tie="here"][data-tie-to="${loc[0]}"]`).check();
+  await expect(stands(page, who.Gelon)).toBeVisible();
+  await expect(bar).toBeVisible();
+  await go(page, `#/w/${w}`); // his own page would show him whatever the date
+  await page.reload();
+  await expect(bar).toBeVisible();
+  await expect(stands(page, who.Gelon)).toHaveCount(0);
+  await bar.locator('[data-action="datebar-all"]').click();
+  await expect(stands(page, who.Gelon)).toBeVisible();
+  await bar.locator('[data-action="datebar-now"]').click();
+  await expect(stands(page, who.Gelon)).toHaveCount(0);
+});
+
 test('a note takes its own room beside the ticks of a page just begun, and a coast is no large world', async ({ page }) => {
   await page.setViewportSize({ width: 1120, height: 630 });
   await island(page, [['Gelon', null], ['Hieron', null], ['Theron', null], ['Damarete', null]]);

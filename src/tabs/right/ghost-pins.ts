@@ -24,6 +24,7 @@ import { navigate, elementHash } from '../../core/router';
 import { escapeText } from '../../core/dom-utils';
 import { nameOrUnnamed } from '../../core/type-words';
 import { linkIdOf } from '../../core/guide';
+import { proposedMarkOf, proposedWord } from '../../core/review-mark';
 
 /** Pixel radius for ghost ring around the source pin. Tightened in session
  * 211 smoke after Titus feedback that 70px felt "too far away" — 45 keeps
@@ -166,8 +167,8 @@ interface GhostMarkerEntry {
 interface GhostMapCache {
   layer: L.LayerGroup;
   markersBySource: Map<string, GhostMarkerEntry[]>;
-  /** By source: where its Pin stood when it was asked. */
-  askedAt: Map<string, { x: number; y: number }>;
+  /** By source: where its Pin stood when it was asked, and who came. Somebody taken away by hand stays in `came`. */
+  askedAt: Map<string, { x: number; y: number; came: Set<string> }>;
   /** Reverse lookup: marker → entry for click/contextmenu handlers. */
   markerToEntry: WeakMap<L.Marker, GhostMarkerEntry>;
 }
@@ -227,8 +228,16 @@ function removeEntry(cache: GhostMapCache, entry: GhostMarkerEntry): void {
   } catch { /* noop */ }
 }
 
-/** Take a Pin's ghosts away. */
-function clearGhostsAt(mapId: string, sourcePinId: string): void {
+/** Did all of these come when this Pin was asked? True where nobody has asked. Whoever stood on the map since has to come anew. */
+export function ghostsShowAll(mapId: string, sourcePinId: string, ids: readonly string[]): boolean {
+  const cache = ghostCacheByMap.get(mapId);
+  if (!cache?.markersBySource.has(sourcePinId)) return true;
+  const came = cache.askedAt.get(sourcePinId)?.came;
+  return ids.every(id => came?.has(id));
+}
+
+/** Take a Pin's ghosts away; tells nobody. */
+export function clearGhostsAt(mapId: string, sourcePinId: string): void {
   const cache = ghostCacheByMap.get(mapId);
   for (const entry of cache?.markersBySource.get(sourcePinId) ?? []) removeEntry(cache!, entry);
   cache?.markersBySource.delete(sourcePinId);
@@ -236,6 +245,8 @@ function clearGhostsAt(mapId: string, sourcePinId: string): void {
 
 /** Only the ghosts at this Pin that `stays` holds; tells nobody. */
 function keepGhosts(cache: GhostMapCache, pinId: string, stays: (elementId: string) => boolean): void {
+  const came = cache.askedAt.get(pinId)?.came;
+  for (const id of came ?? []) if (!stays(id)) came!.delete(id);
   const entries = cache.markersBySource.get(pinId) ?? [];
   const stay = entries.filter(e => stays(e.elementId));
   if (stay.length === entries.length) return;
@@ -243,10 +254,10 @@ function keepGhosts(cache: GhostMapCache, pinId: string, stays: (elementId: stri
   if (stay.length > 0) cache.markersBySource.set(pinId, stay); else cache.markersBySource.delete(pinId);
 }
 
-/** These stand at the Pin now (`standing-pins.ts`): nobody is there twice. */
-export function dropGhostsOf(mapId: string, sourcePinId: string, standing: ReadonlySet<string>): void {
+/** These stand on the map now (`standing-pins.ts`): nobody is there twice, whichever Pin their ghost is at. */
+export function dropGhostsOf(mapId: string, standing: ReadonlySet<string>): void {
   const cache = ghostCacheByMap.get(mapId);
-  if (cache) keepGhosts(cache, sourcePinId, id => !standing.has(id));
+  for (const pinId of [...(cache?.markersBySource.keys() ?? [])]) keepGhosts(cache!, pinId, id => !standing.has(id));
 }
 
 /** The world changed: a ghost of somebody who left goes, and all of a Pin's that moved or is gone. Tells nobody. */
@@ -271,8 +282,9 @@ interface ToggleArgs {
   canvasHeight: number;
   lMap: L.Map;
   onToast: (msg: string, level: 'info' | 'error') => void;
-  /** Who stands there already (`standing-pins.ts`), and the half of the ring they leave free. */
-  standing?: { ids: ReadonlySet<string>; half: 'over' | 'under' };
+  /** Who stands on the map already (`standing-pins.ts`), and the half of the ring they leave free at this Pin. */
+  standing?: ReadonlySet<string>;
+  half?: 'over' | 'under';
 }
 
 /**
@@ -305,13 +317,14 @@ export function toggleGhostsAtSourcePin(args: ToggleArgs): number {
     onToast("This pin's element has no location set, so there is nothing to show beside it.", 'info');
     return 0;
   }
-  const candidates = computeGhostCandidates(sourcePinElementId, mapId, elements).filter(e => !args.standing?.ids.has(e.id));
+  const there = computeGhostCandidates(sourcePinElementId, mapId, elements);
+  const candidates = there.filter(e => !args.standing?.has(e.id));
   if (candidates.length === 0) {
-    onToast(args.standing?.ids.size ? 'Everybody who is there stands beside the Pin already.' : 'No other elements are at this location.', 'info');
+    onToast(there.length > 0 ? 'Everybody who is there stands on the map already.' : 'No other elements are at this location.', 'info');
     return 0;
   }
 
-  const half = args.standing?.ids.size ? args.standing.half : undefined;
+  const half = args.half;
   const positions = computeGhostPositions(sourcePinX, sourcePinY, candidates.length, ghostRadius(candidates.length, lMap.getZoom(), !!half), half);
   const cache = getOrCreateCache(mapId, lMap);
   const entries: GhostMarkerEntry[] = [];
@@ -324,6 +337,8 @@ export function toggleGhostsAtSourcePin(args: ToggleArgs): number {
     const pos = positions[i];
     const ghostId = `ghost:${sourcePinId}:${el.id}`;
     const visual = pinVisualFor(el.type);
+    // Not the world's own yet: the word beside the name, as in the list.
+    const mark = proposedMarkOf(el);
     const latlng = storageToLeaflet({ x: pos.x, y: pos.y }, canvasHeight);
 
     const marker = L.marker(latlng, {
@@ -338,7 +353,7 @@ export function toggleGhostsAtSourcePin(args: ToggleArgs): number {
       // what's around). Default Leaflet zIndexOffset is 0; +500 keeps us
       // above standard markers without clobbering popovers.
       zIndexOffset: 500,
-      title: `${nameOrUnnamed(el, { start: true })} · left click to select, right click to remove`,
+      title: `${nameOrUnnamed(el, { start: true })}${mark ? ` (${proposedWord(mark)})` : ''} · left click to select, right click to remove`,
     });
 
     // Optional name label rendered as a separate divIcon marker, anchored
@@ -356,8 +371,8 @@ export function toggleGhostsAtSourcePin(args: ToggleArgs): number {
       const labelAnchorY = -(GHOST_ICON_SIZE / 2 + 14);
       labelMarker = L.marker(latlng, {
         icon: L.divIcon({
-          className: 'atlas-ghost-pin-label',
-          html: `<span>${escapeText(labelText)}</span>`,
+          className: `atlas-ghost-pin-label${mark ? ' is-proposed' : ''}`,
+          html: `<span>${escapeText(labelText)}</span>${mark ? `<span>${escapeText(proposedWord(mark))}</span>` : ''}`,
           iconSize: [labelW, labelH],
           iconAnchor: [labelW / 2, labelAnchorY],
         }),
@@ -397,7 +412,7 @@ export function toggleGhostsAtSourcePin(args: ToggleArgs): number {
     if (labelMarker) cache.layer.addLayer(labelMarker);
   }
   cache.markersBySource.set(sourcePinId, entries);
-  cache.askedAt.set(sourcePinId, { x: sourcePinX, y: sourcePinY });
+  cache.askedAt.set(sourcePinId, { x: sourcePinX, y: sourcePinY, came: new Set(candidates.map(e => e.id)) });
   tellGhosts(mapId);
   return entries.length;
 }

@@ -9,22 +9,26 @@
  *   Their room is found after the names have theirs (`map-label-density.ts`, `entry.afterLabels`): the first of
  *   a fixed list of places by the Pin that covers no Pin and no name, by fewer of them where all have none.
  *
- *   A right-click on the Pin still shows everybody, once each: who stands there stays, and all the others come as
- *   ghosts on the free side of the Pin. "+3" is the same press.
+ *   A right-click on the Pin still shows everybody, once each: who stands on the map stays, and all the others come
+ *   as ghosts on the free side of the Pin. "+3" is the same press, and says shown only while all three are.
+ *
+ *   Somebody proposed, whom no keeper has accepted, stands only where a hand here put them, and with the word.
  */
 import L from 'leaflet';
 import type { Element, Pin } from '../../core/types';
 import { ELEMENT_ICONS } from '../../core/constants';
 import { getEffectiveMapPrefs } from '../../core/map-view-prefs';
 import { isSmallWorld, MOST_STANDING, newlyPut, placesOf, standsAt, whoStands } from '../../core/standing';
+import { proposedMarkOf, proposedTitle, proposedWord } from '../../core/review-mark';
 import { getState } from '../../core/state';
 import { nameOrUnnamed } from '../../core/type-words';
+import { elementSpan, isDatedSpan } from '../../core/zone-dates';
 import { isZoneGestureActive } from '../../core/zone-gesture';
 import { isKeptHere, keptSetOf } from '../../sync/sync-attach';
 import { toastManager } from '../../ui/toast-manager';
 import { storageToLeaflet } from '../../visualization/leaflet-2d/CoordinateUtils';
-import { dropGhostsOf, dropStaleGhosts, hasActiveGhostsFor, onGhostsChanged, toggleGhostsAtSourcePin } from './ghost-pins';
-import { mapZoneDate, revealOnMap, standsAtDate } from './map-date-bar';
+import { clearGhostsAt, dropGhostsOf, dropStaleGhosts, ghostsShowAll, hasActiveGhostsFor, onGhostsChanged, toggleGhostsAtSourcePin } from './ghost-pins';
+import { mapZoneDate, revealOnMap, standsAtDate, updateDateBar } from './map-date-bar';
 import { LABEL_CULLED_CLASS, scheduleLabelDensity, type Box } from './map-label-density';
 import { openOnMap } from './map-open';
 import { mapTabCache, type MapTabCacheEntry } from './map-tab-cache';
@@ -50,11 +54,14 @@ export function watchWhoIsPut(): void {
   const worldId = s.active?.worldId;
   if (!worldId || s.data.loading || mapTabCache.size === 0) { lastLook = null; return; }
   if (lastLook?.worldId === worldId) {
-    for (const [id, at] of newlyPut(lastLook.places, s.data.elements)) {
+    const came = newlyPut(lastLook.places, s.data.elements);
+    // Pins read the same set: somebody with a Pin of their own on a map doesn't stand there, and a Pin its date hides stays hidden.
+    const pinned = came.length === 0 ? null : new Set(s.data.elements.flatMap(e => (e.type === 'pin' ? [`${(e as Pin).map_id} ${(e as Pin).element_id}`] : [])));
+    for (const [id, at] of came) {
       for (const entry of mapTabCache.values()) {
         if (entry.worldId !== worldId) continue;
         put(entry.mapId, id, at);
-        revealOnMap(entry.mapId, id); // whatever date the map shows: they were just put there
+        if (!pinned!.has(`${entry.mapId} ${id}`)) revealOnMap(entry.mapId, id); // whatever date the map shows: they were just put there
       }
     }
   }
@@ -98,14 +105,16 @@ export function refreshStanding(entry: MapTabCacheEntry): void {
   drawnOn.set(entry, groups);
   entry.afterLabels = () => placeStanding(entry);
   // A full map where nobody was put anywhere costs nothing more.
-  if (!small && !here?.size && groups.size === 0) return;
+  if (!small && !here?.size && groups.size === 0) { setStanding(entry, []); return; }
 
   const byId = new Map(elements.map(e => [e.id, e] as const));
   const pins = elements.filter((e): e is Pin => e.type === 'pin' && (e as Pin).map_id === entry.mapId);
-  const people = small ? elements : [...(here ?? [])].flatMap(([id, at]) => { const el = byId.get(id); return el && standsAt(el) === at ? [el] : []; });
+  const people = small ? elements.filter(el => !proposedMarkOf(el) || here?.get(el.id) === standsAt(el)) : [...(here ?? [])].flatMap(([id, at]) => { const el = byId.get(id); return el && standsAt(el) === at ? [el] : []; });
   const all = whoStands(pins, people, byId);
   // A world that grows past small while its map is open takes nobody away who stood there.
   if (small) for (const who of all.values()) for (const el of who) put(entry.mapId, el.id, standsAt(el)!);
+
+  setStanding(entry, [...all.values()].flat());
 
   const date = mapZoneDate(entry);
   const prefs = getEffectiveMapPrefs(entry.mapId);
@@ -139,7 +148,11 @@ export function refreshStanding(entry: MapTabCacheEntry): void {
       const icon = row.querySelector<HTMLElement>('.atlas-standing-icon')!;
       icon.textContent = ELEMENT_ICONS[el.type] ?? 'place';
       icon.style.color = pinVisualFor(el.type, false, prefs.pin_tint).color; // the palette's own, never the world's
-      row.title = `${name} is in ${where}`;
+      const mark = proposedMarkOf(el);
+      const word = row.querySelector<HTMLElement>('.atlas-standing-word')!;
+      word.textContent = mark ? proposedWord(mark) : '';
+      word.hidden = !mark;
+      row.title = mark ? `${name} is in ${where}. ${proposedTitle(mark)}` : `${name} is in ${where}`;
       rows.set(el.id, row);
     }
     g.rows = rows;
@@ -148,6 +161,14 @@ export function refreshStanding(entry: MapTabCacheEntry): void {
     g.more.dataset.where = where;
   }
   scheduleLabelDensity(entry);
+}
+
+/** Who stands here whatever the date. The zones, and the date bar with them, are drawn before the Pins as a map opens. */
+function setStanding(entry: MapTabCacheEntry, who: readonly Element[]): void {
+  const spans = (of: readonly Element[]): string => JSON.stringify(of.map(elementSpan).filter(isDatedSpan));
+  const before = spans(entry.standing ?? []);
+  entry.standing = who;
+  if (spans(who) !== before) updateDateBar(entry);
 }
 
 function buildGroup(entry: MapTabCacheEntry, pinId: string, at: L.LatLng): Group {
@@ -178,7 +199,10 @@ function buildRow(entry: MapTabCacheEntry, pinId: string, id: string, arrives: b
   icon.setAttribute('aria-hidden', 'true');
   const name = document.createElement('span');
   name.className = 'atlas-standing-name';
-  chip.append(icon, name);
+  const word = document.createElement('span');
+  word.className = 'atlas-standing-word';
+  word.hidden = true;
+  chip.append(icon, name, word);
   row.append(chip);
   if (arrives) {
     row.classList.add('is-new');
@@ -213,22 +237,30 @@ function wirePress(entry: MapTabCacheEntry, pinId: string, button: HTMLButtonEle
   });
 }
 
-/** A right-click on a Pin: whoever is there and does not stand there comes as a ghost; a second one takes them away. */
+/** Who stands on this map with a name now, at whatever Pin. */
+const named = (entry: MapTabCacheEntry): Set<string> => new Set([...(drawnOn.get(entry)?.values() ?? [])].flatMap(g => [...g.rows.keys()].slice(0, g.shown)));
+/** Whom the count at this Pin stands for. */
+const counted = (g: Group | undefined): string[] => (g ? [...g.rows.keys()].slice(g.shown) : []);
+
+/** A right-click on a Pin: whoever is there and does not stand on the map comes as a ghost; a second one takes them away. */
 export function showWhoIsThere(entry: MapTabCacheEntry, pinId: string): void {
   const pin = getState().data.elements.find((e): e is Pin => e.type === 'pin' && e.id === pinId);
   const lMap = entry.manager.getMap();
   if (!pin || !lMap) return;
   const g = drawnOn.get(entry)?.get(pinId);
+  // Shown for the few there was no room for then, and there are more now: the press brings them all.
+  if (!ghostsShowAll(entry.mapId, pinId, counted(g))) clearGhostsAt(entry.mapId, pinId);
   toggleGhostsAtSourcePin({
     mapId: entry.mapId, sourcePinId: pin.id, sourcePinElementId: pin.element_id, sourcePinX: pin.x, sourcePinY: pin.y,
     canvasHeight: entry.manager.getConfig().canvasHeight, lMap,
     onToast: (msg, level) => { if (level === 'error') toastManager.error(msg); else toastManager.info(msg); },
-    ...(g ? { standing: { ids: new Set([...g.rows.keys()].slice(0, g.shown)), half: g.under ? 'over' : 'under' } } : {}),
+    standing: named(entry),
+    ...(g && g.shown > 0 ? { half: g.under ? 'over' : 'under' } : {}),
   });
 }
 
 /** The count says whether the ones it stands for are shown. */
-const sayPressed = (entry: MapTabCacheEntry): void => drawnOn.get(entry)?.forEach((g, pinId) => g.more.setAttribute('aria-pressed', String(hasActiveGhostsFor(entry.mapId, pinId))));
+const sayPressed = (entry: MapTabCacheEntry): void => drawnOn.get(entry)?.forEach((g, pinId) => g.more.setAttribute('aria-pressed', String(hasActiveGhostsFor(entry.mapId, pinId) && ghostsShowAll(entry.mapId, pinId, counted(g)))));
 onGhostsChanged(mapId => { const entry = mapTabCache.get(mapId); if (entry) sayPressed(entry); });
 
 // ---- Room for them ----
@@ -347,14 +379,14 @@ function placeStanding(entry: MapTabCacheEntry): void {
     g.box.style.width = `${Math.ceil(to.box.x1 - to.box.x0)}px`;
     g.box.dataset.side = to.side;
     [...g.rows.values()].forEach((row, i) => { row.hidden = i >= to.shown; });
-    const rest = [...g.rows.keys()].slice(to.shown);
+    const rest = counted(g);
     g.more.hidden = rest.length === 0;
     g.more.textContent = `+${rest.length}`;
     const words = `${rest.length} more ${rest.length === 1 ? 'is' : 'are'} in ${g.more.dataset.where ?? ''}`;
     g.more.title = words;
     g.more.setAttribute('aria-label', words);
-    dropGhostsOf(entry.mapId, pinId, new Set([...g.rows.keys()].slice(0, to.shown)));
     g.box.classList.add('is-placed');
   }
+  dropGhostsOf(entry.mapId, named(entry));
   sayPressed(entry);
 }

@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.156.1',
+    date: '2026-12-30',
+    theme: 'Whoever the date of a map hides, the map says so',
+    entries: [
+      {
+        id: 'date-hides-who-stands',
+        title: 'A map says when its date hides somebody',
+        body: 'Give Gelon a birth date later than your world\'s now, put him in Gela, and he stood there until you reloaded, then was gone with no word why. The date bar now shows on such a map, and All dates brings him back. If he has a Pin of his own that the date hides, putting him somewhere no longer brings that Pin back.',
+        tags: ['maps', 'fix'],
+      },
+      {
+        id: 'proposed-stand-with-the-word',
+        title: 'Proposed Characters no longer stand on the map as if they were settled',
+        body: 'Somebody only proposed, whom no keeper has accepted yet, is left out until you ask. A right-click on the Location\'s Pin shows them with the word Proposed.',
+        tags: ['maps', 'fix'],
+      },
+      {
+        id: 'plus-three-shows-all-three',
+        title: 'The count beside a Pin shows everybody it counts',
+        body: 'After you moved the map, a count like +6 could look pressed while only two of the six were shown. It now says so only when all of them are, and one press brings them. Nobody appears twice on one map any more when you right-click somebody else\'s Pin.',
+        tags: ['maps', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.156.0',
     date: '2026-12-30',
     theme: 'Whoever is at a Location stands there on the map',
