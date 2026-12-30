@@ -281,17 +281,18 @@ async function checkingLineDuringTheWait(page: Page, context: BrowserContext): P
   await expect(second.locator('.ow-toast', { hasText: `"${SALTMERE.name}" ${STAYED}` })).toBeVisible();
   await second.waitForTimeout(600);
   const seen = await second.evaluate(() => (window as any).__checking as { samples: Array<[number, boolean]>; confirmAt: number | null });
-  const at = (ms: number) => [...seen.samples].reverse().find(([t]) => t <= ms)?.[1] ?? false;
   const firstShown = seen.samples.find(([, on]) => on)?.[0] ?? null;
   console.log(`[checking line] first shown at ${firstShown === null ? 'never' : Math.round(firstShown)} ms, the confirm at ${seen.confirmAt === null ? 'never' : Math.round(seen.confirmAt)} ms`);
   // The wait ran two asks, past three seconds.
   expect(seen.confirmAt, 'the open ended held, at the confirm').not.toBeNull();
   expect(seen.confirmAt!).toBeGreaterThan(3_300);
-  // Nothing in the first second; then the line, at 1.5 s and again at 3 s, while the check still waits.
+  // Nothing in the first second; then the line, and from there on in every sample while the check still waits.
+  // Counted from the line, not from the click: a slow machine begins the open half a second later, and the
+  // line and the confirm move together.
   expect(firstShown, 'the line came').not.toBeNull();
   expect(firstShown!).toBeGreaterThanOrEqual(900);
-  expect(at(1_500), 'the line at 1.5 s').toBe(true);
-  expect(at(3_000), 'the line at 3 s').toBe(true);
+  expect(seen.confirmAt! - firstShown!, 'the line stood well before the check ended').toBeGreaterThan(2_000);
+  expect(seen.samples.filter(([t, on]) => !on && t > firstShown! && t < seen.confirmAt!), 'the line went while the check waited').toEqual([]);
   // Gone within a moment of the open's end (its fade is 300 ms).
   expect(seen.samples.filter(([t, on]) => on && t > seen.confirmAt! + 450)).toEqual([]);
   expect(await second.locator('.ow-toast', { hasText: text }).count()).toBe(0);
