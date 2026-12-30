@@ -17,20 +17,20 @@ import { getState, patchSlice } from '../../core/state';
 import { getActiveStore, patchElementsFrom } from '../../core/active-store';
 import { HOW_TO_MOVE_MS, isCoarsePointer, pinPlacedLine } from '../../core/pointer';
 import { worldIsViewOnly } from '../../core/view-only';
-import { navigate, elementHash } from '../../core/router';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../../sync/sync-attach';
 import { leafletToStorage } from '../../visualization/leaflet-2d/CoordinateUtils';
 import { Leaflet2DManager } from '../../visualization/leaflet-2d/Leaflet2DManager';
 import type { Pin } from '../../core/types';
 import { ToastManager } from '../../ui/toast-manager';
 import { ElementCreateModal } from '../../ui/element-create-modal';
-import { toggleGhostsAtSourcePin } from './ghost-pins';
+import { openOnMap } from './map-open';
 import { buildPinTooltipHtml } from './map-tab-tooltip';
 import { clampToCanvas, mapOnScreen } from './map-tab-pin-drag';
 import { pressedBesideMap } from './map-edge';
 import { handMarkFor } from '../../core/layout-recipe';
 import type { MapTabCacheEntry } from './map-tab-cache';
 import { revealPinsOnMap } from './map-tab-pins';
+import { showWhoIsThere } from './standing-pins';
 import { setLayerHidden } from './map-layer-switches';
 import { putLocationAt, reportPinFailure, writePinAt } from './map-put-location';
 import { startDrawing, placeMarkerAt, getActiveDraft, cancelDrawing } from './zone-drawing';
@@ -71,14 +71,6 @@ function openNamed(entry: MapTabCacheEntry, e: At): void {
   const named = namedUnder(entry, e);
   if (named?.pin) openPin(named.pin);
   else if (named?.zone) openOnMap(named.zone);
-}
-
-/** An element's page, opened from the map; the map tab stays as it is. */
-export function openOnMap(elementId: string): void {
-  const worldId = getState().active?.worldId;
-  if (!worldId) return;
-  patchSlice('ui', { ...getState().ui, selectedElementId: elementId, sidebarMode: 'elements' });
-  navigate(elementHash(worldId, elementId));
 }
 
 export function openPin(pinId: string): void {
@@ -186,27 +178,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
   });
 
   // Pin right-click → toggle ghost pins around it (DESIGN_MAPS.md §3.8).
-  manager.on('pin-contextmenu', (ev) => {
-    const pin = getState().data.elements.find(
-      (e): e is Pin => e.type === 'pin' && e.id === ev.pin.id,
-    );
-    if (!pin) return;
-    const lMap = manager.getMap();
-    if (!lMap) return;
-    toggleGhostsAtSourcePin({
-      mapId: entry.mapId,
-      sourcePinId: pin.id,
-      sourcePinElementId: pin.element_id,
-      sourcePinX: pin.x,
-      sourcePinY: pin.y,
-      canvasHeight: height,
-      lMap,
-      onToast: (msg, level) => {
-        if (level === 'error') toasts.error(msg);
-        else toasts.info(msg);
-      },
-    });
-  });
+  manager.on('pin-contextmenu', (ev) => showWhoIsThere(entry, ev.pin.id));
 
   // Pin click → navigate to that element's detail. The active map tab
   // stays put — explicit map navigation lives in the element-detail top

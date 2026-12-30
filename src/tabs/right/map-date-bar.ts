@@ -49,6 +49,11 @@ export function pinShownOnMap(entry: MapTabCacheEntry, pin: Pin, el: Element | u
   return spanShownAt(elementSpan(el), date);
 }
 
+/** The same for somebody who stands at a Location's Pin with none of their own (`standing-pins.ts`). */
+export function standsAtDate(entry: MapTabCacheEntry, el: Element, date = mapZoneDate(entry)): boolean {
+  return el.id === getState().ui.selectedElementId || !!revealed.get(entry.mapId)?.has(el.id) || spanShownAt(elementSpan(el), date);
+}
+
 /**
  * Elements whose pins the person just asked to see on a map, whatever its
  * date: a pin just placed (New pin, a drop from the sidebar) or located (the

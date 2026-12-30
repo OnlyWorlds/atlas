@@ -85,6 +85,8 @@ export interface MapTabCacheEntry {
    */
   dateBar: HTMLDivElement;
   zoneDate: ZoneDateChoice;
+  /** What runs once the names on the map have found their room (`map-label-density.ts`): who stands at its Pins finds theirs. */
+  afterLabels?: () => void;
 }
 
 export const mapTabCache = new Map<string, MapTabCacheEntry>();

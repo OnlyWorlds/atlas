@@ -22,6 +22,7 @@ import { medianNearestNeighbour, pinScaleForSpacing, scheduleLabelDensity } from
 import { refreshSubmapDoor, refreshUpButton, SUBMAP_PIN_HINT } from './map-submap-door';
 import { noteLayer, setLayerHidden } from './map-layer-switches';
 import { mapZoneDate, pinShownOnMap, revealOnMap } from './map-date-bar';
+import { refreshStanding } from './standing-pins';
 // view-only-ok: its updatePin calls are the Leaflet manager's, a redraw, not a store write (conv. 149).
 
 export function syncPins(entry: MapTabCacheEntry): void {
@@ -155,6 +156,7 @@ function applyPinDates(
   // Apply label visibility AFTER the pin set is reconciled so we count the
   // post-sync set (relevant for threshold mode).
   applyLabelVisibility(entry, prefs.pin_labels, prefs.pin_label_threshold, visible.length);
+  refreshStanding(entry);
   scheduleLabelDensity(entry);
   // Into a submap and back up (#139): both read the pins and the selection
   // just reconciled.

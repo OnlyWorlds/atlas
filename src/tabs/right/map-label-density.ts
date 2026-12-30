@@ -406,6 +406,7 @@ export function scheduleLabelDensity(entry: MapTabCacheEntry): void {
   requestAnimationFrame(() => setTimeout(() => {
     scheduled.delete(entry);
     refreshLabelDensity(entry);
+    entry.afterLabels?.();
   }, 0));
 }
 
