@@ -121,12 +121,15 @@ export function buildSecondFoot(c: StrandContext, opts: StrandPanelOptions): HTM
       memory.said = null;
       // The one made is all the world has now: nobody is left they could be anything to.
       if (peopleFor(c, secondOf(worldId)).length === 0) clearSecond(worldId);
-      keepSecond(worldId, { open: true });
+      // A word typed and rubbed out again leaves nobody behind: with none there, the line begins at the box's own.
+      keepSecond(worldId, { open: true, ...(tidyWord(secondOf(worldId).word) === '' ? { other: null } : {}) });
       memory.askFocus = { worldId, key: secondOf(worldId).made ? 'second:word' : 'second:name' };
       opts.redraw();
       // Under a long box on a phone the focus alone would bring in its first field and leave the rest below.
       document.querySelector('[data-role="strand-card"][data-mode="second"]')?.scrollIntoView?.({ block: 'nearest' });
     });
+    // Cancel brings the focus here: its Enter, still held, doesn't open the card again.
+    pressOncePerKey(add);
     add.insertAdjacentHTML('afterbegin', '<span class="material-symbols-outlined" aria-hidden="true">add</span>');
     foot.appendChild(add);
   }

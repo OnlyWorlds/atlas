@@ -359,6 +359,18 @@ describe('a word stays with the person it was typed for', () => {
     await settle();
     expect((await of('relation')).map(r => r.name)).toEqual(['Bram, debtor of Odile Marsh']);
   });
+  it('and with the word rubbed out again nobody is left behind: the line begins at the box\'s own', async () => {
+    await put('character', id(1), 'Cass');
+    await open();
+    press('second:begin');
+    put_('name', 'Bram');
+    put_('word', 'd');
+    put_('word', '');
+    press('second:cancel');
+    await boxHolds(id(1));
+    press('second:begin');
+    expect([whose(), valueOf('name')]).toEqual(['Cass', 'Bram']);
+  });
   it('in a world too large to list anybody', async () => {
     await put('character', id(1), 'Cass');
     await open();
@@ -422,6 +434,10 @@ it('Enter still held doesn\'t press what the focus has just come to', async () =
   expect(held(document.activeElement as HTMLElement)).toBe(true);
   // In a world past twelve it comes to the box's own name.
   expect(held(q('[data-strand-key="character:open"]')!)).toBe(true);
+  press('second:begin');
+  press('second:cancel');
+  expect(focused()).toBe('second:begin');
+  expect(held(document.activeElement as HTMLElement)).toBe(true);
 });
 
 describe('the card is put away with its strand, what is typed kept', () => {
