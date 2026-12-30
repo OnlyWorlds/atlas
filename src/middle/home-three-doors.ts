@@ -10,6 +10,8 @@
 import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../core/constants';
 import { escapeText } from '../core/dom-utils';
 import { START_QUESTION, STARTS, type ThreeSlot } from '../core/strand-ties';
+import { openCreateDoor } from '../ui/create-element-door';
+import { toastManager } from '../ui/toast-manager';
 import { act, type StrandPanelOptions } from './home-strand-acts';
 import { memory, openStart, type StrandContext } from './home-strand-model';
 
@@ -68,4 +70,13 @@ export function buildDoors(open: ThreeSlot | null, c: StrandContext, opts: Stran
   }
   wrap.append(h, list);
   return wrap;
+}
+
+/** Under the shut doors, for whoever has none of the three in mind: New, with no type chosen. */
+export function buildElse(): HTMLElement {
+  const p = document.createElement('p');
+  p.className = 'atlas-home-doors-else';
+  p.setAttribute('data-role', 'strand-else');
+  p.append('Something else? An Object, a Creature, a Language and more are under ', act('+ New', 'start:else', () => openCreateDoor(toastManager, { noTypeYet: true }), 'atlas-btn-link'), '.');
+  return p;
 }

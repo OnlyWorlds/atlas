@@ -128,6 +128,21 @@ test('a new world opens on the strand alone: no tab head, three doors and the wa
   await expect(page.locator('[data-role="guide-block"]')).toHaveCount(0);
 });
 
+test('+ New under the doors opens New with no type chosen: a name and Enter go to the types, and the one typed there is made', async ({ page }) => {
+  await setupWorld(page);
+  await page.locator('[data-role="strand-else"]').getByRole('button', { name: '+ New' }).click();
+  const dialog = page.locator('[data-modal="create-element"]');
+  await expect(dialog.locator('.atlas-create-type-btn.active')).toHaveCount(0);
+  await expect(dialog.locator('[data-action="create"]')).toBeDisabled();
+  await page.keyboard.type('The brass key');
+  await page.keyboard.press('Enter');
+  await expect(dialog.locator('input[name="element-type"]')).toBeFocused();
+  await page.keyboard.type('object');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).__atlasTestApi.getState().data.elements.map((e: any) => [e.type, e.name]))).toEqual([['object', 'The brass key']]);
+});
+
 test('an empty world\'s Bring in a file lands in the Data room', async ({ page }) => {
   await setupWorld(page);
   await bringIn(page).locator('[data-bring-action="file"]').click();

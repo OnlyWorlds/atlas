@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'three-doors',
         title: 'A new world begins with whatever you have in mind',
-        body: 'It asks what you want to start with: a Character, a story or something that happened, or a Location. Press one and its card opens, ready for a name. Change your mind as often as you like: each card keeps what you typed on it.',
+        body: 'It asks what you want to start with: a Character, a story or something that happened, or a Location. Press one and its card opens, ready for a name. Change your mind as often as you like: each card keeps what you typed on it. For an Object, a Creature or anything else, press + New under the three.',
         tags: ['home'],
       },
       {

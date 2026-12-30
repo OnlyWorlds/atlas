@@ -24,7 +24,7 @@ import {
 import { firstIds, heldFirst, isKeeper, runThree } from './home-three-acts';
 import { buildThreeCard } from './home-three-card';
 import { buildThreeBox, buildThreeWhole } from './home-three-box';
-import { buildDoors, keepCaretFromSecondPress } from './home-three-doors';
+import { buildDoors, buildElse, keepCaretFromSecondPress } from './home-three-doors';
 import { buildSecondCard, secondStands } from './home-three-second';
 
 const ADD_WORDS: Record<ThreeSlot, string> = { opener: 'Add a story, or something that happened', character: 'Add a Character', location: 'Add a Location' };
@@ -85,6 +85,7 @@ export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: St
 
   if (!begun && keeper) {
     section.appendChild(buildDoors(asked, c, opts, level));
+    if (!asked) section.appendChild(buildElse());
     keepCaretFromSecondPress(section);
   }
   // The doors' question heads the first card.

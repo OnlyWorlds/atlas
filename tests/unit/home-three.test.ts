@@ -119,6 +119,24 @@ describe('the start', () => {
     expect(doorsShut()).toBe(true);
   });
 
+  it('something else is under + New: a quiet line beneath the doors opens New with no type chosen, and goes and comes with them', async () => {
+    await open();
+    const line = () => q('[data-role="strand-else"]');
+    expect(line()!.textContent).toBe('Something else? An Object, a Creature, a Language and more are under + New.');
+    expect(line()!.previousElementSibling).toBe(q('[data-role="strand-doors"]'));
+    line()!.querySelector('button')!.click();
+    const dialog = document.querySelector('[data-modal="create-element"]')!;
+    expect(dialog.querySelector('.atlas-create-type-btn.active')).toBeNull();
+    dialog.querySelector<HTMLButtonElement>('[data-action="cancel"]')!.click();
+    press('start:location');
+    expect(line()).toBeNull();
+    escape();
+    expect(line()).not.toBeNull();
+    press('start:character');
+    await create('Mara');
+    expect(line()).toBeNull();
+  });
+
   it('a press opens that card with the caret in its Name, and the doors are a row over it, the open one lit', async () => {
     await open();
     for (const [slot, words] of [
@@ -974,8 +992,8 @@ describe('a mark Atlas cannot draw, and a world with none', () => {
     expect(chosenTab(W)).toBe('picture');
     answered.mockReturnValue(true);
     draw();
-    // It comes late, so it stands under the doors and moves none of them.
-    expect(q('[data-role="strand-first"]')!.previousElementSibling).toBe(q('[data-role="strand-doors"]'));
+    // It comes late, so it stands under the doors and their line and moves neither.
+    expect(q('[data-role="strand-first"]')!.previousElementSibling).toBe(q('[data-role="strand-else"]'));
   });
 
   it('skipped to the end is not whole; the strand whole asks for a copy', async () => {
