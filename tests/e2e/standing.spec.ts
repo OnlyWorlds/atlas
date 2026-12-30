@@ -242,8 +242,11 @@ for (const tag of ['', ' @firefox']) {
     await page.locator('[data-action="toggle-zones-visibility"]').click();
     await expect(stands(page, who.Gelon)).toBeHidden();
     await expect(stands(page, who.Hieron)).toBeVisible();
+    await change(page, who.Gelon, { description: 'Seen while the Zones were away.' });
     await page.locator('[data-action="toggle-zones-visibility"]').click();
     await expect(stands(page, who.Gelon)).toBeVisible();
+    // The list knows it is on this map.
+    await expect(page.locator(`.atlas-row[data-element-id="${isle}"] .atlas-elements-row-onmap-badge`)).toHaveCount(1);
     // On its page the map opens at the Zone; on Home it is no Location without a map.
     await go(page, `#/w/${w}/element/${isle}`);
     await expect(page.locator(`[data-action="open-map"][data-map-id="${map}"]`)).toHaveCount(1);

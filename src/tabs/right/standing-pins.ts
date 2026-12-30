@@ -32,6 +32,7 @@ import { isKeptHere, keptSetOf } from '../../sync/sync-attach';
 import { toastManager } from '../../ui/toast-manager';
 import { storageToLeaflet } from '../../visualization/leaflet-2d/CoordinateUtils';
 import { poleOfInaccessibility } from '../../visualization/leaflet-2d/ZoneGeometry';
+import { lineMidAnchor } from '../../visualization/leaflet-2d/ZoneOverlay';
 import { clearGhostsAt, dropGhostsOf, dropStaleGhosts, ghostsShowAll, hasActiveGhostsFor, onGhostsChanged, toggleGhostsAtSourcePin } from './ghost-pins';
 import { mapZoneDate, revealOnMap, standsAtDate, updateDateBar } from './map-date-bar';
 import { LABEL_CULLED_CLASS, scheduleLabelDensity, type Box } from './map-label-density';
@@ -103,7 +104,7 @@ interface Spot { id: string; element_id: string; x: number; y: number; zone?: st
 
 /** The Zones in whose middle one of `people` stands, asked only of the Locations somebody is at. */
 function spotsByZone(mapId: string, pins: readonly Pin[], people: readonly Element[], elements: readonly Element[], byId: ReadonlyMap<string, Element>): Spot[] {
-  const pinned = new Set(pins.map(p => p.element_id));
+  const pinned = new Set(pins.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y)).map(p => p.element_id));
   const at = new Set(people.map(standsAt).filter((id): id is string => id !== null && !pinned.has(id)));
   const zones = new Map([...at].flatMap(id => { const z = zoneOf(byId.get(id), byId); return z ? [[id, z] as const] : []; }));
   if (zones.size === 0) return [];
@@ -112,7 +113,7 @@ function spotsByZone(mapId: string, pins: readonly Pin[], people: readonly Eleme
     const points = markersForZoneOnMap(zone, mapId, markers).filter(m => Number.isFinite(m.x) && Number.isFinite(m.y));
     if (points.length === 0) return [];
     // Inside it whatever its outline: a bay or a crescent has its middle in the sea.
-    const p = points.length > 2 && getZoneShape(byId.get(zone) as Zone) === 'polygon' ? poleOfInaccessibility(points) : points[Math.floor(points.length / 2)];
+    const p = points.length > 2 && getZoneShape(byId.get(zone) as Zone) === 'polygon' ? poleOfInaccessibility(points) : lineMidAnchor(points);
     return [{ id: `zone:${zone}:${element_id}`, element_id, x: p.x, y: p.y, zone }];
   });
 }
@@ -384,7 +385,11 @@ function placeStanding(entry: MapTabCacheEntry): void {
   for (const [id, g] of groups) {
     if (!g.spot.zone) continue;
     const { x, y } = lMap.latLngToContainerPoint(g.marker.getLatLng());
-    own.set(id, { icon: { x0: x - 1, y0: y - 1, x1: x + 1, y1: y + 1 }, base: { x0: x - 1, y0: y - 1, x1: x + 1, y1: y + 1 } });
+    const icon = { x0: x - 1, y0: y - 1, x1: x + 1, y1: y + 1 };
+    // On a styled map the Zone's own name is lettered there: they stand about the name.
+    const label = entry.zoneOverlay?.getLabelElement(g.spot.zone);
+    const name = label && !label.classList.contains(LABEL_CULLED_CLASS) ? boxOf(label.querySelector('span')) : null;
+    own.set(id, { icon, base: name && covered(icon, name) > 0 ? name : icon });
   }
   for (const id of entry.zoneOverlay?.getZoneIds() ?? []) {
     const label = entry.zoneOverlay!.isZoneVisible(id) ? entry.zoneOverlay!.getLabelElement(id) : null;

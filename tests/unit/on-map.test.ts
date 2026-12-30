@@ -41,6 +41,7 @@ describe('on a map by its Zone', () => {
     const p = { x_review_proposed: { by: 'x' } };
     expect(placed(all.map(e => (e === land ? { ...land, ...p } as Element : e)))).toBe(false);
     expect(placed(all.map(e => (e.type === 'marker' ? { ...e, ...p } as Element : e)))).toBe(false);
+    expect(placed(all.map(e => (e === map ? { ...map, ...p } as Element : e)))).toBe(false);
   });
   it('it is found from the list in the middle of its Zone, its own Pin first', () => {
     expect(locateTargetFor(all, 'isle', 'm')).toEqual({ x: 50, y: 50 });

@@ -20,6 +20,7 @@ vi.mock('../../src/ui/toast-manager', () => ({ toastManager: { info, error: vi.f
 import { buildDateBar, clearRevealed, mapZoneDate, pinShownOnMap, updateDateBar, wireDateBar } from '../../src/tabs/right/map-date-bar';
 import { disposeGhostsForMap } from '../../src/tabs/right/ghost-pins';
 import { mapTabCache, type MapTabCacheEntry } from '../../src/tabs/right/map-tab-cache';
+import { buildLayerSwitch, setLayerHidden } from '../../src/tabs/right/map-layer-switches';
 import { refreshStanding, showWhoIsThere, standWithZones, watchWhoIsPut } from '../../src/tabs/right/standing-pins';
 
 const SIDE = 400;
@@ -71,7 +72,7 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(20);
   const lMap = L.map(container, { crs: L.CRS.Simple, center: storageToLeaflet({ x: 200, y: 200 }, SIDE), zoom: 0, zoomControl: false, attributionControl: false, fadeAnimation: false, markerZoomAnimation: false });
   (lMap.dragging as unknown as { moved: () => boolean }).moved = () => dragged;
-  const pinsHere = (): Pin[] => getState().data.elements.filter((e): e is Pin => e.type === 'pin' && (e as Pin).map_id === M);
+  const pinsHere = (): Pin[] => getState().data.elements.filter((e): e is Pin => e.type === 'pin' && (e as Pin).map_id === M && Number.isFinite((e as Pin).x)); // as `syncPins` hands them over
   const drawn = (p: Pin) => {
     const icon = document.createElement('img');
     icon.getBoundingClientRect = () => rect(p.x - 10, SIDE - p.y - 10, 20, 20);
@@ -259,6 +260,39 @@ describe('a Location with no Pin, whose Zone is drawn here', () => {
     press(row('gelon'), 'contextmenu');
     world([isle, land, ...markers([[40, 40], [360, 40], [360, 360], [40, 360]]), gelon, sword]);
     expect(ghosts()).toEqual([]);
+    expect(standing()).toEqual(['gelon']);
+  });
+  it('they come back with the Zones though something changed while those were hidden, and leave no ghost behind', () => {
+    const toolbar = document.createElement('div');
+    toolbar.append(buildLayerSwitch('zones'));
+    (entry as unknown as { toolbar: HTMLElement }).toolbar = toolbar;
+    const overlay = entry.zoneOverlay as unknown as { setLayerVisible: (on: boolean) => void };
+    overlay.setLayerVisible = on => { shown = on; };
+    const gelon = el('gelon', 'character', { location: 'isle' });
+    world([isle, land, ...markers(), gelon, el('sword', 'object', { location: 'isle' })]);
+    press(row('gelon'), 'contextmenu');
+    setLayerHidden(entry, 'zones', true); draw();
+    expect([standing(), ghosts()]).toEqual([[], []]);
+    setLayerHidden(entry, 'zones', false); entry.afterLabels?.();
+    expect(standing()).toEqual(['gelon']);
+  });
+  it('about the middle of a line, and about the name lettered there, never over it', () => {
+    const line = el('land', 'zone', { shape: 'line' });
+    world([isle, line, ...markers([[10, 200], [20, 200], [390, 200]]), el('gelon', 'character', { location: 'isle' })]);
+    expect(Math.round(point().x)).toBe(205);
+    const label = document.createElement('div');
+    const name = label.appendChild(document.createElement('span'));
+    name.getBoundingClientRect = () => rect(165, 190, 80, 20);
+    (entry.zoneOverlay as unknown as { getLabelElement: () => HTMLElement; getZoneIds: () => string[] }).getLabelElement = () => label;
+    (entry.zoneOverlay as unknown as { getZoneIds: () => string[] }).getZoneIds = () => ['land'];
+    const three = ['gelon', 'hieron', 'theron'].map(id => el(id, 'character', { location: 'isle' }));
+    world([isle, line, ...markers([[10, 200], [20, 200], [390, 200]]), ...three]);
+    expect(standing()).toHaveLength(3);
+    const top = 200 + parseFloat(row('gelon').parentElement!.style.top);
+    expect(top >= 210 || top + 60 <= 190).toBe(true);
+  });
+  it('though the Location has a Pin that cannot be drawn', () => {
+    world([isle, land, ...markers(), pin('p', 'isle', Number.NaN, 3), el('gelon', 'character', { location: 'isle' })]);
     expect(standing()).toEqual(['gelon']);
   });
   it('is not drawn before the map\'s Pins are', () => {

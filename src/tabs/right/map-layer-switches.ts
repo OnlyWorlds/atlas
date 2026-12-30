@@ -12,6 +12,7 @@
 import { worldIsViewOnly } from '../../core/view-only';
 import { scheduleLabelDensity } from './map-label-density';
 import type { MapTabCacheEntry } from './map-tab-cache';
+import { standWithZones } from './standing-pins';
 
 type Layer = 'pins' | 'zones';
 /** `sign`: what the eye shows, small and filled over its corner; round 0,0, one unit a pixel. */
@@ -69,6 +70,7 @@ export function setLayerHidden(entry: MapTabCacheEntry, layer: Layer, hidden: bo
   else {
     entry.zoneOverlay?.setLayerVisible(!hidden);
     entry.container.classList.toggle('atlas-map-zones-hidden', hidden);
+    standWithZones(entry); // a change while they were hidden took whoever stands in one away
   }
   say(btn, layer, hidden);
   drawHiddenLine(entry);
