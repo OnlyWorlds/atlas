@@ -11,13 +11,15 @@
  * back only at the end, so that a colleague's text is met in the file first. The last two are judged once it is quiet.
  * And, since a choice takes two steps to come, twice more from a scene where one stands.
  * Longer ones, seven steps from a fixed seed, reach what three can't: a "Retry now" that has stood since long before.
+ * They have two steps more: a save that reaches the file and is answered with an error all the same, and the story
+ * changed by another road of Atlas (links over many narratives) while the scene is left.
  * At its end what is offered is pressed, and the folder must hold the editor's text: no state is a dead end.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Editor } from '@tiptap/core';
 import { setActiveStore } from '../../src/core/active-store';
 import { writingHash } from '../../src/core/router';
-import { forgetRecordsForTests } from '../../src/core/scene-record';
+import { forgetRecordsForTests, writeStoryOver } from '../../src/core/scene-record';
 import { patchSlice } from '../../src/core/state';
 import { defaultRegistry, type WorldRegistryEntry } from '../../src/core/types';
 import { mountWritingWorkspace, resetWritingWorkspaceMemory } from '../../src/middle/writing-workspace';
@@ -29,7 +31,8 @@ const S = '0192a000-0000-7000-8000-000000000e01';
 const WAIT = 200;
 const LONG = Number(process.env.SCENE_WALKS ?? 100);
 const STEPS = ['theirs arrives', 'a save is refused', 'a letter', 'a letter taken back', 'Save mine', 'Keep theirs', 'left and returned'] as const;
-type Step = typeof STEPS[number];
+const MORE = [...STEPS, 'a save lands and says it failed', 'left, linked from beside and returned'] as const;
+type Step = typeof MORE[number];
 const WAYS = { paused: '', fast: ', as fast as hands go', unlisted: ', the list read back late', 'choice, paused': ', from a choice', 'choice, fast': ', from a choice, as fast as hands go' };
 type Way = keyof typeof WAYS;
 
@@ -66,14 +69,20 @@ async function walk(steps: readonly Step[], way: Way): Promise<string | null> {
   const list = async () => patchSlice('data', { elements: await folder.listElements(), loading: false } as never);
   const held = async () => String((await folder.getElement(S))!.story);
   let refuse = false;
+  let lie = false;
   let retry: (() => void) | null = null;
   const real = folder.updateElementWith.bind(folder);
-  folder.updateElementWith = (id, m) => real(id, now => {
-    const patch = m(now);
-    if (patch && refuse) { refuse = false; throw new Error('disk full'); }
-    if (patch) retry = null;
-    return patch;
-  });
+  folder.updateElementWith = async (id, m) => {
+    let lied = false;
+    const now = await real(id, was => {
+      const patch = m(was);
+      if (patch && refuse) { refuse = false; throw new Error('disk full'); }
+      if (patch) { retry = null; lied = lie; lie = false; }
+      return patch;
+    });
+    if (lied) throw new Error('the disk went away');
+    return now;
+  };
   vi.spyOn(toastManager, 'info').mockImplementation(() => {});
   vi.spyOn(toastManager, 'show').mockImplementation((_m, _k, _ms, o) => { retry = (o?.actions?.find(a => /again|retry/i.test(a.label))?.run as () => void) ?? retry; });
   setActiveStore(folder as never);
@@ -103,6 +112,7 @@ async function walk(steps: readonly Step[], way: Way): Promise<string | null> {
       await folder.updateElement(S, { story: theirs } as never);
       if (listed) await list();
     } else if (step === 'a save is refused') refuse = true;
+    else if (step === 'a save lands and says it failed') lie = true;
     else if (step === 'a letter') {
       if (stood === theirs) theirs = null; // written on, by a person who sees it
       before.push({ text: stood, mine });
@@ -129,6 +139,15 @@ async function walk(steps: readonly Step[], way: Way): Promise<string | null> {
       unmount();
       document.body.innerHTML = '';
       await pass(fast ? 1 : 300);
+      if (step !== 'left and returned') {
+        [refuse, lie] = [false, false];
+        const text = await held();
+        const linked = `${text} Linked ${++n}.`;
+        await writeStoryOver(folder, W, S, [text], { story: linked });
+        // Mine in the file goes on in it; beside one that waits, it is a text to be asked about, whoever wrote it.
+        if (mine === text) mine = linked; else theirs = linked;
+        await list();
+      }
       unmount = mount();
       given = [];
       before = [];
@@ -166,7 +185,7 @@ async function walk(steps: readonly Step[], way: Way): Promise<string | null> {
     await list();
     await pass(WAIT * 4);
     wrong = await judge();
-    refuse = false;
+    [refuse, lie] = [false, false];
     // There is always something to press, and it does what it says.
     if (!wrong) {
       for (let i = 0; i < 3 && (press('theirs-mine') || retry); i++) {
@@ -200,7 +219,7 @@ describe('longer ones', () => {
   for (const way of Object.keys(WAYS) as Way[]) {
     it(`seven steps${WAYS[way]}`, async () => {
       let seed = 12345;
-      const next = (): Step => { seed = (seed * 1103515245 + 12345) % 2147483648; return STEPS[Math.floor(seed / 65536) % STEPS.length]; };
+      const next = (): Step => { seed = (seed * 1103515245 + 12345) % 2147483648; return MORE[Math.floor(seed / 65536) % MORE.length]; };
       const wrong: string[] = [];
       for (let i = 0; i < LONG; i++) {
         const w = await walk(Array.from({ length: 7 }, next), way);

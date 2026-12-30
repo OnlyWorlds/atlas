@@ -130,10 +130,11 @@ export async function putStory(folder: FolderStore, rec: SceneRecord, story: str
       ran = true;
       if (!isShown(rec, now.story) && !isOwn(rec, now.story) && !sameText(now.story, story)) { theirs = now; return null; }
       rec.handed.push(story);
+      // Mine from here on: a write can reach the file and still be answered with an error.
+      rec.own = story;
       return patch;
     });
     if (!ran) await folder.updateElement(rec.id, patch);
-    if (!theirs) rec.own = story;
     return theirs;
   } finally {
     rec.running--;
@@ -142,10 +143,30 @@ export async function putStory(folder: FolderStore, rec: SceneRecord, story: str
   }
 }
 
-/** A story another road of this session has just written, where the room has been on the scene. */
-export function noteOwnStory(worldId: string | undefined, id: string, story: unknown): void {
-  const rec = worldId === undefined ? undefined : records.get(keyOf(worldId, id));
-  if (rec) rec.own = typeof story === 'string' ? story : '';
+/**
+ * The other roads that write a story (a Narrative's own page, links over many narratives): inside the element's lock,
+ * and only over one of the texts the new one was made `from`, or this session's own. False where another stands there,
+ * and nothing is written.
+ *
+ * What is written is this session's own only where the text it was made from was, and no text of mine waits or is on
+ * its way: a link put into somebody else's text leaves it theirs, and what waits still asks. One that waited and was in
+ * the file after all goes on in what is written.
+ */
+export async function writeStoryOver(folder: FolderStore, worldId: string, id: string, from: readonly unknown[], patch: Partial<Element>): Promise<boolean> {
+  const rec = records.get(keyOf(worldId, id));
+  let may: boolean | null = null;
+  await folder.updateElementWith(id, now => {
+    may = from.some(t => sameText(now.story, t)) || sameText(now.story, patch.story) || (!!rec && isOwn(rec, now.story));
+    if (may && rec) {
+      const mine = isOwn(rec, now.story) || isShown(rec, now.story);
+      if (rec.mine && sameText(now.story, rec.mine.markdown)) dropMine(rec);
+      if (mine && !rec.mine && rec.running === 0) rec.own = typeof patch.story === 'string' ? patch.story : '';
+    }
+    return may ? patch : null;
+  });
+  // Gone, or not to be written: the store's own refusal.
+  if (may === null) await folder.updateElement(id, patch);
+  return may !== false;
 }
 
 /** The texts of mine that wait in a world, by scene. */

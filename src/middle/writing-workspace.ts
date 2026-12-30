@@ -877,7 +877,11 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
       if (latestSave.get(rec.id) === seq) noteSaved(at);
     } catch (err) {
       // Kept until a save lands: a scene left, a page closed, the next opening saves it.
-      if (latestSave.get(rec.id) === seq && rec.read !== snap.markdown) keepMine(rec, snap);
+      if (latestSave.get(rec.id) === seq && rec.read !== snap.markdown) {
+        keepMine(rec, snap);
+        // It may have reached the file all the same, so letters taken back are a text to write, not one that stands.
+        rec.read = null;
+      }
       if (at === opening && at.saved) { at.saved = false; wordCount.updateSaved(); }
       if (import.meta.env.VITE_ATLAS_SHELL) persistFailure = { n: persistFailure.n + 1, err };
       console.error('[writing-workspace] save failed', err);
@@ -905,7 +909,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
         if (was) viewModeByNarrative.set(rec.id, was); else viewModeByNarrative.delete(rec.id);
         heldModes.delete(rec.id);
       }
-      if (rec.given.length > 0) { rec.given = []; storeRecord(rec); }
+      if (rec.given.length > 0 && !viewOnly) { rec.given = []; storeRecord(rec); }
       sayLeft(at);
     }, LEFT_MS);
   }
@@ -1009,9 +1013,12 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     const rec = sceneRecord(getState().active!.worldId, id);
     rec.open++;
     try {
-      await flushPendingSave();
-      await rec.settled;
-      if (closed || wanted !== mine) return;
+      // Letters typed in the scene still on screen while its save runs are saved with it, before it goes.
+      do {
+        await flushPendingSave();
+        await rec.settled;
+        if (closed || wanted !== mine) return;
+      } while (pendingSnapshot !== null);
       wanted = null;
       const el = getActiveNarrative();
       if (el?.id === rec.id) mountForNarrative(el); else render();

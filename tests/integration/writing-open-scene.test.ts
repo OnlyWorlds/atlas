@@ -752,6 +752,112 @@ describe('two texts, and what else can happen to the scene', () => {
     expect([await inFolder(), saved()]).toEqual(['The ferry left. New words.', 'Saved']);
   });
 
+  it('a text of theirs linked from beside while mine waits is still theirs: opened again, I choose', async () => {
+    const M = '0192a000-0000-7000-8000-000000000f0b';
+    await folder.createElementVerbatim('character' as never, { id: M, type: 'character', name: 'Marit' } as never);
+    await both('Marit never left.');
+    // Opened with the choice once already: what is shown then is theirs, and mine is no nearer to being saved.
+    for (const round of ['left once', 'left twice']) {
+      unmount();
+      await pass(300);
+      if (round === 'left twice') {
+        expect((await bulkLinkNarratives([S], 'link')).count).toBe(1);
+        await persistFieldPatch((await folder.getElement(S))!, 'story', `${await inFolder()} Touched.`);
+      }
+      await again();
+      await pause();
+      expect([editor().getText(), block() !== null], round).toEqual(['The ferry left. Late.', true]);
+    }
+    expect(await inFolder()).toBe(`[Marit](ow://character/${M}) never left. Touched.`);
+  });
+
+  it('letters typed while the next scene waits for a slow save are saved with the scene they were typed in', async () => {
+    await folder.createElementVerbatim('narrative' as never, { id: T, type: 'narrative', name: 'The far shore', story: 'Fog.' } as never);
+    await list();
+    const real = folder.updateElementWith.bind(folder);
+    vi.spyOn(folder, 'updateElementWith').mockImplementation(async (id, m) => { await new Promise(r => setTimeout(r, 300)); return real(id, m); });
+    type(' Late.');
+    window.location.hash = writingHash(W, T);
+    await pass(100);
+    type(' On.');
+    await pass(100);
+    type(' And on.');
+    // The first letter there comes as soon as the scene does.
+    for (let i = 0; i < 400 && editor().getText() !== 'Fog.'; i++) await pass(5);
+    expect(editor().getText()).toBe('Fog.');
+    type(' Rain.');
+    await pass(2000);
+    expect([await inFolder(), (await folder.getElement(T))!.story]).toEqual(['The ferry left. Late. On. And on.', 'Fog. Rain.']);
+  });
+
+  it('a save that reached the file and then failed is my own text: the next letter is saved, and one taken back too', async () => {
+    const real = folder.updateElementWith.bind(folder);
+    const late = (): void => { vi.spyOn(folder, 'updateElementWith').mockImplementationOnce(async (id, m) => { await real(id, m); throw new Error('the disk went away'); }); };
+    late();
+    type(' Late.');
+    await pause();
+    expect(await inFolder()).toBe('The ferry left. Late.');
+    type(' On.');
+    await pause();
+    expect([await inFolder(), block()]).toEqual(['The ferry left. Late. On.', null]);
+    late();
+    type(' Then.');
+    await pause();
+    editor().commands.setContent('The ferry left. Late. On.', { emitUpdate: true });
+    await pause();
+    await list();
+    await pass(20);
+    expect([await inFolder(), editor().getText(), block()]).toEqual(['The ferry left. Late. On.', 'The ferry left. Late. On.', null]);
+  });
+
+  it('a text that waits but was in the file after all is gone on with on the Narrative\'s own page: nothing is asked', async () => {
+    const real = folder.updateElementWith.bind(folder);
+    const lies = vi.spyOn(folder, 'updateElementWith').mockImplementation(async (id, m) => { await real(id, m); throw new Error('the disk went away'); });
+    type(' Late.');
+    unmount();
+    await pass(300);
+    lies.mockRestore();
+    expect([await inFolder(), waitingFor(W, S)!.markdown]).toEqual(['The ferry left. Late.', 'The ferry left. Late.']);
+    await persistFieldPatch((await folder.getElement(S))!, 'story', 'The ferry left. Late, as ever.');
+    await again();
+    await pause();
+    expect([await inFolder(), editor().getText(), block(), waitingFor(W, S)]).toEqual(['The ferry left. Late, as ever.', 'The ferry left. Late, as ever.', null, null]);
+  });
+
+  it('Retry now pressed after Keep theirs writes nothing over them', async () => {
+    const refuse = vi.spyOn(folder, 'updateElementWith').mockRejectedValue(new Error('disk full'));
+    type(' Late.');
+    await pause();
+    refuse.mockRestore();
+    const retry = vi.mocked(toastManager.show).mock.calls.flatMap(c => c[3]?.actions ?? []).filter(a => /again|retry/i.test(a.label)).pop()!;
+    await folder.updateElement(S, { story: 'Theirs.' } as never);
+    await list();
+    await pass(20);
+    act('theirs-keep').click();
+    await pass(20);
+    void retry.run();
+    await pass(300);
+    expect([await inFolder(), editor().getText()]).toEqual(['Theirs.', 'Theirs.']);
+  });
+
+  it('a text given up is not taken from a world that is view-only by the time it is left', async () => {
+    await both();
+    act('theirs-keep').click();
+    await pass(20);
+    const kept = localStorage.getItem(keyOf(W, S))!;
+    unmount();
+    await pass(300);
+    localStorage.setItem(keyOf(W, S), kept);
+    forgetRecordsForTests();
+    patchSlice('registry', { ...defaultRegistry(), sync_debounce_ms: WAIT, worlds: [{ id: W, name: 'W', state: 'api-linked', api: { world_id: 's', api_key: 'k', read_only: true } } as unknown as WorldRegistryEntry] });
+    for (let i = 0; i < 2; i++) {
+      await again();
+      expect(quoteOfMine()).toBe('The ferry left. Late.');
+      unmount();
+      await pass(300);
+    }
+  });
+
   it('Retry now pressed when another world with the same scene is open writes nothing there', async () => {
     const refuse = vi.spyOn(folder, 'updateElementWith').mockRejectedValue(new Error('disk full'));
     type(' Late.');

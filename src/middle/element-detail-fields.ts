@@ -43,8 +43,7 @@ import { reportGesture } from '../ui/guide-note';
 import { unitLabelFor } from '../core/world-units';
 import { pickElement } from '../ui/element-picker-modal';
 import { escapeText, installRowKeydownActivation } from '../core/dom-utils';
-import { sameText } from '../core/same-text';
-import { isOwn, noteOwnStory, sceneRecord } from '../core/scene-record';
+import { writeStoryOver } from '../core/scene-record';
 import type { FolderStore } from '../store/folder-store';
 import { focusArrival, elementPageHeading } from '../ui/focus-arrival';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../sync/sync-attach';
@@ -817,22 +816,19 @@ export function openDrawnElementLink(link: HTMLElement, fromKey: boolean): void 
   if (fromKey) focusArrival(elementPageHeading(id));
 }
 
-/**
- * A Narrative's story from its page: written over the text the field was opened with or one this session wrote, never
- * over somebody else's (the writing room's rule, `core/scene-record.ts`). False where another stands there.
- */
+/** What each Narrative's page wrote last, or tried to since: a field saved twice from one drawing of the page meets its own text. */
+const lastStoryHere = new Map<string, unknown[]>();
+
+/** A Narrative's story from its page: over the text the field was opened with or its own, never over somebody else's. */
 async function writeStory(store: FolderStore, el: Element, was: unknown, patch: Partial<Element>): Promise<boolean> {
   const worldId = getState().active?.worldId ?? '';
-  let mayWrite: boolean | null = null;
-  await store.updateElementWith(el.id, now => {
-    mayWrite = sameText(now.story, was) || sameText(now.story, patch.story) || isOwn(sceneRecord(worldId, el.id), now.story);
-    return mayWrite ? patch : null;
-  });
-  // Gone, or not to be written: the store's own refusal.
-  if (mayWrite === null) await store.updateElement(el.id, patch);
-  if (mayWrite === false) return false;
-  noteOwnStory(worldId, el.id, patch.story);
-  return true;
+  const key = `${worldId}|${el.id}`;
+  const before = lastStoryHere.get(key) ?? [];
+  // Kept before the answer: a write can reach the file and still be answered with an error.
+  lastStoryHere.set(key, [...before, patch.story]);
+  const wrote = await writeStoryOver(store, worldId, el.id, [was, ...before], patch);
+  lastStoryHere.set(key, wrote ? [patch.story] : []);
+  return wrote;
 }
 
 export async function persistFieldPatch(el: Element, fieldName: string, nextValue: unknown): Promise<void> {

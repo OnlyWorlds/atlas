@@ -25,8 +25,7 @@ import { computeRelationPatch, linkTargetsIn } from './writing-workspace-derive'
 import { getLiveEditorOps, type LiveEditorOps } from './writing-live-editor-ops';
 import type { Element } from '../core/types';
 import type { FolderStore } from '../store/folder-store';
-import { sameText } from '../core/same-text';
-import { noteOwnStory } from '../core/scene-record';
+import { writeStoryOver } from '../core/scene-record';
 import type { JSONContent } from '@tiptap/core';
 import { serializeDocToMarkdown } from './writing-workspace-markdown';
 import { currentLore } from '../core/parlor-room';
@@ -77,12 +76,8 @@ export const leftWords = (left: number): string =>
 const readNow = (folder: FolderStore, id: string): Promise<Element | null> => folder.updateElementWith(id, () => null);
 
 /** Its story written in both halves, while its file still says what was read. */
-async function writeOver(folder: FolderStore, id: string, read: string, patch: Partial<Element>): Promise<boolean> {
-  let wrote = false;
-  await folder.updateElementWith(id, now => { wrote = sameText(now.story, read); return wrote ? patch : null; });
-  if (wrote) noteOwnStory(getState().active?.worldId, id, patch.story);
-  return wrote;
-}
+const writeOver = (folder: FolderStore, id: string, read: string, patch: Partial<Element>): Promise<boolean> =>
+  writeStoryOver(folder, getState().active?.worldId ?? '', id, [read], patch);
 
 /**
  * `only` (#24, "Named in the text" under Potentials): link that one element's
