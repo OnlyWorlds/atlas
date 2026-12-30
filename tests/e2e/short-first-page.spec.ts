@@ -1,6 +1,6 @@
 /**
  * The fourth element of a small world (1.149.0): made through New, its page opens with Description to write in
- * and how it belongs to tick, and every field one press away. What is typed is saved by leaving the box, also
+ * and how it belongs to tick, and every field one press away. What is typed is saved at a pause and by leaving the box, also
  * when the next press is a tick, the name or another element, and the page says so without moving; a text another
  * hand wrote meanwhile is shown and never written over by itself; every write is read from the file itself. A page with more
  * in it, and one where somebody chose what empty fields do, are as they were.
@@ -146,7 +146,7 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
     await box(page).click();
     await page.keyboard.type('Her brother.');
     await page.locator('.atlas-detail-meta').click();
-    await expect(saved).toHaveText('Saved');
+    await expect(saved).toHaveText('Saved in this browser');
     expect(await at()).toEqual(before);
     const [word, label] = [(await saved.boundingBox())!, (await page.getByText('Description', { exact: true }).boundingBox())!];
     // On a phone beside the label, on a wide page under it, over nothing.
@@ -175,9 +175,55 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
     await page.evaluate(j => { location.hash = location.hash.replace(/element\/.*/, `element/${j}`); }, joren);
     await expect(box(page)).toHaveValue('Her brother. He left.');
     await theirs.getByRole('button', { name: 'Save mine' }).click();
-    await expect(saved).toHaveText('Saved');
+    await expect(saved).toHaveText('Saved in this browser');
     await expect(theirs).toBeEmpty();
     expect((await file(page, joren)).description).toBe('Her brother. He left.');
+  });
+}
+
+for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone', width: 390, height: 844 }]) {
+  test(`a pause saves with the caret still in the box, and moves nothing: typing, the caret, the scroll and Ctrl+Z go on, ${size.name}`, async ({ page }) => {
+    await worldOfThree(page);
+    const joren = await makeNew(page, 'Joren Oske');
+    await page.setViewportSize({ width: size.width, height: size.height });
+    const saved = page.locator('[data-role="short-saved"]');
+    const node = await box(page).elementHandle();
+    await box(page).click();
+    const long = 'Her brother, who left.\n'.repeat(9);
+    await box(page).fill(long);
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type('He owes the harbour a favour.');
+    // The caret in the middle of what is there, the box scrolled to it.
+    await box(page).evaluate(e => { const t = e as HTMLTextAreaElement; t.setSelectionRange(30, 34); t.scrollTop = 20; });
+    const at = () => box(page).evaluate(e => {
+      const t = e as HTMLTextAreaElement;
+      const r = t.getBoundingClientRect();
+      return { caret: [t.selectionStart, t.selectionEnd], inner: t.scrollTop, box: [r.x, r.y, r.width, r.height], page: document.querySelector('.atlas-middle-body')!.scrollTop, focus: document.activeElement === t };
+    });
+    const before = await at();
+    await expect(saved).toHaveText('Saved in this browser');
+    expect((await file(page, joren)).description).toBe(`${long}He owes the harbour a favour.`);
+    expect(await at()).toEqual(before);
+    expect(await box(page).evaluate((e, was) => e === was, node)).toBe(true);
+    // On the label's line, whole, over nothing.
+    const [word, label, view] = [(await saved.boundingBox())!, (await page.getByText('Description', { exact: true }).boundingBox())!, page.viewportSize()!];
+    expect(word.x + word.width).toBeLessThanOrEqual(view.width);
+    if (size.name === 'phone') expect(Math.abs(word.y + word.height - label.y - label.height)).toBeLessThan(6);
+
+    // Ctrl+Z takes back what was typed before the save too, and the next pause writes that.
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type(' Or two.');
+    await expect(saved).toHaveText('');
+    await expect(saved).toHaveText('Saved in this browser');
+    for (let i = 0; i < 40 && (await box(page).inputValue()) !== long; i++) await page.keyboard.press('Control+z');
+    expect(await box(page).inputValue()).toBe(long);
+    await expect(saved).toHaveText('Saved in this browser');
+    expect((await file(page, joren)).description).toBe(long);
+    // Escape takes back only what was typed since.
+    await page.keyboard.type('x');
+    await page.keyboard.press('Escape');
+    await expect(box(page)).toHaveValue(long);
+    await expect(heading(page)).toHaveText('Joren Oske');
   });
 }
 

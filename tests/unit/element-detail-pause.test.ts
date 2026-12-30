@@ -94,7 +94,7 @@ describe('a save at a pause', () => {
     el.setSelectionRange(3, 5);
     const set = vi.spyOn(HTMLTextAreaElement.prototype, 'value', 'set');
     await pass(200);
-    expect([await disk(), inList(), savedWord()]).toEqual(['Her brother', 'Her brother', 'Saved in its folder']);
+    expect([await disk(), savedWord()]).toEqual(['Her brother', 'Saved in its folder']);
     expect(box()).toBe(el);
     expect(document.activeElement).toBe(el);
     expect([el.selectionStart, el.selectionEnd]).toEqual([3, 5]);
@@ -219,7 +219,7 @@ describe('a save at a pause', () => {
     expect([await disk(), push.mock.calls.length, list.mock.calls.length]).toEqual(['One, two', 0, 0]);
     box().blur();
     await settle();
-    expect([push.mock.calls.length, list.mock.calls.length]).toEqual([1, 1]);
+    expect([inList(), push.mock.calls.length, list.mock.calls.length]).toEqual(['One, two', 1, 1]);
     // Left again with nothing written since: nothing to send.
     box().focus();
     box().blur();
@@ -296,6 +296,8 @@ describe('a save at a pause', () => {
     watchPresses();
     typeIn('One');
     await pause();
+    // A sync round, or another element's save, reads the list back meanwhile.
+    patchSlice('data', { elements: await store.listElements() } as never);
     typeIn('One, two');
     const name = q('[data-role="element-name"]')!;
     name.dispatchEvent(new Event('pointerdown', { bubbles: true }));
