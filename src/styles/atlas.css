@@ -9754,6 +9754,7 @@ svg .atlas-zone-ink.atlas-zone-hovered {
 }
 
 /* What the room says of the text itself (1.152.1), between its bar and the prose, in the prose's column. */
+.atlas-writing-notices { flex-shrink: 0; }
 .atlas-writing-notice {
   flex-shrink: 0;
   box-sizing: border-box;

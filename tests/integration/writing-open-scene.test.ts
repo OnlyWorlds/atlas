@@ -4,12 +4,14 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Editor } from '@tiptap/core';
-import { patchSlice } from '../../src/core/state';
+import { getState, patchSlice } from '../../src/core/state';
 import { setActiveStore } from '../../src/core/active-store';
 import { defaultRegistry, type WorldRegistryEntry } from '../../src/core/types';
 import { ATLAS_LOCAL_ONLY_FIELDS } from '../../src/core/constants';
 import { writingHash } from '../../src/core/router';
-import { keepWaiting, waitingFor } from '../../src/core/waiting-text';
+import { forgetRecordsForTests, remapRecords } from '../../src/core/scene-record';
+import { persistFieldPatch } from '../../src/middle/element-detail-fields';
+import { bulkLinkNarratives } from '../../src/middle/writing-bulk-link';
 import { mountWritingWorkspace, resetWritingWorkspaceMemory } from '../../src/middle/writing-workspace';
 import { toastManager } from '../../src/ui/toast-manager';
 import { SyncEngine } from '../../src/sync/sync-engine';
@@ -43,6 +45,7 @@ async function pulled(story: string, listed = true): Promise<void> {
 beforeEach(async () => {
   vi.useFakeTimers();
   localStorage.clear();
+  forgetRecordsForTests();
   const clock = new MonotonicClock('2026-01-01T00:00:00.000Z');
   folder = new MockFolderStore();
   folder.setClock(clock.next);
@@ -77,6 +80,12 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
+/** My text as this browser keeps it. */
+const keyOf = (w: string, id: string) => `atlas_scene_waits_${w}:${id}`;
+const waitingFor = (w: string, id: string): { markdown: string; json: unknown } | null => {
+  const kept = JSON.parse(localStorage.getItem(keyOf(w, id)) ?? 'null') as { markdown?: string; json: unknown } | null;
+  return typeof kept?.markdown === 'string' ? { markdown: kept.markdown, json: kept.json } : null;
+};
 const notice = () => document.querySelector('[data-role="writing-notice"]')?.textContent ?? null;
 const LINE = 'This scene was changed elsewhere. You see the new text.';
 
@@ -282,7 +291,7 @@ describe('the choice, with something unsaved', () => {
     await pause();
     expect(block()!.firstElementChild!.textContent).toBe('Somebody changed this scene meanwhile. Yours is not saved yet.');
     expect([...block()!.querySelectorAll('button')].map(b => b.textContent)).toEqual(['See theirs', 'Keep theirs', 'Save mine']);
-    expect(block()!.nextElementSibling!.className).toBe('atlas-writing-workspace-body');
+    expect(block()!.parentElement!.nextElementSibling!.className).toBe('atlas-writing-workspace-body');
     expect([document.querySelector('.ProseMirror') === dom, editor().isFocused, editor().state.selection.from, saved()]).toEqual([true, true, 6, '']);
     const theirs = block()!.querySelector<HTMLElement>('.atlas-writing-notice-text')!;
     expect(theirs.hidden).toBe(true);
@@ -406,6 +415,7 @@ describe('the choice, with something unsaved', () => {
     await pause();
     expect([await inFolder(), mine() !== null, saved()]).toEqual(['The ferry sank. Then.', true, 'Saved']);
     await go(T);
+    await pass(250);
     await go(S);
     expect(mine()).toBeNull();
   });
@@ -428,9 +438,11 @@ describe('the choice, with something unsaved', () => {
       if (how.startsWith('nothing')) {
         // As a kill leaves it: only what was kept at the last pause.
         await pause();
-        const kept = JSON.stringify(waitingFor(W, S));
+        const kept = localStorage.getItem(keyOf(W, S))!;
         unmount();
-        localStorage.setItem(`atlas_scene_waits_${W}:${S}`, kept);
+        await pass(250);
+        localStorage.setItem(keyOf(W, S), kept);
+        forgetRecordsForTests();
       } else if (how === 'the page put away') { window.dispatchEvent(new Event('pagehide')); expect(waitingFor(W, S)!.markdown).toBe('The ferry left. Late. On.'); unmount(); }
       else if (how === 'another scene') await go(T);
       else { window.location.hash = `#/w/${W}`; unmount(); }
@@ -491,33 +503,316 @@ describe('the choice, with something unsaved', () => {
     set.mockRestore();
   });
 
-  it('it goes with the scene, and is offered to be copied then', async () => {
+  it('a scene out of the list keeps its text, and offers it to be copied: the list doesn\'t say why', async () => {
     await both();
+    const scene = (await folder.getElement(S))!;
     await folder.deleteElement(S);
     await list();
     await pass(250);
-    expect([said, waitingFor(W, S)]).toEqual([['What you typed for The crossing can\'t be saved: it is not in this world any more.'], null]);
-    // One of a scene deleted while the room was closed goes as the room opens.
-    keepWaiting(W, S, { markdown: 'x', json: { type: 'doc' } });
-    keepWaiting('w-elsewhere', S, { markdown: 'x', json: { type: 'doc' } });
-    unmount();
-    window.location.hash = writingHash(W, T);
-    unmount = mountWritingWorkspace(document.body.appendChild(document.createElement('div')));
-    expect([waitingFor(W, S), waitingFor('w-elsewhere', S)!.markdown]).toEqual([null, 'x']);
+    expect([said, waitingFor(W, S)!.markdown]).toEqual([['The crossing is not in this world just now. Your text of it is kept in this browser.'], 'The ferry left. Late.']);
+    // Another scene opened meanwhile sweeps nothing, and the text stands there again with its scene.
+    await go(T);
+    await folder.createElementVerbatim('narrative' as never, scene as never);
+    await list();
+    await go(S);
+    expect([editor().getText(), block() !== null]).toEqual(['The ferry left. Late.', true]);
   });
 
   it('a kept text that is damaged, foreign or the scene\'s own by now is no choice', async () => {
     const key = `atlas_scene_waits_${W}:${T}`;
     for (const raw of ['{', '[]', '"x"', '{"markdown":4}', JSON.stringify({ markdown: 'Fog.\n', json: null, at: '' })]) {
       localStorage.setItem(key, raw);
+      forgetRecordsForTests();
       await go(T);
       expect([editor().getText(), block()], raw).toEqual(['Fog.', null]);
       await go(S);
     }
     // A rich copy that doesn't say the words: the words are shown.
     localStorage.setItem(key, JSON.stringify({ markdown: 'Rain <img src=x onerror=1>', json: { type: 'doc', content: [{ type: 'nonsense' }] }, at: '' }));
+    forgetRecordsForTests();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await go(T);
     expect([editor().getText().startsWith('Rain'), block() !== null, document.querySelector('.ProseMirror img[onerror]')]).toEqual([true, true, null]);
+  });
+});
+
+describe('two texts, and what else can happen to the scene', () => {
+  const N = '0192a000-0000-7000-8000-000000000f03';
+  let said: string[];
+  const again = async (): Promise<void> => { document.body.innerHTML = ''; unmount = mountWritingWorkspace(document.body.appendChild(document.createElement('div'))); await pass(20); };
+  /** The scene becomes a Chapter with a part, whose page opens compiled. */
+  const asChapter = async (): Promise<void> => {
+    await folder.createElementVerbatim('narrative' as never, { id: T, type: 'narrative', name: 'The far shore', supertype: 'Scene', story: 'Fog.', parent_narrative: S } as never);
+    await of('Chapter');
+  };
+  const of = async (supertype: string): Promise<void> => {
+    client.__server_mutate('narrative', S, { supertype });
+    await engine.pullNow();
+    await list();
+    await pass(20);
+  };
+  const view = (mode: string) => document.querySelector<HTMLButtonElement>(`[data-mode="${mode}"]`)!;
+  const compiled = () => document.querySelector('.atlas-writing-compiled');
+  const quoteOfMine = () => mine()?.querySelector('.atlas-writing-notice-text')?.textContent ?? null;
+  beforeEach(() => {
+    said = [];
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(toastManager, 'show').mockImplementation(m => { said.push(m); });
+    vi.spyOn(toastManager, 'info').mockImplementation(m => { said.push(m); });
+  });
+
+  it('a newer version after Keep theirs is shown, and my text still stands to be copied', async () => {
+    await both();
+    act('theirs-keep').click();
+    await pass(20);
+    await pulled('The ferry sank.');
+    await pass(20);
+    expect([editor().getText(), quoteOfMine()]).toEqual(['The ferry sank.', 'The ferry left. Late.']);
+    // Written on since: the choice comes, and what was given up stands under it. Given up once more, both stand.
+    await pulled('The ferry rose.', false);
+    type(' Then.');
+    await pause();
+    expect([block() !== null, block()!.nextElementSibling === mine(), quoteOfMine()]).toEqual([true, true, 'The ferry left. Late.']);
+    act('theirs-keep').click();
+    await pass(20);
+    expect([editor().getText(), quoteOfMine()]).toEqual(['The ferry rose.', 'The ferry sank. Then.\n\n* * *\n\nThe ferry left. Late.']);
+  });
+
+  it('a Chapter in the editor for its waiting text stays there after Keep theirs, and is compiled again once left', async () => {
+    await asChapter();
+    unmount();
+    await again();
+    view('this-level').click();
+    await pass(20);
+    await both();
+    unmount();
+    await pass(300);
+    resetWritingWorkspaceMemory();
+    await again();
+    expect([editor().getText(), block() !== null]).toEqual(['The ferry left. Late.', true]);
+    act('theirs-keep').click();
+    await pass(20);
+    expect([compiled(), editor().getText(), quoteOfMine()]).toEqual([null, 'The ferry never left.', 'The ferry left. Late.']);
+    said = [];
+    view('compiled').click();
+    await pass(20);
+    expect([compiled(), quoteOfMine(), said.length]).toEqual([null, 'The ferry left. Late.', 1]);
+    unmount();
+    await pass(300);
+    await again();
+    expect(compiled()).not.toBeNull();
+  });
+
+  it('and after Save mine too, a newer text from elsewhere included', async () => {
+    await asChapter();
+    await both();
+    unmount();
+    await pass(300);
+    resetWritingWorkspaceMemory();
+    await again();
+    act('theirs-mine').click();
+    await pass(20);
+    await folder.updateElement(S, { story: 'The ferry sank.' } as never);
+    await list();
+    await pass(20);
+    expect([compiled(), editor().getText()]).toEqual([null, 'The ferry sank.']);
+  });
+
+  it('a text given up is there to be copied once more after the tab was killed, in the editor', async () => {
+    await asChapter();
+    await both();
+    act('theirs-keep').click();
+    await pass(20);
+    const kept = localStorage.getItem(keyOf(W, S))!;
+    unmount();
+    await pass(300);
+    expect(localStorage.getItem(keyOf(W, S))).toBeNull();
+    localStorage.setItem(keyOf(W, S), kept);
+    forgetRecordsForTests();
+    resetWritingWorkspaceMemory();
+    await again();
+    expect([compiled(), editor().getText(), quoteOfMine()]).toEqual([null, 'The ferry never left.', 'The ferry left. Late.']);
+  });
+
+  for (const how of ['the choice stands', 'it comes while the dialog stands open'] as const) {
+    it(`a split of a text somebody else has changed makes nothing and keeps its dialog: ${how}`, async () => {
+      await of('Scene');
+      if (how === 'the choice stands') await both();
+      editor().commands.setTextSelection(5);
+      document.dispatchEvent(new CustomEvent('atlas:writing-split'));
+      await pass(5);
+      const name = document.querySelector<HTMLInputElement>('.atlas-modal-overlay input[name="new-name"]')!;
+      name.value = 'The second half';
+      if (how !== 'the choice stands') await pulled('The ferry never left.');
+      const before = (await folder.listElements()).length;
+      document.querySelector<HTMLButtonElement>('.atlas-modal-overlay [data-role="confirm"]')!.click();
+      await pass(50);
+      expect([await inFolder(), (await folder.listElements()).length, name.isConnected, name.value]).toEqual(['The ferry never left.', before, true, 'The second half']);
+      expect(document.querySelector('.atlas-modal-overlay [data-role="error"]')!.textContent).toBe('Somebody changed this scene meanwhile, so nothing was split. Close this and look at their text first.');
+    });
+  }
+
+  it('a split of a text nobody else has touched cuts it, letters typed just before included', async () => {
+    await of('Scene');
+    type(' Late.');
+    editor().commands.setTextSelection(10);
+    document.dispatchEvent(new CustomEvent('atlas:writing-split'));
+    await pass(5);
+    document.querySelector<HTMLButtonElement>('.atlas-modal-overlay [data-role="confirm"]')!.click();
+    await pass(1000);
+    expect((await folder.listElements()).map(e => String(e.story).trim()).sort()).toEqual(['The ferry', 'left. Late.']);
+    expect(block()).toBeNull();
+  });
+
+  it('a text come in while the split is being written is left whole, and the split says what is left to do', async () => {
+    await of('Scene');
+    editor().commands.setTextSelection(10);
+    document.dispatchEvent(new CustomEvent('atlas:writing-split'));
+    await pass(5);
+    const create = folder.createElement.bind(folder);
+    vi.spyOn(folder, 'createElement').mockImplementation(async (t, e) => { const made = await create(t, e); await folder.updateElement(S, { story: 'The ferry never left.' } as never); return made; });
+    document.querySelector<HTMLButtonElement>('.atlas-modal-overlay [data-role="confirm"]')!.click();
+    await pass(1000);
+    expect([await inFolder(), said]).toEqual(['The ferry never left.', ['The new narrative was created, but the moved text is still in the original too. Delete it there by hand.']]);
+  });
+
+  it('a view changed right after a letter opens the text that was saved then, and asks nothing about it', async () => {
+    await asChapter();
+    unmount();
+    await again();
+    view('this-level').click();
+    await pass(20);
+    const real = folder.updateElementWith.bind(folder);
+    vi.spyOn(folder, 'updateElementWith').mockImplementation(async (id, m) => { await new Promise(r => setTimeout(r, 100)); return real(id, m); });
+    type(' Late.');
+    view('compiled').click();
+    await pass(1000);
+    expect(compiled()!.textContent).toContain('The ferry left. Late.');
+    view('this-level').click();
+    await pass(1000);
+    expect([editor().getText(), notice()]).toEqual(['The ferry left. Late.', null]);
+    type(' On.');
+    await pass(1000);
+    expect([await inFolder(), block()]).toEqual(['The ferry left. Late. On.', null]);
+  });
+
+  it('a scene left and opened again while its own slow save is under way is no other text', async () => {
+    const real = folder.updateElementWith.bind(folder);
+    let q: Promise<unknown> = Promise.resolve();
+    vi.spyOn(folder, 'updateElementWith').mockImplementation((id, m) => { const r = q.then(() => new Promise(x => setTimeout(x, 500))).then(() => real(id, m)); q = r.catch(() => {}); return r; });
+    type(' Late.');
+    unmount();
+    await pass(60);
+    document.body.innerHTML = '';
+    unmount = mountWritingWorkspace(document.body.appendChild(document.createElement('div')));
+    await pass(3000);
+    expect([editor().getText(), block(), notice()]).toEqual(['The ferry left. Late.', null, null]);
+    type(' On.');
+    await pass(3000);
+    expect([await inFolder(), block(), notice()]).toEqual(['The ferry left. Late. On.', null, null]);
+  });
+
+  it('new ids take the waiting text with them, and nothing is said', async () => {
+    await both();
+    const scene = (await folder.getElement(S))!;
+    await folder.createElementVerbatim('narrative' as never, { ...scene, id: N } as never);
+    remapRecords(W, new Map([[S, N]]));
+    await folder.deleteElement(S);
+    window.location.hash = writingHash(W, N);
+    await list();
+    await pass(400);
+    expect([editor().getText(), block() !== null, said, waitingFor(W, S), waitingFor(W, N)!.markdown]).toEqual(['The ferry left. Late.', true, [], null, 'The ferry left. Late.']);
+  });
+
+  it('a world that is view-only now shows the waiting text with one thing to do: copy it', async () => {
+    await both();
+    unmount();
+    await pass(300);
+    patchSlice('registry', { ...defaultRegistry(), sync_debounce_ms: WAIT, worlds: [{ id: W, name: 'W', state: 'api-linked', api: { world_id: 's', api_key: 'k', read_only: true } } as unknown as WorldRegistryEntry] });
+    await again();
+    expect([editor().getText(), editor().isEditable, block(), quoteOfMine()]).toEqual(['The ferry never left.', false, null, 'The ferry left. Late.']);
+    expect([...mine()!.querySelectorAll('button')].map(b => b.dataset.action)).toEqual(['yours-see', 'mine-copy']);
+    // Left, it stays: the world may be written again.
+    unmount();
+    await pass(300);
+    expect(waitingFor(W, S)!.markdown).toBe('The ferry left. Late.');
+  });
+
+  it('Save mine refused, and the letters taken back: what is typed next is saved', async () => {
+    await both();
+    const refuse = vi.spyOn(folder, 'updateElementWith').mockRejectedValue(new Error('disk full'));
+    act('theirs-mine').click();
+    await pass(20);
+    refuse.mockRestore();
+    editor().commands.setContent('The ferry left.', { emitUpdate: true });
+    await pause();
+    await list();
+    type(' New words.');
+    await pause();
+    expect([await inFolder(), saved()]).toEqual(['The ferry left. New words.', 'Saved']);
+  });
+
+  it('Retry now pressed when another world with the same scene is open writes nothing there', async () => {
+    const refuse = vi.spyOn(folder, 'updateElementWith').mockRejectedValue(new Error('disk full'));
+    type(' Late.');
+    await pause();
+    unmount();
+    await pass(300);
+    refuse.mockRestore();
+    const retry = vi.mocked(toastManager.show).mock.calls.flatMap(c => c[3]?.actions ?? []).filter(a => /again|retry/i.test(a.label)).pop()!;
+    patchSlice('active', { worldId: 'w-copy', meta: { id: 'w-copy', name: 'A copy' } } as never);
+    void retry.run();
+    await pass(300);
+    expect([await inFolder(), waitingFor(W, S)!.markdown]).toEqual(['The ferry left.', 'The ferry left. Late.']);
+  });
+
+  it('while a name is typed one question waits for the hand, whatever the world does meanwhile', async () => {
+    const field = document.querySelector('.atlas-writing-workspace')!.appendChild(document.createElement('input'));
+    field.focus();
+    await pulled('The ferry never left.');
+    const read = vi.spyOn(folder, 'updateElementWith');
+    for (let i = 0; i < 20; i++) { patchSlice('ui', { ...getState().ui }); await pass(5); }
+    await pass(3000);
+    expect(read.mock.calls.length).toBeLessThanOrEqual(12);
+    field.remove();
+    await pass(400);
+    expect(editor().getText()).toBe('The ferry never left.');
+  });
+});
+
+describe('the other roads that write a story', () => {
+  /** Somebody else's text reaches the file between the reading of it and the write. */
+  const between = (story: string): void => {
+    const real = folder.updateElementWith.bind(folder);
+    let n = 0;
+    vi.spyOn(folder, 'updateElementWith').mockImplementation(async (id, m) => { if (++n === 2) await folder.updateElement(id, { story } as never); return real(id, m); });
+  };
+
+  for (const mode of ['link', 'unlink'] as const) {
+    it(`${mode} over many scenes leaves the one that changed under it, and counts it`, async () => {
+      const M = '0192a000-0000-7000-8000-000000000f0b';
+      await folder.createElementVerbatim('character' as never, { id: M, type: 'character', name: 'Marit' } as never);
+      await folder.createElementVerbatim('narrative' as never, { id: T, type: 'narrative', name: 'The far shore', story: mode === 'link' ? 'Marit came.' : `[Marit](ow://character/${M}) came.` } as never);
+      await list();
+      between('Marit went.');
+      expect(await bulkLinkNarratives([T], mode)).toEqual({ changed: 0, count: 0, left: 1 });
+      expect((await folder.getElement(T))!.story).toBe('Marit went.');
+    });
+  }
+
+  it('the story on a Narrative\'s own page is not written over another\'s, and what was typed can be copied', async () => {
+    const told = vi.spyOn(toastManager, 'show').mockImplementation(() => {});
+    const opened = (await folder.getElement(S))!;
+    await persistFieldPatch(opened, 'story', 'From its page.');
+    // The same field again, from the same opened element: the text there is this session's own.
+    await persistFieldPatch(opened, 'story', 'From its page, twice.');
+    expect([await inFolder(), told.mock.calls.length]).toEqual(['From its page, twice.', 0]);
+    // The scene that stands open beside it shows it, and calls it nobody else's.
+    await pass(20);
+    expect([editor().getText(), notice()]).toEqual(['From its page, twice.', null]);
+    await folder.updateElement(S, { story: 'Theirs.' } as never);
+    await persistFieldPatch(opened, 'story', 'Mine.');
+    expect(await inFolder()).toBe('Theirs.');
+    expect([told.mock.calls[0][0], told.mock.calls[0][3]!.actions!.map(a => a.label)]).toEqual(['Somebody changed this story meanwhile, so yours was not saved. You see their text.', ['Copy my text']]);
   });
 });

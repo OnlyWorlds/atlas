@@ -47,6 +47,8 @@ export function createProseContextMenu(deps: {
   root: HTMLElement;
   getEditorHandle: () => WorkspaceEditorHandle | null;
   getActiveNarrative: () => Element | null;
+  /** Why the open text can't be split now, asked at the press (`openSplitDialog`). */
+  whyNotSplit?: () => Promise<string | null>;
 }): ProseContextMenuController {
   const { root, getEditorHandle, getActiveNarrative } = deps;
 
@@ -61,7 +63,7 @@ export function createProseContextMenu(deps: {
     const worldId = getState().active?.worldId;
     // A split writes two narratives; a view-only world refuses both (conv. 149).
     if (!editor || !el || !worldId || worldIsViewOnly()) return;
-    openSplitDialog({ narrative: el, editor, worldId });
+    openSplitDialog({ narrative: el, editor, worldId, whyNot: deps.whyNotSplit });
   }
 
   /**

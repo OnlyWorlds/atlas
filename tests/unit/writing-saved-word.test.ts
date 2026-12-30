@@ -8,6 +8,7 @@ import { getState, patchSlice } from '../../src/core/state';
 import { setActiveStore } from '../../src/core/active-store';
 import { defaultRegistry, type Element, type WorldRegistryEntry } from '../../src/core/types';
 import { writingHash } from '../../src/core/router';
+import { forgetRecordsForTests } from '../../src/core/scene-record';
 import { mountWritingWorkspace, resetWritingWorkspaceMemory } from '../../src/middle/writing-workspace';
 import { toastManager } from '../../src/ui/toast-manager';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
@@ -44,6 +45,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   // A text that waits for a choice is kept there, and would stand in the next test's scene.
   localStorage.clear();
+  forgetRecordsForTests();
   store = new MockFolderStore();
   setActiveStore(store as never);
   slot = document.body.appendChild(document.createElement('div'));

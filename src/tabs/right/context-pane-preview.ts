@@ -34,7 +34,7 @@ import { narrativeKindOf } from '../../core/narrative-kind';
 import { findIncomingReferences } from '../../middle/element-detail-refs';
 import { foldBacklinks, markerFoldLabel } from '../../core/spatial-backlinks';
 import { findUnlinkedMentions, mentionsPhrase } from '../../core/unlinked-mentions';
-import { bulkLinkSpans } from '../../middle/writing-bulk-link';
+import { bulkLinkSpans, leftWords } from '../../middle/writing-bulk-link';
 import { getWritingLabels } from '../../middle/writing-helpers';
 import { toastManager } from '../../ui/toast-manager';
 import { showProblem } from '../../ui/problem-fixes';
@@ -236,10 +236,10 @@ function buildPreview(
     linkAll.addEventListener('click', () => {
       linkAll.disabled = true;
       const ids = mentions.narratives.map(n => n.id);
-      void bulkLinkSpans(ids, spans, { id: el.id, type: el.type }).then(({ changed, count }) => {
-        toastManager.info(count > 0
+      void bulkLinkSpans(ids, spans, { id: el.id, type: el.type }).then(({ changed, count, left }) => {
+        toastManager.info((count > 0
           ? `Linked ${count} mention${count === 1 ? '' : 's'} of ${nameOrUnnamed(el)} across ${changed} ${word}${changed === 1 ? '' : 's'}`
-          : 'Nothing to link');
+          : 'Nothing to link') + leftWords(left));
         // Rebuild from fresh state: the line is gone, the backlinks grew.
         const fresh = getState().data.elements.find(e => e.id === el.id) ?? el;
         card.replaceWith(buildPreview(fresh, subject, mode, onClose));
