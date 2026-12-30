@@ -184,6 +184,7 @@ test('in a larger world only who was put there while the map stood open; six and
   await expect(ghosts).toHaveCount(0);
   await page.locator('img[alt="Gela"]').click({ button: 'right' });
   await expect(ghosts).toHaveCount(1); // Theron; Gelon stands there already
+  await expect(page.locator('.atlas-ghost-pin-label')).toHaveCSS('display', 'flex'); // Leaflet's own block let a long name run over the next one
   await expect(stands(page, who.Gelon)).toBeVisible();
   await change(page, who.Theron, { location: null });
   await expect(ghosts).toHaveCount(0);

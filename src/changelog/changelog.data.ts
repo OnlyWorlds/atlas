@@ -69,7 +69,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'proposed-stand-with-the-word',
         title: 'Proposed Characters no longer stand on the map as if they were settled',
-        body: 'Somebody only proposed, whom no keeper has accepted yet, is left out until you ask. A right-click on the Location\'s Pin shows them with the word Proposed.',
+        body: 'Somebody only proposed, whom no keeper has accepted yet, is left out until you ask. A right-click on the Location\'s Pin shows them with the word Proposed. A long name under one of those faint Pins is now shortened, so it no longer runs over the next one.',
         tags: ['maps', 'fix'],
       },
       {

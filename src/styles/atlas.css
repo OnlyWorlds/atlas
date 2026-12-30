@@ -793,7 +793,8 @@ html {
 /* Ghost name label — rendered when candidate count is small (≤ 6). Sits
  * below the ghost icon, non-interactive (interactive: false on the marker).
  * Subtle pill chrome so the text reads on any image background. */
-.atlas-ghost-pin-label {
+/* Leaflet's own `display: block` is written after this sheet, hence the two classes. */
+.leaflet-marker-icon.atlas-ghost-pin-label {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -801,9 +802,10 @@ html {
 }
 
 /* Two lines: the name, and under it that it is only proposed. */
-.atlas-ghost-pin-label.is-proposed { flex-direction: column; justify-content: flex-start; gap: 1px; }
+.leaflet-marker-icon.atlas-ghost-pin-label.is-proposed { flex-direction: column; justify-content: flex-start; gap: 1px; }
 
 .atlas-ghost-pin-label>span {
+  flex: none;
   padding: 1px 6px;
   font-size: 10px;
   color: rgba(var(--atlas-ink-rgb), 0.95);
