@@ -16,6 +16,7 @@ import { mayChange } from './may-change';
 import { isMessage } from './message-parties';
 import { isStoryNarrative } from './narrative-kind';
 import { playKindOf, playNarrativeIds } from './records';
+import { plainTiesOf } from './plain-tie';
 import { offerable } from './strand';
 import { countedElements } from './strand-journey';
 import { belongQuestion, nameIn, tieGroup, tieViews, tieWords, type ThreeIds, type ThreeNames, type ThreeSlot, type TieKey, type TieView } from './strand-ties';
@@ -35,15 +36,23 @@ export const MOST_FOR_ONE = 2;
 /** Pages that carry sections of their own. */
 const OWN_SECTIONS: ReadonlySet<string> = new Set(['map', 'pin', 'zone', 'marker']);
 
-/** How many fields hold something, the name not counted: the standard's, the aliases and the person's own. */
-export function filledCount(el: Element): number {
-  const standard = sectionsFor(el.type).flatMap(s => s.fields).filter(f => f.name !== 'name' && isFieldFilled(el, f.name)).length;
+/** What one word wrote of two people (`core/plain-tie.ts`): their Relation's name says all four. */
+const TIE_FIELDS: ReadonlySet<string> = new Set(['supertype', 'subtype', 'actor', 'characters']);
+const NONE: ReadonlySet<string> = new Set();
+
+/** The fields a page's own title says, so a short page neither counts nor shows them: a plain tie's four. */
+export const saidByTitle = (el: Element, all: readonly Element[]): ReadonlySet<string> =>
+  (el.type === 'relation' && plainTiesOf(all).some(t => t.id === el.id) ? TIE_FIELDS : NONE);
+
+/** How many fields hold something, the name not counted: the standard's, the aliases and the person's own. `but`: not these. */
+export function filledCount(el: Element, but: ReadonlySet<string> = NONE): number {
+  const standard = sectionsFor(el.type).flatMap(s => s.fields).filter(f => f.name !== 'name' && !but.has(f.name) && isFieldFilled(el, f.name)).length;
   // An object another tool keeps under a key of its own is something too, though Atlas only shows it.
   const own = Object.entries(el).filter(([k, v]) => isCustomEditableField(k) && (isPopulatedCustomValue(v) || (typeof v === 'object' && v !== null && !Array.isArray(v)))).length;
   return standard + own;
 }
 
-export const hasLittle = (el: Element): boolean => filledCount(el) <= LITTLE;
+export const hasLittle = (el: Element, but?: ReadonlySet<string>): boolean => filledCount(el, but) <= LITTLE;
 
 /**
  * An element of the world itself. A message, a charter, a guide or a domain, a knowledge entry, a page and what a
@@ -172,6 +181,9 @@ export function belongNames(l: BelongLine, id: string, byId: ReadonlyMap<string,
 
 /** "How does Joren Oske belong? Tick all that fit." */
 export const belongTitle = (el: Element): string => belongQuestion(nameIn(el));
+
+/** The same over a page with no ticks, where a word is all there is to give. */
+export const belongAsk = (el: Element): string => `How does ${nameIn(el)} belong?`;
 
 /** A line's words on its page: the page's own element is the one spoken of, so a Character's page leaves its name out. */
 export function belongWords(l: BelongLine, n: ThreeNames): string {

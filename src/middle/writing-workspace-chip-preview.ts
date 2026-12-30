@@ -14,6 +14,7 @@
  * One singleton card per workspace mount, reused across all chips.
  */
 
+import { excerpt } from '../core/excerpt';
 import { getState } from '../core/state';
 import { navigate, elementHash } from '../core/router';
 import { ELEMENT_ICONS } from '../core/constants';
@@ -70,7 +71,7 @@ export function createChipPreview(workspaceRoot: HTMLElement): ChipPreviewContro
     const icon = ELEMENT_ICONS[el.type] ?? 'category';
     const typeLabel = el.type ? typeName(el.type, { supertype: el.supertype }) : fallbackType;
     const desc = el.description;
-    const excerpt = desc ? excerptOf(desc, 220) : '';
+    const said = excerpt(desc, 220);
     const imageUrl = el.image_url;
 
     const active = getState().active;
@@ -84,7 +85,7 @@ export function createChipPreview(workspaceRoot: HTMLElement): ChipPreviewContro
         <span class="atlas-chip-preview-type">${escapeText(typeLabel)}</span>
       </div>
       ${imageUrl ? `<img class="atlas-chip-preview-image" src="${escapeText(imageUrl)}" alt="" />` : ''}
-      ${excerpt ? `<p class="atlas-chip-preview-desc">${escapeText(excerpt)}</p>` : '<p class="atlas-chip-preview-desc atlas-chip-preview-desc-empty">No description.</p>'}
+      ${said ? `<p class="atlas-chip-preview-desc">${escapeText(said)}</p>` : '<p class="atlas-chip-preview-desc atlas-chip-preview-desc-empty">No description.</p>'}
       <a class="atlas-chip-preview-open" href="${escapeText(elHref)}">Open as element →</a>
     `;
 
@@ -208,10 +209,4 @@ export function createChipPreview(workspaceRoot: HTMLElement): ChipPreviewContro
       card.remove();
     },
   };
-}
-
-function excerptOf(text: string, max: number): string {
-  const flat = text.replace(/\s+/g, ' ').trim();
-  if (flat.length <= max) return flat;
-  return flat.slice(0, max).trimEnd() + '…';
 }

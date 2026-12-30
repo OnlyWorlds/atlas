@@ -28,6 +28,7 @@
  *   - Book (l1): show only direct cast, cap 4
  */
 
+import { excerpt } from '../../core/excerpt';
 import { getState } from '../../core/state';
 import type { Element, ElementType, Marker, Pin } from '../../core/types';
 import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../../core/constants';
@@ -35,13 +36,15 @@ import { navigate, elementHash } from '../../core/router';
 import { getTierForNarrative } from '../../middle/writing-helpers';
 import { escapeText } from '../../core/dom-utils';
 import { markEscapeOwned } from '../../core/escape-mark';
-import { labelCoversDisc, placeGraphLabels, GRAPH_LABEL_SIDES, type GraphLabelItem } from './graph-labels';
+import { labelCoversDisc, headBox, placeGraphLabels, placeLineHead, placeLineWords, GRAPH_LABEL_SIDES, type GraphLabelItem, type LineWordItem } from './graph-labels';
+import { drawTieHead, drawTieWords } from './graph-tie-words';
 import { pageLore } from '../../core/parlor-room';
 import { proposedMarkOf, proposedTitle, proposedWord } from '../../core/review-mark';
 import { hiddenMarkLine } from '../../core/hidden-mark';
 import type { LensPicture } from '../../core/web-lens';
 import { readerEdgesOf, spatialMapOf, spatialOtherOf } from '../../core/world-links';
 import { missingLabel, missingWords, nameOrUnnamed } from '../../core/type-words';
+import { headOf, nameWithin, pairKey, plainTiesOf, tiesByPair, type PlainTie } from '../../core/plain-tie';
 
 export interface GraphHandle {
   /** Visually emphasize a node (or clear highlight when id is null). */
@@ -116,6 +119,10 @@ export interface GraphOpts {
    * picture opens the Web on the centre, #840's C3); absent, the Web's own.
    */
   onCenterPress?: (elementId: string) => void;
+  /** Told whose web is drawn, at every draw: the subject, or whoever was pressed. */
+  onCenter?: (elementId: string) => void;
+  /** On a phone, pixels above and below the circles that stay free for the trail and the legend (Home's picture). */
+  strips?: { top: number; bottom: number };
   /** False: the wheel scrolls the page instead of zooming (Home's picture). Default true. */
   wheelZoom?: boolean;
   /** Ring one's cap, in place of RING_CAPS[1] (Home's picture draws a dozen). */
@@ -174,6 +181,13 @@ export type HopDepth = 1 | 2 | 3 | 4;
 const RING_CAPS: Record<1 | 2 | 3 | 4, number> = { 1: 60, 2: 12, 3: 8, 4: 6 };
 /** How many left-out names the legend's list draws before a press asks for the rest. */
 const LEFT_OUT_FIRST = 200;
+/**
+ * A web of at most this many has room for every word on its lines: one that finds no clear place gets a line this
+ * much longer, in sim units, up to so many times. In a larger one words may wait for one of their two to be asked.
+ */
+const SMALL_WEB = 8;
+const LONGER = 45;
+const LONGER_MOST = 6;
 const RING2_CAP_CHAPTER = 6;
 const RING2_CAP_BOOK = 4;
 
@@ -229,6 +243,10 @@ interface SimEdge {
   toId: string;
   /** True when the reverse link also exists (drawn as a plain line). */
   mutual: boolean;
+  /** Drawn for a plain tie alone: no link of either end's own joins the two. */
+  tieOnly?: boolean;
+  /** How much longer than any other line this one settles, for the words on it. */
+  longer?: number;
 }
 
 /**
@@ -248,6 +266,9 @@ interface SimEdge {
  *      aid's links are read by the reader's rule like any other.
  *   5. The writing tree is not drawn: `parent_narrative` is the sidebar's, and a chapter's web with every
  *      scene in its first ring would crowd out the cast it exists to show (`WEB_UNDRAWN_FIELDS`).
+ *   6. A plain tie (`core/plain-tie.ts`: a Relation that says one word about two Characters) is a line between
+ *      the two with its word on it, never a dot; on its own page the web is that of the one it is said of, with
+ *      its word marked.
  */
 /** Link fields the reader reads and the Web leaves undrawn (choice 5). */
 const WEB_UNDRAWN_FIELDS: ReadonlySet<string> = new Set(['parent_narrative']);
@@ -310,6 +331,10 @@ export interface WebLinks {
   inc: Map<string, Set<string>>;
   /** `${mapId}|${zoneId}` → how many markers draw that zone on that map. */
   markerCounts: Map<string, number>;
+  /** The plain ties drawn as lines, by the two they join (`pairKey`), in the order they were made. */
+  ties: Map<string, PlainTie[]>;
+  /** The pairs nothing but their ties joins. */
+  tieOnly: Set<string>;
 }
 
 const NO_LINKS: ReadonlySet<string> = new Set();
@@ -336,13 +361,14 @@ export function ringOneOf(links: WebLinks, centerId: string): { cast: string[]; 
  * world's Web has switched off. `links` may be handed in when one build serves several centres.
  */
 export function webRingOne(anchor: Element, hidden: ReadonlySet<string> = new Set(), links?: WebLinks): string[] {
-  const built = links ?? buildWebLinks(pageLore(anchor), anchor.id);
+  const built = links ?? buildWebLinks(pageLore(anchor), anchor.id, !hidden.has('relation'));
   const { cast, back } = ringOneOf(built, anchor.id);
   const byId = new Map(pageLore(anchor).map(e => [e.id, e] as const));
   return [...cast, ...back].filter(id => { const t = byId.get(id)?.type; return !!t && !hidden.has(t); });
 }
 
-export function buildWebLinks(elements: readonly Element[], centerId: string): WebLinks {
+/** `open`: the tie whose page this web is on, a line whatever is switched off. `tiesAsLines`: false where the Web has Relations switched off: a plain tie is then a Relation like any other, and hidden with them. */
+export function buildWebLinks(elements: readonly Element[], centerId: string, tiesAsLines = true, open: string | null = null): WebLinks {
   const byId = new Map<string, Element>();
   for (const e of elements) byId.set(e.id, e);
   const out = new Map<string, Set<string>>();
@@ -358,7 +384,10 @@ export function buildWebLinks(elements: readonly Element[], centerId: string): W
     i.add(from);
   };
   const reader = readerLinksOf(elements);
+  const lines = tiesAsLines || open ? plainTiesOf(elements).filter(t => t.id !== centerId && (tiesAsLines || t.id === open)) : [];
+  const asLine = new Set(lines.map(t => t.id));
   for (const el of elements) {
+    if (asLine.has(el.id)) continue;
     if (isSpatial(el)) {
       // Map space as what it joins (drawing choice 3). Both spellings of the map and zone links are read
       // (`map_id` in memory, `map` as the standard writes it).
@@ -388,11 +417,25 @@ export function buildWebLinks(elements: readonly Element[], centerId: string): W
       add(el.id, t);
     }
   }
-  return { out, inc, markerCounts };
+  // After every link of the ends' own: a pair one of them joins already keeps that link's direction.
+  const ties = tiesByPair(lines);
+  const tieOnly = new Set<string>();
+  for (const [key, [{ a, b }]] of ties) {
+    if (out.get(a)?.has(b) || out.get(b)?.has(a)) continue;
+    tieOnly.add(key);
+    add(a, b);
+    add(b, a);
+  }
+  return { out, inc, markerCounts, ties, tieOnly };
 }
 
 export function mountContextGraph(opts: GraphOpts): GraphHandle {
-  const { host, subject, onSelect, onRender } = opts;
+  const { host, onSelect, onRender } = opts;
+  // A plain tie's own web is that of the one its word is said of, with the line to the other and that word marked:
+  // two people and what joins them, never a dot for what they'd draw as a line.
+  const world = pageLore(opts.subject);
+  const openTie = opts.lens || opts.subject.type !== 'relation' ? null : plainTiesOf(world).find(t => t.id === opts.subject.id) ?? null;
+  const subject = (openTie && world.find(e => e.id === openTie.a)) ?? opts.subject;
   const lensMode = opts.lens ?? null;
   const ring1Cap = opts.ringCap ?? RING_CAPS[1];
   host.innerHTML = '';
@@ -418,6 +461,16 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   let userScale = 1;
   let userTx = 0;
   let userTy = 0;
+
+  const NO_STRIPS = { top: 0, bottom: 0 };
+  /** The strips kept free now: a phone's alone, by the same rule as its styles. */
+  function stripsNow(): { top: number; bottom: number } {
+    return opts.strips && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse), (max-width: 760px)').matches ? opts.strips : NO_STRIPS;
+  }
+
+  const holdsOpen = (key: string): boolean => !!openTie && !!lastTies.get(key)?.some(t => t.id === openTie.id);
+  /** Relations switched off take the ties with them, but for the one whose page this is. */
+  const tieStands = (key: string): boolean => !currentHiddenTypes.has('relation') || holdsOpen(key);
 
   function resetUserTransform(): void {
     userScale = 1;
@@ -470,6 +523,18 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   let lastEdges: SimEdge[] = [];
   let lastNeighborSets = new Map<string, Set<string>>();
   let lastMarkerCounts = new Map<string, number>();
+  let lastTies: ReadonlyMap<string, PlainTie[]> = new Map();
+  /** The words on the lines, by the two they join. */
+  let lastWordEls = new Map<string, HTMLElement>();
+  /** The arrow heads of the lines that go one way, and whom each points at. */
+  let lastHeads = new Map<string, { el: HTMLElement; to: string }>();
+  /** Whose words are asked for: the node under the pointer or with the focus, else the one pressed last. */
+  let askedEnd: string | null = null;
+  let pressedEnd: string | null = null;
+  /** The lines made longer for their words in this web, by the two they join; and whether every word is shown whatever it covers. */
+  let longer = new Map<string, number>();
+  let insist = false;
+  let wordsTimer: ReturnType<typeof setTimeout> | undefined;
   let lastNodeEls = new Map<string, HTMLElement>();
   let lastCanvas: HTMLCanvasElement | null = null;
   let lastHighlightedId: string | null = null;
@@ -490,6 +555,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     const { picture, line, title } = lensMode!;
     host.innerHTML = '';
     lastMarkerCounts = new Map();
+    lastTies = new Map();
     presentTypes = new Set();
     const lineEl = document.createElement('div');
     lineEl.dataset.role = 'lens-line';
@@ -571,6 +637,13 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   }
 
   function renderForCenter(centerId: string): void {
+    longer = new Map();
+    insist = false;
+    drawAround(centerId);
+    if (userTransformIsIdentity()) giveWordsRoom();
+  }
+
+  function drawAround(centerId: string): void {
     if (lensMode) { renderLens(); return; }
     currentCenterId = centerId;
     const centerEl = findElement(centerId);
@@ -614,7 +687,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     // (backlinks). An element that is only ever pointed at, a regime named
     // by ten titles and three houses, used to draw an empty web.
     // Pins and markers are read as the links they make (#185, conv. 138).
-    const links = buildWebLinks(elements, centerEl.id);
+    const links = buildWebLinks(elements, centerEl.id, !currentHiddenTypes.has('relation'), openTie?.id);
     lastMarkerCounts = links.markerCounts;
     const outOf = (id: string): ReadonlySet<string> => links.out.get(id) ?? NO_LINKS;
     // Ring one through the one function the guide's reward and Home's picture count with (#840's C0).
@@ -653,7 +726,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
         near.set(id, ends.filter(adj => pool.has(adj) && adj !== id).length);
       }
       const ranked = [...ring1Eligible]
-        .sort((a, b) => linked.get(b)! - linked.get(a)! || near.get(b)! - near.get(a)!);
+        .sort((a, b) => Number(b === openTie?.b) - Number(a === openTie?.b) || linked.get(b)! - linked.get(a)! || near.get(b)! - near.get(a)!);
       ring1 = ranked.slice(0, ring1Cap);
       ring1Left = ranked.slice(ring1Cap);
     }
@@ -689,6 +762,8 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
         if (t) presentTypes.add(t);
       }
     }
+    // A Relation drawn as a line is one to switch off too.
+    for (const [{ a, b }] of links.ties.values()) if (inAnyRing.has(a) && inAnyRing.has(b)) { presentTypes.add('relation'); break; }
 
     // Apply hidden-types filter to derive the visible-per-ring sets.
     const visibleRings: string[][] = rings.map((r, idx) =>
@@ -770,11 +845,12 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
           if (existing.fromId !== id) existing.mutual = true;
           continue;
         }
-        const edge: SimEdge = { fromId: id, toId: adj, mutual: false };
+        const edge: SimEdge = { fromId: id, toId: adj, mutual: false, tieOnly: links.tieOnly.has(key), longer: longer.get(key) };
         edgeByPair.set(key, edge);
         edges.push(edge);
       }
     }
+    lastTies = new Map([...links.ties].filter(([, [{ a, b }]]) => visibleSet.has(a) && visibleSet.has(b)));
 
     // Run physics sim. The hemisphere bias only earns its keep when BOTH
     // halves of ring 1 exist; with backlinks alone it would crowd the whole
@@ -784,7 +860,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     // has no randomness, so this key fixes the result.
     const memoKey = `${biased ? 1 : 0}#`
       + visibleRings.map((r, d) => r.map(id => (d === 1 && backlinkSet.has(id) ? '<' : '') + id).join(',')).join(';')
-      + '#' + edges.map(e => `${e.fromId}>${e.toId}${e.mutual ? '=' : ''}`).join(',');
+      + '#' + edges.map(e => `${e.fromId}>${e.toId}${e.mutual ? '=' : ''}${e.longer ? `+${e.longer}` : ''}`).join(',');
     const memo = layoutMemo.get(memoKey);
     if (memo && memo.length === nodes.length) {
       memo.forEach(([x, y], i) => { nodes[i].x = x; nodes[i].y = y; });
@@ -799,10 +875,11 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       // bigger slot spreads the web, the fit drops, and nodes touch (41
       // pairs at 1200 without the floor).
       const rect = host.getBoundingClientRect();
+      const free = stripsNow();
       const floor = NODE_DIAMETER / PARAMS.collisionMinDist;
       let slotScale = SLOT_SCALE;
       for (let i = 0; i < 3; i++) {
-        const fit = Math.max(floor, fitScale(nodes, rect.width || 320, rect.height || 240));
+        const fit = Math.max(floor, fitScale(nodes, rect.width || 320, (rect.height || 240) - free.top - free.bottom));
         if (fit >= slotScale - 0.01) break;
         slotScale = fit;
         relaxLayout(nodes, centerLabelSlotFor(centerName, slotScale));
@@ -823,6 +900,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     }
 
     // Paint.
+    lastEdges = edges;
     host.innerHTML = '';
     paint(host, nodes, edges, neighborSets);
 
@@ -862,6 +940,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     lastNeighborSets = neighborSets;
     if (lastHighlightedId) applyHighlightTo(lastNodeEls, lastHighlightedId);
 
+    opts.onCenter?.(centerId);
     // Notify the orchestrator about the new present-types set so its toolbar
     // can render the matching chips.
     onRender?.(presentTypes);
@@ -977,8 +1056,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
         `</span>`;
       // Native browser tooltip — name + first ~200 chars of description so
       // the writer can peek at "what is this" without clicking.
-      const desc = typeof n.el?.description === 'string' ? n.el.description.trim() : '';
-      const descSnippet = desc.length > 200 ? desc.slice(0, 197) + '…' : desc;
+      const descSnippet = excerpt(n.el?.description, 200);
       // A backlink's tooltip says so in words, for the reader who has not
       // yet learned the muted ring + arrow. A zone beside its map
       // says how many markers draw it there (#185: they are one line now).
@@ -1010,16 +1088,20 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
           return;
         }
         if (n.isCenter) {
+          pressedEnd = n.id;
+          applyLabelPlacement();
           // Center node click: if we're on home, deselect; if we've recentered
           // elsewhere, clicking center is the same as picking that element
           // (already centered) → just emit select for the preview.
-          if (n.id === homeId) {
+          if (n.id === homeId && !openTie) {
             onSelect(null);
           } else {
             onSelect(n.id);
           }
           return;
         }
+        // Whom somebody pressed says all its words, though they lie over a name: a finger has no hover.
+        pressedEnd = n.id;
         // Non-center click: recenter the graph on this element AND select it
         // in the lists/preview. The lists themselves don't change (they stay
         // tied to home). Pushes a new entry onto the breadcrumb trail.
@@ -1028,8 +1110,10 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       });
 
       // Hover fade — fade all nodes that don't share an edge with the hovered.
-      nodeEl.addEventListener('mouseenter', () => applyHoverFade(target, n.id, neighborSets));
-      nodeEl.addEventListener('mouseleave', () => clearHoverFade(target));
+      nodeEl.addEventListener('mouseenter', () => { applyHoverFade(target, neighborSets.get(n.id)); askWords(n.id); });
+      nodeEl.addEventListener('mouseleave', () => { clearHoverFade(target); letWordsGo(); });
+      nodeEl.addEventListener('focus', () => askWords(n.id));
+      nodeEl.addEventListener('blur', () => letWordsGo());
 
       // Right-click menu — quick actions for the node. Suppress the native
       // browser context menu so our menu wins.
@@ -1045,10 +1129,51 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       nodeEls.set(n.id, nodeEl);
     }
 
+    // The words of the plain ties, each a press that opens its Relation's page. After the nodes, so a keyboard meets the people first.
+    lastWordEls = new Map();
+    lastHeads = new Map();
+    askedEnd = null;
+    target.classList.toggle('has-tie-words', lastTies.size > 0);
+    if (lastTies.size > 0) {
+      const nameOf = nameWithin(new Map(nodes.flatMap(n => (n.el ? [[n.id, n.el] as const] : []))));
+      for (const [key, ties] of lastTies) {
+        const el = drawTieWords(ties, {
+          nameOf,
+          here: openTie?.id ?? null,
+          open: id => { const worldId = paintState.active?.worldId; if (worldId) navigate(elementHash(worldId, id)); },
+          resized: () => applyLabelPlacement(),
+        });
+        el.addEventListener('mouseenter', () => { clearTimeout(wordsTimer); applyHoverFade(target, new Set([ties[0].a, ties[0].b])); });
+        el.addEventListener('mouseleave', () => { clearHoverFade(target); letWordsGo(); });
+        el.classList.toggle('is-highlighted', ties.some(t => t.id === lastHighlightedId));
+        target.appendChild(el);
+        lastWordEls.set(key, el);
+        const to = headOf(ties);
+        if (to) {
+          const head = drawTieHead();
+          target.appendChild(head);
+          lastHeads.set(key, { el: head, to });
+        }
+      }
+    }
+
     lastNodeEls = nodeEls;
     lastNodes = nodes;
     lastNeighborSets = neighborSets;
     applyLabelPlacement();
+  }
+
+  function askWords(id: string | null): void {
+    clearTimeout(wordsTimer);
+    if (askedEnd === id) return;
+    askedEnd = id;
+    if (lastWordEls.size > 0) applyLabelPlacement();
+  }
+
+  /** Not at once: the words asked for stay while the pointer goes from the person to them. */
+  function letWordsGo(): void {
+    clearTimeout(wordsTimer);
+    if (askedEnd !== null && lastWordEls.size > 0) wordsTimer = setTimeout(() => { if (!destroyed) askWords(null); }, 350);
   }
 
   /**
@@ -1061,6 +1186,8 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
    */
   function applyLabelPlacement(): void {
     const items: GraphLabelItem[] = [];
+    // Measured from under the strip above, so no name is set in it.
+    const free = stripsNow();
     for (const n of lastNodes) {
       const el = lastNodeEls.get(n.id);
       if (!el || el.style.display === 'none') continue;
@@ -1072,7 +1199,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       items.push({
         id: n.id,
         cx: parseFloat(el.style.left) + dia / 2,
-        cy: parseFloat(el.style.top) + dia / 2,
+        cy: parseFloat(el.style.top) + dia / 2 - free.top,
         r: dia / 2,
         w: label?.offsetWidth ?? 0,
         h: label?.offsetHeight ?? 0,
@@ -1081,13 +1208,59 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       });
     }
     const rect = host.getBoundingClientRect();
-    const sides = placeGraphLabels(items, { w: rect.width, h: rect.height });
+    const frame = { w: rect.width, h: rect.height - free.top - free.bottom };
+    const sides = placeGraphLabels(items, frame);
     for (const [id, el] of lastNodeEls) {
       const side = sides.get(id);
       el.classList.toggle('is-label-hidden', side === null);
       // The centre and the selection speak with no clear side too: over another's disc, the press is the disc's.
       el.classList.toggle('is-label-over', !!side && labelCoversDisc(items, id, side));
       for (const s of GRAPH_LABEL_SIDES) el.classList.toggle(`is-label-${s}`, side === s && s !== 'below');
+    }
+    if (lastWordEls.size > 0) placeWords(items, sides, frame, free.top);
+  }
+
+  /** The words on the lines, after the names: in the middle where it is clear, further along, or waiting for an end to be asked. */
+  function placeWords(names: GraphLabelItem[], sides: ReturnType<typeof placeGraphLabels>, frame: { w: number; h: number }, top: number): void {
+    const at = new Map(names.map(n => [n.id, n] as const));
+    const items: LineWordItem[] = [];
+    const heads: ReturnType<typeof headBox>[] = [];
+    for (const [key, el] of lastWordEls) {
+      const [{ a: aId, b: bId }] = lastTies.get(key)!;
+      const a = at.get(aId);
+      const b = at.get(bId);
+      // Relations switched off with the layout locked, or an end hidden: the words go with the line.
+      const gone = !a || !b || !tieStands(key);
+      el.hidden = gone;
+      const head = lastHeads.get(key);
+      if (head) head.el.hidden = gone;
+      if (gone) continue;
+      if (head) {
+        const ends = [a, b].map(n => ({ x: n.cx, y: n.cy, r: n.r }));
+        const p = head.to === bId ? placeLineHead(ends[0], ends[1], names, sides) : placeLineHead(ends[1], ends[0], names, sides);
+        heads.push(headBox(p));
+        head.el.style.left = `${p.x}px`;
+        head.el.style.top = `${p.y + top}px`;
+        head.el.style.rotate = `${p.angle}rad`;
+      }
+      const end = askedEnd ?? pressedEnd;
+      items.push({
+        id: key, a: { x: a.cx, y: a.cy, r: a.r }, b: { x: b.cx, y: b.cy, r: b.r }, w: el.offsetWidth, h: el.offsetHeight,
+        always: insist || holdsOpen(key) || end === aId || end === bId || el.classList.contains('is-highlighted'),
+      });
+    }
+    const lines = lastEdges.flatMap(e => {
+      const [a, b] = [at.get(e.fromId), at.get(e.toId)];
+      return a && b ? [{ a: { x: a.cx, y: a.cy }, b: { x: b.cx, y: b.cy } }] : [];
+    });
+    const spots = placeLineWords(items, names, sides, frame, heads, lines);
+    for (const it of items) {
+      const el = lastWordEls.get(it.id)!;
+      const spot = spots.get(it.id) ?? null;
+      el.classList.toggle('is-word-hidden', spot === null);
+      el.classList.toggle('is-asked', !!it.always && !insist);
+      el.style.left = `${spot?.x ?? (it.a.x + it.b.x) / 2}px`;
+      el.style.top = `${(spot?.y ?? (it.a.y + it.b.y) / 2) + top}px`;
     }
   }
 
@@ -1103,9 +1276,11 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     const rect = target.getBoundingClientRect();
     const hostW = rect.width || 320;
     const hostH = rect.height || 240;
-    const scale = fitScale(nodes, hostW, hostH);
+    const free = stripsNow();
+    const roomH = hostH - free.top - free.bottom;
+    const scale = fitScale(nodes, hostW, roomH);
     const offsetX = hostW / 2 - ((minX + maxX) / 2) * scale;
-    const offsetY = hostH / 2 - ((minY + maxY) / 2) * scale;
+    const offsetY = free.top + roomH / 2 - ((minY + maxY) / 2) * scale;
     return { offsetX, offsetY, scale, hostW, hostH };
   }
 
@@ -1169,7 +1344,10 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       ctx.moveTo(ax, ay);
       ctx.lineTo(bx, by);
       ctx.stroke();
-      if (intoCenter) drawArrowhead(ctx, ax, ay, bx, by, (diameterFor(b) / 2) * scale + 2);
+      // A line whose word goes one way has the head of its word alone: two heads would say it of each.
+      const pair = pairKey(e.fromId, e.toId);
+      const told = headOf(lastTies.get(pair) ?? []) !== null && tieStands(pair);
+      if (intoCenter && !told) drawArrowhead(ctx, ax, ay, bx, by, (diameterFor(b) / 2) * scale + 2);
     }
   }
 
@@ -1212,8 +1390,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     return hex ? hexToRgba(hex, 0.45) : 'rgba(34, 211, 238, 0.25)';
   }
 
-  function applyHoverFade(target: HTMLElement, hoveredId: string, neighborSets: Map<string, Set<string>>): void {
-    const neighbors = neighborSets.get(hoveredId) ?? new Set<string>();
+  function applyHoverFade(target: HTMLElement, neighbors: ReadonlySet<string> = NO_LINKS): void {
     target.querySelectorAll<HTMLElement>('.atlas-context-graph-node').forEach((el) => {
       const id = el.dataset.elementId;
       if (!id) return;
@@ -1231,10 +1408,34 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     nodeEls.forEach((el, id) => {
       el.classList.toggle('is-highlighted', id === elementId);
     });
+    // A Relation chosen in the lists beside the Web is the word on its line.
+    for (const [key, el] of lastWordEls) el.classList.toggle('is-highlighted', !!lastTies.get(key)?.some(t => t.id === elementId));
   }
 
+  /** A pane of another size lays a stretched web out anew: what its words needed at the last size says nothing of this one. */
   function reprojectOnResize(): void {
-    paintFromState();
+    insist = false;
+    if (longer.size > 0 && userTransformIsIdentity()) {
+      longer = new Map();
+      drawAround(currentCenterId);
+    } else paintFromState();
+    if (userTransformIsIdentity()) giveWordsRoom();
+  }
+
+  /**
+   * In a small web every word stands at rest: a line whose words found no clear place, on it or beside it, is made
+   * longer and the web laid out again; should that not do, they are shown where they cover least.
+   */
+  function giveWordsRoom(): void {
+    if (lensMode || lastTies.size === 0 || lastNodes.length > SMALL_WEB) return;
+    for (let i = 0; i <= LONGER_MOST; i++) {
+      const waiting = [...lastWordEls].filter(([, el]) => !el.hidden && el.classList.contains('is-word-hidden')).map(([key]) => key);
+      if (waiting.length === 0) return;
+      insist = i === LONGER_MOST;
+      if (insist) { applyLabelPlacement(); return; }
+      for (const key of waiting) longer.set(key, (longer.get(key) ?? 0) + LONGER);
+      drawAround(currentCenterId);
+    }
   }
 
   /**
@@ -1305,7 +1506,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       const t = typeOf(n.id);
       if (!t || !currentHiddenTypes.has(t)) visible.add(n.id);
     }
-    return edges.filter(e => visible.has(e.fromId) && visible.has(e.toId));
+    return edges.filter(e => visible.has(e.fromId) && visible.has(e.toId) && (!e.tieOnly || tieStands(pairKey(e.fromId, e.toId))));
   }
 
   // ----------------------------------------------------------------
@@ -1657,6 +1858,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     },
     destroy(): void {
       if (!destroyed) { destroyed = true; liveGraphs--; }
+      clearTimeout(wordsTimer);
       closeNodeMenu();
       resizeObserver?.disconnect();
       resizeObserver = null;
@@ -1696,7 +1898,7 @@ function runSim(
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const d = Math.sqrt(dx * dx + dy * dy) + 0.01;
-      const f = PARAMS.k_a * (d - PARAMS.rest);
+      const f = PARAMS.k_a * (d - PARAMS.rest - (e.longer ?? 0));
       const fx = (dx / d) * f;
       const fy = (dy / d) * f;
       if (!a.isCenter) { a.vx += fx; a.vy += fy; }

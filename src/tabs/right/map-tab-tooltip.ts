@@ -5,6 +5,7 @@
  * Extracted from map-tab.ts. Pure: takes an Element, returns escaped HTML.
  */
 
+import { excerpt } from '../../core/excerpt';
 import { nameOrUnnamed, typeNameStart } from '../../core/type-words';
 import type { Element } from '../../core/types';
 import { escapeText } from '../../core/dom-utils';
@@ -19,11 +20,8 @@ export function buildPinTooltipHtml(el: Element): string {
   if (subtype) subBits.push(sentenceCase(String(subtype)));
   const typeLine = subBits.length > 0 ? subBits.join(' · ') : typeNameStart(String(el.type));
   parts.push(`<div class="atlas-pin-tooltip-type">${escapeText(typeLine)}</div>`);
-  const desc = typeof (el as any).description === 'string' ? (el as any).description.trim() : '';
-  if (desc) {
-    const clipped = desc.length > 140 ? desc.slice(0, 140) + '…' : desc;
-    parts.push(`<div class="atlas-pin-tooltip-desc">${escapeText(clipped)}</div>`);
-  }
+  const desc = excerpt(el.description, 140);
+  if (desc) parts.push(`<div class="atlas-pin-tooltip-desc">${escapeText(desc)}</div>`);
   return parts.join('');
 }
 

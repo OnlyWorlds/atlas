@@ -42,6 +42,7 @@ import { filledSections, isFieldFilled } from './filled-fields';
 import {
   buildBelong, buildDescriptionBox, buildLostText, buildShowAll, buildWaiting, giveShortFocus, LIVE, openVisit, shortFocus, standInForShowAll, type PageVisit,
 } from './element-detail-short';
+import { buildTieWhole, leaveTie } from './element-detail-tie';
 import { mayOpenShort, splitSections } from '../core/short-page';
 import { renderHeader, isEditingIn, pendingInlineNameEdit, imagesFocusBack } from './element-detail-header';
 import { focusWaymark, waymarkHasFocus, waymarkOpenIn, waymarkSlot, type WaymarkSlot } from './waymark-slot';
@@ -424,7 +425,10 @@ export function mountElementDetail(target: HTMLElement): () => void {
     for (const s of sections) for (const f of s.fields) if (isFieldFilled(el, f.name)) held.fields.add(f.name);
     // A page with little in it opens short while nobody has chosen what happens to empty fields (`core/short-page.ts`).
     const reg = getState().registry;
-    if (visit?.id !== el.id || visit.worldId !== worldId) visit = worldId ? openVisit(worldId, el) : null;
+    if (visit?.id !== el.id || visit.worldId !== worldId) {
+      leaveTie(visit?.tie);
+      visit = worldId ? openVisit(worldId, el) : null;
+    }
     const short = visit?.little && mayOpenShort(el, getState().data.elements, reg, reg.worlds.find(w => w.id === worldId), touring) ? visit : null;
     const here = short ? drawShort(detail, el, sections, short) : drawWhole(detail, el, sections, touring);
 
@@ -547,10 +551,13 @@ export function mountElementDetail(target: HTMLElement): () => void {
    * so nothing above moves. Its sections don't fold: a fold kept from another page would hide the box.
    */
   function drawShort(detail: HTMLElement, el: Element, all: SectionLayout[], v: PageVisit): boolean {
-    const shown = v.lead ?? new Set([...held.fields].filter(f => !v.ticked.has(f)).concat('description'));
+    const shown = v.lead ?? new Set([...held.fields].filter(f => !v.ticked.has(f) && !v.titled.has(f)).concat('description'));
     const { lead, rest } = splitSections(all, shown);
     const belong = buildBelong(v, el);
     const here = renderLocatedHere(el);
+    // The four fields its title says are left out, and a title has no room for a sentence.
+    const whole = v.titled.size > 0 ? buildTieWhole(el) : null;
+    if (whole) detail.appendChild(whole);
     // A tick here adds to who is at a Location: under the ticks it grows without moving them.
     if (here && !belong) detail.appendChild(here);
     for (const section of lead) {
@@ -690,6 +697,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     // hears the route, so blur the field here, its commit running while it is on the page (after
     // the listeners above are off, so no redraw is queued on a page that is gone).
     if (isEditingIn(target)) (document.activeElement as HTMLElement | null)?.blur();
+    leaveTie(visit?.tie);
     dropMark();
   };
 }

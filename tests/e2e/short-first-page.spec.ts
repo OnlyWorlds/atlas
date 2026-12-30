@@ -140,7 +140,9 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
     const saved = page.locator('[data-role="short-saved"]');
     const theirs = page.locator('[data-role="short-theirs"]');
     const at = async () => [(await box(page).boundingBox())!, await top(page, N), await top(page, Q)];
-    const before = await at();
+    // The page takes a new width a moment after the window has it.
+    let before = await at();
+    await expect.poll(async () => { const was = before; before = await at(); return JSON.stringify(before) === JSON.stringify(was); }, { intervals: [250] }).toBe(true);
     await box(page).click();
     await page.keyboard.type('Her brother.');
     await page.locator('.atlas-detail-meta').click();

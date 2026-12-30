@@ -16,6 +16,7 @@
  * collapsed schema sections across re-renders.
  */
 
+import { tieFollows } from '../core/tie-line';
 import { getState, patchSlice } from '../core/state';
 import { handMarkForPinEdit } from '../core/layout-recipe';
 import { loreFor } from '../core/parlor-room';
@@ -865,7 +866,9 @@ export async function persistFieldPatch(el: Element, fieldName: string, nextValu
   const hand = handMarkForPinEdit(el, fieldName, was, valueToPersist,
     (id) => getState().data.elements.find((e) => e.id === id && e.type === 'map') as { x_layout?: unknown } | undefined);
   try {
-    await store.updateElement(el.id, { [fieldName]: valueToPersist, ...hand } as Partial<Element>);
+    // A tie's word stands in its name too (`core/tie-line.ts`).
+    const follows = fieldName === 'subtype' ? tieFollows(el, { subtype: valueToPersist }, getState().data.elements) : {};
+    await store.updateElement(el.id, { [fieldName]: valueToPersist, ...hand, ...follows } as Partial<Element>);
     // The world switched during the write: the guide, the push and the map's image read below all
     // act on the world on screen, which is another one now.
     if (!patchElementsFrom(store, await store.listElements())) return;

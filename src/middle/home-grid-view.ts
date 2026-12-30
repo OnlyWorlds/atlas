@@ -67,11 +67,23 @@ export interface PlusSquare {
   word: string | null;
 }
 
+/** The words on the line between two squares (`core/plain-tie.ts`): shown while either is pressed, hovered or focused (`home-grid-acts.ts`). */
+export interface GridTie {
+  a: string;
+  b: string;
+  /** As the Web draws them, a long one cut. */
+  words: string;
+  /** Each said whole, a line each. */
+  whole: string;
+  /** Whom the line's arrow head stands by, for a word that goes one way. */
+  to: string | null;
+}
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export { laneRoute, roundedPath } from './home-grid-route';
 
-export function drawGrid(host: HTMLElement, grid: Grid, g: GridGeometry, names: GridNames, plus: PlusSquare | null): void {
+export function drawGrid(host: HTMLElement, grid: Grid, g: GridGeometry, names: GridNames, plus: PlusSquare | null, ties: readonly GridTie[] = []): void {
   host.innerHTML = '';
   host.classList.add('atlas-home-grid');
   const f = frameOf(grid, g);
@@ -143,6 +155,30 @@ export function drawGrid(host: HTMLElement, grid: Grid, g: GridGeometry, names: 
     cell.title = names.nameOf(c.id);
     cell.append(square, name);
     host.appendChild(cell);
+  }
+
+  for (const t of ties) {
+    const a = at.get(t.a);
+    const b = at.get(t.b);
+    if (!a || !b) continue;
+    const word = document.createElement('span');
+    word.className = 'atlas-home-grid-tie';
+    word.dataset.tieEnds = `${t.a} ${t.b}`;
+    word.textContent = t.words;
+    word.title = t.whole;
+    word.hidden = true;
+    // Between the two; on their line once it is shown (`home-grid-ties.ts`).
+    word.style.left = `${(centreX(a.pos, a.depth) + centreX(b.pos, b.depth)) / 2}px`;
+    word.style.top = `${(topY(a.line, a.row) + topY(b.line, b.row) + g.sq) / 2}px`;
+    host.appendChild(word);
+    if (!t.to) continue;
+    const head = document.createElement('span');
+    head.className = 'atlas-home-grid-tie-head';
+    head.dataset.tieEnds = word.dataset.tieEnds;
+    head.dataset.tieTo = t.to;
+    head.setAttribute('aria-hidden', 'true');
+    head.hidden = true;
+    host.appendChild(head);
   }
 
   if (plus) {

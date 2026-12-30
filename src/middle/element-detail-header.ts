@@ -18,6 +18,7 @@
  * a header affordance.
  */
 
+import { tieFollows } from '../core/tie-line';
 import { getState, patchSlice } from '../core/state';
 import { worldIsViewOnly } from '../core/view-only';
 import { isKnownOf } from '../sync/known-of';
@@ -279,7 +280,8 @@ export function isEditingIn(root: ParentNode): boolean {
   const active = document.activeElement as HTMLElement | null;
   if (!active || !root.contains(active)) return false;
   // A tick of how the element belongs holds nothing typed: its page redraws and gives it the focus back.
-  return active.matches('input:not([data-tie]), textarea') || active.isContentEditable;
+  // The list of whose word it is belongs to the box beside it.
+  return active.matches('input:not([data-tie]), textarea, .atlas-tie-list') || active.isContentEditable;
 }
 
 /**
@@ -293,7 +295,7 @@ async function retryRename(elementId: string, original: string, next: string): P
   const current = getState().data.elements.find(e => e.id === elementId);
   if (!current || (current.name || '') !== original) return;
   try {
-    await store.updateElement(elementId, { name: next });
+    await store.updateElement(elementId, { name: next, ...tieFollows(current, { name: next }, getState().data.elements) });
     await refreshElementsAfterWrite(store);
   } catch (err) {
     console.error('[element-detail] rename retry failed:', err);
@@ -341,7 +343,8 @@ function startInlineNameEdit(host: HTMLElement, el: Element): void {
       return;
     }
     try {
-      await store.updateElement(el.id, { name: next });
+      // A tie's title holds its word (`core/tie-line.ts`).
+      await store.updateElement(el.id, { name: next, ...tieFollows(el, { name: next }, getState().data.elements) });
       const updated = await refreshElementsAfterWrite(store);
       // Re-render naturally repaints the header with the new name. Don't
       // overwrite host.textContent here — the subscribe will fire and the

@@ -95,7 +95,7 @@ describe('rule 10, the writer: a hand placement on a layout map carries the mark
 
   it("the Pin page's field save carries the edit's mark (a typed x, y, z or a new Map is a hand move)", () => {
     const text = readFileSync(resolve(__dirname, '../../src/middle/element-detail-fields.ts'), 'utf8');
-    expect(text).toMatch(/updateElement\(el\.id, \{ \[fieldName\]: valueToPersist, \.\.\.hand \}/);
+    expect(text).toMatch(/updateElement\(el\.id, \{ \[fieldName\]: valueToPersist, \.\.\.hand[^}]*\} as Partial<Element>\)/);
     expect(text).toMatch(/const hand = handMarkForPinEdit\(/);
   });
 });

@@ -56,6 +56,43 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.150.0',
+    date: '2026-12-30',
+    theme: 'Who two people are to each other',
+    entries: [
+      {
+        id: 'a-word-between-two',
+        title: 'Say who a new Character is to another, in your own word',
+        body: 'In a small world, the page of a new Character has a line under its ticks: "is Marit Oske\'s", and a box for the word. Brother, debtor, or a whole sentence, whatever they are. It is saved as a Relation when you press Enter or leave the line, and from there you can open it, change its words with a press on them, or take it away. Mother, son or wife stand in the Family tab too.',
+        tags: ['editor'],
+      },
+      {
+        id: 'a-line-with-its-word',
+        title: 'A Relation of two Characters is a line in the Web',
+        body: 'It was a dot between them. Now a line joins the two with the word on it, and the word opens the Relation. Its own page is short, with room to write about the two, and beside it the Web shows them both, the open word marked. Where it is said of one of them, an arrow shows which way: "debtor of", from Joren Oske to Marit Oske. A Relation of three, one with a Location or anything else on it, or one you gave a name of its own is a dot as before. In the picture on a world\'s front page the line is there too.',
+        tags: ['web', 'home'],
+      },
+      {
+        id: 'picture-title-follows',
+        title: 'The picture on the front page says whose it is',
+        body: 'Press somebody in it, and its title names them, where it kept the first name. On a phone nothing lies over the circles any more.',
+        tags: ['home', 'web'],
+      },
+      {
+        id: 'prose-read-in-short',
+        title: 'A short piece of a text reads as text',
+        body: 'The card under the Web, a map pin\'s and a dot\'s tooltip, the card of a name in the writing room and a chart\'s card showed a link in a description as it is stored: [Syrakousai](ow://location/...). They show Syrakousai now, and no other marks either.',
+        tags: ['web', 'maps', 'writing', 'charts'],
+      },
+      {
+        id: 'record-dates',
+        title: 'A battle says when it happened, and when you played it',
+        body: 'Under Records on a Character\'s page, a battle of 492 BC showed only the day you played it, as if it had happened then. Now its date in the world comes first, in your calendar if you have one, and the other day says played.',
+        tags: ['editor'],
+      },
+    ],
+  },
+  {
     version: '1.149.0',
     date: '2026-12-29',
     theme: 'A shorter first page',

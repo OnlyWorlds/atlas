@@ -1949,10 +1949,31 @@ button.atlas-map-tree-name {
 .atlas-short-lead > .atlas-detail-section-header { display: none; }
 .atlas-belong { display: grid; gap: 8px; max-width: 680px; margin: 8px 0 10px; }
 .atlas-belong .atlas-home-strand-act { min-height: 30px; }
+.atlas-belong-ticks { display: grid; gap: 8px; min-width: 0; }
+/* Who this Character is to another, in a word of one's own (1.150.0, element-detail-tie.ts): under the ticks, with no box to tick. */
+.atlas-tie { display: grid; gap: 6px; min-width: 0; }
+.atlas-tie-held { display: grid; gap: 4px; }
+.atlas-tie-held:empty { display: none; }
+.atlas-tie-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0; padding: 3px 6px 3px 10px; border: 1px solid var(--atlas-accent); border-radius: 6px; background: var(--atlas-row-selected); font-size: 0.92rem; }
+.atlas-tie-whole { margin: 0 0 12px; max-width: 680px; font-size: 0.95rem; line-height: 1.5; color: var(--atlas-text); overflow-wrap: anywhere; }
+.atlas-tie-acts { display: inline-flex; flex: none; gap: 8px; margin-left: auto; }
+.atlas-tie-said { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+button.atlas-tie-said { padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: text; }
+button.atlas-tie-said:hover { text-decoration: underline; text-decoration-color: var(--atlas-text-muted); text-underline-offset: 3px; }
+.atlas-tie-row.is-in-hand { border-style: dashed; opacity: 0.75; }
+.atlas-tie-wait { color: var(--atlas-warn); font-size: 0.86em; }
+.atlas-tie-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; padding: 3px 4px 3px 10px; border: 1px solid var(--atlas-divider-strong); border-radius: 6px; font-size: 0.92rem; }
+.atlas-tie-who { display: inline-flex; align-items: center; gap: 0; min-width: 0; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.atlas-tie-who strong { min-width: 0; font-weight: 700; }
+.atlas-tie-list { width: auto; min-width: 0; max-width: 240px; margin-left: 4px; font-size: inherit; text-overflow: ellipsis; }
+.atlas-tie-word { flex: 1 1 200px; width: auto; min-width: 0; font-size: inherit; resize: none; field-sizing: content; max-height: calc(3lh + 12px); overflow-y: auto; overflow-wrap: anywhere; }
+/* A sentence needs the width on a phone, so the box stands under whose it is from the start. */
+@media (max-width: 560px) { .atlas-tie-line { padding-right: 10px; } .atlas-tie-word { flex-basis: 100%; max-height: calc(4lh + 12px); } }
 .atlas-short-foot { margin: 0 0 18px; }
 .atlas-short-foot .atlas-btn-ghost { padding: 4px 10px; font-size: 13px; }
 @media (pointer: coarse) {
   .atlas-belong .atlas-home-strand-way, .atlas-belong .atlas-home-strand-act, .atlas-short-under-acts .atlas-btn-ghost { min-height: 44px; box-sizing: border-box; }
+  .atlas-tie-word, .atlas-tie-list, button.atlas-tie-said, .atlas-tie-row .atlas-btn-ghost.atlas-home-strand-act { min-height: 44px; }
 }
 
 .atlas-detail-section {
@@ -15435,6 +15456,61 @@ a.atlas-share-map-pin { cursor: pointer; }
 .atlas-context-graph-node.is-label-hidden:hover .atlas-context-graph-node-label {
   opacity: 1;
 }
+/* A plain tie's words, on their line (graph-tie-words.ts; where, graph-labels.ts). The ground under them breaks
+   the line, so each reads as a word on it; the discs and their names stand above, so no press is taken from them. */
+:where(.has-tie-words) .atlas-context-graph-node { z-index: 1; }
+.atlas-context-graph-tie {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: max-content;
+  padding: 1px 5px;
+  border-radius: 8px;
+  background: var(--atlas-bg);
+  color: var(--atlas-text-muted);
+  font-size: 11px;
+  line-height: 1.3;
+}
+.atlas-context-graph-tie-word {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--atlas-accent-text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.atlas-context-graph-tie-word:hover { text-decoration: underline; }
+/* Which way a word goes: a head by the one it is said to, 9 px as HEAD_SIZE says, turned to its line by the graph. */
+.atlas-context-graph-tie-head,
+.atlas-home-grid-tie-head {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  translate: -50% -50%;
+  background: var(--atlas-accent-text);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  pointer-events: none;
+}
+.atlas-home-grid-tie-head { z-index: 1; background: var(--atlas-accent); }
+.atlas-context-graph-tie-word.is-here { font-weight: 700; color: var(--atlas-text); cursor: default; }
+.atlas-context-graph-tie:has(.is-here) { box-shadow: 0 0 0 1.5px var(--atlas-accent); }
+.atlas-context-graph-tie.is-highlighted { box-shadow: 0 0 0 2px rgba(var(--atlas-accent-rgb), 0.5); }
+/* Asked for, words may lie over a name for a moment, and read. */
+.atlas-context-graph-tie.is-asked, .atlas-context-graph-tie:hover, .atlas-context-graph-tie:focus-within { z-index: 2; }
+/* No clear place on the line: they wait for one of the two to be hovered, focused or pressed, or for the focus itself. */
+.atlas-context-graph-tie.is-word-hidden:not(:focus-within) { opacity: 0; pointer-events: none; }
+@media (pointer: coarse), (max-width: 760px) {
+  .atlas-context-graph-tie { font-size: 12px; }
+  /* A finger's room around the word, under the discs; between two words, half the way to the other. */
+  .atlas-context-graph-tie-word::after { content: ''; position: absolute; inset: calc((100% - 44px) / 2) min(-6px, (100% - 44px) / 2); }
+  .atlas-context-graph-tie-word:not(:only-child) { line-height: 26px; }
+  .atlas-context-graph-tie-word:not(:first-child)::after { top: 0; }
+  .atlas-context-graph-tie-word:not(:last-child)::after { bottom: 0; }
+}
 
 /* Anchor caption (T-CX3): a muted one-liner explaining WHY this element is
    shown when the pane anchored a default (charts / knowledge list / share page /
@@ -16629,6 +16705,10 @@ a.atlas-share-map-pin { cursor: pointer; }
   min-height: 0;
   border: 1px solid var(--atlas-divider);
   border-radius: 6px;
+}
+/* On a phone as much taller as the two strips it keeps free (PHONE_STRIPS, home-picture.ts), so the circles are no smaller. */
+@media (pointer: coarse), (max-width: 760px) {
+  .atlas-context-pane-graph.atlas-home-picture-graph { height: 338px; }
 }
 
 /* The chart strip — the world's history shape on the cover.
@@ -19130,6 +19210,24 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow-wrap: anywhere;
+}
+/* A plain tie's words on the line between its two squares, while one of them is asked. They take the pointer, for the
+   whole of a cut one, only while a square is pressed: over a hovered square they would take the hover that shows them. */
+.atlas-home-grid.has-selection .atlas-home-grid-tie { pointer-events: auto; }
+.atlas-home-grid-tie {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  max-width: 180px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--atlas-bg);
+  color: var(--atlas-accent-text);
+  font-size: 0.78rem;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
 }
 .atlas-home-grid-cell.is-loose .atlas-home-grid-square { border-style: dashed; opacity: 0.55; }
 .atlas-home-grid-cell.is-loose .atlas-home-grid-name { color: var(--atlas-text-muted); }
