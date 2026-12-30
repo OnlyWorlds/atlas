@@ -1,7 +1,7 @@
 /**
- * Three wordings another page of OnlyWorlds quotes, letter for letter, to tell people what to press in
+ * Two wordings another page of OnlyWorlds quotes, letter for letter, to tell people what to press in
  * Atlas. Changing one here makes that page wrong: change both, or neither. `strand-three.spec.ts` reads the
- * same three in a browser, in the order a person meets them.
+ * same two in a browser, in the order a person meets them.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -27,13 +27,11 @@ describe('the words another page quotes', () => {
     expect(document.querySelector('[data-modal="create-world"] .atlas-modal-title')!.textContent).toBe('Create a world');
   });
 
-  it('a new world\'s first question begins "Start with a story", and "Character" is a press under it', () => {
+  it('"Character": the first door of a new world', () => {
     patchSlice('registry', { ...defaultRegistry(), worlds: [{ id: 'w', name: 'W', state: 'local-only' } as WorldRegistryEntry] });
     patchSlice('active', { worldId: 'w', meta: { id: 'w', name: 'W' } } as never);
     patchSlice('data', { elements: [], loading: false } as never);
     const panel = buildStrandPanel('w', { alone: true, heading: false, redraw: () => {} });
-    expect(panel.querySelector('.atlas-home-strand-card-title > span:last-child')!.textContent).toMatch(/^Start with a story/);
-    const presses = [...panel.querySelectorAll('[data-role="strand-starts"] button')].map(b => b.textContent);
-    expect(presses).toContain('Character');
+    expect(panel.querySelector('[data-role="strand-doors"] button .atlas-home-door-title')!.textContent).toBe('Character');
   });
 });

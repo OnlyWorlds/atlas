@@ -32,6 +32,17 @@ export function scrollAfterMake(view: Span, made: Span, focused: Span): number {
   return Math.max(Math.min(nearest, made.top - CLEAR - view.top), forFocus);
 }
 
+/**
+ * How far Home scrolls (down is positive) once a start's card opened on a phone, whose keyboard is about to take the
+ * lower half: as little as brings the Name (`focused`) into the upper half, and never past the row the card stands
+ * under, so the card's title stays in sight.
+ */
+export function scrollForStart(view: Span, row: Span, focused: Span): number {
+  const toRow = row.top - CLEAR - view.top;
+  if (toRow <= 0) return toRow;
+  return Math.min(Math.max(focused.bottom + CLEAR - (view.top + view.bottom) / 2, 0), toRow);
+}
+
 /** Where the scroll goes after a draw: kept on the same world, the top on another world or a first open. */
 export function scrollAfterDraw(saved: number, drawnBefore: string | null, drawnNow: string | null): number {
   return drawnBefore !== null && drawnBefore === drawnNow ? saved : 0;

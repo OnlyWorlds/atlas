@@ -42,7 +42,7 @@ const CENSUS: Record<string, Entry> = {
   'src/middle/home-three-box.ts': { link: ['`${type}:open`'] },
   'src/middle/home-three-card.ts': { acts: ["'Or pick one from your world'", "'atlas-btn-link atlas-home-strand-quiet'"] },
   'src/middle/home-three-second.ts': { link: ['`second:open:${p.id}`'], acts: ["'atlas-btn-link atlas-home-strand-quiet'"] },
-  'src/middle/home-three.ts': { acts: ['`start:${part.slot}`', "'atlas-btn-link atlas-home-strand-quiet'"] },
+  'src/middle/home-three.ts': { acts: ["'atlas-btn-link atlas-home-strand-quiet'"] },
   'src/middle/import-names.ts': { acts: ['data-names-rest'] },
   'src/middle/import-pairs.ts': { acts: ['"pair-whole"', '"pairs-rest"'] },
   // One control: the rest of a list (left-rest, dropped-rest, said-rest).
@@ -78,7 +78,7 @@ const COUNTS: Record<string, number> = {
   'src/middle/home-three-box.ts': 1,
   'src/middle/home-three-card.ts': 2,
   'src/middle/home-three-second.ts': 2,
-  'src/middle/home-three.ts': 2,
+  'src/middle/home-three.ts': 1,
   'src/middle/import-names.ts': 1,
   'src/middle/import-pairs.ts': 2,
   'src/middle/import-review.ts': 1,

@@ -1,6 +1,6 @@
 /**
  * Home's Strand tab for a strand of three, drawn and pressed (`src/middle/home-three*.ts`, Atlas 1.144.0):
- * the starts and what comes along, the lines and their ticks, a pick, the promises, a box's own press, what a
+ * the three doors and their cards, the lines and their ticks, a pick, the promises, a box's own press, what a
  * redraw, a refusal and a world switch leave as it was, and the offer to a small world with no mark.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -60,6 +60,10 @@ const asked = () => card()?.getAttribute('data-card-slot') ?? null;
 const title = () => card().querySelector('.atlas-home-strand-card-title > span:last-child')!.textContent;
 const said = () => q('[data-role="strand-say"]')!.textContent;
 const promise = () => [...host.querySelectorAll('[data-role="strand-promise"] p')].map(p => p.textContent);
+const doors = () => [...host.querySelectorAll('[data-role="strand-doors"] button')];
+const doorsShut = () => doors().map(b => b.getAttribute('aria-expanded')).join() === 'false,false,false' && card() === null;
+const value = (field: string) => card().querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-field="${field}"]`)!.value;
+const escape = () => card().querySelector('[data-field="name"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 const press = (key: string) => q<HTMLButtonElement>(`[data-strand-key="${key}"]`)!.click();
 const ways = () => [...card().querySelectorAll<HTMLInputElement>('[data-tie]')].map(i => `${i.checked ? 'x' : '-'} ${i.closest('label')!.querySelector('.atlas-home-strand-way-words')!.textContent}`);
 const tick = (key: string, root: HTMLElement = card()): void => root.querySelector<HTMLInputElement>(`[data-tie="${key}"]`)!.click();
@@ -98,41 +102,113 @@ afterEach(() => {
 });
 
 describe('the start', () => {
-  it('an empty world: the opener\'s card in the wide cell, two empty cells, no Skip, no Pick, the other two starts under it', async () => {
+  it('an empty world: three doors of a kind, none chosen, no card, nothing holding the focus', async () => {
     await open();
-    expect(cells()).toEqual(['opener', 'character', 'location']);
-    expect(asked()).toBe('opener');
-    expect(title()).toBe('Start with a story, or something that happened.');
-    expect([...card().querySelectorAll('[data-act]')].map(b => b.getAttribute('data-act'))).toEqual(['make']);
-    expect(q('[data-role="strand-starts"]')!.textContent).toBe('Or start with a Character or Location');
-    expect(q('[data-slot="character"]')!.getAttribute('aria-hidden')).toBe('true');
+    expect(doorsShut()).toBe(true);
+    expect(host.querySelector('[data-role="strand-doors"]')!.getAttribute('role')).toBe('group');
+    const named = q('[data-role="strand-doors"]')!.getAttribute('aria-labelledby')!;
+    expect(document.getElementById(named)!.textContent).toBe('What do you want to start with?');
+    expect(doors().map(b => b.textContent!.replace(b.querySelector('.material-symbols-outlined')!.textContent!, ''))).toEqual([
+      'Character somebody you can already see', 'A story, or something that happened a chapter, a legend, a battle', 'Location a city, an island, a house',
+    ]);
+    expect(document.activeElement).toBe(document.body);
+    expect(cells()).toEqual([]);
     expect(q('[data-role="strand-first"]')).toBeNull();
-    // In order: Name, the kind, the text, Create.
+    // Home drawn again, for whatever reason, chooses nothing either.
+    draw();
+    expect(doorsShut()).toBe(true);
+  });
+
+  it('a press opens that card with the caret in its Name, and the doors are a row over it, the open one lit', async () => {
+    await open();
+    for (const [slot, words] of [
+      ['opener', 'Start with a story, or something that happened.'], ['character', 'Name someone in your world: a Character.'],
+      ['location', 'Define a physical space in your world: a Location.'],
+    ]) {
+      press(`start:${slot}`);
+      expect([asked(), title()]).toEqual([slot, words]);
+      expect(document.activeElement).toBe(card().querySelector('[data-field="name"]'));
+      expect(doors().map(b => b.querySelector('.atlas-home-door-title')!.textContent)).toEqual(['Character', 'Story', 'Location']);
+      const lit = doors().filter(b => b.getAttribute('aria-expanded') === 'true');
+      expect(lit.map(b => b.getAttribute('data-strand-key'))).toEqual([`start:${slot}`]);
+      expect(document.getElementById(lit[0].getAttribute('aria-controls')!)).toBe(card());
+      expect(q('[data-role="strand-doors"]')!.nextElementSibling!.contains(card())).toBe(true);
+    }
+    press('start:opener');
+    // In order: Name, the kind, the text, Create; nothing to skip and nothing to pick.
     expect([...card().querySelectorAll('input, textarea, button')].map(x => x.getAttribute('data-strand-key'))).toEqual([
       'card:opener:name', 'card:opener:kind-narrative', 'card:opener:kind-event', 'card:opener:text', 'card:opener:make',
     ]);
+    // Its own button again: the caret goes back into the Name.
+    (doors()[1] as HTMLElement).focus();
+    press('start:opener');
+    expect([asked(), document.activeElement === card().querySelector('[data-field="name"]')]).toEqual(['opener', true]);
   });
 
-  it('change your mind as often as you like: name and text come along, the focus on the new card\'s Name', async () => {
+  it('change your mind as often as you like: each card keeps what was typed on it, and lends it to no other', async () => {
     await open();
-    typeIn('name', 'Mara');
-    typeIn('text', 'Keeps the light.');
-    press('start:character');
-    expect(asked()).toBe('character');
-    expect(title()).toBe('Name someone in your world: a Character.');
-    expect(q('[data-role="strand-starts"]')!.textContent).toBe('Or start with a story or a Location');
-    expect(card().querySelector<HTMLInputElement>('[data-field="name"]')!.value).toBe('Mara');
-    expect(document.activeElement).toBe(card().querySelector('[data-field="name"]'));
-    press('start:location');
-    expect(q('[data-role="strand-starts"]')!.textContent).toBe('Or start with a story or a Character');
-    expect(title()).toBe('Define a physical space in your world: a Location.');
     press('start:opener');
-    expect(card().querySelector<HTMLInputElement>('[data-field="name"]')!.value).toBe('Mara');
-    expect(card().querySelector<HTMLTextAreaElement>('[data-field="text"]')!.value).toBe('Keeps the light.');
+    typeIn('name', 'The thaw');
+    typeIn('text', 'It came late.');
+    press('start:character');
+    expect([value('name'), value('text')]).toEqual(['', '']);
+    typeIn('name', 'Mara');
+    press('start:location');
+    expect(value('name')).toBe('');
+    press('start:opener');
+    expect([value('name'), value('text')]).toEqual(['The thaw', 'It came late.']);
+    press('start:character');
+    expect(value('name')).toBe('Mara');
+  });
+
+  it('the second click of a double one, landing on the row, chooses nothing', async () => {
+    await open();
+    press('start:character');
+    q('[data-strand-key="start:opener"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    expect(asked()).toBe('character');
+    q('[data-strand-key="start:opener"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    expect(asked()).toBe('opener');
+  });
+
+  it('Escape in a card that holds nothing closes it, its door with the focus; one that holds something is emptied first', async () => {
+    await open();
+    press('start:location');
+    escape();
+    expect(doorsShut()).toBe(true);
+    expect(document.activeElement).toBe(q('[data-strand-key="start:location"]'));
+    press('start:character');
+    typeIn('text', 'Keeps the light.');
+    escape();
+    expect([asked(), value('text')]).toEqual(['character', '']);
+    escape();
+    expect(doorsShut()).toBe(true);
+    // Never on a strand that has begun: there it empties the card and stays.
+    press('start:character');
+    await create('Mara');
+    escape();
+    expect(asked()).toBe('opener');
+    expect(q('[data-role="strand-doors"]')).toBeNull();
+  });
+
+  it('a card asked for from elsewhere stands open; the strand cleared asks afresh, whatever was once asked', async () => {
+    await open();
+    openStrandTab(W, 'location');
+    draw();
+    expect(asked()).toBe('location');
+    expect(document.activeElement).toBe(card().querySelector('[data-field="name"]'));
+    await create('Grey Harbour');
+    press('card:opener:skip');
+    press('opener:add');
+    press('location:clear');
+    press('location:confirm');
+    await settle();
+    expect(doorsShut()).toBe(true);
+    expect(document.activeElement).toBe(doors()[0]);
   });
 
   it('something that happened: the choice sets the icon, the date and what is made; a date typed for it is never a story\'s', async () => {
-    await open();
+    await put('character', C, { name: 'Mara' });
+    await open({ character: C, location: null });
     expect(card().querySelector('[data-field="when"]')).toBeNull();
     q<HTMLInputElement>('[data-kind-choice="event"]')!.click();
     expect(card().getAttribute('data-kind')).toBe('event');
@@ -144,7 +220,7 @@ describe('the start', () => {
     const s = await named('The salt winter');
     expect(s.type).toBe('narrative');
     expect((s as unknown as Record<string, unknown>).start_date).toBeUndefined();
-    expect(await mark()).toEqual({ narrative: s.id, character: null, location: null });
+    expect(await mark()).toEqual({ narrative: s.id, character: C, location: null });
   });
 
   it('a Character first, to the end: it stays on top, and each box says how it belongs', async () => {
@@ -241,9 +317,10 @@ describe('nothing typed, chosen or ticked is lost', () => {
 
   it('by a world switch, the start chosen too', async () => {
     await open();
+    press('start:opener');
     q<HTMLInputElement>('[data-kind-choice="event"]')!.click();
-    typeIn('name', 'Mara');
     press('start:character');
+    typeIn('name', 'Mara');
     patchSlice('active', { worldId: W2, meta: { id: W2, name: 'W2' } } as never);
     await refresh();
     draw();
@@ -291,10 +368,11 @@ describe('nothing typed, chosen or ticked is lost', () => {
     expect(q<HTMLInputElement>('[data-kind-choice="narrative"]')!.checked).toBe(true);
   });
 
-  it('by Use another on an Event, though a name was once typed on the opener\'s card and went along to another start', async () => {
+  it('by Use another on an Event, though the opener\'s card was once open before another start', async () => {
     await open();
-    typeIn('name', 'Mara');
+    press('start:opener');
     press('start:character');
+    typeIn('name', 'Mara');
     card().requestSubmit();
     await settle();
     const c = await named('Mara');
@@ -308,7 +386,7 @@ describe('nothing typed, chosen or ticked is lost', () => {
     expect(card().getAttribute('data-kind')).toBe('event');
   });
 
-  it('by another start: a card with a name of its own keeps it, and the other name stays where it was typed', async () => {
+  it('by a strand that was cleared elsewhere: the doors stand, and each card still holds what was typed on it', async () => {
     await put('narrative', S);
     await open({ narrative: S, character: null, location: null });
     typeIn('name', 'Mara');
@@ -316,6 +394,8 @@ describe('nothing typed, chosen or ticked is lost', () => {
     await store.writeWorldMeta({ x_strand: undefined } as unknown as Partial<WorldMeta>);
     await refresh();
     draw();
+    expect(doorsShut()).toBe(true);
+    press('start:opener');
     typeIn('name', 'The thaw');
     press('start:character');
     expect(card().querySelector<HTMLInputElement>('[data-field="name"]')!.value).toBe('Mara');
@@ -717,7 +797,8 @@ describe('who may write', () => {
 describe('a mark Atlas cannot draw, and a world with none', () => {
   it('a value of neither form draws the empty three, and is written over only after it was said', async () => {
     await open({ hero: 'x' });
-    expect(asked()).toBe('opener');
+    expect(doorsShut()).toBe(true);
+    press('start:opener');
     typeIn('name', 'The salt winter');
     card().requestSubmit();
     expect(promise()).toEqual(["This world has a strand Atlas can't read. Yours takes its place."]);
@@ -757,6 +838,7 @@ describe('a mark Atlas cannot draw, and a world with none', () => {
     await put('event', E, { name: 'The Founding' });
     await put('location', O, { name: 'Old Quay' });
     await open({ narrative: S, event: E, location: O });
+    press('start:opener');
     typeIn('name', 'The thaw');
     card().requestSubmit();
     expect(promise()).toEqual(["The strand's story is gone.", 'The Founding and Old Quay stay in the world, but leave the strand.']);
@@ -784,7 +866,8 @@ describe('a mark Atlas cannot draw, and a world with none', () => {
     expect(chosenTab(W)).toBe('picture');
     answered.mockReturnValue(true);
     draw();
-    expect(q('[data-role="strand-first"]')).not.toBeNull();
+    // It comes late, so it stands under the doors and moves none of them.
+    expect(q('[data-role="strand-first"]')!.previousElementSibling).toBe(q('[data-role="strand-doors"]'));
   });
 
   it('skipped to the end is not whole; the strand whole asks for a copy', async () => {

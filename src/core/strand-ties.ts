@@ -134,13 +134,6 @@ export const STARTS: ReadonlyArray<{ slot: ThreeSlot; title: string; under: stri
   { slot: 'location', title: 'Location', under: 'a city, an island, a house', short: 'Location' },
 ];
 
-/** The other two ways to start, by the one asked: words, and the slots to press. */
-export const OTHER_STARTS: Record<ThreeSlot, ReadonlyArray<{ text: string } | { slot: ThreeSlot; text: string }>> = {
-  opener: [{ text: 'Or start with a ' }, { slot: 'character', text: 'Character' }, { text: ' or ' }, { slot: 'location', text: 'Location' }],
-  character: [{ text: 'Or start with a ' }, { slot: 'opener', text: 'story' }, { text: ' or a ' }, { slot: 'location', text: 'Location' }],
-  location: [{ text: 'Or start with a ' }, { slot: 'opener', text: 'story' }, { text: ' or a ' }, { slot: 'character', text: 'Character' }],
-};
-
 /** The type a slot's card makes. */
 export function threeType(slot: ThreeSlot, kind: OpenerKind): OpenerKind | 'character' | 'location' {
   return slot === 'opener' ? kind : slot;

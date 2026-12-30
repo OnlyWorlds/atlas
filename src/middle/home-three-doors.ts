@@ -1,0 +1,59 @@
+/**
+ * Three doors, and nothing open yet (Atlas 1.153.0): what an empty strand asks first. Whoever made this world has one
+ * thing in mind, and nobody can say which, so none of the three starts is chosen for them, no card is open and
+ * nothing takes the focus. A press opens that start's card with the caret in its Name, and the doors become one row
+ * of small buttons above it, in the doors' own columns, the open one lit; another button swaps the card, and each
+ * keeps what was typed on it. Escape on a card that holds nothing closes it (`home-three-card.ts`).
+ *
+ * The group says its question, and each button whether its card is open.
+ */
+import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../core/constants';
+import { escapeText } from '../core/dom-utils';
+import { START_QUESTION, STARTS, type ThreeSlot } from '../core/strand-ties';
+import { act, type StrandPanelOptions } from './home-strand-acts';
+import { memory, openStart, type StrandContext } from './home-strand-model';
+
+/** The open start's card, as its button names it. */
+export const START_CARD_ID = 'atlas-home-start-card';
+
+/** The doors, or with `open` the row over that start's card. */
+export function buildDoors(open: ThreeSlot | null, c: StrandContext, opts: StrandPanelOptions, level: 2 | 3): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'atlas-home-doors';
+  wrap.setAttribute('data-role', 'strand-doors');
+  wrap.setAttribute('role', 'group');
+  const h = document.createElement(`h${level}`);
+  h.className = 'atlas-home-doors-title';
+  h.id = 'atlas-home-doors-title';
+  h.textContent = START_QUESTION;
+  wrap.setAttribute('aria-labelledby', h.id);
+  const list = document.createElement('div');
+  list.className = `atlas-home-doors-list${open ? ' is-row' : ''}`;
+  for (const s of STARTS) {
+    const type = s.slot === 'opener' ? 'narrative' : s.slot;
+    const b = act('', `start:${s.slot}`, (e?: Event) => {
+      // The second click of a double one lands on the row that took the doors' place: it is no other choice.
+      if (e instanceof MouseEvent && e.detail > 1) return;
+      memory.said = null;
+      memory.ask = null;
+      openStart(c.worldId, s.slot);
+      memory.askFocus = { worldId: c.worldId, key: `card:${s.slot}:name` };
+      opts.redraw();
+    }, 'atlas-home-door');
+    b.style.setProperty('--type-color', ELEMENT_TYPE_COLORS[type]);
+    b.setAttribute('aria-expanded', String(s.slot === open));
+    if (s.slot === open) b.setAttribute('aria-controls', START_CARD_ID);
+    b.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">${escapeText(ELEMENT_ICONS[type] ?? 'category')}</span><span class="atlas-home-door-words"><span class="atlas-home-door-title"></span></span>`;
+    b.querySelector('.atlas-home-door-title')!.textContent = open ? s.short : s.title;
+    if (!open) {
+      const under = document.createElement('span');
+      under.className = 'atlas-home-door-under';
+      under.textContent = s.under;
+      // The space is for a reader: the two are drawn as two lines.
+      b.querySelector('.atlas-home-door-words')!.append(' ', under);
+    }
+    list.appendChild(b);
+  }
+  wrap.append(h, list);
+  return wrap;
+}

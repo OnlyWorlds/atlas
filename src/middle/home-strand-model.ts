@@ -285,20 +285,6 @@ export function holdsDraft(worldId: string, slot: ThreeSlot): boolean {
 }
 
 /**
- * Start with another of the three: the name and the text come along, the rest waits on its own card. A card
- * that holds a name or a text of its own keeps it, and what would have come along stays where it was typed.
- */
-export function startWith(worldId: string, from: ThreeSlot, to: ThreeSlot): void {
-  const { name, text } = threeDraftOf(worldId, from).values;
-  const there = threeDraftOf(worldId, to).values;
-  if ((name !== '' || text !== '') && there.name === '' && there.text === '') {
-    keepThreeDraft(worldId, to, { values: { ...there, name, text } });
-    keepThreeDraft(worldId, from, { values: { ...threeDraftOf(worldId, from).values, name: '', text: '' } });
-  }
-  memory.threeStart.set(worldId, to);
-}
-
-/**
  * What stands on top for this visit: decided at the visit's first draw that has anything, so no press moves a
  * filled box; an emptied strand decides again.
  */

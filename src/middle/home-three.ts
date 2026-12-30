@@ -3,8 +3,8 @@
  * and a Location, begun with any of them. One wide cell on top and two below; what stands on top is decided
  * when Home opens and kept for that visit, so no press moves a filled box (`topFor`). The one slot asked for
  * is drawn as its card (`home-three-card.ts`), a filled one as its box (`home-three-box.ts`), a skipped one
- * as "Add ...". While the strand is empty, a line under the card names the other two starts, and a small
- * world with no mark is offered what it already holds.
+ * as "Add ...". While the strand is empty the three starts stand as doors, none of them open until one is
+ * pressed (`home-three-doors.ts`), and under them a small world with no mark is offered what it already holds.
  *
  * A world with no mark, or one Atlas cannot draw, draws the empty three: no strand of five is begun again.
  */
@@ -13,28 +13,28 @@ import { mayAdd } from '../core/may-change';
 import { strandBegun } from '../core/strand';
 import { strandWhole } from '../core/strand-journey';
 import {
-  askedThree, firstThreeWords, markOfThree, OTHER_STARTS, THREE_SLOTS, threeSlot, type ThreeSlot,
+  askedThree, firstThreeWords, markOfThree, THREE_SLOTS, threeSlot, type ThreeSlot,
 } from '../core/strand-ties';
 import { act, holdActs, type StrandPanelOptions } from './home-strand-acts';
 import { buildEditCard } from './home-strand-card';
 import { buildStrandLine } from './home-strand-room';
 import {
-  askSlot, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, putSecondAway, startOf, startWith, topFor, type StrandContext,
+  askSlot, closeStart, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, putSecondAway, startOf, topFor, type StrandContext,
 } from './home-strand-model';
 import { firstIds, heldFirst, isKeeper, runThree } from './home-three-acts';
 import { buildThreeCard } from './home-three-card';
 import { buildThreeBox, buildThreeWhole } from './home-three-box';
+import { buildDoors } from './home-three-doors';
 import { buildSecondCard, secondStands } from './home-three-second';
 
 const ADD_WORDS: Record<ThreeSlot, string> = { opener: 'Add a story, or something that happened', character: 'Add a Character', location: 'Add a Location' };
 
 const isThreeSlot = (s: string | null): s is ThreeSlot => s === 'opener' || s === 'character' || s === 'location';
 
-/** The slot asked now: the start chosen while nothing is there, else what the strand still lacks. */
+/** The slot asked now: the start somebody opened while nothing is there, null for none, else what the strand still lacks. */
 export function askedNow(c: StrandContext): ThreeSlot | null {
-  const forced = forcedSlot(c.worldId);
-  const start = strandBegun(c.strand) ? null : startOf(c.worldId) ?? 'opener';
-  return askedThree(c.strand, s => isSkipped(c.worldId, s), start ?? (isThreeSlot(forced) ? forced : null));
+  const forced = strandBegun(c.strand) ? forcedSlot(c.worldId) : startOf(c.worldId);
+  return askedThree(c.strand, s => isSkipped(c.worldId, s), isThreeSlot(forced) ? forced : null);
 }
 
 /** What a small world with no mark holds already, and the press that makes them the strand: the mark, no link. */
@@ -58,24 +58,6 @@ function heldOffer(c: StrandContext, opts: StrandPanelOptions): HTMLElement | nu
   return wrap;
 }
 
-/** "Or start with a Character or Location": the other two starts, the name and the text coming along. */
-function otherStarts(asked: ThreeSlot, c: StrandContext, opts: StrandPanelOptions): HTMLElement {
-  const p = document.createElement('p');
-  p.className = 'atlas-home-strand-starts';
-  p.setAttribute('data-role', 'strand-starts');
-  for (const part of OTHER_STARTS[asked]) {
-    if (!('slot' in part)) { p.appendChild(document.createTextNode(part.text)); continue; }
-    p.appendChild(act(part.text, `start:${part.slot}`, () => {
-      memory.said = null;
-      memory.ask = null;
-      startWith(c.worldId, asked, part.slot);
-      memory.askFocus = { worldId: c.worldId, key: `card:${part.slot}:name` };
-      opts.redraw();
-    }, 'atlas-btn-link'));
-  }
-  return p;
-}
-
 /** The panel's body for a three, into `section`. */
 export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: StrandPanelOptions, level: 2 | 3): void {
   const { worldId } = c;
@@ -85,6 +67,8 @@ export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: St
   // While the card for another Character stands, the one the strand asks for waits, with what was typed in it.
   // Cleared by another hand or from a page, the strand lets the card go as its own Clear does.
   if (!begun) putSecondAway(worldId);
+  // A strand that holds something has no start to choose: emptied again, it asks as if for the first time.
+  else closeStart(worldId);
   const second = secondStands(c);
   const asked = keeper && !second ? askedNow(c) : null;
   // What was open lets go once what it was opened on moved.
@@ -95,10 +79,9 @@ export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: St
   if (ed && (ed.worldId !== worldId || c.strand[ed.slot]?.id !== ed.id || !c.byId.get(ed.id))) memory.editing = null;
   for (const slot of ['narrative', 'event', 'character', 'location'] as const) dropEditDraftsNotOn(worldId, slot, c.strand[slot]?.id ?? null);
 
-  if (!begun) {
-    const held = heldOffer(c, opts);
-    if (held) section.appendChild(held);
-  }
+  if (!begun && keeper) section.appendChild(buildDoors(asked, c, opts, level));
+  // The doors' question heads the first card.
+  const under = begun ? level : level === 2 ? 3 : 4;
   const first = top ?? asked ?? 'opener';
   const order: ThreeSlot[] = [first, ...THREE_SLOTS.filter(s => s !== first)];
   const grid = document.createElement('ol');
@@ -117,7 +100,7 @@ export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: St
       else if (memory.editing?.slot === filled.type && el) li.appendChild(buildEditCard(filled.type, c, el, opts, level));
       else li.appendChild(buildThreeBox(slot, c, order, opts));
       if (slot === 'character' && second) li.appendChild(buildSecondCard(c, opts, level));
-    } else if (slot === asked) li.appendChild(buildThreeCard(slot, c, top, opts, level));
+    } else if (slot === asked) li.appendChild(buildThreeCard(slot, c, top, opts, under));
     else if (keeper && begun && isSkipped(worldId, slot)) {
       li.classList.add('is-add');
       li.appendChild(act(ADD_WORDS[slot], `${slot}:add`, () => {
@@ -131,8 +114,12 @@ export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: St
     }
     grid.appendChild(li);
   });
-  section.appendChild(grid);
-  if (!begun && asked) section.appendChild(otherStarts(asked, c, opts));
+  if (begun || !keeper || asked) section.appendChild(grid);
+  if (!begun) {
+    // Under the doors and the card: it may come late, once a first round has read the world, and moves neither.
+    const held = heldOffer(c, opts);
+    if (held) section.appendChild(held);
+  }
   const say = document.createElement('p');
   say.className = 'atlas-home-strand-say';
   say.setAttribute('data-role', 'strand-say');

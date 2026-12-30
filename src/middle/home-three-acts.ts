@@ -18,7 +18,7 @@ import { pressThree, type ThreePress, type TieChange } from '../ui/strand-three-
 import { STRAND_MOVED, STRAND_MOVED_UNSAVED, TYPED_KEPT } from '../ui/strand-write';
 import { worldWasRead } from '../sync/sync-attach';
 import {
-  clearThreeDraft, flightKey, flying, keepThreeDraft, memory, threeDraftOf, type StrandContext, type ThreeAsk,
+  clearThreeDraft, closeStart, flightKey, flying, keepThreeDraft, memory, threeDraftOf, type StrandContext, type ThreeAsk,
 } from './home-strand-model';
 import { act, quietPanel, redrawAfter, type PickOffer, type StrandPanelOptions } from './home-strand-acts';
 import { countedBeside, EMPTY_VALUES } from '../core/strand-journey';
@@ -200,7 +200,7 @@ export async function runThree(press: Omit<ThreePress, 'worldId' | 'mark'>, how:
   if (how.card) {
     if (result === 'wrote') {
       clearThreeDraft(c.worldId, how.slot);
-      memory.threeStart.delete(c.worldId);
+      closeStart(c.worldId);
       if (memory.forced?.worldId === c.worldId && memory.forced.slot === how.slot) memory.forced = null;
       if (memory.another?.worldId === c.worldId) memory.another = null;
     } else if (made) {

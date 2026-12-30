@@ -472,7 +472,7 @@ it('with the box\'s Character deleted under it, it says that what was typed is k
   await settle();
   expect(toast.mock.calls.map(c => c[0])).toEqual(['Bram was not created: the other Character is not in this world any more. What you typed is kept.']);
   expect(host.contains(document.activeElement)).toBe(true);
-  expect(focused()).toBe('card:opener:name');
+  expect(focused()).toBe('start:character');
   await put('character', id(1), 'Cass');
   await boxHolds(id(1));
   if (!card()) press('second:begin');
