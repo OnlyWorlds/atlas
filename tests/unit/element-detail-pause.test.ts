@@ -94,7 +94,7 @@ describe('a save at a pause', () => {
     el.setSelectionRange(3, 5);
     const set = vi.spyOn(HTMLTextAreaElement.prototype, 'value', 'set');
     await pass(200);
-    expect([await disk(), inList(), savedWord()]).toEqual(['Her brother', 'Her brother', 'Saved']);
+    expect([await disk(), inList(), savedWord()]).toEqual(['Her brother', 'Her brother', 'Saved in its folder']);
     expect(box()).toBe(el);
     expect(document.activeElement).toBe(el);
     expect([el.selectionStart, el.selectionEnd]).toEqual([3, 5]);
@@ -113,7 +113,7 @@ describe('a save at a pause', () => {
     await pass(400);
     expect([await disk(), box().value, savedWord()]).toEqual(['One', 'One, two', '']);
     await pass(PAUSE_MS + 400);
-    expect([await disk(), box().value, savedWord(), theirs()]).toEqual(['One, two', 'One, two', 'Saved', '']);
+    expect([await disk(), box().value, savedWord(), theirs()]).toEqual(['One, two', 'One, two', 'Saved in its folder', '']);
   });
 
   it('an emptied box is written only when it is left', async () => {
@@ -177,7 +177,7 @@ describe('a save at a pause', () => {
     write.mockRestore();
     box().blur();
     await settle();
-    expect([await disk(), savedWord()]).toEqual(['Her brother, who left', 'Saved']);
+    expect([await disk(), savedWord()]).toEqual(['Her brother, who left', 'Saved in its folder']);
     // And from then on a pause writes again.
     typeIn('Her brother.');
     await pause();
@@ -244,6 +244,53 @@ describe('a save at a pause', () => {
       expect([push.mock.calls.length, await disk()]).toEqual([1, 'One']);
     });
   }
+
+  it('says where: in this browser, in its folder, or Saved alone for a world on OnlyWorlds; in the app, inside it', async () => {
+    const words: string[] = [];
+    for (const entry of [{ where: 'browser' }, {}, { state: 'api-linked' }, { state: 'api-linked', where: 'browser' }]) {
+      world(W, entry);
+      typeIn(`Text ${words.length}`);
+      expect(savedWord()).toBe('');
+      await pause();
+      words.push(savedWord()!);
+    }
+    vi.stubEnv('VITE_ATLAS_SHELL', '1');
+    world(W, { where: 'browser' });
+    typeIn('Text in the app');
+    await pause();
+    vi.unstubAllEnvs();
+    expect([...words, savedWord()]).toEqual(['Saved in this browser', 'Saved in its folder', 'Saved', 'Saved', 'Saved inside the app']);
+  });
+
+  it('is said aloud at the first pause of an opening and as the box is left, not at the pauses between', async () => {
+    const slot = document.createElement('div');
+    slot.className = 'atlas-guide-slot';
+    document.body.append(slot);
+    const said: string[] = [];
+    vi.spyOn(slot, 'appendChild').mockImplementation(n => { said.push(n.textContent!); return n; });
+    expect(q('[data-role="short-saved"]')!.closest('[role="status"], [aria-live]')).toBeNull();
+    for (const text of ['One', 'One, two', 'One, two, three']) { typeIn(text); await pause(); }
+    expect(said).toEqual(['Saved in its folder']);
+    box().blur();
+    await settle();
+    expect(said).toHaveLength(2);
+    box().focus();
+    box().blur();
+    await settle();
+    expect(said).toHaveLength(2);
+    typeIn('Four');
+    box().blur();
+    await settle();
+    expect(said).toHaveLength(3);
+    // Left with a text that was not saved: nothing is said to be.
+    typeIn('Five');
+    await pause();
+    await store.updateElement(J, { description: 'Theirs' } as Partial<Element>);
+    typeIn('Six');
+    box().blur();
+    await settle();
+    expect([said.length, savedWord()]).toEqual([3, '']);
+  });
 
   it('the press that leaves the box still lands, with letters typed since the last pause', async () => {
     watchPresses();

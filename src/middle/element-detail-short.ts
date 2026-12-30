@@ -4,7 +4,7 @@
  * and Show all fields at the foot. The rules are `core/short-page.ts`; `element-detail.ts` places the parts.
  *
  *   The box has no Save: a pause in the typing writes, and so does leaving it, one field, only when the text
- *   changed, and "Saved" stands by its label. A save at a pause leaves the box as it is under the hand, writes no
+ *   changed, and "Saved", with where, stands by its label. A save at a pause leaves the box as it is under the hand, writes no
  *   emptied box, and asks for no push: leaving the box does, or putting the page away, or leaving the world.
  *   What is typed (a draft) lives in memory by world and element until it is written, and is always
  *   shown: a page whose draft waits opens with the box on it, short or whole. Escape gives back what the
@@ -19,6 +19,8 @@
 import type { Element } from '../core/types';
 import { getState } from '../core/state';
 import { getActiveStore } from '../core/active-store';
+import { appWords } from '../core/app-words';
+import { filesWhereOf } from '../core/browser-worlds';
 import { markEscapeOwned } from '../core/escape-mark';
 import { elementHash, navigate } from '../core/router';
 import { pressOncePerKey } from '../core/dom-utils';
@@ -33,6 +35,7 @@ import {
 import { fieldHint } from '../editor/field-hint';
 import { isKeptHere } from '../sync/sync-attach';
 import { afterPress } from '../ui/press';
+import { sayQuietly } from '../ui/say-quietly';
 import { editStrandElement, refreshSaid } from '../ui/strand-write';
 import { listChanged, pressTie } from '../ui/strand-three-write';
 import { toastManager } from '../ui/toast-manager';
@@ -115,6 +118,8 @@ export interface PageVisit {
   boxOnWhole: boolean;
   /** A save of the box landed, and nothing was typed since. */
   saved: boolean;
+  /** That one landed was said aloud in this opening: at a pause it is said once, then only as the box is left. */
+  heard: boolean;
   /** What this page's own box and ticks last wrote on the element, by field, with what stood there before: its redraw may wait for a press. */
   wrote: Map<string, readonly unknown[]>;
   /** Null until the world is read. */
@@ -139,7 +144,7 @@ export function openVisit(worldId: string, el: Element): PageVisit {
   return {
     worldId, id: el.id, titled, little: hasLittle(el, titled) && !shownWhole.has(el.id), lead: null,
     box: !isFieldFilled(el, 'description') || drafts.has(draftKey(worldId, el.id)),
-    boxOnWhole: false, saved: false, wrote: new Map(), lines: null, tie: null, ticked: new Set(), pending: new Map(), ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
+    boxOnWhole: false, saved: false, heard: false, wrote: new Map(), lines: null, tie: null, ticked: new Set(), pending: new Map(), ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
   };
 }
 
@@ -205,8 +210,23 @@ function tellLost(worldId: string, id: string): void {
   }, 0);
 }
 
+/** That a save landed, and where the text is now. Synced, it is in two places, and the header says how far. */
+function savedWords(worldId: string): string {
+  const entry = entryNow(worldId);
+  if (entry?.state === 'api-linked') return 'Saved';
+  if (filesWhereOf(entry) === 'folder') return 'Saved in its folder';
+  return import.meta.env.VITE_ATLAS_SHELL ? appWords('element.savedInside') : 'Saved in this browser';
+}
+
+/** The same for whoever hears the page: never at every pause, which would talk over their own typing. */
+function sayLanded(view: BoxView, paused: boolean): void {
+  if (!view.visit.saved || (paused && view.visit.heard)) return;
+  view.visit.heard = true;
+  sayQuietly(savedWords(view.visit.worldId));
+}
+
 /** A save that landed: only the draft it began with goes, and one typed since is typed over what stands there now. */
-function landed(key: string, d: BoxDraft, text: string, base: unknown, value: unknown): void {
+function landed(key: string, d: BoxDraft, text: string, base: unknown, value: unknown, paused: boolean): void {
   const now = drafts.get(key);
   if (now === d && d.text === text) drafts.delete(key);
   else if (now === d) { d.base = value; delete d.theirs; delete d.failed; }
@@ -220,10 +240,11 @@ function landed(key: string, d: BoxDraft, text: string, base: unknown, value: un
     view.visit.saved = true;
   }
   view.paint();
+  sayLanded(view, paused);
 }
 
 /** Another hand wrote meanwhile: the list is read back, and what they wrote waits under the box for a press. */
-async function refused(worldId: string, id: string, d: BoxDraft, text: string, base: unknown, value: unknown): Promise<void> {
+async function refused(worldId: string, id: string, d: BoxDraft, text: string, base: unknown, value: unknown, paused: boolean): Promise<void> {
   const store = getActiveStore();
   if (!store || getState().active?.worldId !== worldId) return;
   let now: Element | null;
@@ -233,7 +254,7 @@ async function refused(worldId: string, id: string, d: BoxDraft, text: string, b
   await refreshSaid(store, worldId, false);
   if (!now) { tellLost(worldId, id); return; }
   // The very same text, written by both: it stands there.
-  if (!d.theirs) { landed(key, d, text, base, value); return; }
+  if (!d.theirs) { landed(key, d, text, base, value, paused); return; }
   const view = viewOf(key);
   if (view && !drafts.has(key)) { view.base = now.description; view.text.value = words(now.description); }
   view?.paint();
@@ -263,6 +284,8 @@ function saveBox(worldId: string, id: string, paused = false): Promise<void> {
     // Nothing was left to write, or it could not be: what the pauses wrote goes on its way.
     const store = getActiveStore();
     if (store && getState().active?.worldId === worldId) await refreshSaid(store, worldId);
+    const view = viewOf(key);
+    if (view) sayLanded(view, false);
   }).catch(err => { console.error('[element-detail] saving the description failed:', err); })
     .finally(() => { if (saves.get(key) === next) saves.delete(key); });
   saves.set(key, next);
@@ -284,8 +307,8 @@ async function writeBox(worldId: string, id: string, paused: boolean): Promise<b
   const out = await editStrandElement(worldId, id, { description: value }, { description: base }, paused);
   if (out === 'wrote') {
     if (paused) owed.add(key);
-    landed(key, d, text, base, value);
-  } else if (out === 'moved') await refused(worldId, id, d, text, base, value);
+    landed(key, d, text, base, value, paused);
+  } else if (out === 'moved') await refused(worldId, id, d, text, base, value, paused);
   else if (out === 'failed') d.failed = true;
   return out === 'wrote' && !paused;
 }
@@ -365,11 +388,10 @@ export function buildDescriptionBox(v: PageVisit, el: Element): HTMLElement {
   label.textContent = 'Description';
   const hint = fieldHint(el.type, 'description');
   if (hint) label.title = hint;
-  // Beside the label, never in it: the box is called Description, and that a save landed is said by itself.
+  // Beside the label, never in it: the box is called Description, and that a save landed is said by itself (`sayLanded`).
   const saved = document.createElement('span');
   saved.className = 'atlas-short-saved';
   saved.dataset.role = 'short-saved';
-  saved.setAttribute('role', 'status');
   head.append(label, saved);
   const text = document.createElement('textarea');
   text.className = 'atlas-textarea atlas-short-text';
@@ -403,7 +425,7 @@ export function buildDescriptionBox(v: PageVisit, el: Element): HTMLElement {
   const then = (run: () => void) => (e: MouseEvent): void => { run(); if (e.detail === 0) text.focus({ preventScroll: true }); };
   let drawn: unknown = under;
   const paint = (): void => {
-    saved.textContent = v.saved ? 'Saved' : '';
+    saved.textContent = v.saved ? savedWords(v.worldId) : '';
     const theirs = drafts.get(key)?.theirs;
     if (drawn === theirs) return;
     drawn = theirs;

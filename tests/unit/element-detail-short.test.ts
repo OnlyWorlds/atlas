@@ -260,7 +260,7 @@ describe('the box', () => {
     press('short-save-mine').click();
     await settle();
     expect((await disk(J)).description).toBe('Mine');
-    expect([theirs(), savedWord()]).toEqual(['', 'Saved']);
+    expect([theirs(), savedWord()]).toEqual(['', 'Saved in its folder']);
   });
 
   it('a save refused once its page is left is said, with the way back to both texts', async () => {
@@ -333,7 +333,7 @@ describe('the box', () => {
     await other({ description: 'Same' });
     box()!.blur();
     await settle();
-    expect([theirs(), savedWord()]).toEqual(['', 'Saved']);
+    expect([theirs(), savedWord()]).toEqual(['', 'Saved in its folder']);
   });
 
   it('leaving the world, or a reload, writes what is typed, and waits for a save under way', async () => {
@@ -438,12 +438,11 @@ describe('the box', () => {
     expect(savedWord()).toBe('');
     box()!.blur();
     await settle();
-    expect(savedWord()).toBe('Saved');
-    expect(q('[data-role="short-saved"]')!.getAttribute('role')).toBe('status');
+    expect(savedWord()).toBe('Saved in its folder');
     expect([...box()!.labels].map(l => l.textContent)).toEqual(['Description']);
     tick('here', Q).click();
     await settle();
-    expect(savedWord()).toBe('Saved');
+    expect(savedWord()).toBe('Saved in its folder');
     typeIn('Her brother. He');
     expect(savedWord()).toBe('');
     box()!.value = 'Her brother.';
