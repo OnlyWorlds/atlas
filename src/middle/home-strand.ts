@@ -22,12 +22,13 @@
  */
 
 import { navigate, worldHash } from '../core/router';
+import { isCoarsePointer } from '../core/pointer';
 import { getState } from '../core/state';
 import { anySlotWritable, isStrandKeeper, maySetSlot, strandBegun, STRAND_SLOTS, type StrandSlot } from '../core/strand';
 import { askedSlot, countedOutsideStrand, fiveAsks, strandWhole, JOIN_NOW, JOIN_PLACE, SLOT_WORD } from '../core/strand-journey';
 import { worldEmptyForPath } from '../core/guide-path';
 import {
-  askSlot, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, resetStrandMemoryForTests, strandContext,
+  askSlot, closeStart, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, resetStrandMemoryForTests, strandContext,
   type AnySlot, type HomeTab, type StrandContext,
 } from './home-strand-model';
 import { act, holdActs, stampOf as stampNow, type StrandPanelOptions } from './home-strand-acts';
@@ -36,7 +37,7 @@ import { buildFilledBox, buildSameLine, buildWholeLine } from './home-strand-box
 import { buildStrandLine, holdStrandLines, resetLineHold } from './home-strand-room';
 import { buildThreePanel } from './home-three';
 import { holdsOnlyFirst } from './home-three-acts';
-import { scrollAfterMake } from './home-scroll';
+import { scrollAfterMake, scrollForStart } from './home-scroll';
 
 export { SLOT_WORD } from '../core/strand-journey';
 export { strandContext, type HomeTab, type StrandContext } from './home-strand-model';
@@ -212,7 +213,9 @@ export function settleStrandFocus(root: HTMLElement, kept: string | null): void 
   target.focus({ preventScroll: true });
   if (!ask) return;
   const made = madeBox(root, ask, target);
-  if (made) root.scrollTop += scrollAfterMake(root.getBoundingClientRect(), made.getBoundingClientRect(), target.getBoundingClientRect());
+  const row = isCoarsePointer() && target.getAttribute('data-field') === 'name' ? root.querySelector<HTMLElement>('[data-role="strand-doors"] .is-row') : null;
+  if (row) root.scrollTop += scrollForStart(root.getBoundingClientRect(), row.getBoundingClientRect(), target.getBoundingClientRect());
+  else if (made) root.scrollTop += scrollAfterMake(root.getBoundingClientRect(), made.getBoundingClientRect(), target.getBoundingClientRect());
   else target.scrollIntoView?.({ block: 'nearest' });
 }
 
@@ -315,6 +318,8 @@ export function buildStrandPanel(worldId: string, opts: StrandPanelOptions): HTM
     buildThreePanel(section, c, opts, level);
     return section;
   }
+  // A part asked of a five (`askSlot`) is no start: cleared, its world asks afresh.
+  closeStart(worldId);
   // An open change lets go once its slot moved (a pull, another tab, a write elsewhere).
   const o = memory.opened;
   if (o && (o.worldId !== worldId || !writable.includes(o.slot) || o.stamp !== stampNow(o.slot, c))) memory.opened = null;

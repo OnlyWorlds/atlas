@@ -102,12 +102,13 @@ export function middleCapFor(shellWidthPx: number, sidebarFraction: number, frac
 /**
  * The first Tab stop while Home's strand asks for something (#972, kept when the first steps became
  * the strand: 1.115.0's gate, S3): one press past the chrome (the toolbar, the rail's kind icons, the
- * list) to the asking card's first field, or a new world's ways to bring one in. Shown only while Home
- * holds an asking card or the ways in (CSS `:has`, so it never outlives them); unseen until focused.
+ * list) to the asking card's first field, the first of an empty world's doors, or its ways to bring one in. Shown
+ * only while Home holds one of these (CSS `:has`, so it never outlives them); unseen until focused.
  */
 export const STRAND_SKIP_TARGETS = [
   '[data-role="strand-card"][data-mode="make"] [data-field="name"]',
   '[data-role="strand-card"][data-mode="make"] input:not([type="hidden"]), [data-role="strand-card"][data-mode="make"] textarea',
+  '[data-role="strand-doors"] button:not([disabled])',
   '[data-role="home-bring-in"] button:not([disabled])',
 ] as const;
 

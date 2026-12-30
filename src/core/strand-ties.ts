@@ -73,11 +73,13 @@ export const UNREAD_WORDS = "This world has a strand Atlas can't read. Yours tak
 // ---- What is asked ----
 
 /**
- * The slot asked now. While the strand is empty: the start chosen, else the opener; nothing can be skipped
- * then. After that the slot asked for (`forced`) while it is empty, else the first empty one not set aside.
+ * The slot asked now. While the strand is empty: the start somebody chose (`forced`) and no other, so null, none
+ * chosen, stays none; nothing can be skipped then. After that the slot asked for while it is empty, else the first
+ * empty one not set aside.
  */
 export function askedThree(s: OwStrand, skipped: (slot: ThreeSlot) => boolean, forced: ThreeSlot | null = null): ThreeSlot | null {
-  if (!isThree(s) || !strandBegun(s)) return forced ?? 'opener';
+  if (!strandBegun(s)) return forced;
+  if (!isThree(s)) return forced ?? 'opener';
   if (forced && !threeSlot(s, forced)) return forced;
   return THREE_SLOTS.find(slot => !threeSlot(s, slot) && !skipped(slot)) ?? null;
 }
@@ -98,7 +100,7 @@ export function threeQuestion(slot: ThreeSlot, s: OwStrand, top: ThreeSlot | nul
   const first = top && threeSlot(s, top) && top !== slot ? top : null;
   if (slot === 'opener') {
     if (first === 'character') return `Create a story, or something that happened with ${threeNameIn(s, 'character')}.`;
-    if (first === 'location') return `Create a story, or something that happened in ${threeNameIn(s, 'location')}.`;
+    if (first === 'location') return `Create a story, or something that happened at ${threeNameIn(s, 'location')}.`;
     return 'Start with a story, or something that happened.';
   }
   if (slot === 'character') {
@@ -124,12 +126,13 @@ export const KIND_CHOICES: ReadonlyArray<{ kind: OpenerKind; line: string; under
 ];
 export const KIND_HELP = "Did it happen at a set time? Then it's an Event. Is it a story someone tells? Then it's a Narrative.";
 
-/** The other two ways to start, by the one asked: words, and the slots to press. */
-export const OTHER_STARTS: Record<ThreeSlot, ReadonlyArray<{ text: string } | { slot: ThreeSlot; text: string }>> = {
-  opener: [{ text: 'Or start with a ' }, { slot: 'character', text: 'Character' }, { text: ' or ' }, { slot: 'location', text: 'Location' }],
-  character: [{ text: 'Or start with a ' }, { slot: 'opener', text: 'story' }, { text: ' or a ' }, { slot: 'location', text: 'Location' }],
-  location: [{ text: 'Or start with a ' }, { slot: 'opener', text: 'story' }, { text: ' or a ' }, { slot: 'character', text: 'Character' }],
-};
+export const START_QUESTION = 'What do you want to start with?';
+/** The three ways to begin, in the order they stand: a door's title and the words under it, and its name once it is one of a row. */
+export const STARTS: ReadonlyArray<{ slot: ThreeSlot; title: string; under: string; short: string }> = [
+  { slot: 'character', title: 'Character', under: 'somebody in this world', short: 'Character' },
+  { slot: 'opener', title: 'A story, or something that happened', under: 'a chapter, a legend, a battle', short: 'Story' },
+  { slot: 'location', title: 'Location', under: 'a city, an island, a house', short: 'Location' },
+];
 
 /** The type a slot's card makes. */
 export function threeType(slot: ThreeSlot, kind: OpenerKind): OpenerKind | 'character' | 'location' {

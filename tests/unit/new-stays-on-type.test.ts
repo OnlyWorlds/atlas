@@ -48,6 +48,35 @@ it('a world\'s own word for a type is printed as the world writes it', () => {
   d.leave();
 });
 
+describe('opened with no type yet', () => {
+  it('no type is lit and Create waits; Enter in the name goes to the types and makes nothing; a type picked, it is as always', async () => {
+    const d = open({ noTypeYet: true });
+    await Promise.resolve();
+    const panel = dialog()!;
+    const name = panel.querySelector<HTMLInputElement>('input[name="element-name"]')!;
+    const field = panel.querySelector<HTMLInputElement>('input[name="element-type"]')!;
+    const create = panel.querySelector<HTMLButtonElement>('[data-action="create"]')!;
+    const hint = panel.querySelector<HTMLElement>('[data-role="type-hint"]')!;
+    expect([d.stands(), d.title(), field.value, create.disabled, document.activeElement === name]).toEqual([null, 'New element', '', true, true]);
+    // Nothing is wrong yet: the line that asks is no warning.
+    expect([hint.textContent, hint.hidden, hint.classList.contains('atlas-modal-hint-warn')]).toEqual(['Pick a type below.', false, false]);
+    name.value = 'The brass key';
+    const enterKey = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    name.dispatchEvent(enterKey);
+    expect([enterKey.defaultPrevented, document.activeElement === field]).toEqual([true, true]);
+    expect(createElement).not.toHaveBeenCalled();
+    // Words that name no type are a mistake to point at, as ever.
+    d.type('zzz');
+    expect([hint.textContent, hint.classList.contains('atlas-modal-hint-warn')]).toEqual(['No type called "zzz". Pick one below.', true]);
+    d.pick('object');
+    expect([d.stands(), d.title(), create.disabled, hint.hidden]).toEqual(['object', 'New Object', false, true]);
+    await d.make('The brass key');
+    expect(createElement.mock.calls.map(c => [c[0], c[1].name])).toEqual([['object', 'The brass key']]);
+    // The next New stands on it, as after any other.
+    expect(stands()).toBe('object');
+  });
+});
+
 describe('New and the type made last', () => {
   it('starts on the setting, then stays on what was made; the title names the type that is lit', async () => {
     const first = open();

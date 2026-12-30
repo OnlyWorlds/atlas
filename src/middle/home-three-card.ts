@@ -1,7 +1,7 @@
 /**
  * A strand of three's Make card (Atlas 1.144.0): the question, Name, for the opener whether it is a story or
  * a moment, how it belongs to what is there (one tick a line, the name in the line as it is typed), the
- * text, the date where the kind has one, Create, "Or pick one from your world" and "Skip for now".
+ * text, the date where the kind has one (never on a world's first card), Create, "Or pick one from your world" and "Skip for now".
  *
  *   A pick writes nothing: the card then shows the picked name, its own lines, "Use <name>" and Cancel, which
  *   gives the card back as it was typed. The same card, opened by a box's Use another, puts another element
@@ -27,8 +27,9 @@ import { nextFor } from '../ui/strand-three-write';
 import { act, holdActs, openPickList, type StrandPanelOptions } from './home-strand-acts';
 import { field, holdWhileFocused, textInput, valuesIn, whenField } from './home-strand-card';
 import {
-  clearThreeDraft, flightKey, flying, keepThreeDraft, memory, skip, threeDraftOf, type StrandContext,
+  clearThreeDraft, closeStart, flightKey, flying, holdsDraft, keepThreeDraft, memory, skip, threeDraftOf, type StrandContext,
 } from './home-strand-model';
+import { START_CARD_ID } from './home-three-doors';
 import { anyPick, askFor, askRow, cardViews, elementNames, linkPromises, namesWith, runThree, sayThenRun, threePicks } from './home-three-acts';
 
 let groupSeq = 0;
@@ -92,7 +93,7 @@ export function tieTicks(
 }
 
 /** The card for `slot`: `another` when it holds an element already. */
-export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot | null, opts: StrandPanelOptions, level: 2 | 3): HTMLElement {
+export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot | null, opts: StrandPanelOptions, level: 2 | 3 | 4): HTMLElement {
   const worldId = c.worldId;
   const held = threeSlot(c.strand, slot);
   const draft = threeDraftOf(worldId, slot);
@@ -105,16 +106,22 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   const from = picked ? picked.type : draft.kind ? draft.kind : held?.type;
   const kind: OpenerKind = slot === 'opener' && from === 'event' ? 'event' : 'narrative';
   const type = threeType(slot, kind);
+  /** The very first card of an empty strand, under the doors. */
+  const first = !held && !strandBegun(c.strand);
+  // Nobody begins a world with a date: every later card and the element's page ask for it. One typed before the strand
+  // was cleared is shown here all the same.
+  const dated = !!whenOf(type) && (!first || draft.values.when !== '');
 
   const form = document.createElement('form');
   form.className = 'atlas-home-strand-card is-make is-three';
   form.noValidate = true;
+  if (first) form.id = START_CARD_ID;
   form.setAttribute('data-role', 'strand-card');
   form.setAttribute('data-mode', 'make');
   form.setAttribute('data-card-slot', slot);
   form.setAttribute('data-kind', type);
   form.style.setProperty('--type-color', ELEMENT_TYPE_COLORS[type]);
-  const h = document.createElement(level === 2 ? 'h2' : 'h3');
+  const h = document.createElement(`h${level}`);
   h.className = 'atlas-home-strand-card-title';
   h.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">${escapeText(ELEMENT_ICONS[type] ?? 'category')}</span><span></span>`;
   h.querySelector('span:last-child')!.textContent = held
@@ -247,7 +254,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   text.setAttribute('data-strand-key', `card:${slot}:text`);
   text.addEventListener('input', remember);
   form.appendChild(field(THREE_TEXT[slot], text));
-  if (whenOf(type)) form.appendChild(whenField(c, type, `card:${slot}:when`, draft.values.when, remember).wrap);
+  if (dated) form.appendChild(whenField(c, type, `card:${slot}:when`, draft.values.when, remember).wrap);
   form.appendChild(note);
   const pickHost = document.createElement('div');
   pickHost.className = 'atlas-home-strand-card-pick';
@@ -289,7 +296,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     remember();
     const v = threeDraftOf(worldId, slot).values;
     if (!v.name.trim()) { note.textContent = 'Type a name first'; name.focus(); return; }
-    if (whenOf(type) && parseWhen(v.when) === 'bad') {
+    if (dated && parseWhen(v.when) === 'bad') {
       note.textContent = badWhenWords(type);
       form.querySelector<HTMLInputElement>('[data-field="when"]')?.focus();
       return;
@@ -301,8 +308,11 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     if (e.key !== 'Escape' || escapeOwned(e) || ask) return;
     e.preventDefault();
     markEscapeOwned(e);
+    // A first card that holds nothing closes, and its door has the focus again; one that holds something is emptied.
+    const close = first && !holdsDraft(worldId, slot);
     clearThreeDraft(worldId, slot);
-    again(`card:${slot}:name`);
+    if (close) closeStart(worldId);
+    again(close ? `start:${slot}` : `card:${slot}:name`);
   });
   if (flying(worldId) || ask) holdCard(form, !!ask);
   return form;

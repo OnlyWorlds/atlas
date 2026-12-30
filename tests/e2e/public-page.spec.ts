@@ -7,6 +7,7 @@
  */
 
 import { test, expect, Page, type Route } from '@playwright/test';
+import { expectDoorsShut } from './strand-door';
 
 const V2 = 'https://www.onlyworlds.com/api/v2';
 const TOKEN = 'ow_a_e2e0publicpage0token000000000000000000';
@@ -76,7 +77,8 @@ async function signInAndOpen(page: Page) {
   }, WORLD_ID)).toBe(KEY);
   // The door ends at Home: wait for it, or its landing takes the address the tab was given.
   // An empty online world's Home is its strand, asking for its first element (1.144.0), before its first round has kept a role.
-  await expect(page.locator('.atlas-world-home [data-role="home-strand"] [data-role="strand-card"][data-card-slot="opener"]')).toBeVisible();
+  await expect(page.locator('.atlas-world-home')).toBeVisible();
+  await expectDoorsShut(page);
 }
 
 const openTab = (page: Page) =>

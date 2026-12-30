@@ -6,6 +6,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
+import { doors, expectDoorsShut, openDoor } from './strand-door';
 
 async function freshBoot(page: Page) {
   await page.goto('/');
@@ -79,16 +80,13 @@ const tabs = (page: Page) => page.locator('[data-role="home-tabs"] [data-tab]');
 const bringIn = (page: Page) => page.locator('[data-role="home-bring-in"]');
 const card = (page: Page) => page.locator('[data-role="strand-card"][data-mode="make"]');
 
-test('a new world opens on the strand alone: no tab head, the story\'s card and the ways in, never a first-steps card; with two elements, Home opened again has both tabs', async ({ page }) => {
+test('a new world opens on the strand alone: no tab head, three doors and the ways in, never a first-steps card; with two elements, Home opened again has both tabs', async ({ page }) => {
   await setupWorld(page);
   // No tab head (1.120.0, R1): an empty world's Home is the strand, asking for its first element.
   await expect(page.locator('[data-role="home-tabs"]')).toHaveCount(0);
-  await expect(card(page)).toHaveAttribute('data-card-slot', 'opener');
-  // The three cells (1.144.0), the one asked on top; the other two empty.
-  const slots = page.locator('[data-role="home-strand"] [data-slot]');
-  await expect(slots).toHaveCount(3);
-  expect(await slots.evaluateAll(els => els.map(e => e.getAttribute('data-slot')))).toEqual(['opener', 'character', 'location']);
-  // Under it, the ways in from what someone already has: Quiet, the card's Make the main act.
+  await expectDoorsShut(page);
+  await expect(page.locator('[data-role="home-strand"] [data-slot]')).toHaveCount(0);
+  // Under them, the ways in from what someone already has: Quiet, the doors the main act.
   await expect(bringIn(page)).toHaveCount(1);
   await expect(bringIn(page)).toContainText('Already have a world file or notes?');
   await expect(bringIn(page).locator('[data-bring-action="file"]')).toHaveText('Bring in a file');
@@ -130,20 +128,36 @@ test('a new world opens on the strand alone: no tab head, the story\'s card and 
   await expect(page.locator('[data-role="guide-block"]')).toHaveCount(0);
 });
 
+test('+ New under the doors opens New with no type chosen: a name and Enter go to the types, and the one typed there is made', async ({ page }) => {
+  await setupWorld(page);
+  await page.locator('[data-role="strand-else"]').getByRole('button', { name: '+ New' }).click();
+  const dialog = page.locator('[data-modal="create-element"]');
+  await expect(dialog.locator('.atlas-create-type-btn.active')).toHaveCount(0);
+  await expect(dialog.locator('[data-action="create"]')).toBeDisabled();
+  await page.keyboard.type('The brass key');
+  await page.keyboard.press('Enter');
+  await expect(dialog.locator('input[name="element-type"]')).toBeFocused();
+  await page.keyboard.type('object');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).__atlasTestApi.getState().data.elements.map((e: any) => [e.type, e.name]))).toEqual([['object', 'The brass key']]);
+});
+
 test('an empty world\'s Bring in a file lands in the Data room', async ({ page }) => {
   await setupWorld(page);
   await bringIn(page).locator('[data-bring-action="file"]').click();
   await expect(page).toHaveURL(/\/import$/);
   await goHome(page);
-  // Back with nothing brought in: the same Home, the story's card and its ways in.
+  // Back with nothing brought in: the same Home, its doors and its ways in.
   await expect(page.locator('[data-role="home-tabs"]')).toHaveCount(0);
-  await expect(card(page)).toHaveAttribute('data-card-slot', 'opener');
+  await expectDoorsShut(page);
   await expect(bringIn(page)).toHaveCount(1);
   expect(await cardsDrawn(page)).toBe(0);
 });
 
 test('an empty world\'s story made on the strand keeps Home on the strand, after the press and after Home is opened again', async ({ page }) => {
   await setupWorld(page);
+  await openDoor(page, 'opener');
   await card(page).locator('[data-field="name"]').fill('A Tale');
   await card(page).locator('[data-field="name"]').press('Enter');
   const story = page.locator('[data-role="home-strand"] [data-slot="opener"]');
@@ -164,7 +178,7 @@ test('an empty world\'s story made on the strand keeps Home on the strand, after
   await expect(card(page)).toHaveAttribute('data-card-slot', 'character');
 });
 
-test('the first Tab offers Skip to the strand while the strand asks; Enter lands in the asking card; gone once Home asks nothing', async ({ page }) => {
+test('the first Tab offers Skip to the strand while the strand asks; Enter lands on the first door, or in the open card; gone once Home asks nothing', async ({ page }) => {
   await setupWorld(page);
   const skip = page.locator('[data-role="strand-skip"]');
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -172,6 +186,10 @@ test('the first Tab offers Skip to the strand while the strand asks; Enter lands
   await expect(skip).toBeFocused();
   await expect(skip).toBeVisible();
   await expect(skip).toHaveText('Skip to the strand');
+  await page.keyboard.press('Enter');
+  await expect(doors(page).first()).toBeFocused();
+  await openDoor(page, 'location');
+  await skip.focus();
   await page.keyboard.press('Enter');
   await expect(card(page).locator('[data-field="name"]')).toBeFocused();
 

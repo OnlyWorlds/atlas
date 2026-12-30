@@ -4,6 +4,7 @@
  * Undo; Another Location with a new one. At a desk and at a phone's width, in Chromium and Firefox.
  */
 import { test, expect, type Page } from './engine';
+import { expectDoorsShut } from './strand-door';
 
 const SIZES = [
   { name: 'desk', width: 1366, height: 650 },
@@ -72,9 +73,8 @@ for (const size of SIZES) {
       await page.setViewportSize({ width: size.width, height: size.height });
       await newWorld(page);
 
-      // The first page: one question, and the other two starts under it (1.144.0; a field for one name stood there before).
-      await expect(page.locator('[data-role="strand-card"]')).toContainText('Start with a story, or something that happened.');
-      await expect(page.locator('[data-role="strand-starts"]')).toHaveText('Or start with a Character or Location');
+      // The first page: one question and three doors, none of them open (1.153.0).
+      await expectDoorsShut(page);
       await expect(page.locator('[data-role="home-one-person"]')).toHaveCount(0);
       await pic('1-first-page');
       await make(page, 'Ada Reed', 'character');

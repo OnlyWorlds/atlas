@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.153.0',
+    date: '2026-12-30',
+    theme: 'A new world asks what you want to start with',
+    entries: [
+      {
+        id: 'three-doors',
+        title: 'A new world begins with whatever you have in mind',
+        body: 'It asks what you want to start with: a Character, a story or something that happened, or a Location. Press one and its card opens, ready for a name. Change your mind as often as you like: each card keeps what you typed on it. For an Object, a Creature or anything else, press + New under the three.',
+        tags: ['home'],
+      },
+      {
+        id: 'first-card-shorter',
+        title: 'The first card no longer asks for a date',
+        body: 'A name is enough to begin. Later cards and the element\'s own page still ask when somebody was born, a Location was founded or something happened.',
+        tags: ['home'],
+      },
+      {
+        id: 'describe-your-world-readable',
+        title: 'Describe your world is easier to find',
+        body: 'The line under a new world\'s name stands in the ordinary text colour.',
+        tags: ['home'],
+      },
+    ],
+  },
+  {
     version: '1.152.1',
     date: '2026-12-30',
     theme: 'Two people can have the same scene open without losing a word',

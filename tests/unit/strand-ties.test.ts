@@ -95,8 +95,9 @@ describe('what a three asks, for every filled subset', () => {
     });
   }
 
-  it('nothing there: the opener, or the start chosen, whatever was skipped; begun with an Event, the same', () => {
-    expect(askedThree(EMPTY_STRAND, () => true)).toBe('opener');
+  it('nothing there: the start chosen, whatever was skipped, and none while none is; begun with an Event, the next one', () => {
+    expect(askedThree(EMPTY_STRAND, () => false)).toBeNull();
+    expect(askedThree(EMPTY_STRAND, () => true)).toBeNull();
     expect(askedThree(EMPTY_STRAND, () => true, 'character')).toBe('character');
     expect(askedThree(view({ event: 'E', character: null }, E), () => false)).toBe('character');
   });
@@ -155,7 +156,7 @@ describe('the questions', () => {
     expect(ask('location', { event: 'E', character: null })).toBe('Create a Location.');
     expect(ask('opener', { character: 'C' })).toBe('Create a story, or something that happened with Mara.');
     expect(ask('location', { character: 'C' })).toBe('Create a Location for Mara.');
-    expect(ask('opener', { character: null, location: 'L' })).toBe('Create a story, or something that happened in Grey Harbour.');
+    expect(ask('opener', { character: null, location: 'L' })).toBe('Create a story, or something that happened at Grey Harbour.');
     expect(ask('character', { character: null, location: 'L' })).toBe('Create a Character.');
   });
 });

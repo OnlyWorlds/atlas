@@ -5,7 +5,7 @@
  * nothing and leaves nothing saved; a draw started inside another leaves the scroll to the outer one.
  */
 import { describe, it, expect } from 'vitest';
-import { homeScrollKeeper, scrollAfterDraw, scrollAfterMake } from '../../src/middle/home-scroll';
+import { homeScrollKeeper, scrollAfterDraw, scrollAfterMake, scrollForStart } from '../../src/middle/home-scroll';
 
 /** A scroller that clamps as the browser does, its end moved by the draw. */
 function scroller(end: number) {
@@ -36,6 +36,18 @@ describe('scrollAfterMake', () => {
     expect(scrollAfterMake(view, { top: -200, bottom: 100 }, { top: 560, bottom: 600 })).toBe(-38);
     // The focus above the view, the made one under it: the focus shows.
     expect(scrollAfterMake(view, { top: 500, bottom: 700 }, { top: 0, bottom: 40 })).toBe(-52);
+  });
+});
+
+describe('scrollForStart', () => {
+  const view = { top: 40, bottom: 840 };
+  it('brings the Name into the upper half, the keyboard taking the lower, and no further than the row', () => {
+    expect(scrollForStart(view, { top: 200, bottom: 244 }, { top: 330, bottom: 374 })).toBe(0);
+    expect(scrollForStart(view, { top: 290, bottom: 334 }, { top: 440, bottom: 484 })).toBe(56);
+    // A short view, the keyboard up already: the row goes to the top, so the card's title stays in sight.
+    expect(scrollForStart({ top: 40, bottom: 460 }, { top: 290, bottom: 334 }, { top: 440, bottom: 484 })).toBe(238);
+    // The row under the bar already: back to it.
+    expect(scrollForStart(view, { top: 0, bottom: 44 }, { top: 130, bottom: 174 })).toBe(-52);
   });
 });
 

@@ -29,7 +29,7 @@ import { toastManager } from '../ui/toast-manager';
 import { bornOrFounded, moreMenu, wholeLink } from './home-strand-box';
 import { buildBoxDoors, type MenuItem } from './home-strand-room';
 import { act, quietPanel, redrawAfter, type StrandPanelOptions } from './home-strand-acts';
-import { flightKey, flying, memory, putSecondAway, type StrandContext } from './home-strand-model';
+import { closeStart, flightKey, flying, memory, putSecondAway, type StrandContext } from './home-strand-model';
 import { askFor, askRow, idsWith, isKeeper, kindOf, linkPromises, mayTie, namesWith, runThree, sayThenRun } from './home-three-acts';
 import { tieTicks } from './home-three-card';
 import { buildSecondFoot } from './home-three-second';
@@ -125,7 +125,7 @@ async function clearIt(slot: ThreeSlot, c: StrandContext, opts: StrandPanelOptio
     memory.inFlight.delete(key);
   }
   memory.said = out === 'refused' ? { worldId: c.worldId, text: STRAND_MOVED_UNSAVED } : null;
-  if (out === 'wrote') { memory.skips.delete(c.worldId); memory.forced = null; memory.tiesOpen = null; }
+  if (out === 'wrote') { memory.skips.delete(c.worldId); memory.forced = null; memory.tiesOpen = null; closeStart(c.worldId); }
   memory.askFocus = { worldId: c.worldId, key: out === 'wrote' ? `next:${slot}` : `box:${slot}` };
   redraw();
 }

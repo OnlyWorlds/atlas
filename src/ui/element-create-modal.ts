@@ -90,6 +90,11 @@ export interface ElementCreateOptions {
    * (houses come in rows); a create from selected words does not, since a story names what it names.
    */
   staysOnLastType?: boolean;
+  /**
+   * No type is chosen as it opens: Create waits until one is, and Enter in the name goes to the types. For whoever
+   * was just shown a few types and has another in mind: a name and Enter must not make the wrong one.
+   */
+  noTypeYet?: boolean;
   /** Pre-fill the name field. */
   initialName?: string;
   /**
@@ -427,6 +432,18 @@ export class ElementCreateModal extends BaseModal {
     const cancelBtn = body.querySelector<HTMLButtonElement>('[data-action="cancel"]')!;
     const submitBtn = body.querySelector<HTMLButtonElement>('[data-action="create"]')!;
     this.submitBtn = submitBtn;
+    if (this.opts.noTypeYet) {
+      this.typeInput.value = '';
+      this.showNoType(null);
+      this.updateGhost();
+      // Nothing was typed wrong: the line asks, it does not warn.
+      this.typeHint.classList.remove('atlas-modal-hint-warn');
+      this.nameInput.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.isComposing || !this.noType) return;
+        e.preventDefault();
+        this.typeInput.focus();
+      });
+    }
 
     cancelBtn.addEventListener('click', (e) => { e.preventDefault(); this.hide(); });
 
@@ -656,6 +673,7 @@ export class ElementCreateModal extends BaseModal {
     this.typeHint.textContent = typed
       ? `No type called "${typed}". Pick one below.`
       : 'Pick a type below.';
+    this.typeHint.classList.add('atlas-modal-hint-warn');
     this.typeHint.hidden = false;
     if (this.submitBtn) this.submitBtn.disabled = true;
     if (this.placingExistingId) this.clearPlaceExisting();
