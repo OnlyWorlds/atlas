@@ -502,16 +502,19 @@ test.describe('on a phone', () => {
     const wid = await setupWorld(page);
     await put(page, 'character', C, 'Odile Marsh');
     await put(page, 'character', '0192a000-0000-7000-8000-000000a00032', LONG);
+    for (const n of [3, 4, 5]) await put(page, 'character', `0192a000-0000-7000-8000-000000a0003${n}`, `Person ${n}`);
     await setMark(page, { character: C });
     await openFresh(page, wid);
     await another(page).tap();
     await expect(second(page).locator('.atlas-tie-list')).toBeVisible();
+    // Under a long box too the card comes into view whole, its Create with it.
+    await expect(second(page).locator('[data-act="second-make"]')).toBeInViewport({ ratio: 1 });
     await second(page).locator('[data-field="name"]').fill('Bram');
     await second(page).locator('.atlas-tie-word').fill('the one who still has the key to the boathouse, and says so');
     expect(await sideways(page)).toBeLessThanOrEqual(0);
     for (const at of await second(page).locator('button, input, select, textarea').all()) expect((await at.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await second(page).locator('[data-act="second-make"]').tap();
-    await expect(people(page)).toHaveCount(2);
+    await expect(people(page)).toHaveCount(4);
     expect(await sideways(page)).toBeLessThanOrEqual(0);
     for (const line of await people(page).all()) expect((await line.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     // A finger on the far end of the line, off the name.

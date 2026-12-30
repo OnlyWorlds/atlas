@@ -90,6 +90,8 @@ export function buildSecondFoot(c: StrandContext, opts: StrandPanelOptions): HTM
       keepSecond(worldId, { open: true });
       memory.askFocus = { worldId, key: secondOf(worldId).made ? 'second:word' : 'second:name' };
       opts.redraw();
+      // Under a long box on a phone the focus alone would bring in its first field and leave the rest below.
+      document.querySelector('[data-role="strand-card"][data-mode="second"]')?.scrollIntoView?.({ block: 'nearest' });
     });
     add.insertAdjacentHTML('afterbegin', '<span class="material-symbols-outlined" aria-hidden="true">add</span>');
     foot.appendChild(add);
