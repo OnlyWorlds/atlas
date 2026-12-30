@@ -20,7 +20,7 @@ vi.mock('../../src/ui/toast-manager', () => ({ toastManager: { info, error: vi.f
 import { buildDateBar, clearRevealed, mapZoneDate, pinShownOnMap, updateDateBar, wireDateBar } from '../../src/tabs/right/map-date-bar';
 import { disposeGhostsForMap } from '../../src/tabs/right/ghost-pins';
 import { mapTabCache, type MapTabCacheEntry } from '../../src/tabs/right/map-tab-cache';
-import { refreshStanding, showWhoIsThere, watchWhoIsPut } from '../../src/tabs/right/standing-pins';
+import { refreshStanding, showWhoIsThere, standWithZones, watchWhoIsPut } from '../../src/tabs/right/standing-pins';
 
 const SIDE = 400;
 let n = 0;
@@ -208,6 +208,62 @@ describe('a press', () => {
     expect(ghosts()).toEqual([]);
   });
   it('to the right on their name is one on the Pin', () => { press(row('gelon'), 'contextmenu'); expect(ghosts()).toEqual(['sword']); });
+});
+
+describe('a Location with no Pin, whose Zone is drawn here', () => {
+  /** A bay: its middle by the points' mean lies in the water. */
+  const shore: Array<[number, number]> = [[40, 40], [360, 40], [360, 100], [120, 100], [120, 360], [40, 360]];
+  const markers = (points = shore): Element[] => points.map(([x, y], i) => el(`k${i}`, 'marker', { map_id: M, zone_id: 'land', x, y, order: i }));
+  const land = el('land', 'zone');
+  const isle = el('isle', 'location', { zone: 'land' });
+  let shown = true;
+  beforeEach(() => { shown = true; (entry as unknown as { zoneOverlay: unknown }).zoneOverlay = { isZoneVisible: () => shown, getZoneIds: () => [], getLabelElement: () => null }; });
+  /** Where the group's own point lies on the map, as the storage counts. */
+  const point = (): { x: number; y: number } => { const box = row('gelon').parentElement!.parentElement!; const p = L.DomUtil.getPosition(box); const at = (entry.manager.getMap()!).layerPointToContainerPoint(p); return { x: at.x, y: SIDE - at.y }; };
+
+  it('they stand in the middle of it, on the land, and a Pin made there takes them', () => {
+    const gelon = el('gelon', 'character', { location: 'isle' });
+    world([isle, land, ...markers(), gelon]);
+    expect(standing()).toEqual(['gelon']);
+    expect(row('gelon').title).toBe('gelon is in isle');
+    const p = point();
+    expect(p.x < 120 || p.y < 100).toBe(true);
+    expect(p.x > 40 && p.y > 40).toBe(true);
+    world([isle, land, ...markers(), gelon, pin('p', 'isle', 300, 70)]);
+    expect(standing()).toEqual(['gelon']);
+    expect(Math.round(point().x)).toBe(300);
+  });
+  it('they go with the Zone when it is hidden, and are nowhere while it is on another map or gone', () => {
+    const gelon = el('gelon', 'character', { location: 'isle' });
+    world([isle, land, ...markers(), gelon]);
+    shown = false; standWithZones(entry); entry.afterLabels?.();
+    expect(standing()).toEqual([]);
+    shown = true; standWithZones(entry); entry.afterLabels?.();
+    expect(standing()).toEqual(['gelon']);
+    world([isle, land, ...markers().map(m => ({ ...m, map_id: 'other' }) as Element), gelon]);
+    expect(standing()).toEqual([]);
+    world([isle, ...markers(), gelon]);
+    expect(standing()).toEqual([]);
+  });
+  it('a right-click on a name there shows the others round it, gone as they leave or the shore moves', () => {
+    const gelon = el('gelon', 'character', { location: 'isle' });
+    const sword = el('sword', 'object', { location: 'isle' });
+    world([isle, land, ...markers(), gelon, sword]);
+    press(row('gelon'), 'contextmenu');
+    expect(ghosts()).toEqual(['sword']);
+    world([isle, land, ...markers(), gelon, { ...sword, location: null } as Element]);
+    expect(ghosts()).toEqual([]);
+    world([isle, land, ...markers(), gelon, sword]);
+    press(row('gelon'), 'contextmenu');
+    world([isle, land, ...markers([[40, 40], [360, 40], [360, 360], [40, 360]]), gelon, sword]);
+    expect(ghosts()).toEqual([]);
+    expect(standing()).toEqual(['gelon']);
+  });
+  it('is not drawn before the map\'s Pins are', () => {
+    patchSlice('data', { ...getState().data, loading: false, elements: [isle, land, ...markers(), el('gelon', 'character', { location: 'isle' })] } as never);
+    standWithZones(entry);
+    expect(standing()).toEqual([]);
+  });
 });
 
 describe('everybody, by a right-click', () => {

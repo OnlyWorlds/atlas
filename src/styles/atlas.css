@@ -829,7 +829,8 @@ html {
   visibility: hidden;
 }
 .atlas-standing-box.is-placed { visibility: visible; }
-.atlas-map-pins-hidden .atlas-standing-box { visibility: hidden; }
+/* Hidden with what they stand at: a Pin, or a Zone. */
+.atlas-map-pins-hidden .atlas-standing-box:not([data-by='zone']), .atlas-map-zones-hidden .atlas-standing-box[data-by='zone'] { visibility: hidden; }
 .atlas-standing-box[data-side='start'] { align-items: flex-start; }
 .atlas-standing-box[data-side='end'] { align-items: flex-end; }
 .atlas-standing {

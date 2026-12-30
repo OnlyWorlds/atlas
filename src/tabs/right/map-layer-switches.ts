@@ -66,7 +66,10 @@ export function setLayerHidden(entry: MapTabCacheEntry, layer: Layer, hidden: bo
     entry.container.classList.toggle('atlas-map-pins-hidden', hidden); // and who stands at them
     if (!hidden && entry.afterLabels) scheduleLabelDensity(entry); // the names are drawn anew: each finds its room again
   }
-  else entry.zoneOverlay?.setLayerVisible(!hidden);
+  else {
+    entry.zoneOverlay?.setLayerVisible(!hidden);
+    entry.container.classList.toggle('atlas-map-zones-hidden', hidden);
+  }
   say(btn, layer, hidden);
   drawHiddenLine(entry);
 }

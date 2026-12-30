@@ -58,6 +58,7 @@ import { openWebOn } from '../ui/open-web';
 import { waitsOnPin, waitsOnWorldPin } from '../core/saves-online';
 import { SEAT_SECRET_MISSING_LINE } from '../core/seat';
 import { isCoarsePointer, isHeldFinger } from '../core/pointer';
+import { zoneOf } from '../core/on-map';
 
 /**
  * Pending "auto-edit on next render" signal. When set to an element id, the
@@ -669,7 +670,12 @@ function renderMapPinClusters(el: Element, header: HTMLElement): void {
       e.type === 'pin' && (e as { element_id?: string }).element_id === el.id,
   );
 
-  const hasMaps = associatedMaps.length > 0;
+  // A Location that lies on a map by its Zone and has no Pin there (1.158.0): the map opens on the Zone.
+  const ownZone = isLocation ? zoneOf(el, new Map(elements.map(e => [e.id, e] as const))) : null;
+  const zoneMaps = ownZone === null ? [] : getAssociatedMaps(ownZone, elements)
+    .filter(m => !associatedMaps.some(a => a.id === m.id) && !pinsForElement.some(p => p.map_id === m.id));
+
+  const hasMaps = associatedMaps.length + zoneMaps.length > 0;
   const hasPins = pinsForElement.length > 0;
 
   if (hasMaps || hasPins) {
@@ -692,6 +698,7 @@ function renderMapPinClusters(el: Element, header: HTMLElement): void {
           buildMapAffordance(m, showMapNames, el.id, isZone ? el.id : undefined),
         );
       }
+      for (const m of zoneMaps) cluster.appendChild(buildMapAffordance(m, showMapNames, el.id, ownZone!));
     }
 
     if (hasMaps && hasPins) {

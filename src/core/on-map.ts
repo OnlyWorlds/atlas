@@ -1,0 +1,42 @@
+/**
+ * Is a Location on a map? By a Pin of its own, or by its Zone (1.158.0): a Zone drawn on a map is where it lies, so
+ * an island whose shore stands there is on it with no Pin in its middle. Pure.
+ */
+import type { Element } from './types';
+import { linkIdOf } from './guide';
+import { spatialMapOf, spatialOtherOf } from './world-links';
+
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** The Zone a Location has as its own, or null: only one that is here. */
+export function zoneOf(loc: Element | undefined, byId: ReadonlyMap<string, Element>): string | null {
+  if (loc?.type !== 'location') return null;
+  const id = linkIdOf((loc as unknown as Record<string, unknown>).zone);
+  return id !== null && byId.get(id)?.type === 'zone' ? id : null;
+}
+
+/** The maps a Zone has a Marker on that can be drawn. `counts`: which Markers and maps count. */
+export function mapsOfZones(elements: Iterable<Element>, counts: (el: Element) => boolean = () => true): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const e of elements) {
+    if (e.type !== 'marker' || !counts(e)) continue;
+    const [zone, map] = [spatialOtherOf(e), spatialMapOf(e)];
+    const at = e as unknown as { x?: unknown; y?: unknown };
+    if (!zone || !map || !finite(at.x) || !finite(at.y)) continue;
+    const on = out.get(zone);
+    if (on) on.add(map); else out.set(zone, new Set([map]));
+  }
+  return out;
+}
+
+/** The Locations that lie on some map by their Zone, or on this one. */
+export function locationsByZone(elements: readonly Element[], mapId?: string): Set<string> {
+  const locations = elements.filter(e => e.type === 'location' && linkIdOf((e as unknown as Record<string, unknown>).zone) !== null);
+  if (locations.length === 0) return new Set();
+  const maps = mapsOfZones(elements);
+  const byId = new Map(elements.map(e => [e.id, e] as const));
+  return new Set(locations.filter(l => {
+    const on = maps.get(zoneOf(l, byId) ?? '');
+    return !!on && (mapId === undefined ? [...on].some(m => byId.get(m)?.type === 'map') : on.has(mapId));
+  }).map(l => l.id));
+}

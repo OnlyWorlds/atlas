@@ -31,6 +31,7 @@ import type { ToastManager } from '../../ui/toast-manager';
 import { showProblem } from '../../ui/problem-fixes';
 import { noteLayer } from './map-layer-switches';
 import { mapZoneDate, updateDateBar, zoneShownOnMap } from './map-date-bar';
+import { standWithZones } from './standing-pins';
 // view-only-ok: reached only from the zone panel's Write into zones and the chip menu, both closed on a view-only world (map-zone-panel.ts) (conv. 149).
 
 /**
@@ -141,6 +142,7 @@ function applyZoneVisibility(entry: MapTabCacheEntry, onThisMap: Zone[]): void {
   updateDateBar(entry);
   renderZonePanel(entry, onThisMap, getState().ui.selectedElementId);
   noteLayer(entry, 'zones', onThisMap.length);
+  standWithZones(entry);
   scheduleLabelDensity(entry);
 }
 

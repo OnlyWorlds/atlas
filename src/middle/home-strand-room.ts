@@ -67,6 +67,7 @@ import { act, quietPanel, redrawAfter } from './home-strand-acts';
 import { fileStoryToWrite } from '../ui/strand-write';
 import { playNarrativeIds } from '../core/records';
 import { nameOrUnnamed } from '../core/type-words';
+import { mapsOfZones, zoneOf } from '../core/on-map';
 
 const byName = (a: Element, b: Element): number =>
   (a.name ?? '').localeCompare(b.name ?? '', 'en') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -95,9 +96,15 @@ export function mapFor(locationId: string, elements: Iterable<Element>): { id: s
 
 /**
  * Is the location placed (G7)? A settled pin of it (not proposed), with a point (`x`, `y` numbers), on a
- * map in this reader's view. Zones, markers and a map's own `location` do not count.
+ * map in this reader's view, or its Zone drawn on one with settled Markers (`core/on-map.ts`). A map's own
+ * `location` does not count.
  */
 export function placedOn(locationId: string, byId: ReadonlyMap<string, Element>): boolean {
+  const zone = zoneOf(byId.get(locationId), byId);
+  if (zone && !isProposed(byId.get(zone))) {
+    const on = mapsOfZones(byId.values(), e => !isProposed(e)).get(zone);
+    if ([...(on ?? [])].some(m => { const map = byId.get(m); return map?.type === 'map' && !isProposed(map); })) return true;
+  }
   for (const e of byId.values()) {
     if (e.type !== 'pin' || isProposed(e) || spatialOtherOf(e) !== locationId) continue;
     const mapId = spatialMapOf(e);

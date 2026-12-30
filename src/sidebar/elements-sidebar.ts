@@ -44,6 +44,7 @@ import { hiddenRowWord } from '../core/hidden-mark';
 import { LEGACY_TOOL_NAME, playGlyph, playKindOf, toolName } from '../core/records';
 import { rosterFor, rosterNow } from '../sync/world-roster';
 import { savesOnline } from '../core/saves-online';
+import { locationsByZone } from '../core/on-map';
 
 /** Types shown in the filter strip — matches legacy: all 22 except pin/marker (placed via maps). */
 // Pins and markers close the strip: browsable when asked for, muted
@@ -986,6 +987,7 @@ export function mountElementsBody(mount: ElementsBodyMount): () => void {
           }
         }
       }
+      for (const id of locationsByZone(elements, activeMapId)) elementsOnActiveMap.add(id);
     }
 
     const worldState = state.registry.worlds.find(w => w.id === state.active?.worldId)?.state;

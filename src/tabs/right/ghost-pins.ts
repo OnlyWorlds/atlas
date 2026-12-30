@@ -260,12 +260,12 @@ export function dropGhostsOf(mapId: string, standing: ReadonlySet<string>): void
   for (const pinId of [...(cache?.markersBySource.keys() ?? [])]) keepGhosts(cache!, pinId, id => !standing.has(id));
 }
 
-/** The world changed: a ghost of somebody who left goes, and all of a Pin's that moved or is gone. Tells nobody. */
-export function dropStaleGhosts(mapId: string, elements: readonly Element[]): void {
+/** `spotOf`: a place to ask at that is no Pin, the middle of a Zone. The world changed: a ghost of somebody who left goes, and all of a Pin's that moved or is gone. Tells nobody. */
+export function dropStaleGhosts(mapId: string, elements: readonly Element[], spotOf: (id: string) => Pick<Pin, 'x' | 'y' | 'element_id'> | undefined = () => undefined): void {
   const cache = ghostCacheByMap.get(mapId);
   if (!cache) return;
   for (const pinId of [...cache.markersBySource.keys()]) {
-    const pin = elements.find((e): e is Pin => e.type === 'pin' && e.id === pinId);
+    const pin = spotOf(pinId) ?? elements.find((e): e is Pin => e.type === 'pin' && e.id === pinId);
     const asked = cache.askedAt.get(pinId);
     if (!pin || pin.x !== asked?.x || pin.y !== asked?.y) { clearGhostsAt(mapId, pinId); continue; }
     const there = new Set(computeGhostCandidates(pin.element_id, mapId, elements).map(e => e.id));

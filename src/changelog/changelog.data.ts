@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.158.0',
+    date: '2026-12-30',
+    theme: 'A bell says whose it is, and an island needs no Pin',
+    entries: [
+      {
+        id: 'things-say-how-they-belong',
+        title: 'An Object, a Creature or a Phenomenon says how it belongs',
+        body: 'Make a bell in a small world, and its page now asks how it belongs, as a Character\'s does: is in the harbour, belongs to Ada, was part of the night the boats went out. Tick what fits. The pages of the others offer it too.',
+        tags: ['onboarding'],
+      },
+      {
+        id: 'on-a-map-by-its-zone',
+        title: 'A Location drawn as a Zone counts as on the map',
+        body: 'An island whose shore is on the map needs no Pin of its own. If the Location has that Zone as its zone, Home no longer lists it as not on a map, its page and the list take you there, and whoever is on the island stands in the middle of it.',
+        tags: ['maps'],
+      },
+    ],
+  },
+  {
     version: '1.157.0',
     date: '2026-12-30',
     theme: 'The Web stays where you are in it',

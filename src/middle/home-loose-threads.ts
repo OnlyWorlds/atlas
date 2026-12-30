@@ -21,6 +21,7 @@ import { looseIds } from '../core/world-links';
 import { TEMPORAL_TYPE_FIELDS, parseTemporalValue } from '../visualization/timeline/temporal-fields';
 import { findDateConflicts, type DateConflict, type DatedRef } from '../core/date-continuity';
 import { worldDateFormatter } from '../core/world-date-text';
+import { locationsByZone } from '../core/on-map';
 
 interface LooseThread {
   key: string;
@@ -61,11 +62,13 @@ export function computeLooseThreads(elements: readonly Element[]): LooseThread[]
     }
   }
 
+  const byZone = locationsByZone(elements);
+
   const unlinkedCharacters = elements.filter(
     el => el.type === 'character' && loose.has(el.id),
   );
   const unmappedLocations = elements.filter(
-    el => el.type === 'location' && !placed.has(el.id),
+    el => el.type === 'location' && !placed.has(el.id) && !byZone.has(el.id),
   );
   const undatedEvents = elements.filter(el => {
     if (el.type !== 'event') return false;
