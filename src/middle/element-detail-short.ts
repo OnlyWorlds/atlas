@@ -66,6 +66,8 @@ interface BoxDraft {
   told?: boolean;
   /** A write of it failed, and that was said: a pause does not try again, leaving the box does. */
   failed?: boolean;
+  /** Nothing is typed in it: the text it was typed over stands there again, and the store is asked whether it holds that. */
+  back?: boolean;
 }
 const drafts = new Map<string, BoxDraft>();
 /** One save of a box at a time, each against what the one before it left. */
@@ -122,7 +124,7 @@ export interface PageVisit {
   boxOnWhole: boolean;
   /** A save of the box landed, and the box holds what it wrote. */
   saved: boolean;
-  /** One has landed in this opening: from then on a box that holds what the world holds is called saved again. */
+  /** One has landed in this opening: from then on a box given back its text is called saved again, once the store says it holds it. */
   kept: boolean;
   /** That one landed was said aloud in this opening: at a pause it is said once, then only as the box is left. */
   heard: boolean;
@@ -231,8 +233,14 @@ function sayLanded(view: BoxView, paused: boolean): void {
   sayQuietly(savedWords(view.visit.worldId));
 }
 
+/** A text given back while a save ran is no draft of its own once that save landed: the box says what it wrote. */
+function letGoBack(key: string): void {
+  if (drafts.get(key)?.back) drafts.delete(key);
+}
+
 /** A save that landed: only the draft it began with goes, and one typed since is typed over what stands there now. */
 function landed(key: string, d: BoxDraft, text: string, base: unknown, value: unknown, paused: boolean): void {
+  letGoBack(key);
   const now = drafts.get(key);
   if (now === d && d.text === text) drafts.delete(key);
   else if (now === d) { d.base = value; delete d.theirs; delete d.failed; }
@@ -312,10 +320,8 @@ async function writeBox(worldId: string, id: string, paused: boolean): Promise<v
   const { text, base } = d;
   const value = text.trim() === '' ? null : text;
   if (sameStored(value, base)) {
-    drafts.delete(key);
-    // Typed and taken back: what stands in the box is in the world.
-    const view = viewOf(key);
-    if (view?.visit.kept) { view.visit.saved = true; view.paint(); }
+    if (viewOf(key)?.visit.kept) await givenBack(worldId, id, d, paused);
+    else drafts.delete(key);
     return;
   }
   // Somebody who clears a text to begin again pauses there: the old one stands in the world through it.
@@ -328,6 +334,38 @@ async function writeBox(worldId: string, id: string, paused: boolean): Promise<v
     landed(key, d, text, base, value, paused);
   } else if (out === 'moved') await refused(worldId, id, d, text, base, value, paused);
   else if (out === 'failed') d.failed = true;
+}
+
+/**
+ * Typed and taken back, or given back by Escape, after a save of this opening. Another hand may have written since, so
+ * the store is asked, not the box's own memory: Saved where it holds this text, their text under the box where it holds
+ * another, the way of a lost element where it is gone, and no word where it can't be read. A letter typed meanwhile
+ * makes it a draft again, for a save of its own.
+ */
+async function givenBack(worldId: string, id: string, d: BoxDraft, paused: boolean): Promise<void> {
+  const key = draftKey(worldId, id);
+  const { text, base } = d;
+  d.back = true;
+  const still = (): boolean => drafts.get(key) === d && d.back === true;
+  const store = getActiveStore();
+  let now: Element | null;
+  try {
+    if (!store || getState().active?.worldId !== worldId) { letGoBack(key); return; }
+    // Asked as a write asks, from the file itself, with nothing to write: `getElement` answers from what Atlas last read.
+    now = await store.updateElementWith(id, () => null);
+  } catch {
+    if (still()) drafts.delete(key);
+    return;
+  }
+  if (!still()) return;
+  if (!now || !sameStored(now.description, base)) {
+    delete d.back;
+    await refused(worldId, id, d, text, base, text.trim() === '' ? null : text, paused);
+    return;
+  }
+  drafts.delete(key);
+  const view = viewOf(key);
+  if (view) { view.visit.saved = true; view.paint(); }
 }
 
 /** A quiet block under the box: a line, a text of the world's or the person's own, and what may be pressed. */
@@ -459,7 +497,7 @@ export function buildDescriptionBox(v: PageVisit, el: Element): HTMLElement {
   paint();
   text.addEventListener('input', () => {
     const d = drafts.get(key);
-    if (d) d.text = text.value; else drafts.set(key, { text: text.value, base: view.base, name: nameIn(elementNow(v.id) ?? el) });
+    if (d) { d.text = text.value; delete d.back; } else drafts.set(key, { text: text.value, base: view.base, name: nameIn(elementNow(v.id) ?? el) });
     if (v.saved) { v.saved = false; paint(); }
     waitForPause(v.worldId, v.id);
   });
@@ -474,8 +512,11 @@ export function buildDescriptionBox(v: PageVisit, el: Element): HTMLElement {
     drafts.delete(key);
     view.base = d.base;
     text.value = words(d.base);
-    // A save under way says for itself what came of it.
-    if (v.kept && !saves.has(key)) { v.saved = true; paint(); }
+    // The word waits for the store; a save under way comes first, and one that lands says it for itself.
+    if (v.kept) {
+      drafts.set(key, { text: text.value, base: d.base, name: d.name, back: true });
+      void saveBox(v.worldId, v.id, true);
+    }
   });
   const value = document.createElement('div');
   value.className = 'atlas-short-value';

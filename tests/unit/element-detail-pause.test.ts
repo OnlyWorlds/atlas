@@ -164,12 +164,87 @@ describe('a save at a pause', () => {
     expect(savedWord()).toBe('Saved in its folder');
     typeIn('Kept, and more');
     escape();
+    // The text at once, the word when the store has said it holds it.
+    expect([box().value, savedWord()]).toEqual(['Kept', '']);
+    await settle();
     expect([box().value, savedWord()]).toEqual(['Kept', 'Saved in its folder']);
     // Another opening of the page begins without the word.
     window.location.hash = `#/w/${W}/element/${M}`;
     await settle();
     expect(savedWord()).toBe('');
   });
+
+  const back = async (how: string): Promise<void> => {
+    typeIn('Mine, x');
+    if (how === 'Escape') { escape(); expect(box().value).toBe('Mine'); } else typeIn('Mine');
+  };
+  for (const how of ['Escape', 'a letter taken back']) {
+    for (const known of [false, true]) {
+      for (const left of [false, true]) {
+        it(`theirs met by ${how} is offered, not called saved (in the list: ${known}, the box left at once: ${left})`, async () => {
+          typeIn('Mine');
+          await pause();
+          await store.updateElement(J, { description: 'Theirs' } as Partial<Element>);
+          // What Atlas last read still says the old text: only the file itself knows.
+          const real = store.getElement.bind(store);
+          let asked = false;
+          vi.spyOn(store, 'updateElementWith').mockImplementation(async (_id, m) => { asked = true; const now = (await real(J))!; expect(m(now)).toBeNull(); return now; });
+          vi.spyOn(store, 'getElement').mockImplementation(async id => { const e = await real(id); return asked || !e ? e : { ...e, description: 'Mine' } as unknown as Element; });
+          if (known) patchSlice('data', { elements: await store.listElements() } as never);
+          await back(how);
+          if (left) box().blur();
+          await pause();
+          expect([box().value, savedWord(), theirs()]).toEqual(['Mine', '', 'Somebody changed this meanwhile:TheirsKeep theirsSave mine']);
+          box().focus();
+          box().blur();
+          await settle();
+          expect([box().value, theirs(), inList()]).toEqual(['Mine', 'Somebody changed this meanwhile:TheirsKeep theirsSave mine', 'Theirs']);
+        });
+      }
+    }
+
+    it(`the element gone, met by ${how}: said as a text that can't be saved`, async () => {
+      const said = vi.spyOn(toastManager, 'show').mockImplementation(() => undefined as never);
+      typeIn('Mine');
+      await pause();
+      await store.deleteElement(J);
+      await back(how);
+      await pause();
+      expect(savedWord()).toBe('');
+      expect(said.mock.calls.map(c => c[0])).toEqual(["What you typed for Joren Oske can't be saved: it is not in this world any more."]);
+      box().blur();
+      await settle();
+      expect(q('[data-role="short-lost"]')!.textContent).toContain('Mine');
+      expect(await store.getElement(J)).toBeNull();
+    });
+
+    it(`the store not to be read after ${how}: no word, and nothing else`, async () => {
+      const said = vi.spyOn(toastManager, 'show').mockImplementation(() => undefined as never);
+      typeIn('Mine');
+      await pause();
+      vi.spyOn(store, 'updateElementWith').mockRejectedValueOnce(new Error('disk gone'));
+      await back(how);
+      await pause();
+      expect([box().value, savedWord(), theirs(), said.mock.calls.length]).toEqual(['Mine', '', '', 0]);
+      typeIn('Mine, on');
+      await pause();
+      expect([await disk(), savedWord()]).toEqual(['Mine, on', 'Saved in its folder']);
+    });
+
+    it(`a letter typed while the store is asked after ${how} wins: no word, and it is saved in its turn`, async () => {
+      typeIn('Mine');
+      await pause();
+      const real = store.updateElementWith.bind(store);
+      vi.spyOn(store, 'updateElementWith').mockImplementationOnce(async (id, m) => { await new Promise(r => setTimeout(r, 300)); return real(id, m); });
+      await back(how);
+      await pass(how === 'Escape' ? 100 : PAUSE_MS + 100);
+      typeIn('Mine, on');
+      await pass(400);
+      expect([box().value, savedWord()]).toEqual(['Mine, on', '']);
+      await pause();
+      expect([await disk(), savedWord()]).toEqual(['Mine, on', 'Saved in its folder']);
+    });
+  }
 
   it('Escape while a save is under way says nothing before the save does', async () => {
     typeIn('Kept');
@@ -182,6 +257,19 @@ describe('a save at a pause', () => {
     expect([box().value, savedWord()]).toEqual(['Kept', '']);
     await pass(400);
     expect([box().value, savedWord(), await disk()]).toEqual(['Kept, and more', 'Saved in its folder', 'Kept, and more']);
+  });
+
+  it('Escape while a save is under way that meets theirs: they are offered under the text given back', async () => {
+    typeIn('Mine');
+    await pause();
+    await store.updateElement(J, { description: 'Theirs' } as Partial<Element>);
+    const real = store.updateElementWith.bind(store);
+    vi.spyOn(store, 'updateElementWith').mockImplementationOnce(async (id, m) => { await new Promise(r => setTimeout(r, 300)); return real(id, m); });
+    typeIn('Mine, and more');
+    await pass(PAUSE_MS + 100);
+    escape();
+    await pass(400);
+    expect([box().value, savedWord(), theirs(), await disk()]).toEqual(['Mine', '', 'Somebody changed this meanwhile:TheirsKeep theirsSave mine', 'Theirs']);
   });
 
   it('an Escape that belongs to an input method leaves the box alone', async () => {
