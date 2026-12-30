@@ -34,7 +34,7 @@ function inTurn<T>(write: () => Promise<T>): Promise<T> {
 
 const entryNow = (worldId: string) => getState().registry.worlds.find(w => w.id === worldId);
 
-/** `instead`: the Relation this word is put in the place of, as it was written; else a new one is made. */
+/** `instead`: the Relation this word is put in the place of, as it was written; without one, or with it gone, a new one is made. */
 export const writeTie = (worldId: string, meId: string, otherId: string, word: string, instead: Element | null = null): Promise<TieOutcome> =>
   inTurn(() => write(worldId, meId, otherId, word, instead));
 
@@ -50,8 +50,9 @@ async function write(worldId: string, meId: string, otherId: string, word: strin
       await refreshSaid(store, worldId, false);
       return { result: 'not', words: `${me ? 'the other Character' : 'this Character'} is not in this world any more.` };
     }
+    // Gone by another hand: what somebody means now is no less for it, and is a line of its own.
     const now = instead && all.find(e => e.id === instead.id);
-    const kept = !instead ? null : !now ? 'what it would change is not in this world any more.'
+    const kept = !instead || !now ? null
       : !mayChange(entryNow(worldId), now) ? `you may not change ${nameIn(now)} any more.`
         : !stillAsWritten(instead, now) ? `more was written on ${nameIn(now)} since. It can be changed on its own page.` : null;
     if (kept) {
@@ -64,20 +65,17 @@ async function write(worldId: string, meId: string, otherId: string, word: strin
       return { result: bar.there ? 'there' : 'not', words: bar.words };
     }
     const says = tieRelation(me, other, word);
-    if (!instead) made = await store.createElement('relation', says);
-    else {
-      let moved = false;
-      // A marriage has no actor: the one there goes.
-      const put = await store.updateElementWith(instead.id, ex => {
-        moved = !stillAsWritten(instead, ex);
-        return moved ? null : ({ actor: null, ...says } as unknown as Partial<Element>);
-      });
-      if (!put || moved) {
-        await refreshSaid(store, worldId, false);
-        return { result: 'not', words: 'it was changed meanwhile.' };
-      }
-      made = put;
+    let moved = false;
+    // A marriage has no actor: the one there goes.
+    const put = instead && now ? await store.updateElementWith(instead.id, ex => {
+      moved = !stillAsWritten(instead, ex);
+      return moved ? null : ({ actor: null, ...says } as unknown as Partial<Element>);
+    }) : null;
+    if (moved) {
+      await refreshSaid(store, worldId, false);
+      return { result: 'not', words: 'it was changed meanwhile.' };
     }
+    made = put ?? await store.createElement('relation', says);
   } catch (err) {
     showProblem(err, { doing: 'saving who they are to each other', worldId, toasts: toastManager });
     return { result: 'not', words: null };

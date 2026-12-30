@@ -680,6 +680,72 @@ describe('put right', () => {
     await settle();
     await press();
     expect(box().value).toBe('heir');
+    expect(said()).toBe('The words in the box are not saved yet. Press Enter to try them again, or Escape to let them go.');
+  });
+
+  it.each([['its own row', 0], ['another', 1]])('words of a line in hand that were refused stay in the box at a press on %s', async (_row, i) => {
+    await open();
+    await say('debtor');
+    await say('rival');
+    await press();
+    vi.spyOn(store, 'updateElementWith').mockRejectedValueOnce(new Error('disk says no'));
+    typeIn('the man I owe for the boat');
+    key('Enter');
+    await settle();
+    await press(i);
+    expect(box().value).toBe('the man I owe for the boat');
+    expect(said()).toMatch(/^The words in the box are not saved yet/);
+    // Tried again they land on the line they are of; let go, the next press takes.
+    key('Enter');
+    await settle();
+    expect((await relations()).map(r => r.subtype)).toEqual(['the man I owe for the boat', 'rival']);
+    await press(1);
+    expect(box().value).toBe('rival');
+  });
+
+  it('put right, and Take away pressed straight from the box: it goes, and nothing is said of a change', async () => {
+    await open();
+    const info = vi.spyOn(toastManager, 'info');
+    await say('debtor');
+    const real = store.updateElementWith.bind(store);
+    vi.spyOn(store, 'updateElementWith').mockImplementation(async (...a) => { await later(60); return real(...a); });
+    await press();
+    typeIn('creditor');
+    const b = pressRow('Take away');
+    b.focus();
+    b.click();
+    await later(200);
+    await settle();
+    expect(await relations()).toEqual([]);
+    expect(info).not.toHaveBeenCalled();
+    expect(window.location.hash).toContain(J);
+    expect([rows(), box().value, said()]).toEqual([[], '', 'Taken away']);
+  });
+
+  it.each([['put right', 'creditor'], ['as they were', 'debtor']])('its line gone meanwhile, Enter writes the words %s as a new line', async (_how, word) => {
+    await open();
+    const id = await say('debtor');
+    await press();
+    await store.deleteElement(id);
+    patchSlice('data', { elements: await store.listElements(), loading: false } as never);
+    typeIn(word);
+    key('Enter');
+    await settle();
+    const now = await relations();
+    expect(now).toMatchObject([{ name: `Joren Oske, ${word} of Marit Oske`, subtype: word, actor: J, characters: [M] }]);
+    expect(now[0].id).not.toBe(id);
+    expect(rows()).toEqual([`is Marit Oske's ${word} | Open | Take away`]);
+  });
+
+  it('its line gone meanwhile and the words left as they were: nothing comes back', async () => {
+    await open();
+    const id = await say('debtor');
+    await press();
+    await store.deleteElement(id);
+    patchSlice('data', { elements: await store.listElements(), loading: false } as never);
+    box().blur();
+    await settle();
+    expect(await relations()).toEqual([]);
   });
 
   it('what held as the page opened is words, no press', async () => {

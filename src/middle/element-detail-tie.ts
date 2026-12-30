@@ -101,7 +101,9 @@ const byIdNow = (): Map<string, Element> => new Map(getState().data.elements.map
 function commit(t: TieVisit, how: 'asked' | 'left' | 'leaving'): void {
   const word = tidyWord(t.text);
   const instead = (t.hand && t.made.get(t.hand)) || null;
-  if (instead && !t.writing && (word === '' || unchanged(t, instead, word))) { putDown(t); t.repaint(); return; }
+  // Asked for with its line gone meanwhile, the same words are a new line; only left, they are let go with it.
+  const stands = how !== 'asked' || byIdNow().has(t.hand ?? '');
+  if (instead && !t.writing && (word === '' || (stands && unchanged(t, instead, word)))) { putDown(t); t.repaint(); return; }
   const at = asked(t);
   if (t.writing || word === '' || (t.refused === at && (how === 'left' || (how === 'leaving' && !t.failed)))) return;
   const byId = byIdNow();
@@ -159,12 +161,16 @@ function unchanged(t: TieVisit, made: Element, word: string): boolean {
   return was?.word === word && was.other === t.other;
 }
 
-async function takeAway(t: TieVisit, made: Element): Promise<void> {
-  if (t.hand === made.id) putDown(t);
-  t.taking.add(made.id);
+/** A row's own Relation, as this page wrote it last: a word put right on the way to the press lands first, and counts as this page's. */
+async function takeAway(t: TieVisit, id: string): Promise<void> {
+  t.taking.add(id);
   t.repaint();
+  await landedAll();
+  const made = t.made.get(id);
+  if (!made) { t.taking.delete(id); return; }
+  if (t.hand === id) putDown(t);
   const out = await takeTieAway(t.worldId, made);
-  t.taking.delete(made.id);
+  t.taking.delete(id);
   if (typeof out === 'object') {
     toastManager.info(`Not taken away: ${out.kept}`);
     navigate(elementHash(t.worldId, made.id));
@@ -298,7 +304,7 @@ export function buildTie(t: TieVisit): HTMLElement {
         take.addEventListener('click', e => {
           // The press goes with its line: a keyboard goes on in the box the next word goes in.
           if (e.detail === 0) box.focus({ preventScroll: true });
-          void takeAway(t, made);
+          void takeAway(t, tie.id);
         });
         take.setAttribute('aria-label', `Take away ${nameIn(rel)}`);
         acts.append(take);
@@ -314,8 +320,12 @@ export function buildTie(t: TieVisit): HTMLElement {
       const made = t.made.get(id);
       const was = made && wordOf(t, made);
       if (!was || t.writing || !byIdNow().has(was.other)) return;
-      // A word that was refused stands in the box: it is not written over.
-      if (t.text !== '' && t.hand === null) return;
+      // Words that were refused stand in the box, of a new line or of one in hand: they are not written over.
+      if (tidyWord(t.text) !== '') {
+        t.said = 'The words in the box are not saved yet. Press Enter to try them again, or Escape to let them go.';
+        t.repaint();
+        return;
+      }
       putDown(t);
       t.hand = id;
       t.other = was.other;
