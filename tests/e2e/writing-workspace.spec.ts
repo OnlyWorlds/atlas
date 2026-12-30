@@ -1850,7 +1850,7 @@ test('on a phone the room says a text was saved, beside the count, over nothing 
     const count = document.querySelector('.atlas-writing-workspace-wc-btn')!.getBoundingClientRect();
     const line = document.createRange();
     line.selectNodeContents(document.querySelector('.ProseMirror')!.lastElementChild!);
-    return { left: word.left, gap: count.left - word.right, level: Math.abs((word.top + word.bottom) - (count.top + count.bottom)) / 2, right: count.right, over: word.top - line.getBoundingClientRect().bottom };
+    return { left: word.left, gap: count.left - word.right, level: Math.abs((word.top + word.bottom) - (count.top + count.bottom)) / 2, right: count.right, over: word.top - line.getBoundingClientRect().bottom, foot: word.top - document.querySelector('.atlas-writing-workspace-body')!.getBoundingClientRect().bottom };
   });
   expect(at.left).toBeGreaterThan(0);
   expect(at.gap).toBeGreaterThan(0);
@@ -1858,6 +1858,8 @@ test('on a phone the room says a text was saved, beside the count, over nothing 
   expect(at.right).toBeLessThanOrEqual(390);
   // The line being written stands clear over it, with no scrolling by hand.
   expect(at.over).toBeGreaterThanOrEqual(0);
+  // Nor does any other line lie under the corner, wherever the page is scrolled to.
+  expect(at.foot).toBeGreaterThanOrEqual(0);
   await page.keyboard.type(' And');
   await expect(saved).toHaveText('');
   await expect(saved).toHaveText('Saved in this browser');

@@ -10152,6 +10152,10 @@ a.atlas-writing-workspace-crumb-seg:hover {
 .atlas-writing-workspace-wc-corner > button {
   pointer-events: auto;
 }
+/* On a phone the text fills the width, so the corner has a strip of its own under it: nothing written lies beneath. */
+@media (max-width: 760px) {
+  .atlas-writing-workspace:not(.is-focus-mode) .atlas-writing-workspace-body { margin-bottom: 44px; }
+}
 
 /* Word-count button — quiet at rest, slightly more present than the legacy
    footer treatment since it now stands alone in the corner. Click opens the
