@@ -529,6 +529,88 @@ describe('put right', () => {
     expect(await relations()).toHaveLength(2);
   });
 
+  it('Escape puts it down with the box empty too, from the box or the list; the next word is a new one', async () => {
+    await put('character', E, 'Ares');
+    await open();
+    list()!.value = M;
+    list()!.dispatchEvent(new Event('change', { bubbles: true }));
+    const id = await say('late husband\'s brother, who steered');
+    for (const from of [() => box(), () => { list()!.focus(); return list()!; }]) {
+      await press();
+      typeIn('');
+      expect(key('Escape', from()).defaultPrevented).toBe(true);
+      expect(q('.is-in-hand')).toBeNull();
+    }
+    // Nothing in hand and nothing typed: Escape is somebody else's again.
+    expect(key('Escape').defaultPrevented).toBe(false);
+    await say('rival');
+    expect((await relations()).map(r => [r.id === id, r.subtype])).toEqual([[true, 'late husband\'s brother, who steered'], [false, 'rival']]);
+  });
+
+  it('every other way off the line lets it go, with the box emptied or as it was: a new word never lands on it', async () => {
+    await put('character', E, 'Ares');
+    await open();
+    list()!.value = M;
+    list()!.dispatchEvent(new Event('change', { bubbles: true }));
+    const id = await say('debtor');
+    await say('rival');
+    const update = vi.spyOn(store, 'updateElementWith');
+    const debtor = () => host.querySelector<HTMLElement>(`[data-tie-id="${id}"]`)!;
+    const ways: Array<[string, () => Promise<void> | void]> = [
+      ['a tick', () => { const tick = q<HTMLInputElement>('[data-tie="here"]')!; tick.focus(); tick.click(); }],
+      ['the Description', () => { q('.atlas-short-text')!.focus(); }],
+      ['another row taken away', async () => { const b = [...host.querySelectorAll<HTMLButtonElement>('.atlas-tie-row button')].filter(x => x.textContent === 'Take away')[1]; b.focus(); b.click(); await settle(); await say('rival'); }],
+      ['somebody else chosen, then left', () => { list()!.focus(); list()!.value = E; list()!.dispatchEvent(new Event('change', { bubbles: true })); typeIn(''); box().blur(); }],
+      ['Enter', () => { key('Enter'); }],
+    ];
+    for (const empty of [false, true]) for (const [way, leave] of ways) {
+      debtor().querySelector<HTMLButtonElement>('button.atlas-tie-said')!.click();
+      await settle();
+      expect(q('.is-in-hand'), way).not.toBeNull();
+      if (empty) typeIn('');
+      await leave();
+      await settle();
+      expect([q('.is-in-hand'), box().value], way).toEqual([null, '']);
+    }
+    expect(update.mock.calls.filter(c => c[0] === id)).toEqual([]);
+    expect((await relations()).find(r => r.id === id)).toMatchObject({ subtype: 'debtor', characters: [M] });
+  });
+
+  it('another row\'s Open, and the page come back to: nothing is in hand', async () => {
+    await open();
+    const id = await say('debtor');
+    const other = await say('rival');
+    await press();
+    typeIn('');
+    const b = pressRow('Open', 1);
+    b.focus();
+    b.click();
+    await settle();
+    expect(window.location.hash).toContain(other);
+    await go(J);
+    expect([q('.is-in-hand'), box().value]).toEqual([null, '']);
+    await say('heir');
+    expect((await relations()).find(r => r.id === id)!.subtype).toBe('debtor');
+    expect(await relations()).toHaveLength(3);
+  });
+
+  it('whose it was gone from the world: the words are no longer of that line', async () => {
+    await put('character', E, 'Ares');
+    await open();
+    list()!.value = M;
+    list()!.dispatchEvent(new Event('change', { bubbles: true }));
+    const id = await say('debtor');
+    await press();
+    typeIn('heir');
+    await store.deleteElement(M);
+    patchSlice('data', { elements: await store.listElements(), loading: false } as never);
+    list()!.dispatchEvent(new Event('change', { bubbles: true }));
+    key('Enter');
+    await settle();
+    // Ares is the one left: the word is a new line of theirs, and the old one says what it said.
+    expect((await relations()).map(r => [r.id === id, r.subtype])).toEqual([[true, 'debtor'], [false, 'heir']]);
+  });
+
   it('with something added since it is left alone, the words kept in the box, and why is said', async () => {
     await open();
     const id = await say('debtor');

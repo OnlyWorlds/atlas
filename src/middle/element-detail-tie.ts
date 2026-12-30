@@ -332,6 +332,8 @@ export function buildTie(t: TieVisit): HTMLElement {
     if (!byId.has(t.other)) {
       // Whose it was is gone from the world: the word stays, and is said of nobody else unless it is asked for.
       t.other = people[0]?.id ?? '';
+      // Nor of somebody else in the line that was in hand: that one stands as it is.
+      t.hand = null;
       if (t.text) { t.refused = asked(t); t.said = 'Not saved: that Character is not in this world any more.'; }
     }
     line.hidden = people.length === 0;
@@ -397,8 +399,11 @@ export function buildTie(t: TieVisit): HTMLElement {
   });
   box.addEventListener('keydown', e => {
     if (e.isComposing) return;
-    if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) commit(t, 'asked'); return; }
-    if (e.key !== 'Escape' || t.text === '' || t.writing) return;
+    if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) commit(t, 'asked'); }
+  });
+  // From the box and from the list beside it: what is typed goes, and a line in hand stands as it was, the box empty or not.
+  line.addEventListener('keydown', e => {
+    if (e.isComposing || e.key !== 'Escape' || (t.text === '' && t.hand === null) || t.writing) return;
     e.preventDefault();
     markEscapeOwned(e);
     putDown(t);
