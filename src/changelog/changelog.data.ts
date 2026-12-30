@@ -86,7 +86,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       },
       {
         id: 'no-server-no-sync-line',
-        title: 'No "Not synced" where there is nothing to sync with',
+        title: 'The foot of a page names no server where there is none',
         body: 'The foot of a page said "Server: Not synced" in every world, and it read as something that had gone wrong. In a world that is not on OnlyWorlds the line is gone.',
         tags: ['editor'],
       },
