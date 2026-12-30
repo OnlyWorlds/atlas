@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'web-stays-where-you-are',
         title: 'The Web stays on whoever you pressed, while you write',
-        body: 'Press somebody in the Web and they come to the middle. Until now the next save anywhere in the world threw you back to the page\'s own element, and closed what you had open beneath. Now they stay, with your zoom and the way back, and a press on the Web is no longer lost when it lands just as a text is saved.',
+        body: 'Press somebody in the Web and they come to the middle. Until now the next save anywhere in the world threw you back to the page\'s own element, and closed what you had open beneath. On an element\'s page and in a scene they now stay, with your zoom and the way back, and a press on the Web is no longer lost when it lands just as a text is saved.',
         tags: ['fix'],
       },
       {

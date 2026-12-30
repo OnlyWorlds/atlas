@@ -36,7 +36,7 @@ import { mountContextPreview, type ContextPreviewHandle } from './context-pane-p
 import { mountContextToolbar, type ContextToolbarHandle } from './context-pane-toolbar';
 import { extractTemporalNodes } from '../../visualization/timeline/data-normalizer';
 import { rankAnchors } from '../../visualization/timeline/degree';
-import { currentLore } from '../../core/parlor-room';
+import { currentLore, pageLore } from '../../core/parlor-room';
 import {
   chosenLens, keepHeldBackLine, keepLensField, keepLensOn, keepingLens, lensChoices, lensLine, lensName, readLensPicture, setWebLens,
 } from '../../core/web-lens';
@@ -635,7 +635,8 @@ export function mountContextTab(opts: MountContextTabOpts): () => void {
     previewHost.innerHTML = '';
     selectedId = null;
     mountDetails(subject.detailsMode, el);
-    const stays = chosen !== null && chosen !== el.id && elements.some(e => e.id === chosen);
+    // An element's page previews its own element anyhow; in the writing room the story's dot opens one over the lists.
+    const stays = chosen !== null && (chosen !== el.id || currentRender.mode === 'writing') && pageLore(el).some(e => e.id === chosen);
     if (stays) onSelect(chosen); else if (currentRender.mode === 'writing') graphHandle.highlight(null);
     toolbarHandle?.update(toolbarState(graphHandle.getPresentTypes()));
     return true;
@@ -656,7 +657,7 @@ export function mountContextTab(opts: MountContextTabOpts): () => void {
     if (!samePage || elements !== lastElementsRef) {
       // Never on a subject that is gone: a deleted one's Web, or another world's, stands no longer than it must.
       const drawn = currentRender.subject?.id;
-      if (samePage && (currentRender.lensOnly || elements.some(e => e.id === drawn)) && presses.held()) return;
+      if (samePage && (currentRender.lensOnly || getState().data.elements.some(e => e.id === drawn)) && presses.held()) return;
       lastRouteKey = nextKey;
       lastWorldId = worldId;
       lastElementsRef = elements;
