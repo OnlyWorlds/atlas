@@ -69,13 +69,25 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'others-in-the-box',
         title: 'That box lists the other Characters',
-        body: 'Each has a line there, with who they are to the first one where your world says so. Press a name to open their page.',
+        body: 'Each has a line there, with who they are to the first one where your world says so. Press a name to open their page, or the words beside it for a page of what is between the two.',
         tags: ['home'],
       },
       {
         id: 'the-story-behind-it',
         title: 'The page of who two people are to each other says what it is for',
         body: 'Its empty Description asks for the story behind it.',
+        tags: ['editor'],
+      },
+      {
+        id: 'a-copy-of-what-is-between-two',
+        title: 'Atlas offers a copy once you have written that story',
+        body: 'A world that lives only in your browser asks to be downloaded when it holds something you would mind losing. What you write about two people counts now.',
+        tags: ['home'],
+      },
+      {
+        id: 'no-server-no-sync-line',
+        title: 'No "Not synced" where there is nothing to sync with',
+        body: 'The foot of a page said "Server: Not synced" in every world, and it read as something that had gone wrong. In a world that is not on OnlyWorlds the line is gone.',
         tags: ['editor'],
       },
     ],
