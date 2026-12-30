@@ -82,8 +82,11 @@ function readCodeSpans(text: string, hold: (code: string) => string): string {
  * lists, blockquotes, horizontal rules — reduced as before: a table's pipes
  * count as words, and only a label's escapes are read. Link and chip labels
  * SURVIVE (they are read as words); the surrounding syntax does not.
+ *
+ * `everyEscape`: for a piece that is shown (`core/excerpt.ts`), every escaped
+ * mark reads as the drawn story reads it ("1912\. It rained" is "1912. It rained").
  */
-export function markdownToPlainText(markdown: string): string {
+export function markdownToPlainText(markdown: string, everyEscape = false): string {
   if (!markdown) return '';
   // A piece already read (a link's label, a code span, an unescaped
   // character) is held, so no later pass reads it, as in the renderer.
@@ -101,7 +104,9 @@ export function markdownToPlainText(markdown: string): string {
   let last = 0;
   const read = markdownLinkReading(s);
   for (const l of read.links) {
-    linked += s.slice(last, l.start) + hold(labelSource(s, l, read.images));
+    // A picture's "!" is a mark of its own, as in the renderer, unless it is escaped.
+    const bang = s[l.start - 1] === '!' && s[l.start - 2] !== '\\' && l.start > last;
+    linked += s.slice(last, bang ? l.start - 1 : l.start) + hold(labelSource(s, l, read.images));
     last = l.end;
   }
   s = linked + s.slice(last);
@@ -110,7 +115,7 @@ export function markdownToPlainText(markdown: string): string {
   s = readCodeSpans(s, hold);
 
   // `\[`, `\]`, `\(`, `\)`, `\<` and `\\` outside a link and a code span: their characters.
-  s = s.replace(/\\([\\[\]()<])/g, (_, c: string) => hold(c));
+  s = s.replace(everyEscape ? /\\([!-/:-@[-`{-~])/g : /\\([\\[\]()<])/g, (_, c: string) => hold(c));
 
   // Emphasis markers. Bold before italic, as in the renderer.
   s = s.replace(/\*\*([^*]+?)\*\*/g, '$1');

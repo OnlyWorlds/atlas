@@ -28,6 +28,7 @@
  *   - Book (l1): show only direct cast, cap 4
  */
 
+import { excerpt } from '../../core/excerpt';
 import { getState } from '../../core/state';
 import type { Element, ElementType, Marker, Pin } from '../../core/types';
 import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../../core/constants';
@@ -1045,8 +1046,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
         `</span>`;
       // Native browser tooltip — name + first ~200 chars of description so
       // the writer can peek at "what is this" without clicking.
-      const desc = typeof n.el?.description === 'string' ? n.el.description.trim() : '';
-      const descSnippet = desc.length > 200 ? desc.slice(0, 197) + '…' : desc;
+      const descSnippet = excerpt(n.el?.description, 200);
       // A backlink's tooltip says so in words, for the reader who has not
       // yet learned the muted ring + arrow. A zone beside its map
       // says how many markers draw it there (#185: they are one line now).

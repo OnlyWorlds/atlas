@@ -79,6 +79,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['home', 'web'],
       },
       {
+        id: 'prose-read-in-short',
+        title: 'A short piece of a text reads as text',
+        body: 'The card under the Web, a map pin\'s and a dot\'s tooltip, the card of a name in the writing room and a chart\'s card showed a link in a description as it is stored: [Syrakousai](ow://location/...). They show Syrakousai now, and no other marks either.',
+        tags: ['web', 'maps', 'writing', 'charts'],
+      },
+      {
         id: 'record-dates',
         title: 'A battle says when it happened, and when you played it',
         body: 'Under Records on a Character\'s page, a battle of 492 BC showed only the day you played it, as if it had happened then. Now its date in the world comes first, in your calendar if you have one, and the other day says played.',

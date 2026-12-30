@@ -17,6 +17,7 @@
  * draft makes another draft. Avoids depth-limit awkwardness.
  */
 
+import { excerpt } from '../core/excerpt';
 import { Editor } from '@tiptap/core';
 import type { JSONContent } from '@tiptap/core';
 import { BaseModal } from '../ui/modal-base';
@@ -94,7 +95,7 @@ export function openSplitDialog(opts: SplitOptions): void {
 
   new SplitConfirmModal({
     tierLabel,
-    afterPreview: previewOf(afterMarkdown, PREVIEW_CHARS),
+    afterPreview: excerpt(afterMarkdown, PREVIEW_CHARS),
     // A name to start from, as a new page or zone gets one ("New chapter"); the person keeps or changes it.
     defaultName: `New ${tierLabel.toLowerCase()}`,
     onConfirm: async (newName) => {
@@ -110,16 +111,6 @@ export function openSplitDialog(opts: SplitOptions): void {
       });
     },
   }).open();
-}
-
-/**
- * Build a short single-line preview of markdown for the confirm modal.
- * Collapses whitespace + truncates with an ellipsis.
- */
-function previewOf(markdown: string, max: number): string {
-  const flat = markdown.replace(/\s+/g, ' ').trim();
-  if (flat.length <= max) return flat;
-  return flat.slice(0, max).trimEnd() + '…';
 }
 
 interface PerformSplitArgs {

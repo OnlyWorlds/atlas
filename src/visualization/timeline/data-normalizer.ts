@@ -10,6 +10,7 @@
  *   - We don't extract narrative bars in v1 (deferred — see DESIGN_HOME.md).
  */
 
+import { excerpt } from '../../core/excerpt';
 import { TEMPORAL_TYPE_FIELDS, parseTemporalValue } from './temporal-fields';
 import type { LinkedRef, TimelineNode } from './types';
 import type { Element, ElementType } from '../../core/types';
@@ -122,9 +123,7 @@ export function extractTemporalNodes(elements: Element[]): TimelineNode[] {
       links: resolveLinks(el, byId),
       degree: 0, // filled below once every node exists (bidirectional read)
       contentMass: computeContentMass(el),
-      snippet: typeof desc === 'string' && desc.trim()
-        ? desc.trim().slice(0, 220) + (desc.trim().length > 220 ? '…' : '')
-        : undefined,
+      snippet: excerpt(desc, 220) || undefined,
     });
   }
 

@@ -21,6 +21,7 @@
  * to showing the subject.
  */
 
+import { excerpt } from '../../core/excerpt';
 import type { Element } from '../../core/types';
 import { ELEMENT_ICONS } from '../../core/constants';
 import { nameOrUnnamed, typeName } from '../../core/type-words';
@@ -162,11 +163,11 @@ function buildPreview(
     if (thumb) body.appendChild(thumb);
   }
 
-  const description = typeof el.description === 'string' ? el.description : null;
-  if (description && description.trim().length > 0) {
+  const description = excerpt(el.description, 220);
+  if (description) {
     const descEl = document.createElement('p');
     descEl.className = 'atlas-context-preview-desc';
-    descEl.textContent = description.length > 220 ? description.slice(0, 217) + '…' : description;
+    descEl.textContent = description;
     body.appendChild(descEl);
   }
 
