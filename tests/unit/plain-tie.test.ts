@@ -92,6 +92,43 @@ describe('which Relation is a plain tie', () => {
       expect(kin('Joren Oske, the wife of Marit Oske', 'Marriage', { actor: undefined, characters: [ID(1), ID(2)] })).toMatchObject([{ word: 'the wife', directed: true, oneWay: false }]);
     });
 
+    it('a sentence stands after the two, and is read back from there, whoever was renamed', () => {
+      const word = 'late husband\'s brother, who was steering the night he drowned';
+      const name = 'Joren Oske to Marit Oske: ' + word;
+      expect(tieName(joren, marit, word)).toBe(name);
+      const read = (n: string, more: Record<string, unknown> = {}) => ties(rel({ name: n, supertype: 'Personal', subtype: word, ...more }));
+      const tie = { id: ID(10), a: ID(1), b: ID(2), word, directed: true, oneWay: true };
+      expect(read(name)).toEqual([tie]);
+      // The name says of whom, before the actor does; renamed, the actor.
+      expect(read(name, ofMarit)).toEqual([tie]);
+      expect(read(`Jo to Mar: ${word}`)).toEqual([tie]);
+      expect(read(`Joren Oske to Mar: ${word}`, ofMarit)).toEqual([tie]);
+      for (const own of [`Joren Oske: ${word}`, `Joren Oske to Marit Oske: ${word}!`, `Joren Oske to Marit Oske: the night he drowned`, ` to Marit Oske: ${word}`]) expect(read(own), own).toEqual([]);
+      const t = read(name)[0];
+      // No "of" after a sentence, and the head all the same.
+      expect([headOf([t]), lineText(t, ID(2), drawnWord)]).toEqual([ID(2), 'late husband\'s brother…']);
+      expect(tieSaid(t, nameWithin(new Map(people.map(e => [e.id, e]))))).toBe(name);
+    });
+
+    it('a name with a "to" or a colon of its own in it', () => {
+      const [x, y] = [mk(1, 'character', { name: 'Heir to the throne' }), mk(2, 'character', { name: 'Ares: god to some' })];
+      const word = 'brother, by all accounts';
+      const r = rel({ name: tieName(x, y, word), supertype: 'Personal', subtype: word, ...ofMarit });
+      expect(plainTiesOf([x, y, r])).toMatchObject([{ a: ID(1), b: ID(2), word }]);
+    });
+
+    it('is never longer than OnlyWorlds takes: the two names are cut, never the word', () => {
+      const word = `${'w'.repeat(125)}, x`;
+      for (const [a, b] of [['A'.repeat(200), 'B'.repeat(200)], ['Al', 'B'.repeat(255)], ['A'.repeat(255), 'Bo']]) {
+        for (const w of [word, 'debtor']) {
+          const [x, y] = [mk(1, 'character', { name: a }), mk(2, 'character', { name: b })];
+          const name = tieName(x, y, w);
+          expect([...name].length).toBeLessThanOrEqual(255);
+          expect(plainTiesOf([x, y, rel({ name, supertype: 'Personal', subtype: w })])).toMatchObject([{ a: ID(1), b: ID(2), word: w }]);
+        }
+      }
+    });
+
     it('one of the two renamed, or both: still a line, the word still theirs', () => {
       for (const name of ['Jo, son of Marit Oske', 'Joren Oske, son of The Net Mender', 'Jo, son of Mar']) {
         expect(kin(name, 'Parent', ofMarit)).toMatchObject([{ a: ID(1), b: ID(2), word: 'son' }]);

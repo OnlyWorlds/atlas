@@ -26,7 +26,7 @@ let unmount: () => void = () => {};
 const settle = async () => { for (let i = 0; i < 15; i++) await new Promise(r => setTimeout(r, 0)); };
 const later = (ms: number) => new Promise(done => setTimeout(done, ms));
 const q = <T extends HTMLElement = HTMLElement>(sel: string): T | null => host.querySelector<T>(sel);
-const box = () => q<HTMLInputElement>('.atlas-tie-word')!;
+const box = () => q<HTMLTextAreaElement>('.atlas-tie-word')!;
 const list = () => q<HTMLSelectElement>('.atlas-tie-list');
 const line = () => q('.atlas-tie-line')!.textContent;
 const rows = () => [...host.querySelectorAll<HTMLElement>('.atlas-tie-row')].map(r => [...r.children].map(c => c.textContent).join(' | '));
@@ -187,6 +187,44 @@ describe('a word written', () => {
     box().blur();
     await settle();
     expect(await relations()).toEqual([]);
+  });
+
+  it('a sentence is kept whole, named after the two, and said whole', async () => {
+    const word = 'late husband\'s brother, who was steering the night he drowned';
+    await open();
+    typeIn(word);
+    key('Enter');
+    await settle();
+    expect(await relations()).toMatchObject([{ name: `Joren Oske to Marit Oske: ${word}`, supertype: 'Personal', subtype: word }]);
+    expect(rows()).toEqual([`is Marit Oske's ${word} | Open | Take away`]);
+  });
+
+  it('the box says when it is full, and not before; a phone\'s own Enter saves', async () => {
+    await open();
+    const full = () => q('[data-role="tie-full"]')!.textContent;
+    expect(box().maxLength).toBe(128);
+    typeIn('x'.repeat(127));
+    expect(full()).toBe('');
+    typeIn('x'.repeat(128));
+    expect(full()).toBe('That\'s as long as it can be here. There\'s room for the rest on its own page.');
+    const e = new InputEvent('beforeinput', { inputType: 'insertLineBreak', bubbles: true, cancelable: true });
+    box().dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    await settle();
+    expect((await relations())[0].subtype).toBe('x'.repeat(128));
+    expect(full()).toBe('');
+  });
+
+  it('a break that comes in another way is a space; what is pasted fits what is there', async () => {
+    await open();
+    typeIn('old\r\nfriend');
+    expect(box().value).toBe('old friend');
+    typeIn('x'.repeat(120));
+    box().setSelectionRange(120, 120);
+    const e = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'clipboardData', { value: { getData: () => 'one\ntwo three four' } });
+    box().dispatchEvent(e);
+    expect(box().value).toBe(`${'x'.repeat(120)}one two `);
   });
 
   it('typed text is text', async () => {

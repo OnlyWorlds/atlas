@@ -20,7 +20,7 @@ import { arrivalInstantOf, compareArrivals } from './home-grid';
 import { linkIdsOf } from './link-ids';
 import { isRoomElement } from './parlor-room';
 import { proposedMarkOf } from './review-mark';
-import { kinShapeOf, leadsOnItself, trueBothWays } from './tie-word';
+import { isSentence, kinShapeOf, leadsOnItself, trueBothWays } from './tie-word';
 import { capitalise, nameOrUnnamed, ownName } from './type-words';
 import { incomingOf, linksOf } from './world-links';
 import { relationFieldsFor } from '../editor/field-schema';
@@ -39,8 +39,8 @@ export interface PlainTie {
   oneWay: boolean;
 }
 
-/** What a one-way word takes to lead on to the other: "debtor of", and nothing for "in debt to". */
-const joinedBy = (word: string): string => (leadsOnItself(word) ? '' : ' of');
+/** What a one-way word takes to lead on to the other: "debtor of", and nothing for "in debt to" or a sentence. */
+const joinedBy = (word: string): string => (leadsOnItself(word) || isSentence(word) ? '' : ' of');
 
 const TIE_FIELDS: ReadonlySet<string> = new Set(['actor', 'characters']);
 
@@ -54,11 +54,40 @@ const isDomain = (word: string): boolean => [PERSONAL, KINSHIP].some(d => d.toLo
 const isObject = (v: unknown): boolean => typeof v === 'object' && v !== null && !Array.isArray(v);
 const oneLine = (raw: unknown): string => (typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '');
 
-/** The name a Relation takes that says `word` of `a` to `b`: "Joren Oske, brother of Marit Oske", "Joren Oske, in debt to Marit Oske". */
-export const tieName = (a: Element, b: Element, word: string): string => `${nameOrUnnamed(a, { start: true })}, ${word}${joinedBy(word)} ${nameOrUnnamed(b)}`;
+/** The longest name OnlyWorlds holds. */
+const NAME_MOST = 255;
+const shorter = (name: string, most: number): string => { const c = [...name]; return c.length <= most ? name : `${c.slice(0, most - 1).join('').trimEnd()}…`; };
+
+const said = (a: string, b: string, word: string): string => (isSentence(word) ? `${a} to ${b}: ${word}` : `${a}, ${word}${joinedBy(word)} ${b}`);
+
+/**
+ * The name a Relation takes that says `word` of `a` to `b`: "Joren Oske, brother of Marit Oske", "Joren Oske, in debt
+ * to Marit Oske", and a sentence after the two: "Joren Oske to Marit Oske: steered the boat, the night he drowned".
+ * Where that is longer than a name may be, the two names in it are cut, and never the word.
+ */
+export function tieName(a: Element, b: Element, word: string): string {
+  const [x, y] = [nameOrUnnamed(a, { start: true }), nameOrUnnamed(b)];
+  const room = NAME_MOST - [...said('', '', word)].length;
+  if ([...x].length + [...y].length <= room) return said(x, y, word);
+  const half = Math.floor(room / 2);
+  const cutX = shorter(x, Math.max(half, room - [...y].length));
+  return said(cutX, shorter(y, room - [...cutX].length), word);
+}
+
+interface NameParts { of: string; word: string; to: string }
+
+/** A name of `tieName`'s form for a sentence, taken apart: every "to" may be the one between the two names in it. */
+function sentenceParts(name: string, word: string): NameParts[] {
+  const tail = `: ${word}`;
+  const two = name.slice(0, -tail.length);
+  if (name.slice(two.length).toLowerCase() !== tail.toLowerCase()) return [];
+  const out: NameParts[] = [];
+  for (let i = two.indexOf(' to '); i > 0; i = two.indexOf(' to ', i + 1)) if (two.length > i + 4) out.push({ of: two.slice(0, i), word: name.slice(two.length + 2), to: two.slice(i + 4) });
+  return out;
+}
 
 /** A name of `tieName`'s form, taken apart; `said` picks its word. The two names in it may be older than today's. */
-function nameParts(name: string, said: (word: string) => boolean): { of: string; word: string; to: string } | null {
+function nameParts(name: string, said: (word: string) => boolean): NameParts | null {
   // Every comma may be the one before the word: a name can hold others.
   for (let i = name.indexOf(', '); i > 0; i = name.indexOf(', ', i + 1)) {
     const rest = name.slice(i + 2);
@@ -84,7 +113,7 @@ function firstNamed(parts: { of: string; to: string }, one: Element, two: Elemen
 /**
  * What a Relation of two Characters says, when it says one word and no more; null for any other. Its name decides:
  *
- *   - `tieName`'s form with its own word, or, on the family tree's Parent and Marriage, one of the
+ *   - One of `tieName`'s forms with its own word, or, on the family tree's Parent and Marriage, one of the
  *     family words, which has no other place to be kept. The word is said of the first in it: by the names while
  *     one of them is today's, else by the fields, so somebody renamed or two of one name change nothing.
  *   - The family tree's "Marriage of X and Y", the bare word (its `subtype` or `supertype`), or no name. Then the
@@ -104,13 +133,13 @@ export function tieSays(rel: Element, one: Element, two: Element, actor: string 
   const family = (w: string): boolean => shape !== null && kinShapeOf(w) !== null && (kinShapeOf(w) === 'marriage') === (shape === 'marriage');
   const [subject, object] = actor === two.id ? [two, one] : [one, two];
 
-  const parts = nameParts(name, w => same(w, word) || family(w));
+  const sentence = sentenceParts(name, word);
+  const parts = sentence.find(p => firstNamed(p, one, two)) ?? sentence[0] ?? nameParts(name, w => same(w, word) || family(w));
   if (parts) {
-    const said = parts.word;
     // On a Parent the `actor` is the parent, so a "son" is the other.
-    const byFields = shape === 'parent' && kinShapeOf(said) === 'parent' ? object : subject;
+    const byFields = shape === 'parent' && kinShapeOf(parts.word) === 'parent' ? object : subject;
     const a = firstNamed(parts, one, two) ?? byFields;
-    return { a: a.id, b: (a === one ? two : one).id, word: said, directed: true, oneWay: shape !== 'marriage' && !trueBothWays(said) };
+    return { a: a.id, b: (a === one ? two : one).id, word: parts.word, directed: true, oneWay: shape !== 'marriage' && !trueBothWays(parts.word) };
   }
   const bare = !ownName(rel) || same(name, subtype) || same(name, domain) || (shape === 'marriage' && /^marriage of \S.* and \S/i.test(name));
   if (!bare) return null;
@@ -190,12 +219,12 @@ export const lineText = (t: PlainTie, head: string | null, cut = (word: string):
 /** A word as a line has room for it; the whole of it goes in the title. */
 export function drawnWord(word: string): string {
   const chars = [...word];
-  return chars.length > WORD_DRAWN ? `${chars.slice(0, WORD_DRAWN - 1).join('').trimEnd()}…` : word;
+  return chars.length > WORD_DRAWN ? `${chars.slice(0, WORD_DRAWN - 1).join('').replace(/[\s,;:.]+$/, '')}…` : word;
 }
 
 /** A tie said whole, beside its line: "Joren Oske, debtor of Marit Oske" where it goes one way, else "Rival: Joren Oske and Marit Oske". */
 export function tieSaid(t: PlainTie, nameOf: (id: string, start?: boolean) => string): string {
-  return t.oneWay ? `${nameOf(t.a, true)}, ${t.word}${joinedBy(t.word)} ${nameOf(t.b)}` : `${capitalise(t.word)}: ${nameOf(t.a)} and ${nameOf(t.b)}`;
+  return t.oneWay ? said(nameOf(t.a, true), nameOf(t.b), t.word) : `${capitalise(t.word)}: ${nameOf(t.a)} and ${nameOf(t.b)}`;
 }
 
 /** The names `tieSaid` takes, off a world's elements. */

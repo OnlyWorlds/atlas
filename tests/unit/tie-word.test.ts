@@ -1,6 +1,6 @@
 /** The words for who somebody is to another (`core/tie-word.ts`): how one is kept, what it is looked up by, and what it is known for. */
 import { describe, expect, it } from 'vitest';
-import { kinShapeOf, leadsOnItself, lookUp, meansKin, tidyWord, trueBothWays, withoutArticle } from '../../src/core/tie-word';
+import { isSentence, kinShapeOf, leadsOnItself, lookUp, meansKin, tidyWord, trueBothWays, withoutArticle } from '../../src/core/tie-word';
 
 describe('how a typed word is kept', () => {
   it.each([
@@ -27,6 +27,11 @@ describe('what it is looked up by', () => {
     for (const w of ['friends', 'best friends', 'friends with', 'old enemies', 'the neighbour', 'Twin']) expect(trueBothWays(w), w).toBe(true);
     for (const w of ['debtor', 'brother', 'befriended', 'friend of the house']) expect(trueBothWays(w), w).toBe(false);
   });
+});
+
+it('a sentence is long, or has a comma or a stop in it, and is never true both ways', () => {
+  for (const w of ['Debtor, of sorts', 'drowned; his brother steered', 'x'.repeat(31), 'the man who once betrayed his best friend']) expect([isSentence(w), trueBothWays(w)], w).toEqual([true, false]);
+  for (const w of ['keeper of the scale', 'half-brother', '🗝'.repeat(30), 'x'.repeat(30)]) expect(isSentence(w), w).toBe(false);
 });
 
 it('leads on by itself only by a whole last word; loses an article only where a word is left', () => {

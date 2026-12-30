@@ -5,8 +5,14 @@
  */
 import type { KinKind } from './family';
 
-/** The longest word the line takes. */
-export const WORD_MOST = 60;
+/**
+ * The longest word the line takes, a sentence as often as not. OnlyWorlds holds a `subtype` of at most 128
+ * characters and refuses a longer one, so a word that stood here would never get there.
+ */
+export const WORD_MOST = 128;
+
+/** Longer than a word, or with a comma or a stop in it: a sentence, which "of" and a name after it would spoil. */
+export const isSentence = (word: string): boolean => [...word].length > 30 || /[,.;]/.test(word);
 
 const oneLine = (raw: string): string => raw.replace(/\s+/g, ' ').trim();
 const END_MARKS = /[\s.,;:!?…]+$/;
@@ -44,7 +50,8 @@ export function lookUp(word: string): string {
 
 /** Words as true of the one as of the other, by their last word ("old friend"). */
 const BOTH_WAYS = /(^|[\s-])(sibling|twin|cousin|friend|rival|enemy|ally|partner|lover|neighbou?r|colleague)$/;
-export const trueBothWays = (word: string): boolean => BOTH_WAYS.test(lookUp(word));
+/** Never a sentence: "the man who betrayed his friend" is said of one of them. */
+export const trueBothWays = (word: string): boolean => !isSentence(word) && BOTH_WAYS.test(lookUp(word));
 
 /** Words that plainly mean kin, and have no shape of their own in the family tree. */
 const KIN_WORDS: ReadonlySet<string> = new Set([

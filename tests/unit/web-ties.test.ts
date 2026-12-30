@@ -111,8 +111,8 @@ describe('a plain tie in the Web', () => {
     const word = '<img src=x onerror=alert(1)> sworn brother in every storm since';
     const w = web([...people, tie(10, word)], joren);
     expect(w.host.querySelector('img')).toBeNull();
-    expect(w.words()[0].textContent).toMatch(/^.{23}… of$/);
-    expect(w.words()[0].title).toBe(`Joren Oske, ${word} of Marit Oske`);
+    expect(w.words()[0].textContent).toMatch(/^.{23}…$/);
+    expect(w.words()[0].title).toBe(`Joren Oske to Marit Oske: ${word}`);
     w.g.destroy();
   });
 

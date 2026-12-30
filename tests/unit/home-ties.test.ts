@@ -55,7 +55,7 @@ describe('the grid', () => {
   it('a long word is cut as the Web cuts it, the whole of it in the title', () => {
     const word = 'W'.repeat(60);
     const input = read(tie(10, word));
-    expect(input.ties[0]).toMatchObject({ words: `${'W'.repeat(23)}… of`, whole: `Joren Oske, ${word} of Marit Oske` });
+    expect(input.ties[0]).toMatchObject({ words: `${'W'.repeat(23)}…`, to: ID(2), whole: `Joren Oske to Marit Oske: ${word}` });
     const host = document.createElement('div');
     const geo = geometryFor(600);
     drawGrid(host, input.grid(geo.perLine), geo, input.names, null, input.ties);

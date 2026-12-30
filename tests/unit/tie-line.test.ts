@@ -75,7 +75,7 @@ describe('what a word becomes', () => {
   });
   it('is tidied: spaces, line breaks, and no longer than the box', () => {
     expect(tidyWord('  old\r\n friend ')).toBe('old friend');
-    expect([...tidyWord('🗝'.repeat(80))]).toHaveLength(WORD_MOST);
+    expect([...tidyWord('🗝'.repeat(200))]).toHaveLength(WORD_MOST);
     expect(tidyWord(' \n ')).toBe('');
   });
 });

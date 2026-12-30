@@ -154,8 +154,8 @@ export function buildTie(t: TieVisit): HTMLElement {
   line.className = 'atlas-tie-line';
   const who = document.createElement('span');
   who.className = 'atlas-tie-who';
-  const box = document.createElement('input');
-  box.type = 'text';
+  const box = document.createElement('textarea');
+  box.rows = 1;
   box.className = 'atlas-input atlas-tie-word';
   box.maxLength = WORD_MOST;
   box.placeholder = 'brother, debtor, old friend…';
@@ -167,7 +167,11 @@ export function buildTie(t: TieVisit): HTMLElement {
   const said = document.createElement('p');
   said.className = 'atlas-home-strand-card-note';
   said.setAttribute('role', 'status');
-  root.append(held, line, said);
+  const full = document.createElement('p');
+  full.className = 'atlas-home-strand-card-note';
+  full.dataset.role = 'tie-full';
+  full.setAttribute('role', 'status');
+  root.append(held, line, said, full);
 
   let whoDrawn = '';
   const drawWho = (byId: ReadonlyMap<string, Element>, me: Element, people: readonly Element[]): void => {
@@ -265,6 +269,7 @@ export function buildTie(t: TieVisit): HTMLElement {
     }
     drawHeld(byId);
     if (box.value !== t.text) box.value = t.text;
+    fit();
     box.readOnly = t.writing;
     const list = who.querySelector('select');
     if (list) list.disabled = t.writing;
@@ -290,16 +295,33 @@ export function buildTie(t: TieVisit): HTMLElement {
     if (line.contains(document.activeElement)) return;
     commit(t, 'left');
   });
+  /** As tall as what is typed, up to the lines its style lets it take; and at its end, said. */
+  function fit(): void {
+    full.textContent = box.value.length >= WORD_MOST ? "That's as long as it can be here. There's room for the rest on its own page." : '';
+    if (typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content')) return;
+    box.style.height = 'auto';
+    if (box.scrollHeight > 0) box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`;
+  }
   box.addEventListener('input', () => {
+    // One line of words, however they came in (a drop, a phone's own Enter): a break is a space.
+    if (/[\r\n]/.test(box.value)) { const at = box.selectionStart; box.value = box.value.replace(/\r?\n|\r/g, ' '); box.setSelectionRange(at, at); }
     t.text = box.value;
+    fit();
     if (t.said) { t.said = ''; said.textContent = ''; }
+  });
+  // A phone's keyboard may say no key for its Enter, only what it is about to do.
+  box.addEventListener('beforeinput', e => {
+    if (e.inputType !== 'insertLineBreak' && e.inputType !== 'insertParagraph') return;
+    e.preventDefault();
+    if (!e.isComposing) commit(t, 'asked');
   });
   box.addEventListener('paste', e => {
     const text = e.clipboardData?.getData('text') ?? '';
     if (!/[\r\n]/.test(text) || box.readOnly) return;
-    // A one-line box drops a line break and joins the words round it.
+    // A line break is a space here.
     e.preventDefault();
-    box.setRangeText(text.replace(/\s+/g, ' ').slice(0, WORD_MOST), box.selectionStart ?? 0, box.selectionEnd ?? 0, 'end');
+    const [from, to] = [box.selectionStart, box.selectionEnd];
+    box.setRangeText(text.replace(/\s+/g, ' ').slice(0, Math.max(0, WORD_MOST - box.value.length + to - from)), from, to, 'end');
     box.dispatchEvent(new Event('input', { bubbles: true }));
   });
   box.addEventListener('keydown', e => {
