@@ -334,6 +334,23 @@ it('with Home left meanwhile, what did not land is said where the person is, and
 });
 
 describe('the others in the box', () => {
+  it('a tie\'s words open the page of what is between the two, each its own', async () => {
+    const me = { id: O, type: 'character', name: 'Odile Marsh' } as unknown as Element;
+    const bram = { id: id(1), type: 'character', name: 'Bram' } as unknown as Element;
+    await put('character', id(1), 'Bram');
+    await put('character', id(2), 'Cass');
+    await put('relation', id(11), '', tieRelation(bram, me, 'oldest friend') as Record<string, unknown>);
+    await put('relation', id(12), '', tieRelation(me, bram, 'debtor') as Record<string, unknown>);
+    await open();
+    const links = () => [...host.querySelectorAll<HTMLAnchorElement>('.atlas-home-strand-people a')];
+    expect(links().map(a => [a.textContent, a.title])).toEqual([['is Odile Marsh\'s oldest friend', 'Open what is between them'], ['Odile Marsh is Bram\'s debtor', 'Open what is between them']]);
+    for (const [i, rel] of [[0, id(11)], [1, id(12)]] as const) {
+      links()[i].click();
+      await settle();
+      expect(window.location.hash).toBe(`#/w/${W}/element/${rel}`);
+    }
+  });
+
   it('four, the last touched first, then the rest on a press', async () => {
     for (let i = 1; i <= 6; i++) await put('character', id(i), `Person ${i}`);
     await open();

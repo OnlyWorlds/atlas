@@ -10,20 +10,32 @@ import { tieAround, tiesOfPerson } from './tie-line';
 /** At most this many lines before "+2 more". */
 export const PEOPLE_SHOWN = 4;
 
-/** One Character's line: their name, which is pressed, and what stands around it. */
-export interface PersonLine { id: string; name: string; before: string; after: string }
+/** A piece of a line: plain words, the name, which opens the person's page, or a tie's words, which open the tie's. */
+export interface LinePiece { text: string; opens: 'person' | 'tie' | null; id: string }
 
-export const lineWhole = (l: PersonLine): string => `${l.before}${l.name}${l.after}`;
+/** One Character's line, from left to right. */
+export interface PersonLine { id: string; pieces: LinePiece[] }
+
+export const lineWhole = (l: PersonLine): string => l.pieces.map(p => p.text).join('');
+
+const plain = (text: string): LinePiece => ({ text, opens: null, id: '' });
+
+/** The words of a tie as they are pressed: the end of the name's own possessive, a colon and the spaces stay outside. */
+function pressed(text: string, id: string): LinePiece[] {
+  const [, lead, words, trail] = /^((?:'s? |: | )?)(.*?)(\s*)$/su.exec(text)!;
+  return [plain(lead), { text: words, opens: 'tie', id }, plain(trail)];
+}
 
 export function peopleLines(me: Element, others: readonly Element[], all: readonly Element[]): PersonLine[] {
   const byId = new Map(all.flatMap(e => (e ? [[e.id, e] as const] : [])));
   const ties = tiesOfPerson(all, me.id);
   return others.map(el => {
-    const said = ties.filter(t => t.a === el.id || t.b === el.id).map(t => tieAround(t, el.id, byId));
-    const [first, ...rest] = said;
-    const before = first?.before ?? '';
-    // Their name is pressed once: a second word of the two is a clause after the first.
-    const more = rest.map(r => `; ${r.before}${nameIn(el, r.before === '')}${r.after}`).join('');
-    return { id: el.id, name: nameIn(el, before === ''), before, after: `${first?.after ?? ''}${more}` };
+    const name = (start: boolean): LinePiece => ({ text: nameIn(el, start), opens: 'person', id: el.id });
+    const [first, ...rest] = ties.filter(t => t.a === el.id || t.b === el.id).map(t => ({ id: t.id, ...tieAround(t, el.id, byId) }));
+    if (!first) return { id: el.id, pieces: [name(true)] };
+    const side = (at: 'before' | 'after'): LinePiece[] => (first.word === at ? pressed(first[at], first.id) : [plain(first[at])]);
+    // Their name is pressed once: a second word of the two is a clause after the first, whole as its tie says it.
+    const more = rest.flatMap(r => [plain('; '), { text: `${r.before}${nameIn(el, r.before === '')}${r.after}`, opens: 'tie' as const, id: r.id }]);
+    return { id: el.id, pieces: [...side('before'), name(first.before === ''), ...side('after'), ...more].filter(p => p.text !== '') };
   });
 }

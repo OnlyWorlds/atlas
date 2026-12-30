@@ -169,24 +169,25 @@ export const wordSentence = (me: Element, other: Element, word: string): string 
 
 /**
  * What a tie says of `id`, as a sentence around their name, for a line where that name is pressed: "Bram Tolley" and
- * " is Odile Marsh's brother"; from the other's side "Odile Marsh is " and "'s debtor".
+ * " is Odile Marsh's brother"; from the other's side "Odile Marsh is " and "'s debtor". `word`: on which side of the
+ * name the word of the two stands.
  */
-export function tieAround(t: PlainTie, id: string, byId: ReadonlyMap<string, Element>): { before: string; after: string } {
+export function tieAround(t: PlainTie, id: string, byId: ReadonlyMap<string, Element>): { before: string; after: string; word: 'before' | 'after' } {
   const el = byId.get(id);
   const rel = byId.get(t.id);
-  if (!el || !rel) return { before: '', after: '' };
+  if (!el || !rel) return { before: '', after: '', word: 'after' };
   const said = tieReads(t, id, byId);
   if (t.directed || isMarriage(rel, t)) {
-    if (t.a === id || !t.directed) return { before: '', after: ` ${said}` };
+    if (t.a === id || !t.directed) return { before: '', after: ` ${said}`, word: 'after' };
     // The name stands right after "is", or, behind a word that leads on to it, at the very end.
     const name = nameIn(el);
     const lead = `${nameIn(byId.get(t.a) ?? el, true)} is `;
     const at = said.startsWith(lead + name) && !(leadsOnItself(t.word) && !isSentence(t.word)) ? lead.length : said.length - name.length;
-    return { before: said.slice(0, at), after: said.slice(at + name.length) };
+    return { before: said.slice(0, at), after: said.slice(at + name.length), word: at === lead.length ? 'after' : 'before' };
   }
   // "In league with: Bram Tolley and Odile Marsh" names both; "Rivalry with Odile Marsh" the other alone.
-  if (!leadsOnItself(t.word)) return { before: '', after: `: ${said}` };
+  if (!leadsOnItself(t.word)) return { before: '', after: `: ${said}`, word: 'after' };
   const name = nameIn(el);
   const at = t.a === id ? said.length - ` and ${nameIn(byId.get(t.b)!)}`.length - name.length : said.length - name.length;
-  return { before: said.slice(0, at), after: said.slice(at + name.length) };
+  return { before: said.slice(0, at), after: said.slice(at + name.length), word: 'before' };
 }

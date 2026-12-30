@@ -19469,8 +19469,15 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-strand-people { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; margin-top: 2px; padding-top: 8px; border-top: 1px solid var(--atlas-divider-strong); }
 .atlas-home-strand-people > ul { display: grid; gap: 4px; width: 100%; margin: 0; padding: 0; list-style: none; }
 .atlas-home-strand-people li { position: relative; display: flex; align-items: baseline; gap: 8px; min-width: 0; color: var(--atlas-text-soft); font-size: 0.9rem; line-height: 1.45; }
-.atlas-home-strand-people li > span:first-child { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* A sentence of 128 characters and two names stand whole: the clamp is for a name as long as a page, and its padding room
+   for a focus ring inside it. A line of several ties is never cut, since each opens its own. */
+.atlas-home-strand-people li > span:first-child { min-width: 0; margin: -3px; padding: 3px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
+.atlas-home-strand-people li.has-several > span:first-child { display: block; overflow: visible; }
+@media (max-width: 560px), (pointer: coarse) { .atlas-home-strand-people li > span:first-child { display: block; overflow: visible; } }
 .atlas-home-strand-people .atlas-home-strand-person { display: inline; color: var(--atlas-text); font-size: inherit; font-weight: 700; text-align: start; overflow-wrap: anywhere; }
+.atlas-home-strand-between { color: inherit; text-decoration: underline dotted var(--atlas-text-muted); text-underline-offset: 3px; }
+.atlas-home-strand-between:hover { color: var(--atlas-text); text-decoration-style: solid; }
+.atlas-home-strand-people .atlas-home-strand-person:focus-visible, .atlas-home-strand-between:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: 1px; border-radius: 2px; }
 .atlas-home-strand-people > .atlas-btn-ghost { display: inline-flex; align-items: center; gap: 4px; }
 .atlas-home-strand-people > .atlas-btn-ghost .material-symbols-outlined { font-size: 18px; }
 .atlas-home-strand-people > .atlas-btn-link { font-size: 0.86rem; }
@@ -19523,9 +19530,11 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
   .atlas-home-strand-way { align-items: center; }
   .atlas-home-strand-way > input { margin-top: 0; }
   .atlas-home-strand .atlas-home-strand-more-btn { min-width: 44px; }
-  /* A name inside its sentence is pressed by the whole line. */
+  /* A name alone is pressed by its whole line. Beside a tie each has its own: the name stands over the words where their room meets. */
   .atlas-home-strand-people li { align-items: center; min-height: 44px; }
-  .atlas-home-strand-people .atlas-home-strand-person::after { content: ''; position: absolute; inset: 0; }
+  .atlas-home-strand-people li:not(.has-tie) .atlas-home-strand-person::after { content: ''; position: absolute; inset: 0; }
+  .atlas-home-strand-people li.has-tie .atlas-home-strand-person { position: relative; z-index: 2; min-height: 44px; }
+  .atlas-home-strand-people .atlas-home-strand-between { position: relative; z-index: 1; padding: 12px 0; }
   .atlas-home-strand .atlas-home-strand-whole-link { display: inline-flex; align-items: center; }
   .atlas-home-strand .atlas-home-strand-line .atlas-home-strand-line-link { display: inline-block; min-height: 0; line-height: 20px; padding: 12px 4px; margin: -12px -4px; }
   .atlas-home-strand .atlas-home-strand-line-x { width: 44px; height: 44px; margin: -12px -13px -12px -13px; }

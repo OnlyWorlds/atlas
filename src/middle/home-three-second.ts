@@ -14,12 +14,13 @@
 import type { Element } from '../core/types';
 import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../core/constants';
 import { inText } from '../core/bidi';
-import { escapeText } from '../core/dom-utils';
+import { escapeText, pressOncePerKey } from '../core/dom-utils';
 import { openElementTarget } from '../core/element-room';
 import { escapeOwned, markEscapeOwned } from '../core/escape-mark';
 import { hiddenRowWord } from '../core/hidden-mark';
 import { mayAdd } from '../core/may-change';
-import { lineWhole, peopleLines, PEOPLE_SHOWN } from '../core/second-person';
+import { elementHash } from '../core/router';
+import { lineWhole, peopleLines, PEOPLE_SHOWN, type LinePiece } from '../core/second-person';
 import { getState } from '../core/state';
 import { nameIn, THREE_TEXT } from '../core/strand-ties';
 import { othersOf, wordSentence } from '../core/tie-line';
@@ -43,6 +44,31 @@ export function secondStands(c: StrandContext): boolean {
   return others(c) !== null || d.made !== null || `${d.name}${d.text}${d.word}`.trim() !== '';
 }
 
+/** The name in a line: the person's page. */
+function personPress(p: LinePiece, el: Element, worldId: string): HTMLElement {
+  const name = document.createElement('button');
+  name.type = 'button';
+  name.className = 'atlas-btn-link atlas-home-strand-person';
+  name.setAttribute('data-strand-key', `second:open:${p.id}`);
+  name.setAttribute('role', 'link');
+  name.textContent = p.text;
+  // The focus comes here from a card made with Enter: the same Enter, still held, is no press of it.
+  pressOncePerKey(name);
+  name.addEventListener('click', () => openElementTarget(el, worldId));
+  return name;
+}
+
+/** A tie's words in a line: the tie's own page, where there is room for what is between the two. A link of its own, so it breaks with the sentence. */
+function tiePress(p: LinePiece, worldId: string): HTMLElement {
+  const a = document.createElement('a');
+  a.href = elementHash(worldId, p.id);
+  a.className = 'atlas-home-strand-between';
+  a.setAttribute('data-strand-key', `second:tie:${p.id}`);
+  a.title = 'Open what is between them';
+  a.textContent = p.text;
+  return a;
+}
+
 /** The foot of the Character's box: the others, and the press that begins one more; null where there is nothing to show. */
 export function buildSecondFoot(c: StrandContext, opts: StrandPanelOptions): HTMLElement | null {
   const me = boxed(c);
@@ -61,15 +87,11 @@ export function buildSecondFoot(c: StrandContext, opts: StrandPanelOptions): HTM
       const el = c.byId.get(l.id)!;
       const li = document.createElement('li');
       li.title = lineWhole(l);
-      const name = document.createElement('button');
-      name.type = 'button';
-      name.className = 'atlas-btn-link atlas-home-strand-person';
-      name.setAttribute('data-strand-key', `second:open:${l.id}`);
-      name.setAttribute('role', 'link');
-      name.textContent = l.name;
-      name.addEventListener('click', () => openElementTarget(el, worldId));
       const words = document.createElement('span');
-      words.append(l.before, name, l.after);
+      words.append(...l.pieces.map(p => (p.opens === 'person' ? personPress(p, el, worldId) : p.opens === 'tie' ? tiePress(p, worldId) : p.text)));
+      const ties = l.pieces.filter(p => p.opens === 'tie').length;
+      li.classList.toggle('has-tie', ties > 0);
+      li.classList.toggle('has-several', ties > 1);
       li.appendChild(words);
       const hidden = hiddenRowWord(el, c.entry?.state);
       if (hidden) li.insertAdjacentHTML('beforeend', hidden);
