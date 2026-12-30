@@ -23,8 +23,9 @@
  * An EMPTY or absent `story` never wins: a tool that dropped the field is not
  * a user clearing the scene.
  *
- * The live reload (`storyChangedAlone`) handles an edit made while the
- * scene is open; this handles the one made while Atlas was closed.
+ * An edit made while the text is open is drawn by `open-text.ts`, which
+ * compares the two halves itself; this handles the one made while Atlas was
+ * closed.
  */
 
 import { Editor, type JSONContent } from '@tiptap/core';

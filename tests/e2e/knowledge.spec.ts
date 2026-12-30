@@ -521,12 +521,13 @@ test('saved entry: a prose save that fails is retried when you leave the entry',
   // The next story write fails once (a quota error, a locked file).
   await page.evaluate(() => {
     const store = (window as any).__atlasTestApi.getActiveStore();
-    const real = store.updateElement.bind(store);
+    const real = store.updateElementWith.bind(store);
     let failed = false;
-    store.updateElement = async (id: string, patch: any) => {
+    store.updateElementWith = (id: string, mutate: any) => real(id, (now: any) => {
+      const patch = mutate(now);
       if (!failed && patch && 'story' in patch) { failed = true; throw new Error('disk said no'); }
-      return real(id, patch);
-    };
+      return patch;
+    });
   });
   await page.locator('.atlas-knowledge-prose-rich .ProseMirror').click();
   await page.keyboard.type('the tithe is overdue');
@@ -558,8 +559,14 @@ test('deleting an entry right after typing writes nothing to it', async ({ page 
   await page.evaluate(() => {
     const store = (window as any).__atlasTestApi.getActiveStore();
     const up = store.updateElement.bind(store);
+    const upWith = store.updateElementWith.bind(store);
     (window as any).__updates = 0;
     store.updateElement = async (id: string, patch: any) => { (window as any).__updates++; return up(id, patch); };
+    store.updateElementWith = (id: string, mutate: any) => upWith(id, (now: any) => {
+      const patch = mutate(now);
+      if (patch) (window as any).__updates++;
+      return patch;
+    });
   });
   await page.locator('.atlas-knowledge-prose-rich .ProseMirror').click();
   await page.keyboard.press('End');

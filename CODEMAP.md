@@ -30,7 +30,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 - `src/core/tie-word.ts`: the words themselves, pure: how a typed one is kept (`tidyWord`) and looked up (`lookUp`), and what it is known for (kin, the family tree's shapes, true both ways, leads on by itself).
 - `src/core/grid-words.ts`: where the words on the lines of Home's grid stand, pure (1.152.0, DESIGN_HOME "A plain tie in the grid"): at rest (`restWords`, `restSpot`), asked for (`askedSpot`), an arrow head (`headSpot`), a line's words made shorter (`shorterWords`).
 - `src/core/same-text.ts`: whether two stored texts are one, line ends aside (`sameText`, 1.152.1).
-- `src/core/scene-record.ts`: whose text stands in a scene, and mine that is in no file, one record a scene, kept in this browser's storage; drawn by `src/middle/writing-theirs.ts` (1.152.1, DESIGN_WRITING "Somebody else's text in the open scene").
+- `src/core/scene-record.ts`: whose text stands in a scene or a knowledge entry, and mine that is in no file, one record each, kept in this browser's storage; drawn by `src/middle/writing-theirs.ts` (1.152.1, DESIGN_WRITING "Somebody else's text in the open scene").
 - `src/core/saved-words.ts`: that a text was saved, and where, in the words the Description box and the writing room share (`savedWords`, 1.152.0).
 - `src/core/tie-line.ts`: who a Character is to another, pure (1.150.0, DESIGN_SHELL "A page that has just begun"): whom the line offers (`othersOf`, `tiePeople`), the Relation a word becomes (`tieRelation`, which alone knows the word's field), what is there already (`tieBar`; `tieBarOfNew` for somebody not made yet), how a tie reads on either page (`tieReads`) and around a name that is pressed (`tieAround`).
 - `src/core/second-person.ts`: the line each other Character has in the first one's box on Home, pure (1.151.0, DESIGN_HOME "Another Character"): `peopleLines`.
@@ -172,7 +172,8 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 - `src/middle/editable-title.ts`: `makeEditableTitle`, the shared click-to-edit entity title (conv. 80).
 - `src/middle/settings-panel.ts`: the orchestrator over per-tab modules: `src/middle/settings-general.ts`, `src/middle/settings-onlyworlds.ts`, `src/middle/settings-storage.ts`, `src/middle/settings-elements.ts`, `src/middle/settings-maps.ts`, `src/middle/settings-world.ts`, `src/middle/settings-writing.ts`, `src/middle/settings-context.ts` (tab id 'context' is LABELED "Web").
 - `src/middle/writing-workspace.ts`: the TipTap prose editor + its `writing-workspace-*` concern modules (DESIGN_WRITING).
-- `src/middle/knowledge-room.ts`: list / draft (localStorage stash) / in-room entry editor.
+- `src/middle/open-text.ts`: one open text and what becomes of it, for the writing room and the knowledge room: the pause and the save, somebody else's new text, the choice between two, mine that waits (1.154.0, DESIGN_WRITING "Somebody else's text in the open scene").
+- `src/middle/knowledge-room.ts`: list / draft (localStorage stash) / in-room entry editor (`src/middle/knowledge-editor.ts`, loaded when an entry opens).
 - `src/middle/share-room.ts`: the Pages room: page list / block builder / payload-true preview / publish section; serialized writes.
 - `src/middle/share-editor.ts`: the LAZY page-prose TipTap embed (mentions/chips, NO derive; conv. 76).
 - `src/middle/share-page-render.ts`: the STORE-FREE renderer, two paths: world-backed (builder) and payload-backed (`renderPayloadPage`: preview + the viewer's path; conv. 78).
@@ -207,7 +208,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 - `src/ui/where-choice.ts`: THE WHERE-QUESTION (1.17, conv. 129): the rows, `takeWhereInClick` (persist in the gesture), `readyWhere`, `askWhere` for doors without a dialog.
 - `src/ui/delete-browser-world-modal.ts`: the Delete dialog for a browser world.
 - `src/ui/delete-folder-world-modal.ts`: the Delete dialog for a world in the home folder: names the person's own files in it, which stay unless ticked (conv. 211).
-- `src/ui/remove-waiting-modal.ts`: the question before a world is removed from the list while a scene's text waits in it (1.152.1).
+- `src/ui/remove-waiting-modal.ts`: the question before a world is removed from the list while a text of a scene or an entry waits in it (1.152.1).
 - `src/ui/download-progress.ts`: the one progress line for a world coming down (link, view, account open, Bring it down again); a big world into this browser says it takes a while.
 - `src/ui/move-browser-world-modal.ts`: Move to a folder: step 1 inside the click (the home folder, writable), then a locked run with progress; `start(ready)` runs it at once with a home folder readied in an earlier click (a world file opened into a folder).
 - `src/ui/bring-down-again-modal.ts`: the Cleared row's "Bring it down again": what comes back and what does not, then the restore with progress.

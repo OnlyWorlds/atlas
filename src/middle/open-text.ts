@@ -397,7 +397,7 @@ export function createOpenText(room: OpenTextRoom) {
       }
       unsay(at);
       if (import.meta.env.VITE_ATLAS_SHELL) persistFailure = { n: persistFailure.n + 1, err };
-      console.error(`[open-text] saving a ${word} failed`, err);
+      console.error(`[open-text] the text of this ${word} was not saved`, err);
       showProblem(err, {
         doing: word === 'scene' ? 'saving this scene' : 'saving this knowledge entry',
         dedupeKey: `scene-save:${rec.id}`,

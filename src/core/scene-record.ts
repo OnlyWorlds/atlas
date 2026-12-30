@@ -1,5 +1,6 @@
 /**
- * One record for a scene while the writing room is on it (1.152.1), whichever room, view or visit asks: which text in
+ * One record for a scene while the writing room is on it (1.152.1), and for an open knowledge entry (1.154.0: a Narrative
+ * with a story as a scene is; what is said of a scene here holds for both), whichever room, view or visit asks: which text in
  * the folder is this session's own, and what became of a text of mine that is not in the folder. Everything the room
  * draws about it is read from here; a redraw, a remount, another view or a newer version from elsewhere asks it and
  * never clears it.

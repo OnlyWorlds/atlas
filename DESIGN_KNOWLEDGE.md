@@ -126,6 +126,14 @@ Shared infrastructure, separate homes. The two narrative *kinds* (story vs knowl
 
 **Mention-derive exclusion (locked).** The writing editor's UNION-on-save (convention #50) routes every @-mentioned element into its `NARRATIVE_RELATION_FIELDS` slot — including `collective → collectives`. For a knowledge entry that field means *held-by*, so the K3 embed MUST run the derive with `collectives` excluded: mentioning a Circle in knowledge prose renders a chip but never writes the field (otherwise a casual mention silently grants the group holdership). The UI toasts "circles are holders — add them under Held by" instead, matching the "+ add subject" picker's existing rejection.
 
+**Somebody else's text in an open entry** (1.154.0): a saved entry's text has the road an open scene has, from the same record and with the same block, which says "entry" (`src/middle/open-text.ts`, DESIGN_WRITING "Somebody else's text in the open scene"). A sync round or another program changed it: with nothing unsaved the editor alone is drawn anew, with one line; with something unsaved the person chooses, and until then nothing is written. Mine waits in this browser and is found again when the entry is next opened. What is only the entry's:
+- **The about-fields made from a text go with it** (`aboutFieldsOf` in `src/middle/knowledge-room.ts`): a save refused for its text writes none of them, and a subject whose last mention was unlinked leaves its field with the save of that text. Who knows it, the name and a subject added or removed by hand are single writes of their own, whatever the text does.
+- **An open entry scrolls under its heading** (`.atlas-knowledge-detail`), so what is said of its text stands between the two, in sight, and covers no line.
+- **Deleted here**, its texts go with it once it is gone; where the delete fails, what was not saved is still there (`letGo`).
+- **A draft** has nobody else's text under it and keeps its own stash. A view-only world and a stub (conv. 155) are read, and drawn anew, and never asked about.
+
+Guards: `tests/integration/knowledge-open-entry.test.ts` (over the sync engine), `tests/integration/knowledge-open-entry-walk.test.ts` (a random walk from fixed seeds; `ENTRY_WALKS=1000` for more, `ENTRY_SEED` for one), `tests/e2e/live-folder.spec.ts`.
+
 ---
 
 ## The Knowledge Room (UX)

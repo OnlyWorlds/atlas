@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.154.0',
+    date: '2026-12-30',
+    theme: 'A knowledge entry and an import leave other people\'s text alone',
+    entries: [
+      {
+        id: 'open-entry-never-written-over',
+        title: 'A knowledge entry somebody else has changed is no longer written over',
+        body: 'With an entry open in Knowledge, a new version from a sync or from another program was replaced by yours at the next letter. Now it appears where you are reading when you have nothing unsaved. If you do, you choose: see theirs, keep theirs, or save yours. Leave before choosing, and your text waits in this browser.',
+        tags: ['knowledge', 'fix'],
+      },
+      {
+        id: 'overwrite-keeps-newer-text',
+        title: 'An import never replaces a text that changed after its review',
+        body: 'Overwrite with imported used to replace a story even if it had changed while the review stood open. That story now stays, everything else of the element comes in, and the result names it.',
+        tags: ['import', 'fix'],
+      },
+      {
+        id: 'text-given-up-stays-to-copy',
+        title: 'The text you gave up stays until you leave the scene',
+        body: 'After Keep theirs, your own text could vanish early if a save had failed meanwhile. And a Retry now from an earlier failed save could still put your text over theirs. Neither happens any more.',
+        tags: ['writing', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.153.1',
     date: '2026-12-30',
     theme: 'Your own files stay when a world is deleted',

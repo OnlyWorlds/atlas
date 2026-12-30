@@ -383,3 +383,55 @@ test('a scene reloaded from disk keeps the editor focused', async ({ page }) => 
   await expect(pm).toContainText('rewritten by the agent');
   await expect(page.locator('.atlas-writing-workspace-prose .ProseMirror')).toBeFocused();
 });
+
+for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone', width: 390, height: 844 }]) {
+  test(`an open knowledge entry shows another program's text, and with something unsaved asks, ${size.name}`, async ({ page }) => {
+    test.slow();
+    await setupWorld(page, 'live entries');
+    const lines = Array.from({ length: 30 }, (_, i) => `Line ${i + 1}. The tithe is due on the quay and nobody has paid it yet.`);
+    const id = await createElement(page, 'narrative', { name: 'The debt', subtype: 'knowledge', story: lines.join('\n\n') });
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await page.evaluate((id) => {
+      const s = (window as any).__atlasTestApi.getState();
+      window.location.hash = `#/w/${s.active.worldId}/knowledge/${id}`;
+    }, id);
+    const pm = page.locator('.atlas-knowledge-prose-rich .ProseMirror');
+    await expect(pm).toBeVisible({ timeout: 20000 });
+    await page.locator('.ProseMirror p').nth(18).click({ position: { x: 40, y: 8 } });
+    const line = () => page.evaluate(() => Math.round(document.querySelectorAll('.ProseMirror p')[18].getBoundingClientRect().top));
+    const stood = await line();
+
+    // Nothing unsaved: the new text comes, its lines where they were, and one line says so, in sight.
+    await editFileOutside(page, id, { story: [...lines.slice(0, 29), 'And the last one.'].join('\n\n') });
+    await comeBack(page);
+    const notice = page.locator('[data-role="writing-notice"]');
+    await expect(notice).toHaveText('This entry was changed elsewhere. You see the new text.');
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await expect(pm).toContainText('And the last one.');
+    await expect(pm).toBeFocused();
+    expect(Math.abs(await line() - stood)).toBeLessThanOrEqual(2);
+
+    // Half a sentence unsaved: a block asks, over the prose and in sight, and takes nothing.
+    await editFileOutside(page, id, { story: 'Written by the agent.' });
+    await page.keyboard.type('Mine. ');
+    await expect(theirs(page)).toBeVisible({ timeout: 8000 });
+    await expect(theirs(page)).toContainText('Somebody changed this entry meanwhile. Yours is not saved yet.');
+    await expect(theirs(page)).toBeInViewport({ ratio: 1 });
+    expect(await storyOnDisk(page, id)).toBe('Written by the agent.');
+    const at = await page.evaluate(() => {
+      const block = document.querySelector('[data-role="writing-theirs"]')!.getBoundingClientRect();
+      const body = document.querySelector('.atlas-knowledge-detail')!.getBoundingClientRect();
+      return { under: body.top >= block.bottom, wide: block.left >= 0 && block.right <= innerWidth, scrolls: document.querySelector('.atlas-knowledge-room')!.scrollTop };
+    });
+    expect(at).toEqual({ under: true, wide: true, scrolls: 0 });
+
+    // By keyboard: theirs is kept, and mine stands to be copied.
+    await page.locator('[data-action="theirs-keep"]').focus();
+    await page.keyboard.press('Enter');
+    await expect(pm).toHaveText('Written by the agent.');
+    await expect(pm).toBeFocused();
+    await page.locator('[data-action="yours-see"]').click();
+    await expect(page.locator('[data-role="writing-mine"]')).toContainText('Mine.');
+    await page.screenshot({ path: test.info().outputPath(`entry-${size.name}.png`) });
+  });
+}
