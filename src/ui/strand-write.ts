@@ -313,16 +313,19 @@ export type EditResult = 'wrote' | 'moved' | 'nothing' | 'failed';
  * An Edit card's Save (R7): only the fields the person changed, in one write inside the element's lock,
  * each compared with the value the card opened with; a mismatch on any writes nothing ("changed
  * meanwhile"). `patch` is `changedFields`' answer, `opened` the raw stored values the card opened on.
+ * `paused`: a save while the person still types. The list is not read back whole, which freezes a large world
+ * under the hand: the one element goes into it. No push is asked for: that waits until the text is left.
  */
-export async function editStrandElement(worldId: string, id: string, patch: Record<string, unknown>, opened: Record<string, unknown>): Promise<EditResult> {
+export async function editStrandElement(worldId: string, id: string, patch: Record<string, unknown>, opened: Record<string, unknown>, paused = false): Promise<EditResult> {
   const store = storeFor(worldId);
   if (!store) return 'nothing';
   const fields = Object.keys(patch);
   if (fields.length === 0) return 'nothing';
   let moved = false;
   let ran = false;
+  let now: Element | null;
   try {
-    await store.updateElementWith(id, ex => {
+    now = await store.updateElementWith(id, ex => {
       ran = true;
       const rec = ex as unknown as Record<string, unknown>;
       if (fields.some(f => !sameStored(rec[f], opened[f]))) { moved = true; return null; }
@@ -333,6 +336,10 @@ export async function editStrandElement(worldId: string, id: string, patch: Reco
     return 'failed';
   }
   if (!ran || moved) return 'moved';
-  await refreshSaid(store, worldId);
+  if (!paused || !now) await refreshSaid(store, worldId);
+  else if (stillHere(store, worldId)) {
+    const written = now;
+    patchSlice('data', { elements: getState().data.elements.map(e => (e.id === id ? written : e)) });
+  }
   return 'wrote';
 }

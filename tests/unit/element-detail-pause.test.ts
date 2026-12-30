@@ -1,0 +1,263 @@
+/**
+ * The Description box saves at a pause (`src/middle/element-detail-short.ts`, 1.152.0): a second and a half after
+ * the last letter, with nothing moved under the hand. An emptied box, another hand's text, a failure, a world left
+ * within the pause, and the push that waits until the box is left.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+const push = vi.hoisted(() => vi.fn());
+vi.mock('../../src/sync/sync-attach', async orig => ({ ...(await orig<typeof import('../../src/sync/sync-attach')>()), requestPushIfLinked: push }));
+
+import { getState, patchSlice } from '../../src/core/state';
+import { setActiveStore } from '../../src/core/active-store';
+import { defaultRegistry, type Element, type WorldRegistryEntry } from '../../src/core/types';
+import { mountElementDetail } from '../../src/middle/element-detail';
+import { PAUSE_MS, resetShortPagesForTests } from '../../src/middle/element-detail-short';
+import { flushBeforeLeavingWorld } from '../../src/core/leave-flush';
+import { toastManager } from '../../src/ui/toast-manager';
+import { watchPresses } from '../../src/ui/press';
+import { MockFolderStore } from '../fixtures/mock-folder-store';
+
+const W = 'w-pause';
+const J = '0192a000-0000-7000-8000-000000000a01';
+const M = '0192a000-0000-7000-8000-000000000a02';
+
+let store: MockFolderStore;
+let host: HTMLElement;
+let unmount: () => void = () => {};
+
+const q = <T extends HTMLElement = HTMLElement>(sel: string): T | null => host.querySelector<T>(sel);
+const box = () => q<HTMLTextAreaElement>('.atlas-short-text')!;
+const theirs = () => q('[data-role="short-theirs"]')!.textContent;
+const savedWord = () => q('[data-role="short-saved"]')!.textContent;
+const disk = async (id = J) => (await store.getElement(id) as unknown as Record<string, unknown>).description;
+const inList = (id = J) => (getState().data.elements.find(e => e.id === id) as unknown as Record<string, unknown>).description;
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const settle = () => pass(20);
+const pause = () => pass(PAUSE_MS + 20);
+const typeIn = (text: string): void => {
+  box().focus();
+  box().value = text;
+  box().dispatchEvent(new Event('input', { bubbles: true }));
+};
+const escape = (): void => { box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); };
+const seen = (state: 'hidden' | 'visible'): void => {
+  Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+  document.dispatchEvent(new Event('visibilitychange'));
+};
+const world = (id: string, entry: Record<string, unknown> = {}): void => {
+  patchSlice('registry', { ...defaultRegistry(), worlds: [{ id, name: id, state: 'local-only', ...entry } as unknown as WorldRegistryEntry] });
+  patchSlice('active', { worldId: id, meta: { id, name: id } } as never);
+};
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  push.mockClear();
+  store = new MockFolderStore();
+  let minute = 0;
+  store.setClock(() => new Date(Date.UTC(2026, 11, 30, 10, minute++)).toISOString());
+  setActiveStore(store as never);
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  await store.createElementVerbatim('character' as never, { id: M, type: 'character', name: 'Marit Oske' } as unknown as Element);
+  await store.createElementVerbatim('character' as never, { id: J, type: 'character', name: 'Joren Oske' } as unknown as Element);
+  world(W);
+  patchSlice('data', { elements: await store.listElements(), loading: false } as never);
+  window.location.hash = `#/w/${W}/element/${J}`;
+  unmount = mountElementDetail(host);
+  push.mockClear();
+});
+afterEach(async () => {
+  unmount();
+  seen('visible');
+  await settle();
+  resetShortPagesForTests();
+  setActiveStore(null);
+  document.body.innerHTML = '';
+  window.location.hash = '';
+  patchSlice('active', null);
+  patchSlice('registry', defaultRegistry());
+  patchSlice('data', { elements: [], loading: false } as never);
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe('a save at a pause', () => {
+  it('writes a second and a half after the last letter, each letter beginning the wait again, and leaves the box as it is', async () => {
+    const write = vi.spyOn(store, 'updateElementWith');
+    typeIn('Her bro');
+    await pass(PAUSE_MS - 100);
+    typeIn('Her brother');
+    await pass(PAUSE_MS - 100);
+    expect(write).not.toHaveBeenCalled();
+    const el = box();
+    el.setSelectionRange(3, 5);
+    const set = vi.spyOn(HTMLTextAreaElement.prototype, 'value', 'set');
+    await pass(200);
+    expect([await disk(), inList(), savedWord()]).toEqual(['Her brother', 'Her brother', 'Saved']);
+    expect(box()).toBe(el);
+    expect(document.activeElement).toBe(el);
+    expect([el.selectionStart, el.selectionEnd]).toEqual([3, 5]);
+    // Not even the same text over again: that would take Ctrl+Z with it.
+    expect(set).not.toHaveBeenCalled();
+    await pass(PAUSE_MS * 3);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it('typed on while it is under way: what came after stays, is not called saved, and goes with the next', async () => {
+    const real = store.updateElementWith.bind(store);
+    vi.spyOn(store, 'updateElementWith').mockImplementation(async (id, m) => { await new Promise(r => setTimeout(r, 300)); return real(id, m); });
+    typeIn('One');
+    await pass(PAUSE_MS + 100);
+    typeIn('One, two');
+    await pass(400);
+    expect([await disk(), box().value, savedWord()]).toEqual(['One', 'One, two', '']);
+    await pass(PAUSE_MS + 400);
+    expect([await disk(), box().value, savedWord(), theirs()]).toEqual(['One, two', 'One, two', 'Saved', '']);
+  });
+
+  it('an emptied box is written only when it is left', async () => {
+    typeIn('Old words');
+    await pause();
+    typeIn('');
+    await pause();
+    typeIn('  ');
+    await pause();
+    expect([await disk(), savedWord()]).toEqual(['Old words', '']);
+    box().blur();
+    await settle();
+    expect(await disk()).toBeNull();
+  });
+
+  it('Escape takes back only what was typed since, never what was called saved', async () => {
+    typeIn('Kept');
+    await pause();
+    escape();
+    expect(box().value).toBe('Kept');
+    typeIn('Kept, and more');
+    escape();
+    expect(box().value).toBe('Kept');
+    typeIn('');
+    await pause();
+    escape();
+    await pause();
+    box().blur();
+    await settle();
+    expect([box().value, await disk()]).toEqual(['Kept', 'Kept']);
+  });
+
+  it('another hand\'s text is shown under the box, nothing more is written until a press, and typing goes on in the same box', async () => {
+    typeIn('Mine');
+    await store.updateElement(J, { description: 'Theirs' } as Partial<Element>);
+    const el = box();
+    await pause();
+    expect(theirs()).toBe('Somebody changed this meanwhile:TheirsKeep theirsSave mine');
+    expect([box() === el, document.activeElement === el, savedWord()]).toEqual([true, true, '']);
+    typeIn('Mine, longer');
+    await pause();
+    expect([await disk(), box().value]).toEqual(['Theirs', 'Mine, longer']);
+    q('[data-action="short-save-mine"]')!.click();
+    await settle();
+    expect([await disk(), theirs()]).toEqual(['Mine, longer', '']);
+  });
+
+  it('a failure is said once, not at every pause; the text stays, and leaving the box tries again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const said = vi.spyOn(toastManager, 'show').mockImplementation(() => undefined as never);
+    const write = vi.spyOn(store, 'updateElementWith').mockRejectedValue(new Error('disk full'));
+    typeIn('Her brother');
+    await pause();
+    const once = said.mock.calls.length;
+    expect(once).toBeGreaterThan(0);
+    typeIn('Her brother, who');
+    await pause();
+    typeIn('Her brother, who left');
+    await pause();
+    expect([said.mock.calls.length, write.mock.calls.length, savedWord(), box().value]).toEqual([once, 1, '', 'Her brother, who left']);
+    write.mockRestore();
+    box().blur();
+    await settle();
+    expect([await disk(), savedWord()]).toEqual(['Her brother, who left', 'Saved']);
+    // And from then on a pause writes again.
+    typeIn('Her brother.');
+    await pause();
+    expect(await disk()).toBe('Her brother.');
+  });
+
+  it('the world switched, made view-only or the element gone within the pause: nothing is written, anywhere', async () => {
+    const said = vi.spyOn(toastManager, 'show').mockImplementation(() => undefined as never);
+    const write = vi.spyOn(store, 'updateElementWith');
+    typeIn('Typed');
+    // Another world with an element of the same id: a copy of this one.
+    const second = new MockFolderStore();
+    await second.createElementVerbatim('character' as never, { id: J, type: 'character', name: 'Joren Oske' } as unknown as Element);
+    setActiveStore(second as never);
+    world('w-other');
+    await pause();
+    expect((await second.getElement(J) as unknown as Record<string, unknown>).description).toBeUndefined();
+    setActiveStore(store as never);
+    world(W, { state: 'api-linked', api: { read_only: true } });
+    typeIn('Typed on');
+    await pause();
+    typeIn('Typed on and on');
+    await pause();
+    expect(said.mock.calls.map(c => c[0])).toEqual(["What you typed for Joren Oske can't be saved: this world is view-only now."]);
+    world(W);
+    await store.deleteElement(J);
+    typeIn('Typed again');
+    await pause();
+    expect(await store.getElement(J)).toBeNull();
+    expect(write.mock.calls.length).toBeLessThanOrEqual(1);
+  });
+
+  it('asks for no push, and for one when the box is left, though nothing is left to write', async () => {
+    const list = vi.spyOn(store, 'listElements');
+    typeIn('One');
+    await pause();
+    typeIn('One, two');
+    await pause();
+    expect([await disk(), push.mock.calls.length, list.mock.calls.length]).toEqual(['One, two', 0, 0]);
+    box().blur();
+    await settle();
+    expect([push.mock.calls.length, list.mock.calls.length]).toEqual([1, 1]);
+    // Left again with nothing written since: nothing to send.
+    box().focus();
+    box().blur();
+    await settle();
+    expect(push).toHaveBeenCalledTimes(1);
+    // Typed on after a pause and then left: one, by the write itself.
+    typeIn('One, two, three');
+    await pause();
+    typeIn('One, two, three, four');
+    box().blur();
+    await settle();
+    expect([await disk(), push.mock.calls.length]).toEqual(['One, two, three, four', 2]);
+  });
+
+  for (const [how, leave] of [['the page put away', async () => { seen('hidden'); }], ['the world left', flushBeforeLeavingWorld], ['another element opened', async () => { window.location.hash = `#/w/${W}/element/${M}`; }]] as const) {
+    it(`and one with the focus still in the box: ${how}`, async () => {
+      typeIn('One');
+      await pause();
+      expect(push).not.toHaveBeenCalled();
+      await leave();
+      await settle();
+      expect([push.mock.calls.length, await disk()]).toEqual([1, 'One']);
+    });
+  }
+
+  it('the press that leaves the box still lands, with letters typed since the last pause', async () => {
+    watchPresses();
+    typeIn('One');
+    await pause();
+    typeIn('One, two');
+    const name = q('[data-role="element-name"]')!;
+    name.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    box().blur();
+    await settle();
+    expect(await disk()).toBe('One, two');
+    expect(name.isConnected).toBe(true);
+    name.dispatchEvent(new Event('pointerup', { bubbles: true }));
+    await pass(350);
+    expect(name.isConnected).toBe(false);
+  });
+});

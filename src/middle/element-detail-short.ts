@@ -3,11 +3,14 @@
  * Description as a box that stands open, the lines that say how it belongs, each a tick that writes at once,
  * and Show all fields at the foot. The rules are `core/short-page.ts`; `element-detail.ts` places the parts.
  *
- *   The box has no Save: leaving it writes, one field, only when the text changed, and "Saved" stands by its
- *   label. What is typed (a draft) lives in memory by world and element until it is written, and is always
+ *   The box has no Save: a pause in the typing writes, and so does leaving it, one field, only when the text
+ *   changed, and "Saved" stands by its label. A save at a pause leaves the box as it is under the hand, writes no
+ *   emptied box, and asks for no push: leaving the box does, or putting the page away, or leaving the world.
+ *   What is typed (a draft) lives in memory by world and element until it is written, and is always
  *   shown: a page whose draft waits opens with the box on it, short or whole. Escape gives back what the
- *   world holds. Somebody else's text is never written over by itself: a refused save shows their text under
- *   the box, and only a press writes after that. A draft no save can reach any more is said, to be copied.
+ *   world holds, so never less than "Saved" was said of. Somebody else's text is never written over by itself:
+ *   a refused save shows their text under the box, and only a press writes after that. A draft no save can reach
+ *   any more is said, to be copied.
  *
  *   The ticks and the box may be pressed while the page waits to redraw (`LIVE`): each reads the world as it
  *   is at the press, never the element it was drawn with.
@@ -58,11 +61,20 @@ interface BoxDraft {
   theirs?: { value: unknown };
   /** That it can't be saved any more was said once, away from its page. */
   told?: boolean;
+  /** A write of it failed, and that was said: a pause does not try again, leaving the box does. */
+  failed?: boolean;
 }
 const drafts = new Map<string, BoxDraft>();
 /** One save of a box at a time, each against what the one before it left. */
 const saves = new Map<string, Promise<void>>();
 const draftKey = (worldId: string, id: string): string => `${worldId}|${id}`;
+
+/** How long after the last letter a text is written while its box is not left. */
+export const PAUSE_MS = 1500;
+/** The wait of each box typed in. It outlives its page: what it finds when it ends decides. */
+const waits = new Map<string, ReturnType<typeof setTimeout>>();
+/** Boxes a pause wrote and nobody has left since: the push, and the list read back, are still to come. */
+const owed = new Set<string>();
 
 /** The box on the page now, by its element: what a save tells when it ends. */
 interface BoxView {
@@ -76,9 +88,9 @@ interface BoxView {
 const views = new Map<string, BoxView>();
 const viewOf = (key: string): BoxView | undefined => { const v = views.get(key); return v?.text.isConnected ? v : undefined; };
 
-/** Every text typed and not written, written now, and the saves under way waited for. */
+/** Every text typed and not written, written now, and the saves under way waited for: each as if its box were left. */
 async function flushBoxes(): Promise<void> {
-  for (const key of drafts.keys()) { const at = key.indexOf('|'); void saveBox(key.slice(0, at), key.slice(at + 1)); }
+  for (const key of new Set([...drafts.keys(), ...owed, ...saves.keys()])) { const at = key.indexOf('|'); void saveBox(key.slice(0, at), key.slice(at + 1)); }
   await Promise.all([...saves.values()]);
 }
 /** A phone puts a page away, or a tab is closed, with the focus still in the box: what is typed is written then. */
@@ -103,8 +115,8 @@ export interface PageVisit {
   boxOnWhole: boolean;
   /** A save of the box landed, and nothing was typed since. */
   saved: boolean;
-  /** What this page's own box and ticks last wrote on the element, by field: its redraw may wait for a press. */
-  wrote: Map<string, unknown>;
+  /** What this page's own box and ticks last wrote on the element, by field, with what stood there before: its redraw may wait for a press. */
+  wrote: Map<string, readonly unknown[]>;
   /** Null until the world is read. */
   lines: BelongLine[] | null;
   /** The line that says who this Character is to another, read with them; null where it has nobody to offer. */
@@ -137,6 +149,9 @@ export function resetShortPagesForTests(): void {
   drafts.clear();
   saves.clear();
   views.clear();
+  for (const t of waits.values()) clearTimeout(t);
+  waits.clear();
+  owed.clear();
 }
 
 /** The part of a short page that has the focus, by its key, so the redraw that takes it away gives it back. */
@@ -194,7 +209,7 @@ function tellLost(worldId: string, id: string): void {
 function landed(key: string, d: BoxDraft, text: string, base: unknown, value: unknown): void {
   const now = drafts.get(key);
   if (now === d && d.text === text) drafts.delete(key);
-  else if (now === d) { d.base = value; delete d.theirs; }
+  else if (now === d) { d.base = value; delete d.theirs; delete d.failed; }
   else if (now && sameStored(now.base, base)) now.base = value;
   const view = viewOf(key);
   if (!view) return;
@@ -226,27 +241,53 @@ async function refused(worldId: string, id: string, d: BoxDraft, text: string, b
   if (!view && drafts.has(key)) toastManager.show(`Somebody changed the Description of ${d.name} meanwhile, so yours is not saved yet.`, 'info', 20000, { actions: [{ label: 'See both', run: () => navigate(elementHash(worldId, id)) }] });
 }
 
+/** The wait for a pause begins again with every letter. */
+function waitForPause(worldId: string, id: string): void {
+  const key = draftKey(worldId, id);
+  clearTimeout(waits.get(key));
+  waits.set(key, setTimeout(() => { void saveBox(worldId, id, true); }, PAUSE_MS));
+}
+
 /**
  * Write what is typed, when it differs from what it was typed over; a text of spaces alone is none. Never once
- * another hand's text was met: that waits for the person (`Save mine`).
+ * another hand's text was met: that waits for the person (`Save mine`). At a pause (`paused`) an emptied box and
+ * a text whose write failed wait until the box is left, and so does the push.
  */
-function saveBox(worldId: string, id: string): Promise<void> {
+function saveBox(worldId: string, id: string, paused = false): Promise<void> {
   const key = draftKey(worldId, id);
+  clearTimeout(waits.get(key));
+  waits.delete(key);
   const next: Promise<void> = (saves.get(key) ?? Promise.resolve()).then(async () => {
-    const d = drafts.get(key);
-    if (!d || d.theirs) return;
-    const { text, base } = d;
-    const value = text.trim() === '' ? null : text;
-    if (sameStored(value, base)) { drafts.delete(key); return; }
-    if (lostWords(worldId, id, d.name)) { tellLost(worldId, id); return; }
-    viewOf(key)?.visit.wrote.set('description', value);
-    const out = await editStrandElement(worldId, id, { description: value }, { description: base });
-    if (out === 'wrote') landed(key, d, text, base, value);
-    else if (out === 'moved') await refused(worldId, id, d, text, base, value);
+    const pushed = await writeBox(worldId, id, paused);
+    if (paused || !owed.delete(key) || pushed) return;
+    // Nothing was left to write, or it could not be: what the pauses wrote goes on its way.
+    const store = getActiveStore();
+    if (store && getState().active?.worldId === worldId) await refreshSaid(store, worldId);
   }).catch(err => { console.error('[element-detail] saving the description failed:', err); })
     .finally(() => { if (saves.get(key) === next) saves.delete(key); });
   saves.set(key, next);
   return next;
+}
+
+/** The write itself; true when it asked for a push. */
+async function writeBox(worldId: string, id: string, paused: boolean): Promise<boolean> {
+  const key = draftKey(worldId, id);
+  const d = drafts.get(key);
+  if (!d || d.theirs || (paused && d.failed)) return false;
+  const { text, base } = d;
+  const value = text.trim() === '' ? null : text;
+  // Somebody who clears a text to begin again pauses there: the old one stands in the world through it.
+  if (paused && value === null) return false;
+  if (sameStored(value, base)) { drafts.delete(key); return false; }
+  if (lostWords(worldId, id, d.name)) { tellLost(worldId, id); return false; }
+  viewOf(key)?.visit.wrote.set('description', [base, value]);
+  const out = await editStrandElement(worldId, id, { description: value }, { description: base }, paused);
+  if (out === 'wrote') {
+    if (paused) owed.add(key);
+    landed(key, d, text, base, value);
+  } else if (out === 'moved') await refused(worldId, id, d, text, base, value);
+  else if (out === 'failed') d.failed = true;
+  return out === 'wrote' && !paused;
 }
 
 /** A quiet block under the box: a line, a text of the world's or the person's own, and what may be pressed. */
@@ -379,6 +420,7 @@ export function buildDescriptionBox(v: PageVisit, el: Element): HTMLElement {
     const d = drafts.get(key);
     if (d) d.text = text.value; else drafts.set(key, { text: text.value, base: view.base, name: nameIn(elementNow(v.id) ?? el) });
     if (v.saved) { v.saved = false; paint(); }
+    waitForPause(v.worldId, v.id);
   });
   text.addEventListener('blur', () => { void saveBox(v.worldId, v.id); });
   text.addEventListener('keydown', e => {
@@ -432,7 +474,7 @@ async function runTick(v: PageVisit, line: BelongLine, on: boolean, promised: st
   }
   if (view.onId === v.id && !isFieldFilled(holder, view.field)) v.ticked.add(view.field);
   // A field only the tick says has no row whose press would write an old value back.
-  if (v.ticked.has(view.field)) v.wrote.set(view.field, view.single ? (on ? view.toId : null) : listChanged(view.raw, view.toId!, on) ?? view.raw);
+  if (v.ticked.has(view.field)) v.wrote.set(view.field, [view.single ? (on ? view.toId : null) : listChanged(view.raw, view.toId!, on) ?? view.raw]);
   if (await pressTie(v.worldId, { view, set: on }) === 'refused') v.said = `${on ? 'Not saved' : 'Not taken away'}: ${belongSentence(line, names)}`;
   done();
 }
