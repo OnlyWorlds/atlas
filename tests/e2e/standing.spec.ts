@@ -58,6 +58,8 @@ const change = (page: Page, id: string, patch: Record<string, unknown>) => page.
 }, { id, patch });
 const stands = (page: Page, id: string) => page.locator(`[data-standing="${id}"]`);
 const pinsHeld = (page: Page) => page.evaluate(async () => (await (window as any).__atlasTestApi.getActiveStore().listElements()).filter((e: any) => e.type === 'pin').length as number);
+/** Every Pin's name with where it stands. */
+const names = (page: Page) => page.locator('.pin-label-text').evaluateAll(all => all.map(e => { const r = e.getBoundingClientRect(); return `${e.textContent} ${Math.round(r.x)} ${Math.round(r.y)}`; }).sort());
 /** What of the map they lie over: a Pin or the name of one, by its words. */
 const covers = (page: Page) => page.evaluate(() => {
   const hit = (a: DOMRect, b: DOMRect): boolean => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
@@ -81,8 +83,12 @@ test('a tick, and Gelon stands at Gela: at once, the same after a reload, and go
   await expect.poll(came).toBe(1);
   await expect(gelon.locator('.atlas-standing-name')).toHaveText('Gelon');
   await expect(gelon).toHaveAttribute('title', 'Gelon is in Gela');
-  expect(await covers(page)).toEqual([]);
+  await expect.poll(() => covers(page)).toEqual([]);
   expect(await pinsHeld(page)).toBe(3);
+  // The map draws again and again, and every name and Gelon stay where they are.
+  const settled = async () => { await page.waitForTimeout(250); return [...await names(page), JSON.stringify(await gelon.boundingBox())]; };
+  const stood = await settled();
+  for (const more of ['Fought at Himera.', 'Won it.', 'Died in his bed.']) { await change(page, who.Gelon, { description: more }); expect(await settled()).toEqual(stood); }
   await tick.uncheck();
   await expect(gelon).toHaveCount(0);
   await tick.check();
@@ -90,7 +96,7 @@ test('a tick, and Gelon stands at Gela: at once, the same after a reload, and go
   await page.reload();
   await expect(gelon).toBeVisible();
   expect(await came()).toBe(0); // there when the map opened: they don't come in
-  expect(await covers(page)).toEqual([]);
+  await expect.poll(() => covers(page)).toEqual([]);
 });
 
 test('they follow a new name and a move, stand nowhere beside a Pin of their own, and a name is only ever text', async ({ page }) => {
@@ -113,15 +119,14 @@ test('they follow a new name and a move, stand nowhere beside a Pin of their own
   await page.evaluate(async id => { const api = (window as any).__atlasTestApi; const store = api.getActiveStore(); await store.deleteElement(id); api.patchData(await store.listElements()); }, pin);
   await expect(stands(page, who.Gelon)).toBeVisible();
   // Hidden with the Pins they stand at, and back with them; the Pin taken away is not.
-  const names = () => page.locator('.pin-label-text').evaluateAll(all => all.map(e => { const r = e.getBoundingClientRect(); return `${e.textContent} ${Math.round(r.x)} ${Math.round(r.y)}`; }).sort());
   await page.waitForTimeout(300);
-  const before = await names();
+  const before = await names(page);
   await page.locator('[data-action="toggle-pins-visibility"]').click();
   await expect(stands(page, who.Argos)).toBeHidden();
   await page.locator('[data-action="toggle-pins-visibility"]').click();
   await expect(stands(page, who.Argos)).toBeVisible();
   await expect(page.locator('.atlas-map-canvas-container img.leaflet-marker-icon')).toHaveCount(3);
-  await expect.poll(names).toEqual(before); // every name where it had found its room
+  await expect.poll(() => names(page)).toEqual(before); // every name where it had found its room
   await expect.poll(() => covers(page)).toEqual([]);
   expect(await page.evaluate(() => (window as any).__hit)).toBeUndefined();
 });
@@ -217,6 +222,25 @@ test('a note takes its own room beside the ticks of a page just begun, and a coa
   }).toBeGreaterThanOrEqual(0);
 });
 
+test('with a few Pins close to one spot every name and whoever stands there keep their places as the map draws again', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { loc, who } = await island(page, [['Gelon', 0]]);
+  await page.waitForTimeout(500); // the fit's own movement
+  // Four Pins in a column, each on the next one's name, and the last with a name the map prints already: none is left in its first place.
+  await page.evaluate(async ({ loc }) => {
+    const api = (window as any).__atlasTestApi; const store = api.getActiveStore();
+    const pins = (await store.listElements()).filter((e: any) => e.type === 'pin');
+    for (const [i, [x, y]] of ([[1000, 800], [1000, 640], [1000, 480]] as const).entries()) await store.updateElement(pins.find((p: any) => p.element_id === loc[i]).id, { x, y });
+    const l = await store.createElement('location', { name: 'Gela' });
+    await store.createPin({ map_id: pins[0].map_id, element_id: l.id, element_type: 'location', x: 1000, y: 330 });
+    api.patchData(await store.listElements());
+  }, { loc });
+  const settled = async () => { await page.waitForTimeout(300); return [...await names(page), JSON.stringify(await stands(page, who.Gelon).boundingBox())]; };
+  const stood = await settled();
+  for (const more of ['Fought.', 'Won.', 'Died.']) { await change(page, who.Gelon, { description: more }); expect(await settled()).toEqual(stood); }
+  expect(await covers(page)).toEqual([]);
+});
+
 test('a note never comes up over what was pressed a moment ago', async ({ page }) => {
   await page.setViewportSize({ width: 1120, height: 630 });
   const { w, loc, who } = await island(page, [['Gelon', null]], 14);
@@ -257,6 +281,10 @@ test.describe('on a phone', () => {
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
     expect(await covers(page)).toEqual([]);
+    // The Pins' own names have found their room too: none lies over another.
+    const apart = await page.locator('.pin-label-text').evaluateAll(all => all.map(e => e.getBoundingClientRect()).filter(r => r.width > 0)
+      .every((a, i, rs) => rs.every((b, k) => k <= i || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)));
+    expect(apart).toBe(true);
     await gelon.tap();
     await expect(page).toHaveURL(new RegExp(`/element/${who.Gelon}`));
   });

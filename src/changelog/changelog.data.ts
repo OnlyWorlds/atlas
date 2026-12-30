@@ -79,6 +79,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['maps', 'fix'],
       },
       {
+        id: 'names-find-room-every-time',
+        title: 'The names of Pins close together no longer lie over each other',
+        body: 'On a map with a few Pins near one another, a phone above all, their names could all fall back under their Pins and cover each other, or change places each time something in the world changed. They now find their room each time, and stay.',
+        tags: ['maps', 'fix'],
+      },
+      {
         id: 'notes-out-of-the-way',
         title: 'A note no longer covers the ticks on a new page',
         body: 'On a wide window the note at the foot of a page could come up over what you were about to tick, or had just pressed. It now takes its own room there. The one about lenses, meant for a world of forty elements, counted every Marker of a drawn coast and spoke in a world of six; it no longer counts Markers, Pins or Zones.',
