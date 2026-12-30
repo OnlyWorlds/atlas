@@ -62,6 +62,16 @@ describe('a clear spot', () => {
   });
 });
 
+it('stands along a straight run of its line rather than over the corner in the middle of it', () => {
+  // Up 100 beside a square, then 130 to the right over its top: the middle of the way is a little past the corner.
+  const at = (d: number) => (d <= 100 ? { x: 60, y: 100 - d } : { x: d - 40, y: 0 });
+  const bent: GridLine = { ends: ['a', 'b'], length: 230, at, points: Array.from({ length: 40 }, (_, i) => at(Math.min(230, i * 6))) };
+  const spot = restSpot(scene({ e: [0, 14] }, [bent]), bent, { w: 120, h: 16 }, [], null, false)!;
+  expect(spot.y).toBe(0);
+  expect(spot.x).toBeGreaterThan(105);
+  expect(spot.x).toBeLessThan(140);
+});
+
 describe('in a small world', () => {
   const near = line('a b', [24, 24], [110, 24]);
   const side = scene({ a: [0, 0], b: [86, 0] }, [near]);
@@ -94,6 +104,9 @@ describe('in a small world', () => {
     expect(restSpot(two, l, { w: 60, h: 16 }, [], null, true)!.x).toBeGreaterThan(228);
     const all = scene({}, [l, line('a c', [0, 102], [300, 102])]);
     expect(restSpot(all, l, { w: 60, h: 16 }, [], null, true)!.x).toBe(150);
+    // The same with a square's edge in the middle: beside the square.
+    const edge = scene({ c: [126, 100] }, [l, line('a d', [0, 102], [300, 102])]);
+    expect(Math.abs(restSpot(edge, l, { w: 60, h: 16 }, [], null, true)!.x - 150)).toBeGreaterThanOrEqual(54);
   });
 });
 

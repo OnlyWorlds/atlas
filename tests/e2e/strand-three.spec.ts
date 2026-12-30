@@ -634,7 +634,9 @@ test.describe('on a phone', () => {
     await line.scrollIntoViewIfNeeded();
     const w = (await line.boundingBox())!;
     await page.touchscreen.tap(w.x + 30, w.y + w.height - 8);
-    await expect(opened).toHaveText(`Bram to Odile Marsh: ${SENTENCE}`);
+    // Its page says the sentence once, under the two names; the title's tooltip is the name whole.
+    await expect(opened).toHaveText('Bram and Odile Marsh');
+    await expect(opened).toHaveAttribute('title', new RegExp(`^Bram to Odile Marsh: ${SENTENCE}`));
     // Somebody with no tie is pressed by the whole line, its far end too.
     await homeAgain();
     await people(page).nth(1).scrollIntoViewIfNeeded();

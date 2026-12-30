@@ -112,10 +112,20 @@ export function askedSpot(scene: GridScene, line: GridLine, size: Size, taken: r
   return best!;
 }
 
+/** How far from its middle the line runs under a word, by the word's half: 0 along a straight run, up to 1 over a corner, where the word would look put beside it. */
+function besideLine(line: GridLine, p: Pt, size: Size): number {
+  // A little around it too: a corner right over a word is as good as under it.
+  const all = around(p, { w: size.w + 16, h: size.h + 16 });
+  const under = line.points.filter(q => inside(q, all));
+  if (under.length === 0) return 0;
+  const [x, y] = [under.reduce((n, q) => n + q.x, 0) / under.length, under.reduce((n, q) => n + q.y, 0) / under.length];
+  return Math.min(1, Math.hypot(x - p.x, y - p.y) / (Math.max(size.w, size.h) / 2));
+}
+
 /**
- * Where a word stands at rest on one of its own lines, the middle first; null where it may not. Its own head is
- * never under its letters. `small`: it may lie over a square's edge and another line, and takes the spot with least
- * of them.
+ * Where a word stands at rest on one of its own lines, near the middle and along a straight run of it; null where it
+ * may not. Its own head is never under its letters. `small`: with no clear spot it may lie over a square's edge and
+ * another line, and takes the spot with least of them.
  */
 export function restSpot(scene: GridScene, line: GridLine, size: Size, taken: readonly Box[], head: Box | null, small: boolean): Spot | null {
   const others = othersOf(scene, line.ends);
@@ -133,10 +143,11 @@ export function restSpot(scene: GridScene, line: GridLine, size: Size, taken: re
       if (!boxes.every(fits)) continue;
       const over = boxes.flatMap(b => scene.squares.filter(s => meets(s, inkOf(b))).map(s => Math.min(b.right, s.right) - Math.max(b.left, s.left)));
       const crossed = others.filter(l => l.points.some(q => boxes.some(b => inside(q, b)))).length;
-      if (over.length === 0 && crossed === 0) return { ...p, boxes };
-      if (!small) continue;
-      // How deep it lies in a square counts too, so it stands between two rather than on one.
-      const cost = over.reduce((n, depth) => n + 3 + depth / 4, 0) + 5 * crossed + off / Math.max(1, half);
+      const clear = over.length === 0 && crossed === 0;
+      if (!clear && !small) continue;
+      // How deep it lies in a square counts too, so it stands between two rather than on one. Where it stands along
+      // the line costs 3 at the most, less than one square or line: a clear spot is always taken first.
+      const cost = over.reduce((n, depth) => n + 4 + depth / 4, 0) + 5 * crossed + off / Math.max(1, half) + 2 * besideLine(line, p, size);
       if (!best || cost < best.cost) best = { ...p, boxes, cost };
     }
   }
