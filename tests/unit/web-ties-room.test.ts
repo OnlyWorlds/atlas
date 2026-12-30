@@ -3,8 +3,8 @@
  * and where that is not enough the line is made longer. jsdom lays nothing out, so labels and words are given the
  * sizes a browser gives them, at the two widths the pane has on a desk and on a phone.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { clearContextGraphLayoutMemo, mountContextGraph } from '../../src/tabs/right/context-pane-graph';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { clearContextGraphLayoutMemo, contextGraphLastLayout, mountContextGraph } from '../../src/tabs/right/context-pane-graph';
 import { GRAPH_LABEL_SIDES, labelBoxFor } from '../../src/tabs/right/graph-labels';
 import { patchSlice } from '../../src/core/state';
 import type { Element } from '../../src/core/types';
@@ -74,6 +74,33 @@ const CASES: string[][] = [
   ['brother'], ['debtor'], ['old friend'], ['in debt to'], ['childhood friend'], ['keeper of the scale'], ['pays hush money to'], ['the one who knows about'],
   ['blackmailer about the scale'], ['brother', 'debtor'], ['old friend', 'debtor'], ['brother', 'debtor', 'rival'], ['keeper of the scale', 'pays hush money to', 'rival', 'heir'],
 ];
+
+it('the pane dragged narrow and wide again: the web is laid out as it was at that width', () => {
+  let resized = (): void => {};
+  const Observer = globalThis.ResizeObserver;
+  (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class { constructor(run: () => void) { resized = run; } observe() {} disconnect() {} unobserve() {} };
+  let frame: FrameRequestCallback = () => {};
+  const frames = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(run => { frame = run; return 1; });
+  try {
+    const all = [person(1), person(2), ...['keeper of the scale', 'pays hush money to', 'the one who knows about'].map(w => named(1, 2, w))];
+    patchSlice('data', { elements: all } as never);
+    clearContextGraphLayoutMemo();
+    const host = document.body.appendChild(document.createElement('div'));
+    const g = mountContextGraph({ host, subject: all[0], onSelect: () => {}, hopDepth: 1 });
+    const places = () => contextGraphLastLayout().map(n => [Math.round(n.x), Math.round(n.y)]);
+    const at = new Map<number, unknown>([[pane.w, places()]]);
+    for (const w of [300, 220, 160, 120, 100, 101, 102, 103, 120, 160, 220, 300, 412]) {
+      pane = { ...DESK, w };
+      resized();
+      frame(0);
+      if (at.has(w)) expect(places(), String(w)).toEqual(at.get(w)); else at.set(w, places());
+    }
+    g.destroy();
+  } finally {
+    frames.mockRestore();
+    globalThis.ResizeObserver = Observer;
+  }
+});
 
 describe.each([['a desk', DESK], ['a phone', PHONE]] as const)('on %s', (_name, size) => {
   it.each(CASES.map(c => [c.join(' · '), c] as const))('two people, "%s": it stands at rest from either', (_said, set) => {

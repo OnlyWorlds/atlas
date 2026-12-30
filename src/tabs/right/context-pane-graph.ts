@@ -1412,9 +1412,13 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     for (const [key, el] of lastWordEls) el.classList.toggle('is-highlighted', !!lastTies.get(key)?.some(t => t.id === elementId));
   }
 
+  /** A pane of another size lays a stretched web out anew: what its words needed at the last size says nothing of this one. */
   function reprojectOnResize(): void {
     insist = false;
-    paintFromState();
+    if (longer.size > 0 && userTransformIsIdentity()) {
+      longer = new Map();
+      drawAround(currentCenterId);
+    } else paintFromState();
     if (userTransformIsIdentity()) giveWordsRoom();
   }
 
