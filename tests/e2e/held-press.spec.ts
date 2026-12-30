@@ -84,6 +84,36 @@ for (const tag of ['', ' @firefox']) {
   });
 }
 
+for (const tag of ['', ' @firefox']) {
+  test(`straight from a text box to a dot of the Web: it comes to the middle, and stays there as the text is saved${tag}`, async ({ page }) => {
+    const wid = await setup(page);
+    await page.evaluate(async ({ ADA, QUAY }) => {
+      const api = (window as any).__atlasTestApi; const store = api.getActiveStore();
+      await store.updateElement(ADA, { location: QUAY });
+      api.patchData(await store.listElements());
+      const { ui } = api.getState();
+      api.patchSlice('ui', { ...ui, rightActiveIndex: ui.rightTabs.findIndex((t: any) => t.kind === 'context') });
+    }, { ADA, QUAY });
+    await write(page, wid);
+    const dot = page.locator(`.atlas-context-graph-node[data-element-id="${QUAY}"]`);
+    await press(page, dot);
+    await expect(dot).toHaveClass(/is-center/);
+    await expect.poll(() => saved(page, ADA, 'description')).toBe('She counted the hives twice.');
+    await page.waitForTimeout(500);
+    await expect(dot).toHaveClass(/is-center/);
+    await expect(page.locator('.atlas-context-preview-name')).toHaveText('Quay');
+    // And a change under a press that no text box set off.
+    const ada = page.locator(`.atlas-context-graph-node[data-element-id="${ADA}"]`);
+    await press(page, ada, () => page.evaluate(async id => {
+      const api = (window as any).__atlasTestApi; const store = api.getActiveStore();
+      await store.updateElement(id, { name: 'The quay' }); api.patchData(await store.listElements());
+    }, QUAY));
+    await expect(ada).toHaveClass(/is-center/);
+    await expect(dot).toContainText('The quay');
+    await expect(ada).toHaveClass(/is-center/);
+  });
+}
+
 test('from a name being changed to a row, and from a text box to a chip over the list', async ({ page }) => {
   const wid = await setup(page);
   await go(page, `#/w/${wid}/element/${ADA}`);
