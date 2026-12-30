@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.152.1',
+    date: '2026-12-30',
+    theme: 'Two people can have the same scene open without losing a word',
+    entries: [
+      {
+        id: 'open-scene-never-written-over',
+        title: 'A scene somebody else has changed is no longer written over',
+        body: 'With a scene open in the writing room, a new version from a sync or from another program was replaced by yours at the next letter. Now nothing is written over it. If you have something unsaved you choose, whenever you like: see theirs, keep theirs, or save yours.',
+        tags: ['writing', 'fix'],
+      },
+      {
+        id: 'open-scene-shows-new-text',
+        title: 'The open scene shows the new text by itself',
+        body: 'When you have nothing unsaved, a version from elsewhere appears where you are reading, with your cursor in the same spot, and one line tells you.',
+        tags: ['writing'],
+      },
+      {
+        id: 'open-scene-text-waits',
+        title: 'Your text waits if you leave before choosing',
+        body: 'Close the tab or open another scene, and your version is kept in this browser. It is there with the same choice when you open the scene again on this device.',
+        tags: ['writing'],
+      },
+    ],
+  },
+  {
     version: '1.152.0',
     date: '2026-12-30',
     theme: 'Your text is saved as you write, and the page says where',
