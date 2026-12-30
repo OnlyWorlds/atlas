@@ -1519,7 +1519,12 @@ export async function deleteWorldFolderUnderRoot(
     // Once more: a write that was under way as the store closed can have landed behind the first pass.
     await removeWorldFiles(dir, opts.wait);
     if (opts.take?.length) await removeOwn(dir, opts.take, opts.wait);
-    if (await clearLeftFolder(rootHandle, name, dir, opts.wait)) return { own: [], folder: false };
+    // A drive can take a moment to let go of what was just removed: the whole of it is asked again, not each folder.
+    for (const ms of [0, 300, 700]) {
+      if (ms) await (opts.wait ?? (n => new Promise<void>(r => setTimeout(r, n))))(ms);
+      if (await clearLeftFolder(rootHandle, name, dir, opts.wait)) return { own: [], folder: false };
+      if ((await ownEntries(dir)).length > 0) break;
+    }
   } catch (err) {
     console.warn('[atlas] the world is deleted, its folder is not cleared:', err); // raw-error-ok: a console record
   }

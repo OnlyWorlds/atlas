@@ -19,6 +19,9 @@ import type { WorldRegistryEntry } from '../core/types';
 /** So many of the person's files and folders are named; the list scrolls, and past this the rest are counted. */
 const NAMED = 40;
 
+/** How long the dialog holds for the world to open again after a delete that failed. */
+const REOPEN_WAIT_MS = 4000;
+
 const total = (own: readonly OwnEntry[]): number => own.reduce((n, e) => n + e.files, 0);
 
 /** The line said once the world is gone. */
@@ -163,7 +166,8 @@ export class DeleteFolderWorldModal extends BaseModal {
     if ('closed' in result && result.closed) {
       // Opened again before the dialog lets go: what is said next is about the world behind it.
       const { activateWorld } = await import('../sidebar/worlds-sidebar');
-      await activateWorld(this.world.id, this.toasts).catch(() => false);
+      // A drive that went silent never answers: the dialog waits so long and no longer.
+      await Promise.race([activateWorld(this.world.id, this.toasts).catch(() => false), new Promise(r => setTimeout(r, REOPEN_WAIT_MS))]);
     }
     this.dismissLocked = false;
     if (result.ok) {

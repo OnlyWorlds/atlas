@@ -192,17 +192,13 @@ async function removeTried(dir: FileSystemDirectoryHandle, name: string, wait: W
 }
 
 /** Take a folder away if nothing at all is in it, seen or not: true once it is gone. The disk is the one that knows. */
-async function removeIfEmpty(dir: FileSystemDirectoryHandle, name: string, wait: Wait): Promise<boolean> {
-  for (const ms of [0, 100, 250]) {
-    if (ms) await wait(ms);
-    try {
-      await dir.removeEntry(name);
-      return true;
-    } catch (err) {
-      if (nameOf(err) === 'NotFoundError') return true;
-    }
+async function removeIfEmpty(dir: FileSystemDirectoryHandle, name: string): Promise<boolean> {
+  try {
+    await dir.removeEntry(name);
+    return true;
+  } catch (err) {
+    return nameOf(err) === 'NotFoundError'; // else it holds something, or another program holds it
   }
-  return false; // it holds something, or another program holds it
 }
 
 /**
@@ -275,7 +271,7 @@ async function removeEmptyTree(parent: FileSystemDirectoryHandle, name: string, 
     if (h.kind === 'directory') await removeEmptyTree(dir, n, h as FileSystemDirectoryHandle, wait);
     else if (SYSTEM.test(n)) await removeTried(dir, n, wait);
   }
-  await removeIfEmpty(parent, name, wait);
+  await removeIfEmpty(parent, name);
 }
 
 /**
@@ -293,5 +289,5 @@ export async function clearLeftFolder(
     else if (whose === 'nobody') await removeTried(dir, n, wait);
     else if (whose === 'own' && h.kind === 'directory') await removeEmptyTree(dir, n, h as FileSystemDirectoryHandle, wait);
   }
-  return theirs ? false : removeIfEmpty(parent, name, wait);
+  return theirs ? false : removeIfEmpty(parent, name);
 }

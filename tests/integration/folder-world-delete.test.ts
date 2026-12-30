@@ -11,6 +11,7 @@ import { detachSyncEngine, getCurrentSyncWorldId } from '../../src/sync/sync-att
 
 const handles = new Map<string, unknown>();
 const reopened: string[] = [];
+let silent = false;
 vi.mock('../../src/store/handle-vault', async (orig) => ({
   ...(await orig<typeof import('../../src/store/handle-vault')>()),
   loadHandle: async (k: string) => handles.get(k) ?? null,
@@ -29,7 +30,7 @@ vi.mock('../../src/registry/registry-copy', async (orig) => ({
   ...(await orig<typeof import('../../src/registry/registry-copy')>()),
   registryCopyLanded: async () => {},
 }));
-vi.mock('../../src/sidebar/worlds-sidebar', () => ({ activateWorld: async (id: string) => { reopened.push(id); return true; } }));
+vi.mock('../../src/sidebar/worlds-sidebar', () => ({ activateWorld: async (id: string) => { reopened.push(id); if (silent) await new Promise(() => {}); return true; } }));
 
 const world: WorldRegistryEntry = {
   id: 'w-1', name: 'Harbour', state: 'local-only', created_at: '2026-01-01T00:00:00.000Z',
@@ -43,7 +44,7 @@ const q = <T extends HTMLElement>(s: string) => document.querySelector<T>(`[data
 const text = (s: string) => q(s)?.textContent ?? null;
 
 beforeEach(async () => {
-  said = []; reopened.length = 0; handles.clear();
+  said = []; silent = false; reopened.length = 0; handles.clear();
   home = new FakeDirHandle('home');
   dir = await home.getDirectoryHandle('harbour', { create: true });
   dir.put('world.json', '{}');
@@ -62,7 +63,7 @@ async function open(): Promise<void> {
   await vi.waitFor(() => expect(q<HTMLButtonElement>('[data-action="delete"]')!.disabled).toBe(false));
 }
 const press = () => q<HTMLButtonElement>('[data-action="delete"]')!.click();
-const gone = () => vi.waitFor(() => expect(getState().registry.worlds).toEqual([]));
+const gone = () => vi.waitFor(() => expect(getState().registry.worlds).toEqual([]), { timeout: 4000 });
 
 describe('a world with nothing of the person\'s in its folder', () => {
   it('goes with its folder, and the dialog says so', async () => {
@@ -277,6 +278,27 @@ describe('a delete that does not happen', () => {
     dir.put('b.md', 'mine');
     press();
     await vi.waitFor(() => expect(text('[data-role="error"]')).toContain('b.md. Nothing more was deleted.'));
+  });
+
+  it('a world that never opens again does not keep the dialog shut', async () => {
+    silent = true;
+    await open();
+    const type = (dir.children.get('elements') as FakeDirHandle).children.get('character') as FakeDirHandle;
+    type.removeEntry = async () => { throw Object.assign(new Error('no'), { name: 'NotAllowedError' }); };
+    press();
+    await vi.waitFor(() => expect(text('[data-role="error"]')).toContain('it stays in your list'), { timeout: 6000 });
+    expect(q<HTMLButtonElement>('[data-action="cancel"]')!.hidden).toBe(false);
+  }, 10_000);
+
+  it('a folder the drive lets go of a moment later still goes', async () => {
+    await open();
+    const real = home.removeEntry.bind(home);
+    let refusals = 1;
+    home.removeEntry = async (name, o) => { if (refusals-- > 0) throw Object.assign(new Error('still there'), { name: 'InvalidModificationError' }); return real(name, o); };
+    press();
+    await gone();
+    expect([...home.children.keys()]).toEqual([]);
+    await vi.waitFor(() => expect(said).toEqual(['Deleted Harbour permanently']));
   });
 
   it('a home folder that no longer answers is no delete, though the world\'s folder reads as gone', async () => {
