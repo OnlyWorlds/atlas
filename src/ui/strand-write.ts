@@ -206,13 +206,15 @@ export async function clearStrand(worldId: string, mark: string | null): Promise
 
 /**
  * The list read back after a write landed (D3): a failure there is said, never a rejection that leaves
- * the box held unsaid; what was written stays written.
+ * the box held unsaid; what was written stays written. False for one that failed.
  */
-export async function refreshSaid(store: Store, worldId: string, push = true): Promise<void> {
+export async function refreshSaid(store: Store, worldId: string, push = true): Promise<boolean> {
   try {
     await refreshIn(store, worldId, push);
+    return true;
   } catch (err) {
     showProblem(err, { doing: 'reading the world back after saving the strand', toasts: toastManager });
+    return false;
   }
 }
 

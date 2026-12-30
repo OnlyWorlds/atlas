@@ -234,6 +234,44 @@ describe('a save at a pause', () => {
     expect([await disk(), push.mock.calls.length]).toEqual(['One, two, three, four', 2]);
   });
 
+  it('a page drawn again as the box is left shows what the pause wrote, before the list is read back and when it can\'t be', async () => {
+    typeIn('One');
+    await pause();
+    // The page waits to be drawn again: something it reads has moved.
+    patchSlice('registry', { ...getState().registry });
+    const list = vi.spyOn(store, 'listElements').mockRejectedValueOnce(new Error('disk gone'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(toastManager, 'show').mockImplementation(() => undefined as never);
+    const was = box();
+    was.blur();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect([box() === was, box().value, inList()]).toEqual([false, 'One', undefined]);
+    list.mockRestore();
+    await settle();
+    expect(push).not.toHaveBeenCalled();
+    // Left again, the list comes, and the push with it.
+    patchSlice('registry', { ...getState().registry });
+    await settle();
+    expect(box().value).toBe('One');
+    box().focus();
+    box().blur();
+    await settle();
+    expect([box().value, inList(), push.mock.calls.length]).toEqual(['One', 'One', 1]);
+    typeIn('One, two');
+    await pause();
+    expect([await disk(), theirs()]).toEqual(['One, two', '']);
+    // Another hand's text read into the list meanwhile is what a page drawn then shows, never the older one.
+    await store.updateElement(J, { description: 'Theirs' } as Partial<Element>);
+    patchSlice('data', { elements: await store.listElements() } as never);
+    box().blur();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(box().value).toBe('Theirs');
+    await settle();
+    expect(box().value).toBe('Theirs');
+  });
+
   for (const [how, leave] of [['the page put away', async () => { seen('hidden'); }], ['the world left', flushBeforeLeavingWorld], ['another element opened', async () => { window.location.hash = `#/w/${W}/element/${M}`; }]] as const) {
     it(`and one with the focus still in the box: ${how}`, async () => {
       typeIn('One');
