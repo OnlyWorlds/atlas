@@ -856,8 +856,8 @@ html {
   padding: 1px 8px 1px 5px;
 }
 .atlas-standing .atlas-standing-icon { flex: none; font-size: 17px; line-height: 18px; }
-.atlas-standing-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-.atlas-standing-more { position: relative; padding: 1px 9px; font-weight: 600; z-index: 0; }
+.atlas-standing-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.atlas-standing-more { position: relative; padding: 1px 9px; font-weight: 700; z-index: 0; }
 .atlas-standing-more::before { content: ''; position: absolute; inset: 1px 0; z-index: -1; }
 .atlas-standing:hover .atlas-standing-chip, .atlas-standing-more:hover::before,
 .atlas-standing-more[aria-pressed='true']::before { background: rgb(var(--atlas-canvas-scrim-rgb)); box-shadow: 0 0 0 1px rgba(var(--atlas-canvas-ink-rgb), 0.55); }
