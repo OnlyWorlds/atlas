@@ -647,8 +647,10 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   /** `ifNew`: only where it would show something else than what is on the screen. */
   function renderForCenter(centerId: string, ifNew = false): void {
     const [had, insisted] = [longer, insist];
-    longer = new Map();
-    insist = false;
+    // Under somebody's own zoom nothing makes room for the words again, so a redraw there keeps what they had.
+    const keep = ifNew && !userTransformIsIdentity();
+    longer = keep ? new Map(had) : new Map();
+    insist = keep && insisted;
     if (!drawAround(centerId, ifNew)) { longer = had; insist = insisted; return; }
     if (userTransformIsIdentity()) giveWordsRoom();
   }
@@ -868,7 +870,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     const said = JSON.stringify([
       nodes.map(n => [n.id, n.isCast, n.isBacklink, nodeSays(n, nodes)]),
       edges.map(e => [e.fromId, e.toId, e.mutual, e.tieOnly]), [...lastTies],
-      centerStack.map(crumbName), nameOrUnnamed(subject), ring1Left.map(id => crumbName(id)), [...presentTypes],
+      centerStack.map(id => crumbName(id)), nameOrUnnamed(subject), ring1Left.map(id => crumbName(id, byId.get(id))), [...presentTypes],
     ]);
     if (ifNew && said === lastSaid) {
       // The same picture, with the elements as they are now behind it.
@@ -928,6 +930,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     lastEdges = edges;
     host.innerHTML = '';
     paint(host, nodes, edges, neighborSets);
+    ensureFitButton();
 
     // Legend for the muted half of the ring: one quiet line, only
     // when backlinks are on the canvas, so a first-time reader has the key
@@ -973,8 +976,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   }
 
   /** A crumb alone takes the capital. Not in the world: missing. */
-  function crumbName(id: string): string {
-    const el = findElement(id);
+  function crumbName(id: string, el = findElement(id)): string {
     return el ? nameOrUnnamed(el, { start: true }) : missingLabel('element');
   }
 
@@ -1662,11 +1664,14 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   // Module-scoped reference to the currently-open node menu so we can
   // dismiss it on outside-click / scroll / new menu open.
   let openMenu: HTMLElement | null = null;
+  /** Whose menu it is. */
+  let menuOf: string | null = null;
 
   function closeNodeMenu(): void {
     if (!openMenu) return;
     openMenu.remove();
     openMenu = null;
+    menuOf = null;
     document.removeEventListener('mousedown', onDocMouseDown, true);
     document.removeEventListener('keydown', onMenuKey, true);
   }
@@ -1723,6 +1728,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
 
     document.body.appendChild(menu);
     openMenu = menu;
+    menuOf = n.id;
 
     // Clamp position inside viewport. Measure after attach so dimensions are
     // known.
@@ -1870,6 +1876,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       subject = next;
       // Somebody on the way who is gone, or hidden with the room, takes what came after them along.
       const here = new Set(pageLore(next).map(e => e.id));
+      if (menuOf !== null && !here.has(menuOf)) closeNodeMenu();
       const gone = centerStack.findIndex(id => !here.has(id));
       if (gone >= 0) centerStack = centerStack.slice(0, gone);
       const center = centerStack[centerStack.length - 1] ?? homeId;
