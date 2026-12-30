@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.157.0',
+    date: '2026-12-30',
+    theme: 'The Web stays where you are in it',
+    entries: [
+      {
+        id: 'web-stays-where-you-are',
+        title: 'The Web stays on whoever you pressed, while you write',
+        body: 'Press somebody in the Web and they come to the middle. Until now the next save anywhere in the world threw you back to the page\'s own element, and closed what you had open beneath. Now they stay, with your zoom and the way back, and a press on the Web is no longer lost when it lands just as a text is saved.',
+        tags: ['fix'],
+      },
+      {
+        id: 'any-location-fits',
+        title: 'Your first Location is no longer asked who founded it',
+        body: 'A story\'s first Location came with "Ruben founded this Location" to tick and a founding year to fill in, which suits a city and not a shoe repair. The card now asks only what fits any Location. The founder and the year are on its page.',
+        tags: ['onboarding'],
+      },
+    ],
+  },
+  {
     version: '1.156.1',
     date: '2026-12-30',
     theme: 'Whoever the date of a map hides, the map says so',
