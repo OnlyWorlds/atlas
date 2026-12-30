@@ -27,6 +27,7 @@ import { openWritable } from '../store/fs-utils';
 import { getCurrentSyncEngine, getCurrentSyncWorldId } from '../sync/sync-attach';
 import { exportProvenance } from '../sync/export-provenance';
 import type { WorldRegistryEntry } from '../core/types';
+import type { OwnEntry } from '../store/own-files';
 import { appWords } from '../core/app-words';
 
 export const TORN_LINE = 'The world changed while its file was being made. Try again.';
@@ -113,13 +114,14 @@ const noAsk: AskRecords = async (q) => q.kind === 'private' ? 'leave-out' : null
  * a `PlainError`; nothing is handed over unless the two walks agree. A world
  * whose records a producer keeps private asks first (`ask`); `null` means the
  * person chose no file, and nothing was handed over. `leftOut` names the
- * producers whose records the file leaves out.
+ * producers whose records the file leaves out; `ownLeftOut` the person's own
+ * files in the world's folder, which no world file carries.
  */
 export async function downloadWorld(
   world: WorldRegistryEntry,
   target: SaveTarget,
   opts: { now?: Date; maxBytes?: number; ask?: AskRecords } = {},
-): Promise<{ file: string; leftOut: string[] } | null> {
+): Promise<{ file: string; leftOut: string[]; ownLeftOut: OwnEntry[] } | null> {
   if (world.demo === true) throw new PlainError(TOUR_LINE);
   const active = getState().active;
   const store = getActiveStore();
@@ -148,6 +150,7 @@ export async function downloadWorld(
   let bytes: Uint8Array = new Uint8Array(0);
   let collected: Awaited<ReturnType<typeof ws.collectWorldFiles>> = [];
   let question: RecordsQuestion | null = null;
+  let folder: FileSystemDirectoryHandle | null = null;
   const release = engine ? await engine.hold('download') : () => {};
   try {
     await flushBeforeLeavingWorld();
@@ -158,6 +161,7 @@ export async function downloadWorld(
     const where = await worldHandleFor(world);
     if (where.kind !== 'ok') throw new PlainError('Atlas cannot reach this world\'s files right now. Open it again from the sidebar, then download it.');
     try {
+      folder = where.handle;
       const walked = await ws.collectWorldFiles(where.handle);
       collected = provenance ? ws.withProvenanceLines(walked, provenance.source, provenance.exportedAs) : walked;
       // A file no Atlas could open again is never handed over, on any target:
@@ -203,8 +207,10 @@ export async function downloadWorld(
     }
   }
   await target.write(file, bytes);
+  // The file is saved: a folder that will not be read again costs the line, never the download.
+  const ownLeftOut = folder ? await ws.ownLeftOut(folder, bytes).catch(() => []) : [];
   const next = updateWorldEntry(getState().registry, world.id, { kept_download_at: (opts.now ?? new Date()).toISOString() });
   saveRegistry(next);
   patchSlice('registry', next);
-  return { file, leftOut };
+  return { file, leftOut, ownLeftOut };
 }

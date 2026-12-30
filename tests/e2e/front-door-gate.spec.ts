@@ -63,9 +63,10 @@ test('B1 rootless: "Delete world + folder" on a world opened in place never leav
   await openInPlaceFromLanding(page, 'lensb-b1/solo', A, 'Solo World');
   const id = await page.evaluate(() => (window as any).__atlasTestApi.getState().active.worldId);
   await page.evaluate((id) => { window.location.hash = `#/w/${id}/settings/world`; }, id);
-  page.on('dialog', d => void d.accept());
   await page.locator('[data-action="delete-world-permanent"]').click();
+  // Refused before any question: this world's folder is not inside a home folder.
   await page.waitForTimeout(800);
+  await expect(page.locator('[data-modal="delete-folder-world"]')).toHaveCount(0);
   const s = await page.evaluate((id) => {
     const api = (window as any).__atlasTestApi;
     const st = api.getState();
@@ -94,10 +95,45 @@ test('B2 with a root: deleting an in-place world never deletes a same-named fold
     .find((w: any) => w.folder.handle_key === `world-${a}`).id, A);
   await page.evaluate((id) => { window.location.hash = `#/w/${id}/settings/world`; }, idA);
   await expect(page.locator('h1', { hasText: 'Outside Alpha' }).or(page.locator('[data-action="delete-world-permanent"]')).first()).toBeVisible();
-  page.on('dialog', d => void d.accept());
   await page.locator('[data-action="delete-world-permanent"]').click();
   await page.waitForTimeout(800);
+  await expect(page.locator('[data-modal="delete-folder-world"]')).toHaveCount(0);
   expect(await exists(page, 'lensb-b2-home/onlyworlds-atlas/alpha/world.json'), 'the root world "Root Alpha" was deleted').toBe(true);
+});
+
+test('B2b deleting a world in the home folder names the person\'s own files in it, and leaves them there', async ({ page }) => {
+  await freshBoot(page);
+  const home = 'lensb-b2b/onlyworlds-atlas';
+  await seed(page, {
+    [`${home}/.atlas-root`]: { version: 1 },
+    [`${home}/harbour/world.json`]: { id: A, name: 'Harbour' },
+    [`${home}/harbour/elements/character/ada--00000001.json`]: { id: '00000000-0000-4000-8000-000000000001', name: 'Ada' },
+    [`${home}/harbour/notes.md`]: 'mine',
+    [`${home}/harbour/drafts/one.md`]: 'mine',
+    [`${home}/harbour/elements/character/portrait.png`]: 'mine',
+    [`${home}/quay/world.json`]: { id: B, name: 'Quay' },
+  }, 'lensb-b2b');
+  // A home folder with its worlds, picked from the first screen.
+  await page.click('[data-action="other-ways-in"]');
+  await page.click('[data-modal="add-world"] [data-choice="open-folder"]');
+  await page.waitForFunction(() => !!(window as any).__atlasTestApi.getState().atlasRoot);
+  const idOf = () => page.evaluate((a) => (window as any).__atlasTestApi.getState().registry.worlds.find((w: any) => w.folder.handle_key === `world-${a}`)?.id ?? null, A);
+  await expect.poll(idOf).not.toBeNull();
+  const id = await idOf();
+  await page.locator(`.atlas-list [data-world-id="${id}"]`).first().click();
+  await expect(page.locator('h1', { hasText: 'Harbour' })).toBeVisible();
+  await page.evaluate((id) => { window.location.hash = `#/w/${id}/settings/world`; }, id);
+  await page.locator('[data-action="delete-world-permanent"]').click();
+  const dialog = page.locator('[data-modal="delete-folder-world"]');
+  await expect(dialog.locator('[data-role="own-line"]')).toContainText('3 files in its folder are your own');
+  await expect(dialog.locator('[data-role="own-list"] li')).toHaveText(['drafts (1 file)', 'elements/character/portrait.png', 'notes.md']);
+  await dialog.locator('[data-action="delete"]').click();
+  await expect(dialog).toHaveCount(0);
+  for (const p of ['notes.md', 'drafts/one.md', 'elements/character/portrait.png']) expect(await exists(page, `${home}/harbour/${p}`), p).toBe(true);
+  expect(await exists(page, `${home}/harbour/world.json`)).toBe(false);
+  expect(await exists(page, `${home}/harbour/elements/character/ada--00000001.json`)).toBe(false);
+  expect(await exists(page, `${home}/quay/world.json`), 'the world beside it').toBe(true);
+  expect(await page.evaluate((id) => (window as any).__atlasTestApi.getState().registry.worlds.some((w: any) => w.id === id), id)).toBe(false);
 });
 
 test('B3 a later root holding a same-id copy does not take over the in-place world\'s handle slot', async ({ page }) => {

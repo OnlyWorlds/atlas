@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.153.1',
+    date: '2026-12-30',
+    theme: 'Your own files stay when a world is deleted',
+    entries: [
+      {
+        id: 'delete-keeps-your-own-files',
+        title: 'Deleting a world leaves your own files alone',
+        body: 'A world\'s folder can hold files that are yours and not the world\'s: notes, drafts, a picture. Delete world and folder used to take them along without a word. It now names them first and leaves them where they are, unless you tick that they go too.',
+        tags: ['data'],
+      },
+      {
+        id: 'download-names-what-stays-behind',
+        title: 'A world file says what is not in it',
+        body: 'Download the whole world never held your own files from the world\'s folder, and didn\'t say so. Now it names them. A large file of yours beside the world no longer makes the world too big to download.',
+        tags: ['data'],
+      },
+    ],
+  },
+  {
     version: '1.153.0',
     date: '2026-12-30',
     theme: 'A new world asks what you want to start with',

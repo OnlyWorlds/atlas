@@ -33,10 +33,11 @@ import {
   updateWorldEntry,
 } from '../registry/registry';
 import { clearedOwnTwin, isQuotaError, openBrowserMake, worldAlreadyHere, type BrowserMake } from '../core/browser-home';
-import { isBrowserWorld } from '../core/browser-worlds';
+import { isBrowserWorld, isGoneError } from '../core/browser-worlds';
 import { isSeatSecret, seatFromFile } from '../core/seat';
 import { FsFolderStore } from '../store/folder-store-fs';
 import { refuseMisnamedFolder } from '../store/fixed-names';
+import { clearLeftFolder, ownEntries, removeOwn, removeWorldFiles, type OwnEntry } from '../store/own-files';
 import { newId } from '../store/folder-store';
 import { writeJsonAtomic, readJson, readJsonStrict, tryGetDir, isNotFound, isUnreachableError, listFiles, CorruptFileError, createdOnDisk } from '../store/fs-utils';
 import { FILE_MAX_DEPTH } from '../store/json-depth';
@@ -1455,19 +1456,6 @@ async function linkIntoBrowser(
 }
 
 /**
- * Permanently delete a world's folder under the atlas root. The world MUST
- * be inside the configured root (i.e., a real subfolder of the atlas-root
- * handle) — external worlds are not supported here for safety.
- *
- * Steps:
- *   1. Verify atlas root + world exists in registry.
- *   2. Find the world subfolder by name under root.
- *   3. `rootHandle.removeEntry(name, { recursive: true })`.
- *   4. Caller is responsible for closing the FolderStore + registry cleanup.
- *
- * Throws on any failure — caller surfaces as toast.
- */
-/**
  * Why this world's folder may NOT be deleted from here, or null when it may.
  * A delete removes `<root>/<folder_name>` BY NAME, so it is only safe when the
  * world's own folder IS that entry: a world opened in place (now the
@@ -1489,16 +1477,58 @@ export async function whyWorldFolderNotDeletable(world: { folder: { handle_key: 
   return null;
 }
 
-export async function deleteWorldFolderUnderRoot(world: { folder: { handle_key: string; folder_name: string } }): Promise<void> {
+/** The world's folder under the home folder, held for a delete: writable, and shown to be the world's own. Throws a `PlainError` why not. */
+export async function worldFolderToDelete(world: { folder: { handle_key: string; folder_name: string } }): Promise<FileSystemDirectoryHandle> {
   const reason = await whyWorldFolderNotDeletable(world);
   if (reason) throw new PlainError(reason);
-  const reg = getState().registry;
-  const rootHandle = (await loadHandle(reg.atlas_root!.handle_key))!;
-  const granted = await ensureWritable(rootHandle, 'home');
-  if (!granted) {
-    throw new PlainError(HOME_FOLDER_DENIED);
+  const rootHandle = (await loadHandle(getState().registry.atlas_root!.handle_key))!;
+  if (!await ensureWritable(rootHandle, 'home')) throw new PlainError(HOME_FOLDER_DENIED);
+  return rootHandle;
+}
+
+/** What a delete left: the person's files still in the folder (null: it could not be read again), and whether the folder itself is still there. */
+export interface FolderLeft { own: OwnEntry[] | null; folder: boolean }
+
+/**
+ * Delete a world's files from its folder under the home folder. The person's
+ * own files stay where they are, and the folder with them, but for `take`, the
+ * ones they said go too. The caller has closed the world's store, and settles
+ * the registry after.
+ *
+ * Throws while the world is still there to open (`removeWorldFiles` takes
+ * `world.json` last). Once it is gone the world is deleted, so whatever will
+ * not go after that is told in the answer, never as a failure.
+ */
+export async function deleteWorldFolderUnderRoot(
+  world: { folder: { handle_key: string; folder_name: string } },
+  opts: { take?: readonly OwnEntry[]; wait?: (ms: number) => Promise<void> } = {},
+): Promise<FolderLeft> {
+  const rootHandle = await worldFolderToDelete(world);
+  const name = world.folder.folder_name;
+  let dir: FileSystemDirectoryHandle;
+  try {
+    dir = await rootHandle.getDirectoryHandle(name);
+  } catch (err) {
+    if (!isGoneError(err)) throw err;
+    // Gone already, if the home folder itself still answers; a drive that is off reads the same, and is no delete.
+    for await (const _ of (rootHandle as unknown as { keys(): AsyncIterable<string> }).keys()) break;
+    return { own: [], folder: false };
   }
-  await rootHandle.removeEntry(world.folder.folder_name, { recursive: true });
+  await removeWorldFiles(dir, opts.wait);
+  try {
+    // Once more: a write that was under way as the store closed can have landed behind the first pass.
+    await removeWorldFiles(dir, opts.wait);
+    if (opts.take?.length) await removeOwn(dir, opts.take, opts.wait);
+    // A drive can take a moment to let go of what was just removed: the whole of it is asked again, not each folder.
+    for (const ms of [0, 300, 700]) {
+      if (ms) await (opts.wait ?? (n => new Promise<void>(r => setTimeout(r, n))))(ms);
+      if (await clearLeftFolder(rootHandle, name, dir, opts.wait)) return { own: [], folder: false };
+      if ((await ownEntries(dir)).length > 0) break;
+    }
+  } catch (err) {
+    console.warn('[atlas] the world is deleted, its folder is not cleared:', err); // raw-error-ok: a console record
+  }
+  return { own: await ownEntries(dir).catch(() => null), folder: true };
 }
 
 /**
