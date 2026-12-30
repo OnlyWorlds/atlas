@@ -6,7 +6,7 @@
  *   [writing tier badge + child-create buttons] (narratives only)
  *   [existing maps cluster] [existing pins cluster] (Locations / Zones)
  *   [+map] [+pin] (creation cluster)
- *   [sync dot] [delete]
+ *   [sync dot, in a world on OnlyWorlds] [delete]
  *
  * Self-mapping case: Map elements show a pinned-elements strip + a self-open
  * affordance in place of the existing-maps + existing-pins clusters.
@@ -57,7 +57,6 @@ import { choosable } from '../core/web-lens';
 import { openWebOn } from '../ui/open-web';
 import { waitsOnPin, waitsOnWorldPin } from '../core/saves-online';
 import { SEAT_SECRET_MISSING_LINE } from '../core/seat';
-import { appWords } from '../core/app-words';
 import { isCoarsePointer, isHeldFinger } from '../core/pointer';
 
 /**
@@ -239,10 +238,11 @@ export function renderHeader(el: Element, opts: { hiddenNote?: boolean } = {}): 
     header.appendChild(readBtn);
   }
 
-  // Per-element save/sync indicator. Local-only world = always "saved"
-  // (synchronous disk write). Api-linked + local stamp > server stamp =
-  // pending push (autosave debounce will fire soon).
-  header.appendChild(buildSyncDot(el));
+  // How far this element has got to OnlyWorlds: local stamp > server stamp =
+  // pending push (autosave debounce will fire soon). A world that isn't there
+  // has no such sign: a grey disk that never changed read as a button to press.
+  const dot = buildSyncDot(el);
+  if (dot) header.appendChild(dot);
 
   // A view-only world offers no Delete: the store would refuse it after the
   // confirm.
@@ -428,6 +428,7 @@ function watchIssueDots(): void {
       // A failure that repeats moves only its round count: the same dot stays,
       // so focus, a hover and a press in progress survive the round.
       const next = buildSyncDot(el);
+      if (!next) { dot.remove(); continue; }
       if (next.dataset.state === dot.dataset.state && next.title === dot.title) continue;
       dot.replaceWith(next);
     }
@@ -437,14 +438,15 @@ function watchIssueDots(): void {
 /** The dot of a change in a world waiting on the World PIN: kept here, never "will push". */
 export const PIN_WAITS_DOT_TITLE = 'Kept here. Add your World PIN to save it to OnlyWorlds.';
 
-function buildSyncDot(el: Element): HTMLElement {
+/** Null in a world that isn't on OnlyWorlds. */
+function buildSyncDot(el: Element): HTMLElement | null {
   watchIssueDots();
   const activeId = getState().active?.worldId;
   const worldEntry = activeId
     ? getState().registry.worlds.find((w) => w.id === activeId)
     : undefined;
-  const isApi = worldEntry?.state === 'api-linked';
-  const issue = isApi && activeId && !isProposedHere(activeId, el.id) && !isKeptHere(activeId, el.id)
+  if (worldEntry?.state !== 'api-linked') return null;
+  const issue = activeId && !isProposedHere(activeId, el.id) && !isKeptHere(activeId, el.id)
     ? openIssueOf(activeId, el.id)
     : undefined;
   if (issue && activeId) {
@@ -468,39 +470,33 @@ function buildSyncDot(el: Element): HTMLElement {
   let icon: string;
   let title: string;
   let state: 'local' | 'synced' | 'dirty';
-  if (!isApi) {
-    icon = 'save';
-    title = filesWhereOf(worldEntry) === 'browser' ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('element.savedInside') : 'Saved in this browser') : 'Saved to folder';
+  // By instant; an unreadable stamp shows as changed (conv. 190, R3), and so does a copy with no record
+  // of what OnlyWorlds held (conv. 192).
+  const dirty = !el.server_updated_at || editedSinceBaseline(el);
+  if (activeId && isProposedHere(activeId, el.id)) {
+    // keel holds this edit as a proposal for the world's keeper (conv. 163).
+    icon = 'rate_review';
+    title = PROPOSAL_PENDING_TITLE;
+    state = 'dirty';
+  } else if (activeId && isKeptHere(activeId, el.id)) {
+    // Kept outside this key's view (conv. 151): it no longer syncs, edited or not.
+    icon = 'cloud_off';
+    title = 'Kept here: OnlyWorlds no longer shows this to you, so it no longer syncs';
     state = 'local';
+  } else if (dirty && waitsOnPin(worldEntry, getState().registry)) {
+    // Linked, and waiting on the World PIN (1.125.0): nothing pushes until it is given.
+    icon = 'save';
+    // A seat that lost its secret: kept here, in the seat's own words (no World PIN gives it back).
+    title = waitsOnWorldPin(worldEntry, getState().registry) ? PIN_WAITS_DOT_TITLE : `Kept here. ${SEAT_SECRET_MISSING_LINE}`;
+    state = 'local';
+  } else if (dirty) {
+    icon = 'cloud_upload';
+    title = 'Pending sync; autosave will push within a few seconds';
+    state = 'dirty';
   } else {
-    // By instant; an unreadable stamp shows as changed (conv. 190, R3), and so does a copy with no record
-    // of what OnlyWorlds held (conv. 192).
-    const dirty = !el.server_updated_at || editedSinceBaseline(el);
-    if (activeId && isProposedHere(activeId, el.id)) {
-      // keel holds this edit as a proposal for the world's keeper (conv. 163).
-      icon = 'rate_review';
-      title = PROPOSAL_PENDING_TITLE;
-      state = 'dirty';
-    } else if (activeId && isKeptHere(activeId, el.id)) {
-      // Kept outside this key's view (conv. 151): it no longer syncs, edited or not.
-      icon = 'cloud_off';
-      title = 'Kept here: OnlyWorlds no longer shows this to you, so it no longer syncs';
-      state = 'local';
-    } else if (dirty && waitsOnPin(worldEntry, getState().registry)) {
-      // Linked, and waiting on the World PIN (1.125.0): nothing pushes until it is given.
-      icon = 'save';
-      // A seat that lost its secret: kept here, in the seat's own words (no World PIN gives it back).
-      title = waitsOnWorldPin(worldEntry, getState().registry) ? PIN_WAITS_DOT_TITLE : `Kept here. ${SEAT_SECRET_MISSING_LINE}`;
-      state = 'local';
-    } else if (dirty) {
-      icon = 'cloud_upload';
-      title = 'Pending sync; autosave will push within a few seconds';
-      state = 'dirty';
-    } else {
-      icon = 'cloud_done';
-      title = 'Synced';
-      state = 'synced';
-    }
+    icon = 'cloud_done';
+    title = 'Synced';
+    state = 'synced';
   }
   dot.dataset.state = state;
   dot.title = title;

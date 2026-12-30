@@ -329,3 +329,12 @@ test('Recent says when on a phone, the first element\'s own words on a wide scre
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(time).toHaveText('your first element · click here to edit');
 });
+
+test('a page\'s header has no sign beside the bin in a world of this browser', async ({ page }) => {
+  await worldOfThree(page);
+  await makeNew(page, 'Joren Oske');
+  await expect(page.locator('.atlas-middle-header [data-action="delete-element"]')).toBeVisible();
+  await expect(page.locator('[data-role="element-sync-dot"]')).toHaveCount(0);
+  const [bar, bin] = [(await page.locator('.atlas-middle-header').first().boundingBox())!, (await page.locator('[data-action="delete-element"]').boundingBox())!];
+  expect(bar.x + bar.width - bin.x - bin.width).toBeLessThan(20);
+});

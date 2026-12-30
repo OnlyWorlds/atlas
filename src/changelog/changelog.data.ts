@@ -62,8 +62,14 @@ export const CHANGELOG: ChangelogRelease[] = [
     entries: [
       {
         id: 'saved-as-you-write',
-        title: 'A Description is saved while you write it',
-        body: 'On a new element\'s page the text is saved a moment after you stop typing, with the caret where you left it. The line beside the box says where it is: Saved in this browser, or Saved in its folder. A world on OnlyWorlds sends it on when you leave the box.',
+        title: 'What you write is saved as you go, and the page says where',
+        body: 'On a new element\'s page the text is saved a moment after you stop typing, with the caret where you left it. The line beside the box says where it is: Saved in this browser, or Saved in its folder. The writing room says the same beside its word count. A world on OnlyWorlds sends a Description on when you leave the box.',
+        tags: ['editor', 'writing'],
+      },
+      {
+        id: 'no-grey-disk',
+        title: 'The grey disk is gone from pages in worlds that are not on OnlyWorlds',
+        body: 'It looked like a save button that was switched off, and it never changed. A world on OnlyWorlds keeps its sign for what has been sent.',
         tags: ['editor'],
       },
       {

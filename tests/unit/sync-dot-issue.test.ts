@@ -7,7 +7,7 @@
  * within a few seconds" for as long as the failure repeated.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { patchSlice } from '../../src/core/state';
+import { getState, patchSlice } from '../../src/core/state';
 import { defaultRegistry } from '../../src/core/types';
 import type { Element, PerElementFailure, WorldRegistryEntry } from '../../src/core/types';
 import { renderHeader, notSyncingTitle } from '../../src/middle/element-detail-header';
@@ -52,6 +52,27 @@ afterEach(() => {
   patchSlice('active', null);
   patchSlice('registry', defaultRegistry());
   patchSlice('data', { elements: [] } as never);
+});
+
+describe('a world that isn\'t on OnlyWorlds', () => {
+  it('has no sign beside the bin, in a folder or in this browser, and a linked one keeps its own', () => {
+    for (const where of [undefined, 'browser']) {
+      openWorld('local-only', [el()]);
+      if (where) patchSlice('registry', { ...getState().registry, worlds: [{ ...getState().registry.worlds[0], where } as WorldRegistryEntry] });
+      mount(el());
+      expect(dot()).toBeNull();
+      const bin = document.querySelector('[data-action="delete-element"]')!;
+      expect(bin.previousElementSibling!.className).toBe('atlas-middle-spacer');
+      document.body.innerHTML = '';
+    }
+    openWorld('api-linked', [el()]);
+    mount(el());
+    expect(dot().dataset.state).toBe('dirty');
+    // Taken offline under a page that still stands: a round that ends takes the sign away.
+    openWorld('local-only', [el()]);
+    noteRoundIssues(WORLD, 'push', round([fail()]));
+    expect(dot()).toBeNull();
+  });
 });
 
 describe('the sync dot and a failed element', () => {
@@ -146,14 +167,6 @@ describe('the sync dot and a failed element', () => {
     mount(e);
     noteRoundIssues(WORLD, 'push', round([fail({ element_id: 'someone-else' })]));
     expect(dot().dataset.state).toBe('dirty');
-  });
-
-  it('a world not linked keeps its saved dot', () => {
-    const e = el();
-    openWorld('local-only', [e]);
-    noteRoundIssues(WORLD, 'push', round([fail()]));
-    mount(e);
-    expect(dot().dataset.state).toBe('local');
   });
 
   it('a failure that repeats keeps the same button, so focus survives the round', () => {
