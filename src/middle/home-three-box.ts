@@ -132,7 +132,7 @@ function personLink(el: Element, worldId: string, start: boolean): HTMLElement {
  * and whoever the story has another word for in that word. A line of its own, since each name is a press.
  */
 function buildWho(opener: Element, c: StrandContext, opts: StrandPanelOptions): HTMLElement | null {
-  const people = whoWasIn(opener, c.strand.character?.id ?? null, c.all, c.entry, c.kept);
+  const people = whoWasIn(opener, c.strand.character?.id ?? null, c.all, c.entry, c.kept, memory.whoAsked.has(opener.id));
   if (!people || people.length === 0) return null;
   const { worldId } = c;
   const shown = memory.whoNamed === worldId ? people : people.slice(0, WHO_NAMED);
@@ -140,12 +140,14 @@ function buildWho(opener: Element, c: StrandContext, opts: StrandPanelOptions): 
   const line = document.createElement('p');
   line.className = 'atlas-home-strand-who';
   line.setAttribute('data-role', 'strand-box-who');
-  const plain = shown.filter(w => w.role === 'in');
+  const plain = shown.filter(w => w.roles.length === 0);
   shown.forEach((w, i) => {
     // The first one starts the line, unless a word stands before it.
-    const name = personLink(w.el, worldId, w.role !== 'in');
-    if (w.role === 'in') line.append(i === 0 ? 'With ' : rest === 0 && i === plain.length - 1 ? ' and ' : ', ', name);
-    else line.append(...(i === 0 ? [] : [' \u00b7 ']), name, ` ${roleWords(w.role, 'narrative')}`);
+    const name = personLink(w.el, worldId, w.roles.length > 0);
+    if (w.roles.length === 0) line.append(i === 0 ? 'With ' : rest === 0 && i === plain.length - 1 ? ' and ' : ', ', name);
+    else line.append(...(i === 0 ? [] : [' \u00b7 ']), name, ` ${roleWords(w.roles, 'narrative')}`);
+    const hidden = hiddenRowWord(w.el, c.entry?.state);
+    if (hidden) name.insertAdjacentHTML('afterend', ` ${hidden}`);
   });
   if (rest > 0) line.append(' ', act(`+${rest} more`, 'who:more', () => {
     memory.whoNamed = worldId;

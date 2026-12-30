@@ -17,10 +17,10 @@ import type { Element, WorldMeta, WorldRegistryEntry } from '../core/types';
 import { getState, subscribe } from '../core/state';
 import { worldIsWholeHere } from '../core/world-copy';
 import { elementIndex, storedMark, strandBegun, strandMarkKey, strandView, type OwStrand, type StrandSlot } from '../core/strand';
-import { drawnForm, markUnseen, topOf, type OpenerKind, type ThreeSlot, type TieTicks } from '../core/strand-ties';
+import { drawnForm, markUnseen, topOf, type OpenerKind, type ThreeSlot } from '../core/strand-ties';
 import { isKeptHere, keptSetOf } from '../sync/sync-attach';
 import { EMPTY_VALUES, type CardValues } from '../core/strand-journey';
-import type { WhoTicks } from '../core/opener-card';
+import type { OwnedTicks, WhoTicks } from '../core/opener-card';
 import type { StrandDrawn } from '../ui/strand-write';
 import type { StrandPanelOptions } from './home-strand-acts';
 
@@ -120,11 +120,12 @@ export interface ThreeDraft {
   values: CardValues;
   /** Null until somebody chooses: the card then starts on the kind its box holds, else on a story. */
   kind: OpenerKind | null;
-  ticks: TieTicks;
+  /** The card's own lines as touched, each under the id of whom or what it is about. */
+  ticks: OwnedTicks;
   /** Who else was in it (the opener's card), as touched; outlives a change of its kind. */
   who: WhoTicks;
   pick: string | null;
-  pickTicks: TieTicks;
+  pickTicks: OwnedTicks;
   pickWho: WhoTicks;
 }
 
@@ -182,6 +183,8 @@ export const memory = {
   /** The world whose Characters are all listed on the opener's card, and the one whose are all named in its box. */
   whoAll: null as string | null,
   whoNamed: null as string | null,
+  /** The openers whose card or whose Character's card asked who was in them: their box says it whatever the world has grown to. */
+  whoAsked: new Set<string>(),
   /** The start open in a world whose strand is still empty; no entry: none is (`startOf`). */
   threeStart: new Map<string, ThreeSlot>(),
   /** What stands on top of a three, for this visit to Home. */
@@ -371,6 +374,7 @@ export function resetStrandMemoryForTests(): void {
   memory.openClosers.clear();
   memory.threeDrafts.clear();
   memory.threeStart.clear();
+  memory.whoAsked.clear();
   memory.second.clear();
   memory.threeTop = null;
   clearJourney();

@@ -8,7 +8,7 @@ import { setActiveStore } from '../../src/core/active-store';
 import { defaultRegistry, type Element, type WorldMeta, type WorldRegistryEntry } from '../../src/core/types';
 import { elementIndex, strandMarkKey, strandView } from '../../src/core/strand';
 import { tieChanges, tieViews, type OpenerKind, type ThreeIds, type ThreeSlot, type TieTicks } from '../../src/core/strand-ties';
-import { whoChanges, whoElse, type WhoTicks } from '../../src/core/opener-card';
+import { whoChanges, whoElse } from '../../src/core/opener-card';
 import { listChanged, nextFor, nextFromFive, pressThree, type ThreeOutcome } from '../../src/ui/strand-three-write';
 import { toastManager } from '../../src/ui/toast-manager';
 import * as guide from '../../src/ui/guide-note';
@@ -40,7 +40,7 @@ const mark = async () => (await store.readWorldMeta() as unknown as Record<strin
 const count = async () => (await store.listElements()).length;
 
 /** A press read from the state as a card reads it: `pick` an element, else one made with `name`. */
-interface Press { slot: ThreeSlot; type: 'narrative' | 'event' | 'character' | 'location'; name?: string; pick?: string; ticks?: TieTicks; who?: WhoTicks }
+interface Press { slot: ThreeSlot; type: 'narrative' | 'event' | 'character' | 'location'; name?: string; pick?: string; ticks?: TieTicks; /** Somebody else's tick as it was left. */ who?: Record<string, boolean> }
 function read(p: Press): () => Promise<ThreeOutcome> {
   const s = getState();
   const strand = strandView(s.active!.meta, s.data.elements);
@@ -52,8 +52,11 @@ function read(p: Press): () => Promise<ThreeOutcome> {
   ids[p.slot] = p.pick ?? null;
   const kind = (p.slot === 'opener' ? p.type : opener?.type ?? 'narrative') as OpenerKind;
   const byId = elementIndex(s.data.elements);
-  const who = p.who ? whoElse(byId.get(ids.character ?? ''), byId.get(p.pick ?? '') ?? null, kind, s.data.elements, s.registry.worlds[0], () => false) : null;
-  const changes = [...tieChanges(tieViews(p.slot, ids, kind, byId), p.ticks ?? {}), ...whoChanges(who, p.who ?? {})];
+  const who = p.who ? whoElse({
+    me: byId.get(ids.character ?? ''), picked: byId.get(p.pick ?? '') ?? null, kind, all: s.data.elements, entry: s.registry.worlds[0], kept: () => false,
+  }) : null;
+  const touched = Object.fromEntries(Object.entries(p.who ?? {}).map(([id, on]) => [id, { was: !on, on }]));
+  const changes = [...tieChanges(tieViews(p.slot, ids, kind, byId), p.ticks ?? {}), ...whoChanges(who, touched)];
   const key = strandMarkKey(s.active!.meta);
   return () => pressThree({
     worldId: W, mark: key, pick: p.pick, changes, next: nextFor(p.slot, p.type),

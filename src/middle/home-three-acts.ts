@@ -165,7 +165,7 @@ export interface ThreeRun {
   slot: ThreeSlot;
   /** Pressed on the slot's card: a write that landed clears its draft, a refusal keeps all of it. */
   card: boolean;
-  /** The names the press was read with, for the line that says which tie did not land; `who`: somebody else's in the opener, by id. */
+  /** The names the press was read with, for the line that says which tie did not land; `who`: somebody else's in the opener, by id, where the card asked. */
   names: ThreeNames;
   who?: ReadonlyMap<string, { start: string; mid: string }>;
   /** The focus after a write that landed, and after one that did not. */
@@ -200,6 +200,8 @@ export async function runThree(press: Omit<ThreePress, 'worldId' | 'mark'>, how:
   memory.said = lines.length > 0 ? { worldId: c.worldId, text: lines.join(' ') } : null;
   if (how.card) {
     if (result === 'wrote') {
+      const opener = made?.id ?? press.pick;
+      if (how.who && opener) memory.whoAsked.add(opener);
       clearThreeDraft(c.worldId, how.slot);
       closeStart(c.worldId);
       if (memory.forced?.worldId === c.worldId && memory.forced.slot === how.slot) memory.forced = null;

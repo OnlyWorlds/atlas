@@ -40,7 +40,7 @@ function draw(): void {
   host.appendChild(buildStrandPanel(W, { alone: false, redraw: draw }));
   settleStrandFocus(host, null);
 }
-const settle = async () => { for (let i = 0; i < 40; i++) await new Promise(r => setTimeout(r, 0)); };
+const settle = async () => { for (let i = 0; i < 16; i++) await new Promise(r => setTimeout(r, 0)); };
 const q = <T extends HTMLElement = HTMLElement>(sel: string): T | null => host.querySelector<T>(sel);
 const card = () => q<HTMLFormElement>('[data-role="strand-card"]')!;
 const group = () => q('[data-role="strand-who"]');
@@ -340,4 +340,151 @@ it('a name written right to left stands apart in a tick, in the offer and in the
   await store.updateElement(S, { characters: [I, B], narrator: null } as unknown as Partial<Element>);
   await open({ narrative: S, character: M, location: null });
   expect(q('[data-role="strand-box-who"]')!.textContent).toBe(`With ${apart('משה (הזקן)')} and Bram Tolley`);
+});
+
+describe('a tick, and what changes around it', () => {
+  const things = async (n: number, from = 1) => { for (let i = from; i < from + n; i++) await put('object', id(i), `Thing ${i}`); };
+  const lines = () => [...card().querySelectorAll<HTMLInputElement>('[data-ties="do"] input')].map(i => `${i.checked ? 'x' : '-'} ${i.closest('label')!.querySelector('.atlas-home-strand-way-words')!.textContent}`);
+  const tie = (key: string) => q<HTMLInputElement>(`[data-role="strand-card"] [data-tie="${key}"]`)!.click();
+  const redrawn = async () => { await refresh(); draw(); };
+
+  it('a world grown past twelve goes on asking, and the box of the story made there says who was in it', async () => {
+    await things(10);
+    await open();
+    tick(B);
+    typeName('The long night');
+    await things(5, 11);
+    await redrawn();
+    expect(asked()).toEqual(['x Bram Tolley']);
+    await submit();
+    expect((await named('The long night')).characters).toEqual([B]);
+    expect(q('[data-role="strand-box-who"]')!.textContent).toBe('With Bram Tolley');
+  });
+  it('at exactly twelve the story is the thirteenth, and its box says it; one whose card never asked does not', async () => {
+    await things(10);
+    await open();
+    tick(B);
+    typeName('The long night');
+    await submit();
+    expect(q('[data-role="strand-box-who"]')!.textContent).toBe('With Bram Tolley');
+    resetStrandTabForTests();
+    await redrawn();
+    expect(q('[data-role="strand-box-who"]')).toBeNull();
+  });
+  it('a larger world whose card was put away asks nothing on the next one', async () => {
+    await things(10);
+    await open();
+    tick(B);
+    await things(5, 11);
+    await redrawn();
+    q('[data-field="name"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(group()).toBeNull();
+  });
+  it('ticked and unticked, a colleague who puts them in since has it their way; and the other way round', async () => {
+    await put('character', I, 'Ilse Marrow');
+    await put('narrative', S, 'The ferry', { characters: [B] });
+    await open();
+    pick('The ferry');
+    tick(I); tick(I); tick(B); tick(B);
+    await store.updateElement(S, { characters: [I] } as Partial<Element>);
+    await redrawn();
+    expect(asked()).toEqual(['x Ilse Marrow', '- Bram Tolley']);
+    await submit();
+    expect((await named('The ferry')).characters).toEqual([I]);
+  });
+  it('a lead who gives up their place is asked about, and stays in it unless that is taken away', async () => {
+    await put('narrative', S, 'The ferry', { protagonist: B });
+    await open();
+    pick('The ferry');
+    expect(group()!.querySelector('p')!.textContent).toBe('Bram Tolley takes the lead.');
+    tie('lead');
+    expect(asked()).toEqual(['x Bram Tolley was in it.']);
+    expect(document.activeElement!.getAttribute('data-strand-key')).toBe('card:opener:tie-lead');
+    tie('lead');
+    expect(asked()).toEqual([]);
+    tie('lead');
+    await submit();
+    press('opener:confirm');
+    await settle();
+    expect(await named('The ferry')).toMatchObject({ protagonist: M, characters: [M, B] });
+    expect(q('[data-role="strand-box-who"]')!.textContent).toBe('With Bram Tolley');
+  });
+  it('another strand\'s Character: whoever was ticked keeps the tick, and nobody has another\'s', async () => {
+    await put('character', I, 'Ilse Marrow');
+    await open();
+    tie('lead');
+    tie('part');
+    tick(B);
+    expect(lines()).toEqual(['- Marit Oske takes the lead.', 'x Marit Oske plays a part.']);
+    await open({ character: B, location: null });
+    expect(lines()).toEqual(['- Bram Tolley takes the lead.', 'x Bram Tolley plays a part.']);
+    expect(asked()).toEqual(['- Ilse Marrow', 'x Marit Oske']);
+    typeName('The long night');
+    await submit();
+    const night = await named('The long night');
+    expect(night.protagonist).toBeUndefined();
+    expect([...night.characters as string[]].sort()).toEqual([M, B].sort());
+  });
+  it('an Enter still held presses nothing the focus has just come to', async () => {
+    await put('narrative', S, 'The ferry');
+    await open();
+    const held = (on: globalThis.Element): boolean => !on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }));
+    expect(held(q(`[data-who="${B}"]`)!)).toBe(true);
+    q<HTMLButtonElement>('[data-role="strand-have"] button')!.click();
+    expect(document.activeElement!.getAttribute('data-strand-key')).toBe('card:opener:use');
+    expect(held(document.activeElement!)).toBe(true);
+    press('card:opener:unpick');
+    expect(held(q('[data-field="text"]')!)).toBe(false);
+    await store.updateElement(S, { characters: [B] } as Partial<Element>);
+    await open({ narrative: S, character: M, location: null });
+    expect(held(q('[data-role="strand-box-who"] a')!)).toBe(true);
+  });
+  it('one unticked past the sixth stays in sight; every one again only on this visit to the world', async () => {
+    for (let i = 1; i <= 6; i++) await put('character', id(i), `P${i}`);
+    await put('narrative', S, 'The ferry', { characters: [B] });
+    await open();
+    pick('The ferry');
+    expect(asked()).toHaveLength(7);
+    tick(B);
+    draw();
+    expect(asked()![6]).toBe('- Bram Tolley');
+    press('card:opener:unpick');
+    expect(asked()).toHaveLength(6);
+    press('card:opener:who-more');
+    expect(asked()).toHaveLength(7);
+    await refresh(W2);
+    await redrawn();
+    expect(asked()).toHaveLength(6);
+  });
+  it('a story made and not named by the strand leaves no tick behind on the card under it', async () => {
+    await open();
+    const make = store.createElement.bind(store);
+    store.createElement = async (type, data) => {
+      const el = await make(type, data);
+      await store.writeWorldMeta({ x_strand: { character: M, location: null, x_more: 1 } } as unknown as Partial<WorldMeta>);
+      return el;
+    };
+    tick(B);
+    typeName('The long night');
+    await submit();
+    await redrawn();
+    press('card:opener:unpick');
+    expect(asked()).toEqual(['- Bram Tolley']);
+  });
+  it('somebody hidden is named in the box with the word for it, as in the other boxes', async () => {
+    await store.updateElement(B, { hidden: true } as unknown as Partial<Element>);
+    await put('narrative', S, 'The ferry', { characters: [B] });
+    await open({ narrative: S, character: M, location: null });
+    expect(q('[data-role="strand-box-who"]')!.textContent).toBe('With Bram Tolley Hidden');
+  });
+  it('the offered ones are a group with a name; the strand\'s own Event is not among them', async () => {
+    await put('narrative', S, 'The ferry');
+    await put('event', id(1), 'The flood');
+    await open({ event: id(1), character: M, location: null });
+    press('event:another');
+    const offer = q('[data-role="strand-have"]')!;
+    expect([...offer.querySelectorAll('button')].map(b => b.textContent)).toEqual(['The ferry']);
+    expect(offer.getAttribute('role')).toBe('group');
+    expect(document.getElementById(offer.getAttribute('aria-labelledby')!)!.textContent).toBe('Use one you have?');
+  });
 });
