@@ -165,8 +165,9 @@ export interface ThreeRun {
   slot: ThreeSlot;
   /** Pressed on the slot's card: a write that landed clears its draft, a refusal keeps all of it. */
   card: boolean;
-  /** The names the press was read with, for the line that says which tie did not land. */
+  /** The names the press was read with, for the line that says which tie did not land; `who`: somebody else's in the opener, by id. */
   names: ThreeNames;
+  who?: ReadonlyMap<string, { start: string; mid: string }>;
   /** The focus after a write that landed, and after one that did not. */
   then: string;
   back: string;
@@ -193,7 +194,7 @@ export async function runThree(press: Omit<ThreePress, 'worldId' | 'mark'>, how:
   if (result === 'refused' && missed.length === 0) lines.push(...(made ? [STRAND_MOVED] : press.make ? [STRAND_MOVED_UNSAVED, TYPED_KEPT] : [STRAND_MOVED_UNSAVED]));
   if (made && result !== 'wrote') lines.push(`${nameIn(made, true)} was made and stays in the world.`);
   // A tick that did not land and an untick that did not are two things: the second still stands in the world.
-  const words = (set: boolean): string => missed.filter(m => m.set === set).map(m => tieLine(m.key, how.names)).join(' ');
+  const words = (set: boolean): string => missed.filter(m => m.set === set).map(m => tieLine(m.key, m.who ? { character: how.who?.get(m.who) } : how.names)).join(' ');
   if (words(true)) lines.push(`Not saved: ${words(true)}`);
   if (words(false)) lines.push(`Not taken away: ${words(false)}`);
   memory.said = lines.length > 0 ? { worldId: c.worldId, text: lines.join(' ') } : null;
@@ -210,7 +211,8 @@ export async function runThree(press: Omit<ThreePress, 'worldId' | 'mark'>, how:
     if (result !== 'wrote' && made) {
       // Made and not named by the strand: the card comes back with it picked and the ticks as they were, so
       // nothing chosen is lost and a second press makes no twin.
-      keepThreeDraft(c.worldId, how.slot, { values: EMPTY_VALUES, ticks: {}, pick: made.id, pickTicks: threeDraftOf(c.worldId, how.slot).ticks });
+      // Who else was in it stands in the story already.
+      keepThreeDraft(c.worldId, how.slot, { values: EMPTY_VALUES, ticks: {}, who: {}, pick: made.id, pickTicks: threeDraftOf(c.worldId, how.slot).ticks, pickWho: {} });
     }
   }
   memory.askFocus = { worldId: c.worldId, key: result === 'wrote' ? how.then : made ? `card:${how.slot}:use` : how.back };

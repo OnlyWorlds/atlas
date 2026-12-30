@@ -75,6 +75,12 @@ describe('what a tick writes', () => {
 });
 
 describe('a picked story', () => {
+  it('somebody else\'s, in a world one only contributes to, asks nothing: no tick there could be written', () => {
+    const contributor = { id: 'w', name: 'W', state: 'api-linked', api: { member_role: 'contributor', membership: 'me' } } as unknown as WorldRegistryEntry;
+    const asked = (by: string) => whoElse(marit, story({ created_by: by }), 'narrative', people, contributor, none);
+    expect(asked('somebody')).toBeNull();
+    expect(asked('me')).not.toBeNull();
+  });
   it('starts with its own people ticked, and an untick takes one out', () => {
     const picked = story({ characters: [marit.id, bram.id] });
     expect(ask(people, picked)!.ticks.map(t => [t.el.name, whoTicked(t, {})])).toEqual([['Joren Oske', false], ['Ilse Marrow', false], ['Bram Tolley', true]]);

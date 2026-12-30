@@ -20,6 +20,7 @@ import { elementIndex, storedMark, strandBegun, strandMarkKey, strandView, type 
 import { drawnForm, markUnseen, topOf, type OpenerKind, type ThreeSlot, type TieTicks } from '../core/strand-ties';
 import { isKeptHere, keptSetOf } from '../sync/sync-attach';
 import { EMPTY_VALUES, type CardValues } from '../core/strand-journey';
+import type { WhoTicks } from '../core/opener-card';
 import type { StrandDrawn } from '../ui/strand-write';
 import type { StrandPanelOptions } from './home-strand-acts';
 
@@ -120,8 +121,11 @@ export interface ThreeDraft {
   /** Null until somebody chooses: the card then starts on the kind its box holds, else on a story. */
   kind: OpenerKind | null;
   ticks: TieTicks;
+  /** Who else was in it (the opener's card), as touched; outlives a change of its kind. */
+  who: WhoTicks;
   pick: string | null;
   pickTicks: TieTicks;
+  pickWho: WhoTicks;
 }
 
 /** A three's promise waiting for its second press: what it says, and the write as the first press read it. */
@@ -175,6 +179,8 @@ export const memory = {
   second: new Map<string, SecondDraft>(),
   /** The world whose other Characters are all listed in the Character's box. */
   peopleAll: null as string | null,
+  /** The world whose Characters are all listed on the opener's card. */
+  whoAll: null as string | null,
   /** The start open in a world whose strand is still empty; no entry: none is (`startOf`). */
   threeStart: new Map<string, ThreeSlot>(),
   /** What stands on top of a three, for this visit to Home. */
@@ -232,7 +238,7 @@ export function dropEditDraftsNotOn(worldId: string, slot: StrandSlot, id: strin
 
 // ---- A three's cards ----
 
-const EMPTY_DRAFT: ThreeDraft = { values: EMPTY_VALUES, kind: null, ticks: {}, pick: null, pickTicks: {} };
+const EMPTY_DRAFT: ThreeDraft = { values: EMPTY_VALUES, kind: null, ticks: {}, who: {}, pick: null, pickTicks: {}, pickWho: {} };
 
 export function threeDraftOf(worldId: string, slot: ThreeSlot): ThreeDraft {
   return memory.threeDrafts.get(draftKey(worldId, slot)) ?? EMPTY_DRAFT;
@@ -347,6 +353,7 @@ export function clearJourney(): void {
   memory.tiesOpen = null;
   memory.ask = null;
   memory.peopleAll = null;
+  memory.whoAll = null;
 }
 
 // A world switch anywhere in the app (the sidebar, a room's link) clears the journey's memory, not only

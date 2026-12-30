@@ -9,6 +9,7 @@ import type { Element, WorldRegistryEntry } from './types';
 import { linkIdOf } from './guide';
 import { isHiddenMark } from './hidden-mark';
 import { linkIdsOf } from './link-ids';
+import { mayChange } from './may-change';
 import { otherWordsLine, tieViews, tieWords, type OpenerKind, type TieView } from './strand-ties';
 import { othersOf, tiesOfPerson } from './tie-line';
 
@@ -54,11 +55,11 @@ export interface WhoElse {
  * Whom the card asks about beside the strand's Character: whoever is tied to them first, then the last touched.
  * `picked`: the story or Event chosen from the world, whose own people start ticked; null for one being made.
  * Null for nobody to ask about: a larger world, no Character yet, or no other in it. Who is hidden or waits for
- * review is not offered.
+ * review is not offered, and nobody is where this person may not change the picked one.
  */
 export function whoElse(me: Element | undefined, picked: Element | null, kind: OpenerKind, all: readonly Element[], entry: WorldRegistryEntry | undefined, kept: Kept): WhoElse | null {
   const others = me ? othersOf(me, all, entry, kept)?.filter(e => !isHiddenMark(e)) : null;
-  if (!me || !others || others.length === 0) return null;
+  if (!me || !others || others.length === 0 || (picked && !mayChange(entry, picked))) return null;
   const tied = new Set(tiesOfPerson(all, me.id).flatMap(t => [t.a, t.b]));
   const byId = new Map(all.map(e => [e.id, e] as const));
   const out: WhoElse = { ticks: [], said: [] };
