@@ -141,6 +141,20 @@ export interface ThreeAsk {
   go: (c: StrandContext, opts: StrandPanelOptions) => void;
 }
 
+/** The card for another Character (`home-three-second.ts`): whether it stands, and what is typed in it. */
+export interface SecondDraft {
+  open: boolean;
+  name: string;
+  text: string;
+  word: string;
+  /** Whose the word is; null until somebody chooses: the box's own Character. */
+  other: string | null;
+  /** Made by a press whose word did not land; `seen` once the list held them. */
+  made: { id: string; name: string; seen: boolean } | null;
+  /** What came of the last press, until something is typed. */
+  said: string;
+}
+
 export const memory = {
   tabs: new Map<string, HomeTab>(),
   /** A control to focus after the next draw (a tab press, a write). */
@@ -155,6 +169,10 @@ export const memory = {
   forced: null as { worldId: string; slot: AnySlot } | null,
   /** A three's cards, by world and slot. Kept across a world switch: nothing chosen or typed is lost by one. */
   threeDrafts: new Map<string, ThreeDraft>(),
+  /** The card for another Character, by world, kept as a three's are. */
+  second: new Map<string, SecondDraft>(),
+  /** The world whose other Characters are all listed in the Character's box. */
+  peopleAll: null as string | null,
   /** The start chosen in a world whose strand is still empty. */
   threeStart: new Map<string, ThreeSlot>(),
   /** What stands on top of a three, for this visit to Home. */
@@ -226,6 +244,25 @@ export function clearThreeDraft(worldId: string, slot: ThreeSlot): void {
   memory.threeDrafts.delete(draftKey(worldId, slot));
 }
 
+const EMPTY_SECOND: SecondDraft = { open: false, name: '', text: '', word: '', other: null, made: null, said: '' };
+
+export const secondOf = (worldId: string): SecondDraft => memory.second.get(worldId) ?? EMPTY_SECOND;
+
+export function keepSecond(worldId: string, patch: Partial<SecondDraft>): SecondDraft {
+  const next = { ...secondOf(worldId), ...patch };
+  memory.second.set(worldId, next);
+  return next;
+}
+
+export function clearSecond(worldId: string): void {
+  memory.second.delete(worldId);
+}
+
+/** Another card is asked for: this one is put away with what it holds, so one thing is asked at a time. */
+export function putSecondAway(worldId: string): void {
+  if (secondOf(worldId).open) keepSecond(worldId, { open: false });
+}
+
 /**
  * Start with another of the three: the name and the text come along, the rest waits on its own card. A card
  * that holds a name or a text of its own keeps it, and what would have come along stays where it was typed.
@@ -263,6 +300,7 @@ export function skip(worldId: string, slot: AnySlot): void {
 
 /** Ask a slot now, out of order if need be: it is un-skipped and drawn as its card. */
 export function askSlot(worldId: string, slot: AnySlot): void {
+  putSecondAway(worldId);
   memory.skips.get(worldId)?.delete(slot);
   memory.forced = { worldId, slot };
 }
@@ -299,6 +337,7 @@ export function clearJourney(): void {
   memory.another = null;
   memory.tiesOpen = null;
   memory.ask = null;
+  memory.peopleAll = null;
 }
 
 // A world switch anywhere in the app (the sidebar, a room's link) clears the journey's memory, not only
@@ -314,6 +353,7 @@ export function resetStrandMemoryForTests(): void {
   memory.openClosers.clear();
   memory.threeDrafts.clear();
   memory.threeStart.clear();
+  memory.second.clear();
   memory.threeTop = null;
   clearJourney();
   lastWorld = null;

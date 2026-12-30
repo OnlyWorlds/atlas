@@ -1,0 +1,259 @@
+/**
+ * Another Character from Home (Atlas 1.151.0). Whoever begins a world with a Character often has the next one in mind
+ * already, while the strand asks for a story and a Location: at the foot of the Character's box in a strand of
+ * three, in a small world (`othersOf`), stand the other Characters, a line each (`core/second-person.ts`), and a
+ * press that opens a card for one more, right under the box.
+ *
+ *   The card asks a name, who they are to the box's Character or another one here (`tie-line-parts.ts`, the same line
+ *   as on a Character's page) and a text. While it stands the card the strand asks for is put away, with what was
+ *   typed in it. Nothing here reads or writes the strand's mark.
+ *   What was typed is kept by world (`SecondDraft`) through Cancel, Escape, a redraw, another room and another world,
+ *   until it is made. Made with its word not saved, the card stays for the word alone (`ui/second-person-write.ts`).
+ *   With Home left meanwhile, what did not land is said where the person is now.
+ */
+import type { Element } from '../core/types';
+import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../core/constants';
+import { inText } from '../core/bidi';
+import { escapeText } from '../core/dom-utils';
+import { openElementTarget } from '../core/element-room';
+import { escapeOwned, markEscapeOwned } from '../core/escape-mark';
+import { hiddenRowWord } from '../core/hidden-mark';
+import { mayAdd } from '../core/may-change';
+import { lineWhole, peopleLines, PEOPLE_SHOWN } from '../core/second-person';
+import { getState } from '../core/state';
+import { nameIn, THREE_TEXT } from '../core/strand-ties';
+import { othersOf, wordSentence } from '../core/tie-line';
+import { tidyWord } from '../core/tie-word';
+import { makeSecond, type SecondOutcome } from '../ui/second-person-write';
+import { TYPED_KEPT } from '../ui/strand-write';
+import { toastManager } from '../ui/toast-manager';
+import { act, holdActs, quietPanel, redrawAfter, type StrandPanelOptions } from './home-strand-acts';
+import { field, holdWhileFocused, textInput } from './home-strand-card';
+import { clearSecond, flightKey, flying, keepSecond, memory, secondOf, strandContext, type StrandContext } from './home-strand-model';
+import { buildTieLine } from './tie-line-parts';
+
+const boxed = (c: StrandContext): Element | undefined => c.byId.get(c.strand.character?.id ?? '');
+const others = (c: StrandContext): Element[] | null => { const me = boxed(c); return me ? othersOf(me, c.all, c.entry, c.kept) : null; };
+
+/** Does the card stand? A world that grew past a small one under it leaves it there while it holds something. */
+export function secondStands(c: StrandContext): boolean {
+  const d = secondOf(c.worldId);
+  const me = boxed(c);
+  if (!d.open || !me || d.made?.id === me.id || !mayAdd(c.entry)) return false;
+  return others(c) !== null || d.made !== null || `${d.name}${d.text}${d.word}`.trim() !== '';
+}
+
+/** The foot of the Character's box: the others, and the press that begins one more; null where none is offered. */
+export function buildSecondFoot(c: StrandContext, opts: StrandPanelOptions): HTMLElement | null {
+  const me = boxed(c);
+  const people = others(c);
+  if (!me || !people) return null;
+  const { worldId } = c;
+  const foot = document.createElement('div');
+  foot.className = 'atlas-home-strand-people';
+  foot.setAttribute('data-role', 'strand-people');
+  const lines = peopleLines(me, people, [...c.byId.values()]);
+  const shown = memory.peopleAll === worldId ? lines : lines.slice(0, PEOPLE_SHOWN);
+  if (shown.length > 0) {
+    const list = document.createElement('ul');
+    list.setAttribute('aria-label', 'Other Characters');
+    list.append(...shown.map(l => {
+      const el = c.byId.get(l.id)!;
+      const li = document.createElement('li');
+      li.title = lineWhole(l);
+      const name = document.createElement('button');
+      name.type = 'button';
+      name.className = 'atlas-btn-link atlas-home-strand-person';
+      name.setAttribute('role', 'link');
+      name.setAttribute('data-strand-key', `second:open:${l.id}`);
+      name.textContent = l.name;
+      name.addEventListener('click', () => openElementTarget(el, worldId));
+      const words = document.createElement('span');
+      words.append(l.before, name, l.after);
+      li.appendChild(words);
+      const hidden = hiddenRowWord(el, c.entry?.state);
+      if (hidden) li.insertAdjacentHTML('beforeend', hidden);
+      return li;
+    }));
+    foot.appendChild(list);
+  }
+  const more = lines.length - shown.length;
+  if (more > 0) foot.appendChild(act(`+${more} more`, 'second:more', () => {
+    memory.peopleAll = worldId;
+    memory.askFocus = { worldId, key: `second:open:${lines[PEOPLE_SHOWN].id}` };
+    opts.redraw();
+  }, 'atlas-btn-link atlas-home-strand-quiet'));
+  if (!secondStands(c)) {
+    const add = act('Add another Character', 'second:begin', () => {
+      memory.said = null;
+      if (secondOf(worldId).made?.id === me.id) clearSecond(worldId);
+      keepSecond(worldId, { open: true });
+      memory.askFocus = { worldId, key: secondOf(worldId).made ? 'second:word' : 'second:name' };
+      opts.redraw();
+    });
+    add.insertAdjacentHTML('afterbegin', '<span class="material-symbols-outlined" aria-hidden="true">add</span>');
+    foot.appendChild(add);
+  }
+  return foot;
+}
+
+/** The card, drawn under the box while it stands (`secondStands`). */
+export function buildSecondCard(c: StrandContext, opts: StrandPanelOptions, level: 2 | 3): HTMLElement {
+  const { worldId } = c;
+  const me = boxed(c)!;
+  let d = secondOf(worldId);
+  if (d.made && c.byId.has(d.made.id)) d = keepSecond(worldId, { made: { ...d.made, seen: true } });
+  // It was here and is not any more: nobody is asked who they are, and they can be made again.
+  else if (d.made?.seen) d = keepSecond(worldId, { made: null, said: GONE(d.made.name) });
+  const { made } = d;
+  const madeNow = made ? c.byId.get(made.id) : undefined;
+  const listed = others(c);
+  const chosen = d.other === null ? undefined : c.byId.get(d.other);
+  const people = [me, ...(listed ?? (chosen && chosen !== me ? [chosen] : []))].filter(e => e.id !== made?.id);
+  let other = people.find(e => e.id === d.other) ?? me;
+  if (d.other !== null && other.id !== d.other) {
+    // Whose it was is gone from the world: the word stays, and whose it is now is said.
+    d = keepSecond(worldId, { other: null, ...(d.word.trim() ? { said: `That Character is not in this world any more, so the line now names ${nameIn(other)}.` } : {}) });
+  }
+
+  const form = document.createElement('form');
+  form.className = 'atlas-home-strand-card is-second';
+  form.noValidate = true;
+  form.setAttribute('data-role', 'strand-card');
+  form.setAttribute('data-mode', 'second');
+  form.style.setProperty('--type-color', ELEMENT_TYPE_COLORS.character);
+  const h = document.createElement(level === 2 ? 'h2' : 'h3');
+  h.className = 'atlas-home-strand-card-title';
+  h.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">${escapeText(ELEMENT_ICONS.character)}</span><span></span>`;
+  form.appendChild(h);
+  const letGo = holdWhileFocused(form, worldId);
+
+  const note = document.createElement('p');
+  note.className = 'atlas-home-strand-card-note';
+  note.setAttribute('role', 'status');
+  note.setAttribute('data-role', 'strand-card-note');
+  note.textContent = d.said;
+  const keep = (patch: Parameters<typeof keepSecond>[1]): void => {
+    keepSecond(worldId, { ...patch, said: '' });
+    note.textContent = '';
+  };
+
+  const tie = buildTieLine({
+    key: 'second',
+    typed: word => keep({ word }),
+    chose: id => { keep({ other: id }); other = people.find(e => e.id === id) ?? me; paint(); },
+    enter: () => submit(),
+  });
+  const paint = (): void => {
+    const name = secondOf(worldId).name.trim();
+    tie.drawWho(name ? inText(name) : 'the new Character', people, other);
+    h.querySelector('span:last-child')!.textContent = made
+      ? `${madeNow ? nameIn(madeNow, true) : inText(made.name)} is in your world. Who they are to ${nameIn(other)} is not saved yet.` : 'Create another Character.';
+  };
+  paint();
+  tie.box.value = d.word;
+  tie.fit();
+  // Where the style can't make the box as tall as its words, it is measured once it stands on the page.
+  queueMicrotask(tie.fit);
+
+  const name = textInput('second:name', 'name', d.name);
+  if (made) form.append(tie.line, tie.full);
+  else {
+    name.required = true;
+    name.setAttribute('aria-required', 'true');
+    name.addEventListener('input', () => { keep({ name: name.value }); paint(); });
+    const text = document.createElement('textarea');
+    text.className = 'atlas-input atlas-home-strand-text';
+    text.rows = 3;
+    text.value = d.text;
+    text.setAttribute('data-field', 'text');
+    text.setAttribute('data-strand-key', 'second:text');
+    text.addEventListener('input', () => keep({ text: text.value }));
+    form.append(field('Name', name), tie.line, tie.full, field(THREE_TEXT.character, text));
+  }
+  form.appendChild(note);
+
+  const close = (): void => {
+    letGo();
+    // The one made stays in the world, and with it closed nobody is asked about them again.
+    if (secondOf(worldId).made) clearSecond(worldId);
+    else keepSecond(worldId, { open: false, said: '' });
+    memory.askFocus = { worldId, key: others(c) ? 'second:begin' : 'character:open' };
+    opts.redraw();
+  };
+  const go = document.createElement('button');
+  go.type = 'submit';
+  go.className = 'atlas-btn-primary atlas-home-strand-act';
+  go.setAttribute('data-act', 'second-make');
+  go.setAttribute('data-strand-key', 'second:make');
+  go.textContent = made ? 'Save' : 'Create';
+  const acts = document.createElement('div');
+  acts.className = 'atlas-home-strand-card-acts';
+  acts.append(go, act(made ? 'Close' : 'Cancel', 'second:cancel', close));
+  form.appendChild(acts);
+
+  function submit(): void {
+    if (flying(worldId)) return;
+    const now = secondOf(worldId);
+    if (now.made && tidyWord(now.word) === '') { close(); return; }
+    if (!now.made && !now.name.trim()) { note.textContent = 'Type a name first'; name.focus(); return; }
+    void run(c, other, opts);
+  }
+  form.addEventListener('submit', e => { e.preventDefault(); submit(); });
+  form.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || e.isComposing || escapeOwned(e) || flying(worldId)) return;
+    e.preventDefault();
+    markEscapeOwned(e);
+    close();
+  });
+  if (flying(worldId)) holdActs(form);
+  return form;
+}
+
+const GONE = (name: string): string => `${inText(name)} is not in this world any more. Create makes a new one.`;
+
+/** Write what the card holds, and say what came of it. */
+async function run(c: StrandContext, other: Element, opts: StrandPanelOptions): Promise<void> {
+  const { worldId } = c;
+  const d = secondOf(worldId);
+  const name = d.made?.name ?? d.name.trim();
+  const word = tidyWord(d.word);
+  const key = flightKey(worldId, 'character');
+  memory.inFlight.add(key);
+  memory.said = null;
+  keepSecond(worldId, { said: '' });
+  if (!memory.tabs.has(worldId)) memory.tabs.set(worldId, 'strand');
+  quietPanel();
+  const redraw = redrawAfter(opts.redraw);
+  let out: SecondOutcome = { result: 'not', words: null };
+  try {
+    out = await makeSecond({ worldId, name, text: d.text, other: other.id, word, made: d.made?.id });
+  } catch (err) {
+    console.error('[home] another Character failed:', err);
+  } finally {
+    memory.inFlight.delete(key);
+  }
+  const here = getState().active?.worldId === worldId;
+  if (out.result === 'wrote') {
+    clearSecond(worldId);
+    const id = out.id;
+    const now = here ? strandContext(worldId) : null;
+    const at = now ? (others(now) ?? []).findIndex(e => e.id === id) : -1;
+    if (at >= PEOPLE_SHOWN) memory.peopleAll = worldId;
+    // A world grown past a small one lists nobody: then the panel's line says it.
+    if (here && at < 0) memory.said = { worldId, text: `${inText(name)} is in your world now.` };
+    if (here) memory.askFocus = { worldId, key: at < 0 ? 'character:open' : `second:open:${id}` };
+  } else {
+    if (out.result === 'half') keepSecond(worldId, { made: { id: out.id, name, seen: d.made?.seen ?? false }, said: out.words === null ? '' : `Not saved: ${out.words}` });
+    else if (out.result === 'gone') keepSecond(worldId, { made: null, said: GONE(name) });
+    else keepSecond(worldId, { said: out.words === null ? `Nothing was created. ${TYPED_KEPT}` : `Nothing was created: ${out.words}` });
+    if (here) memory.askFocus = { worldId, key: out.result === 'half' || (out.result === 'not' && out.words !== null && word !== '') ? 'second:word' : 'second:name' };
+  }
+  redraw();
+  if (out.result === 'wrote' || (here && document.querySelector('[data-role="strand-card"][data-mode="second"]'))) return;
+  // Home was left, and the card with it: said where the person is now. What was typed waits on the card.
+  const sentence = wordSentence({ type: 'character', name } as unknown as Element, other, word);
+  if (out.result === 'half') toastManager.show(`${inText(name)} is in the world. Not saved: ${sentence}.`, 'info', 20000);
+  else if (out.result === 'gone') toastManager.show(`Not saved: ${sentence}. ${inText(name)} is not in that world any more.`, 'info', 20000);
+  else if (out.words !== null) toastManager.show(`${inText(name)} was not created: ${out.words}`, 'info', 20000);
+}

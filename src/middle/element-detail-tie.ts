@@ -1,7 +1,7 @@
 /**
  * The line that says who a new Character is to another, drawn (Atlas 1.150.0): "is Marit Oske's [ brother ]",
  * under the ticks of a short page (`element-detail-short.ts`). Its rules are `core/tie-line.ts`, its writes
- * `ui/tie-write.ts`.
+ * `ui/tie-write.ts`, and the line itself `tie-line-parts.ts`, which Home's card for another Character draws too.
  *
  *   Whoever types has said it: the word is written on Enter, or when the line is left; left empty it writes
  *   nothing. Going from the word to whose it is does not leave the line, and neither does another window beside
@@ -16,17 +16,16 @@ import type { Element } from '../core/types';
 import { getState } from '../core/state';
 import { markEscapeOwned } from '../core/escape-mark';
 import { onLeaveWorld } from '../core/leave-flush';
-import { possessive } from '../core/possessive';
 import { elementHash, navigate } from '../core/router';
 import { nameIn } from '../core/strand-ties';
 import { tiePeople, tieReads, tiesOfPerson, tieOf, waitingTie, wordSentence } from '../core/tie-line';
-import { isSentence, tidyWord, WORD_MOST } from '../core/tie-word';
-import { nameOrUnnamed } from '../core/type-words';
+import { isSentence, tidyWord } from '../core/tie-word';
 import { isKeptHere } from '../sync/sync-attach';
 import { afterPress } from '../ui/press';
 import { takeTieAway, writeTie, type TieOutcome } from '../ui/tie-write';
 import { toastManager } from '../ui/toast-manager';
 import { act } from './home-strand-acts';
+import { buildTieLine } from './tie-line-parts';
 
 /** What one opening of the page remembers of its line. */
 export interface TieVisit {
@@ -199,63 +198,17 @@ export function buildTie(t: TieVisit): HTMLElement {
   root.dataset.role = 'tie';
   const held = document.createElement('div');
   held.className = 'atlas-tie-held';
-  const line = document.createElement('div');
-  line.className = 'atlas-tie-line';
-  const who = document.createElement('span');
-  who.className = 'atlas-tie-who';
-  const box = document.createElement('textarea');
-  box.rows = 1;
-  box.className = 'atlas-input atlas-tie-word';
-  box.maxLength = WORD_MOST;
-  box.placeholder = 'brother, debtor, old friend…';
-  box.autocomplete = 'off';
-  box.enterKeyHint = 'done';
-  box.dir = 'auto';
-  box.setAttribute(KEY, 'tie:word');
-  line.append(who, box);
+  const { line, who, box, full, drawWho, fit } = buildTieLine({
+    key: 'tie',
+    typed: text => { t.text = text; if (t.said) { t.said = ''; said.textContent = ''; } },
+    chose: id => { t.other = id; t.said = ''; paint(); },
+    enter: () => commit(t, 'asked'),
+    toList: () => toList(),
+  });
   const said = document.createElement('p');
   said.className = 'atlas-home-strand-card-note';
   said.setAttribute('role', 'status');
-  const full = document.createElement('p');
-  full.className = 'atlas-home-strand-card-note';
-  full.dataset.role = 'tie-full';
-  full.setAttribute('role', 'status');
   root.append(held, line, said, full);
-
-  let whoDrawn = '';
-  const drawWho = (byId: ReadonlyMap<string, Element>, me: Element, people: readonly Element[]): void => {
-    const other = byId.get(t.other)!;
-    const name = nameIn(other);
-    box.setAttribute('aria-label', `Who ${nameIn(me)} is to ${name}`);
-    const now = JSON.stringify(people.map(p => [p.id, nameIn(p)]).concat([[t.other]]));
-    if (now === whoDrawn) return;
-    whoDrawn = now;
-    const strong = document.createElement('strong');
-    if (people.length === 1) {
-      strong.textContent = name;
-      who.replaceChildren('is ', strong, possessive(name).slice(name.length));
-      return;
-    }
-    // Drawn again on a choice, for the letter after the name; the list itself keeps its node, and the focus.
-    const had = who.querySelector('select');
-    const list = had ?? document.createElement('select');
-    if (!had) {
-      list.className = 'atlas-select atlas-tie-list';
-      list.setAttribute('aria-label', 'Whose');
-      list.setAttribute(KEY, 'tie:who');
-      list.addEventListener('pointerdown', toList);
-      list.addEventListener('change', () => { t.other = list.value; t.said = ''; paint(); });
-      who.replaceChildren('is ', list, document.createElement('span'));
-    }
-    list.replaceChildren(...people.map(p => {
-      const o = document.createElement('option');
-      o.value = p.id;
-      o.textContent = nameOrUnnamed(p, { start: true });
-      return o;
-    }));
-    list.value = t.other;
-    who.lastElementChild!.textContent = possessive(name).slice(name.length);
-  };
 
   let heldDrawn = '';
   const drawHeld = (byId: ReadonlyMap<string, Element>): void => {
@@ -352,7 +305,7 @@ export function buildTie(t: TieVisit): HTMLElement {
     }
     line.hidden = people.length === 0;
     if (people.length > 0) {
-      drawWho(byId, me, people);
+      drawWho(nameIn(me), people, byId.get(t.other)!);
     }
     drawHeld(byId);
     if (box.value !== t.text) box.value = t.text;
@@ -381,39 +334,6 @@ export function buildTie(t: TieVisit): HTMLElement {
     // Another window took the focus and gives it back here: the line is still in sight, and nobody has left it.
     if (line.contains(document.activeElement)) return;
     commit(t, 'left');
-  });
-  /** As tall as what is typed, up to the lines its style lets it take; and at its end, said. */
-  function fit(): void {
-    full.textContent = box.value.length >= WORD_MOST ? "That's as long as it can be here. There's room for the rest on its own page." : '';
-    if (typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content')) return;
-    box.style.height = 'auto';
-    if (box.scrollHeight > 0) box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`;
-  }
-  box.addEventListener('input', () => {
-    // One line of words, however they came in (a drop, a phone's own Enter): a break is a space.
-    if (/[\r\n]/.test(box.value)) { const at = box.selectionStart; box.value = box.value.replace(/\r?\n|\r/g, ' '); box.setSelectionRange(at, at); }
-    t.text = box.value;
-    fit();
-    if (t.said) { t.said = ''; said.textContent = ''; }
-  });
-  // A phone's keyboard may say no key for its Enter, only what it is about to do.
-  box.addEventListener('beforeinput', e => {
-    if (e.inputType !== 'insertLineBreak' && e.inputType !== 'insertParagraph') return;
-    e.preventDefault();
-    if (!e.isComposing) commit(t, 'asked');
-  });
-  box.addEventListener('paste', e => {
-    const text = e.clipboardData?.getData('text') ?? '';
-    if (!/[\r\n]/.test(text) || box.readOnly) return;
-    // A line break is a space here.
-    e.preventDefault();
-    const [from, to] = [box.selectionStart, box.selectionEnd];
-    box.setRangeText(text.replace(/\s+/g, ' ').slice(0, Math.max(0, WORD_MOST - box.value.length + to - from)), from, to, 'end');
-    box.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  box.addEventListener('keydown', e => {
-    if (e.isComposing) return;
-    if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) commit(t, 'asked'); }
   });
   // From the box and from the list beside it: what is typed goes, and a line in hand stands as it was, the box empty or not.
   line.addEventListener('keydown', e => {

@@ -19465,6 +19465,15 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-strand-ties-press > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .atlas-home-strand-ties-press > .material-symbols-outlined { flex: 0 0 auto; font-size: 18px; }
 .atlas-home-strand-ties-list { display: grid; gap: 8px; width: 100%; }
+/* The other Characters of a small world, at the foot of the Character's box, and the press for one more (1.151.0). */
+.atlas-home-strand-people { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; margin-top: 2px; padding-top: 8px; border-top: 1px solid var(--atlas-divider-strong); }
+.atlas-home-strand-people > ul { display: grid; gap: 4px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.atlas-home-strand-people li { position: relative; display: flex; align-items: baseline; gap: 8px; min-width: 0; color: var(--atlas-text-soft); font-size: 0.9rem; line-height: 1.45; }
+.atlas-home-strand-people li > span:first-child { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.atlas-home-strand-people .atlas-home-strand-person { display: inline; color: var(--atlas-text); font-size: inherit; font-weight: 600; text-align: start; overflow-wrap: anywhere; }
+.atlas-home-strand-people > .atlas-btn-ghost { display: inline-flex; align-items: center; gap: 4px; }
+.atlas-home-strand-people > .atlas-btn-ghost .material-symbols-outlined { font-size: 18px; }
+.atlas-home-strand-card.is-second .atlas-home-strand-card-title { min-height: 0; }
 .atlas-home-strand-whole.is-three { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .atlas-home-strand-whole.is-three > p { margin: 0; }
 .atlas-home-strand-same { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
@@ -19513,6 +19522,9 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
   .atlas-home-strand-way { align-items: center; }
   .atlas-home-strand-way > input { margin-top: 0; }
   .atlas-home-strand .atlas-home-strand-more-btn { min-width: 44px; }
+  /* A name inside its sentence is pressed by the whole line. */
+  .atlas-home-strand-people li { align-items: center; min-height: 44px; }
+  .atlas-home-strand-people .atlas-home-strand-person::after { content: ''; position: absolute; inset: 0; }
   .atlas-home-strand .atlas-home-strand-whole-link { display: inline-flex; align-items: center; }
   .atlas-home-strand .atlas-home-strand-line .atlas-home-strand-line-link { display: inline-block; min-height: 0; line-height: 20px; padding: 12px 4px; margin: -12px -4px; }
   .atlas-home-strand .atlas-home-strand-line-x { width: 44px; height: 44px; margin: -12px -13px -12px -13px; }
