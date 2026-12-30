@@ -11,7 +11,7 @@
  */
 
 import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../core/constants';
-import { escapeText } from '../core/dom-utils';
+import { escapeText, pressOncePerKey } from '../core/dom-utils';
 import { openElementTarget } from '../core/element-room';
 import { markEscapeOwned } from '../core/escape-mark';
 import { hiddenRowWord } from '../core/hidden-mark';
@@ -150,6 +150,8 @@ export function buildThreeBox(slot: ThreeSlot, c: StrandContext, order: readonly
   name.setAttribute('role', 'link');
   name.textContent = threeName(c.strand, slot, true);
   name.title = `Open ${threeNameIn(c.strand, slot)}`;
+  // A press beside it brings the focus here: its Enter, still held, doesn't open the page.
+  pressOncePerKey(name);
   name.addEventListener('click', () => { if (el) openElementTarget(el, c.worldId); });
   const nameRow = document.createElement('div');
   nameRow.className = 'atlas-home-strand-box-name';
@@ -193,11 +195,11 @@ export function buildThreeBox(slot: ThreeSlot, c: StrandContext, order: readonly
       memory.another = { worldId: c.worldId, slot, id: filled.id };
       memory.askFocus = { worldId: c.worldId, key: `card:${slot}:name` };
       opts.redraw();
-    } }, { label: 'Clear the strand', key: `${type}:clear`, run: () => sayThenRun({
+    } }, { label: 'Clear the strand', key: `${type}:clear`, run: () => { putSecondAway(c.worldId); sayThenRun({
       slot, where: 'clear', press: 'Clear the strand', back: `${type}:more`,
       lines: ['The world will have no strand. The elements and their links stay.'],
       go: (now, nowOpts) => void clearIt(slot, now, nowOpts),
-    }, c, opts) });
+    }, c, opts); } });
   }
   if (items.length > 0) nameRow.appendChild(moreMenu(type, `More for ${threeNameIn(c.strand, slot)}`, items));
   return box;

@@ -310,6 +310,7 @@ for (const tag of ['', ' @firefox']) {
   });
 }
 
+const SENTENCE = 'one who still has the key to the boathouse, and says so to anybody who asks him twice about the winter the ferry did not come';
 const second = (page: Page) => page.locator('[data-role="strand-card"][data-mode="second"]');
 const people = (page: Page) => panel(page).locator('[data-role="strand-people"] li');
 const another = (page: Page) => panel(page).getByRole('button', { name: 'Add another Character' });
@@ -339,10 +340,15 @@ for (const tag of ['', ' @firefox']) {
     await page.keyboard.press('Enter');
     await expect(second(page).locator('[data-field="name"]')).toHaveValue('Bram the younger Tolley');
     await second(page).locator('.atlas-tie-word').focus();
-    await page.keyboard.press('Enter');
+    await page.keyboard.down('Enter');
     await expect(second(page)).toHaveCount(0);
     await expect(people(page)).toHaveText(["Bram the younger Tolley is Odile Marsh's late husband's brother"]);
-    await expect(people(page).getByRole('link')).toBeFocused();
+    // The same Enter, still held as the focus comes to the new name, doesn't walk off to their page.
+    const bramHere = people(page).getByRole('link', { name: 'Bram the younger Tolley', exact: true });
+    await expect(bramHere).toBeFocused();
+    for (let i = 0; i < 3; i++) await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    await expect(bramHere).toBeFocused();
     await expect(field(page, 'name')).toHaveValue('The salt winter');
     // One of each in the folder, and the strand's mark as it was.
     const bram = await idByName(page, 'Bram the younger Tolley');
@@ -353,6 +359,11 @@ for (const tag of ['', ' @firefox']) {
     expect(all.filter((e: unknown[]) => e[0] === 'relation')).toEqual([['relation', "late husband's brother", bram, [C]]]);
     await page.keyboard.press('Enter');
     await expect(page.locator('.atlas-middle [data-role="element-name"]')).toHaveText('Bram the younger Tolley');
+    // The words beside the name lead to the page of what is between the two.
+    await go(page, `#/w/${wid}/home`);
+    await people(page).getByRole('link', { name: "is Odile Marsh's late husband's brother" }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.atlas-middle [data-role="element-name"]')).toHaveText("Bram the younger Tolley, late husband's brother of Odile Marsh");
   });
 }
 
@@ -498,7 +509,7 @@ test.describe('on a phone', () => {
     expect(new Set(left).size).toBe(1);
   });
 
-  test('a second Character by thumb: the card in the one column, and each name pressed by its whole line', async ({ page }) => {
+  test('a second Character by thumb: the card in the one column, a sentence whole, the name and the words each its own press', async ({ page }) => {
     const wid = await setupWorld(page);
     await put(page, 'character', C, 'Odile Marsh');
     await put(page, 'character', '0192a000-0000-7000-8000-000000a00032', LONG);
@@ -510,17 +521,46 @@ test.describe('on a phone', () => {
     // Under a long box too the card comes into view whole, its Create with it.
     await expect(second(page).locator('[data-act="second-make"]')).toBeInViewport({ ratio: 1 });
     await second(page).locator('[data-field="name"]').fill('Bram');
-    await second(page).locator('.atlas-tie-word').fill('the one who still has the key to the boathouse, and says so');
+    await second(page).locator('.atlas-tie-word').fill(SENTENCE);
     expect(await sideways(page)).toBeLessThanOrEqual(0);
     for (const at of await second(page).locator('button, input, select, textarea').all()) expect((await at.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await second(page).locator('[data-act="second-make"]').tap();
     await expect(people(page)).toHaveCount(4);
     expect(await sideways(page)).toBeLessThanOrEqual(0);
-    for (const line of await people(page).all()) expect((await line.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    // A finger on the far end of the line, off the name.
-    const b = (await people(page).first().boundingBox())!;
-    await page.touchscreen.tap(b.x + b.width - 6, b.y + b.height - 6);
-    await expect(page.locator('.atlas-middle [data-role="element-name"]')).toHaveText('Bram');
+    const line = people(page).first();
+    // The word lands after the Character, and Home draws once more: measured when both are there.
+    await expect(line).toHaveText(`Bram is Odile Marsh's ${SENTENCE}`);
+    await written(page);
+    expect((await people(page).evaluateAll(all => all.map(e => e.getBoundingClientRect().height))).filter(h => h < 44)).toEqual([]);
+    // Its last word stands inside the line, and nothing over it is cut.
+    const under = await line.evaluate(e => {
+      const words = e.querySelector('a')!.firstChild!;
+      const last = document.createRange();
+      last.setStart(words, words.textContent!.length - 4);
+      last.setEnd(words, words.textContent!.length);
+      return [last.getBoundingClientRect().bottom - e.firstElementChild!.getBoundingClientRect().bottom, getComputedStyle(e.firstElementChild!).overflowY];
+    });
+    expect(under[0]).toBeLessThanOrEqual(0);
+    expect(under[1]).toBe('visible');
+    // The name takes a finger at its edges, though the words run on beside it and under it; the words take the rest.
+    const opened = page.locator('.atlas-middle [data-role="element-name"]');
+    // Home draws again as its charts are read: a place on it is measured once it has.
+    const homeAgain = async () => { await go(page, `#/w/${wid}/home`); await expect(line).toBeVisible(); await page.waitForTimeout(300); };
+    const n = (await line.locator('button').boundingBox())!;
+    expect(n.height).toBeGreaterThanOrEqual(44);
+    await page.touchscreen.tap(n.x + n.width / 2, n.y + n.height - 2);
+    await expect(opened).toHaveText('Bram');
+    await homeAgain();
+    await line.scrollIntoViewIfNeeded();
+    const w = (await line.boundingBox())!;
+    await page.touchscreen.tap(w.x + 30, w.y + w.height - 8);
+    await expect(opened).toHaveText(`Bram to Odile Marsh: ${SENTENCE}`);
+    // Somebody with no tie is pressed by the whole line, its far end too.
+    await homeAgain();
+    await people(page).nth(1).scrollIntoViewIfNeeded();
+    const alone = (await people(page).nth(1).boundingBox())!;
+    await page.touchscreen.tap(alone.x + alone.width - 6, alone.y + alone.height - 6);
+    await expect(opened).toHaveText('Person 5');
   });
 });
 

@@ -19,7 +19,7 @@ import { act, holdActs, type StrandPanelOptions } from './home-strand-acts';
 import { buildEditCard } from './home-strand-card';
 import { buildStrandLine } from './home-strand-room';
 import {
-  askSlot, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, startWith, topFor, type StrandContext,
+  askSlot, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, putSecondAway, startWith, topFor, type StrandContext,
 } from './home-strand-model';
 import { firstIds, heldFirst, isKeeper, runThree } from './home-three-acts';
 import { buildThreeCard } from './home-three-card';
@@ -83,6 +83,8 @@ export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: St
   const begun = strandBegun(c.strand);
   const top = topFor(c);
   // While the card for another Character stands, the one the strand asks for waits, with what was typed in it.
+  // Cleared by another hand or from a page, the strand lets the card go as its own Clear does.
+  if (!begun) putSecondAway(worldId);
   const second = secondStands(c);
   const asked = keeper && !second ? askedNow(c) : null;
   // What was open lets go once what it was opened on moved.

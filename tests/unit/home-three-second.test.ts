@@ -333,6 +333,136 @@ it('with Home left meanwhile, what did not land is said where the person is, and
   expect(valueOf('word')).toBe('debtor');
 });
 
+/** The strand's Character is `who` from now on, as another tab or a pull has it. */
+async function boxHolds(who: string | null): Promise<void> {
+  await store.writeWorldMeta({ x_strand: who && { character: who } } as unknown as Partial<WorldMeta>);
+  await refresh();
+  draw();
+}
+const whose = () => q<HTMLSelectElement>('[data-strand-key="second:who"]')?.selectedOptions[0]?.textContent ?? card()!.querySelector('.atlas-tie-who strong')?.textContent;
+
+describe('a word stays with the person it was typed for', () => {
+  it('when the box takes another Character, open or closed; and one not typed yet goes with the box', async () => {
+    await put('character', id(1), 'Cass');
+    await open();
+    press('second:begin');
+    put_('name', 'Bram');
+    await boxHolds(id(1));
+    expect(whose()).toBe('Cass');
+    await boxHolds(O);
+    put_('word', 'debtor');
+    press('second:cancel');
+    await boxHolds(id(1));
+    press('second:begin');
+    expect([whose(), valueOf('word'), note()]).toEqual(['Odile Marsh', 'debtor', '']);
+    card()!.requestSubmit();
+    await settle();
+    expect((await of('relation')).map(r => r.name)).toEqual(['Bram, debtor of Odile Marsh']);
+  });
+  it('in a world too large to list anybody', async () => {
+    await put('character', id(1), 'Cass');
+    await open();
+    press('second:begin');
+    put_('word', 'debtor');
+    for (let i = 2; i < 14; i++) await put('object', id(i), `Thing ${i}`);
+    await boxHolds(id(1));
+    expect([whose(), valueOf('word')]).toEqual(['Odile Marsh', 'debtor']);
+  });
+  it('when only the word is left to save, and even when the one made is the box\'s Character now', async () => {
+    const real = store.createElement.bind(store);
+    let fail = true;
+    vi.spyOn(store, 'createElement').mockImplementation(async (type, fields) => { if (type === 'relation' && fail) throw new Error('disk'); return real(type, fields); });
+    await put('character', id(1), 'Cass');
+    await open();
+    press('second:begin');
+    put_('name', 'Bram');
+    put_('word', 'debtor');
+    card()!.requestSubmit();
+    await settle();
+    const bram = (await of('character')).find(e => e.name === 'Bram')!.id as string;
+    for (const who of [id(1), bram]) {
+      await boxHolds(who);
+      expect([title(), whose()]).toEqual(['Bram is in your world. Who they are to Odile Marsh is not saved yet.', 'Odile Marsh']);
+    }
+    fail = false;
+    card()!.requestSubmit();
+    await settle();
+    expect((await of('relation')).map(r => r.name)).toEqual(['Bram, debtor of Odile Marsh']);
+  });
+});
+
+it('while it is written, the one being made is not offered as their own other', async () => {
+  const real = store.createElement.bind(store);
+  let go = (): void => {};
+  vi.spyOn(store, 'createElement').mockImplementation(async (type, fields) => { if (type === 'relation') await new Promise<void>(r => { go = r; }); return real(type, fields); });
+  await put('character', id(1), 'Cass');
+  await open();
+  press('second:begin');
+  put_('name', 'Bram');
+  put_('word', 'debtor');
+  card()!.requestSubmit();
+  await settle();
+  draw();
+  expect(lines()).toContain('Bram');
+  expect([...q<HTMLSelectElement>('[data-strand-key="second:who"]')!.options].map(o => o.textContent)).toEqual(['Odile Marsh', 'Cass']);
+  go();
+  await settle();
+  expect(lines()[0]).toBe('Bram is Odile Marsh\'s debtor');
+});
+
+it('Enter still held doesn\'t press what the focus has just come to', async () => {
+  await open();
+  press('second:begin');
+  put_('name', 'Bram');
+  const held = (on: HTMLElement) => { const e = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }); on.dispatchEvent(e); return e.defaultPrevented; };
+  expect(held(q('[data-strand-key="second:name"]')!)).toBe(true);
+  card()!.requestSubmit();
+  await settle();
+  expect(focused()).toContain('second:open:');
+  expect(held(document.activeElement as HTMLElement)).toBe(true);
+  // In a world past twelve it comes to the box's own name.
+  expect(held(q('[data-strand-key="character:open"]')!)).toBe(true);
+});
+
+describe('the card is put away with its strand, what is typed kept', () => {
+  it('by Clear the strand, and by one cleared elsewhere', async () => {
+    await put('character', id(1), 'Cass');
+    await open();
+    press('second:begin');
+    put_('name', 'Bram');
+    put_('word', 'debtor');
+    press('character:clear');
+    expect(card()).toBeNull();
+    press('character:confirm');
+    await settle();
+    await boxHolds(id(1));
+    expect(card()).toBeNull();
+    press('second:begin');
+    expect([valueOf('name'), valueOf('word'), whose()]).toEqual(['Bram', 'debtor', 'Odile Marsh']);
+    await boxHolds(null);
+    await boxHolds(id(1));
+    expect(card()).toBeNull();
+  });
+});
+
+it('with the box\'s Character deleted under it, it says that what was typed is kept, and the focus stays on Home', async () => {
+  const toast = vi.spyOn(toastManager, 'show');
+  await open();
+  press('second:begin');
+  put_('name', 'Bram');
+  put_('word', 'debtor');
+  await store.deleteElement(O);
+  card()!.requestSubmit();
+  await settle();
+  expect(toast.mock.calls.map(c => c[0])).toEqual(['Bram was not created: the other Character is not in this world any more. What you typed is kept.']);
+  expect(host.contains(document.activeElement)).toBe(true);
+  expect(focused()).toBe('card:opener:name');
+  await put('character', id(1), 'Cass');
+  await boxHolds(id(1));
+  if (!card()) press('second:begin');
+  expect([valueOf('name'), valueOf('word')]).toEqual(['Bram', 'debtor']);
+});
+
 describe('the others in the box', () => {
   it('a tie\'s words open the page of what is between the two, each its own', async () => {
     const me = { id: O, type: 'character', name: 'Odile Marsh' } as unknown as Element;

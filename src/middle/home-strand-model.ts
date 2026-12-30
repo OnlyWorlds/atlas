@@ -147,8 +147,10 @@ export interface SecondDraft {
   name: string;
   text: string;
   word: string;
-  /** Whose the word is; null until somebody chooses: the box's own Character. */
+  /** Whose the word is: set as soon as one is typed or somebody is chosen, so it stays theirs whoever the box holds next. Null: nobody named yet. */
   other: string | null;
+  /** While a press writes, whom the line offered at that press. */
+  asked: string[] | null;
   /** Made by a press whose word did not land; `seen` once the list held them. */
   made: { id: string; name: string; seen: boolean } | null;
   /** What came of the last press, until something is typed. */
@@ -244,7 +246,7 @@ export function clearThreeDraft(worldId: string, slot: ThreeSlot): void {
   memory.threeDrafts.delete(draftKey(worldId, slot));
 }
 
-const EMPTY_SECOND: SecondDraft = { open: false, name: '', text: '', word: '', other: null, made: null, said: '' };
+const EMPTY_SECOND: SecondDraft = { open: false, name: '', text: '', word: '', other: null, asked: null, made: null, said: '' };
 
 export const secondOf = (worldId: string): SecondDraft => memory.second.get(worldId) ?? EMPTY_SECOND;
 
