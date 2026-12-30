@@ -27,7 +27,7 @@ import { openWords, nameOrUnnamed, missingLabel, missingWords, quotedWorld } fro
 import { freezeCircleBlock } from '../../src/core/share-payload';
 import { chipWords } from '../../src/ui/map-create-modal';
 import { DeleteBrowserWorldModal } from '../../src/ui/delete-browser-world-modal';
-import { wireWorldTab } from '../../src/middle/settings-world';
+import { DeleteFolderWorldModal } from '../../src/ui/delete-folder-world-modal';
 import { pinBacklink, foldBacklinks } from '../../src/core/spatial-backlinks';
 import { ambiguousLine, childClashLine, hiddenOnlineLine } from '../../src/sync/make-online-run';
 import { lensChoices, lensName, keepLensOn } from '../../src/core/web-lens';
@@ -577,17 +577,10 @@ describe('a delete names its type: a published page and a world', () => {
       expect(document.querySelector('[data-modal="delete-browser-world"] .atlas-modal-title')!.textContent).toBe(c.ask);
     });
 
-    it(`a folder world's delete with its folder asks ${c.ask.replace('Delete', 'Permanently delete')}`, () => {
-      const world = { id: 'wf', name: c.name, state: 'local-only' } as never;
-      document.body.innerHTML = '<div class="atlas-settings"><button data-action="delete-world-permanent"></button></div>';
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-      try {
-        wireWorldTab(world, { info() {}, error() {}, success() {}, warning() {} } as unknown as ToastManager);
-        document.querySelector<HTMLButtonElement>('[data-action="delete-world-permanent"]')!.click();
-        expect((confirm.mock.calls[0][0] as string).split('\n')[0]).toBe(`${c.ask.replace('Delete', 'Permanently delete').replace(/\?$/, '')} and its folder on disk?`);
-      } finally {
-        confirm.mockRestore();
-      }
+    it(`a folder world's delete with its files asks ${c.ask.replace('Delete', 'Permanently delete')}`, () => {
+      const toasts = { info() {}, error() {}, success() {}, warning() {} } as unknown as ToastManager;
+      new DeleteFolderWorldModal({ id: 'wf', name: c.name, state: 'local-only', folder: { handle_key: 'k', folder_name: 'f' } } as never, toasts).open();
+      expect(document.querySelector('[data-modal="delete-folder-world"] .atlas-modal-title')!.textContent).toBe(c.ask.replace('Delete', 'Permanently delete'));
     });
   }
 });

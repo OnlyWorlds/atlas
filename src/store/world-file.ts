@@ -25,7 +25,8 @@ import { PlainError } from '../core/plain-error';
 import { FILE_MAX_DEPTH } from './json-depth';
 import { ATLAS_INTERNAL_DIR, FOLDER_FORMAT_VERSION } from '../core/constants';
 import { withProvenance, type ExportedAs, type WorldSource } from '../core/provenance';
-import { isTransientPath, walkWorld, worldFileName, WORLD_FILE_MAX_BYTES, WORLD_FILE_MAX_ENTRIES } from './world-tree';
+import { isTransientPath, walkWorld, type TreeFile, worldFileName, WORLD_FILE_MAX_BYTES, WORLD_FILE_MAX_ENTRIES } from './world-tree';
+import { ownEntries, type OwnEntry } from './own-files';
 import { appWords } from '../core/app-words';
 
 const WORLD_FILE = 'world.json';
@@ -90,10 +91,21 @@ export function isFolderPrivate(path: string): boolean {
 
 const isPortable = (path: string): boolean => !SYNC_FILES.has(path) && !isFolderPrivate(path);
 
+/** The parts of a world a world file carries (§4.7, OW-7). A tool's dot-folder may ride along beside them. */
+const PARTS = new Set([WORLD_FILE, 'elements', 'spatial', 'media', 'records']);
+
+/**
+ * The world's top level, walked. What the writer would drop anyway (a person's
+ * notes, a folder of films, a repository) is never opened, so it neither fills
+ * the memory nor makes the world too big for one file.
+ */
+const walkCarried = (dir: FileSystemDirectoryHandle): Promise<TreeFile[]> =>
+  walkWorld(dir, name => PARTS.has(name) || (name.startsWith('.') && name !== '.git'));
+
 /** Every file of the portable copy, read once, each with the stamp it had when read. */
 export async function collectWorldFiles(dir: FileSystemDirectoryHandle): Promise<CollectedFile[]> {
   const out: CollectedFile[] = [];
-  for (const f of await walkWorld(dir)) {
+  for (const f of await walkCarried(dir)) {
     if (!isPortable(f.path)) continue;
     const file = await f.handle.getFile();
     let data: Uint8Array = new Uint8Array(await file.arrayBuffer());
@@ -145,7 +157,7 @@ export function withProvenanceLines(files: CollectedFile[], source: WorldSource,
  */
 export async function portableStamps(dir: FileSystemDirectoryHandle): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  for (const f of await walkWorld(dir)) {
+  for (const f of await walkCarried(dir)) {
     if (!isPortable(f.path)) continue;
     const file = await f.handle.getFile();
     out.set(f.path, `${file.size}:${file.lastModified}`);
@@ -317,4 +329,18 @@ export function readWorldZip(
     worldName: read.name.trim() ? read.name : 'Untitled world',
     files,
   };
+}
+
+/**
+ * The person's files in the folder that `zip` does not hold: those beside the
+ * world (`ownEntries`), and those inside its folders that the writer dropped.
+ * Read from the file's own entry names, so a file that did travel is never
+ * named as left out.
+ */
+export async function ownLeftOut(dir: FileSystemDirectoryHandle, zip: Uint8Array): Promise<OwnEntry[]> {
+  const own = await ownEntries(dir);
+  if (own.length === 0) return [];
+  const held: string[] = [];
+  unzipSync(zip, { filter: (entry) => { held.push(entry.name.slice(entry.name.indexOf('/') + 1)); return false; } });
+  return own.filter(e => !held.some(p => p === e.path || (e.folder && p.startsWith(`${e.path}/`))));
 }

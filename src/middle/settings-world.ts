@@ -7,7 +7,7 @@
 
 import { dropRecordsOf, waitingIn } from '../core/scene-record';
 import { askRemoveWithWaiting } from '../ui/remove-waiting-modal';
-import { typeName, aTypeName, nameOrUnnamed, quotedWorld } from '../core/type-words';
+import { typeName, aTypeName, nameOrUnnamed } from '../core/type-words';
 import { getState, patchActiveMeta, patchSlice } from '../core/state';
 import { resumeWaitLine } from '../core/saves-online';
 import { worldIsViewOnly } from '../core/view-only';
@@ -26,7 +26,7 @@ import { registryCopyLanded } from '../registry/registry-copy';
 import { deleteHandle, loadHandle } from '../store/handle-vault';
 import { FIRST_STEPS_ON, startPath } from '../core/guide-path';
 import { getActiveStore, setActiveStore, evictParkedStore } from '../core/active-store';
-import { deleteWorldFolderUnderRoot, whyWorldFolderNotDeletable } from '../setup/atlas-root-flow';
+import { whyWorldFolderNotDeletable } from '../setup/atlas-root-flow';
 import { MakeOnlineModal } from '../ui/make-online-modal';
 import { ToastManager } from '../ui/toast-manager';
 import { surfaceSyncUnavailable, upToDate } from '../ui/sync-toasts';
@@ -180,7 +180,7 @@ export function renderWorldTab(world: WorldRegistryEntry): string {
       </div>`
       : `<div class="atlas-settings-actions atlas-settings-actions-danger">
         <button class="atlas-btn-ghost" data-action="delete-world">Forget world (keep folder)</button>
-        <button class="atlas-btn-ghost atlas-btn-danger" data-action="delete-world-permanent" title="Remove from atlas AND delete the world folder on disk">Delete world + folder</button>
+        <button class="atlas-btn-ghost atlas-btn-danger" data-action="delete-world-permanent" title="Remove it from Atlas and delete its files on your drive. Files of your own in its folder stay unless you say otherwise">Delete world + folder</button>
       </div>`;
   const paused = !!world.sync_paused;
   const apiActions = world.state === 'api-linked'
@@ -600,49 +600,12 @@ export function wireWorldTab(world: WorldRegistryEntry, toasts: ToastManager): v
 
   const deletePermBtn = document.querySelector<HTMLButtonElement>('.atlas-settings [data-action="delete-world-permanent"]');
   deletePermBtn?.addEventListener('click', async () => {
-    const ok = window.confirm(
-      `Permanently delete ${quotedWorld(world.name)} and its folder on disk?\n\n` +
-      `Everything in it (elements, maps, media) is gone for good.` +
-      `${world.state === 'api-linked' ? ' The world on onlyworlds.com stays.' : ''}\n\n` +
-      `There is no undo.`
-    );
-    if (!ok) return;
     deletePermBtn.disabled = true;
-    // Asked BEFORE anything closes: a refusal must leave the world open and
-    // working.
-    const refusal = await whyWorldFolderNotDeletable(world);
-    if (refusal) {
-      toasts.error(refusal);
-      deletePermBtn.disabled = false;
-      return;
-    }
-    try {
-      const store = getActiveStore();
-      if (store) await store.close().catch(() => {});
-      setActiveStore(null);
-      evictParkedStore(world.id);
-      // Detach any sync engine for this world before destroying its folder.
-      detachSyncEngine();
-      // Delete the on-disk folder first (we still have a working handle).
-      await deleteWorldFolderUnderRoot(world);
-      dropRecordsOf(world.id);
-      // Now drop registry + handle.
-      const next = deleteWorldEntry(getState().registry, world.id);
-      saveRegistry(next);
-      // Out of state at once, and the copy holds the save before the handle goes (as Forget, above).
-      patchSlice('registry', next);
-      await registryCopyLanded();
-      await deleteHandle(world.folder.handle_key).catch(() => {});
-      patchSlice('active', null);
-      patchSlice('data', { elements: [] });
-      patchSlice('ui', { ...getState().ui, selectedElementId: null });
-      toasts.success(`Deleted ${world.name} permanently`);
-      navigate('#/');
-    } catch (err) {
-      console.error('[settings] delete world + folder failed:', err);
-      showProblem(err, { doing: 'deleting the world folder', worldId: world.id, toasts });
-      deletePermBtn.disabled = false;
-    }
+    // Asked before the dialog: a folder Atlas may not delete is no question.
+    const refusal = await whyWorldFolderNotDeletable(world).finally(() => { deletePermBtn.disabled = false; });
+    if (refusal) { toasts.error(refusal); return; }
+    const { DeleteFolderWorldModal } = await import('../ui/delete-folder-world-modal');
+    new DeleteFolderWorldModal(world, toasts).open();
   });
 }
 

@@ -22,7 +22,8 @@ vi.mock('../../src/store/handle-vault', async (orig) => ({
 vi.mock('../../src/setup/atlas-root-flow', async (orig) => ({
   ...(await orig<typeof import('../../src/setup/atlas-root-flow')>()),
   whyWorldFolderNotDeletable: async () => null,
-  deleteWorldFolderUnderRoot: async () => {},
+  worldFolderToDelete: async () => ({ getDirectoryHandle: async () => ({ async *entries() {} }) }),
+  deleteWorldFolderUnderRoot: async () => ({ own: [], folder: false }),
 }));
 
 const world: WorldRegistryEntry = {
@@ -69,6 +70,15 @@ for (const c of [
       try {
         wireWorldTab(world, toasts);
         document.querySelector<HTMLButtonElement>(`[data-action="${c.action}"]`)!.click();
+        if (c.action === 'delete-world-permanent') {
+          // Asked in a dialog that looks through the folder first.
+          const go = await vi.waitFor(() => {
+            const b = document.querySelector<HTMLButtonElement>('[data-modal="delete-folder-world"] [data-action="delete"]');
+            expect(b?.disabled).toBe(false);
+            return b!;
+          }, { timeout: 5000 });
+          go.click();
+        }
         await sleep(100);
         // The copy's write is still opening: the handle stays, and state already lacks the world.
         expect(deleteHandle).not.toHaveBeenCalled();

@@ -6201,6 +6201,25 @@ body:not(.leaflet-dragging) .atlas-map-pane .is-over-pin-name .leaflet-interacti
   color: var(--atlas-warn-soft);
 }
 
+/* Delete a world with its files: the person's own files in its folder, by name. */
+.atlas-modal-panel.atlas-delete-folder-panel { width: min(480px, calc(100vw - 32px)); min-width: 0; }
+.atlas-delete-own { margin-bottom: 12px; }
+.atlas-delete-own .atlas-modal-hint { margin-bottom: 6px; font-size: 13px; color: var(--atlas-text); }
+.atlas-delete-own-list {
+  margin: 0 0 8px;
+  padding-left: 20px;
+  max-height: 180px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--atlas-text);
+  overflow-wrap: anywhere;
+}
+@media (pointer: coarse) {
+  .atlas-delete-own .atlas-settings-toggle { min-height: 44px; align-items: center; }
+  .atlas-delete-own .atlas-settings-toggle input[type="checkbox"] { margin-top: 0; }
+}
+
 /* Invite someone (#341): Lantern's sheet in Atlas's modal. Two choices, the
    pressed one in the accent; then the link once, its buttons and a QR code. */
 /* One width for both steps: the long link would otherwise widen the panel

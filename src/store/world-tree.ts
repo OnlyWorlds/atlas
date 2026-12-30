@@ -57,11 +57,12 @@ export interface TreeFile {
 
 type Entries = { entries(): AsyncIterable<[string, FileSystemHandle]> };
 
-/** Every file of the world, sorted by path, transient files left out. */
-export async function walkWorld(dir: FileSystemDirectoryHandle): Promise<TreeFile[]> {
+/** Every file of the world, sorted by path, transient files left out; `top` picks the entries of the folder itself that are walked. */
+export async function walkWorld(dir: FileSystemDirectoryHandle, top?: (name: string) => boolean): Promise<TreeFile[]> {
   const out: TreeFile[] = [];
   const walk = async (d: FileSystemDirectoryHandle, prefix: string): Promise<void> => {
     for await (const [name, h] of (d as unknown as Entries).entries()) {
+      if (!prefix && top && !top(name)) continue;
       const path = prefix ? `${prefix}/${name}` : name;
       if (h.kind === 'directory') await walk(h as FileSystemDirectoryHandle, path);
       else if (!isTransientPath(path)) out.push({ path, handle: h as FileSystemFileHandle });

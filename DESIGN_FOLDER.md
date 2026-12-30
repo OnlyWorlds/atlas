@@ -160,6 +160,13 @@ One user-chosen folder that holds atlas-made worlds. Set once per browser profil
 
 **Subfolder naming**: created worlds get `<slugified-name>-<id8>` directories; `world.json` carries the friendly name. The link flow never writes into an existing folder: it falls to `-2`, `-3` suffixes.
 
+## The person's own files in a world's folder
+
+A world folder is an ordinary folder, so notes, a picture or a repository may lie in it. `src/store/own-files.ts` tells the two apart by where a file lies, never by reading it. The world's: `world.json`, `.atlas/`, a `.json` directly in a type folder of `elements/` or `spatial/`, `media/<element id>/`, and in `records/` every tool's folder where `RECORDS.json` stands (its `.json` files where it doesn't). No one's: what Windows and macOS put into every folder, and a write that was cut off. Everything else is the person's, a tool's dot-folder included.
+
+- **Delete world + folder** names them before the press and leaves them where they are, and the folder with them, unless the person ticks that they go too. A folder with none goes whole. The world's files go in one order, `.atlas/` first and `world.json` last: a delete that stops halfway leaves no sync record, and a folder that still opens, so it can be deleted again.
+- **Download the whole world** opens none of them, and its line names what the file does not hold, read from the file's own entries.
+
 ## Opening a world folder in place
 
 Any folder containing a `world.json` opens IN PLACE: no copy, no download (`openWorldFolder` in `src/setup/atlas-root-flow.ts`, reached through `pickAndOpenWorldFolder` / `openPickedWorld` in `src/setup/world-doors.ts`). The doors: the landing's "open a world folder", any setup door whose pick turns out to be a world, the worlds sidebar's open-folder icon (second in the icon row), the "add a world" chooser, and Ctrl+K. An `api` block in the meta registers the world api-linked with sync intact; dedupe is by the `world-<meta.id>` handle key; a failed first open rolls the entry back. This is how a folder made by another tool, synced through Dropbox or carried from another machine becomes an atlas world. A folder of world folders with a marker becomes the home folder only when there is none (conv. 114).

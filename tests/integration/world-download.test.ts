@@ -90,6 +90,27 @@ describe('downloadWorld', () => {
     expect(cur().kept_download_at).toBeTruthy();
   });
 
+  it('names the person\'s own files it leaves out, and never opens them', async () => {
+    world.put('notes.md', 'mine');
+    world.put('.git/config', 'x');
+    world.put('films/quay.mp4', 'MP4');
+    world.put('.agents/skills/world/SKILL.md', 'the world\'s skill');
+    world.put('elements/character/portrait.png', 'PNG');
+    const opened: string[] = [];
+    const realGetFile = FakeFileHandle.prototype.getFile;
+    FakeFileHandle.prototype.getFile = async function (this: FakeFileHandle) { opened.push(this.name); return realGetFile.call(this); };
+    let out: Awaited<ReturnType<typeof downloadWorld>>;
+    try { out = await downloadWorld(cur(), save); } finally { FakeFileHandle.prototype.getFile = realGetFile; }
+    const files = Object.keys(unzipSync(saved!.bytes));
+    expect(files.some(f => /notes|\.git|films/.test(f))).toBe(false);
+    expect(opened.filter(n => ['notes.md', 'config', 'quay.mp4'].includes(n))).toEqual([]);
+    // What did travel is never named as left out: a picture in media, the world's own skill.
+    const travelled = files.map(f => f.slice(f.indexOf('/') + 1));
+    expect(out!.ownLeftOut.map(e => e.path).filter(p => travelled.includes(p))).toEqual([]);
+    expect(out!.ownLeftOut.map(e => e.path)).toEqual(expect.arrayContaining(['.git', 'films', 'notes.md']));
+    expect(travelled).toEqual(expect.arrayContaining(['media/map.png', '.agents/skills/world/SKILL.md']));
+  });
+
   it('refuses a world that changed while the file was made (a file added between the walks)', async () => {
     const realGetFile = FakeFileHandle.prototype.getFile;
     let reads = 0;
@@ -187,7 +208,7 @@ describe('downloadWorld and private records', () => {
     foldPrivate();
     const out = await downloadWorld(cur(), save, { ask: answering('leave-out') });
     expect(asked).toEqual([{ kind: 'private', producers: ['fold'] }]);
-    expect(out).toEqual({ file: expect.any(String), leftOut: ['fold'] });
+    expect(out).toEqual({ file: expect.any(String), leftOut: ['fold'], ownLeftOut: [] });
     expect(savedPaths()).toContain('records/RECORDS.json');
     expect(savedPaths()).toContain('records/lab/ledger.bin');
     expect(savedPaths().some(p => p.startsWith('records/fold/'))).toBe(false);

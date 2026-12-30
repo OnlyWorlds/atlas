@@ -108,6 +108,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 - `src/store/world-tree.ts`: a world as a tree of files: `isTransientPath` (the ONE skip predicate), `walkWorld`, `copyWorldTree` (byte copy, the move token first, `world.json` last), `verifyWorldTree`, `unportableName`, `worldFileName` (1.17, conv. 129).
 - `src/store/file-index.ts`: the FolderStore's id-to-file index with the names it holds kept beside it, so a new file's "who holds this name" (conv. 201) is one lookup, not a walk of the world. Unit `tests/unit/file-index.test.ts`.
 - `src/store/memory-dir.ts`: a directory in memory shaped like the File System Access handles; the demo copy's scratch (Firefox pays about 47 ms per OPFS write). `peekFile` reads a file's text without a landing world making a `File` for it.
+- `src/store/own-files.ts`: whose a file in a world's folder is (`whoseEntry`, `ownEntries`), and the delete that leaves the person's (`removeWorldFiles`; conv. 211).
 - `src/store/world-file.ts`: the world file: `collectWorldFiles` (the portable copy: no `api`, no sync files, no transient file), `zipWorld`, `portableStamps`/`sameStamps` (the two-walk torn check), `readWorldZip` (the reader that refuses before anything is written). fflate, a lazy chunk.
 - `src/store/rekey.ts`: THE RE-KEY KERNEL: journaled new ids, recovery, `rollbackRekey` (conv. 105).
 - `src/store/rekey-body.ts`: `rekeyBody`, the reference id transform (chips, `ow://`, page blocks; conv. 106).
@@ -205,6 +206,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 - `src/ui/toast-manager.ts`: queue, max 3, XSS-safe; opts {actions, details, sticky} + Dismiss.
 - `src/ui/where-choice.ts`: THE WHERE-QUESTION (1.17, conv. 129): the rows, `takeWhereInClick` (persist in the gesture), `readyWhere`, `askWhere` for doors without a dialog.
 - `src/ui/delete-browser-world-modal.ts`: the Delete dialog for a browser world.
+- `src/ui/delete-folder-world-modal.ts`: the Delete dialog for a world in the home folder: names the person's own files in it, which stay unless ticked (conv. 211).
 - `src/ui/remove-waiting-modal.ts`: the question before a world is removed from the list while a scene's text waits in it (1.152.1).
 - `src/ui/download-progress.ts`: the one progress line for a world coming down (link, view, account open, Bring it down again); a big world into this browser says it takes a while.
 - `src/ui/move-browser-world-modal.ts`: Move to a folder: step 1 inside the click (the home folder, writable), then a locked run with progress; `start(ready)` runs it at once with a home folder readied in an earlier click (a world file opened into a folder).
@@ -249,6 +251,7 @@ The guided tour (DESIGN_TOUR).
 - `src/setup/folder-away.ts`: a folder world whose drive is away or whose folder is not found (conv. 208): asked, said, and taken off the list only by the person.
 - `src/setup/folder-instead.ts`: a world of the list picked in another folder than its own, which is not to be reached (conv. 208): the one question, and the picked folder in its place.
 - `src/setup/browser-world-move.ts`: Move to a folder (1.17, conv. 129): the registry journal, the moving lock, copy and verify, the one-save commit, the browser copy removed; `recoverBrowserMove` finishes a crashed move at boot and at open.
+- `src/setup/folder-world-delete.ts`: Delete for a world in the home folder: refusals first, close, take the world's files, then drop the entry; a failure keeps it (conv. 211).
 - `src/setup/world-download.ts`: the download: `pickSaveTarget`, `downloadWorld` (push then hold for a linked world, two walks, `kept_download_at`).
 - `src/setup/world-file-open.ts`: open a world file: a new browser world through the make protocol (`chooseWhere` asked for a new world only, before any write), the same world refused, a cleared one restored under its own entry (`api` back from the registry, `review_first_sync`); with `asCopy`, a view-only copy beside the world (conv. 177).
 - `src/setup/browser-first-download.ts`: a browser world's first download (1.99.0, #865): `downloadIntoMemory` brings the world down into a memory directory through the real store and loop; `landAndOpen` starts its landing and opens the store on the landing's root; `abandonLanding` is every door's cleanup before its commit. `linkIntoBrowser` (View, Link, both join doors, an account world's open) and `bringDownAgain` use them; the world-file door lands through `startLanding` directly. Suites that play the store with `MockFolderStore` use `tests/fixtures/mock-first-download.ts`.
