@@ -496,6 +496,19 @@ describe('put right', () => {
     }
   });
 
+  it('into a word that is looked up as the one it had: the line it changes is no other line', async () => {
+    await open();
+    for (const [was, becomes] of [['debtor', 'Debtor'], ['son', 'daughter']]) {
+      await say(was);
+      await press((await relations()).length - 1);
+      typeIn(becomes);
+      key('Enter');
+      await settle();
+      expect(said()).toBe('Saved');
+    }
+    expect(rows()).toEqual(['is Marit Oske\'s Debtor | Open | Take away', 'is Marit Oske\'s daughter | Open | Take away']);
+  });
+
   it('Escape, nothing changed, or the box emptied: it stays as it was, and nothing is written', async () => {
     await open();
     await say('debtor');
