@@ -529,6 +529,35 @@ describe('put right', () => {
     expect(await relations()).toHaveLength(2);
   });
 
+  it('the page put away with it in hand writes nothing; back again, the words and the line are still in hand', async () => {
+    const seen = (state: 'hidden' | 'visible'): void => {
+      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    const word = 'late husband\'s brother, who was steering the night he drowned';
+    await open();
+    const id = await say(word);
+    for (const typed of ['la', word, '']) {
+      await press();
+      typeIn(typed);
+      seen('hidden');
+      await settle();
+      seen('visible');
+      await settle();
+      expect(await relations(), typed).toMatchObject([{ id, subtype: word }]);
+      expect([box().value, q('.is-in-hand') !== null], typed).toEqual([typed, true]);
+      key('Escape');
+    }
+    await press();
+    typeIn('la');
+    seen('hidden');
+    seen('visible');
+    typeIn('late husband');
+    key('Enter');
+    await settle();
+    expect(await relations()).toMatchObject([{ id, subtype: 'late husband' }]);
+  });
+
   it('Escape puts it down with the box empty too, from the box or the list; the next word is a new one', async () => {
     await put('character', E, 'Ares');
     await open();

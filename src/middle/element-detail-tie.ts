@@ -74,10 +74,14 @@ onLeaveWorld(async () => {
   // What was under way already when the world was left had its first try only.
   if (line?.failed) { commit(line, 'leaving'); await landedAll(); }
 });
-/** The page put away, a phone's or a tab's, or closed: what is typed is written then, as the Description is. Half a word can be taken away again. */
+/**
+ * The page put away, a phone's or a tab's, or closed: a new word is written then, as the Description is, and half of
+ * one can be taken away again. A line in hand is not: half its words would stand where the whole of them stood. They
+ * are still in the box when the page comes back.
+ */
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
   const line = pageLine();
-  if (document.visibilityState === 'hidden' && line) commit(line, 'left');
+  if (document.visibilityState === 'hidden' && line && line.hand === null) commit(line, 'left');
 });
 
 /** The page is left for another: a word still in its box is written, one that failed tried once more, and said where the person is now if it can't be. */
