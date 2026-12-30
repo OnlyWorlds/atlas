@@ -4,9 +4,10 @@
  * `ui/tie-write.ts`.
  *
  *   Whoever types has said it: the word is written on Enter, or when the line is left; left empty it writes
- *   nothing. Going from the word to whose it is does not leave the line, and neither does another window.
+ *   nothing. Going from the word to whose it is does not leave the line, and neither does another window beside
+ *   it; the page put away does, as it does for the Description.
  *   Written, it is a line of its own above, to open or take away, and the box stands empty for the next.
- *   What was refused stays in the box, and is said beside the page when the page is gone.
+ *   What was refused stays in the box; a write that failed is tried once more as the page is left, and then said.
  *
  *   The box is the same node for as long as its page stands, so what is typed next is never under a redraw.
  */
@@ -17,7 +18,7 @@ import { onLeaveWorld } from '../core/leave-flush';
 import { possessive } from '../core/possessive';
 import { elementHash, navigate } from '../core/router';
 import { nameIn } from '../core/strand-ties';
-import { tiePeople, tieReads, tiesOfPerson, wordSentence } from '../core/tie-line';
+import { tiePeople, tieReads, tiesOfPerson, waitingTie, wordSentence } from '../core/tie-line';
 import { tidyWord, WORD_MOST } from '../core/tie-word';
 import { nameOrUnnamed } from '../core/type-words';
 import { isKeptHere } from '../sync/sync-attach';
@@ -39,6 +40,10 @@ export interface TieVisit {
   said: string;
   /** The word that was refused, with whose it was: leaving the box again does not try the same again. */
   refused: string;
+  /** That word was refused by a write that failed, not for a reason: it may do another time. */
+  failed: boolean;
+  /** Its page was left. */
+  gone: boolean;
   /** What this page wrote, as the folder kept it, by the Relation's id. */
   made: Map<string, Element>;
   /** Of those, the ones being taken away. */
@@ -51,52 +56,78 @@ export function openTie(worldId: string, el: Element): TieVisit | null {
   const s = getState();
   const people = tiePeople(el, s.data.elements, s.registry.worlds.find(w => w.id === worldId), id => isKeptHere(worldId, id));
   return people.length === 0 ? null
-    : { worldId, id: el.id, people, other: people[0], text: '', writing: false, said: '', refused: '', made: new Map(), taking: new Set(), repaint: () => {} };
+    : { worldId, id: el.id, people, other: people[0], text: '', writing: false, said: '', refused: '', failed: false, gone: false, made: new Map(), taking: new Set(), repaint: () => {} };
 }
 
 /** Writes under way, and the line on the page now: both finished before a world is left. */
 const writes = new Set<Promise<void>>();
-let onPage: { root: HTMLElement; commit: () => void } | null = null;
+let onPage: { root: HTMLElement; line: TieVisit } | null = null;
+const pageLine = (): TieVisit | null => (onPage?.root.isConnected ? onPage.line : null);
+const landedAll = async (): Promise<void> => { while (writes.size > 0) await Promise.all([...writes]); };
 onLeaveWorld(async () => {
-  if (onPage?.root.isConnected) onPage.commit();
-  await Promise.all([...writes]);
+  const line = pageLine();
+  if (line) commit(line, 'leaving');
+  await landedAll();
+  // What was under way already when the world was left had its first try only.
+  if (line?.failed) { commit(line, 'leaving'); await landedAll(); }
 });
+/** The page put away, a phone's or a tab's, or closed: what is typed is written then, as the Description is. Half a word can be taken away again. */
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+  const line = pageLine();
+  if (document.visibilityState === 'hidden' && line) commit(line, 'left');
+});
+
+/** The page is left for another: a word still in its box is written, one that failed tried once more, and said where the person is now if it can't be. */
+export function leaveTie(t: TieVisit | null | undefined): void {
+  if (!t || t.gone) return;
+  t.gone = true;
+  commit(t, 'leaving');
+}
 
 const KEY = 'data-strand-key';
 const byIdNow = (): Map<string, Element> => new Map(getState().data.elements.map(e => [e.id, e] as const));
 
-/** Write what is typed. `asked`: by Enter, which tries a refused word again. */
-function commit(t: TieVisit, asked: boolean): void {
+/**
+ * Write what is typed. `asked` by Enter; `left` when the line is left, which does not try the same refused word
+ * again; `leaving` with the page or the world, which tries once more what failed, and says it when that fails too.
+ */
+function commit(t: TieVisit, how: 'asked' | 'left' | 'leaving'): void {
   const word = tidyWord(t.text);
   const at = `${t.other}|${word}`;
-  if (t.writing || word === '' || (!asked && t.refused === at)) return;
+  if (t.writing || word === '' || (t.refused === at && (how === 'left' || (how === 'leaving' && !t.failed)))) return;
   const byId = byIdNow();
   const me = byId.get(t.id);
   const other = byId.get(t.other);
   const sentence = me && other ? wordSentence(me, other, word) : word;
+  const again = t.failed && t.refused === at;
   t.writing = true;
   t.said = '';
   t.repaint();
   const landed = (out: TieOutcome): void => {
     t.writing = false;
     t.refused = '';
+    t.failed = false;
     if (out.result === 'wrote') { t.made.set(out.made.id, out.made); t.text = ''; t.said = 'Saved'; }
     else if (out.result === 'there') { t.text = ''; t.said = out.words; }
     else {
       t.refused = at;
+      t.failed = out.words === null;
       t.said = out.words === null ? 'Not saved' : `Not saved: ${out.words}`;
-      // The page is gone, and the word with it: said where the person is now.
-      if (onPage?.root.isConnected !== true || lineOf !== t) toastManager.show(`Not saved: ${sentence}.`, 'info', 20000);
+      if (how === 'leaving' || t.gone || pageLine() !== t) {
+        if (t.failed && !again) { commit(t, 'leaving'); return; }
+        // The page is gone, and the word with it: said where the person is now.
+        toastManager.show(`Not saved: ${sentence}.`, 'info', 20000);
+        t.failed = false;
+      }
     }
     afterPress(() => t.repaint());
   };
-  const run: Promise<void> = writeTie(t.worldId, t.id, t.other, word).then(landed)
-    .catch(err => { console.error('[element-detail] a word between two failed:', err); landed({ result: 'not', words: null }); })
+  const run: Promise<void> = writeTie(t.worldId, t.id, t.other, word)
+    .catch((err): TieOutcome => { console.error('[element-detail] a word between two failed:', err); return { result: 'not', words: null }; })
+    .then(landed)
     .finally(() => { writes.delete(run); });
   writes.add(run);
 }
-/** Whose line is on the page now. */
-let lineOf: TieVisit | null = null;
 
 async function takeAway(t: TieVisit, made: Element): Promise<void> {
   t.taking.add(made.id);
@@ -175,9 +206,12 @@ export function buildTie(t: TieVisit): HTMLElement {
 
   let heldDrawn = '';
   const drawHeld = (byId: ReadonlyMap<string, Element>): void => {
-    const ties = tiesOfPerson(getState().data.elements, t.id);
+    const said = tiesOfPerson(getState().data.elements, t.id);
+    // Written here, and held for review since: no tie of the world's yet, but still this person's own word.
+    const waiting = [...t.made.keys()].flatMap(id => waitingTie(byId.get(id), byId) ?? []);
+    const ties = [...said, ...waiting];
     // Only when a line changed: leaving the box to press one of these begins a write, and the press must land.
-    const now = JSON.stringify(ties.map(tie => [tie.id, tieReads(tie, t.id, byId), nameIn(byId.get(tie.id)!), t.made.has(tie.id), t.taking.has(tie.id)]));
+    const now = JSON.stringify(ties.map(tie => [tie.id, tieReads(tie, t.id, byId), nameIn(byId.get(tie.id)!), t.made.has(tie.id), t.taking.has(tie.id), waiting.includes(tie)]));
     if (now === heldDrawn) return;
     heldDrawn = now;
     const had = held.contains(document.activeElement) ? document.activeElement!.getAttribute(KEY) : null;
@@ -191,6 +225,12 @@ export function buildTie(t: TieVisit): HTMLElement {
       words.textContent = tieReads(tie, t.id, byId);
       const open = act('Open', `tie:open:${tie.id}`, () => navigate(elementHash(t.worldId, tie.id)));
       open.setAttribute('aria-label', `Open ${nameIn(rel)}`);
+      if (waiting.includes(tie)) {
+        const wait = document.createElement('span');
+        wait.className = 'atlas-tie-wait';
+        wait.textContent = 'waits for review';
+        words.append(' ', wait);
+      }
       row.append(words, open);
       const made = t.made.get(tie.id);
       if (made) {
@@ -239,16 +279,16 @@ export function buildTie(t: TieVisit): HTMLElement {
     const next = (e: Event): void => {
       if (e.target instanceof Node && line.contains(e.target)) return;
       document.removeEventListener('pointerdown', next, true);
-      if (!line.contains(document.activeElement)) commit(t, false);
+      if (!line.contains(document.activeElement)) commit(t, 'left');
     };
     document.addEventListener('pointerdown', next, true);
   }
   line.addEventListener('focusin', () => { going = false; });
   line.addEventListener('focusout', e => {
     if (going || (e.relatedTarget instanceof Node && line.contains(e.relatedTarget))) return;
-    // Another window took the focus, and gives it back here: nobody has left the line with half a word in it.
+    // Another window took the focus and gives it back here: the line is still in sight, and nobody has left it.
     if (line.contains(document.activeElement)) return;
-    commit(t, false);
+    commit(t, 'left');
   });
   box.addEventListener('input', () => {
     t.text = box.value;
@@ -264,7 +304,7 @@ export function buildTie(t: TieVisit): HTMLElement {
   });
   box.addEventListener('keydown', e => {
     if (e.isComposing) return;
-    if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) commit(t, true); return; }
+    if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) commit(t, 'asked'); return; }
     if (e.key !== 'Escape' || t.text === '' || t.writing) return;
     e.preventDefault();
     markEscapeOwned(e);
@@ -274,8 +314,7 @@ export function buildTie(t: TieVisit): HTMLElement {
   });
 
   t.repaint = paint;
-  onPage = { root, commit: () => commit(t, false) };
-  lineOf = t;
+  onPage = { root, line: t };
   paint();
   return root;
 }

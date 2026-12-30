@@ -2,7 +2,8 @@
  * The two writes of the line that says who a Character is to another (`core/tie-line.ts`, Atlas 1.150.0): the
  * one Relation a word becomes, and that Relation taken away again. Both read the folder at the press, not the
  * page: whether this person may write here, whether both people are still there, whether the world says it
- * already, and whether the Relation is still as the line wrote it.
+ * already, and whether the Relation is still as the line wrote it. One at a time, each from its reading to its
+ * write: a page left and opened again over a slow folder finds the word it wrote the first time.
  */
 import type { Element } from '../core/types';
 import { getState } from '../core/state';
@@ -23,9 +24,19 @@ export type TieOutcome =
   /** Nothing written; `words` says why as a sentence, null when it was said as a problem. */
   | { result: 'not'; words: string | null };
 
+/** The writes in their order; one that failed holds up none after it. */
+let last: Promise<unknown> = Promise.resolve();
+function inTurn<T>(write: () => Promise<T>): Promise<T> {
+  const mine = last.then(write);
+  last = mine.catch(() => undefined);
+  return mine;
+}
+
 const entryNow = (worldId: string) => getState().registry.worlds.find(w => w.id === worldId);
 
-export async function writeTie(worldId: string, meId: string, otherId: string, word: string): Promise<TieOutcome> {
+export const writeTie = (worldId: string, meId: string, otherId: string, word: string): Promise<TieOutcome> => inTurn(() => write(worldId, meId, otherId, word));
+
+async function write(worldId: string, meId: string, otherId: string, word: string): Promise<TieOutcome> {
   const store = storeFor(worldId);
   if (!store || !mayAdd(entryNow(worldId))) return { result: 'not', words: 'nothing can be added to this world now.' };
   let made: Element;
@@ -54,7 +65,9 @@ export async function writeTie(worldId: string, meId: string, otherId: string, w
 export type TakeOutcome = 'gone' | 'failed' | { kept: string };
 
 /** The Relation `made` away again, only while it is as it was written and nothing links to it; else `kept` says why not. */
-export async function takeTieAway(worldId: string, made: Element): Promise<TakeOutcome> {
+export const takeTieAway = (worldId: string, made: Element): Promise<TakeOutcome> => inTurn(() => take(worldId, made));
+
+async function take(worldId: string, made: Element): Promise<TakeOutcome> {
   const store = storeFor(worldId);
   if (!store) return { kept: 'nothing can be taken away from this world now.' };
   try {

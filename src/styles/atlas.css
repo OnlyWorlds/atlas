@@ -1956,6 +1956,7 @@ button.atlas-map-tree-name {
 .atlas-tie-held:empty { display: none; }
 .atlas-tie-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0; padding: 3px 6px 3px 10px; border: 1px solid var(--atlas-accent); border-radius: 6px; background: var(--atlas-row-selected); font-size: 0.92rem; }
 .atlas-tie-said { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.atlas-tie-wait { color: var(--atlas-warn); font-size: 0.86em; }
 .atlas-tie-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; padding: 3px 4px 3px 10px; border: 1px solid var(--atlas-divider-strong); border-radius: 6px; font-size: 0.92rem; }
 .atlas-tie-who { display: inline-flex; align-items: center; gap: 0; min-width: 0; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
 .atlas-tie-who strong { min-width: 0; font-weight: 700; }
@@ -19201,7 +19202,9 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
   -webkit-box-orient: vertical;
   overflow-wrap: anywhere;
 }
-/* A plain tie's words on the line between its two squares, while one of them is asked. */
+/* A plain tie's words on the line between its two squares, while one of them is asked. They take the pointer, for the
+   whole of a cut one, only while a square is pressed: over a hovered square they would take the hover that shows them. */
+.atlas-home-grid.has-selection .atlas-home-grid-tie { pointer-events: auto; }
 .atlas-home-grid-tie {
   position: absolute;
   z-index: 1;

@@ -258,7 +258,27 @@ describe('leaving the line, and not leaving it', () => {
     expect(await relations()).toHaveLength(2);
   });
 
-  it('another window takes the focus: half a word is not written', async () => {
+  it('the page put away or closed: what is typed is written, as the Description is', async () => {
+    const seen = (state: 'hidden' | 'visible'): void => {
+      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    await open();
+    seen('hidden');
+    await settle();
+    expect(await relations()).toEqual([]);
+    typeIn('debtor');
+    seen('hidden');
+    seen('hidden');
+    await settle();
+    seen('visible');
+    expect((await relations()).map(r => r.subtype)).toEqual(['debtor']);
+    // It stands there with a way to take it back, and the box is ready for the next.
+    expect(rows()).toEqual(['is Marit Oske\'s debtor | Open | Take away']);
+    expect(box().value).toBe('');
+  });
+
+  it('another window beside it takes the focus: half a word is not written', async () => {
     await open();
     typeIn('bro');
     // The box keeps being the page's focused element, as a browser has it then.
@@ -343,6 +363,99 @@ describe('a word refused', () => {
     key('Enter');
     await settle();
     expect(said()).toBe('Not saved: Joren Oske has two parents already.');
+  });
+});
+
+describe('a write that failed', () => {
+  /** The first `n` creates fail, as a busy disk does. */
+  const failing = (n: number) => {
+    const real = store.createElement.bind(store);
+    let tried = 0;
+    return vi.spyOn(store, 'createElement').mockImplementation(async (...a) => { if (tried++ < n) throw new Error('disk busy'); return real(...a); });
+  };
+  const notSaved = (show: { mock: { calls: unknown[][] } }) => show.mock.calls.filter(c => String(c[0]) === 'Not saved: Joren Oske is Marit Oske\'s debtor.').length;
+
+  it.each([
+    ['seen on the page, then the page left', async () => { key('Enter'); await settle(); await go(M); }],
+    ['seen on the page, then the room left', async () => { key('Enter'); await settle(); unmount(); await settle(); }],
+    ['seen on the page, then the world left', async () => { key('Enter'); await settle(); await flushBeforeLeavingWorld(); }],
+    ['as the page is left', async () => { await go(M); }],
+    ['as the world is left', async () => { await flushBeforeLeavingWorld(); }],
+    ['under way as the world is left', async () => { key('Enter'); await flushBeforeLeavingWorld(); }],
+  ])('%s: once more, and it is written', async (_when, leave) => {
+    await open();
+    const show = vi.spyOn(toastManager, 'show');
+    const create = failing(1);
+    typeIn('debtor');
+    await leave();
+    expect((await relations()).map(r => r.subtype)).toEqual(['debtor']);
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(notSaved(show)).toBe(0);
+  });
+
+  it.each([
+    ['the page left', async () => { key('Enter'); await settle(); await go(M); }],
+    ['the world left', async () => { key('Enter'); await settle(); await flushBeforeLeavingWorld(); }],
+    ['the page left with it typed', async () => { await go(M); }],
+  ])('%s, and that fails too: the word is said once, where the person is now', async (_when, leave) => {
+    await open();
+    const show = vi.spyOn(toastManager, 'show');
+    const create = failing(9);
+    typeIn('debtor');
+    await leave();
+    await settle();
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(notSaved(show)).toBe(1);
+  });
+
+  it('one refused for a reason, and read, is not tried again nor said again', async () => {
+    await put('character', E, 'Ares');
+    for (const [id, p] of [['0192a000-0000-7000-8000-000000000d01', M], ['0192a000-0000-7000-8000-000000000d02', E]]) {
+      await put('relation', id, '', { supertype: 'Kinship', subtype: 'Parent', actor: p, characters: [J] });
+    }
+    await put('character', '0192a000-0000-7000-8000-000000000a04', 'Ebba');
+    await open();
+    const show = vi.spyOn(toastManager, 'show');
+    typeIn('son');
+    key('Enter');
+    await settle();
+    await go(M);
+    expect(show.mock.calls.filter(c => String(c[0]).startsWith('Not saved'))).toEqual([]);
+  });
+});
+
+describe('a slow folder, and one that reviews', () => {
+  it('the page left and opened again within the write, the same word: one Relation', async () => {
+    await open();
+    const real = store.createElement.bind(store);
+    vi.spyOn(store, 'createElement').mockImplementation(async (...a) => { await later(120); return real(...a); });
+    typeIn('debtor');
+    key('Enter');
+    await go(M);
+    await go(J);
+    typeIn('debtor');
+    key('Enter');
+    await later(400);
+    await settle();
+    expect(await relations()).toHaveLength(1);
+    expect(said()).toBe('Joren Oske is Marit Oske\'s debtor already.');
+  });
+
+  it('a word held for review keeps its line, says so, and can be taken away', async () => {
+    await open();
+    typeIn('son');
+    key('Enter');
+    await settle();
+    const id = (await relations())[0].id as string;
+    await store.updateElement(id, { x_review_proposed: { by: 'm1' } } as unknown as Partial<Element>);
+    box().blur();
+    await refresh();
+    await settle();
+    expect(rows()).toEqual(['is Marit Oske\'s son waits for review | Open | Take away']);
+    pressRow('Take away').click();
+    await settle();
+    expect(await relations()).toEqual([]);
+    expect(rows()).toEqual([]);
   });
 });
 

@@ -12,6 +12,7 @@ import { linkIdsOf } from './link-ids';
 import { mayAdd } from './may-change';
 import { KINSHIP, PERSONAL, plainTiesOf, tieName, tieSaid, tieSays, type PlainTie } from './plain-tie';
 import { possessive } from './possessive';
+import { proposedMarkOf } from './review-mark';
 import { belongKind, filledCount, SMALL_WORLD } from './short-page';
 import { countedElements, sameStored } from './strand-journey';
 import { nameIn } from './strand-ties';
@@ -89,6 +90,16 @@ export function tieBar(all: readonly Element[], me: Element, other: Element, wor
 
 /** The ties a Character's page says, in the order they were made. */
 export const tiesOfPerson = (all: readonly Element[], id: string): PlainTie[] => plainTiesOf(all).filter(t => t.a === id || t.b === id);
+
+/** A Relation held for review, as the tie it will be once somebody takes it; null for any other. */
+export function waitingTie(rel: Element | undefined, byId: ReadonlyMap<string, Element>): PlainTie | null {
+  if (!rel || proposedMarkOf(rel) === null) return null;
+  const r = rel as unknown as Record<string, unknown>;
+  const actor = linkIdsOf(r.actor)[0];
+  const two = [...new Set([...(actor ? [actor] : []), ...linkIdsOf(r.characters)])].flatMap(id => byId.get(id) ?? []);
+  const says = two.length === 2 ? tieSays(rel, two[0], two[1], actor) : null;
+  return says && { id: rel.id, ...says };
+}
 
 /** The family tree's own words, and a word filed under Kinship, inside a sentence. */
 function spokenWord(rel: Element, word: string): string {

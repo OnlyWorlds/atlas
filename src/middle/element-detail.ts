@@ -42,6 +42,7 @@ import { filledSections, isFieldFilled } from './filled-fields';
 import {
   buildBelong, buildDescriptionBox, buildLostText, buildShowAll, buildWaiting, giveShortFocus, LIVE, openVisit, shortFocus, standInForShowAll, type PageVisit,
 } from './element-detail-short';
+import { leaveTie } from './element-detail-tie';
 import { mayOpenShort, splitSections } from '../core/short-page';
 import { renderHeader, isEditingIn, pendingInlineNameEdit, imagesFocusBack } from './element-detail-header';
 import { focusWaymark, waymarkHasFocus, waymarkOpenIn, waymarkSlot, type WaymarkSlot } from './waymark-slot';
@@ -424,7 +425,10 @@ export function mountElementDetail(target: HTMLElement): () => void {
     for (const s of sections) for (const f of s.fields) if (isFieldFilled(el, f.name)) held.fields.add(f.name);
     // A page with little in it opens short while nobody has chosen what happens to empty fields (`core/short-page.ts`).
     const reg = getState().registry;
-    if (visit?.id !== el.id || visit.worldId !== worldId) visit = worldId ? openVisit(worldId, el) : null;
+    if (visit?.id !== el.id || visit.worldId !== worldId) {
+      leaveTie(visit?.tie);
+      visit = worldId ? openVisit(worldId, el) : null;
+    }
     const short = visit?.little && mayOpenShort(el, getState().data.elements, reg, reg.worlds.find(w => w.id === worldId), touring) ? visit : null;
     const here = short ? drawShort(detail, el, sections, short) : drawWhole(detail, el, sections, touring);
 
@@ -690,6 +694,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     // hears the route, so blur the field here, its commit running while it is on the page (after
     // the listeners above are off, so no redraw is queued on a page that is gone).
     if (isEditingIn(target)) (document.activeElement as HTMLElement | null)?.blur();
+    leaveTie(visit?.tie);
     dropMark();
   };
 }
