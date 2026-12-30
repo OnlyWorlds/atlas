@@ -968,14 +968,17 @@ function buildDesk(elements: readonly Element[], worldId: string): HTMLElement |
       btn.type = 'button';
       const isFirst = firstElement != null && row.el.id === firstElement.id;
       btn.className = 'atlas-home-continue-row' + (isFirst ? ' atlas-home-first-element' : '');
+      const name = nameOrUnnamed(row.el);
+      const when = relativeTime(row.el.local_updated_at);
       btn.innerHTML = `
         <span class="material-symbols-outlined">${row.icon}</span>
         <span class="atlas-home-continue-verb">${row.verb}</span>
-        <span class="atlas-home-continue-name">${escapeText(nameOrUnnamed(row.el))}</span>
+        <span class="atlas-home-continue-name" style="--name-room: ${Math.min(9, [...name].length)}ch">${escapeText(name)}</span>
         ${proposedRowWord(row.el)}
         ${hiddenRowWord(row.el, worldState)}
         <span class="atlas-home-continue-kind">${escapeText(typeName(row.el.type, { supertype: row.el.supertype }))}</span>
-        <span class="atlas-home-continue-time">${isFirst ? 'your first element · click here to edit' : relativeTime(row.el.local_updated_at)}</span>
+        ${isFirst ? '<span class="atlas-home-continue-time is-first-words">your first element · click here to edit</span>' : ''}
+        <span class="atlas-home-continue-time">${when}</span>
       `;
       btn.addEventListener('click', () => openElementTarget(row.el, worldId));
       // Drag-onto-map: recent rows carry the same payload as sidebar

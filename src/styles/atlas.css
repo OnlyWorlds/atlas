@@ -16768,7 +16768,7 @@ a.atlas-share-map-pin { cursor: pointer; }
 
 /* The desk: continue strip + recent. */
 .atlas-home-desk { margin-top: 26px; }
-.atlas-home-continue { margin-bottom: 20px; }
+.atlas-home-continue { margin-bottom: 20px; container-type: inline-size; }
 .atlas-home-continue-row {
   display: flex;
   align-items: center;
@@ -16797,13 +16797,22 @@ a.atlas-share-map-pin { cursor: pointer; }
   font-size: 12px;
   flex: 0 0 auto;
 }
+/* A name begins at the room of eight letters (--name-room) and takes what is free; its kind and its time give way for that room, and for no more. */
 .atlas-home-continue-name {
+  flex: 1 0 var(--name-room, 0px);
+  max-width: max-content;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.atlas-home-continue-kind, .atlas-home-continue-time {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .atlas-home-continue-kind {
-  flex: 0 0 auto;
   font-size: 10.5px;
   color: var(--atlas-text-muted);
   letter-spacing: 0.04em;
@@ -16812,7 +16821,13 @@ a.atlas-share-map-pin { cursor: pointer; }
   margin-left: auto;
   font-size: 11px;
   color: var(--atlas-text-muted);
-  flex: 0 0 auto;
+}
+/* The first element's own words stand where there is room for them; a narrow Home says when, as every row does. */
+.is-first-words + .atlas-home-continue-time { display: none; }
+@container (max-width: 279px) { .atlas-home-continue-kind { display: none; } }
+@container (max-width: 479px) {
+  .atlas-home-continue-time.is-first-words { display: none; }
+  .is-first-words + .atlas-home-continue-time { display: block; }
 }
 
 /* Recent rows gained a room-of-edit label (H5). */

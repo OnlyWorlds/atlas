@@ -249,3 +249,37 @@ test('five filled fields, or a choice about empty ones: the page is as it was', 
   await expect(rows(page)).toHaveCount(whole);
   await expect(own).toHaveCount(0);
 });
+
+test('Recent says when on a phone, the first element\'s own words on a wide screen, and a long name keeps eight letters', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await worldOfThree(page);
+  await page.evaluate(async ({ Q, N, M }) => {
+    const api = (window as any).__atlasTestApi;
+    const store = api.getActiveStore();
+    await store.deleteElement(Q);
+    await store.deleteElement(N);
+    await store.updateElement(M, { name: 'Marit Oske of the Quay, who mends nets' });
+    api.patchData(await store.listElements());
+  }, { Q, N, M });
+  const row = page.locator('.atlas-home-continue-row');
+  await expect(row).toHaveCount(1);
+  const time = row.locator('.atlas-home-continue-time:visible');
+  await expect(time).toHaveText('just now');
+  /** What of the name is drawn, against eight of its own letters. */
+  const room = () => row.locator('.atlas-home-continue-name').evaluate(e => {
+    const eight = document.createElement('span');
+    eight.style.font = getComputedStyle(e).font;
+    eight.textContent = 'Marit Os…';
+    document.body.append(eight);
+    const w = eight.getBoundingClientRect().width;
+    eight.remove();
+    return e.getBoundingClientRect().width - w;
+  });
+  expect(await room()).toBeGreaterThanOrEqual(0);
+  await row.evaluate(e => { e.parentElement!.style.width = '240px'; });
+  expect(await room()).toBeGreaterThanOrEqual(0);
+  expect(await row.evaluate(e => e.scrollWidth - e.clientWidth)).toBe(0);
+  await row.evaluate(e => { e.parentElement!.style.width = ''; });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(time).toHaveText('your first element · click here to edit');
+});
