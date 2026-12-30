@@ -129,7 +129,7 @@ export const KIND_HELP = "Did it happen at a set time? Then it's an Event. Is it
 export const START_QUESTION = 'What do you want to start with?';
 /** The three ways to begin, in the order they stand: a door's title and the words under it, and its name once it is one of a row. */
 export const STARTS: ReadonlyArray<{ slot: ThreeSlot; title: string; under: string; short: string }> = [
-  { slot: 'character', title: 'Character', under: 'somebody you can already see', short: 'Character' },
+  { slot: 'character', title: 'Character', under: 'somebody in this world', short: 'Character' },
   { slot: 'opener', title: 'A story, or something that happened', under: 'a chapter, a legend, a battle', short: 'Story' },
   { slot: 'location', title: 'Location', under: 'a city, an island, a house', short: 'Location' },
 ];

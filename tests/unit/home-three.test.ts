@@ -109,7 +109,7 @@ describe('the start', () => {
     const named = q('[data-role="strand-doors"]')!.getAttribute('aria-labelledby')!;
     expect(document.getElementById(named)!.textContent).toBe('What do you want to start with?');
     expect(doors().map(b => b.textContent!.replace(b.querySelector('.material-symbols-outlined')!.textContent!, ''))).toEqual([
-      'Character somebody you can already see', 'A story, or something that happened a chapter, a legend, a battle', 'Location a city, an island, a house',
+      'Character somebody in this world', 'A story, or something that happened a chapter, a legend, a battle', 'Location a city, an island, a house',
     ]);
     expect(document.activeElement).toBe(document.body);
     expect(cells()).toEqual([]);
