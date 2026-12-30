@@ -488,6 +488,25 @@ describe('a tie\'s own page', () => {
   });
 });
 
+describe('the foot of a page', () => {
+  const foot = () => q('.atlas-detail-meta')!.textContent!;
+  it('says nothing of a server in a world that has none, unless the element was on one', async () => {
+    await open();
+    expect(foot()).toContain('Updated locally');
+    expect(foot()).not.toContain('Server');
+    await put('character', E, 'Ares');
+    await store.stampServerUpdatedAt(E, 'character', '2026-12-01T10:00:00Z');
+    await refresh();
+    await go(E);
+    expect(foot()).toContain('Server: ');
+    expect(foot()).not.toContain('Not synced');
+  });
+  it('says so in a world on OnlyWorlds', async () => {
+    await open(J, { state: 'api-linked', api: { member_role: 'owner' } } as never);
+    expect(foot()).toContain('Server: Not synced');
+  });
+});
+
 describe('a sentence\'s own page', () => {
   it('says it whole, where the title has room for its beginning; a word\'s has it in the title alone', async () => {
     await open();

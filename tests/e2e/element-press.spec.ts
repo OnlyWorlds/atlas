@@ -99,7 +99,7 @@ for (const tag of ['', ' @firefox']) {
     const a = await createElement(page, 'character', { name: 'Ada' });
     await openElement(page, a, 'Ada');
     const meta = () => page.evaluate(() => document.body.textContent ?? '');
-    expect(await meta()).toContain('Not synced');
+    expect(await meta()).not.toContain('Server: ');
     await pressName(page, () => page.evaluate(async (id) => {
       const api = (window as any).__atlasTestApi;
       const store = api.getActiveStore();
@@ -109,7 +109,7 @@ for (const tag of ['', ' @firefox']) {
     await expect(page.locator('[data-role="element-name"] input')).toBeVisible();
     await page.keyboard.press('Escape');
     // The held redraw ran once the press landed: the page now says the element is on OnlyWorlds.
-    await expect.poll(meta).not.toContain('Not synced');
+    await expect.poll(meta).toContain('Server: ');
   });
 
   // A change to the element itself is not held: the held picture's rename would start from the
@@ -171,7 +171,7 @@ for (const tag of ['', ' @firefox']) {
     await expect(input).toBeFocused();
     await input.fill('mood');
     const body = () => page.evaluate(() => document.body.textContent ?? '');
-    expect(await body()).toContain('Not synced');
+    expect(await body()).not.toContain('Server: ');
     await page.evaluate(async (id) => {
       const api = (window as any).__atlasTestApi;
       const store = api.getActiveStore();
@@ -180,7 +180,7 @@ for (const tag of ['', ' @firefox']) {
     }, a);
     await input.press('Escape');
     await expect(input).toHaveCount(0);
-    await expect.poll(body).not.toContain('Not synced');
+    await expect.poll(body).toContain('Server: ');
   });
 
   // A change that lands while a rename is open waits for the rename to end; a rename ended with
@@ -192,7 +192,7 @@ for (const tag of ['', ' @firefox']) {
     await page.locator('[data-role="element-name"]').click();
     await expect(page.locator('[data-role="element-name"] input')).toBeFocused();
     const body = () => page.evaluate(() => document.body.textContent ?? '');
-    expect(await body()).toContain('Not synced');
+    expect(await body()).not.toContain('Server: ');
     await page.evaluate(async (id) => {
       const api = (window as any).__atlasTestApi;
       const store = api.getActiveStore();
@@ -201,7 +201,7 @@ for (const tag of ['', ' @firefox']) {
     }, a);
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-role="element-name"]')).toHaveText('Ada');
-    await expect.poll(body).not.toContain('Not synced');
+    await expect.poll(body).toContain('Server: ');
   });
 
   // A marker moved while its Delete is pressed: the held picture keeps the old row, and the confirm

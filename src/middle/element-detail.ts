@@ -628,10 +628,13 @@ export function mountElementDetail(target: HTMLElement): () => void {
     const synced = syncedRel
       ? `<span title="${escapeText(new Date(el.server_updated_at!).toLocaleString())}">${escapeText(syncedRel)}</span>`
       : 'Not synced';
+    // A world with no server has nothing to say of one: "Not synced" there read as something that had failed.
+    const { registry, active } = getState();
+    const server = !!el.server_updated_at || registry.worlds.find(w => w.id === active?.worldId)?.state === 'api-linked';
     meta.innerHTML = `
       <div>ID: <code>${escapeText(el.id)}</code></div>
       <div>Updated locally: ${updated}</div>
-      <div>Server: ${synced}</div>
+      ${server ? `<div>Server: ${synced}</div>` : ''}
     `;
     const trail = trailBox(el);
     if (trail) meta.append(trail);
