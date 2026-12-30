@@ -56,6 +56,37 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.152.0',
+    date: '2026-12-30',
+    theme: 'Your text is saved as you write, and the page says where',
+    entries: [
+      {
+        id: 'saved-as-you-write',
+        title: 'A Description is saved while you write it',
+        body: 'On a new element\'s page the text is saved a moment after you stop typing, with the caret where you left it. The line beside the box says where it is: Saved in this browser, or Saved in its folder. A world on OnlyWorlds sends it on when you leave the box.',
+        tags: ['editor'],
+      },
+      {
+        id: 'word-on-the-line-at-rest',
+        title: 'On Home you can read who two people are to each other without a press',
+        body: 'The word stands on the line between the two in the Picture. In a small world every line shows its word, shortened where there is little room. In a larger one a word shows where there is room for it, and pressing a square brings out all of its own.',
+        tags: ['home'],
+      },
+      {
+        id: 'made-one-in-sight',
+        title: 'Whoever you have just made stays in sight on Home',
+        body: 'On a low screen the page used to jump past the new element to the next question. Now it scrolls only as far as keeps both in view.',
+        tags: ['home'],
+      },
+      {
+        id: 'recent-names-and-tie-title',
+        title: 'Names keep their room',
+        body: 'Recent no longer cuts a name to a letter on a phone. And the page of a sentence between two people is headed with their two names, with the sentence once below.',
+        tags: ['home', 'editor'],
+      },
+    ],
+  },
+  {
     version: '1.151.0',
     date: '2026-12-30',
     theme: 'A second Character as easily as the first',
