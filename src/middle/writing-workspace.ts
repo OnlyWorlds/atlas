@@ -23,12 +23,11 @@ import { worldIsViewOnly } from '../core/view-only';
 import { isKnownOf } from '../sync/known-of';
 import { onHashChange, parseHash } from '../core/router';
 import type { Element } from '../core/types';
-import { getActiveStore } from '../core/active-store';
+import { getActiveStore, patchElementsFrom } from '../core/active-store';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../sync/sync-attach';
 import { toastManager } from '../ui/toast-manager';
 import { showProblem } from '../ui/problem-fixes';
 import { noteOpenedFromStory } from './story-notice';
-import { diskChangeFor, storyChangedAlone } from '../core/live-folder';
 import { renderHeader, isEditingIn } from './element-detail-header';
 import { mountWorkspaceEditor, linkTermInEditor, linkSpansInEditor, type WorkspaceEditorHandle, type SearchController } from './writing-workspace-editor';
 import { createFindBar, type FindBarHandle } from './writing-workspace-find-bar';
@@ -57,6 +56,8 @@ import { nameOrUnnamed } from '../core/type-words';
 import { savedWords } from '../core/saved-words';
 import { sameText } from '../core/same-text';
 import { sayQuietly } from '../ui/say-quietly';
+import { pressHeld } from '../ui/press';
+import { serializeDocToMarkdown } from './writing-workspace-markdown';
 
 /**
  * Public reset (was used to clear per-narrative disclosure state). Disclosures
@@ -118,6 +119,11 @@ type PendingWrite = {
 /** The corner with the word count and the word that a text was saved, and a little over it: the line being written stays above. */
 const CORNER_HEIGHT = 48;
 
+/** What a person reads once the editor was drawn from somebody else's text. */
+const SHOWN_ANEW = 'This scene was changed elsewhere. You see the new text.';
+/** How soon a new text that waits for a hand to be free is tried again. */
+const BUSY_MS = 300;
+
 /** Is this text of the folder's one this opening knows of? */
 const knownTo = (at: Opening, text: unknown): boolean => sameText(text, at.stands) || at.handed.some(t => sameText(text, t));
 
@@ -132,6 +138,10 @@ interface Opening {
   handed: string[];
   /** A save of this opening has landed. */
   kept: boolean;
+  /** Somebody wrote what no save has put in the folder yet. */
+  unsaved: boolean;
+  /** The file is being asked what stands in it. */
+  asking: boolean;
   /** The folder holds what stands in the editor, and that is said. */
   saved: boolean;
   /** Said aloud in this opening; `owed`: a later one landed and was not, so it is said when the text is left. */
@@ -498,6 +508,8 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
   function noteWriting(): void {
     if (!opening || relabelling) return;
     opening.wrote = true;
+    opening.unsaved = true;
+    showNotice(null);
     if (!opening.saved) return;
     opening.saved = false;
     wordCount.updateSaved();
@@ -537,13 +549,14 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
   const onTextLeft = (): void => { if (opening?.saved && opening.owed) sayAloud(opening); };
 
   /** Typed and taken back after a save of this opening: said again once the file itself says it holds that text. */
-  async function noteTakenBack(at: Opening | null, id: string, markdown: string, seq: number): Promise<void> {
-    if (!at || at !== opening || !at.kept || !sameText(at.stands, markdown)) return;
+  async function noteTakenBack(at: Opening, id: string, markdown: string, seq: number): Promise<void> {
+    if (at !== opening || !at.kept || !sameText(at.stands, markdown)) return;
     const folder = getActiveStore();
     if (!folder) return;
     let now: Element | null;
     try { now = await folder.updateElementWith(id, () => null); } catch { return; }
-    if (now && sameText(now.story, markdown) && latestSave.get(id) === seq) noteSaved(at);
+    if (!now || latestSave.get(id) !== seq) return;
+    if (sameText(now.story, markdown)) noteSaved(at); else receive(at, now);
   }
 
   /** Bring the chips' labels up to the elements' names: a write of Atlas's own, never somebody's text. */
@@ -610,34 +623,95 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
   const unLeaveWorld = onLeaveWorld(onPageHide);
 
   /**
-   * THE LIVE FOLDER: another tool changed the open scene on disk.
-   * The pass flushed this room first, so a clean editor has nothing unsaved:
-   * remount it from the new body (the sidecar rule decides which text).
-   * Typing that landed during the pass wins, and the room says so; its save
-   * merges into the disk body (readForWrite), replacing only the story.
+   * SOMEBODY ELSE'S TEXT: a sync round, or another program on disk, changed the open scene. One road for both: the
+   * world's list says another text than this opening knows, and the file itself is asked, since a list may be older
+   * than the save it is read beside. With nothing unsaved the editor is drawn from the new text; with something
+   * unsaved neither text goes without a press (`meet`).
    */
-  function onDiskChanges(ev: Event): void {
-    const change = diskChangeFor(ev, mountedForId);
-    if (!change || !editorHandle || mountedForId === null) return;
-    const dirty = pendingSnapshot !== null
-      || (lastSavedMarkdown !== null && editorHandle.getMarkdown() !== lastSavedMarkdown);
-    if (dirty) {
-      toastManager.info('This scene also changed on disk. Your version is kept.');
-      return;
-    }
-    const el = getState().data.elements.find(e => e.id === mountedForId);
-    if (!el) return;
-    // Keep the reader's place: a writer coming back to
-    // the window with the caret in the scene keeps focus there (never on the
-    // page body, where single keys are hotkeys) and keeps the scroll.
-    const hadFocus = root.contains(document.activeElement);
-    const scrollTop = root.querySelector<HTMLElement>('.atlas-writing-workspace-body')?.scrollTop ?? 0;
-    mountForNarrative(el, { preferStory: storyChangedAlone(change.before, el, 'atlas_richtext_json') });
-    const body = root.querySelector<HTMLElement>('.atlas-writing-workspace-body');
-    if (body) body.scrollTop = scrollTop;
-    if (hadFocus) editorHandle?.editor.commands.focus('end');
+  async function weigh(at: Opening): Promise<void> {
+    if (at.asking || at !== opening || mountedForId === null) return;
+    const folder = getActiveStore();
+    if (!folder) return;
+    const id = mountedForId;
+    at.asking = true;
+    let now: Element | null;
+    try {
+      // A view-only world's store takes no write, an empty one included; it is written by Atlas alone.
+      now = noWrite() ? await folder.getElement(id) : await folder.updateElementWith(id, () => null);
+    } catch { return; } finally { at.asking = false; }
+    if (now) receive(at, now);
   }
-  document.addEventListener('atlas:disk-changes', onDiskChanges);
+
+  /** `now`: the scene as the file has it. */
+  function receive(at: Opening, now: Element): void {
+    if (at !== opening || !editorHandle || knownTo(at, now.story)) return;
+    // The very same text, written by both.
+    if (sameText(now.story, editorHandle.getMarkdown())) { at.stands = now.story; return; }
+    if (at.unsaved) { meet(now); return; }
+    if (handBusy()) { window.setTimeout(() => { void weigh(at); }, BUSY_MS); return; }
+    showAnew(now);
+  }
+
+  /** Something is held that a new text would take: a word being composed, a menu, a picker, a name or a search being typed, a finger down. */
+  function handBusy(): boolean {
+    const a = document.activeElement;
+    return !!editorHandle?.editor.view.composing || pressHeld()
+      || document.querySelector('.atlas-mention-popover, .atlas-prose-context-menu, .atlas-modal-overlay') !== null
+      || (a instanceof HTMLElement && root.contains(a) && a.matches('input, textarea, select'));
+  }
+
+  /** The editor drawn from the new text: the scroll and the caret stay where they were, as near as can be, and one line says it. */
+  function showAnew(now: Element): void {
+    // What waits to be written here is a chip's new label at the most: it is brought up to date in the new text anyway.
+    if (pendingSaveTimer !== null) window.clearTimeout(pendingSaveTimer);
+    pendingSaveTimer = null;
+    pendingSnapshot = null;
+    const hadFocus = inText();
+    const caret = editorHandle!.editor.state.selection.from;
+    const scroll = root.querySelector<HTMLElement>('.atlas-writing-workspace-body')?.scrollTop ?? 0;
+    const side = parseRichtextJson(now.atlas_richtext_json);
+    // Atlas's own copy beside a text it wasn't saved with is the old text.
+    mountForNarrative(now, { preferStory: !side || !sameText(serializeDocToMarkdown(side), now.story) });
+    const handle = editorHandle;
+    if (!handle) return;
+    const at = Math.min(caret, handle.editor.state.doc.content.size - 1);
+    handle.editor.commands.setTextSelection(at);
+    // At once, not a frame later as the editor's own command does: a key pressed between would be the page's.
+    if (hadFocus) handle.editor.view.focus();
+    const body = root.querySelector<HTMLElement>('.atlas-writing-workspace-body');
+    if (body) body.scrollTop = scroll;
+    showNotice(noticeLine(SHOWN_ANEW));
+    sayQuietly(SHOWN_ANEW);
+    void readListBack();
+  }
+
+  /** Read by itself after a text was met in the file before the world's list had it. */
+  async function readListBack(): Promise<void> {
+    const folder = getActiveStore();
+    if (!folder) return;
+    try { patchElementsFrom(folder, await folder.listElements()); } catch { /* the next read says it */ }
+  }
+
+  /**
+   * What the room says of the text itself, between its bar and the prose: it covers no line, and the lines under
+   * it stay where they are on the screen as far as the scroll allows. Null takes it away.
+   */
+  function showNotice(node: HTMLElement | null): void {
+    const body = root.querySelector<HTMLElement>('.atlas-writing-workspace-body');
+    if (!body) return;
+    const was = body.getBoundingClientRect().top;
+    root.querySelector(':scope > .atlas-writing-notice')?.remove();
+    if (node) body.before(node);
+    body.scrollTop += body.getBoundingClientRect().top - was;
+  }
+
+  function noticeLine(text: string): HTMLElement {
+    const p = document.createElement('p');
+    p.className = 'atlas-writing-notice';
+    p.dataset.role = 'writing-notice';
+    p.textContent = text;
+    return p;
+  }
 
   /**
    * Silent relation-only save. Used by the mount-time self-heal pass to bring
@@ -694,7 +768,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     // it is under way, nor against a baseline an earlier save has overtaken:
     // letters taken back meanwhile stayed in the file.
     const last = landedText.get(snap.id) ?? snap.baseline;
-    if (!underWay.get(snap.id) && last !== null && snap.markdown === last) { await noteTakenBack(at, snap.id, snap.markdown, seq); return; }
+    if (!underWay.get(snap.id) && last !== null && snap.markdown === last) { at.unsaved = false; await noteTakenBack(at, snap.id, snap.markdown, seq); return; }
 
     const relationPatch = computeRelationPatch(el, snap.markdown, linkTargetsIn(getState().data.elements));
     const patch: Partial<Element> = {
@@ -722,7 +796,8 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
         const i = at.handed.indexOf(snap.markdown);
         if (i >= 0) at.handed.splice(i, 1);
       }
-      if (theirs) { meet(theirs); return; }
+      if (theirs) { receive(at, theirs); return; }
+      if (latestSave.get(snap.id) === seq && pendingSnapshot === null) at.unsaved = false;
       // Only advance the mount's baseline if this write BELONGS to the
       // currently mounted narrative — a late flush for the previous one must
       // not tell the new editor its text is already saved.
@@ -769,7 +844,10 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     // Same narrative — refresh non-editor surfaces (header, breadcrumb,
     // disclosures) without remounting the editor (would clobber cursor).
     refreshNonEditorSurfaces(el);
-    if (opening?.saved && listSaysOther(opening)) { opening.saved = false; wordCount.updateSaved(); }
+    if (opening && listSaysOther(opening)) {
+      if (opening.saved) { opening.saved = false; wordCount.updateSaved(); }
+      void weigh(opening);
+    }
 
     // Live-apply prose font size in case Settings → Writing changed it.
     applyProseFontSize(root);
@@ -874,7 +952,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
       proseHost.tabIndex = -1;
     } else {
       compiledCountFor = null;
-      opening = { worldId: getState().active!.worldId, wrote: false, stands: el.story, handed: [], kept: false, saved: false, heard: false, owed: false };
+      opening = { worldId: getState().active!.worldId, wrote: false, stands: el.story, handed: [], kept: false, unsaved: false, asking: false, saved: false, heard: false, owed: false };
       // A reload after an outside `story` edit skips the stale rich-text copy.
       const initialJson = opts.preferStory ? null : parseRichtextJson(el.atlas_richtext_json);
       const initialMarkdown = typeof el.story === 'string' ? el.story : '';
@@ -1165,7 +1243,6 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     void flushPendingSave();
     window.removeEventListener('pagehide', onPageHide);
     unLeaveWorld();
-    document.removeEventListener('atlas:disk-changes', onDiskChanges);
     unsubState();
     unsubHash();
     root.removeEventListener('keydown', onWorkspaceHotkey);

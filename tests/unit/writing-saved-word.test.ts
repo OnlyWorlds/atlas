@@ -199,7 +199,8 @@ describe('the word beside the count', () => {
     expect(word()).toBe('Saved in its folder');
     await store.updateElement(S, { story: 'Theirs' } as Partial<Element>);
     await back();
-    expect(word()).toBe('');
+    // With nothing of mine unsaved, the other text is the one to see.
+    expect([word(), editor().getText()]).toEqual(['', 'Theirs']);
   });
 
   for (const when of ['while it is still under way', 'just after it has landed']) {
