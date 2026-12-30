@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.155.0',
+    date: '2026-12-30',
+    theme: 'Everybody who was there goes into the story at once',
+    entries: [
+      {
+        id: 'who-else-was-in-it',
+        title: 'Home asks who else was in a story or an Event',
+        body: 'The card on Home asked what one Character did in it and said nothing about the others. In a small world it now lists them, a tick each, and Create puts everybody you tick into it. The box then says who was in it, and each name opens their page.',
+        tags: ['home'],
+      },
+      {
+        id: 'story-you-have-by-name',
+        title: 'A story you wrote first is offered on Home by its name',
+        body: 'Write a scene before your world has its first story, and Home used to ask you to create one, with yours behind a line at the foot of the card. Now it stands above the Name: press it, tick who was in it, and use it.',
+        tags: ['home'],
+      },
+      {
+        id: 'seventeen-fields-explained',
+        title: 'Reputation and sixteen other fields now say what they mean',
+        body: 'The line that explains a field comes from the OnlyWorlds standard, and seventeen of them were unclear or said the wrong thing. For a Character\'s reputation it is now how they are seen: what others say and think of them, by whom and where. The fields themselves are the same. A world downloaded from Atlas now names the standard 00.34.02.',
+        tags: ['editor'],
+      },
+    ],
+  },
+  {
     version: '1.154.0',
     date: '2026-12-30',
     theme: 'A knowledge entry and an import leave other people\'s text alone',

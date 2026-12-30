@@ -19581,7 +19581,7 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-strand-ties-list { display: grid; gap: 8px; width: 100%; }
 /* Who was in the opener, on its box: a sentence whose names are presses. */
 .atlas-home-strand-who { margin: 0; color: var(--atlas-text-soft); font-size: 0.86rem; line-height: 1.5; overflow-wrap: anywhere; }
-.atlas-home-strand-who > .atlas-btn-link { font-size: inherit; }
+.atlas-home-strand-who > .atlas-btn-link { min-height: 0; padding: 0; font-size: inherit; }
 /* The other Characters of a small world, at the foot of the Character's box, and the press for one more (1.151.0). */
 .atlas-home-strand-people { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; margin-top: 2px; padding-top: 8px; border-top: 1px solid var(--atlas-divider-strong); }
 .atlas-home-strand-people > ul { display: grid; gap: 4px; width: 100%; margin: 0; padding: 0; list-style: none; }
@@ -19656,7 +19656,7 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
   .atlas-home-strand .atlas-home-strand-whole-link { display: inline-flex; align-items: center; }
   /* The sentence's rows stand a finger apart, so no two names share one. */
   .atlas-home-strand-who { line-height: 44px; }
-  .atlas-home-strand-who > .atlas-home-strand-person { padding: 13px 0; }
+  .atlas-home-strand-who > .atlas-home-strand-person { padding: 14px 0; }
   .atlas-home-strand .atlas-home-strand-line .atlas-home-strand-line-link, .atlas-home-strand .atlas-home-doors-else > .atlas-btn-link { display: inline-block; min-height: 0; line-height: 20px; padding: 12px 4px; margin: -12px -4px; }
   .atlas-home-strand .atlas-home-strand-line-x { width: 44px; height: 44px; margin: -12px -13px -12px -13px; }
   .atlas-home-strand-make .atlas-input, .atlas-home-strand-pick .atlas-input, .atlas-home-strand-field .atlas-input { min-height: 44px; }
