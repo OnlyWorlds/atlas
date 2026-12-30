@@ -1,7 +1,7 @@
 /**
- * What the writing room says over the prose of a scene two hands wrote (1.152.1), drawn from its record
+ * What stands over the prose of a scene (1.152.1) or a knowledge entry (1.154.0) two hands wrote, drawn from its record
  * (`core/scene-record.ts`) and nothing else: the choice between somebody else's text and mine, my own given up for
- * theirs, to be copied until the scene is left, and one quiet line. The room places it and does what is pressed.
+ * theirs, to be copied until it is left, and one quiet line. `open-text.ts` places it and does what is pressed.
  */
 import { pressOncePerKey } from '../core/dom-utils';
 import { withoutAddresses } from '../core/ow-links';
@@ -9,17 +9,22 @@ import { isOwn, type SceneRecord } from '../core/scene-record';
 import { getState } from '../core/state';
 import { nameOrUnnamed } from '../core/type-words';
 
+/** What the open text is called where it stands. */
+export type TextWord = 'scene' | 'entry';
+
+interface ChoiceWords { line: string; what: string; keep: string; save: string; empty: string }
 /** Whose the other text is, in the words of the choice: somebody's, or one this person wrote by another road. */
-const THEIRS = { line: 'Somebody changed this scene meanwhile. Yours is not saved yet.', what: 'theirs', keep: 'Keep theirs', save: 'Save mine', empty: 'Their text is empty.' };
-const MY_OTHER = { line: 'Another text of yours stands in this scene. This one is not saved yet.', what: 'the other', keep: 'Keep the other', save: 'Save this one', empty: 'The other text is empty.' };
-const wordsOf = (rec: SceneRecord): typeof THEIRS => (rec.theirs && isOwn(rec, rec.theirs.story) ? MY_OTHER : THEIRS);
+const theirWords = (w: TextWord): ChoiceWords => ({ line: `Somebody changed this ${w} meanwhile. Yours is not saved yet.`, what: 'theirs', keep: 'Keep theirs', save: 'Save mine', empty: 'Their text is empty.' });
+const myOtherWords = (w: TextWord): ChoiceWords => ({ line: `Another text of yours stands in this ${w}. This one is not saved yet.`, what: 'the other', keep: 'Keep the other', save: 'Save this one', empty: 'The other text is empty.' });
+const wordsOf = (rec: SceneRecord, w: TextWord): ChoiceWords => (rec.theirs && isOwn(rec, rec.theirs.story) ? myOtherWords(w) : theirWords(w));
 /** Said while the person chooses: what they write goes on, and is not saved. */
-export const choiceLine = (rec: SceneRecord): string => wordsOf(rec).line;
-const GIVEN = 'Your text stands here to be copied, and goes when you leave the scene.';
-const GIVEN_BEFORE = 'An earlier text of yours stands here to be copied, and goes when you leave the scene.';
-const SHUT = 'This scene can\'t be changed here any more. What you typed in it stands here to be copied.';
+export const choiceLine = (rec: SceneRecord, w: TextWord): string => wordsOf(rec, w).line;
+const given = (w: TextWord): string => `Your text stands here to be copied, and goes when you leave the ${w}.`;
+const givenBefore = (w: TextWord): string => `An earlier text of yours stands here to be copied, and goes when you leave the ${w}.`;
+const shut = (w: TextWord): string => `This ${w} can't be changed here any more. What you typed in it stands here to be copied.`;
 
 export interface NoticeDeps {
+  word: TextWord;
   /** One quiet line, gone with the next letter. */
   line: string | null;
   /** Nothing may be written here now: a text that waits is only to be copied. */
@@ -37,10 +42,10 @@ export function sceneNotices(rec: SceneRecord, deps: NoticeDeps): HTMLElement | 
   if (deps.line) all.append(paragraph('atlas-writing-notice', deps.line, 'writing-notice'));
   if (deps.viewOnly) {
     const texts = [...rec.given, ...(rec.mine ? [rec.mine.markdown] : [])];
-    if (texts.length > 0) all.append(mineBlock(texts, SHUT, deps));
+    if (texts.length > 0) all.append(mineBlock(texts, shut(deps.word), deps));
   } else {
     if (rec.theirs) all.append(choiceBlock(rec, deps));
-    if (rec.given.length > 0) all.append(mineBlock(rec.given, rec.theirs ? GIVEN_BEFORE : GIVEN, deps));
+    if (rec.given.length > 0) all.append(mineBlock(rec.given, (rec.theirs ? givenBefore : given)(deps.word), deps));
   }
   return all.hasChildNodes() ? all : null;
 }
@@ -67,7 +72,7 @@ function blockOf(role: string, line: string, presses: readonly HTMLElement[], qu
 }
 
 function choiceBlock(rec: SceneRecord, deps: NoticeDeps): HTMLElement {
-  const words = wordsOf(rec);
+  const words = wordsOf(rec, deps.word);
   const quote = quoteOf(rec.theirs!.story, words.empty);
   return blockOf('writing-theirs', words.line, [
     unfolds(quote, 'theirs', words.what, deps), press(words.keep, 'theirs-keep', deps.keepTheirs), press(words.save, 'theirs-mine', deps.saveMine),

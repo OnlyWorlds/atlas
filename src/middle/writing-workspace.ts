@@ -54,12 +54,9 @@ import { currentLore } from '../core/parlor-room';
 import { emptyBookLine } from './writing-helpers';
 import { capitalise, nameOrUnnamed } from '../core/type-words';
 import { savedWords } from '../core/saved-words';
-import { sameText } from '../core/same-text';
-import { dropMine, isOwn, isShown, keepMine, putStory, sceneRecord, storeRecord, type SceneRecord } from '../core/scene-record';
-import { choiceLine, sceneNotices } from './writing-theirs';
+import { isShown, sceneRecord } from '../core/scene-record';
+import { createOpenText } from './open-text';
 import { sayQuietly } from '../ui/say-quietly';
-import { pressHeld } from '../ui/press';
-import { serializeDocToMarkdown } from './writing-workspace-markdown';
 
 /**
  * Public reset (was used to clear per-narrative disclosure state). Disclosures
@@ -116,53 +113,10 @@ const PROSE_FONT_STACKS: Record<'sans' | 'serif' | 'slab' | 'mono', string> = {
   mono: `ui-monospace, 'SF Mono', 'Cascadia Code', 'Roboto Mono', Consolas, 'Liberation Mono', monospace`,
 };
 
-/**
- * A prose write in flight: the text, and the opening it was typed in, whose record says which narrative it belongs to
- * and what stood in the folder. The route, the mounted editor and the workspace itself may all have moved on by the
- * time this lands; none of them are consulted.
- */
-type PendingWrite = {
-  markdown: string;
-  json: JSONContent;
-  at: Opening;
-};
-
 /** The corner with the word count and the word that a text was saved, and a little over it: the line being written stays above. */
 const CORNER_HEIGHT = 48;
 
-/** What a person reads once the editor was drawn from somebody else's text. */
-const SHOWN_ANEW = 'This scene was changed elsewhere. You see the new text.';
 const NOT_COMPILED_YET = 'This scene could not be saved just now, so it stays open here. Compiled opens once it is saved.';
-/** How long after a scene was left its waiting text is spoken of. */
-const LEFT_MS = 200;
-/** The prose is low, in pixels: a phone with its keyboard up and a text unfolded over it. */
-const LOW_BODY = 200;
-/** How soon a new text that waits for a hand to be free is tried again. */
-const BUSY_MS = 300;
-
-/** One opening of a narrative in the editor: what its corner may say of the text being saved. */
-interface Opening {
-  /** What outlives the opening: whose text stands in the folder, and mine that doesn't. */
-  rec: SceneRecord;
-  name: string;
-  /** Somebody wrote in it: a save of a chip's new label alone is nobody's text. */
-  wrote: boolean;
-  /** A save of this opening has landed. */
-  kept: boolean;
-  /** Somebody wrote what no save has put in the folder yet. */
-  unsaved: boolean;
-  /** The file is being asked what stands in it; `waiting`: it will be, once a hand is free. */
-  asking: boolean;
-  waiting: number | null;
-  /** One quiet line over the prose, until the next letter. */
-  line: string | null;
-  /** The folder holds what stands in the editor, and that is said. */
-  saved: boolean;
-  /** Said aloud in this opening; `owed`: a later one landed and was not, so it is said when the text is left. */
-  heard: boolean;
-  owed: boolean;
-}
-
 export function mountWritingWorkspace(target: HTMLElement): () => void {
   target.innerHTML = '';
   const root = document.createElement('div');
@@ -182,16 +136,6 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
 
   let editorHandle: WorkspaceEditorHandle | null = null;
   let mountedForId: string | null = null;
-  let pendingSaveTimer: number | null = null;
-  let pendingSnapshot: PendingWrite | null = null;
-  // The latest save started per narrative: "Retry now" on a failed
-  // save runs only while no later save of that narrative has started, so an
-  // older text never overwrites a newer one.
-  const latestSave = new Map<string, number>();
-  let saveSeq = 0;
-  // The desktop shell's build: the saves that did not reach the folder, counted
-  // for its close gate, and the last one's error (already said by its toast).
-  let persistFailure: { n: number; err: unknown } = { n: 0, err: null };
   // Track last-seen elements array reference so we only rebuild the autolink
   // index (and dispatch a tx) when state.data.elements actually swaps.
   let lastSeenElementsRef: Element[] | null = null;
@@ -216,12 +160,33 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
   // count accessor, so the indicator tracks whichever prose surface is
   // mounted without owning the difference between them.
 
-  let opening: Opening | null = null;
-  /** The chip labels are being brought up to date, which the editor hears as writing. */
-  let relabelling = false;
+  /** "Saved" was said aloud in this opening; `owed`: a later one landed and was not, so it is said when the text is left. */
+  let [heard, owed] = [false, false];
+  const text = createOpenText({
+    word: 'scene',
+    root,
+    body: () => root.querySelector<HTMLElement>('.atlas-writing-workspace-body'),
+    editor: () => editorHandle,
+    noWrite,
+    draw: (now, preferStory) => mountForNarrative(now, { preferStory }),
+    relationsOf: (el, markdown) => computeRelationPatch(el, markdown, linkTargetsIn(getState().data.elements)),
+    savedChanged: (at) => {
+      wordCount.updateSaved();
+      if (!at.saved) return;
+      // Aloud at the first of an opening and once the text is left, never at every pause.
+      if (heard && text.inText()) owed = true; else sayAloud();
+    },
+    // The view is what it was before a text of the record brought the scene into the editor.
+    left: (rec) => {
+      if (!heldModes.has(rec.id)) return;
+      const was = heldModes.get(rec.id);
+      if (was) viewModeByNarrative.set(rec.id, was); else viewModeByNarrative.delete(rec.id);
+      heldModes.delete(rec.id);
+    },
+  });
   const wordCount = createWordCount({
     root,
-    getSaved: () => (opening?.saved ? savedWords(opening.rec.worldId) : ''),
+    getSaved: () => (text.opening?.saved ? savedWords(text.opening.rec.worldId) : ''),
     getCount: () => (compiledCountFor
       ? compiledWordCount(compiledCountFor, getState().data.elements, getState().active?.worldId ?? '')
       : editorHandle?.getWordCount() ?? 0),
@@ -235,12 +200,13 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     getViewMode: (el) => resolveViewMode(el, getState().data.elements),
     onSwitchViewMode: (el, mode) => {
       // The choice is made where one's own text stands.
-      if (mode === 'compiled' && opening?.rec.theirs) { toastManager.info('Choose between the two texts of this scene first.'); return; }
-      if (mode === 'compiled' && opening?.rec.given.length) { toastManager.info('A text of yours stands here to be copied. Compiled opens once you have left the scene.'); return; }
+      const rec = text.opening?.rec;
+      if (mode === 'compiled' && rec?.theirs) { toastManager.info('Choose between the two texts of this scene first.'); return; }
+      if (mode === 'compiled' && rec?.given.length) { toastManager.info('A text of yours stands here to be copied. Compiled opens once you have left the scene.'); return; }
       viewModeByNarrative.set(el.id, mode);
       heldModes.delete(el.id);
       // Stayed for a text that could not be saved: said, whether it failed before the press or in it.
-      void openScene(el.id).then(() => { if (mode === 'compiled' && mountedForId === el.id && opening?.rec.mine) toastManager.info(NOT_COMPILED_YET); });
+      void openScene(el.id).then(() => { if (mode === 'compiled' && mountedForId === el.id && text.opening?.rec.mine) toastManager.info(NOT_COMPILED_YET); });
     },
     onFind: () => openFind('find'),
   });
@@ -491,317 +457,40 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     return state.data.elements.find(e => e.id === id) ?? null;
   }
 
-  /** Match the existing sync debounce window — same UX as inline field edits. */
-  function getSaveDebounceMs(): number {
-    const ms = getState().registry.sync_debounce_ms;
-    return typeof ms === 'number' && ms >= 200 ? ms : 1000;
+  function sayAloud(): void {
+    [heard, owed] = [true, false];
+    if (text.opening) sayQuietly(savedWords(text.opening.rec.worldId));
   }
 
-  function scheduleSave(snapshot: { markdown: string; json: JSONContent }): void {
-    // Address the write NOW, while we still know who it belongs to.
-    // A view-only world never saves: the chip-label sync's transaction lands here too (conv. 149).
-    if (mountedForId === null || !opening || noWrite()) return;
-    pendingSnapshot = { at: opening, ...snapshot };
-    if (pendingSaveTimer !== null) {
-      window.clearTimeout(pendingSaveTimer);
-    }
-    pendingSaveTimer = window.setTimeout(() => {
-      pendingSaveTimer = null;
-      const snap = pendingSnapshot;
-      pendingSnapshot = null;
-      if (snap) void persistSnapshot(snap);
-    }, getSaveDebounceMs());
-  }
-
-  /** A letter: the folder no longer holds what stands here. */
-  function noteWriting(): void {
-    if (!opening || relabelling) return;
-    opening.wrote = true;
-    opening.unsaved = true;
-    // The quiet line has been read; a choice, and a text to be copied, stay.
-    if (opening.line) { opening.line = null; drawNotices(); }
-    if (!opening.saved) return;
-    opening.saved = false;
-    wordCount.updateSaved();
-  }
-
-  const inText = (): boolean => !!editorHandle && editorHandle.editor.view.dom.contains(document.activeElement);
-
-  /**
-   * A save of `at` landed. It is said only on the opening the text came from, and only while
-   * nothing was typed since. Aloud at the first of an opening and once the text is left, never at every pause.
-   */
-  function noteSaved(at: Opening): void {
-    if (at !== opening || !at.wrote || at.saved || pendingSnapshot !== null || listSaysOther(at)) return;
-    at.saved = true;
-    wordCount.updateSaved();
-    if (at.heard && inText()) { at.owed = true; return; }
-    sayAloud(at);
-  }
-
-  /** The world's list holds another text of the open narrative than the editor was drawn from or saved. */
-  function listSaysOther(at: Opening): boolean {
-    const el = getState().data.elements.find(e => e.id === at.rec.id);
-    return el !== undefined && !isShown(at.rec, el.story);
-  }
-
-  function sayAloud(at: Opening): void {
-    at.heard = true;
-    at.owed = false;
-    sayQuietly(savedWords(at.rec.worldId));
-  }
-
-  const onTextLeft = (): void => { if (opening?.saved && opening.owed) sayAloud(opening); };
-
-  /** Typed and taken back after a save of this opening: said again once the file itself says it holds that text. */
-  async function noteTakenBack(at: Opening, markdown: string, seq: number): Promise<void> {
-    if (at !== opening || !at.kept || !sameText(at.rec.stands, markdown)) return;
-    const now = await readFile(at.rec);
-    if (!now || latestSave.get(at.rec.id) !== seq) return;
-    if (sameText(now.story, markdown)) noteSaved(at); else receive(at, now);
-  }
-
-  /** The scene as its file has it, whatever the list says; null where it can't be read. */
-  async function readFile(rec: SceneRecord): Promise<Element | null> {
-    const folder = getActiveStore();
-    if (!folder) return null;
-    // A view-only world's store takes no write, an empty one included; it is written by Atlas alone.
-    try { return noWrite() ? await folder.getElement(rec.id) : await folder.updateElementWith(rec.id, () => null); } catch { return null; }
-  }
+  const onTextLeft = (): void => { if (text.opening?.saved && owed) sayAloud(); };
 
   /** Bring the chips' labels up to the elements' names: a write of Atlas's own, never somebody's text. */
   function relabelChips(handle: WorkspaceEditorHandle, lookup: Parameters<WorkspaceEditorHandle['syncChipLabels']>[0]): void {
-    relabelling = true;
-    try { handle.syncChipLabels(lookup); } finally { relabelling = false; }
-  }
-
-  /** Flush any pending save immediately. Called on narrative switch / unmount. */
-  async function flushPendingSave(): Promise<void> {
-    if (pendingSaveTimer !== null) {
-      window.clearTimeout(pendingSaveTimer);
-      pendingSaveTimer = null;
-    }
-    if (pendingSnapshot) {
-      const snap = pendingSnapshot;
-      pendingSnapshot = null;
-      await persistSnapshot(snap);
-    }
+    text.quietly(() => { handle.syncChipLabels(lookup); });
   }
 
   /**
    * Page-unload safety net. Browsers fire `pagehide` on tab close, navigation
-   * away, and reload — including (unlike `unload`) the back/forward cache
-   * lifecycle. We fire the pending save synchronously-ish; if the browser
-   * gives the FS Access API enough time to flush, the user's last keystroke
-   * lands. Best effort — there is no fully-synchronous file-system write API
-   * in the browser, so any guarantee weaker than "we tried" is a lie.
+   * away, and reload, including (unlike `unload`) the back/forward cache
+   * lifecycle. If the browser gives the FS Access API enough time to flush,
+   * the user's last keystroke lands.
    */
-  /** What stands in the editor and in no save, where no letter has scheduled one. */
-  function captureUnsaved(): void {
-    if (!editorHandle || !opening || pendingSnapshot) return;
-    const markdown = editorHandle.getMarkdown();
-    if (markdown !== opening.rec.read) pendingSnapshot = { markdown, json: editorHandle.getJson(), at: opening };
-  }
-
-  function onPageHide(): Promise<void> {
-    // Capture latest editor state if onUpdate hasn't fired yet for the most
-    // recent transaction (defensive — onUpdate is synchronous from TipTap's
-    // dispatchTransaction, so this is rarely a no-op, but cheap insurance).
-    captureUnsaved();
-    // The desktop shell's build: the leave flush rejects when its text did
-    // not reach the folder, so the shell's close waits (contract §8). It
-    // rejects with the save's own error, which its toast already said
-    // (`showProblem` marks it shown), so the flush does not say it again: a
-    // stand-in error here was said a second time, as a problem Atlas "did not
-    // expect". Not left to the adapter's write watch alone: a save refused
-    // before any write (a damaged file, a refusal by the store) writes nothing
-    // the watch could see.
-    if (import.meta.env.VITE_ATLAS_SHELL) {
-      const failedBefore = persistFailure.n;
-      return flushPendingSave().then(() => {
-        if (persistFailure.n !== failedBefore) throw persistFailure.err;
-      });
-    }
-    return flushPendingSave();
-  }
+  const onPageHide = (): Promise<void> => text.flushAll();
   window.addEventListener('pagehide', onPageHide);
   // Same flush before a world switch empties the elements this save needs.
   const unLeaveWorld = onLeaveWorld(onPageHide);
 
-  /**
-   * SOMEBODY ELSE'S TEXT: a sync round, or another program on disk, changed the open scene. One road for both: the
-   * world's list says another text than this opening knows, and the file itself is asked, since a list may be older
-   * than the save it is read beside. With nothing unsaved the editor is drawn from the new text; with something
-   * unsaved neither text goes without a press (`meet`).
-   */
-  async function weigh(at: Opening): Promise<void> {
-    // One question at a time, and while a hand is busy only the timer asks.
-    if (at.asking || at.waiting !== null || at.rec.theirs || at !== opening) return;
-    at.asking = true;
-    const now = await readFile(at.rec);
-    at.asking = false;
-    if (now) receive(at, now);
-  }
-
-  /** `now`: the scene as the file has it. */
-  function receive(at: Opening, now: Element): void {
-    const { rec } = at;
-    if (at !== opening || !editorHandle || rec.theirs || isShown(rec, now.story)) return;
-    // The very same text, written by both.
-    const markdown = editorHandle.getMarkdown();
-    if (sameText(now.story, markdown)) { rec.stands = now.story; rec.read = markdown; at.kept = true; dropMine(rec); return; }
-    if (at.unsaved) {
-      meet(at, now);
-      return;
-    }
-    if (handBusy()) {
-      at.waiting ??= window.setTimeout(() => { at.waiting = null; void weigh(at); }, BUSY_MS);
-      return;
-    }
-    showAnew(now, isOwn(rec, now.story) ? null : SHOWN_ANEW);
-  }
-
-  /** Something is held that a new text would take: a word being composed, a menu, a picker, a name or a search being typed, a finger down. */
-  function handBusy(): boolean {
-    const a = document.activeElement;
-    return !!editorHandle?.editor.view.composing || pressHeld()
-      || document.querySelector('.atlas-mention-popover, .atlas-prose-context-menu, .atlas-modal-overlay') !== null
-      || (a instanceof HTMLElement && root.contains(a) && a.matches('input, textarea, select'));
-  }
-
-  /**
-   * Somebody else's text stands in the folder and the person has written something no save has put there: they
-   * choose, whenever they like. Typing goes on meanwhile and is kept in this browser; nothing is written to the
-   * folder, and no pause and no timer decides it.
-   */
-  function meet(at: Opening, theirs: Element, base: unknown = at.rec.stands): void {
-    at.rec.base = base;
-    at.rec.theirs = theirs;
-    keepMine(at.rec, { markdown: editorHandle!.getMarkdown(), json: editorHandle!.getJson() });
-    at.saved = false;
-    wordCount.updateSaved();
-    drawNotices();
-    sayQuietly(choiceLine(at.rec));
-    void readListBack();
-  }
-
   /** A split cuts the text that is shown: null where the folder holds that very text, else what a person reads. */
   async function whyNotSplit(): Promise<string | null> {
-    const at = opening;
+    const at = text.opening;
     if (!at) return null;
-    await flushPendingSave();
+    await text.flush();
     await at.rec.settled;
     if (at.rec.mine && !at.rec.theirs) return 'This scene could not be saved just now, so nothing was split. Try again once it is saved.';
-    const now = await readFile(at.rec);
+    const now = await text.readFile(at.rec);
     if (!now) return 'The file of this scene could not be read just now, so nothing was split. Try again in a moment.';
     return !at.rec.theirs && isShown(at.rec, now.story) ? null
       : 'This scene changed meanwhile, so nothing was split. Close this and look at the other text first.';
-  }
-
-  /** The press took itself away: a keyboard goes back to the prose. */
-  const backToText = (e: MouseEvent): void => { if (e.detail === 0) editorHandle?.editor.view.focus(); };
-
-  /** Mine, against the text that was shown: one newer still is met in its turn. */
-  function saveMine(e: MouseEvent): void {
-    const at = opening;
-    if (!at?.rec.theirs || !editorHandle) return;
-    at.rec.stands = at.rec.theirs.story;
-    at.rec.read = null;
-    at.rec.theirs = null;
-    drawNotices();
-    backToText(e);
-    letPendingGo();
-    void persistSnapshot({ markdown: editorHandle.getMarkdown(), json: editorHandle.getJson(), at });
-  }
-
-  /** Theirs, as the file has it now; mine stands over it to be copied until the scene is left. */
-  async function keepTheirs(e: MouseEvent): Promise<void> {
-    const at = opening;
-    const theirs = at?.rec.theirs;
-    if (!at || !theirs) return;
-    const now = await readFile(at.rec) ?? theirs;
-    if (at !== opening || at.rec.theirs !== theirs || !editorHandle) return;
-    at.rec.given.push(editorHandle.getMarkdown());
-    at.rec.mine = null;
-    at.rec.theirs = null;
-    at.rec.tell = false;
-    storeRecord(at.rec);
-    showAnew(now, null);
-    backToText(e);
-  }
-
-  function letPendingGo(): void {
-    if (pendingSaveTimer !== null) window.clearTimeout(pendingSaveTimer);
-    pendingSaveTimer = null;
-    pendingSnapshot = null;
-  }
-
-  /** The editor drawn from the new text: the scroll and the caret stay where they were, as near as can be. */
-  function showAnew(now: Element, line: string | null): void {
-    // What waits to be written here is a chip's new label at the most: it is brought up to date in the new text anyway.
-    letPendingGo();
-    const hadFocus = inText();
-    const caret = editorHandle!.editor.state.selection.from;
-    const bodyNow = (): HTMLElement | null => root.querySelector<HTMLElement>('.atlas-writing-workspace-body');
-    const [scroll, top] = [bodyNow()?.scrollTop ?? 0, bodyNow()?.getBoundingClientRect().top ?? 0];
-    const side = parseRichtextJson(now.atlas_richtext_json);
-    // Atlas's own copy beside a text it wasn't saved with is the old text.
-    mountForNarrative(now, { preferStory: !side || !sameText(serializeDocToMarkdown(side), now.story) });
-    const handle = editorHandle;
-    if (!handle) return;
-    const at = Math.min(caret, handle.editor.state.doc.content.size - 1);
-    handle.editor.commands.setTextSelection(at);
-    // At once, not a frame later as the editor's own command does: a key pressed between would be the page's.
-    if (hadFocus) handle.editor.view.focus();
-    // What stands over the prose may be more or less than before: the lines stay where they were on the screen.
-    const body = bodyNow();
-    if (body) body.scrollTop = scroll + body.getBoundingClientRect().top - top;
-    if (line && opening) { opening.line = line; drawNotices(); }
-    if (line) sayQuietly(line);
-    void readListBack();
-  }
-
-  /** Read by itself after a text was met in the file before the world's list had it. */
-  async function readListBack(): Promise<void> {
-    const folder = getActiveStore();
-    if (!folder) return;
-    try { patchElementsFrom(folder, await folder.listElements()); } catch { /* the next read says it */ }
-  }
-
-  /**
-   * What the room says of the text itself, between its bar and the prose: it covers no line, and the lines under
-   * it stay where they are on the screen as far as the scroll allows. Drawn from the scene's record.
-   */
-  function drawNotices(): void {
-    const at = opening;
-    const node = at && sceneNotices(at.rec, { line: at.line, viewOnly: noWrite(), keepTheirs: e => { void keepTheirs(e); }, saveMine, keepLines });
-    keepLines(() => {
-      root.querySelector(':scope > .atlas-writing-notices')?.remove();
-      if (node) root.querySelector('.atlas-writing-workspace-body')?.before(node);
-    });
-  }
-
-  /** `change` moves the prose's top: the lines stay where they are on the screen, and the caret's line in sight. */
-  function keepLines(change: () => void): void {
-    const body = root.querySelector<HTMLElement>('.atlas-writing-workspace-body');
-    const was = body?.getBoundingClientRect().top ?? 0;
-    const inSight = (c: { top: number; bottom: number } | null, b: DOMRect): boolean => !!c && c.top >= b.top - 1 && c.bottom <= b.bottom + 1;
-    const seen = !!body && inSight(caretLine(), body.getBoundingClientRect());
-    change();
-    if (!body) return;
-    body.scrollTop += body.getBoundingClientRect().top - was;
-    const [now, caret] = [body.getBoundingClientRect(), caretLine()];
-    // Little is left on a low screen: two lines over the caret's stand there too, for who writes on.
-    if (!seen || !caret || (now.height >= LOW_BODY && inSight(caret, now))) return;
-    const over = 2 * parseFloat(getComputedStyle(editorHandle!.editor.view.dom).lineHeight) || 0;
-    if (caret.top - over < now.top) body.scrollTop -= now.top - (caret.top - over);
-    else if (caret.bottom > now.bottom) body.scrollTop += caret.bottom - now.bottom;
-  }
-
-  /** Where the caret's line stands on the screen, where the page has a layout. */
-  function caretLine(): { top: number; bottom: number } | null {
-    const view = editorHandle?.editor.view;
-    try { return view ? view.coordsAtPos(view.state.selection.head) : null; } catch { return null; }
   }
 
   /**
@@ -822,127 +511,6 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     } catch (err) {
       console.error('[writing-workspace] self-heal failed', err);
     }
-  }
-
-  /**
-   * Write a pending snapshot to the element it came from.
-   *
-   * This used to resolve its target from the LIVE url (`getActiveNarrative()`)
-   * and bail when that disagreed with the mounted editor. Both readings move
-   * before the flush does: leaving the writing room empties the route of any
-   * narrative id, so the lookup returned null and the guard dropped the write
-   * — and `flushPendingSave` had already cleared `pendingSnapshot`, so the
-   * text was gone from the editor, from state and from disk, silently. Atlas
-   * has no undo. (reproduced live: type, then click another room inside
-   * the debounce window.)
-   *
-   * The write is now addressed by the id captured at schedule time, so the
-   * route and the mounted editor are simply not consulted.
-   *
-   * It asks first: the text in the folder is read in its own lock (`putStory`),
-   * and somebody else's is never written over. A text that finds no way into
-   * the folder is kept in the scene's record.
-   */
-  function persistSnapshot(snap: PendingWrite): Promise<void> {
-    const { rec } = snap.at;
-    const run = persist(snap);
-    // The next opening of the scene waits for this: it is drawn from what the folder holds then.
-    rec.settled = Promise.all([rec.settled, run]).then(() => {});
-    return run;
-  }
-
-  async function persist(snap: PendingWrite): Promise<void> {
-    if (noWrite()) return; // the unmount and pagehide captures reach here too (conv. 149)
-    const { at } = snap;
-    const { rec } = at;
-    // Neither text goes without a press: until then this one waits beside the folder.
-    if (rec.theirs) { keepMine(rec, snap); return; }
-    const seq = ++saveSeq;
-    latestSave.set(rec.id, seq);
-    const el = getState().data.elements.find(e => e.id === rec.id) ?? null;
-    const folder = getState().active?.worldId === rec.worldId ? getActiveStore() : null;
-    // The scene isn't in the list just now, or its world is not the open one: nowhere to write to.
-    if (!el || !folder) { keepMine(rec, snap); if (rec.open === 0) sayLeft(at); return; }
-
-    // Nothing to write where the folder holds this very text as the editor
-    // writes it. Never while a save of it is under way: letters taken back
-    // meanwhile stayed in the file.
-    if (rec.running === 0 && snap.markdown === rec.read) {
-      at.unsaved = false;
-      dropMine(rec);
-      await noteTakenBack(at, snap.markdown, seq);
-      return;
-    }
-
-    const relationPatch = computeRelationPatch(el, snap.markdown, linkTargetsIn(getState().data.elements));
-    try {
-      const theirs = await putStory(folder, rec, snap.markdown, { story: snap.markdown, atlas_richtext_json: snap.json, ...relationPatch });
-      if (theirs) {
-        if (at === opening) receive(at, theirs);
-        // The scene was left while this ran: the choice stands when it is opened again.
-        else if (!rec.theirs) { keepMine(rec, snap); if (rec.open === 0) sayLeft(at); }
-        return;
-      }
-      // What the folder holds is this text, and a later save says the rest for itself.
-      rec.read = snap.markdown;
-      at.kept = true;
-      const latest = latestSave.get(rec.id) === seq;
-      if (latest && !rec.theirs) dropMine(rec);
-      if (latest && pendingSnapshot === null) at.unsaved = false;
-      await refreshElementsAfterWrite(folder);
-      requestPushIfLinked();
-      if (latestSave.get(rec.id) === seq) noteSaved(at);
-    } catch (err) {
-      // Kept until a save lands: a scene left, a page closed, the next opening saves it.
-      if (latestSave.get(rec.id) === seq && rec.read !== snap.markdown) {
-        keepMine(rec, snap);
-        // It may have reached the file all the same, so letters taken back are a text to write, not one that stands.
-        rec.read = null;
-      }
-      if (at === opening && at.saved) { at.saved = false; wordCount.updateSaved(); }
-      if (import.meta.env.VITE_ATLAS_SHELL) persistFailure = { n: persistFailure.n + 1, err };
-      console.error('[writing-workspace] save failed', err);
-      showProblem(err, {
-        doing: 'saving this scene',
-        dedupeKey: `scene-save:${rec.id}`,
-        // Only while this text is still the one that waits: given up since, saved or written on, there is nothing to try.
-        retry: () => { if (latestSave.get(rec.id) === seq && rec.mine?.markdown === snap.markdown) void persistSnapshot(snap); },
-      });
-    }
-  }
-
-  /**
-   * A scene's rooms closed: a moment later, since it may only be drawn again. Left, what was given up goes, the view
-   * is what it was, and where a text of mine waits is said once.
-   */
-  function leave(at: Opening): void {
-    const { rec } = at;
-    rec.open--;
-    window.setTimeout(() => {
-      if (rec.open > 0) return;
-      rec.theirs = null;
-      if (heldModes.has(rec.id)) {
-        const was = heldModes.get(rec.id);
-        if (was) viewModeByNarrative.set(rec.id, was); else viewModeByNarrative.delete(rec.id);
-        heldModes.delete(rec.id);
-      }
-      if (rec.given.length > 0 && !viewOnly) { rec.given = []; storeRecord(rec); }
-      sayLeft(at);
-    }, LEFT_MS);
-  }
-
-  function sayLeft(at: Opening): void {
-    const { rec, name } = at;
-    if (!rec.mine || !rec.tell) return;
-    rec.tell = false;
-    const mine = rec.mine.markdown;
-    const copy = { actions: [{ label: 'Copy the text', run: () => { navigator.clipboard.writeText(mine).catch(() => toastManager.error('The text could not be copied.')); } }] };
-    const s = getState();
-    const listed = s.active?.worldId !== rec.worldId || s.data.loading || s.data.elements.some(e => e.id === rec.id);
-    if (!rec.stored) toastManager.show(`Your text of ${name} is not saved, and this browser has no room to keep it.`, 'info', 0, copy);
-    else if (listed) toastManager.info(`Your text of ${name} waits there.`);
-    // Deleted, or a file that can't be read just now: the list doesn't say which, so nothing is thrown away.
-    else toastManager.show(`${capitalise(name)} is not in this world just now. Your text of it is kept in this browser.`, 'info', 0, copy);
   }
 
   // ============================================================================
@@ -973,10 +541,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     // Same narrative — refresh non-editor surfaces (header, breadcrumb,
     // disclosures) without remounting the editor (would clobber cursor).
     refreshNonEditorSurfaces(el);
-    if (opening && listSaysOther(opening)) {
-      if (opening.saved) { opening.saved = false; wordCount.updateSaved(); }
-      void weigh(opening);
-    }
+    text.look();
 
     // Live-apply prose font size in case Settings → Writing changed it.
     applyProseFontSize(root);
@@ -1032,10 +597,10 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     try {
       // Letters typed in the scene still on screen while its save runs are saved with it, before it goes.
       do {
-        await flushPendingSave();
+        await text.flush();
         await rec.settled;
         if (closed || wanted !== mine) return;
-      } while (pendingSnapshot !== null);
+      } while (text.pending);
       wanted = null;
       const el = getActiveNarrative();
       if (el?.id === rec.id) mountForNarrative(el); else render();
@@ -1104,32 +669,19 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
       proseHost.tabIndex = -1;
     } else {
       compiledCountFor = null;
-      const rec = sceneRecord(getState().active!.worldId, el.id);
-      rec.open++;
-      opening = { rec, name: nameOrUnnamed(el), wrote: false, kept: false, unsaved: false, asking: false, waiting: null, line: null, saved: false, heard: false, owed: false };
-      rec.stands = el.story;
-      // One that may have reached the file unanswered matters to the text of mine that was typed on it alone.
-      if (!rec.mine && rec.running === 0) rec.handed = [];
-      rec.theirs = null;
-      // A reload after an outside `story` edit skips the stale rich-text copy.
-      const initialJson = opts.preferStory ? null : parseRichtextJson(el.atlas_richtext_json);
-      const initialMarkdown = typeof el.story === 'string' ? el.story : '';
-      // A text that waited for its writer to choose stands in the editor again, with the choice over it.
-      if (rec.mine && sameText(rec.mine.markdown, el.story)) dropMine(rec);
-      const waits = noWrite() ? null : rec.mine;
-
+      [heard, owed] = [false, false];
+      const from = text.begin(el, nameOrUnnamed(el), opts.preferStory);
       editorHandle = mountWorkspaceEditor({
         target: proseHost,
-        initialJson: waits ? waits.json : initialJson,
-        initialMarkdown: waits ? waits.markdown : initialMarkdown,
-        storyOutranksStaleSidecar: !waits,
+        initialJson: from.json,
+        initialMarkdown: from.markdown,
+        storyOutranksStaleSidecar: !from.waits,
         editable: !noWrite(),
         clearBelow: CORNER_HEIGHT,
         autolinkSeed: { elements: currentLore() },
         onUpdate: (snap) => {
-          scheduleSave({ markdown: snap.markdown, json: snap.json });
+          text.typed(snap);
           wordCount.updateIndicator(snap.wordCount);
-          noteWriting();
         },
         mentionItems: (query) => buildMentionItems(query),
         onChipHover: (chip, id, type) => chipPreview.scheduleHoverShow(chip, id, type),
@@ -1150,19 +702,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
           if (worldId) pushRecent(worldId, id);
         },
       });
-      // The "unsaved?" baseline is the EDITOR's serialisation of what it
-      // loaded, not the raw `story`: TipTap
-      // re-serialises (a trailing newline, `*` bullets), so an untouched scene
-      // read as dirty and every flush, now run before each live-folder pass,
-      // wrote Atlas's stale text over the outside edit it was about to show.
-      rec.read = editorHandle.getMarkdown();
-      if (waits) {
-        // The kept copy may be another hand's, or an older Atlas's: the words decide.
-        if (!sameText(rec.read, waits.markdown)) editorHandle.setContent(null, waits.markdown);
-        rec.read = null;
-        opening.wrote = true;
-        opening.unsaved = true;
-      }
+      text.drawn(from);
       // `story` changed while Atlas was closed and outranked the stale
       // rich-text copy: say so, once per scene per session.
       if (editorHandle.openedFromStory) noteOpenedFromStory(el.id, 'scene');
@@ -1225,12 +765,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     // workspace root (NOT inside the scrollable body, so it stays visible
     // across long narratives without scroll). Click → goal popover.
     root.appendChild(wordCount.renderWidget(el));
-    if (opening?.unsaved && editorHandle) {
-      const { rec } = opening;
-      // Typed over the text that stands there still, and only its save failed: it is saved now. Else the person chooses.
-      if (sameText(el.story, rec.base) || rec.handed.some(t => sameText(el.story, t))) scheduleSave({ markdown: editorHandle.getMarkdown(), json: editorHandle.getJson() });
-      else meet(opening, el, rec.base);
-    } else drawNotices();
+    text.ready(el);
 
     // Prime the refresh-cache so the next render() tick is a no-op until
     // either the active narrative or the elements array reference changes.
@@ -1316,12 +851,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
 
   function teardownEditor(): void {
     if (editorHandle) {
-      if (opening) {
-        // Left with the choice open: what stands in the editor is kept, the last letters too.
-        if (opening.rec.theirs) keepMine(opening.rec, { markdown: editorHandle.getMarkdown(), json: editorHandle.getJson() });
-        if (opening.waiting !== null) window.clearTimeout(opening.waiting);
-        leave(opening);
-      }
+      text.end();
       editorHandle.destroy();
       editorHandle = null;
     }
@@ -1329,7 +859,6 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     linkAllCorner.deactivate();
     compiledSearch.clear();
     compiledCountFor = null;
-    opening = null;
     mountedForId = null;
     lastRefreshEl = null;
     lastRefreshElementsRef = null;
@@ -1376,19 +905,6 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     workspaceRoot.style.setProperty('--atlas-prose-font-family', PROSE_FONT_STACKS[fam] ?? PROSE_FONT_STACKS.sans);
   }
 
-  function parseRichtextJson(raw: unknown): JSONContent | null {
-    if (!raw) return null;
-    if (typeof raw === 'string') {
-      try {
-        return JSON.parse(raw) as JSONContent;
-      } catch {
-        return null;
-      }
-    }
-    if (typeof raw === 'object') return raw as JSONContent;
-    return null;
-  }
-
   // ============================================================================
   // Lifecycle wiring
   // ============================================================================
@@ -1398,17 +914,11 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
   render();
 
   return () => {
-    // Cleanup is synchronous, the folder write inside persistSnapshot is not.
-    // We initiate the write FIRST (with a defensive snapshot capture in case
-    // onUpdate has not run for the latest transaction), then tear down. The
-    // write carries its own target id and baseline, so it completes correctly
-    // after teardown has nulled `mountedForId` and after the route has already
-    // moved to another room — which is exactly the case that used to lose it.
-    // This comment previously claimed the pre-await guard made the
-    // in-flight write safe; it did not, because the other half of that guard
-    // read the live url. Addressing the write fixed it; the claim is now true.
-    captureUnsaved();
-    void flushPendingSave();
+    // Cleanup is synchronous, the folder write is not. It is begun FIRST, then
+    // the editor goes: the write carries its own target and record, so it
+    // completes correctly after the route has moved to another room.
+    text.captureUnsaved();
+    void text.flush();
     window.removeEventListener('pagehide', onPageHide);
     unLeaveWorld();
     unsubState();
