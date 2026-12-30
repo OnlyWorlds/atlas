@@ -166,9 +166,9 @@ function clearDraftStash(worldId: string): void {
  * Excludes `collectives` (held-by channel) and non-subject types — same rule
  * the saved-entry derive applies (convention #68).
  */
-function derivedAboutIds(markdown: string): string[] {
+function derivedAboutIds(markdown: string, elements: readonly Element[] = getState().data.elements): string[] {
   if (!markdown) return [];
-  const byType = extractProseLinks(markdown, linkTargetsIn(getState().data.elements));
+  const byType = extractProseLinks(markdown, linkTargetsIn(elements));
   const out: string[] = [];
   for (const [type, ids] of Object.entries(byType)) {
     if (!aboutFieldFor(type)) continue;
@@ -356,8 +356,8 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
   // Same flush before a world switch empties the elements this save needs.
   const unLeaveWorld = onLeaveWorld(onPageHide);
 
-  /** The entry a draft makes: subjects = manual picks and those its text names (collectives excluded), each in its Involves field. */
-  function entryOf(d: Draft): Record<string, unknown> {
+  /** The entry a draft makes: subjects = manual picks and those its text names (collectives excluded), each in its Involves field by its type among `elements`. */
+  function entryOf(d: Draft, elements: readonly Element[]): Record<string, unknown> {
     const data: Record<string, unknown> = {
       name: d.name.trim(),
       subtype: KNOWLEDGE_SUBTYPE,
@@ -366,8 +366,8 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
       collectives: d.collectives,
     };
     if (d.richtextJson) data.atlas_richtext_json = d.richtextJson;
-    for (const id of new Set([...d.aboutIds, ...derivedAboutIds(d.story)])) {
-      const t = elOf(id)?.type;
+    for (const id of new Set([...d.aboutIds, ...derivedAboutIds(d.story, elements)])) {
+      const t = elements.find(e => e.id === id)?.type;
       const f = t ? aboutFieldFor(t) : null;
       if (!f) continue;
       (data[f] as string[] | undefined) ? (data[f] as string[]).push(id) : (data[f] = [id]);
@@ -391,32 +391,40 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
       return;
     }
     if (draftNote) draftNote.textContent = '';
-    const data = entryOf(draft);
+    // Its subjects are looked up in its own world, as it last stood while it was the open one: another may be by now.
+    let elements = getState().data.elements;
+    const unsee = subscribe(() => { if (wid() === worldId && getActiveStore() === folder && !getState().data.loading) elements = getState().data.elements; });
     /** The draft as it is by now: here, or in its stash where the room was left. */
     const last = (): Draft | null => (root.isConnected ? draft : null) ?? loadDraftStash(worldId);
     creating = true;
     try {
-      const created = await folder.createElement('narrative', data as Partial<Element>);
-      // What was typed and picked while that ran goes into the entry.
-      const now = last();
-      const since = now ? entryOf(now) : data;
-      const late = Object.fromEntries([...new Set([...Object.keys(data), ...Object.keys(since)])]
-        .filter(f => JSON.stringify(since[f]) !== JSON.stringify(data[f]) && (f !== 'name' || since.name))
-        .map(f => [f, since[f] ?? (Array.isArray(data[f]) ? [] : null)]));
-      let put = data;
-      if (Object.keys(late).length > 0) {
-        // The entry is there: refused, its text waits for it below, and no second one is made.
-        try { await folder.updateElement(created.id, late as Partial<Element>); put = since; }
-        catch (err) { showProblem(err, { doing: 'saving this knowledge entry', toasts }); }
-      }
-      const fresh = await refreshElementsAfterWrite(folder);
-      requestPushIfLinked();
-      // And letters typed since then wait for it: its editor opens with them, and saves them.
-      const end = last();
-      if (end && end.story !== put.story) {
-        const rec = sceneRecord(worldId, created.id);
-        rec.stands = put.story;
-        keepMine(rec, { markdown: end.story, json: end.richtextJson });
+      let put = entryOf(draft, elements);
+      const created = await folder.createElement('narrative', put as Partial<Element>);
+      // What was typed and picked while that ran goes into the entry, and what came while that ran after it, until
+      // nothing has. Letters alone, once the list was read, wait for it: its editor opens with them, and saves them.
+      let fresh: Element[] | null = null;
+      for (let [first, refused] = [true, false]; ; first = false) {
+        const now = last();
+        const since = now ? entryOf(now, elements) : put;
+        const other = [...new Set([...Object.keys(put), ...Object.keys(since)])]
+          .filter(f => JSON.stringify(since[f]) !== JSON.stringify(put[f]) && (f !== 'name' || since.name));
+        const letters = other.includes('story');
+        const more = other.some(f => !letters || (f !== 'story' && f !== 'atlas_richtext_json'));
+        if (!refused && (more || (first && letters))) {
+          const patch = Object.fromEntries(other.map(f => [f, since[f] ?? (Array.isArray(put[f]) ? [] : null)]));
+          // The entry is there: refused, its text waits for it, and no second one is made.
+          try { await folder.updateElement(created.id, patch as Partial<Element>); put = since; }
+          catch (err) { refused = true; showProblem(err, { doing: 'saving this knowledge entry', toasts }); }
+        } else if (!first) {
+          if (now && letters) {
+            const rec = sceneRecord(worldId, created.id);
+            rec.stands = put.story;
+            keepMine(rec, { markdown: now.story, json: now.richtextJson });
+          }
+          break;
+        }
+        fresh = await refreshElementsAfterWrite(folder);
+        requestPushIfLinked();
       }
       // Who was writing in it writes on in the entry.
       const caret = editorMount?.editor.isFocused ? editorMount.editor.state.selection.from : null;
@@ -438,7 +446,7 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
     } catch (err) {
       console.error('[knowledge-room] create failed', err);
       showProblem(err, { doing: 'creating the knowledge entry', toasts });
-    } finally { creating = false; }
+    } finally { creating = false; unsee(); }
   }
 
   // ---- chips ----------------------------------------------------------------

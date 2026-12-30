@@ -500,12 +500,19 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
    * canonical writing surface). No save-indicator flash; no toast on failure
    * beyond the console — self-heal is best-effort housekeeping, not a user op.
    */
-  async function selfHealRelations(elementId: string, patch: Partial<Element>): Promise<void> {
+  async function selfHealRelations(elementId: string): Promise<void> {
     const folder = getActiveStore();
     if (!folder) return;
     if (mountedForId !== elementId) return; // workspace tore down or switched
     try {
-      await folder.updateElement(elementId, patch);
+      // Joined to what the file holds, in its lock: the world's list may be older.
+      let healed = false;
+      await folder.updateElementWith(elementId, now => {
+        const patch = computeRelationPatch(now, String(now.story ?? ''), linkTargetsIn(getState().data.elements));
+        healed = Object.keys(patch).length > 0;
+        return healed ? patch : null;
+      });
+      if (!healed) return;
       await refreshElementsAfterWrite(folder);
       requestPushIfLinked();
     } catch (err) {
@@ -626,7 +633,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
       const initialPatch = computeRelationPatch(el, el.story, linkTargetsIn(getState().data.elements));
       if (Object.keys(initialPatch).length > 0) {
         queueMicrotask(() => {
-          void selfHealRelations(el.id, initialPatch);
+          void selfHealRelations(el.id);
         });
       }
     }

@@ -413,6 +413,17 @@ describe('what was unlinked belongs to the text it was unlinked in', () => {
     expect([(await folder.getElement(B))!.story, await subjects(B)]).toEqual(['At Ox', []]);
   });
 
+  it('a kept record that names a holder\'s field takes no holder out', async () => {
+    await put('collective', G, 'The guild');
+    await folder.updateElement(B, { collectives: [G] } as never);
+    await list();
+    localStorage.setItem(`atlas_scene_waits_${W}:${B}`, JSON.stringify({ markdown: 'Mine.', json: null, unlinked: [{ id: G, field: 'collectives' }, { id: L, field: 'locations' }], base: `At [Ox](ow://location/${L})`, given: [] }));
+    await go(B);
+    await pause();
+    const now = (await folder.getElement(B))!;
+    expect([now.story, now.collectives, now.locations]).toEqual(['Mine.', [G], []]);
+  });
+
   it('it is dropped with Keep theirs, whatever is written after', async () => {
     await choiceOverAnUnlinked();
     act('theirs-keep').click();
@@ -668,6 +679,79 @@ describe('where nothing is written', () => {
     expect(made.map(e => e.story)).toEqual(['One. Two.']);
     expect([editor().getText(), editor().isFocused, editor().state.selection.from]).toEqual(['One. Two.', true, 4]);
     expect(Object.values(localStorage).some(v => String(v).includes('One.'))).toBe(false);
+  });
+
+  describe('a draft about a Location and a Character, being made into an entry', () => {
+    const made = async () => (await folder.listElements()).filter(e => e.name === 'Made');
+    const draftKey = () => Object.keys(localStorage).find(k => k.includes('draft'));
+    /** Create pressed; the write and each reading of the list take 300 ms. */
+    async function created(): Promise<void> {
+      await put('location', L, 'Ox');
+      await put('character', G, 'Marit');
+      await go('new');
+      type('One.');
+      const d = JSON.parse(localStorage.getItem(draftKey()!)!) as Record<string, unknown>;
+      await go();
+      localStorage.setItem(draftKey()!, JSON.stringify({ ...d, name: 'Made', aboutIds: [L, G] }));
+      await go('new');
+      const [read, make] = [folder.listElements.bind(folder), folder.createElement.bind(folder)];
+      vi.spyOn(folder, 'createElement').mockImplementation(async (t, x) => { await new Promise(r => setTimeout(r, 300)); return make(t, x); });
+      const slow = vi.spyOn(folder, 'listElements').mockImplementation(async () => { await new Promise(r => setTimeout(r, 300)); return read(); });
+      [...document.querySelectorAll<HTMLButtonElement>('.atlas-knowledge-draft-actions button')].find(b => b.textContent === 'Create')!.click();
+      done = async () => { await pass(3000); await drawn(); await pause(); slow.mockRestore(); };
+    }
+    let done: () => Promise<void>;
+
+    it('another world opened meanwhile leaves it whole, what was typed before included', async () => {
+      await created();
+      await pass(100);
+      type(' Two.');
+      // As a world is switched: the list emptied while no store is the open one, then the other world.
+      patchSlice('data', { elements: [], loading: true } as never);
+      setActiveStore(new MockFolderStore() as never);
+      unmount();
+      document.body.innerHTML = '';
+      window.location.hash = '';
+      patchSlice('active', { worldId: 'w-other', meta: { id: 'w-other', name: 'Other' } } as never);
+      patchSlice('data', { elements: [], loading: false } as never);
+      await done();
+      expect(await made()).toMatchObject([{ story: 'One. Two.', locations: [L], characters: [G] }]);
+      expect(draftKey()).toBeUndefined();
+    });
+
+    it('a subject taken off, or a name typed, while the list is read back stands in the entry', async () => {
+      await created();
+      await pass(400);
+      document.querySelector<HTMLButtonElement>('.atlas-knowledge-zone-about .atlas-knowledge-chip-remove')!.click();
+      const title = document.querySelector<HTMLElement>('.atlas-knowledge-entry-header')!;
+      title.querySelector<HTMLElement>('.atlas-element-name')!.click();
+      const name = title.querySelector<HTMLInputElement>('input')!;
+      name.value = 'Made anew';
+      name.dispatchEvent(new FocusEvent('blur'));
+      await done();
+      const entry = (await folder.listElements()).find(e => e.name === 'Made anew')!;
+      expect([entry.locations ?? [], entry.characters]).toEqual([[], [G]]);
+      expect(await made()).toEqual([]);
+    });
+
+    it('so does formatting alone, with its words as they were', async () => {
+      await created();
+      await pass(400);
+      editor().chain().setTextSelection({ from: 1, to: 4 }).setMark('underline').run();
+      await done();
+      const [entry] = await made();
+      expect([entry.story, JSON.stringify(entry.atlas_richtext_json).includes('"underline"'), JSON.stringify(editor().getJSON()).includes('"underline"')]).toEqual(['One.', true, true]);
+    });
+
+    it('Cancel takes nothing away once it is being made', async () => {
+      await created();
+      await pass(100);
+      type(' Two.');
+      [...document.querySelectorAll<HTMLButtonElement>('.atlas-knowledge-draft-actions button')].find(b => b.textContent === 'Cancel')!.click();
+      await done();
+      expect((await made()).map(e => e.story)).toEqual(['One. Two.']);
+      expect(editor().getText()).toBe('One. Two.');
+    });
   });
 
   it('a draft keeps its own stash, with nobody else\'s text under it', async () => {

@@ -975,6 +975,17 @@ describe('two texts, and what else can happen to the scene', () => {
     expect(editor().isEditable).toBe(true);
   });
 
+  it('a scene whose text names more than its fields do is brought up to date on what the file holds, not the list', async () => {
+    const [K, X, Y] = ['0192a000-0000-7000-8000-000000000f0d', '0192a000-0000-7000-8000-000000000f0e', '0192a000-0000-7000-8000-000000000f0f'];
+    for (const id of [X, Y]) await folder.createElementVerbatim('location' as never, { id, type: 'location', name: `At ${id.slice(-1)}` } as never);
+    await folder.createElementVerbatim('narrative' as never, { id: K, type: 'narrative', name: 'The lake', supertype: 'Scene', story: `By [At e](ow://location/${X}).` } as never);
+    await list();
+    await folder.updateElement(K, { locations: [Y] } as never);
+    await go(K);
+    await pass(20);
+    expect((await folder.getElement(K))!.locations).toEqual([Y, X]);
+  });
+
   it('a link a colleague added beside the text, not in the list yet, is kept by the save that adds mine', async () => {
     const [X, Y] = ['0192a000-0000-7000-8000-000000000f0b', '0192a000-0000-7000-8000-000000000f0c'];
     for (const id of [X, Y]) await folder.createElementVerbatim('location' as never, { id, type: 'location', name: `At ${id.slice(-1)}` } as never);
