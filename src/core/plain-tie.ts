@@ -74,39 +74,77 @@ export function tieName(a: Element, b: Element, word: string): string {
   return said(cutX, shorter(y, room - [...cutX].length), word);
 }
 
+/** A name of `tieName`'s form, taken apart: the word, and what stands where the two names belong. */
 interface NameParts { of: string; word: string; to: string }
 
-/** A name of `tieName`'s form for a sentence, taken apart: every "to" may be the one between the two names in it. */
+/** Its form for a sentence. Every "to" may be the one between the two names. */
 function sentenceParts(name: string, word: string): NameParts[] {
   const tail = `: ${word}`;
   const two = name.slice(0, -tail.length);
-  if (name.slice(two.length).toLowerCase() !== tail.toLowerCase()) return [];
+  if (!isSentence(word) || name.slice(two.length).toLowerCase() !== tail.toLowerCase()) return [];
   const out: NameParts[] = [];
   for (let i = two.indexOf(' to '); i > 0; i = two.indexOf(' to ', i + 1)) if (two.length > i + 4) out.push({ of: two.slice(0, i), word: name.slice(two.length + 2), to: two.slice(i + 4) });
   return out;
 }
 
-/** A name of `tieName`'s form, taken apart; `said` picks its word. The two names in it may be older than today's. */
-function nameParts(name: string, said: (word: string) => boolean): NameParts | null {
-  // Every comma may be the one before the word: a name can hold others.
+/** Its form for a word; `says` picks one. Every comma may be the one before the word: a name can hold others. */
+function wordParts(name: string, says: (word: string) => boolean): NameParts[] {
+  const out: NameParts[] = [];
   for (let i = name.indexOf(', '); i > 0; i = name.indexOf(', ', i + 1)) {
     const rest = name.slice(i + 2);
     for (let j = rest.indexOf(' '); j > 0; j = rest.indexOf(' ', j + 1)) {
       const lead = rest.slice(0, j);
       if (!leadsOnItself(lead) || rest.length <= j + 1) continue;
       // The "of" is the name's own, unless the word was kept with one ("jealous of").
-      const word = [lead.replace(/ of$/i, ''), lead].find(said);
-      if (word) return { of: name.slice(0, i), word, to: rest.slice(j + 1) };
+      const word = [lead.replace(/ of$/i, ''), lead].find(says);
+      if (word) out.push({ of: name.slice(0, i), word, to: rest.slice(j + 1) });
     }
   }
-  return null;
+  return out;
+}
+
+/** The family tree's "Marriage of X and Y". Every "and" may be the one between the two names. */
+function marriageParts(name: string, word: string): NameParts[] {
+  const two = /^marriage of (.+)$/i.exec(name)?.[1] ?? '';
+  const out: NameParts[] = [];
+  for (let i = two.indexOf(' and '); i > 0; i = two.indexOf(' and ', i + 1)) if (two.length > i + 5) out.push({ of: two.slice(0, i), word, to: two.slice(i + 5) });
+  return out;
+}
+
+/** Is this somebody's name as it is now, whole or cut by `tieName`? */
+function isNow(part: string, el: Element): boolean {
+  const [p, now] = [part.toLowerCase(), oneLine(nameOrUnnamed(el)).toLowerCase()];
+  return p === now || (p.endsWith('…') && now.startsWith(p.slice(0, -1).trimEnd()));
+}
+
+/** Four words at most, and none of what joins a sentence: a name somebody may have had. */
+const briefName = (part: string): boolean => part.split(' ').length <= 4 && !part.includes(',') && !/(^| )and( |$)/i.test(part);
+
+/**
+ * How many of the two names in it are today's: 1 or 2, or 0 where both may be older ones; null where what stands
+ * there is no two people. Beside a name of today's the other may be long, but no clause after a comma ("Joren Oske,
+ * father of ten, and the son he never named"); two older ones are brief and don't begin small ("debt of honour").
+ */
+function namesOfToday(p: NameParts, one: Element, two: Element): number | null {
+  const today = Math.max(Number(isNow(p.of, one)) + Number(isNow(p.to, two)), Number(isNow(p.of, two)) + Number(isNow(p.to, one)));
+  if (today === 2) return 2;
+  if (today === 1) return [p.of, p.to].every(x => isNow(x, one) || isNow(x, two) || !x.includes(',') || x.split(' ').length <= 4) ? 1 : null;
+  return [p.of, p.to].every(x => briefName(x) && !/^\p{Ll}/u.test(x)) ? 0 : null;
+}
+
+/** The reading of a name with the most of today's names in it; null where none could be two people. */
+function bestParts(all: readonly NameParts[], one: Element, two: Element): NameParts | null {
+  let best: { p: NameParts; today: number } | null = null;
+  for (const p of all) {
+    const today = namesOfToday(p, one, two);
+    if (today !== null && (!best || today > best.today)) best = { p, today };
+  }
+  return best && best.p;
 }
 
 /** Of the two, whom a name in that form means first: by the names in it, as far as they are today's; null when they can't tell. */
-function firstNamed(parts: { of: string; to: string }, one: Element, two: Element): Element | null {
-  const [a, b] = [oneLine(nameOrUnnamed(one)), oneLine(nameOrUnnamed(two))].map(n => n.toLowerCase());
-  const [of, to] = [parts.of.toLowerCase(), parts.to.toLowerCase()];
-  const [ab, ba] = [Number(of === a) + Number(to === b), Number(of === b) + Number(to === a)];
+function firstNamed(parts: NameParts, one: Element, two: Element): Element | null {
+  const [ab, ba] = [Number(isNow(parts.of, one)) + Number(isNow(parts.to, two)), Number(isNow(parts.of, two)) + Number(isNow(parts.to, one))];
   return ab === ba ? null : ab > ba ? one : two;
 }
 
@@ -116,6 +154,7 @@ function firstNamed(parts: { of: string; to: string }, one: Element, two: Elemen
  *   - One of `tieName`'s forms with its own word, or, on the family tree's Parent and Marriage, one of the
  *     family words, which has no other place to be kept. The word is said of the first in it: by the names while
  *     one of them is today's, else by the fields, so somebody renamed or two of one name change nothing.
+ *     What stands where the names belong must be able to be two people (`namesOfToday`).
  *   - The family tree's "Marriage of X and Y", the bare word (its `subtype` or `supertype`), or no name. Then the
  *     word is said of the two together, but for a Parent, who is the `actor`.
  *
@@ -133,15 +172,14 @@ export function tieSays(rel: Element, one: Element, two: Element, actor: string 
   const family = (w: string): boolean => shape !== null && kinShapeOf(w) !== null && (kinShapeOf(w) === 'marriage') === (shape === 'marriage');
   const [subject, object] = actor === two.id ? [two, one] : [one, two];
 
-  const sentence = sentenceParts(name, word);
-  const parts = sentence.find(p => firstNamed(p, one, two)) ?? sentence[0] ?? nameParts(name, w => same(w, word) || family(w));
+  const parts = bestParts([...sentenceParts(name, word), ...wordParts(name, w => same(w, word) || family(w))], one, two);
   if (parts) {
     // On a Parent the `actor` is the parent, so a "son" is the other.
     const byFields = shape === 'parent' && kinShapeOf(parts.word) === 'parent' ? object : subject;
     const a = firstNamed(parts, one, two) ?? byFields;
     return { a: a.id, b: (a === one ? two : one).id, word: parts.word, directed: true, oneWay: shape !== 'marriage' && !trueBothWays(parts.word) };
   }
-  const bare = !ownName(rel) || same(name, subtype) || same(name, domain) || (shape === 'marriage' && /^marriage of \S.* and \S/i.test(name));
+  const bare = !ownName(rel) || same(name, subtype) || same(name, domain) || (shape === 'marriage' && bestParts(marriageParts(name, word), one, two) !== null);
   if (!bare) return null;
   const directed = shape === 'parent' && actor !== undefined;
   return { a: subject.id, b: object.id, word, directed, oneWay: directed };

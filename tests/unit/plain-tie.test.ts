@@ -66,6 +66,32 @@ describe('which Relation is a plain tie', () => {
       expect(kin('Joren Oske, son of Marit Oske', 'Blood')).toEqual([]);
     });
 
+    it.each([
+      ['Marriage of Joren and Marit, which ended the feud of ridge and crag', 'Kinship', 'Marriage'], ['Marriage of convenience and regret', 'Kinship', 'Marriage'],
+      ['Marriage of Joren Oske and Marit Oske, which ended the feud', 'Kinship', 'Marriage'],
+      ['Joren, father of ten, and the son he never named', 'Kinship', 'Parent'], ['Joren Oske, father of ten, and the son he never named', 'Kinship', 'Parent'],
+      ['A long winter, debt of honour and blood', 'Economic', 'debt'], ['How it came to blows: rivalry', 'Personal', 'rivalry'],
+      ['The Pact of Salt, alliance of two broken houses', 'Political', 'alliance'], ['The Harbour, rival of the sea', 'Personal', 'rival'], ['Back to the beginning: friendship', 'Personal', 'friendship'],
+    ])('nor where what stands for the two names could be no two people: "%s"', (name, supertype, subtype) => {
+      expect(ties(rel({ name, supertype, subtype }))).toEqual([]);
+    });
+
+    it('older names are read as names: one long beside one of today\'s, or two that are brief; and the Family tab\'s', () => {
+      const debtor = (name: string) => ties(rel({ name, supertype: 'Personal', subtype: 'debtor' }));
+      for (const name of ['Joren Oske, debtor of The Old Woman Who Mends Nets and Talks', 'Jo of the Quay, debtor of Marit Oske', 'Jo the Younger, debtor of The Net Mender', 'joren oske, debtor of bell hooks', '約翰, debtor of 瑪麗']) expect(debtor(name), name).toMatchObject([{ a: ID(1), b: ID(2), word: 'debtor' }]);
+      const wed = (name: string) => ties(rel({ name, supertype: 'Kinship', subtype: 'Marriage' }));
+      for (const name of ['Marriage of Joren Oske and Marit Oske', 'Marriage of Jo and Marit Oske', 'Marriage of Jo and Mar']) expect(wed(name), name).toMatchObject([{ word: 'Marriage', directed: false }]);
+    });
+
+    it('a name with a family word of its own in it is not taken apart there', () => {
+      const [x, y] = [mk(1, 'character', { name: 'Ann, son of Bo' }), mk(2, 'character', { name: 'Joren Oske' })];
+      for (const word of ['mother', 'son']) {
+        const [actor, child] = word === 'son' ? [ID(2), ID(1)] : [ID(1), ID(2)];
+        const r = rel({ name: tieName(x, y, word), supertype: 'Kinship', subtype: 'Parent', actor, characters: [child] });
+        expect(plainTiesOf([x, y, r])).toMatchObject([{ a: ID(1), b: ID(2), word }]);
+      }
+    });
+
     it('the bare word, in either case, or no name: the word of the two together', () => {
       const bare = { id: ID(10), a: ID(1), b: ID(2), word: 'Debt', directed: false, oneWay: false };
       for (const name of ['Debt', ' debt ', 'ECONOMIC', '', undefined]) expect(debt(name)).toEqual([bare]);

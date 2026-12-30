@@ -17,7 +17,7 @@ import { belongKind, filledCount, SMALL_WORLD } from './short-page';
 import { countedElements, sameStored } from './strand-journey';
 import { nameIn } from './strand-ties';
 import { capitalise } from './type-words';
-import { kinShapeOf, leadsOnItself, lookUp, meansKin, trueBothWays, withoutArticle } from './tie-word';
+import { isSentence, kinShapeOf, leadsOnItself, lookUp, meansKin, trueBothWays, withoutArticle } from './tie-word';
 
 /**
  * Whom the line offers, the last touched first; nobody in a larger world, on another kind of element, or
@@ -56,8 +56,8 @@ export function stillAsWritten(made: Element, now: Element): boolean {
 
 // ---- Whether it can be said ----
 
-/** What a word says somebody is to `of`: "Marit Oske's debtor", and "in debt to Marit Oske" for one that leads on by itself. */
-const wordTo = (of: string, word: string): string => (leadsOnItself(word) ? `${word} ${of}` : `${possessive(of)} ${withoutArticle(word)}`);
+/** What a word says somebody is to `of`: "Marit Oske's debtor", and "in debt to Marit Oske" for one that leads on by itself, but no sentence. */
+const wordTo = (of: string, word: string): string => (leadsOnItself(word) && !isSentence(word) ? `${word} ${of}` : `${possessive(of)} ${withoutArticle(word)}`);
 
 /** Does a Relation here say this very thing of these two, and nobody else? A hidden or a proposed one does too, and a word true both ways said from the other side. */
 function saysIt(rel: Element, me: Element, other: Element, word: string): boolean {

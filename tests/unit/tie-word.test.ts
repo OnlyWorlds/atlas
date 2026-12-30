@@ -9,6 +9,9 @@ describe('how a typed word is kept', () => {
     ['keeper of the scale', 'keeper of the scale'], ['Debtor, of sorts', 'Debtor, of sorts'], ['in debt to', 'in debt to'], ['stand-in', 'stand-in'],
     // These say nothing without their "of".
     ['jealous of', 'jealous of'], ['in front of', 'in front of'], ['very proud of', 'very proud of'],
+    // And so does anything longer that isn't a word for kin.
+    ['never heard of', 'never heard of'], ['someone she has never heard of', 'someone she has never heard of'], ['the one person on the quay she has never heard of', 'the one person on the quay she has never heard of'],
+    ['keeper of', 'keeper'], ['the brother of', 'the brother'], ['half sister of', 'half sister'], ['my mother of', 'my mother'],
     ['of', 'of'], ['...', ''], ['   ', ''],
   ])('"%s" as "%s"', (typed, kept) => { expect(tidyWord(typed)).toBe(kept); });
 });
@@ -19,6 +22,11 @@ describe('what it is looked up by', () => {
     ['enemies', 'enemy'], ['allies with', 'ally'], ['half brothers', 'half-brother'], ['wives', 'wife'], ['children', 'child'], ['mother of,', 'mother'],
     ['boss', 'boss'], ['there', 'there'], ['an', 'an'],
   ])('"%s" by "%s"', (word, by) => { expect(lookUp(word)).toBe(by); });
+
+  it('with somebody, a parent or a child is no kin of theirs, and as true of the one as of the other', () => {
+    for (const w of ['parent with', 'parents with', 'child with', 'Children with']) expect([kinShapeOf(w), meansKin(w), trueBothWays(w)], w).toEqual([null, false, true]);
+    expect([kinShapeOf('mother to'), kinShapeOf('parent of')]).toEqual(['child', 'child']);
+  });
 
   it('kin, the family tree\'s shapes, and words true both ways', () => {
     for (const w of ['the brother', 'Twins', 'half sister', 'her cousins']) expect(meansKin(w), w).toBe(true);

@@ -68,6 +68,9 @@ describe('what a word becomes', () => {
     expect(tieRelation(joren, marit, 'son')).toEqual({ name: 'Joren Oske, son of Marit Oske', supertype: 'Kinship', subtype: 'Parent', actor: ID(2), characters: [ID(1)] });
     expect(tieRelation(joren, marit, 'husband')).toEqual({ name: 'Joren Oske, husband of Marit Oske', supertype: 'Kinship', subtype: 'Marriage', characters: [ID(1), ID(2)] });
   });
+  it('parents with somebody are filed as no parent of theirs', () => {
+    expect(tieRelation(joren, marit, 'parents with')).toEqual({ name: 'Joren Oske, parents with Marit Oske', supertype: 'Personal', subtype: 'parents with', actor: ID(1), characters: [ID(2)] });
+  });
   it('the look-up finds kin and the tree\'s shapes behind an article, an "of", an end mark, and many for one', () => {
     for (const w of ['the brother', 'her brother', 'brothers']) expect(tieRelation(joren, marit, w)).toMatchObject({ supertype: 'Kinship', subtype: w });
     for (const w of ['my mother', 'Mother', 'the father']) expect(tieRelation(joren, marit, w)).toMatchObject({ subtype: 'Parent', actor: ID(1), name: `Joren Oske, ${w} of Marit Oske` });
@@ -152,6 +155,12 @@ describe('how a tie reads on the page of either', () => {
     expect(reads([...people, bare('', { subtype: 'in debt to' })], joren)).toEqual(['In debt to: Joren Oske and Marit Oske']);
     expect(reads([...people, bare('Marriage of Joren Oske and Marit Oske', { supertype: 'Kinship', subtype: 'Marriage' })], joren)).toEqual(['is married to Marit Oske']);
     expect(reads([...people, bare('', { supertype: 'Kinship', subtype: 'Parent' })], marit)).toEqual(['Joren Oske is Marit Oske\'s parent']);
+  });
+  it('a sentence goes after the name, whatever it ends in; a short one that leads on goes before it', () => {
+    const [long, short] = ['the one person on the quay she has never heard of', 'never heard of'];
+    const all = [...people, written(joren, marit, long), written(joren, ares, short)];
+    expect(all.slice(-2).map(r => r.name)).toEqual([`Joren Oske to Marit Oske: ${long}`, 'Joren Oske, never heard of Ares']);
+    expect(reads(all, joren)).toEqual(['is Marit Oske\'s one person on the quay she has never heard of', 'is never heard of Ares']);
   });
   it('the article goes after a name, and nowhere else', () => {
     const all = [...people, written(joren, marit, 'the brother'), written(joren, ares, 'the one who knows about')];

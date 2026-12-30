@@ -17,15 +17,17 @@ export const isSentence = (word: string): boolean => [...word].length > 30 || /[
 const oneLine = (raw: string): string => raw.replace(/\s+/g, ' ').trim();
 const END_MARKS = /[\s.,;:!?…]+$/;
 /** Words that need their "of": "jealous of Marit Oske" is no "Marit Oske's jealous". */
-const KEEPS_OF = /(^|\s)(afraid|ahead|ashamed|aware|because|capable|contemptuous|distrustful|dismissive|envious|fond|frightened|full|guilty|in \S+|instead|jealous|mistrustful|neglectful|out|possessive|protective|proud|resentful|scared|sick|suspicious|terrified|tired|unaware|wary) of$/i;
+const KEEPS_OF = /^(afraid|ahead|ashamed|aware|because|capable|contemptuous|distrustful|dismissive|envious|fond|frightened|full|guilty|instead|jealous|mistrustful|neglectful|out|possessive|protective|proud|resentful|scared|sick|suspicious|terrified|tired|unaware|wary)$/i;
 
 /**
  * What was typed, as it is kept: on one line, no longer than the box takes, without the marks at its end, and without
- * the "of" that every way of reading it adds ("mother of" is the mother), unless the word can't do without one.
+ * the "of" that every way of reading it adds, where that is all there is to it: one word ("keeper of" is the keeper)
+ * or a word for kin. Anything longer means its own "of" ("the one she has never heard of").
  */
 export function tidyWord(raw: string): string {
   const word = [...oneLine(raw)].slice(0, WORD_MOST).join('').replace(END_MARKS, '');
-  return KEEPS_OF.test(word) ? word : word.replace(/\s+of$/i, '').replace(END_MARKS, '');
+  const bare = word.replace(/ of$/i, '').replace(END_MARKS, '');
+  return bare === word || (/\s/.test(bare) ? meansKin(bare) || kinShapeOf(bare) !== null : !KEEPS_OF.test(bare)) ? bare : word;
 }
 
 /** Words that lead on to the other by themselves: "in debt to", "in love with". */
@@ -51,7 +53,7 @@ export function lookUp(word: string): string {
 /** Words as true of the one as of the other, by their last word ("old friend"). */
 const BOTH_WAYS = /(^|[\s-])(sibling|twin|cousin|friend|rival|enemy|ally|partner|lover|neighbou?r|colleague)$/;
 /** Never a sentence: "the man who betrayed his friend" is said of one of them. */
-export const trueBothWays = (word: string): boolean => !isSentence(word) && BOTH_WAYS.test(lookUp(word));
+export const trueBothWays = (word: string): boolean => !isSentence(word) && (BOTH_WAYS.test(lookUp(word)) || withSomebody(word));
 
 /** Words that plainly mean kin, and have no shape of their own in the family tree. */
 const KIN_WORDS: ReadonlySet<string> = new Set([
@@ -66,4 +68,6 @@ const KIN_SHAPES: ReadonlyMap<string, KinKind> = new Map([
   ...['son', 'daughter', 'child'].map(w => [w, 'parent'] as const),
   ...['wife', 'husband', 'spouse'].map(w => [w, 'marriage'] as const),
 ]);
-export const kinShapeOf = (word: string): KinKind | null => KIN_SHAPES.get(lookUp(word)) ?? null;
+/** "Parents with" somebody is no parent of theirs, nor "child with" a child: it is said of the two together. */
+const withSomebody = (word: string): boolean => /\swith[\s.,;:!?…]*$/i.test(word) && KIN_SHAPES.has(lookUp(word));
+export const kinShapeOf = (word: string): KinKind | null => (withSomebody(word) ? null : KIN_SHAPES.get(lookUp(word)) ?? null);
