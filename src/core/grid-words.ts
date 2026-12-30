@@ -6,11 +6,13 @@
  *   the + square, other words, arrow heads and other lines, and inside the margins. The rest wait for a press.
  *   In a small world (`SMALL_GRID`) every word stands at rest, as in the Web. The Web makes a line longer for that;
  *   the grid can't, so the word takes the spot that covers least: never a name, what a square shows, or another
- *   word, but a square's edge or another line where it must. Has it none, it is wrapped narrower, then cut shorter,
- *   before it is left out (`restWords`).
+ *   word, but a square's edge, or a line that crosses under it, where it must. Has it none, it is wrapped narrower,
+ *   then cut shorter, before it is left out (`restWords`).
+ *   A word one could read on two lines waits, in a world of any size (`couldBeAnothers`): no word is better than one
+ *   that says something untrue of two people.
  *
- *   A word asked for by a press, the pointer or the focus always stands, whole: as in a small world where it can,
- *   else where it covers least (`askedSpot`).
+ *   A word asked for by a press, the pointer or the focus always stands, whole: as in a small world where it can, then
+ *   beside another line, else where it covers least (`askedSpot`).
  */
 
 export interface Box { left: number; top: number; right: number; bottom: number }
@@ -122,18 +124,61 @@ function besideLine(line: GridLine, p: Pt, size: Size): number {
   return Math.min(1, Math.hypot(x - p.x, y - p.y) / (Math.max(size.w, size.h) / 2));
 }
 
+/** This near its box a line runs beside a word as if through it. */
+const NEAR = 2;
+/** Another line runs along with a word's own when it goes this far in the same direction there, within a third of a right angle. */
+const ALONG_WITH = 10;
+const SAME_WAY = Math.cos(Math.PI / 6);
+/** A flat line this near over or under a word, for this much of its width, reads as the line it is written on. */
+const WRITTEN_ON = 8;
+const MOST_OF = 0.6;
+
+/** The pieces of a line inside a box, as directions with their length. */
+function piecesIn(l: GridLine, b: Box): Array<{ x: number; y: number; long: number }> {
+  const out: Array<{ x: number; y: number; long: number }> = [];
+  for (let i = 1; i < l.points.length; i++) {
+    const [p, q] = [l.points[i - 1], l.points[i]];
+    if (!inside({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, b)) continue;
+    const long = Math.hypot(q.x - p.x, q.y - p.y);
+    if (long > 0) out.push({ x: (q.x - p.x) / long, y: (q.y - p.y) / long, long });
+  }
+  return out;
+}
+
+/**
+ * Would somebody read this word on another line? Where one runs along with its own under it or right beside it, and
+ * where a flat one goes through the word or right under it: a word reads as written on that. Where its own is no flat
+ * one, also where another that goes to the same square comes in: there several lines meet. One that only crosses
+ * says nothing.
+ */
+function couldBeAnothers(line: GridLine, others: readonly GridLine[], p: Pt, size: Size): boolean {
+  const near = around(p, { w: size.w + 2 * NEAR, h: size.h + 2 * NEAR });
+  const written = around(p, { w: size.w, h: size.h + 2 * WRITTEN_ON });
+  const flat = (l: GridLine): number => piecesIn(l, written).reduce((n, o) => (Math.abs(o.y) < 0.5 ? n + o.long : n), 0);
+  const own = piecesIn(line, near);
+  // Between two neighbours the line itself may be shorter than its word.
+  const onOwn = flat(line) >= Math.min(MOST_OF * size.w, MOST_OF * line.length);
+  return others.some(l => {
+    if (flat(l) >= MOST_OF * size.w) return true;
+    const there = piecesIn(l, near);
+    if (!onOwn && there.length > 0 && l.ends.some(id => line.ends.includes(id))) return true;
+    return there.reduce((n, o) => (own.some(m => Math.abs(m.x * o.x + m.y * o.y) > SAME_WAY) ? n + o.long : n), 0) >= ALONG_WITH;
+  });
+}
+
 /**
  * Where a word stands at rest on one of its own lines, near the middle and along a straight run of it; null where it
  * may not. Its own head is never under its letters. `small`: with no clear spot it may lie over a square's edge and
- * another line, and takes the spot with least of them.
+ * a line that crosses, and takes the spot with least of them. `asked`: it may be read on another line too.
  */
-export function restSpot(scene: GridScene, line: GridLine, size: Size, taken: readonly Box[], head: Box | null, small: boolean): Spot | null {
+export function restSpot(scene: GridScene, line: GridLine, size: Size, taken: readonly Box[], head: Head | null, small: boolean, asked = false): Spot | null {
   const others = othersOf(scene, line.ends);
   const never = [...scene.names, ...scene.icons, ...taken];
-  // Its corners are cut away: only the middle of a head's box is drawn.
-  const tip = head && { left: head.left + 1, right: head.right - 1, top: head.top + 2, bottom: head.bottom - 2 };
+  // A head's corners are cut away: beside a row one that points along it has the room over the letters, one that points up or down has not.
+  const flat = head !== null && Math.abs(Math.cos(head.angle)) > 0.7;
+  const tip = head && (flat ? { left: head.box.left + 1, right: head.box.right - 1, top: head.box.top + 2, bottom: head.box.bottom - 2 } : head.box);
   const fits = (b: Box): boolean => b.left >= -SIDE && b.right <= scene.width + SIDE && b.top >= -scene.above && b.bottom <= scene.height + UNDER
-    && !never.some(n => meets(n, b)) && !(tip && meets(tip, inkOf(b)));
+    && !never.some(n => meets(n, b)) && !(tip && meets(tip, flat ? inkOf(b) : b));
   let best: Spot & { cost: number } | null = null;
   const half = line.length / 2;
   for (let off = 0; off <= half; off += STEP / 2) {
@@ -148,7 +193,8 @@ export function restSpot(scene: GridScene, line: GridLine, size: Size, taken: re
       // How deep it lies in a square counts too, so it stands between two rather than on one. Where it stands along
       // the line costs 3 at the most, less than one square or line: a clear spot is always taken first.
       const cost = over.reduce((n, depth) => n + 4 + depth / 4, 0) + 5 * crossed + off / Math.max(1, half) + 2 * besideLine(line, p, size);
-      if (!best || cost < best.cost) best = { ...p, boxes, cost };
+      if (best && cost >= best.cost) continue;
+      if (asked || !couldBeAnothers(line, others, p, size)) best = { ...p, boxes, cost };
     }
   }
   return best && { x: best.x, y: best.y, boxes: best.boxes };
@@ -199,7 +245,7 @@ export function restWords(scene: GridScene, items: readonly RestItem[], small: b
           const head = it.to === null ? null : headSpot(scene, line, it.to);
           // The head comes with its word, so a head with no place of its own is no place for the word.
           if (it.to !== null && (!head || taken.some(b => meets(b, head.box)))) continue;
-          const spot = restSpot(scene, line, size, taken, head?.box ?? null, small);
+          const spot = restSpot(scene, line, size, taken, head, small);
           if (spot) return { spot, head, size: n };
         }
         if (!small) return null;

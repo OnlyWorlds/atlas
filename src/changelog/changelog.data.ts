@@ -69,7 +69,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'word-on-the-line-at-rest',
         title: 'On Home you can read who two people are to each other without a press',
-        body: 'The word stands on the line between the two in the Picture. In a small world every line shows its word, shortened where there is little room. In a larger one a word shows where there is room for it, and pressing a square brings out all of its own.',
+        body: 'The word stands on the line between the two in the Picture. In a small world a line shows its word wherever you can tell whose it is, shortened where there is little room. In a larger one it shows where there is room for it. Pressing a square brings out all of its own.',
         tags: ['home'],
       },
       {

@@ -163,13 +163,14 @@ export function tieWords(host: HTMLElement): TieWords {
   };
   const boxesOf = (t: Tie): Box[] => [...t.rest!.spot.boxes, ...(t.rest!.head ? [t.rest!.head.box] : [])];
 
-  /** A word asked for that doesn't stand whole at rest: between the two as in a small world, if any of its shapes will; false where none does. */
+  /** A word asked for that doesn't stand whole at rest: as in a small world if any of its shapes will, beside another line if it must; false where none does. */
   const between = (t: Tie, taken: Box[]): boolean => {
     if (!scene) return false;
     t.wholes ??= WIDTHS.flatMap(width => { const shape = { text: t.whole, width }; const size = measured(t, shape); return size ? [{ shape, size }] : []; });
-    for (const { shape, size } of t.wholes) for (const line of scene.lines.filter(l => t.ends.every(id => l.ends.includes(id)))) {
+    const own = scene.lines.filter(l => t.ends.every(id => l.ends.includes(id)));
+    for (const asked of [false, true]) for (const { shape, size } of t.wholes) for (const line of own) {
       const head = t.head ? headSpot(scene, line, t.head.dataset.tieTo!) : null;
-      const spot = restSpot(scene, line, size, taken, head?.box ?? null, true);
+      const spot = restSpot(scene, line, size, taken, head, true, asked);
       if (!spot || (t.head && !head)) continue;
       shapeWord(t.word, t.whole, shape);
       putWord(t.word, spot);

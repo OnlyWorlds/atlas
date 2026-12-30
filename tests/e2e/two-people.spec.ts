@@ -222,6 +222,32 @@ for (const size of [{ name: 'desk', width: 1440, height: 900 }, { name: 'phone',
   });
 }
 
+test('five people who are all tied show the words between neighbours, and none where lines run side by side', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { world, joren } = await twoPeople(page);
+  await page.evaluate(async ({ joren, M, Q }) => {
+    const api = (window as any).__atlasTestApi;
+    const store = api.getActiveStore();
+    await store.deleteElement(Q);
+    const people = [[M, 'Marit Oske'], [joren, 'Joren Oske']];
+    for (const name of ['Ebba Lind', 'Anders Holm', 'Sunniva Ravn']) people.push([(await store.createElement('character', { name })).id, name]);
+    const words = ['brother', 'debtor', 'old friend', 'rival', 'teacher', 'sworn enemy', 'cousin', 'employer', 'confidant', 'guardian'];
+    for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) {
+      const w = words.shift()!;
+      await store.createElement('relation', { name: `${people[i][1]}, ${w} of ${people[j][1]}`, supertype: 'Personal', subtype: w, actor: people[i][0], characters: [people[j][0]] });
+    }
+    api.patchData(await store.listElements());
+  }, { joren, M, Q });
+  await page.evaluate(h => { window.location.hash = h; }, `#/w/${world}`);
+  await page.locator('.atlas-home-tab', { hasText: 'Picture' }).click();
+  await expect(page.locator('.atlas-home-grid-tie')).toHaveCount(10);
+  await expect(page.locator('.atlas-home-grid-tie:visible')).toHaveText(['brother of', 'teacher of', 'employer of', 'guardian of']);
+  await expect(page.locator('.atlas-home-grid-tie-head:visible')).toHaveCount(4);
+  // Pressed, each of one person's own is there and whole.
+  await page.locator(`[data-grid-id="${joren}"]`).click();
+  await expect(page.locator('.atlas-home-grid-tie.is-asked:visible')).toHaveText(['brother of', 'teacher of', 'sworn enemy', 'cousin']);
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 

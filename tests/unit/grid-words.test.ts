@@ -88,26 +88,73 @@ describe('in a small world', () => {
   it('its own head is never under its letters: beside a short row, or between two', () => {
     const head = headSpot(side, near, 'a')!;
     expect([head.x, head.y]).toEqual([expect.closeTo(50, -0.5), 24]);
-    expect(restSpot(side, near, { w: 60, h: 16 }, [], head.box, true)).toBeNull();
-    const two = restSpot(side, near, rowsOf(50, 16), [], head.box, true)!;
+    expect(restSpot(side, near, { w: 60, h: 16 }, [], head, true)).toBeNull();
+    const two = restSpot(side, near, rowsOf(50, 16), [], head, true)!;
     expect(two.y).toBe(24);
     expect(two.boxes).toHaveLength(2);
   });
 
   it('it stands where it covers least, not the first place it may', () => {
     const l = line('a b', [0, 100], [300, 100]);
-    // Another line runs along the first two thirds of it.
-    const s = scene({}, [l, line('a c', [0, 102], [200, 102])]);
-    expect(restSpot(s, l, { w: 60, h: 16 }, [], null, true)!.x).toBeGreaterThan(228);
-    // No clear stretch at all: two lines over the first two thirds, one of them over the rest.
-    const two = scene({}, [l, line('a c', [0, 102], [200, 102]), line('a d', [0, 98], [300, 98])]);
-    expect(restSpot(two, l, { w: 60, h: 16 }, [], null, true)!.x).toBeGreaterThan(228);
-    const all = scene({}, [l, line('a c', [0, 102], [300, 102])]);
-    expect(restSpot(all, l, { w: 60, h: 16 }, [], null, true)!.x).toBe(150);
+    const small = (lines: GridLine[], squares = {}): number => restSpot(scene(squares, [l, ...lines]), l, { w: 60, h: 16 }, [], null, true)!.x;
+    const down = (x: number, ends = 'c d'): GridLine => line(ends, [x, 0], [x, 200]);
+    // Lines cross it all the way, two at a time in its first half and one in the rest.
+    const far = [20, 40, 80, 100, 140, 160].map(x => down(x)), near = [215, 265].map(x => down(x));
+    expect(small([...far, ...near])).toBeGreaterThan(180);
     // The same with a square's edge in the middle: beside the square.
-    const edge = scene({ c: [126, 100] }, [l, line('a d', [0, 102], [300, 102])]);
-    expect(Math.abs(restSpot(edge, l, { w: 60, h: 16 }, [], null, true)!.x - 150)).toBeGreaterThanOrEqual(54);
+    const all = Array.from({ length: 11 }, (_, i) => down(5 + i * 29));
+    expect(Math.abs(small(all, { c: [126, 100] }) - 150)).toBeGreaterThanOrEqual(54);
   });
+});
+
+describe('a word one could read on two lines', () => {
+  const l = line('a b', [0, 100], [300, 100]);
+  const at = (others: GridLine[], small = true, own = l): number | null => restSpot(scene({}, [own, ...others]), own, { w: 60, h: 16 }, [], null, small)?.x ?? null;
+
+  it('stands on a stretch of its own line that is its alone, and waits where it has none, in a small world too', () => {
+    // Another runs along beside it for the first two thirds; then all the way.
+    expect(at([line('c d', [0, 104], [200, 104])])).toBeGreaterThan(228);
+    expect(at([line('c d', [0, 104], [300, 104])])).toBeNull();
+    expect(at([line('c d', [0, 109], [300, 109])])).toBeNull();
+    expect(at([line('c d', [0, 125], [300, 125])])).toBe(150);
+    // One at a slant that is nearly its own, too.
+    expect(at([line('c d', [120, 92], [180, 112])], true, line('a b', [110, 100], [190, 100]))).toBeNull();
+  });
+
+  it('may lie over a line that only crosses, but not where several go to the same square', () => {
+    const cross = (ends: string) => [130, 150, 170].map(x => line(ends, [x, 0], [x, 200]));
+    const short = line('a b', [120, 100], [180, 100]);
+    expect(at(cross('c d'), true, short)).not.toBeNull();
+    // Written on its own flat line it is that one's, whoever else goes to its square.
+    expect(at(cross('b d'), true, short)).not.toBeNull();
+    // Drawn from edge to edge, shorter than its word: still its own.
+    expect(at(cross('b d'), true, line('a b', [140, 100], [166, 100]))).not.toBeNull();
+    const steep = line('a b', [150, 60], [150, 140]);
+    const slant = (ends: string) => [80, 95, 110, 125].map(y => line(ends, [110, y - 40], [190, y + 40]));
+    expect(at(slant('c d'), true, steep)).not.toBeNull();
+    expect(at(slant('b d'), true, steep)).toBeNull();
+  });
+
+  it('is not written right over a flat line that its own only crosses', () => {
+    const steep = line('a b', [150, 40], [150, 100]);
+    // The flat one at the foot of it: the word stands well over it.
+    const spot = restSpot(scene({}, [steep, line('c d', [100, 100], [200, 100])]), steep, { w: 60, h: 16 }, [], null, true)!;
+    expect(spot.y).toBeLessThanOrEqual(84);
+    expect(restSpot(scene({}, [steep, line('c d', [100, 100], [200, 100])], { names: [box(100, 20, 200, 78)] }), steep, { w: 60, h: 16 }, [], null, true)).toBeNull();
+  });
+
+  it('stands all the same when it is asked for', () => {
+    const s = scene({}, [l, line('c d', [0, 104], [300, 104])]);
+    expect(restSpot(s, l, { w: 60, h: 16 }, [], null, true, true)!.x).toBe(150);
+  });
+});
+
+it('a head that points up keeps the letters off its foot', () => {
+  const up = line('a b', [24, 100], [24, 128]);
+  const s = scene({ a: [0, 34], b: [0, 128] }, [up], { names: [], icons: [] });
+  const head = headSpot(s, up, 'b')!;
+  const spot = restSpot(s, up, { w: 30, h: 16 }, [], head, true)!;
+  expect(spot.boxes.every(b => !meets(b, head.box))).toBe(true);
 });
 
 describe('every word at rest', () => {
