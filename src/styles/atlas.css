@@ -17504,6 +17504,14 @@ body.atlas-share-fullpreview > .atlas-share-fullpreview-note {
   top: 6px;
   right: 6px;
 }
+/* Beside the ticks of a page just begun, and where it would come up over what was pressed a moment ago, the
+   note takes its own room at the foot (ui/guide-note.ts, standClear). */
+@media (min-width: 821px) {
+  .atlas-guide-slot.takes-room, .atlas-middle:has([data-role="belong"]) > .atlas-guide-slot { flex: 0 0 auto; height: auto; }
+  .atlas-guide-slot.takes-room > .atlas-guide-note, .atlas-middle:has([data-role="belong"]) > .atlas-guide-slot > .atlas-guide-note {
+    position: relative; left: auto; right: auto; bottom: auto; margin: 8px auto 12px; width: calc(100% - 32px); box-shadow: none;
+  }
+}
 /* A narrow window: the toasts own the foot (they would cover the note's ×), and a note floating over
    the page would cover what is written next. So the note takes its own room there (1.129.0): under the
    room strip, on an element's page between its head and its fields, which all move down, and on Home

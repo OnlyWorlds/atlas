@@ -12,7 +12,9 @@
  *   moves as it comes and goes, never under a press that is down (`onPage`).
  *   On Home that room is Home's own, right under the squares, so nothing above
  *   them moves (`setGuideHomeSeat`): Home seats the one node again after each
- *   redraw, with what was typed in it and its focus.
+ *   redraw, with what was typed in it and its focus. On a wide window it takes
+ *   its own room too where it would lie over the ticks of a page just begun, or
+ *   over what was pressed a moment ago (1.156.0, `standClear`).
  *
  *   One at a time: a note earned while another shows is dropped, never
  *   stamped, except a note earned by a note's own action, which replaces it,
@@ -40,7 +42,7 @@ import { saveRegistry, updateWorldEntry } from '../registry/registry';
 import { getActiveStore } from '../core/active-store';
 import { elementHash, navigate, parseHash, timelineHash, writingHash } from '../core/router';
 import { missingWords, nameOrUnnamed } from '../core/type-words';
-import { strandWord } from '../core/strand-journey';
+import { countedElements, strandWord } from '../core/strand-journey';
 import { worldIsViewOnly } from '../core/view-only';
 import { mayChange } from '../core/may-change';
 import { isMoppetopiaOpen } from '../core/moppetopia';
@@ -173,7 +175,7 @@ export function reportGesture(
   if (reward && !took) offer({ id: 'reading', character: reward.anchor, rider: reward }, worldId, how);
   // A world this size hears of lenses once, into a free slot (#841's P5).
   if (!showing && !pending) {
-    const lensNote = lensNoteEarned(gesture, els, entryOf(worldId)?.lens_note_at, ch => keepLensField(worldId, ch, true) !== null);
+    const lensNote = lensNoteEarned(gesture, els, countedElements(els, id => isKeptHere(worldId, id)), entryOf(worldId)?.lens_note_at, ch => keepLensField(worldId, ch, true) !== null);
     if (lensNote) offer(lensNote, worldId, how);
   }
   if (!showing && !pending) tryCopy();
@@ -350,6 +352,7 @@ function reseat(focus: HTMLElement | null = null): void {
   if (!node || !host || node.parentElement === host) return;
   const had = focus ?? (node.contains(document.activeElement) ? document.activeElement as HTMLElement : null);
   host.appendChild(node);
+  standClear(node);
   if (had && node.contains(had)) had.focus({ preventScroll: true });
 }
 
@@ -377,12 +380,44 @@ export function setGuideHomeSeat(el: HTMLElement | null, focus: HTMLElement | nu
   hushLoose();
 }
 
+/** The last press on the page itself: where, on which page, and when. */
+let lastPress: { x: number; y: number; at: number; hash: string } | null = null;
+if (typeof document !== 'undefined') document.addEventListener('pointerdown', e => {
+  lastPress = e.target instanceof globalThis.Element && e.target.closest('.atlas-middle-content')
+    ? { x: e.clientX, y: e.clientY, at: performance.now(), hash: window.location.hash } : null;
+}, true);
+/** How long a press is one of a moment ago, and the room around it that is still what was pressed. */
+const JUST_PRESSED_MS = 4000;
+const PRESS_ROOM_PX = 22;
+
+/**
+ * A note that floats at the page's foot never comes up over what was pressed a moment ago: it takes its own room
+ * there instead, as it always does beside the ticks of a page just begun (atlas.css). The page is then shorter by
+ * the note, and moves only as far as it takes to keep what was pressed in sight.
+ */
+function standClear(node: HTMLElement): void {
+  const host = node.parentElement;
+  if (host !== slot() || !host || isNarrowSidebar()) return;
+  const press = lastPress && performance.now() - lastPress.at < JUST_PRESSED_MS && lastPress.hash === window.location.hash ? lastPress : null;
+  host.classList.remove('takes-room');
+  if (!press) return;
+  const r = node.getBoundingClientRect();
+  host.classList.toggle('takes-room', press.x >= r.left && press.x <= r.right && press.y >= r.top - PRESS_ROOM_PX && press.y <= r.bottom + PRESS_ROOM_PX);
+  const page = host.parentElement?.querySelector<HTMLElement>('.atlas-middle-content');
+  const under = page ? press.y + PRESS_ROOM_PX - page.getBoundingClientRect().bottom : 0;
+  if (!page || under <= 0) return;
+  // The room itself scrolls, not the pane that holds it.
+  for (const el of page.querySelectorAll<HTMLElement>(':scope > *, :scope > * > *')) {
+    if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) { el.scrollTop += under; return; }
+  }
+}
+
 /** Put `next` where `old` stood, or take `old` away; once a press in flight has landed, since the page may move. */
 function onPage(old: HTMLElement | null, next: HTMLElement | null): void {
   afterPress(() => {
     old?.remove();
     // Left again, or replaced, while the press was down: nothing to put there.
-    if (next && showing?.node === next) { seat()?.appendChild(next); showing.placed = true; }
+    if (next && showing?.node === next) { seat()?.appendChild(next); showing.placed = true; standClear(next); }
     hushLoose();
   });
 }
