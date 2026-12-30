@@ -2,8 +2,9 @@
  * The beginning of a text as it reads (`core/excerpt.ts`), and the places that show one: the card under the Web, a
  * dot's tooltip, a map pin's, the card of a name in the writing room, a chart's card.
  */
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { excerpt } from '../../src/core/excerpt';
+import * as words from '../../src/middle/writing-word-count';
 import { patchSlice } from '../../src/core/state';
 import { mountContextGraph } from '../../src/tabs/right/context-pane-graph';
 import { mountContextPreview } from '../../src/tabs/right/context-pane-preview';
@@ -20,8 +21,23 @@ describe('what it reads', () => {
     ['a picture its words', 'See ![the map](https://x.y/m.png) here', 'See the map here'],
     ['headings, lists and lines run on', '# The coast\n\n- salt\n- `tin`\r\n\n> wind', 'The coast salt tin wind'],
     ['an escaped mark is itself', '1912\\. It rained \\*hard\\*, \\[sic\\]', '1912. It rained *hard*, [sic]'],
+    ['a link in a code span', 'Type `[x](y)` and `b`', 'Type x and b'],
+    ['a year that opens it is no list', '1912. It rained.', '1912. It rained.'],
+    ['nor is a number alone', '7. The seventh son.\nHe left.', '7. The seventh son. He left.'],
+    ['a list is one, a blank line in it or not', 'First:\n1. salt\n\n2. tin\n1912. A year', 'First: salt tin 1912. A year'],
     ['nothing', '  \n ', ''], ['no text', 7, ''], ['none', undefined, ''],
   ])('%s', (_what, prose, out) => { expect(excerpt(prose, 80)).toBe(out); });
+
+  it('without a mark in it, it is not read for any, and says the same', () => {
+    const read = vi.spyOn(words, 'markdownToPlainText');
+    const plain = 'The harbour lies low - a mile of it.\n  Nobody goes there; 12.5 ships a year, #1 of the coast. '.repeat(20);
+    expect(excerpt(plain, 220)).toBe(`${plain.replace(/\s+/g, ' ').slice(0, 219).trimEnd()}…`);
+    expect(excerpt(plain.repeat(100), 220)).toBe(excerpt(plain, 220));
+    expect(excerpt('Short.', 220)).toBe('Short.');
+    expect(read).not.toHaveBeenCalled();
+    for (const mark of ['*a*', '`a`', '[a](b)', 'a\n# b', 'a\n > b', 'a\n- b', '+ a', 'a\n---', 'a\\*', '1. a\n2. b']) { read.mockClear(); excerpt(mark, 220); expect(read, mark).toHaveBeenCalled(); }
+    read.mockRestore();
+  });
 
   it('is cut at its length, the "…" within it, after the marks are gone', () => {
     expect(excerpt('abcdef', 6)).toBe('abcdef');

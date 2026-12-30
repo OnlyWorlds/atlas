@@ -83,10 +83,12 @@ function readCodeSpans(text: string, hold: (code: string) => string): string {
  * count as words, and only a label's escapes are read. Link and chip labels
  * SURVIVE (they are read as words); the surrounding syntax does not.
  *
- * `everyEscape`: for a piece that is shown (`core/excerpt.ts`), every escaped
+ * `shown`: for a piece that is shown (`core/excerpt.ts`), a year that opens a
+ * line is no list number ("1912. It rained": a number of one to three digits is
+ * one, beside another numbered line), and every escaped
  * mark reads as the drawn story reads it ("1912\. It rained" is "1912. It rained").
  */
-export function markdownToPlainText(markdown: string, everyEscape = false): string {
+export function markdownToPlainText(markdown: string, shown = false): string {
   if (!markdown) return '';
   // A piece already read (a link's label, a code span, an unescaped
   // character) is held, so no later pass reads it, as in the renderer.
@@ -115,15 +117,20 @@ export function markdownToPlainText(markdown: string, everyEscape = false): stri
   s = readCodeSpans(s, hold);
 
   // `\[`, `\]`, `\(`, `\)`, `\<` and `\\` outside a link and a code span: their characters.
-  s = s.replace(everyEscape ? /\\([!-/:-@[-`{-~])/g : /\\([\\[\]()<])/g, (_, c: string) => hold(c));
+  s = s.replace(shown ? /\\([!-/:-@[-`{-~])/g : /\\([\\[\]()<])/g, (_, c: string) => hold(c));
 
   // Emphasis markers. Bold before italic, as in the renderer.
   s = s.replace(/\*\*([^*]+?)\*\*/g, '$1');
   s = s.replace(/(?<!\*)\*([^*\n]+?)\*(?!\*)/g, '$1');
 
   // Line-level syntax.
-  const lines = s.split(/\r?\n/).map((line) => {
+  const all = s.split(/\r?\n/);
+  const numbered = shown ? all.map(line => /^\s*\d{1,3}\.\s+/.test(line)) : [];
+  // The nearest line with something on it, either way, is numbered too.
+  const listed = (i: number): boolean => [-1, 1].some(d => { let j = i + d; while (all[j] !== undefined && !all[j].trim()) j += d; return numbered[j] === true; });
+  const lines = all.map((line, i) => {
     if (/^-{3,}\s*$/.test(line.trim())) return '';        // horizontal rule
+    if (shown && /^\s*\d/.test(line) && !(numbered[i] && listed(i))) return line;
     return line
       .replace(/^\s*#{1,6}\s+/, '')                        // heading marker
       .replace(/^\s*>\s?/, '')                             // blockquote marker
@@ -131,7 +138,9 @@ export function markdownToPlainText(markdown: string, everyEscape = false): stri
       .replace(/^\s*\d+\.\s+/, '');                        // ordered marker
   });
 
-  return lines.join('\n').replace(/\uE000(\d+)\uE001/g, (_, i: string) => held[Number(i)]);
+  // A piece may hold one read before it: a link in a code span.
+  const back = (text: string): string => text.replace(/\uE000(\d+)\uE001/g, (_, i: string) => back(held[Number(i)]));
+  return back(lines.join('\n'));
 }
 
 /** Count words in stored prose markdown, as a reader sees it. */
