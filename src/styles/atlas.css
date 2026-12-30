@@ -10085,15 +10085,29 @@ a.atlas-writing-workspace-crumb-seg:hover {
 /* Ambient word-count widget — anchored bottom-right of the workspace root.
    Sibling of header / sticky-bar / body. Always visible regardless of body
    scroll. Click → session word-goal popover. Replaces the legacy footer
-   entirely; reading-time / save-state / open-as-element moved elsewhere
-   (sticky bar action icons + element-header sync dot). */
+   entirely; reading-time / open-as-element moved to the sticky bar. Before
+   it, once a save has landed, the word that says so and where. */
 .atlas-writing-workspace-wc-corner {
   position: absolute;
   bottom: 14px;
   right: 18px;
   z-index: 4;
   pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
+.atlas-writing-workspace-saved {
+  padding: 4px 8px;
+  border-radius: 14px;
+  background: rgba(var(--atlas-scrim-rgb), 0.55);
+  backdrop-filter: blur(6px);
+  color: var(--atlas-text-soft);
+  font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.atlas-writing-workspace-saved:empty { display: none; }
 
 /* Link-all corner — gentle icon inside the prose panel's top-right,
    present only while unlinked mention candidates exist. Count badge names
@@ -10135,7 +10149,7 @@ a.atlas-writing-workspace-crumb-seg:hover {
 .atlas-writing-workspace.is-focus-mode .atlas-writing-linkall-corner {
   display: none;
 }
-.atlas-writing-workspace-wc-corner > * {
+.atlas-writing-workspace-wc-corner > button {
   pointer-events: auto;
 }
 

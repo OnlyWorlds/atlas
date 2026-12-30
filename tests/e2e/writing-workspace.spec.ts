@@ -1813,3 +1813,53 @@ test('prose typed just before switching to another WORLD still reaches disk', as
     return (el?.story as string) ?? '';
   }, id), { timeout: 15000 }).toContain('world-switch canary');
 });
+
+test('on a phone the room says a text was saved, beside the count, over nothing being written, and goes with the next letter', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await freshBoot(page);
+  await setupAtlasRoot(page);
+  // Made here for its width: the world and the scene are the store's.
+  await page.evaluate(async () => {
+    const { CreateWorldModal } = await import('/src/ui/create-world-modal.ts' as string);
+    const { toastManager } = await import('/src/ui/toast-manager.ts' as string);
+    new CreateWorldModal(toastManager).open();
+  });
+  const dialog = page.locator('[data-modal="create-world"]');
+  await dialog.locator('input[name="where"][value="browser"]').check();
+  await page.fill('input[name="world-name"]', 'Grey Shoal');
+  await dialog.locator('[data-action="pick"]').click();
+  await page.waitForFunction(() => { const s = (window as any).__atlasTestApi.getState(); return !!s.active?.worldId && !s.data.loading; });
+  const id = await createElement(page, 'narrative', { name: 'The crossing', supertype: 'Scene' });
+  await gotoWriting(page, id);
+  await waitForEditor(page);
+  const saved = page.locator('[data-role="writing-saved"]');
+  await expect(saved).toHaveText('');
+  // In a world of this browser no sign stands beside the bin.
+  await expect(page.locator('[data-role="element-sync-dot"]')).toHaveCount(0);
+  await expect(page.locator('.atlas-middle-header [data-action="delete-element"]')).toBeVisible();
+
+  for (let i = 0; i < 9; i++) {
+    await page.keyboard.insertText('Marit mended the nets on the quay and did not look up when the bell rang for the third time that evening.');
+    await page.keyboard.press('Enter');
+  }
+  await page.keyboard.type('The ferry left the quay without him, late.');
+  await expect(saved).toHaveText('Saved in this browser');
+  expect(await page.evaluate(async i => (await (window as any).__atlasTestApi.getActiveStore().getElement(i)).story as string, id)).toContain('without him, late.');
+  const at = await page.evaluate(() => {
+    const word = document.querySelector('[data-role="writing-saved"]')!.getBoundingClientRect();
+    const count = document.querySelector('.atlas-writing-workspace-wc-btn')!.getBoundingClientRect();
+    const line = document.createRange();
+    line.selectNodeContents(document.querySelector('.ProseMirror')!.lastElementChild!);
+    return { left: word.left, gap: count.left - word.right, level: Math.abs((word.top + word.bottom) - (count.top + count.bottom)) / 2, right: count.right, over: word.top - line.getBoundingClientRect().bottom };
+  });
+  expect(at.left).toBeGreaterThan(0);
+  expect(at.gap).toBeGreaterThan(0);
+  expect(at.level).toBeLessThan(2);
+  expect(at.right).toBeLessThanOrEqual(390);
+  // The line being written stands clear over it, with no scrolling by hand.
+  expect(at.over).toBeGreaterThanOrEqual(0);
+  await page.keyboard.type(' And');
+  await expect(saved).toHaveText('');
+  await expect(saved).toHaveText('Saved in this browser');
+  await expect(page.locator('.atlas-writing-workspace-prose .ProseMirror')).toBeFocused();
+});

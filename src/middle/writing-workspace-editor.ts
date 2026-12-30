@@ -59,6 +59,8 @@ export interface WorkspaceEditorOptions {
    * `onUpdate` must skip the write itself.
    */
   editable?: boolean;
+  /** Kept free under the line being written, for what stands over the foot of the room; none by default. */
+  clearBelow?: number;
   /**
    * Fired after every content change, debounced upstream by the workspace.
    * Provides both markdown + JSON snapshots so the workspace can persist both
@@ -309,6 +311,7 @@ export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEdi
     contentType: typeof initial === 'string' ? 'markdown' : 'json',
     autofocus: false,
     editable: opts.editable !== false,
+    editorProps: opts.clearBelow ? { scrollThreshold: { top: 0, right: 0, left: 0, bottom: opts.clearBelow }, scrollMargin: { top: 5, right: 5, left: 5, bottom: opts.clearBelow } } : {},
     onUpdate: ({ editor }) => {
       const json = editor.getJSON();
       // Use our custom serializer so element chips become ow:// markdown links.

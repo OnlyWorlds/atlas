@@ -19,8 +19,7 @@
 import type { Element } from '../core/types';
 import { getState } from '../core/state';
 import { getActiveStore } from '../core/active-store';
-import { appWords } from '../core/app-words';
-import { filesWhereOf } from '../core/browser-worlds';
+import { savedWords } from '../core/saved-words';
 import { markEscapeOwned } from '../core/escape-mark';
 import { elementHash, navigate } from '../core/router';
 import { pressOncePerKey } from '../core/dom-utils';
@@ -218,15 +217,7 @@ function tellLost(worldId: string, id: string): void {
   }, 0);
 }
 
-/** That a save landed, and where the text is now. Synced, it is in two places, and the header says how far. */
-function savedWords(worldId: string): string {
-  const entry = entryNow(worldId);
-  if (entry?.state === 'api-linked') return 'Saved';
-  if (filesWhereOf(entry) === 'folder') return 'Saved in its folder';
-  return import.meta.env.VITE_ATLAS_SHELL ? appWords('element.savedInside') : 'Saved in this browser';
-}
-
-/** The same for whoever hears the page: never at every pause, which would talk over their own typing. */
+/** `savedWords` for whoever hears the page: never at every pause, which would talk over their own typing. */
 function sayLanded(view: BoxView, paused: boolean): void {
   if (!view.visit.saved || (paused && view.visit.heard)) return;
   view.visit.heard = true;

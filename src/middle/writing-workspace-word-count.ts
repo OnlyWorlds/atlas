@@ -6,6 +6,9 @@
  * writing-workspace.ts as a factory that closes over the
  * workspace root + an editor-handle accessor, so it tracks the live editor
  * without the main file owning the render details.
+ *
+ * Before the count stands the word that the text was saved, and where
+ * (1.152.0), while the workspace has one to say.
  */
 
 import { getState } from '../core/state';
@@ -23,6 +26,8 @@ export interface WordCountController {
   renderWidget(el: Element): HTMLElement;
   /** Repaint the existing widget's count after a prose edit. */
   updateIndicator(wordCount: number): void;
+  /** Repaint the word that the text was saved. */
+  updateSaved(): void;
 }
 
 export function createWordCount(deps: {
@@ -35,8 +40,10 @@ export function createWordCount(deps: {
    */
   getCount: () => number;
   getMountedForId: () => string | null;
+  /** That the text now in the editor was saved, and where; '' while there is nothing to say. */
+  getSaved: () => string;
 }): WordCountController {
-  const { root, getCount, getMountedForId } = deps;
+  const { root, getCount, getMountedForId, getSaved } = deps;
 
   function renderWidget(el: Element): HTMLElement {
     const wrap = document.createElement('div');
@@ -72,7 +79,12 @@ export function createWordCount(deps: {
         },
       });
     });
-    wrap.appendChild(wcBtn);
+    // No live region: it is said aloud by itself, and seldom (`sayQuietly`).
+    const saved = document.createElement('span');
+    saved.className = 'atlas-writing-workspace-saved';
+    saved.dataset.role = 'writing-saved';
+    saved.textContent = getSaved();
+    wrap.append(saved, wcBtn);
     return wrap;
   }
 
@@ -85,7 +97,12 @@ export function createWordCount(deps: {
     renderWordCountInto(btn, wordCount, goal);
   }
 
-  return { renderWidget, updateIndicator };
+  function updateSaved(): void {
+    const saved = root.querySelector<HTMLElement>('[data-role="writing-saved"]');
+    if (saved) saved.textContent = getSaved();
+  }
+
+  return { renderWidget, updateIndicator, updateSaved };
 }
 
 /**

@@ -54,6 +54,9 @@ import { onLeaveWorld } from '../core/leave-flush';
 import { currentLore } from '../core/parlor-room';
 import { emptyBookLine } from './writing-helpers';
 import { nameOrUnnamed } from '../core/type-words';
+import { savedWords } from '../core/saved-words';
+import { sameStored } from '../core/strand-journey';
+import { sayQuietly } from '../ui/say-quietly';
 
 /**
  * Public reset (was used to clear per-narrative disclosure state). Disclosures
@@ -109,6 +112,24 @@ type PendingWrite = {
   markdown: string;
   json: JSONContent;
 };
+
+/** The corner with the word count and the word that a text was saved, and a little over it: the line being written stays above. */
+const CORNER_HEIGHT = 48;
+
+/** One opening of a narrative in the editor: what its corner may say of the text being saved. */
+interface Opening {
+  worldId: string;
+  /** Somebody wrote in it: a save of a chip's new label alone is nobody's text. */
+  wrote: boolean;
+  /** The text as it was opened, and what a save of this opening put in the folder last: any other text there is another program's. */
+  first: unknown;
+  kept: string | null;
+  /** The folder holds what stands in the editor, and that is said. */
+  saved: boolean;
+  /** Said aloud in this opening; `owed`: a later one landed and was not, so it is said when the text is left. */
+  heard: boolean;
+  owed: boolean;
+}
 
 export function mountWritingWorkspace(target: HTMLElement): () => void {
   target.innerHTML = '';
@@ -170,8 +191,12 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
   // count accessor, so the indicator tracks whichever prose surface is
   // mounted without owning the difference between them.
 
+  let opening: Opening | null = null;
+  /** The chip labels are being brought up to date, which the editor hears as writing. */
+  let relabelling = false;
   const wordCount = createWordCount({
     root,
+    getSaved: () => (opening?.saved ? savedWords(opening.worldId) : ''),
     getCount: () => (compiledCountFor
       ? compiledWordCount(compiledCountFor, getState().data.elements, getState().active?.worldId ?? '')
       : editorHandle?.getWordCount() ?? 0),
@@ -457,6 +482,53 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     }, getSaveDebounceMs());
   }
 
+  /** A letter: the folder no longer holds what stands here. */
+  function noteWriting(): void {
+    if (!opening || relabelling) return;
+    opening.wrote = true;
+    if (!opening.saved) return;
+    opening.saved = false;
+    wordCount.updateSaved();
+  }
+
+  const inText = (): boolean => !!editorHandle && editorHandle.editor.view.dom.contains(document.activeElement);
+
+  /**
+   * A save of `at` landed. It is said only on the opening the text came from, and only while
+   * nothing was typed since. Aloud at the first of an opening and once the text is left, never at every pause.
+   */
+  function noteSaved(at: Opening | null, met = false): void {
+    if (!at || at !== opening || !at.wrote || at.saved || met || pendingSnapshot !== null) return;
+    at.saved = true;
+    wordCount.updateSaved();
+    if (at.heard && inText()) { at.owed = true; return; }
+    sayAloud(at);
+  }
+
+  function sayAloud(at: Opening): void {
+    at.heard = true;
+    at.owed = false;
+    sayQuietly(savedWords(at.worldId));
+  }
+
+  const onTextLeft = (): void => { if (opening?.saved && opening.owed) sayAloud(opening); };
+
+  /** Typed and taken back after a save of this opening: said again once the file itself says it holds that text. */
+  async function noteTakenBack(at: Opening | null, id: string, markdown: string): Promise<void> {
+    if (!at || at !== opening || at.kept !== markdown) return;
+    const folder = getActiveStore();
+    if (!folder) return;
+    let now: Element | null;
+    try { now = await folder.updateElementWith(id, () => null); } catch { return; }
+    if (now && sameStored(now.story, markdown)) noteSaved(at);
+  }
+
+  /** Bring the chips' labels up to the elements' names: a write of Atlas's own, never somebody's text. */
+  function relabelChips(handle: WorkspaceEditorHandle, lookup: Parameters<WorkspaceEditorHandle['syncChipLabels']>[0]): void {
+    relabelling = true;
+    try { handle.syncChipLabels(lookup); } finally { relabelling = false; }
+  }
+
   /** Flush any pending save immediately. Called on narrative switch / unmount. */
   async function flushPendingSave(): Promise<void> {
     if (pendingSaveTimer !== null) {
@@ -587,10 +659,12 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     const folder = getActiveStore();
     if (!folder) return;
 
+    // The opening this text was typed in: whatever stands there when the write lands may be another.
+    const at = mountedForId === snap.id ? opening : null;
     // Skip no-op writes — markdown unchanged from what THIS narrative last
     // saved (the baseline travels with the snapshot; `lastSavedMarkdown` may
     // already belong to a different narrative by now).
-    if (snap.baseline !== null && snap.markdown === snap.baseline) return;
+    if (snap.baseline !== null && snap.markdown === snap.baseline) { await noteTakenBack(at, snap.id, snap.markdown); return; }
 
     const relationPatch = computeRelationPatch(el, snap.markdown, linkTargetsIn(getState().data.elements));
     const patch: Partial<Element> = {
@@ -600,17 +674,27 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     };
 
     try {
-      await folder.updateElement(snap.id, patch);
+      let ran = false;
+      let met = false;
+      await folder.updateElementWith(snap.id, now => {
+        ran = true;
+        // Neither what was opened nor what this opening wrote: another program was here. It is written over, as ever, and that is not called saved.
+        met = at !== null && !sameStored(now.story, at.first) && !(at.kept !== null && sameStored(now.story, at.kept));
+        return patch;
+      });
+      // Gone, or never to be changed here: refused in the store's own words.
+      if (!ran) await folder.updateElement(snap.id, patch);
+      if (at) at.kept = snap.markdown;
       // Only advance the mount's baseline if this write BELONGS to the
       // currently mounted narrative — a late flush for the previous one must
       // not tell the new editor its text is already saved.
       if (mountedForId === snap.id) lastSavedMarkdown = snap.markdown;
       await refreshElementsAfterWrite(folder);
       requestPushIfLinked();
-      // Save-state indicator no longer rendered here — the element-header's
-      // sync dot (sets data-state via local_updated_at vs server_updated_at)
-      // is now the single source of truth for save/sync visual feedback.
+      // A later save of the same text says it for itself.
+      if (latestSave.get(snap.id) === seq) noteSaved(at, met);
     } catch (err) {
+      if (at === opening && at?.saved) { at.saved = false; wordCount.updateSaved(); }
       if (import.meta.env.VITE_ATLAS_SHELL) persistFailure = { n: persistFailure.n + 1, err };
       console.error('[writing-workspace] save failed', err);
       showProblem(err, {
@@ -675,7 +759,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
           aliases: Array.isArray(e.atlas_aliases) ? e.atlas_aliases : [],
         });
       }
-      editorHandle.syncChipLabels((id) => byId.get(id) ?? null);
+      relabelChips(editorHandle, (id) => byId.get(id) ?? null);
       // Refresh autolink index only when the elements array reference swaps —
       // skip the no-op tx on ticks where only e.g. UI state changed.
       // The autolink index reads the lore (conv. 161); its identity moves with the room's switch too.
@@ -750,6 +834,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
       proseHost.tabIndex = -1;
     } else {
       compiledCountFor = null;
+      opening = { worldId: getState().active!.worldId, wrote: false, first: el.story, kept: null, saved: false, heard: false, owed: false };
       // A reload after an outside `story` edit skips the stale rich-text copy.
       const initialJson = opts.preferStory ? null : parseRichtextJson(el.atlas_richtext_json);
       const initialMarkdown = typeof el.story === 'string' ? el.story : '';
@@ -760,12 +845,12 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
         initialMarkdown,
         storyOutranksStaleSidecar: true,
         editable: !noWrite(),
+        clearBelow: CORNER_HEIGHT,
         autolinkSeed: { elements: currentLore() },
         onUpdate: (snap) => {
           scheduleSave({ markdown: snap.markdown, json: snap.json });
           wordCount.updateIndicator(snap.wordCount);
-          // Save-state indicator no longer rendered; element-header sync dot
-          // handles dirty/synced feedback via local_updated_at vs server_updated_at.
+          noteWriting();
         },
         mentionItems: (query) => buildMentionItems(query),
         onChipHover: (chip, id, type) => chipPreview.scheduleHoverShow(chip, id, type),
@@ -808,7 +893,8 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
           aliases: Array.isArray(e.atlas_aliases) ? e.atlas_aliases : [],
         });
       }
-      editorHandle.syncChipLabels((id) => byId.get(id) ?? null);
+      relabelChips(editorHandle, (id) => byId.get(id) ?? null);
+      editorHandle.editor.on('blur', onTextLeft);
       // Apply per-world spellcheck preference to the contenteditable.
       applySpellcheck();
 
@@ -945,6 +1031,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     linkAllCorner.deactivate();
     compiledSearch.clear();
     compiledCountFor = null;
+    opening = null;
     mountedForId = null;
     lastSavedMarkdown = null;
     lastRefreshEl = null;

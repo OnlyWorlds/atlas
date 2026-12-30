@@ -101,7 +101,7 @@ describe('the writing workspace', () => {
     patchSlice('registry', { ...defaultRegistry(), sync_debounce_ms: 200, worlds: [entryFor(readOnly)] });
     const writes: unknown[] = [];
     setActiveStore({
-      updateElement: async (id: string, patch: unknown) => { writes.push({ id, patch }); },
+      updateElementWith: async (id: string, change: (now: Element) => unknown) => { writes.push({ id, patch: change(scene) }); return scene; },
       listElements: async () => [IREENA, scene],
     } as never);
     window.location.hash = writingHash(WORLD, 'n1');
