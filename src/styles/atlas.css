@@ -9266,10 +9266,8 @@ svg .atlas-zone-ink.atlas-zone-hovered {
   background: var(--atlas-bg-hover);
 }
 
-.atlas-home-placeholder {
-  color: var(--atlas-text-muted);
-  font-style: italic;
-}
+/* A press like any other words here: read, not guessed at. */
+.atlas-home-placeholder { color: var(--atlas-text); }
 
 .atlas-home-world-meta {
   display: flex;

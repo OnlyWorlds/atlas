@@ -145,6 +145,26 @@ describe('the start', () => {
     expect([asked(), document.activeElement === card().querySelector('[data-field="name"]')]).toEqual(['opener', true]);
   });
 
+  it('no first card asks for a date, and one typed on a later card is never written from it; the next card asks', async () => {
+    await put('narrative', S);
+    await open({ narrative: S, character: null, location: null });
+    expect(card().querySelector('[data-field="when"]')).not.toBeNull();
+    typeIn('when', '12');
+    await store.writeWorldMeta({ x_strand: undefined } as unknown as Partial<WorldMeta>);
+    await store.deleteElement(S);
+    await refresh();
+    draw();
+    for (const slot of ['opener', 'location', 'character']) {
+      press(`start:${slot}`);
+      if (slot === 'opener') q<HTMLInputElement>('[data-kind-choice="event"]')!.click();
+      expect(card().querySelector('[data-field="when"], [data-role="strand-when-hint"]'), slot).toBeNull();
+    }
+    await create('Mara');
+    expect((await named('Mara') as unknown as Record<string, unknown>).birth_date).toBeUndefined();
+    q<HTMLInputElement>('[data-kind-choice="event"]')!.click();
+    expect(card().querySelector('[data-field="when"]')).not.toBeNull();
+  });
+
   it('change your mind as often as you like: each card keeps what was typed on it, and lends it to no other', async () => {
     await open();
     press('start:opener');

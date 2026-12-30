@@ -1,7 +1,7 @@
 /**
  * A strand of three's Make card (Atlas 1.144.0): the question, Name, for the opener whether it is a story or
  * a moment, how it belongs to what is there (one tick a line, the name in the line as it is typed), the
- * text, the date where the kind has one, Create, "Or pick one from your world" and "Skip for now".
+ * text, the date where the kind has one (never on a world's first card), Create, "Or pick one from your world" and "Skip for now".
  *
  *   A pick writes nothing: the card then shows the picked name, its own lines, "Use <name>" and Cancel, which
  *   gives the card back as it was typed. The same card, opened by a box's Use another, puts another element
@@ -108,6 +108,8 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   const type = threeType(slot, kind);
   /** The very first card of an empty strand, under the doors. */
   const first = !held && !strandBegun(c.strand);
+  // Nobody begins a world with a date: every later card and the element's page ask for it.
+  const dated = !first && !!whenOf(type);
 
   const form = document.createElement('form');
   form.className = 'atlas-home-strand-card is-make is-three';
@@ -251,7 +253,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   text.setAttribute('data-strand-key', `card:${slot}:text`);
   text.addEventListener('input', remember);
   form.appendChild(field(THREE_TEXT[slot], text));
-  if (whenOf(type)) form.appendChild(whenField(c, type, `card:${slot}:when`, draft.values.when, remember).wrap);
+  if (dated) form.appendChild(whenField(c, type, `card:${slot}:when`, draft.values.when, remember).wrap);
   form.appendChild(note);
   const pickHost = document.createElement('div');
   pickHost.className = 'atlas-home-strand-card-pick';
@@ -293,13 +295,14 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     remember();
     const v = threeDraftOf(worldId, slot).values;
     if (!v.name.trim()) { note.textContent = 'Type a name first'; name.focus(); return; }
-    if (whenOf(type) && parseWhen(v.when) === 'bad') {
+    if (dated && parseWhen(v.when) === 'bad') {
       note.textContent = badWhenWords(type);
       form.querySelector<HTMLInputElement>('[data-field="when"]')?.focus();
       return;
     }
     note.textContent = '';
-    press({ ...v, name: v.name.trim() });
+    // One typed on a later card, before the strand was cleared, is not written from here, where nobody sees it.
+    press({ ...v, name: v.name.trim(), when: dated ? v.when : '' });
   });
   form.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || escapeOwned(e) || ask) return;

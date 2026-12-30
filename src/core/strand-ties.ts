@@ -100,7 +100,7 @@ export function threeQuestion(slot: ThreeSlot, s: OwStrand, top: ThreeSlot | nul
   const first = top && threeSlot(s, top) && top !== slot ? top : null;
   if (slot === 'opener') {
     if (first === 'character') return `Create a story, or something that happened with ${threeNameIn(s, 'character')}.`;
-    if (first === 'location') return `Create a story, or something that happened in ${threeNameIn(s, 'location')}.`;
+    if (first === 'location') return `Create a story, or something that happened at ${threeNameIn(s, 'location')}.`;
     return 'Start with a story, or something that happened.';
   }
   if (slot === 'character') {
