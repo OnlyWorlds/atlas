@@ -223,3 +223,51 @@ describe('what is written', () => {
     expect(said()).toBe('Not saved: Marit Oske takes the lead. Bram Tolley plays a part.');
   });
 });
+
+describe('the box', () => {
+  const line = () => q('[data-role="strand-box-who"]');
+  it('says who was in it once it is made, beside what the strand\'s Character does, each name the way to their page', async () => {
+    await put('character', I, 'Ilse Marrow');
+    await open();
+    tick(B);
+    tick(I);
+    typeName('The long night');
+    await submit();
+    expect(q('[data-box="narrative"] [data-act="ties"] > span')!.textContent).toBe('Marit Oske takes the lead');
+    expect(line()!.textContent).toBe('With Ilse Marrow and Bram Tolley');
+    expect(line()!.querySelectorAll('a')[1].getAttribute('href')).toBe(`#/w/${W}/element/${B}`);
+  });
+  it('says as much of a story made elsewhere, and whoever it has a word for in that word', async () => {
+    await put('character', I, '<i>Ilse</i>');
+    await put('character', id(1), undefined);
+    await put('narrative', S, 'The ferry', { characters: [B, id(1)], narrator: I });
+    await open({ narrative: S, character: M, location: null });
+    expect(line()!.textContent).toBe('With Bram Tolley and the unnamed character \u00b7 <i>Ilse</i> is the narrator');
+    await store.updateElement(S, { characters: [] } as Partial<Element>);
+    await open({ narrative: S, character: M, location: null });
+    expect(line()!.textContent).toBe('<i>Ilse</i> is the narrator');
+    await store.updateElement(S, { narrator: null } as unknown as Partial<Element>);
+    await open({ narrative: S, character: M, location: null });
+    expect(line()).toBeNull();
+  });
+  it('four names, then the rest on a press, the focus on the first of them', async () => {
+    const six = [1, 2, 3, 4, 5, 6];
+    for (const i of six) await put('character', id(i), `P${i}`);
+    await put('event', S, 'The flood', { characters: six.map(id) });
+    await open({ event: S, character: M, location: null });
+    expect(line()!.textContent).toBe('With P1, P2, P3, P4 +2 more');
+    press('who:more');
+    expect(line()!.textContent).toBe('With P1, P2, P3, P4, P5 and P6');
+    expect(document.activeElement!.textContent).toBe('P5');
+  });
+  it('is as it was in a larger world and in one nothing may be written to', async () => {
+    await put('narrative', S, 'The ferry', { characters: [B] });
+    const mark = { narrative: S, character: M, location: null };
+    await open(mark, { api: { read_only: true }, state: 'api-linked' } as never);
+    expect(q('[data-box="narrative"]')).not.toBeNull();
+    expect(line()).toBeNull();
+    for (let i = 1; i <= 10; i++) await put('object', id(i), `Thing ${i}`);
+    await open(mark);
+    expect(line()).toBeNull();
+  });
+});

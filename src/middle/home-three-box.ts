@@ -5,20 +5,24 @@
  * stays open, the focus on the tick. A link nobody may change here is said in words. The ⋯ holds what a
  * five's box holds, and Clear the strand, since a Character or a Location has no page that offers it.
  *
+ * The opener's box says, in a small world, who else was in it, each name the way to their page (`buildWho`).
  * A Character's box ends, in a small world, with the others and the press for one more (`home-three-second.ts`).
  *
  * No line of the box says how the story and the Character join: here that is a tie, true only where a link is.
  */
 
+import type { Element } from '../core/types';
 import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../core/constants';
 import { escapeText, pressOncePerKey } from '../core/dom-utils';
 import { openElementTarget } from '../core/element-room';
+import { elementHash } from '../core/router';
 import { markEscapeOwned } from '../core/escape-mark';
 import { hiddenRowWord } from '../core/hidden-mark';
 import { mayChange } from '../core/may-change';
+import { roleWords, WHO_NAMED, whoWasIn } from '../core/opener-card';
 import { boxTextOf, editOpening } from '../core/strand-journey';
 import {
-  otherWords, otherWordsLine, threeName, threeNameIn, threeSlot, tieViews, tieWords, type ThreeSlot, type TieView,
+  nameIn, otherWords, otherWordsLine, threeName, threeNameIn, threeSlot, tieViews, tieWords, type ThreeSlot, type TieView,
 } from '../core/strand-ties';
 import { typeNameStart } from '../core/type-words';
 import { isKnownOf } from '../sync/known-of';
@@ -111,6 +115,46 @@ function buildTies(slot: ThreeSlot, c: StrandContext, order: readonly ThreeSlot[
   return wrap;
 }
 
+/** A Character's name inside a sentence: a link, so a long one breaks with the words around it. */
+function personLink(el: Element, worldId: string, start: boolean): HTMLElement {
+  const a = document.createElement('a');
+  a.href = elementHash(worldId, el.id);
+  a.className = 'atlas-home-strand-person';
+  a.setAttribute('data-strand-key', `who:open:${el.id}`);
+  a.textContent = nameIn(el, start);
+  // The press for the rest brings the focus here: its Enter, still held, opens nobody.
+  a.addEventListener('keydown', e => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); });
+  return a;
+}
+
+/**
+ * Who was in the opener beside the strand's Character, read from the world: "With Bram Tolley and Ilse Marrow",
+ * and whoever the story has another word for in that word. A line of its own, since each name is a press.
+ */
+function buildWho(opener: Element, c: StrandContext, opts: StrandPanelOptions): HTMLElement | null {
+  const people = whoWasIn(opener, c.strand.character?.id ?? null, c.all, c.entry, c.kept);
+  if (!people || people.length === 0) return null;
+  const { worldId } = c;
+  const shown = memory.whoNamed === worldId ? people : people.slice(0, WHO_NAMED);
+  const rest = people.length - shown.length;
+  const line = document.createElement('p');
+  line.className = 'atlas-home-strand-who';
+  line.setAttribute('data-role', 'strand-box-who');
+  const plain = shown.filter(w => w.role === 'in');
+  shown.forEach((w, i) => {
+    // The first one starts the line, unless a word stands before it.
+    const name = personLink(w.el, worldId, w.role !== 'in');
+    if (w.role === 'in') line.append(i === 0 ? 'With ' : rest === 0 && i === plain.length - 1 ? ' and ' : ', ', name);
+    else line.append(...(i === 0 ? [] : [' \u00b7 ']), name, ` ${roleWords(w.role, 'narrative')}`);
+  });
+  if (rest > 0) line.append(' ', act(`+${rest} more`, 'who:more', () => {
+    memory.whoNamed = worldId;
+    memory.askFocus = { worldId, key: `who:open:${people[WHO_NAMED].el.id}` };
+    opts.redraw();
+  }, 'atlas-btn-link atlas-home-strand-quiet'));
+  return line;
+}
+
 /** Clear the strand, from its promise's second press. */
 async function clearIt(slot: ThreeSlot, c: StrandContext, opts: StrandPanelOptions): Promise<void> {
   if (flying(c.worldId)) return;
@@ -171,6 +215,8 @@ export function buildThreeBox(slot: ThreeSlot, c: StrandContext, order: readonly
   p('atlas-home-strand-box-date', el ? bornOrFounded(el, c) : null, 'strand-box-date');
   const ties = buildTies(slot, c, order, opts);
   if (ties) box.appendChild(ties);
+  const was = slot === 'opener' && el ? buildWho(el, c, opts) : null;
+  if (was) box.appendChild(was);
   const foot = slot === 'character' ? buildSecondFoot(c, opts) : null;
   if (foot) box.appendChild(foot);
   const clearing = askFor(slot, 'clear', c);

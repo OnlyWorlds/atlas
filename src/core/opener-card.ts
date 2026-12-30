@@ -1,6 +1,6 @@
 /**
  * What the card for a story or an Event offers a small world on Home (Atlas 1.155.0), pure: the other Characters who
- * may have been in it, a tick each (`whoElse`, `whoChanges`).
+ * may have been in it, a tick each (`whoElse`, `whoChanges`); and who was in it, as its box says it (`whoWasIn`).
  *
  * A tick writes the opener's `characters`, the same field for a story and an Event, so it outlives a change of kind.
  * Somebody the story has another word for (the lead, the antagonist, the narrator) is said in that word, never asked.
@@ -9,13 +9,16 @@ import type { Element, WorldRegistryEntry } from './types';
 import { linkIdOf } from './guide';
 import { isHiddenMark } from './hidden-mark';
 import { linkIdsOf } from './link-ids';
-import { mayChange } from './may-change';
+import { mayAdd, mayChange } from './may-change';
+import { SMALL_WORLD } from './short-page';
+import { countedElements } from './strand-journey';
 import { otherWordsLine, tieViews, tieWords, type OpenerKind, type TieView } from './strand-ties';
 import { othersOf, tiesOfPerson } from './tie-line';
 
 export const WHO_QUESTION = 'Who else was in it?';
-/** At most this many ticks before "+2 more". */
+/** At most this many ticks before "+2 more", and this many names in the box. */
 export const WHO_SHOWN = 6;
+export const WHO_NAMED = 4;
 
 type Kept = (id: string) => boolean;
 
@@ -83,4 +86,18 @@ export function whoShown(w: WhoElse, touched: WhoTicks, all: boolean): WhoElse['
 /** What a press writes of them: exactly the ticks that say something the world does not hold. */
 export function whoChanges(w: WhoElse | null, touched: WhoTicks): Array<{ view: TieView; set: boolean; who: true }> {
   return (w?.ticks ?? []).filter(t => whoTicked(t, touched) !== t.view.now).map(t => ({ view: t.view, set: !t.view.now, who: true }));
+}
+
+/**
+ * Who was in the strand's opener beside its Character, as the world holds it: first those its list alone names, in
+ * the list's order, then whoever it has a word for. Null in a larger world and in one nothing may be added to.
+ */
+export function whoWasIn(opener: Element | undefined, meId: string | null, all: readonly Element[], entry: WorldRegistryEntry | undefined, kept: Kept): Array<{ el: Element; role: WhoRole }> | null {
+  if (!opener || !mayAdd(entry)) return null;
+  const counted = countedElements(all, kept);
+  if (counted.length > SMALL_WORLD) return null;
+  const people = new Map(counted.filter(e => e.type === 'character' && e.id !== meId).map(e => [e.id, e] as const));
+  const ids = [...linkIdsOf(field(opener, 'characters')), ...(opener.type === 'narrative' ? ROLES.flatMap(f => linkIdOf(field(opener, f)) ?? []) : [])];
+  const named = [...new Set(ids)].flatMap(id => { const el = people.get(id); return el ? [{ el, role: roleIn(opener, id)! }] : []; });
+  return [...named.filter(n => n.role === 'in'), ...named.filter(n => n.role !== 'in')];
 }

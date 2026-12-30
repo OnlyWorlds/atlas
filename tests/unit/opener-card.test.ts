@@ -1,7 +1,7 @@
 /** What the card for a story or an Event offers a small world: who else may have been in it, in which order, what a tick writes and what a picked story starts with. */
 import { describe, expect, it } from 'vitest';
 import type { Element, WorldRegistryEntry } from '../../src/core/types';
-import { roleWords, whoChanges, whoElse, whoShown, whoTicked, type WhoTicks } from '../../src/core/opener-card';
+import { roleWords, whoChanges, whoElse, whoShown, whoTicked, whoWasIn, type WhoTicks } from '../../src/core/opener-card';
 import type { OpenerKind } from '../../src/core/strand-ties';
 import { tieRelation } from '../../src/core/tie-line';
 
@@ -97,5 +97,21 @@ describe('a picked story', () => {
     expect(ask(people, story({ characters: [{ id: bram.id, name: 'Bram' }] }))!.said.map(s => `${s.el.name} ${roleWords(s.role, 'narrative')}`)).toEqual(['Bram Tolley plays a part']);
     const event = mk(21, 'event', 'The flood', { characters: bram.id });
     expect(ask(people, event, 'event')!.said.map(s => `${s.el.name} ${roleWords(s.role, 'event')}`)).toEqual(['Bram Tolley was involved']);
+  });
+});
+
+describe('who was in it, for its box', () => {
+  const was = (opener: Element, all: Element[] = people, entry = local) => whoWasIn(opener, marit.id, [...all, opener], entry, none)?.map(w => `${w.el.name}: ${w.role}`) ?? null;
+  it('in the order it names them, then whoever it has a word for, each once and never the strand\'s Character', () => {
+    expect(was(story({ protagonist: marit.id, narrator: joren.id, characters: [ilse.id, joren.id, marit.id, bram.id, ilse.id, 'gone'] })))
+      .toEqual(['Ilse Marrow: in', 'Bram Tolley: in', 'Joren Oske: narrator']);
+    expect(was(mk(21, 'event', 'The flood', { characters: [{ id: bram.id, name: 'Bram' }], narrator: joren.id }))).toEqual(['Bram Tolley: in']);
+    expect(whoWasIn(story({ characters: [marit.id] }), null, [...people, story({})], local, none)!.map(w => w.el.name)).toEqual(['Marit Oske']);
+  });
+  it('nothing in a larger world, or in one nothing may be added to', () => {
+    const picked = story({ characters: [bram.id] });
+    expect(was(picked, [...people, ...Array.from({ length: 7 }, (_, i) => mk(40 + i, 'object', `Thing ${i}`))])).toEqual(['Bram Tolley: in']);
+    expect(was(picked, [...people, ...Array.from({ length: 8 }, (_, i) => mk(40 + i, 'object', `Thing ${i}`))])).toBeNull();
+    expect(was(picked, people, { id: 'w', name: 'W', state: 'api-linked', api: { read_only: true } } as unknown as WorldRegistryEntry)).toBeNull();
   });
 });

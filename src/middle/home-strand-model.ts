@@ -179,8 +179,9 @@ export const memory = {
   second: new Map<string, SecondDraft>(),
   /** The world whose other Characters are all listed in the Character's box. */
   peopleAll: null as string | null,
-  /** The world whose Characters are all listed on the opener's card. */
+  /** The world whose Characters are all listed on the opener's card, and the one whose are all named in its box. */
   whoAll: null as string | null,
+  whoNamed: null as string | null,
   /** The start open in a world whose strand is still empty; no entry: none is (`startOf`). */
   threeStart: new Map<string, ThreeSlot>(),
   /** What stands on top of a three, for this visit to Home. */
@@ -354,6 +355,7 @@ export function clearJourney(): void {
   memory.ask = null;
   memory.peopleAll = null;
   memory.whoAll = null;
+  memory.whoNamed = null;
 }
 
 // A world switch anywhere in the app (the sidebar, a room's link) clears the journey's memory, not only
