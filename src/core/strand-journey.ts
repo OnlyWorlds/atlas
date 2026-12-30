@@ -9,7 +9,7 @@
  * whose event the story does not list reads as no event here too.
  */
 import { DATE_FIELD } from '@onlyworlds/sdk';
-import { unescapePunct } from './markdown-link-label';
+import { markdownToPlainText } from '../middle/writing-word-count';
 import type { Element } from './types';
 import { isThree, SLOT_TYPE, STRAND_SLOTS, type OwStrand, type StrandSlot } from './strand';
 import { nameOrUnnamed } from './type-words';
@@ -221,16 +221,15 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 /**
  * The text a box shows: a Narrative's `story`, else its `description` (another tool's Narrative may have only that).
- * A story from the writing room (it carries the room's rich text) is shown past its escapes; one typed in a card is as typed.
+ * A story from the writing room (it carries the room's rich text) and any text with a link in it are shown as they
+ * read, a link by its label; one typed in a card is as typed.
  */
 export function boxTextOf(el: Element | undefined): string {
   if (!el) return '';
   const rec = el as unknown as Record<string, unknown>;
-  if (el.type === 'narrative') {
-    const story = str(rec.story).trim();
-    return (rec.atlas_richtext_json ? unescapePunct(story) : story) || str(rec.description).trim();
-  }
-  return str(rec.description).trim();
+  const read = (text: string, rich = false): string => (rich || text.includes('](') ? markdownToPlainText(text, true).trim() : text);
+  const story = el.type === 'narrative' ? read(str(rec.story).trim(), !!rec.atlas_richtext_json) : '';
+  return story || read(str(rec.description).trim());
 }
 
 /** A story the card leaves to the writing room: it carries the room's rich text, or runs past six lines. */

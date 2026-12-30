@@ -11,8 +11,10 @@ import type { KinKind } from './family';
  */
 export const WORD_MOST = 128;
 
-/** Longer than a word, or with a comma or a stop in it: a sentence, which "of" and a name after it would spoil. */
-export const isSentence = (word: string): boolean => [...word].length > 30 || /[,.;]/.test(word);
+/** Somebody doing something in it: "customer he never saw", "the one who knows". */
+const CLAUSE = /(^|\s)(he|she|they|who|whom|never|nobody)(?=\s)/i;
+/** Longer than a word, with a comma or a stop in it, or a clause that doesn't lead on by itself ("never heard of"): a sentence, which "of" and a name after it would spoil. */
+export const isSentence = (word: string): boolean => [...word].length > 30 || /[,.;]/.test(word) || (CLAUSE.test(word) && !LEADS_ON.test(word));
 
 const oneLine = (raw: string): string => raw.replace(/\s+/g, ' ').trim();
 const END_MARKS = /[\s.,;:!?…]+$/;

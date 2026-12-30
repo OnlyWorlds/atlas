@@ -67,6 +67,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['onboarding'],
       },
       {
+        id: 'home-reads-links',
+        title: 'Home no longer shows the code of a link in the middle of your story',
+        body: 'Link a name in a story, and its box on Home showed "[The bell](ow://object/...)" in your sentence. It now reads as you wrote it. And a word for somebody that is really a sentence, like "customer he never saw", no longer gets an "of" behind it.',
+        tags: ['home', 'fix'],
+      },
+      {
         id: 'on-a-map-by-its-zone',
         title: 'A Location drawn as a Zone counts as on the map',
         body: 'An island whose shore is on the map needs no Pin of its own. If the Location has that Zone as its zone, Home no longer lists it as not on a map, its page and the list take you there, and whoever is on the island stands in the middle of it.',

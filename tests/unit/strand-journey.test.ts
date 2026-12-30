@@ -211,5 +211,11 @@ describe('the cards\' fields', () => {
     expect(boxTextOf(el('narrative', 'n', { story: 'Told.', description: 'Said.' }))).toBe('Told.');
     expect(boxTextOf(el('narrative', 'n', { description: 'Said.' }))).toBe('Said.');
     expect(boxTextOf(el('location', 'l', { description: 'A quay.' }))).toBe('A quay.');
+    // A link by its label, wherever it stands, and the room's marks as they read; what is typed in a card as typed.
+    const linked = 'A side street. [The bell](ow://object/01a2c8de-1923-73bd-aa78-8d3764f9a680) rings.\n\nNobody.';
+    for (const more of [{ story: linked }, { story: linked, atlas_richtext_json: '{}' }, { description: linked }]) expect(boxTextOf(el('narrative', 'n', more))).toBe('A side street. The bell rings.\n\nNobody.');
+    expect(boxTextOf(el('location', 'l', { description: linked }))).toBe('A side street. The bell rings.\n\nNobody.');
+    expect(boxTextOf(el('narrative', 'n', { story: 'It **rang** \\[twice\\].', atlas_richtext_json: '{}' }))).toBe('It rang [twice].');
+    expect(boxTextOf(el('narrative', 'n', { story: 'It *rang* [twice].' }))).toBe('It *rang* [twice].');
   });
 });
