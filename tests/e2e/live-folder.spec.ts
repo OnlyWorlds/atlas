@@ -195,6 +195,24 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
   });
 }
 
+for (const size of [{ name: 'a phone on its side', width: 844, height: 340 }, { name: 'a small phone with its keyboard up', width: 360, height: 300 }]) {
+  test(`the choice shows its line and its presses whole, ${size.name}`, async ({ page }) => {
+    await bothWrote(page, size);
+    await expect(theirs(page)).toBeVisible();
+    const seen = () => page.evaluate(() => {
+      const block = document.querySelector('[data-role="writing-theirs"]')!;
+      const view = block.parentElement!.getBoundingClientRect();
+      return [block.querySelector('.atlas-writing-notice-line')!, ...block.querySelectorAll('button')].map(e => {
+        const r = e.getBoundingClientRect();
+        return r.height > 0 && r.top >= view.top - 1 && r.bottom <= Math.min(view.bottom, window.innerHeight) + 1;
+      });
+    });
+    expect(await seen()).toEqual([true, true, true, true]);
+    await theirs(page).getByRole('button', { name: 'See theirs' }).click();
+    expect(await seen()).toEqual([true, true, true, true]);
+  });
+}
+
 test('the tab closed with the choice open: my text and the block stand there again, and theirs is kept with a press', async ({ page }) => {
   test.slow();
   const id = await bothWrote(page);
