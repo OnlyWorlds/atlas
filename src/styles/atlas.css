@@ -9756,8 +9756,10 @@ svg .atlas-zone-ink.atlas-zone-hovered {
 }
 
 /* What the room says of the text itself (1.152.1), between its bar and the prose, in the prose's column. */
-/* What is left below it holds four lines at the least, a phone's keyboard up. */
-.atlas-writing-notices { flex-shrink: 0; max-height: min(62%, calc(100% - 230px)); overflow-y: auto; }
+/* Its lines and presses always show, on a phone laid on its side too: nothing is saved while a choice stands. With a text
+   unfolded it scrolls in itself, and four lines of the prose stay below it, a phone's keyboard up. */
+.atlas-writing-notices { flex-shrink: 0; max-height: 100%; overflow-y: auto; }
+.atlas-writing-notices:has(.atlas-writing-notice-text:not([hidden])) { max-height: max(140px, min(62%, calc(100% - 230px))); }
 .atlas-writing-notice {
   flex-shrink: 0;
   box-sizing: border-box;
