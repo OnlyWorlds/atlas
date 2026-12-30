@@ -346,6 +346,10 @@ for (const tag of ['', ' @firefox']) {
     // The same Enter, still held as the focus comes to the new name, doesn't walk off to their page.
     const bramHere = people(page).getByRole('link', { name: 'Bram the younger Tolley', exact: true });
     await expect(bramHere).toBeFocused();
+    // Its focus ring has room inside whatever cuts the line.
+    const ring = await bramHere.evaluate(e => { const [r, box] = [getComputedStyle(e), getComputedStyle(e.parentElement!)]; return [parseFloat(r.outlineWidth) + parseFloat(r.outlineOffset), Math.min(...[box.paddingLeft, box.paddingTop, box.paddingBottom].map(parseFloat))]; });
+    expect(ring[0]).toBeGreaterThan(0);
+    expect(ring[1]).toBeGreaterThanOrEqual(ring[0]);
     for (let i = 0; i < 3; i++) await page.keyboard.down('Enter');
     await page.keyboard.up('Enter');
     await expect(bramHere).toBeFocused();
