@@ -106,6 +106,16 @@ export function keepMine(rec: SceneRecord, text: SceneText): void {
   storeRecord(rec);
 }
 
+/**
+ * The choice is taken off the screen unmade: mine may still only go over the text it was typed on. The editor had been
+ * drawn beside theirs, and a "Retry now" that still stood wrote mine over it.
+ */
+export function putChoiceAway(rec: SceneRecord): void {
+  if (!rec.theirs) return;
+  rec.theirs = null;
+  rec.stands = rec.base;
+}
+
 export function dropMine(rec: SceneRecord): void {
   if (!rec.mine) return;
   rec.mine = null;

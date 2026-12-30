@@ -14,7 +14,7 @@
 import type { Editor, JSONContent } from '@tiptap/core';
 import { getActiveStore, patchElementsFrom } from '../core/active-store';
 import { sameText } from '../core/same-text';
-import { dropMine, isOwn, isShown, keepMine, putStory, sceneRecord, storeRecord, type SceneRecord, type SceneText } from '../core/scene-record';
+import { dropMine, isOwn, isShown, keepMine, putChoiceAway, putStory, sceneRecord, storeRecord, type SceneRecord, type SceneText } from '../core/scene-record';
 import { getState } from '../core/state';
 import { capitalise } from '../core/type-words';
 import type { Element } from '../core/types';
@@ -152,8 +152,10 @@ export function createOpenText(room: OpenTextRoom) {
 
   /** The room stands: a text that waited is saved, or the person chooses. */
   function ready(el: Element): void {
+    // Whatever is done with it: a text given up stands there to be copied.
+    drawNotices();
     const ed = room.editor();
-    if (!opening?.unsaved || !ed) { drawNotices(); return; }
+    if (!opening?.unsaved || !ed) return;
     const { rec } = opening;
     // Typed over the text that stands there still, and only its save failed: it is saved now. Else the person chooses.
     if (sameText(el.story, rec.base) || rec.handed.some(t => sameText(el.story, t))) scheduleSave({ markdown: ed.getMarkdown(), json: ed.getJson() });
@@ -181,7 +183,7 @@ export function createOpenText(room: OpenTextRoom) {
     rec.open--;
     window.setTimeout(() => {
       if (rec.open > 0) return;
-      rec.theirs = null;
+      putChoiceAway(rec);
       room.left?.(rec);
       // A world only viewed goes on showing it.
       if (rec.given.length > 0 && !viewed) { rec.given = []; storeRecord(rec); }
@@ -219,7 +221,7 @@ export function createOpenText(room: OpenTextRoom) {
     latestSave.set(rec.id, ++saveSeq);
     if (at.waiting !== null) window.clearTimeout(at.waiting);
     rec.open--;
-    rec.theirs = null;
+    putChoiceAway(rec);
     rec.tell = false;
     return () => {
       rec.mine = null;

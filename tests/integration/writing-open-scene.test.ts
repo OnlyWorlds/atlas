@@ -919,6 +919,48 @@ describe('two texts, and what else can happen to the scene', () => {
     }
   });
 
+  it('Retry now pressed once the scene is left with the choice open writes nothing over theirs: mine still waits', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let retry: (() => void) | undefined;
+    vi.spyOn(toastManager, 'show').mockImplementation((_m, _k, _ms, o) => { retry = (o?.actions?.find(a => /again|retry/i.test(a.label))?.run as () => void) ?? retry; });
+    const write = vi.spyOn(folder, 'updateElementWith').mockRejectedValue(new Error('disk full'));
+    type(' Late.');
+    await pause();
+    // Refused again as the room closes; drawn again, it is met with theirs under it.
+    unmount();
+    document.body.innerHTML = '';
+    await pass(5);
+    write.mockRestore();
+    await folder.updateElement(S, { story: 'The ferry never left.' } as never);
+    await list();
+    unmount = mountWritingWorkspace(document.body.appendChild(document.createElement('div')));
+    await pass(5);
+    expect(block()).not.toBeNull();
+    await go(T);
+    await pass(400);
+    retry!();
+    await pause();
+    expect([await inFolder(), waitingFor(W, S)!.markdown]).toEqual(['The ferry never left.', 'The ferry left. Late.']);
+    await go(S);
+    expect([block()!.textContent!.includes('The ferry never left.'), editor().getText()]).toEqual([true, 'The ferry left. Late.']);
+  });
+
+  it('a text given up still stands to be copied where the scene is drawn again after a save that failed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await both();
+    act('theirs-keep').click();
+    await pass(20);
+    const write = vi.spyOn(folder, 'updateElementWith').mockRejectedValue(new Error('disk full'));
+    type(' On.');
+    await pause();
+    unmount();
+    document.body.innerHTML = '';
+    unmount = mountWritingWorkspace(document.body.appendChild(document.createElement('div')));
+    await pass(5);
+    expect(mine()!.textContent).toContain('The ferry left. Late.');
+    write.mockRestore();
+  });
+
   it('Retry now pressed after Keep theirs writes nothing over them', async () => {
     const refuse = vi.spyOn(folder, 'updateElementWith').mockRejectedValue(new Error('disk full'));
     type(' Late.');
