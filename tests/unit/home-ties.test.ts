@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { gridInput } from '../../src/middle/home-grid-picture';
 import { drawGrid, geometryFor } from '../../src/middle/home-grid-view';
 import { resetGridActsForTests, wireGridActs } from '../../src/middle/home-grid-acts';
-import { placeTieWords } from '../../src/middle/home-grid-ties';
+import { GRID_WORDS, placeTieWords, tieWords } from '../../src/middle/home-grid-ties';
 import { buildHomePicture, resetHomePictureForTests } from '../../src/middle/home-picture';
 import { clearContextGraphLayoutMemo } from '../../src/tabs/right/context-pane-graph';
 import { patchSlice } from '../../src/core/state';
@@ -189,6 +189,114 @@ describe('where the words stand on the grid', () => {
     expect(at(els[0])[0] + 30).toBeLessThan(180);
     // The second has no stretch of its own; it keeps off the first word at least.
     expect(at(els[1])[0] - 30).toBeGreaterThanOrEqual(at(els[0])[0] + 30);
+  });
+});
+
+describe('the words at rest on the grid', () => {
+  /** Squares 48 wide at these places, a line between each pair, a word 60 by 16 that says the pair. */
+  const grid = (squares: Record<string, [number, number]>, pairs: Array<[string, string]>) => {
+    const host = document.createElement('div');
+    const rect = (l: number, t: number, r: number, b: number) => ({ left: l, top: t, right: r, bottom: b, width: r - l, height: b - t }) as DOMRect;
+    host.getBoundingClientRect = () => rect(0, 0, 600, 300);
+    for (const [id, [x, y]] of Object.entries(squares)) {
+      const cell = host.appendChild(document.createElement('div'));
+      cell.dataset.gridId = id;
+      const square = cell.appendChild(document.createElement('span'));
+      square.className = 'atlas-home-grid-square';
+      square.getBoundingClientRect = () => rect(x, y, x + 48, y + 48);
+      const name = cell.appendChild(document.createElement('span'));
+      name.className = 'atlas-home-grid-name';
+      name.getBoundingClientRect = () => rect(x, y + 52, x + 48, y + 66);
+    }
+    for (const [a, b] of pairs) {
+      const [[x, y], [x2, y2]] = [squares[a], squares[b]].map(p => [p[0] + 24, p[1] + 24]);
+      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path') as SVGPathElement;
+      p.setAttribute('data-ends', `${a} ${b}`);
+      const length = Math.hypot(x2 - x, y2 - y);
+      p.getTotalLength = () => length;
+      p.getPointAtLength = d => ({ x: x + (x2 - x) * d / length, y: y + (y2 - y) * d / length }) as DOMPoint;
+      host.prepend(p);
+      const w = host.appendChild(document.createElement('span'));
+      w.className = 'atlas-home-grid-tie';
+      w.dataset.tieEnds = `${a} ${b}`;
+      w.title = `${a} and ${b}`;
+      w.appendChild(document.createElement('span')).textContent = `${a}${b}`;
+      Object.defineProperty(w, 'offsetWidth', { value: 60, configurable: true });
+      Object.defineProperty(w, 'offsetHeight', { value: 16 });
+    }
+    const words = [...host.querySelectorAll<HTMLElement>('.atlas-home-grid-tie')];
+    return { host, words, up: () => words.filter(w => !w.hidden).map(w => w.textContent) };
+  };
+
+  it('stand with nobody asked; one beside an asked one gives way only where that one took its spot', () => {
+    // a and b are far apart; c and d cross their line in the middle, so of the two words one stands there at a time.
+    const { host, words, up } = grid({ a: [0, 100], b: [400, 100], c: [200, 0], d: [200, 200], e: [0, 230], f: [150, 230] }, [['a', 'b'], ['c', 'd'], ['e', 'f']]);
+    const t = tieWords(host);
+    t.show(new Set());
+    expect(up()).toEqual(['ab', 'cd', 'ef']);
+    const stood = words.map(w => w.style.left + w.style.top);
+    t.show(new Set(['a']));
+    expect(up()).toEqual(['ab', 'cd', 'ef']);
+    expect(words.map(w => w.style.left + w.style.top)).toEqual(stood);
+    expect(words.map(w => w.classList.contains('is-asked'))).toEqual([true, false, false]);
+  });
+
+  it('with nine squares a word between two neighbours waits; asked for, it stands and one at rest in its way gives way', () => {
+    const nine = Object.fromEntries('abcdefghi'.split('').map((id, i) => [id, [i * 66, 100] as [number, number]]));
+    const { host, words, up } = grid({ ...nine, j: [30, 0], k: [30, 200] }, [['a', 'b'], ['j', 'k']]);
+    const t = tieWords(host);
+    t.show(new Set());
+    expect(up()).toEqual(['jk']);
+    // Its spot is taken from it by hand: whoever is asked comes first.
+    const at = [parseFloat(words[1].style.left), parseFloat(words[1].style.top)];
+    host.querySelectorAll<SVGPathElement>('path').forEach(p => { if (p.getAttribute('data-ends') === 'a b') p.getPointAtLength = () => ({ x: at[0], y: at[1] }) as DOMPoint; });
+    t.again();
+    expect(up()).toHaveLength(1);
+    t.show(new Set(['b']));
+    expect(up()).toEqual(['ab']);
+    t.show(new Set());
+    expect(up()).toHaveLength(1);
+  });
+
+  it('a cut one is whole again for whoever is asked, and says the whole of it under a mouse, never taking the press', () => {
+    const { host, words } = grid({ a: [0, 0], b: [80, 0] }, [['a', 'b']]);
+    const [w] = words;
+    const ink = w.firstElementChild!;
+    ink.textContent = 'schwiegermutter';
+    Object.defineProperty(w, 'offsetWidth', { get: () => (ink.textContent!.length > 6 ? 200 : 30), configurable: true });
+    // The names stand right under the squares: 200 wide the word would lie over nothing but squares, so an icon says no.
+    for (const s of host.querySelectorAll<HTMLElement>('.atlas-home-grid-square')) {
+      const i = s.appendChild(document.createElement('span'));
+      i.className = 'material-symbols-outlined';
+      const r = s.getBoundingClientRect();
+      i.getBoundingClientRect = () => ({ left: r.left + 13, right: r.right - 13, top: 13, bottom: 35 }) as DOMRect;
+    }
+    const t = tieWords(host);
+    t.show(new Set());
+    expect([w.hidden, w.textContent]).toEqual([false, 'schwi…']);
+    w.getBoundingClientRect = () => ({ left: 49, right: 79, top: 16, bottom: 32 }) as DOMRect;
+    expect([t.saidAt(60, 20), t.saidAt(60, 60)]).toEqual(['a and b', '']);
+    t.show(new Set(['a']));
+    expect(w.textContent).toBe('schwiegermutter');
+    t.show(new Set());
+    expect(w.textContent).toBe('schwi…');
+  });
+
+  it('are measured again when the fonts have come, on the grid as Home draws it', () => {
+    const { host, words } = grid({ a: [0, 0], b: [200, 0] }, [['a', 'b']]);
+    const unwire = wireGridActs(host, {
+      worldId: 'w', targetsOf: () => [], linkedTo: () => [], writeOf: () => null, cannotLink: () => null,
+      say: () => {}, drop: () => {}, open: () => {}, onSelect: () => {},
+    });
+    expect(words[0].style.left).toBe('124px');
+    const name = host.querySelector<HTMLElement>('.atlas-home-grid-name')!;
+    name.getBoundingClientRect = () => ({ left: 90, right: 160, top: 10, bottom: 40 }) as DOMRect;
+    host.dispatchEvent(new Event(GRID_WORDS));
+    expect(parseFloat(words[0].style.left)).not.toBe(124);
+    unwire();
+    name.getBoundingClientRect = () => ({ left: 0, right: 48, top: 52, bottom: 66 }) as DOMRect;
+    host.dispatchEvent(new Event(GRID_WORDS));
+    expect(parseFloat(words[0].style.left)).not.toBe(124);
   });
 });
 

@@ -1,7 +1,7 @@
 /**
  * Who a second person is to the first (1.150.0): on a new Character's page, in a word of one's own, written once
  * and read back from the file; then a line in the Web with that word on it, by mouse, keyboard and finger; taken
- * away again; and on the world's front page a line between the two squares.
+ * away again; and on the world's front page a line between the two squares, its word on it at rest.
  */
 import { test, expect, type Page } from './engine';
 
@@ -135,22 +135,67 @@ test('the next press takes the word with it, and lands', async ({ page }) => {
   expect(await relations(page)).toHaveLength(1);
 });
 
-test('on the front page a line joins the two squares, its word there for whoever is pressed', async ({ page }) => {
-  const { world, joren } = await twoPeople(page);
-  await word(page).fill('debtor');
-  await word(page).press('Enter');
-  await expect(rows(page)).toHaveCount(1);
-  await page.evaluate(h => { window.location.hash = h; }, `#/w/${world}`);
-  const picture = page.locator('.atlas-home-tab', { hasText: 'Picture' });
-  if (await picture.count()) await picture.first().click();
-  await expect(page.locator('.atlas-home-grid-cell[data-grid-id]')).toHaveCount(3);
-  const said = page.locator('.atlas-home-grid-tie');
-  await expect(said).toBeHidden();
-  await page.locator(`[data-grid-id="${joren}"]`).click();
-  await expect(said).toBeVisible();
-  await expect(said).toHaveText('debtor of');
-  await expect(page.locator('.atlas-home-grid-tie-head')).toBeVisible();
-});
+for (const size of [{ name: 'desk', width: 1440, height: 900 }, { name: 'phone', width: 390, height: 844 }]) {
+  test(`on the front page a line joins the two squares, its word on it with nobody pressed, ${size.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    const { world, joren } = await twoPeople(page);
+    await word(page).fill('debtor');
+    await word(page).press('Enter');
+    await expect(rows(page)).toHaveCount(1);
+    await page.evaluate(h => { window.location.hash = h; }, `#/w/${world}`);
+    const tab = (name: string) => page.locator('.atlas-home-tab', { hasText: name });
+    await tab('Picture').click();
+    await expect(page.locator('.atlas-home-grid-cell[data-grid-id]')).toHaveCount(3);
+    const said = page.locator('.atlas-home-grid-tie');
+    await expect(said).toBeVisible();
+    await expect(said).toHaveText('debtor of');
+    await expect(page.locator('.atlas-home-grid-tie-head')).toBeVisible();
+    /** What its letters lie over: names, what the squares show, the head. */
+    const covered = () => page.evaluate(() => {
+      const all = (sel: string) => [...document.querySelectorAll(sel)];
+      const rows = all('.atlas-home-grid-tie > span').flatMap(e => [...e.getClientRects()]);
+      return all('.atlas-home-grid-name, .atlas-home-grid-square .material-symbols-outlined').filter(e => {
+        const b = e.getBoundingClientRect();
+        return rows.some(r => r.left < b.right - 0.5 && r.right > b.left + 0.5 && r.top < b.bottom - 0.5 && r.bottom > b.top + 0.5);
+      }).map(e => e.textContent);
+    });
+    expect(await covered()).toEqual([]);
+
+    // Drawn while the Strand is in front, words stand as soon as the picture is shown; a third person is right beside the second.
+    await tab('Strand').click();
+    await page.evaluate(async ({ joren, M }) => {
+      const api = (window as any).__atlasTestApi;
+      const store = api.getActiveStore();
+      const [rel] = (await store.listElements()).filter((e: any) => e.type === 'relation');
+      await store.updateElement(rel.id, { name: 'Joren Oske, brother of Marit Oske', subtype: 'brother', actor: joren, characters: [M] });
+      const ebba = await store.createElement('character', { name: 'Ebba Lind' });
+      await store.createElement('relation', { name: 'Ebba Lind, sister of Joren Oske', supertype: 'Personal', subtype: 'sister', actor: ebba.id, characters: [joren] });
+      api.patchData(await store.listElements());
+    }, { joren, M });
+    await tab('Picture').click();
+    await expect(said).toHaveText(['brother of', 'sister of']);
+    await expect(said.first()).toBeVisible();
+    await expect(said.last()).toBeVisible();
+    await expect(page.locator('.atlas-home-grid-tie-head:visible')).toHaveCount(2);
+    expect(await covered()).toEqual([]);
+    // It lies over a square's edge, and there the press is the square's.
+    const under = await said.last().evaluate(w => {
+      const row = w.firstElementChild!.getClientRects()[0];
+      return [...document.querySelectorAll('.atlas-home-grid-square')].flatMap(s => {
+        const b = s.getBoundingClientRect();
+        const [x, y] = [[Math.max(row.left, b.left), Math.min(row.right, b.right)], [Math.max(row.top, b.top), Math.min(row.bottom, b.bottom)]];
+        return x[1] - x[0] > 1 && y[1] - y[0] > 1 ? [s.contains(document.elementFromPoint((x[0] + x[1]) / 2, (y[0] + y[1]) / 2))] : [];
+      });
+    });
+    expect(under.length).toBeGreaterThan(0);
+    expect(under).not.toContain(false);
+
+    await page.locator(`[data-grid-id="${joren}"]`).click();
+    await expect(said.first()).toBeVisible();
+    await expect(said.last()).toBeVisible();
+    await expect(page.locator('.atlas-home-grid-tie.is-asked')).toHaveCount(2);
+  });
+}
 
 for (const size of [{ name: 'desk', width: 1440, height: 900 }, { name: 'phone', width: 390, height: 844 }]) {
   test(`every word on a line stands at rest, long ones and several, ${size.name}`, async ({ page }) => {

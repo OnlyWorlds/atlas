@@ -27,7 +27,7 @@
  * The selection is memory for one world, kept across the home's redraws.
  */
 
-import { placeTieWords } from './home-grid-ties';
+import { GRID_WORDS, tieWords } from './home-grid-ties';
 import { markEscapeOwned } from '../core/escape-mark';
 
 export interface ActsOptions {
@@ -134,16 +134,25 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     host.classList.toggle('has-selection', !!sel);
     showWords();
   };
-  /** The words on a line stand while one of its two is pressed, under the pointer or with the focus. */
+  /** The words on a line stand at rest where they have room, and always while one of its two is pressed, under the pointer or with the focus. */
   let over: string | null = null;
   let onKeys: string | null = null;
-  const words = [...host.querySelectorAll<HTMLElement>('[data-tie-ends]')];
+  const words = host.querySelector('[data-tie-ends]') ? tieWords(host) : null;
   function showWords(): void {
-    const asked = [selectedIn(opts.worldId), over, onKeys];
-    for (const w of words) { const ends = w.dataset.tieEnds!.split(' '); w.hidden = !asked.some(id => id && ends.includes(id)); }
-    placeTieWords(host, words.filter(w => !w.hidden));
+    words?.show(new Set([selectedIn(opts.worldId), over, onKeys].flatMap(id => id ?? [])));
   }
-  if (words.length > 0) for (const c of cells) {
+  const wordsAgain = (): void => words?.again();
+  // The words take no press and no pointer, so a square under one stays whole to the hand: the grid says what they say in full.
+  const onOverWord = (e: MouseEvent): void => {
+    const said = words?.saidAt(e.clientX, e.clientY) ?? '';
+    if (said === (host.getAttribute('title') ?? '')) return;
+    if (said) host.title = said; else host.removeAttribute('title');
+  };
+  if (words) {
+    host.addEventListener(GRID_WORDS, wordsAgain);
+    host.addEventListener('mousemove', onOverWord);
+  }
+  if (words) for (const c of cells) {
     c.el.addEventListener('mouseenter', () => { over = c.id; showWords(); });
     c.el.addEventListener('mouseleave', () => { over = null; showWords(); });
     c.el.addEventListener('focus', () => { onKeys = c.id; showWords(); });
@@ -354,6 +363,9 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     host.removeEventListener('click', onClick);
     host.removeEventListener('dblclick', onDouble);
     host.removeEventListener('keydown', onKey);
+    host.removeEventListener(GRID_WORDS, wordsAgain);
+    host.removeEventListener('mousemove', onOverWord);
+    host.removeAttribute('title');
     notes.remove();
   };
 }

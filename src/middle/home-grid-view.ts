@@ -67,7 +67,7 @@ export interface PlusSquare {
   word: string | null;
 }
 
-/** The words on the line between two squares (`core/plain-tie.ts`): shown while either is pressed, hovered or focused (`home-grid-acts.ts`). */
+/** The words on the line between two squares (`core/plain-tie.ts`): at rest where they have room, and while either is pressed, hovered or focused (`home-grid-ties.ts`). */
 export interface GridTie {
   a: string;
   b: string;
@@ -164,10 +164,15 @@ export function drawGrid(host: HTMLElement, grid: Grid, g: GridGeometry, names: 
     const word = document.createElement('span');
     word.className = 'atlas-home-grid-tie';
     word.dataset.tieEnds = `${t.a} ${t.b}`;
-    word.textContent = t.words;
+    const ink = document.createElement('span');
+    ink.textContent = t.words;
+    word.appendChild(ink);
     word.title = t.whole;
+    // "brother of" by itself says nothing to whoever hears the page: there it is the whole of it.
+    word.setAttribute('role', 'img');
+    word.setAttribute('aria-label', t.whole);
     word.hidden = true;
-    // Between the two; on their line once it is shown (`home-grid-ties.ts`).
+    // Between the two; on their line once it is measured (`home-grid-ties.ts`).
     word.style.left = `${(centreX(a.pos, a.depth) + centreX(b.pos, b.depth)) / 2}px`;
     word.style.top = `${(topY(a.line, a.row) + topY(b.line, b.row) + g.sq) / 2}px`;
     host.appendChild(word);
