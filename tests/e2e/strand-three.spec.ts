@@ -6,6 +6,7 @@
  * what it holds; a strand of five, half and whole; and a view-only world begun with an Event.
  */
 import { test, expect, type Page } from './engine';
+import { doors, expectDoorsShut, openDoor } from './strand-door';
 
 const AT = '2026-12-26T00:00:00.000Z';
 const S = '0192a000-0000-7000-8000-000000a00001';
@@ -114,16 +115,16 @@ async function answer(page: Page, slot: string, type: string, name: string): Pro
   return idByName(page, name);
 }
 
-// Another page of OnlyWorlds quotes these three, letter for letter (tests/unit/quoted-words.test.ts says why).
-test('the words another page quotes: Create a world, Start with a story, Character', async ({ page }) => {
+// Another page of OnlyWorlds quotes these two, letter for letter (tests/unit/quoted-words.test.ts says why).
+test('the words another page quotes: Create a world, Character', async ({ page }) => {
   await page.goto('/');
   await page.waitForFunction(() => Boolean((window as any).__atlasTestApi));
   await page.evaluate(async () => { await (window as any).__atlasTestApi.resetAll(); });
   await page.goto('/');
   await expect(page.locator('.atlas-landing-btn[data-action="start-world"]')).toHaveText('Create a world');
   await setupWorld(page);
-  await expect(title(page)).toHaveText(/^Start with a story/);
-  await page.locator('[data-role="strand-starts"]').getByRole('button', { name: 'Character', exact: true }).click();
+  await expect(doors(page).first().locator('.atlas-home-door-title')).toHaveText('Character');
+  await doors(page).first().click();
   await expect(card(page)).toHaveAttribute('data-card-slot', 'character');
 });
 
@@ -135,9 +136,10 @@ for (const size of SIZES) {
       await page.setViewportSize({ width: size.width, height: size.height });
       const wid = await setupWorld(page);
       await expect(page.locator('[data-role="home-tabs"]')).toHaveCount(0);
+      await expectDoorsShut(page);
+      await openDoor(page, 'opener');
       await expect(title(page)).toHaveText('Start with a story, or something that happened.');
       await expect(card(page).locator('[data-act="skip"]')).toHaveCount(0);
-      await expect(page.locator('[data-role="strand-starts"]')).toHaveText('Or start with a Character or Location');
       const story = await answer(page, 'opener', 'narrative', 'The salt winter');
       expect(await markOnDisk(page)).toEqual({ narrative: story, character: null, location: null });
 
@@ -181,13 +183,17 @@ for (const size of SIZES) {
       expect(await at(harbour)).toEqual(['0', '1', '1']);
     });
 
-    test(`begun with a Character, then something that happened, ${size.name}: what was typed comes along, no filled box moves${tag}`, async ({ page }) => {
+    test(`begun with a Character, then something that happened, ${size.name}: each card keeps what was typed on it, no filled box moves${tag}`, async ({ page }) => {
       await page.setViewportSize({ width: size.width, height: size.height });
       const wid = await setupWorld(page);
+      await openDoor(page, 'character');
+      await expect(title(page)).toHaveText('Name someone in your world: a Character.');
+      await expect(field(page, 'when')).toHaveCount(0);
       await field(page, 'name').fill('Mara');
       await field(page, 'text').fill('Keeps the light.');
-      await panel(page).locator('[data-strand-key="start:character"]').click();
-      await expect(title(page)).toHaveText('Name someone in your world: a Character.');
+      await openDoor(page, 'location');
+      await expect(field(page, 'name')).toHaveValue('');
+      await openDoor(page, 'character');
       await expect(field(page, 'name')).toHaveValue('Mara');
       await expect(field(page, 'text')).toHaveValue('Keeps the light.');
       await expect(field(page, 'name')).toBeFocused();
@@ -217,6 +223,29 @@ for (const size of SIZES) {
   }
 }
 
+for (const size of SIZES) {
+  test(`three doors of one size, ${size.name}: none has the focus, and the row stands where the first door stood`, async ({ page }) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await setupWorld(page);
+    await expectDoorsShut(page);
+    expect(await page.evaluate(() => document.activeElement!.closest('[data-role="home-strand"]'))).toBeNull();
+    const rects = () => doors(page).evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: Math.round(r.width), h: Math.round(r.height) }; }));
+    const was = await rects();
+    expect(new Set(was.map(r => r.w)).size).toBe(1);
+    if (size.name === 'desk') expect(new Set(was.map(r => `${r.y} ${r.h}`)).size).toBe(1);
+    else expect([new Set(was.map(r => r.x)).size, was[0].y < was[1].y && was[1].y < was[2].y]).toEqual([1, true]);
+    await openDoor(page, 'location');
+    const row = await rects();
+    expect(new Set(row.map(r => r.y)).size).toBe(1);
+    expect([row[0].x, row[0].y]).toEqual([was[0].x, was[0].y]);
+    if (size.name === 'desk') expect(row.map(r => r.x)).toEqual(was.map(r => r.x));
+    // Every name in the row whole.
+    expect(await page.locator('.is-row .atlas-home-door-title').evaluateAll(els => els.every(e => e.getClientRects().length === 1 && e.scrollWidth <= e.clientWidth + 1))).toBe(true);
+    await openDoor(page, 'character');
+    expect((await rects()).map(r => r.y)).toEqual(row.map(r => r.y));
+  });
+}
+
 test('whoever was just made stays in sight with the box that asks next, on a low screen', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 650 });
   await setupWorld(page);
@@ -227,7 +256,7 @@ test('whoever was just made stays in sight with the box that asks next, on a low
     const focus = document.activeElement!.getBoundingClientRect();
     return { head: made.top >= home.top && made.top + 60 <= home.bottom, focus: focus.top >= home.top && focus.bottom <= home.bottom };
   }, name);
-  await panel(page).locator('[data-strand-key="start:character"]').click();
+  await openDoor(page, 'character');
   await field(page, 'text').fill('Keeps the light, and has not spoken of the winter since.');
   await answer(page, 'character', 'character', 'Mara');
   await expect(field(page, 'name')).toBeFocused();
@@ -260,7 +289,13 @@ for (const tag of ['', ' @firefox']) {
     await page.keyboard.press('Tab');
     await expect(page.locator('[data-role="strand-skip"]')).toBeFocused();
     await page.keyboard.press('Enter');
+    await expect(doors(page).first()).toBeFocused();
+    await page.keyboard.press('Space');
     await expect(field(page, 'name')).toBeFocused();
+    // Escape in a card that holds nothing closes it, and the door has the focus again.
+    await page.keyboard.press('Escape');
+    await expectDoorsShut(page);
+    await expect(doors(page).first()).toBeFocused();
     await tabTo(page, '[data-strand-key="start:location"]');
     await page.keyboard.press('Enter');
     await expect(title(page)).toHaveText('Define a physical space in your world: a Location.');
@@ -433,7 +468,8 @@ test('a pick writes nothing before Use, and a Location somebody has is taken onl
   await box(page, 'location').locator('[data-act="clear"]').click();
   await expect(promise(page)).toContainText('The world will have no strand. The elements and their links stay.');
   await panel(page).locator('[data-act="confirm"]').click();
-  await expect(card(page)).toHaveAttribute('data-card-slot', 'opener');
+  await expectDoorsShut(page);
+  await expect(doors(page).first()).toBeFocused();
   expect(await markOnDisk(page)).toBeNull();
   expect((await onDisk(page, C)).location).toBe(L);
 });
@@ -519,9 +555,8 @@ test.describe('on a phone', () => {
   test('one column, no gap for a cell nobody asks, every press a thumb, a long name whole', async ({ page }) => {
     await setupWorld(page);
     expect(await small(page)).toEqual([]);
-    // The other two starts are as large as the words around them.
-    const starts = page.locator('[data-role="strand-starts"]');
-    expect(await starts.evaluate(p => [...p.querySelectorAll('button')].every(b => getComputedStyle(b).fontSize === getComputedStyle(p).fontSize))).toBe(true);
+    await openDoor(page, 'opener');
+    expect(await small(page)).toEqual([]);
     await answer(page, 'opener', 'narrative', 'The salt winter');
     const empty = await panel(page).locator('.atlas-home-strand-cell.is-empty').evaluateAll(els => els.map(e => e.getBoundingClientRect().height));
     expect(empty).toEqual([0]);
@@ -538,6 +573,30 @@ test.describe('on a phone', () => {
     expect(await sideways(page)).toBeLessThanOrEqual(0);
     const left = await panel(page).locator('.atlas-home-strand-cell').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().left)));
     expect(new Set(left).size).toBe(1);
+  });
+
+  test('a door pressed: its card\'s title and Name stand in the upper half, above where the keyboard comes', async ({ page }) => {
+    const wid = await setupWorld(page);
+    for (const height of [844, 460]) {
+      await page.setViewportSize({ width: 390, height });
+      for (const slot of ['character', 'opener', 'location'] as const) {
+        await reopenHome(page, wid);
+        await page.locator('.atlas-world-home').evaluate(h => { h.scrollTop = 0; });
+        await page.locator(`[data-strand-key="start:${slot}"]`).tap();
+        await expect(field(page, 'name')).toBeFocused();
+        const at = await page.evaluate(() => {
+          const home = document.querySelector('.atlas-world-home')!.getBoundingClientRect();
+          const rect = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+          const name = rect('[data-role="strand-card"] [data-field="name"]');
+          return { row: rect('.atlas-home-doors-list').top - home.top, title: rect('.atlas-home-strand-card-title').top - home.top, name: name.bottom - home.top, half: home.height / 2 };
+        });
+        expect(at.row, `${slot} at ${height}: the row in sight`).toBeGreaterThanOrEqual(0);
+        expect(at.title, `${slot} at ${height}: the title in sight`).toBeGreaterThan(0);
+        // On a low screen, the keyboard up already, the row is as high as it goes.
+        if (height === 844) expect(at.name, `${slot}: the Name in the upper half`).toBeLessThanOrEqual(at.half);
+        else expect(at.row, `${slot}: the row at the top`).toBeLessThanOrEqual(13);
+      }
+    }
   });
 
   test('a finger on the new name while the word is still being written opens their page, and the word lands', async ({ page }) => {
@@ -663,6 +722,7 @@ test('pictures of the three at 1366 and 390, light and dark', async ({ page }) =
     await page.setViewportSize({ width: 1366, height: 900 });
   };
   await shots('1-start');
+  await openDoor(page, 'opener');
   await answer(page, 'opener', 'narrative', 'The salt winter');
   await answer(page, 'character', 'character', 'Mara');
   await field(page, 'name').fill(LONG);

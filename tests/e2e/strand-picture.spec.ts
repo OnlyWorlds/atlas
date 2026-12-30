@@ -21,6 +21,7 @@
  */
 import { test, expect, type Page } from './engine';
 import moppetopiaKeel from '../fixtures/moppetopia-keel.json';
+import { openDoor } from './strand-door';
 
 const AT = '2026-11-02T00:00:00.000Z';
 const S = '0192a000-0000-7000-8000-000000950001';
@@ -819,6 +820,7 @@ type Moves = Record<string, { end: Record<string, number>; frame: Record<string,
  */
 async function movesAtEachMake(page: Page, snapTo?: string): Promise<Moves> {
   await setupWorld(page);
+  await openDoor(page, 'opener');
   const card = page.locator('[data-role="strand-card"][data-mode="make"]');
   const tops = () => page.evaluate(() => {
     const panel = document.querySelector('[data-role="home-strand"]')!;

@@ -5,6 +5,7 @@
  * Home; the same place's menu at a phone's width; and the copy a whole one asks for.
  */
 import { test, expect, type Page } from './engine';
+import { expectDoorsShut } from './strand-door';
 
 const AT = '2026-10-31T00:00:00.000Z';
 const N1 = '0192a000-0000-7000-8000-000000900001';
@@ -259,7 +260,7 @@ test('an established world\'s first Home is as before: the head, the Picture tab
   await expect(page.locator('[data-role="home-strand"]')).toHaveCount(0);
   // Strand pressed: the first question, nothing written; with two Characters nothing is offered for them.
   await tab(page, 'strand').click();
-  await expect(cardTitle(page)).toHaveText('Start with a story, or something that happened.');
+  await expectDoorsShut(page);
   await expect(page.locator('[data-role="strand-first"]')).toHaveCount(0);
   expect(await markOnDisk(page)).toBeNull();
 });
