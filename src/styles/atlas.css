@@ -1938,7 +1938,9 @@ button.atlas-map-tree-name {
 .atlas-field.atlas-short-description { border-bottom: none; }
 /* "Saved" stands where there is room already: under the label, on a phone beside it. */
 .atlas-short-label { display: flex; flex-direction: column; }
-.atlas-short-saved { font-size: 11px; line-height: 1.4; color: var(--atlas-text-soft); }
+.atlas-short-saved { font-size: 11px; line-height: 1.4; color: var(--atlas-accent-text); }
+/* An answer and not a second label: a tick before it, which nobody hears read out. */
+:is(.atlas-short-saved, .atlas-writing-workspace-saved):not(:empty)::before { content: '\2713\00a0' / ''; }
 .atlas-short-value { min-width: 0; }
 .atlas-short-under:not(:empty) { margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--atlas-divider-strong); border-radius: 6px; max-width: 680px; }
 .atlas-short-under-line { margin: 0; font-size: 13px; line-height: 1.45; color: var(--atlas-text); }
@@ -10126,7 +10128,7 @@ a.atlas-writing-workspace-crumb-seg:hover {
   border-radius: 14px;
   background: rgba(var(--atlas-scrim-rgb), 0.55);
   backdrop-filter: blur(6px);
-  color: var(--atlas-text-soft);
+  color: var(--atlas-accent-text);
   font-size: 11.5px;
   line-height: 1;
   white-space: nowrap;
