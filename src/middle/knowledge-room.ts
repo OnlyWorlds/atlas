@@ -40,7 +40,7 @@ import {
 } from '../core/knowledge';
 import { computeRelationPatch, extractProseLinks, linkTargetsIn } from './writing-workspace-derive';
 import { createOpenText } from './open-text';
-import { sceneRecord } from '../core/scene-record';
+import { keepMine, sceneRecord, type Unlinked } from '../core/scene-record';
 import { proseNamesId } from '../core/ow-links';
 import { isKnownOf } from '../sync/known-of';
 import { renderProseFragment } from './writing-compiled';
@@ -218,8 +218,6 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
   let editorCode: typeof import('./knowledge-editor') | null = null; // once it is loaded
   let entryHost: HTMLElement | null = null;    // where a saved entry's editor stands
   let stubMounted = false;                     // keel's stub of an entry is never written here (conv. 155)
-  /** Subjects whose last mention was unlinked, by id, with their field: they go with the next save of the text. */
-  const unlinked = new Map<string, string>();
   let collectiveToastShown = false;            // once per editor session
   let lastDerivedKey = '';                     // draft about-chips refresh diff
 
@@ -312,14 +310,15 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
    * `collectives` EXCLUDED (convention #68: holders are wired only via the
    * Held-by editor).
    */
-  function aboutFieldsOf(el: Element, markdown: string): Partial<Element> {
+  function aboutFieldsOf(el: Element, markdown: string, unlinked: readonly Unlinked[]): Partial<Element> {
     const elements = getState().data.elements;
     const patch = computeRelationPatch(el, markdown, linkTargetsIn(elements)) as Record<string, unknown>;
     if ('collectives' in patch) {
       delete patch.collectives;
       maybeToastDroppedCollective();
     }
-    for (const [id, field] of unlinked) {
+    for (const { id, field } of unlinked) {
+      if (!(ABOUT_FIELDS as readonly string[]).includes(field)) continue; // from the browser's storage: never a holder
       if (proseNamesId(markdown, id, i => elements.some(e => e.id === i))) continue; // linked again since
       const all = patch[field] ?? (el as Record<string, unknown>)[field];
       if (!Array.isArray(all)) continue;
@@ -339,7 +338,6 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
     editorForId = null;
     entryHost = null;
     stubMounted = false;
-    unlinked.clear();
     collectiveToastShown = false;
     lastDerivedKey = '';
     editorMountToken++;
@@ -358,10 +356,32 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
   // Same flush before a world switch empties the elements this save needs.
   const unLeaveWorld = onLeaveWorld(onPageHide);
 
+  /** The entry a draft makes: subjects = manual picks and those its text names (collectives excluded), each in its Involves field. */
+  function entryOf(d: Draft): Record<string, unknown> {
+    const data: Record<string, unknown> = {
+      name: d.name.trim(),
+      subtype: KNOWLEDGE_SUBTYPE,
+      story: d.story,
+      narrator: d.narrator,
+      collectives: d.collectives,
+    };
+    if (d.richtextJson) data.atlas_richtext_json = d.richtextJson;
+    for (const id of new Set([...d.aboutIds, ...derivedAboutIds(d.story)])) {
+      const t = elOf(id)?.type;
+      const f = t ? aboutFieldFor(t) : null;
+      if (!f) continue;
+      (data[f] as string[] | undefined) ? (data[f] as string[]).push(id) : (data[f] = [id]);
+    }
+    return data;
+  }
+
+  /** The draft is being made into an entry: it is typed on meanwhile, and made once. */
+  let creating = false;
+  let caretFor: { id: string; at: number } | null = null;
   async function createFromDraft(): Promise<void> {
     const worldId = wid();
     const folder = getActiveStore();
-    if (!worldId || !folder || !draft || viewOnly) return;
+    if (!worldId || !folder || !draft || viewOnly || creating) return;
     // A name first, as every create where a name is typed asks for one (the create dialog, the home's +,
     // the strand's cards): nothing invented is written into the world in its place, and the draft stays.
     const name = (draft.name || '').trim();
@@ -371,27 +391,35 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
       return;
     }
     if (draftNote) draftNote.textContent = '';
-    const data: Record<string, unknown> = {
-      name,
-      subtype: KNOWLEDGE_SUBTYPE,
-      story: draft.story,
-      narrator: draft.narrator,
-      collectives: draft.collectives,
-    };
-    if (draft.richtextJson) data.atlas_richtext_json = draft.richtextJson;
-    // Subjects = manual picks ∪ prose-derived (collectives excluded), grouped
-    // into their matching Involves fields.
-    const allAbout = new Set<string>([...draft.aboutIds, ...derivedAboutIds(draft.story)]);
-    for (const id of allAbout) {
-      const t = elOf(id)?.type;
-      const f = t ? aboutFieldFor(t) : null;
-      if (!f) continue;
-      (data[f] as string[] | undefined) ? (data[f] as string[]).push(id) : (data[f] = [id]);
-    }
+    const data = entryOf(draft);
+    /** The draft as it is by now: here, or in its stash where the room was left. */
+    const last = (): Draft | null => (root.isConnected ? draft : null) ?? loadDraftStash(worldId);
+    creating = true;
     try {
       const created = await folder.createElement('narrative', data as Partial<Element>);
+      // What was typed and picked while that ran goes into the entry.
+      const now = last();
+      const since = now ? entryOf(now) : data;
+      const late = Object.fromEntries([...new Set([...Object.keys(data), ...Object.keys(since)])]
+        .filter(f => JSON.stringify(since[f]) !== JSON.stringify(data[f]) && (f !== 'name' || since.name))
+        .map(f => [f, since[f] ?? (Array.isArray(data[f]) ? [] : null)]));
+      let put = data;
+      if (Object.keys(late).length > 0) {
+        // The entry is there: refused, its text waits for it below, and no second one is made.
+        try { await folder.updateElement(created.id, late as Partial<Element>); put = since; }
+        catch (err) { showProblem(err, { doing: 'saving this knowledge entry', toasts }); }
+      }
       const fresh = await refreshElementsAfterWrite(folder);
       requestPushIfLinked();
+      // And letters typed since then wait for it: its editor opens with them, and saves them.
+      const end = last();
+      if (end && end.story !== put.story) {
+        const rec = sceneRecord(worldId, created.id);
+        rec.stands = put.story;
+        keepMine(rec, { markdown: end.story, json: end.richtextJson });
+      }
+      // Who was writing in it writes on in the entry.
+      const caret = editorMount?.editor.isFocused ? editorMount.editor.state.selection.from : null;
       draft = null;
       clearDraftStash(worldId);
       // ONLY navigate if the user is still on the draft: this function is
@@ -403,11 +431,14 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
       const route = parseHash(window.location.hash);
       if (fresh && route.mode === 'knowledge' && route.knowledgeId === NEW) {
         navigate(knowledgeHash(worldId, created.id));
+        // At once, not with the browser's event: no letter falls between the two editors.
+        if (caret !== null) caretFor = { id: created.id, at: caret };
+        if (root.isConnected) render();
       }
     } catch (err) {
       console.error('[knowledge-room] create failed', err);
       showProblem(err, { doing: 'creating the knowledge entry', toasts });
-    }
+    } finally { creating = false; }
   }
 
   // ---- chips ----------------------------------------------------------------
@@ -1094,7 +1125,7 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
         if (!f) return;
         const arr = (cur() as Record<string, unknown>)[f];
         const list = Array.isArray(arr) ? arr.filter((x): x is string => typeof x === 'string') : [];
-        unlinked.delete(id);
+        text.linkedByHand(id);
         if (!list.includes(id)) { void patchEntry(entryId, { [f]: [...list, id] }); }
       },
       removeAbout: (id) => {
@@ -1270,6 +1301,7 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
       cancel.className = 'atlas-btn-ghost';
       cancel.textContent = 'Cancel';
       cancel.addEventListener('click', () => {
+        if (creating) return; // it is an entry already, or about to be
         draft = null;
         clearDraftStash(worldId);
         navigate(knowledgeHash(worldId));
@@ -1320,6 +1352,11 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
       if (!entry) return; // the next tick says that it is not here
       entryHost = host;
       drawEntry(entry);
+      if (caretFor?.id === entry.id) {
+        editorMount!.editor.commands.setTextSelection(Math.min(caretFor.at, editorMount!.editor.state.doc.content.size - 1));
+        editorMount!.editor.view.focus();
+      }
+      caretFor = null;
     } finally { if (rec) rec.open--; }
   }
 
@@ -1346,6 +1383,7 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
         if (key !== lastDerivedKey) refreshDraftAbout(ctx);
       },
     });
+    editorMount.refresh(getState().data.elements);
   }
 
   /** The saved entry's editor, drawn from this element; anew where one stands. The rest of the room stays. */
@@ -1354,12 +1392,9 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
     text.end();
     editorMount?.destroy();
     editorMount = null;
-    unlinked.clear();
     entryHost!.innerHTML = '';
     stubMounted = isKnownOf(entry);
     const from = text.begin(entry, nameOrUnnamed(entry, { word: 'entry' }), preferStory);
-    // Labels brought up to date as it mounts are its beginning: an untouched entry never writes.
-    let mounting = true;
     editorMount = editorCode!.mountKnowledgeEditor({
       host: entryHost!,
       roomRoot: root,
@@ -1369,11 +1404,11 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
       getEntry: () => elOf(id) ?? null,
       readOnly: stubMounted,
       waits: from.waits,
-      onUnlinked: (field, subject) => { unlinked.set(subject, field); },
-      onSnapshot: (snap) => { if (!mounting) text.typed(snap); },
+      onUnlinked: text.unlink,
+      onSnapshot: text.typed,
     });
-    mounting = false;
-    text.drawn(from);
+    // An untouched entry never writes, a name in it changed since included.
+    text.drawn(from, () => editorMount!.refresh(getState().data.elements));
     text.ready(entry);
   }
 
@@ -1393,11 +1428,8 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
     const ctx = makeCtx(entryId);
     if (heldByMount) renderHeldBy(heldByMount, ctx);
     if (aboutMount) renderAbout(aboutMount, ctx);
-    // An unlinked subject that is out of its field has gone: put back by hand, it stays.
-    for (const [id, field] of unlinked) {
-      const held = (el as Record<string, unknown>)[field];
-      if (!Array.isArray(held) || !held.includes(id)) unlinked.delete(id);
-    }
+    // Only known of till now, and here whole: it can be written.
+    if (stubMounted && !isKnownOf(el)) { drawEntry(el); return; }
     text.quietly(() => editorMount?.refresh(getState().data.elements));
     text.look();
   }

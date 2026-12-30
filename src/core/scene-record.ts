@@ -24,7 +24,9 @@ import { rekeyOwLinks, rekeySidecar } from '../store/rekey-body';
 import { sameText } from './same-text';
 import type { Element } from './types';
 
-export interface SceneText { markdown: string; json: JSONContent | null }
+/** An element whose last mention was unlinked in a text, and the relation field its id leaves with that text. */
+export interface Unlinked { id: string; field: string }
+export interface SceneText { markdown: string; json: JSONContent | null; unlinked?: readonly Unlinked[] }
 
 export interface SceneRecord {
   worldId: string;
@@ -37,6 +39,8 @@ export interface SceneRecord {
   /** Saves of it not answered yet, and the end of the last of them. */
   running: number;
   settled: Promise<void>;
+  /** What was unlinked for the last time in the text of the open editor, and no save has taken out of its field. */
+  unlinked: readonly Unlinked[];
   mine: SceneText | null;
   base: unknown;
   /** Somebody else's text as it is shown, while the person chooses. */
@@ -60,11 +64,12 @@ interface Stored { mine: SceneText | null; base: unknown; given: string[] }
 
 function readStored(worldId: string, id: string): Stored {
   try {
-    const t = JSON.parse(localStorage.getItem(keyOf(worldId, id)) ?? 'null') as { markdown?: unknown; json?: JSONContent; base?: unknown; given?: unknown } | null;
+    const t = JSON.parse(localStorage.getItem(keyOf(worldId, id)) ?? 'null') as { markdown?: unknown; json?: JSONContent; unlinked?: unknown; base?: unknown; given?: unknown } | null;
     if (!t || typeof t !== 'object' || Array.isArray(t)) return { mine: null, base: null, given: [] };
     const json = t.json && typeof t.json === 'object' && !Array.isArray(t.json) && t.json.type === 'doc' ? t.json : null;
+    const unlinked = Array.isArray(t.unlinked) ? t.unlinked.filter((u): u is Unlinked => typeof u?.id === 'string' && typeof u.field === 'string') : [];
     return {
-      mine: typeof t.markdown === 'string' ? { markdown: t.markdown, json } : null,
+      mine: typeof t.markdown === 'string' ? { markdown: t.markdown, json, ...(unlinked.length ? { unlinked } : {}) } : null,
       base: typeof t.base === 'string' ? t.base : null,
       given: Array.isArray(t.given) ? t.given.filter((g): g is string => typeof g === 'string') : [],
     };
@@ -77,7 +82,7 @@ export function sceneRecord(worldId: string, id: string): SceneRecord {
   let rec = records.get(key);
   if (!rec) {
     rec = {
-      worldId, id, stands: null, read: null, own: null, handed: [], running: 0, settled: Promise.resolve(),
+      worldId, id, stands: null, read: null, own: null, handed: [], running: 0, settled: Promise.resolve(), unlinked: [],
       ...readStored(worldId, id), theirs: null, open: 0, stored: true, tell: false,
     };
     records.set(key, rec);
@@ -93,7 +98,7 @@ export function storeRecord(rec: SceneRecord): void {
     try { localStorage.removeItem(key); } catch { /* blocked: nothing was kept */ }
     return;
   }
-  const what = { markdown: rec.mine?.markdown, json: rec.mine?.json ?? null, base: rec.base, given: rec.given, at: new Date().toISOString() };
+  const what = { markdown: rec.mine?.markdown, json: rec.mine?.json ?? null, unlinked: rec.mine?.unlinked, base: rec.base, given: rec.given, at: new Date().toISOString() };
   rec.stored = [what, { ...what, json: null }].some(w => {
     try { localStorage.setItem(key, JSON.stringify(w)); return true; } catch { return false; /* full, or blocked */ }
   });
@@ -102,7 +107,7 @@ export function storeRecord(rec: SceneRecord): void {
 /** A text no save has put in the folder, typed over what stands there now; while the person chooses, over what stood there before theirs. */
 export function keepMine(rec: SceneRecord, text: SceneText): void {
   if (!rec.theirs) rec.base = rec.stands;
-  rec.mine = { markdown: text.markdown, json: text.json };
+  rec.mine = { markdown: text.markdown, json: text.json, ...(text.unlinked?.length ? { unlinked: text.unlinked } : {}) };
   rec.tell = true;
   storeRecord(rec);
 }
@@ -132,9 +137,10 @@ export const isShown = (rec: SceneRecord, text: unknown): boolean => sameText(te
  * Write a scene's story, made from the text the editor was drawn from or one it is saving, and over no other: that
  * comes back, and nothing is written. Null once it is written. Gone or refused, the store's own error.
  *
+ * `patch` may be made from the element as it stands in the file: the lists of links a text adds to are joined there.
  * `drawn` false: the editor goes on showing another text than this one (a split's first half).
  */
-export async function putStory(folder: FolderStore, rec: SceneRecord, story: string, patch: Partial<Element>, drawn = true): Promise<Element | null> {
+export async function putStory(folder: FolderStore, rec: SceneRecord, story: string, patch: Partial<Element> | ((now: Element) => Partial<Element>), drawn = true): Promise<Element | null> {
   let theirs: Element | null = null;
   let [ran, handed, doubt] = [false, false, false];
   const ownBefore = rec.own;
@@ -144,12 +150,14 @@ export async function putStory(folder: FolderStore, rec: SceneRecord, story: str
       await folder.updateElementWith(rec.id, now => {
         ran = true;
         if (!isShown(rec, now.story) && !sameText(now.story, story)) { theirs = now; return null; }
+        const made = typeof patch === 'function' ? patch(now) : patch;
         handed = true;
         rec.handed.push(story);
         rec.own = story;
-        return patch;
+        return made;
       });
-      if (!ran) await folder.updateElement(rec.id, patch);
+      // Gone, or not to be written: the store's own refusal.
+      if (!ran) await folder.updateElement(rec.id, typeof patch === 'function' ? { story } : patch);
     } catch (err) {
       if (!handed) throw err;
       // It can have reached the file all the same: the file says. Where it can't be read, it may yet be this text.
@@ -219,6 +227,7 @@ export function remapRecords(worldId: string, map: ReadonlyMap<string, string>):
   const start = worldPrefix(worldId);
   let kept: string[] = [];
   try { kept = Object.keys(localStorage).filter(k => k.startsWith(start)); } catch { /* blocked */ }
+  const movedId = (u: Unlinked): Unlinked => ({ ...u, id: map.get(u.id) ?? u.id });
   const moved = <T>(text: T): T => (typeof text === 'string' ? rekeyOwLinks(text, map) as T : text);
   for (const id of new Set([...records.keys(), ...kept].filter(k => k.startsWith(start)).map(k => k.slice(start.length)))) {
     const rec = sceneRecord(worldId, id);
@@ -226,7 +235,8 @@ export function remapRecords(worldId: string, map: ReadonlyMap<string, string>):
     Object.assign(rec, {
       id: to, stands: moved(rec.stands), read: moved(rec.read), own: moved(rec.own), base: moved(rec.base),
       handed: rec.handed.map(moved), given: rec.given.map(moved),
-      mine: rec.mine && { markdown: moved(rec.mine.markdown), json: rec.mine.json && rekeySidecar(rec.mine.json, map) as JSONContent },
+      mine: rec.mine && { markdown: moved(rec.mine.markdown), json: rec.mine.json && rekeySidecar(rec.mine.json, map) as JSONContent, unlinked: rec.mine.unlinked?.map(movedId) },
+      unlinked: rec.unlinked.map(movedId),
       theirs: rec.theirs && { ...rec.theirs, id: to, story: moved(rec.theirs.story) },
     });
     if (to !== id) {

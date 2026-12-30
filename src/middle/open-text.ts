@@ -14,7 +14,7 @@
 import type { Editor, JSONContent } from '@tiptap/core';
 import { getActiveStore, patchElementsFrom } from '../core/active-store';
 import { sameText } from '../core/same-text';
-import { dropMine, isOwn, isShown, keepMine, putChoiceAway, putStory, sceneRecord, storeRecord, type SceneRecord, type SceneText } from '../core/scene-record';
+import { dropMine, isOwn, isShown, keepMine, putChoiceAway, putStory, sceneRecord, storeRecord, type SceneRecord, type SceneText, type Unlinked } from '../core/scene-record';
 import { getState } from '../core/state';
 import { capitalise } from '../core/type-words';
 import type { Element } from '../core/types';
@@ -55,6 +55,8 @@ export interface Opening {
   line: string | null;
   /** The folder holds what stands in the editor. */
   saved: boolean;
+  /** Nothing of it may be written, as it was opened. */
+  shut: boolean;
 }
 
 export interface OpenEditor {
@@ -74,8 +76,8 @@ export interface OpenTextRoom {
   noWrite: () => boolean;
   /** Draw the editor anew from this element; `preferStory`: its rich copy is not this text's. */
   draw: (now: Element, preferStory: boolean) => void;
-  /** The relation fields made from a text: written with it, or not at all. */
-  relationsOf: (el: Element, markdown: string) => Partial<Element>;
+  /** The relation fields made from a text: written with it, or not at all. `el`: the element as its file has it. */
+  relationsOf: (el: Element, markdown: string, unlinked: readonly Unlinked[]) => Partial<Element>;
   /** `opening.saved` came or went. */
   savedChanged?: (at: Opening) => void;
   /** Every room on it is closed. */
@@ -113,6 +115,11 @@ export function createOpenText(room: OpenTextRoom) {
   let persistFailure: { n: number; err: unknown } = { n: 0, err: null };
   /** Atlas itself is changing the editor (a chip's new label), which the editor reports as writing. */
   let quiet = false;
+  /** An editor just drawn is brought up to date: that is its beginning, and no change of it. */
+  let settling = false;
+
+  /** The text as it stands in the editor, with what was unlinked in it. */
+  const textOf = (ed: OpenEditor, at: Opening): SceneText & { json: JSONContent } => ({ markdown: ed.getMarkdown(), json: ed.getJson(), unlinked: at.rec.unlinked });
 
   // ---- one opening --------------------------------------------------------------------------------------------
 
@@ -120,14 +127,22 @@ export function createOpenText(room: OpenTextRoom) {
   function begin(el: Element, name: string, preferStory = false): DrawFrom {
     const rec = sceneRecord(getState().active!.worldId, el.id);
     rec.open++;
-    opening = { rec, name, wrote: false, kept: false, unsaved: false, asking: false, waiting: null, line: null, saved: false };
+    opening = { rec, name, wrote: false, kept: false, unsaved: false, asking: false, waiting: null, line: null, saved: false, shut: noWrite() };
+    rec.unlinked = [];
     rec.stands = el.story;
     // One that may have reached the file unanswered matters to the text of mine that was typed on it alone.
     if (!rec.mine && rec.running === 0) rec.handed = [];
     rec.theirs = null;
     // A text that waited for its writer to choose stands in the editor again, with the choice over it.
-    if (rec.mine && sameText(rec.mine.markdown, el.story)) dropMine(rec);
-    if (rec.mine && !noWrite()) return { ...rec.mine, waits: true };
+    if (rec.mine && sameText(rec.mine.markdown, el.story)) {
+      // In the file by another road, which took nothing out of a field: that is still to be done (`ready`).
+      opening.rec.unlinked = stillIn(el, rec.mine.unlinked);
+      dropMine(rec);
+    }
+    if (rec.mine && !noWrite()) {
+      opening.rec.unlinked = rec.mine.unlinked ?? [];
+      return { json: rec.mine.json, markdown: rec.mine.markdown, waits: true };
+    }
     // A reload after an outside `story` edit skips the stale rich-text copy.
     return { json: preferStory ? null : parseRichtextJson(el.atlas_richtext_json), markdown: typeof el.story === 'string' ? el.story : '', waits: false };
   }
@@ -136,15 +151,20 @@ export function createOpenText(room: OpenTextRoom) {
    * The editor stands. The "unsaved?" baseline is the EDITOR's serialisation of what it loaded, not the raw `story`:
    * TipTap re-serialises (a trailing newline, `*` bullets), so an untouched text read as dirty and every flush, now
    * run before each live-folder pass, wrote Atlas's stale text over the outside edit it was about to show.
+   *
+   * `relabel`: the chips' labels brought up to the elements' names by a room whose untouched text never writes. After
+   * the words were compared, never before: a waiting text with an old label was no longer itself, and lost its formatting.
    */
-  function drawn(from: DrawFrom): void {
+  function drawn(from: DrawFrom, relabel?: () => void): void {
     const ed = room.editor();
     if (!opening || !ed) return;
     const { rec } = opening;
+    // The kept copy may be another hand's, or an older Atlas's: the words decide.
+    if (from.waits && !sameText(ed.getMarkdown(), from.markdown)) ed.setContent(null, from.markdown);
+    settling = true;
+    try { relabel?.(); } finally { settling = false; }
     rec.read = ed.getMarkdown();
     if (!from.waits) return;
-    // The kept copy may be another hand's, or an older Atlas's: the words decide.
-    if (!sameText(rec.read, from.markdown)) ed.setContent(null, from.markdown);
     rec.read = null;
     opening.wrote = true;
     opening.unsaved = true;
@@ -155,10 +175,11 @@ export function createOpenText(room: OpenTextRoom) {
     // Whatever is done with it: a text given up stands there to be copied.
     drawNotices();
     const ed = room.editor();
+    if (opening?.rec.unlinked.length && !opening.unsaved && ed) { scheduleSave(textOf(ed, opening)); return; }
     if (!opening?.unsaved || !ed) return;
     const { rec } = opening;
     // Typed over the text that stands there still, and only its save failed: it is saved now. Else the person chooses.
-    if (sameText(el.story, rec.base) || rec.handed.some(t => sameText(el.story, t))) scheduleSave({ markdown: ed.getMarkdown(), json: ed.getJson() });
+    if (sameText(el.story, rec.base) || rec.handed.some(t => sameText(el.story, t))) scheduleSave(textOf(ed, opening));
     else meet(opening, el, rec.base);
   }
 
@@ -169,7 +190,7 @@ export function createOpenText(room: OpenTextRoom) {
     if (!at) return;
     const ed = room.editor();
     // Left with the choice open: what stands in the editor is kept, the last letters too.
-    if (at.rec.theirs && ed) keepMine(at.rec, { markdown: ed.getMarkdown(), json: ed.getJson() });
+    if (at.rec.theirs && ed) keepMine(at.rec, textOf(ed, at));
     if (at.waiting !== null) window.clearTimeout(at.waiting);
     leave(at);
   }
@@ -216,7 +237,7 @@ export function createOpenText(room: OpenTextRoom) {
     opening = null;
     if (!at) return () => {};
     const { rec } = at;
-    if ((at.unsaved || rec.theirs) && ed) keepMine(rec, { markdown: ed.getMarkdown(), json: ed.getJson() });
+    if ((at.unsaved || rec.theirs) && ed) keepMine(rec, textOf(ed, at));
     // No save still under way says anything of it.
     latestSave.set(rec.id, ++saveSeq);
     if (at.waiting !== null) window.clearTimeout(at.waiting);
@@ -242,7 +263,7 @@ export function createOpenText(room: OpenTextRoom) {
     // Address the write NOW, while we still know who it belongs to.
     // A view-only world never saves: the chip-label sync's transaction lands here too (conv. 149).
     if (!opening || noWrite()) return;
-    pendingSnapshot = { at: opening, markdown: snapshot.markdown, json: snapshot.json };
+    pendingSnapshot = { at: opening, markdown: snapshot.markdown, json: snapshot.json, unlinked: opening.rec.unlinked };
     if (pendingSaveTimer !== null) window.clearTimeout(pendingSaveTimer);
     pendingSaveTimer = window.setTimeout(() => {
       pendingSaveTimer = null;
@@ -254,6 +275,7 @@ export function createOpenText(room: OpenTextRoom) {
 
   /** The editor's text changed. */
   function typed(snapshot: { markdown: string; json: JSONContent }): void {
+    if (settling) return;
     scheduleSave(snapshot);
     if (!opening || quiet) return;
     // A letter: the folder no longer holds what stands here.
@@ -262,6 +284,22 @@ export function createOpenText(room: OpenTextRoom) {
     // The quiet line has been read; a choice, and a text to be copied, stay.
     if (opening.line) { opening.line = null; drawNotices(); }
     unsay(opening);
+  }
+
+  /** What an element holds of these still. */
+  const stillIn = (el: Element, all: readonly Unlinked[] = []): readonly Unlinked[] =>
+    all.filter(({ id, field }) => { const held = (el as Record<string, unknown>)[field]; return Array.isArray(held) && held.includes(id); });
+
+  /** The last mention of an element was unlinked in this text: its id leaves that field with it, or not at all. */
+  function unlink(id: string, field: string): void { setUnlinked(all => [...all.filter(u => u.id !== id), { id, field }]); }
+  /** Put into its field by hand: no text of mine takes it out. */
+  function linkedByHand(id: string): void { setUnlinked(all => all.filter(u => u.id !== id)); }
+  function setUnlinked(change: (all: readonly Unlinked[]) => readonly Unlinked[]): void {
+    if (!opening) return;
+    opening.rec.unlinked = change(opening.rec.unlinked);
+    if (pendingSnapshot?.at === opening) pendingSnapshot.unlinked = opening.rec.unlinked;
+    const { rec } = opening;
+    if (rec.mine) { rec.mine.unlinked = change(rec.mine.unlinked ?? []); storeRecord(rec); }
   }
 
   /** A change of Atlas's own, never somebody's text: the chips' labels brought up to the elements' names. */
@@ -317,7 +355,7 @@ export function createOpenText(room: OpenTextRoom) {
     const ed = room.editor();
     if (!ed || !opening || pendingSnapshot) return;
     const markdown = ed.getMarkdown();
-    if (markdown !== opening.rec.read) pendingSnapshot = { markdown, json: ed.getJson(), at: opening };
+    if (markdown !== opening.rec.read) pendingSnapshot = { ...textOf(ed, opening), at: opening };
   }
 
   /**
@@ -348,8 +386,8 @@ export function createOpenText(room: OpenTextRoom) {
   }
 
   async function persist(snap: PendingWrite): Promise<void> {
-    if (noWrite()) return; // the unmount and pagehide captures reach here too (conv. 149)
     const { at } = snap;
+    if (at.shut) return; // the unmount and pagehide captures reach here too (conv. 149)
     const { rec } = at;
     // Neither text goes without a press: until then this one waits beside the folder.
     if (rec.theirs) { keepMine(rec, snap); return; }
@@ -363,16 +401,15 @@ export function createOpenText(room: OpenTextRoom) {
     // Nothing to write where the folder holds this very text as the editor
     // writes it. Never while a save of it is under way: letters taken back
     // meanwhile stayed in the file.
-    if (rec.running === 0 && snap.markdown === rec.read) {
+    if (rec.running === 0 && snap.markdown === rec.read && !snap.unlinked?.length) {
       at.unsaved = false;
       dropMine(rec);
       await noteTakenBack(at, snap.markdown, seq);
       return;
     }
 
-    const relationPatch = room.relationsOf(el, snap.markdown);
     try {
-      const theirs = await putStory(folder, rec, snap.markdown, { story: snap.markdown, atlas_richtext_json: snap.json, ...relationPatch });
+      const theirs = await putStory(folder, rec, snap.markdown, now => ({ story: snap.markdown, atlas_richtext_json: snap.json, ...room.relationsOf(now, snap.markdown, snap.unlinked ?? []) }));
       if (theirs) {
         if (at === opening) receive(at, theirs);
         // It was left while this ran: the choice stands when it is opened again.
@@ -381,6 +418,7 @@ export function createOpenText(room: OpenTextRoom) {
       }
       // What the folder holds is this text, and a later save says the rest for itself.
       rec.read = snap.markdown;
+      at.rec.unlinked = at.rec.unlinked.filter(u => !snap.unlinked?.includes(u));
       at.kept = true;
       const latest = latestSave.get(rec.id) === seq;
       if (latest && !rec.theirs) dropMine(rec);
@@ -402,7 +440,7 @@ export function createOpenText(room: OpenTextRoom) {
         doing: word === 'scene' ? 'saving this scene' : 'saving this knowledge entry',
         dedupeKey: `scene-save:${rec.id}`,
         // Only while this text is still the one that waits: given up since, saved or written on, there is nothing to try.
-        retry: () => { if (latestSave.get(rec.id) === seq && rec.mine?.markdown === snap.markdown) void persistSnapshot(snap); },
+        retry: () => { if (latestSave.get(rec.id) === seq && rec.mine?.markdown === snap.markdown) void persistSnapshot({ ...snap, unlinked: rec.mine.unlinked }); },
       });
     }
   }
@@ -472,7 +510,7 @@ export function createOpenText(room: OpenTextRoom) {
     const ed = room.editor()!;
     at.rec.base = base;
     at.rec.theirs = theirs;
-    keepMine(at.rec, { markdown: ed.getMarkdown(), json: ed.getJson() });
+    keepMine(at.rec, textOf(ed, at));
     unsay(at);
     drawNotices();
     sayQuietly(choiceLine(at.rec, word));
@@ -495,7 +533,7 @@ export function createOpenText(room: OpenTextRoom) {
     drawNotices();
     backToText(e);
     letPendingGo();
-    void persistSnapshot({ markdown: ed.getMarkdown(), json: ed.getJson(), at });
+    void persistSnapshot({ ...textOf(ed, at), at });
   }
 
   /** Theirs, as the file has it now; mine stands over it to be copied until the text is left. */
@@ -587,6 +625,6 @@ export function createOpenText(room: OpenTextRoom) {
     /** The opening on screen, or null. */
     get opening() { return opening; },
     get pending() { return pendingSnapshot !== null; },
-    begin, drawn, ready, end, letGo, typed, quietly, look, flush, flushAll, captureUnsaved, readFile, inText,
+    begin, drawn, ready, end, letGo, typed, unlink, linkedByHand, quietly, look, flush, flushAll, captureUnsaved, readFile, inText,
   };
 }

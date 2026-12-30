@@ -359,6 +359,148 @@ describe('the fields made from a text go with it', () => {
   });
 });
 
+describe('what was unlinked belongs to the text it was unlinked in', () => {
+  /** A second entry; both have Ox as a subject, a name too short to be read as a mention without its link. */
+  const B = '0192a000-0000-7000-8000-000000000d05';
+  const subjects = async (id: string) => (await folder.getElement(id))!.locations ?? [];
+  const unlink = (): void => {
+    let at = -1;
+    editor().state.doc.descendants((n, pos) => { if (n.type.name === 'elementChip') at = pos; });
+    vi.spyOn(editor().view, 'posAtCoords').mockReturnValue({ pos: at, inside: -1, affinity: 1 });
+    document.querySelector('.atlas-element-chip')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    document.querySelector<HTMLElement>('[data-role="unlink-chip"]')!.click();
+  };
+  beforeEach(async () => {
+    await put('location', L, 'Ox');
+    await folder.createElementVerbatim('narrative' as never, { id: B, type: 'narrative', subtype: 'knowledge', name: 'The other', story: `At [Ox](ow://location/${L})`, locations: [L] } as never);
+    await folder.updateElement(S, { locations: [L] } as never);
+    await list();
+  });
+  /** The other entry open, its last mention of Ox unlinked, and somebody else's text under it. */
+  async function choiceOverAnUnlinked(): Promise<void> {
+    await go(B);
+    unlink();
+    await folder.updateElement(B, { story: 'Theirs.' } as never);
+    await pause();
+    expect([block() !== null, await subjects(B)]).toEqual([true, [L]]);
+  }
+
+  it('a save of another entry, tried again, takes no subject out of that one', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let retry: (() => void) | undefined;
+    vi.mocked(toastManager.show).mockImplementation((_m, _k, _ms, o) => { retry = (o?.actions?.find(x => /again|retry/i.test(x.label))?.run as () => void) ?? retry; });
+    const write = vi.spyOn(folder, 'updateElementWith').mockRejectedValue(new Error('disk full'));
+    type(' Late.');
+    await go();
+    await pause();
+    write.mockRestore();
+    await choiceOverAnUnlinked();
+    retry!();
+    await pause();
+    expect([await inFolder(), await subjects(S), await subjects(B)]).toEqual(['He owes her. Late.', [L], [L]]);
+  });
+
+  it('it waits with the text, over a reload too, and is written by Save mine', async () => {
+    await choiceOverAnUnlinked();
+    unmount();
+    document.body.innerHTML = '';
+    forgetRecordsForTests();
+    window.location.hash = knowledgeHash(W, B);
+    await mount();
+    expect(editor().getText()).toBe('At Ox');
+    act('theirs-mine').click();
+    await pass(20);
+    expect([(await folder.getElement(B))!.story, await subjects(B)]).toEqual(['At Ox', []]);
+  });
+
+  it('it is dropped with Keep theirs, whatever is written after', async () => {
+    await choiceOverAnUnlinked();
+    act('theirs-keep').click();
+    await pass(20);
+    type(' On.');
+    await pause();
+    expect([(await folder.getElement(B))!.story, await subjects(B)]).toEqual(['Theirs. On.', [L]]);
+  });
+
+  it('left with its save refused, it is written by the next opening', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await go(B);
+    const write = vi.spyOn(folder, 'updateElementWith').mockRejectedValue(new Error('disk full'));
+    unlink();
+    await go();
+    await pass(400);
+    write.mockRestore();
+    await go(B);
+    await pause();
+    expect([(await folder.getElement(B))!.story, await subjects(B)]).toEqual(['At Ox', []]);
+  });
+
+  it('it goes also where the save that brought the link is still under way', async () => {
+    await go(B);
+    await folder.updateElement(B, { story: 'At', locations: [] } as never);
+    await list();
+    await pass(20);
+    const real = folder.updateElementWith.bind(folder);
+    vi.spyOn(folder, 'updateElementWith').mockImplementation(async (id, m) => { await new Promise(r => setTimeout(r, 500)); return real(id, m); });
+    chip(L, 'location', 'Ox');
+    await pass(WAIT + 10);
+    unlink();
+    await pass(3000);
+    expect([(await folder.getElement(B))!.story, await subjects(B)]).toEqual(['AtOx', []]);
+  });
+
+  it('put back by hand before that text is saved, it stays', async () => {
+    await choiceOverAnUnlinked();
+    await folder.updateElement(B, { locations: [] } as never);
+    await list();
+    const add = [...document.querySelectorAll<HTMLButtonElement>('.atlas-knowledge-zone-about .atlas-knowledge-add')][0];
+    add.click();
+    await pass(20);
+    [...document.querySelectorAll<HTMLElement>('.atlas-modal-overlay button, .atlas-modal-overlay [role="option"], .atlas-modal-overlay li')].find(e => e.textContent!.includes('Ox'))!.click();
+    await pass(20);
+    expect(await subjects(B)).toEqual([L]);
+    await list();
+    act('theirs-mine').click();
+    await pass(20);
+    expect([(await folder.getElement(B))!.story, await subjects(B)]).toEqual(['At Ox', [L]]);
+  });
+
+  it('a waiting text keeps its formatting though an element it links to has another name by now', async () => {
+    await go(B);
+    const bold = (): boolean => JSON.stringify(editor().getJSON()).includes('"underline"');
+    editor().chain().setTextSelection({ from: 1, to: 3 }).setMark('underline').run();
+    type(' More.');
+    await folder.updateElement(B, { story: 'Theirs.' } as never);
+    await pause();
+    expect([bold(), block() !== null]).toEqual([true, true]);
+    await go();
+    await pass(300);
+    await folder.updateElement(L, { name: 'Oxen' } as never);
+    await list();
+    await go(B);
+    expect([bold(), editor().getText()]).toEqual([true, 'At Oxen More.']);
+  });
+
+  it('nor is somebody asked who has only just opened an entry with an older name in it', async () => {
+    await folder.updateElement(L, { name: 'Oxen' } as never);
+    await list();
+    await go(B);
+    await folder.updateElement(B, { story: 'Theirs.' } as never);
+    await list();
+    await pass(20);
+    expect([block(), notice(), editor().getText()]).toEqual([null, LINE, 'Theirs.']);
+  });
+
+  it('a rename and a colleague\'s text in one round ask nothing of somebody who typed nothing', async () => {
+    await go(B);
+    await folder.updateElement(L, { name: 'Oxen' } as never);
+    await folder.updateElement(B, { story: 'Theirs.' } as never);
+    await list();
+    await pause();
+    expect([block(), notice(), editor().getText()]).toEqual([null, LINE, 'Theirs.']);
+  });
+});
+
 describe('a save that fails, and an entry that goes', () => {
   it('keeps the text here and beside the folder, and the next opening saves it', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -391,6 +533,17 @@ describe('a save that fails, and an entry that goes', () => {
     document.querySelector<HTMLButtonElement>('.atlas-knowledge-delete')!.click();
     await pass(2000);
     expect([await folder.getElement(S), kept(), said]).toEqual([null, null, ['Deleted The debt']]);
+  });
+
+  it('deleted while a save of it runs that fails after, nothing of it waits', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.spyOn(folder, 'updateElementWith').mockImplementation(async () => { await new Promise(r => setTimeout(r, 500)); throw new Error('disk full'); });
+    type(' Late.');
+    await pause();
+    document.querySelector<HTMLButtonElement>('.atlas-knowledge-delete')!.click();
+    await pass(2000);
+    expect([await folder.getElement(S), kept()]).toEqual([null, null]);
   });
 
   it('where the delete fails, what was typed is still there', async () => {
@@ -431,6 +584,90 @@ describe('where nothing is written', () => {
     await list();
     await go(M);
     expect(editor().isEditable).toBe(false);
+  });
+
+  it('an entry only known of till now can be written as soon as it comes whole, with no text in it yet', async () => {
+    await folder.createElementVerbatim('narrative' as never, { id: M, type: 'narrative', subtype: 'knowledge', name: 'A rumour', known_of: true } as never);
+    await list();
+    await go(M);
+    await folder.deleteElement(M, { silent: true } as never);
+    await folder.createElementVerbatim('narrative' as never, { id: M, type: 'narrative', subtype: 'knowledge', name: 'A rumour', story: '' } as never);
+    await list();
+    await pass(20);
+    expect(editor().isEditable).toBe(true);
+  });
+
+  it('Retry now of one entry writes it while an entry only known of is open', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let retry: (() => void) | undefined;
+    vi.mocked(toastManager.show).mockImplementation((_m, _k, _ms, o) => { retry = (o?.actions?.find(x => /again|retry/i.test(x.label))?.run as () => void) ?? retry; });
+    await folder.createElementVerbatim('narrative' as never, { id: M, type: 'narrative', subtype: 'knowledge', name: 'A rumour', known_of: true } as never);
+    await list();
+    const write = vi.spyOn(folder, 'updateElementWith').mockRejectedValue(new Error('disk full'));
+    type(' Late.');
+    await go(M);
+    await pause();
+    write.mockRestore();
+    retry!();
+    await pause();
+    expect([await inFolder(), kept()]).toEqual(['He owes her. Late.', null]);
+  });
+
+  it('typed while the new entry is read back, and left meanwhile: every letter goes into it', async () => {
+    const draftKey = () => Object.keys(localStorage).find(k => k.includes('draft'))!;
+    for (const leaves of [false, true]) {
+      await go('new');
+      type('One.');
+      const d = JSON.parse(localStorage.getItem(draftKey())!) as Record<string, unknown>;
+      await go();
+      localStorage.setItem(draftKey(), JSON.stringify({ ...d, name: `Made ${leaves}` }));
+      await go('new');
+      const read = folder.listElements.bind(folder);
+      const make = folder.createElement.bind(folder);
+      vi.spyOn(folder, 'createElement').mockImplementation(async (t, x) => { await new Promise(r => setTimeout(r, 300)); return make(t, x); });
+      vi.spyOn(folder, 'listElements').mockImplementation(async () => { await new Promise(r => setTimeout(r, 300)); return read(); });
+      [...document.querySelectorAll<HTMLButtonElement>('.atlas-knowledge-draft-actions button')].find(b => b.textContent === 'Create')!.click();
+      await pass(100);
+      type(' Two.');
+      if (leaves) await go();
+      await pass(300);
+      if (!leaves) type(' Three.');
+      await pass(2000);
+      await drawn();
+      await pass(2000);
+      vi.mocked(folder.listElements).mockRestore();
+      vi.mocked(folder.createElement).mockRestore();
+      const made = (await folder.listElements()).filter(e => e.name === `Made ${leaves}`);
+      expect(made.map(e => e.story)).toEqual([leaves ? 'One. Two.' : 'One. Two. Three.']);
+      expect([Object.keys(localStorage).filter(k => k.includes('draft')), document.querySelector('.ProseMirror') === null]).toEqual([[], leaves]);
+    }
+  });
+
+  it('what is typed after Create, before the entry is there, goes into it, and one entry is made', async () => {
+    await go('new');
+    const create = (): void => { [...document.querySelectorAll<HTMLButtonElement>('.atlas-knowledge-draft-actions button')].find(b => b.textContent === 'Create')!.click(); };
+    const title = document.querySelector<HTMLElement>('.atlas-knowledge-entry-header')!;
+    type('One.');
+    // A name as the heading takes it.
+    title.querySelector<HTMLElement>('.atlas-element-name')!.click();
+    const name = title.querySelector<HTMLInputElement>('input')!;
+    name.value = 'The new debt';
+    name.dispatchEvent(new FocusEvent('blur'));
+    const make = folder.createElement.bind(folder);
+    vi.spyOn(folder, 'createElement').mockImplementation(async (t, d) => { await new Promise(r => setTimeout(r, 400)); return make(t, d); });
+    create();
+    await pass(100);
+    type(' Two.');
+    editor().commands.setTextSelection(4);
+    editor().view.focus();
+    create();
+    await pass(1000);
+    await drawn();
+    await pause();
+    const made = (await folder.listElements()).filter(e => e.name === 'The new debt');
+    expect(made.map(e => e.story)).toEqual(['One. Two.']);
+    expect([editor().getText(), editor().isFocused, editor().state.selection.from]).toEqual(['One. Two.', true, 4]);
+    expect(Object.values(localStorage).some(v => String(v).includes('One.'))).toBe(false);
   });
 
   it('a draft keeps its own stash, with nobody else\'s text under it', async () => {

@@ -538,6 +538,8 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
       if (wanted?.id !== el.id) void openScene(el.id);
       return;
     }
+    // Only known of till now, and here whole: it can be written.
+    if (stubMounted && !isKnownOf(el)) { mountForNarrative(el); return; }
     // Same narrative — refresh non-editor surfaces (header, breadcrumb,
     // disclosures) without remounting the editor (would clobber cursor).
     refreshNonEditorSurfaces(el);

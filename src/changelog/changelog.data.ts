@@ -67,6 +67,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['knowledge', 'fix'],
       },
       {
+        id: 'draft-typed-on-after-create',
+        title: 'What you type right after Create goes into the entry',
+        body: 'A new knowledge entry takes a moment to be made. Letters typed in that moment were lost. Now they are in the entry, and you write on where you were.',
+        tags: ['knowledge', 'fix'],
+      },
+      {
         id: 'overwrite-keeps-what-changed',
         title: 'An import never replaces what changed after its review',
         body: 'Overwrite with imported used to replace a story, a description or a list of links even if it had changed while the review stood open. Whatever changed since now stays, the rest of the element comes in, and the result names what was left.',

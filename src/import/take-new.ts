@@ -237,26 +237,46 @@ export function takeInto(now: RawRecord, sets: readonly Differ[]): Taken {
   return out;
 }
 
+/** A story and the editor's own copy of it; a page's blocks, the ids in them and the text made from them. */
+const STORY = ['story', 'atlas_richtext_json'] as const;
+const PAGE = ['atlas_page_blocks', 'atlas_page_refs', ...STORY] as const;
+
 /**
  * What of an overwrite goes into the element as it is now: a field that still says what the review read (`read`), or
  * what the import says, or what this import wrote there before (`wrote`). One that came since stays, a list of links
- * whole; one statement (`togetherOf`) stays or goes as one, and so does a field with the one it only goes with. An
- * element no review read takes what is empty in it.
+ * whole; one statement stays or goes as one (`togetherOf`, a story with its formatting, a page with its text, a field
+ * with the one it only goes with), and what is named is the part that changed. An element no review read takes what is
+ * empty in it.
  */
 export function overwriteInto(now: Element, patch: RawRecord, read?: RawRecord, wrote: RawRecord = {}): { patch: RawRecord; stayed: LeftField[] } {
   const held = now as unknown as RawRecord;
   const cameSince = (field: string): boolean => {
     if ((field in patch && alike(held[field], patch[field])) || (field in wrote && alike(held[field], wrote[field]))) return false;
     if (read) return !alike(held[field], read[field]);
-    return !isEmptyValue(held[field]) || (field === 'story' && holdsText(held.atlas_richtext_json));
+    return field === 'atlas_richtext_json' ? holdsText(held[field]) : !isEmptyValue(held[field]);
+  };
+  const isPage = 'atlas_page_blocks' in patch || !isEmptyValue(held.atlas_page_blocks);
+  const statementOf = (field: string): readonly string[] => {
+    const all: readonly string[] | undefined = [...(isPage ? PAGE : []), ...STORY].includes(field as never) ? (isPage ? PAGE : STORY) : undefined;
+    if (all) return all;
+    const leader = FOLLOWS[field] ?? field;
+    const group = togetherOf(now.type, leader)?.filter(f => read || f in patch) ?? [leader];
+    return [...group, ...Object.keys(FOLLOWS).filter(f => group.includes(FOLLOWS[f]))];
   };
   const out: { patch: RawRecord; stayed: LeftField[] } = { patch: {}, stayed: [] };
+  const named = new Set<string>();
   for (const [field, value] of Object.entries(patch)) {
-    const leader = FOLLOWS[field] ?? field;
-    const statement = togetherOf(now.type, leader)?.filter(f => read || f in patch) ?? [leader];
-    if (!statement.some(cameSince)) { out.patch[field] = value; continue; }
-    // A follower is said by its leader, once.
-    if ((leader === field || !(leader in patch)) && !alike(held[field], value)) out.stayed.push({ field: leader, text: bothTexts(now, field, value) || leader === 'story' });
+    const statement = statementOf(field);
+    const changed = statement.filter(cameSince);
+    if (changed.length === 0) { out.patch[field] = value; continue; }
+    if (alike(held[field], value)) continue;
+    for (const f of changed) {
+      // A follower is said by its leader.
+      const said = FOLLOWS[f] ?? f;
+      if (named.has(said)) continue;
+      named.add(said);
+      out.stayed.push({ field: said, text: said === 'story' || bothTexts(now, said, said in patch ? patch[said] : held[said]) });
+    }
   }
   return out;
 }

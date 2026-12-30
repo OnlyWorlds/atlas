@@ -59,11 +59,11 @@ export interface KnowledgeEditorOptions {
   /** The text is one of mine that waited, not the one in the entry: its two halves are Atlas's own. */
   waits?: boolean;
   /** A subject's last mention was unlinked: its id goes from that about-field with the text, or not at all. */
-  onUnlinked?: (field: string, id: string) => void;
+  onUnlinked?: (id: string, field: string) => void;
 }
 
 export interface KnowledgeEditorHandle {
-  /** Same-view tick refresh: chip-label rename sync + autolink index rebuild. */
+  /** Chip-label rename sync + autolink index rebuild: once as the room has drawn the text, and at each same-view tick. */
   refresh(elements: Element[]): void;
   editor: WorkspaceEditorHandle['editor'];
   getMarkdown(): string;
@@ -118,9 +118,6 @@ export function mountKnowledgeEditor(opts: KnowledgeEditorOptions): KnowledgeEdi
 
   // Apply the per-world spellcheck pref (same as the writing room).
   applySpellcheck(editorHandle);
-
-  // Mount-time chip-label sync — covers richtext stored before renames.
-  syncLabels(editorHandle, getState().data.elements);
 
   // ---- right-click menu (trimmed knowledge variant) ---------------------------
 
@@ -193,7 +190,7 @@ export function mountKnowledgeEditor(opts: KnowledgeEditorOptions): KnowledgeEdi
     const plainText = editor.state.doc.textBetween(0, editor.state.doc.content.size, '\n');
     if (mentionsByName(targetEl, plainText)) return;
 
-    opts.onUnlinked?.(field, targetEl.id);
+    opts.onUnlinked?.(targetEl.id, field);
   }
 
   const onContextMenu = (e: MouseEvent): void => {

@@ -127,7 +127,46 @@ describe('any other field that changed after the review', () => {
     await folder.updateElement(E, { end_date: 120 } as never);
     const applied = await applyImportPlan(folder, plan);
     expect(await folder.getElement(E)).toMatchObject({ start_date: 100, end_date: 120, description: 'Long.' });
-    expect(applied.left.map(l => [l.field, l.text])).toEqual([['start_date', false], ['end_date', false]]);
+    expect(applied.left.map(l => [l.field, l.text])).toEqual([['end_date', false]]);
+  });
+
+  it('where the import says one half of a statement, the half that changed is the one named', async () => {
+    const E = '0192a000-0000-7000-8000-000000000c22';
+    await folder.createElementVerbatim('event', { id: E, type: 'event', name: 'The siege', start_date: 100, end_date: 110 } as never);
+    const plan = await planned({ Event: [{ id: E, name: 'The siege', start_date: 105 }] });
+    await folder.updateElement(E, { end_date: 120 } as never);
+    const applied = await applyImportPlan(folder, plan);
+    expect(await folder.getElement(E)).toMatchObject({ start_date: 100, end_date: 120 });
+    expect(mergedWords(plan.report, applied)).toContain('(changed since the review: The siege: end date)');
+  });
+
+  it('formatting is a change of its story: the two stay together, and the story is named', async () => {
+    await put();
+    const plan = await planned({ Narrative: [ONE] });
+    const mine = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'The ferry left.', marks: [{ type: 'underline' }] }] }] };
+    await folder.updateElement(S, { atlas_richtext_json: mine } as never);
+    const applied = await applyImportPlan(folder, plan);
+    expect(await now()).toMatchObject({ story: 'The ferry left.', atlas_richtext_json: mine, description: 'A night.' });
+    expect(applied.left.map(l => [l.field, l.text])).toEqual([['story', true]]);
+    // Also where the import has the words alone.
+    const words = await planned({ Narrative: [{ id: S, name: 'The crossing', story: 'Imported.' }] });
+    await folder.updateElement(S, { atlas_richtext_json: { ...mine, content: [] } } as never);
+    await applyImportPlan(folder, words);
+    expect((await now()).story).toBe('The ferry left.');
+  });
+
+  it('a page\'s blocks, their refs and its story stay or go as one', async () => {
+    const P = '0192a000-0000-7000-8000-000000000c23';
+    const block = (markdown: string) => [{ id: 'b1', kind: 'prose', markdown, richtextJson: null }];
+    await folder.createElementVerbatim('narrative', { id: P, type: 'narrative', subtype: 'page', name: 'The page', story: 'Mine.', atlas_page_blocks: block('Mine.'), atlas_page_refs: [] } as never);
+    const paste = { Narrative: [{ id: P, name: 'The page', story: 'New.', atlas_page_blocks: block('New.'), atlas_page_refs: [ANA], description: 'Told.' }] };
+    const plan = await planned(paste);
+    await folder.updateElement(P, { story: 'Theirs.' });
+    const applied = await applyImportPlan(folder, plan);
+    expect(await folder.getElement(P)).toMatchObject({ story: 'Theirs.', atlas_page_blocks: block('Mine.'), atlas_page_refs: [], description: 'Told.' });
+    expect(applied.left.map(l => l.field)).toEqual(['story']);
+    await applyImportPlan(folder, await planned(paste));
+    expect(await folder.getElement(P)).toMatchObject({ story: 'New.', atlas_page_blocks: block('New.'), atlas_page_refs: [ANA] });
   });
 
   it('an element made since takes what is empty there, and what it holds stays and is named', async () => {
@@ -141,10 +180,10 @@ describe('any other field that changed after the review', () => {
 });
 
 describe('what is taken as before', () => {
-  it('the text the review read, whatever its line ends and whatever else changed beside it', async () => {
+  it('the text the review read, whatever its line ends and whatever field changed beside it', async () => {
     await put();
     const plan = await planned({ Narrative: [ONE] });
-    await folder.updateElement(S, { story: 'The ferry left.\r\n', atlas_richtext_json: { type: 'doc', content: [] }, subtype: 'x' } as never);
+    await folder.updateElement(S, { story: 'The ferry left.\r\n', subtype: 'x' } as never);
     const applied = await applyImportPlan(folder, plan);
     expect(await now()).toMatchObject({ story: 'Imported.', atlas_richtext_json: RICH, description: 'A night.', subtype: 'x' });
     expect(applied).toMatchObject({ updated: 1, changedSince: 0, left: [], leftSince: [] });
@@ -220,6 +259,36 @@ describe('the review on the screen', () => {
     await vi.waitFor(() => expect(room.querySelector('[data-action="import"]')).toBeNull());
   };
 
+  it('another world with the same ids opened under the review is read anew, and taken', async () => {
+    const other = new MockFolderStore();
+    await other.open(null);
+    await other.createElementVerbatim('narrative', { id: S, type: 'narrative', name: 'The crossing', story: 'The copy\'s own text.' } as never);
+    folder = other;
+    setActiveStore(other as never);
+    patchSlice('registry', { ...getState().registry, worlds: [...getState().registry.worlds, { id: 'w-copy', name: 'Copy', state: 'local-only' } as unknown as WorldRegistryEntry] });
+    patchSlice('data', { elements: [], loading: true } as never);
+    patchSlice('active', { worldId: 'w-copy', meta: { id: 'w-copy', name: 'Copy' }, opened: true } as never);
+    await list();
+    await merge();
+    expect((await now()).story).toBe('Imported.');
+  });
+
+  it('a world still being read is no reading: what it holds once it is there counts', async () => {
+    unmount();
+    document.body.innerHTML = '';
+    patchSlice('data', { elements: [{ ...(await now()), story: 'Half read.' }], loading: true } as never);
+    room = document.body.appendChild(document.createElement('div'));
+    unmount = mountImportRoom(room, new ToastManager());
+    room.querySelector<HTMLTextAreaElement>('[data-role="paste"]')!.value = JSON.stringify({ Narrative: [ONE] });
+    room.querySelector<HTMLElement>('[data-action="load"]')!.click();
+    await list();
+    const over = room.querySelector<HTMLInputElement>('input[value="overwrite"]')!;
+    over.checked = true;
+    over.dispatchEvent(new Event('change', { bubbles: true }));
+    await merge();
+    expect((await now()).story).toBe('Imported.');
+  });
+
   it('a text come in while it stands is left, though the review was drawn again with it', async () => {
     const said = vi.spyOn(ToastManager.prototype, 'show').mockImplementation(() => {});
     await folder.updateElement(S, { story: 'Typed meanwhile.', description: 'Mine.' });
@@ -227,6 +296,8 @@ describe('the review on the screen', () => {
     await merge();
     expect(await now()).toMatchObject({ story: 'Typed meanwhile.', description: 'Mine.' });
     expect(said.mock.calls.map(c => c[0])).toContain('Merged into W · 0 created, 1 updated, 2 texts left as yours (changed since the review: The crossing: story, description)');
+    // Names are read more slowly than counts.
+    expect(said.mock.calls.find(c => c[0].startsWith('Merged'))![2]).toBe(12_000);
     // Loaded again, the review has read it: the person's press takes its place.
     room.querySelector<HTMLTextAreaElement>('[data-role="paste"]')!.value = JSON.stringify({ Narrative: [ONE] });
     room.querySelector<HTMLElement>('[data-action="load"]')!.click();

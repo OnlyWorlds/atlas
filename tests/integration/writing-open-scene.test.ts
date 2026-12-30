@@ -961,6 +961,30 @@ describe('two texts, and what else can happen to the scene', () => {
     write.mockRestore();
   });
 
+  it('a scene only known of till now can be written as soon as it comes whole, with no text in it yet', async () => {
+    const K = '0192a000-0000-7000-8000-000000000f0a';
+    const scene = { id: K, type: 'narrative', name: 'A rumour', supertype: 'Scene' };
+    await folder.createElementVerbatim('narrative' as never, { ...scene, known_of: true } as never);
+    await list();
+    await go(K);
+    expect(editor().isEditable).toBe(false);
+    await folder.deleteElement(K, { silent: true } as never);
+    await folder.createElementVerbatim('narrative' as never, { ...scene, story: '' } as never);
+    await list();
+    await pass(5);
+    expect(editor().isEditable).toBe(true);
+  });
+
+  it('a link a colleague added beside the text, not in the list yet, is kept by the save that adds mine', async () => {
+    const [X, Y] = ['0192a000-0000-7000-8000-000000000f0b', '0192a000-0000-7000-8000-000000000f0c'];
+    for (const id of [X, Y]) await folder.createElementVerbatim('location' as never, { id, type: 'location', name: `At ${id.slice(-1)}` } as never);
+    await list();
+    await folder.updateElement(S, { locations: [X] } as never);
+    editor().commands.insertContentAt(editor().state.doc.content.size - 1, [{ type: 'elementChip', attrs: { id: Y, type: 'location', label: 'At c' } }]);
+    await pause();
+    expect((await folder.getElement(S))!.locations).toEqual([X, Y]);
+  });
+
   it('Retry now pressed after Keep theirs writes nothing over them', async () => {
     const refuse = vi.spyOn(folder, 'updateElementWith').mockRejectedValue(new Error('disk full'));
     type(' Late.');
