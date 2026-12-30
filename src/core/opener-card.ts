@@ -1,24 +1,30 @@
 /**
  * What the card for a story or an Event offers a small world on Home (Atlas 1.155.0), pure: the other Characters who
- * may have been in it, a tick each (`whoElse`, `whoChanges`); and who was in it, as its box says it (`whoWasIn`).
+ * may have been in it, a tick each (`whoElse`, `whoChanges`); who was in it, as its box says it
+ * (`whoWasIn`); and a story or an Event written before the strand asked for one, by its name (`haveOne`).
  *
  * A tick writes the opener's `characters`, the same field for a story and an Event, so it outlives a change of kind.
  * Somebody the story has another word for (the lead, the antagonist, the narrator) is said in that word, never asked.
  */
 import type { Element, WorldRegistryEntry } from './types';
-import { linkIdOf } from './guide';
+import { linkIdOf, newestEditFirst } from './guide';
 import { isHiddenMark } from './hidden-mark';
 import { linkIdsOf } from './link-ids';
 import { mayAdd, mayChange } from './may-change';
-import { SMALL_WORLD } from './short-page';
+import { playNarrativeIds } from './records';
+import { belongKind, SMALL_WORLD } from './short-page';
 import { countedElements } from './strand-journey';
 import { otherWordsLine, tieViews, tieWords, type OpenerKind, type TieView } from './strand-ties';
 import { othersOf, tiesOfPerson } from './tie-line';
+import { ownName } from './type-words';
 
 export const WHO_QUESTION = 'Who else was in it?';
+export const HAVE_QUESTION = 'Use one you have?';
 /** At most this many ticks before "+2 more", and this many names in the box. */
 export const WHO_SHOWN = 6;
 export const WHO_NAMED = 4;
+/** With more than this many written already they are a list's business, at the card's foot. */
+export const HAVE_MOST = 2;
 
 type Kept = (id: string) => boolean;
 
@@ -100,4 +106,20 @@ export function whoWasIn(opener: Element | undefined, meId: string | null, all: 
   const ids = [...linkIdsOf(field(opener, 'characters')), ...(opener.type === 'narrative' ? ROLES.flatMap(f => linkIdOf(field(opener, f)) ?? []) : [])];
   const named = [...new Set(ids)].flatMap(id => { const el = people.get(id); return el ? [{ el, role: roleIn(opener, id)! }] : []; });
   return [...named.filter(n => n.role === 'in'), ...named.filter(n => n.role !== 'in')];
+}
+
+/**
+ * The stories and Events a small world holds outside its strand, where they are few enough to be offered by name:
+ * the last touched first, none at all with more than two. Never one without a name, a hidden one, one held for
+ * review, a page, a knowledge entry or what a game recorded.
+ */
+export function haveOne(strandIds: readonly (string | undefined)[], all: readonly Element[], kept: Kept): Element[] {
+  const counted = countedElements(all, kept);
+  if (counted.length > SMALL_WORLD) return [];
+  const played = playNarrativeIds(all);
+  const mine = counted.filter(e => {
+    const kind = belongKind(e, played);
+    return (kind === 'story' || kind === 'event') && !strandIds.includes(e.id) && !isHiddenMark(e) && ownName(e) !== '';
+  });
+  return mine.length > HAVE_MOST ? [] : mine.sort(newestEditFirst);
 }

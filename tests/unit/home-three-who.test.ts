@@ -271,3 +271,60 @@ describe('the box', () => {
     expect(line()).toBeNull();
   });
 });
+
+describe('one written already, over the Name', () => {
+  const have = () => q('[data-role="strand-have"]');
+  const names = () => have() && [...have()!.querySelectorAll('button')].map(b => b.textContent);
+  it('stands between the question and the Name with the caret left in it, and a press is the foot\'s pick, writing nothing', async () => {
+    await put('narrative', S, '<b>The</b> ticket window', { characters: [B] });
+    await open();
+    expect(have()!.querySelector('p')!.textContent).toBe('Use one you have?');
+    expect(names()).toEqual(['<b>The</b> ticket window']);
+    expect(have()!.previousElementSibling!.className).toBe('atlas-home-strand-card-title');
+    expect(have()!.nextElementSibling!.querySelector('[data-field="name"]')).not.toBeNull();
+    expect(q('[data-strand-key="card:opener:pick"]')).not.toBeNull();
+    const before = JSON.stringify([await all(), await store.readWorldMeta()]);
+    have()!.querySelector('button')!.click();
+    expect(q('[data-role="strand-picked"]')!.textContent).toBe('<b>The</b> ticket window');
+    expect(asked()).toEqual(['x Bram Tolley']);
+    expect(have()).toBeNull();
+    expect(document.activeElement!.getAttribute('data-strand-key')).toBe('card:opener:use');
+    expect(JSON.stringify([await all(), await store.readWorldMeta()])).toBe(before);
+    await submit();
+    expect((await store.readWorldMeta() as unknown as Record<string, unknown>).x_strand).toMatchObject({ narrative: S, character: M });
+  });
+  it('gives way to a name being typed, through a redraw too, and is back when it is rubbed out', async () => {
+    await put('narrative', S, 'The ticket window');
+    await open();
+    typeName('T');
+    expect(have()!.hasAttribute('inert')).toBe(true);
+    draw();
+    expect(have()!.hasAttribute('inert')).toBe(true);
+    const field = q('[data-field="name"]')!;
+    field.focus();
+    typeName('');
+    expect(have()!.hasAttribute('inert')).toBe(false);
+    expect(document.activeElement).toBe(field);
+  });
+  it('is offered on a first card too, never on another card, and never the one the box holds', async () => {
+    await put('narrative', S, 'The ticket window');
+    await open({ narrative: null, character: null, location: null });
+    press('start:opener');
+    expect(names()).toEqual(['The ticket window']);
+    expect(group()).toBeNull();
+    press('start:location');
+    expect(have()).toBeNull();
+    resetStrandTabForTests();
+    await put('event', id(1), 'The ferry');
+    await open({ narrative: S, character: M, location: null });
+    expect(have()).toBeNull();
+    press('narrative:another');
+    expect(names()).toEqual(['The ferry']);
+  });
+  it('three are a list\'s business: the foot has them alone', async () => {
+    for (let i = 1; i <= 3; i++) await put('narrative', id(i), `Scene ${i}`);
+    await open();
+    expect(have()).toBeNull();
+    expect(q('[data-strand-key="card:opener:pick"]')).not.toBeNull();
+  });
+});

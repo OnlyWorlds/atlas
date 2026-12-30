@@ -4,6 +4,7 @@
  * text, the date where the kind has one (never on a world's first card), Create, "Or pick one from your world" and "Skip for now".
  *
  *   The opener's asks, in a small world, who else was in it: a tick for each other Character (`core/opener-card.ts`).
+ *   Over its Name stand one or two stories or Events the world holds already, by name: a press is the pick its foot has.
  *
  *   A pick writes nothing: the card then shows the picked name, its own lines, "Use <name>" and Cancel, which
  *   gives the card back as it was typed. The same card, opened by a box's Use another, puts another element
@@ -25,7 +26,7 @@ import {
   isTicked, KIND_CHOICES, KIND_HELP, KIND_QUESTION, markPromises, pickedTitle, THREE_TEXT, threeNameIn, threeQuestion, threeSlot, threeType,
   tieChanges, tieGroup, tieLine, tieQuestion, TIE_UNDER, nameIn, type OpenerKind, type ThreeNames, type ThreeSlot, type TieView,
 } from '../core/strand-ties';
-import { roleWords, WHO_QUESTION, whoChanges, whoElse, whoShown, whoTicked, type WhoElse, type WhoTicks } from '../core/opener-card';
+import { haveOne, HAVE_QUESTION, roleWords, WHO_QUESTION, whoChanges, whoElse, whoShown, whoTicked, type WhoElse, type WhoTicks } from '../core/opener-card';
 import { nextFor } from '../ui/strand-three-write';
 import { act, holdActs, openPickList, type StrandPanelOptions } from './home-strand-acts';
 import { field, holdWhileFocused, textInput, valuesIn, whenField } from './home-strand-card';
@@ -93,6 +94,20 @@ export function tieTicks(
   const reword = (n: ThreeNames): void => { for (const s of said) s(n); };
   reword(names);
   return { groups, reword };
+}
+
+/** One or two the world has already, each a press that picks it. It gives way to a name being typed and keeps its room, so the Name never moves. */
+function haveGroup(els: readonly Element[], pick: (id: string) => void): { group: HTMLElement; typed: (name: string) => void } {
+  const group = document.createElement('div');
+  group.className = 'atlas-home-strand-have';
+  group.setAttribute('role', 'group');
+  group.setAttribute('data-role', 'strand-have');
+  const p = document.createElement('p');
+  p.id = `atlas-strand-have-${++groupSeq}`;
+  p.textContent = HAVE_QUESTION;
+  group.setAttribute('aria-labelledby', p.id);
+  group.append(p, ...els.map(el => act(elementNames(el).start, `card:opener:have-${el.id}`, () => pick(el.id))));
+  return { group, typed: name => group.toggleAttribute('inert', name !== '') };
 }
 
 /** Who else was in the opener, a tick each, and in words whoever its story has another word for. */
@@ -261,6 +276,17 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   name.required = true;
   name.setAttribute('aria-required', 'true');
   name.addEventListener('input', () => { remember(); ties.reword(namesWith(c, slot, own())); });
+  const pickIt = (id: string): void => {
+    keepThreeDraft(worldId, slot, { pick: id, pickTicks: {}, pickWho: {} });
+    again(`card:${slot}:use`);
+  };
+  const has = slot === 'opener' ? haveOne([c.strand.narrative?.id, c.strand.event?.id], c.all, c.kept) : [];
+  if (has.length > 0) {
+    const { group, typed } = haveGroup(has, pickIt);
+    typed(name.value);
+    name.addEventListener('input', () => typed(name.value));
+    form.appendChild(group);
+  }
   form.appendChild(field('Name', name));
   if (slot === 'opener') {
     const { set, legend } = wayGroup();
@@ -312,10 +338,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     make.textContent = 'Create';
     acts.appendChild(make);
     if (memory.pickAtPress.get(flightKey(worldId, slot)) ?? anyPick(slot, c)) {
-      const pick = act('Or pick one from your world', `card:${slot}:pick`, () => openPickList(pickHost, threePicks(slot, c), c, pick, id => {
-        keepThreeDraft(worldId, slot, { pick: id, pickTicks: {}, pickWho: {} });
-        again(`card:${slot}:use`);
-      }), 'atlas-btn-link');
+      const pick = act('Or pick one from your world', `card:${slot}:pick`, () => openPickList(pickHost, threePicks(slot, c), c, pick, pickIt), 'atlas-btn-link');
       acts.appendChild(pick);
     }
     if (held) {

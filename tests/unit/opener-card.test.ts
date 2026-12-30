@@ -1,7 +1,7 @@
 /** What the card for a story or an Event offers a small world: who else may have been in it, in which order, what a tick writes and what a picked story starts with. */
 import { describe, expect, it } from 'vitest';
 import type { Element, WorldRegistryEntry } from '../../src/core/types';
-import { roleWords, whoChanges, whoElse, whoShown, whoTicked, whoWasIn, type WhoTicks } from '../../src/core/opener-card';
+import { haveOne, roleWords, whoChanges, whoElse, whoShown, whoTicked, whoWasIn, type WhoTicks } from '../../src/core/opener-card';
 import type { OpenerKind } from '../../src/core/strand-ties';
 import { tieRelation } from '../../src/core/tie-line';
 
@@ -113,5 +113,31 @@ describe('who was in it, for its box', () => {
     expect(was(picked, [...people, ...Array.from({ length: 7 }, (_, i) => mk(40 + i, 'object', `Thing ${i}`))])).toEqual(['Bram Tolley: in']);
     expect(was(picked, [...people, ...Array.from({ length: 8 }, (_, i) => mk(40 + i, 'object', `Thing ${i}`))])).toBeNull();
     expect(was(picked, people, { id: 'w', name: 'W', state: 'api-linked', api: { read_only: true } } as unknown as WorldRegistryEntry)).toBeNull();
+  });
+});
+
+describe('one written already', () => {
+  const window_ = mk(30, 'narrative', 'The ticket window');
+  const ferry = mk(31, 'event', 'The night of the ferry');
+  const has = (all: Element[], strand: string[] = [], kept: (id: string) => boolean = none) => haveOne(strand, [marit, ...all], kept).map(e => e.name);
+  it('a story or an Event outside the strand, the last touched first, two at most and then none', () => {
+    expect(has([window_, ferry])).toEqual(['The night of the ferry', 'The ticket window']);
+    expect(has([window_, ferry], [ferry.id])).toEqual(['The ticket window']);
+    expect(has([window_, ferry, mk(32, 'narrative', 'The third')])).toEqual([]);
+    expect(has([])).toEqual([]);
+  });
+  it('none without a name, hidden, held for review, kept here alone, a page, an entry or a Message, and none of them counts', () => {
+    const not = [
+      mk(40, 'narrative', '  '), mk(41, 'narrative', 'Hidden', { hidden: true }), mk(42, 'event', 'In doubt', { x_review_proposed: { by: 'm1' } }),
+      mk(43, 'narrative', 'kept', {}), mk(44, 'narrative', 'A page', { subtype: 'page', atlas_page_blocks: [] }), mk(45, 'narrative', 'An entry', { subtype: 'knowledge' }),
+      mk(46, 'narrative', 'Mail', { supertype: 'Message' }),
+    ];
+    for (const el of not) expect(has([window_, el], [], id => id === ID(43)), String(el.name)).toEqual(['The ticket window']);
+    expect(has([window_, ...not], [], id => id === ID(43))).toEqual(['The ticket window']);
+  });
+  it('none in a larger world', () => {
+    const things = (n: number) => Array.from({ length: n }, (_, i) => mk(50 + i, 'object', `Thing ${i}`));
+    expect(has([window_, ...things(10)])).toEqual(['The ticket window']);
+    expect(has([window_, ...things(11)])).toEqual([]);
   });
 });
