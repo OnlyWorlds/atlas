@@ -184,6 +184,16 @@ const newWords = (taken: readonly { text: boolean }[]): string => `new ${taken.e
 /** What was ticked and stayed all the same: the tick was for a text that is another one now. */
 const changedWords = (n: number): string => (n ? ` (${n} changed after you ticked ${n === 1 ? 'it' : 'them'})` : '');
 
+/** How many names the result line says before it counts. */
+const SAID_NAMES = 5;
+/** Whose text an overwrite left, by name: it is another one than the review read. */
+function sinceWords(texts: readonly LeftAsYours[]): string {
+  if (texts.length === 0) return '';
+  const names = texts.slice(0, SAID_NAMES).map(l => nameOrUnnamed({ type: l.type, name: l.name }));
+  const more = texts.length - names.length;
+  return ` (changed since the review: ${andList(more ? [...names, `${more} more`] : names)})`;
+}
+
 /**
  * The merge's result line after its world: "1 created, 1 added to, 1 text left as yours". It counts what
  * the write did, which is more than the review could know when somebody edited in between.
@@ -198,6 +208,6 @@ export function mergedWords(r: ImportReport, applied: ApplyResult): string {
   if (out) bits.push(`${out} left out`);
   if (applied.worldFilled.length) bits.push(worldFilledWords(applied.worldFilled));
   if (applied.taken.length) bits.push(`${applied.taken.length} ${newWords(applied.taken)} taken`);
-  if (applied.left.length) bits.push(leftWords(applied.left) + changedWords(applied.changedSince));
+  if (applied.left.length) bits.push(leftWords(applied.left) + changedWords(applied.changedSince - applied.textsSince.length) + sinceWords(applied.textsSince));
   return bits.join(', ');
 }

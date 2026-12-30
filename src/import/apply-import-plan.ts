@@ -9,15 +9,20 @@
  * update instead (re-running an import, or a kept uuid that already landed,
  * won't duplicate).
  *
+ * An overwrite takes the place of a `story` the review read, or one this import
+ * wrote itself, and of no other: one that came since stays, with its rich text,
+ * the other fields go in, and the result says so by name.
+ *
  * FK ordering / id-swap is NOT this layer's job — the local folder has no FK
  * constraints, and the SyncEngine owns push ordering (convention #81). Callers
  * refresh state + `requestPushIfLinked()` exactly ONCE after this returns.
  */
 
-import { addTo, type LeftField } from './add-to';
+import { addTo, FOLLOWS, holdsText, isEmptyValue, type LeftField } from './add-to';
 import { takeInto, type Differ, type Taken } from './take-new';
 import type { FolderStore } from '../store/folder-store';
-import type { ElementType, PerElementFailure } from '../core/types';
+import { sameText } from '../core/same-text';
+import type { Element, ElementType, PerElementFailure } from '../core/types';
 import { relationFieldsFor } from '../editor/field-schema';
 import type { ImportPlan, LeftAsYours, RawRecord } from './types';
 
@@ -40,8 +45,10 @@ export interface ApplyResult {
   left: LeftAsYours[];
   /** What was ticked and taken. */
   taken: LeftAsYours[];
-  /** Of `left`: how many were ticked, and stayed because they say something else since the review. */
+  /** Of `left`: how many were ticked, or to be overwritten, and stayed because they say something else since the review. */
   changedSince: number;
+  /** Of those, the texts an overwrite left. */
+  textsSince: LeftAsYours[];
   /** The parts of the world's own block that were filled (`importIntoActiveWorld`). */
   worldFilled: string[];
   /** Links into elements that were here, left out because the new element they name could not be saved. */
@@ -59,6 +66,9 @@ export interface ApplyOptions {
    */
   stopOnQuota?: boolean;
 }
+
+/** A story, and the editor's own copy of it. */
+const STORY_FIELDS = ['story', ...Object.keys(FOLLOWS).filter(f => FOLLOWS[f] === 'story')];
 
 const isQuota = (err: unknown) => (err as { name?: unknown } | null)?.name === 'QuotaExceededError';
 
@@ -81,6 +91,8 @@ export async function applyImportPlan(
   const leftSaid = new Set<string>();
   const taken: LeftAsYours[] = [];
   let changedSince = 0;
+  const textsSince: LeftAsYours[] = [];
+  const updatedIds = new Set<string>();
   const leave = (type: LeftAsYours['type'], id: string, name: string, fields: readonly LeftField[]): void => {
     for (const f of fields) {
       if (!leftSaid.has(`${id}|${f.field}`)) left.push({ type, id, name, ...f });
@@ -115,22 +127,49 @@ export async function applyImportPlan(
     return { data: out, lost };
   };
 
+  /** What this import itself wrote as a story: a later record of the same element may take its place. */
+  const wrote = new Map<string, unknown>();
+  /** Every field, but a story over one that no review read (`read`) or that came since. */
+  const overwrite = async (type: ElementType, id: string, patch: RawRecord, read?: { story: unknown }): Promise<void> => {
+    let ran = false;
+    let changes = true;
+    let stays: Element | null = null;
+    if (STORY_FIELDS.some(f => f in patch)) {
+      await store.updateElementWith(id, now => {
+        ran = true;
+        const free = (read ? sameText(now.story, read.story) : isEmptyValue(now.story) && !holdsText(now.atlas_richtext_json))
+          || (wrote.has(id) && sameText(now.story, wrote.get(id))) || ('story' in patch && sameText(now.story, patch.story));
+        const goes: RawRecord = { ...patch };
+        if (!free) { stays = now; for (const f of STORY_FIELDS) delete goes[f]; }
+        changes = Object.keys(goes).length > 0;
+        return changes ? goes : null;
+      });
+    }
+    // No story in it, or the element is gone or not to be written, which the store says in its own words.
+    if (!ran) await store.updateElement(id, patch);
+    if (changes) { updatedIds.add(id); updated++; } else measured.add(id);
+    if (!stays) { if ('story' in patch) wrote.set(id, patch.story); return; }
+    const said: LeftAsYours = { type, id, name: (stays as Element).name || String(patch.name ?? ''), field: 'story', text: true };
+    if (leftSaid.has(`${id}|story`)) return;
+    leave(type, id, said.name, [{ field: 'story', text: true }]);
+    textsSince.push(said);
+    changedSince++;
+  };
+
   for (const c of plan.creates) {
     const id = typeof c.data.id === 'string' ? c.data.id : undefined;
     try {
-      if (id && existingIds.has(id)) {
+      // Also one that came while this runs: the store's create would take its place without a word.
+      if (id && (existingIds.has(id) || await store.getElement(id))) {
         if (plan.onConflict === 'add') {
           const r = await addInto(store, id, c.data);
           if (r.wrote) addedTo.add(id); else measured.add(id);
           leave(c.type, id, String(c.data.name ?? ''), r.left);
         } else if (plan.onConflict === 'skip') skipped++; // it landed since the review: mine is kept
-        else {
-          await store.updateElement(id, stripId(c.data));
-          updated++;
-        }
+        else await overwrite(c.type, id, stripId(c.data));
       } else {
         await store.createElement(c.type, c.data);
-        if (id) existingIds.add(id);
+        if (id) { existingIds.add(id); wrote.set(id, c.data.story); }
         created++;
       }
     } catch (err) {
@@ -143,9 +182,8 @@ export async function applyImportPlan(
 
   for (const u of plan.updates) {
     try {
-      await store.updateElement(u.id, saveable(u.type, u.id, u.patch).data);
+      await overwrite(u.type, u.id, saveable(u.type, u.id, u.patch).data, u.read);
       existingIds.add(u.id);
-      updated++;
     } catch (err) {
       if (opts.stopOnQuota && isQuota(err)) throw err;
       failures.push({ element_id: u.id, type: u.type, operation: 'update', message: errMsg(err), ...errName(err) });
@@ -194,8 +232,8 @@ export async function applyImportPlan(
     opts.onProgress?.({ done: ++done, total, phase: 'update' });
   }
 
-  const unchanged = plan.report.unchanged + [...measured].filter(id => !addedTo.has(id) && !failed.has(id)).length;
-  return { created, updated, added: addedTo.size, unchanged, skipped, left, taken, changedSince, worldFilled: [], unlinked: unlinked.size, failures };
+  const unchanged = plan.report.unchanged + [...measured].filter(id => !addedTo.has(id) && !updatedIds.has(id) && !failed.has(id)).length;
+  return { created, updated, added: addedTo.size, unchanged, skipped, left, taken, changedSince, textsSince, worldFilled: [], unlinked: unlinked.size, failures };
 }
 
 /**

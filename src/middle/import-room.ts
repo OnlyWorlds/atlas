@@ -429,6 +429,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   let namesOpen: NamesOpen = nothingOpen();
   /** What the person ticked to take instead of theirs, for this text alone; every plan is made with it. */
   let ticks = new Map<string, Tick>();
+  /** The stories of the open world as this review first read them: one that came while it stands was shown to nobody. */
+  let storiesRead: ReadonlyMap<string, unknown> | null = null;
   /** Which of the texts beside a tick stand open whole. */
   let pairsOpen: PairsOpen = noPairsOpen();
   let worldName = takeBringInName();
@@ -535,6 +537,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     countsOpen = { left: false, dropped: false, created: false };
     namesOpen = nothingOpen();
     ticks = new Map();
+    storiesRead = null;
     pairsOpen = noPairsOpen();
     if (!nameTyped) worldName = nameFor(result);
     takeAddInto();
@@ -636,11 +639,12 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   function buildPlan(onConflictNow: ConflictResolution = choiceNow()): ImportPlan {
     // A world that is not open is measured once it is: until then the plan is of the import alone.
     const existing = mode === 'merge' && openIsTarget() ? activeElements() : NO_ELEMENTS;
+    if (existing !== NO_ELEMENTS && !getState().data.loading) storiesRead ??= new Map(existing.map(e => [e.id, e.story]));
     const sameWorld = mode === 'merge' && !!activeWorld() && idMatchWorld()?.id === activeWorld()!.worldId;
     const entry = getState().registry.worlds.find(w => w.id === activeWorld()?.worldId);
     // A view-only world takes no merge at all, and the review says that by itself.
     const seat = mode === 'merge' && !entryIsViewOnly(entry ?? null) ? { mayChange: (held: Element) => mayChange(entry, held), mayChangeWorld: mayChangeWorld(entry) } : { viewOnly: mode === 'merge' };
-    const plan = reconcile(parsed!, existing, { onConflict: onConflictNow, matchByName: true, sameWorld, existingWorld: mode === 'merge' ? activeWorld()?.meta ?? undefined : undefined, ticks, ...seat });
+    const plan = reconcile(parsed!, existing, { onConflict: onConflictNow, matchByName: true, sameWorld, existingWorld: mode === 'merge' ? activeWorld()?.meta ?? undefined : undefined, ticks, storiesRead: storiesRead ?? undefined, ...seat });
     if (mode === 'new') {
       // The editable world name wins over the file's.
       plan.worldMeta = { ...(plan.worldMeta ?? {}), name: worldName.trim() || 'Imported world' };
@@ -906,7 +910,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
         }
         const plan = buildPlan(choice); // existing = the now-active target's elements
         const applied = await importIntoActiveWorld(plan, { onProgress });
-        toasts.success(`Merged into ${targetName} · ${mergedWords(plan.report, applied)}`);
+        // Names are read more slowly than counts.
+        toasts.success(`Merged into ${targetName} · ${mergedWords(plan.report, applied)}`, applied.textsSince.length ? 12_000 : undefined);
         reportFailures(applied.failures, droppedWords(plan.report.droppedLinks), applied.unlinked);
         if (reviewMount.isConnected && stillMine()) {
           // The press goes with the review: the keyboard stands where the next thing comes in.
