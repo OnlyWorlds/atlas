@@ -264,7 +264,7 @@ describe('where a line\'s words stand', () => {
   });
 
   it('nowhere clear: it waits, and asked for it stands where it covers least', () => {
-    const crowd = [80, 140, 200, 260, 320].map((x, i) => name(`n${i}`, x, 200));
+    const crowd = [80, 140, 200, 260, 320].flatMap((x, i) => [130, 165, 200, 235, 270].map((y, j) => name(`n${i}${j}`, x, y)));
     expect(placeLineWords([line()], crowd, none, frame).get('l')).toBeNull();
     expect(placeLineWords([line({ always: true })], crowd, none, frame).get('l')).not.toBeNull();
   });
@@ -281,6 +281,17 @@ describe('where a line\'s words stand', () => {
     expect(headBox(off).right).toBeLessThanOrEqual(340 - 18 - 4 - 60 - 1);
     // A word keeps off a head as it does off a name.
     expect(placeLineWords([line()], [], none, frame, [headBox({ x: 200, y: 200 })]).get('l')).not.toEqual({ x: 200, y: 200 });
+  });
+
+  it('beside the line where they don\'t fit on it, and never on another line', () => {
+    const short = line({ a: { x: 150, y: 200, r: 18 }, b: { x: 250, y: 200, r: 18 }, w: 120 });
+    const at = placeLineWords([short], [name('a', 150, 200), name('b', 250, 200)], new Map([['a', 'below' as const], ['b', 'below' as const]]), frame).get('l')!;
+    // Past the two discs, on the side their names leave free.
+    expect(at.x).toBe(200);
+    expect(at.y + 7).toBeLessThan(200 - 18);
+    const across = { a: { x: 100, y: at.y }, b: { x: 300, y: at.y } };
+    const other = placeLineWords([short], [name('a', 150, 200), name('b', 250, 200)], none, frame, [], [short, across]).get('l')!;
+    expect(other.y).toBeGreaterThan(200);
   });
 
   it('two lines\' words keep off each other', () => {

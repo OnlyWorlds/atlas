@@ -180,6 +180,13 @@ export type HopDepth = 1 | 2 | 3 | 4;
 const RING_CAPS: Record<1 | 2 | 3 | 4, number> = { 1: 60, 2: 12, 3: 8, 4: 6 };
 /** How many left-out names the legend's list draws before a press asks for the rest. */
 const LEFT_OUT_FIRST = 200;
+/**
+ * A web of at most this many has room for every word on its lines: one that finds no clear place gets a line this
+ * much longer, in sim units, up to so many times. In a larger one words may wait for one of their two to be asked.
+ */
+const SMALL_WEB = 8;
+const LONGER = 45;
+const LONGER_MOST = 6;
 const RING2_CAP_CHAPTER = 6;
 const RING2_CAP_BOOK = 4;
 
@@ -237,6 +244,8 @@ interface SimEdge {
   mutual: boolean;
   /** Drawn for a plain tie alone: no link of either end's own joins the two. */
   tieOnly?: boolean;
+  /** How much longer than any other line this one settles, for the words on it. */
+  longer?: number;
 }
 
 /**
@@ -511,6 +520,9 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   /** Whose words are asked for: the node under the pointer or with the focus, else the one pressed last. */
   let askedEnd: string | null = null;
   let pressedEnd: string | null = null;
+  /** The lines made longer for their words in this web, by the two they join; and whether every word is shown whatever it covers. */
+  let longer = new Map<string, number>();
+  let insist = false;
   let wordsTimer: ReturnType<typeof setTimeout> | undefined;
   let lastNodeEls = new Map<string, HTMLElement>();
   let lastCanvas: HTMLCanvasElement | null = null;
@@ -614,6 +626,13 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   }
 
   function renderForCenter(centerId: string): void {
+    longer = new Map();
+    insist = false;
+    drawAround(centerId);
+    if (userTransformIsIdentity()) giveWordsRoom();
+  }
+
+  function drawAround(centerId: string): void {
     if (lensMode) { renderLens(); return; }
     currentCenterId = centerId;
     const centerEl = findElement(centerId);
@@ -815,7 +834,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
           if (existing.fromId !== id) existing.mutual = true;
           continue;
         }
-        const edge: SimEdge = { fromId: id, toId: adj, mutual: false, tieOnly: links.tieOnly.has(key) };
+        const edge: SimEdge = { fromId: id, toId: adj, mutual: false, tieOnly: links.tieOnly.has(key), longer: longer.get(key) };
         edgeByPair.set(key, edge);
         edges.push(edge);
       }
@@ -830,7 +849,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     // has no randomness, so this key fixes the result.
     const memoKey = `${biased ? 1 : 0}#`
       + visibleRings.map((r, d) => r.map(id => (d === 1 && backlinkSet.has(id) ? '<' : '') + id).join(',')).join(';')
-      + '#' + edges.map(e => `${e.fromId}>${e.toId}${e.mutual ? '=' : ''}`).join(',');
+      + '#' + edges.map(e => `${e.fromId}>${e.toId}${e.mutual ? '=' : ''}${e.longer ? `+${e.longer}` : ''}`).join(',');
     const memo = layoutMemo.get(memoKey);
     if (memo && memo.length === nodes.length) {
       memo.forEach(([x, y], i) => { nodes[i].x = x; nodes[i].y = y; });
@@ -870,6 +889,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     }
 
     // Paint.
+    lastEdges = edges;
     host.innerHTML = '';
     paint(host, nodes, edges, neighborSets);
 
@@ -1215,15 +1235,19 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       const end = askedEnd ?? pressedEnd;
       items.push({
         id: key, a: { x: a.cx, y: a.cy, r: a.r }, b: { x: b.cx, y: b.cy, r: b.r }, w: el.offsetWidth, h: el.offsetHeight,
-        always: end === aId || end === bId || el.classList.contains('is-highlighted'),
+        always: insist || end === aId || end === bId || el.classList.contains('is-highlighted'),
       });
     }
-    const spots = placeLineWords(items, names, sides, frame, heads);
+    const lines = lastEdges.flatMap(e => {
+      const [a, b] = [at.get(e.fromId), at.get(e.toId)];
+      return a && b ? [{ a: { x: a.cx, y: a.cy }, b: { x: b.cx, y: b.cy } }] : [];
+    });
+    const spots = placeLineWords(items, names, sides, frame, heads, lines);
     for (const it of items) {
       const el = lastWordEls.get(it.id)!;
       const spot = spots.get(it.id) ?? null;
       el.classList.toggle('is-word-hidden', spot === null);
-      el.classList.toggle('is-asked', !!it.always);
+      el.classList.toggle('is-asked', !!it.always && !insist);
       el.style.left = `${spot?.x ?? (it.a.x + it.b.x) / 2}px`;
       el.style.top = `${(spot?.y ?? (it.a.y + it.b.y) / 2) + top}px`;
     }
@@ -1377,7 +1401,25 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
   }
 
   function reprojectOnResize(): void {
+    insist = false;
     paintFromState();
+    if (userTransformIsIdentity()) giveWordsRoom();
+  }
+
+  /**
+   * In a small web every word stands at rest: a line whose words found no clear place, on it or beside it, is made
+   * longer and the web laid out again; should that not do, they are shown where they cover least.
+   */
+  function giveWordsRoom(): void {
+    if (lensMode || lastTies.size === 0 || lastNodes.length > SMALL_WEB) return;
+    for (let i = 0; i <= LONGER_MOST; i++) {
+      const waiting = [...lastWordEls].filter(([, el]) => !el.hidden && el.classList.contains('is-word-hidden')).map(([key]) => key);
+      if (waiting.length === 0) return;
+      insist = i === LONGER_MOST;
+      if (insist) { applyLabelPlacement(); return; }
+      for (const key of waiting) longer.set(key, (longer.get(key) ?? 0) + LONGER);
+      drawAround(currentCenterId);
+    }
   }
 
   /**
@@ -1840,7 +1882,7 @@ function runSim(
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const d = Math.sqrt(dx * dx + dy * dy) + 0.01;
-      const f = PARAMS.k_a * (d - PARAMS.rest);
+      const f = PARAMS.k_a * (d - PARAMS.rest - (e.longer ?? 0));
       const fx = (dx / d) * f;
       const fy = (dy / d) * f;
       if (!a.isCenter) { a.vx += fx; a.vy += fy; }

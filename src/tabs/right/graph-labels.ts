@@ -163,11 +163,24 @@ const nameBoxes = (names: readonly GraphLabelItem[], sides: ReadonlyMap<string, 
 
 /** Where on its line, from rim to rim, a word may stand: the middle first. */
 const ALONG = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8] as const;
+/** Between a line and a word beside it. */
+const BESIDE = 3;
+
+/** Does a line from `a` to `b` pass through this box? Read along it, closer than any word is small. */
+function lineMeets(b: Box, from: { x: number; y: number }, to: { x: number; y: number }): boolean {
+  const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 6));
+  for (let i = 0; i <= steps; i++) {
+    const [x, y] = [from.x + (to.x - from.x) * i / steps, from.y + (to.y - from.y) * i / steps];
+    if (x > b.left && x < b.right && y > b.top && y < b.bottom) return true;
+  }
+  return false;
+}
 
 /**
  * The place each line's words take, by their centre, or null when none is clear (they then wait for an end to
- * be hovered, focused or pressed). They come after every name and give way to it, and no name moves for them.
- * `taken`: what else stands on the lines, the arrow heads.
+ * be hovered, focused or pressed). On the line first; where they don't fit on it, beside it, off every other line,
+ * so they are read as its own. They come after every name and give way to it, and no name moves for them.
+ * `taken`: what else stands on the lines, the arrow heads. `lines`: every line drawn, these among them.
  */
 export function placeLineWords(
   words: readonly LineWordItem[],
@@ -175,6 +188,7 @@ export function placeLineWords(
   sides: ReadonlyMap<string, GraphLabelSide | null>,
   frame: { w: number; h: number },
   taken: readonly Box[] = [],
+  lines: ReadonlyArray<{ a: { x: number; y: number }; b: { x: number; y: number } }> = [],
 ): Map<string, { x: number; y: number } | null> {
   const out = new Map<string, { x: number; y: number } | null>();
   const placed: Box[] = [...nameBoxes(names, sides), ...taken];
@@ -183,14 +197,19 @@ export function placeLineWords(
     const from = it.a.r / len;
     const span = 1 - from - it.b.r / len;
     let best: { at: { x: number; y: number }; box: Box; cost: number } | null = null;
-    for (const t of ALONG) {
-      const k = from + t * span;
-      const at = { x: it.a.x + (it.b.x - it.a.x) * k, y: it.a.y + (it.b.y - it.a.y) * k };
+    const [ux, uy] = [(it.b.x - it.a.x) / len, (it.b.y - it.a.y) / len];
+    const others = lines.filter(l => !(l.a.x === it.a.x && l.a.y === it.a.y && l.b.x === it.b.x && l.b.y === it.b.y) && !(l.b.x === it.a.x && l.b.y === it.a.y && l.a.x === it.b.x && l.a.y === it.b.y));
+    // Beside: touching the line, or past the two discs where it is too short for that.
+    const off = Math.abs(uy) * it.w / 2 + Math.abs(ux) * it.h / 2 + BESIDE;
+    const spots = [0, off, -off, off + Math.max(it.a.r, it.b.r), -off - Math.max(it.a.r, it.b.r)].flatMap(d => ALONG.map(t => [from + t * span, d] as const));
+    for (const [k, d] of spots) {
+      const at = { x: it.a.x + (it.b.x - it.a.x) * k - uy * d, y: it.a.y + (it.b.y - it.a.y) * k + ux * d };
       const box = { left: at.x - it.w / 2, right: at.x + it.w / 2, top: at.y - it.h / 2, bottom: at.y + it.h / 2 };
       const outside = box.left < 0 || box.top < 0 || box.right > frame.w || box.bottom > frame.h;
       const cost = it.w <= 0 || it.h <= 0 ? 0 : (outside ? 100 : 0)
         + placed.filter(q => overlaps(box, q, PAD)).length * 10
-        + names.filter(n => hitsCircle(box, n.cx, n.cy, n.r)).length * 20;
+        + names.filter(n => hitsCircle(box, n.cx, n.cy, n.r)).length * 20
+        + (d === 0 ? 0 : others.filter(l => lineMeets(box, l.a, l.b)).length * 5);
       if (!best || cost < best.cost) best = { at, box, cost };
       if (cost === 0) break;
     }

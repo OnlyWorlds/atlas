@@ -15455,11 +15455,9 @@ a.atlas-share-map-pin { cursor: pointer; }
   position: absolute;
   transform: translate(-50%, -50%);
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0 4px;
+  flex-direction: column;
+  align-items: center;
   width: max-content;
-  max-width: 170px;
   padding: 1px 5px;
   border-radius: 8px;
   background: var(--atlas-bg);
@@ -15467,7 +15465,6 @@ a.atlas-share-map-pin { cursor: pointer; }
   font-size: 11px;
   line-height: 1.3;
 }
-.atlas-context-graph-tie-part { display: inline-flex; gap: 4px; white-space: nowrap; }
 .atlas-context-graph-tie-word {
   position: relative;
   padding: 0;
@@ -15475,6 +15472,7 @@ a.atlas-share-map-pin { cursor: pointer; }
   background: none;
   color: var(--atlas-accent-text);
   font: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
 .atlas-context-graph-tie-word:hover { text-decoration: underline; }
@@ -15497,8 +15495,11 @@ a.atlas-share-map-pin { cursor: pointer; }
 .atlas-context-graph-tie.is-word-hidden:not(:focus-within) { opacity: 0; pointer-events: none; }
 @media (pointer: coarse), (max-width: 760px) {
   .atlas-context-graph-tie { font-size: 12px; }
-  /* A finger's room around the word, under the discs. */
-  .atlas-context-graph-tie-word::after { content: ''; position: absolute; inset: calc((100% - 44px) / 2) -6px; }
+  /* A finger's room around the word, under the discs; between two words, half the way to the other. */
+  .atlas-context-graph-tie-word::after { content: ''; position: absolute; inset: calc((100% - 44px) / 2) min(-6px, (100% - 44px) / 2); }
+  .atlas-context-graph-tie-word:not(:only-child) { line-height: 26px; }
+  .atlas-context-graph-tie-word:not(:first-child)::after { top: 0; }
+  .atlas-context-graph-tie-word:not(:last-child)::after { bottom: 0; }
 }
 
 /* Anchor caption (T-CX3): a muted one-liner explaining WHY this element is

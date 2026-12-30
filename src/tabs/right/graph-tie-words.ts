@@ -1,6 +1,6 @@
 /**
  * The words on a line of the Web that stands for a plain tie (`core/plain-tie.ts`): each a press that opens its
- * Relation's page, three at most and then "+2", a press that shows the rest in their place. Where they stand on
+ * Relation's page, one under the other, three at most and then "+2", a press that shows the rest in their place. Where they stand on
  * the line is `graph-labels.ts`'s. A word is somebody's own: text, never markup.
  */
 import { pressOncePerKey } from '../../core/dom-utils';
@@ -49,19 +49,7 @@ export function drawTieWords(ties: readonly PlainTie[], o: TieWordsOpts): HTMLEl
       pressOncePerKey(rest);
       parts.push(rest);
     }
-    root.replaceChildren(...parts.map((b, i) => {
-      const part = document.createElement('span');
-      part.className = 'atlas-context-graph-tie-part';
-      part.append(b);
-      // The mark stays with the word before it when the words break onto a second line.
-      if (i < parts.length - 1) {
-        const dot = document.createElement('span');
-        dot.textContent = '·';
-        dot.setAttribute('aria-hidden', 'true');
-        part.append(dot);
-      }
-      return part;
-    }));
+    root.replaceChildren(...parts);
   };
   const { shown, more } = lineWords(ties);
   draw(shown, more);
