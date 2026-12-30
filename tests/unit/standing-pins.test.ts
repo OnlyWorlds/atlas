@@ -248,11 +248,13 @@ describe('a Location with no Pin, whose Zone is drawn here', () => {
   it('a right-click on a name there shows the others round it, gone as they leave or the shore moves', () => {
     const gelon = el('gelon', 'character', { location: 'isle' });
     const sword = el('sword', 'object', { location: 'isle' });
-    world([isle, land, ...markers(), gelon, sword]);
+    const shield = el('shield', 'object', { location: 'isle' });
+    world([isle, land, ...markers(), gelon, sword, shield]);
     press(row('gelon'), 'contextmenu');
-    expect(ghosts()).toEqual(['sword']);
-    world([isle, land, ...markers(), gelon, { ...sword, location: null } as Element]);
-    expect(ghosts()).toEqual([]);
+    expect(ghosts()).toEqual(['shield', 'sword']);
+    world([isle, land, ...markers(), gelon, { ...sword, location: null } as Element, shield]);
+    expect(ghosts()).toEqual(['shield']);
+    press(row('gelon'), 'contextmenu');
     world([isle, land, ...markers(), gelon, sword]);
     press(row('gelon'), 'contextmenu');
     world([isle, land, ...markers([[40, 40], [360, 40], [360, 360], [40, 360]]), gelon, sword]);

@@ -172,6 +172,12 @@ describe('the lines', () => {
     expect(writes(gull)).toEqual(['The salt winter.creatures[] = Old Grey', 'The night Joren left.creatures[] = Old Grey', 'Old Grey.location = Hallow Quay']);
     expect(writes(tide)).toEqual(['The salt winter.phenomena[] = The high tide', 'The night Joren left.phenomena[] = The high tide', 'The high tide.environments[] = Hallow Quay']);
     expect(writes(joren)[3]).toBe('Joren.objects[] = The bell');
+    // Ticked is what the world holds: in a list, and alone.
+    for (const [page, tie, holder, field, value] of [[bell, 'has', joren, 'objects', ['The bell']], [bell, 'at', bell, 'location', 'Hallow Quay'], [tide, 'happens', tide, 'environments', ['x', 'Hallow Quay']]] as const) {
+      const line = belongLines(page, with3, local, none).find(l => l.tie === tie)!;
+      const now = (more: Record<string, unknown>): boolean => belongView(line, page.id, new Map(byId).set(holder.id, { ...holder, ...more } as Element))!.now;
+      expect([now({}), now({ [field]: value })], tie).toEqual([false, true]);
+    }
     expect(writes(quay).slice(4)).toEqual(['The high tide.environments[] = Hallow Quay', 'Old Grey.location = Hallow Quay']);
     // Every field written is one the standard has, for that kind, as a list or a single link.
     for (const page of with3) for (const l of belongLines(page, with3, local, none)) {
