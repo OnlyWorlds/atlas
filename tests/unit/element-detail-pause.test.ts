@@ -146,6 +146,117 @@ describe('a save at a pause', () => {
     expect([box().value, await disk()]).toEqual(['Kept', 'Kept']);
   });
 
+  it('says Saved again once the box holds what the world holds, never before a save of this opening', async () => {
+    // Typed and taken back with nothing saved yet, by hand and by Escape: nothing to call saved.
+    typeIn('x');
+    typeIn('');
+    await pause();
+    expect(savedWord()).toBe('');
+    typeIn('x');
+    escape();
+    expect(savedWord()).toBe('');
+    typeIn('Kept');
+    await pause();
+    typeIn('Kept!');
+    typeIn('Kept');
+    expect(savedWord()).toBe('');
+    await pause();
+    expect(savedWord()).toBe('Saved in its folder');
+    typeIn('Kept, and more');
+    escape();
+    expect([box().value, savedWord()]).toEqual(['Kept', 'Saved in its folder']);
+    // Another opening of the page begins without the word.
+    window.location.hash = `#/w/${W}/element/${M}`;
+    await settle();
+    expect(savedWord()).toBe('');
+  });
+
+  it('Escape while a save is under way says nothing before the save does', async () => {
+    typeIn('Kept');
+    await pause();
+    const real = store.updateElementWith.bind(store);
+    vi.spyOn(store, 'updateElementWith').mockImplementation(async (id, m) => { await new Promise(r => setTimeout(r, 300)); return real(id, m); });
+    typeIn('Kept, and more');
+    await pass(PAUSE_MS + 100);
+    escape();
+    expect([box().value, savedWord()]).toEqual(['Kept', '']);
+    await pass(400);
+    expect([box().value, savedWord(), await disk()]).toEqual(['Kept, and more', 'Saved in its folder', 'Kept, and more']);
+  });
+
+  it('an Escape that belongs to an input method leaves the box alone', async () => {
+    typeIn('Her bro');
+    box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: true }));
+    expect(box().value).toBe('Her bro');
+    escape();
+    expect(box().value).toBe('');
+  });
+
+  it('nothing is written over a choice that waits, though the world says the old text again', async () => {
+    typeIn('Mine');
+    await store.updateElement(J, { description: 'Theirs' } as Partial<Element>);
+    await pause();
+    // The other hand takes its text back: what was typed is still for a press alone.
+    await store.updateElement(J, { description: null } as unknown as Partial<Element>);
+    typeIn('Mine, longer');
+    await pause();
+    box().blur();
+    await settle();
+    expect(await disk()).toBeNull();
+  });
+
+  for (const how of ['Escape', 'Keep theirs']) {
+    it(`theirs stays in the box after ${how}, though a pause had written there; the push stays due`, async () => {
+      typeIn('One');
+      await pause();
+      // An older copy, without a Description, comes back from another program.
+      await store.updateElement(J, { description: undefined } as Partial<Element>);
+      typeIn('One, two');
+      await pause();
+      expect(theirs()).toContain('Somebody emptied this meanwhile.');
+      if (how === 'Escape') escape(); else q('[data-action="short-keep-theirs"]')!.click();
+      expect(box().value).toBe('');
+      patchSlice('registry', { ...getState().registry });
+      box().blur();
+      await settle();
+      expect([box().value, push.mock.calls.length]).toEqual(['', 1]);
+      await pause();
+      expect(await disk()).toBeFalsy();
+    });
+  }
+
+  it('nor does it come back where the list could not be read when theirs was met', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(toastManager, 'show').mockImplementation(() => undefined as never);
+    typeIn('One');
+    await pause();
+    await store.updateElement(J, { description: undefined } as Partial<Element>);
+    const list = vi.spyOn(store, 'listElements').mockRejectedValue(new Error('disk gone'));
+    typeIn('One, two');
+    await pause();
+    escape();
+    patchSlice('registry', { ...getState().registry });
+    box().blur();
+    await settle();
+    expect([box().value, push.mock.calls.length]).toEqual(['', 0]);
+    list.mockRestore();
+    box().focus();
+    box().blur();
+    await settle();
+    expect([box().value, push.mock.calls.length]).toEqual(['', 1]);
+  });
+
+  it('an older copy read into the list by another save is what a page drawn then shows', async () => {
+    typeIn('One');
+    await pause();
+    await store.updateElement(J, { description: undefined } as Partial<Element>);
+    patchSlice('data', { elements: await store.listElements() } as never);
+    box().blur();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(box().value).toBe('');
+  });
+
   it('another hand\'s text is shown under the box, nothing more is written until a press, and typing goes on in the same box', async () => {
     typeIn('Mine');
     await store.updateElement(J, { description: 'Theirs' } as Partial<Element>);

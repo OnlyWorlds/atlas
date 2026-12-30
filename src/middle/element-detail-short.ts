@@ -78,9 +78,10 @@ export const PAUSE_MS = 1500;
 const waits = new Map<string, ReturnType<typeof setTimeout>>();
 /**
  * What a pause wrote in a box nobody has left since. The list read back, and the push, are still to come: a page
- * drawn while the list still says what it `was` shows this instead.
+ * drawn from the very element the list held then (`was`) shows this instead. One read back since is newer, whatever
+ * it says, and so is another hand's text a save met (null): only the push is due then.
  */
-const owed = new Map<string, { value: unknown; was: unknown }>();
+const owed = new Map<string, { value: unknown; was: Element | null | undefined }>();
 
 /** The box on the page now, by its element: what a save tells when it ends. */
 interface BoxView {
@@ -119,8 +120,10 @@ export interface PageVisit {
   box: boolean;
   /** The box stood on this page while it was whole, for a draft: it stays, though the draft is written. */
   boxOnWhole: boolean;
-  /** A save of the box landed, and nothing was typed since. */
+  /** A save of the box landed, and the box holds what it wrote. */
   saved: boolean;
+  /** One has landed in this opening: from then on a box that holds what the world holds is called saved again. */
+  kept: boolean;
   /** That one landed was said aloud in this opening: at a pause it is said once, then only as the box is left. */
   heard: boolean;
   /** What this page's own box and ticks last wrote on the element, by field, with what stood there before: its redraw may wait for a press. */
@@ -147,7 +150,7 @@ export function openVisit(worldId: string, el: Element): PageVisit {
   return {
     worldId, id: el.id, titled, little: hasLittle(el, titled) && !shownWhole.has(el.id), lead: null,
     box: !isFieldFilled(el, 'description') || drafts.has(draftKey(worldId, el.id)),
-    boxOnWhole: false, saved: false, heard: false, wrote: new Map(), lines: null, tie: null, ticked: new Set(), pending: new Map(), ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
+    boxOnWhole: false, saved: false, kept: false, heard: false, wrote: new Map(), lines: null, tie: null, ticked: new Set(), pending: new Map(), ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
   };
 }
 
@@ -242,6 +245,7 @@ function landed(key: string, d: BoxDraft, text: string, base: unknown, value: un
     if (view.text.value.trim() !== words(value).trim()) view.text.value = words(value);
     view.visit.saved = true;
   }
+  view.visit.kept = true;
   view.paint();
   sayLanded(view, paused);
 }
@@ -254,6 +258,9 @@ async function refused(worldId: string, id: string, d: BoxDraft, text: string, b
   try { now = await store.getElement(id); } catch { return; }
   const key = draftKey(worldId, id);
   if (now && !sameStored(now.description, value)) d.theirs = { value: now.description };
+  // What a pause wrote stands no more; its push is still due.
+  const o = owed.get(key);
+  if (o) o.was = null;
   await refreshSaid(store, worldId, false);
   if (!now) { tellLost(worldId, id); return; }
   // The very same text, written by both: it stands there.
@@ -304,14 +311,20 @@ async function writeBox(worldId: string, id: string, paused: boolean): Promise<v
   if (!d || d.theirs || (paused && d.failed)) return;
   const { text, base } = d;
   const value = text.trim() === '' ? null : text;
+  if (sameStored(value, base)) {
+    drafts.delete(key);
+    // Typed and taken back: what stands in the box is in the world.
+    const view = viewOf(key);
+    if (view?.visit.kept) { view.visit.saved = true; view.paint(); }
+    return;
+  }
   // Somebody who clears a text to begin again pauses there: the old one stands in the world through it.
   if (paused && value === null) return;
-  if (sameStored(value, base)) { drafts.delete(key); return; }
   if (lostWords(worldId, id, d.name)) { tellLost(worldId, id); return; }
   viewOf(key)?.visit.wrote.set('description', [base, value]);
   const out = await editStrandElement(worldId, id, { description: value }, { description: base }, paused);
   if (out === 'wrote') {
-    if (paused) owed.set(key, { value, was: elementNow(id)?.description }); else owed.delete(key);
+    if (paused) owed.set(key, { value, was: elementNow(id) }); else owed.delete(key);
     landed(key, d, text, base, value, paused);
   } else if (out === 'moved') await refused(worldId, id, d, text, base, value, paused);
   else if (out === 'failed') d.failed = true;
@@ -402,7 +415,7 @@ export function buildDescriptionBox(v: PageVisit, el: Element): HTMLElement {
   text.id = `atlas-short-description-${v.id}`;
   label.htmlFor = text.id;
   const o = owed.get(key);
-  const stands = o && sameStored(el.description, o.was) ? o.value : el.description;
+  const stands = o?.was === el ? o.value : el.description;
   text.value = drafts.get(key)?.text ?? words(stands);
   // The page of a tie between two people says who they are over an empty box: what the box is for is said in it.
   if (v.little && v.titled.size > 0) text.placeholder = 'The story behind it';
@@ -453,13 +466,16 @@ export function buildDescriptionBox(v: PageVisit, el: Element): HTMLElement {
   text.addEventListener('blur', () => { void saveBox(v.worldId, v.id); });
   text.addEventListener('keydown', e => {
     const d = drafts.get(key);
-    if (e.key !== 'Escape' || !d) return;
+    // While an input method composes, its Escape takes back what it composes, and nothing else.
+    if (e.isComposing || e.key !== 'Escape' || !d) return;
     e.preventDefault();
     markEscapeOwned(e);
     if (d.theirs) { keepTheirs(); return; }
     drafts.delete(key);
     view.base = d.base;
     text.value = words(d.base);
+    // A save under way says for itself what came of it.
+    if (v.kept && !saves.has(key)) { v.saved = true; paint(); }
   });
   const value = document.createElement('div');
   value.className = 'atlas-short-value';

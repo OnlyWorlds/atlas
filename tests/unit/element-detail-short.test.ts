@@ -445,11 +445,13 @@ describe('the box', () => {
     expect(savedWord()).toBe('Saved in its folder');
     typeIn('Her brother. He');
     expect(savedWord()).toBe('');
+    // Typed back to what the world holds: saved, as it was.
     box()!.value = 'Her brother.';
     box()!.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(savedWord()).toBe('');
     box()!.blur();
     await settle();
-    expect(savedWord()).toBe('');
+    expect(savedWord()).toBe('Saved in its folder');
   });
 
   it('the press that leaves the box lands, on the name, a field or a tick, though the save redraws the page', async () => {
