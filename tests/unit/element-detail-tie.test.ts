@@ -404,6 +404,128 @@ describe('a word refused', () => {
   });
 });
 
+describe('put right', () => {
+  const words = (i = 0) => [...host.querySelectorAll<HTMLButtonElement>('button.atlas-tie-said')][i];
+  const say = async (word: string): Promise<string> => { typeIn(word); key('Enter'); await settle(); return (await relations()).slice(-1)[0].id as string; };
+  const press = async (i = 0): Promise<void> => { words(i).click(); await settle(); };
+
+  it('a press on the words has them in the box, whose it is with them; Enter writes the same Relation anew', async () => {
+    await put('character', E, 'Ares');
+    await open();
+    list()!.value = M;
+    list()!.dispatchEvent(new Event('change', { bubbles: true }));
+    const id = await say('deckhnd');
+    list()!.value = E;
+    list()!.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(words().getAttribute('aria-label')).toBe('Change: is Marit Oske\'s deckhnd');
+    await press();
+    expect([box().value, list()!.value, document.activeElement]).toEqual(['deckhnd', M, box()]);
+    expect(q('.atlas-tie-row')!.classList.contains('is-in-hand')).toBe(true);
+    typeIn('deckhand, and then some');
+    key('Enter');
+    await settle();
+    expect(await relations()).toMatchObject([{ id, name: 'Joren Oske to Marit Oske: deckhand, and then some', supertype: 'Personal', subtype: 'deckhand, and then some', actor: J, characters: [M] }]);
+    expect(await relations()).toHaveLength(1);
+    expect(rows()).toEqual(['is Marit Oske\'s deckhand, and then some | Open | Take away']);
+    expect([box().value, said()]).toEqual(['', 'Saved']);
+    // As it is written now, it can be put right again, and taken away.
+    await press();
+    typeIn('deckhand');
+    box().blur();
+    await settle();
+    expect(rows()).toEqual(['is Marit Oske\'s deckhand | Open | Take away']);
+    pressRow('Take away').click();
+    await settle();
+    expect(await relations()).toEqual([]);
+  });
+
+  it('a word of another kind takes its own shape, and gives it back', async () => {
+    await open();
+    const id = await say('debtor');
+    const now = async () => { const r = (await relations())[0]; return [r.id, r.supertype, r.subtype, r.actor ?? null, r.characters]; };
+    for (const [word, fields] of [
+      ['son', ['Kinship', 'Parent', M, [J]]], ['wife', ['Kinship', 'Marriage', null, [J, M]]], ['mother', ['Kinship', 'Parent', J, [M]]], ['rival', ['Personal', 'rival', J, [M]]],
+    ] as const) {
+      await press();
+      typeIn(word);
+      key('Enter');
+      await settle();
+      expect(await now(), word).toEqual([id, ...fields]);
+    }
+  });
+
+  it('Escape, nothing changed, or the box emptied: it stays as it was, and nothing is written', async () => {
+    await open();
+    await say('debtor');
+    const update = vi.spyOn(store, 'updateElementWith');
+    for (const leave of [
+      () => { typeIn('something else'); key('Escape'); }, () => { key('Enter'); }, () => { box().blur(); }, () => { typeIn(''); box().blur(); },
+    ]) {
+      await press();
+      expect(box().value).toBe('debtor');
+      leave();
+      await settle();
+      expect([box().value, q('.is-in-hand')]).toEqual(['', null]);
+    }
+    expect(update).not.toHaveBeenCalled();
+    expect(rows()).toEqual(['is Marit Oske\'s debtor | Open | Take away']);
+    // And the next word is a new one.
+    await say('rival');
+    expect(await relations()).toHaveLength(2);
+  });
+
+  it('with something added since it is left alone, the words kept in the box, and why is said', async () => {
+    await open();
+    const id = await say('debtor');
+    await press();
+    await store.updateElement(id, { description: 'Forty marks.' } as Partial<Element>);
+    typeIn('heir');
+    key('Enter');
+    await settle();
+    expect(await relations()).toMatchObject([{ subtype: 'debtor', description: 'Forty marks.' }]);
+    expect(box().value).toBe('heir');
+    expect(said()).toBe('Not saved: more was written on Joren Oske, debtor of Marit Oske since. It can be changed on its own page.');
+  });
+
+  it('into a word another line says already: that is said, and this one stays', async () => {
+    await open();
+    await say('debtor');
+    await say('rival');
+    await press(1);
+    typeIn('Debtor');
+    key('Enter');
+    await settle();
+    expect((await relations()).map(r => r.subtype)).toEqual(['debtor', 'rival']);
+    expect(said()).toBe('Joren Oske is Marit Oske\'s Debtor already.');
+  });
+
+  it('a word typed and not written yet is written before the other is taken up; one refused is not written over', async () => {
+    await open();
+    await say('debtor');
+    typeIn('rival');
+    box().blur();
+    await press();
+    expect((await relations()).map(r => r.subtype)).toEqual(['debtor', 'rival']);
+    expect(box().value).toBe('debtor');
+    key('Escape');
+    vi.spyOn(store, 'createElement').mockRejectedValue(new Error('disk says no'));
+    typeIn('heir');
+    key('Enter');
+    await settle();
+    await press();
+    expect(box().value).toBe('heir');
+  });
+
+  it('what held as the page opened is words, no press', async () => {
+    await open();
+    await say('debtor');
+    await go(Q);
+    await go(J);
+    expect(rows()).toHaveLength(1);
+    expect(words()).toBeUndefined();
+  });
+});
+
 describe('a write that failed', () => {
   /** The first `n` creates fail, as a busy disk does. */
   const failing = (n: number) => {

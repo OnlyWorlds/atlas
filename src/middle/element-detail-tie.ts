@@ -6,7 +6,8 @@
  *   Whoever types has said it: the word is written on Enter, or when the line is left; left empty it writes
  *   nothing. Going from the word to whose it is does not leave the line, and neither does another window beside
  *   it; the page put away does, as it does for the Description.
- *   Written, it is a line of its own above, to open or take away, and the box stands empty for the next.
+ *   Written, it is a line of its own above, to open, take away, or press to have its words back in the box and
+ *   put them right in the same Relation; and the box stands empty for the next.
  *   What was refused stays in the box; a write that failed is tried once more as the page is left, and then said.
  *
  *   The box is the same node for as long as its page stands, so what is typed next is never under a redraw.
@@ -18,7 +19,7 @@ import { onLeaveWorld } from '../core/leave-flush';
 import { possessive } from '../core/possessive';
 import { elementHash, navigate } from '../core/router';
 import { nameIn } from '../core/strand-ties';
-import { tiePeople, tieReads, tiesOfPerson, waitingTie, wordSentence } from '../core/tie-line';
+import { tiePeople, tieReads, tiesOfPerson, tieOf, waitingTie, wordSentence } from '../core/tie-line';
 import { tidyWord, WORD_MOST } from '../core/tie-word';
 import { nameOrUnnamed } from '../core/type-words';
 import { isKeptHere } from '../sync/sync-attach';
@@ -46,6 +47,8 @@ export interface TieVisit {
   gone: boolean;
   /** What this page wrote, as the folder kept it, by the Relation's id. */
   made: Map<string, Element>;
+  /** Of those, the one whose words are back in the box to be put right. */
+  hand: string | null;
   /** Of those, the ones being taken away. */
   taking: Set<string>;
   repaint: () => void;
@@ -56,7 +59,7 @@ export function openTie(worldId: string, el: Element): TieVisit | null {
   const s = getState();
   const people = tiePeople(el, s.data.elements, s.registry.worlds.find(w => w.id === worldId), id => isKeptHere(worldId, id));
   return people.length === 0 ? null
-    : { worldId, id: el.id, people, other: people[0], text: '', writing: false, said: '', refused: '', failed: false, gone: false, made: new Map(), taking: new Set(), repaint: () => {} };
+    : { worldId, id: el.id, people, other: people[0], text: '', writing: false, said: '', refused: '', failed: false, gone: false, made: new Map(), hand: null, taking: new Set(), repaint: () => {} };
 }
 
 /** Writes under way, and the line on the page now: both finished before a world is left. */
@@ -93,7 +96,9 @@ const byIdNow = (): Map<string, Element> => new Map(getState().data.elements.map
  */
 function commit(t: TieVisit, how: 'asked' | 'left' | 'leaving'): void {
   const word = tidyWord(t.text);
-  const at = `${t.other}|${word}`;
+  const instead = (t.hand && t.made.get(t.hand)) || null;
+  if (instead && !t.writing && (word === '' || unchanged(t, instead, word))) { putDown(t); t.repaint(); return; }
+  const at = asked(t);
   if (t.writing || word === '' || (t.refused === at && (how === 'left' || (how === 'leaving' && !t.failed)))) return;
   const byId = byIdNow();
   const me = byId.get(t.id);
@@ -107,8 +112,8 @@ function commit(t: TieVisit, how: 'asked' | 'left' | 'leaving'): void {
     t.writing = false;
     t.refused = '';
     t.failed = false;
-    if (out.result === 'wrote') { t.made.set(out.made.id, out.made); t.text = ''; t.said = 'Saved'; }
-    else if (out.result === 'there') { t.text = ''; t.said = out.words; }
+    if (out.result === 'wrote') { t.made.set(out.made.id, out.made); putDown(t); t.said = 'Saved'; }
+    else if (out.result === 'there') { putDown(t); t.said = out.words; }
     else {
       t.refused = at;
       t.failed = out.words === null;
@@ -122,14 +127,36 @@ function commit(t: TieVisit, how: 'asked' | 'left' | 'leaving'): void {
     }
     afterPress(() => t.repaint());
   };
-  const run: Promise<void> = writeTie(t.worldId, t.id, t.other, word)
+  const run: Promise<void> = writeTie(t.worldId, t.id, t.other, word, instead)
     .catch((err): TieOutcome => { console.error('[element-detail] a word between two failed:', err); return { result: 'not', words: null }; })
     .then(landed)
     .finally(() => { writes.delete(run); });
   writes.add(run);
 }
 
+/** What a write would say now, and of whom: a refusal is remembered by it. */
+const asked = (t: TieVisit): string => `${t.other}|${tidyWord(t.text)}|${t.hand ?? ''}`;
+
+/** The box empty, and nothing in hand: what was there stands as it did. */
+function putDown(t: TieVisit): void {
+  t.text = '';
+  t.hand = null;
+  t.said = '';
+  t.refused = '';
+}
+
+/** What a Relation this page wrote says, for the box: its word, and whose it is. */
+function wordOf(t: TieVisit, made: Element): { other: string; word: string } | null {
+  const tie = tieOf(made, byIdNow());
+  return tie && { other: tie.a === t.id ? tie.b : tie.a, word: tie.word };
+}
+function unchanged(t: TieVisit, made: Element, word: string): boolean {
+  const was = wordOf(t, made);
+  return was?.word === word && was.other === t.other;
+}
+
 async function takeAway(t: TieVisit, made: Element): Promise<void> {
+  if (t.hand === made.id) putDown(t);
   t.taking.add(made.id);
   t.repaint();
   const out = await takeTieAway(t.worldId, made);
@@ -215,7 +242,7 @@ export function buildTie(t: TieVisit): HTMLElement {
     const waiting = [...t.made.keys()].flatMap(id => waitingTie(byId.get(id), byId) ?? []);
     const ties = [...said, ...waiting];
     // Only when a line changed: leaving the box to press one of these begins a write, and the press must land.
-    const now = JSON.stringify(ties.map(tie => [tie.id, tieReads(tie, t.id, byId), nameIn(byId.get(tie.id)!), t.made.has(tie.id), t.taking.has(tie.id), waiting.includes(tie)]));
+    const now = JSON.stringify(ties.map(tie => [tie.id, tieReads(tie, t.id, byId), nameIn(byId.get(tie.id)!), t.made.has(tie.id), t.taking.has(tie.id), waiting.includes(tie), t.hand === tie.id]));
     if (now === heldDrawn) return;
     heldDrawn = now;
     const had = held.contains(document.activeElement) ? document.activeElement!.getAttribute(KEY) : null;
@@ -224,9 +251,19 @@ export function buildTie(t: TieVisit): HTMLElement {
       const row = document.createElement('p');
       row.className = 'atlas-tie-row';
       row.dataset.tieId = tie.id;
-      const words = document.createElement('span');
+      const made = t.made.get(tie.id);
+      // What this page wrote can be put right: a press on the words has them back in the box.
+      const words = document.createElement(made ? 'button' : 'span');
       words.className = 'atlas-tie-said';
       words.textContent = tieReads(tie, t.id, byId);
+      if (words instanceof HTMLButtonElement) {
+        words.type = 'button';
+        words.title = 'Change it';
+        words.setAttribute('aria-label', `Change: ${words.textContent}`);
+        words.setAttribute(KEY, `tie:change:${tie.id}`);
+        words.addEventListener('click', () => pick(tie.id));
+      }
+      row.classList.toggle('is-in-hand', t.hand === tie.id);
       const open = act('Open', `tie:open:${tie.id}`, () => navigate(elementHash(t.worldId, tie.id)));
       open.setAttribute('aria-label', `Open ${nameIn(rel)}`);
       if (waiting.includes(tie)) {
@@ -236,7 +273,6 @@ export function buildTie(t: TieVisit): HTMLElement {
         words.append(' ', wait);
       }
       row.append(words, open);
-      const made = t.made.get(tie.id);
       if (made) {
         const take = act('Take away', `tie:take:${tie.id}`, () => {});
         take.disabled = t.taking.has(tie.id);
@@ -253,6 +289,26 @@ export function buildTie(t: TieVisit): HTMLElement {
     if (had) [...held.querySelectorAll<HTMLElement>(`[${KEY}]`)].find(x => x.getAttribute(KEY) === had)?.focus({ preventScroll: true });
   };
 
+  /** The words of a line this page wrote, back in the box, whose it is with them. A word still being written lands first. */
+  function pick(id: string): void {
+    void Promise.all([...writes]).then(() => {
+      const made = t.made.get(id);
+      const was = made && wordOf(t, made);
+      if (!was || t.writing || !byIdNow().has(was.other)) return;
+      // A word that was refused stands in the box: it is not written over.
+      if (t.text !== '' && t.hand === null) return;
+      putDown(t);
+      t.hand = id;
+      t.other = was.other;
+      t.text = was.word;
+      t.repaint();
+      // The page may have been drawn again when the word before landed: the box that stands there now.
+      const now = pageLine() === t ? onPage!.root.querySelector<HTMLTextAreaElement>('.atlas-tie-word') : null;
+      now?.focus({ preventScroll: true });
+      now?.setSelectionRange(t.text.length, t.text.length);
+    });
+  }
+
   function paint(): void {
     const byId = byIdNow();
     const me = byId.get(t.id);
@@ -261,7 +317,7 @@ export function buildTie(t: TieVisit): HTMLElement {
     if (!byId.has(t.other)) {
       // Whose it was is gone from the world: the word stays, and is said of nobody else unless it is asked for.
       t.other = people[0]?.id ?? '';
-      if (t.text) { t.refused = `${t.other}|${tidyWord(t.text)}`; t.said = 'Not saved: that Character is not in this world any more.'; }
+      if (t.text) { t.refused = asked(t); t.said = 'Not saved: that Character is not in this world any more.'; }
     }
     line.hidden = people.length === 0;
     if (people.length > 0) {
@@ -330,8 +386,7 @@ export function buildTie(t: TieVisit): HTMLElement {
     if (e.key !== 'Escape' || t.text === '' || t.writing) return;
     e.preventDefault();
     markEscapeOwned(e);
-    t.text = '';
-    t.said = '';
+    putDown(t);
     paint();
   });
 

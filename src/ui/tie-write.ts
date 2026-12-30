@@ -1,6 +1,6 @@
 /**
- * The two writes of the line that says who a Character is to another (`core/tie-line.ts`, Atlas 1.150.0): the
- * one Relation a word becomes, and that Relation taken away again. Both read the folder at the press, not the
+ * The writes of the line that says who a Character is to another (`core/tie-line.ts`, Atlas 1.150.0): the one
+ * Relation a word becomes, that Relation with its word put right, and taken away again. Each reads the folder at the press, not the
  * page: whether this person may write here, whether both people are still there, whether the world says it
  * already, and whether the Relation is still as the line wrote it. One at a time, each from its reading to its
  * write: a page left and opened again over a slow folder finds the word it wrote the first time.
@@ -34,9 +34,11 @@ function inTurn<T>(write: () => Promise<T>): Promise<T> {
 
 const entryNow = (worldId: string) => getState().registry.worlds.find(w => w.id === worldId);
 
-export const writeTie = (worldId: string, meId: string, otherId: string, word: string): Promise<TieOutcome> => inTurn(() => write(worldId, meId, otherId, word));
+/** `instead`: the Relation this word is put in the place of, as it was written; else a new one is made. */
+export const writeTie = (worldId: string, meId: string, otherId: string, word: string, instead: Element | null = null): Promise<TieOutcome> =>
+  inTurn(() => write(worldId, meId, otherId, word, instead));
 
-async function write(worldId: string, meId: string, otherId: string, word: string): Promise<TieOutcome> {
+async function write(worldId: string, meId: string, otherId: string, word: string, instead: Element | null): Promise<TieOutcome> {
   const store = storeFor(worldId);
   if (!store || !mayAdd(entryNow(worldId))) return { result: 'not', words: 'nothing can be added to this world now.' };
   let made: Element;
@@ -48,12 +50,34 @@ async function write(worldId: string, meId: string, otherId: string, word: strin
       await refreshSaid(store, worldId, false);
       return { result: 'not', words: `${me ? 'the other Character' : 'this Character'} is not in this world any more.` };
     }
-    const bar = tieBar(all, me, other, word);
+    const now = instead && all.find(e => e.id === instead.id);
+    const kept = !instead ? null : !now ? 'what it would change is not in this world any more.'
+      : !mayChange(entryNow(worldId), now) ? `you may not change ${nameIn(now)} any more.`
+        : !stillAsWritten(instead, now) ? `more was written on ${nameIn(now)} since. It can be changed on its own page.` : null;
+    if (kept) {
+      await refreshSaid(store, worldId, false);
+      return { result: 'not', words: kept };
+    }
+    const bar = tieBar(all.filter(e => e.id !== instead?.id), me, other, word);
     if (bar) {
       await refreshSaid(store, worldId, false);
       return { result: bar.there ? 'there' : 'not', words: bar.words };
     }
-    made = await store.createElement('relation', tieRelation(me, other, word));
+    const says = tieRelation(me, other, word);
+    if (!instead) made = await store.createElement('relation', says);
+    else {
+      let moved = false;
+      // A marriage has no actor: the one there goes.
+      const put = await store.updateElementWith(instead.id, ex => {
+        moved = !stillAsWritten(instead, ex);
+        return moved ? null : ({ actor: null, ...says } as unknown as Partial<Element>);
+      });
+      if (!put || moved) {
+        await refreshSaid(store, worldId, false);
+        return { result: 'not', words: 'it was changed meanwhile.' };
+      }
+      made = put;
+    }
   } catch (err) {
     showProblem(err, { doing: 'saving who they are to each other', worldId, toasts: toastManager });
     return { result: 'not', words: null };

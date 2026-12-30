@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'a-word-between-two',
         title: 'Say who a new Character is to another, in your own word',
-        body: 'In a small world, the page of a new Character has a line under its ticks: "is Marit Oske\'s", and a box for the word. Brother, debtor, old friend, whatever they are. It is saved as a Relation when you press Enter or leave the line, and from there you can open it or take it away. Mother, son or wife stand in the Family tab too.',
+        body: 'In a small world, the page of a new Character has a line under its ticks: "is Marit Oske\'s", and a box for the word. Brother, debtor, or a whole sentence, whatever they are. It is saved as a Relation when you press Enter or leave the line, and from there you can open it, change its words with a press on them, or take it away. Mother, son or wife stand in the Family tab too.',
         tags: ['editor'],
       },
       {

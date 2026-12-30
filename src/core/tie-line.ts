@@ -92,8 +92,11 @@ export function tieBar(all: readonly Element[], me: Element, other: Element, wor
 export const tiesOfPerson = (all: readonly Element[], id: string): PlainTie[] => plainTiesOf(all).filter(t => t.a === id || t.b === id);
 
 /** A Relation held for review, as the tie it will be once somebody takes it; null for any other. */
-export function waitingTie(rel: Element | undefined, byId: ReadonlyMap<string, Element>): PlainTie | null {
-  if (!rel || proposedMarkOf(rel) === null) return null;
+export const waitingTie = (rel: Element | undefined, byId: ReadonlyMap<string, Element>): PlainTie | null =>
+  (rel && proposedMarkOf(rel) !== null ? tieOf(rel, byId) : null);
+
+/** What a Relation of two says, whatever its marks; null for one that says more than a word of them. */
+export function tieOf(rel: Element, byId: ReadonlyMap<string, Element>): PlainTie | null {
   const r = rel as unknown as Record<string, unknown>;
   const actor = linkIdsOf(r.actor)[0];
   const two = [...new Set([...(actor ? [actor] : []), ...linkIdsOf(r.characters)])].flatMap(id => byId.get(id) ?? []);
