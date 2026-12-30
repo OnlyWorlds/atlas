@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Element, WorldRegistryEntry } from '../../src/core/types';
 import { tidyWord, WORD_MOST } from '../../src/core/tie-word';
-import { stillAsWritten, tieBar, tiePeople, tieReads, tieRelation, tiesOfPerson, wordSentence } from '../../src/core/tie-line';
+import { stillAsWritten, tieBar, tieFollows, tiePeople, tieReads, tieRelation, tiesOfPerson, wordSentence } from '../../src/core/tie-line';
 import { familyView } from '../../src/core/family';
 
 const ID = (n: number) => `0698cccc-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -165,6 +165,52 @@ describe('how a tie reads on the page of either', () => {
   it('the article goes after a name, and nowhere else', () => {
     const all = [...people, written(joren, marit, 'the brother'), written(joren, ares, 'the one who knows about')];
     expect(reads(all, joren)).toEqual(['is Marit Oske\'s brother', 'is the one who knows about Ares']);
+  });
+});
+
+describe('put right on its own page', () => {
+  const tie = (word: string) => written(joren, marit, word);
+  /** What the page would write for this change, and how the Relation reads then on the first one's page. */
+  const after = (rel: Element, patch: { name?: unknown; subtype?: unknown }, all: Element[] = people) => {
+    const follows = tieFollows(rel, patch, [...all, rel]);
+    const now = { ...rel, ...patch, ...follows } as Element;
+    return { follows, reads: reads([...all, now], joren) };
+  };
+
+  it('a new word goes into the name with it', () => {
+    expect(after(tie('deckhand'), { subtype: 'first mate' })).toEqual({ follows: { name: 'Joren Oske, first mate of Marit Oske' }, reads: ['is Marit Oske\'s first mate'] });
+    expect(after(tie('deckhand'), { subtype: 'in  debt to' })).toEqual({ follows: { name: 'Joren Oske, in debt to Marit Oske' }, reads: ['is in debt to Marit Oske'] });
+    expect(after(tie('deckhand'), { subtype: 'steered, the night he drowned' }).follows).toEqual({ name: 'Joren Oske to Marit Oske: steered, the night he drowned' });
+    // On the family tree's own shape too, said of the one it was said of.
+    expect(after(tie('son'), { subtype: 'ward' }).reads).toEqual(['is Marit Oske\'s ward']);
+    const bare = { ...tie('rival'), name: 'Rivalry', subtype: 'Rivalry' } as Element;
+    expect(after(bare, { subtype: 'Feud' })).toEqual({ follows: { name: 'Feud' }, reads: ['Feud with Marit Oske'] });
+    expect(after({ ...bare, name: '' } as Element, { subtype: 'Feud' })).toEqual({ follows: {}, reads: ['Feud with Marit Oske'] });
+  });
+
+  it('a new title that names the two is read for its word, and for whom it is said of', () => {
+    expect(after(tie('deckhand'), { name: 'Joren Oske, first mate of Marit Oske' })).toEqual({ follows: { subtype: 'first mate' }, reads: ['is Marit Oske\'s first mate'] });
+    expect(after(tie('deckhand'), { name: 'joren oske,  jealous of Marit Oske' })).toEqual({ follows: { subtype: 'jealous of' }, reads: ['is jealous of Marit Oske'] });
+    expect(after(tie('deckhand'), { name: 'Joren Oske, in debt to Marit Oske' }).follows).toEqual({ subtype: 'in debt to' });
+    expect(after(tie('deckhand'), { name: 'Joren Oske to Marit Oske: steered, the night he drowned' }).reads).toEqual(['is Marit Oske\'s steered, the night he drowned']);
+    expect(after(tie('deckhand'), { name: 'Marit Oske, captain of Joren Oske' })).toEqual({ follows: { subtype: 'captain', actor: ID(2), characters: [ID(1)] }, reads: ['Marit Oske is Joren Oske\'s captain'] });
+  });
+
+  it('a family word in it moves the family tree along', () => {
+    for (const [from, name, actor, child] of [['deckhand', 'Joren Oske, son of Marit Oske', ID(2), ID(1)], ['son', 'Joren Oske, mother of Marit Oske', ID(1), ID(2)]]) {
+      expect(after(tie(from), { name }).follows).toEqual({ supertype: 'Kinship', subtype: 'Parent', actor, characters: [child] });
+    }
+    expect(after(tie('son'), { name: 'Joren Oske, husband of Marit Oske' }).follows).toEqual({ supertype: 'Kinship', subtype: 'Marriage', actor: null, characters: [ID(1), ID(2)] });
+    expect(after(tie('son'), { name: 'Joren Oske, ward of Marit Oske' })).toEqual({ follows: { subtype: 'ward', actor: ID(1), characters: [ID(2)] }, reads: ['is Marit Oske\'s ward'] });
+  });
+
+  it('any other title is a name of its own, and an empty word none: nothing follows', () => {
+    for (const patch of [{ name: 'How Joren came aboard' }, { name: 'Jo, first mate of Marit Oske' }, { name: 'Joren Oske, of Marit Oske' }, { name: 'Joren Oske to Marit Oske: mate' }, { name: `Joren Oske to Marit Oske: ${'x'.repeat(129)}` }, { subtype: '' }, { subtype: null }]) {
+      expect(after(tie('deckhand'), patch), JSON.stringify(patch)).toEqual({ follows: {}, reads: [] });
+    }
+    // Nor for a Relation that is no tie, or for anybody else.
+    expect(tieFollows({ ...tie('deckhand'), name: 'The voyage' } as Element, { subtype: 'mate' }, people)).toEqual({});
+    expect(tieFollows(joren, { name: 'Jo' }, people)).toEqual({});
   });
 });
 

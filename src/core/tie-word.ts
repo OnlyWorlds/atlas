@@ -19,6 +19,8 @@ const END_MARKS = /[\s.,;:!?…]+$/;
 /** Words that need their "of": "jealous of Marit Oske" is no "Marit Oske's jealous". */
 const KEEPS_OF = /^(afraid|ahead|ashamed|aware|because|capable|contemptuous|distrustful|dismissive|envious|fond|frightened|full|guilty|instead|jealous|mistrustful|neglectful|out|possessive|protective|proud|resentful|scared|sick|suspicious|terrified|tired|unaware|wary)$/i;
 
+export const needsOf = (word: string): boolean => KEEPS_OF.test(word);
+
 /**
  * What was typed, as it is kept: on one line, no longer than the box takes, without the marks at its end, and without
  * the "of" that every way of reading it adds, where that is all there is to it: one word ("keeper of" is the keeper)
@@ -27,7 +29,7 @@ const KEEPS_OF = /^(afraid|ahead|ashamed|aware|because|capable|contemptuous|dist
 export function tidyWord(raw: string): string {
   const word = [...oneLine(raw)].slice(0, WORD_MOST).join('').replace(END_MARKS, '');
   const bare = word.replace(/ of$/i, '').replace(END_MARKS, '');
-  return bare === word || (/\s/.test(bare) ? meansKin(bare) || kinShapeOf(bare) !== null : !KEEPS_OF.test(bare)) ? bare : word;
+  return bare === word || (/\s/.test(bare) ? meansKin(bare) || kinShapeOf(bare) !== null : !needsOf(bare)) ? bare : word;
 }
 
 /** Words that lead on to the other by themselves: "in debt to", "in love with". */

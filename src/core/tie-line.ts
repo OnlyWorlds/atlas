@@ -10,14 +10,14 @@ import { kinBarWords, kinLeftOut, kinRelation } from './family';
 import { newestEditFirst } from './guide';
 import { linkIdsOf } from './link-ids';
 import { mayAdd } from './may-change';
-import { KINSHIP, PERSONAL, plainTiesOf, tieName, tieSaid, tieSays, type PlainTie } from './plain-tie';
+import { KINSHIP, PERSONAL, plainTiesOf, tieName, tieSaid, tieSays, wordBetween, type PlainTie } from './plain-tie';
 import { possessive } from './possessive';
 import { proposedMarkOf } from './review-mark';
 import { belongKind, filledCount, SMALL_WORLD } from './short-page';
 import { countedElements, sameStored } from './strand-journey';
 import { nameIn } from './strand-ties';
-import { capitalise } from './type-words';
-import { isSentence, kinShapeOf, leadsOnItself, lookUp, meansKin, trueBothWays, withoutArticle } from './tie-word';
+import { capitalise, ownName } from './type-words';
+import { isSentence, kinShapeOf, leadsOnItself, lookUp, meansKin, trueBothWays, WORD_MOST, withoutArticle } from './tie-word';
 
 /**
  * Whom the line offers, the last touched first; nobody in a larger world, on another kind of element, or
@@ -52,6 +52,31 @@ export function stillAsWritten(made: Element, now: Element): boolean {
   const a = made as unknown as Record<string, unknown>;
   const b = now as unknown as Record<string, unknown>;
   return WRITTEN.every(f => sameStored(a[f] ?? null, b[f] ?? null)) && filledCount(now) === filledCount(made);
+}
+
+/**
+ * A tie's name and its word say the same thing twice, so on its own page one put right takes the other along, in the
+ * one write. A new `subtype` goes into the name where the old word stood; a new title that still names the two as
+ * they are today is read for its word. Any other title is a name of its own, and an empty `subtype` no word: they
+ * are written as they are, and the Relation is a tie no longer. Empty for anything that is no tie now.
+ */
+export function tieFollows(el: Element, patch: { name?: unknown; subtype?: unknown }, all: readonly Element[]): Partial<Element> {
+  const tie = el.type === 'relation' ? plainTiesOf(all).find(t => t.id === el.id) : undefined;
+  if (!tie) return {};
+  const [a, b] = [tie.a, tie.b].map(id => all.find(e => e.id === id)!);
+  if (typeof patch.subtype === 'string') {
+    const word = patch.subtype.replace(/\s+/g, ' ').trim();
+    if (!word) return {};
+    // A word of the two together is the whole name, or there is none.
+    return tie.directed ? { name: tieName(a, b, word) } as Partial<Element> : ownName(el) ? { name: word } as Partial<Element> : {};
+  }
+  const read = typeof patch.name === 'string' ? wordBetween(patch.name, a, b) : null;
+  if (!read || [...read.word].length > WORD_MOST) return {};
+  const [of, to] = read.of === a.id ? [a, b] : [b, a];
+  // A family word moves the family tree with it; any other leaves the domain it was filed under.
+  if (kinShapeOf(read.word)) { const { name: _, ...fields } = tieRelation(of, to, read.word); return { actor: null, ...fields } as Partial<Element>; }
+  const said = (el as unknown as Record<string, unknown>).actor === of.id;
+  return { subtype: read.word, ...(said ? {} : { actor: of.id, characters: [to.id] }) } as Partial<Element>;
 }
 
 // ---- Whether it can be said ----

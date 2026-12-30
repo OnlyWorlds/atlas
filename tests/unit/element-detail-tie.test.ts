@@ -8,6 +8,7 @@ import { patchSlice } from '../../src/core/state';
 import { setActiveStore } from '../../src/core/active-store';
 import { defaultRegistry, type Element, type WorldRegistryEntry } from '../../src/core/types';
 import { mountElementDetail } from '../../src/middle/element-detail';
+import { persistFieldPatch } from '../../src/middle/element-detail-fields';
 import { resetShortPagesForTests } from '../../src/middle/element-detail-short';
 import { flushBeforeLeavingWorld } from '../../src/core/leave-flush';
 import { toastManager } from '../../src/ui/toast-manager';
@@ -429,6 +430,31 @@ describe('the tie\'s own page', () => {
     q<HTMLButtonElement>('[data-action="show-all-fields"]')!.click();
     expect(fields().slice(0, 2)).toEqual(['description', 'background']);
     expect(fields()).toEqual(expect.arrayContaining(['supertype', 'subtype', 'actor', 'characters']));
+  });
+});
+
+describe('put right on its own page', () => {
+  it('the title, renamed there, takes the word along in one write; the word takes the title', async () => {
+    await open();
+    typeIn('deckhand');
+    key('Enter');
+    await settle();
+    const id = (await relations())[0].id as string;
+    await go(id);
+    const update = vi.spyOn(store, 'updateElement');
+    q('[data-role="element-name"]')!.click();
+    await settle();
+    const title = q<HTMLInputElement>('.atlas-element-name-input')!;
+    title.value = 'Joren Oske, first mate of Marit Oske';
+    title.blur();
+    await settle();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect((await relations())[0]).toMatchObject({ name: 'Joren Oske, first mate of Marit Oske', subtype: 'first mate', supertype: 'Personal', actor: J, characters: [M] });
+    await persistFieldPatch((await store.getElement(id))!, 'subtype', 'captain');
+    expect(update).toHaveBeenCalledTimes(2);
+    expect((await relations())[0]).toMatchObject({ name: 'Joren Oske, captain of Marit Oske', subtype: 'captain' });
+    await go(J);
+    expect(rows()).toEqual(['is Marit Oske\'s captain | Open']);
   });
 });
 

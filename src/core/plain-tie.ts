@@ -20,7 +20,7 @@ import { arrivalInstantOf, compareArrivals } from './home-grid';
 import { linkIdsOf } from './link-ids';
 import { isRoomElement } from './parlor-room';
 import { proposedMarkOf } from './review-mark';
-import { isSentence, kinShapeOf, leadsOnItself, trueBothWays } from './tie-word';
+import { isSentence, kinShapeOf, leadsOnItself, needsOf, trueBothWays } from './tie-word';
 import { capitalise, nameOrUnnamed, ownName } from './type-words';
 import { incomingOf, linksOf } from './world-links';
 import { relationFieldsFor } from '../editor/field-schema';
@@ -146,6 +146,23 @@ function bestParts(all: readonly NameParts[], one: Element, two: Element): NameP
 function firstNamed(parts: NameParts, one: Element, two: Element): Element | null {
   const [ab, ba] = [Number(isNow(parts.of, one)) + Number(isNow(parts.to, two)), Number(isNow(parts.of, two)) + Number(isNow(parts.to, one))];
   return ab === ba ? null : ab > ba ? one : two;
+}
+
+/** The word a name in one of `tieName`'s forms holds between two people named as they are today, and of whom it says it; null for any other name. */
+export function wordBetween(name: string, one: Element, two: Element): { word: string; of: string } | null {
+  const line = oneLine(name);
+  const [x, y] = [one, two].map(el => oneLine(nameOrUnnamed(el)));
+  for (const [of, a, b] of [[one.id, x, y], [two.id, y, x]]) {
+    const starts = (s: string): boolean => line.toLowerCase().startsWith(s.toLowerCase());
+    if (starts(`${a} to ${b}: `)) { const word = line.slice(`${a} to ${b}: `.length); return isSentence(word) ? { word, of } : null; }
+    if (!starts(`${a}, `) || !line.toLowerCase().endsWith(` ${b}`.toLowerCase())) continue;
+    const lead = line.slice(a.length + 2, -(b.length + 1));
+    if (!leadsOnItself(lead)) continue;
+    // Its "of" is the name's own, unless the word can't do without one.
+    const bare = lead.replace(/ of$/i, '');
+    return bare.toLowerCase() === 'of' ? null : { word: needsOf(bare) ? lead : bare, of };
+  }
+  return null;
 }
 
 /**
