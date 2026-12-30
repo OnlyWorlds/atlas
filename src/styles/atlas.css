@@ -19511,9 +19511,13 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-doors-list.is-row { margin-bottom: 8px; }
 .is-row > .atlas-home-door { gap: 8px; min-height: 36px; padding: 6px 10px; }
 .is-row > .atlas-home-door > .material-symbols-outlined { font-size: 18px; }
-.is-row .atlas-home-door-title { font-size: 0.88rem; }
+.is-row .atlas-home-door-title { font-size: 0.88rem; white-space: nowrap; }
 .atlas-home-door[aria-expanded="true"] { border-color: var(--type-color); background: color-mix(in srgb, var(--type-color) 20%, var(--atlas-bg-panel)); }
-@container (max-width: 560px) { .atlas-home-doors-list:not(.is-row) { grid-template-columns: minmax(0, 1fr); } }
+/* In one column the row's three share the width by their names, so none is broken. */
+@container (max-width: 560px) {
+  .atlas-home-doors-list { grid-template-columns: minmax(0, 1fr); }
+  .atlas-home-doors-list.is-row { grid-template-columns: repeat(3, auto); }
+}
 @container (max-width: 300px) { .is-row > .atlas-home-door > .material-symbols-outlined { display: none; } }
 /* What a small world holds already, under the doors and their card. */
 .atlas-home-strand-first { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 12px 0 0; padding: 10px 16px; border: 1px solid var(--atlas-divider-strong); border-radius: 8px; }

@@ -182,12 +182,22 @@ describe('the start', () => {
   });
 
   it('the second click of a double one, landing on the row, chooses nothing', async () => {
+    let now = 5000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const click = (slot: string, detail: number) => q(`[data-strand-key="start:${slot}"]`)!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
     await open();
-    press('start:character');
-    q('[data-strand-key="start:opener"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    click('character', 1);
+    now += 200;
+    q('[data-strand-key="start:opener"]')!.focus();
+    click('opener', 2);
     expect(asked()).toBe('character');
-    q('[data-strand-key="start:opener"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    expect(document.activeElement).toBe(card().querySelector('[data-field="name"]'));
+    // Another button at once, and the same spot a moment later, are choices.
+    click('opener', 1);
     expect(asked()).toBe('opener');
+    now += 300;
+    click('location', 2);
+    expect(asked()).toBe('location');
   });
 
   it('Escape in a card that holds nothing closes it, its door with the focus; one that holds something is emptied first', async () => {

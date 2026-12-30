@@ -13,6 +13,10 @@ import { START_QUESTION, STARTS, type ThreeSlot } from '../core/strand-ties';
 import { act, type StrandPanelOptions } from './home-strand-acts';
 import { memory, openStart, type StrandContext } from './home-strand-model';
 
+/** How soon after a door was pressed a second click in the same spot is that press again. */
+const TWICE_MS = 400;
+let doorPressedAt = 0;
+
 /** The open start's card, as its button names it. */
 export const START_CARD_ID = 'atlas-home-start-card';
 
@@ -32,12 +36,15 @@ export function buildDoors(open: ThreeSlot | null, c: StrandContext, opts: Stran
   for (const s of STARTS) {
     const type = s.slot === 'opener' ? 'narrative' : s.slot;
     const b = act('', `start:${s.slot}`, (e?: Event) => {
-      // The second click of a double one lands on the row that took the doors' place: it is no other choice.
-      if (e instanceof MouseEvent && e.detail > 1) return;
+      // The second click of a double one lands on the row that took the doors' place: it is no other choice, and the
+      // caret goes back into the open card. A finger that comes to the same spot a moment later is one.
+      const twice = open !== null && e instanceof MouseEvent && e.detail > 1 && performance.now() - doorPressedAt < TWICE_MS;
+      const slot = twice ? open : s.slot;
+      if (!open) doorPressedAt = performance.now();
       memory.said = null;
       memory.ask = null;
-      openStart(c.worldId, s.slot);
-      memory.askFocus = { worldId: c.worldId, key: `card:${s.slot}:name` };
+      openStart(c.worldId, slot);
+      memory.askFocus = { worldId: c.worldId, key: `card:${slot}:name` };
       opts.redraw();
     }, 'atlas-home-door');
     b.style.setProperty('--type-color', ELEMENT_TYPE_COLORS[type]);

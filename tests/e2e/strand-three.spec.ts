@@ -240,7 +240,7 @@ for (const size of SIZES) {
     expect([row[0].x, row[0].y]).toEqual([was[0].x, was[0].y]);
     if (size.name === 'desk') expect(row.map(r => r.x)).toEqual(was.map(r => r.x));
     // Every name in the row whole.
-    expect(await page.locator('.is-row .atlas-home-door-title').evaluateAll(els => els.every(e => e.getClientRects().length === 1 && e.scrollWidth <= e.clientWidth + 1))).toBe(true);
+    expect(await page.locator('.is-row .atlas-home-door-title').evaluateAll(els => els.every(e => e.getBoundingClientRect().height < 24 && e.scrollWidth <= e.parentElement!.clientWidth + 1))).toBe(true);
     await openDoor(page, 'character');
     expect((await rects()).map(r => r.y)).toEqual(row.map(r => r.y));
   });
