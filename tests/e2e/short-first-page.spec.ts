@@ -48,11 +48,11 @@ async function worldOfThree(page: Page): Promise<string> {
 
 const heading = (page: Page) => page.locator('.atlas-middle [data-role="element-name"]');
 /** An element made as a person makes one: New in the sidebar, its name, its kind. */
-async function makeNew(page: Page, name: string): Promise<string> {
+async function makeNew(page: Page, name: string, type = 'character'): Promise<string> {
   await page.locator('.atlas-create-word').click();
   const modal = page.locator('[data-modal="create-element"]');
   await modal.locator('input[name="element-name"]').fill(name);
-  await modal.locator('[data-type="character"]').click();
+  await modal.locator(`[data-type="${type}"]`).click();
   await modal.locator('[data-action="create"]').click();
   await expect(modal).toHaveCount(0);
   await expect(heading(page)).toHaveText(name);
@@ -117,6 +117,24 @@ for (const tag of ['', ' @firefox']) {
     // Unticked, what the tick wrote is gone.
     await press(page, Q);
     await expect.poll(async () => (await file(page, joren)).location ?? null).toBeNull();
+  });
+
+  test(`a bell at the end of a wall: an Object says where it is and whose, a Phenomenon where it happens, each on disk${tag}`, async ({ page }) => {
+    await worldOfThree(page);
+    const bell = await makeNew(page, 'The bell', 'object');
+    await expect(page.locator('[data-role="belong"] legend')).toHaveText('How does The bell belong? Tick all that fit.');
+    await expect(page.locator('[data-role="belong"] label')).toHaveText(['was part of The night Joren left', 'is in Hallow Quay now', 'belongs to Marit Oske']);
+    await press(page, Q);
+    await expect.poll(async () => (await file(page, bell)).location).toBe(Q);
+    await press(page, M);
+    await expect.poll(async () => (await file(page, M)).objects).toEqual([bell]);
+    const tide = await makeNew(page, 'The high tide', 'phenomenon');
+    await press(page, Q);
+    await expect.poll(async () => (await file(page, tide)).environments).toEqual([Q]);
+    await expect(tick(page, Q)).toBeChecked();
+    await press(page, Q);
+    await expect.poll(async () => (await file(page, tide)).environments ?? []).toEqual([]);
+    if (process.env.LOOK) await page.screenshot({ path: process.env.LOOK });
   });
 
   test(`typed, then another element pressed in the sidebar: the text is on disk${tag}`, async ({ page }) => {

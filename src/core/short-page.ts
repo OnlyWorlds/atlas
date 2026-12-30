@@ -4,8 +4,9 @@
  * draws them (`middle/element-detail-short.ts`) and the guide asks them, so an offer of a Location is not
  * made twice.
  *
- * The lines are a strand of three's own (`core/strand-ties.ts`): the same fields, words and promise. A new
- * line is a row in `BELONG`, and its words in `belongWords`.
+ * Between a Character, a Location, a story and an Event the lines are a strand of three's own
+ * (`core/strand-ties.ts`): the same fields, words and promise, a row each in `BELONG`. An Object, a Creature and a
+ * Phenomenon (1.158.0) belong by the rows of `THINGS`, which say their field and their words themselves.
  */
 import type { Element, WorldRegistryEntry, WorldsRegistry } from './types';
 import { isCustomEditableField, isPopulatedCustomValue } from './constants';
@@ -19,7 +20,7 @@ import { playKindOf, playNarrativeIds } from './records';
 import { plainTiesOf } from './plain-tie';
 import { offerable } from './strand';
 import { countedElements } from './strand-journey';
-import { belongQuestion, nameIn, tieGroup, tieViews, tieWords, type ThreeIds, type ThreeNames, type ThreeSlot, type TieKey, type TieView } from './strand-ties';
+import { belongQuestion, nameIn, tieGroup, tieViews, tieWords, type ThreeIds, type ThreeNames, type ThingKey, type ThreeSlot, type PageTie, type TieKey } from './strand-ties';
 import { entryIsViewOnly } from './view-only';
 import { isKnownOf } from '../sync/known-of';
 import { sectionsFor } from '../editor/field-schema';
@@ -80,10 +81,12 @@ export function splitSections<S extends { fields: ReadonlyArray<{ name: string }
 
 // ---- How it belongs ----
 
-export type BelongKind = 'character' | 'location' | 'event' | 'story';
+type StrandKind = 'character' | 'location' | 'event' | 'story';
+type ThingKind = 'object' | 'creature' | 'phenomenon';
+export type BelongKind = StrandKind | ThingKind;
 
 /** One line a page of `page` offers for an element of `holds`: the tie it writes, by its key. */
-interface BelongRow { page: BelongKind; holds: BelongKind; tie: TieKey }
+interface BelongRow { page: StrandKind; holds: StrandKind; tie: TieKey }
 
 const BELONG: readonly BelongRow[] = [
   { page: 'character', holds: 'event', tie: 'involved' },
@@ -98,14 +101,36 @@ const BELONG: readonly BelongRow[] = [
   { page: 'story', holds: 'location', tie: 'placed' },
 ];
 
-const SLOT: Record<BelongKind, ThreeSlot> = { character: 'character', location: 'location', event: 'opener', story: 'opener' };
+/**
+ * How a thing belongs to one of the four: the field, on the thing itself or on the other, and the words on either's
+ * page (`x`: the other's name inside a sentence; `t`: the thing's, at its start). Only what fits anything of the kind:
+ * no maker, no cause, no wielder.
+ */
+interface ThingRow { thing: ThingKind; other: StrandKind; tie: ThingKey; on: 'thing' | 'other'; field: string; single?: true; mine: (x: string) => string; theirs: (t: string) => string }
+const at = (thing: ThingKind): ThingRow => ({ thing, other: 'location', tie: 'at', on: 'thing', field: 'location', single: true, mine: x => `is in ${x} now`, theirs: t => `${t} is here now` });
+const there = (thing: ThingKind, field: string): ThingRow => ({ thing, other: 'event', tie: 'there', on: 'other', field, mine: x => `was part of ${x}`, theirs: t => `${t} was part of it` });
+const plays = (thing: ThingKind, field: string): ThingRow => ({ thing, other: 'story', tie: 'plays', on: 'other', field, mine: x => `plays a part in ${x}`, theirs: t => `${t} plays a part` });
+const THINGS: readonly ThingRow[] = [
+  at('object'), at('creature'),
+  { thing: 'phenomenon', other: 'location', tie: 'happens', on: 'thing', field: 'environments', mine: x => `happens in ${x}`, theirs: t => `${t} happens here` },
+  { thing: 'object', other: 'character', tie: 'has', on: 'other', field: 'objects', mine: x => `belongs to ${x}`, theirs: t => `has ${t}` },
+  there('object', 'objects'), there('creature', 'creatures'), there('phenomenon', 'phenomena'),
+  plays('object', 'objects'), plays('creature', 'creatures'), plays('phenomenon', 'phenomena'),
+];
+const isThing = (k: BelongKind | null): k is ThingKind => k === 'object' || k === 'creature' || k === 'phenomenon';
+const thingRow = (l: BelongLine): ThingRow | undefined => THINGS.find(r => r.tie === l.tie && (r.thing === l.page ? r.other === l.holds : r.thing === l.holds && r.other === l.page));
+
+const SLOT: Record<StrandKind, ThreeSlot> = { character: 'character', location: 'location', event: 'opener', story: 'opener' };
 
 /** What an element is for these lines; null for one no line is about (a knowledge entry, a page, what a game recorded). */
 export function belongKind(el: Element, played: ReadonlySet<string>): BelongKind | null {
   if (!offerable(el, el.type)) return null;
   switch (el.type) {
     case 'character':
-    case 'location': return el.type;
+    case 'location':
+    case 'object':
+    case 'creature':
+    case 'phenomenon': return el.type;
     case 'event': return playKindOf(el) === null ? 'event' : null;
     case 'narrative': return isStoryNarrative(el) && !played.has(el.id) ? 'story' : null;
     default: return null;
@@ -113,18 +138,30 @@ export function belongKind(el: Element, played: ReadonlySet<string>): BelongKind
 }
 
 /** One line: which tie, between the page's element and which other. */
-export interface BelongLine { page: BelongKind; holds: BelongKind; tie: TieKey; otherId: string }
+export interface BelongLine { page: BelongKind; holds: BelongKind; tie: TieKey | ThingKey; otherId: string }
 
 /** A line's own name on its page. */
 export const belongKey = (l: BelongLine): string => `${l.tie}:${l.otherId}`;
 
-const idsOf = (l: BelongLine, id: string): ThreeIds => ({ [SLOT[l.page]]: id, [SLOT[l.holds]]: l.otherId });
+/** A thing takes the Character's part in a promise: it is what is somewhere now. */
+const slotOf = (k: BelongKind): ThreeSlot => (isThing(k) ? 'character' : SLOT[k]);
+const idsOf = (l: BelongLine, id: string): ThreeIds => ({ [slotOf(l.page)]: id, [slotOf(l.holds)]: l.otherId });
 
 /** What the world holds for a line now; null once either element is gone. */
-export function belongView(l: BelongLine, id: string, byId: ReadonlyMap<string, Element>): TieView | null {
+export function belongView(l: BelongLine, id: string, byId: ReadonlyMap<string, Element>): PageTie | null {
   if (!byId.has(id) || !byId.has(l.otherId)) return null;
+  const thing = thingRow(l);
+  if (thing) {
+    const [thingId, otherId] = isThing(l.page) ? [id, l.otherId] : [l.otherId, id];
+    const [onId, toId] = thing.on === 'thing' ? [thingId, otherId] : [otherId, thingId];
+    const stored = (byId.get(onId) as unknown as Record<string, unknown>)[thing.field];
+    const raw = stored === undefined || stored === '' ? null : stored;
+    const single = thing.single === true;
+    const now = single ? raw === toId : Array.isArray(raw) && raw.includes(toId);
+    return { key: thing.tie, field: thing.field, single, on: 'character', to: 'location', onId, toId, now, raw, start: now };
+  }
   const story = l.page === 'story' || l.holds === 'story';
-  return tieViews(SLOT[l.page], idsOf(l, id), story ? 'narrative' : 'event', byId).find(v => v.key === l.tie) ?? null;
+  return tieViews(slotOf(l.page), idsOf(l, id), story ? 'narrative' : 'event', byId).find(v => v.key === l.tie) ?? null;
 }
 
 /** Does a stored link name this element, in any shape a tool writes one (an id, `{id, name}`, a list of either)? */
@@ -142,13 +179,13 @@ function saidAlready(l: BelongLine, id: string, byId: ReadonlyMap<string, Elemen
   if (!v) return true;
   if (v.single && isFilled(v.raw)) return true;
   const story = l.holds === 'story' || l.page === 'story' ? byId.get(v.onId ?? '') as Record<string, unknown> | undefined : undefined;
-  if (story && tieGroup(l.tie) === 'do') return STORY_WORDS.some(f => linksTo(story[f], v.toId));
+  if (story && !thingRow(l) && tieGroup(l.tie as TieKey) === 'do') return STORY_WORDS.some(f => linksTo(story[f], v.toId));
   return linksTo(v.raw, v.toId);
 }
 
 /**
- * The lines an element's page offers as it opens: the elements touched last first, none that is true already
- * and none this person may not write. None at all in a larger world, where they would be a lottery.
+ * The lines an element's page offers as it opens: the elements touched last first, a Character, a Location, a story or
+ * an Event before any thing; none that is true already and none this person may not write. None at all in a larger world, where they would be a lottery.
  */
 export function belongLines(el: Element, all: readonly Element[], entry: WorldRegistryEntry | undefined, kept: (id: string) => boolean): BelongLine[] {
   const counted = countedElements(all, kept);
@@ -161,22 +198,28 @@ export function belongLines(el: Element, all: readonly Element[], entry: WorldRe
     const on = byId.get(belongView(l, el.id, byId)?.onId ?? '');
     return !!on && mayChange(entry, on);
   };
-  return counted.filter(e => e.id !== el.id).sort(newestEditFirst).flatMap(other => {
-    const holds = belongKind(other, played);
-    return BELONG.filter(r => r.page === page && r.holds === holds)
-      .map((r): BelongLine => ({ ...r, otherId: other.id }))
+  const others = counted.filter(e => e.id !== el.id).sort(newestEditFirst).map(other => ({ other, holds: belongKind(other, played) }));
+  return [...others.filter(o => !isThing(o.holds)), ...others.filter(o => isThing(o.holds))].flatMap(({ other, holds }) => {
+    if (!holds) return [];
+    const ties = isThing(page) || isThing(holds)
+      ? THINGS.filter(r => (r.thing === page && r.other === holds) || (r.thing === holds && r.other === page)).map(r => r.tie)
+      : BELONG.filter(r => r.page === page && r.holds === holds).map(r => r.tie);
+    return ties
+      .map((tie): BelongLine => ({ page, holds, tie, otherId: other.id }))
       .filter(l => writable(l) && !saidAlready(l, el.id, byId))
       .slice(0, MOST_FOR_ONE);
   }).slice(0, MOST_LINES);
 }
 
-/** The names a line's words and its promise need. */
-export function belongNames(l: BelongLine, id: string, byId: ReadonlyMap<string, Element>): ThreeNames {
+/** The names a line's words and its promise need: by the slots of a strand, and the other's own. */
+export type BelongNames = ThreeNames & { other?: { start: string; mid: string } };
+export function belongNames(l: BelongLine, id: string, byId: ReadonlyMap<string, Element>): BelongNames {
   const said = (x: string): { start: string; mid: string } | undefined => {
     const el = byId.get(x);
     return el && { start: nameIn(el, true), mid: nameIn(el) };
   };
-  return { [SLOT[l.page]]: said(id), [SLOT[l.holds]]: said(l.otherId) };
+  // A Character beside a thing: only the promise reads these by their slots, and it is never about the two of them.
+  return { [slotOf(l.holds)]: said(l.otherId), [slotOf(l.page)]: said(id), other: said(l.otherId) };
 }
 
 /** "How does Joren Oske belong? Tick all that fit." */
@@ -186,17 +229,19 @@ export const belongTitle = (el: Element): string => belongQuestion(nameIn(el));
 export const belongAsk = (el: Element): string => `How does ${nameIn(el)} belong?`;
 
 /** A line's words on its page: the page's own element is the one spoken of, so a Character's page leaves its name out. */
-export function belongWords(l: BelongLine, n: ThreeNames): string {
+export function belongWords(l: BelongLine, n: BelongNames): string {
+  const thing = thingRow(l);
+  if (thing) return l.page === thing.thing ? thing.mine(n.other!.mid) : l.page === 'character' ? thing.theirs(n.other!.mid) : thing.theirs(n.other!.start);
   // A strand's box stands in its strand, which names the story; this page has to name it.
   if (l.page === 'character' && l.tie === 'involved') return `was involved in ${n.opener!.mid}`;
   if (l.page === 'character' && l.tie === 'part') return `plays a part in ${n.opener!.mid}`;
-  return tieWords(l.tie, SLOT[l.page], n);
+  return tieWords(l.tie as TieKey, slotOf(l.page), n);
 }
 
 /** The same as a sentence of its own, for a write that did not land. */
-export function belongSentence(l: BelongLine, n: ThreeNames): string {
+export function belongSentence(l: BelongLine, n: BelongNames): string {
   const words = belongWords(l, n);
-  if (l.page === 'character') return `${n.character!.start} ${words}.`;
+  if (l.page === 'character' || isThing(l.page)) return `${n.character!.start} ${words}.`;
   return l.tie === 'placed' && l.page !== 'location' ? `${n.opener!.start} ${words}.` : `${words}.`;
 }
 
