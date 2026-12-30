@@ -43,7 +43,7 @@ export function secondStands(c: StrandContext): boolean {
   return others(c) !== null || d.made !== null || `${d.name}${d.text}${d.word}`.trim() !== '';
 }
 
-/** The foot of the Character's box: the others, and the press that begins one more; null where none is offered. */
+/** The foot of the Character's box: the others, and the press that begins one more; null where there is nothing to show. */
 export function buildSecondFoot(c: StrandContext, opts: StrandPanelOptions): HTMLElement | null {
   const me = boxed(c);
   const people = others(c);
@@ -64,8 +64,8 @@ export function buildSecondFoot(c: StrandContext, opts: StrandPanelOptions): HTM
       const name = document.createElement('button');
       name.type = 'button';
       name.className = 'atlas-btn-link atlas-home-strand-person';
-      name.setAttribute('role', 'link');
       name.setAttribute('data-strand-key', `second:open:${l.id}`);
+      name.setAttribute('role', 'link');
       name.textContent = l.name;
       name.addEventListener('click', () => openElementTarget(el, worldId));
       const words = document.createElement('span');
@@ -94,7 +94,8 @@ export function buildSecondFoot(c: StrandContext, opts: StrandPanelOptions): HTM
     add.insertAdjacentHTML('afterbegin', '<span class="material-symbols-outlined" aria-hidden="true">add</span>');
     foot.appendChild(add);
   }
-  return foot;
+  // Nobody else yet, and the card open for the first of them.
+  return foot.hasChildNodes() ? foot : null;
 }
 
 /** The card, drawn under the box while it stands (`secondStands`). */

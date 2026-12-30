@@ -73,9 +73,10 @@ describe('nothing is made', () => {
   it('for a word of somebody who is gone, in a world that is view-only, or another one open', async () => {
     expect(await press({ word: 'brother', other: P })).toEqual({ result: 'not', words: 'the other Character is not in this world any more.' });
     await open({ state: 'api-linked', api: { read_only: true } } as never);
-    expect((await press()).result).toBe('not');
+    const shut = { result: 'not', words: 'nothing can be added to this world now.' };
+    expect(await press()).toEqual(shut);
     await open();
-    expect((await press({ worldId: 'another' })).result).toBe('not');
+    expect(await press({ worldId: 'another' })).toEqual(shut);
     expect(await of('character')).toHaveLength(1);
   });
   it('when the folder fails, said as a problem', async () => {

@@ -310,6 +310,52 @@ for (const tag of ['', ' @firefox']) {
   });
 }
 
+const second = (page: Page) => page.locator('[data-role="strand-card"][data-mode="second"]');
+const people = (page: Page) => panel(page).locator('[data-role="strand-people"] li');
+const another = (page: Page) => panel(page).getByRole('button', { name: 'Add another Character' });
+
+for (const tag of ['', ' @firefox']) {
+  test(`a second Character from the first one's box, by the keyboard, and the card asked for comes back${tag}`, async ({ page }) => {
+    const wid = await setupWorld(page);
+    await put(page, 'character', C, 'Odile Marsh');
+    await setMark(page, { character: C });
+    await openFresh(page, wid);
+    await field(page, 'name').fill('The salt winter');
+    await another(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(card(page)).toHaveCount(0);
+    await expect(second(page).locator('[data-field="name"]')).toBeFocused();
+    await page.keyboard.type('Bram Tolley');
+    // The world read again under somebody typing takes neither the text nor the focus, nor where in it they are.
+    for (let i = 0; i < ' Tolley'.length; i++) await page.keyboard.press('ArrowLeft');
+    await put(page, 'location', L, 'Hallow Quay');
+    await page.waitForTimeout(300);
+    await page.keyboard.type(' the younger');
+    await page.keyboard.press('Tab');
+    await expect(second(page).locator('.atlas-tie-word')).toBeFocused();
+    await page.keyboard.type("late husband's brother");
+    await page.keyboard.press('Escape');
+    await expect(another(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(second(page).locator('[data-field="name"]')).toHaveValue('Bram the younger Tolley');
+    await second(page).locator('.atlas-tie-word').focus();
+    await page.keyboard.press('Enter');
+    await expect(second(page)).toHaveCount(0);
+    await expect(people(page)).toHaveText(["Bram the younger Tolley is Odile Marsh's late husband's brother"]);
+    await expect(people(page).getByRole('link')).toBeFocused();
+    await expect(field(page, 'name')).toHaveValue('The salt winter');
+    // One of each in the folder, and the strand's mark as it was.
+    const bram = await idByName(page, 'Bram the younger Tolley');
+    expect(await markOnDisk(page)).toEqual({ character: C });
+    const all = await page.evaluate(async () => (await (window as any).__atlasTestApi.getActiveStore().listElements()).filter((e: any) => e.type !== 'location')
+      .map((e: any) => [e.type, e.subtype ?? null, e.actor ?? null, e.characters ?? null]));
+    expect(all.filter((e: unknown[]) => e[0] === 'character')).toHaveLength(2);
+    expect(all.filter((e: unknown[]) => e[0] === 'relation')).toEqual([['relation', "late husband's brother", bram, [C]]]);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.atlas-middle [data-role="element-name"]')).toHaveText('Bram the younger Tolley');
+  });
+}
+
 test('a pick writes nothing before Use, and a Location somebody has is taken only after it was said', async ({ page }) => {
   const wid = await setupWorld(page);
   await put(page, 'narrative', S, 'The salt winter', { protagonist: C });
@@ -450,6 +496,28 @@ test.describe('on a phone', () => {
     expect(await sideways(page)).toBeLessThanOrEqual(0);
     const left = await panel(page).locator('.atlas-home-strand-cell').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().left)));
     expect(new Set(left).size).toBe(1);
+  });
+
+  test('a second Character by thumb: the card in the one column, and each name pressed by its whole line', async ({ page }) => {
+    const wid = await setupWorld(page);
+    await put(page, 'character', C, 'Odile Marsh');
+    await put(page, 'character', '0192a000-0000-7000-8000-000000a00032', LONG);
+    await setMark(page, { character: C });
+    await openFresh(page, wid);
+    await another(page).tap();
+    await expect(second(page).locator('.atlas-tie-list')).toBeVisible();
+    await second(page).locator('[data-field="name"]').fill('Bram');
+    await second(page).locator('.atlas-tie-word').fill('the one who still has the key to the boathouse, and says so');
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
+    for (const at of await second(page).locator('button, input, select, textarea').all()) expect((await at.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await second(page).locator('[data-act="second-make"]').tap();
+    await expect(people(page)).toHaveCount(2);
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
+    for (const line of await people(page).all()) expect((await line.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // A finger on the far end of the line, off the name.
+    const b = (await people(page).first().boundingBox())!;
+    await page.touchscreen.tap(b.x + b.width - 6, b.y + b.height - 6);
+    await expect(page.locator('.atlas-middle [data-role="element-name"]')).toHaveText('Bram');
   });
 });
 

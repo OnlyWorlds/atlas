@@ -131,7 +131,8 @@ describe('the card', () => {
     expect(title()).toBe('Create another Character.');
     expect(card()!.querySelector('.atlas-tie-line')!.textContent).toBe('is Odile Marsh\'s');
     expect(focused()).toBe('second:name');
-    expect([asked(), begin()]).toEqual([null, null]);
+    // Nobody else to list and the press put away: the box is as it was without either.
+    expect([asked(), begin(), q('[data-role="strand-people"]')]).toEqual([null, null, null]);
     press('second:cancel');
     expect([asked(), card()]).toEqual(['opener', null]);
     expect(focused()).toBe('second:begin');
