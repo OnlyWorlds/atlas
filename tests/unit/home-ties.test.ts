@@ -41,7 +41,7 @@ describe('the grid', () => {
     expect(input.linkedTo(ID(2))).toEqual([ID(1)]);
     expect(input.names.isLoose(ID(1))).toBe(false);
     expect(input.names.isLoose(ID(3))).toBe(true);
-    expect(input.ties).toEqual([{ a: ID(1), b: ID(2), to: ID(2), words: 'brother of · debtor of' }]);
+    expect(input.ties).toEqual([{ a: ID(1), b: ID(2), to: ID(2), words: 'brother of · debtor of', whole: 'Joren Oske, brother of Marit Oske\nJoren Oske, debtor of Marit Oske' }]);
   });
 
   it('a link of the two\'s own is the line; four words and more are counted', () => {
@@ -50,6 +50,16 @@ describe('the grid', () => {
     const input = gridInput(all, all)!;
     expect(input.grid(4).links).toHaveLength(1);
     expect(input.ties[0].words).toBe('a of · b of · c of · +1');
+  });
+
+  it('a long word is cut as the Web cuts it, the whole of it in the title', () => {
+    const word = 'W'.repeat(60);
+    const input = read(tie(10, word));
+    expect(input.ties[0]).toMatchObject({ words: `${'W'.repeat(23)}… of`, whole: `Joren Oske, ${word} of Marit Oske` });
+    const host = document.createElement('div');
+    const geo = geometryFor(600);
+    drawGrid(host, input.grid(geo.perLine), geo, input.names, null, input.ties);
+    expect(host.querySelector<HTMLElement>('.atlas-home-grid-tie')!.title).toContain(word);
   });
 
   it('any other Relation is a square, and so is one with an end the grid leaves out', () => {

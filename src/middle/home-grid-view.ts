@@ -71,7 +71,10 @@ export interface PlusSquare {
 export interface GridTie {
   a: string;
   b: string;
+  /** As the Web draws them, a long one cut. */
   words: string;
+  /** Each said whole, a line each. */
+  whole: string;
   /** Whom the line's arrow head stands by, for a word that goes one way. */
   to: string | null;
 }
@@ -162,6 +165,7 @@ export function drawGrid(host: HTMLElement, grid: Grid, g: GridGeometry, names: 
     word.className = 'atlas-home-grid-tie';
     word.dataset.tieEnds = `${t.a} ${t.b}`;
     word.textContent = t.words;
+    word.title = t.whole;
     word.hidden = true;
     // Between the two; on their line once it is shown (`home-grid-ties.ts`).
     word.style.left = `${(centreX(a.pos, a.depth) + centreX(b.pos, b.depth)) / 2}px`;
