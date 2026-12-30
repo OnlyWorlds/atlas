@@ -27,6 +27,7 @@ import { buildMapTree, filterTreeByName, siblingGroupOf, type MapTreeNode, type 
 import { clearCameraState } from '../../core/map-camera-persist';
 import { escapeText, installRowKeydownActivation, pressOncePerKey } from '../../core/dom-utils';
 import { renderGate, keepingFocus, keepingFocusOn } from '../../ui/render-gate';
+import { holdRows } from '../../ui/held-rows';
 import { focusArrival } from '../../ui/focus-arrival';
 import { showRightPane } from '../../layout/narrow-layout';
 import { capitalise, nameOrUnnamed, ownName, quotedName, theUnnamed, typeName } from '../../core/type-words';
@@ -258,6 +259,9 @@ export function mountMapIndexTab(target: HTMLElement, toasts: ToastManager): () 
   // collapsed maps live outside the store).
   const gate = renderGate();
   let rerenderSeq = 0;
+  // Nor under a press or a drag that began on it, whatever moved.
+  const rows = holdRows(root, () => render());
+  let drawnWorld: string | null = null;
 
   // The search keeps its focus and caret through every redraw, a data tick's included.
   // So does a row's control (a fold, the row, its location, its delete): a press redraws the tree.
@@ -270,6 +274,8 @@ export function mountMapIndexTab(target: HTMLElement, toasts: ToastManager): () 
     // A view-only world gets no New map, no drag reorder and no delete
     // (conv. 149); keyed in the gate so a key change redraws.
     const viewOnly = worldIsViewOnly();
+    if (drawnWorld !== null && drawnWorld === state.active?.worldId && rows.held()) return;
+    drawnWorld = state.active?.worldId ?? null;
     if (!gate.changed([state.active, state.data, state.ui, searchTerm, rerenderSeq, viewOnly])) return;
     if (!state.active) {
       root.innerHTML = `<div class="atlas-pane-empty">No world open. Pick one from the sidebar.</div>`;
@@ -417,7 +423,7 @@ export function mountMapIndexTab(target: HTMLElement, toasts: ToastManager): () 
 
   const unsubState = subscribe(render);
   render();
-  return unsubState;
+  return () => { unsubState(); rows.stop(); };
 }
 
 /** The maps a fold folds, mid-sentence: "the 3 maps under Sikelia", "the map under the unnamed map". */

@@ -3,6 +3,9 @@
  * a moment, how it belongs to what is there (one tick a line, the name in the line as it is typed), the
  * text, the date where the kind has one (never on a world's first card), Create, "Or pick one from your world" and "Skip for now".
  *
+ *   The opener's asks, in a small world, who else was in it: a tick for each other Character (`core/opener-card.ts`).
+ *   Over its Name stand one or two stories or Events the world holds already, by name: a press is the pick its foot has.
+ *
  *   A pick writes nothing: the card then shows the picked name, its own lines, "Use <name>" and Cancel, which
  *   gives the card back as it was typed. The same card, opened by a box's Use another, puts another element
  *   in a slot that is filled. A single link that holds something else, an element another takes the place
@@ -21,8 +24,11 @@ import { offerable, storedMark, strandBegun } from '../core/strand';
 import { badWhenWords, parseWhen, whenOf } from '../core/strand-journey';
 import {
   isTicked, KIND_CHOICES, KIND_HELP, KIND_QUESTION, markPromises, pickedTitle, THREE_TEXT, threeNameIn, threeQuestion, threeSlot, threeType,
-  tieChanges, tieGroup, tieLine, tieQuestion, TIE_UNDER, type OpenerKind, type ThreeNames, type ThreeSlot, type TieView,
+  tieChanges, tieGroup, tieLine, tieQuestion, TIE_UNDER, nameIn, type OpenerKind, type ThreeNames, type ThreeSlot, type TieTicks, type TieView,
 } from '../core/strand-ties';
+import {
+  haveOne, HAVE_QUESTION, rolesIn, roleWords, ticksOn, touchLine, touchWho, WHO_QUESTION, whoChanges, whoElse, whoOn, whoShown, whoTicked, type OwnedTicks, type WhoElse, type WhoTick, type WhoTicks,
+} from '../core/opener-card';
 import { nextFor } from '../ui/strand-three-write';
 import { act, holdActs, openPickList, type StrandPanelOptions } from './home-strand-acts';
 import { field, holdWhileFocused, textInput, valuesIn, whenField } from './home-strand-card';
@@ -92,6 +98,51 @@ export function tieTicks(
   return { groups, reword };
 }
 
+/** One or two the world has already, each a press that picks it. It stays while a name is typed, so the Name never moves. */
+function haveGroup(els: readonly Element[], pick: (id: string) => void): HTMLElement {
+  const group = document.createElement('div');
+  group.className = 'atlas-home-strand-have';
+  group.setAttribute('role', 'group');
+  group.setAttribute('data-role', 'strand-have');
+  const p = document.createElement('p');
+  p.id = `atlas-strand-have-${++groupSeq}`;
+  p.textContent = HAVE_QUESTION;
+  group.setAttribute('aria-labelledby', p.id);
+  group.append(p, ...els.map(el => act(nameIn(el, true), `card:opener:have-${el.id}`, () => pick(el.id))));
+  return group;
+}
+
+/** Who else was in the opener, a tick each, and in words whoever its story has another word for. */
+function whoGroup(w: WhoElse, kind: OpenerKind, touched: WhoTicks, change: (t: WhoTick, shown: boolean) => void, worldId: string, again: (key: string) => void): HTMLElement {
+  const { set, legend } = wayGroup();
+  set.setAttribute('data-role', 'strand-who');
+  legend.textContent = WHO_QUESTION;
+  const shown = whoShown(w, touched, memory.whoAll === worldId);
+  for (const t of shown) {
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = whoTicked(t, touched);
+    box.setAttribute('data-who', t.el.id);
+    box.setAttribute('data-strand-key', `card:opener:who-${t.el.id}`);
+    box.addEventListener('change', () => change(t, !box.checked));
+    const { row, words } = wayRow(box);
+    words.textContent = t.leads ? `${nameIn(t.el, true)} was in it.` : nameIn(t.el, true);
+    set.appendChild(row);
+  }
+  const next = w.ticks.find(t => !shown.includes(t));
+  if (next) set.appendChild(act(`+${w.ticks.length - shown.length} more`, 'card:opener:who-more', () => {
+    memory.whoAll = worldId;
+    again(`card:opener:who-${next.el.id}`);
+  }, 'atlas-btn-link atlas-home-strand-quiet'));
+  for (const s of w.said) {
+    const p = document.createElement('p');
+    p.className = 'atlas-home-strand-way-help';
+    p.textContent = `${nameIn(s.el, true)} ${roleWords(s.roles, kind)}.`;
+    set.appendChild(p);
+  }
+  return set;
+}
+
 /** The card for `slot`: `another` when it holds an element already. */
 export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot | null, opts: StrandPanelOptions, level: 2 | 3 | 4): HTMLElement {
   const worldId = c.worldId;
@@ -129,6 +180,8 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     : picked ? pickedTitle(type) : threeQuestion(slot, c.strand, top);
   form.appendChild(h);
   const letGo = holdWhileFocused(form, worldId);
+  // A press here redraws the card and moves the focus, often onto what submits it: an Enter still held is no press of that.
+  form.addEventListener('keydown', e => { if (e.key === 'Enter' && e.repeat && !(e.target instanceof HTMLTextAreaElement)) e.preventDefault(); });
   /** The card drawn again with the focus on `key`, its own hold let go first. */
   const again = (key: string): void => {
     letGo();
@@ -142,11 +195,32 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     return typed ? { start: typed, mid: typed } : null;
   };
   const views = cardViews(c, slot, picked?.id ?? null, kind);
-  const touched = (): ReturnType<typeof threeDraftOf>['ticks'] => (picked ? threeDraftOf(worldId, slot).pickTicks : threeDraftOf(worldId, slot).ticks);
+  // The ticks of this side of the card, the card's own or the pick's: read anew at each press.
+  const mine = (): { ticks: OwnedTicks; who: WhoTicks } => {
+    const d = threeDraftOf(worldId, slot);
+    return picked ? { ticks: d.pickTicks, who: d.pickWho } : { ticks: d.ticks, who: d.who };
+  };
+  const keepMine = (t: ReturnType<typeof mine>): void => keepThreeDraft(worldId, slot, picked ? { pickTicks: t.ticks, pickWho: t.who } : t);
+  const touched = (): TieTicks => ticksOn(views, slot, mine().ticks, mine().who);
+  const me = slot === 'opener' ? c.byId.get(c.strand.character?.id ?? '') : undefined;
+  /** Another leads the picked story: whether this press puts them out of that place changes what is asked of them. */
+  const otherLeads = !!picked && !!me && c.all.some(e => e.type === 'character' && e.id !== me.id && rolesIn(picked, e.id).includes('protagonist'));
   const ties = tieTicks(views, v => isTicked(v, touched()), v => `card:${slot}:tie-${v.key}`, namesWith(c, slot, own()), (v, on) => {
-    const next = { ...touched(), [v.key]: on };
-    keepThreeDraft(worldId, slot, picked ? { pickTicks: next } : { ticks: next });
+    keepMine(touchLine(v, on, views, slot, mine().ticks, mine().who));
+    if (v.key === 'lead' && otherLeads) again(`card:${slot}:tie-lead`);
   });
+  const whoTouched = (): WhoTicks => whoOn(mine().ticks, mine().who);
+  const lead = views.find(v => v.key === 'lead');
+  const who = slot !== 'opener' ? null : whoElse({
+    me, picked, kind, all: c.all, entry: c.entry, kept: c.kept,
+    stays: Object.keys(whoTouched()).some(id => id !== me?.id), leadGoes: !!lead && !lead.now && isTicked(lead, touched()),
+  });
+  // What they did in it, then who else was: both of people, before how a Location belongs.
+  const groups = [...ties.groups];
+  if (who) {
+    const after = groups.findIndex(g => g.getAttribute('data-ties') === 'do') + 1;
+    groups.splice(after, 0, whoGroup(who, kind, whoTouched(), (t, shown) => keepMine(touchWho(t.el.id, shown, t.start, mine().ticks, mine().who)), worldId, again));
+  }
 
   const note = document.createElement('p');
   note.className = 'atlas-home-strand-card-note';
@@ -159,7 +233,8 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   /** Create or Use: the promise where something would be replaced, else the write. */
   const press = (values: ReturnType<typeof valuesIn> | null): void => {
     const names = namesWith(c, slot, own());
-    const changes = tieChanges(views, touched());
+    const changes = [...tieChanges(views, touched()), ...whoChanges(who, whoTouched())];
+    const whoNames = who && new Map(who.ticks.map(t => [t.el.id, { start: nameIn(t.el, true), mid: nameIn(t.el) }]));
     const word = picked ? `Use ${inText(own()!.mid)}` : 'Create';
     const back = picked ? `card:${slot}:use` : `card:${slot}:name`;
     const lines = [
@@ -171,7 +246,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
       slot, where: 'card', lines, press: word, back,
       go: (now, nowOpts) => void runThree(
         { make: picked ? undefined : { type, values: values! }, pick: picked?.id, changes, next: nextFor(slot, type) },
-        { slot, card: true, names, then: held ? `${type}:open` : `next:${slot}`, back }, now, nowOpts,
+        { slot, card: true, names, who: whoNames ?? undefined, then: held ? `${type}:open` : `next:${slot}`, back }, now, nowOpts,
       ),
     }, c, opts);
   };
@@ -181,7 +256,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     p.className = 'atlas-home-strand-picked';
     p.setAttribute('data-role', 'strand-picked');
     p.textContent = own()!.start;
-    form.append(p, ...ties.groups, note);
+    form.append(p, ...groups, note);
     if (ask) form.appendChild(askRow(ask, c, opts));
     else {
       const use = document.createElement('button');
@@ -191,7 +266,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
       use.setAttribute('data-strand-key', `card:${slot}:use`);
       use.textContent = `Use ${inText(own()!.mid)}`;
       acts.append(use, act('Cancel', `card:${slot}:unpick`, () => {
-        keepThreeDraft(worldId, slot, { pick: null, pickTicks: {} });
+        keepThreeDraft(worldId, slot, { pick: null, pickTicks: {}, pickWho: {} });
         again(`card:${slot}:name`);
       }));
       form.appendChild(acts);
@@ -205,7 +280,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
       if (e.key !== 'Escape' || escapeOwned(e) || ask) return;
       e.preventDefault();
       markEscapeOwned(e);
-      keepThreeDraft(worldId, slot, { pick: null, pickTicks: {} });
+      keepThreeDraft(worldId, slot, { pick: null, pickTicks: {}, pickWho: {} });
       again(`card:${slot}:name`);
     });
     if (flying(worldId) || ask) holdCard(form, !!ask);
@@ -217,6 +292,12 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   name.required = true;
   name.setAttribute('aria-required', 'true');
   name.addEventListener('input', () => { remember(); ties.reword(namesWith(c, slot, own())); });
+  const pickIt = (id: string): void => {
+    keepThreeDraft(worldId, slot, { pick: id, pickTicks: {}, pickWho: {} });
+    again(`card:${slot}:use`);
+  };
+  const has = slot === 'opener' ? haveOne([c.strand.narrative?.id, c.strand.event?.id], c.all, c.kept) : [];
+  if (has.length > 0) form.appendChild(haveGroup(has, pickIt));
   form.appendChild(field('Name', name));
   if (slot === 'opener') {
     const { set, legend } = wayGroup();
@@ -245,7 +326,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     set.appendChild(help);
     form.appendChild(set);
   }
-  form.append(...ties.groups);
+  form.append(...groups);
   const text = document.createElement('textarea');
   text.className = 'atlas-input atlas-home-strand-text';
   text.rows = 3;
@@ -268,10 +349,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     make.textContent = 'Create';
     acts.appendChild(make);
     if (memory.pickAtPress.get(flightKey(worldId, slot)) ?? anyPick(slot, c)) {
-      const pick = act('Or pick one from your world', `card:${slot}:pick`, () => openPickList(pickHost, threePicks(slot, c), c, pick, id => {
-        keepThreeDraft(worldId, slot, { pick: id, pickTicks: {} });
-        again(`card:${slot}:use`);
-      }), 'atlas-btn-link');
+      const pick = act('Or pick one from your world', `card:${slot}:pick`, () => openPickList(pickHost, threePicks(slot, c), c, pick, pickIt), 'atlas-btn-link');
       acts.appendChild(pick);
     }
     if (held) {

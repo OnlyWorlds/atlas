@@ -516,3 +516,74 @@ describe('the others in the box', () => {
     expect(getState().data.elements).toHaveLength(2);
   });
 });
+
+describe('whether they were in the strand\'s story too', () => {
+  const inIt = () => q('[data-role="strand-in-it"]');
+  const box = () => q<HTMLInputElement>('[data-strand-key="second:in-it"]');
+  const cast = async () => (await all()).find(e => e.id === S)!.characters;
+  const night = async (type = 'narrative') => { await put(type, S, 'The night the hives were moved'); await open({ [type]: S, character: O, location: null }); press('second:begin'); };
+
+  for (const type of ['narrative', 'event']) it(`one tick under the word, not ticked; Create joins them to ${type === 'event' ? 'the Event' : 'the story'}, and its box says so`, async () => {
+    await night(type);
+    expect(inIt()!.querySelector('legend')!.textContent).toBe('Were they in it too?');
+    put_('name', 'Piet');
+    expect(inIt()!.querySelector('legend')!.textContent).toBe('Was Piet in it too?');
+    expect([inIt()!.querySelector('label')!.textContent, box()!.checked]).toEqual(['in The night the hives were moved', false]);
+    expect(inIt()!.previousElementSibling!.previousElementSibling!.className).toBe('atlas-tie-line');
+    box()!.click();
+    draw();
+    expect(box()!.checked).toBe(true);
+    put_('word', 'debtor');
+    card()!.requestSubmit();
+    await settle();
+    expect(await cast()).toEqual([(await of('character'))[1].id]);
+    expect(q('[data-role="strand-box-who"]')!.textContent).toBe('With Piet');
+    expect(lines()).toEqual(['Piet is Odile Marsh\'s debtor']);
+    // The next one starts with nobody's tick.
+    press('second:begin');
+    expect(box()!.checked).toBe(false);
+  });
+  it('left alone it writes nothing in the story; not asked where the strand has none', async () => {
+    await night();
+    put_('name', 'Piet');
+    card()!.requestSubmit();
+    await settle();
+    expect(await cast()).toBeUndefined();
+    await open();
+    press('second:begin');
+    expect(inIt()).toBeNull();
+  });
+  it('a tick is for the one it was made on: another story in the strand has none', async () => {
+    await night();
+    box()!.click();
+    await put('narrative', id(1), 'Another night');
+    await open({ narrative: id(1), character: O, location: null });
+    expect([inIt()!.querySelector('label')!.textContent, box()!.checked]).toEqual(['in Another night', false]);
+  });
+  it('one the story did not take: the card holds that alone, and its press makes no twin', async () => {
+    await night();
+    put_('name', 'Piet');
+    put_('word', 'debtor');
+    box()!.click();
+    const update = store.updateElementWith.bind(store);
+    vi.spyOn(store, 'updateElementWith').mockRejectedValueOnce(new Error('disk on fire')).mockImplementation(update);
+    card()!.requestSubmit();
+    await settle();
+    expect(title()).toBe('Piet is in your world. That they were in The night the hives were moved is not saved yet.');
+    expect([valueOf('name'), valueOf('word'), box()!.checked, focused()]).toEqual([undefined, undefined, true, 'second:in-it']);
+    card()!.requestSubmit();
+    await settle();
+    expect(card()).toBeNull();
+    expect(await cast()).toEqual([(await of('character'))[1].id]);
+    expect([(await of('character')).length, (await of('relation')).length]).toEqual([2, 1]);
+  });
+  it('its box says it though they are the thirteenth', async () => {
+    for (let i = 1; i <= 10; i++) await put('object', id(i), `Thing ${i}`);
+    await night();
+    put_('name', 'Piet');
+    box()!.click();
+    card()!.requestSubmit();
+    await settle();
+    expect(q('[data-role="strand-box-who"]')!.textContent).toBe('With Piet');
+  });
+});

@@ -19563,7 +19563,12 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-strand-way-words { overflow-wrap: anywhere; }
 .atlas-home-strand-way-under, .atlas-home-strand-way-help { color: var(--atlas-text-soft); font-size: 0.82rem; }
 .atlas-home-strand-way-help { margin: 2px 0 0; }
+.atlas-home-strand-ways > .atlas-home-strand-act { justify-self: start; font-size: 0.86rem; }
 .atlas-home-strand-picked { margin: 0; color: var(--atlas-text); font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
+/* One or two written already, over the Name. */
+.atlas-home-strand-have { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.atlas-home-strand-have > p { margin: 0; color: var(--atlas-text-soft); font-size: 0.86rem; }
+.atlas-home-strand-have > .atlas-home-strand-act { max-width: 100%; white-space: normal; text-align: start; overflow-wrap: anywhere; }
 /* A box's own: how it belongs, in one press, its lines opening under it as ticks. */
 .atlas-home-strand-ties { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
 .atlas-home-strand-ties-words { margin: 0; color: var(--atlas-text-soft); font-size: 0.86rem; overflow-wrap: anywhere; }
@@ -19573,6 +19578,9 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-strand-ties-press > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .atlas-home-strand-ties-press > .material-symbols-outlined { flex: 0 0 auto; font-size: 18px; }
 .atlas-home-strand-ties-list { display: grid; gap: 8px; width: 100%; }
+/* Who was in the opener, on its box: a sentence whose names are presses. */
+.atlas-home-strand-who { margin: 0; color: var(--atlas-text-soft); font-size: 0.86rem; line-height: 1.5; overflow-wrap: anywhere; }
+.atlas-home-strand-who > .atlas-btn-link { min-height: 0; padding: 0; font-size: inherit; }
 /* The other Characters of a small world, at the foot of the Character's box, and the press for one more (1.151.0). */
 .atlas-home-strand-people { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; margin-top: 2px; padding-top: 8px; border-top: 1px solid var(--atlas-divider-strong); }
 .atlas-home-strand-people > ul { display: grid; gap: 4px; width: 100%; margin: 0; padding: 0; list-style: none; }
@@ -19582,10 +19590,10 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-strand-people li > span:first-child { min-width: 0; margin: -3px; padding: 3px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
 .atlas-home-strand-people li.has-several > span:first-child { display: block; overflow: visible; }
 @media (max-width: 560px), (pointer: coarse) { .atlas-home-strand-people li > span:first-child { display: block; overflow: visible; } }
-.atlas-home-strand-people .atlas-home-strand-person { display: inline; color: var(--atlas-text); font-size: inherit; font-weight: 700; text-align: start; overflow-wrap: anywhere; }
+:is(.atlas-home-strand-people, .atlas-home-strand-who) .atlas-home-strand-person { display: inline; color: var(--atlas-text); font-size: inherit; font-weight: 700; text-align: start; overflow-wrap: anywhere; }
 .atlas-home-strand-between { color: inherit; text-decoration: underline dotted var(--atlas-text-muted); text-underline-offset: 3px; }
 .atlas-home-strand-between:hover { color: var(--atlas-text); text-decoration-style: solid; }
-.atlas-home-strand-people .atlas-home-strand-person:focus-visible, .atlas-home-strand-between:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: 1px; border-radius: 2px; }
+:is(.atlas-home-strand-people, .atlas-home-strand-who) .atlas-home-strand-person:focus-visible, .atlas-home-strand-between:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: 1px; border-radius: 2px; }
 .atlas-home-strand-people > .atlas-btn-ghost { display: inline-flex; align-items: center; gap: 4px; }
 .atlas-home-strand-people > .atlas-btn-ghost .material-symbols-outlined { font-size: 18px; }
 .atlas-home-strand-people > .atlas-btn-link { font-size: 0.86rem; }
@@ -19645,6 +19653,9 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
   .atlas-home-strand-people li.has-tie .atlas-home-strand-person { position: relative; z-index: 2; min-height: 44px; }
   .atlas-home-strand-people .atlas-home-strand-between { position: relative; z-index: 1; padding: 14px 0; }
   .atlas-home-strand .atlas-home-strand-whole-link { display: inline-flex; align-items: center; }
+  /* The sentence's rows stand a finger apart, so no two names share one. */
+  .atlas-home-strand-who { line-height: 44px; }
+  .atlas-home-strand-who > .atlas-home-strand-person { padding: 14px 0; }
   .atlas-home-strand .atlas-home-strand-line .atlas-home-strand-line-link, .atlas-home-strand .atlas-home-doors-else > .atlas-btn-link { display: inline-block; min-height: 0; line-height: 20px; padding: 12px 4px; margin: -12px -4px; }
   .atlas-home-strand .atlas-home-strand-line-x { width: 44px; height: 44px; margin: -12px -13px -12px -13px; }
   .atlas-home-strand-make .atlas-input, .atlas-home-strand-pick .atlas-input, .atlas-home-strand-field .atlas-input { min-height: 44px; }

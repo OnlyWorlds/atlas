@@ -56,6 +56,43 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.155.0',
+    date: '2026-12-30',
+    theme: 'Everybody who was there goes into the story at once',
+    entries: [
+      {
+        id: 'who-else-was-in-it',
+        title: 'Home asks who else was in a story or an Event',
+        body: 'The card on Home asked what one Character did in it and said nothing about the others. In a small world it now lists them, a tick each, and Create puts everybody you tick into it. The box then says who was in it, and each name opens their page.',
+        tags: ['home'],
+      },
+      {
+        id: 'another-character-in-it-too',
+        title: 'A Character you add from Home can go into the story at once',
+        body: 'Add another Character on Home now asks, where your world has its first story or Event, whether they were in it too. One tick puts them there as they are created.',
+        tags: ['home'],
+      },
+      {
+        id: 'story-you-have-by-name',
+        title: 'A story you wrote first is offered on Home by its name',
+        body: 'Write a scene before your world has its first story, and Home used to ask you to create one, with yours behind a line at the foot of the card. Now it stands above the Name: press it, tick who was in it, and use it.',
+        tags: ['home'],
+      },
+      {
+        id: 'first-press-after-writing',
+        title: 'The first press after writing opens what you pressed',
+        body: 'Write in a text box, then press another element in the list: nothing opened, and only a second press did. Leaving the box saved your text, and the save drew the list again under your finger. The lists now wait until your press has landed, and so do the writing tree, the list of worlds and the list of maps.',
+        tags: ['layout', 'fix'],
+      },
+      {
+        id: 'seventeen-fields-explained',
+        title: 'Reputation and sixteen other fields now say what they mean',
+        body: 'The line that explains a field comes from the OnlyWorlds standard, and seventeen of them were unclear or said the wrong thing. For a Character\'s reputation it is now how they are seen: what others say and think of them, by whom and where. The fields themselves are the same. A world downloaded from Atlas now names the standard 00.34.02.',
+        tags: ['editor'],
+      },
+    ],
+  },
+  {
     version: '1.154.0',
     date: '2026-12-30',
     theme: 'A knowledge entry and an import leave other people\'s text alone',

@@ -8,6 +8,7 @@ import { setActiveStore } from '../../src/core/active-store';
 import { defaultRegistry, type Element, type WorldMeta, type WorldRegistryEntry } from '../../src/core/types';
 import { elementIndex, strandMarkKey, strandView } from '../../src/core/strand';
 import { tieChanges, tieViews, type OpenerKind, type ThreeIds, type ThreeSlot, type TieTicks } from '../../src/core/strand-ties';
+import { whoChanges, whoElse } from '../../src/core/opener-card';
 import { listChanged, nextFor, nextFromFive, pressThree, type ThreeOutcome } from '../../src/ui/strand-three-write';
 import { toastManager } from '../../src/ui/toast-manager';
 import * as guide from '../../src/ui/guide-note';
@@ -39,7 +40,7 @@ const mark = async () => (await store.readWorldMeta() as unknown as Record<strin
 const count = async () => (await store.listElements()).length;
 
 /** A press read from the state as a card reads it: `pick` an element, else one made with `name`. */
-interface Press { slot: ThreeSlot; type: 'narrative' | 'event' | 'character' | 'location'; name?: string; pick?: string; ticks?: TieTicks }
+interface Press { slot: ThreeSlot; type: 'narrative' | 'event' | 'character' | 'location'; name?: string; pick?: string; ticks?: TieTicks; /** Somebody else's tick as it was left. */ who?: Record<string, boolean> }
 function read(p: Press): () => Promise<ThreeOutcome> {
   const s = getState();
   const strand = strandView(s.active!.meta, s.data.elements);
@@ -50,7 +51,12 @@ function read(p: Press): () => Promise<ThreeOutcome> {
   if (strand.location) ids.location = strand.location.id;
   ids[p.slot] = p.pick ?? null;
   const kind = (p.slot === 'opener' ? p.type : opener?.type ?? 'narrative') as OpenerKind;
-  const changes = tieChanges(tieViews(p.slot, ids, kind, elementIndex(s.data.elements)), p.ticks ?? {});
+  const byId = elementIndex(s.data.elements);
+  const who = p.who ? whoElse({
+    me: byId.get(ids.character ?? ''), picked: byId.get(p.pick ?? '') ?? null, kind, all: s.data.elements, entry: s.registry.worlds[0], kept: () => false,
+  }) : null;
+  const touched = Object.fromEntries(Object.entries(p.who ?? {}).map(([id, on]) => [id, { was: !on, on }]));
+  const changes = [...tieChanges(tieViews(p.slot, ids, kind, byId), p.ticks ?? {}), ...whoChanges(who, touched)];
   const key = strandMarkKey(s.active!.meta);
   return () => pressThree({
     worldId: W, mark: key, pick: p.pick, changes, next: nextFor(p.slot, p.type),
@@ -286,6 +292,51 @@ describe('each step that can fail', () => {
     expect(await mark()).toEqual({ narrative: S, character: out.made!.id, location: null });
     expect(getState().data.elements).toEqual([]);
     expect((getState().active!.meta as unknown as Record<string, unknown>).x_strand).toBeUndefined();
+  });
+});
+
+describe('who else was in it', () => {
+  const B = '0192a000-0000-7000-8000-000000000d03';
+  // A minute apart, so who was touched last never hangs on the machine's speed.
+  beforeEach(async () => {
+    let minute = 0;
+    store.setClock(() => new Date(Date.UTC(2026, 11, 30, 10, minute++)).toISOString());
+    for (const id of [C, D, B]) await put('character', id);
+  });
+
+  for (const type of ['narrative', 'event'] as const) it(`everybody ticked is in the one create of ${type === 'event' ? 'an Event' : 'a story'}, beside the strand's Character`, async () => {
+    await open({ character: C, location: null });
+    const out = await press({ slot: 'opener', type, name: 'The long night', ticks: { lead: false, part: true, involved: true }, who: { [D]: true, [B]: true } });
+    expect(out).toMatchObject({ result: 'wrote', missed: [] });
+    expect((await disk(out.made!.id)).characters).toEqual([C, B, D]);
+    expect(await mark()).toEqual({ [type]: out.made!.id, character: C, location: null });
+    expect(log).toEqual([`make ${type}`, 'mark']);
+  });
+
+  it('somebody ticked and deleted meanwhile is left out, of a new one and of a picked one', async () => {
+    await put('narrative', S);
+    await open({ character: C, location: null });
+    const [make, pick] = [read({ slot: 'opener', type: 'narrative', name: 'The long night', who: { [D]: true, [B]: true } }), read({ slot: 'opener', type: 'narrative', pick: S, who: { [D]: true, [B]: true } })];
+    await store.deleteElement(D);
+    expect((await disk((await make()).made!.id)).characters).toEqual([B]);
+    await store.writeWorldMeta({ x_strand: { character: C, location: null } } as unknown as Partial<WorldMeta>);
+    expect(await pick()).toMatchObject({ result: 'wrote', missed: [] });
+    expect((await disk(S)).characters).toEqual([B]);
+  });
+
+  it('a picked story: ticks and unticks in its one write with the lead, every other entry as it was', async () => {
+    await put('narrative', S, { characters: [D, 'somebody-not-here'] });
+    await open({ character: C, location: null });
+    await press({ slot: 'opener', type: 'narrative', pick: S, who: { [D]: false, [B]: true } });
+    expect(await disk(S)).toMatchObject({ protagonist: C, characters: ['somebody-not-here', B] });
+    expect(log).toEqual(['mark', 'narrative:protagonist+characters']);
+  });
+
+  it('a write on a picked story that failed names each of them', async () => {
+    await put('narrative', S);
+    await open({ character: C, location: null });
+    store.updateElementWith = async () => { throw new Error('locked'); };
+    expect((await press({ slot: 'opener', type: 'narrative', pick: S, who: { [D]: true } })).missed).toEqual([{ key: 'lead', set: true }, { key: 'part', set: true, who: D }]);
   });
 });
 

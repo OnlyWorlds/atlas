@@ -15,6 +15,7 @@ import { currentActivationGen, enqueueActivation, pickPending } from '../core/ac
 import { waitForDrive, type DriveWait } from '../core/drive-first';
 import { awaitEviction, evictParkedStore, getActiveStore, parkStore, patchElementsFrom, setActiveStore, takeParkedStore } from '../core/active-store';
 import { escapeAttr, escapeText, installRowKeydownActivation } from '../core/dom-utils';
+import { holdRows } from '../ui/held-rows';
 import {
   importHash,
   knowledgeHash,
@@ -519,7 +520,10 @@ export function mountWorldsBody(mount: WorldsBodyMount): () => void {
     `);
   }
 
+  // Its rows read the world list as a press lands, so none is rebuilt under one (conv. 146).
+  const rows = holdRows(content, renderAll);
   function renderAll(): void {
+    if (rows.held()) return;
     render();
     renderRemote();
   }
@@ -527,7 +531,7 @@ export function mountWorldsBody(mount: WorldsBodyMount): () => void {
   const unsubState = subscribe(renderAll);
   const unsubHash = onHashChange(renderAll);
   renderAll();
-  return () => { unsubState(); unsubHash(); };
+  return () => { unsubState(); unsubHash(); rows.stop(); };
 }
 
 /**

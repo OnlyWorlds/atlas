@@ -37,6 +37,7 @@ import { decideDeleteConfirm } from '../core/delete-confirm';
 import { requestPushIfLinked } from '../sync/sync-attach';
 import { isTourFlagActive } from '../tour/tour-flag';
 import { renderGate, keepingFocus } from '../ui/render-gate';
+import { holdRows } from '../ui/held-rows';
 import { nameOrUnnamed, ownName, quotedName } from '../core/type-words';
 
 async function createNarrativeAtTier(
@@ -182,6 +183,9 @@ export function mountWritingBody(mount: WritingBodyMount): () => void {
   // press and its release loses the click. The parts are the slices the tree
   // reads, the route (the open narrative) and its own search box.
   const gate = renderGate();
+  // Nor under a press or a drag that began on the tree, whatever moved: leaving the scene or its name saves it.
+  const rows = holdRows(root, () => render());
+  let drawnWorld: string | null = null;
   // Read at each render (the registry is a gate input): a view-only world's
   // tree navigates and folds, and offers no create, reorder, link or delete (conv. 149).
   let viewOnly = false;
@@ -193,8 +197,10 @@ export function mountWritingBody(mount: WritingBodyMount): () => void {
 
   function draw(): void {
     const s = getState();
+    if (drawnWorld !== null && drawnWorld === s.active?.worldId && rows.held()) return;
     if (!gate.changed([s.active, s.data, s.registry, window.location.hash, searchQuery, isTourFlagActive()])) return;
     const active = getState().active;
+    drawnWorld = active?.worldId ?? null;
     if (!active) {
       root.innerHTML = '<div class="atlas-pane-empty">No world open. Pick one from the sidebar.</div>';
       return;
@@ -590,6 +596,7 @@ export function mountWritingBody(mount: WritingBodyMount): () => void {
   return () => {
     unsubState();
     unsubHash();
+    rows.stop();
   };
 }
 

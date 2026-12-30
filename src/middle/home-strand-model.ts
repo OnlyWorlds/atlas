@@ -17,9 +17,11 @@ import type { Element, WorldMeta, WorldRegistryEntry } from '../core/types';
 import { getState, subscribe } from '../core/state';
 import { worldIsWholeHere } from '../core/world-copy';
 import { elementIndex, storedMark, strandBegun, strandMarkKey, strandView, type OwStrand, type StrandSlot } from '../core/strand';
-import { drawnForm, markUnseen, topOf, type OpenerKind, type ThreeSlot, type TieTicks } from '../core/strand-ties';
+import { drawnForm, markUnseen, topOf, type OpenerKind, type ThreeSlot } from '../core/strand-ties';
 import { isKeptHere, keptSetOf } from '../sync/sync-attach';
 import { EMPTY_VALUES, type CardValues } from '../core/strand-journey';
+import type { OwnedTicks, WhoTicks } from '../core/opener-card';
+import type { SecondLeft } from '../ui/second-person-write';
 import type { StrandDrawn } from '../ui/strand-write';
 import type { StrandPanelOptions } from './home-strand-acts';
 
@@ -119,9 +121,13 @@ export interface ThreeDraft {
   values: CardValues;
   /** Null until somebody chooses: the card then starts on the kind its box holds, else on a story. */
   kind: OpenerKind | null;
-  ticks: TieTicks;
+  /** The card's own lines as touched, each under the id of whom or what it is about. */
+  ticks: OwnedTicks;
+  /** Who else was in it (the opener's card), as touched; outlives a change of its kind. */
+  who: WhoTicks;
   pick: string | null;
-  pickTicks: TieTicks;
+  pickTicks: OwnedTicks;
+  pickWho: WhoTicks;
 }
 
 /** A three's promise waiting for its second press: what it says, and the write as the first press read it. */
@@ -149,10 +155,12 @@ export interface SecondDraft {
   word: string;
   /** Whose the word is: set as soon as one is typed or somebody is chosen, so it stays theirs whoever the box holds next. Null: nobody named yet. */
   other: string | null;
+  /** The story or Event they are ticked as in too, by its id. */
+  inIt: string | null;
   /** While a press writes, whom the line offered at that press. */
   asked: string[] | null;
-  /** Made by a press whose word did not land; `seen` once the list held them. */
-  made: { id: string; name: string; seen: boolean } | null;
+  /** Made by a press of which not all landed, and what is `left` of it; `seen` once the list held them. */
+  made: { id: string; name: string; seen: boolean; left: SecondLeft } | null;
   /** What came of the last press, until something is typed. */
   said: string;
 }
@@ -175,6 +183,11 @@ export const memory = {
   second: new Map<string, SecondDraft>(),
   /** The world whose other Characters are all listed in the Character's box. */
   peopleAll: null as string | null,
+  /** The world whose Characters are all listed on the opener's card, and the one whose are all named in its box. */
+  whoAll: null as string | null,
+  whoNamed: null as string | null,
+  /** The openers whose card or whose Character's card asked who was in them: their box says it whatever the world has grown to. */
+  whoAsked: new Set<string>(),
   /** The start open in a world whose strand is still empty; no entry: none is (`startOf`). */
   threeStart: new Map<string, ThreeSlot>(),
   /** What stands on top of a three, for this visit to Home. */
@@ -232,7 +245,7 @@ export function dropEditDraftsNotOn(worldId: string, slot: StrandSlot, id: strin
 
 // ---- A three's cards ----
 
-const EMPTY_DRAFT: ThreeDraft = { values: EMPTY_VALUES, kind: null, ticks: {}, pick: null, pickTicks: {} };
+const EMPTY_DRAFT: ThreeDraft = { values: EMPTY_VALUES, kind: null, ticks: {}, who: {}, pick: null, pickTicks: {}, pickWho: {} };
 
 export function threeDraftOf(worldId: string, slot: ThreeSlot): ThreeDraft {
   return memory.threeDrafts.get(draftKey(worldId, slot)) ?? EMPTY_DRAFT;
@@ -246,7 +259,7 @@ export function clearThreeDraft(worldId: string, slot: ThreeSlot): void {
   memory.threeDrafts.delete(draftKey(worldId, slot));
 }
 
-const EMPTY_SECOND: SecondDraft = { open: false, name: '', text: '', word: '', other: null, asked: null, made: null, said: '' };
+const EMPTY_SECOND: SecondDraft = { open: false, name: '', text: '', word: '', other: null, inIt: null, asked: null, made: null, said: '' };
 
 export const secondOf = (worldId: string): SecondDraft => memory.second.get(worldId) ?? EMPTY_SECOND;
 
@@ -347,6 +360,8 @@ export function clearJourney(): void {
   memory.tiesOpen = null;
   memory.ask = null;
   memory.peopleAll = null;
+  memory.whoAll = null;
+  memory.whoNamed = null;
 }
 
 // A world switch anywhere in the app (the sidebar, a room's link) clears the journey's memory, not only
@@ -362,6 +377,7 @@ export function resetStrandMemoryForTests(): void {
   memory.openClosers.clear();
   memory.threeDrafts.clear();
   memory.threeStart.clear();
+  memory.whoAsked.clear();
   memory.second.clear();
   memory.threeTop = null;
   clearJourney();
