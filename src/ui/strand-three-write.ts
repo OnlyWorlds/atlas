@@ -29,7 +29,8 @@ import { toastManager } from './toast-manager';
 import { refreshSaid, stillHere, storeFor, type Store, type StrandWriteResult } from './strand-write';
 // view-only-ok: every write starts at strand-write.ts's storeFor, which asks worldIsViewOnly.
 
-export interface TieChange { view: TieView; set: boolean }
+/** `who`: somebody else in the opener (`core/opener-card.ts`), whose tick is left out once they are gone from the world. */
+export interface TieChange { view: TieView; set: boolean; who?: true }
 
 export interface ThreePress {
   worldId: string;
@@ -50,8 +51,8 @@ export interface ThreeOutcome {
   result: StrandWriteResult;
   /** The element made, kept when a later step refused or failed. */
   made?: Element;
-  /** The ties that did not land, the rest standing. */
-  missed: Array<{ key: TieKey; set: boolean }>;
+  /** The ties that did not land, the rest standing; `who`: the id of somebody else in the opener. */
+  missed: Array<{ key: TieKey; set: boolean; who?: string }>;
 }
 
 const rec = (el: Element): Record<string, unknown> => el as unknown as Record<string, unknown>;
@@ -69,6 +70,13 @@ async function linksStillDrawn(store: Store, changes: readonly TieChange[]): Pro
 async function allThere(store: Store, ids: readonly string[]): Promise<boolean> {
   for (const id of ids) if (!(await store.getElement(id))) return false;
   return true;
+}
+
+/** The changes without somebody else ticked who was deleted meanwhile: the rest of the press stands. */
+async function stillThere(store: Store, changes: readonly TieChange[]): Promise<TieChange[]> {
+  const out: TieChange[] = [];
+  for (const c of changes) if (!c.who || !c.set || (await allThere(store, [c.view.toId!]))) out.push(c);
+  return out;
 }
 
 /** A list with `id` added, or without it; every other entry, of any shape, as it is. Null: nothing to change. */
@@ -92,14 +100,15 @@ async function writeTies(store: Store, changes: readonly TieChange[], id: string
     on.set(holder, [...(on.get(holder) ?? []), c]);
   }
   for (const [holder, theirs] of on) {
-    let landed: TieKey[] = [];
+    let landed: TieChange[] = [];
     let here = false;
     try {
       await store.updateElementWith(holder, ex => {
         landed = [];
         here = false;
         const patch: Record<string, unknown> = {};
-        for (const { view, set } of theirs) {
+        for (const c of theirs) {
+          const { view, set } = c;
           const to = view.toId ?? id;
           const cur = rec(ex)[view.field];
           if (view.single) {
@@ -110,7 +119,7 @@ async function writeTies(store: Store, changes: readonly TieChange[], id: string
             const next = listChanged(view.field in patch ? patch[view.field] : cur, to, set);
             if (next) patch[view.field] = next;
           }
-          landed.push(view.key);
+          landed.push(c);
         }
         return Object.keys(patch).length > 0 ? (patch as Partial<Element>) : null;
       });
@@ -120,7 +129,7 @@ async function writeTies(store: Store, changes: readonly TieChange[], id: string
       landed = [];
       showProblem(err, { doing: 'saving how they belong together', toasts: toastManager });
     }
-    missed.push(...theirs.filter(c => !landed.includes(c.view.key)).map(c => ({ key: c.view.key, set: c.set })));
+    missed.push(...theirs.filter(c => !landed.includes(c)).map(c => ({ key: c.view.key, set: c.set, ...(c.who ? { who: c.view.toId! } : {}) })));
   }
   return { missed, located, wrote };
 }
@@ -129,7 +138,7 @@ async function writeTies(store: Store, changes: readonly TieChange[], id: string
 export async function pressThree(p: ThreePress): Promise<ThreeOutcome> {
   const store = storeFor(p.worldId);
   if (!store) return { result: 'nothing', missed: [] };
-  const changes = p.changes ?? [];
+  let changes = p.changes ?? [];
   const fields = p.make ? createFields(p.make.type, p.make.values) : {};
   if (fields === 'bad-when') return { result: 'nothing', missed: [] };
   let made: Element | undefined;
@@ -138,6 +147,7 @@ export async function pressThree(p: ThreePress): Promise<ThreeOutcome> {
   try {
     if (strandMarkKey(await store.readWorldMeta({ strict: true })) !== p.mark || !(await linksStillDrawn(store, changes))
       || !(await allThere(store, [...(p.needs ?? []), ...(p.pick !== undefined ? [p.pick] : [])]))) return { result: 'refused', missed: [] };
+    changes = await stillThere(store, changes);
   } catch (err) {
     showProblem(err, { doing: 'reading the strand', toasts: toastManager });
     return { result: 'failed', missed: [] };
@@ -146,7 +156,7 @@ export async function pressThree(p: ThreePress): Promise<ThreeOutcome> {
   const own = p.make ? changes.filter(c => c.view.onId === null) : [];
   if (p.make) {
     const ties: Record<string, unknown> = {};
-    for (const { view, set } of own) if (set && view.toId) ties[view.field] = view.single ? view.toId : [view.toId];
+    for (const { view, set } of own) if (set && view.toId) ties[view.field] = view.single ? view.toId : [...((ties[view.field] as string[] | undefined) ?? []), view.toId];
     try {
       const label = p.make.type === 'narrative' ? getWritingLabels(p.worldId).l1 : '';
       made = await store.createElement(p.make.type as ElementType, { ...fields, ...ties, ...(label ? { supertype: label } : {}) } as Partial<Element>);
