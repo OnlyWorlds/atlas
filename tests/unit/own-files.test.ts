@@ -1,6 +1,6 @@
 /** Whose a file in a world's folder is, told by where it lies; and a delete that takes the world's and leaves the person's. */
 import { describe, expect, it } from 'vitest';
-import { cameSince, OWN_COUNT_STOP, ownEntries, ownEntryWords, ownFilesCount, removeWorldFiles, whoseEntry } from '../../src/store/own-files';
+import { cameSince, clearLeftFolder, OWN_COUNT_STOP, ownEntries, ownEntryWords, ownFilesCount, removeOwn, removeWorldFiles, whoseEntry } from '../../src/store/own-files';
 import { ALL_ELEMENT_TYPES } from '../../src/core/types';
 import { FakeDirHandle } from '../fixtures/fake-fs';
 
@@ -61,7 +61,7 @@ describe('whose a file is', () => {
 
   it('what the system or a cut-off write leaves is no one\'s, and an empty folder is nothing to lose', async () => {
     const d = world();
-    for (const p of ['Thumbs.db', '.DS_Store', 'desktop.ini', '__MACOSX/x', 'elements/.DS_Store', 'world.json.crswap', 'elements/character/a--1.json.crswap']) d.put(p, 'x');
+    for (const p of ['Thumbs.db', '.DS_Store', 'desktop.ini', '._world.json', 'elements/.DS_Store', 'elements/character/._a--1.json', 'world.json.crswap', 'elements/character/a--1.json.crswap']) d.put(p, 'x');
     await d.getDirectoryHandle('empty', { create: true });
     expect(await ownEntries(as(d))).toEqual([]);
   });
@@ -74,6 +74,20 @@ describe('whose a file is', () => {
     expect((await ownEntries(as(d))).map(e => e.path)).toEqual(['records/lab/ledger.bin']);
   });
 
+  it('a name that only looks like the system\'s is the person\'s', async () => {
+    const d = world();
+    for (const p of ['._plan.md', '._drafts/novel.md', '__MACOSX/novel.md', 'Thumbs.db.d/x.md']) d.put(p, 'mine');
+    expect((await ownEntries(as(d))).map(e => e.path)).toEqual(['._drafts', '._plan.md', 'Thumbs.db.d', '__MACOSX']);
+  });
+
+  it('an element\'s media is the world\'s where its id is no uuid, told by Atlas\'s own note beside each file', async () => {
+    const d = world();
+    d.put('media/ada/default/ada.png', 'PNG');
+    d.put(`media/ada/default/${M}.meta.json`, '{}');
+    d.put('media/holiday/2020/quay.jpg', 'JPG');
+    expect((await ownEntries(as(d))).map(e => e.path)).toEqual(['media/holiday']);
+  });
+
   it('a file named like one of the world\'s folders is the person\'s', () => {
     for (const p of ['elements', 'media', 'records', '.atlas']) expect(whoseEntry(p, 'file')).toBe('own');
     expect(whoseEntry('world.json', 'directory')).toBe('own');
@@ -84,16 +98,17 @@ describe('whose a file is', () => {
     for (let i = 0; i < OWN_COUNT_STOP + 5; i++) d.put(`.git/objects/${i}`, 'x');
     d.put('zebra.md', 'x');
     const own = await ownEntries(as(d));
-    expect(own).toEqual([{ path: '.git', files: OWN_COUNT_STOP, folder: true, more: true }, { path: 'zebra.md', files: 1, folder: false }]);
+    expect(own).toEqual([{ path: '.git', files: OWN_COUNT_STOP, folder: true, more: true, inside: expect.any(Array) }, { path: 'zebra.md', files: 1, folder: false }]);
     expect(ownEntryWords(own[0])).toBe('.git (more than 1,000 files)');
     expect(ownFilesCount([own[1]])).toBe('1 file');
   });
 
-  it('what came in since the list was read is told apart from what was on it', () => {
-    const a = { path: 'drafts', files: 2, folder: true }; const b = { path: 'notes.md', files: 1, folder: false };
+  it('what came in since the list was read is told by path, one swapped for another too', () => {
+    const a = { path: 'drafts', files: 2, folder: true, inside: ['one.md', 'two.md'] }; const b = { path: 'notes.md', files: 1, folder: false };
     expect(cameSince([a, b], [a, b])).toEqual([]);
     expect(cameSince([a, b], [a])).toEqual([]);
-    expect(cameSince([a], [{ ...a, files: 3 }, b])).toEqual([{ ...a, files: 3 }, b]);
+    expect(cameSince([a], [{ ...a, inside: ['one.md', 'nine.md'] }, b])).toEqual(['drafts/nine.md', 'notes.md']);
+    expect(cameSince([b], [{ ...a, path: 'notes.md' }])).toEqual(['notes.md']);
   });
 });
 
@@ -110,23 +125,100 @@ describe('removeWorldFiles', () => {
     const d = world();
     d.put('notes.md', 'mine');
     const gone: string[] = [];
-    const real = d.removeEntry.bind(d);
-    d.removeEntry = async (name, o) => { if (name === 'media') throw Object.assign(new Error('busy'), { name: 'NoModificationAllowedError' }); gone.push(name); return real(name, o); };
+    const watch = (dir: FakeDirHandle, at: string): void => {
+      const real = dir.removeEntry.bind(dir);
+      dir.removeEntry = async (name, o) => { if (name === M && busy) throw Object.assign(new Error('busy'), { name: 'NoModificationAllowedError' }); gone.push(at); return real(name, o); };
+      for (const [n, c] of dir.children) if (c.kind === 'directory' && n !== '.atlas') watch(c as FakeDirHandle, at === '.' ? n : at);
+    };
+    let busy = true;
+    watch(d, '.');
     await expect(removeWorldFiles(as(d), noWait)).rejects.toThrow('busy');
-    expect(gone).toEqual(['.atlas', 'elements', 'spatial']);
+    // The sync record (at the root), then every element; the media would not go, so the records and world.json stand.
+    expect([...new Set(gone)]).toEqual(['.', 'elements', 'spatial']);
+    expect(d.children.has('.atlas')).toBe(false);
     expect(d.get('world.json')).toBe('{}');
-    d.removeEntry = async (name, o) => { gone.push(name); return real(name, o); };
+    busy = false; gone.length = 0;
     await removeWorldFiles(as(d), noWait);
-    expect(gone[gone.length - 1]).toBe('world.json');
+    expect([...new Set(gone)]).toEqual(['media', 'records', '.']);
     expect(d.list()).toEqual(['notes.md']);
+  });
+
+  it('the list of records goes after the records it speaks for', async () => {
+    const d = world();
+    d.put('records/lab/ledger.bin', 'x');
+    const records = d.children.get('records') as FakeDirHandle;
+    const gone: string[] = [];
+    const real = records.removeEntry.bind(records);
+    records.removeEntry = async (name, o) => { gone.push(name); return real(name, o); };
+    await removeWorldFiles(as(d), noWait);
+    expect(gone[gone.length - 1]).toBe('RECORDS.json');
+    expect(gone).toHaveLength(3);
   });
 
   it('tries again while another program holds a file', async () => {
     const d = world();
     const real = d.removeEntry.bind(d);
     let busy = 2;
-    d.removeEntry = async (name, o) => { if (name === 'elements' && busy-- > 0) throw Object.assign(new Error('busy'), { name: 'NoModificationAllowedError' }); return real(name, o); };
+    d.removeEntry = async (name, o) => { if (name === 'world.json' && busy-- > 0) throw Object.assign(new Error('busy'), { name: 'NoModificationAllowedError' }); return real(name, o); };
     await removeWorldFiles(as(d), noWait);
     expect(d.list()).toEqual([]);
+  });
+});
+
+/** A browser that leaves some names out of a listing, as Chromium does; the disk holds them all the same. */
+function hides(d: FakeDirHandle, hidden: RegExp): void {
+  const real = d.entries.bind(d);
+  d.entries = async function* () { for await (const e of real()) if (!hidden.test(e[0])) yield e; };
+  for (const c of d.children.values()) if (c.kind === 'directory') hides(c as FakeDirHandle, hidden);
+}
+
+describe('the folder, once the world is out', () => {
+  async function run(d: FakeDirHandle, take = false): Promise<{ home: FakeDirHandle; gone: boolean }> {
+    const home = new FakeDirHandle('home');
+    home.children.set('harbour', d);
+    const own = await ownEntries(as(d));
+    await removeWorldFiles(as(d), noWait);
+    if (take) await removeOwn(as(d), own, noWait);
+    return { home, gone: await clearLeftFolder(as(home), 'harbour', as(d), noWait) };
+  }
+
+  it('goes, with the system\'s files and the person\'s empty folders', async () => {
+    const d = world();
+    d.put('Thumbs.db', 'x'); d.put('elements/character/.DS_Store', 'x'); d.put('drafts/.DS_Store', 'x');
+    await (await d.getDirectoryHandle('empty', { create: true })).getDirectoryHandle('deeper', { create: true });
+    const { home, gone } = await run(d);
+    expect(gone).toBe(true);
+    expect([...home.children.keys()]).toEqual([]);
+  });
+
+  it('a file the browser does not show is never taken: the disk refuses the folder it lies in', async () => {
+    const d = world();
+    for (const p of ['research.url', 'refs/one.url', 'elements/character/ada.url', 'media/sketch.lnk']) d.put(p, 'mine');
+    hides(d, /\.(url|lnk)$/);
+    for (const take of [false, true]) {
+      const { gone } = await run(d, take);
+      expect(gone).toBe(false);
+      expect(d.list()).toEqual(['elements/character/ada.url', 'media/sketch.lnk', 'refs/one.url', 'research.url']);
+    }
+  });
+
+  it('beside a file that stays, the emptied folders of the world go and nothing of the person\'s moves', async () => {
+    const d = world();
+    d.put('notes.md', 'mine'); d.put('elements/character/portrait.png', 'PNG');
+    await d.getDirectoryHandle('empty', { create: true });
+    expect((await run(d)).gone).toBe(false);
+    expect(d.list()).toEqual(['elements/character/portrait.png', 'notes.md']);
+    expect([...d.children.keys()].sort()).toEqual(['elements', 'empty', 'notes.md']);
+    expect([...(d.children.get('elements') as FakeDirHandle).children.keys()]).toEqual(['character']);
+  });
+
+  it('what the person said goes too goes by name; one that came in after stays', async () => {
+    const d = world();
+    d.put('notes.md', 'mine'); d.put('drafts/a.md', 'mine');
+    const own = await ownEntries(as(d));
+    await removeWorldFiles(as(d), noWait);
+    d.put('late.md', 'mine');
+    await removeOwn(as(d), own, noWait);
+    expect(d.list()).toEqual(['late.md']);
   });
 });

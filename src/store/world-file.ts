@@ -340,7 +340,12 @@ export function readWorldZip(
 export async function ownLeftOut(dir: FileSystemDirectoryHandle, zip: Uint8Array): Promise<OwnEntry[]> {
   const own = await ownEntries(dir);
   if (own.length === 0) return [];
-  const held: string[] = [];
-  unzipSync(zip, { filter: (entry) => { held.push(entry.name.slice(entry.name.indexOf('/') + 1)); return false; } });
-  return own.filter(e => !held.some(p => p === e.path || (e.folder && p.startsWith(`${e.path}/`))));
+  const held = new Set<string>();
+  unzipSync(zip, { filter: (entry) => { held.add(entry.name.slice(entry.name.indexOf('/') + 1)); return false; } });
+  // A folder can have travelled in part: it is named with the files of it that did not.
+  return own.flatMap((e) => {
+    if (!e.folder) return held.has(e.path) ? [] : [e];
+    const inside = (e.inside ?? []).filter(f => !held.has(`${e.path}/${f}`));
+    return inside.length === 0 ? [] : [{ ...e, inside, files: e.more ? e.files : inside.length }];
+  });
 }

@@ -37,7 +37,7 @@ import { isBrowserWorld, isGoneError } from '../core/browser-worlds';
 import { isSeatSecret, seatFromFile } from '../core/seat';
 import { FsFolderStore } from '../store/folder-store-fs';
 import { refuseMisnamedFolder } from '../store/fixed-names';
-import { ownEntries, removeTried, removeWorldFiles, type OwnEntry } from '../store/own-files';
+import { clearLeftFolder, ownEntries, removeOwn, removeWorldFiles, type OwnEntry } from '../store/own-files';
 import { newId } from '../store/folder-store';
 import { writeJsonAtomic, readJson, readJsonStrict, tryGetDir, isNotFound, isUnreachableError, listFiles, CorruptFileError, createdOnDisk } from '../store/fs-utils';
 import { FILE_MAX_DEPTH } from '../store/json-depth';
@@ -1486,22 +1486,22 @@ export async function worldFolderToDelete(world: { folder: { handle_key: string;
   return rootHandle;
 }
 
-/** What a delete left: the person's files still in the folder, and whether the folder itself is still there. */
-export interface FolderLeft { own: OwnEntry[]; folder: boolean }
+/** What a delete left: the person's files still in the folder (null: it could not be read again), and whether the folder itself is still there. */
+export interface FolderLeft { own: OwnEntry[] | null; folder: boolean }
 
 /**
  * Delete a world's files from its folder under the home folder. The person's
- * own files stay where they are, and the folder with them, unless `takeOwn`;
- * a folder that holds none goes too. The caller has closed the world's store,
- * and settles the registry after.
+ * own files stay where they are, and the folder with them, but for `take`, the
+ * ones they said go too. The caller has closed the world's store, and settles
+ * the registry after.
  *
  * Throws while the world is still there to open (`removeWorldFiles` takes
- * `world.json` last). Once it is gone the world is deleted, so a folder that
- * will not go is told in the answer, never as a failure.
+ * `world.json` last). Once it is gone the world is deleted, so whatever will
+ * not go after that is told in the answer, never as a failure.
  */
 export async function deleteWorldFolderUnderRoot(
   world: { folder: { handle_key: string; folder_name: string } },
-  opts: { takeOwn?: boolean; wait?: (ms: number) => Promise<void> } = {},
+  opts: { take?: readonly OwnEntry[]; wait?: (ms: number) => Promise<void> } = {},
 ): Promise<FolderLeft> {
   const rootHandle = await worldFolderToDelete(world);
   const name = world.folder.folder_name;
@@ -1515,16 +1515,15 @@ export async function deleteWorldFolderUnderRoot(
     return { own: [], folder: false };
   }
   await removeWorldFiles(dir, opts.wait);
-  // Asked again now: what came in since anyone last looked is the person's too.
-  const own = opts.takeOwn ? [] : await ownEntries(dir);
-  if (own.length > 0) return { own, folder: true };
   try {
-    await removeTried(rootHandle, name, opts.wait);
-    return { own: [], folder: false };
+    // Once more: a write that was under way as the store closed can have landed behind the first pass.
+    await removeWorldFiles(dir, opts.wait);
+    if (opts.take?.length) await removeOwn(dir, opts.take, opts.wait);
+    if (await clearLeftFolder(rootHandle, name, dir, opts.wait)) return { own: [], folder: false };
   } catch (err) {
-    console.warn('[atlas] the world is deleted, its folder would not go:', err); // raw-error-ok: a console record
-    return { own: await ownEntries(dir).catch(() => []), folder: true };
+    console.warn('[atlas] the world is deleted, its folder is not cleared:', err); // raw-error-ok: a console record
   }
+  return { own: await ownEntries(dir).catch(() => null), folder: true };
 }
 
 /**

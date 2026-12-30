@@ -26,7 +26,7 @@ import type { WorldRegistryEntry } from '../core/types';
 export type FolderDeleteResult =
   | { ok: true; left: FolderLeft }
   /** Nothing was touched: these came into the folder after the person read what is in it. */
-  | { ok: false; came: OwnEntry[]; now: OwnEntry[] }
+  | { ok: false; came: string[]; now: OwnEntry[] }
   /** The world stays in the list. `closed`: its store closed for the delete, so it wants opening again. */
   | { ok: false; error: unknown; closed: boolean };
 
@@ -45,10 +45,12 @@ export async function deleteFolderWorld(
     try {
       // Refusals first, before anything closes: a world that may not be deleted stays open and working.
       await worldFolderToDelete(world);
+      let take: OwnEntry[] = [];
       if (opts.takeOwn) {
         const now = await ownInWorldFolder(world);
         const came = cameSince(opts.shown, now);
         if (came.length > 0) return { ok: false, came, now };
+        take = now;
       }
       const wasActive = getState().active?.worldId === world.id;
       // The rooms' pending saves land before the close: none may write a file back after the delete.
@@ -62,7 +64,7 @@ export async function deleteFolderWorld(
       }
       evictParkedStore(world.id);
       await awaitEviction(world.id);
-      const left = await deleteWorldFolderUnderRoot(world, { takeOwn: opts.takeOwn });
+      const left = await deleteWorldFolderUnderRoot(world, { take });
       clearSyncIssues(world.id);
       dropRecordsOf(world.id);
       const next = deleteWorldEntry(getState().registry, world.id);

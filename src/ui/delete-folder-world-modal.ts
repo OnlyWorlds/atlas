@@ -12,30 +12,40 @@ import { navigate } from '../core/router';
 import { PlainError } from '../core/plain-error';
 import { quotedWorld } from '../core/type-words';
 import { deleteFolderWorld, ownInWorldFolder } from '../setup/folder-world-delete';
+import type { FolderLeft } from '../setup/atlas-root-flow';
 import { ownEntryWords, ownFilesCount, type OwnEntry } from '../store/own-files';
 import type { WorldRegistryEntry } from '../core/types';
 
-/** So many of the person's files are named; the rest are counted. */
-const NAMED = 6;
+/** So many of the person's files and folders are named; the list scrolls, and past this the rest are counted. */
+const NAMED = 40;
 
 const total = (own: readonly OwnEntry[]): number => own.reduce((n, e) => n + e.files, 0);
 
 /** The line said once the world is gone. */
-export function deletedLine(world: WorldRegistryEntry, left: { own: readonly OwnEntry[]; folder: boolean }, takeOwn: boolean): string {
+export function deletedLine(world: WorldRegistryEntry, left: FolderLeft, takeOwn: boolean): string {
   const name = world.name.trim() || 'the world';
-  const folder = world.folder.folder_name;
+  const folder = `"${world.folder.folder_name}"`;
+  if (!left.folder) return `Deleted ${name} permanently`;
+  if (left.own === null) return `Deleted ${name}. Atlas could not look into its folder ${folder} again, so something may still be in it.`;
   if (left.own.length > 0) {
     const n = ownFilesCount(left.own);
+    const one = total(left.own) === 1;
     return takeOwn
-      ? `Deleted ${name}. Atlas could not delete ${n} of your own in the folder "${folder}", so ${total(left.own) === 1 ? 'it is' : 'they are'} still there.`
-      : `Deleted ${name}. ${n} of your own ${total(left.own) === 1 ? 'stays' : 'stay'} in the folder "${folder}".`;
+      ? `Deleted ${name}. ${sentence(n)} of your own ${one ? 'is' : 'are'} still in the folder ${folder}: Atlas could not delete ${one ? 'it' : 'them'}, or ${one ? 'it' : 'they'} came in meanwhile.`
+      : `Deleted ${name}. ${sentence(n)} of your own ${one ? 'stays' : 'stay'} in the folder ${folder}.`;
   }
-  return left.folder ? `Deleted ${name}. Its empty folder "${folder}" is still there: another program may have it open.` : `Deleted ${name} permanently`;
+  // Refused by the disk, with nothing in the list: a file the browser does not show, or a folder open in another program.
+  return `Deleted ${name}. Its folder ${folder} is still there: something is in it that Atlas cannot see, or another program has it open.`;
 }
+
+/** A count that begins a sentence. */
+const sentence = (n: string): string => n.charAt(0).toUpperCase() + n.slice(1);
 
 export class DeleteFolderWorldModal extends BaseModal {
   /** What the folder holds of the person's own, as last read; null until it is. */
   private own: OwnEntry[] | null = null;
+  /** An earlier press began the delete and could not end it. */
+  private begun = false;
 
   constructor(private readonly world: WorldRegistryEntry, private readonly toasts: ToastManager) {
     super();
@@ -97,7 +107,7 @@ export class DeleteFolderWorldModal extends BaseModal {
     box.append(line);
     this.at<HTMLButtonElement>('[data-action="delete"]').disabled = false;
     if (own.length === 0) {
-      line.textContent = 'Its folder goes too: nothing else is in it.';
+      line.textContent = 'Its folder goes too: Atlas sees nothing of your own in it.';
       return;
     }
     const one = total(own) === 1 && !own.some(e => e.more);
@@ -124,8 +134,7 @@ export class DeleteFolderWorldModal extends BaseModal {
     words.textContent = one ? 'Delete it too' : 'Delete them too';
     label.append(tick, words);
     const say = (): void => {
-      line.textContent = `${ownFilesCount(own)} in its folder ${one ? 'is' : 'are'} your own, not part of the world. ${tick.checked ? (one ? 'It is deleted too:' : 'They are deleted too:') : (one ? 'It stays where it is:' : 'They stay where they are:')}`
-        .replace(/^m/, 'M');
+      line.textContent = `${sentence(ownFilesCount(own))} in its folder ${one ? 'is' : 'are'} your own, not part of the world. ${tick.checked ? (one ? 'It is deleted too:' : 'They are deleted too:') : (one ? 'It stays where it is:' : 'They stay where they are:')}`;
       this.at('[data-action="delete"]').textContent = tick.checked ? 'Delete everything' : 'Delete';
     };
     tick.addEventListener('change', say);
@@ -141,6 +150,8 @@ export class DeleteFolderWorldModal extends BaseModal {
     const tick = this.modal!.querySelector<HTMLInputElement>('input[name="take-own"]');
     this.at('[data-role="error"]').hidden = true;
     const said = button.textContent;
+    // The pressed button is about to be off: the focus waits on the dialog, never on the page behind it.
+    this.holdFocus(button);
     button.disabled = true;
     cancel.hidden = true;
     if (tick) tick.disabled = true;
@@ -159,16 +170,19 @@ export class DeleteFolderWorldModal extends BaseModal {
     button.textContent = said;
     cancel.hidden = false;
     if (tick) tick.disabled = false;
+    button.focus();
     if ('came' in result) {
       this.draw(result.now);
-      this.say(`Something came into the folder meanwhile: ${result.came.slice(0, 3).map(ownEntryWords).join(', ')}. Nothing was deleted. Read the list again before you do.`);
+      const more = result.came.length > 3 ? ` and ${result.came.length - 3} more` : '';
+      this.say(`Something came into the folder meanwhile: ${result.came.slice(0, 3).join(', ')}${more}. ${this.begun ? 'Nothing more' : 'Nothing'} was deleted. Read the list again before you do.`);
       return;
     }
     console.error('[delete-folder-world] failed:', result.error);
     if (result.closed) {
+      this.begun = true;
       const { activateWorld } = await import('../sidebar/worlds-sidebar');
       await activateWorld(this.world.id, this.toasts).catch(() => false);
-      this.say('Atlas could not delete all of this world\'s files, so it stays in your list. Some of them may be gone already. Close any other program that has the folder open, then press Delete again.');
+      this.say('Atlas could not delete all of this world\'s files, so it stays in your list. Some of them may be gone already. If another program has the folder open, close it, then press Delete again.');
       return;
     }
     if (result.error instanceof PlainError) this.say(result.error.message);

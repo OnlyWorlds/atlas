@@ -107,7 +107,13 @@ describe('downloadWorld', () => {
     // What did travel is never named as left out: a picture in media, the world's own skill.
     const travelled = files.map(f => f.slice(f.indexOf('/') + 1));
     expect(out!.ownLeftOut.map(e => e.path).filter(p => travelled.includes(p))).toEqual([]);
-    expect(out!.ownLeftOut.map(e => e.path)).toEqual(expect.arrayContaining(['.git', 'films', 'notes.md']));
+    const left = out!.ownLeftOut.map(e => e.path);
+    expect(left).toEqual(expect.arrayContaining(['.git', 'films', 'notes.md']));
+    expect(left).not.toContain('.agents');
+    // A folder that travelled in part is named with the file that did not.
+    world.put('.agents/plan.tmp', 'mine');
+    const again = (await downloadWorld(cur(), save))!.ownLeftOut.find(e => e.path === '.agents');
+    expect(again).toMatchObject({ files: 1, inside: ['plan.tmp'] });
     expect(travelled).toEqual(expect.arrayContaining(['media/map.png', '.agents/skills/world/SKILL.md']));
   });
 
