@@ -73,6 +73,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['home'],
       },
       {
+        id: 'first-press-after-writing',
+        title: 'The first press after writing opens what you pressed',
+        body: 'Write in a text box, then press another element in the list: nothing opened, and only a second press did. Leaving the box saved your text, and the save drew the list again under your finger. The lists now wait until your press has landed, and so do the writing tree, the list of worlds and the list of maps.',
+        tags: ['layout', 'fix'],
+      },
+      {
         id: 'seventeen-fields-explained',
         title: 'Reputation and sixteen other fields now say what they mean',
         body: 'The line that explains a field comes from the OnlyWorlds standard, and seventeen of them were unclear or said the wrong thing. For a Character\'s reputation it is now how they are seen: what others say and think of them, by whom and where. The fields themselves are the same. A world downloaded from Atlas now names the standard 00.34.02.',

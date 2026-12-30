@@ -209,6 +209,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 - `src/ui/where-choice.ts`: THE WHERE-QUESTION (1.17, conv. 129): the rows, `takeWhereInClick` (persist in the gesture), `readyWhere`, `askWhere` for doors without a dialog.
 - `src/ui/delete-browser-world-modal.ts`: the Delete dialog for a browser world.
 - `src/ui/delete-folder-world-modal.ts`: the Delete dialog for a world in the home folder: names the person's own files in it, which stay unless ticked (conv. 211).
+- `src/ui/held-rows.ts`: a list isn't drawn again under a press or a drag that began on it (`holdRows`, 1.155.0, conv. 146).
 - `src/ui/remove-waiting-modal.ts`: the question before a world is removed from the list while a text of a scene or an entry waits in it (1.152.1).
 - `src/ui/download-progress.ts`: the one progress line for a world coming down (link, view, account open, Bring it down again); a big world into this browser says it takes a while.
 - `src/ui/move-browser-world-modal.ts`: Move to a folder: step 1 inside the click (the home folder, writable), then a locked run with progress; `start(ready)` runs it at once with a home folder readied in an earlier click (a world file opened into a folder).

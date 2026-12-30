@@ -35,6 +35,7 @@ import { answerHeldBatch, dismissDiskNotice, getDiskNotice, keptInOwnFileLabel, 
 import { isCoarsePointer } from '../core/pointer';
 import { showRightPane } from '../layout/narrow-layout';
 import { renderGate } from '../ui/render-gate';
+import { holdRows } from '../ui/held-rows';
 import { madeByOf, rosterHasAgent, rosterKinds, type MadeBy } from '../core/made-by';
 import { aidsHidden, currentLore, isRoomElement, toggleAids } from '../core/parlor-room';
 import { aidsWord, isReadingAid, readingAids } from '../core/charter';
@@ -783,6 +784,16 @@ export function mountElementsBody(mount: ElementsBodyMount): () => void {
   // Anything new a row reads must join `listInputs` or it will not repaint.
   let lastList: Record<string, unknown> | null = null;
   let lastSelectedId: string | null = null;
+  /** Only two classes move with the selection, so a held list says it too. */
+  function markSelected(id: string | null): void {
+    if (id === lastSelectedId) return;
+    listEl.querySelector('.atlas-row.selected')?.classList.remove('selected');
+    if (id) listEl.querySelector(`.atlas-row[data-element-id="${CSS.escape(id)}"]`)?.classList.add('selected');
+    lastSelectedId = id;
+  }
+  // Nothing here is rebuilt under a press or a drag that began on it (conv. 146); another world's list is.
+  const rows = holdRows(content, () => render());
+  let drawnWorld: string | null = null;
   const sameInputs = (a: Record<string, unknown>, b: Record<string, unknown>): boolean =>
     Object.keys(a).every(k => a[k] === b[k]);
 
@@ -791,6 +802,7 @@ export function mountElementsBody(mount: ElementsBodyMount): () => void {
 
     if (!state.active) {
       lastList = null;
+      drawnWorld = null;
       strip.innerHTML = '';
       filterGate.reset();
       subFilterRow.hidden = true;
@@ -814,6 +826,12 @@ export function mountElementsBody(mount: ElementsBodyMount): () => void {
       listEl.innerHTML = msg ? `<div class="atlas-pane-empty">${msg}</div>` : '';
       return;
     }
+
+    if (drawnWorld === state.active.worldId && rows.held()) {
+      markSelected(state.ui.selectedElementId);
+      return;
+    }
+    drawnWorld = state.active.worldId;
 
     renderFilters();
     renderSubFilters();
@@ -885,11 +903,7 @@ export function mountElementsBody(mount: ElementsBodyMount): () => void {
       words: typeWordsKey(),
     };
     if (lastList && sameInputs(listInputs, lastList)) {
-      if (selectedId !== lastSelectedId) {
-        listEl.querySelector('.atlas-row.selected')?.classList.remove('selected');
-        if (selectedId) listEl.querySelector(`.atlas-row[data-element-id="${CSS.escape(selectedId)}"]`)?.classList.add('selected');
-        lastSelectedId = selectedId;
-      }
+      markSelected(selectedId);
       return;
     }
     lastList = listInputs;
@@ -1025,6 +1039,7 @@ export function mountElementsBody(mount: ElementsBodyMount): () => void {
     unsubState();
     unsubHash();
     unsubDisk();
+    rows.stop();
     mountedRerenders.delete(render);
     document.removeEventListener('atlas:pulled-ids', handlePulledIds);
     document.removeEventListener('atlas:tour-fresh-ids', handleTourFresh);
