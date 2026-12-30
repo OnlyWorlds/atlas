@@ -206,13 +206,15 @@ export async function clearStrand(worldId: string, mark: string | null): Promise
 
 /**
  * The list read back after a write landed (D3): a failure there is said, never a rejection that leaves
- * the box held unsaid; what was written stays written.
+ * the box held unsaid; what was written stays written. False for one that failed.
  */
-export async function refreshSaid(store: Store, worldId: string, push = true): Promise<void> {
+export async function refreshSaid(store: Store, worldId: string, push = true): Promise<boolean> {
   try {
     await refreshIn(store, worldId, push);
+    return true;
   } catch (err) {
     showProblem(err, { doing: 'reading the world back after saving the strand', toasts: toastManager });
+    return false;
   }
 }
 
@@ -313,8 +315,10 @@ export type EditResult = 'wrote' | 'moved' | 'nothing' | 'failed';
  * An Edit card's Save (R7): only the fields the person changed, in one write inside the element's lock,
  * each compared with the value the card opened with; a mismatch on any writes nothing ("changed
  * meanwhile"). `patch` is `changedFields`' answer, `opened` the raw stored values the card opened on.
+ * `paused`: a save while the person still types, to the folder alone. The list read back, and every pane drawn from
+ * it, stops a large world for most of a second under the hand: that waits until the text is left, and so does the push.
  */
-export async function editStrandElement(worldId: string, id: string, patch: Record<string, unknown>, opened: Record<string, unknown>): Promise<EditResult> {
+export async function editStrandElement(worldId: string, id: string, patch: Record<string, unknown>, opened: Record<string, unknown>, paused = false): Promise<EditResult> {
   const store = storeFor(worldId);
   if (!store) return 'nothing';
   const fields = Object.keys(patch);
@@ -333,6 +337,6 @@ export async function editStrandElement(worldId: string, id: string, patch: Reco
     return 'failed';
   }
   if (!ran || moved) return 'moved';
-  await refreshSaid(store, worldId);
+  if (!paused) await refreshSaid(store, worldId);
   return 'wrote';
 }

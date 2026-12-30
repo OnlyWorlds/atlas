@@ -56,6 +56,49 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.152.0',
+    date: '2026-12-30',
+    theme: 'Your text is saved as you write, and the page says where',
+    entries: [
+      {
+        id: 'saved-as-you-write',
+        title: 'What you write is saved as you go, and the page says where',
+        body: 'On a new element\'s page the text is saved a moment after you stop typing, with the caret where you left it. The line beside the box says where it is: Saved in this browser, or Saved in its folder. The writing room says the same beside its word count. A world on OnlyWorlds sends a Description on when you leave the box.',
+        tags: ['editor', 'writing'],
+      },
+      {
+        id: 'no-grey-disk',
+        title: 'The grey disk is gone from pages in worlds that are not on OnlyWorlds',
+        body: 'It looked like a save button that was switched off, and it never changed. A world on OnlyWorlds keeps its sign for what has been sent.',
+        tags: ['editor'],
+      },
+      {
+        id: 'letters-taken-back',
+        title: 'Words you delete right after a pause no longer stay in the file',
+        body: 'In the writing room, words deleted while they were still being saved were gone from the page and stayed in the saved text. What you see is what is saved now.',
+        tags: ['writing', 'fix'],
+      },
+      {
+        id: 'word-on-the-line-at-rest',
+        title: 'On Home you can read who two people are to each other without a press',
+        body: 'The word stands on the line between the two in the Picture. In a small world a line shows its word wherever you can tell whose it is, shortened where there is little room. In a larger one it shows where there is room for it. Pressing a square brings out all of its own.',
+        tags: ['home'],
+      },
+      {
+        id: 'made-one-in-sight',
+        title: 'Whoever you have just made stays in sight on Home',
+        body: 'On a low screen the page used to jump past the new element to the next question. Now it scrolls only as far as keeps both in view.',
+        tags: ['home'],
+      },
+      {
+        id: 'recent-names-and-tie-title',
+        title: 'Names keep their room',
+        body: 'Recent no longer cuts a name to a letter on a phone. And the page of a sentence between two people is headed with their two names, with the sentence once below.',
+        tags: ['home', 'editor'],
+      },
+    ],
+  },
+  {
     version: '1.151.0',
     date: '2026-12-30',
     theme: 'A second Character as easily as the first',

@@ -113,7 +113,7 @@ export function createStickyBar(deps: {
     }
 
     // Right cluster — view-mode toggle (when narrative has children) + action
-    // icons. Save state already lives in the element header's sync dot.
+    // icons. That the text was saved is said beside the word count.
     const right = document.createElement('div');
     right.className = 'atlas-writing-workspace-crumb-actions';
 

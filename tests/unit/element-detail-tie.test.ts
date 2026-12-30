@@ -514,7 +514,20 @@ describe('a sentence\'s own page', () => {
     const [sentence, word] = (await relations()).map(r => r.id as string);
     await go(sentence);
     expect(q('[data-role="tie-whole"]')!.textContent).toBe('Joren Oske is Marit Oske\'s late husband\'s brother, who steered.');
+    // Said once: the title names the two, its tooltip the element, and a press opens the name whole.
+    const title = () => q('[data-role="element-name"]')!;
+    const name = 'Joren Oske to Marit Oske: late husband\'s brother, who steered';
+    expect([title().textContent, title().title]).toEqual(['Joren Oske and Marit Oske', `${name}\nClick to rename`]);
+    title().click();
+    await settle();
+    const input = title().querySelector('input')!;
+    expect(input.value).toBe(name);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await settle();
+    expect(title().textContent).toBe('Joren Oske and Marit Oske');
+    expect((await relations()).map(r => r.name)).toContain(name);
     await go(word);
+    expect(title().textContent).toBe('Joren Oske, deckhand of Marit Oske');
     expect(q('[data-role="tie-whole"]')).toBeNull();
     await go(M);
     expect(q('[data-role="tie-whole"]')).toBeNull();

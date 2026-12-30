@@ -180,8 +180,11 @@ async function takeAway(t: TieVisit, id: string): Promise<void> {
   afterPress(() => t.repaint());
 }
 
-/** On a tie's own short page: a sentence whole, since the title has room for its beginning; null for a word, which the title says. */
-export function buildTieWhole(el: Element): HTMLElement | null {
+/**
+ * On a tie's own short page: a sentence whole, since a title has room for its beginning, and the two people for the
+ * title, each by the whole of their name, so the page says it once. Null for a word, which the title says.
+ */
+export function buildTieWhole(el: Element): { sentence: HTMLElement; title: string } | null {
   const byId = byIdNow();
   const tie = tieOf(el, byId);
   if (!tie || !isSentence(tie.word)) return null;
@@ -189,7 +192,7 @@ export function buildTieWhole(el: Element): HTMLElement | null {
   p.className = 'atlas-tie-whole';
   p.dataset.role = 'tie-whole';
   p.textContent = `${tieReads(tie, '', byId)}.`;
-  return p;
+  return { sentence: p, title: `${nameIn(byId.get(tie.a)!, true)} and ${nameIn(byId.get(tie.b)!)}` };
 }
 
 export function buildTie(t: TieVisit): HTMLElement {

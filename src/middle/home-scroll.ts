@@ -16,6 +16,22 @@ export interface HomeDraw {
   settle?: () => void;
 }
 
+/** Left between a control scrolled to and the edge it was past. */
+const CLEAR = 12;
+
+interface Span { top: number; bottom: number }
+
+/**
+ * How far Home scrolls (down is positive) once the focus has gone to `focused` and `made` was just made: only as far
+ * as shows the focused control, and never so far that the made one's head goes under the bar; back up, where it is
+ * there already. Where both can't be had the focused control is shown whole. All three are where they stand now.
+ */
+export function scrollAfterMake(view: Span, made: Span, focused: Span): number {
+  const forFocus = focused.bottom + CLEAR - view.bottom;
+  const nearest = forFocus > 0 ? forFocus : Math.min(0, focused.top - CLEAR - view.top);
+  return Math.max(Math.min(nearest, made.top - CLEAR - view.top), forFocus);
+}
+
 /** Where the scroll goes after a draw: kept on the same world, the top on another world or a first open. */
 export function scrollAfterDraw(saved: number, drawnBefore: string | null, drawnNow: string | null): number {
   return drawnBefore !== null && drawnBefore === drawnNow ? saved : 0;

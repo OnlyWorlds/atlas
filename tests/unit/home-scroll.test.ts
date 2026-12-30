@@ -5,7 +5,7 @@
  * nothing and leaves nothing saved; a draw started inside another leaves the scroll to the outer one.
  */
 import { describe, it, expect } from 'vitest';
-import { homeScrollKeeper, scrollAfterDraw } from '../../src/middle/home-scroll';
+import { homeScrollKeeper, scrollAfterDraw, scrollAfterMake } from '../../src/middle/home-scroll';
 
 /** A scroller that clamps as the browser does, its end moved by the draw. */
 function scroller(end: number) {
@@ -18,6 +18,26 @@ function scroller(end: number) {
   };
   return s;
 }
+
+describe('scrollAfterMake', () => {
+  const view = { top: 40, bottom: 650 };
+  it('goes only as far as shows the focus, and never past the head of the one just made', () => {
+    // Both in sight: nothing moves.
+    expect(scrollAfterMake(view, { top: 60, bottom: 200 }, { top: 300, bottom: 340 })).toBe(0);
+    // The focus is below: up to its edge and a little over.
+    expect(scrollAfterMake(view, { top: 300, bottom: 500 }, { top: 700, bottom: 740 })).toBe(102);
+    // The made one went under the bar, the focus in sight: back until its head shows.
+    expect(scrollAfterMake(view, { top: -28, bottom: 119 }, { top: 225, bottom: 259 })).toBe(-80);
+  });
+  it('shows the focused control whole where both can\'t be had, and the head wins while it still is', () => {
+    // 700 px between them: the head gives way.
+    expect(scrollAfterMake(view, { top: 60, bottom: 200 }, { top: 700, bottom: 760 })).toBe(122);
+    // Going back for the head would push the focus out below: only as far back as keeps it whole.
+    expect(scrollAfterMake(view, { top: -200, bottom: 100 }, { top: 560, bottom: 600 })).toBe(-38);
+    // The focus above the view, the made one under it: the focus shows.
+    expect(scrollAfterMake(view, { top: 500, bottom: 700 }, { top: 0, bottom: 40 })).toBe(-52);
+  });
+});
 
 describe('scrollAfterDraw', () => {
   it('keeps the position on the same world, the top on another world or the first draw', () => {

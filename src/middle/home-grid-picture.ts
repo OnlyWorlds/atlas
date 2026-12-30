@@ -16,7 +16,8 @@
  *   While the block draws, the hand-over threshold is `HAND_OVER_PX` plus
  *   the block's height, and the cheap exit counts the block's rows.
  *
- *   A plain tie (`core/plain-tie.ts`) between two squares is a line with its word on it, and no square.
+ *   A plain tie (`core/plain-tie.ts`) between two squares is a line with its word on it, and no square. The words
+ *   are placed as the grid is drawn, so in a hidden pane once it is shown, and again when the fonts have come.
  */
 
 import { worldGraph } from '@onlyworlds/sdk';
@@ -28,6 +29,7 @@ import { drawGrid, geometryFor, gridHeight, withoutPlusLine, type GridGeometry, 
 import { missingWords, nameOrUnnamed } from '../core/type-words';
 import { strandWord } from '../core/strand-journey';
 import { GRID_CLOSED, GRID_OPEN_ATTR } from './home-grid-kinds';
+import { GRID_WORDS } from './home-grid-ties';
 
 /** The grid gives way past this height (a lean from the design's drawings, 2026-10-30: about the first screen under the card's head). */
 export const HAND_OVER_PX = 640;
@@ -189,11 +191,16 @@ export function buildGridPicture(
     return true;
   };
 
+  const onFonts = (): void => { host.dispatchEvent(new Event(GRID_WORDS)); };
+  // A test's document has no fonts.
+  const fonts = document.fonts as FontFaceSet | undefined;
+
   return {
     section,
     mount(): boolean {
       if (!section.isConnected) return true;
       const ok = draw();
+      fonts?.addEventListener?.('loadingdone', onFonts);
       if (ok && !observer && typeof ResizeObserver !== 'undefined') {
         observer = new ResizeObserver(() => { draw(); });
         observer.observe(section);
@@ -203,6 +210,7 @@ export function buildGridPicture(
     destroy(): void {
       observer?.disconnect();
       observer = null;
+      fonts?.removeEventListener?.('loadingdone', onFonts);
       unwire?.();
       unwire = undefined;
     },
