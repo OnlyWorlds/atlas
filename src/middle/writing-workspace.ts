@@ -164,6 +164,10 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
   // older text never overwrites a newer one.
   const latestSave = new Map<string, number>();
   let saveSeq = 0;
+  // Saves of a narrative the store has not answered yet, and the text its last one put in the folder since it was
+  // mounted: a snapshot's own baseline is from when it was typed, and a save may have landed after that.
+  const underWay = new Map<string, number>();
+  const landedText = new Map<string, string>();
   // The desktop shell's build: the saves that did not reach the folder, counted
   // for its close gate, and the last one's error (already said by its toast).
   let persistFailure: { n: number; err: unknown } = { n: 0, err: null };
@@ -498,11 +502,17 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
    * nothing was typed since. Aloud at the first of an opening and once the text is left, never at every pause.
    */
   function noteSaved(at: Opening | null, met = false): void {
-    if (!at || at !== opening || !at.wrote || at.saved || met || pendingSnapshot !== null) return;
+    if (!at || at !== opening || !at.wrote || at.saved || met || pendingSnapshot !== null || listSaysOther(at)) return;
     at.saved = true;
     wordCount.updateSaved();
     if (at.heard && inText()) { at.owed = true; return; }
     sayAloud(at);
+  }
+
+  /** The world's list holds another text of the open narrative than this opening put in the folder: a sync round brought one. */
+  function listSaysOther(at: Opening): boolean {
+    const el = getState().data.elements.find(e => e.id === mountedForId);
+    return el !== undefined && at.kept !== null && !sameStored(el.story, at.kept);
   }
 
   function sayAloud(at: Opening): void {
@@ -514,13 +524,13 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
   const onTextLeft = (): void => { if (opening?.saved && opening.owed) sayAloud(opening); };
 
   /** Typed and taken back after a save of this opening: said again once the file itself says it holds that text. */
-  async function noteTakenBack(at: Opening | null, id: string, markdown: string): Promise<void> {
+  async function noteTakenBack(at: Opening | null, id: string, markdown: string, seq: number): Promise<void> {
     if (!at || at !== opening || at.kept !== markdown) return;
     const folder = getActiveStore();
     if (!folder) return;
     let now: Element | null;
     try { now = await folder.updateElementWith(id, () => null); } catch { return; }
-    if (now && sameStored(now.story, markdown)) noteSaved(at);
+    if (now && sameStored(now.story, markdown) && latestSave.get(id) === seq) noteSaved(at);
   }
 
   /** Bring the chips' labels up to the elements' names: a write of Atlas's own, never somebody's text. */
@@ -663,8 +673,11 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     const at = mountedForId === snap.id ? opening : null;
     // Skip no-op writes — markdown unchanged from what THIS narrative last
     // saved (the baseline travels with the snapshot; `lastSavedMarkdown` may
-    // already belong to a different narrative by now).
-    if (snap.baseline !== null && snap.markdown === snap.baseline) { await noteTakenBack(at, snap.id, snap.markdown); return; }
+    // already belong to a different narrative by now). Never while a save of
+    // it is under way, nor against a baseline an earlier save has overtaken:
+    // letters taken back meanwhile stayed in the file.
+    const last = landedText.get(snap.id) ?? snap.baseline;
+    if (!underWay.get(snap.id) && last !== null && snap.markdown === last) { await noteTakenBack(at, snap.id, snap.markdown, seq); return; }
 
     const relationPatch = computeRelationPatch(el, snap.markdown, linkTargetsIn(getState().data.elements));
     const patch: Partial<Element> = {
@@ -676,14 +689,18 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     try {
       let ran = false;
       let met = false;
-      await folder.updateElementWith(snap.id, now => {
-        ran = true;
-        // Neither what was opened nor what this opening wrote: another program was here. It is written over, as ever, and that is not called saved.
-        met = at !== null && !sameStored(now.story, at.first) && !(at.kept !== null && sameStored(now.story, at.kept));
-        return patch;
-      });
-      // Gone, or never to be changed here: refused in the store's own words.
-      if (!ran) await folder.updateElement(snap.id, patch);
+      underWay.set(snap.id, (underWay.get(snap.id) ?? 0) + 1);
+      try {
+        await folder.updateElementWith(snap.id, now => {
+          ran = true;
+          // Neither what was opened nor what this opening wrote: another program was here. It is written over, as ever, and that is not called saved.
+          met = at !== null && !sameStored(now.story, at.first) && !(at.kept !== null && sameStored(now.story, at.kept));
+          return patch;
+        });
+        // Gone, or never to be changed here: refused in the store's own words.
+        if (!ran) await folder.updateElement(snap.id, patch);
+        landedText.set(snap.id, snap.markdown);
+      } finally { underWay.set(snap.id, underWay.get(snap.id)! - 1); }
       if (at) at.kept = snap.markdown;
       // Only advance the mount's baseline if this write BELONGS to the
       // currently mounted narrative — a late flush for the previous one must
@@ -731,6 +748,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     // Same narrative — refresh non-editor surfaces (header, breadcrumb,
     // disclosures) without remounting the editor (would clobber cursor).
     refreshNonEditorSurfaces(el);
+    if (opening?.saved && listSaysOther(opening)) { opening.saved = false; wordCount.updateSaved(); }
 
     // Live-apply prose font size in case Settings → Writing changed it.
     applyProseFontSize(root);
@@ -777,6 +795,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     mountedForId = el.id;
     stubMounted = isKnownOf(el);
     lastSavedMarkdown = el.story ?? null;
+    landedText.delete(el.id);
 
     // Self-heal pass: if this narrative's `story` markdown contains ow:// links
     // whose UUIDs aren't reflected in the multi-link relation fields yet

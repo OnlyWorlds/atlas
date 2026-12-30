@@ -73,6 +73,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['editor'],
       },
       {
+        id: 'letters-taken-back',
+        title: 'Words you delete right after a pause no longer stay in the file',
+        body: 'In the writing room, words deleted while they were still being saved were gone from the page and stayed in the saved text. What you see is what is saved now.',
+        tags: ['writing', 'fix'],
+      },
+      {
         id: 'word-on-the-line-at-rest',
         title: 'On Home you can read who two people are to each other without a press',
         body: 'The word stands on the line between the two in the Picture. In a small world a line shows its word wherever you can tell whose it is, shortened where there is little room. In a larger one it shows where there is room for it. Pressing a square brings out all of its own.',

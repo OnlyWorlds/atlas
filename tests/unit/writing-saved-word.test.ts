@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Editor } from '@tiptap/core';
-import { patchSlice } from '../../src/core/state';
+import { getState, patchSlice } from '../../src/core/state';
 import { setActiveStore } from '../../src/core/active-store';
 import { defaultRegistry, type Element, type WorldRegistryEntry } from '../../src/core/types';
 import { writingHash } from '../../src/core/router';
@@ -28,6 +28,8 @@ const editor = (): Editor => (document.querySelector('.ProseMirror') as unknown 
 const word = () => document.querySelector('[data-role="writing-saved"]')?.textContent ?? null;
 const story = async (id = S) => (await store.getElement(id))!.story;
 const type = (text: string): void => { editor().commands.insertContentAt(editor().state.doc.content.size - 1, text); };
+/** The whole text put in place of what stands there, as a hand that deletes does. */
+const set = (text: string): void => { editor().commands.setContent(text, { emitUpdate: true, contentType: 'markdown' }); };
 const refresh = async () => patchSlice('data', { elements: await store.listElements(), loading: false } as never);
 const world = (entry: Partial<WorldRegistryEntry> = {}): void =>
   patchSlice('registry', { ...defaultRegistry(), sync_debounce_ms: WAIT, worlds: [{ id: W, name: 'W', state: 'local-only', ...entry } as WorldRegistryEntry] });
@@ -204,6 +206,71 @@ describe('the word beside the count', () => {
     await store.updateElement(S, { story: 'Theirs' } as Partial<Element>);
     await back();
     expect(word()).toBe('');
+  });
+
+  for (const when of ['while it is still under way', 'just after it has landed']) {
+    it(`letters taken back while their save is under way are taken out of the file too (their own save ${when})`, async () => {
+      type('One');
+      await pause();
+      slow(when.startsWith('while') ? 400 : 150);
+      type(' two');
+      await pass(WAIT + 50);
+      set('One');
+      expect(await story()).toBe('One');
+      await pass(1200);
+      expect([await story(), word()]).toEqual(['One', 'Saved in its folder']);
+    });
+  }
+
+  it('the text this room wrote before is written again over another one the scene was opened with', async () => {
+    type('One');
+    await pause();
+    await go(T);
+    await store.updateElement(S, { story: 'Theirs' } as Partial<Element>);
+    await refresh();
+    await go(S);
+    set('One');
+    await pause();
+    expect([await story(), word()]).toEqual(['One', 'Saved in its folder']);
+  });
+
+  it('a check of a text taken back that answers late says nothing over newer text', async () => {
+    type('One');
+    await pause();
+    const real = store.updateElementWith.bind(store);
+    let n = 0;
+    // The check answers 700 ms late; the save after it is under way for longer.
+    vi.spyOn(store, 'updateElementWith').mockImplementation(async (id, m) => { const now = await (n++ === 0 ? real(id, m) : null); await new Promise(r => setTimeout(r, 700)); return now ?? real(id, m); });
+    type('x');
+    set('One');
+    await pass(WAIT + 30);
+    type(' and more');
+    await pass(WAIT + 30);
+    await pass(480);
+    expect([word(), await story()]).toEqual(['', 'One']);
+    await pass(1000);
+    expect([word(), await story()]).toEqual(['Saved in its folder', 'One and more']);
+  });
+
+  it('goes when the list says another text for the scene, a colleague\'s that a sync round brought; what is written over stays as it was', async () => {
+    type('One');
+    await pause();
+    // Something else in the world moves: the word stands.
+    await store.updateElement(T, { story: 'Rain.' } as Partial<Element>);
+    await refresh();
+    expect(word()).toBe('Saved in its folder');
+    await store.updateElement(S, { story: 'Theirs' } as Partial<Element>);
+    await refresh();
+    expect(word()).toBe('');
+    type(' two');
+    // Brought between the write and the list read back after it: not said at all.
+    vi.spyOn(store, 'listElements').mockImplementationOnce(async () => getState().data.elements);
+    await pause();
+    expect([word(), await story()]).toEqual(['', 'One two']);
+    type(' three');
+    vi.spyOn(store, 'listElements').mockImplementationOnce(async () => getState().data.elements.map(e => (e.id === S ? { ...e, story: 'Theirs again' } as Element : e)));
+    await pause();
+    expect([word(), await story()]).toEqual(['', 'One two three']);
   });
 
   it('there is none in the compiled view, and it comes back with nothing said when the editor does', async () => {
