@@ -56,6 +56,37 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.156.0',
+    date: '2026-12-30',
+    theme: 'Whoever is at a Location stands there on the map',
+    entries: [
+      {
+        id: 'who-is-there-stands-there',
+        title: 'Whoever is at a Location stands by its Pin on the map',
+        body: 'Tick "is in Gela now" on Gelon\'s page with the map open, and Gelon stands at Gela, by name, at once. In a small world every Character and Creature stands at their Location. In a larger one it is whoever you put somewhere while the map is open. Press a name to open the page. No Pin is made, and a right-click on the Location\'s Pin still shows everybody.',
+        tags: ['maps'],
+      },
+      {
+        id: 'who-is-there-far-out',
+        title: 'A right-click on a Pin shows each of them apart when the map is far out',
+        body: 'With the whole map in view, the faint Pins a right-click brings lay on the Pin and on each other. They now keep their distance on the screen, and one goes when its element leaves the Location.',
+        tags: ['maps', 'fix'],
+      },
+      {
+        id: 'removed-pin-stays-removed',
+        title: 'A Pin you removed stays removed when you hide and show Pins',
+        body: 'Remove a Pin, hide the Pins and show them again, and it was back on the map until you reloaded. It was only a picture of it, and it no longer comes. The names beside the Pins also find their room again when they are shown.',
+        tags: ['maps', 'fix'],
+      },
+      {
+        id: 'notes-out-of-the-way',
+        title: 'A note no longer covers the ticks on a new page',
+        body: 'On a wide window the note at the foot of a page could come up over what you were about to tick, or had just pressed. It now takes its own room there. The one about lenses, meant for a world of forty elements, counted every Marker of a drawn coast and spoke in a world of six; it no longer counts Markers, Pins or Zones.',
+        tags: ['layout', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.155.0',
     date: '2026-12-30',
     theme: 'Everybody who was there goes into the story at once',
