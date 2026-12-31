@@ -99,6 +99,31 @@ it('a paragraph right under a list, what its last point holds two in: a save wit
   }
 });
 
+it('a point that begins with a heading, a quote, code or a list, and one with nothing in it, stay as they stand', () => {
+  for (const text of ['* # wolves\n* > ravens\n* \n* oats', '* ```\n  a\n\n  b\n  ```\n* - c\n* oats', '1) # wolves\n2) > ravens\n3) oats']) {
+    const p = open(text);
+    p.save();
+    expect(p.story).toBe(text);
+    p.typeAfter('oats', 'Q').save();
+    expect(p.story).toBe(`${text}Q`);
+  }
+});
+
+it('a new point stands as far in as those of its list, so the next is not under it', () => {
+  const list = 'Beasts\n\n   1. wolves\n   2. ravens';
+  const more = 'Beasts\n\n   1. wolves\n   2. owls\n   3. ravens';
+  expect(alone(list, p => p.caretAfter('wolves').enter().type('owls'))).toBe(more);
+  expect(both(list, more, p => p.typeAfter('ravens', ' mine'))).toEqual([`${more} mine`, false]);
+  expect(both(list, 'Beasts\n\n1. wolves\n2. owls\n3. ravens', p => p.typeAfter('ravens', ' mine'))).toEqual([`${more} mine`, false]);
+});
+
+it('a paragraph of theirs between two points of a list kept as typed is none of the words of the point after it', () => {
+  const list = '1. wolves\n2. ravens\n   ~~~\n   a\n   ```\n\n   b\n   ~~~\n3. bats';
+  const p = open(list);
+  p.typeAfter('bats', ' mine').theyWrite(list.replace('\n3.', '\n\nTheirs.\n\n3.')).save();
+  for (const text of [p.story, p.says()]) expect(text).toContain('\n\nTheirs.\n\n3. bats mine');
+});
+
 it('words the editor writes otherwise, changed by both, with a new line after mine: there twice, and that is said', () => {
   for (const [was, words] of [['__wolves__ *run*', 'run'], ['Wolves\n---', 'Wolves']]) {
     const [text, said] = both(`One.\n\n${was}\n\nEnd.`, `One.\n\n${was.replace(words, `${words} theirs`)}\n\nEnd.`, p => p.typeAfter(words, ' mine').enter().type('New'));

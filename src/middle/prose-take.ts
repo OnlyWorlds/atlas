@@ -62,9 +62,13 @@ export function takeEdits(editor: Editor, edits: readonly MergeEdit[], text?: st
         const gap = (n: number): string => (units[n - 1] && units[n] ? text.slice(units[n - 1].to, units[n].from) : '');
         let whole = '';
         let after = -1;
+        let list = '';
         const add = (part: string, n: number, own: boolean): void => {
-          const beside = own && after === n - 1 ? gap(n) : units[n].list && readUnits(part)[0]?.list === units[n].list ? gap(n) || gap(n + 1) : '';
+          const there = readUnits(part);
+          // As close as in the list both are in: a point right under a paragraph would be more of its words.
+          const beside = own && after === n - 1 ? gap(n) : units[n].list && there[0]?.list === units[n].list && list === units[n].list ? gap(n) || gap(n + 1) : '';
           whole += (whole && (beside || '\n\n')) + part;
+          list = there[there.length - 1]?.list ?? '';
           after = own ? n : -2;
         };
         units.forEach((unit, n) => {
@@ -268,8 +272,7 @@ function becomeBlocks(tr: Transaction, node: ProseNode, pos: number, one: ProseN
 /** What the editor would write of a text, were it opened with it; null for one it can't hold. */
 export function writtenBy(editor: Editor, markdown: string): string | null {
   try {
-    const doc = editor.schema.nodeFromJSON({ type: 'doc', content: readBlocks(markdown) });
-    doc.check();
-    return serializeDocToMarkdown(doc.toJSON() as JSONContent);
+    // Not asked whether its own rules allow it: the editor opens a point that begins with a heading all the same.
+    return serializeDocToMarkdown(editor.schema.nodeFromJSON({ type: 'doc', content: readBlocks(markdown) }).toJSON() as JSONContent);
   } catch { return null; }
 }

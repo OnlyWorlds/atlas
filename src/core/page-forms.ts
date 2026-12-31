@@ -94,7 +94,7 @@ export function asItStood({ stands, units, written, parts }: Wording, typed: str
   for (let j = 0; j < now.length;) {
     const part = begins.get(j);
     if (part) {
-      for (let i = part.from; i < part.to; i++) { kept.add(i); pieces.push({ unit: units[i], j: i, at: i, of: units, whole: stands, text: stands.slice(units[i].from, units[i].to) }); places.push(part.to - part.from === part.end - part.at ? { now: j + i - part.from, wrote: part.at + i - part.from, stood: i } : { now: -1, wrote: -1, stood: i }); }
+      for (let i = part.from; i < part.to; i++) { kept.add(i); pieces.push({ unit: units[i], j: i, at: i, of: units, whole: stands, text: stands.slice(units[i].from, units[i].to) }); places.push(part.to - part.from === part.end - part.at && units[i].list === written[part.at + i - part.from].list ? { now: j + i - part.from, wrote: part.at + i - part.from, stood: i } : { now: -1, wrote: -1, stood: i }); }
       at = part.to;
       j += part.end - part.at;
       continue;

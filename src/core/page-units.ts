@@ -33,6 +33,8 @@ const COMMENT = /^ {0,3}<!--/;
 /** A line that begins a block of its own, wherever it stands. */
 const OTHER = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|<!--|`{3,}[^`]*$|~{3,})/;
 const isRule = (line: string): boolean => '-*_'.includes(line[line.length - 1]) && /^ {0,3}[-*_]/.test(line) && /^(?:-{3,}|\*{3,}|_{3,})$/.test(line.replace(/[ \t]/g, ''));
+/** A quote's line that no paragraph goes on after: code's first or last, a heading. */
+const QUOTE_ENDS = /^ {0,3}>[ \t>]*(?:`{3}|~{3}|#)/;
 /** The line under a paragraph's that makes it a heading. */
 const UNDERLINE = /^ {0,3}(?:-+|=+)$/;
 
@@ -55,6 +57,8 @@ export function unitsOf(text: string): TextUnit[] {
   let unit: TextUnit | null = null;
   let lines: string[] = [];
   let [margin, under, empty] = [0, 0, 0];
+  /** How far in the open point's words begin, and its last line as it stands from there. */
+  let [words, last] = [0, ''];
   const close = (): void => {
     if (!unit) return;
     unit.says = lines.join('\n');
@@ -70,10 +74,18 @@ export function unitsOf(text: string): TextUnit[] {
     under = mark ? margin + sign.length + 1 : 0;
     lines = [mark ? `${unit.list} ${line.slice(mark[0].length)}`.trimEnd() : line];
     empty = 0;
+    if (mark) {
+      last = line.slice(mark[0].length);
+      const far = mark[0].length - margin - sign.length;
+      words = far > 4 || !last ? under : mark[0].length;
+    }
   };
+  /** Whether a line with no indent goes on in the open point, right after its last: as the editor's reader has it, not after code, a heading or a rule, nor after a line four in. */
+  const goesOnInPoint = (): boolean => empty === 0 && indentOf(last) < 4 && !(/^ *(?:`{3}|~{3}|#)/.test(last) && indentOf(last) < Math.min(4, words)) && !isRule(last);
   const add = (at: number, line: string): void => {
     for (; empty > 0; empty--) lines.push('');
     lines.push(unit!.list ? outBy(line, under) : line);
+    if (unit!.list) last = outBy(line, words);
     unit!.to = at + line.length;
   };
   const shuts = shutsIn(text);
@@ -93,10 +105,10 @@ export function unitsOf(text: string): TextUnit[] {
     const sign = line.trimStart()[0];
     const special = '-*+_0123456789`~<>#='.includes(sign);
     // Code and a comment go to their last line.
-    const last = sign === '`' || sign === '~' ? shuts.fence(line, end) : sign === '<' && COMMENT.test(line) ? shuts.comment(text.indexOf('<!--', from)) : -1;
-    if (last >= 0) {
+    const shut = sign === '`' || sign === '~' ? shuts.fence(line, end) : sign === '<' && COMMENT.test(line) ? shuts.comment(text.indexOf('<!--', from)) : -1;
+    if (shut >= 0) {
       begin(from, line, null, true, true);
-      while (at <= last) {
+      while (at <= shut) {
         const stop = text.indexOf('\n', at) < 0 ? text.length : text.indexOf('\n', at);
         add(at, text.slice(at, stop).trimEnd());
         at = stop + 1;
@@ -106,8 +118,8 @@ export function unitsOf(text: string): TextUnit[] {
     const rule = special && isRule(line);
     const mark = !special || rule ? null : MARK.exec(line);
     /** The last line is of a paragraph this one may go on in. */
-    const goesOn = open !== null && !open.ends && !(open.list && empty > 0);
     const quoted = !!open && !open.list && lines[0].trimStart()[0] === '>';
+    const goesOn = open !== null && !open.ends && (open.list ? goesOnInPoint() : !(quoted && sign !== '>' && QUOTE_ENDS.test(lines[lines.length - 1])));
     // A number other than one, or a mark alone, begins no list under a line of a paragraph.
     const opens = !!mark && mark[0].length < line.length && /^1?\D$/.test(mark[2]);
     if (mark && (!goesOn || open!.list || opens)) begin(from, line, mark, opens);
@@ -181,6 +193,12 @@ export function withMark(text: string, unit: TextUnit, mark: string): string {
   // Never so far out that it falls out of its point.
   const least = at + mark.length + 1;
   return [line, ...rest.map(l => { const far = indentOf(l); return !l.trim() || far < at + 2 ? l : wider > 0 ? ' '.repeat(wider) + l : outBy(l, Math.min(-wider, Math.max(0, far - least))); })].join('\n');
+}
+
+/** A point's text as far in as `like` is, what is under it moved with it: one further out would take the next as its own. */
+export function asFarIn(text: string, like: string): string {
+  const [far, to] = [text, like].map(t => indentOf(t.slice(0, 4)));
+  return far === to ? text : text.split('\n').map(l => (!l.trim() ? l : to > far ? ' '.repeat(to - far) + l : outBy(l, far - to))).join('\n');
 }
 
 /** What a point holds, as a text of its own: its line without the mark, and what is under it moved out; `pad` is how far in it was. */

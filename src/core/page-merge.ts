@@ -181,12 +181,13 @@ export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '
   const ownText = withLf(base.own);
   const before = base.before.flatMap(readUnits);
   const first = before.length;
-  const n = unitsOf(ownText).length;
+  const stoodAs = unitsOf(ownText);
+  const n = stoodAs.length;
   const now = withLf(theirs);
   const typed = withLf(mine);
   const round = base.after.flatMap(readUnits);
   // What I typed is laid among the page's blocks as they were, so the three are read alike.
-  const [page, there, all] = numbersSaid([...before, ...unitsOf(ownText), ...round], [unitsOf(now), [...before, ...unitsOf(typed), ...round]]);
+  const [page, there, all] = numbersSaid([...before, ...stoodAs, ...round], [unitsOf(now), [...before, ...unitsOf(typed), ...round]]);
   const own = page.slice(first, first + n);
   const here = all.slice(first, all.length - round.length);
   // Of a card and a paragraph of the open text that changed places, the card moved: the caret may be in the other.

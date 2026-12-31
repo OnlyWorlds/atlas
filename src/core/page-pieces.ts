@@ -2,7 +2,7 @@
  * A text put together of two hands' paragraphs and points (`page-merge.ts`, `page-forms.ts`): what lies between them, and
  * the marks and numbers of a list both are in. Pure.
  */
-import { signOf, tightAfter, withMark, type TextUnit } from './page-units';
+import { asFarIn, signOf, tightAfter, withMark, type TextUnit } from './page-units';
 
 /** A unit as it is written in what is put together, and the text it comes from; `gap` before it in its list, `at`: the one of mine it is or stands before, `stead`: the one it is put for. */
 export interface Piece { unit: TextUnit; j: number; of: readonly TextUnit[]; whole: string; text: string; gap?: string; at: number; stead?: number }
@@ -98,6 +98,7 @@ export function asOneList(pieces: Piece[], here: readonly TextUnit[], gone: (j: 
       for (const hand of [mine, run]) for (const p of hand) if ((loose ??= looseAt(p)) !== null) break;
       for (const p of run) p.gap = loose ? '\n\n' : '\n';
     }
+    if (mine.length > 0) for (let k = 0, like = mine[0]; k < run.length; k++) if (run[k].of === here) like = run[k]; else run[k].text = asFarIn(run[k].text, like.text);
     let mark = (mine[0] ?? run[0]).unit.mark;
     if (list === '-') {
       if (!whole && !own) for (const p of run) if (p.of === here) mark = p.unit.mark; else p.text = withMark(p.text, p.unit, mark);

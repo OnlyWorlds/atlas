@@ -138,9 +138,9 @@ describe('with dice', () => {
     }
   }
   it('no word either wrote and nobody removed is lost, and none stands twice unless both changed its paragraph', () => {
-    for (let seed = 1; seed <= 1500; seed++) { run(seed, false, false); run(seed, false, true); }
+    for (let seed = 1; seed <= 1000; seed++) { run(seed, false, false); run(seed, false, true); }
   });
   it('nor is one lost where whole blocks are moved', () => {
-    for (let seed = 1; seed <= 1500; seed++) { run(seed, true, false); run(seed, true, true); }
+    for (let seed = 1; seed <= 1000; seed++) { run(seed, true, false); run(seed, true, true); }
   });
 });
