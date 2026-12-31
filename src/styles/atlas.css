@@ -13088,7 +13088,7 @@ td.atlas-writing-setup-promote-count {
   z-index: 2;
   background: var(--atlas-bg);
   margin: 0 10px;
-  padding-left: 10px;
+  padding: 4px 0 4px 10px;
   border-left: 2px solid var(--atlas-accent);
   font-size: 13px;
   line-height: 1.5;
