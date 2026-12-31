@@ -87,13 +87,13 @@ export function closeMapBar(): void {
   b?.root.remove();
 }
 
-/** The bar for a shape just kept. `shore`: it was asked for as one ("Draw its map"). */
-export function showKeptBar(entry: MapTabCacheEntry, toasts: ToastManager, k: { zoneId: string; name: string; mode: DrawMode; trace: boolean; shore: boolean; focus: boolean }): void {
+/** The bar for a shape just kept, by the name it was given: what somebody drew from "Draw its map" may be a forest. */
+export function showKeptBar(entry: MapTabCacheEntry, toasts: ToastManager, k: { zoneId: string; name: string; mode: DrawMode; trace: boolean; focus: boolean }): void {
   // Kept under the name of the strand's Location, which is on no map: "It is The inn" stands first, whoever else is in it.
   const put = locationToPut(entry.worldId);
   const asks = put?.zoneless && sameName(put.name, k.name) ? null : askedOn(entry, { area: k.zoneId });
   showMapBar(entry, toasts, {
-    says: k.shore ? 'The shore is on the map.' : onTheMap(k.name),
+    says: onTheMap(k.name),
     page: k.zoneId, area: k.mode === 'polygon' ? { id: k.zoneId, name: k.name } : null, draw: { mode: k.mode, trace: k.trace }, asks,
   }, k.focus);
 }

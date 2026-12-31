@@ -67,6 +67,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['maps', 'onboarding'],
       },
       {
+        id: 'an-island-opens-itself',
+        title: 'Press an island on the map, and its page opens',
+        body: 'If an area is the shore of a Location, a press on it opens that Location, where it used to open the page of the Zone. And under a finger the small preview of a Pin no longer opens by itself and stays over the map.',
+        tags: ['maps', 'fix'],
+      },
+      {
         id: 'only-on-the-map',
         title: 'The Picture on Home draws only what belongs together',
         body: 'An area or a path you drew used to stand on the Picture as a square joined to nothing. If no link leads to it, it is now counted in a line underneath. If it is the shore of a Location, that Location stands there for both.',

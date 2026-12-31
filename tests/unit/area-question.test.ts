@@ -1,6 +1,6 @@
 /** "What is The island?": where it stands, and which Location its first answer makes of the area. */
 import { describe, expect, it } from 'vitest';
-import { areaQuestion, insideOutline, mayHold, namesake, type AskedBy, type CameOntoMap } from '../../src/core/area-question';
+import { areaQuestion, insideOutline, locationShownBy, mayHold, namesake, type AskedBy, type CameOntoMap } from '../../src/core/area-question';
 import type { Element } from '../../src/core/types';
 
 type Bare = Record<string, unknown>;
@@ -94,6 +94,11 @@ describe('the Location the first answer takes', () => {
   const taken = (els: Element[], may = (): boolean => true): string | null => namesake(zone, 'inn', els, may)?.id ?? null;
   const named = (id: string, more: Bare = {}): Element => el('location', id, { name: ' the Island', ...more });
 
+  it('a press on an area opens the one Location that has it as its own; the Zone where none, several or only a hidden or proposed one do', () => {
+    const own = (id: string, more: Bare = {}): Element => el('location', id, { zone: zone.id, ...more });
+    const opens = (...els: Element[]): string | null => locationShownBy(zone.id, els)?.id ?? null;
+    expect([opens(own('a')), opens(), opens(own('a'), own('b')), opens(own('a', PROPOSED)), opens(own('a', { hidden: true })), opens(own('a'), own('b', { hidden: true }))]).toEqual(['a', null, null, null, null, 'a']);
+  });
   it('the one that has the name, and only where exactly one has it', () => {
     expect(taken([inn(), named('a')])).toBe('a');
     expect(taken([inn(), named('a'), named('b')])).toBeNull();

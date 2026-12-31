@@ -451,7 +451,7 @@ A Map with no picture and nothing on it shows one quiet line in its middle: "Not
 
 ### 3.9 The bar after something came onto the map (1.158.0)
 
-`src/tabs/right/map-after-bar.ts`, in the drawing strip's place (DESIGN_ZONES §2.5). After a kept shape: "The shore is on the map." for the first area of a map somebody was asked to draw on Home, else "<name> is on the map.", since a road or a forest is no shore; then Draw more, Open its page, ×. After a picture brought from Home: "The map is here."
+`src/tabs/right/map-after-bar.ts`, in the drawing strip's place (DESIGN_ZONES §2.5). After a kept shape: "<name> is on the map.", from Home's door too, since what somebody draws there may be a forest; then Draw more, Open its page, ×. After a picture brought from Home: "The map is here."
 - **The strand's Location** (`locationToPut`): where the world's strand holds one that is on no map, by a Pin or by its Zone (`isOnSomeMap`), and this person may change it, the bar begins with it. **Put The inn on it** arms the placement every Pin has. **It is The inn**, for an area just drawn and a Location with no Zone, writes that one link, compared inside the write. Where the area was kept under the Location's own name, trimmed and whatever its capitals, that comes first and Put moves behind it: the island just drawn is the island. Then the bar says "The inn is on the map.", and no toast says it as well.
 - Armed from here, the placement is let go with the map, or when the window loses focus; let go without a press on the map, the bar that offered it stands again.
 - **It goes** with the next press on the map or its drawing tools, or when the map is left. Moving and zooming the map is looking at it.

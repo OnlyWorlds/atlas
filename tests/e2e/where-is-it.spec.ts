@@ -168,7 +168,7 @@ for (const size of SIZES) test.describe(size.name, () => {
     await settled(page);
 
     await hand.press(strip(page).locator('[data-action="keep"]'));
-    await expect(says(page)).toHaveText('The shore is on the map.');
+    await expect(says(page)).toHaveText('Skerrow is on the map.');
     await expect(strip(page)).toHaveCount(0);
     expect((await held(page, 'zone')).map(z => [z.name, z.shape])).toEqual([['Skerrow', 'polygon']]);
     expect((await held(page, 'marker')).length).toBe(n);
@@ -192,6 +192,18 @@ for (const size of SIZES) test.describe(size.name, () => {
     const [zone] = await held(page, 'zone');
     const [there, isle] = (await held(page, 'location')).sort((a, b) => Number(b.id === inn) - Number(a.id === inn));
     expect([isle.name, isle.zone, there.parent_location]).toEqual(['Skerrow', zone.id, isle.id]);
+
+    // A finger that put the Pin down leaves no preview over the map. A press on the shore opens the island, not the Zone.
+    // (A phone sends a mouseover after a tap, to whatever lies there by then.)
+    if (size.touch) {
+      for (const pin of await canvas(page).locator('.leaflet-marker-pane .leaflet-marker-icon').all()) await pin.dispatchEvent('mouseover', { bubbles: true, clientX: 200, clientY: 460 });
+      await expect(page.locator('.atlas-pin-tooltip')).toBeHidden();
+    }
+    await hand.press(bar(page).locator('[data-act="close"]'));
+    const mid = [0, 1].map(n => shore.reduce((s, q) => s + q[n], 0) / shore.length);
+    await hand.press([0, 1].map(n => Math.round(mid[n] + (shore[0][n] - mid[n]) * 0.75)) as At);
+    await expect.poll(() => page.evaluate(() => window.location.hash)).toContain(isle.id);
+    await page.goBack();
 
     // Back leads Home, which asks no more. On its Picture the island stands joined to the inn, and its shore is no second square.
     await page.goBack();
@@ -370,7 +382,7 @@ test.describe('a finger', () => {
     await expect(field(page)).toBeVisible();
     await settled(page);
     await hand.press(strip(page).locator('[data-action="keep"]'));
-    await expect(says(page)).toHaveText('The shore is on the map.');
+    await expect(says(page)).toHaveText('New zone is on the map.');
     await expect(bar(page).locator('[data-act="put"]')).toHaveText('Put The inn on it');
     await expect(page.locator('.atlas-modal-overlay')).toHaveCount(0);
     await page.goBack();

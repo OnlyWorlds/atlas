@@ -26,6 +26,12 @@ const setApart = (el: Element): boolean => isProposed(el) || isHiddenMark(el);
 export const locationOfZone = (zoneId: string, elements: readonly Element[]): Element | undefined =>
   elements.find(e => e.type === 'location' && linkIdOf(field(e, 'zone')) === zoneId);
 
+/** The Location a press on this area opens: the one Location that has it as its own, neither proposed nor hidden; null where none or several do. */
+export function locationShownBy(zoneId: string, elements: readonly Element[]): Element | null {
+  const own = elements.filter(e => e.type === 'location' && linkIdOf(field(e, 'zone')) === zoneId && !setApart(e));
+  return own.length === 1 ? own[0] : null;
+}
+
 /** Does a spot lie inside an area's outline, whatever its shape? */
 export const insideOutline = (spot: Point, outline: Point[]): boolean => pointInPolygon(spot, outline);
 

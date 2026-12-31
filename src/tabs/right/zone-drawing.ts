@@ -66,8 +66,6 @@ interface ActiveDraft {
   store: FolderStore | null;
   /** Whom the strip speaks to: the hand that pressed last, once that press is through. */
   finger: boolean;
-  /** The first shape of a map made to draw on: the shore somebody was asked for. */
-  fromDoor: boolean;
   keyboard: KeyboardFit | null;
   offs: Array<() => void>;
 }
@@ -78,8 +76,6 @@ let keys: DraftKeys | null = null;
 export interface DrawOptions {
   /** Strokes from the start. A finger's drawing always has them. */
   trace?: boolean;
-  /** Asked for by "Draw its map" (`ui/first-map.ts`). */
-  fromDoor?: boolean;
 }
 
 export const isDrawing = (): boolean => active !== null;
@@ -135,7 +131,7 @@ export function startDrawing(entry: MapTabCacheEntry, mode: DrawMode, toasts: To
   const draft: ActiveDraft = {
     mode, entry, mapId: entry.mapId, worldId: entry.worldId, points: [], layer,
     preview: buildPreview({ layer, size: () => sizeOf(draft), mode: () => draft.mode, points: () => draft.points }),
-    overlay, toasts, trace: null, asking: false, saving: false, more: { supertype: undefined, subtype: undefined }, left: [], store: null, finger: lastWasFinger(), fromDoor: opts.fromDoor === true,
+    overlay, toasts, trace: null, asking: false, saving: false, more: { supertype: undefined, subtype: undefined }, left: [], store: null, finger: lastWasFinger(),
     keyboard: null, offs: [],
   };
   active = draft;
@@ -358,7 +354,7 @@ async function keep(): Promise<void> {
   // Not once its world left the screen: the zone is another world's.
   if (!here) return;
   setLayerHidden(d.entry, 'zones', false); // one just drawn is seen
-  showKeptBar(d.entry, d.toasts, { zoneId: kept.zone.id, name, mode: d.mode, trace: d.trace !== null, shore: d.fromDoor && d.mode === 'polygon', focus: hadFocus });
+  showKeptBar(d.entry, d.toasts, { zoneId: kept.zone.id, name, mode: d.mode, trace: d.trace !== null, focus: hadFocus });
 }
 
 /** The drawing is over and nothing of it stays. */
