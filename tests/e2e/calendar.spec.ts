@@ -173,6 +173,32 @@ test('lens off restores bare numbers; a saved chart remembers its lens', async (
   await expect(page.locator('.atlas-chart-now-chip')).toContainText('Year 3 FT');
 });
 
+test('a world that comes with a calendar and the old time fields keeps both: no offer, and nothing is written', async ({ page }) => {
+  await setupWorld(page);
+  await createElement(page, 'event', { name: 'Founding', start_date: 0 });
+  const fields = { time_format_names: ['Day', 'Week', 'Year'], time_format_equivalents: ['1', '7', '365'] };
+  const kept = (description: string) => page.evaluate(async ({ fields, description }) => {
+    const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+    await store.writeWorldMeta(fields);
+    const s = api.getState();
+    api.patchSlice('active', { ...s.active, meta: { ...s.active.meta, ...fields } });
+    const had = (await store.listElements()).find((e: any) => e.atlas_calendar);
+    if (had) await store.updateElement(had.id, { description });
+    else await store.createElement('construct', { name: 'Everyday calendar', supertype: 'calendar', description, atlas_calendar: { version: 2, grain: 'day', bundles: { months: { names: ['One', 'Two'], lengths: [30, 30] } } } });
+    api.patchData(await store.listElements());
+  }, { fields, description });
+  const names = () => page.evaluate(async () => (await (window as any).__atlasTestApi.getActiveStore().readWorldMeta()).time_format_names ?? []);
+  await kept('How this world counts its days.');
+  await openCharts(page);
+  await expect(page.locator('.atlas-cal-chip')).toContainText('Everyday calendar');
+  await expect(page.locator('.atlas-cal-mint-offer')).toBeEmpty();
+  await page.waitForTimeout(700);
+  expect(await names()).toEqual(['Day', 'Week', 'Year']);
+  // One made from them, its clearing interrupted, is still finished.
+  await kept('Inherited time units: Day = 1, Week = 7, Year = 365. (Moved here from the world’s old time fields when this calendar was minted.)');
+  await expect.poll(names).toEqual([]);
+});
+
 test('the legacy-field mint offer seeds the builder and clears the fields', async ({ page }) => {
   await setupWorld(page);
   await createElement(page, 'event', { name: 'Founding', start_date: 0 });

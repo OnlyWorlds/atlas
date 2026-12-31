@@ -31,7 +31,7 @@ import { capitalise, nameOrUnnamed, ownName, quotedName, typeName } from '../cor
 import type { Element, ElementType } from '../core/types';
 import { escapeText } from '../core/dom-utils';
 import { CALENDAR_WORD, worldCalendars, calendarsPastLimits, resolveCalendarLens, type WorldCalendar } from '../core/calendar-lens';
-import { parseLegacySeed } from '../core/calendar-seed';
+import { mintedFrom, parseLegacySeed } from '../core/calendar-seed';
 import { formatStep } from '@onlyworlds/sdk';
 import { setWorldActiveCalendar, saveRegistry } from '../registry/registry';
 import { WorldClockModal } from '../ui/world-clock-modal';
@@ -715,11 +715,13 @@ export function mountTimeline(target: HTMLElement, toasts: ToastManager): () => 
   }
 
   /** §5b self-heal: a crash between element-create and field-clear leaves a
-   *  calendar + surviving legacy fields; the room retries the clear quietly. */
+   *  calendar + surviving legacy fields; the room retries the clear quietly,
+   *  and only where that calendar was made from them (`mintedFrom`). */
   function retryClearIfInterrupted(): void {
     if (clearRetryInFlight) return;
-    if (!legacySeed().present) return;
-    if (worldCalendars(getState().data.elements).length === 0) return;
+    const { elements } = getState().data;
+    const made = new Set(worldCalendars(elements).map(c => c.id));
+    if (!mintedFrom(legacySeed(), elements.filter(e => made.has(e.id)))) return;
     if (!writableWorld()) return;
     clearRetryInFlight = true;
     void (async () => {

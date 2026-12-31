@@ -66,6 +66,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'A private window in Firefox or Safari keeps nothing for Atlas, so the link to a public world asked whether to open it there and then could not. Now it opens to read, with its pages, its maps and its Web, and nothing of it stays behind when you close the tab. A reload asks again. To keep it, download it as one file in Settings, under This world. A browser whose storage for Atlas is full opens it the same way.',
         tags: ['onboarding', 'fix'],
       },
+      {
+        id: 'old-time-fields-stay',
+        title: 'A world that comes with a calendar keeps its time fields',
+        body: 'Opening Charts in a world with a calendar emptied the old names and lengths of its time units, even when Atlas had not made that calendar from them. Now it does so only for a calendar it made from them.',
+        tags: ['charts', 'fix'],
+      },
     ],
   },
   {
