@@ -21,6 +21,7 @@ import { updateWorldEntry } from '../registry/registry';
 import { loadHandle } from '../store/handle-vault';
 import { hasLandingMarker, landingLockHeld, liveLanding, removeLandingMarker } from '../store/land-behind';
 import { appWords } from './app-words';
+import { isMemoryWorld, memoryWorldRoot } from './memory-world';
 
 /** The one OPFS directory every browser world lives in. */
 export const BROWSER_HOME = 'browser-worlds';
@@ -33,11 +34,11 @@ export function isBrowserWorld(entry: Pick<WorldRegistryEntry, 'where'> | null |
 /**
  * Is this world Atlas-only storage, for the readers that care where the files
  * can be reached from (the live folder's rescans, the AI-folder line)? A
- * browser world, or the tour sandbox: a 1.16 tour entry has no `where` and
- * sits at the OPFS root, and must stay covered.
+ * browser world, one read from memory, or the tour sandbox: a 1.16 tour entry
+ * has no `where` and sits at the OPFS root, and must stay covered.
  */
 export function isAtlasOnlyStorage(entry: Pick<WorldRegistryEntry, 'where' | 'demo'> | null | undefined): boolean {
-  return isBrowserWorld(entry) || entry?.demo === true;
+  return isBrowserWorld(entry) || entry?.where === 'memory' || entry?.demo === true;
 }
 
 /** Where a world's files are, as the copy says it: this browser, or a folder (the default). */
@@ -123,6 +124,10 @@ export async function settleDeadLanding(entry: Pick<WorldRegistryEntry, 'where' 
  * word (`showProblem`).
  */
 export async function worldHandleFor(entry: WorldRegistryEntry): Promise<WorldHandleResult> {
+  if (isMemoryWorld(entry)) {
+    const root = memoryWorldRoot(entry.id);
+    return root ? { kind: 'ok', handle: root } : { kind: 'gone' };
+  }
   if (isBrowserWorld(entry)) {
     const dir = entry.folder.folder_name;
     // Landing in this tab: the world is its landing's root (#865, L4').

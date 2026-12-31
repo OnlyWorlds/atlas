@@ -60,6 +60,7 @@ import { dropHeldSeat, heldSeatsChanged, isHeldSeatStorageKey, settleHeldSeats, 
 import { getActiveStore } from './core/active-store';
 import { diskApiBlock } from './core/seat';
 import { attachSyncEngine } from './sync/sync-attach';
+import { leaveMemoryWorld, watchMemoryWorlds } from './core/memory-world';
 
 export interface AppHandle {
   shell: AppShell;
@@ -501,7 +502,13 @@ export function startApp(container: HTMLElement): AppHandle {
     }
   }
 
-  const unsubHash = onHashChange(() => { mapOwed = true; renderMiddle(); });
+  const unwatchMemoryWorlds = watchMemoryWorlds();
+  const unsubHash = onHashChange(() => {
+    // Read before the render below, which takes a link out of the address and may leave it bare.
+    if (/^#?\/?$/.test(window.location.hash)) void leaveMemoryWorld();
+    mapOwed = true;
+    renderMiddle();
+  });
   const unsubState = subscribe(() => {
     // Re-resolve route on every state tick — the active middle component handles
     // its own re-render via its own subscription, but mode transitions need this.
@@ -557,6 +564,7 @@ export function startApp(container: HTMLElement): AppHandle {
       uninstallWorldPrefs();
       uninstallForgetPresence();
       unsubHash();
+      unwatchMemoryWorlds();
       unsubState();
       unmountMiddle?.();
       uninstallHotkeys();

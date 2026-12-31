@@ -12,6 +12,7 @@
  * See DESIGN_MAPS.md §11 for the user-facing surface.
  */
 
+import { prefStore } from './memory-world';
 import { MAP_VIEW_PREFS_DEFAULTS_KEY, MAP_VIEW_PREFS_BY_MAP_KEY } from './constants';
 
 export type PinStyle = 'icon' | 'round-icon' | 'pin-shape';
@@ -196,7 +197,7 @@ export function saveMapPrefsAsDefault(mapId: string): void {
 
 function readJson(key: string): unknown {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = prefStore().getItem(key);
     if (raw === null) return null;
     return JSON.parse(raw);
   } catch {
@@ -206,7 +207,7 @@ function readJson(key: string): unknown {
 
 function writeJson(key: string, value: unknown): void {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    prefStore().setItem(key, JSON.stringify(value));
   } catch {
     // Quota or private-mode failure — silent fail. Prefs are advisory; the
     // canvas still renders with factory defaults if storage isn't available.

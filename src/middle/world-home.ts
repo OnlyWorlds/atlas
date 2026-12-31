@@ -60,6 +60,7 @@ import { renderChartView } from '../visualization/timeline/chart-static';
 import type { ChartConfig } from '../visualization/timeline/types';
 import { downloadLabel, isPartialSlice, partialSliceNote } from '../core/provenance';
 import { copyLine, worldIsCopiedBy } from '../core/world-copy';
+import { MEMORY_WORLD_LINE, isMemoryWorld } from '../core/memory-world';
 import { aidsHidden, currentLore, loreWithAids, roomCount, toggleAids } from '../core/parlor-room';
 import { proposedCount, proposedRowWord, settledOf } from '../core/review-mark';
 import { hiddenRowWord } from '../core/hidden-mark';
@@ -604,7 +605,7 @@ function buildCover(
   if (copyEntry?.copy_of) {
     const copy = copyEntry.copy_of;
     const worldHere = getState().registry.worlds.some(w => w.id !== worldId && !w.copy_of && worldIsCopiedBy(w, copy));
-    identity.insertAdjacentHTML('beforeend', `<p class="atlas-home-slice-note" data-role="copy-note">${escapeText(copyLine(meta.name, copy, worldHere))}</p>`);
+    identity.insertAdjacentHTML('beforeend', `<p class="atlas-home-slice-note" data-role="copy-note">${escapeText(isMemoryWorld(copyEntry) ? MEMORY_WORLD_LINE : copyLine(meta.name, copy, worldHere))}</p>`);
   }
   // The world's reading aids, first (the charter profile's rule 2): the Charter,
   // the Guide, the Domains, each linked; what is absent draws nothing.

@@ -167,8 +167,17 @@ function readRegistry(): WorldsRegistry {
   }
 }
 
+/** The registry as it is saved: a world read from memory (`core/memory-world.ts`) is this tab's alone, its row and its being open. */
+function withoutMemoryWorlds(reg: WorldsRegistry): WorldsRegistry {
+  const worlds = reg.worlds.filter(w => w.where !== 'memory');
+  if (worlds.length === reg.worlds.length) return reg;
+  const open = worlds.some(w => w.id === reg.active_world_id) ? reg.active_world_id : tabBase?.active_world_id;
+  return { ...reg, worlds, active_world_id: open };
+}
+
 /** Saves the registry; answers whether it reached storage (a step that must not run on a lost save checks it). */
 export function saveRegistry(reg: WorldsRegistry): boolean {
+  reg = withoutMemoryWorlds(reg);
   try {
     let out = reg;
     const raw = localStorage.getItem(REGISTRY_STORAGE_KEY);

@@ -17,6 +17,7 @@
  * prune entries not present in `data.elements` on world activation.
  */
 
+import { prefStore } from './memory-world';
 import { MAP_CAMERA_STATE_KEY } from './constants';
 
 export interface CameraState {
@@ -29,7 +30,7 @@ type CameraStore = Record<string, CameraState>;
 
 function read(): CameraStore {
   try {
-    const raw = localStorage.getItem(MAP_CAMERA_STATE_KEY);
+    const raw = prefStore().getItem(MAP_CAMERA_STATE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -43,7 +44,7 @@ function read(): CameraStore {
 
 function write(store: CameraStore): void {
   try {
-    localStorage.setItem(MAP_CAMERA_STATE_KEY, JSON.stringify(store));
+    prefStore().setItem(MAP_CAMERA_STATE_KEY, JSON.stringify(store));
   } catch {
     // Quota / private-mode failure — silent. View state is advisory; falling
     // back to fitToCanvas on the next open is fine.

@@ -7,6 +7,7 @@
  * referenced elements bubble up without typing. Once the user types a query,
  * fuzzy match takes over.
  */
+import { prefStore } from '../core/memory-world';
 
 const MAX_RECENTS = 8;
 
@@ -17,7 +18,7 @@ function storageKey(worldId: string): string {
 export function getRecents(worldId: string): string[] {
   if (!worldId) return [];
   try {
-    const raw = localStorage.getItem(storageKey(worldId));
+    const raw = prefStore().getItem(storageKey(worldId));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -34,7 +35,7 @@ export function remapRecents(worldId: string, map: ReadonlyMap<string, string>):
     const current = getRecents(worldId);
     if (!current.some(id => map.has(id))) return;
     const next = [...new Set(current.map(id => map.get(id) ?? id))];
-    localStorage.setItem(storageKey(worldId), JSON.stringify(next));
+    prefStore().setItem(storageKey(worldId), JSON.stringify(next));
   } catch {
     /* private mode / quota — silently ignore */
   }
@@ -46,7 +47,7 @@ export function pushRecent(worldId: string, elementId: string): void {
     const current = getRecents(worldId);
     const filtered = current.filter(id => id !== elementId);
     const next = [elementId, ...filtered].slice(0, MAX_RECENTS);
-    localStorage.setItem(storageKey(worldId), JSON.stringify(next));
+    prefStore().setItem(storageKey(worldId), JSON.stringify(next));
   } catch {
     /* private mode / quota — silently ignore */
   }

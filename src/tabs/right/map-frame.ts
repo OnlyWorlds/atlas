@@ -8,6 +8,7 @@
  * stays in the file as it is. Only a missing size (absent or null) takes the picture's measure or the square.
  */
 
+import { prefStore } from '../../core/memory-world';
 import type { WorldMap } from '../../core/types';
 import { IMAGELESS_MAP_SIZE } from '../../ui/image-dims';
 import { pickMapImageSource } from './map-image-source';
@@ -37,7 +38,7 @@ type Measure = { picture: string; w: number; h: number };
 
 function readMeasures(): Record<string, Measure> {
   try {
-    const parsed = JSON.parse(localStorage.getItem(MEASURES_KEY) ?? '{}') as unknown;
+    const parsed = JSON.parse(prefStore().getItem(MEASURES_KEY) ?? '{}') as unknown;
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, Measure> : {};
   } catch {
     return {};
@@ -56,7 +57,7 @@ function keepMeasure(mapId: string, m: Measure): void {
     store[mapId] = m;
     const ids = Object.keys(store);
     for (const id of ids.slice(0, Math.max(0, ids.length - MEASURES_CAP))) delete store[id];
-    localStorage.setItem(MEASURES_KEY, JSON.stringify(store));
+    prefStore().setItem(MEASURES_KEY, JSON.stringify(store));
   } catch { /* quota or a private window: the next load measures again */ }
 }
 

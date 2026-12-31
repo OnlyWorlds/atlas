@@ -31,6 +31,7 @@ import type { ReadWorld, WorldFileEntry } from '../store/world-file';
 import { diskApiBlock } from '../core/seat';
 import { DownloadCancelledError } from '../sync/initial-download';
 import { memoryDirectoryWith } from '../store/memory-dir';
+import { MEMORY_WORLD_LINE, holdMemoryWorld, memoryWorldId } from '../core/memory-world';
 import { startLanding, type Landing } from '../store/land-behind';
 import { namesAhead } from '../store/names-ahead';
 import { abandonLanding } from './browser-first-download';
@@ -268,6 +269,21 @@ async function openCopy(read: { worldId: string; worldName: string; files: World
   }
   void settleIfLandingFailed(landing); // failed between its open and the commit (contract G6)
   return { kind: 'copied', worldId: made.entry.id };
+}
+
+/**
+ * The same copy where the browser keeps nothing (`core/memory-world.ts`): its files stay in memory, its
+ * row is this tab's alone, and nothing is written. Answers the row's id, ready to be opened.
+ */
+export async function openCopyInMemory(read: ReadWorld): Promise<string> {
+  const { copyOfMeta, copyWorldJson } = await import('../core/world-copy');
+  const meta = copyWorldJson(fileMetaOf(read), crypto.randomUUID());
+  const json = new TextEncoder().encode(JSON.stringify(meta, null, 2) + '\n');
+  const root = await memoryDirectoryWith([...read.files.filter(f => f.path !== 'world.json'), { path: 'world.json', data: json }]);
+  const id = memoryWorldId(read.worldId);
+  const { entry } = createLocalWorld(getState().registry, { name: read.worldName, folderName: id, handleKey: id, pathHint: MEMORY_WORLD_LINE });
+  holdMemoryWorld({ ...entry, id, where: 'memory', copy_of: copyOfMeta(meta)! }, root);
+  return id;
 }
 
 /**

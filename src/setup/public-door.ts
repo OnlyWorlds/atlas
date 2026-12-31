@@ -21,6 +21,10 @@
  *      (`openWorldFiles(files, { asCopy: true })`, conv. 177): a fresh world
  *      id, `snapshot_of`, `writable: false`, never online.
  *
+ *      Where the browser keeps nothing (a private window, a full storage) the
+ *      ask says so and Open reads the world from memory, with nothing written
+ *      (`openCopyInMemory`, `core/memory-world.ts`).
+ *
  * Nothing is written before Open, and nothing goes up, ever
  * (`sync/public-reader.ts`).
  */
@@ -38,9 +42,10 @@ import { copyDay, openedCopyLine } from '../core/world-copy';
 import { isBrowserWorld } from '../core/browser-worlds';
 import { PublicAskModal } from '../ui/public-ask-modal';
 import { appWords } from '../core/app-words';
+import { hasFolderMode, NO_BROWSER_STORAGE_LINE, opfsStatus, type OpfsStatus } from '../core/capabilities';
+import { letMemoryWorldGo } from '../core/memory-world';
 
 export const PUBLIC_UNREAD_LINE = 'Atlas could not reach OnlyWorlds just now. Try the link again in a moment.';
-export const PUBLIC_NO_STORAGE_LINE = 'This window does not let Atlas keep a world, so this one was not opened. If it is a private window, open the same link in a normal one.';
 export const PUBLIC_SIGN_IN_CHANGED_LINE = 'You signed in or out while Atlas was opening this world. Open the link again.';
 const OPEN_TOUR_LINE = 'Finish the tour first, then open the world again from onlyworlds.com.';
 
@@ -54,6 +59,11 @@ export function publicAskSignedInLine(name: string, who: string | null | undefin
   return who
     ? import.meta.env.VITE_ATLAS_SHELL ? appWords('public.askSignedIn', { name, who }) : `"${name}" is not one of your worlds (you are signed in as ${who}). Open a view-only copy in this browser?`
     : import.meta.env.VITE_ATLAS_SHELL ? appWords('public.askOther', { name }) : `"${name}" is not one of the worlds of the account Atlas is signed in with. Open a view-only copy in this browser?`;
+}
+
+/** The ask where the browser keeps nothing (`core/memory-world.ts`), signed in or out. */
+export function publicReadLine(name: string, full: boolean): string {
+  return `Open "${name}" to read? ${full ? "This browser's storage for Atlas is full, so nothing is kept and it" : 'This window keeps nothing, so it'} is gone when you close the tab.`;
 }
 
 /** Said on the progress line while keel's 429 is waited out. */
@@ -130,6 +140,8 @@ export async function runPublicDoor(id: string, toasts: ToastManager, ctx: Publi
   // One request, never paced: a 429 here is "anything else".
   // the desktop app's test build reads keel's test site through dev-api-base's switch (round B, P12)
   const reader = new PublicWorldReader(id, import.meta.env.VITE_ATLAS_SHELL ? { baseUrl: (await import('../sync/dev-api-base')).devV2Base() ?? undefined, ...ctx.readerOpts, maxWaits: 0 } : { ...ctx.readerOpts, maxWaits: 0 });
+  // Asked beside the read, so the ask says at once what Open does in this window. The app keeps its copies in memory on its own.
+  const storage = import.meta.env.VITE_ATLAS_SHELL ? 'ok' as const : opfsStatus();
   let world: PublicWorld | null = null;
   let failure: unknown = null;
   try {
@@ -157,10 +169,11 @@ export async function runPublicDoor(id: string, toasts: ToastManager, ctx: Publi
   }
   // The link names one element and what it is: read by itself while the person reads the ask, so it is in
   // hand at Open. Asked beside the lists it waited behind them. A read only, and a refused one costs nothing.
+  const kept = await storage;
   if (!askInPlace(where)) return;
   const named = earlyElement(id);
   const ahead = named?.type ? reader.getElement(named.type, named.id).catch(() => null) : undefined;
-  askForCopy(id, world.meta.name?.trim() || 'this world', toasts, ctx, where, ahead);
+  askForCopy(id, world.meta.name?.trim() || 'this world', toasts, ctx, where, kept, ahead);
 }
 
 /**
@@ -174,29 +187,32 @@ export async function runPublicDoor(id: string, toasts: ToastManager, ctx: Publi
  */
 const askInPlace = (where: string): boolean => !isTourFlagActive() && window.location.hash === where;
 
-function askForCopy(id: string, name: string, toasts: ToastManager, ctx: PublicDoorCtx, where: string, ahead?: EarlyRead): void {
-  const line = ctx.token
+function askForCopy(id: string, name: string, toasts: ToastManager, ctx: PublicDoorCtx, where: string, kept: OpfsStatus, ahead?: EarlyRead): void {
+  const toRead = kept !== 'ok';
+  const line = toRead ? publicReadLine(name, kept === 'full') : ctx.token
     ? publicAskSignedInLine(name, getState().registry.account_username)
     : publicAskLine(name);
   new PublicAskModal({
     line,
-    onOpen: () => { void openPublicCopy(id, name, toasts, ctx, ahead); },
-    ...(ctx.token ? {} : { onSignIn: () => ctx.saySignIn(name) }),
+    onOpen: () => { void openPublicCopy(id, name, toasts, ctx, ahead, toRead); },
+    // A sign-in leads to the world as one's own, which has to be kept: only a folder is left for that here.
+    ...(ctx.token || (toRead && !hasFolderMode()) ? {} : { onSignIn: () => ctx.saySignIn(name) }),
   }).open();
 }
 
-/** The ask's Open. Never rejects. */
-export async function openPublicCopy(id: string, name: string, toasts: ToastManager, ctx: PublicDoorCtx, ahead?: EarlyRead): Promise<void> {
+/** The ask's Open; `toRead` when the ask said that nothing is kept. Never rejects. */
+export async function openPublicCopy(id: string, name: string, toasts: ToastManager, ctx: PublicDoorCtx, ahead?: EarlyRead, toRead = false): Promise<void> {
   // The card stays until answered: the tour may have started, the sign-in moved.
   if (isTourFlagActive()) { toasts.info(OPEN_TOUR_LINE); return; }
   if ((getState().registry.account_token ?? null) !== ctx.token) { toasts.info(PUBLIC_SIGN_IN_CHANGED_LINE); return; }
   if (building.has(id)) return;
   touchOpenLanding(id);
   // The copy lands in this browser: ask it to keep worlds inside the click, before the first await.
-  requestPersistOnFirstBrowserWorld(line => toasts.info(line, 10_000));
+  if (!toRead) requestPersistOnFirstBrowserWorld(line => toasts.info(line, 10_000));
   building.add(id);
   try {
-    await withPublicLock(id, () => buildAndOpen(id, name, toasts, ctx, ahead));
+    const build = (): Promise<void> => buildAndOpen(id, name, toasts, ctx, ahead, toRead);
+    await (toRead ? build() : withPublicLock(id, build));
   } catch (err) {
     console.warn('[public-door] the copy failed:', err);
     await sayFailure(err, name, toasts, ctx);
@@ -205,7 +221,7 @@ export async function openPublicCopy(id: string, name: string, toasts: ToastMana
   }
 }
 
-async function buildAndOpen(id: string, name: string, toasts: ToastManager, ctx: PublicDoorCtx, ahead?: EarlyRead): Promise<void> {
+async function buildAndOpen(id: string, name: string, toasts: ToastManager, ctx: PublicDoorCtx, ahead?: EarlyRead, toRead = false): Promise<void> {
   // A copy made meanwhile (this tab or another) opens instead: one build per
   // world. Read from storage, not only this tab's memory: another tab's save
   // can land before its storage event reaches this one.
@@ -213,11 +229,11 @@ async function buildAndOpen(id: string, name: string, toasts: ToastManager, ctx:
   if (stored) patchSlice('registry', stored);
   const here = findPublicCopy(getState().registry, id);
   if (here && await ctx.openHere(here)) return;
-  const { opfsStatus, NO_BROWSER_STORAGE_LINE } = await import('../core/capabilities');
-  const status = await opfsStatus();
-  if (status !== 'ok') {
+  // What the ask said holds; storage that went since (it filled up) is no reason to refuse a world that can be read.
+  const status = toRead ? 'refused' : await opfsStatus();
+  if (import.meta.env.VITE_ATLAS_SHELL && status !== 'ok') {
     const { browserStorageFullSentence } = await import('../core/problems');
-    toasts.error(status === 'full' ? browserStorageFullSentence('opening a copy of this world') : import.meta.env.VITE_ATLAS_SHELL ? NO_BROWSER_STORAGE_LINE : PUBLIC_NO_STORAGE_LINE);
+    toasts.error(status === 'full' ? browserStorageFullSentence('opening a copy of this world') : NO_BROWSER_STORAGE_LINE);
     return;
   }
   const { showLoadingOverlay } = await import('../ui/loading-overlay');
@@ -280,9 +296,16 @@ async function buildAndOpen(id: string, name: string, toasts: ToastManager, ctx:
       onProgress: p => { if (p.phase === 'write' && p.done === 1) overlay.update(`Opening ${name}…`); },
     });
     if (built.kind !== 'files') return;
-    const { openWorldFiles } = await import('./world-file-open');
+    const door = await import('./world-file-open');
     const { activateWorld } = await import('../sidebar/worlds-sidebar');
-    const out = await openWorldFiles(built.world, { asCopy: true });
+    if (status !== 'ok') {
+      const readId = await door.openCopyInMemory(built.world);
+      const open = await activateWorld(readId, toasts);
+      if (!open) letMemoryWorldGo(readId);
+      else if (shown) (await import('../ui/early-element').catch(() => null))?.handOnFromEarlyElement(shown);
+      return;
+    }
+    const out = await door.openWorldFiles(built.world, { asCopy: true });
     if (out.kind !== 'copied' && out.kind !== 'already') return;
     const entry = getState().registry.worlds.find(w => w.id === out.worldId);
     // A copy moved to a folder since: its drive may keep the open waiting, and the page stays free meanwhile.

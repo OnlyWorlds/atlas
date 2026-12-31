@@ -11,6 +11,7 @@
  * Per world, in localStorage (a browsing preference, not the world's).
  */
 
+import { prefStore } from './memory-world';
 import type { ElementType } from './types';
 
 const KEY = 'atlas_muted_types';
@@ -22,7 +23,7 @@ export const MUTED_TAIL_TYPES: readonly ElementType[] = ['pin', 'marker'];
 
 function readAll(): Record<string, string[]> {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = prefStore().getItem(KEY);
     const parsed = raw ? JSON.parse(raw) as unknown : null;
     return parsed && typeof parsed === 'object' ? parsed as Record<string, string[]> : {};
   } catch {
@@ -41,6 +42,6 @@ export function saveMutedTypes(worldId: string, muted: ReadonlySet<ElementType>)
   try {
     const all = readAll();
     all[worldId] = [...muted];
-    localStorage.setItem(KEY, JSON.stringify(all));
+    prefStore().setItem(KEY, JSON.stringify(all));
   } catch { /* a blocked localStorage loses the preference, never the world */ }
 }

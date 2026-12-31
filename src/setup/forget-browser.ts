@@ -64,7 +64,7 @@ export function forgetInventory(reg: WorldsRegistry): ForgetInventory {
   return {
     browserOnly: inBrowser.filter(w => w.state !== 'api-linked').map(w => w.name),
     browserOnline: inBrowser.filter(w => w.state === 'api-linked').map(w => w.name),
-    folderWorlds: reg.worlds.filter(w => !isBrowserWorld(w) && w.demo !== true).length,
+    folderWorlds: reg.worlds.filter(w => !isBrowserWorld(w) && w.where !== 'memory' && w.demo !== true).length,
     seatWorlds: reg.worlds.filter(w => !!w.api?.seat).length,
     heldSeats: heldSeats(reg).map(h => h.world_name || 'Untitled world'),
   };

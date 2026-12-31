@@ -62,6 +62,7 @@ import type { WorldRegistryEntry } from '../core/types';
 import { filesWhereOf, isBrowserWorld } from '../core/browser-worlds';
 import { hasFolderMode } from '../core/capabilities';
 import { downloadWorldFromClick } from '../ui/download-world';
+import { MEMORY_WORLD_LINE, isMemoryWorld } from '../core/memory-world';
 import { escapeText, escapeAttr } from '../core/dom-utils';
 import { canOfferInvite, owShareUrl } from '../core/ow-site';
 import { findDanglingLinks, scrubReferrers } from '../store/scrub-links';
@@ -167,17 +168,19 @@ export function renderWorldTab(world: WorldRegistryEntry): string {
   // to a folder (Chromium) and Download the whole world (every browser). The
   // tour sandbox offers none of them (its lifecycle is the tour's).
   const inBrowser = filesWhereOf(world) === 'browser';
+  // A world read from memory has one way to be kept: its download.
+  const inMemory = isMemoryWorld(world);
   const dangerActions = world.demo === true
     ? ''
-    : isBrowserWorld(world)
+    : isBrowserWorld(world) || inMemory
       ? `<div class="atlas-settings-actions">
-        ${hasFolderMode() ? (import.meta.env.VITE_ATLAS_SHELL ? '<button class="atlas-btn-ghost" data-action="move-to-folder" title="' + appWords('world.moveTitle') + '">Move to a folder</button>' : '<button class="atlas-btn-ghost" data-action="move-to-folder" title="Copy it into a folder on your drive, where other tools can open it, and remove it from this browser">Move to a folder</button>') : ''}
+        ${hasFolderMode() && !inMemory ? (import.meta.env.VITE_ATLAS_SHELL ? '<button class="atlas-btn-ghost" data-action="move-to-folder" title="' + appWords('world.moveTitle') + '">Move to a folder</button>' : '<button class="atlas-btn-ghost" data-action="move-to-folder" title="Copy it into a folder on your drive, where other tools can open it, and remove it from this browser">Move to a folder</button>') : ''}
         <button class="atlas-btn-ghost" data-action="download-world">${downloadLabel(getState().active?.meta)}</button>
       </div>
       <p class="atlas-settings-hint" data-role="download-hint">One file holding ${isPartialSlice(getState().active?.meta) ? 'this copy' : 'the whole world'}: elements, pages, notes, charts and images. ${import.meta.env.VITE_ATLAS_SHELL ? appWords('world.downloadOpens') : 'Atlas 1.17 or later opens it in any browser.'}${world.state === 'api-linked' ? ' It leaves out the OnlyWorlds link and its key, so the copy opens as a local world.' : ''}</p>
-      <div class="atlas-settings-actions atlas-settings-actions-danger">
+      ${inMemory ? '' : `<div class="atlas-settings-actions atlas-settings-actions-danger">
         <button class="atlas-btn-ghost atlas-btn-danger" data-action="delete-browser-world" title="${import.meta.env.VITE_ATLAS_SHELL ? appWords('world.deleteTitle') : 'Remove it from Atlas and from this browser'}">Delete world</button>
-      </div>`
+      </div>`}`
       : `<div class="atlas-settings-actions atlas-settings-actions-danger">
         <button class="atlas-btn-ghost" data-action="delete-world">Forget world (keep folder)</button>
         <button class="atlas-btn-ghost atlas-btn-danger" data-action="delete-world-permanent" title="Remove it from Atlas and delete its files on your drive. Files of your own in its folder stay unless you say otherwise">Delete world + folder</button>
@@ -228,7 +231,7 @@ export function renderWorldTab(world: WorldRegistryEntry): string {
       ${renderUnitFields(worldIsViewOnly(world.id))}
       <dl class="atlas-settings-meta">
         <dt>State</dt><dd>${stateLabel}</dd>
-        ${inBrowser
+        ${inMemory ? `<dt>Stored in</dt><dd data-role="stored-in">${MEMORY_WORLD_LINE}</dd>` : inBrowser
           ? (import.meta.env.VITE_ATLAS_SHELL ? '<dt>Stored in</dt><dd data-role="stored-in">' + appWords('world.storedIn') + '</dd>' : '<dt>Stored in</dt><dd data-role="stored-in">This browser</dd>')
           : `<dt>Folder</dt><dd><code>${escapeText(world.folder.last_path_hint ?? world.folder.folder_name)}</code>
           <button class="atlas-btn-ghost" data-action="show-folder"
