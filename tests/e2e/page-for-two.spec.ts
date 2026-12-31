@@ -80,7 +80,8 @@ const openText = async (page: Page, n: number) => {
 /** The caret at the end of the text: the editor takes the focus a frame after it opens, its caret with it. */
 const pressUntilEnd = async (page: Page) => {
   await page.waitForTimeout(150);
-  await page.keyboard.press('ControlOrMeta+End');
+  // On a Mac the end of a text is Command and the arrow down; its End key only scrolls.
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
 };
 
 const LINE = 'Somebody changed this text while you were writing. Both are here.';

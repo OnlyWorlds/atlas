@@ -752,6 +752,8 @@ export class SyncEngine {
 
   /** Elements that kept changing on OnlyWorlds while this round sent them: unsent, no conflict and no failure. */
   private roundMoving: string[] = [];
+  /** Elements whose send was refused and then failed: no conflict is told of them, by this round's pull either. */
+  private roundUntold: string[] = [];
 
   /** Pages laid together where both had changed one paragraph, until a round that ran to its end says them. */
   private roundBoth: string[] = [];
@@ -2548,7 +2550,7 @@ export class SyncEngine {
       return result;
     }
     this.setState({ kind: 'syncing', phase: 'pull' });
-    const handledIds = new Set([...pushResult.conflicts.map(c => c.element_id), ...this.roundMoving]);
+    const handledIds = new Set([...pushResult.conflicts.map(c => c.element_id), ...this.roundMoving, ...this.roundUntold]);
     let pullResult: SyncResult;
     try {
       pullResult = await this.pullPhase(handledIds);
@@ -3267,6 +3269,7 @@ export class SyncEngine {
     this.roundHiddenShown = [];
     this.roundHeldRows = [];
     this.roundMoving = [];
+    this.roundUntold = [];
     const stateAtStart = await this.folder.readSyncState();
     const keptAtStart = new Set(stateAtStart.kept_outside_view ?? []);
     // conv. 192, R5 (scoped to these rows, S4): a review row for a copy with no record of what
@@ -3600,8 +3603,9 @@ export class SyncEngine {
           /** This edit's conflict, once met: a later refusal brings it up to date, never a second one. */
           let conflict: Conflict | null = null;
 
-          /** Nothing was replaced, so no conflict is told. */
-          const untold = (): void => { if (conflict) conflicts.splice(conflicts.indexOf(conflict), 1); conflict = null; };
+          const drop = (): void => { if (conflict) conflicts.splice(conflicts.indexOf(conflict), 1); conflict = null; };
+          /** Nothing was replaced, so no conflict is told, by this round's pull either. A page laid together only drops its own: the pull may still bring what came after. */
+          const untold = (): void => { this.roundUntold.push(current.id); drop(); };
           let laidHere = false;
 
           // Every PATCH names the copy just read (`patchOver`). Refused (412), the element moved after the read:
@@ -3634,11 +3638,11 @@ export class SyncEngine {
 
             // A page both changed: the two texts are laid together here, and go up over the copy just read.
             const laid: Element | 'landed' | 'moving' | null = serverMoved ? await this.layPage(current, remote, sends > 1) : null;
-            if (laid === 'landed') { untold(); break; }
-            if (laid === 'moving') { untold(); this.roundMoving.push(current.id); break; }
+            if (laid === 'landed') { drop(); break; }
+            if (laid === 'moving') { drop(); this.roundMoving.push(current.id); break; }
             const fields = serverMoved && !laid ? copyDiff(current, stripServerOnlyFields(remote), current.type) : [];
             if (laid) {
-              untold();
+              drop();
               current = laid;
               baseline = laid.server_updated_at!;
               laidHere = true;

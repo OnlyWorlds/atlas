@@ -9,6 +9,7 @@ import { readStory } from '../../src/middle/story-reader';
 import { pastStoriesOf, serializeDocToMarkdown } from '../../src/middle/writing-workspace-markdown';
 import { PICTURE } from '../../src/core/kept-as-typed';
 import { storyOutranksSidecar } from '../../src/middle/story-sidecar';
+import { inOrder } from '../../src/middle/writing-workspace-load';
 import { refusesLink } from '../../src/middle/prose-link-existing';
 
 const KIRA = '[Kira](ow://character/0193a1c2-7d3e-7f00-8a11-00000000c0de)';
@@ -247,6 +248,33 @@ describe('a picture alone on its line, and a point that begins with a list', () 
       h!.editor.commands.insertContent('b');
       expect(h!.getMarkdown(), story).toBe(wanted);
     }
+  });
+  it('words on the line under the sign are the point\'s, two pictures stay on a line each, empty points make no rule', () => {
+    for (const [story, wanted] of [['1. a\n2.\n   Then she went.\n3. c', '1. a\n2. Then she went.\n3. c'], [`-\n  ${KIRA} left`, `- ${KIRA} left`], [`-\n  ${MILL}`, `- ${MILL}`], ['-\n  - a', '- - a'],
+      [`${MILL}\n\n${MILL}`, `${MILL}\n\n${MILL}`], [`- ${MILL}\n\n  ${MILL}`, `- ${MILL}\n\n  ${MILL}`], ['- a\n\n  ---', '- a\n\n  ---'], ['- 1. a\n\n     ---', '- 1. a\n\n     ---'], ['- [ ] a\n\n  ---', '- [ ] a\n\n  ---']]) expect(twice(story), story).toEqual([wanted, wanted]);
+    const picture = loose.content![1];
+    open('', { type: 'doc', content: [picture, picture] });
+    expect(h!.getMarkdown()).toBe(`${MILL}\n\n${MILL}`);
+    const point = (...content: JSONContent[]): JSONContent => ({ type: 'listItem', content: [{ type: 'paragraph' }, ...content] });
+    const list = (...content: JSONContent[]): JSONContent => ({ type: 'bulletList', content });
+    const kira: JSONContent = { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Kira lives' }] }] };
+    for (const deep of [list(point(list(point(list(point(), kira))))), list(point(list(point(list(point()))))), list(point(list(point(list(point(list(point(), kira))))))), list(kira, point(list(point(list(point(), kira)))))]) {
+      const story = serializeDocToMarkdown({ type: 'doc', content: [deep] });
+      expect(readStory(story).content![0], story).toEqual(deep);
+    }
+  });
+  it('under words no point is lost for having none: a rule alone in it, or nothing', () => {
+    for (const story of ['10. w\n\n    1. ---', '- 1. a\n\n  b\n\n  1. ---', '- w\n\n  1.\n  2. b', '- w\n\n  -\n  - b', '1. ---\n2. b', '- w\n  1. b', '- a\n  - > x\n  - b']) {
+      const read = readStory(story);
+      expect(readStory(serializeDocToMarkdown(read)), story).toEqual(read);
+    }
+    const ruled = readStory('10. w\n\n    1. ---');
+    expect(serializeDocToMarkdown(ruled)).toBe('10. w\n    1. ---');
+    // As 1.164.0 wrote it: still its own save.
+    expect(storyOutranksSidecar(ruled, '10. w\n    1.\n       ---')).toBe(false);
+  });
+  it('a damaged rich text is no reason to throw', () => {
+    for (const bad of [{ type: 'doc', content: [null, { type: 'paragraph' }] }, { type: 'doc', content: [{ type: 'paragraph', content: 'abc' }] }, { type: 'doc', content: [{ type: 'listItem', content: [null] }] }]) expect(() => inOrder(bad as unknown as JSONContent), JSON.stringify(bad)).not.toThrow();
   });
   it('an empty point under words is no heading of them, and one saved so before is still its own save', () => {
     const point = (...content: JSONContent[]): JSONContent => ({ type: 'listItem', content });

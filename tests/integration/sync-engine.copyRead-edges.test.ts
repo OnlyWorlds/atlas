@@ -62,6 +62,17 @@ describe('a push that names the copy it read, at its edges', () => {
     const r = await engine.pushOnce();
     expect([r.pushed.updates, r.conflicts.length, online()?.description]).toEqual([0, 0, says]);
   });
+  it('nor does the pull of the same round say so', async () => {
+    await edited('local-wins');
+    const real = client.updateElement.bind(client); let n = 0;
+    client.updateElement = async (...a: any[]) => {
+      if (++n === 1) client.__server_mutate('character', ID, { description: 'theirs' });
+      if (n === 2) throw Object.assign(new Error('API Error 422: no'), { status: 422 });
+      return (real as any)(...a);
+    };
+    const r = await engine.syncNow();
+    expect([r.pushed.updates, r.conflicts.length, r.failures.length, await dirty()]).toEqual([0, 0, 1, [ID]]);
+  });
   it('stopped between two sends, it sends no more', async () => {
     await edited('local-wins');
     const real = client.updateElement.bind(client); let n = 0;

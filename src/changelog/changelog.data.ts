@@ -69,15 +69,33 @@ export const CHANGELOG: ChangelogRelease[] = [
     ],
   },
   {
-    version: '1.164.1',
+    version: '1.165.0',
     date: '2026-12-31',
-    theme: 'Two people, one moment',
+    theme: 'A track on the map',
     entries: [
+      {
+        id: 'a-track-and-a-road',
+        title: 'A track you draw looks like a track',
+        body: 'Draw a line on a map with no picture and no style, and name it a track, a path or a way: it is a dashed line the color of sand, and a road is a whole one. It stays to be seen across a wood and on an island. The color is written once, when you keep the line, and you can pick another on its page. Where you chose a color, a width or a stroke for that kind of line in the zones panel, your choice stands, and lines you drew before stay as they are.',
+        tags: ['maps', 'onboarding'],
+      },
+      {
+        id: 'shaping-goes-on',
+        title: 'Shaping an area goes on when its look changes',
+        body: 'When an area became a wood, or a wood got another color, while you were shaping it, a press on one of its sides added no point any more. Now you go on where you were.',
+        tags: ['maps', 'fix'],
+      },
       {
         id: 'saved-at-the-same-moment',
         title: 'A change saved at the same moment as yours is seen',
         body: 'Before Atlas sends an edit, it checks whether somebody else changed the element. A change that landed just after that check was written over without a word. Now OnlyWorlds refuses the edit, and Atlas treats it like any element you both changed.',
         tags: ['sync'],
+      },
+      {
+        id: 'keep-this-copy-looks-again',
+        title: 'Keep this copy looks at OnlyWorlds once more',
+        body: 'When somebody changed the element again after it came up for review, Keep this copy wrote over that change unseen. Now nothing is sent, the review shows what stands there now, and you choose again.',
+        tags: ['sync', 'fix'],
       },
     ],
   },

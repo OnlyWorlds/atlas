@@ -37,6 +37,13 @@ const spot = (page: Page, x: number, y: number) => page.evaluate(async ([x, y]) 
   const m = [...mapTabCache.values()][0].manager.getMap(), r = m.getContainer().getBoundingClientRect(), p = m.latLngToContainerPoint([y, x]);
   return { x: r.x + p.x, y: r.y + p.y };
 }, [x, y]);
+/** Its shaping as the map shows it: the shaping's dashes, no resting dots, and how many points it has. */
+const shaping = (page: Page, id: string) => page.evaluate(async id => {
+  const { mapTabCache } = await import('/src/tabs/right/map-tab-cache.ts' as string);
+  const e = [...mapTabCache.values()][0];
+  return [e.container.classList.contains('atlas-zone-editing'), e.zoneOverlay.entries.get(id).visibleLayer.getElement().getAttribute('stroke-dasharray'), e.container.querySelectorAll('.atlas-zone-vertex-dot').length,
+    (window as any).__atlasTestApi.getState().data.elements.filter((m: any) => m.type === 'marker' && m.zone_id === id).length];
+}, id);
 
 for (const face of [
   { name: 'a phone', width: 390, height: 780, touch: true, tag: '' },
@@ -130,5 +137,21 @@ for (const face of [
     await expect.poll(rounds).toBe(ROUNDS);
     await patch(page, ids.map, { image_url: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' });
     await expect.poll(rounds).toBe('none');
+  });
+});
+
+test.describe('shaping a wood', () => {
+  test.use({ viewport: { width: 1400, height: 850 } });
+  for (const [what, from, to] of [['a wood given another color', GREEN, '#8a5a3b'], ['an area made a wood', '#8a5a3b', GREEN]] as const) test(`goes on for ${what} meanwhile: a press on a side adds a point`, async ({ page }) => {
+    const ids = await world(page, [{ name: 'Old wood', at: [[500, 500], [1500, 500], [1500, 1500], [500, 1500]], color: from }]);
+    await openMap(page, ids);
+    const id = ids.zones['Old wood'], at = await spot(page, 800, 1200);
+    await page.mouse.dblclick(at.x, at.y);
+    await expect.poll(() => shaping(page, id)).toEqual([true, '5, 5', 0, 4]);
+    await patch(page, id, { atlas_color: to });
+    await expect.poll(() => shaping(page, id)).toEqual([true, '5, 5', 0, 4]);
+    const side = await spot(page, 1000, 500);
+    await page.mouse.click(side.x, side.y);
+    await expect.poll(() => shaping(page, id)).toEqual([true, '5, 5', 0, 5]);
   });
 });

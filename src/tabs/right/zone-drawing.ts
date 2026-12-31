@@ -15,10 +15,12 @@ import L from 'leaflet';
 import { getState, patchSlice, subscribe } from '../../core/state';
 import { getActiveStore } from '../../core/active-store';
 import { worldIsViewOnly } from '../../core/view-only';
+import { resolveStyle } from '../../core/world-styles';
+import { supertypeForNewZone } from '../../core/zone-shape-word';
 import { inText } from '../../core/bidi';
 import { lastWasFinger, onHandChange, typingIsAtHand } from '../../core/last-pointer';
 import { problemFor } from '../../core/problems';
-import type { Zone } from '../../core/types';
+import type { WorldMap, Zone } from '../../core/types';
 import type { FolderStore } from '../../store/folder-store';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../../sync/sync-attach';
 import { storageToLeaflet } from '../../visualization/leaflet-2d/CoordinateUtils';
@@ -29,12 +31,14 @@ import { sayQuietly } from '../../ui/say-quietly';
 import { openZoneCreateModal, type ZoneCreateValues } from '../../ui/zone-create-modal';
 import { clampToCanvas } from './map-tab-pin-drag';
 import type { MapTabCacheEntry } from './map-tab-cache';
-import { closeMapBar, showKeptBar } from './map-after-bar';
+import { closeMapBar, mayGiveLook, showKeptBar } from './map-after-bar';
 import { drawEmptyLines } from './map-empty-line';
 import { barSlotOf } from './map-bar-slot';
 import { fitAboveKeyboard, type KeyboardFit } from './map-keyboard-fit';
 import { setLayerHidden } from './map-layer-switches';
 import { mapShows, whenMapLeft } from './map-left';
+import { isRuled, namesTrack, TRACK_COLOUR } from './map-track';
+import { mayHoldWoods } from './map-wood';
 import { buildPreview, type DraftPreview } from './zone-draft-preview';
 import { startTrace, type Trace } from './zone-draft-trace';
 import { listenForDraftKeys, type DraftKeys } from './zone-draft-keys';
@@ -312,6 +316,16 @@ async function openMore(): Promise<void> {
   await keep();
 }
 
+/** The sand of a line that is a track or a road by its name, on a Map with no picture and no style, where no world style rule says how its kind looks (DESIGN_MAPS.md §3.14). */
+function ownColour(d: ActiveDraft, name: string): string | undefined {
+  if (d.mode !== 'line' || !namesTrack(name) || !mayGiveLook(d.worldId)) return undefined;
+  const { data: { elements }, styles } = getState();
+  // As `keepShape` writes it: a rule for every line counts too.
+  if (isRuled(resolveStyle(styles.rules, { type: 'zone', supertype: supertypeForNewZone(d.more.supertype, d.mode), subtype: d.more.subtype }))) return undefined;
+  const map = elements.find((e): e is WorldMap => e.type === 'map' && e.id === d.mapId);
+  return map && mayHoldWoods(map, elements) ? TRACK_COLOUR : undefined;
+}
+
 /** How soon a list that could not be read is asked for again, and how long that is said. */
 const READ_AGAIN_MS = 1500;
 const READ_AGAIN_SAID_MS = 8000;
@@ -327,7 +341,7 @@ async function keep(): Promise<void> {
   d.saving = true;
   d.overlay.hold(true);
   d.overlay.say('');
-  const kept = await keepShape(store, { mapId: d.mapId, mode: d.mode, points: d.points.map(p => ({ x: p.x, y: p.y })), name, ...d.more }, d.left);
+  const kept = await keepShape(store, { mapId: d.mapId, mode: d.mode, points: d.points.map(p => ({ x: p.x, y: p.y })), name, ...d.more, color: ownColour(d, name) }, d.left);
   if (!kept.ok) {
     d.saving = false;
     if (kept.err) console.error('[zone-drawing] keep failed:', kept.err);
