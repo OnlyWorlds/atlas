@@ -537,6 +537,24 @@ export class ZoneOverlay {
     return { x: pt.x, y: pt.y };
   }
 
+  /** The zone's points in container pixels, as stored. */
+  getOutline(id: string): Point[] {
+    return (this.entries.get(id)?.shape.points ?? []).map(p => this.onContainer(p));
+  }
+
+  /** An area's point farthest from its shore, in container pixels; worked out once per shape. */
+  getInnermostPoint(id: string): Point {
+    const points = this.entries.get(id)?.shape.points ?? [];
+    let pole = innermost.get(points);
+    if (!pole) { pole = poleOfInaccessibility(points); innermost.set(points, pole); }
+    return this.onContainer(pole);
+  }
+
+  private onContainer(p: Point): Point {
+    const c = this.map.latLngToContainerPoint(storageToLeaflet(p, this.canvasHeight));
+    return { x: c.x, y: c.y };
+  }
+
   /**
    * An inked line's name along it, for the density layer: its text
    * element and the line it follows in container px, in reading order.
@@ -984,6 +1002,8 @@ export class ZoneOverlay {
     });
   }
 }
+
+const innermost = new WeakMap<Point[], Point>();
 
 /** A treatment of a map style: its names are lettering on the drawing. An island of the sea keeps its chip. */
 export function isLettered(ink: InkTreatment | undefined): ink is InkTreatment {
