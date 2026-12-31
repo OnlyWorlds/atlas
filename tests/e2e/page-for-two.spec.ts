@@ -109,9 +109,13 @@ test('with nothing typed Ada\'s open text becomes his, and the caret stays where
   const open = page.locator('.atlas-share-prose-rich .ProseMirror');
   await expect(open).toBeFocused();
   const caret = () => page.evaluate(() => window.getSelection()!.anchorOffset);
-  await expect.poll(async () => { await page.keyboard.press('Control+Home'); return caret(); }).toBe(0);
-  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
-  await expect.poll(caret).toBe(3);
+  // The editor takes the focus a frame after it opens, its caret with it: the keys are pressed again until they hold.
+  await expect.poll(async () => {
+    await page.keyboard.press('Control+Home');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(100);
+    return caret();
+  }).toBe(3);
   await comesDown(page, id, '# Barovia\n\nThe mists lift at noon.\n\n[ Strahd · element card ]');
   await expect(open).toHaveText('The mists lift at noon.');
   await expect(open).toBeFocused();
