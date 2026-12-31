@@ -199,6 +199,7 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
       'lay Locations out one after another with Put a Location here: each press on the map asks which one stands there, and where only one is left the line names it and a press puts it there (Another one asks after all)',
       'say what an area is, once a Location stands in it: somewhere one can go, which makes the area a Location too and puts the other in it, or only an area on the map',
       "put the sea round an island you drew: press Sea round it in the line that comes after the drawing, on a map with no picture, style or colour of its own; to take it away later, clear Background color on the map's page",
+      "make a wood you drew green: press Make it green in the line that comes after the drawing, where the area's name says it is a wood, on a map with no picture and no style; a wood inside a wood is drawn darker, and No green in the same line takes it away; later, pick another color on the area's page",
       'give a map a style from its page (Ink on parchment, Modern atlas, Hatched): a zone whose subtype names its kind, such as Landmass, Range, Forest or River, is drawn as one, and Plain brings back the usual look; the zones themselves never change',
       'nest maps under a parent map or a location, and switch between them from the map list',
       'on a phone, go back from a map to the page under it: the first button above the map shows what lies there, Home, an element or a room',

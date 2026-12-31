@@ -54,10 +54,10 @@ export function zoneKindOf(subtype: unknown): InkKind | undefined {
 /**
  * Pattern shapes; `fdots`, `dashes` and `thinhatch` are the modern-atlas
  * grids, `rhatch`, `trees`, `hmarsh`, `grain` and `crosshatch` the
- * hatched ones.
+ * hatched ones, `crowns` a wood's (`tabs/right/map-wood.ts`).
  */
 export type InkPattern = 'hatch' | 'stipple' | 'marsh' | 'dots' | 'fdots' | 'dashes' | 'thinhatch'
-  | 'rhatch' | 'trees' | 'hmarsh' | 'grain' | 'crosshatch';
+  | 'rhatch' | 'trees' | 'hmarsh' | 'grain' | 'crosshatch' | 'crowns';
 
 /** How one kind draws in one style. */
 export interface InkTreatment {
@@ -91,6 +91,19 @@ export interface InkTreatment {
    * the land (`ZoneOverlay.applySeaOrder`), and its name and its glow stay what they are on a plain map.
    */
   island?: boolean;
+  /**
+   * A wood on a map with no style: its colours step by step, for a wood in a wood, and its hem, drawn once for all the
+   * woods of a step (`ZoneOverlay.layWoods`). Its name and its glow stay what they are on a plain map.
+   */
+  wood?: WoodInk;
+}
+
+export interface WoodInk {
+  steps: ReadonlyArray<{ ground: string; hem: string; crown: string }>;
+  /** The hem, in screen px: from dot to dot, how wide the light ones are, and the ground's own on them. */
+  apart: number;
+  dot: number;
+  inner: number;
 }
 
 export interface MapStylePreset {

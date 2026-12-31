@@ -512,6 +512,97 @@ export function pointListsEqual(a: Point[], b: Point[]): boolean {
   return true;
 }
 
+export interface Box { x0: number; y0: number; x1: number; y1: number }
+
+export function boxOf(points: readonly Point[]): Box {
+  const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (const p of points) {
+    if (p.x < b.x0) b.x0 = p.x;
+    if (p.x > b.x1) b.x1 = p.x;
+    if (p.y < b.y0) b.y0 = p.y;
+    if (p.y > b.y1) b.y1 = p.y;
+  }
+  return b;
+}
+
+export const boxesMeet = (a: Box, b: Box): boolean => a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
+
+/**
+ * An outline as it is asked about again and again: its box, its size, and its edges by the height they lie at, so a
+ * spot is tested against the few edges at its own height. Kept with the list of points, which nobody changes in place.
+ */
+export interface Outline { points: Point[]; box: Box; size: number; edgesAt: (y0: number, y1: number) => Iterable<number> }
+
+const outlines = new WeakMap<Point[], Outline>();
+
+export function outlineOf(points: Point[]): Outline {
+  const known = outlines.get(points);
+  if (known) return known;
+  const box = boxOf(points);
+  let rows: number[][] | null = null;
+  const height = box.y1 - box.y0;
+  const count = height > 0 && Number.isFinite(height) ? Math.min(256, points.length) : 1;
+  const rowOf = (y: number): number => (count === 1 ? 0 : Math.max(0, Math.min(count - 1, Math.floor(((y - box.y0) / height) * count))));
+  const edgesAt = (y0: number, y1: number): Iterable<number> => {
+    if (!rows) {
+      rows = Array.from({ length: count }, () => []);
+      for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+        const [a, b] = [rowOf(Math.min(points[i].y, points[j].y)), rowOf(Math.max(points[i].y, points[j].y))];
+        for (let r = a; r <= b; r++) rows[r].push(i);
+      }
+    }
+    const [a, b] = [rowOf(y0), rowOf(y1)];
+    return a === b ? rows[a] : new Set(rows.slice(a, b + 1).flat());
+  };
+  const made = { points, box, size: polygonArea(points), edgesAt };
+  outlines.set(points, made);
+  return made;
+}
+
+/** `pointInPolygon`, by the edges at the spot's height alone. */
+function holdsSpot({ points, box, edgesAt }: Outline, p: Point): boolean {
+  if (points.length < 3 || !(p.x >= box.x0 && p.x <= box.x1 && p.y >= box.y0 && p.y <= box.y1)) return false;
+  let inside = false;
+  for (const i of edgesAt(p.y, p.y)) {
+    const a = points[i], b = points[i === 0 ? points.length - 1 : i - 1];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/** How much of an outline drawn by hand may stand out over the one it lies in. */
+const LIES_IN_LEAST = 0.75;
+
+/** Does one area lie in another, larger one? Drawn by hand, it may stand out over the edge a little. */
+export function liesIn(inner: Point[], outer: Point[]): boolean {
+  const [a, b] = [outlineOf(inner), outlineOf(outer)];
+  if (inner.length < 3 || outer.length < 3 || a.size >= b.size || !boxesMeet(a.box, b.box)) return false;
+  let out = 0;
+  const most = inner.length * (1 - LIES_IN_LEAST);
+  for (const p of inner) if (!holdsSpot(b, p) && ++out > most) return false;
+  return true;
+}
+
+const sideOf = (a: Point, b: Point, p: Point): number => Math.sign((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+
+/** Do two areas have any ground in common: a point of one in the other, or edges that cross, as a river's do right through a wood? */
+export function areasMeet(one: Point[], other: Point[]): boolean {
+  const [a, b] = [outlineOf(one), outlineOf(other)];
+  if (one.length < 3 || other.length < 3 || !boxesMeet(a.box, b.box)) return false;
+  if (one.some(p => holdsSpot(b, p)) || other.some(p => holdsSpot(a, p))) return true;
+  for (let i = 0, j = one.length - 1; i < one.length; j = i++) {
+    const [p, q] = [one[j], one[i]];
+    const [x0, x1, y0, y1] = [Math.min(p.x, q.x), Math.max(p.x, q.x), Math.min(p.y, q.y), Math.max(p.y, q.y)];
+    if (y1 < b.box.y0 || y0 > b.box.y1 || x1 < b.box.x0 || x0 > b.box.x1) continue;
+    for (const k of b.edgesAt(y0, y1)) {
+      const r = other[k], s = other[k === 0 ? other.length - 1 : k - 1];
+      if (Math.max(r.x, s.x) < x0 || Math.min(r.x, s.x) > x1) continue;
+      if (sideOf(p, q, r) * sideOf(p, q, s) < 0 && sideOf(r, s, p) * sideOf(r, s, q) < 0) return true;
+    }
+  }
+  return false;
+}
+
 /** How much a closed outline encloses, whichever way round it runs. */
 export function polygonArea(points: Point[]): number {
   let twice = 0;

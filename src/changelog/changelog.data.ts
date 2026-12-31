@@ -56,6 +56,37 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.163.0',
+    date: '2026-12-31',
+    theme: 'A wood on the map',
+    entries: [
+      {
+        id: 'make-it-green',
+        title: 'Make the wood you drew green',
+        body: 'Draw an area on a map with no picture and name it a wood, a grove or a copse, and the line after it offers Make it green. It gets a hem of crowns, a wood inside a wood is drawn darker, and paths, rivers and lakes stay to be seen on it. No green takes it away again. Only the colour of that area is written, and a colour you chose is never changed.',
+        tags: ['maps', 'onboarding'],
+      },
+      {
+        id: 'the-sea-once',
+        title: 'No sea is offered for what lies inside another area',
+        body: 'Sea round it stood in the line after every area you drew, a hill or a pond in the middle of the land too. It is left out now for an area that lies inside another one.',
+        tags: ['maps'],
+      },
+      {
+        id: 'to-a-pin-with-its-area',
+        title: 'The way to a Pin shows the area round it',
+        body: 'On a map with no picture, the button that leads to a Pin shows the whole area the Pin lies in, so you see where on the map you are, as long as that area fits the screen. The sign of every Pin stands on a small dark round there, to be told from sand, wood and water. Maps with a picture are as they were.',
+        tags: ['maps'],
+      },
+      {
+        id: 'quieter-zoom-buttons',
+        title: 'The zoom buttons on a map are dark',
+        body: 'They were pure white, and brighter than anything on a dark map. Cancel and Done beside the line over a map no longer look switched off.',
+        tags: ['maps', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.162.1',
     date: '2026-12-31',
     theme: 'Your text stays whole',

@@ -26,6 +26,7 @@ import type { Zone, WorldMap } from '../../core/types';
 import { nameOrUnnamed, quotedName } from '../../core/type-words';
 import { pickMapImageSource } from './map-image-source';
 import { hasIslands, isPlainArea, isWaterArea, ISLAND } from './map-sea';
+import { drawsWoods, isWood, WOOD } from './map-wood';
 import { isLettered } from '../../visualization/leaflet-2d/ZoneOverlay';
 import { getActiveStore, patchElementsFrom } from '../../core/active-store';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../../sync/sync-attach';
@@ -57,6 +58,8 @@ export function syncZones(entry: MapTabCacheEntry): void {
   const preset = style && thisMap && pickMapImageSource(thisMap).kind !== 'flat' ? overPicture(style) : style;
   // On the sea its plain areas are islands (DESIGN_MAPS.md §3.11); no style, so nothing else changes its look.
   const sea = !!thisMap && hasIslands(thisMap, state.data.elements);
+  // An area of the wood's green is a wood where no picture lies under it (§3.12); no style either.
+  const woods = !!thisMap && drawsWoods(thisMap, state.data.elements);
 
   const waters = new Set<string>();
   for (const zone of onThisMap) {
@@ -82,14 +85,17 @@ export function syncZones(entry: MapTabCacheEntry): void {
     const labelHoverOnly = labelMode === 'hover';
 
     const own = (zone as { atlas_color?: string }).atlas_color;
-    const ink = preset ? kindTreatment(preset, zone) : sea && isPlainArea(mode, own, style.color, zone.subtype) ? ISLAND : undefined;
-    if (sea && isWaterArea(mode, zone.subtype)) waters.add(zone.id);
+    const wood = woods && isWood(mode, own);
+    const ink = preset ? kindTreatment(preset, zone) : wood ? WOOD
+      : sea && isPlainArea(mode, own, style.color, zone.subtype) ? ISLAND : undefined;
+    if (sea && !wood && isWaterArea(mode, zone.subtype)) waters.add(zone.id);
     entry.zoneOverlay.addZone({
       id: zone.id,
       mode,
       points,
       color: own ?? style.color,
-      opacity,
+      // A wood hides what is under it, unless somebody gave it an opacity of its own.
+      opacity: wood ? zoneEffectiveOpacity(zone, 1) : opacity,
       labelText,
       labelHoverOnly,
       // On a styled map an area's name is lettering inside it, not a chip under it.
@@ -101,7 +107,7 @@ export function syncZones(entry: MapTabCacheEntry): void {
   }
   if (preset) entry.zoneOverlay.applyInkOrder(PLAIN_ZONE_LAYER);
   else if (sea) entry.zoneOverlay.applySeaOrder(onThisMap.map(z => z.id), waters);
-  // Back from a style or the sea, the zones take their plain order again.
+  // The woods lie among them; back from a style, the sea or the last wood, the zones take their plain order again.
   else entry.zoneOverlay.applyPlainOrder(onThisMap.map(z => z.id));
   // The pins read the style from the container (CSS: inked icons, lettered names).
   entry.container.classList.toggle('atlas-map-ink', Boolean(preset));
