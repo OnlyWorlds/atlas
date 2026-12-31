@@ -38,7 +38,10 @@ interface StoryForm {
    * a run of tildes are escaped, and code is written with no escape, which a code span would show.
    */
   textKept: boolean;
-  /** A list inside a list stands four further in at each level; before, the third stood ten in, and read as text. */
+  /**
+   * What a point holds stands under its words, a list inside it four in, a second paragraph after an empty line;
+   * before, the third list in a row stood ten in and read as text, and code under a number fell out of its point.
+   */
   listsEven: boolean;
 }
 
@@ -51,7 +54,7 @@ const FORM: StoryForm = { chipEscape: escapeLinkLabel, textKept: true, listsEven
  * the serializer's bytes change.
  */
 const PAST_FORMS: readonly StoryForm[] = [
-  // 1.125.96 to 1.162.0: a list three deep or more was written too far in
+  // 1.125.96 to 1.162.0: a list three deep or more was written too far in, what a numbered point holds not far enough
   { chipEscape: escapeLinkLabel, textKept: true, listsEven: false },
   // 1.125.36 to 1.125.95: a line starting "- ", "# ", "> " or "1. ", and "~~", were written as typed, and code was escaped
   { chipEscape: escapeLinkLabel, textKept: false, listsEven: false },
@@ -211,6 +214,8 @@ function serializeList(node: JSONContent, ctx: SerializeContext, ordered: boolea
     if (item.type !== 'listItem') return;
     const marker = ordered ? `${counter++}.` : '-';
     ctx.out.push(indent + marker + ' ');
+    // As far in as its words, which a Markdown reader asks for.
+    const under = even ? ' '.repeat(marker.length + 1) : indent + '  ';
 
     if (Array.isArray(item.content)) {
       // First block of a listItem renders inline on the same line as the marker.
@@ -222,13 +227,16 @@ function serializeList(node: JSONContent, ctx: SerializeContext, ordered: boolea
       };
       item.content.forEach((child, ci) => {
         if (even && ci > 0 && (child.type === 'bulletList' || child.type === 'orderedList')) {
-          // Under what its point says: two in with every line of the point, and two more; further where the number is long.
+          // Four in, further where the number is long.
           const sub: SerializeContext = { ...innerCtx, out: [] };
           serializeBlock(child, sub);
-          const further = ' '.repeat(Math.max(2, marker.length - 1));
+          const further = ' '.repeat(Math.max(4 - under.length, 0));
           innerCtx.out.push(sub.out.join('').split('\n').map(line => (line ? further + line : line)).join('\n'));
         } else serializeBlock(child, innerCtx);
-        if (ci < item.content!.length - 1) innerCtx.out.push('\n');
+        const next = item.content![ci + 1];
+        // A paragraph would run on in what stands before it, and so would a list that doesn't begin at one.
+        const apart = even && next && (next.type === 'paragraph' || next.type === child.type || (next.type === 'orderedList' && (next.attrs?.start ?? 1) !== 1));
+        if (next) innerCtx.out.push(apart ? '\n\n' : '\n');
       });
       // Add the inner content with continuation indentation for wrapped lines.
       const innerText = innerCtx.out.join('');
@@ -236,7 +244,7 @@ function serializeList(node: JSONContent, ctx: SerializeContext, ordered: boolea
       const lines = innerText.split('\n');
       ctx.out.push(lines[0]);
       for (let li = 1; li < lines.length; li++) {
-        ctx.out.push('\n' + indent + '  ' + lines[li]);
+        ctx.out.push('\n' + under + lines[li]);
       }
     }
     if (idx < node.content!.length - 1) ctx.out.push('\n');

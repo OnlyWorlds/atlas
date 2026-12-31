@@ -13,6 +13,7 @@ function shapeOf(node: JSONContent, depth = 0): string[] {
   return (node.content ?? []).flatMap((child): string[] => {
     if (child.type === 'paragraph') return [`${depth}${node.type === 'listItem' ? '' : ' alone'} ${(child.content ?? []).map(t => (t.marks ?? []).map(m => m.type).join() + (t.text ?? '')).join('')}`];
     if (child.type === 'listItem') return shapeOf(child, depth);
+    if (child.type === 'codeBlock') return [`${depth} code ${child.content?.[0]?.text ?? ''}`];
     return [`${depth} ${child.type} ${child.attrs?.start ?? 1}`, ...shapeOf(child, depth + 1)];
   });
 }
@@ -34,18 +35,29 @@ describe('two points under one stay side by side', () => {
   });
 });
 
-it('with dice: any list Atlas writes is read as it was, three deep, and written again the same', () => {
+it('with dice: any list Atlas writes is read as it was, three deep, whatever its points hold, and written again the same', () => {
   let a = 5;
   const roll = (n: number): number => { a = (Math.imul(a, 1103515245) + 12345) & 0x7fffffff; return (a >>> 8) % n; };
   for (let run = 0; run < 400; run++) {
     let k = 0;
     const said = (): JSONContent => ({ type: 'paragraph', content: [{ type: 'text', text: `w${k++}` }, ...(roll(3) ? [] : [{ type: 'text', text: ' ' }, { type: 'text', marks: [{ type: ['bold', 'italic', 'strike', 'code'][roll(4)] }], text: `m${k++}` }])] });
+    /** What stands under a point beside its words; no two lists or quotes in a row, which are one in Markdown. */
+    const held = (depth: number): JSONContent[] => {
+      const out: JSONContent[] = [];
+      for (let n = [0, 0, 1, 1, 2, 3][roll(6)]; n > 0; n--) {
+        const kind = roll(depth < 3 ? 5 : 3);
+        if (kind === 0) out.push(said());
+        else if (kind === 1) out.push({ type: 'codeBlock', content: [{ type: 'text', text: `c${k++}\n\n  - c${k++}` }] });
+        else if (out[out.length - 1]?.type !== (kind === 2 ? 'blockquote' : 'bulletList') && !(kind > 2 && /List$/.test(out[out.length - 1]?.type ?? ''))) out.push(kind === 2 ? { type: 'blockquote', content: [said()] } : list(depth + 1));
+      }
+      return out;
+    };
     const list = (depth: number): JSONContent => {
       const ordered = roll(2) === 0;
       const start = ordered && roll(4) === 0 ? 8 + roll(4) : 1;
       return {
         type: ordered ? 'orderedList' : 'bulletList', ...(start > 1 ? { attrs: { start } } : {}),
-        content: Array.from({ length: 1 + roll(4) }, () => ({ type: 'listItem', content: [said(), ...(depth < 3 && roll(3) === 0 ? [list(depth + 1)] : [])] })),
+        content: Array.from({ length: 1 + roll(4) }, () => ({ type: 'listItem', content: [said(), ...held(depth)] })),
       };
     };
     const doc: JSONContent = { type: 'doc', content: [said(), list(1), said()] };
