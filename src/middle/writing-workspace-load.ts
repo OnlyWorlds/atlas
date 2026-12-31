@@ -52,6 +52,27 @@ function walk(node: JSONContent): JSONContent {
   return node;
 }
 
+const HOLDS_BLOCKS = new Set(['doc', 'blockquote', 'listItem']);
+const IN_A_LINE = new Set(['text', 'elementChip', 'hardBreak']);
+
+/**
+ * A document in the order the editor asks for, or a key pressed near the fault throws and does nothing: a picture alone
+ * on its line stands in a paragraph, and a point begins with one, an empty one where it was typed with a list, code or a
+ * quote first, as an empty quote does. For what the reader makes of a story, and for a rich text saved before 1.164.0.
+ */
+export function inOrder(node: JSONContent): JSONContent {
+  if (!HOLDS_BLOCKS.has(node.type ?? '')) return node.content ? { ...node, content: node.content.map(inOrder) } : node;
+  const content: JSONContent[] = [];
+  let line: JSONContent[] | null = null;
+  for (const child of node.content ?? []) {
+    if (!IN_A_LINE.has(child.type ?? '')) { line = null; content.push(inOrder(child)); continue; }
+    if (!line) content.push({ type: 'paragraph', content: line = [] });
+    line.push(child);
+  }
+  if (node.type === 'listItem' ? content[0]?.type !== 'paragraph' : content.length === 0) content.unshift({ type: 'paragraph' });
+  return { ...node, content };
+}
+
 function chipLinkOf(href: unknown): OwHrefLink | null {
   const link = readOwHref(href);
   return link && isChipLink(link) ? link : null;

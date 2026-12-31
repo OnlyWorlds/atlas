@@ -44,10 +44,12 @@ interface StoryForm {
    * Marks within marks are written within each other, and a tag somebody typed is words.
    */
   whole: boolean;
+  /** What a point with no words of its own holds stands beside its sign ("- - a"), and a dash alone never right under words. */
+  beside: boolean;
 }
 
 /** The story as Atlas writes it now. */
-const FORM: StoryForm = { chipEscape: escapeLinkLabel, textKept: true, whole: true };
+const FORM: StoryForm = { chipEscape: escapeLinkLabel, textKept: true, whole: true, beside: true };
 
 /**
  * Every form Atlas shipped before today's, newest first. A scene saved in any of them and not since
@@ -55,12 +57,14 @@ const FORM: StoryForm = { chipEscape: escapeLinkLabel, textKept: true, whole: tr
  * the serializer's bytes change.
  */
 const PAST_FORMS: readonly StoryForm[] = [
+  // 1.162.1 to 1.163.0: an empty point stood alone on its line, under a paragraph the sign of a heading
+  { chipEscape: escapeLinkLabel, textKept: true, whole: true, beside: false },
   // 1.125.96 to 1.162.0: a list three deep or more was written too far in, what a numbered point holds not far enough, marks within marks side by side
-  { chipEscape: escapeLinkLabel, textKept: true, whole: false },
+  { chipEscape: escapeLinkLabel, textKept: true, whole: false, beside: false },
   // 1.125.36 to 1.125.95: a line starting "- ", "# ", "> " or "1. ", and "~~", were written as typed, and code was escaped
-  { chipEscape: escapeLinkLabel, textKept: false, whole: false },
-  { chipEscape: ESCAPE_1125_34, textKept: false, whole: false },
-  { chipEscape: OLD_CHIP_ESCAPE, textKept: false, whole: false },
+  { chipEscape: escapeLinkLabel, textKept: false, whole: false, beside: false },
+  { chipEscape: ESCAPE_1125_34, textKept: false, whole: false, beside: false },
+  { chipEscape: OLD_CHIP_ESCAPE, textKept: false, whole: false, beside: false },
 ];
 
 interface SerializeContext {
@@ -205,6 +209,11 @@ function serializeBlock(node: JSONContent, ctx: SerializeContext): void {
   }
 }
 
+const BESIDE_A_SIGN = new Set(['bulletList', 'orderedList', 'codeBlock', 'blockquote', 'heading']);
+const isEmptyLine = (node: JSONContent | undefined): boolean => node?.type === 'paragraph' && !node.content?.length;
+/** A point with no words whose list, code, quote or heading stands beside its sign. */
+const holdsOnly = (item: JSONContent | undefined): boolean => isEmptyLine(item?.content?.[0]) && BESIDE_A_SIGN.has(item?.content?.[1]?.type ?? '');
+
 function serializeList(node: JSONContent, ctx: SerializeContext, ordered: boolean): void {
   if (!Array.isArray(node.content)) return;
   const even = ctx.form.whole;
@@ -226,17 +235,22 @@ function serializeList(node: JSONContent, ctx: SerializeContext, ordered: boolea
         out: [],
         form: ctx.form,
       };
-      item.content.forEach((child, ci) => {
-        if (even && ci > 0 && (child.type === 'bulletList' || child.type === 'orderedList')) {
-          // Four in, further where the number is long.
+      // What a point holds stands beside its sign where no words do, as it is typed.
+      const wordless = ctx.form.beside && holdsOnly(item);
+      const blocks = wordless ? item.content.slice(1) : item.content;
+      blocks.forEach((child, ci) => {
+        if (even && ci > 0 && !wordless && (child.type === 'bulletList' || child.type === 'orderedList')) {
+          // Four in, further where the number is long; under a list beside the sign it would be that list's own.
           const sub: SerializeContext = { ...innerCtx, out: [] };
           serializeBlock(child, sub);
           const further = ' '.repeat(Math.max(4 - under.length, 0));
           innerCtx.out.push(sub.out.join('').split('\n').map(line => (line ? further + line : line)).join('\n'));
         } else serializeBlock(child, innerCtx);
-        const next = item.content![ci + 1];
+        const next = blocks[ci + 1];
         // A paragraph would run on in what stands before it, and so would a list that doesn't begin at one.
-        const apart = even && next && (next.type === 'paragraph' || next.type === child.type || (next.type === 'orderedList' && (next.attrs?.start ?? 1) !== 1));
+        const apart = even && next && (next.type === 'paragraph' || next.type === child.type || (next.type === 'orderedList' && (next.attrs?.start ?? 1) !== 1)
+          // A line that is a dash alone makes a heading of the words above it.
+          || (ctx.form.beside && next.type === 'bulletList' && isEmptyLine(next.content?.[0]?.content?.[0]) && !holdsOnly(next.content?.[0])));
         if (next) innerCtx.out.push(apart ? '\n\n' : '\n');
       });
       // Add the inner content with continuation indentation for wrapped lines.

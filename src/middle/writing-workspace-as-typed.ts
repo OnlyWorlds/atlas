@@ -113,10 +113,13 @@ function underItsNumber(src: string): string | null {
 const withParagraphs = (list: AnyExtension, more: object = {}): AnyExtension => {
   const own = (list as unknown as { config: { parseMarkdown(token: ListToken, helpers: unknown): unknown } }).config;
   const asParagraph = (t: ListToken): ListToken => (t.type === 'text' && t.tokens ? { ...t, type: 'paragraph' } : t);
+  // A point typed with a list, code or a quote first begins with an empty paragraph: without one Enter there throws, and "- 1. a" was read as words.
+  const begun = (own: ListToken[] = []): ListToken[] =>
+    (own.length === 0 || own[0].type === 'paragraph' || own[0].type === 'text' ? own : [{ type: 'paragraph', tokens: [] }, ...own]);
   return (list as AnyExtension & { extend(config: object): AnyExtension }).extend({
     ...more,
     parseMarkdown: (token: ListToken, helpers: unknown) =>
-      own.parseMarkdown({ ...token, items: token.items?.map(item => ({ ...item, tokens: item.tokens?.map(asParagraph) })) }, helpers),
+      own.parseMarkdown({ ...token, items: token.items?.map(item => ({ ...item, tokens: begun(item.tokens?.map(asParagraph)) })) }, helpers),
   });
 };
 
