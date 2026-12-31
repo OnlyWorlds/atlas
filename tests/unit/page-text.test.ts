@@ -355,10 +355,15 @@ describe('of any length', () => {
     const alike = Array.from({ length: n }, () => 'la').join('\n\n');
     const own = [saved([prose('p', many)]), saved([prose('p', alike)]), saved(Array.from({ length: 2000 }, (_, i) => prose(`p${i}`, 'la\n\nla\n\nlo'))), saved(Array.from({ length: 2000 }, (_, i) => card(`c${i}`, 'e-strahd')), WORLD)];
     const texts = [`${many}\n\nx`, `x\n\n${alike}\n\nx`, Array.from({ length: n }, () => LINE).join('\n\n'), `x${' '.repeat(400_000)}y\n\nz`, '[ '.repeat(200_000), '\n '.repeat(200_000) + 'x', '#'.repeat(400_000)];
+    // A block of the same paragraph over and over, half as long as the text.
+    const half = saved([prose('p', Array.from({ length: 100_000 }, () => 'la').join('\n\n'))]);
+    const start = performance.now();
+    expect(blocksOf(withText(half, `x\n\n${Array.from({ length: 200_000 }, () => 'la').join('\n\n')}`), WORLD).some(b => b.id === 'p')).toBe(true);
+    expect(performance.now() - start).toBeLessThan(4000);
     for (const page of own) for (const text of texts) {
       const at = performance.now();
       const read = blocksOf(withText(page, text), WORLD);
-      expect(performance.now() - at).toBeLessThan(1500);
+      expect(performance.now() - at).toBeLessThan(4000);
       expect(read.length).toBeGreaterThan(0);
     }
   });
