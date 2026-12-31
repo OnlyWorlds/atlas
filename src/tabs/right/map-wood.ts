@@ -17,14 +17,18 @@ export const WOOD_COLOUR = '#3b5740';
 
 const WOOD_WORDS = new Set(['wood', 'woods', 'forest', 'forests', 'grove', 'groves', 'trees', 'jungle', 'jungles', 'copse', 'copses']);
 
-/** The name holds a wood's word as a word of its own: "The old wood", not "Elwood" or "Hollywood". */
-export const namesWood = (name: unknown): boolean =>
-  typeof name === 'string' && name.normalize('NFC').toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).some(w => WOOD_WORDS.has(w));
+/** The name holds one of these (in small letters) as a word of its own, in any case. */
+export const holdsWord = (name: unknown, words: ReadonlySet<string>): boolean =>
+  typeof name === 'string' && name.normalize('NFC').toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).some(w => words.has(w));
 
-/** The area's own colour is this green, whoever wrote it and in whatever letters. */
-export function isWoodColour(colour: unknown): boolean {
-  return typeof colour === 'string' && colour.trim().toLowerCase() === WOOD_COLOUR;
-}
+/** The name is a wood's: "The old wood", not "Elwood" or "Hollywood". */
+export const namesWood = (name: unknown): boolean => holdsWord(name, WOOD_WORDS);
+
+/** A colour out of a file is this one (in small letters), whoever wrote it and in whatever letters. */
+export const isColour = (colour: unknown, hex: string): boolean => typeof colour === 'string' && colour.trim().toLowerCase() === hex;
+
+/** The area's own colour is this green. */
+export const isWoodColour = (colour: unknown): boolean => isColour(colour, WOOD_COLOUR);
 
 /** What the bar offers for an area, by its name: the green or the sea. A lake called Forest Lake is water. */
 export const groundOffered = (name: unknown, subtype: unknown): 'green' | 'sea' =>
@@ -37,11 +41,11 @@ export function hasPicture(map: MapFields, elements: readonly Element[]): boolea
   return pickMapImageSource(map).kind !== 'flat' || Boolean(layoutUnderlayFor(map as WorldMap, elements)?.source);
 }
 
-/** The green may be offered on it: no picture and no style, one of a later Atlas included. */
+/** The green may be offered on it, and a track's sand be written (`map-track.ts`): no picture and no style, one of a later Atlas included. */
 export const mayHoldWoods = (map: MapFields, elements: readonly Element[]): boolean =>
   !isChosen(map.atlas_map_style) && !hasPicture(map, elements);
 
-/** An area of this green is drawn as a wood on it. Under a picture it is a plain green area; a style draws its zones itself. */
+/** An area of this green is drawn as a wood on it, a line of sand as a track. Under a picture it is a plain green area; a style draws its zones itself. */
 export const drawsWoods = (map: MapFields, elements: readonly Element[]): boolean =>
   !mapStyleOf(map) && !hasPicture(map, elements);
 

@@ -268,7 +268,10 @@ describe('a picture alone on its line, and a point that begins with a list', () 
       const read = readStory(story);
       expect(readStory(serializeDocToMarkdown(read)), story).toEqual(read);
     }
-    expect(serializeDocToMarkdown(readStory('10. w\n\n    1. ---'))).toBe('10. w\n    1. ---');
+    const ruled = readStory('10. w\n\n    1. ---');
+    expect(serializeDocToMarkdown(ruled)).toBe('10. w\n    1. ---');
+    // As 1.164.0 wrote it: still its own save.
+    expect(storyOutranksSidecar(ruled, '10. w\n    1.\n       ---')).toBe(false);
   });
   it('a damaged rich text is no reason to throw', () => {
     for (const bad of [{ type: 'doc', content: [null, { type: 'paragraph' }] }, { type: 'doc', content: [{ type: 'paragraph', content: 'abc' }] }, { type: 'doc', content: [{ type: 'listItem', content: [null] }] }]) expect(() => inOrder(bad as unknown as JSONContent), JSON.stringify(bad)).not.toThrow();

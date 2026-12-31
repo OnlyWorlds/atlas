@@ -274,6 +274,7 @@ On entry:
 
 ### 3.2 Interactions during edit
 
+- **What changes meanwhile** (1.165.0) - a new name, colour or kind may make the zone's layers anew (`ZoneOverlay.rebuild`): it stays the one being shaped, with its dashes and no resting dots, and the stretches that take a press stay over every zone, however these are made or ordered anew (`keepOnTop`).
 - **Drag marker handle** — `dragstart` suppresses subsequent click handlers (50ms guard) so the released marker doesn't fire a stale click. `drag` is preview-only (handle visually follows cursor). `dragend` projects the new latlng back to storage coords, rounds to integer, calls `store.updateMarker(id, {x, y})`, refreshes state, fires `requestPushIfLinked()`, and rebuilds handles+overlays so segment overlays follow the new vertex position.
 - **Hover over segment** — overlay opacity 0 → 0.3 (cyan dashed). Mouseout returns to invisible.
 - **Click on segment** — compute the midpoint of the two endpoints (`(a.x+b.x)/2, (a.y+b.y)/2`, rounded), bump every marker with order ≥ `i+1` up by one (processed in reverse to avoid collisions), then `createMarker({ map_id, zone_id, x: midX, y: midY, order: i+1 })`. Refresh + rebuild.

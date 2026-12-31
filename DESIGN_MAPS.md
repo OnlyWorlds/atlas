@@ -533,6 +533,22 @@ The answer's last words never break before "it" (a no-break space, 1.161.0).
 
 **Guards**: `tests/unit/map-way-to-pin.test.ts`, `tests/unit/pin-rounds.test.ts`, `tests/e2e/a-wood.spec.ts`.
 
+### 3.14 A track and a road (1.165.0)
+
+**Why**: a stranger drew a track through their wood, and it lay on it in the Zone's own cyan, the one thing on that map that still looked like a tool's mark. A track is a track by its name, and a line has no use for a question.
+
+**Written** as the line is kept (`ownColour` in `zone-drawing.ts`, `keepShape`): the line's `atlas_color`, `#d8cda6`, in the write that makes it, where its name holds *track, path, way* or *road* as a word of its own, in any case (`namesTrack`, `src/tabs/right/map-track.ts`, pure); on a Map with no picture, its own or the ground it is laid out over, and no style; not in the demo, the tour or a view-only world. No press, and nothing says so. Where a world style rule gives that kind of line a colour, a width or a stroke, by its subtype or as a line, nothing is written (`isRuled`): what somebody chose for their lines wins whole. A line that is there already is never touched, neither on opening nor on renaming or moving. Its page gives it another colour, as any line's; it takes the colour away only where a rule colours the kind by then, to go back to.
+
+**The look**, wherever a line's own colour is exactly this sand, its name holds one of the four words, no world style rule gives its kind a colour, a width or a stroke, and the Map has no picture under it and no style (`trackLook`): a track, a path and a way are dashed, 2.1 px wide; a road, and a name with both words, is whole and 3.2 px. Each lies on a dark bed, 4.6 and 6.4 px. All of it in screen pixels, the same at every zoom. With another name, under such a rule (by whose width and stroke it is drawn), on a picture, in a style, on a published page and in other tools it is a plain line of that colour.
+- **One bed for all the lines of a look** (`ZoneOverlay.layWoods`, `strokesOf`), as the hem of §3.12: a path that holds them and draws nothing itself, with one `<use>` of it. Where a track is in sight, the beds lie over all the areas and under all the lines, so no bed darkens another line; and every line lies over the areas, as where there is a wood. The tracks and roads lie over the other lines, whichever was drawn first, as a ford or a plank goes over a brook; among themselves they keep the order they were drawn in.
+- Lit, chosen or being shaped it changes as any line does (a pixel wider, the glow, the shaping's own dashes), and the unseen 20 px that a finger finds are the same. Its name keeps its chip, with the sand for its hairline.
+
+**Measured** with 300 lines of 24 points, 100 of them tracks, against the same 300 plain, medians in Chromium at a desk: a zoom step 35 ms and 38 ms, a pan step 26 ms and 27 ms, so no slower. The dashes and the bed cost the drawing threads more (8 ms a step of theirs against 4), beside the page's own thread.
+
+**Known**: Leaflet cuts a line at the pane, so the dashes of a track longer than the pane may settle a few px along it after a drag. Drawn uncut they would not, but then a track costs those threads its whole length at every zoom: with 100 of them, 60 ms a step at the nearest zooms instead of 2. An area some 6 px across that lies on an older line can't be pressed while a track is in sight, since the lines lie over the areas then, each with its 20 px for a finger; zooming in frees it. **Not in it**: a river's blue, a press in the bar.
+
+**Guards**: `tests/unit/map-track.test.ts`, `tests/unit/zone-tracks.test.ts`, `tests/unit/zone-draw-by-hand.test.ts`, `tests/e2e/a-track.spec.ts`.
+
 ---
 
 ## 4. Image source rules

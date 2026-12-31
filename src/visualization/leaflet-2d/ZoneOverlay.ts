@@ -134,12 +134,13 @@ interface ZoneEntry {
 }
 
 /** Strokes round many outlines at once (`strokesOf`). */
-interface Strokes { outlines: L.Polygon; uses: SVGElement[] }
+interface Strokes { outlines: L.Path & { setLatLngs(l: L.LatLng[][] | L.LatLng[][][]): unknown }; uses: SVGElement[] }
 
 const isWoodEntry = (e: ZoneEntry): boolean => Boolean(e.shape.ink?.wood);
 /** A wood somebody gave an opacity of its own; never quite gone, as any area keeps its line. */
 const isFaint = (e: ZoneEntry): boolean => isWoodEntry(e) && (e.shape.opacity ?? 1) < 1;
 const FAINTEST = 0.15;
+const bedOf = (e: ZoneEntry): InkTreatment['bed'] => e.shape.ink?.bed;
 /** A wood in a wood is a step darker, however deep it lies. */
 const woodLook = (wood: WoodInk, step = 0): WoodInk['steps'][number] => wood.steps[Math.min(step, wood.steps.length - 1)];
 
@@ -251,7 +252,7 @@ export class ZoneOverlay {
 
   private outlineMoved(entry: ZoneEntry): void {
     if (entry.shape.ink?.island) this.shoresMoved();
-    if (isWoodEntry(entry) || (this.hems.size > 0 && entry.shape.mode === 'polygon')) this.woodsMoved();
+    if (isWoodEntry(entry) || bedOf(entry) || (this.hems.size > 0 && entry.shape.mode === 'polygon')) this.woodsMoved();
   }
 
   /**
@@ -277,15 +278,15 @@ export class ZoneOverlay {
   }
 
   /**
-   * On a plain map: the woods and what lies over them (`layWoods`), and, back from a style, the sea or the last wood,
-   * the zones in the order a plain load draws them (only the rebuilt kinds came to the top, so a
+   * On a plain map: the woods, the tracks and what lies over them (`layWoods`), and, back from a style, the sea or the
+   * last of these, the zones in the order a plain load draws them (only the rebuilt kinds came to the top, so a
    * map-wide sea took the clicks meant for the kingdom on it). A no-op on a map that never had any of them.
    */
   applyPlainOrder(ids: string[]): void {
     const all = this.entriesOf(ids);
-    const woods = all.some(isWoodEntry);
-    if (!this.inkOrdered && !woods) return;
-    this.inkOrdered = woods;
+    const laid = all.some(e => isWoodEntry(e) || bedOf(e));
+    if (!this.inkOrdered && !laid) return;
+    this.inkOrdered = laid;
     this.stack(all);
   }
 
@@ -329,7 +330,7 @@ export class ZoneOverlay {
   }
 
   private woodsOwed = false;
-  /** The hem of each step's woods, and of each wood that lets the ground shine through, by its step and its id. */
+  /** The hem of each step's woods, and of each wood that lets the ground shine through, by its step and its id; the beds by their width. */
   private hems = new Map<string, Strokes>();
   private hemsMade = 0;
 
@@ -341,6 +342,10 @@ export class ZoneOverlay {
    *
    * A wood with an opacity of its own is faded as one, hem and ground together, so it is drawn by itself: its path takes
    * the presses and shows nothing.
+   *
+   * Where a track or a road is in sight every line lies over the areas too, and the dark beds of them all, one stroke for
+   * each width, right under the lowest line: no bed lies on another line. The tracks and roads come last, whichever was
+   * drawn first: they go over a brook as a ford does.
    */
   private layWoods(): void {
     this.woodsOwed = false;
@@ -361,10 +366,17 @@ export class ZoneOverlay {
       };
       return [...(shared.length > 0 ? hem(String(step), shared) : []), ...shared, ...woods.filter(isFaint).flatMap(e => [...hem(`${step}:${e.shape.id}`, [e]), e]), ...over];
     });
+    const beds = lines.filter(e => bedOf(e) && e.visible && this.layerVisible);
+    const laidBeds = [...new Set(beds.map(e => bedOf(e)!.width))].sort((a, b) => b - a).flatMap(width => {
+      const its = this.bedUnder(`bed:${width}`, beds.filter(e => bedOf(e)!.width === width));
+      if (its) hems.set(`bed:${width}`, its);
+      return its ? [its] : [];
+    });
     for (const [key, gone] of this.hems) if (!hems.has(key)) this.dropStrokes(gone);
     this.hems = hems;
-    // No wood in sight: the order that was asked for, the lines where they stand in it.
-    const order = steps.length === 0 ? base : [...under, ...laid, ...lines];
+    // No wood and no track in sight: the order that was asked for, the lines where they stand in it.
+    const inOrder = laidBeds.length === 0 ? lines : [...lines.filter(e => !bedOf(e)), ...lines.filter(bedOf)];
+    const order = steps.length + laidBeds.length === 0 ? base : [...under, ...laid, ...laidBeds, ...inOrder];
     if (order.length === this.stacked.length && order.every((e, i) => e === this.stacked[i])) return;
     this.stacked = order;
     this.bringInOrder(order);
@@ -390,6 +402,16 @@ export class ZoneOverlay {
     }
     if (faint) its?.uses[0].setAttribute('opacity', String(Math.max(FAINTEST, woods[0].shape.opacity ?? 1)));
     return its;
+  }
+
+  /** The bed under all the lines of one look, made once and then moved with them. */
+  private bedUnder(key: string, lines: ZoneEntry[]): Strokes | null {
+    const outlines = lines.map(e => (e.visibleLayer as L.Polyline).getLatLngs() as L.LatLng[]);
+    const its = this.hems.get(key);
+    if (its) { its.outlines.setLatLngs(outlines); return its; }
+    const { color, opacity, width } = bedOf(lines[0])!;
+    return this.strokesOf(`atlas-bed-${this.seq}-${++this.hemsMade}`, 'atlas-bed', outlines, width,
+      [{ stroke: color, 'stroke-opacity': String(opacity), 'stroke-width': String(width), 'stroke-linecap': 'round' }], false, true);
   }
 
   /** An island came, went, was hidden or changed its outline: the shores are drawn again, once for all of it, before the next frame. */
@@ -428,10 +450,11 @@ export class ZoneOverlay {
   /**
    * One path that holds many outlines and draws nothing itself, and its uses, each a stroke round every one of them, the
    * first lowest: they follow the path wherever Leaflet puts it. `reach`: the widest stroke, so how far beyond the pane
-   * an outline is still needed. `asOne`: the uses in a group, to be faded together.
+   * an outline is still needed. `asOne`: the uses in a group, to be faded together. `open`: they are lines, not areas.
    */
-  private strokesOf(id: string, className: string, outlines: L.LatLng[][][], reach: number, strokes: Array<Record<string, string>>, asOne = false): Strokes | null {
-    const layer = L.polygon(outlines, { className, fill: false, interactive: false, renderer: getZoneSvgRendererForMap(this.map), weight: reach }).addTo(this.layerGroup);
+  private strokesOf(id: string, className: string, outlines: L.LatLng[][] | L.LatLng[][][], reach: number, strokes: Array<Record<string, string>>, asOne = false, open = false): Strokes | null {
+    const options = { className, fill: false, interactive: false, renderer: getZoneSvgRendererForMap(this.map), weight: reach };
+    const layer = (open ? L.polyline(outlines as L.LatLng[][], options) : L.polygon(outlines, options)).addTo(this.layerGroup);
     const path = layer.getElement() as SVGPathElement | undefined;
     if (!path) { this.layerGroup.removeLayer(layer); return null; }
     path.id = id;
@@ -470,6 +493,7 @@ export class ZoneOverlay {
       e.visibleLayer.bringToFront();
       e.hitLayer?.bringToFront();
     }
+    this.raiseOnTop();
   }
 
   /** Add or replace a zone shape. Idempotent — calling twice for the same id replaces. */
@@ -481,6 +505,7 @@ export class ZoneOverlay {
     const entry = this.buildEntry(shape);
     this.entries.set(shape.id, entry);
     this.outlineMoved(entry);
+    this.raiseOnTop();
     if (!this.layerVisible) entry.visibleLayer.setStyle({ opacity: 0, fillOpacity: 0 });
   }
 
@@ -504,9 +529,7 @@ export class ZoneOverlay {
 
     if (modeChanged || inkChanged) {
       // Mode change → rebuild (different primitive: polygon vs polyline).
-      this.removeZone(id);
-      this.addZone(nextShape);
-      if (entry.selected) this.setZoneSelected(id, true);
+      this.rebuild(entry, nextShape);
       return;
     }
     if (pointsChanged && patch.points) {
@@ -534,9 +557,7 @@ export class ZoneOverlay {
         return;
       }
       // Fallback path (shouldn't happen for polygon/polyline — both have setLatLngs).
-      this.removeZone(id);
-      this.addZone(nextShape);
-      if (entry.selected) this.setZoneSelected(id, true);
+      this.rebuild(entry, nextShape);
       return;
     }
 
@@ -564,6 +585,26 @@ export class ZoneOverlay {
         entry.labelMarker = undefined;
       }
     }
+  }
+
+  /** The zone's layers made anew; what was being done with it goes on: chosen, and in the middle of its shaping. */
+  private rebuild(before: ZoneEntry, shape: ZoneShape): void {
+    this.removeZone(shape.id);
+    this.addZone(shape);
+    this.setVertexDotsSuppressed(shape.id, before.vertexDotsSuppressed);
+    this.setZoneEditing(shape.id, before.editing);
+    if (before.selected) this.setZoneSelected(shape.id, true);
+  }
+
+  /** Paths of somebody else's in the zones' drawing that stay over every zone, whatever is made or ordered anew: a shaping's stretches. */
+  keepOnTop(paths: readonly L.Path[]): void {
+    this.onTop = paths;
+    this.raiseOnTop();
+  }
+
+  private onTop: readonly L.Path[] = [];
+  private raiseOnTop(): void {
+    for (const p of this.onTop) p.bringToFront();
   }
 
   removeZone(id: string): void {
@@ -1161,9 +1202,9 @@ export class ZoneOverlay {
   }
 }
 
-/** A treatment of a map style: its names are lettering on the drawing. An island of the sea and a wood keep their chips. */
+/** A treatment of a map style: its names are lettering on the drawing. An island of the sea, a wood and a track keep their chips. */
 export function isLettered(ink: InkTreatment | undefined): ink is InkTreatment {
-  return ink !== undefined && !ink.island && !ink.wood;
+  return ink !== undefined && !ink.island && !ink.wood && !ink.bed;
 }
 
 /** An inked line whose kind writes its name along it (rivers, roads). */

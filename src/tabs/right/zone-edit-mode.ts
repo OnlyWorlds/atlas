@@ -452,11 +452,11 @@ function rebuildHandles(): void {
     // Hover INSIDE the polygon edge (Titus wave 5): raise the segment
     // overlay above the zone polygon in SVG render order so the polygon's
     // interactive fill doesn't intercept hover events on the inner side of
-    // the edge. bringToFront() reorders within the shared SVG context in
-    // overlayPane regardless of which L.LayerGroup the path belongs to.
-    overlay.bringToFront();
+    // the edge. They share one SVG, whichever L.LayerGroup a path is in, and
+    // the overlay keeps them on top when it draws or orders a zone anew.
     active.segmentOverlays.push(overlay);
   }
+  entry.zoneOverlay?.keepOnTop(active.segmentOverlays);
 
   // Centroid drag handle (ZC7 — bulk-move via single handle, ported from
   // zoner). Polygons → vertex-averaged centroid; lines → midpoint of longest
@@ -1001,6 +1001,7 @@ export function exitEditMode(mode: 'commit' | 'cancel'): void {
         // Restore default dblclick zoom if it was on before.
         if (session.defaultDoubleClickZoom) lMap.doubleClickZoom.enable();
       }
+      entry.zoneOverlay?.keepOnTop([]);
       // Unsuppress the ZoneOverlay's read-only vertex dots — they reappear
       // since the zone is still selected.
       entry.zoneOverlay?.setVertexDotsSuppressed(session.zoneId, false);
