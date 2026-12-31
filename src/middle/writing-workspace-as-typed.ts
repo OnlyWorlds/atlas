@@ -3,8 +3,8 @@
  * table or a comment the editor has no form for. It is typed in and deleted as any text; the line that says what it is
  * is the style sheet's (`.atlas-as-typed`).
  */
-import type { AnyExtension, Editor } from '@tiptap/core';
-import { TextSelection } from '@tiptap/pm/state';
+import { Extension, isMacOS, type AnyExtension, type Editor } from '@tiptap/core';
+import { Selection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import { AS_TYPED, isKeptBlock } from '../core/kept-as-typed';
 
@@ -20,15 +20,18 @@ interface Attribute { parseHTML?: (el: HTMLElement) => unknown }
 function staysApart(editor: Editor, way: -1 | 1): boolean {
   const { state, view } = editor;
   const { empty, $from } = state.selection;
-  if (!empty || $from.depth !== 1 || !$from.parent.isTextblock || $from.parentOffset !== (way < 0 ? 0 : $from.parent.content.size)) return false;
-  const beside = state.doc.maybeChild($from.index(0) + way);
-  if (!beside?.isTextblock || beside.type.name === $from.parent.type.name) return false;
+  if (!empty || $from.depth === 0 || !$from.parent.isTextblock || $from.parentOffset !== (way < 0 ? 0 : $from.parent.content.size)) return false;
+  // The first thing in a point or a quote goes out of it, and joins nothing.
+  if (way < 0 && $from.index($from.depth - 1) === 0) return false;
+  const next = Selection.findFrom(state.doc.resolve(way < 0 ? $from.before() : $from.after()), way, true);
+  if (!next) return false;
+  const beside = next.$from.parent;
   const [first, second] = way < 0 ? [beside, $from.parent] : [$from.parent, beside];
-  if (first.type.name !== 'codeBlock') return false;
+  if (first.type.name !== 'codeBlock' || second.type.name === 'codeBlock') return false;
   let plain = true;
   second.forEach(node => { if (!node.isText || node.marks.length > 0) plain = false; });
   if (plain) return false;
-  view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, way < 0 ? $from.before() - 1 : $from.after() + 1)).scrollIntoView());
+  view.dispatch(state.tr.setSelection(next).scrollIntoView());
   return true;
 }
 
@@ -41,23 +44,6 @@ const withKept = (codeBlock: AnyExtension): AnyExtension => (codeBlock as AnyExt
   renderHTML(this: { parent?: (props: unknown) => unknown }, props: { node: { attrs: Record<string, unknown> } }) {
     return isKeptBlock('codeBlock', props.node.attrs) ? ['pre', { class: CLASS }, ['code', 0]] : this.parent?.(props);
   },
-  addKeyboardShortcuts(this: { editor: Editor; parent?: () => Record<string, (props: { editor: Editor }) => boolean> }) {
-    const own = this.parent?.() ?? {};
-    const back = (key: string) => (props: { editor: Editor }): boolean => {
-      const { empty, $anchor } = props.editor.state.selection;
-      const kept = empty && isKeptBlock($anchor.parent.type.name, $anchor.parent.attrs);
-      // At its first letter there is nothing before it to take out; the block would turn into a paragraph, its marks escaped.
-      if (kept && $anchor.parentOffset === 0 && $anchor.parent.content.size > 0) return true;
-      return staysApart(props.editor, -1) || (own[key]?.(props) ?? false);
-    };
-    const on = (key: string) => (props: { editor: Editor }): boolean => staysApart(props.editor, 1) || (own[key]?.(props) ?? false);
-    const keys = { ...own };
-    for (const with_ of ['', 'Mod-', 'Shift-', 'Alt-', 'Ctrl-', 'Meta-']) {
-      keys[`${with_}Backspace`] = back(`${with_}Backspace`);
-      keys[`${with_}Delete`] = on(`${with_}Delete`);
-    }
-    return keys;
-  },
 });
 
 /**
@@ -65,6 +51,23 @@ const withKept = (codeBlock: AnyExtension): AnyExtension => (codeBlock as AnyExt
  * first line under a point and not off the next, so of two points side by side there the second came under the first.
  * What a point says is a paragraph to it: of `marked`'s own piece of text it takes the letters and leaves what is bold.
  */
+/** Asked before every other key's meaning: a list has a Backspace of its own, which joins too. */
+const Edges = Extension.create({
+  name: 'atlasEdges',
+  priority: 1000,
+  addKeyboardShortcuts() {
+    const back = ({ editor }: { editor: Editor }): boolean => {
+      const { empty, $anchor } = editor.state.selection;
+      const kept = empty && isKeptBlock($anchor.parent.type.name, $anchor.parent.attrs);
+      // At its first letter there is nothing before it to take out; the block would turn into a paragraph, its marks escaped.
+      return (kept && $anchor.parentOffset === 0 && $anchor.parent.content.size > 0) || staysApart(editor, -1);
+    };
+    const on = ({ editor }: { editor: Editor }): boolean => staysApart(editor, 1);
+    const keys = Object.fromEntries(['', 'Mod-', 'Shift-', 'Alt-', 'Ctrl-', 'Meta-'].flatMap(held => [[`${held}Backspace`, back], [`${held}Delete`, on]]));
+    return isMacOS() ? { ...keys, 'Ctrl-h': back, 'Ctrl-Alt-Backspace': back, 'Ctrl-d': on, 'Alt-d': on } : keys;
+  },
+});
+
 const NUMBERED = /^( {0,3})(\d{1,9}[.)])(?=[ \t]|$)/;
 
 /**
@@ -92,7 +95,8 @@ function underItsNumber(src: string): string | null {
     } else if (empty || /^(?:[-+*]\s|#{1,6}\s|>|```|~~~)/.test(line.trimStart())) break;
     empty = false;
   }
-  return moved ? lines.join('\n') : null;
+  // Its own lines alone: all that comes after is read once, by whoever asked.
+  return moved ? lines.slice(0, n).join('\n') : null;
 }
 
 const withOwnIndent = (list: AnyExtension): AnyExtension => {
@@ -120,6 +124,6 @@ const withOwnIndent = (list: AnyExtension): AnyExtension => {
 
 export const EditorKit = StarterKit.extend({
   addExtensions() {
-    return (this.parent?.() ?? []).map(e => (e.name === 'codeBlock' ? withKept(e) : e.name === 'orderedList' ? withOwnIndent(e) : e));
+    return [Edges, ...(this.parent?.() ?? [])].map(e => (e.name === 'codeBlock' ? withKept(e) : e.name === 'orderedList' ? withOwnIndent(e) : e));
   },
 });
