@@ -1,9 +1,9 @@
 /**
  * Laying Locations out on a map by hand (the toolbar's "Put a Location here"). One press arms the map; each
  * press on it then asks which Location stands there, by a search of those not on this map yet, or a new one by
- * the name typed. With one alone left the line over the map names it and a press puts it there, unless Another one
- * was pressed (map-left-to-put.ts). It stays armed for the next, until Done, Escape, the button again, or another
- * map or world.
+ * the name typed. With one alone left the line over the map names it and a press puts it there, and the laying out is
+ * over with it, unless Another one was pressed (map-left-to-put.ts). Else it stays armed for the next, until Done,
+ * Escape, the button again, or another map or world.
  * The waiting state is `ui.pinPlacement` with no element, so the cursor, the line over the map, Escape and what
  * a zone's click does are the ones a single pin's placement has (map-placement-hint.ts).
  */
@@ -20,6 +20,7 @@ import { pickElement } from '../../ui/element-picker-modal';
 import { showProblem } from '../../ui/problem-fixes';
 import { sayQuietly } from '../../ui/say-quietly';
 import type { ToastManager } from '../../ui/toast-manager';
+import { askAfterPin } from './map-after-bar';
 import { oneToPut, pinnedOn } from './map-left-to-put';
 import { clampToCanvas, mapOnScreen } from './map-tab-pin-drag';
 import { revealPinsOnMap } from './map-tab-pins';
@@ -91,10 +92,15 @@ export async function putLocationAt(entry: MapTabCacheEntry, point: MapPoint, si
     toasts.info('This map is not in the world any more, so nothing was put on it.');
     return false;
   };
-  const place = async (id: string, name: string): Promise<void> => {
+  // `last`: it was the one Location left, so there is nothing more to wait for, and what is asked after any other Pin is asked here too.
+  const place = async (id: string, name: string, last = false): Promise<void> => {
     if (!here()) return;
     try {
       await writePinAt(entry, point, size, id, 'location');
+      if (last && isPutting(entry.mapId)) {
+        patchSlice('ui', { ...getState().ui, pinPlacement: null });
+        if (askAfterPin(entry, toasts, id)) return;
+      }
       const how = toldHowToMove ? null : putDownLine(name);
       if (how) toasts.success(how, HOW_TO_MOVE_MS);
       else sayQuietly(`${name} is on the map`);
@@ -135,7 +141,7 @@ export async function putLocationAt(entry: MapTabCacheEntry, point: MapPoint, si
   if (one) {
     if (puttingOne === one.id) return;
     puttingOne = one.id;
-    try { await place(one.id, nameOrUnnamed(one, { start: true })); } finally { puttingOne = null; }
+    try { await place(one.id, nameOrUnnamed(one, { start: true }), true); } finally { puttingOne = null; }
     return;
   }
   // With no Location at all there is nothing to search; with all of them on the map the search still says so of a name.

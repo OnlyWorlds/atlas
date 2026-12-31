@@ -4122,11 +4122,13 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
   .atlas-map-switch [data-role='eye'] { mask-image: radial-gradient(circle at calc(50% + 7.5px) calc(50% + 5.5px), transparent 6.4px, #000 6.9px); }
   .atlas-map-toolbar-divider { display: none; }
 }
-/* On a phone the tools may wrap: the offer has the second row to itself from the start (the margin sends it there),
-   with its words. Were it to go there with the first eye, the map would jump down under the finger that has just put
-   something on it. Never by the toolbar's width alone: a laptop's narrow pane keeps one row and cuts what sticks out. */
+/* On a phone the tools may wrap: the offer, with its words, and the two at the end have the second row from the start.
+   Were one of them to go there with the first or the second eye, the map would jump down under the finger that has just
+   put something on it. Never by the toolbar's width alone: a laptop's narrow pane keeps one row and cuts what sticks out. */
 @media (max-width: 560px) {
-  .atlas-map-put { order: 9; margin-inline-end: 50%; }
+  .atlas-map-toolbar:has(> .atlas-map-put:not([hidden]))::after { content: ''; order: 8; flex: 0 0 100%; height: 0; }
+  .atlas-map-put { order: 9; margin-inline-end: auto; }
+  .atlas-map-put:not([hidden]) ~ :is([data-action='fit-to-image'], [data-action='open-map-element']) { order: 10; }
 }
 /* Said on the map while pins or zones are hidden: canvas chrome, the dark chip in both themes. */
 .atlas-map-hidden-line {

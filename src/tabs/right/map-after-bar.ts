@@ -37,7 +37,7 @@ import { mapShows, whenMapLeft } from './map-left';
 import { openOnMap } from './map-open';
 import { isSeaColour, mayTakeSea, SEA_COLOUR } from './map-sea';
 import { mapTabCache, type MapTabCacheEntry } from './map-tab-cache';
-import { getActiveDraft, startDrawing } from './zone-drawing';
+import { getActiveDraft, isGivenZoneName, startDrawing } from './zone-drawing';
 import type { DrawMode } from './zone-stroke';
 
 /** What the bar stands for. */
@@ -127,8 +127,9 @@ export function showMapBar(entry: MapTabCacheEntry, toasts: ToastManager, f: Bar
   if (f.asks && !f.asks.rest) {
     const { name } = f.asks.zone;
     const asks = document.createElement('strong');
-    const whole = `What is ${inText(name)}?`;
-    asks.textContent = `What is ${inText(cutName(name))}?`;
+    // Kept without a name, it is called what nobody typed.
+    const whole = isGivenZoneName(name) ? 'What is this area?' : `What is ${inText(name)}?`;
+    asks.textContent = isGivenZoneName(name) ? whole : `What is ${inText(cutName(name))}?`;
     // Drawn cut, it is said whole, as a word on Home's grid is.
     if (asks.textContent !== whole) { asks.title = whole; asks.setAttribute('role', 'img'); asks.setAttribute('aria-label', whole); }
     says.append(' ', asks);

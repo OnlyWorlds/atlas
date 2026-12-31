@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.162.0',
+    date: '2026-12-31',
+    theme: 'A name for what you drew',
+    entries: [
+      {
+        id: 'a-name-for-what-you-drew',
+        title: 'A path keeps its name on the map',
+        body: 'The name of a line or an area used to vanish when a pin, another name or the edge of the map was in its way. Now it looks for room: over the line or further along it, inside the area or above it. Names that showed before stay where they were.',
+        tags: ['maps'],
+      },
+      {
+        id: 'the-last-location-put',
+        title: 'Put a Location here ends with the last one',
+        body: 'Once every Location in your world is on the map, the map stops waiting for more. If the last one lies in an area you drew, you are asked what that area is, as after any other pin. Another one still lets you go on.',
+        tags: ['maps', 'onboarding'],
+      },
+      {
+        id: 'a-map-that-holds-still',
+        title: 'On a phone, the map holds still when the first pin lands',
+        body: 'The row of tools above the map no longer grows under your finger.',
+        tags: ['maps', 'layout'],
+      },
+    ],
+  },
+  {
     version: '1.161.0',
     date: '2026-12-31',
     theme: 'A sea round the island',
