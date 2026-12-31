@@ -4022,7 +4022,8 @@ button.atlas-element-sync-dot {
   font-size: 16px;
   color: var(--atlas-accent-text);
 }
-.atlas-map-placement-hint-cancel {
+.atlas-map-placement-hint-acts { display: inline-flex; flex: 0 0 auto; gap: 6px; }
+.atlas-map-placement-hint-cancel, .atlas-map-placement-hint-another {
   background: rgba(var(--atlas-ink-rgb), 0.08);
   border: none;
   border-radius: 999px;
@@ -4031,14 +4032,21 @@ button.atlas-element-sync-dot {
   padding: 2px 9px;
   cursor: pointer;
 }
-.atlas-map-placement-hint.is-edge .atlas-map-placement-hint-text { display: none; }
-.atlas-map-placement-hint [data-action='grow-map'] { color: var(--atlas-accent-text); }
+/* One Location is left, and named: its presses go under the words where one row is too narrow, and the name alone is
+   cut. The icon and its gap take 24. */
+.atlas-map-placement-hint.has-one { flex-wrap: wrap; justify-content: center; row-gap: 6px; padding-block: 7px; border-radius: 18px; }
+.atlas-map-placement-hint.has-one > .atlas-map-placement-hint-text { display: flex; min-width: 0; white-space: pre; }
+.atlas-map-placement-hint.has-one > :is(.atlas-map-placement-hint-text, [data-role='map-edge']) { max-width: calc(100% - 24px); }
+.atlas-map-placement-hint-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.atlas-map-placement-hint-another[hidden] { display: none; }
+.atlas-map-placement-hint.is-edge > .atlas-map-placement-hint-text { display: none; }
+.atlas-map-placement-hint :is([data-action='grow-map'], .atlas-map-placement-hint-another) { color: var(--atlas-accent-text); }
 /* A finger's height for the line's presses. */
 @media (pointer: coarse), (max-width: 1099px) {
   .atlas-map-placement-hint { padding-block: 4px; }
-  .atlas-map-placement-hint-cancel { min-height: 32px; padding: 2px 12px; font-size: 12px; }
+  .atlas-map-placement-hint-cancel, .atlas-map-placement-hint-another { min-height: 32px; padding: 2px 12px; font-size: 12px; }
 }
-.atlas-map-placement-hint-cancel:hover {
+.atlas-map-placement-hint-cancel:hover, .atlas-map-placement-hint-another:hover {
   background: rgba(var(--atlas-ink-rgb), 0.16);
   color: var(--atlas-text);
 }
