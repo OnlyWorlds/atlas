@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openPublicCopy, publicAskLine, publicNotKeptLine, publicReadLine, runPublicDoor, type PublicDoorCtx } from '../../src/setup/public-door';
 import { STORAGE_ANSWER_WAIT_MS } from '../../src/core/capabilities';
 import { getState } from '../../src/core/state';
+import { beginBootReconciliation } from '../../src/core/browser-home';
 import { REGISTRY_STORAGE_KEY } from '../../src/core/constants';
 
 const W = '721d154b-43f3-4cc1-b7b4-7ea2b83c401e';
@@ -16,9 +17,11 @@ let status = 'refused';
 let slow: Promise<void> | null = null;
 vi.mock('../../src/core/capabilities', async orig => ({ ...(await orig<typeof import('../../src/core/capabilities')>()), opfsStatus: async () => { await slow; return status; } }));
 let fails: unknown = null;
+let keeps = false;
+const kept = vi.fn(async () => ({ kind: 'copied', worldId: 'copy' }) as const);
 vi.mock('../../src/setup/world-file-open', async orig => {
   const real = await orig<typeof import('../../src/setup/world-file-open')>();
-  return { ...real, openWorldFiles: async (...a: Parameters<typeof real.openWorldFiles>) => { if (fails) throw fails; return real.openWorldFiles(...a); } };
+  return { ...real, openWorldFiles: async (...a: Parameters<typeof real.openWorldFiles>) => { if (fails) throw fails; if (keeps) return kept(); return real.openWorldFiles(...a); } };
 });
 const activate = vi.fn(async (_id: string) => true);
 vi.mock('../../src/sidebar/worlds-sidebar', () => ({ activateWorld: (id: string) => activate(id) }));
@@ -43,6 +46,7 @@ beforeEach(() => {
   localStorage.clear();
   slow = null;
   fails = null;
+  keeps = false;
   vi.clearAllMocks();
   Object.defineProperty(navigator, 'storage', { configurable: true, value: { persist, getDirectory: () => Promise.reject(new DOMException('no', 'SecurityError')) } });
   Object.defineProperty(navigator, 'locks', { configurable: true, value: { request } });
@@ -77,7 +81,34 @@ describe('storage that does not answer', () => {
     expect(memoryRow()?.where).toBe('memory');
     expect(t.info.mock.calls.map(c => c[0])).toContain(publicNotKeptLine('Monte Cristo'));
     answer();
-  });
+  }, 40_000);
+
+  it('slow and not silent: Open waits for it, and the copy is kept as before', async () => {
+    status = 'ok';
+    slow = new Promise<void>(r => { setTimeout(r, 4_000); });
+    keeps = true;
+    const t = toasts();
+    await openPublicCopy(W, 'Monte Cristo', t as never, ctx());
+    expect(kept).toHaveBeenCalledTimes(1);
+    expect(memoryRow()).toBeUndefined();
+    expect(t.info.mock.calls.map(c => c[0])).not.toContain(publicNotKeptLine('Monte Cristo'));
+  }, 40_000);
+
+  it('a world the boot finds only after the ask opens as it is: no copy, none read from memory', async () => {
+    for (const s of ['ok', 'refused']) {
+      status = s;
+      keeps = true;
+      const settle = beginBootReconciliation();
+      let found = false;
+      const own = vi.fn(async () => found);
+      const done = openPublicCopy(W, 'Monte Cristo', toasts() as never, { ...ctx(), openOwn: own });
+      setTimeout(() => { found = true; settle(); }, 1_000);
+      await done;
+      expect(found).toBe(true);
+      expect(kept).not.toHaveBeenCalled();
+      expect(memoryRow()).toBeUndefined();
+    }
+  }, 40_000);
 });
 
 describe('Open', () => {

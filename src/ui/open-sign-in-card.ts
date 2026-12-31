@@ -93,6 +93,9 @@ export class OpenSignInCard extends BaseModal {
   private at = '';
   private readonly moved = (): void => { if (window.location.hash !== this.at) this.hide(); };
 
+  /** The card on screen, if one is, goes down as Not now does. */
+  static putDown(): void { shown?.hide(); }
+
   /** Another card takes its place: down, keeping what it held. */
   private replaced(): void {
     this.keeps = true;

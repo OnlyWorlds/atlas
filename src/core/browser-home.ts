@@ -137,6 +137,9 @@ export interface BrowserMake {
  */
 let reconciled: Promise<void> = Promise.resolve();
 
+/** Over once the boot's pass is through (or has waited its limit): what it brought back is in the registry. */
+export function bootReconciled(): Promise<void> { return reconciled; }
+
 /** How long a make waits for a pass that never ends (a hung `hydrateAtlasRoot`). */
 export const RECONCILE_WAIT_LIMIT_MS = 15_000;
 

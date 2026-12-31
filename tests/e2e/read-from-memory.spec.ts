@@ -341,9 +341,38 @@ test('storage that never answers holds up neither the ask nor Open', async ({ pa
   await page.waitForSelector('.atlas-shell');
   await expect(ask(page).locator('[data-role="line"]')).toBeVisible({ timeout: 3_500 });
   await ask(page).locator('[data-action="open"]').click();
-  await expect(page.locator('.atlas-element-name').first()).toContainText('Abbe Faria', { timeout: 5_000 });
+  await expect(page.locator('.atlas-element-name').first()).toContainText('Abbe Faria', { timeout: 15_000 });
   await expect(page.locator('.ow-toast', { hasText: 'it is open to read. Nothing is kept' })).toBeVisible();
   expect((await worldsHere(page)).rows).toEqual([`read-${W1}`]);
+});
+
+test('a world whose folder the boot finds late opens as it is, no second copy beside it', async ({ page }) => {
+  await playKeel(page);
+  await page.goto('/');
+  await page.waitForSelector('.atlas-shell');
+  // One's own world, linked, in this browser's storage; its row and the spare copy of the list are lost.
+  await page.evaluate(async ({ w, person, t }) => {
+    const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('browser-worlds', { create: true })).getDirectoryHandle('monte-cristo-own', { create: true });
+    const put = async (d: FileSystemDirectoryHandle, name: string, v: unknown) => { const f = await (await d.getFileHandle(name, { create: true })).createWritable(); await f.write(JSON.stringify(v)); await f.close(); };
+    await put(await (await dir.getDirectoryHandle('elements', { create: true })).getDirectoryHandle('character', { create: true }), 'edmond.json', { id: person, type: 'character', name: 'Edmond Dantes', created_at: t, updated_at: t });
+    await put(dir, 'world.json', { id: 'b1b1b1b1-1111-4111-8111-111111111111', name: 'Monte Cristo', api: { world_id: w, api_key: 'ow_r_' + 'R'.repeat(32), read_only: true } });
+    localStorage.clear();
+    await new Promise<void>(r => { const q = indexedDB.deleteDatabase('atlas-registry-copy'); q.onsuccess = q.onerror = q.onblocked = () => r(); });
+  }, { w: W1, person: EDMOND, t: T });
+  await page.addInitScript(() => {
+    const real = navigator.storage.getDirectory.bind(navigator.storage);
+    const open = new Promise<void>(r => { (window as any).__answer = r; });
+    navigator.storage.getDirectory = async () => { await open; return real(); };
+  });
+  await page.goto('about:blank');
+  await page.goto(`/#/open/${W1}/element/${EDMOND}`);
+  await expect(ask(page).locator('[data-role="line"]')).toBeVisible();
+  await ask(page).locator('[data-action="open"]').click();
+  await page.waitForTimeout(2_500); // longer than the ask waits: slow storage is still waited for
+  await page.evaluate(() => (window as any).__answer());
+  await expect(page.locator('.atlas-element-name').first()).toContainText('Edmond Dantes');
+  const rows = await page.evaluate(() => (window as any).__atlasTestApi.getState().registry.worlds.map((w: any) => ({ where: w.where, linked: w.api?.world_id, copy: !!w.copy_of })));
+  expect(rows).toEqual([{ where: 'browser', linked: W1, copy: false }]);
 });
 
 test('@private a public world of one\'s own pressed on the first screen opens to read', async ({ page }) => {

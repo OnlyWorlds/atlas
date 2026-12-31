@@ -42,7 +42,7 @@ import { copyDay, openedCopyLine } from '../core/world-copy';
 import { isBrowserWorld } from '../core/browser-worlds';
 import { PublicAskModal } from '../ui/public-ask-modal';
 import { appWords } from '../core/app-words';
-import { hasFolderMode, NO_BROWSER_STORAGE_LINE, opfsStatus, storageWaitLeft, type OpfsStatus } from '../core/capabilities';
+import { hasFolderMode, NO_BROWSER_STORAGE_LINE, opfsStatus, storageWaitLeft, STORAGE_OPEN_WAIT_MS, type OpfsStatus } from '../core/capabilities';
 import { letMemoryWorldGo } from '../core/memory-world';
 import type { OpenWorldFileOutcome } from './world-file-open';
 
@@ -72,12 +72,12 @@ export function publicNotKeptLine(name: string): string {
   return `Atlas could not keep "${name}" in this browser, so it is open to read. Nothing is kept, and it is gone when you close the tab.`;
 }
 
-/** Storage's answer, or `silent` where none comes in time: the ask asks as in an ordinary window, Open counts it as a no. */
-export function storageAnswer(silent: 'ok' | 'refused'): Promise<OpfsStatus> {
+/** Storage's answer, or `silent` where none comes within `ms`: the ask asks as in an ordinary window, Open counts it as a no. */
+export function storageAnswer(silent: 'ok' | 'refused', ms = storageWaitLeft()): Promise<OpfsStatus> {
   // The app keeps its copies in memory on its own.
   if (import.meta.env.VITE_ATLAS_SHELL) return Promise.resolve('ok');
   const answer = opfsStatus();
-  return Promise.race([answer, new Promise<OpfsStatus>(r => { setTimeout(() => r(silent), storageWaitLeft()); })]);
+  return Promise.race([answer, new Promise<OpfsStatus>(r => { setTimeout(() => r(silent), ms); })]);
 }
 
 /** Said on the progress line while keel's 429 is waited out. */
@@ -123,6 +123,8 @@ export interface PublicDoorCtx {
    * (its folder gone), so the door goes on to the ask.
    */
   openHere: (entry: WorldRegistryEntry, said?: () => void) => Promise<boolean>;
+  /** Open the world itself, when it is here (linked, or once linked), as the door does first of all. False when it is not. */
+  openOwn?: () => Promise<boolean>;
   /** Test seam: the reader's options (fetch, sleep, base). */
   readerOpts?: PublicReaderOpts;
 }
@@ -236,13 +238,18 @@ export async function openPublicCopy(id: string, name: string, toasts: ToastMana
 }
 
 async function buildAndOpen(id: string, name: string, toasts: ToastManager, ctx: PublicDoorCtx, ahead?: EarlyRead, toRead = false): Promise<void> {
-  // A copy made meanwhile (this tab or another) opens instead: one build per
+  const until = Date.now() + STORAGE_OPEN_WAIT_MS;
+  // The world, or a copy made meanwhile (this tab or another), opens instead: one build per
   // world. Read from storage, not only this tab's memory: another tab's save
   // can land before its storage event reaches this one.
-  const stored = adoptStoredRegistry(getState().registry);
-  if (stored) patchSlice('registry', stored);
-  const here = findPublicCopy(getState().registry, id);
-  if (here && await ctx.openHere(here)) return;
+  const openedHere = async (): Promise<boolean> => {
+    const stored = adoptStoredRegistry(getState().registry);
+    if (stored) patchSlice('registry', stored);
+    if (await ctx.openOwn?.()) return true;
+    const here = findPublicCopy(getState().registry, id);
+    return !!here && await ctx.openHere(here);
+  };
+  if (await openedHere()) return;
   if (import.meta.env.VITE_ATLAS_SHELL) {
     const status = await opfsStatus();
     if (status !== 'ok') {
@@ -315,8 +322,14 @@ async function buildAndOpen(id: string, name: string, toasts: ToastManager, ctx:
     const { activateWorld } = await import('../sidebar/worlds-sidebar');
     // What the ask said holds. Storage that says no since, or fails under the write (it filled up), is no reason
     // to refuse a world that is whole in memory: it opens to read, and that is said.
+    const left = (): number => Math.max(0, until - Date.now());
+    const keeps = !toRead && await storageAnswer('refused', left()) === 'ok';
+    // The boot's look at storage may bring the world back only now: asked again once it is through.
+    const { bootReconciled } = await import('../core/browser-home');
+    await (keeps ? bootReconciled() : Promise.race([bootReconciled(), new Promise<void>(r => { setTimeout(r, left()); })]));
+    if (await openedHere()) return;
     let out: OpenWorldFileOutcome | null = null;
-    if (!toRead && await storageAnswer('refused') === 'ok') {
+    if (keeps) {
       try {
         out = await door.openWorldFiles(built.world, { asCopy: true });
       } catch (err) {

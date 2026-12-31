@@ -28,9 +28,9 @@ import { clearOpenLanding, parkedLandingFor, touchOpenLanding } from '../core/op
 import { WAITS_FOR_SIGN_IN, type ToastManager } from '../ui/toast-manager';
 import type { AccountWorldRow, WorldRegistryEntry } from '../core/types';
 import { runPublicDoor, storageAnswer, type PublicDoorCtx } from './public-door';
-import { BROWSER_STORAGE_FULL_LINE, browserStorageDoorOpen, hasFolderMode, knownOpfsStatus } from '../core/capabilities';
+import { BROWSER_STORAGE_FULL_LINE, browserStorageDoorOpen, hasFolderMode, knownOpfsStatus, opfsStatus } from '../core/capabilities';
 import { PublicAskModal } from '../ui/public-ask-modal';
-import { OpenSignInCard } from '../ui/open-sign-in-card';
+import { OpenSignInCard, openSignInCardShown } from '../ui/open-sign-in-card';
 import { onlyWorldsSignInOffered } from '../ui/onlyworlds-sign-in-button';
 import { beginOnlyWorldsSignIn, type SignInResume } from '../sync/onlyworlds-sign-in';
 import { flushBeforeUnloading } from '../core/reload-offer';
@@ -119,12 +119,13 @@ async function openWorldById(id: string, toasts: ToastManager): Promise<void> {
     return;
   }
   // Nothing can be kept here, one's own world neither: a public one is read as anybody reads it.
-  if (!hasFolderMode() && await storageAnswer('ok') !== 'ok') {
+  const unkept = async (): Promise<void> => {
     if (row.public_read) await runPublicDoor(id, toasts, publicCtx(id, token, toasts));
     else sayNotHere(id, toasts);
-    return;
-  }
+  };
+  if (!hasFolderMode() && await storageAnswer('ok') !== 'ok') { await unkept(); return; }
   askToOpen(row, token, toasts);
+  ifStorageSaysNo(() => !!document.querySelector('[data-modal="open-account"]'), () => { void unkept(); });
 }
 
 /** A world that would have to be kept, in a window that can keep none: no sign-in helps here, so none is offered. */
@@ -163,6 +164,13 @@ function saySignIn(id: string, toasts: ToastManager, name?: string): void {
   }
   heldForSignIn = id;
   showSignInCard(toasts, name);
+  ifStorageSaysNo(openSignInCardShown, () => { OpenSignInCard.putDown(); saySignIn(id, toasts, name); });
+}
+
+/** Storage that says no only while a card that counts on it is up: the card gives way to what such a window says. */
+function ifStorageSaysNo(isUp: () => boolean, then: () => void): void {
+  if (import.meta.env.VITE_ATLAS_SHELL || hasFolderMode() || !browserStorageDoorOpen()) return;
+  void opfsStatus().then(() => { if (isUp() && !browserStorageDoorOpen()) then(); });
 }
 
 /** An open from a link whose token a sign-in that ended let go (2026-12-05, R3): the id waits, the card says so. */
@@ -239,6 +247,7 @@ function publicCtx(id: string, token: string | null, toasts: ToastManager): Publ
     saySignIn: (name) => saySignIn(id, toasts, name),
     sayNotAmong: () => (!hasFolderMode() && !browserStorageDoorOpen() ? sayNotHere(id, toasts) : sayNotAmong(toasts)),
     openHere: (entry, said) => openEntryHere(entry, toasts, said),
+    openOwn: () => openHere(id, toasts),
   };
 }
 

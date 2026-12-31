@@ -106,6 +106,8 @@ let opfsStatusKnown: OpfsStatus | null = null;
 let askedAt = 0;
 /** How long a question to storage is waited for where there is another road. */
 export const STORAGE_ANSWER_WAIT_MS = 1_500;
+/** The same once the person has pressed Open and the overlay stands: slow storage still gets to keep the copy. */
+export const STORAGE_OPEN_WAIT_MS = 8_000;
 /** What is left of that wait for the question now open: whoever comes later waits for the same answer, never as long again. */
 export function storageWaitLeft(): number {
   return askedAt && opfsStatusKnown === null ? Math.max(0, askedAt + STORAGE_ANSWER_WAIT_MS - Date.now()) : STORAGE_ANSWER_WAIT_MS;

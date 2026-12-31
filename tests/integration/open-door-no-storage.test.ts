@@ -14,9 +14,10 @@ import { openHeldForSignIn, openUnkeptWorld, runOpenLink, OPEN_NOT_HERE_FULL_LIN
 
 let status = 'refused';
 let door = false;
+let slow: Promise<void> | null = null;
 vi.mock('../../src/core/capabilities', async orig => ({
   ...(await orig<typeof import('../../src/core/capabilities')>()),
-  opfsStatus: async () => status, knownOpfsStatus: () => status, browserStorageDoorOpen: () => door, hasFolderMode: () => false,
+  opfsStatus: async () => { await slow; return status; }, knownOpfsStatus: () => status, browserStorageDoorOpen: () => door, hasFolderMode: () => false,
 }));
 const W = '721d154b-43f3-4cc1-b7b4-7ea2b83c401e';
 const E = '01a1b17c-0000-7000-8000-000000000001';
@@ -33,7 +34,7 @@ const keel = (isPublic: boolean) => mswServer.use(http.get('*/api/v2/world*', ()
 const signedIn = () => patchSlice('registry', { ...before, account_token: 'ow_a_x', account_username: 'wren' });
 const own = (public_read: boolean) => rows.mockResolvedValue([{ id: W, name: 'Monte Cristo', role: 'owner', public_read, keys: [] }]);
 
-beforeEach(() => { status = 'refused'; door = false; vi.clearAllMocks(); patchSlice('registry', { ...before, worlds: [], account_token: undefined }); });
+beforeEach(() => { status = 'refused'; door = false; slow = null; vi.clearAllMocks(); patchSlice('registry', { ...before, worlds: [], account_token: undefined }); });
 afterEach(() => { document.querySelectorAll<HTMLButtonElement>('[data-action="not-now"]').forEach(b => b.click()); patchSlice('registry', before); });
 
 describe('one\'s own world, signed in', () => {
@@ -69,6 +70,23 @@ describe('storage that says no only after the ask', () => {
     expect(modal('open-not-here')).toBeNull();
     expect(openHeldForSignIn()).toBeNull();
   });
+});
+
+describe('storage that says no while a card for a world that is not public is up', () => {
+  const late = async (up: string) => {
+    let answer = (): void => {};
+    slow = new Promise<void>(r => { answer = r; });
+    status = 'ok'; door = true;
+    await runOpenLink(W, toasts as never);
+    expect(modal(up)).not.toBeNull();
+    status = 'refused'; door = false;
+    answer();
+    await vi.waitFor(() => expect(line('open-not-here')).toBe(OPEN_NOT_HERE_LINE));
+    expect(modal(up)).toBeNull();
+    expect(openHeldForSignIn()).toBeNull();
+  };
+  it('signed out: the sign-in card gives way', async () => { keel(false); await late('open-sign-in'); });
+  it('signed in, one\'s own: the question gives way', async () => { signedIn(); own(false); await late('open-account'); });
 });
 
 describe('a world of the account pressed on the first screen', () => {
