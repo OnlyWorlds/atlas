@@ -44,10 +44,12 @@ interface StoryForm {
    * Marks within marks are written within each other, and a tag somebody typed is words.
    */
   whole: boolean;
+  /** What a point with no words of its own holds stands beside its sign ("- - a"), and a dash alone never right under words. */
+  beside: boolean;
 }
 
 /** The story as Atlas writes it now. */
-const FORM: StoryForm = { chipEscape: escapeLinkLabel, textKept: true, whole: true };
+const FORM: StoryForm = { chipEscape: escapeLinkLabel, textKept: true, whole: true, beside: true };
 
 /**
  * Every form Atlas shipped before today's, newest first. A scene saved in any of them and not since
@@ -55,12 +57,14 @@ const FORM: StoryForm = { chipEscape: escapeLinkLabel, textKept: true, whole: tr
  * the serializer's bytes change.
  */
 const PAST_FORMS: readonly StoryForm[] = [
+  // 1.162.1 to 1.163.0: an empty point stood alone on its line, under a paragraph the sign of a heading
+  { chipEscape: escapeLinkLabel, textKept: true, whole: true, beside: false },
   // 1.125.96 to 1.162.0: a list three deep or more was written too far in, what a numbered point holds not far enough, marks within marks side by side
-  { chipEscape: escapeLinkLabel, textKept: true, whole: false },
+  { chipEscape: escapeLinkLabel, textKept: true, whole: false, beside: false },
   // 1.125.36 to 1.125.95: a line starting "- ", "# ", "> " or "1. ", and "~~", were written as typed, and code was escaped
-  { chipEscape: escapeLinkLabel, textKept: false, whole: false },
-  { chipEscape: ESCAPE_1125_34, textKept: false, whole: false },
-  { chipEscape: OLD_CHIP_ESCAPE, textKept: false, whole: false },
+  { chipEscape: escapeLinkLabel, textKept: false, whole: false, beside: false },
+  { chipEscape: ESCAPE_1125_34, textKept: false, whole: false, beside: false },
+  { chipEscape: OLD_CHIP_ESCAPE, textKept: false, whole: false, beside: false },
 ];
 
 interface SerializeContext {
@@ -205,9 +209,16 @@ function serializeBlock(node: JSONContent, ctx: SerializeContext): void {
   }
 }
 
+const BESIDE_A_SIGN = new Set(['bulletList', 'orderedList', 'codeBlock', 'blockquote', 'heading']);
+const isList = (node: JSONContent | undefined): boolean => node?.type === 'bulletList' || node?.type === 'orderedList';
+/** Read as a rule, three dashes in a row whatever is between them. */
+const RULE = /^[ \t]*(?:-[ \t]*){3,}(?:\n|$)/;
+/** Begins with a line of dashes alone, which makes a heading of words right above it. */
+const DASHES = /^[ \t]*-[- \t]*(?:\n|$)/;
+
 function serializeList(node: JSONContent, ctx: SerializeContext, ordered: boolean): void {
   if (!Array.isArray(node.content)) return;
-  const even = ctx.form.whole;
+  const { whole: even, beside } = ctx.form;
   const indent = even ? '' : '  '.repeat(ctx.listDepth);
   let counter = ordered ? (node.attrs?.start ?? 1) : 0;
 
@@ -219,28 +230,28 @@ function serializeList(node: JSONContent, ctx: SerializeContext, ordered: boolea
     const under = even ? ' '.repeat(marker.length + 1) : indent + '  ';
 
     if (Array.isArray(item.content)) {
-      // First block of a listItem renders inline on the same line as the marker.
-      const innerCtx: SerializeContext = {
-        listDepth: ctx.listDepth + 1,
-        orderedCounters: ctx.orderedCounters,
-        out: [],
-        form: ctx.form,
-      };
-      item.content.forEach((child, ci) => {
-        if (even && ci > 0 && (child.type === 'bulletList' || child.type === 'orderedList')) {
-          // Four in, further where the number is long.
-          const sub: SerializeContext = { ...innerCtx, out: [] };
-          serializeBlock(child, sub);
-          const further = ' '.repeat(Math.max(4 - under.length, 0));
-          innerCtx.out.push(sub.out.join('').split('\n').map(line => (line ? further + line : line)).join('\n'));
-        } else serializeBlock(child, innerCtx);
-        const next = item.content![ci + 1];
-        // A paragraph would run on in what stands before it, and so would a list that doesn't begin at one.
-        const apart = even && next && (next.type === 'paragraph' || next.type === child.type || (next.type === 'orderedList' && (next.attrs?.start ?? 1) !== 1));
-        if (next) innerCtx.out.push(apart ? '\n\n' : '\n');
+      const blocks = item.content;
+      const texts = blocks.map(child => {
+        const sub: SerializeContext = { listDepth: ctx.listDepth + 1, orderedCounters: ctx.orderedCounters, out: [], form: ctx.form };
+        serializeBlock(child, sub);
+        return sub.out.join('');
       });
+      // What a point with no words of its own holds stands beside its sign, as it is typed: words after an empty line would
+      // be outside of it. But "- - -" is a rule.
+      const wordless = beside && blocks[0]?.type === 'paragraph' && texts[0] === '' && (BESIDE_A_SIGN.has(blocks[1]?.type ?? '') || (blocks[1]?.type === 'paragraph' && texts[1] !== '')) && !RULE.test(`${marker} ${texts[1]}`);
+      let innerText = '';
+      for (let ci = wordless ? 1 : 0; ci < blocks.length; ci++) {
+        const [child, next] = [blocks[ci], blocks[ci + 1]];
+        // A list stands four in, further where the number is long; under a list beside the sign it would be that list's own.
+        const further = even && ci > 0 && !wordless && isList(child) ? ' '.repeat(Math.max(4 - under.length, 0)) : '';
+        innerText += further ? texts[ci].split('\n').map(line => (line ? further + line : line)).join('\n') : texts[ci];
+        if (!next) continue;
+        // A paragraph would run on in what stands before it, and so would a list that doesn't begin at one.
+        const apart = even && (next.type === 'paragraph' || next.type === child.type || (next.type === 'orderedList' && (next.attrs?.start ?? 1) !== 1)
+          || (beside && texts[ci] !== '' && DASHES.test(texts[ci + 1])));
+        innerText += apart ? '\n\n' : '\n';
+      }
       // Add the inner content with continuation indentation for wrapped lines.
-      const innerText = innerCtx.out.join('');
       // For multi-block list items, subsequent blocks need indentation prefix.
       const lines = innerText.split('\n');
       ctx.out.push(lines[0]);

@@ -16,7 +16,7 @@ import type { Schema } from '@tiptap/pm/model';
 import { AS_TYPED, PICTURE } from '../core/kept-as-typed';
 import { EditorKit } from './writing-workspace-as-typed';
 import { ElementChip } from './writing-workspace-element-chip';
-import { convertLinkMarksToChips } from './writing-workspace-load';
+import { convertLinkMarksToChips, inOrder } from './writing-workspace-load';
 import { serializeDocToMarkdown } from './writing-workspace-markdown';
 import { lookAt, losesSomething, type StoryToken } from './story-loss';
 
@@ -85,7 +85,7 @@ function readBlock(token: StoryToken, steps: Steps, schema: Schema): JSONContent
     const nodes = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
     if (nodes.length === 0) return null;
     // Through the editor's schema: as its own document gives it back.
-    const json = schema.nodeFromJSON(convertLinkMarksToChips({ type: 'doc', content: nodes })).toJSON() as JSONContent;
+    const json = schema.nodeFromJSON(inOrder(convertLinkMarksToChips({ type: 'doc', content: nodes }))).toJSON() as JSONContent;
     return losesSomething(token, found, serializeDocToMarkdown(json), text => steps.createLexer().lex(text)) ? null : json.content ?? null;
   } catch {
     return null;

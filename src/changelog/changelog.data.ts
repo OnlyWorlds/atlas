@@ -103,6 +103,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'On a published page, in the compiled view and on element cards, points under a point stood on one level with it.',
         tags: ['writing', 'fix'],
       },
+      {
+        id: 'enter-beside-a-picture',
+        title: 'Enter and Backspace work beside a picture again',
+        body: 'In a text with a picture alone on its line, Enter and Backspace in the paragraph after it did nothing. The same went for a point that begins with a list of its own, and an empty point under words could turn them into a heading for whoever read the text next.',
+        tags: ['writing', 'fix'],
+      },
     ],
   },
   {
