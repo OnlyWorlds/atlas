@@ -7,7 +7,8 @@
  *   - the map cursor becomes a crosshair (wires the previously-dead
  *     `.atlas-placing` rule — the class was defined but never applied)
  *   - a clear-but-quiet banner floats over the active map: "Click the map to
- *     place <name>", with a cancel affordance
+ *     place <name>", or "Tap where <name> is" where a finger pressed last, with
+ *     a cancel affordance
  *   - Esc cancels placement (the panic key)
  *
  * The +pin button's own lit state is CSS (`[data-action="pin-element"].active`,
@@ -19,7 +20,8 @@ import { isNarrow, openDrawer } from '../../layout/narrow-layout';
 import { getState, patchSlice, subscribe } from '../../core/state';
 import { worldIsViewOnly } from '../../core/view-only';
 import { missingWords, nameOrUnnamed } from '../../core/type-words';
-import { forPointer } from '../../core/pointer';
+import { inText } from '../../core/bidi';
+import { lastWasFinger } from '../../core/last-pointer';
 
 const BANNER_CLASS = 'atlas-map-placement-hint';
 
@@ -100,9 +102,9 @@ export function installPlacementHintWatcher(): void {
     if (placement) {
       document.body.classList.add('atlas-placing');
       const name = armedElementName();
-      const press = forPointer('Click', 'Tap');
-      if (placement.elementId === null) renderBanner(`${press} where a Location stands`, true);
-      else if (name) renderBanner(`${press} the map to place ${name}`, false);
+      const finger = lastWasFinger();
+      if (placement.elementId === null) renderBanner(`${finger ? 'Tap' : 'Click'} where a Location stands`, true);
+      else if (name) renderBanner(finger ? `Tap where ${inText(name)} is` : `Click the map to place ${inText(name)}`, false);
       // The next click belongs on the map, and below 1100px the map is in
       // the right drawer: open it, or the armed pin has nowhere to go.
       if (isNarrow()) openDrawer('right');

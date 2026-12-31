@@ -20,7 +20,7 @@ import { sayQuietly } from '../../ui/say-quietly';
 import type { ToastManager } from '../../ui/toast-manager';
 import { clampToCanvas, mapOnScreen } from './map-tab-pin-drag';
 import { revealPinsOnMap } from './map-tab-pins';
-import { cancelDrawing, getActiveDraft } from './zone-drawing';
+import { drawingGivesWay } from './zone-drawing';
 import type { MapTabCacheEntry } from './map-tab-cache';
 import { HOW_TO_MOVE_MS, putDownLine } from '../../core/pointer';
 
@@ -67,8 +67,9 @@ let toldHowToMove = false;
 export function togglePutting(mapId: string): void {
   if (worldIsViewOnly()) return;
   const on = !isPutting(mapId);
+  // A shape drawn here and not kept yet is asked its name first: arming the map would drop it.
+  if (on && !drawingGivesWay(mapId)) return;
   if (on) toldHowToMove = false;
-  if (on && getActiveDraft()) cancelDrawing();
   patchSlice('ui', { ...getState().ui, pinPlacement: on ? { elementId: null, mapId, worldId: getState().active?.worldId ?? '' } : null });
 }
 

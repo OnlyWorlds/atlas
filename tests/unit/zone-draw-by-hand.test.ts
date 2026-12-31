@@ -1,0 +1,354 @@
+/**
+ * Drawing on a real Leaflet map and keeping into the real store: a second finger, a cancelled stroke, the question and
+ * its keys, a Keep pressed twice or failing at any of its writes, and the bar after it with the strand's Location.
+ */
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import L from 'leaflet';
+import { FsFolderStore } from '../../src/store/folder-store-fs';
+import { memoryDirectory } from '../../src/store/memory-dir';
+import { setActiveStore } from '../../src/core/active-store';
+import { getState, patchSlice } from '../../src/core/state';
+import { notePress, resetLastPointerForTests } from '../../src/core/last-pointer';
+import { escapeOwned } from '../../src/core/escape-mark';
+import { defaultRegistry, type Element } from '../../src/core/types';
+import { installPlacementHintWatcher } from '../../src/tabs/right/map-placement-hint';
+import { mapTabCache, type MapTabCacheEntry } from '../../src/tabs/right/map-tab-cache';
+import { closeMapBar, placedFromBar } from '../../src/tabs/right/map-after-bar';
+import { togglePutting } from '../../src/tabs/right/map-put-location';
+import { cancelDrawing, disposeDraftForMap, getActiveDraft, placeMarkerAt, startDrawing, undoLast } from '../../src/tabs/right/zone-drawing';
+
+(L.Browser as unknown as { svg: boolean }).svg = true;
+const W = 'w1';
+const toasts = { info: vi.fn(), success: vi.fn(), error: vi.fn(), show: vi.fn() } as never;
+let store: FsFolderStore, entry: MapTabCacheEntry, map: L.Map, box: HTMLElement, mapId: string;
+let now = 0;
+
+const wait = (ms = 0) => new Promise(r => setTimeout(r, ms));
+const $ = <T extends HTMLElement = HTMLElement>(sel: string): T | null => document.querySelector<T>(sel);
+const press = (sel: string): void => { const b = $(sel); if (!b) throw new Error(`nothing at ${sel}`); b.click(); };
+const act = (a: string): string => `[data-zone-draft-overlay] [data-action="${a}"]`;
+const pointer = (type: string, x: number, y: number, id = 1): void => {
+  const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
+  Object.defineProperties(e, { pointerId: { value: id }, isPrimary: { value: id === 1 }, pointerType: { value: 'touch' }, timeStamp: { value: now } });
+  box.dispatchEvent(e);
+};
+type At = [number, number];
+const island = (n = 120, r = 120): At[] => Array.from({ length: n }, (_, i) => {
+  const t = (i / n) * Math.PI * 1.9; const k = r * (1 + 0.15 * Math.sin(9 * t) + 0.06 * Math.sin(23 * t));
+  return [170 + k * Math.cos(t), 300 + k * Math.sin(t)];
+});
+const stroke = (at: At[], end = 'pointerup'): void => { pointer('pointerdown', ...at[0]); now += 400; for (const p of at.slice(1)) pointer('pointermove', ...p); pointer(end, ...at[at.length - 1]); };
+const key = (target: HTMLElement, k: string): KeyboardEvent => { const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }); target.dispatchEvent(e); return e; };
+const count = (): number => getActiveDraft()?.markerCount ?? -1;
+const field = (): HTMLInputElement => $<HTMLInputElement>('[data-role="zone-draft-name"]')!;
+const asking = (): boolean => getActiveDraft()?.asking ?? false;
+const says = (): string => $('.atlas-zone-draft-say')?.textContent ?? '';
+const bar = (): string | null => $('[data-role="map-bar"] .atlas-map-bar-says')?.textContent ?? null;
+const acts = (): string[] => [...document.querySelectorAll('[data-role="map-bar"] .atlas-map-bar-acts > button')].map(b => b.textContent!);
+const kept = async (): Promise<[number, number]> => [(await store.listZones()).length, (await store.listMarkers()).length];
+const refresh = async (): Promise<void> => { patchSlice('data', { ...getState().data, loading: false, elements: await store.listElements() } as never); };
+
+beforeAll(() => installPlacementHintWatcher());
+beforeEach(async () => {
+  store = new FsFolderStore({ tabId: 't', disableHeartbeat: true, locks: null } as never);
+  await store.open(memoryDirectory() as never);
+  setActiveStore(store);
+  mapId = (await store.createMap({ name: 'Grey Shoal', width: 2000, height: 3000 })).id;
+  patchSlice('registry', { ...defaultRegistry(), worlds: [{ id: W, name: 'Grey Shoal', state: 'local-only' }] } as never);
+  patchSlice('active', { worldId: W, meta: { id: W, name: 'Grey Shoal' } } as never);
+  patchSlice('ui', { ...getState().ui, pinPlacement: null, rightTabs: [{ kind: 'context' }, { kind: 'map', mapId, label: 'm', worldId: W }], rightActiveIndex: 1 } as never);
+  await refresh();
+  const wrapper = document.createElement('div'), toolbar = document.createElement('div');
+  box = document.createElement('div');
+  box.className = 'atlas-map-canvas-container';
+  box.tabIndex = 0;
+  wrapper.append(toolbar, box);
+  document.body.append(wrapper);
+  Object.defineProperties(box, { clientWidth: { value: 340 }, clientHeight: { value: 600 }, offsetWidth: { value: 340 }, offsetHeight: { value: 600 } });
+  box.getBoundingClientRect = () => ({ left: 0, top: 0, right: 340, bottom: 600, width: 340, height: 600, x: 0, y: 0, toJSON: () => null });
+  map = L.map(box, { crs: L.CRS.Simple, zoomSnap: 0.25, minZoom: -4, maxZoom: 4, zoomAnimation: false }).setView([1500, 1000], -2.5);
+  entry = { mapId, worldId: W, wrapper, container: box, toolbar, manager: { getMap: () => map, getConfig: () => ({ canvasWidth: 2000, canvasHeight: 3000 }) } } as never;
+  mapTabCache.set(mapId, entry);
+  notePress('touch');
+  startDrawing(entry, 'polygon', toasts);
+});
+afterEach(() => { cancelDrawing(); closeMapBar(); mapTabCache.clear(); map.remove(); document.body.innerHTML = ''; resetLastPointerForTests(); vi.clearAllMocks(); });
+
+describe('strokes', () => {
+  it('a finger draws from the first touch; the island is its outline alone, and Undo takes it whole', () => {
+    stroke(island());
+    expect(count()).toBeGreaterThan(12);
+    expect(box.querySelectorAll('.atlas-zone-draft-marker')).toHaveLength(0);
+    undoLast();
+    expect(count()).toBe(0);
+  });
+  it('a second finger at once drops the stroke and leaves the pinch; late, it changes nothing and brings none', () => {
+    const p = island();
+    pointer('pointerdown', ...p[0]); now += 100;
+    p.slice(1, 80).forEach(q => pointer('pointermove', ...q));
+    pointer('pointerdown', 20, 20, 2);
+    expect(map.touchZoom.enabled()).toBe(true);
+    p.slice(80).forEach(q => pointer('pointermove', ...q)); pointer('pointerup', ...p[119]);
+    expect(count()).toBe(0);
+    pointer('pointerdown', ...p[0]); now += 600;
+    p.slice(1, 80).forEach(q => pointer('pointermove', ...q));
+    pointer('pointerdown', 20, 20, 2);
+    expect(map.touchZoom.enabled()).toBe(false);
+    pointer('pointerup', 20, 20, 2);
+    p.slice(80).forEach(q => pointer('pointermove', ...q)); pointer('pointerup', ...p[119]);
+    expect(count()).toBeGreaterThan(12);
+    expect(map.touchZoom.enabled()).toBe(true);
+  });
+  it('a cancelled stroke that is a shape lands', () => {
+    stroke(island(), 'pointercancel');
+    expect(count()).toBeGreaterThan(12);
+    expect(asking()).toBe(true);
+  });
+  it('a stroke that is none leaves nothing, and the click after it places nothing', () => {
+    stroke([[100, 100], [104, 100], [108, 100], [112, 100], [114, 100]]);
+    placeMarkerAt({ x: 700, y: 700 }, 2000, 3000);
+    expect(count()).toBe(0);
+  });
+  it('one that left the map says so; the next that did not, no longer', () => {
+    stroke(island(160, 230));
+    expect(says()).toBe('Part of that lay outside the map.');
+    press(act('again'));
+    expect(says()).toBe('');
+  });
+  it('Area and Line turn the shape in hand, from the strip and from the toolbar', () => {
+    stroke(island());
+    const n = count();
+    startDrawing(entry, 'line', toasts);
+    expect([getActiveDraft()!.mode, count(), asking()]).toEqual(['line', n, true]);
+    expect(field().placeholder).toBe('New line');
+    startDrawing(entry, 'line', toasts); // the lit button again
+    expect(count()).toBe(n);
+    key(document.body, 'Escape');
+    press(act('shape-polygon'));
+    expect([getActiveDraft()!.mode, count()]).toEqual(['polygon', n]);
+  });
+});
+
+describe('its name', () => {
+  it('is asked when a stroke lands, with no focus taken; another stroke goes on, and the typed name stays', () => {
+    stroke(island(60));
+    const n = count();
+    expect(asking()).toBe(true);
+    expect(document.activeElement).toBe(document.body);
+    field().value = 'Skerrow';
+    stroke(island(60, 60));
+    expect(count()).toBeGreaterThan(n);
+    expect([asking(), field().value]).toEqual([true, 'Skerrow']);
+    // A tap beside the buttons is no corner of the island.
+    const both = count();
+    now += 1000;
+    vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 5000);
+    placeMarkerAt({ x: 1900, y: 100 }, 2000, 3000);
+    expect(count()).toBe(both);
+    vi.restoreAllMocks();
+  });
+  it('Escape in the field lets the caret go; elsewhere it closes the question, then the drawing, and the drawer hears of neither', () => {
+    stroke(island());
+    const n = count();
+    field().focus();
+    expect(escapeOwned(key(field(), 'Escape'))).toBe(true);
+    expect([document.activeElement === field(), asking(), count()]).toEqual([false, true, n]);
+    expect(escapeOwned(key(document.body, 'Escape'))).toBe(true);
+    expect([asking(), count()]).toEqual([false, n]);
+    press(act('finish'));
+    expect(asking()).toBe(true);
+    key(document.body, 'Escape'); key(document.body, 'Escape');
+    expect(getActiveDraft()).toBeNull();
+  });
+  it('Enter on a button elsewhere is the button\'s; on the map it asks the name, then goes to the field', () => {
+    const b = document.createElement('button'); document.body.append(b); b.focus();
+    expect(key(b, 'Enter').defaultPrevented).toBe(false);
+    expect((toasts as unknown as { info: ReturnType<typeof vi.fn> }).info).not.toHaveBeenCalled();
+    for (const [x, y] of [[100, 100], [1500, 100], [700, 1500]]) placeMarkerAt({ x, y }, 2000, 3000);
+    expect(asking()).toBe(false);
+    key(box, 'Enter');
+    expect(asking()).toBe(true);
+    key(box, 'Enter');
+    expect(document.activeElement).toBe(field());
+  });
+  it('Again drops the shape and keeps the drawing and the name; Put a Location waits for the name', () => {
+    stroke(island());
+    const n = count();
+    togglePutting(mapId);
+    expect([getState().ui.pinPlacement, count()]).toEqual([null, n]);
+    field().value = 'Skerrow';
+    press(act('again'));
+    expect([count(), asking(), field().value]).toEqual([0, false, 'Skerrow']);
+    togglePutting(mapId);
+    expect([getState().ui.pinPlacement?.elementId, getActiveDraft()]).toEqual([null, null]);
+  });
+});
+
+describe('Keep', () => {
+  it('writes the Zone and its Markers under the typed name, once for two presses; what is drawn meanwhile is no part of it', async () => {
+    stroke(island());
+    const n = count();
+    field().value = '  Skerrow ';
+    const slow = store.createMarker.bind(store);
+    store.createMarker = async d => { await wait(1); return slow(d); };
+    press(act('keep')); press(act('keep'));
+    $('[data-face="ask"]')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    stroke(island(60, 40)); placeMarkerAt({ x: 5, y: 5 }, 2000, 3000); cancelDrawing();
+    expect(count()).toBe(n);
+    await vi.waitFor(() => expect(bar()).not.toBeNull());
+    expect(await kept()).toEqual([1, n]);
+    const [zone] = await store.listZones();
+    expect(zone).toMatchObject({ name: 'Skerrow', shape: 'polygon', supertype: 'polygon' });
+    expect((await store.listMarkers()).map(m => m.order).sort((a, b) => a! - b!)).toEqual(Array.from({ length: n }, (_, i) => i));
+    expect([getActiveDraft(), bar(), window.location.hash, getState().ui.selectedElementId]).toEqual([null, 'Skerrow is on the map.', '', null]);
+  });
+  it('with nothing typed takes the name in the field', async () => {
+    await store.createZone({ name: 'New zone' }); await refresh();
+    stroke(island());
+    expect(field().placeholder).toBe('New zone (2)');
+    press(act('keep'));
+    await vi.waitFor(() => expect(bar()).toBe('New zone (2) is on the map.'));
+  });
+  for (const at of [0, 1, 2, 9]) {
+    it(`failing at its write ${at}: nothing of it stays, the shape and the name do, and Keep again makes one`, async () => {
+      stroke(island());
+      const n = count();
+      field().value = 'Skerrow';
+      const [zone, marker] = [store.createZone.bind(store), store.createMarker.bind(store)];
+      let i = 0, broken = true;
+      const once = <T, D>(run: (d: D) => Promise<T>) => async (d: D): Promise<T> => { const out = await run(d); if (broken && i++ === at) throw new Error('disk'); return out; };
+      store.createZone = once(zone); store.createMarker = once(marker);
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      press(act('keep'));
+      await vi.waitFor(() => expect(says()).toMatch(/^It was not saved\. /));
+      expect(await kept()).toEqual([0, 0]);
+      expect([count(), field().value, field().readOnly]).toEqual([n, 'Skerrow', false]);
+      broken = false;
+      press(act('keep'));
+      await vi.waitFor(() => expect(bar()).not.toBeNull());
+      expect(await kept()).toEqual([1, n]);
+    });
+  }
+  it('what could not be taken back is taken back first by the next try', async () => {
+    stroke(island());
+    const n = count();
+    const marker = store.createMarker.bind(store), del = store.deleteElement.bind(store);
+    let broken = true, i = 0;
+    store.createMarker = async d => { if (broken && i++ === 3) throw new Error('disk'); return marker(d); };
+    store.deleteElement = async (id, o) => { if (broken) throw new Error('disk'); return del(id, o); };
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    press(act('keep'));
+    await vi.waitFor(() => expect(says()).not.toBe(''));
+    expect(await kept()).toEqual([1, 3]);
+    broken = false;
+    press(act('keep'));
+    await vi.waitFor(() => expect(bar()).not.toBeNull());
+    expect(await kept()).toEqual([1, n]);
+  });
+  it('asks first whether its Map is still there, and again after the last write', async () => {
+    stroke(island());
+    const n = count();
+    await store.deleteMap(mapId);
+    const zones = vi.spyOn(store, 'createZone');
+    press(act('keep'));
+    await vi.waitFor(() => expect(says()).toBe('This map is not in the world any more, so it was not saved.'));
+    expect([await kept(), count(), zones.mock.calls.length]).toEqual([[0, 0], n, 0]);
+    await store.createMap({ id: mapId, name: 'Grey Shoal' });
+    const marker = store.createMarker.bind(store);
+    let i = 0;
+    store.createMarker = async d => { const m = await marker(d); if (i++ === 4) await store.deleteElement(mapId, { cascade: false }); return m; };
+    press(act('keep'));
+    await vi.waitFor(() => expect(says()).not.toBe(''));
+    expect(await kept()).toEqual([0, 0]);
+  });
+  it('its tab closed under the write: the Zone is there, and no bar on a map nobody has open', async () => {
+    stroke(island());
+    const n = count();
+    press(act('keep'));
+    disposeDraftForMap(mapId); mapTabCache.delete(mapId);
+    await vi.waitFor(async () => expect(await kept()).toEqual([1, n]));
+    await wait(20);
+    expect([getActiveDraft(), bar()]).toEqual([null, null]);
+  });
+});
+
+describe('the drawing ends with nothing in it when the map is left, and a shape stays', () => {
+  const leave = async (): Promise<void> => { patchSlice('ui', { ...getState().ui, rightActiveIndex: 0 }); await wait(5); };
+  it('empty', async () => { await leave(); expect(getActiveDraft()).toBeNull(); });
+  it('a shape', async () => { stroke(island()); const n = count(); await leave(); expect(count()).toBe(n); });
+});
+
+describe('the bar after it', () => {
+  const withInn = async (more: Partial<Element> = {}): Promise<string> => {
+    const inn = await store.createElement('location', { name: 'The inn', ...more } as Partial<Element>);
+    const mara = await store.createElement('character', { name: 'Mara' });
+    patchSlice('active', { worldId: W, meta: { id: W, name: 'Grey Shoal', x_strand: { character: mara.id, location: inn.id } } } as never);
+    await refresh();
+    return inn.id;
+  };
+  const keepIt = async (): Promise<void> => { stroke(island()); press(act('keep')); await vi.waitFor(() => expect(bar()).not.toBeNull()); };
+  it('without a Location, or with one that is on a map: Draw more and its page', async () => {
+    await keepIt();
+    expect(acts()).toEqual(['Draw more', 'Open its page']);
+    press('[data-role="map-bar"] [data-act="draw"]');
+    expect([bar(), getActiveDraft()]).toEqual([null, { mode: 'polygon', mapId, markerCount: 0, asking: false, trace: true }]);
+    const id = await withInn();
+    await store.createPin({ map_id: mapId, element_id: id, element_type: 'location', x: 1, y: 1 }); await refresh();
+    await keepIt();
+    expect(acts()).toEqual(['Draw more', 'Open its page']);
+  });
+  it('Put The inn on it: its placement, one line at a time, and the bar says it once it stands', async () => {
+    const id = await withInn();
+    await keepIt();
+    expect(acts()).toEqual(['Put The inn on it', 'It is The inn', 'Draw more', 'Open its page']);
+    press('[data-role="map-bar"] [data-act="put"]');
+    const placement = getState().ui.pinPlacement as { elementId: string };
+    expect([placement.elementId, bar(), $('.atlas-map-placement-hint-text')!.textContent]).toEqual([id, null, 'Tap where The inn is']);
+    await store.createPin({ map_id: mapId, element_id: id, element_type: 'location', x: 1, y: 1 }); await refresh();
+    patchSlice('ui', { ...getState().ui, pinPlacement: null });
+    expect(placedFromBar(placement)).toBe(true);
+    await wait(5);
+    expect([bar(), acts()]).toEqual(['The inn is on the map.', ['Draw more', 'Open its page']]);
+    expect(placedFromBar(placement)).toBe(false);
+  });
+  it('let go without a press, the bar that offered it stands again; the map left, neither does', async () => {
+    await withInn();
+    await keepIt();
+    press('[data-role="map-bar"] [data-act="put"]');
+    press('.atlas-map-placement-hint-cancel');
+    await wait(5);
+    expect(acts()[0]).toBe('Put The inn on it');
+    press('[data-role="map-bar"] [data-act="put"]');
+    patchSlice('ui', { ...getState().ui, rightActiveIndex: 0 });
+    await wait(15);
+    expect([getState().ui.pinPlacement, bar()]).toEqual([null, null]);
+  });
+  it('It is The inn writes that one link, and only for an area and a Location with no Zone', async () => {
+    const id = await withInn();
+    await keepIt();
+    press('[data-role="map-bar"] [data-act="is"]');
+    await vi.waitFor(() => expect(bar()).toBe('The inn is on the map.'));
+    const [zone] = await store.listZones();
+    expect((await store.getElement(id) as unknown as { zone: string }).zone).toBe(zone.id);
+    expect(await store.listPins()).toEqual([]);
+    closeMapBar();
+    await withInn({ zone: 'somewhere' } as never);
+    startDrawing(entry, 'polygon', toasts); await keepIt();
+    expect(acts()).toEqual(['Put The inn on it', 'Draw more', 'Open its page']);
+    await withInn();
+    startDrawing(entry, 'line', toasts); await keepIt();
+    expect(acts()).toEqual(['Put The inn on it', 'Draw more', 'Open its page']);
+  });
+  it('goes with the next press on the map, not with a drag of it, and with the map', async () => {
+    await keepIt();
+    const at = (type: string, x: number): void => { box.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 50 })); };
+    at('pointerdown', 50); at('click', 120);
+    expect(bar()).not.toBeNull();
+    at('pointerdown', 50); at('click', 51);
+    expect(bar()).toBeNull();
+    startDrawing(entry, 'polygon', toasts); await keepIt();
+    patchSlice('ui', { ...getState().ui, rightActiveIndex: 0 });
+    await wait(5);
+    expect(bar()).toBeNull();
+  });
+});

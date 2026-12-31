@@ -17,7 +17,7 @@ import { mapTabCache } from './map-tab-cache';
 import { buildLayerSwitch, buildPutLocation, layerHidden, setLayerHidden } from './map-layer-switches';
 import { togglePutting } from './map-put-location';
 import { toggleVisualSettingsPopover } from './map-visual-settings-popover';
-import { startDrawing, getActiveDraft, cancelDrawing } from './zone-drawing';
+import { startDrawing } from './zone-drawing';
 import { markEscapeOwned } from '../../core/escape-mark';
 
 export interface CanvasToolbarRefs {
@@ -160,27 +160,13 @@ export function wireCanvasToolbar(
     navigate(elementHash(worldId, mapId));
   });
 
-  // Draw buttons → toggle drawing mode for this map.
-  refs.drawPolygonBtn.addEventListener('click', () => {
-    const e = mapTabCache.get(mapId);
-    if (!e) return;
-    const active = getActiveDraft();
-    if (active && active.mode === 'polygon' && active.mapId === mapId) {
-      cancelDrawing();
-    } else {
-      startDrawing(e, 'polygon', toasts);
-    }
-  });
-  refs.drawLineBtn.addEventListener('click', () => {
-    const e = mapTabCache.get(mapId);
-    if (!e) return;
-    const active = getActiveDraft();
-    if (active && active.mode === 'line' && active.mapId === mapId) {
-      cancelDrawing();
-    } else {
-      startDrawing(e, 'line', toasts);
-    }
-  });
+  // Draw buttons → begin a drawing on this map; while one is open they turn its shape, and never drop it.
+  for (const [btn, mode] of [[refs.drawPolygonBtn, 'polygon'], [refs.drawLineBtn, 'line']] as const) {
+    btn.addEventListener('click', () => {
+      const e = mapTabCache.get(mapId);
+      if (e) startDrawing(e, mode, toasts);
+    });
+  }
 
   // Right-anchored zones dropdown trigger → toggle the panel.
   wireZonesDropdown(refs.zonesDropdownBtn, zoneStrip);

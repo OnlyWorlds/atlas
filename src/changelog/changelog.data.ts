@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.158.0',
+    date: '2026-12-31',
+    theme: 'Draw on a map with a finger',
+    entries: [
+      {
+        id: 'draw-with-a-finger',
+        title: 'Drawing on a map works with a finger, and asks the name on the map',
+        body: 'On every map: one finger draws and two move and zoom. A stroke is one outline that Undo takes back whole, and Area and Line turn the shape you have. What it is gets asked right there, with the longer form behind More, and after Keep you stay on the map instead of landing on the page of the new Zone. A save that fails leaves your shape and its name where they were.',
+        tags: ['maps'],
+      },
+    ],
+  },
+  {
     version: '1.157.0',
     date: '2026-12-30',
     theme: 'A bell says whose it is, and the Web stays where you are in it',

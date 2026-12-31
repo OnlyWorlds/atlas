@@ -1,81 +1,181 @@
 /**
- * Drawing overlay strip (DESIGN_ZONES.md §2.5).
+ * The drawing strip and, once a shape is there, the question of its name (DESIGN_ZONES.md §2.5): two faces of one
+ * element in the map's one spot for words (`map-bar-slot.ts`), so there are never two bars.
  *
- * Floating control bar near the top-center of the canvas, mounted only while
- * a draft is active. Shows marker count + undo/finish/cancel + shift-snap
- * hint.
+ * Two sets of words, told by what was last pressed with (`core/last-pointer.ts`), never by the window's width: a
+ * finger gets one row with no key names, no count and no degrees; a mouse the whole strip. `stripOf` is that rule,
+ * pure. The strip is built once and its parts are shown and hidden, so nothing is swapped under a press.
  */
+import { markEscapeOwned } from '../../core/escape-mark';
+import { LEAST, type DrawMode } from './zone-stroke';
 
-import type { DrawMode } from './zone-drawing';
+export interface StripFacts {
+  finger: boolean;
+  mode: DrawMode;
+  /** Points in hand. */
+  count: number;
+  trace: boolean;
+}
+
+export interface StripParts {
+  /** The first words: what to do for a finger, the shape's kind for a mouse. */
+  lead: string;
+  count: string | null;
+  hint: 'snap' | 'trace' | null;
+  /** The Trace switch and the names of the keys: a mouse's. */
+  trace: boolean;
+  keys: boolean;
+  undo: boolean;
+  /** The press that asks the name; null: not drawn. */
+  done: { label: string; ready: boolean } | null;
+}
+
+export function stripOf(f: StripFacts): StripParts {
+  const ready = f.count >= LEAST[f.mode];
+  if (f.finger) {
+    return { lead: 'Draw with your finger', count: null, hint: null, trace: false, keys: false, undo: f.count > 0, done: ready ? { label: 'Done', ready } : null };
+  }
+  return {
+    lead: f.mode === 'polygon' ? 'Polygon' : 'Line', count: String(f.count), hint: f.trace ? 'trace' : 'snap', trace: true, keys: true,
+    undo: f.count > 0, done: { label: 'Finish', ready },
+  };
+}
+
+export const CUT_WORDS = 'Part of that lay outside the map.';
+
+export interface DrawingOverlayHandlers {
+  onUndo: () => void;
+  /** Done, or Finish: the name is asked. */
+  onDone: () => void;
+  onCancel: () => void;
+  onTrace: (on: boolean) => void;
+  onMode: (mode: DrawMode) => void;
+  onKeep: () => void;
+  onAgain: () => void;
+  onMore: () => void;
+}
+
+export interface AskFacts {
+  /** The name a Keep with nothing typed takes, shown in the empty field. */
+  placeholder: string;
+}
 
 export interface DrawingOverlayRefs {
   root: HTMLDivElement;
-  update(markerCount: number, minMarkers: number): void;
-  /** Mirror the trace toggle. */
-  setTrace(on: boolean): void;
+  field: HTMLInputElement;
+  /** Draw the strip, or with `ask` the question. */
+  update(f: StripFacts, ask: AskFacts | null): void;
+  /** A line under it, or none. */
+  say(words: string): void;
+  /** While a Keep writes: nothing on it can be pressed. */
+  hold(on: boolean): void;
 }
 
-export function buildDrawingOverlay(
-  mode: DrawMode,
-  handlers: { onUndo: () => void; onFinish: () => void; onCancel: () => void; onTrace: (on: boolean) => void },
-): DrawingOverlayRefs {
+const icon = (name: string): string => `<span class="material-symbols-outlined" aria-hidden="true">${name}</span>`;
+
+export function buildDrawingOverlay(handlers: DrawingOverlayHandlers): DrawingOverlayRefs {
   const root = document.createElement('div');
   root.className = 'atlas-zone-draft-overlay';
   root.setAttribute('data-zone-draft-overlay', '');
-
   root.innerHTML = `
-    <span class="atlas-zone-draft-mode">${mode.charAt(0).toUpperCase()}${mode.slice(1)}</span>
-    <span class="atlas-zone-draft-count"><span class="atlas-zone-draft-count-num">0</span> markers</span>
-    <span class="atlas-zone-draft-hint" title="Hold shift while clicking to snap the new marker to a 45° axis from the previous marker; chain four shift-clicks for a perfect rectangle">Hold <kbd>Shift</kbd> to snap to 45° axis</span>
-    <button type="button" class="atlas-zone-draft-btn" data-action="trace" aria-pressed="false" title="Drag on the map to trace a stretch; it keeps the few points that carry its shape. Clicks still place single points.">
-      <span class="material-symbols-outlined" aria-hidden="true">gesture</span>
-      Trace
-    </button>
-    <span class="atlas-zone-draft-spacer"></span>
-    <span class="atlas-zone-draft-keys">
-      <kbd>Enter</kbd> finish · <kbd>Esc</kbd> cancel
-    </span>
-    <button type="button" class="atlas-zone-draft-btn" data-action="undo" disabled>
-      <span class="material-symbols-outlined">undo</span>
-    </button>
-    <button type="button" class="atlas-zone-draft-btn atlas-zone-draft-btn-primary" data-action="finish" disabled>
-      <span class="material-symbols-outlined">check</span>
-      Finish
-    </button>
-    <button type="button" class="atlas-zone-draft-btn atlas-zone-draft-btn-secondary" data-action="cancel">
-      <span class="material-symbols-outlined">close</span>
-      Cancel
-    </button>
+    <div class="atlas-zone-draft-row" data-face="draw">
+      <span class="atlas-zone-draft-mode" data-part="lead"></span>
+      <span class="atlas-zone-draft-count" data-part="count"><span class="atlas-zone-draft-count-num">0</span> markers</span>
+      <span class="atlas-zone-draft-shapes" role="group" aria-label="Shape">
+        <button type="button" class="atlas-zone-draft-btn" data-action="shape-polygon">Area</button>
+        <button type="button" class="atlas-zone-draft-btn" data-action="shape-line">Line</button>
+      </span>
+      <button type="button" class="atlas-zone-draft-btn" data-action="trace" aria-pressed="false" title="Drag on the map to trace a stretch; it keeps the few points that carry its shape. Clicks still place single points.">${icon('gesture')}Trace</button>
+      <span class="atlas-zone-draft-hint" data-part="hint"></span>
+      <span class="atlas-zone-draft-spacer"></span>
+      <span class="atlas-zone-draft-keys" data-part="keys"><kbd>Enter</kbd> finish · <kbd>Esc</kbd> cancel</span>
+      <button type="button" class="atlas-zone-draft-btn" data-action="undo" aria-label="Undo" title="Undo">${icon('undo')}<span data-part="undo">Undo</span></button>
+      <button type="button" class="atlas-zone-draft-btn atlas-zone-draft-btn-primary" data-action="finish">${icon('check')}<span data-part="done"></span></button>
+      <button type="button" class="atlas-zone-draft-btn atlas-zone-draft-btn-secondary" data-action="cancel" aria-label="Cancel" title="Cancel">${icon('close')}<span data-part="cancel">Cancel</span></button>
+    </div>
+    <form class="atlas-zone-draft-row" data-face="ask" novalidate>
+      <label class="atlas-zone-draft-ask" for="zone-draft-name">What is this?</label>
+      <input type="text" id="zone-draft-name" class="atlas-input" data-role="zone-draft-name" autocomplete="off" enterkeyhint="done" />
+      <span class="atlas-zone-draft-ask-acts">
+        <button type="submit" class="atlas-zone-draft-btn atlas-zone-draft-btn-primary" data-action="keep">Keep</button>
+        <button type="button" class="atlas-zone-draft-btn" data-action="again">Again</button>
+        <button type="button" class="atlas-zone-draft-btn" data-action="more">More</button>
+      </span>
+    </form>
+    <p class="atlas-zone-draft-say" role="status"></p>
   `;
+  const get = <T extends HTMLElement>(sel: string): T => root.querySelector<T>(sel)!;
+  const part = (name: string): HTMLElement => get(`[data-part="${name}"]`);
+  const btn = (action: string): HTMLButtonElement => get<HTMLButtonElement>(`[data-action="${action}"]`);
+  const faces = { draw: get('[data-face="draw"]'), ask: get('[data-face="ask"]') };
+  const field = get<HTMLInputElement>('[data-role="zone-draft-name"]');
+  const said = get('.atlas-zone-draft-say');
+  let held = false;
 
-  const countEl = root.querySelector<HTMLSpanElement>('.atlas-zone-draft-count-num')!;
-  const undoBtn = root.querySelector<HTMLButtonElement>('[data-action="undo"]')!;
-  const finishBtn = root.querySelector<HTMLButtonElement>('[data-action="finish"]')!;
-  const cancelBtn = root.querySelector<HTMLButtonElement>('[data-action="cancel"]')!;
-  const traceBtn = root.querySelector<HTMLButtonElement>('[data-action="trace"]')!;
-  const hintEl = root.querySelector<HTMLSpanElement>('.atlas-zone-draft-hint')!;
-
-  undoBtn.addEventListener('click', e => { e.stopPropagation(); handlers.onUndo(); });
-  finishBtn.addEventListener('click', e => { e.stopPropagation(); handlers.onFinish(); });
-  cancelBtn.addEventListener('click', e => { e.stopPropagation(); handlers.onCancel(); });
-  traceBtn.addEventListener('click', e => {
-    e.stopPropagation();
-    handlers.onTrace(traceBtn.getAttribute('aria-pressed') !== 'true');
+  const on = (action: string, run: () => void): void => btn(action).addEventListener('click', run);
+  on('undo', handlers.onUndo);
+  on('finish', handlers.onDone);
+  on('cancel', handlers.onCancel);
+  on('shape-polygon', () => handlers.onMode('polygon'));
+  on('shape-line', () => handlers.onMode('line'));
+  on('trace', () => handlers.onTrace(btn('trace').getAttribute('aria-pressed') !== 'true'));
+  on('again', handlers.onAgain);
+  on('more', handlers.onMore);
+  faces.ask.addEventListener('submit', e => { e.preventDefault(); if (!held) handlers.onKeep(); });
+  field.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    // The field's own: it lets the caret go, and neither the shape nor the drawer hears of it.
+    e.preventDefault();
+    markEscapeOwned(e);
+    field.blur();
   });
 
-  function update(count: number, min: number): void {
-    countEl.textContent = String(count);
-    undoBtn.disabled = count === 0;
-    finishBtn.disabled = count < min;
-    finishBtn.title = count < min ? `Need at least ${min} markers` : 'Finish drawing';
+  const HINTS = {
+    snap: '<span title="Hold shift while clicking to snap the new marker to a 45° axis from the previous marker; chain four shift-clicks for a perfect rectangle">Hold <kbd>Shift</kbd> to snap to 45° axis</span>',
+    trace: 'Drag to trace · the wheel zooms',
+  };
+  let hint: string | null = null;
+
+  function update(f: StripFacts, ask: AskFacts | null): void {
+    const s = stripOf(f);
+    root.classList.toggle('is-finger', f.finger);
+    root.classList.toggle('is-asking', ask !== null);
+    faces.draw.hidden = ask !== null;
+    faces.ask.hidden = ask === null;
+    field.placeholder = ask?.placeholder ?? '';
+    part('lead').textContent = s.lead;
+    part('count').hidden = s.count === null;
+    get('.atlas-zone-draft-count-num').textContent = s.count ?? '';
+    part('hint').hidden = s.hint === null;
+    if (s.hint && s.hint !== hint) part('hint').innerHTML = HINTS[s.hint];
+    hint = s.hint ?? hint;
+    part('keys').hidden = !s.keys;
+    // A finger's strip says Undo in a word and Cancel by its sign; a mouse's the other way about, as it always has.
+    part('cancel').hidden = f.finger;
+    part('undo').hidden = !f.finger;
+    btn('trace').hidden = !s.trace;
+    btn('trace').setAttribute('aria-pressed', String(f.trace));
+    btn('trace').classList.toggle('is-active', f.trace);
+    for (const mode of ['polygon', 'line'] as const) {
+      const b = btn(`shape-${mode}`);
+      b.setAttribute('aria-pressed', String(f.mode === mode));
+      b.classList.toggle('is-active', f.mode === mode);
+    }
+    btn('undo').disabled = !s.undo;
+    const done = btn('finish');
+    done.hidden = s.done === null;
+    done.disabled = !s.done?.ready;
+    done.title = s.done?.ready ? 'Finish drawing' : `Need at least ${LEAST[f.mode]} markers`;
+    part('done').textContent = s.done?.label ?? '';
+    root.classList.toggle('has-done', f.finger && s.done !== null);
   }
 
-  const shiftHint = hintEl.innerHTML;
-  function setTrace(on: boolean): void {
-    traceBtn.setAttribute('aria-pressed', String(on));
-    traceBtn.classList.toggle('is-active', on);
-    hintEl.innerHTML = on ? 'Drag to trace · the wheel zooms' : shiftHint;
+  function hold(yes: boolean): void {
+    held = yes;
+    root.setAttribute('aria-busy', String(yes));
+    field.readOnly = yes;
+    for (const b of faces.ask.querySelectorAll('button')) b.disabled = yes;
   }
 
-  return { root, update, setTrace };
+  return { root, field, update, say: words => { if (said.textContent !== words) said.textContent = words; }, hold };
 }

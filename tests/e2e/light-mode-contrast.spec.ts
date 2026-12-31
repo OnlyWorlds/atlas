@@ -76,6 +76,12 @@ const PROBES: Probe[] = [
   { name: 'zone draft strip', chain: ['atlas-zone-draft-overlay'] },
   { name: 'zone draft mode', chain: ['atlas-zone-draft-overlay', 'atlas-zone-draft-mode'] },
   { name: 'zone draft button', chain: ['atlas-zone-draft-overlay', 'atlas-zone-draft-btn'] },
+  { name: 'zone draft question', chain: ['atlas-zone-draft-overlay', 'atlas-zone-draft-ask'], min: 4.5 },
+  { name: 'zone draft keep', chain: ['atlas-zone-draft-overlay', 'atlas-zone-draft-btn atlas-zone-draft-btn-primary'], min: 4.5 },
+  // The bar after a shape, a picture or a Pin came onto the map: the same floor.
+  { name: 'map bar words', chain: ['atlas-map-bar', 'atlas-map-bar-says'], min: 4.5 },
+  { name: 'map bar first act', chain: ['atlas-map-bar', 'atlas-map-bar-acts', 'atlas-map-bar-btn is-first'], min: 4.5 },
+  { name: 'map bar act', chain: ['atlas-map-bar', 'atlas-map-bar-acts', 'atlas-map-bar-btn'], min: 4.5 },
   // The guide's note follows the theme (the toast it replaced kept a dark chip): its line
   // and its action links read the text family on the raised panel.
   { name: 'guide note line', chain: ['atlas-guide-note', 'atlas-guide-note-line'] },
