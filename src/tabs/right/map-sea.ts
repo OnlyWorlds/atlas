@@ -49,9 +49,9 @@ const LINES: ReadonlyArray<readonly [out: number, line: string, water: string]> 
 ];
 const LINE_PX = 1.4;
 
-/** An island: sand with a shore, three lines round it. Its name stays the chip it is on any map (`chip`). */
+/** An island: sand with a shore, three lines round it. */
 export const ISLAND: InkTreatment = {
-  kind: 'landmass', stroke: '#d8cda6', weight: 2, strokeOpacity: 1, fill: '#6f6a50', rough: 0, layer: 2, chip: true,
+  kind: 'landmass', stroke: '#d8cda6', weight: 2, strokeOpacity: 1, fill: '#6f6a50', rough: 0, layer: 2, island: true,
   // A band is a stroke along the shore, so it reaches half its width out; the water over it leaves its rim.
   shore: LINES.flatMap(([out, line, water]) => [{ color: line, width: 2 * out + LINE_PX }, { color: water, width: 2 * out - LINE_PX }]),
 };

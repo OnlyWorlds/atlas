@@ -511,3 +511,10 @@ export function pointListsEqual(a: Point[], b: Point[]): boolean {
   }
   return true;
 }
+
+/** How much a closed outline encloses, whichever way round it runs. */
+export function polygonArea(points: Point[]): number {
+  let twice = 0;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) twice += points[j].x * points[i].y - points[i].x * points[j].y;
+  return Math.abs(twice) / 2;
+}

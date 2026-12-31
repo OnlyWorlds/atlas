@@ -25,6 +25,8 @@ import { renderZonePanel, wireZonePanel } from './map-zone-panel';
 import type { Zone, WorldMap } from '../../core/types';
 import { nameOrUnnamed, quotedName } from '../../core/type-words';
 import { pickMapImageSource } from './map-image-source';
+import { hasIslands, isPlainArea, ISLAND } from './map-sea';
+import { isLettered } from '../../visualization/leaflet-2d/ZoneOverlay';
 import { getActiveStore, patchElementsFrom } from '../../core/active-store';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../../sync/sync-attach';
 import type { ToastManager } from '../../ui/toast-manager';
@@ -53,6 +55,8 @@ export function syncZones(entry: MapTabCacheEntry): void {
   const thisMap = state.data.elements.find(e => e.id === entry.mapId) as WorldMap | undefined;
   const style = mapStyleOf(thisMap);
   const preset = style && thisMap && pickMapImageSource(thisMap).kind !== 'flat' ? overPicture(style) : style;
+  // On the sea its plain areas are islands (DESIGN_MAPS.md §3.11); no style, so nothing else changes its look.
+  const sea = !!thisMap && hasIslands(thisMap);
 
   for (const zone of onThisMap) {
     present.add(zone.id);
@@ -76,24 +80,26 @@ export function syncZones(entry: MapTabCacheEntry): void {
     const labelText = labelMode === 'never' ? undefined : zone.name;
     const labelHoverOnly = labelMode === 'hover';
 
-    const ink = preset ? kindTreatment(preset, zone) : undefined;
+    const own = (zone as { atlas_color?: string }).atlas_color;
+    const ink = preset ? kindTreatment(preset, zone) : sea && isPlainArea(mode, own, style.color) ? ISLAND : undefined;
     entry.zoneOverlay.addZone({
       id: zone.id,
       mode,
       points,
-      color: (zone as { atlas_color?: string }).atlas_color ?? style.color,
+      color: own ?? style.color,
       opacity,
       labelText,
       labelHoverOnly,
       // On a styled map an area's name is lettering inside it, not a chip under it.
-      labelBelow: prefs.zone_label_position === 'below' && !ink,
+      labelBelow: prefs.zone_label_position === 'below' && !isLettered(ink),
       weight: style.weight,
       dash: style.dash,
       ink,
     });
   }
   if (preset) entry.zoneOverlay.applyInkOrder(PLAIN_ZONE_LAYER);
-  // Back from a style, the zones take their plain order again.
+  else if (sea) entry.zoneOverlay.applySeaOrder(onThisMap.map(z => z.id));
+  // Back from a style or the sea, the zones take their plain order again.
   else entry.zoneOverlay.applyPlainOrder(onThisMap.map(z => z.id));
   // The pins read the style from the container (CSS: inked icons, lettered names).
   entry.container.classList.toggle('atlas-map-ink', Boolean(preset));
