@@ -49,6 +49,7 @@ describe('type one letter', () => {
       ['Beasts\n\n- wolves\n\n- ravens\n\n- bats', 'ravens', 'Beasts\n\n- wolves\n\n- ravensQ\n\n- bats'],
       ['1. wolves\n\n2. ravens\n\n3. bats\n\nEnd', 'End', '1. wolves\n\n2. ravens\n\n3. bats\n\nEndQ'],
       ['* wolves\n  * grey\n  * white\n\n* ravens\n\n\n\nEnd', 'ravens', '* wolves\n  * grey\n  * white\n\n* ravensQ\n\n\n\nEnd'],
+      ['~~~\na\n\nb\n~~~\n\nEnd', 'End', '~~~\na\n\nb\n~~~\n\nEndQ'],
       ['+ wolves\n+ ravens\nand crows\n\n***\n\nEnd', 'End', '+ wolves\n+ ravens\nand crows\n\n***\n\nEndQ'],
     ]) {
       open(text);
@@ -91,7 +92,7 @@ it('with dice: every other paragraph and point is in the file byte for byte, wit
       () => `${w()} ${w()}`, () => `${w()}  \n${w()}`, () => `__${w()}__ and *${w()}* a_b`, () => `## ${w()}`, () => `${w()}\n---`,
       () => list(() => ['-', '*', '+'][run % 3], '\n'), () => list(() => ['-', '*', '+'][run % 3], '\n\n'), () => list(i => `${i + 1}.`, '\n'), () => list(i => `${i + 1}.`, '\n\n'), () => list(() => '1.', '\n'),
       () => `${w()}\n- ${w()}\n- ${w()}`, () => `> ${w()}\n> ${w()}\n>\n> ${w()}`, () => `> ${w()}\n${w()}`, () => ['***', '---', '* * *'][roll(3)],
-      () => `\`\`\`js\n${w()}\n\n- ${w()}\n\`\`\``, () => `~~~\n${w()}\n~~~`, () => `[${w()}](https://a.test/x_y)`, () => `[${w()}](ow://character/0192a000-0000-7000-8000-0000005b0001)`,
+      () => `\`\`\`js\n${w()}\n\n- ${w()}\n\`\`\``, () => `~~~\n${w()}\n~~~`, () => `~~~\n${w()}\n\n${w()}\n~~~`, () => `[${w()}](https://a.test/x_y)`, () => `[${w()}](ow://character/0192a000-0000-7000-8000-0000005b0001)`,
     ];
     const blocks: string[] = [];
     let was = -1;
@@ -108,7 +109,9 @@ it('with dice: every other paragraph and point is in the file byte for byte, wit
     const words = spots[roll(spots.length)];
     typeAfter(words);
     const out = saved();
-    const unit = unitsOf(text).find(u => text.slice(u.from, u.to).includes(words))!;
+    // Code whose fence the editor writes otherwise goes as one: half of it would never close.
+    const code = blocks.find(b => b.startsWith('~~~') && b.includes(words));
+    const unit = code ? { from: text.indexOf(code), to: text.indexOf(code) + code.length } : unitsOf(text).find(u => text.slice(u.from, u.to).includes(words))!;
     const wrong = `run ${run}, ${words} in ${JSON.stringify(text)}\n${JSON.stringify(out)}`;
     expect(out.startsWith(text.slice(0, unit.from)), wrong).toBe(true);
     expect(out.endsWith(text.slice(unit.to)), wrong).toBe(true);
