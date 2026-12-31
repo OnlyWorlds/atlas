@@ -11,7 +11,8 @@
  *
  *   The record (`strand_lines` on this browser's registry entry for the world) holds keys
  *   `<slot>:<element id>`: `hidden` (the ×) and `opened` (the room or the page); and `whole:map`, the
- *   first map's question put off with Later. It never enters
+ *   first map's question put off with Later; and `area:<zone id>`, a drawn area answered "Only an area"
+ *   on its map (`tabs/right/map-area-question.ts`). It never enters
  *   `WORLD_PREF_KEYS`, so it never reaches the world folder, keel or an export. Each write reads the
  *   entry as stored now and unions it with this tab's, so two tabs never undo each other (conv. 115's
  *   later-save-wins is per field). Forget world drops it with the entry; a re-key moves its ids.

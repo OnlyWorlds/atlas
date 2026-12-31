@@ -7912,6 +7912,14 @@ body.atlas-placing .atlas-zone-draft-overlay { display: none; }
 .atlas-map-bar.is-narrow .atlas-map-bar-says { flex: 1 1 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .atlas-map-bar.is-narrow .atlas-map-bar-acts { order: 1; flex: 1 0 100%; margin-left: -8px; }
 .atlas-map-bar.is-narrow .atlas-map-bar-btn.is-first { flex: 1 1 auto; }
+/* What is The island? (map-area-question.ts): the words with their ×, then two answers of one weight, each said whole. */
+.atlas-map-bar.is-asking, .atlas-map-bar.is-asking.is-narrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; padding: 8px 8px 8px 14px; }
+.atlas-map-bar.is-asking .atlas-map-bar-says { display: block; align-self: center; }
+.atlas-map-bar.is-asking .atlas-map-bar-says > * { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.atlas-map-bar.is-asking .atlas-map-bar-acts { order: 1; grid-column: 1 / -1; margin-left: -8px; }
+.atlas-map-bar.is-asking .atlas-map-bar-acts > .atlas-map-bar-btn { flex: 1 1 auto; padding: 4px 12px; border-color: rgba(var(--atlas-accent-rgb), 0.45); white-space: normal; line-height: 1.3; }
+.atlas-map-bar.is-asking .atlas-map-bar-btn > span:not([aria-hidden]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.atlas-map-bar.is-asking.is-narrow .atlas-map-bar-acts { flex-direction: column; align-items: stretch; }
 @media (pointer: coarse), (max-width: 1099px) {
   .atlas-map-bar { font-size: 14px; }
   .atlas-map-bar-btn { min-height: 44px; border-radius: 22px; font-size: 14px; }
