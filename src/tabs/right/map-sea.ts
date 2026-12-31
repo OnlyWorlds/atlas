@@ -5,7 +5,7 @@
  *
  * Pure: no DOM, no Leaflet, no state. The press is `map-after-bar.ts`, the drawing `ZoneOverlay` by `map-tab-zones.ts`.
  */
-import { mapStyleOf, type InkTreatment } from '../../core/map-ink';
+import { mapStyleOf, zoneKindOf, type InkTreatment } from '../../core/map-ink';
 import { pickMapImageSource } from './map-image-source';
 
 /** The water a press writes, and open water where it is drawn. */
@@ -36,9 +36,15 @@ export function hasIslands(map: SeaFields): boolean {
   return wearsSea(map) && !mapStyleOf(map);
 }
 
-/** An area nobody gave a colour, neither by itself (`own`) nor by its kind (`byRule`). */
-export function isPlainArea(shape: 'polygon' | 'line', own: unknown, byRule: unknown): boolean {
-  return shape === 'polygon' && !isChosen(own) && !isChosen(byRule);
+/** An area whose kind is water, a lake or a sea: no land, but it lies among the land by its size. */
+export function isWaterArea(shape: 'polygon' | 'line', subtype: unknown): boolean {
+  const kind = shape === 'polygon' ? zoneKindOf(subtype) : undefined;
+  return kind === 'lake' || kind === 'sea';
+}
+
+/** Land: an area nobody gave a colour, neither by itself (`own`) nor by its kind (`byRule`), and no water. */
+export function isPlainArea(shape: 'polygon' | 'line', own: unknown, byRule: unknown, subtype: unknown): boolean {
+  return shape === 'polygon' && !isChosen(own) && !isChosen(byRule) && !isWaterArea(shape, subtype);
 }
 
 /** Each line round the shore: how far out in px, its colour, and the water between it and the shore. */

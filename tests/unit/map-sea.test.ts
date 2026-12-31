@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasIslands, ISLAND, isPlainArea, isSeaColour, mayTakeSea, SEA_COLOUR, wearsSea } from '../../src/tabs/right/map-sea';
+import { hasIslands, ISLAND, isPlainArea, isSeaColour, isWaterArea, mayTakeSea, SEA_COLOUR, wearsSea } from '../../src/tabs/right/map-sea';
 
 const odd = [0, 7, false, {}, ['#0c2531'], 'blue', '#0c2532', '#0c2531ff'];
 
@@ -29,12 +29,15 @@ describe('which Map wears it', () => {
   });
 });
 
-it('a plain area is a polygon with no colour of its own and none by its kind', () => {
-  expect(isPlainArea('polygon', undefined, undefined)).toBe(true);
-  expect(isPlainArea('polygon', null, '')).toBe(true);
-  expect(isPlainArea('line', undefined, undefined)).toBe(false);
-  expect(isPlainArea('polygon', '#ff0000', undefined)).toBe(false);
-  expect(isPlainArea('polygon', undefined, '#ff0000')).toBe(false);
+it('a plain area is a polygon with no colour of its own, none by its kind, and no water', () => {
+  expect(isPlainArea('polygon', undefined, undefined, undefined)).toBe(true);
+  expect(isPlainArea('polygon', null, '', 'Forest')).toBe(true);
+  expect(isPlainArea('line', undefined, undefined, undefined)).toBe(false);
+  expect(isPlainArea('polygon', '#ff0000', undefined, undefined)).toBe(false);
+  expect(isPlainArea('polygon', undefined, '#ff0000', undefined)).toBe(false);
+  for (const water of ['Lake', ' sea ', 'Lake: salt']) expect([water, isPlainArea('polygon', undefined, undefined, water), isWaterArea('polygon', water)]).toEqual([water, false, true]);
+  for (const none of ['Marsh', 'Landmass', 'Sealand', '', 7, null, undefined]) expect(isWaterArea('polygon', none), String(none)).toBe(false);
+  expect(isWaterArea('line', 'Sea')).toBe(false);
 });
 
 it('an island has its three lines 11, 21 and 34 px out, 1.4 px each, and the water between them, widest first', () => {

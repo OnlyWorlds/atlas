@@ -272,12 +272,13 @@ export class ZoneOverlay {
 
   /**
    * Paint order on a map that wears the sea (DESIGN_MAPS.md §3.11): the shores of all the islands lowest (`drawShores`),
-   * then the land, the larger first, so a wood on an island stays to be seen; then, in their plain order, the areas with
-   * a colour of their own and the lines. Moves nothing while the order is the one it made last.
+   * then the land and the `waters` in it, the larger first, so a wood or a lake on an island stays to be seen, and an
+   * islet on the lake; then, in their plain order, the other areas with a colour of their own and the lines. Moves
+   * nothing while the order is the one it made last.
    */
-  applySeaOrder(ids: string[]): void {
+  applySeaOrder(ids: string[], waters: ReadonlySet<string>): void {
     const all = ids.map(id => this.entries.get(id)).filter((e): e is ZoneEntry => Boolean(e));
-    const size = new Map(all.filter(e => e.shape.ink?.island).map(e => [e, polygonArea(e.shape.points)]));
+    const size = new Map(all.filter(e => e.shape.ink?.island || waters.has(e.shape.id)).map(e => [e, polygonArea(e.shape.points)]));
     const ordered = [...[...size.keys()].sort((a, b) => size.get(b)! - size.get(a)!), ...all.filter(e => !size.has(e))];
     this.inkOrdered = true;
     if (ordered.length !== this.seaOrder.length || ordered.some((e, i) => e !== this.seaOrder[i])) {

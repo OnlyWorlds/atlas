@@ -25,7 +25,7 @@ import { renderZonePanel, wireZonePanel } from './map-zone-panel';
 import type { Zone, WorldMap } from '../../core/types';
 import { nameOrUnnamed, quotedName } from '../../core/type-words';
 import { pickMapImageSource } from './map-image-source';
-import { hasIslands, isPlainArea, ISLAND } from './map-sea';
+import { hasIslands, isPlainArea, isWaterArea, ISLAND } from './map-sea';
 import { isLettered } from '../../visualization/leaflet-2d/ZoneOverlay';
 import { getActiveStore, patchElementsFrom } from '../../core/active-store';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../../sync/sync-attach';
@@ -58,6 +58,7 @@ export function syncZones(entry: MapTabCacheEntry): void {
   // On the sea its plain areas are islands (DESIGN_MAPS.md §3.11); no style, so nothing else changes its look.
   const sea = !!thisMap && hasIslands(thisMap);
 
+  const waters = new Set<string>();
   for (const zone of onThisMap) {
     present.add(zone.id);
     // Points without finite coordinates are skipped, not drawn (one bad
@@ -81,7 +82,8 @@ export function syncZones(entry: MapTabCacheEntry): void {
     const labelHoverOnly = labelMode === 'hover';
 
     const own = (zone as { atlas_color?: string }).atlas_color;
-    const ink = preset ? kindTreatment(preset, zone) : sea && isPlainArea(mode, own, style.color) ? ISLAND : undefined;
+    const ink = preset ? kindTreatment(preset, zone) : sea && isPlainArea(mode, own, style.color, zone.subtype) ? ISLAND : undefined;
+    if (sea && isWaterArea(mode, zone.subtype)) waters.add(zone.id);
     entry.zoneOverlay.addZone({
       id: zone.id,
       mode,
@@ -98,7 +100,7 @@ export function syncZones(entry: MapTabCacheEntry): void {
     });
   }
   if (preset) entry.zoneOverlay.applyInkOrder(PLAIN_ZONE_LAYER);
-  else if (sea) entry.zoneOverlay.applySeaOrder(onThisMap.map(z => z.id));
+  else if (sea) entry.zoneOverlay.applySeaOrder(onThisMap.map(z => z.id), waters);
   // Back from a style or the sea, the zones take their plain order again.
   else entry.zoneOverlay.applyPlainOrder(onThisMap.map(z => z.id));
   // The pins read the style from the container (CSS: inked icons, lettered names).

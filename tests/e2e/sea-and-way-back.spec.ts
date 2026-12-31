@@ -5,7 +5,7 @@
 import { test, expect, type Locator, type Page } from './engine';
 
 type Pt = [x: number, y: number];
-interface Area { name: string; at: Pt[]; line?: boolean; color?: string }
+interface Area { name: string; at: Pt[]; line?: boolean; color?: string; subtype?: string }
 const round = (cx: number, cy: number, r: number, n = 16): Pt[] => Array.from({ length: n }, (_, i): Pt => {
   const t = (i / n) * Math.PI * 2, k = r * (1 + 0.12 * Math.sin(3 * t));
   return [Math.round(cx + k * Math.cos(t)), Math.round(cy + k * Math.sin(t))];
@@ -36,7 +36,7 @@ async function world(page: Page, areas: Area[] = [], sea = false): Promise<{ w: 
     const mara = await store.createElement('character', { name: 'Mara', location: inn.id, description: 'She keeps the light. '.repeat(400) });
     const map = await store.createElement('map', { name: 'Saltmere', width: 2000, height: 2000, ...(sea ? { background_color: '#0c2531' } : {}) });
     for (const a of areas) {
-      const zone = await store.createZone({ name: a.name, shape: a.line ? 'line' : 'polygon', ...(a.color ? { atlas_color: a.color } : {}) });
+      const zone = await store.createZone({ name: a.name, shape: a.line ? 'line' : 'polygon', ...(a.color ? { atlas_color: a.color } : {}), ...(a.subtype ? { subtype: a.subtype } : {}) });
       for (let i = 0; i < a.at.length; i++) await store.createMarker({ name: '', map_id: map.id, zone_id: zone.id, x: a.at[i][0], y: a.at[i][1], order: i });
     }
     const x_strand = { character: mara.id, location: inn.id };
@@ -72,6 +72,16 @@ async function keep(page: Page, name: string, at: Pt[]): Promise<void> {
   await page.locator('[data-role="zone-draft-name"]').fill(name);
   await page.locator('[data-zone-draft-overlay] [data-action="keep"]').click();
   await expect(bar(page)).toBeVisible();
+}
+/** Presses the map at a spot of its own, and waits for the page of what lies there. */
+async function pressAt(page: Page, x: number, y: number, name: string): Promise<void> {
+  const { at, id } = await page.evaluate(async ([x, y, name]) => {
+    const { mapTabCache } = await import('/src/tabs/right/map-tab-cache.ts' as string);
+    const m = [...mapTabCache.values()][0].manager.getMap(), r = m.getContainer().getBoundingClientRect(), p = m.latLngToContainerPoint([y, x]);
+    return { at: [r.x + p.x, r.y + p.y], id: (window as any).__atlasTestApi.getState().data.elements.find((e: any) => e.name === name).id as string };
+  }, [x, y, name] as const);
+  await page.mouse.click(at[0], at[1]);
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toContain(id);
 }
 const inside = async (of: Locator, page: Page): Promise<void> => {
   const wide = page.viewportSize()!.width;
@@ -155,14 +165,19 @@ for (const face of FACES) test.describe(face.name, () => {
     await openMap(page, ids);
     await expect.poll(() => painted(page)).toEqual(['outlines of 3', ...Array(6).fill('band'), SAND, SAND, SAND, 'line #22d3ee', '#b03030']);
     // The wood drawn first lies over the island, and a press on it is its own.
-    const at = await page.evaluate(async () => {
-      const { mapTabCache } = await import('/src/tabs/right/map-tab-cache.ts' as string);
-      const m = [...mapTabCache.values()][0].manager.getMap(), r = m.getContainer().getBoundingClientRect(), p = m.latLngToContainerPoint([960, 850]);
-      return [r.x + p.x, r.y + p.y];
-    });
-    await page.mouse.click(at[0], at[1]);
-    const wood = await page.evaluate(() => (window as any).__atlasTestApi.getState().data.elements.find((e: any) => e.name === 'Wood').id);
-    await expect.poll(() => page.evaluate(() => window.location.hash)).toContain(wood);
+    await pressAt(page, 850, 960, 'Wood');
+  });
+
+  test(`a lake is no land: its own look on the island, and the islet on it is the one pressed${face.tag}`, async ({ page }) => {
+    const ids = await world(page, [
+      { name: 'Islet', at: round(900, 1000, 90) },
+      { name: 'Mirror Lake', at: round(900, 1000, 260), subtype: 'Lake', color: '#1040c0' },
+      { name: 'Tarn', at: round(1350, 1000, 120), subtype: 'Lake' },
+      { name: 'Mere Island', at: round(1000, 1000, 560) },
+    ], true);
+    await openMap(page, ids);
+    await expect.poll(() => painted(page)).toEqual(['outlines of 2', ...Array(6).fill('band'), SAND, '#1040c0', '#22d3ee', SAND]);
+    await pressAt(page, 900, 1000, 'Islet');
   });
 });
 

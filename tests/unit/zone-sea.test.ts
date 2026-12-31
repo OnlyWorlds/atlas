@@ -20,9 +20,10 @@ const zones: Record<string, Omit<ZoneShape, 'id' | 'ink'>> = {
 const ids = Object.keys(zones);
 const islands = ['wood', 'isle', 'skerry'];
 const soon = () => new Promise(r => setTimeout(r));
+const none: ReadonlySet<string> = new Set();
 const wear = async (sea: boolean) => {
   for (const id of ids) over.addZone({ id, ...zones[id], ink: sea && islands.includes(id) ? ISLAND : undefined });
-  if (sea) over.applySeaOrder(ids); else over.applyPlainOrder(ids);
+  if (sea) over.applySeaOrder(ids, none); else over.applyPlainOrder(ids);
   for (const id of ids) over.setZoneSelected(id, false); // each sync says who is selected, and the look is put on then
   await soon();
 };
@@ -57,6 +58,18 @@ describe('the sea', () => {
     const path = box.querySelector('.atlas-shores')!;
     expect([path.getAttribute('stroke'), path.getAttribute('stroke-width'), path.getAttribute('fill')]).toEqual([null, null, 'none']);
     expect([...box.querySelectorAll('use')].map(u => [u.getAttribute('href'), u.getAttribute('pointer-events')])).toEqual(bands.map(() => [`#${path.id}`, 'none']));
+  });
+  it('a lake lies among the land by its size, with a colour or without: on its island, under its islet, and nothing round it', async () => {
+    // Drawn first the smallest, so the order is the rule's and not the drawing's.
+    const at = { islet: 5, tarn: 15, lake: 30, isle2: 50, kingdom: 55 };
+    for (const [id, r] of Object.entries(at)) {
+      over.addZone({ id, mode: 'polygon', points: square(100, 100, r), color: id === 'lake' || id === 'kingdom' ? '#1040c0' : undefined, ink: id.startsWith('isl') ? ISLAND : undefined });
+    }
+    over.applySeaOrder(Object.keys(at), new Set(['tarn', 'lake']));
+    await soon();
+    const kids = [...box.querySelector('svg g')!.children];
+    expect(Object.keys(at).sort((a, b) => kids.indexOf(pathOf(a)) - kids.indexOf(pathOf(b)))).toEqual(['isle2', 'lake', 'tarn', 'islet', 'kingdom']);
+    expect(outlines()).toBe(2);
   });
   it('goes, and everything has the order it had', async () => {
     await wear(false); await wear(true); await wear(false);
@@ -103,7 +116,7 @@ describe('the sea', () => {
     await wear(true);
     expect(moved).toEqual([]);
     over.addZone({ id: 'big', mode: 'polygon', points: square(100, 100, 90), ink: ISLAND });
-    over.applySeaOrder([...ids, 'big']); await soon();
+    over.applySeaOrder([...ids, 'big'], none); await soon();
     watch.disconnect();
     expect(outlines()).toBe(4);
     const kids = [...g.children];
