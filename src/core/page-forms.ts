@@ -18,6 +18,8 @@ export interface Wording { stands: string; units: TextUnit[]; written: TextUnit[
 
 /** Letters that are given to the editor at most to see what it writes. */
 const LETTERS = 300_000;
+/** Paragraphs the editor is given at once at most. */
+const TOGETHER = 40;
 
 export function wordingOf(stands: string, written: string, writes: (text: string) => string | null): Wording {
   const text = withLf(stands);
@@ -45,9 +47,16 @@ export function wordingOf(stands: string, written: string, writes: (text: string
     let end = i;
     while (end < units.length && to[end] < 0) end++;
     const stop = end < units.length ? to[end] : made.length;
-    if (end > i && stop > j) {
-      const form = formOf(i, end);
-      if (form?.length === stop - j && form.every((says, n) => says === made[j + n].says)) parts.push({ from: i, to: end, at: j, end: stop });
+    // What is several here and several there goes in the fewest that belong together: code with an empty line in it.
+    for (let [x, y] = [i, j]; x < end && y < stop;) {
+      let n = 1;
+      let form = formOf(x, x + n);
+      const fits = (): boolean => !!form && form.length > 0 && y + form.length <= stop && form.every((says, m) => says === made[y + m].says);
+      while (!fits() && form?.length !== 0 && n < TOGETHER && x + n < end) form = formOf(x, x + ++n);
+      if (!fits()) { x++; continue; }
+      parts.push({ from: x, to: x + n, at: y, end: y + form!.length });
+      x += n;
+      y += form!.length;
     }
     if (end < units.length) parts.push({ from: end, to: end + 1, at: stop, end: stop + 1 });
     i = end + 1;
@@ -73,7 +82,7 @@ export function asItStood({ stands, units, written, parts }: Wording, typed: str
     const one = part.end - part.at === 1;
     if (whole) begins.set(j, part);
     else if (one && moved[part.at] >= 0) begins.set(moved[part.at], part);
-    else if (one && j >= 0 && part.to - part.from === 1) was.set(j, part.from);
+    else if (part.to - part.from === part.end - part.at) for (let i = part.at; i < part.end; i++) if (to[i] >= 0) was.set(to[i], part.from + i - part.at);
   }
   if (begins.size === 0) return typed;
   const pieces: Piece[] = [];
