@@ -171,9 +171,13 @@ describe('a page open while somebody else changes it', () => {
     await flushBeforeLeavingWorld();
     await comesDown(START.replace('The mists.', `The mists.\n\n${LINE}\n\nMine.`).replace(`Mine.\n\n${LINE}\n\n`, 'Mine.\n\n'));
     expect(editor.text).toBe(`The mists.\n\n${LINE}\n\nMine.`);
+    editor.type(`${editor.text} More.`);
+    await flushBeforeLeavingWorld();
+    await settle();
+    expect(rows()).toEqual(['Barovia', 'open', 'The end.']);
     await done();
-    expect(await story()).toBe(`# Barovia\n\nThe mists.\n\n${LINE}\n\nMine.\n\nThe end.`);
-    expect(rows()).toEqual(['Barovia', 'The mists.', 'card', 'Mine.', 'The end.']);
+    expect(await story()).toBe(`# Barovia\n\nThe mists.\n\n${LINE}\n\nMine. More.\n\nThe end.`);
+    expect(rows()).toEqual(['Barovia', 'The mists.', 'card', 'Mine. More.', 'The end.']);
     // It is the card it was, with the fields chosen for it.
     expect(rowOf('The count.')).toBeTruthy();
   });
