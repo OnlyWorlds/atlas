@@ -52,7 +52,7 @@ import { BASELINE_UNKNOWN, hasNoBaseline, isBaselineUnknown, readableBaseline } 
 import { copyDiff, narratorMayBeFilled, theirsOf } from './same-copy';
 import { numberFieldsFor } from '../editor/field-schema';
 import { KIND_WAITS_MESSAGE, KindFaultError, kindFailure, kindFaultOf } from './kind-fault';
-import { changeSeqOf, isMoved, patchOver, preconditionCurrent, SENDS_PER_ROUND } from './change-seq';
+import { changeSeqOf, isMoved, patchOver, preconditionCurrent, SENDS_PER_ROUND, type ServedElement } from './change-seq';
 import type {
   Conflict,
   Element,
@@ -955,6 +955,14 @@ export class SyncEngine {
     for (const f of busy) f.retry_armed = true;
   }
 
+  /** A review row takes OnlyWorlds' copy as it is now, for the person to choose again. */
+  private async bringRowUpToDate(local: Element, live: ServedElement): Promise<void> {
+    const fields = copyDiff(local, stripServerOnlyFields(live), local.type);
+    await this.folder.updateSyncState(s => ({
+      conflicts: s.conflicts.map(c => c.element_id !== local.id ? c : { ...c, server_updated_at: live.updated_at, fields }),
+    }));
+  }
+
   /** An edit left because its element kept changing goes again by itself, without waiting for the next edit. */
   private armMovingRetry(): void {
     if (this.roundMoving.length > 0 && !this.stopped) this.scheduleTransientRetry(undefined);
@@ -1252,6 +1260,11 @@ export class SyncEngine {
       // An ordinary row: OnlyWorlds' copy is read, so the send can name it.
       const over = local.server_updated_at && (!noBaseline || isHiddenMark(local)) ? await this.client.getElement(local.type, id) : null;
       if (!noBaseline) readSeq = changeSeqOf(over);
+      // Changed there since the row was drawn: what the person chose over is not what stands there now.
+      if (!noBaseline && over && !conflict.proposal && stampOrder(over.updated_at, conflict.server_updated_at) !== 0) {
+        await this.bringRowUpToDate(local, over);
+        throw new PlainError(CHANGED_WHILE_OPEN);
+      }
       // conv. 173: keeping mine sends the edit, so a mark keel does not hold goes
       // as its hide first, by a role read now; a role that cannot be read sends nothing.
       if (local.server_updated_at && isHiddenMark(local)) {
@@ -1286,13 +1299,10 @@ export class SyncEngine {
         // An ordinary row's 412: the answer was about another copy than the one there now, so
         // nothing was written and the row, brought up to date, asks again.
         if (!noBaseline && isMoved(err)) {
-          const live = preconditionCurrent(err);
-          if (live) {
-            const fields = copyDiff(local, stripServerOnlyFields(live), local.type);
-            await this.folder.updateSyncState(s => ({
-              conflicts: s.conflicts.map(c => c.element_id !== id ? c : { ...c, server_updated_at: live.updated_at, fields }),
-            }));
-          }
+          const live = preconditionCurrent(err) ?? await this.client.getElement(local.type, id);
+          // Not moved after all: a failure like any other, never a row that asks for ever.
+          if (live && changeSeqOf(live) === readSeq) throw err;
+          if (live) await this.bringRowUpToDate(local, live);
           throw new PlainError(CHANGED_MEANWHILE);
         }
         // Keep mine on a reviewed world proposes again (conv. 163, P5): the
@@ -2467,6 +2477,7 @@ export class SyncEngine {
       // The push half ran to its end: its held files still get their retry
       // (before 1.124.22 the push armed it itself, ahead of the pull).
       this.armBusyRetry([...meta.failures, ...pushResult.failures]);
+      this.armMovingRetry();
       this.settleThrownRound(err);
       throw err;
     }
@@ -3534,14 +3545,16 @@ export class SyncEngine {
             const moveOrder = stampOrder(remote.updated_at, baseline);
             const serverMoved = sends > 1 || moveOrder === null || moveOrder === 1;
 
-            if (serverMoved) {
+            const fields = serverMoved ? copyDiff(current, stripServerOnlyFields(remote), current.type) : [];
+            // Refused, and what came in between says the same words: nothing to choose, it is sent over that copy.
+            if (serverMoved && (sends === 1 || conflict || fields.length > 0)) {
               const now: Conflict = {
                 element_id: current.id,
                 type: current.type,
                 detected_at: nowIso(),
                 local_updated_at: current.local_updated_at,
                 server_updated_at: remote.updated_at,
-                fields: copyDiff(current, stripServerOnlyFields(remote), current.type),
+                fields,
               };
               if (conflict) conflicts[conflicts.indexOf(conflict)] = now;
               else { conflicts.push(now); this.onConflict(now); }
@@ -3567,12 +3580,16 @@ export class SyncEngine {
             }
             const body = this.outgoing(current);
             sentStamp = current.local_updated_at;
-            const sent = await patchOver(this.client, current.type, current.id, body, remote);
+            /** Nothing was replaced, so no conflict is told. */
+            const untold = (): void => { if (conflict) conflicts.splice(conflicts.indexOf(conflict), 1); };
+            const sent = await patchOver(this.client, current.type, current.id, body, remote)
+              .catch((err: unknown) => { if (sends > 1) untold(); throw err; });
             if ('moved' in sent) {
+              if (this.stopped) { untold(); break; }
               if (sends < SENDS_PER_ROUND) { remote = sent.moved; continue; }
               // It moved every time. Nothing was replaced, so nothing is said: the edit stays unsent and a
               // round of its own comes for it.
-              if (conflict) conflicts.splice(conflicts.indexOf(conflict), 1);
+              untold();
               this.roundMoving.push(current.id);
               console.info('[atlas:sync] push: it kept changing on OnlyWorlds — left for the next round', { id: current.id });
               break;
