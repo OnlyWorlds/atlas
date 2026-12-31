@@ -142,7 +142,7 @@ function resolveSubject(route: Route, elements: readonly Element[]): Subject {
   if (route.mode === 'share' && route.pageId) {
     const page = elements.find(e => e.id === route.pageId) ?? null;
     if (!page) return { element: null, detailsMode: 'empty' };
-    const refs = pageRefsFor(blocksOf(page));
+    const refs = pageRefsFor(blocksOf(page, elements));
     const firstEl = refs
       .map(id => elements.find(e => e.id === id))
       .find((e): e is Element => Boolean(e)) ?? null;

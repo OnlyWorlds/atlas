@@ -4,9 +4,11 @@
  * A **page** is a Narrative with `subtype === 'page'` — the unit of sharing.
  * Its composition is an ordered single-column stack of **blocks** stored in
  * the atlas-local field `atlas_page_blocks` (never sent to the OW API). The
- * canonical `story` field carries a derived plain-markdown compilation of the
- * blocks so the page stays readable on other devices / in other OW tools
- * (one source of truth — the blocks; one honest derived mirror — story).
+ * canonical `story` field carries the page's text, compiled from the blocks at
+ * every save, so the page is readable on other devices and in other OW tools.
+ * Somebody else may have changed that text: `blocksOf()` lays the blocks along
+ * it (`page-text.ts`), the text right about what is said, the blocks about how
+ * it is shown.
  *
  * Block model v1 (minimal-blocks, sharing call 2): heading / prose /
  * element-card. The set grows (map, collection, image, callout, divider,
@@ -26,6 +28,7 @@
  */
 
 import type { Element } from './types';
+import { blockText, layAlong, lineNames } from './page-text';
 
 /** Narrative subtype that marks a page. Free-text subtype — no schema change. */
 export const PAGE_SUBTYPE = 'page';
@@ -164,6 +167,8 @@ export interface ElementCardBlock {
    * stays out of the payload too.
    */
   showImage?: boolean;
+  /** The name this block's line had in the page's text when it was last saved here (`page-text.ts`). Never published. */
+  said?: string;
 }
 
 /**
@@ -179,6 +184,8 @@ export interface CircleBlock {
   kind: 'circle';
   /** The knower — a Circle (Collective) or a Character. Healed from the refs mirror. */
   knowerId: string;
+  /** The name this block's line had in the page's text when it was last saved here (`page-text.ts`). Never published. */
+  said?: string;
 }
 
 /**
@@ -191,6 +198,8 @@ export interface CollectionBlock {
   id: string;
   kind: 'collection';
   elementIds: string[];
+  /** The name this block's line had in the page's text when it was last saved here (`page-text.ts`). Never published. */
+  said?: string;
 }
 
 /**
@@ -227,6 +236,8 @@ export interface MapBlock {
    * (fails toward LESS disclosure, never more).
    */
   fullPinIds?: string[];
+  /** The name this block's line had in the page's text when it was last saved here (`page-text.ts`). Never published. */
+  said?: string;
 }
 
 /**
@@ -265,6 +276,7 @@ export function parsePageBlocks(raw: unknown): PageBlock[] {
     if (!item || typeof item !== 'object') continue;
     const b = item as Record<string, unknown>;
     if (typeof b.id !== 'string' || b.id.length === 0) continue;
+    const said = typeof b.said === 'string' ? { said: b.said } : {};
     switch (b.kind) {
       case 'heading':
         if (typeof b.text !== 'string') continue;
@@ -283,6 +295,7 @@ export function parsePageBlocks(raw: unknown): PageBlock[] {
           id: b.id, kind: 'element-card', elementId: b.elementId,
           variant: b.variant === 'full' ? 'full' : 'compact',
           fields: Array.isArray(b.fields) ? b.fields.filter((f): f is string => typeof f === 'string') : [],
+          ...said,
         };
         if (b.showImage === false) card.showImage = false; // absent = true
         out.push(card);
@@ -290,13 +303,14 @@ export function parsePageBlocks(raw: unknown): PageBlock[] {
       }
       case 'circle':
         if (typeof b.knowerId !== 'string' || b.knowerId.length === 0) continue;
-        out.push({ id: b.id, kind: 'circle', knowerId: b.knowerId });
+        out.push({ id: b.id, kind: 'circle', knowerId: b.knowerId, ...said });
         break;
       case 'collection':
         if (!Array.isArray(b.elementIds)) continue;
         out.push({
           id: b.id, kind: 'collection',
           elementIds: b.elementIds.filter((v): v is string => typeof v === 'string' && v.length > 0),
+          ...said,
         });
         break;
       case 'map': {
@@ -305,6 +319,7 @@ export function parsePageBlocks(raw: unknown): PageBlock[] {
           id: b.id, kind: 'map', mapId: b.mapId,
           pinIds: Array.isArray(b.pinIds)
             ? b.pinIds.filter((v): v is string => typeof v === 'string' && v.length > 0) : [],
+          ...said,
         };
         if (b.showLabels === false) mapBlock.showLabels = false; // absent = true
         if (Array.isArray(b.zoneIds)) {
@@ -330,26 +345,42 @@ export function parsePageBlocks(raw: unknown): PageBlock[] {
 }
 
 /**
- * The page's blocks, with element-bearing ids HEALED from the
+ * The page's blocks as this machine shows them: the ones it holds, laid along
+ * the page's text (`page-text.ts`; DESIGN_SHARING.md #74). A page whose text
+ * says what its blocks write gives back those very blocks; what somebody else
+ * wrote is shown where it stands. Nothing is written on reading.
+ *
+ * `elements` is the world, whole (the hidden and the proposed too): a card is
+ * found in the text by its element's name, and a line that one element alone
+ * can be is that element's card. Without it only the names the blocks were
+ * saved under are known.
+ *
+ * A page with no blocks here but a `story` is the server's or another
+ * device's page (blocks are atlas-local, never synced): its text is the page,
+ * read as one prose block with the cards its lines name, so a reader of a
+ * shared world sees it and a first save keeps it. The ids are fixed per text,
+ * so an edit finds its block again.
+ */
+export function blocksOf(el: Element, elements: readonly Element[] = []): PageBlock[] {
+  return laidPage(el, elements).blocks;
+}
+
+function laidPage(el: Element, elements: readonly Element[]): { blocks: PageBlock[]; same: boolean } {
+  const story = (el as Record<string, unknown>).story;
+  return layAlong(ownBlocks(el), typeof story === 'string' ? story : '', el.id, elements);
+}
+
+/**
+ * The blocks this machine holds, with element-bearing ids HEALED from the
  * `atlas_page_refs` mirror. Pairing is positional and COUNT-AWARE: cards and
  * circles consume one ref each, collections consume elementIds.length refs —
  * blocks and refs are always written in the same save (pageBlocksPatch), so
  * the counts line up by construction; an id-swap rewrites VALUES in the flat
  * array, never its length. Falls back to the block's own ids when the mirror
  * is missing/short (out-of-band edits degrade gracefully).
- *
- * A page with no blocks here but a `story` is the server's or another
- * device's page (blocks are atlas-local, never synced): its story is the
- * page, read as one prose block (`pageBlocksFromStory`), so a reader of a
- * shared world sees the text and a first save keeps it rather than
- * compiling over it (Titus's A9 ruling for Make Online,
- * 2026-10-04). The block's id is fixed per page, so an edit finds it again.
  */
-export function blocksOf(el: Element): PageBlock[] {
+function ownBlocks(el: Element): PageBlock[] {
   const blocks = parsePageBlocks((el as Record<string, unknown>).atlas_page_blocks);
-  if (blocks.length === 0) {
-    return pageBlocksFromStory((el as Record<string, unknown>).story, `story-${el.id}`).atlas_page_blocks;
-  }
   const rawRefs = (el as Record<string, unknown>).atlas_page_refs;
   const refs = Array.isArray(rawRefs)
     ? rawRefs.filter((v): v is string => typeof v === 'string')
@@ -436,61 +467,36 @@ export function pageRefsFor(blocks: readonly PageBlock[]): string[] {
 
 /**
  * The write-side patch for a blocks change. ALWAYS save blocks through this
- * helper — it keeps the refs mirror and the derived story in lockstep with
- * the blocks (the positional-pairing invariant `blocksOf` heals from).
+ * helper — it keeps the refs mirror and the page's text in lockstep with
+ * the blocks (the positional-pairing invariant `blocksOf` heals from), and
+ * each block with a line keeps the name that line has. The blocks are the
+ * ones `blocksOf` read from the element as it stands in the file, changed:
+ * they hold what somebody else wrote there.
  */
 export function pageBlocksPatch(
   blocks: readonly PageBlock[],
   resolveName: (elementId: string) => string | null,
 ): Record<string, unknown> {
   return {
-    atlas_page_blocks: blocks,
+    atlas_page_blocks: blocks.map(b => {
+      const said = lineNames(b, resolveName);
+      return said === null ? b : { ...b, said };
+    }),
     atlas_page_refs: pageRefsFor(blocks),
     story: compilePageStory(blocks, resolveName),
   };
 }
 
 /**
- * Derived `story` mirror: a plain-markdown compilation of the blocks. The
- * blocks are the source of truth (atlas-local); story is the synced, honest
- * derived copy other devices/tools can read. Regenerated whole on every save.
+ * The page's text: a plain-markdown compilation of the blocks, what other
+ * devices, tools and people read. Regenerated whole on every save. What each
+ * kind writes is `blockText`'s.
  */
 export function compilePageStory(
   blocks: readonly PageBlock[],
   resolveName: (elementId: string) => string | null,
 ): string {
-  const parts: string[] = [];
-  for (const b of blocks) {
-    switch (b.kind) {
-      case 'heading':
-        parts.push(`${b.level === 2 ? '##' : '#'} ${b.text}`);
-        break;
-      case 'prose':
-        if (b.markdown.trim()) parts.push(b.markdown.trim());
-        break;
-      case 'element-card':
-        // NOT renamed with the UI label. This is the DERIVED STORY
-        // mirror — persisted to the page's `story` field and pushed to the
-        // server, not shown in the block builder. Renaming it would rewrite
-        // every existing page's story on its next write for a cosmetic reason.
-        // The user-facing label is "+ element"; this stays the wire wording.
-        parts.push(`[ ${resolveName(b.elementId) ?? b.elementId} · element card ]`);
-        break;
-      case 'circle':
-        parts.push(`[ ${resolveName(b.knowerId) ?? b.knowerId} · circle knowledge ]`);
-        break;
-      case 'collection':
-        parts.push(`[ ${b.elementIds.map(id => resolveName(id) ?? id).join(', ')} · collection ]`);
-        break;
-      case 'map':
-        parts.push(`[ ${resolveName(b.mapId) ?? b.mapId} · map ]`);
-        break;
-      case 'chart':
-        parts.push('[ chart ]');
-        break;
-    }
-  }
-  return parts.join('\n\n');
+  return blocks.map(b => blockText(b, resolveName)).filter(text => text !== '').join('\n\n');
 }
 
 /** "3 blocks", "1 block", or "empty" — list-row summary. */
@@ -541,12 +547,30 @@ export function pagePubOf(el: Element): PagePubState | null {
  * "edited since publish" reminder (B1, settled 2026-07-03). Deliberately NOT
  * a timestamp comparison: writing the pub mirror itself bumps
  * `local_updated_at`, which would read as "edited" forever.
+ *
+ * The blocks are those `blocksOf` shows. A page whose text says what its
+ * blocks write is signed over the blocks as they are stored, as it always was,
+ * so a page published before says nothing new.
  */
-export function pageContentSig(el: Element): string {
+export function pageContentSig(el: Element, elements: readonly Element[] = []): string {
+  const laid = laidPage(el, elements);
+  return sigOver(el, laid.same ? (el as Record<string, unknown>).atlas_page_blocks : laid.blocks);
+}
+
+/** What the next publish would send is not what the last one sent. */
+export function editedSincePublish(el: Element, pub: PagePubState, elements: readonly Element[]): boolean {
+  if (pub.revoked || !pub.content_sig || pageContentSig(el, elements) === pub.content_sig) return false;
+  // Published before 1.162.0 with no blocks here, its text was not signed: that alone says no edit.
+  const raw = (el as Record<string, unknown>).atlas_page_blocks;
+  const { blocks } = laidPage(el, elements);
+  return !(parsePageBlocks(raw).length === 0 && blocks.every(b => b.kind === 'prose') && sigOver(el, raw) === pub.content_sig);
+}
+
+function sigOver(el: Element, blocks: unknown): string {
   const rec = el as Record<string, unknown>;
   const material = JSON.stringify({
     name: el.name ?? '',
-    blocks: rec.atlas_page_blocks ?? null,
+    blocks: Array.isArray(blocks) ? blocks.map(withoutSaid) : blocks ?? null,
     theme: rec.atlas_page_theme ?? null,
     intent: rec.atlas_page_intent ?? null,
   });
@@ -555,6 +579,13 @@ export function pageContentSig(el: Element): string {
     h = ((h << 5) + h + material.charCodeAt(i)) | 0;
   }
   return `${(h >>> 0).toString(36)}-${material.length.toString(36)}`;
+}
+
+/** A block without the name its line had: that is never published. */
+function withoutSaid(block: unknown): unknown {
+  if (!block || typeof block !== 'object' || !('said' in block)) return block;
+  const { said: _said, ...rest } = block;
+  return rest;
 }
 
 /** Unique default name for a new page: "New page", "New page (2)", ... (compared without case) */
