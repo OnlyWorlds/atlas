@@ -96,6 +96,11 @@ export interface InkTreatment {
    * woods of a step (`ZoneOverlay.layWoods`). Its name and its glow stay what they are on a plain map.
    */
   wood?: WoodInk;
+  /**
+   * A track or a road on a map with no style: the dark it lies on, in screen px, drawn once for all of them under every
+   * line (`ZoneOverlay.layWoods`). Its name and its glow stay what they are on a plain map.
+   */
+  bed?: { color: string; opacity: number; width: number };
 }
 
 export interface WoodInk {

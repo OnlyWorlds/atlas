@@ -26,6 +26,7 @@ import type { Zone, WorldMap } from '../../core/types';
 import { nameOrUnnamed, quotedName } from '../../core/type-words';
 import { pickMapImageSource } from './map-image-source';
 import { hasIslands, isPlainArea, isWaterArea, ISLAND } from './map-sea';
+import { trackLook } from './map-track';
 import { drawsWoods, isWood, WOOD } from './map-wood';
 import { isLettered } from '../../visualization/leaflet-2d/ZoneOverlay';
 import { getActiveStore, patchElementsFrom } from '../../core/active-store';
@@ -58,7 +59,8 @@ export function syncZones(entry: MapTabCacheEntry): void {
   const preset = style && thisMap && pickMapImageSource(thisMap).kind !== 'flat' ? overPicture(style) : style;
   // On the sea its plain areas are islands (DESIGN_MAPS.md §3.11); no style, so nothing else changes its look.
   const sea = !!thisMap && hasIslands(thisMap, state.data.elements);
-  // An area of the wood's green is a wood where no picture lies under it (§3.12); no style either.
+  // An area of the wood's green is a wood where no picture lies under it (§3.12), a line of sand a track or a road by
+  // its name (§3.14); no style either.
   const woods = !!thisMap && drawsWoods(thisMap, state.data.elements);
 
   const waters = new Set<string>();
@@ -86,7 +88,8 @@ export function syncZones(entry: MapTabCacheEntry): void {
 
     const own = (zone as { atlas_color?: string }).atlas_color;
     const wood = woods && isWood(mode, own);
-    const ink = preset ? kindTreatment(preset, zone) : wood ? WOOD
+    const track = woods ? trackLook(mode, own, zone.name) : undefined;
+    const ink = preset ? kindTreatment(preset, zone) : wood ? WOOD : track ? track
       : sea && isPlainArea(mode, own, style.color, zone.subtype) ? ISLAND : undefined;
     if (sea && !wood && isWaterArea(mode, zone.subtype)) waters.add(zone.id);
     entry.zoneOverlay.addZone({
@@ -107,7 +110,7 @@ export function syncZones(entry: MapTabCacheEntry): void {
   }
   if (preset) entry.zoneOverlay.applyInkOrder(PLAIN_ZONE_LAYER);
   else if (sea) entry.zoneOverlay.applySeaOrder(onThisMap.map(z => z.id), waters);
-  // The woods lie among them; back from a style, the sea or the last wood, the zones take their plain order again.
+  // The woods and the tracks lie among them; back from a style, the sea or the last of these, the zones take their plain order again.
   else entry.zoneOverlay.applyPlainOrder(onThisMap.map(z => z.id));
   // The pins read the style from the container (CSS: inked icons, lettered names).
   entry.container.classList.toggle('atlas-map-ink', Boolean(preset));

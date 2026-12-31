@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.165.0',
+    date: '2026-12-31',
+    theme: 'A track on the map',
+    entries: [
+      {
+        id: 'a-track-and-a-road',
+        title: 'A track you draw looks like a track',
+        body: 'Draw a line on a map with no picture and no style, and name it a track, a path or a way: it is a dashed line the color of sand, and a road is a whole one. It stays to be seen across a wood and on an island. The color is written once, when you keep the line, and you can pick another on its page. Lines you drew before stay as they are.',
+        tags: ['maps', 'onboarding'],
+      },
+    ],
+  },
+  {
     version: '1.164.0',
     date: '2026-12-31',
     theme: 'A page two people build',
