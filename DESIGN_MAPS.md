@@ -490,7 +490,7 @@ The answer's last words never break before "it" (a no-break space, 1.161.0).
 
 **The press** (`turnGround`, `src/tabs/right/map-after-bar.ts`): **Sea round it** stands in the bar of §3.9 where its words end with an area, just kept or just made a Location, after the Location's acts, or after Draw more where there are none. Pressed, the same button says **No sea**; the bar, its words and the focus stay. No sea stands only in the bar whose press made the sea (`BarFacts.ground.made`). Later the way out is the Background colour on the Map's own page, where the water stands as any colour does.
 - **Offered only** (`mayTakeSea`, `src/tabs/right/map-sea.ts`, pure) on a Map with no picture, no style and no colour of its own, whatever stands in the field; with no picture under it either (a laid-out Map's ground, §16); to whoever may change the Map; not in the demo, a view-only world or the tour.
-- **Not for an area inside another one** of the Map (1.164.0, `liesInAnotherArea`, `src/tabs/right/zone-derived.ts`): a stranger who drew three woods inland was offered the sea three times. An island drawn second lies in none and still gets it. Drawn by hand, an area lies in a larger one when three quarters of its points do (`liesIn`); one the map hides counts too. Nor for an area whose name is a wood's: it is offered the green in the same spot (§3.12).
+- **Not for an area inside another one** of the Map (1.163.0, `liesInAnotherArea`, `src/tabs/right/zone-derived.ts`): a stranger who drew three woods inland was offered the sea three times. An island drawn second lies in none and still gets it. Drawn by hand, an area lies in a larger one when three quarters of its points do (`liesIn`); one the map hides counts too. Nor for an area whose name is a wood's: it is offered the green in the same spot (§3.12).
 - **Written**: the Map's `background_color`, `#0c2531`, and nothing else; taken away, it is null. Both are compared inside the write: the sea goes only onto a Map that still has none of the three, and No sea takes only this water. One write runs at a time for a Map. What the button says is read from the Map at every change, so it is right after a slow write, a failing one, or somebody else's.
 
 **The look**, wherever the colour of a Map with no picture is exactly this water (`wearsSea`: trimmed, in any case of letters), unless it is laid out over another Map's ground (§16), which is then what one sees on it:
@@ -503,7 +503,7 @@ The answer's last words never break before "it" (a no-break space, 1.161.0).
 
 **Guards**: `tests/unit/map-sea.test.ts`, `tests/unit/zone-sea.test.ts`, `tests/unit/zone-draw-by-hand.test.ts`, `tests/e2e/sea-and-way-back.spec.ts`.
 
-### 3.12 A wood (1.164.0)
+### 3.12 A wood (1.163.0)
 
 **Why**: the same stranger looked for a green and found none. Atlas can't know what an area is, but its name often says it, so the bar of §3.9 offers one ground: the green where the name is a wood's, else the sea.
 
@@ -524,7 +524,7 @@ The answer's last words never break before "it" (a no-break space, 1.161.0).
 
 **Guards**: `tests/unit/map-wood.test.ts`, `tests/unit/zone-woods.test.ts`, `tests/unit/zone-draw-by-hand.test.ts`, `tests/e2e/a-wood.spec.ts`.
 
-### 3.13 The way to a Pin, and its round (1.164.0)
+### 3.13 The way to a Pin, and its round (1.163.0)
 
 **Why**: a stranger pressed the Pin of their inn on its page and saw only brown. On a map with no picture nothing is round a Pin to know it by but the area it lies in.
 - **The way** (`panMapTabTo(…, 'pin')`, `src/tabs/right/map-way-to-pin.ts`): a press that leads to a Pin, on an element's page, on the Pin's own, or in the element list, shows the whole smallest area in sight the Pin lies in, 28 px of air round it, never closer than zoom 1, where a Pin is shown anywhere. The bar, the chips, the date, the zooms and whatever else over the map takes a press count as taken (`roomBeside`: each costs the side that leaves the area largest). Where the map's own edge would hold the area under one of them, the view stands further off. In no area in sight, or on a picture: the Pin in the middle at zoom 1, as before. A press that leads to a zone or a marker is what it was.

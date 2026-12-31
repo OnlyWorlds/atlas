@@ -4025,11 +4025,11 @@ button.atlas-element-sync-dot {
 .atlas-map-placement-hint-acts { display: inline-flex; flex: 0 0 auto; gap: 6px; }
 .atlas-map-placement-hint-cancel, .atlas-map-placement-hint-another {
   background: rgba(var(--atlas-ink-rgb), 0.08);
-  border: none;
+  border: 1px solid rgba(var(--atlas-ink-rgb), 0.18);
   border-radius: 999px;
-  color: var(--atlas-text-muted);
+  color: rgba(var(--atlas-ink-rgb), 0.9);
   font-size: 11px;
-  padding: 2px 9px;
+  padding: 1px 8px;
   cursor: pointer;
 }
 /* One Location is left, and named: its presses go under the words where one row is too narrow, and the name alone is
@@ -5771,26 +5771,30 @@ body:not(.leaflet-dragging) .atlas-map-pane .is-over-pin-name .leaflet-interacti
   margin: 8px 0 0;
 }
 
-/* Demo-scoped Leaflet chrome: the main app runs zoomControl:false + its own
-   tooltip class, so the stock white widgets only ever appear here. */
-.atlas-demo-map .leaflet-bar {
-  border: 1px solid rgba(var(--atlas-ink-rgb), 0.14);
+/* Leaflet's own + and −, on a map and on the demo's: its stock white was the brightest thing on a dark map. */
+:is(.atlas-demo-map, .atlas-map-canvas-container) .leaflet-control-zoom.leaflet-bar {
+  border: 1px solid rgba(var(--atlas-canvas-ink-rgb), 0.22);
   box-shadow: none;
 }
 
-/* The demo map is CANVAS chrome over the bundled artwork, so these controls
+/* CANVAS chrome over artwork, so these controls
    keep a dark chip in both themes. They used to mix a literal near-black
    background with the THEMED ink, which reads as dark-on-dark in light mode;
    the canvas triplets carry both halves now. */
-.atlas-demo-map .leaflet-control-zoom a {
+:is(.atlas-demo-map, .atlas-map-canvas-container) .leaflet-control-zoom a {
   background: rgba(12, 14, 16, 0.88);
-  color: rgba(var(--atlas-canvas-ink-rgb), 0.75);
+  color: rgba(var(--atlas-canvas-ink-rgb), 0.9);
   border-bottom-color: rgba(var(--atlas-canvas-ink-rgb), 0.12);
 }
 
-.atlas-demo-map .leaflet-control-zoom a:hover {
-  background: rgba(var(--atlas-accent-rgb), 0.12);
+:is(.atlas-demo-map, .atlas-map-canvas-container) .leaflet-control-zoom a:hover {
+  background: rgba(38, 42, 46, 0.95);
   color: rgb(var(--atlas-canvas-ink-rgb));
+}
+
+:is(.atlas-demo-map, .atlas-map-canvas-container) .leaflet-control-zoom a.leaflet-disabled {
+  background: rgba(12, 14, 16, 0.88);
+  color: rgba(var(--atlas-canvas-ink-rgb), 0.35);
 }
 
 .atlas-demo-map .leaflet-tooltip {

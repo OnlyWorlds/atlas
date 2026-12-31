@@ -56,7 +56,7 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    version: '1.164.0',
+    version: '1.163.0',
     date: '2026-12-31',
     theme: 'A wood on the map',
     entries: [
@@ -77,6 +77,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         title: 'The way to a Pin shows the area round it',
         body: 'On a map with no picture, the button that leads to a Pin shows the whole area the Pin lies in, so you see where on the map you are. The sign of every Pin stands on a small dark round there, to be told from sand, wood and water. Maps with a picture are as they were.',
         tags: ['maps'],
+      },
+      {
+        id: 'quieter-zoom-buttons',
+        title: 'The zoom buttons on a map are dark',
+        body: 'They were pure white, and brighter than anything on a dark map. Cancel and Done beside the line over a map no longer look switched off.',
+        tags: ['maps', 'fix'],
       },
     ],
   },
