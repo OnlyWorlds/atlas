@@ -125,7 +125,8 @@ for (const face of FACES) test.describe(face.name, () => {
     if (face.touch) await page.setViewportSize({ width: face.width, height: face.height });
     await settled(page);
 
-    await button.click();
+    // By the keyboard, since Safari gives the focus to no button that is clicked: it stays on the one that turns.
+    await button.press('Enter');
     await expect(button).toHaveText('No sea');
     await expect(button).toBeFocused();
     await expect(says).toHaveText('Mere Island is on the map.');
@@ -135,7 +136,7 @@ for (const face of FACES) test.describe(face.name, () => {
     // No frame parts the canvas from what lies round it.
     expect(await canvas(page).evaluate(e => getComputedStyle(e.querySelector('.leaflet-atlasBgImage-pane path, .leaflet-atlasBgImage-pane canvas') ?? e).stroke)).not.toContain('34, 211');
 
-    await button.click();
+    await button.press('Enter');
     await expect(button).toHaveText('Sea round it');
     await expect(button).toBeFocused();
     expect(await colourOf(page, ids.map)).toBeNull();

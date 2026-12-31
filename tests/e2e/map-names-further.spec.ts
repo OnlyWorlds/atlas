@@ -53,8 +53,8 @@ const names = (page: Page) => canvas(page).evaluate(box => {
   };
 });
 
-for (const width of [320, 360, 375, 390]) {
-  test(`a first map on a phone ${width} wide: the last Location put, the question after it, and the path still named`, async ({ page }) => {
+for (const [width, tag] of [[320, ''], [360, ''], [375, ''], [390, ''], [390, ' @firefox']] as const) {
+  test(`a first map on a phone ${width} wide: the last Location put, the question after it, and the path still named${tag}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 780 });
     const { w, map } = await world(page);
     await page.evaluate(async to => { (await import('/src/tabs/right/map-open.ts' as string)).navigateWithMap(to); }, `#/w/${w}/map/${map}`);
