@@ -140,6 +140,13 @@ function paragraphsOf(text: string): Paragraph[] {
 
 const withLf = (text: string): string => (text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text);
 
+/** Whether two texts say the same, white space at their lines' ends and the number of empty lines aside. */
+export function saysSame(a: string, b: string): boolean {
+  if (a === b) return true;
+  const [mine, theirs] = [a, b].map(text => paragraphsOf(withLf(text)));
+  return mine.length === theirs.length && mine.every((p, i) => p.says === theirs[i].says);
+}
+
 /** A paragraph read as a block's line. */
 function lineOf(says: string): { kind: LineKind; name: string } | null {
   if (says === CHART_LINE) return { kind: 'chart', name: '' };

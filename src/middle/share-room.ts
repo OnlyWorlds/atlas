@@ -9,9 +9,12 @@
  * The builder is an ordered single-column block stack (S2): heading + prose
  * (+ element-card, S2b). One block edits at a time — clicking a block swaps
  * its static render for an inline editor; structural actions (add / move /
- * delete) commit any open editor first. Every blocks save goes through
- * `pageBlocksPatch` so the refs mirror + the derived `story` compilation stay
- * in lockstep with the blocks (core/sharing.ts).
+ * delete) commit any open editor first. Every blocks save is one change of the
+ * page as it stands in the file, read in its own lock (`editBlocks`), and goes
+ * through `pageBlocksPatch` so the refs mirror + the page's text stay in
+ * lockstep with the blocks (core/sharing.ts). Somebody else may have written
+ * on the page: `blocksOf` reads what they wrote, and an open text or heading
+ * is written over no other text than the one it was made from (`writeOpen`).
  *
  * Publishing (S4, live): the Publish section drives publish / republish /
  * revoke through `sync/sharing-client.ts` (contract v0.3, slug-addressed
@@ -36,10 +39,12 @@ import { escapeText } from '../core/dom-utils';
 import {
   PAGE_SUBTYPE,
   isPageNarrative, listPages, pageIntentOf, blocksOf, blockSummary,
-  findUniquePageName, newBlockId, pageBlocksPatch, pagePubOf, pageContentSig,
+  findUniquePageName, newBlockId, pageBlocksPatch, pagePubOf, pageContentSig, editedSincePublish,
   pageThemeOf, PAGE_THEME_ACCENTS, PAGE_THEME_FONTS, type PageTheme,
   type PageBlock, type HeadingBlock, type ProseBlock, type ElementCardBlock, type PagePubState,
 } from '../core/sharing';
+import { saysSame } from '../core/page-text';
+import { sayQuietly } from '../ui/say-quietly';
 import { addPageContents } from './share-page-contents';
 import { renderBlockView, renderPayloadPage, populatedCardFields, setBuilderCharts } from './share-page-render';
 import { mountAgentMarkSlot } from './element-agent-mark';
@@ -58,7 +63,6 @@ import { pickElement } from '../ui/element-picker-modal';
 import type { Element } from '../core/types';
 import { ToastManager } from '../ui/toast-manager';
 import { showProblem } from '../ui/problem-fixes';
-import { diskChangeFor } from '../core/live-folder';
 import type { JSONContent } from '@tiptap/core';
 import type { ShareEditorHandle } from './share-editor';
 import { makeEditableTitle, type EditableTitleHandle } from './editable-title';
@@ -112,6 +116,25 @@ function pageInLine(page: Element | undefined, start = false): string {
   const own = page ? ownName(page) : '';
   return own ? `"${own}"` : nameOrUnnamed({ type: 'narrative' }, { start, word: 'page' });
 }
+
+/** Said over the text one had open, where somebody else changed it meanwhile: theirs stands before it. */
+export const BOTH_TEXTS = 'Somebody changed this text while you were writing. Both are here.';
+
+/**
+ * A text block or a heading while it is open. It may be written over a block that still says what this one was made
+ * from (`stands`: as it was opened, or as it was last written here), and over nothing else.
+ */
+interface OpenBlock {
+  pageId: string;
+  blockId: string;
+  stands: string[];
+  /** The blocks before it, where it goes back to if its own is gone. */
+  after: string[];
+}
+
+/** What a heading or a text block says. */
+const wordsOf = (b: PageBlock | undefined): string =>
+  (b?.kind === 'heading' ? `${b.level === 2 ? '##' : '#'} ${b.text}` : b?.kind === 'prose' ? b.markdown.trim() : '');
 
 /** What a world without a sharing client lacks beside its key: a seat secret, the World PIN, or (no world) either. */
 export function missingCredentialWords(worldId: string | null): string {
@@ -189,6 +212,8 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   const wid = () => getState().active?.worldId ?? null;
   const elOf = (id: string): Element | undefined => getState().data.elements.find(e => e.id === id);
   const resolveName = (id: string): string | null => elOf(id)?.name || null;
+  /** A page's blocks as this world reads them. */
+  const blocksHere = (page: Element): PageBlock[] => blocksOf(page, getState().data.elements);
 
   // The world's saved charts (.atlas/charts.json) — kept warm for chart blocks:
   // the builder freezes them live (setBuilderCharts) and publish/preview pass
@@ -222,10 +247,12 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
 
   /** Resolves true when the write landed — publish uses this to avoid toasting
    *  success over a failed mirror write. The chain itself never rejects.
-   *  `quiet`: the caller says what failed itself (one toast, not two). */
+   *  `quiet`: the caller says what failed itself (one toast, not two).
+   *  A patch may be made from the page as it stands in the file, inside its
+   *  lock; one that comes back null writes nothing. */
   function patchPage(
     id: string,
-    patch: Record<string, unknown>,
+    patch: Record<string, unknown> | ((now: Element) => Record<string, unknown> | null),
     store?: ReturnType<typeof getActiveStore>,
     opts: { quiet?: boolean } = {},
   ): Promise<boolean> {
@@ -239,7 +266,12 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       if (!folder) return false;
       if (store && getActiveStore() !== store) return false;
       try {
-        await folder.updateElement(id, patch as Partial<Element>);
+        if (typeof patch === 'function') {
+          let ran = false;
+          await folder.updateElementWith(id, now => { ran = true; return patch(now) as Partial<Element> | null; });
+          // Gone, or not to be written: the store's own refusal.
+          if (!ran) await folder.updateElement(id, {});
+        } else await folder.updateElement(id, patch as Partial<Element>);
         await refreshElementsAfterWrite(folder);
         requestPushIfLinked();
         return true;
@@ -255,10 +287,25 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     return step;
   }
 
-  /** Every blocks mutation funnels here — refs mirror + story stay in lockstep. */
-  function saveBlocks(pageId: string, next: readonly PageBlock[]): Promise<boolean> {
-    return patchPage(pageId, pageBlocksPatch(next, resolveName));
+  /**
+   * Every blocks mutation funnels here: a change of the blocks as the page in
+   * the file reads, so what somebody else wrote there since the screen was
+   * drawn is in what is saved. Null changes nothing.
+   */
+  function editBlocks(pageId: string, change: (blocks: PageBlock[]) => readonly PageBlock[] | null): Promise<boolean> {
+    return patchPage(pageId, now => {
+      const next = change(blocksHere(now));
+      return next && pageBlocksPatch(next, resolveName);
+    });
   }
+
+  /** One block changed, found by its id; gone meanwhile, nothing is. */
+  function editBlock<K extends PageBlock['kind']>(pageId: string, blockId: string, kind: K, change: Partial<Extract<PageBlock, { kind: K }>>): Promise<boolean> {
+    return editBlocks(pageId, blocks => (blocks.some(b => b.id === blockId && b.kind === kind)
+      ? blocks.map(b => (b.id === blockId ? { ...b, ...change } as PageBlock : b)) : null));
+  }
+
+  const addBlockToEnd = (pageId: string, block: PageBlock): Promise<boolean> => editBlocks(pageId, blocks => [...blocks, block]);
 
   /**
    * A page created this moment: its detail view opens with the title already
@@ -375,13 +422,18 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   let proseMountToken = 0;
   let pendingProseTimer: number | null = null;
   let pendingProseSnap: { markdown: string; json: JSONContent } | null = null;
-  let proseForBlockId: string | null = null;
+  /** The heading or text block that is open. */
+  let open: OpenBlock | null = null;
+  /** The block of mine that stands right after somebody else's text of it: the line is between the two. */
+  let bothAt: string | null = null;
   /**
    * The open text block's markdown as the EDITOR serialised it at mount, then
    * after each landed save: the leave-flush, now run
    * before every live-folder pass, writes only when the block really changed.
    */
   let proseBaseline: string | null = null;
+  /** Draw the open text block's editor from a block, its undo begun anew; the caret goes to `caret`, or null leaves the focus. */
+  let showProse: ((shown: ProseBlock, caret?: number | null) => void) | null = null;
 
   /** Debounce window matches inline field edits (registry pref, default 1s). */
   function getSaveDebounceMs(): number {
@@ -389,71 +441,93 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     return typeof ms === 'number' && ms >= 200 ? ms : 1000;
   }
 
-  function scheduleProseSave(pageId: string, snap: { markdown: string; json: JSONContent }): void {
+  function scheduleProseSave(snap: { markdown: string; json: JSONContent }): void {
     pendingProseSnap = snap;
     if (pendingProseTimer !== null) window.clearTimeout(pendingProseTimer);
     pendingProseTimer = window.setTimeout(() => {
       pendingProseTimer = null;
-      void flushProseSave(pageId);
+      void flushProseSave();
     }, getSaveDebounceMs());
   }
 
+  /**
+   * Write what is open over the block it was made from. Where somebody else changed that block meanwhile theirs stays,
+   * and what is open is a block of its own right after it, or where it stood when its own is gone: the editor goes on
+   * in it, and a line says that both are here.
+   */
+  async function writeOpen(at: OpenBlock, made: Pick<ProseBlock, 'kind' | 'markdown' | 'richtextJson'> | Pick<HeadingBlock, 'kind' | 'text' | 'level'>): Promise<boolean> {
+    const words = wordsOf({ id: '', ...made });
+    let both = false;
+    const saved = await editBlocks(at.pageId, blocks => {
+      const i = blocks.findIndex(b => b.id === at.blockId);
+      const now = wordsOf(blocks[i]);
+      if (i >= 0 && [...at.stands, words].some(text => saysSame(text, now))) blocks[i] = { ...made, id: at.blockId };
+      else {
+        if (!words) return null; // emptied: there is nothing of mine to keep beside theirs
+        both = true;
+        const was = at.blockId;
+        if (i >= 0) at.blockId = newBlockId();
+        const before = [...at.after].reverse().find(id => blocks.some(b => b.id === id));
+        blocks.splice((i >= 0 ? i : blocks.findIndex(b => b.id === before)) + 1, 0, { ...made, id: at.blockId });
+        bothAt = at.blockId;
+        if (open === at && editingBlockId === was) editingBlockId = at.blockId;
+      }
+      // Until it has landed, either may be what the file says.
+      at.stands.push(words);
+      return blocks;
+    });
+    if (saved) at.stands = at.stands.slice(Math.max(0, at.stands.indexOf(words)));
+    if (saved && both) {
+      if (mountedView === at.pageId && !disposed) sayQuietly(BOTH_TEXTS);
+      else toasts.info(BOTH_TEXTS);
+    }
+    return saved;
+  }
+
   /** Fold the pending prose snapshot into the block stack and save. */
-  async function flushProseSave(pageId: string): Promise<void> {
+  async function flushProseSave(): Promise<void> {
     if (pendingProseTimer !== null) {
       window.clearTimeout(pendingProseTimer);
       pendingProseTimer = null;
     }
     const snap = pendingProseSnap;
     pendingProseSnap = null;
-    const blockId = proseForBlockId;
-    if (!snap || !blockId) return;
-    const page = elOf(pageId);
-    if (!page) return;
-    const blocks = blocksOf(page).map(b =>
-      b.id === blockId && b.kind === 'prose'
-        ? { ...b, markdown: snap.markdown, richtextJson: snap.json }
-        : b,
-    );
-    const saved = await saveBlocks(pageId, blocks);
-    if (saved && proseForBlockId === blockId) proseBaseline = snap.markdown;
+    const at = open;
+    if (!snap || !at) return;
+    const saved = await writeOpen(at, { kind: 'prose', markdown: snap.markdown, richtextJson: snap.json });
+    if (saved && open === at) proseBaseline = snap.markdown;
+  }
+
+  /** What the open text says and no save has put in the page yet, made the pending snapshot; false when there is nothing. */
+  function captureProse(): boolean {
+    if (!proseMount) return false;
+    const markdown = proseMount.getMarkdown();
+    if (!pendingProseSnap && markdown === proseBaseline) return false;
+    pendingProseSnap = { markdown, json: proseMount.getJson() };
+    return true;
   }
 
   /**
    * Read an open heading editor's input (it lives in the DOM) and fold it
    * into the block stack. Returns the save promise, or null when no heading
-   * edit is open. No teardown — callers decide.
+   * edit is open or it says what it said. No teardown — callers decide.
    */
-  function captureHeadingEdit(pageId: string, opts: { onlyIfChanged?: boolean } = {}): Promise<unknown> | null {
-    if (!editingBlockId) return null;
+  function captureHeadingEdit(): Promise<unknown> | null {
+    const at = open;
     const headingInput = blocksHost?.querySelector<HTMLInputElement>('.atlas-share-heading-input');
-    if (!headingInput) return null;
-    const blockId = editingBlockId;
-    const level = headingInput.dataset.level === '2' ? 2 : 1;
-    const text = headingInput.value.trim();
-    const page = elOf(pageId);
-    if (!page) return null;
-    if (opts.onlyIfChanged) {
-      const current = blocksOf(page).find(b => b.id === blockId);
-      if (current && current.kind === 'heading' && current.text === (text || 'Heading') && current.level === level) return null;
-    }
-    const blocks = blocksOf(page).map(b =>
-      b.id === blockId && b.kind === 'heading' ? { ...b, text: text || 'Heading', level: level as 1 | 2 } : b,
-    );
-    return saveBlocks(pageId, blocks);
+    if (!at || !headingInput) return null;
+    const made = { kind: 'heading' as const, text: headingInput.value.trim() || 'Heading', level: headingInput.dataset.level === '2' ? 2 as const : 1 as const };
+    if (saysSame(wordsOf({ id: '', ...made }), at.stands[at.stands.length - 1])) return null;
+    return writeOpen(at, made);
   }
 
   /** Commit whatever's open (prose flush / heading input), then close the editor. */
-  async function commitOpenEdit(pageId: string): Promise<void> {
+  async function commitOpenEdit(): Promise<void> {
     if (!editingBlockId) return;
-    const headingSave = captureHeadingEdit(pageId);
-    if (headingSave) await headingSave;
-    if (proseMount && proseForBlockId) {
-      // Capture the freshest content even if no transaction fired since the
-      // last debounce reset.
-      pendingProseSnap = { markdown: proseMount.getMarkdown(), json: proseMount.getJson() };
-      await flushProseSave(pageId);
-    }
+    await captureHeadingEdit();
+    // The freshest content, even if no transaction fired since the last
+    // debounce reset; a block nobody typed in is not written.
+    if (captureProse()) await flushProseSave();
     teardownEditSession();
   }
 
@@ -465,8 +539,9 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     pendingProseSnap = null;
     proseMount?.destroy();
     proseMount = null;
-    proseForBlockId = null;
+    open = null;
     proseBaseline = null;
+    showProse = null;
     editingBlockId = null;
     proseMountToken++;
   }
@@ -474,18 +549,14 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   /**
    * Flush an open edit (prose OR heading), then tear down. For paths that
    * leave the detail view without an explicit commit (direct URL change, room
-   * unmount). `flushProseSave` / `captureHeadingEdit` read their inputs before
-   * the first await, so the in-flight write completes correctly even though
+   * unmount). `flushProseSave` / `captureHeadingEdit` read their inputs and
+   * hold the open block (`OpenBlock`) before the first await, so the in-flight write completes correctly even though
    * teardown follows synchronously.
    */
   function flushAndTeardown(pageId: string | null): void {
     if (pageId && pageId !== 'list') {
-      if (proseMount && proseForBlockId) {
-        pendingProseSnap = { markdown: proseMount.getMarkdown(), json: proseMount.getJson() };
-        void flushProseSave(pageId);
-      } else {
-        void captureHeadingEdit(pageId); // null when no heading edit is open
-      }
+      if (captureProse()) void flushProseSave();
+      else void captureHeadingEdit(); // null when no heading edit is open
     }
     teardownEditSession();
   }
@@ -494,42 +565,26 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     // Flush an in-flight edit (prose or heading) on tab close/reload — same
     // idiom as the knowledge room. The mountedView IS the pageId in detail view.
     if (!mountedView || mountedView === 'list') return;
-    if (proseMount && proseForBlockId) {
-      // Only what changed: an open, untouched block
-      // used to rewrite the page on every flush.
-      const markdown = proseMount.getMarkdown();
-      if (!pendingProseSnap && markdown === proseBaseline) return;
-      if (!pendingProseSnap) pendingProseSnap = { markdown, json: proseMount.getJson() };
-      return flushProseSave(mountedView);
-    }
-    return captureHeadingEdit(mountedView, { onlyIfChanged: true }) ?? undefined; // best-effort, same as prose
+    // Only what changed: an open, untouched block
+    // used to rewrite the page on every flush.
+    if (proseMount) return captureProse() ? flushProseSave() : undefined;
+    return captureHeadingEdit() ?? undefined; // best-effort, same as prose
   };
   window.addEventListener('pagehide', onPageHide);
   // Same flush before a world switch empties the page this save needs.
   const unLeaveWorld = onLeaveWorld(onPageHide);
 
-  // THE LIVE FOLDER: an element swap already rebuilds the open page's
-  // blocks from the new body, except under an open block (refreshDetailData's
-  // editingBlockId guard). That one case says so: closing the block saves the
-  // page's blocks as this room holds them.
-  function onDiskChanges(ev: Event): void {
-    const pageId = mountedView && mountedView !== 'list' ? mountedView : null;
-    if (!pageId || !editingBlockId || !diskChangeFor(ev, pageId)) return;
-    toasts.info('This page also changed on disk. The block you are editing keeps your version.');
-  }
-  document.addEventListener('atlas:disk-changes', onDiskChanges);
-
   // ---- structural block ops -----------------------------------------------------
 
   async function addBlock(pageId: string, kind: 'heading' | 'prose'): Promise<void> {
-    await commitOpenEdit(pageId);
+    bothAt = null;
+    await commitOpenEdit();
     const page = elOf(pageId);
     if (!page) return;
     const block: PageBlock = kind === 'heading'
       ? { id: newBlockId(), kind: 'heading', text: 'Heading', level: 1 }
       : { id: newBlockId(), kind: 'prose', markdown: '', richtextJson: null };
-    const blocks = [...blocksOf(page), block];
-    await saveBlocks(pageId, blocks);
+    await addBlockToEnd(pageId, block);
     // Open the new block for editing right away — add-then-type flow.
     editingBlockId = block.id;
     renderBlocks(pageId);
@@ -537,7 +592,8 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
 
   /** "+ element card": pick the element first, then add + open for configuring. */
   async function addElementCard(pageId: string): Promise<void> {
-    await commitOpenEdit(pageId);
+    bothAt = null;
+    await commitOpenEdit();
     // A page can't card itself — exclude it from the pick.
     const picked = await pickElement({ title: 'Add an element', excludeIds: [pageId] });
     if (!picked) return;
@@ -549,7 +605,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     const block: PageBlock = {
       id: newBlockId(), kind: 'element-card', elementId: picked.id, variant: 'full', fields: ['description'],
     };
-    await saveBlocks(pageId, [...blocksOf(page), block]);
+    await addBlockToEnd(pageId, block);
     editingBlockId = block.id;
     renderBlocks(pageId);
   }
@@ -560,7 +616,8 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
    * bridge), then add + open for review.
    */
   async function addCircleBlock(pageId: string): Promise<void> {
-    await commitOpenEdit(pageId);
+    bothAt = null;
+    await commitOpenEdit();
     const picked = await pickElement({
       restrictToType: 'collective',
       title: 'Whose knowledge? (a circle)',
@@ -569,7 +626,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     const page = elOf(pageId);
     if (!page) return;
     const block: PageBlock = { id: newBlockId(), kind: 'circle', knowerId: picked.id };
-    await saveBlocks(pageId, [...blocksOf(page), block]);
+    await addBlockToEnd(pageId, block);
     editingBlockId = block.id;
     renderBlocks(pageId);
   }
@@ -579,7 +636,8 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
    * (include-list — pins placed later never auto-join a published page).
    */
   async function addMapBlock(pageId: string): Promise<void> {
-    await commitOpenEdit(pageId);
+    bothAt = null;
+    await commitOpenEdit();
     const picked = await pickElement({ restrictToType: 'map', title: 'Which map?' });
     if (!picked) return;
     const page = elOf(pageId);
@@ -595,27 +653,29 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       .map(e => (e as Record<string, unknown>).zone_id)
       .filter((z): z is string => typeof z === 'string' && z.length > 0))];
     const block: PageBlock = { id: newBlockId(), kind: 'map', mapId: picked.id, pinIds: allPins, zoneIds: allZones };
-    await saveBlocks(pageId, [...blocksOf(page), block]);
+    await addBlockToEnd(pageId, block);
     editingBlockId = block.id;
     renderBlocks(pageId);
   }
 
   /** "+ collection": pick the first member, then add + open for growing. */
   async function addCollectionBlock(pageId: string): Promise<void> {
-    await commitOpenEdit(pageId);
+    bothAt = null;
+    await commitOpenEdit();
     const picked = await pickElement({ title: 'Start a collection with…', excludeIds: [pageId] });
     if (!picked) return;
     const page = elOf(pageId);
     if (!page) return;
     const block: PageBlock = { id: newBlockId(), kind: 'collection', elementIds: [picked.id] };
-    await saveBlocks(pageId, [...blocksOf(page), block]);
+    await addBlockToEnd(pageId, block);
     editingBlockId = block.id;
     renderBlocks(pageId);
   }
 
   /** "+ chart": add a saved chart as a block (pick which one in the editor). */
   async function addChartBlock(pageId: string): Promise<void> {
-    await commitOpenEdit(pageId);
+    bothAt = null;
+    await commitOpenEdit();
     if (pageCharts.length === 0) {
       toasts.show('Save a chart in the Charts room first, then add it here.', 'info');
       return;
@@ -623,38 +683,38 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     const page = elOf(pageId);
     if (!page) return;
     const block: PageBlock = { id: newBlockId(), kind: 'chart', chartId: pageCharts[0].id };
-    await saveBlocks(pageId, [...blocksOf(page), block]);
+    await addBlockToEnd(pageId, block);
     editingBlockId = block.id;
     renderBlocks(pageId);
   }
 
   async function moveBlock(pageId: string, blockId: string, dir: -1 | 1): Promise<void> {
-    await commitOpenEdit(pageId);
-    const page = elOf(pageId);
-    if (!page) return;
-    const blocks = blocksOf(page);
-    const i = blocks.findIndex(b => b.id === blockId);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= blocks.length) return;
-    const next = blocks.slice();
-    [next[i], next[j]] = [next[j], next[i]];
-    await saveBlocks(pageId, next);
+    bothAt = null;
+    await commitOpenEdit();
+    await editBlocks(pageId, blocks => {
+      const i = blocks.findIndex(b => b.id === blockId);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= blocks.length) return null;
+      [blocks[i], blocks[j]] = [blocks[j], blocks[i]];
+      return blocks;
+    });
     renderBlocks(pageId);
   }
 
   async function deleteBlock(pageId: string, blockId: string): Promise<void> {
-    await commitOpenEdit(pageId);
+    bothAt = null;
+    await commitOpenEdit();
     const page = elOf(pageId);
     if (!page) return;
-    const blocks = blocksOf(page);
-    const block = blocks.find(b => b.id === blockId);
+    const block = blocksHere(page).find(b => b.id === blockId);
     if (!block) return;
     // Prose with real content gets a confirm — saves are immediate, so there
     // is no undo. Headings/empty prose delete silently (trivially re-added).
     if (block.kind === 'prose' && block.markdown.trim().length > 0) {
       if (!window.confirm('Delete this text block? Its content is not recoverable.')) return;
     }
-    await saveBlocks(pageId, blocks.filter(b => b.id !== blockId));
+    // One that says something else by now is another text than the one that was to go.
+    await editBlocks(pageId, blocks => blocks.filter(b => b.id !== blockId || !saysSame(wordsOf(b), wordsOf(block))));
     renderBlocks(pageId);
   }
 
@@ -696,6 +756,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'atlas-share-heading-level' + (Number(input.dataset.level) === lvl ? ' is-active' : '');
+      btn.dataset.level = String(lvl);
       btn.textContent = `H${lvl}`;
       btn.title = lvl === 1 ? 'Section heading' : 'Subsection heading';
       // mousedown + preventDefault so clicking the toggle doesn't blur-commit
@@ -757,18 +818,26 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     void import('./share-editor').then(mod => {
       if (token !== proseMountToken || !root.contains(host)) return; // view moved on
       host.innerHTML = '';
-      proseForBlockId = block.id;
-      proseMount = mod.mountShareEditor({
-        host,
-        roomRoot: root,
-        initialJson: (block.richtextJson && typeof block.richtextJson === 'object')
-          ? block.richtextJson as JSONContent : null,
-        initialMarkdown: block.markdown,
-        toasts,
-        onSnapshot: (snap) => scheduleProseSave(pageId, snap),
-      });
-      proseBaseline = proseMount.getMarkdown();
-      proseMount.focus();
+      showProse = (shown, caret) => {
+        proseMount?.destroy();
+        host.innerHTML = '';
+        proseMount = mod.mountShareEditor({
+          host,
+          roomRoot: root,
+          initialJson: (shown.richtextJson && typeof shown.richtextJson === 'object')
+            ? shown.richtextJson as JSONContent : null,
+          initialMarkdown: shown.markdown,
+          toasts,
+          onSnapshot: scheduleProseSave,
+        });
+        proseBaseline = proseMount.getMarkdown();
+        if (caret !== null) proseMount.focus(caret);
+      };
+      // The block as it stands now: it may have changed while the editor was on its way.
+      const page = elOf(pageId);
+      const now = page && blocksHere(page).find((b): b is ProseBlock => b.id === block.id && b.kind === 'prose');
+      if (now && open) open.stands = [wordsOf(now)];
+      showProse(now ?? block);
     }).catch(err => {
       console.error('[share-room] editor chunk failed to load', err);
       host.innerHTML = '';
@@ -788,7 +857,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   }
 
   async function commitThenRender(pageId: string): Promise<void> {
-    await commitOpenEdit(pageId);
+    await commitOpenEdit();
     renderBlocks(pageId);
   }
 
@@ -798,12 +867,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     blockId: string,
     change: Partial<Pick<ElementCardBlock, 'elementId' | 'variant' | 'fields' | 'showImage'>>,
   ): Promise<void> {
-    const page = elOf(pageId);
-    if (!page) return;
-    const blocks = blocksOf(page).map(b =>
-      b.id === blockId && b.kind === 'element-card' ? { ...b, ...change } : b,
-    );
-    await saveBlocks(pageId, blocks);
+    await editBlock(pageId, blockId, 'element-card', change);
     renderBlocks(pageId);
   }
 
@@ -946,12 +1010,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       void (async () => {
         const picked = await pickElement({ restrictToType: 'collective', title: 'Whose knowledge? (a circle)' });
         if (!picked) return;
-        const page = elOf(pageId);
-        if (!page) return;
-        const blocks = blocksOf(page).map(b =>
-          b.id === block.id && b.kind === 'circle' ? { ...b, knowerId: picked.id } : b,
-        );
-        await saveBlocks(pageId, blocks);
+        await editBlock(pageId, block.id, 'circle', { knowerId: picked.id });
         renderBlocks(pageId);
       })();
     });
@@ -976,19 +1035,17 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     return wrap;
   }
 
-  /** Drag-reorder: move blockId to sit at targetIndex (after removal). */
-  async function moveBlockTo(pageId: string, blockId: string, targetIndex: number): Promise<void> {
-    const page = elOf(pageId);
-    if (!page) return;
-    const blocks = blocksOf(page);
-    const from = blocks.findIndex(b => b.id === blockId);
-    if (from < 0) return;
-    const next = blocks.slice();
-    const [moved] = next.splice(from, 1);
-    const to = Math.max(0, Math.min(targetIndex > from ? targetIndex - 1 : targetIndex, next.length));
-    if (to === from) { renderBlocks(pageId); return; }
-    next.splice(to, 0, moved);
-    await saveBlocks(pageId, next);
+  /** Drag-reorder: move blockId to sit right before or after another block. */
+  async function moveBlockTo(pageId: string, blockId: string, targetId: string, below: boolean): Promise<void> {
+    await editBlocks(pageId, blocks => {
+      const from = blocks.findIndex(b => b.id === blockId);
+      if (from < 0) return null;
+      const [moved] = blocks.splice(from, 1);
+      const target = blocks.findIndex(b => b.id === targetId);
+      if (target < 0 || target + (below ? 1 : 0) === from) return null;
+      blocks.splice(target + (below ? 1 : 0), 0, moved);
+      return blocks;
+    });
     renderBlocks(pageId);
   }
 
@@ -1015,16 +1072,11 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       void (async () => {
         const picked = await pickElement({ restrictToType: 'map', title: 'Which map?' });
         if (!picked) return;
-        const page = elOf(pageId);
-        if (!page) return;
         // Re-picking resets the include-list to the new map's full pin set.
         const allPins = getState().data.elements
           .filter(e => e.type === 'pin' && (e as Record<string, unknown>).map_id === picked.id)
           .map(e => e.id);
-        const blocks = blocksOf(page).map(b =>
-          b.id === block.id && b.kind === 'map' ? { ...b, mapId: picked.id, pinIds: allPins } : b,
-        );
-        await saveBlocks(pageId, blocks);
+        await editBlock(pageId, block.id, 'map', { mapId: picked.id, pinIds: allPins });
         renderBlocks(pageId);
       })();
     });
@@ -1032,12 +1084,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     wrap.appendChild(bindRow);
 
     const patchMapBlock = async (change: Partial<Extract<PageBlock, { kind: 'map' }>>): Promise<void> => {
-      const page = elOf(pageId);
-      if (!page) return;
-      const blocks = blocksOf(page).map(b =>
-        b.id === block.id && b.kind === 'map' ? { ...b, ...change } : b,
-      );
-      await saveBlocks(pageId, blocks);
+      await editBlock(pageId, block.id, 'map', change);
       renderBlocks(pageId);
     };
 
@@ -1212,12 +1259,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     wrap.className = 'atlas-share-block-editing atlas-share-chart-edit';
 
     const setChart = async (chartId: string): Promise<void> => {
-      const page = elOf(pageId);
-      if (!page) return;
-      const blocks = blocksOf(page).map(b =>
-        b.id === block.id && b.kind === 'chart' ? { ...b, chartId } : b,
-      );
-      await saveBlocks(pageId, blocks);
+      await editBlock(pageId, block.id, 'chart', { chartId });
       renderBlocks(pageId);
     };
 
@@ -1274,12 +1316,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     wrap.appendChild(preview);
 
     const saveMembers = async (next: string[]): Promise<void> => {
-      const page = elOf(pageId);
-      if (!page) return;
-      const blocks = blocksOf(page).map(b =>
-        b.id === block.id && b.kind === 'collection' ? { ...b, elementIds: next } : b,
-      );
-      await saveBlocks(pageId, blocks);
+      await editBlock(pageId, block.id, 'collection', { elementIds: next });
       renderBlocks(pageId);
     };
 
@@ -1356,9 +1393,10 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     blockId: string,
     focus: 'none' | 'editor' | ((editor: HTMLElement) => HTMLElement | null | undefined),
   ): Promise<void> {
-    await commitOpenEdit(pageId);
+    bothAt = null;
+    await commitOpenEdit();
     const page = elOf(pageId);
-    const block = page ? blocksOf(page).find(b => b.id === blockId) : undefined;
+    const block = page ? blocksHere(page).find(b => b.id === blockId) : undefined;
     if (!block) { renderBlocks(pageId); return; } // gone meanwhile: nothing to open
     editingBlockId = block.id;
     renderBlocks(pageId);
@@ -1375,13 +1413,44 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     (focus(editor) ?? editor.querySelector<HTMLElement>('.atlas-share-block-done'))?.focus({ preventScroll: true });
   }
 
-  /** Rebuild the block stack UI (display + at most one inline editor). */
-  function renderBlocks(pageId: string): void {
+  /** What stood round the open editor when it was last drawn (`renderRound`). */
+  let roundSig = '';
+  const roundOf = (blocks: readonly PageBlock[]): string => JSON.stringify([editingBlockId, bothAt, blocks.map(b => (b.id === editingBlockId ? b.id : b))]);
+
+  /**
+   * The blocks round an open editor, brought up to date with what somebody else changed: the editor's own row is never
+   * touched, so the caret and what is typed stay, and neither do the lines on the screen move.
+   */
+  function renderRound(pageId: string): void {
+    const kept = blocksHost?.querySelector<HTMLElement>(':scope > .atlas-share-block.is-editing');
+    const page = elOf(pageId);
+    if (!kept || !page) return;
+    const blocks = blocksHere(page);
+    if (roundOf(blocks) === roundSig) return;
+    const top = kept.getBoundingClientRect().top;
+    renderBlocks(pageId, kept);
+    root.scrollTop += kept.getBoundingClientRect().top - top;
+  }
+
+  /** Rebuild the block stack UI (display + at most one inline editor); `kept`: round the open editor's row. */
+  function renderBlocks(pageId: string, kept?: HTMLElement): void {
     if (!blocksHost) return;
     const page = elOf(pageId);
     if (!page) return;
-    const blocks = blocksOf(page);
-    blocksHost.innerHTML = '';
+    const blocks = blocksHere(page);
+    roundSig = roundOf(blocks);
+    const before = (i: number): string[] => blocks.slice(0, i).map(b => b.id);
+    const at = blocks.findIndex(b => b.id === editingBlockId);
+    let below = false;
+    const host = { appendChild: (node: HTMLElement): void => { if (kept && !below) kept.before(node); else blocksHost!.appendChild(node); } };
+    if (kept) {
+      for (const node of [...blocksHost.children]) if (node !== kept) node.remove();
+      kept.dataset.blockId = editingBlockId ?? '';
+      if (at >= 0) kept.dataset.blockIndex = String(at);
+    } else blocksHost.innerHTML = '';
+    if (at >= 0 && open) open.after = before(at);
+    // Its block is gone from the page: the row stays where it stood until it is closed or written.
+    const stood = kept && at < 0 ? Math.max(-1, ...(open?.after ?? []).map(id => blocks.findIndex(b => b.id === id))) + 1 : -1;
 
     if (blocks.length === 0 && !editingBlockId) {
       const empty = document.createElement('p');
@@ -1391,6 +1460,14 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     }
 
     blocks.forEach((block, i) => {
+      if (block.id === bothAt) {
+        const line = document.createElement('p');
+        line.className = 'atlas-share-both-texts';
+        line.textContent = BOTH_TEXTS;
+        host.appendChild(line);
+      }
+      if (i === stood) below = true;
+      if (kept && i === at) { below = true; return; }
       const row = document.createElement('div');
       row.className = 'atlas-share-block' + (editingBlockId === block.id ? ' is-editing' : '');
       row.dataset.blockId = block.id;
@@ -1404,7 +1481,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
         row.draggable = true;
         row.addEventListener('dragstart', (e) => {
           // Any open editor commits first; the drag carries the block id.
-          void commitOpenEdit(pageId);
+          void commitOpenEdit();
           e.dataTransfer?.setData('text/atlas-block', block.id);
           if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
           row.classList.add('is-dragging');
@@ -1433,11 +1510,14 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
           const below = e.clientY > rect.top + rect.height / 2;
           row.classList.remove('is-drop-above', 'is-drop-below');
           if (draggedId === block.id) return;
-          void moveBlockTo(pageId, draggedId, below ? i + 1 : i);
+          void moveBlockTo(pageId, draggedId, block.id, below);
         });
       }
 
       if (editingBlockId === block.id) {
+        if (block.kind === 'heading' || block.kind === 'prose') {
+          open = { pageId, blockId: block.id, stands: [wordsOf(block)], after: before(i) };
+        }
         if (block.kind === 'heading') row.appendChild(renderHeadingEditor(pageId, block));
         else if (block.kind === 'prose') row.appendChild(renderProseEditor(pageId, block));
         else if (block.kind === 'circle') row.appendChild(renderCircleEditor(pageId, block));
@@ -1481,8 +1561,9 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
         controls.appendChild(controlBtn('delete', 'Delete block', () => { void deleteBlock(pageId, block.id); }));
         row.appendChild(controls);
       }
-      blocksHost!.appendChild(row);
+      host.appendChild(row);
     });
+    below = true;
 
     // Add-block menu.
     const addRow = document.createElement('div');
@@ -1600,7 +1681,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   async function publishPage(pageId: string, slug: string): Promise<void> {
     const client = sharingClientForActiveWorld();
     if (!client || viewOnly) return; // it writes the mirror back (conv. 149)
-    await commitOpenEdit(pageId);
+    await commitOpenEdit();
     // A just-blurred name/intent patch is still queued in the write chain
     // (blur fires on the publish click's mousedown) — let it land before
     // reading the page, or the payload ships the stale title.
@@ -1620,7 +1701,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       const mirrored = await patchPage(pageId, {
         atlas_page_pub: {
           id: res.id, slug: res.slug, published_at: stamp, updated_at: stamp, revoked: false,
-          content_sig: pageContentSig(page),
+          content_sig: pageContentSig(page, getState().data.elements),
         },
       }, undefined, { quiet: true });
       if (mirrored) {
@@ -1641,7 +1722,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   async function republishPage(pageId: string): Promise<void> {
     const client = sharingClientForActiveWorld();
     if (!client || viewOnly) return; // it writes the mirror back (conv. 149)
-    await commitOpenEdit(pageId);
+    await commitOpenEdit();
     await writeChain; // same stale-title guard as publishPage
     const page = elOf(pageId);
     const pub = page ? pagePubOf(page) : null;
@@ -1660,7 +1741,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
         atlas_page_pub: {
           ...pub,
           updated_at: row?.updated_at ?? new Date().toISOString(),
-          content_sig: pageContentSig(page),
+          content_sig: pageContentSig(page, getState().data.elements),
         },
       }, undefined, { quiet: true });
       if (mirrored) {
@@ -2103,7 +2184,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       // B1 (2026-07-03): content-signature drift = the public copy is behind.
       // A pre-B1 mirror has no sig and shows nothing — the next republish
       // stamps one.
-      if (pub.content_sig && pageContentSig(page) !== pub.content_sig) {
+      if (editedSincePublish(page, pub, getState().data.elements)) {
         const stale = document.createElement('p');
         stale.className = 'atlas-share-section-hint atlas-share-publish-stale';
         const dot = document.createElement('span');
@@ -2362,13 +2443,13 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     const list = document.createElement('div');
     list.className = 'atlas-share-list';
     for (const page of pages) {
-      const blocks = blocksOf(page);
+      const blocks = blocksHere(page);
       const pub = pagePubOf(page);
       // Edited-since-publish, ON THE LIST: the signal was computed and
       // shown only after opening the page — the list is where you scan for it.
       // Same sig comparison as the editor banner; string-concatenated because
       // pubBadge is an HTML string (escapeText, never appendChild here).
-      const stale = pub && !pub.revoked && pub.content_sig && pageContentSig(page) !== pub.content_sig
+      const stale = pub && editedSincePublish(page, pub, getState().data.elements)
         ? `<span class="atlas-share-row-stale" title="Edited since last publish">edited</span>`
         : '';
       const pubBadge = pub && !pub.revoked
@@ -2413,7 +2494,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     header.className = 'atlas-middle-header atlas-share-detail-header';
     // D1 drill-in: the clickable room-name prefix IS the back affordance.
     header.appendChild(makeDrillInPrefix('Pages', () => {
-      void commitOpenEdit(pageId).then(() => navigate(shareHash(worldId)));
+      void commitOpenEdit().then(() => navigate(shareHash(worldId)));
     }));
 
     const picon = document.createElement('span');
@@ -2459,7 +2540,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       : `<span class="material-symbols-outlined">visibility</span> <span class="atlas-share-action-word">Preview</span>`;
     previewBtn.addEventListener('click', () => {
       void (async () => {
-        await commitOpenEdit(pageId);
+        await commitOpenEdit();
         previewMode = !previewMode;
         buildDetail(pageId);
       })();
@@ -2475,7 +2556,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     fullPreview.innerHTML = `<span class="material-symbols-outlined">open_in_new</span> <span class="atlas-share-action-word">Full page</span>`;
     fullPreview.addEventListener('click', () => {
       void (async () => {
-        await commitOpenEdit(pageId);
+        await commitOpenEdit();
         await writeChain; // pending edits land before the snapshot
         const current = elOf(pageId);
         if (current) {
@@ -2494,7 +2575,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     copyPayload.innerHTML = `<span class="material-symbols-outlined">data_object</span> <span class="atlas-share-action-word">Copy JSON</span>`;
     copyPayload.addEventListener('click', () => {
       void (async () => {
-        await commitOpenEdit(pageId);
+        await commitOpenEdit();
         await writeChain; // pending name/intent patches land before the snapshot
         const current = elOf(pageId);
         if (!current) return;
@@ -2528,7 +2609,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     publishBtn.innerHTML = `<span class="material-symbols-outlined">public</span> <span class="atlas-share-action-word">${pubNow && !pubNow.revoked ? 'Published' : 'Publish'}</span>`;
     publishBtn.addEventListener('click', () => {
       void (async () => {
-        await commitOpenEdit(pageId);
+        await commitOpenEdit();
         if (previewMode) previewMode = false;
         metaExpanded = true;
         buildDetail(pageId);
@@ -2652,10 +2733,32 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   }
 
   /**
+   * The open heading or text says something else in the page by now. With nothing typed since, it is shown; otherwise
+   * the next save meets it (`writeOpen`). A word being composed, a menu or a picker is left alone.
+   */
+  function showWhatCame(page: Element): void {
+    const at = open;
+    const now = at && blocksHere(page).find(b => b.id === at.blockId);
+    if (!at || !now || at.stands.some(text => saysSame(text, wordsOf(now)))) return;
+    if (now.kind === 'heading') {
+      const input = blocksHost?.querySelector<HTMLInputElement>('.atlas-share-heading-input');
+      const was = at.stands[at.stands.length - 1];
+      if (!input || !saysSame(wordsOf({ id: '', kind: 'heading', text: input.value.trim() || 'Heading', level: input.dataset.level === '2' ? 2 : 1 }), was)) return;
+      input.value = now.text;
+      if (input.dataset.level !== String(now.level)) byData(blocksHost, '.atlas-share-heading-level', 'level', String(now.level))?.click();
+    } else if (now.kind === 'prose') {
+      if (!proseMount || !showProse || pendingProseSnap || proseMount.getMarkdown() !== proseBaseline || proseMount.busy()) return;
+      showProse(now, proseMount.caret());
+    } else return;
+    at.stands = [wordsOf(now)];
+  }
+
+  /**
    * Same-view tick (detail): sync title; refresh chips inside a live prose
-   * editor; re-render the block stack only when NOT editing and the stored
-   * blocks actually changed (a pull, another device, an id-swap rewrite).
-   * Never clobber an open editor — serialized writes mean our save lands last.
+   * editor; re-render the block stack, round an open editor only where the
+   * blocks changed (a pull, another device, somebody else's paragraph).
+   * Never clobber an open editor: what is typed in it is written over no
+   * other text than its own (`writeOpen`).
    */
   function refreshDetailData(pageId: string): void {
     const page = elOf(pageId);
@@ -2672,7 +2775,9 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
 
     if (previewMode) return; // static reader view — rebuilt on toggle, not per tick
     if (editingBlockId) {
+      showWhatCame(page);
       proseMount?.refresh(getState().data.elements);
+      renderRound(pageId);
       return;
     }
     // Blocks render FROM world elements (map pins, card fields, circle
@@ -2740,7 +2845,6 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     disposed = true;
     flushAndTeardown(mountedView);
     window.removeEventListener('pagehide', onPageHide);
-    document.removeEventListener('atlas:disk-changes', onDiskChanges);
     unLeaveWorld();
     window.removeEventListener('atlas:charts-changed', onChartsChanged);
     unsubState();

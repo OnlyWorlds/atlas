@@ -50,7 +50,12 @@ export interface ShareEditorHandle {
   refresh(elements: Element[]): void;
   getMarkdown(): string;
   getJson(): JSONContent;
-  focus(): void;
+  /** The caret at the start, or at a place in the text (`caret`) as near as it has one. */
+  focus(at?: number): void;
+  /** Where the caret is, null while the focus is elsewhere. */
+  caret(): number | null;
+  /** Something is held that another text would take: a word being composed, a menu, a picker or a dialog. */
+  busy(): boolean;
   destroy(): void;
 }
 
@@ -256,7 +261,16 @@ export function mountShareEditor(opts: ShareEditorOptions): ShareEditorHandle {
     },
     getMarkdown: () => editorHandle.getMarkdown(),
     getJson: () => editorHandle.getJson(),
-    focus: () => editorHandle.editor.commands.focus(),
+    focus: (at) => {
+      const { editor } = editorHandle;
+      if (at === undefined) { editor.commands.focus(); return; }
+      editor.commands.setTextSelection(Math.min(at, editor.state.doc.content.size - 1));
+      // At once, not a frame later as the editor's own command does: a key pressed between would be the page's.
+      editor.view.focus();
+    },
+    caret: () => (editorHandle.editor.view.hasFocus() ? editorHandle.editor.state.selection.from : null),
+    busy: () => editorHandle.editor.view.composing
+      || document.querySelector('.atlas-mention-popover, .atlas-prose-context-menu, .atlas-modal-overlay') !== null,
     destroy: () => {
       roomRoot.removeEventListener('contextmenu', onContextMenu);
       dismissMenu();

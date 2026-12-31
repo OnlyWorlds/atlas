@@ -13080,6 +13080,16 @@ td.atlas-writing-setup-promote-count {
   cursor: pointer;
 }
 
+/* Between somebody else's text and the one that was open while they changed it. */
+.atlas-share-both-texts {
+  margin: 0 10px;
+  padding-left: 10px;
+  border-left: 2px solid var(--atlas-accent);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--atlas-text);
+}
+
 .atlas-share-block-heading {
   margin: 0;
   color: var(--atlas-text);
