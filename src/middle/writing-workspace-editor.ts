@@ -1,9 +1,9 @@
 /**
  * Writing workspace editor — TipTap wrapper isolated from layout concerns.
  *
- * Mounts a TipTap editor with StarterKit + Markdown + Mention (Phase E adds
+ * Mounts a TipTap editor with StarterKit + Mention (Phase E adds
  * the @ picker). Owns the markdown round-trip:
- *   - Load: parse markdown (or read existing TipTap JSON when available)
+ *   - Load: read the story (`story-reader.ts`), or existing TipTap JSON when available
  *   - Save: serialize to markdown + emit JSON snapshot
  *
  * The workspace module orchestrates persistence (write to Narrative element);
@@ -12,12 +12,11 @@
 
 import { Editor, Extension } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { Markdown } from '@tiptap/markdown';
 import { renderMentionSuggestion, type MentionSuggestionItem } from './writing-workspace-mention';
 import { ElementChip } from './writing-workspace-element-chip';
 import { serializeDocToMarkdown } from './writing-workspace-markdown';
 import { countWords } from './writing-word-count';
-import { convertLinkMarksToChips } from './writing-workspace-load';
+import { readStory } from './story-reader';
 import { storyOutranksSidecar } from './story-sidecar';
 import {
   createSearchPlugin,
@@ -228,21 +227,20 @@ export interface AutolinkSeed {
  * Build a configured TipTap instance for the writing workspace.
  *
  * Initial content rule: prefer `initialJson` (high-fidelity richtext from
- * atlas_richtext_json); fall back to parsing `initialMarkdown` via the
- * Markdown extension's parser; empty doc if neither is present.
+ * atlas_richtext_json); fall back to `initialMarkdown` read by `readStory`;
+ * empty doc if neither is present.
  */
 export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEditorHandle {
   const { target, initialJson, initialMarkdown, onUpdate, mentionItems, onChipHover, onChipUnhover, onChipClick, onMentionInserted } = opts;
 
-  // Pick initial content: JSON wins if non-empty, else parse markdown via
-  // @tiptap/markdown then convert ow:// link marks to chip nodes, else empty.
+  // Pick initial content: JSON wins if non-empty, else the story as `readStory` reads it, else empty.
   let initial: JSONContent | string;
   const openedFromStory = !!opts.storyOutranksStaleSidecar && !!initialJson && !isEmptyJsonDoc(initialJson)
     && storyOutranksSidecar(initialJson, initialMarkdown);
   if (initialJson && !isEmptyJsonDoc(initialJson) && !openedFromStory) {
     initial = initialJson;
   } else if (initialMarkdown && initialMarkdown.trim().length > 0) {
-    initial = initialMarkdown; // Markdown extension parses on input.
+    initial = readStory(initialMarkdown);
   } else {
     initial = '';
   }
@@ -255,7 +253,6 @@ export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEdi
         // ow:// links get converted to chips post-parse so the link mark
         // only carries genuine outbound URLs.
       }) as any,
-      Markdown,
       // Search/find-replace plugin — exposed through editorHandle.search.
       Extension.create({
         name: 'atlasSearch',
@@ -304,11 +301,6 @@ export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEdi
       }) as any,
     ],
     content: initial,
-    // A bare string is HTML to TipTap unless told otherwise — the markdown
-    // fallback (no atlas_richtext_json sidecar) rendered LITERAL `[x](ow://…)`
-    // text without this. Found by the tour's baked chapter, the first
-    // sidecar-less narrative to ever hit the path (2026-07-19).
-    contentType: typeof initial === 'string' ? 'markdown' : 'json',
     autofocus: false,
     editable: opts.editable !== false,
     editorProps: opts.clearBelow ? { scrollThreshold: { top: 0, right: 0, left: 0, bottom: opts.clearBelow }, scrollMargin: { top: 5, right: 5, left: 5, bottom: opts.clearBelow } } : {},
@@ -352,18 +344,6 @@ export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEdi
       });
     },
   });
-
-  // Post-process initial content if it came from markdown: convert link marks
-  // pointing at ow:// URLs into elementChip nodes. The MarkdownExtension's
-  // parse handles standard markdown links; we then walk the resulting JSON
-  // and replace ow:// link marks with chips.
-  if (typeof initial === 'string' && initial.trim().length > 0) {
-    const parsed = editor.getJSON();
-    const converted = convertLinkMarksToChips(parsed);
-    if (converted !== parsed) {
-      editor.commands.setContent(converted, { emitUpdate: false });
-    }
-  }
 
   const search: SearchController = {
     setQuery(opts) {
@@ -446,10 +426,7 @@ export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEdi
       if (json && !isEmptyJsonDoc(json)) {
         editor.commands.setContent(json, { emitUpdate: false });
       } else if (markdown && markdown.trim().length > 0) {
-        editor.commands.setContent(markdown, { emitUpdate: false, contentType: 'markdown' });
-        // Convert ow:// link marks → chips after markdown parse.
-        const converted = convertLinkMarksToChips(editor.getJSON());
-        editor.commands.setContent(converted, { emitUpdate: false });
+        editor.commands.setContent(readStory(markdown), { emitUpdate: false });
       } else {
         editor.commands.setContent('', { emitUpdate: false });
       }
