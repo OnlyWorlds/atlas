@@ -512,6 +512,30 @@ export function pointListsEqual(a: Point[], b: Point[]): boolean {
   return true;
 }
 
+export interface Box { x0: number; y0: number; x1: number; y1: number }
+
+export function boxOf(points: readonly Point[]): Box {
+  const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (const p of points) {
+    if (p.x < b.x0) b.x0 = p.x;
+    if (p.x > b.x1) b.x1 = p.x;
+    if (p.y < b.y0) b.y0 = p.y;
+    if (p.y > b.y1) b.y1 = p.y;
+  }
+  return b;
+}
+
+export const boxesMeet = (a: Box, b: Box): boolean => a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
+
+/** How much of an outline drawn by hand may stand out over the one it lies in. */
+const LIES_IN_LEAST = 0.75;
+
+/** Does one area lie in another, larger one? Drawn by hand, it may stand out over the edge a little. */
+export function liesIn(inner: Point[], outer: Point[]): boolean {
+  if (inner.length < 3 || outer.length < 3 || polygonArea(inner) >= polygonArea(outer)) return false;
+  return inner.filter(p => pointInPolygon(p, outer)).length >= inner.length * LIES_IN_LEAST;
+}
+
 /** How much a closed outline encloses, whichever way round it runs. */
 export function polygonArea(points: Point[]): number {
   let twice = 0;
