@@ -262,8 +262,8 @@ describe('with dice', () => {
   it('two people, any edits that reach each other in turn: nothing either wrote is lost, and both have one page', () => {
     for (let seed = 1; seed <= 400; seed++) {
       const roll = dice(seed);
-      const world = NAMES.map((name, i) => el(`e-${i}`, name));
-      const nameOf = nameIn(world);
+      let world = NAMES.map((name, i) => el(`e-${i}`, name));
+      const nameOf = (id: string): string | null => nameIn(world)(id);
       const people = [0, 1].map(() => ({ id: 'pg', type: 'narrative', subtype: 'page', name: 'Page' }) as unknown as Element);
       const kept = new Set<string>();
       let made = 0;
@@ -284,7 +284,7 @@ describe('with dice', () => {
           } else if (act === 3) blocks.splice(i, 0, card(`n${++made}`, world[roll(world.length)].id, { variant: roll(2) ? 'full' : 'compact' }));
           else if (act === 4) { gone(text(b)); blocks.splice(i, 1); }
           else if (act === 5) { blocks.splice(i, 1); blocks.splice(roll(blocks.length + 1), 0, b); }
-          else if (act === 6) world[roll(world.length)].name = NAMES[roll(NAMES.length)];
+          else if (act === 6) { const at = roll(world.length); world = world.map((e, k) => (k === at ? { ...e, name: NAMES[roll(NAMES.length)] } as Element : e)); }
           else if (act === 7) blocks.splice(i, 0, prose(`n${++made}`, ['', '[ chart ]', '[ Strahd · element card ]'][roll(3)]));
           else if (b.kind === 'heading') { gone(b.text); blocks[i] = { ...b, text: word() }; }
           else if (b.kind === 'prose') {
@@ -297,7 +297,7 @@ describe('with dice', () => {
           if (!compilePageStory(blocks, nameOf).trim()) blocks.push(prose(`n${++made}`, word()));
           people[me] = { ...people[me], ...pageBlocksPatch(blocks, nameOf) } as Element;
         }
-        people[1 - me] = withText(people[1 - me], textOf(people[me]).replace(/\n/g, roll(2) ? '\n' : '\r\n'));
+        people[1 - me] = withText(people[1 - me], textOf(people[me]).replace(/\r?\n/g, roll(2) ? '\n' : '\r\n'));
         for (const p of people) {
           const shown = blocksOf(p, world);
           const all = shown.map(text).join('\n\n').match(/w\d+\./g) ?? [];

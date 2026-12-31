@@ -95,3 +95,43 @@ describe('Bram, who has only the text, adds a paragraph to Ada\'s page', () => {
     }
   });
 });
+
+it('any edits by both, a sync between: every paragraph either wrote and nobody deleted is in both folders at the end', async () => {
+  let made = 0;
+  for (let seed = 1; seed <= 25; seed++) {
+    let a = seed;
+    const roll = (n: number): number => { a = (Math.imul(a, 1103515245) + 12345) & 0x7fffffff; return (a >>> 8) % n; };
+    for (let turn = 0; turn < 6; turn++) {
+      const [who, other] = roll(2) ? [ada, bram] : [bram, ada];
+      const before = new Set((await who.story()).match(/w\d+\./g) ?? []);
+      const wrote = new Set<string>();
+      const word = (): string => { const w = `w${++made}.`; wrote.add(w); return w; };
+      const dropped = new Set<string>();
+      const drop = (text: string): void => { for (const w of text.match(/w\d+\./g) ?? []) { dropped.add(w); wrote.delete(w); } };
+      for (let n = roll(3); n >= 0; n--) {
+        await who.saves(blocks => {
+          const i = roll(blocks.length + 1);
+          const b = blocks[i];
+          const act = roll(6);
+          if (act < 2 || !b) blocks.splice(i, 0, prose(`n${made}`, `${word()}\n\n${word()}`));
+          else if (act === 2) blocks.splice(i, 0, { id: `n${++made}`, kind: 'heading', text: word(), level: 2 });
+          else if (act === 3 && blocks.length > 6) { blocks.splice(i, 1); drop(b.kind === 'heading' ? b.text : b.kind === 'prose' ? b.markdown : ''); }
+          else if (act === 4) { blocks.splice(i, 1); blocks.splice(roll(blocks.length + 1), 0, b); }
+          else if (b.kind === 'prose') blocks[i] = { ...b, markdown: `${b.markdown}\n\n${word()}` };
+          else if (b.kind === 'heading') { drop(b.text); blocks[i] = { ...b, text: word() }; }
+          return blocks;
+        });
+      }
+      await who.sync();
+      await other.sync();
+      const wanted = [...before].filter(w => !dropped.has(w)).concat([...wrote]).sort();
+      for (const p of [who, other]) {
+        expect(((await p.story()).match(/w\d+\./g) ?? []).sort(), `seed ${seed}, turn ${turn}`).toEqual(wanted);
+        const shown = (await p.reads()).map(b => (b.kind === 'heading' ? b.text : b.kind === 'prose' ? b.markdown : '')).join('\n\n');
+        expect((shown.match(/w\d+\./g) ?? []).sort()).toEqual(wanted);
+      }
+    }
+  }
+  // Both have one page.
+  expect(await ada.story()).toBe(await bram.story());
+});
