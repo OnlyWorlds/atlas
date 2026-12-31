@@ -88,7 +88,7 @@ export function syncZones(entry: MapTabCacheEntry): void {
 
     const own = (zone as { atlas_color?: string }).atlas_color;
     const wood = woods && isWood(mode, own);
-    const track = woods ? trackLook(mode, own, zone.name) : undefined;
+    const track = woods ? trackLook(mode, own, zone.name, style) : undefined;
     const ink = preset ? kindTreatment(preset, zone) : wood ? WOOD : track ? track
       : sea && isPlainArea(mode, own, style.color, zone.subtype) ? ISLAND : undefined;
     if (sea && !wood && isWaterArea(mode, zone.subtype)) waters.add(zone.id);

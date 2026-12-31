@@ -13,14 +13,18 @@ describe('a name that is a track\'s', () => {
 describe('which line wears the sand', () => {
   it('one whose own colour is exactly this one, trimmed and in any case of letters: dashes, or whole where the name says road', () => {
     for (const c of ['#d8cda6', '#D8CDA6', ' #d8cda6\n']) {
-      expect(['The track', 'Goat path', 'The long way'].map(n => trackLook('line', c, n) === TRACK)).toEqual([true, true, true]);
-      expect(['The old road', 'ROAD', 'The track by the road'].map(n => trackLook('line', c, n) === ROAD)).toEqual([true, true, true]);
+      expect(['The track', 'Goat path', 'The long way'].map(n => trackLook('line', c, n, {}) === TRACK)).toEqual([true, true, true]);
+      expect(['The old road', 'ROAD', 'The track by the road'].map(n => trackLook('line', c, n, {}) === ROAD)).toEqual([true, true, true]);
     }
   });
   it('no other colour, no other name, no area', () => {
-    for (const c of ['#d8cda7', '#d8cda6ff', 'red', 'url(#x)', '', null, undefined, 7, ['#d8cda6']]) expect([c, trackLook('line', c, 'The track')]).toEqual([c, undefined]);
-    for (const n of ['The river', 'Broadway', '', undefined, 7]) expect([n, trackLook('line', TRACK_COLOUR, n)]).toEqual([n, undefined]);
-    expect(trackLook('polygon', TRACK_COLOUR, 'The road')).toBeUndefined();
+    for (const c of ['#d8cda7', '#d8cda6ff', 'red', 'url(#x)', '', null, undefined, 7, ['#d8cda6']]) expect([c, trackLook('line', c, 'The track', {})]).toEqual([c, undefined]);
+    for (const n of ['The river', 'Broadway', '', undefined, 7]) expect([n, trackLook('line', TRACK_COLOUR, n, {})]).toEqual([n, undefined]);
+    expect(trackLook('polygon', TRACK_COLOUR, 'The road', {})).toBeUndefined();
+  });
+  it('not where a rule of the world says anything of its look; a fill or a label is none', () => {
+    for (const rule of [{ color: '#aa0000' }, { weight: 5 }, { dash: 'dotted' as const }, { dash: 'solid' as const }]) expect([rule, trackLook('line', TRACK_COLOUR, 'The road', rule)]).toEqual([rule, undefined]);
+    expect(trackLook('line', TRACK_COLOUR, 'The road', { fill_opacity: 0.2, label_priority: true })).toBe(ROAD);
   });
   it('as they were drawn: the sand, its width and dashes, and the dark under it', () => {
     const look = (t: typeof TRACK) => [t.stroke, t.weight, t.strokeOpacity, t.dash, t.rough, t.bed];

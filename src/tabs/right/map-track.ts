@@ -7,6 +7,8 @@
  * `ZoneOverlay` by `map-tab-zones.ts`.
  */
 import type { InkTreatment } from '../../core/map-ink';
+import type { ResolvedStyle } from '../../core/world-styles';
+import { isChosen } from './map-sea';
 import { holdsWord, isColour } from './map-wood';
 
 /** The sand a kept track is written with, the colour of an island's shore (`ISLAND`). */
@@ -31,8 +33,11 @@ export const ROAD: InkTreatment = {
 /** The name holds a track's word as a word of its own: "The old road", not "Broadway" or "Pathfinder". */
 export const namesTrack = (name: unknown): boolean => holdsWord(name, TRACK_WORDS);
 
+/** A world style rule says how such a line is drawn, its colour, its width or its stroke: that wins whole. */
+export const isRuled = ({ color, weight, dash }: ResolvedStyle): boolean => [color, weight, dash].some(isChosen);
+
 /** How a line of this colour and name is drawn on a Map that draws them (`drawsWoods`): a name with both words is a road's. */
-export function trackLook(shape: 'polygon' | 'line', own: unknown, name: unknown): InkTreatment | undefined {
-  if (shape !== 'line' || !isColour(own, TRACK_COLOUR) || !namesTrack(name)) return undefined;
+export function trackLook(shape: 'polygon' | 'line', own: unknown, name: unknown, byRule: ResolvedStyle): InkTreatment | undefined {
+  if (shape !== 'line' || !isColour(own, TRACK_COLOUR) || !namesTrack(name) || isRuled(byRule)) return undefined;
   return holdsWord(name, ROAD_WORDS) ? ROAD : TRACK;
 }

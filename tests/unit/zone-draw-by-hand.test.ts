@@ -829,7 +829,7 @@ describe('the sand of a track', () => {
     for (const name of ['The river', 'Broadway', '']) expect('atlas_color' in await line(name)).toBe(false);
     expect(await sand('The long way', 'polygon')).toBeNull();
   });
-  it('not where a world style rule colours that kind of line, by its subtype or as a line; one that says no colour, or is another kind\'s, holds nothing back', async () => {
+  it('not where a world style rule says its colour, width or stroke, by its subtype or as a line; one of another kind, or of a label, holds nothing back', async () => {
     const rules = (...all: object[]) => patchSlice('styles', { version: 1, rules: all.map(r => ({ type: 'zone', ...r })) } as never);
     const asRoute = async (): Promise<unknown> => {
       cancelDrawing();
@@ -849,7 +849,8 @@ describe('the sand of a track', () => {
     try {
       rules({ subtype: 'Route', color: '#aa0000' }); expect([await asRoute(), await sand('The road')]).toEqual([null, '#d8cda6']);
       rules({ supertype: 'Line', color: '#aa0000' }); expect([await asRoute(), await sand('The road')]).toEqual([null, null]);
-      rules({ subtype: 'Route', weight: 3 }, { subtype: 'River', color: '#0000aa' }); expect(await asRoute()).toBe('#d8cda6');
+      for (const says of [{ weight: 5 }, { dash: 'dotted' }]) { rules({ supertype: 'line', ...says }); expect([says, await sand('The road')]).toEqual([says, null]); }
+      rules({ subtype: 'Route', label_priority: true }, { subtype: 'River', color: '#0000aa' }); expect(await asRoute()).toBe('#d8cda6');
     } finally { rules(); }
   });
   it('not on a Map with a picture or a style, nor in the demo or the tour; the sea is no picture', async () => {

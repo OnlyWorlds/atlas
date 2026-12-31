@@ -37,8 +37,8 @@ import { barSlotOf } from './map-bar-slot';
 import { fitAboveKeyboard, type KeyboardFit } from './map-keyboard-fit';
 import { setLayerHidden } from './map-layer-switches';
 import { mapShows, whenMapLeft } from './map-left';
-import { namesTrack, TRACK_COLOUR } from './map-track';
-import { isUncoloured, mayHoldWoods } from './map-wood';
+import { isRuled, namesTrack, TRACK_COLOUR } from './map-track';
+import { mayHoldWoods } from './map-wood';
 import { buildPreview, type DraftPreview } from './zone-draft-preview';
 import { startTrace, type Trace } from './zone-draft-trace';
 import { listenForDraftKeys, type DraftKeys } from './zone-draft-keys';
@@ -316,13 +316,12 @@ async function openMore(): Promise<void> {
   await keep();
 }
 
-/** The sand of a line that is a track or a road by its name, on a Map with no picture and no style, where no world style rule colours its kind (DESIGN_MAPS.md §3.14). */
+/** The sand of a line that is a track or a road by its name, on a Map with no picture and no style, where no world style rule says how its kind looks (DESIGN_MAPS.md §3.14). */
 function ownColour(d: ActiveDraft, name: string): string | undefined {
   if (d.mode !== 'line' || !namesTrack(name) || !mayGiveLook(d.worldId)) return undefined;
   const { data: { elements }, styles } = getState();
   // As `keepShape` writes it: a rule for every line counts too.
-  const byRule = resolveStyle(styles.rules, { type: 'zone', supertype: supertypeForNewZone(d.more.supertype, d.mode), subtype: d.more.subtype }).color;
-  if (!isUncoloured(undefined, byRule)) return undefined;
+  if (isRuled(resolveStyle(styles.rules, { type: 'zone', supertype: supertypeForNewZone(d.more.supertype, d.mode), subtype: d.more.subtype }))) return undefined;
   const map = elements.find((e): e is WorldMap => e.type === 'map' && e.id === d.mapId);
   return map && mayHoldWoods(map, elements) ? TRACK_COLOUR : undefined;
 }
