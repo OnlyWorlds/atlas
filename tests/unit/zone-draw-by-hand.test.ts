@@ -829,6 +829,29 @@ describe('the sand of a track', () => {
     for (const name of ['The river', 'Broadway', '']) expect('atlas_color' in await line(name)).toBe(false);
     expect(await sand('The long way', 'polygon')).toBeNull();
   });
+  it('not where a world style rule colours that kind of line, by its subtype or as a line; one that says no colour, or is another kind\'s, holds nothing back', async () => {
+    const rules = (...all: object[]) => patchSlice('styles', { version: 1, rules: all.map(r => ({ type: 'zone', ...r })) } as never);
+    const asRoute = async (): Promise<unknown> => {
+      cancelDrawing();
+      startDrawing(entry, 'line', toasts);
+      stroke(island());
+      field().value = 'The road';
+      press(act('more'));
+      await vi.waitFor(() => expect($('[data-modal="zone-create"]')).not.toBeNull());
+      $<HTMLInputElement>('[data-role="zone-create-subtype"]')!.value = 'Route';
+      press('[data-modal="zone-create"] [data-action="create"]');
+      await vi.waitFor(() => expect([bar(), getActiveDraft()]).toEqual(['The road is on the map.', null]));
+      const zone = (await store.listZones()).find(z => z.name === 'The road')! as never as Record<string, unknown>;
+      expect(zone.subtype).toBe('Route');
+      await store.deleteZone(zone.id as string); await refresh();
+      return zone.atlas_color ?? null;
+    };
+    try {
+      rules({ subtype: 'Route', color: '#aa0000' }); expect([await asRoute(), await sand('The road')]).toEqual([null, '#d8cda6']);
+      rules({ supertype: 'Line', color: '#aa0000' }); expect([await asRoute(), await sand('The road')]).toEqual([null, null]);
+      rules({ subtype: 'Route', weight: 3 }, { subtype: 'River', color: '#0000aa' }); expect(await asRoute()).toBe('#d8cda6');
+    } finally { rules(); }
+  });
   it('not on a Map with a picture or a style, nor in the demo or the tour; the sea is no picture', async () => {
     const set = async (more: Record<string, unknown>): Promise<void> => { await store.updateElement(mapId, more as Partial<Element>); await refresh(); };
     for (const has of [{ image_url: 'https://x.y/z.png' }, { image_media_id: 'm' }, { atlas_map_style: 'ink' }, { atlas_map_style: 'later' }]) {

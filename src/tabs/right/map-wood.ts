@@ -51,9 +51,12 @@ export const drawsWoods = (map: MapFields, elements: readonly Element[]): boolea
 
 export const isWood = (shape: 'polygon' | 'line', own: unknown): boolean => shape === 'polygon' && isWoodColour(own);
 
-/** The green may be put on it: an area with no colour, neither its own nor its kind's. */
+/** Nobody gave it a colour, neither its own nor its kind's by a world style rule. */
+export const isUncoloured = (own: unknown, byRule: unknown): boolean => !isChosen(own) && !isChosen(byRule);
+
+/** The green may be put on it: an area with no colour. */
 export const mayTakeGreen = (shape: 'polygon' | 'line', own: unknown, byRule: unknown): boolean =>
-  shape === 'polygon' && !isChosen(own) && !isChosen(byRule);
+  shape === 'polygon' && isUncoloured(own, byRule);
 
 /** A wood: its ground with a few crowns on it, and a hem of small crowns, a row of round dots along the outline. */
 export const WOOD: InkTreatment = {

@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'a-track-and-a-road',
         title: 'A track you draw looks like a track',
-        body: 'Draw a line on a map with no picture and no style, and name it a track, a path or a way: it is a dashed line the color of sand, and a road is a whole one. It stays to be seen across a wood and on an island. The color is written once, when you keep the line, and you can pick another on its page. Lines you drew before stay as they are.',
+        body: 'Draw a line on a map with no picture and no style, and name it a track, a path or a way: it is a dashed line the color of sand, and a road is a whole one. It stays to be seen across a wood and on an island. The color is written once, when you keep the line, and you can pick another on its page. Where you gave that kind of line a color in the zones panel, it keeps that one, and lines you drew before stay as they are.',
         tags: ['maps', 'onboarding'],
       },
     ],
